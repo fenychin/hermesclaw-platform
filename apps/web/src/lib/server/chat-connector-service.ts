@@ -13,7 +13,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { WorkspaceContext } from "@/lib/workspace";
-import type { ConnectorLease } from "@hermesclaw/event-contracts";
+import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit";
 import { acquireLease } from "@/lib/server/connectors";
 import { checkAutomationGate } from "@/lib/server/guardrail";

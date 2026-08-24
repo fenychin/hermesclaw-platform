@@ -37,14 +37,14 @@ import {
   emitEvent,
   type BrowserRuntime,
   type BrowserSession,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import type {
   SearchActionReceipt,
   SearchEvidencePack,
   SearchExecutionSummary,
   SearchTaskEnvelope,
   ExecutionEvent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
 import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
 

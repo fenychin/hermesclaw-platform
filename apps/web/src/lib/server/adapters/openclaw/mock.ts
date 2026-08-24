@@ -18,8 +18,8 @@ import type {
   OpenClawConnectorStatus,
   OpenClawSyncResult,
 } from './types'
-import { emitEvent } from '@hermesclaw/openclaw-adapter'
-import { EXECUTION_EVENT_VERSION } from '@hermesclaw/event-contracts'
+import { emitEvent } from '@orrix/agent-os/adapter'
+import { EXECUTION_EVENT_VERSION } from '@orrix/agent-os/event-contracts'
 import { logger } from '@/lib/logger'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
 

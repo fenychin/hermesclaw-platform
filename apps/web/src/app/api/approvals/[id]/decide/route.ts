@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
-import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE, type CapabilityLifecycle } from "@hermesclaw/event-contracts";
+import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE, type CapabilityLifecycle } from "@orrix/agent-os/event-contracts";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 // P0-E.1 修复：统一审计入口（替代 7 处 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";

@@ -50,12 +50,13 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       '@foreign-trade': path.resolve(__dirname, '../../industry-packs/foreign-trade/src'),
       // monorepo workspace 包解析到源码目录（dist 被 gitignore 且 CI test 不 build），
-      // 指向 src 目录以支持子路径 import（如 @hermesclaw/hermes-kernel/policy）。
-      '@hermesclaw/event-contracts': path.resolve(__dirname, '../../packages/event-contracts/src'),
-      '@hermesclaw/hermes-kernel': path.resolve(__dirname, '../../packages/hermes-kernel/src'),
-      '@hermesclaw/openclaw-adapter': path.resolve(__dirname, '../../packages/openclaw-adapter/src'),
-      '@hermesclaw/industry-pack-sdk': path.resolve(__dirname, '../../packages/industry-pack-sdk/src'),
-      '@hermesclaw/hermes-runtime-pool': path.resolve(__dirname, '../../packages/hermes-runtime-pool/src'),
+      // 指向 agent-os/src 对应子目录；子路径（如 @orrix/agent-os/kernel/policy、
+      // @orrix/agent-os/adapter/browser）经 alias 前缀匹配落到 src 子目录 index。
+      '@orrix/agent-os/event-contracts': path.resolve(__dirname, '../../packages/agent-os/src/event-contracts'),
+      '@orrix/agent-os/kernel': path.resolve(__dirname, '../../packages/agent-os/src/kernel'),
+      '@orrix/agent-os/adapter': path.resolve(__dirname, '../../packages/agent-os/src/adapter'),
+      '@orrix/agent-os/sdk': path.resolve(__dirname, '../../packages/agent-os/src/sdk'),
+      '@orrix/agent-os/runtime-pool': path.resolve(__dirname, '../../packages/agent-os/src/runtime-pool'),
       '@hermesclaw/shared-types': path.resolve(__dirname, '../../packages/shared-types/src'),
       'bcryptjs': path.resolve(__dirname, './node_modules/bcryptjs'),
       'server-only': path.resolve(__dirname, './src/test/stubs/server-only.ts'),
@@ -65,11 +66,7 @@ export default defineConfig({
     deps: {
       external: ['next-auth', '@auth/prisma-adapter'],
       inline: [
-        '@hermesclaw/event-contracts',
-        '@hermesclaw/hermes-kernel',
-        '@hermesclaw/openclaw-adapter',
-        '@hermesclaw/industry-pack-sdk',
-        '@hermesclaw/hermes-runtime-pool',
+        '@orrix/agent-os',
         '@hermesclaw/shared-types',
         'bcryptjs',
       ],

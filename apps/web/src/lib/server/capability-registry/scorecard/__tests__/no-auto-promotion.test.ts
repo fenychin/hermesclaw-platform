@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vitest"
 import { readFileSync, readdirSync, statSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -43,7 +43,9 @@ describe("无自动晋升静态断言（N5-4 §9）", () => {
     for (const f of walk(SRC)) {
       const src = readFileSync(f, "utf-8")
       if (!src.includes("executeLifecycleTransition")) continue
-      const rel = f.slice(SRC.length + 1)
+      // walk() 用系统 join 产生本机分隔符；白名单用正斜杠，统一归一化为 "/"
+      // 避免 Windows 反斜杠路径匹配不上（存量测试债，N5-4）
+      const rel = f.slice(SRC.length + 1).split(sep).join("/")
       if ([...ALLOWED].some((a) => rel.endsWith(a))) continue
       callers.push(rel)
     }

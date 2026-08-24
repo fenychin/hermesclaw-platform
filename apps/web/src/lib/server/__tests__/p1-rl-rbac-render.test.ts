@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
+import { WEB_ROOT } from "@/test/app-root"
 
 vi.mock("@/lib/server/agent-execute-service", () => ({
   executeAgentAction: vi.fn().mockResolvedValue({ result: "mocked" }),
@@ -121,7 +122,7 @@ describe("#55 P1-7: POST /api/industry-packs route-level RBAC", () => {
   it("route handler 使用 withRBAC(ADMIN) — import 源码验证权限级别", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/app/api/industry-packs/route.ts")
+    const fullPath = path.resolve(WEB_ROOT, "src/app/api/industry-packs/route.ts")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 验证 POST 使用 ADMIN 权限
@@ -135,7 +136,7 @@ describe("#55 P1-7: POST /api/industry-packs route-level RBAC", () => {
 
   it("installPack 在 workspace A 创建的 installation 不泄露到 workspace B", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try { manifest = compilePackManifest("foreign-trade") } catch { return }
@@ -168,7 +169,7 @@ describe("#55 P1-7: POST /api/industry-packs route-level RBAC", () => {
 
   it("installPack audit 的 actor 与传入的 installedBy 一致", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try { manifest = compilePackManifest("foreign-trade") } catch { return }
@@ -210,7 +211,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
     it(`页面 ${name} 包含 GovernanceEvidencePanel import`, async () => {
       const fs = await import("fs")
       const path = await import("path")
-      const fullPath = path.resolve(process.cwd(), file)
+      const fullPath = path.resolve(WEB_ROOT, file)
       const content = fs.readFileSync(fullPath, "utf-8")
       expect(content).toContain("GovernanceEvidencePanel")
     })
@@ -246,7 +247,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   it("GovernanceEvidencePanel 源码包含四区标题、降级状态、auditTraceId、无敏感字段", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/components/governance/GovernanceEvidencePanel.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/components/governance/GovernanceEvidencePanel.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 四区标题
@@ -273,7 +274,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   it("runs/[id] 页面实际使用 <GovernanceEvidencePanel> JSX 元素", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/workspace/runs/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/workspace/runs/[id]/page.tsx"), "utf-8")
     expect(content).toContain("<GovernanceEvidencePanel")
     expect(content).toContain("workflowRunId=")
   })
@@ -281,7 +282,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   it("agents/[id] 页面实际使用 <GovernanceEvidencePanel> JSX 元素", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/workspace/agents/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/workspace/agents/[id]/page.tsx"), "utf-8")
     expect(content).toContain("<GovernanceEvidencePanel")
     expect(content).toContain("agentId=")
   })
@@ -289,7 +290,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   it("approvals/[id] 页面使用 workspace-session helper（不直接 import prisma）", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/(workspace)/approvals/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/(workspace)/approvals/[id]/page.tsx"), "utf-8")
     expect(content).toContain("workspace-session")
     expect(content).not.toContain('from "@/lib/prisma"')
   })
@@ -297,7 +298,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   it("brain/agents/[id] 页面使用 apiClient（不直接 import prisma）", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/brain/agents/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/brain/agents/[id]/page.tsx"), "utf-8")
     expect(content).toContain("apiClient")
     expect(content).not.toContain('from "@/lib/prisma"')
   })
@@ -307,7 +308,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
     const path = await import("path")
 
     for (const { file, name } of pages) {
-      const content = fs.readFileSync(path.resolve(process.cwd(), file), "utf-8")
+      const content = fs.readFileSync(path.resolve(WEB_ROOT, file), "utf-8")
       // 检查实际 import 语句（不在注释中）
       const importLines = content.split("\n").filter(l => l.trim().startsWith("import ") || l.trim().startsWith('import{'))
       const hasPrismaImport = importLines.some(l => l.includes('from "@/lib/prisma"') || l.includes('import { prisma }'))

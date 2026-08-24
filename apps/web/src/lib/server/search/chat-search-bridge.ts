@@ -25,7 +25,7 @@ import {
   createSearchPolicy,
   buildSearchTaskEnvelope,
   type SearchFrontendPrimary,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 import { executeSearchTask } from "@/lib/server/search/execute-search-task"
 import { multiSearch, formatMultiSearchResult, type MultiSearchResult } from "@/lib/server/search/multi-search-engine"
 import { executeDeepResearch, type DeepResearchResult } from "@/lib/server/search/deep-research-engine"

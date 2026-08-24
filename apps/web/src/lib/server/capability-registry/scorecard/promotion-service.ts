@@ -11,7 +11,7 @@ import {
   RegistryServiceError,
   type GovernanceContext,
 } from "../registry-service"
-import type { CapabilityLifecycle, EvaluationReport } from "@hermesclaw/event-contracts"
+import type { CapabilityLifecycle, EvaluationReport } from "@orrix/agent-os/event-contracts"
 import {
   proposePromotion,
   type PromotionProposalResult,

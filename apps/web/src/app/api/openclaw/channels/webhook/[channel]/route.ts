@@ -30,8 +30,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { randomUUID } from "crypto"
 import { z } from "zod"
-import type { MessageChannel } from "@hermesclaw/openclaw-adapter"
-import { FeishuChannelAdapter, WecomChannelAdapter } from "@hermesclaw/openclaw-adapter"
+import type { MessageChannel } from "@orrix/agent-os/adapter"
+import { FeishuChannelAdapter, WecomChannelAdapter } from "@orrix/agent-os/adapter"
 import { prisma } from "@/lib/prisma"
 // P0-E.5 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 

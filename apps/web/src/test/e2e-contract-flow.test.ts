@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import {
   TaskEnvelopeSchema,
   ExecutionEventSchema,
@@ -7,7 +7,7 @@ import {
   ExecutionSummarySchema,
   EvaluationReportSchema,
   HarnessProposalSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // 定义用于测试的本地 fixtures，解决无对应 JSON 文件的问题，并确保向后兼容与稳定性
 const fixtures = {

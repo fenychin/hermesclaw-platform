@@ -20,7 +20,7 @@ export default [
   },
   // ===== Hermes Kernel 包的边界规则 =====
   {
-    files: ['packages/hermes-kernel/**/*.ts'],
+    files: ['packages/agent-os/src/kernel/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
@@ -29,8 +29,8 @@ export default [
             message: '❌ 三域原则违规：hermes-kernel 是纯服务端控制域，禁止导入前端框架'
           },
           {
-            group: ['@hermesclaw/openclaw-adapter/internal/*'],
-            message: '❌ 三域原则违规：禁止直接访问 OpenClaw 内部，使用 event-contracts 契约通信'
+            group: ['@orrix/agent-os/adapter', '@orrix/agent-os/adapter/**'],
+            message: '❌ 三域原则违规：禁止直接访问 Edge 执行层内部，使用 event-contracts 契约通信'
           },
           {
             group: ['@/contracts*', '*/src/contracts*'],
@@ -42,7 +42,7 @@ export default [
   },
   // ===== OpenClaw Adapter 包的边界规则 =====
   {
-    files: ['packages/openclaw-adapter/**/*.ts'],
+    files: ['packages/agent-os/src/adapter/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
@@ -51,7 +51,7 @@ export default [
             message: '❌ 三域原则违规：openclaw-adapter 是纯执行域，禁止导入前端框架'
           },
           {
-            group: ['@hermesclaw/hermes-kernel/internal/*'],
+            group: ['@orrix/agent-os/kernel', '@orrix/agent-os/kernel/**'],
             message: '❌ 执行域禁止反向调用控制域内部实现'
           },
           {
@@ -64,12 +64,12 @@ export default [
   },
   // ===== Industry Pack SDK 的边界规则 =====
   {
-    files: ['packages/industry-pack-sdk/**/*.ts'],
+    files: ['packages/agent-os/src/sdk/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
           {
-            group: ['@hermesclaw/hermes-kernel', '@hermesclaw/openclaw-adapter'],
+            group: ['@orrix/agent-os/kernel', '@orrix/agent-os/adapter'],
             message: '❌ 三域原则违规：Industry Pack 只能依赖 event-contracts，禁止依赖两个核心域'
           },
           {
@@ -95,12 +95,12 @@ export default [
       'no-restricted-imports': ['error', {
         patterns: [
           {
-            group: ['@hermesclaw/hermes-kernel/*/internal'],
+            group: ['@orrix/agent-os/kernel/*/internal'],
             message: '❌ 前端禁止直接访问 Hermes Kernel 内部实现，通过 API Routes 调用'
           },
           {
-            group: ['@hermesclaw/openclaw-adapter/*/internal'],
-            message: '❌ 前端禁止直接访问 OpenClaw Adapter 内部实现，通过 API Routes 调用'
+            group: ['@orrix/agent-os/adapter/*/internal'],
+            message: '❌ 前端禁止直接访问 Edge 执行层内部实现，通过 API Routes 调用'
           }
         ]
       }]
@@ -108,7 +108,7 @@ export default [
   },
   // ===== event-contracts 包的边界规则 =====
   {
-    files: ['packages/event-contracts/**/*.ts'],
+    files: ['packages/agent-os/src/event-contracts/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
@@ -126,8 +126,8 @@ export default [
             message: '❌ 契约规范违规：event-contracts 是跨域共享底层，禁止引用 apps/web 任何文件'
           },
           {
-            group: ['@hermesclaw/openclaw-adapter', '@hermesclaw/openclaw-adapter/**', 'orrix-edge-adapter', 'orrix-edge-adapter/**'],
-            message: '❌ 契约规范违规：event-contracts 禁止 import OpenClaw/Edge 执行层实现（Capability 选择属 Core，执行属 Edge）'
+            group: ['@orrix/agent-os/adapter', '@orrix/agent-os/adapter/**', 'orrix-edge-adapter', 'orrix-edge-adapter/**'],
+            message: '❌ 契约规范违规：event-contracts 禁止 import Edge 执行层实现（Capability 选择属 Core，执行属 Edge）'
           }
         ]
       }]
@@ -136,9 +136,9 @@ export default [
   // ===== N0 弃用迁移豁免：旧契约 re-export 与既有测试的合法 value import 点 =====
   {
     files: [
-      'packages/event-contracts/src/index.ts',
-      'packages/event-contracts/src/__tests__/capability-registration.test.ts',
-      'packages/event-contracts/src/__tests__/version-compatibility.test.ts'
+      'packages/agent-os/src/event-contracts/index.ts',
+      'packages/agent-os/src/event-contracts/__tests__/capability-registration.test.ts',
+      'packages/agent-os/src/event-contracts/__tests__/version-compatibility.test.ts'
     ],
     rules: {
       'no-restricted-imports': ['error', {

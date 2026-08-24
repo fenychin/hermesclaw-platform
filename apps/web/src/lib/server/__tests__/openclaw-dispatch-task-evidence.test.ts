@@ -16,12 +16,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { dispatchTask, subscribeExecutionEvents } from "@hermesclaw/openclaw-adapter"
+import { dispatchTask, subscribeExecutionEvents } from "@orrix/agent-os/adapter"
 import {
   ExecutionEventSchema,
   ExecutionSummarySchema,
   type ExecutionEvent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 describe("OpenClaw dispatchTask 运行时证据 (P1 闭环)", () => {
   beforeEach(() => {

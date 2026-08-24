@@ -24,7 +24,7 @@ import type {
   CompensationStrategy,
   ExecutionCandidate,
   ExecutionProposalStep,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 风险权重（用于风险等级比较）──────────────────────────────────────
 

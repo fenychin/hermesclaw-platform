@@ -252,7 +252,7 @@ export async function createOrchestrationSession(
     try {
       const { openHermesSession } = await import("@/lib/server/adapters/hermes/session-adapter")
       const { createRuntimePoolManager } = await import("@/lib/server/runtime-pool/factory")
-      const { ProcessProvisioner } = await import("@hermesclaw/hermes-runtime-pool")
+      const { ProcessProvisioner } = await import("@orrix/agent-os/runtime-pool")
 
       const pool = createRuntimePoolManager()
       const provisioner = new ProcessProvisioner()

@@ -3,13 +3,13 @@ import { isIP } from "node:net"
 import {
   ActionReceiptSchema,
   type ActionReceipt,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   ConnectorLeaseSchema,
   HttpConnectorInputSchema,
   type ConnectorLease,
   type HttpConnectorInput,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { actorFromSession } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"

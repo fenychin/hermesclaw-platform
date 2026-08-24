@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { callLlmText } from '@/lib/server/llm-provider'
-import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@hermesclaw/hermes-kernel'
+import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@orrix/agent-os/kernel'
 import { writeAuditLog } from '@/lib/server/audit'
 import { verifyCronSecret } from '@/lib/server/cron-auth'
 

@@ -5,8 +5,7 @@ export default defineConfig({
   test: {
     projects: [
       'apps/web/vitest.config.ts',
-      'packages/hermes-kernel/vitest.config.ts',
-      'packages/event-contracts/vitest.config.ts',
+      'packages/agent-os/vitest.config.ts',
     ],
   },
   resolve: {

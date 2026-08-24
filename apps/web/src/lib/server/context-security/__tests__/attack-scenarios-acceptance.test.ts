@@ -48,7 +48,7 @@ import {
   resetContextSecurityAuditRecorder,
   type ContextSecurityAuditEvent,
 } from "../audit-recorder";
-import type { ContextRequest } from "@hermesclaw/event-contracts";
+import type { ContextRequest } from "@orrix/agent-os/event-contracts";
 
 // ─── 辅助函数 ────────────────────────────────────────────────────
 

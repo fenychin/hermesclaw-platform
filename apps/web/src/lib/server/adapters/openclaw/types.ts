@@ -14,7 +14,7 @@ export type {
   OpenClawSyncDataRequest,
   OpenClawSyncStatus,
   OpenClawSyncResult,
-} from '@hermesclaw/openclaw-adapter'
+} from '@orrix/agent-os/adapter'
 
 // ── 仅本地保留：契约 pact 测试用 zod schema（包未公开）──
 import { z } from 'zod'

@@ -1,7 +1,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 /**
  * 分发通道凭据直配（发布前 token 注入入口）：

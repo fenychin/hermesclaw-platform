@@ -11,9 +11,9 @@
  * LLM 推理属 llm-provider。本文件只做流程编排，不实现底层调用。
  */
 
-import { recognizeImage, isOcrAvailable } from "@hermesclaw/openclaw-adapter"
-import type { VisionErrorInfo } from "@hermesclaw/openclaw-adapter"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { recognizeImage, isOcrAvailable } from "@orrix/agent-os/adapter"
+import type { VisionErrorInfo } from "@orrix/agent-os/adapter"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { createAuditEntry } from "@/lib/server/audit"
 import { callMiniMaxVision } from "@/lib/server/llm-provider"

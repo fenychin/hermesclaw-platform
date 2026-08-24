@@ -20,13 +20,13 @@
 
 import { spawnSync } from "child_process"
 import crypto from "crypto"
-import type { ConnectorLease, ActionReceipt } from "@hermesclaw/event-contracts"
+import type { ConnectorLease, ActionReceipt } from "@orrix/agent-os/event-contracts"
 import {
   CodeExecutorInputSchema,
   type CodeExecutorInput,
   ConnectorLeaseSchema,
   ActionReceiptSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { ZodError } from "zod"
 // P0-001 修复：补齐四项合规（leaseToken / 预审计 / ActionReceipt / 渠道校验）
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"

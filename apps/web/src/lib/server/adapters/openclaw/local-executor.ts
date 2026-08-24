@@ -9,7 +9,7 @@ import { parseJsonField } from '@/lib/api-utils'
 import { parseJsonLoose } from '@/lib/server/harness-llm'
 import { mapAutomationToRouteRisk } from '@/types'
 import { writeAgentLog } from '@/lib/server/agent-log'
-import type { TaskEnvelope } from '@hermesclaw/event-contracts'
+import type { TaskEnvelope } from '@orrix/agent-os/event-contracts'
 import type { OpenClawTaskResult } from './types'
 
 const FALLBACK_SKILL_CONSTRAINTS = [

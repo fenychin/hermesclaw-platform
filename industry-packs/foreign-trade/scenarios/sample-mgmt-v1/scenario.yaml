@@ -1,0 +1,89 @@
+# sample-mgmt-v1 ScenarioPack — 样品管理场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: sample-mgmt-v1
+version: "1.0.0"
+name: "样品管理 v1"
+description: >
+  跟踪样品全流程：登记寄送 → 追踪物流状态 → 记录客户反馈，
+  推进样品到订单的转化。
+
+entrypoint: workflow
+entrypointId: sample-mgmt
+
+requiredWorkflows:
+  - sample-mgmt
+requiredSkills:
+  - project-space
+  - result-first-delivery
+requiredAgents:
+  - agent-004
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false
+
+tokenPolicy:
+  maxRealLlmCalls: 3
+  allowedLlmNodeIds:
+    - n1-dispatch
+    - n3-feedback
+  contextBudget: 4000
+
+inputSchema:
+  type: object
+  required:
+    - sample_name
+    - customer_name
+  properties:
+    sample_name:
+      type: string
+      title: "样品名称"
+      description: "寄送的样品名称与规格"
+      ui:widget: text
+    customer_name:
+      type: string
+      title: "客户名称"
+      description: "收样客户"
+      ui:widget: text
+    tracking_no:
+      type: string
+      title: "物流单号"
+      description: "样品寄送物流单号（可选）"
+      default: ""
+      ui:widget: text
+
+displaySchema:
+  title: "样品管理"
+  summary: >
+    登记样品寄送后自动追踪物流状态，并汇总客户反馈，
+    帮助推进样品到订单转化。
+  steps:
+    - id: "input"
+      title: "登记样品寄送"
+      description: "填写样品与客户信息"
+      order: 1
+    - id: "track"
+      title: "追踪物流状态"
+      description: "自动追踪样品物流进展"
+      order: 2
+    - id: "feedback"
+      title: "记录客户反馈"
+      description: "汇总客户对样品的反馈与下一步建议"
+      order: 3
+
+evaluationSchema:
+  type: object
+  properties:
+    trackingAccuracy:
+      type: number
+      description: "物流状态追踪准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - sample
+  - logistics
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

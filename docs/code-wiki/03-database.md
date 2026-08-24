@@ -4,6 +4,8 @@ Prisma 模式是治理、审计和运行时状态的记录系统。它定义了�
 
 架构来源：[prisma/schema.prisma](../../prisma/schema.prisma)。生成器输出：`apps/web/src/generated/prisma-v3/`。
 
+> 归档说明：本文档对通信合约的引用符合 @orrix/agent-os 伞包新架构——`packages/event-contracts/` 已并入 `packages/agent-os/src/event-contracts/`，import 说明符 `@hermesclaw/event-contracts` → `@orrix/agent-os/event-contracts`（`@hermesclaw/shared-types` 仍为独立包，保持不变）。
+
 ## 配置
 
 - 提供商：`postgresql`。
@@ -129,7 +131,7 @@ Prisma 模式是治理、审计和运行时状态的记录系统。它定义了�
 | `SkillSource` |定制、市场、内置 |技能|
 | `HarnessProposalStatus` |`draft`、待定、已审批、Canary（灰度）、有效、已`deprecated`、已拒绝、已回滚 |Harness提案 |
 
-大多数与策略相关的“枚举”都存储为纯文本列（SQLite 兼容性） - 规范枚举字符串作为 Zod 模式存在于 `@hermesclaw/event-contracts` 中。
+大多数与策略相关的“枚举”都存储为纯文本列（SQLite 兼容性） - 规范枚举字符串作为 Zod 模式存在于 `@orrix/agent-os/event-contracts` 中。
 
 ## 迁移
 

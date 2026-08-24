@@ -4,12 +4,14 @@ Hermes 运行时池是在多租户生产中托管 Hermes Agent进程的标准 sh
 
 AGENTS §3.6 禁止在主 Web 进程内生成长期存在的 Hermes 子进程。池强制执行该边界。
 
-来源：packages/hermes-runtime-pool。
+来源：packages/agent-os/src/runtime-pool。
+
+> 归档说明：该包已并入 @orrix/agent-os 伞包（Phase 5），现为运行时池子模块。
 
 ## 模块
 
 ```
-packages/hermes-runtime-pool/src/
+packages/agent-os/src/runtime-pool/
   index.ts                      Unified exports
   ports.ts                      Abstractions (provisioner, lease store, audit writer, approvals)
   runtime-pool-manager.ts       PoolManager core (62KB)
@@ -23,7 +25,7 @@ packages/hermes-runtime-pool/src/
 
 ## 合约
 
-来源：packages/event-contracts/src/runtime-pool.ts。
+来源：packages/agent-os/src/event-contracts/runtime-pool.ts。
 
 - RuntimeLeaseRequest 包括workspaceId、taskId、workflowRunId、capabilityKey、leaseMode、resourceProfile，以及可选的approvalSnapshotId 和policySnapshotVersion。
 - RuntimeLease包括leaseId、runtimeInstanceId、状态（已授予/已排队/已拒绝/已过期/待审批）、expiresAt、traceId。
@@ -44,7 +46,7 @@ packages/hermes-runtime-pool/src/
 
 MVP 返回被拒绝的原因是“MVP 不支持短暂模式，使用独占或粘性”。计划用于 M12 第 2 阶段（一次性 5 分钟 TTL 加自动回收加 RuntimeApprovalPort 桥接）。
 
-来源：packages/hermes-runtime-pool/src/runtime-pool-manager.ts（顶部评论块）。
+来源：packages/agent-os/src/runtime-pool/runtime-pool-manager.ts（顶部评论块）。
 
 ## 并发策略（MVP）
 
@@ -76,7 +78,7 @@ ports.ts 导出 AuditLogWriter 接口。在 apps/web 中的 apps/web/src/lib/ser
 
 ## 连接到apps/web
 
-1. 通过 pnpm --filter @hermesclaw/hermes-runtime-pool build 进行构建。
+1. 通过 pnpm --filter @orrix/agent-os/runtime-pool build 进行构建。
 2. 在apps/web中使用factory.ts构建一个带有Prisma租约存储和审计日志编写器的管理器。
 3. 通过bindRuntimeToCapability 将管理器传递到能力注册表，以公开每个功能的运行时租用状态。
 

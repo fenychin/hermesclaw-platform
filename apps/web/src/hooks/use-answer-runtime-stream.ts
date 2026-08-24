@@ -22,7 +22,7 @@ import {
   consumeAnswerStream,
   fetchAnswerSnapshot,
 } from "@/lib/client/answer-stream-adapter"
-import type { AnswerStreamEvent, AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerStreamEvent, AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import {
   createInitialStreamState,
   type AnswerStreamUiState,

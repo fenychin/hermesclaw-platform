@@ -1,4 +1,4 @@
-import { loadIndustryWorkflow } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryWorkflow } from "@orrix/agent-os/sdk"
 import { withRBAC } from "@/lib/server/api-handler"; import type { RouteContext } from "@/lib/server/api-handler"; import { logger } from "@/lib/logger"
 
 export const GET = withRBAC<RouteContext<{ packId: string; workflowId: string }>>(async (_request: any, _ctx: any, routeContext: RouteContext<{ packId: string; workflowId: string }>) => {

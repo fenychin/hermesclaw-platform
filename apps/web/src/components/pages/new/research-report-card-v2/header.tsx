@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 import type {
   ResearchReportBodyV2,
   ResearchReportV2Metadata,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 import type { ExistingExecutionTrace } from "@/types/research-report-v2-ui";
 import { safeTraceField } from "@/types/research-report-v2-ui";
 

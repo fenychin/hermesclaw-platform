@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { startWorkflowRun, executeStep } from "@/lib/server/workflow/runtime-engine"
 import { createApprovalCheckpoint, decideApprovalCheckpoint, ApprovalAlreadyDecidedError } from "@/lib/server/approval"

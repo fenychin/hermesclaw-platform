@@ -11,10 +11,10 @@
 import { actorFromSession } from "@/lib/server/audit"
 import { resolveAutomationLevel } from "@/types"
 import type { RiskLevel, AutomationLevel } from "@/types"
-import { ApprovalTriggerReason, type TaskEnvelope } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import { withTraceStep } from "./reasoning-trace"
 import { logger } from "@/lib/logger"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import { HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "./approval"
 
 export interface GuardrailPass {

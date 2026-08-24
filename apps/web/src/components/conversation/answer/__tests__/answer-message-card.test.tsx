@@ -20,7 +20,7 @@ import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerViewModel,
   type EvidenceRef,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // Mock next/dynamic to resolve the import and render in jsdom
 vi.mock("next/dynamic", () => ({

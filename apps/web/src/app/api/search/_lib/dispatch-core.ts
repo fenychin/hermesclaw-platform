@@ -19,7 +19,7 @@ import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 // P0-F.4 修复：统一审批入口（替代 prisma.approvalCheckpoint.create 直写）
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import type { RiskLevel, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import type { RiskLevel, ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { executeSearchTask } from "@/lib/server/search/execute-search-task"
 
 /**
@@ -39,7 +39,7 @@ import {
   buildSearchTaskEnvelope,
   resolveFailureAction,
   type SearchFrontendPrimary,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 /**

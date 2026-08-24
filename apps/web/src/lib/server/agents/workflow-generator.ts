@@ -28,7 +28,7 @@ import {
   callDeepSeekJson,
 } from "@/lib/server/llm-provider"
 import type { WorkflowNode, WorkflowEdge } from "@/lib/server/workflow/dag-types"
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryPrompt } from "@orrix/agent-os/sdk"
 
 // ---- 类型定义 ----
 

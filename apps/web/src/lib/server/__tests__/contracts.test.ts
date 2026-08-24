@@ -1,4 +1,4 @@
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { expect, describe, it } from 'vitest';
 import {
   createTaskEnvelope,
@@ -11,7 +11,7 @@ import {
   type CapabilityRegistration,
   type ConnectorLease,
   type HumanApprovalCheckpoint
-} from '@hermesclaw/event-contracts';
+} from '@orrix/agent-os/event-contracts';
 
 describe('Contracts Layer Tests', () => {
   it('should correctly createTaskEnvelope and fill default fields', () => {

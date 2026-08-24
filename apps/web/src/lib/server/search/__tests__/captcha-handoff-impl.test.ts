@@ -54,7 +54,7 @@ vi.mock("@/lib/server/audit", () => ({
 }))
 
 // emitEvent mock —— 避免触发真实 SSE
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   emitEvent: vi.fn(),
 }))
 

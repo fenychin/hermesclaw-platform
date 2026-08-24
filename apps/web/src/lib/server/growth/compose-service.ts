@@ -12,12 +12,9 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import {
-  computeMasterDuration,
-  buildFfmpegParams,
-  type ShotDefinition,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { ShotDefinition } from "./pack-contract-types"
 
 export async function composeMaster(
   workspaceId: string,
@@ -40,10 +37,11 @@ export async function composeMaster(
     : null
 
   // 音轨对齐（以音轨时长为准）
-  const durationSec = computeMasterDuration(voiceTracks)
+  const content = await loadGrowthContent()
+  const durationSec = content.computeMasterDuration(voiceTracks)
 
   // 确定性可复现参数（入审计）
-  const ffmpegParams = buildFfmpegParams({
+  const ffmpegParams = content.buildFfmpegParams({
     shotsCount: (script.storyboard as unknown as ShotDefinition[]).length,
     voiceTrackCount: voiceTracks.length,
     brandKit: {

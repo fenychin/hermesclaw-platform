@@ -17,9 +17,9 @@
 import { withRBAC } from "@/lib/server/api-handler";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { createApprovalCheckpoint, getApprovalCheckpoint } from "@/lib/server/approval";
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 import { resetCircuitBreaker, getCircuitBreakerState } from "@/lib/server/context-security/emergency-circuit-breaker";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 
 /**
  * POST /api/circuit-breaker/reset

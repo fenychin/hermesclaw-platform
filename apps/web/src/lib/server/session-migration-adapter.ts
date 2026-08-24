@@ -32,12 +32,12 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import type { AuditRiskLevel } from "@/types"
-import { emitEvent } from "@hermesclaw/openclaw-adapter"
-import { EXECUTION_EVENT_VERSION } from "@hermesclaw/event-contracts"
+import { emitEvent } from "@orrix/agent-os/adapter"
+import { EXECUTION_EVENT_VERSION } from "@orrix/agent-os/event-contracts"
 import {
   validateChannelMetadataWithVersion,
   CHANNEL_METADATA_SCHEMA_VERSION,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 类型定义
@@ -810,7 +810,7 @@ function mapDeliveryStatusToLiveStatus(deliveryStatus: string): string {
  * - writeCognitiveSessionDual / writeDeliverySessionDual 创建成功 → emit `session.created`
  * - updateDeliverySession 在 sessions-service 内调用本函数 → emit `session.ended` / `session.expired`
  *
- * 走的是 @hermesclaw/openclaw-adapter 的 emitEvent → localSsePublisher
+ * 走的是 @orrix/agent-os/adapter 的 emitEvent → localSsePublisher
  * （CLAUDE.md §3.2：apps/web 集成层可调用 openclaw-adapter 公共 API）。
  */
 export function emitSessionEvent(params: {

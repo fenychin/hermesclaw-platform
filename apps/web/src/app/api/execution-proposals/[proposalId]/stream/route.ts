@@ -12,7 +12,7 @@
  * - 不在 localStorage 保存 proposal、receipt、event、trace
  */
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
-import type { ExecutionProposal } from "@hermesclaw/event-contracts"
+import type { ExecutionProposal } from "@orrix/agent-os/event-contracts"
 import {
   getExecutionProposal,
   listExecutionProposalEvents,

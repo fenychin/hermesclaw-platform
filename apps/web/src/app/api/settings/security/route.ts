@@ -16,7 +16,7 @@ import { getDefaultInvitePassword } from "@/lib/server/invite/default-password";
 import { checkOriginForCsrf } from "@/lib/server/api-handler";
 import { rateLimitDistributed } from "@/lib/rate-limit";
 import { passwordSchema, validatePasswordStrength } from "@/lib/password-policy";
-import { normalizeEmail } from "@hermesclaw/event-contracts";
+import { normalizeEmail } from "@orrix/agent-os/event-contracts";
 
 export async function GET() {
   const session = await auth();

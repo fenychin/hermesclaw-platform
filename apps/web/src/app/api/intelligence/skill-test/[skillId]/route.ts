@@ -15,7 +15,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { SKILL_EXEC_MAP, type SkillExecContext } from "@/lib/server/agent-runtime/skill-executor"
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
+import { isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { isProviderAvailable } from "@/lib/server/llm-provider"
 import { logger } from "@/lib/logger"
 

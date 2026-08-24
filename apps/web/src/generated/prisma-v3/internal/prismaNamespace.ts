@@ -13268,6 +13268,9 @@ export const IndustryPackInstallationScalarFieldEnum = {
   installedBy: 'installedBy',
   uninstalledAt: 'uninstalledAt',
   uninstalledBy: 'uninstalledBy',
+  runtimeDisposers: 'runtimeDisposers',
+  runtimeMountedAt: 'runtimeMountedAt',
+  runtimeUnmountedAt: 'runtimeUnmountedAt',
   errorMessage: 'errorMessage',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

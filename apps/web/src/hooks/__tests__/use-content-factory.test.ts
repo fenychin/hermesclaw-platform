@@ -40,7 +40,7 @@ vi.mock("@/lib/server/workflow/runtime-engine", async (importOriginal) => {
 vi.mock("@/lib/server/approval", () => ({
   createApprovalCheckpoint: vi.fn(),
 }))
-vi.mock("@hermesclaw/industry-pack-sdk", () => ({
+vi.mock("@orrix/agent-os/sdk", () => ({
   compilePackManifest: (...a: any[]) => mocks.compilePackManifest(...a),
 }))
 

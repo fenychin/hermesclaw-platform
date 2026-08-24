@@ -1,7 +1,7 @@
 import { logger } from '@/lib/logger'
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { validateBody } from "@/lib/server/validators"
-import { HarnessProposalUpdateSchema } from "@hermesclaw/event-contracts"
+import { HarnessProposalUpdateSchema } from "@orrix/agent-os/event-contracts"
 import { buildWorkspaceContext, requireHarnessAdmin, type WorkspaceContext } from "@/lib/workspace"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { findProposalByIdOrAlias, decideProposal, serializeProposal } from "@/lib/server/harness-proposal-service"

@@ -18,7 +18,7 @@ import { NextResponse } from "next/server"
 import {
   RestoreArchivedCampaignRequestSchema,
   AuditAction,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import {
   withRBAC,

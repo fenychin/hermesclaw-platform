@@ -88,9 +88,10 @@ Industry Pack 无法修改 Hermes 核心治理/执行顺序、OpenClaw 核心事
 ## 版本状态（截至 2026-07-23）
 
 - 顶级包：`hermesclaw-v2` Workspace位于 v3.00.00（注意：即使目录是 v3，包名称仍然是 v2）。
-- Hermes 内核：`@hermesclaw/hermes-kernel` v0.1.0。
-- 运行时池：`@hermesclaw/hermes-runtime-pool` v0.1.0，M2 MVP 已完成。
-- OpenClaw 适配器：`@hermesclaw/openclaw-adapter` v0.2.0。
+- 底座伞包：`@orrix/agent-os`（Phase 5 合并原 `@hermesclaw/event-contracts`、`hermes-kernel`、`industry-pack-sdk`、`openclaw-adapter`、`hermes-runtime-pool` 五个包，含 event-contracts/kernel/sdk/adapter/runtime-pool 多入口）。
+- Hermes 内核：`@orrix/agent-os/kernel`（原 `@hermesclaw/hermes-kernel` v0.1.0）。
+- 运行时池：`@orrix/agent-os/runtime-pool`（原 `@hermesclaw/hermes-runtime-pool` v0.1.0，M2 MVP 已完成）。
+- Edge 执行层适配器：`@orrix/agent-os/adapter`（原 `@hermesclaw/openclaw-adapter` v0.2.0）。
 - AGENTS.md：V3.44.04-dev。
 - Industry Pack：
   - `foreign-trade` v1.2.0。

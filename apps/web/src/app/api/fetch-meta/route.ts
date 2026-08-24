@@ -2,7 +2,7 @@
  * GET /api/fetch-meta — URL 元数据抓取（title / description）
  *
  * P1-3 修复（CRITICAL SSRF 漏洞关闭）：
- *   1. 接入 `@hermesclaw/openclaw-adapter/browser` 的 `checkSsrf` + `assertDnsResolvedSafe`
+ *   1. 接入 `@orrix/agent-os/adapter/browser` 的 `checkSsrf` + `assertDnsResolvedSafe`
  *      - 静态 URL 结构校验：协议白名单 / hostname 黑名单 / 私网 IP / localhost / userinfo / 端口
  *      - DNS 解析后 IP 校验：防御 DNS rebinding（攻击者对静态校验返回公网 IP，对 fetch 返回内网 IP）
  *      - 重定向目标校验：fetch 跟随重定向前检查 Location header
@@ -14,7 +14,7 @@
 import { logger } from "@/lib/logger"
 import { rateLimitDistributed } from "@/lib/rate-limit"
 import { withRBAC } from "@/lib/server/api-handler"
-import { checkSsrf, assertDnsResolvedSafe, checkRedirectSsrf } from "@hermesclaw/openclaw-adapter/browser"
+import { checkSsrf, assertDnsResolvedSafe, checkRedirectSsrf } from "@orrix/agent-os/adapter/browser"
 
 export const runtime = "nodejs"
 

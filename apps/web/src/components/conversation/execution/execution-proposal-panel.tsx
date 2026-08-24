@@ -25,7 +25,7 @@ import type {
   ExecutionEvent,
   EvidenceRef,
   ExecutionSummary,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { ExecutionProposalCard } from "./execution-proposal-card"
 import { ExecutionProposalRecoveryBanner } from "./execution-proposal-recovery-banner"
 

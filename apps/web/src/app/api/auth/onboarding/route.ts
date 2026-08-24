@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import { installPack } from "@/lib/server/industry-pack-loader";
-import { compilePackManifest } from "@hermesclaw/industry-pack-sdk";
+import { compilePackManifest } from "@orrix/agent-os/sdk";
 import { z } from "zod";
 
 const onboardingSchema = z.object({

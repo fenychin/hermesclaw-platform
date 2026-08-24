@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs"
 import { resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import yaml from "yaml"
-import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
+import type { HarnessNodeResultV1 } from "@orrix/agent-os/event-contracts"
 
 /** repo 根目录（从本文件位置向上 6 层：harness-plan → server → lib → src → web → apps → 根）。 */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..")

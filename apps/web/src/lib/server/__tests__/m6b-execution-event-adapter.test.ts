@@ -23,7 +23,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { writeAuditLog } from "@/lib/server/audit"
@@ -67,7 +67,7 @@ function installEventCapture(): { captured: ExecutionEvent[]; uninstall: () => v
   const captured: ExecutionEvent[] = []
 
   // 动态 import 以获取 registerEventPublisher / localSsePublisher
-  import("@hermesclaw/openclaw-adapter").then((mod) => {
+  import("@orrix/agent-os/adapter").then((mod) => {
     mod.registerEventPublisher((event: ExecutionEvent) => {
       captured.push(event)
     })
@@ -77,7 +77,7 @@ function installEventCapture(): { captured: ExecutionEvent[]; uninstall: () => v
     captured,
     uninstall: () => {
       // 恢复默认 SSE publisher
-      import("@hermesclaw/openclaw-adapter").then((mod) => {
+      import("@orrix/agent-os/adapter").then((mod) => {
         mod.registerEventPublisher(mod.localSsePublisher as unknown as typeof mod.registerEventPublisher extends (p: infer P) => unknown ? P : never)
       }).catch(() => {})
     },
@@ -111,7 +111,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       })
     }
     // 在所有适配器测试前注册事件捕获
-    await import("@hermesclaw/openclaw-adapter").then((mod) => {
+    await import("@orrix/agent-os/adapter").then((mod) => {
       mod.registerEventPublisher(() => {
         // noop by default, will be overridden per-test
       })
@@ -129,7 +129,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
 
       // 安装自定义事件捕获
       const captured: ExecutionEvent[] = []
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher((event: ExecutionEvent) => {
         captured.push(event)
       })
@@ -171,7 +171,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       const adapter = await createAdapter(gateway)
 
       const captured: ExecutionEvent[] = []
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher((event: ExecutionEvent) => captured.push(event))
 
       adapter.start()
@@ -203,7 +203,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       const adapter = await createAdapter(gateway)
 
       const captured: ExecutionEvent[] = []
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher((event: ExecutionEvent) => captured.push(event))
 
       adapter.start()
@@ -228,7 +228,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       const adapter = await createAdapter(gateway)
 
       const captured: ExecutionEvent[] = []
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher((event: ExecutionEvent) => captured.push(event))
 
       adapter.start()
@@ -492,7 +492,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       const adapter = await createAdapter(gateway)
 
       // 安装捕获
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher(() => {})
 
       adapter.start()
@@ -512,7 +512,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       const adapter = await createAdapter(gateway)
 
       const captured: ExecutionEvent[] = []
-      const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+      const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
       registerEventPublisher((event: ExecutionEvent) => captured.push(event))
 
       adapter.start()

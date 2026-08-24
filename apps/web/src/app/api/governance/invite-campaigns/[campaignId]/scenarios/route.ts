@@ -11,7 +11,9 @@ import { NextResponse } from "next/server"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
-import { resolveScenarioRef } from "@hermesclaw/industry-pack-sdk"
+import { resolveScenarioRef } from "@orrix/agent-os/sdk"
+// P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
+import { DEFAULT_PACK_ID } from "@/lib/server/industry-pack-defaults"
 
 export const GET = withRBAC(
   async (
@@ -57,7 +59,7 @@ export const GET = withRBAC(
     const targetScenarioIds: string[] = JSON.parse(campaign.targetScenarioIds || "[]")
 
     const scenarioStatuses = targetScenarioIds.map((ref) => {
-      const resolution = resolveScenarioRef(ref)
+      const resolution = resolveScenarioRef(ref, DEFAULT_PACK_ID)
       return {
         scenarioRef: ref,
         resolved: resolution.resolved,

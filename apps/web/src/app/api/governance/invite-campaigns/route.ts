@@ -18,7 +18,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+// P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
+import { DEFAULT_PACK_ID } from "@/lib/server/industry-pack-defaults"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import {
   withRBAC,
 } from "@/lib/server/api-handler"
@@ -29,7 +31,7 @@ import {
   AuditAction,
   normalizeEmail,
   INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   decideOwnerApproval,
   resolveOwnerUserIds,
@@ -76,11 +78,12 @@ export const POST = withRBAC(
     const input = parsed.data
 
     // 1a. P1：校验 targetScenarioIds 引用了合法的 ScenarioPack
+    // P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
     const { resolveScenarioRef } = await import(
-      "@hermesclaw/industry-pack-sdk"
+      "@orrix/agent-os/sdk"
     )
     for (const scenarioRef of input.targetScenarioIds) {
-      const resolution = resolveScenarioRef(scenarioRef)
+      const resolution = resolveScenarioRef(scenarioRef, DEFAULT_PACK_ID)
       if (!resolution.resolved) {
         return NextResponse.json(
           {

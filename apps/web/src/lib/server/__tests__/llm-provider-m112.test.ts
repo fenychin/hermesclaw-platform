@@ -60,11 +60,11 @@ describe("LlmProvider M11.2 #11 扩展", () => {
     expect(isProviderAvailable("openai")).toBe(true)
   })
 
-  it("listLlmProviders 返回 5 个 provider 元数据", () => {
+  it("listLlmProviders 返回 7 个 provider 元数据（M11.2 后新增 zai/moonshot）", () => {
     const list: LlmProviderMeta[] = listLlmProviders()
-    expect(list).toHaveLength(5)
+    expect(list).toHaveLength(7)
     const ids = list.map((p) => p.id).sort()
-    expect(ids).toEqual(["anthropic", "deepseek", "gemini", "minimax", "openai"])
+    expect(ids).toEqual(["anthropic", "deepseek", "gemini", "minimax", "moonshot", "openai", "zai"])
     for (const p of list) {
       expect(typeof p.displayName).toBe("string")
       expect(p.displayName.length).toBeGreaterThan(0)

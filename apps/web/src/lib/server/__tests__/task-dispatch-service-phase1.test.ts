@@ -14,8 +14,8 @@
  * 遵守 AGENTS.md §3 / §4.7 与 CLAUDE.md §4.1、§8.1 审计留痕要求。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { TaskEnvelopeSchema, AuditAction } from "@hermesclaw/event-contracts"
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, AuditAction } from "@orrix/agent-os/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // Mock：叶子依赖（避免 intent-service 模块加载时的 LLM/外部调用）
@@ -34,7 +34,7 @@ vi.mock("@/lib/server/model-router", () => ({
   selectModel: vi.fn(),
 }))
 
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   isTavilyAvailable: vi.fn(() => false),
 }))
 

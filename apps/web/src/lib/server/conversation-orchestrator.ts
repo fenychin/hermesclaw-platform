@@ -9,9 +9,9 @@
  * 2. 创建 answerId / traceId / messageId
  * 3. 写 answer.composition.started 审计
  * 4. Hermes 判定 intent 和 answerMode
- * 5. 安全策略：chat/analysis 允许；research/code_review/workspace_analysis/task 阻断
+ * 5. 安全策略：chat/analysis/task 允许（task 自「对话即交付」重构 97faf462 起走受控交付管道）；research/code_review/workspace_analysis 阻断
  * 6. 阻断时返回 blocked AnswerViewModel
- * 7. chat/analysis 调用 AnswerCompositionService
+ * 7. 允许意图调用 AnswerCompositionService
  * 8. 异常处理：不泄露内部错误，写 answer.composition.failed，SSE 返回 answer.failed
  *
  * 禁止：
@@ -29,7 +29,7 @@ import {
   type AnswerStreamEvent,
   type AnswerViewModel,
   type ConversationIntent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { composeAnswer } from "./answer-composition-service"
@@ -201,8 +201,8 @@ const ALLOWED_INTENTS: ReadonlySet<ConversationIntent> = new Set([
 /**
  * 判断 intent 是否本批允许处理。
  *
- * - chat / analysis：允许
- * - research / code_review / workspace_analysis / task：阻断（需后续受控工作流）
+ * - chat / analysis / task：允许（task 自「对话即交付」重构 97faf462 起由 composeAnswer 受控管道交付）
+ * - research / code_review / workspace_analysis：阻断（需后续受控工作流）
  */
 export function isIntentAllowed(intent: ConversationIntent): boolean {
   return ALLOWED_INTENTS.has(intent)

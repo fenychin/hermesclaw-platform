@@ -11,7 +11,7 @@ import type {
   CapabilityContractV1,
   CapabilityImplementationV1,
   CapabilityRuntimeStatusV1,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 类型

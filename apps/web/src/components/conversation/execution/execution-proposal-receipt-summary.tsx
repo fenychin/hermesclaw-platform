@@ -11,7 +11,7 @@
 import { memo } from "react"
 import { FileCheck2, FileWarning, FileX } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalProjection } from "@orrix/agent-os/event-contracts"
 import {
   getReceiptCompletenessLabel,
   getReceiptCompletenessTone,

@@ -2,14 +2,16 @@
 
 Industry Pack不是放入存储库中的业务代码；它们是带有清单的可插入捆绑包。 SDK 包处理加载和验证。服务器端加载程序协调安装、能力注册和审计。
 
-来源：packages/industry-pack-sdk、apps/web/src/lib/server/industry-pack-loader.ts。
+来源：packages/agent-os/src/sdk、apps/web/src/lib/server/industry-pack-loader.ts。
+
+> 归档说明：该 SDK 包已并入 @orrix/agent-os 伞包（Phase 5），现为 SDK 子模块。
 
 ## SDK边界（包）
 
-来自packages/industry-pack-sdk/src/index.ts中的索引注释：
+来自packages/agent-os/src/sdk/index.ts中的索引注释：
 
 >- 仅加载和验证Industry Pack资产（清单、工作流、技能、仪表板、评估规则、提示）。
->- 与文件系统和 `@hermesclaw/event-contracts` 对话。不导入内部服务器代码。
+>- 与文件系统和 `@orrix/agent-os/event-contracts` 对话。不导入内部服务器代码。
 >- 加载由 Zod 严格验证控制；无效资产在持久化之前会被拒绝。
 
 ## SDK 公共导出

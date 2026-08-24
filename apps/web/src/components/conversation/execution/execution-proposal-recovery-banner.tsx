@@ -18,7 +18,7 @@ import { WifiOff, RotateCcw, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/sonner"
-import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalProjection } from "@orrix/agent-os/event-contracts"
 
 export interface ExecutionProposalRecoveryBannerProps {
   /** 提案 ID（用于标识恢复目标） */

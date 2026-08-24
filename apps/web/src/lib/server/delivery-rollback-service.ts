@@ -21,7 +21,7 @@ import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import type { DeliveryPlanPayload } from "@/lib/server/delivery-plan-service"
 
 // ============================================================

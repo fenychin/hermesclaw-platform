@@ -18,7 +18,7 @@
 import { memo, useState, useCallback, useId } from "react"
 import { ChevronDown, ExternalLink, Lock, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { ExecutionProposalStep } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalStep } from "@orrix/agent-os/event-contracts"
 import {
   getRiskLevelLabel,
   getRiskLevelTone,

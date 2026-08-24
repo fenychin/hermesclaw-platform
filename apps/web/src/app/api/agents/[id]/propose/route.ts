@@ -19,7 +19,7 @@ import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/serv
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { logger } from "@/lib/logger"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 输入校验

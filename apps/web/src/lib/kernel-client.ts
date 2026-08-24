@@ -1,4 +1,4 @@
-import type { KernelIntent, WorkflowPlan } from '@hermesclaw/hermes-kernel'
+import type { KernelIntent, WorkflowPlan } from '@orrix/agent-os/kernel'
 
 export async function planWorkflow(intent: KernelIntent): Promise<WorkflowPlan> {
   const res = await fetch('/api/orchestration', {

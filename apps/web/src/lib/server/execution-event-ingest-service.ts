@@ -28,7 +28,7 @@ import {
   ExecutionEventSchema,
   AuditAction,
   type ExecutionEvent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { updateAnswerExecutionProjection } from "@/lib/server/answer-execution-projection-service"
 
 // ─── 输入 ────────────────────────────────────────────────────────────────

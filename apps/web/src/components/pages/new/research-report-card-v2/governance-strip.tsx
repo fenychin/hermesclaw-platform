@@ -39,7 +39,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 import type { ExistingExecutionTrace } from "@/types/research-report-v2-ui";
 import { safeTraceField } from "@/types/research-report-v2-ui";
 

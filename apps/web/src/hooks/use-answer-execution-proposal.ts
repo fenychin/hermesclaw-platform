@@ -26,7 +26,7 @@ import type {
   ProposalApprovalStatus,
   AutomationLevel,
   RiskLevel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 export interface UseAnswerExecutionProposalOptions {
   answer: AnswerViewModel | null

@@ -11,13 +11,13 @@
 import { randomUUID } from "crypto";
 import { selectModel } from "@/lib/server/model-router";
 import { openChatStream } from "@/lib/server/llm-provider";
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk";
+import { loadIndustryPrompt } from "@orrix/agent-os/sdk";
 import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReasoningTrace } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
-import { AuditAction } from "@hermesclaw/event-contracts";
-import { createSseResponse } from "@hermesclaw/hermes-kernel";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
+import { createSseResponse } from "@orrix/agent-os/kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
@@ -29,7 +29,7 @@ import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
 import { classifyChatIntent } from "@/lib/server/intent-service";
 import { callLlmText, isProviderAvailable, DEFAULT_ANTHROPIC_MODEL, DEFAULT_DEEPSEEK_MODEL } from "@/lib/server/llm-provider";
-import { emitEvent } from "@hermesclaw/openclaw-adapter";
+import { emitEvent } from "@orrix/agent-os/adapter";
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
 import { bindCognitiveSession, completeCognitiveSession } from "@/lib/server/chat-cognitive-service";
 import { retrieveMemoryContext, writeChatMemory, backfillMemoryRefs } from "@/lib/server/chat-memory-service";
@@ -38,7 +38,7 @@ import { getCapsuleStore } from "@/lib/server/context-security/capsule-store";
 import { isContextInjectionBlocked } from "@/lib/server/context-security/emergency-circuit-breaker";
 import { evaluateOutput } from "@/lib/server/context-security/output-dlp-gate";
 import { auditContextCapsuleConsumeRejected } from "@/lib/server/context-security/audit-recorder";
-import type { ContextRequest } from "@hermesclaw/event-contracts";
+import type { ContextRequest } from "@orrix/agent-os/event-contracts";
 import { projectContextDispatcher } from "@/lib/server/project-context-dispatcher";
 import { parseJsonField } from "@/lib/api-utils";
 import { routeDualSpeed } from "@/lib/server/chat/dual-speed-router";
@@ -483,7 +483,7 @@ export async function handleChatPost(
       invokeBrowserTool: async ({ sessionId, toolName, args }) => {
         console.log(`[chat-route] invokeBrowserTool: sessionId=${sessionId?.slice(0, 8)}, toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
         const { createBrowserAIDepsHandle } = await import("@/lib/server/browser/ai-bridge");
-        const { browserNavigate, browserScreenshot, browserExtractText, browserClick, browserInputText, browserListInputs, browserListClickables } = await import("@hermesclaw/hermes-kernel");
+        const { browserNavigate, browserScreenshot, browserExtractText, browserClick, browserInputText, browserListInputs, browserListClickables } = await import("@orrix/agent-os/kernel");
         const handle = createBrowserAIDepsHandle({ workspaceId: ctx.workspaceId });
 
         // 2026-08-11 平台搜索预处理：search_platform 工具转为 navigate URL

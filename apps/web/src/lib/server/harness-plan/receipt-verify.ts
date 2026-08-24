@@ -9,7 +9,7 @@
  * receiptHash 不匹配 → RECEIPT_FORGED（读后核验，M12 完整版，此处做基础哈希比对）。
  */
 import { createHash } from "node:crypto"
-import type { ActionReceipt } from "@hermesclaw/event-contracts"
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 export type ReceiptVerifyCode = "RECEIPT_MISSING" | "RECEIPT_MISMATCH" | "RECEIPT_FAILED" | "RECEIPT_FORGED"
 

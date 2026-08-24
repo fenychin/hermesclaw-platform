@@ -23,7 +23,7 @@
 "use client"
 
 import { useState, useCallback, memo } from "react"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import type { AnswerStreamUiState } from "@/types/answer-ui"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"

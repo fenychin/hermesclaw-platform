@@ -13,7 +13,7 @@
  *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
-import type { ContextCapsule } from "@hermesclaw/event-contracts";
+import type { ContextCapsule } from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 import { isContextInjectionBlocked } from "./emergency-circuit-breaker";
 // p0-2-7：9 类审计事件落地

@@ -15,7 +15,7 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
 import { fingerprintEmail } from "@/lib/server/invite/token-hash"
-import { normalizeEmail } from "@hermesclaw/event-contracts"
+import { normalizeEmail } from "@orrix/agent-os/event-contracts"
 import { emailOrPhoneSchema } from "@/lib/account-id"
 import { rateLimitDistributed } from "@/lib/rate-limit"
 

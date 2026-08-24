@@ -22,7 +22,7 @@ import {
 import type { AuditRiskLevel } from "@/types"
 import { parseJsonField } from "@/lib/api-utils"
 import { withTraceStep } from "./reasoning-trace"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import {
   type LlmProvider,
   DEFAULT_ANTHROPIC_MODEL,

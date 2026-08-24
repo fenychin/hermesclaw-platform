@@ -1,0 +1,107 @@
+# inquiry-followup-v1 ScenarioPack — 询盘跟进场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: inquiry-followup-v1
+version: "1.0.0"
+name: "询盘跟进 v1"
+description: >
+  自动化分析入站询盘：意图分析 → 贸易合规风险评估 → AI 起草开发信草稿。
+  与黄金场景 inquiry-triage-v1 的区别：本场景直接对齐 inquiry-followup
+  工作流的完整三步流程（分析 / 风险 / 起草），适合已了解分诊逻辑的用户。
+
+entrypoint: workflow
+entrypointId: inquiry-followup
+
+requiredWorkflows:
+  - inquiry-followup
+requiredSkills:
+  - dev-letter
+  - result-first-delivery
+requiredAgents:
+  - agent-002
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: true   # AI 起草的回复邮件需人工审批后方可发送
+
+tokenPolicy:
+  maxRealLlmCalls: 6
+  allowedLlmNodeIds:
+    - step-analyze-inquiry
+    - step-check-risk
+    - step-auto-reply
+  contextBudget: 8000
+
+inputSchema:
+  type: object
+  required:
+    - inquiry_content
+  properties:
+    inquiry_content:
+      type: string
+      title: "原始询盘内容"
+      description: "粘贴收到的原始询盘邮件内容"
+      minLength: 20
+      ui:widget: textarea
+    customer_company:
+      type: string
+      title: "客户公司名称"
+      description: "客户公司名（可选，有助于画像匹配）"
+      default: ""
+      ui:widget: text
+    reply_tone:
+      type: string
+      title: "邮件语气"
+      description: "AI 起草回复邮件时采用的语气"
+      enum:
+        - professional
+        - friendly
+        - direct
+      default: professional
+      ui:widget: select
+
+displaySchema:
+  title: "询盘跟进"
+  summary: >
+    AI 将分析询盘意图、执行贸易合规风险评估，并自动起草高匹配度的回复邮件，
+    全程展示决策路径，邮件发送前需人工审批。
+  steps:
+    - id: "analyze"
+      title: "询盘分析"
+      description: "自动分析询盘意图，提取客户关注点与采买诉求"
+      order: 1
+    - id: "risk"
+      title: "风险评估"
+      description: "针对敏感国家、贸易壁垒、异常条款进行合规审查"
+      order: 2
+    - id: "draft"
+      title: "AI 起草回复"
+      description: "基于分析结果与知识库生成回复邮件草稿"
+      order: 3
+    - id: "approval"
+      title: "人工审批"
+      description: "审阅并编辑邮件草稿，批准后发送"
+      order: 4
+
+evaluationSchema:
+  type: object
+  properties:
+    intentAccuracy:
+      type: number
+      description: "意图分析准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    draftQuality:
+      type: number
+      description: "回复草稿质量评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - inquiry
+  - followup
+  - risk-check
+  - dev-letter
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

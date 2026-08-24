@@ -18,7 +18,7 @@ import { ExecutionProposalStatusBadge } from "../execution-proposal-status-badge
 import type {
   ExecutionProposalStatus,
   ExecutionProposalProjection,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 辅助函数：构造合法 ExecutionProposalProjection ─────────────────
 

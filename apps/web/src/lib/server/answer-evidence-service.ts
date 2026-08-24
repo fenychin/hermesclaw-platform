@@ -16,8 +16,8 @@
  * - 直接调用 Connector 产生证据
  */
 import crypto from "crypto"
-import type { EvidenceRef, EvidenceKind, EvidenceVerification } from "@hermesclaw/event-contracts"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import type { EvidenceRef, EvidenceKind, EvidenceVerification } from "@orrix/agent-os/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 

@@ -35,7 +35,7 @@
 
 import { spawn, type ChildProcess } from "child_process"
 import crypto from "crypto"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import type { GatewayClient } from "./gateway-client"
 
 // ============================================================
@@ -439,7 +439,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
   const { writeAuditLog } = await import("@/lib/server/audit")
   const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
   const { storeReceipt } = await import("@/lib/server/receipt-store")
-  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+  const { createExecutionEvent } = await import("@orrix/agent-os/adapter")
 
   const instanceId = `mcp-inst-${crypto.randomUUID()}`
   const leaseId = `lease-${crypto.randomUUID()}`
@@ -885,7 +885,7 @@ export async function stopMcpInstance(
   const { prisma } = await import("@/lib/prisma")
   const { writeAuditLog } = await import("@/lib/server/audit")
   const { storeReceipt } = await import("@/lib/server/receipt-store")
-  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+  const { createExecutionEvent } = await import("@orrix/agent-os/adapter")
 
   const handle = processHandleMap.get(instanceId)
 
@@ -1015,7 +1015,7 @@ function handleProcessExit(
   ;(async () => {
     const { prisma } = await import("@/lib/prisma")
     const { writeAuditLog } = await import("@/lib/server/audit")
-    const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+    const { createExecutionEvent } = await import("@orrix/agent-os/adapter")
 
     // 创建 RuntimeIncident（持久化故障记录）
     try {

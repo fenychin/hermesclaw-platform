@@ -23,7 +23,7 @@ import {
   withRBAC,
   type RouteContext,
 } from "@/lib/server/api-handler"
-import { AuditAction, normalizeEmail } from "@hermesclaw/event-contracts"
+import { AuditAction, normalizeEmail } from "@orrix/agent-os/event-contracts"
 import {
   generateRawToken,
   hashToken,

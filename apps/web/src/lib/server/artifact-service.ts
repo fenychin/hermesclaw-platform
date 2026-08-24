@@ -28,7 +28,7 @@ import {
   type ActionReceipt,
   type ArtifactCreatedEvent,
   type ArtifactFailedEvent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 

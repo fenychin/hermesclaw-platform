@@ -5,7 +5,7 @@
  * 硬门禁任一命中即 eligible=false 且不参与后续加权；样本量不足 → insufficient_data。
  * 零 DB / 零 I/O / 零副作用。
  */
-import type { CapabilityLifecycle, CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
+import type { CapabilityLifecycle, CapabilityRuntimeStatusV1 } from "@orrix/agent-os/event-contracts"
 
 /** 硬门禁事故类型（一票否决，不被综合高分抵消）。 */
 export const HARD_BLOCK_INCIDENTS = ["security", "compliance", "cross-tenant", "forged-receipt"] as const

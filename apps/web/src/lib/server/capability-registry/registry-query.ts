@@ -19,7 +19,7 @@ import {
   type CapabilityCandidateSet,
   type CapabilityExclusionCode,
   type CapabilityLifecycle,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { selectCapabilities, type CandidateWithObservation, type SelectContext } from "./selector/selector"
 import type { SelectorWeights } from "./selector/factors"
 import { writeRouteAudit } from "./route-audit"

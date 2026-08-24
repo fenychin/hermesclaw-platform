@@ -20,7 +20,7 @@
  * 失败策略：捕获异常并 console.error，不抛出。runtime-pool 的核心租约逻辑
  *          不应被审计写入阻塞（与 writeAuditLog 失败策略对齐）。
  */
-import type { AuditEntry, AuditLogWriter } from "@hermesclaw/hermes-runtime-pool"
+import type { AuditEntry, AuditLogWriter } from "@orrix/agent-os/runtime-pool"
 import { prisma } from "@/lib/prisma"
 
 export class PrismaAuditLogWriter implements AuditLogWriter {

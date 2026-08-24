@@ -32,7 +32,7 @@ import {
   type ClassificationCeiling,
   type ContextActor,
   type DataClassification,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 import {
   isContextInjectionBlocked,

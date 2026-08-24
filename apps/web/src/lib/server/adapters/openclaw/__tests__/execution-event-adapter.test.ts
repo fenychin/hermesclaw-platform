@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 
 class MockGatewayClient {
   private handlers = new Map<string, Array<(event: string, payload: unknown) => void>>()
@@ -44,7 +44,7 @@ describe("ExecutionEventAdapter（M11.2 device_event 修复）", () => {
 
   beforeEach(async () => {
     captured = []
-    const { registerEventPublisher } = await import("@hermesclaw/openclaw-adapter")
+    const { registerEventPublisher } = await import("@orrix/agent-os/adapter")
     registerEventPublisher((event: ExecutionEvent) => captured.push(event))
   })
 

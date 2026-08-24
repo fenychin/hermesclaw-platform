@@ -3,7 +3,7 @@
  * —— 对应 PRD 10.4 智能体中心，定义数字员工的完整数据结构
  */
 
-import type { AutomationLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
 export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack'

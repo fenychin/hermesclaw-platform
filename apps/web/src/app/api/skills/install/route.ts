@@ -200,7 +200,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     if (!skillDescription) skillDescription = (formData.get("description") as string) || ""
 
     // 用 SDK 对 SKILL.md 进行强格式校验 (P1)
-    const { validateSkillMd, parseFrontmatter: sdkParseFrontmatter } = await import("@hermesclaw/industry-pack-sdk")
+    const { validateSkillMd, parseFrontmatter: sdkParseFrontmatter } = await import("@orrix/agent-os/sdk")
     const validation = validateSkillMd(skillMdContent)
     if (!validation.valid) {
       // P0 修复（2026-08-22）：校验失败时区分"内容确实为空"与"解压失败"两种根因

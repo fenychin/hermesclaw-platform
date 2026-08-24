@@ -31,7 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { SafeExternalLink } from "@/components/common/external-link-guard";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 import { safeTraceField } from "@/types/research-report-v2-ui";
 
 export interface SourcesDrawerProps {

@@ -20,7 +20,7 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ─── 输入类型 ────────────────────────────────────────────────────────────
 

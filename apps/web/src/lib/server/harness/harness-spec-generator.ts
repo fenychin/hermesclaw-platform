@@ -11,7 +11,7 @@
  *   保持路由可用性，绝不抛错给上层。
  */
 import type { z } from "zod";
-import { HarnessSpecGenerateSchema } from "@hermesclaw/event-contracts";
+import { HarnessSpecGenerateSchema } from "@orrix/agent-os/event-contracts";
 
 /**
  * 输入类型：在 schema 推导基础上扩展 workspaceId（schema 不含此字段，

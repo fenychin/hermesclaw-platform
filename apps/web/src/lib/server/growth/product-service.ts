@@ -13,7 +13,7 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 /** 电商域名 → 平台标签（SIMULATED 解析用；真实环境由 OpenClaw 连接器产出） */
 const SHOP_HOSTS: Array<{ match: RegExp; platform: string }> = [

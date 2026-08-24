@@ -14,14 +14,9 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import {
-  HOT_REFERENCE_PLATFORMS,
-  normalizeHotReference,
-  computeTrendScore,
-  type HotReferenceRaw,
-  type NormalizedHotReference,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { HotReferenceRaw, NormalizedHotReference } from "./pack-contract-types"
 
 /** 单批摄入上限（防超大 payload 拖垮逐条 upsert） */
 export const MAX_HOT_REFERENCE_INGEST = 200
@@ -56,10 +51,11 @@ export function createSimulatedProvider(): HotReferenceProvider {
   return {
     id: "simulated",
     async fetchHotVideos({ region = "US", category, limit }) {
+      const content = await loadGrowthContent()
       const cat = category && SIM_CATEGORIES.includes(category) ? category : undefined
       const items: HotReferenceRaw[] = []
       for (let i = 0; i < limit; i++) {
-        const platform = HOT_REFERENCE_PLATFORMS[i % HOT_REFERENCE_PLATFORMS.length]
+        const platform = content.HOT_REFERENCE_PLATFORMS[i % content.HOT_REFERENCE_PLATFORMS.length]
         const seq = i + 1
         const c = cat ?? SIM_CATEGORIES[i % SIM_CATEGORIES.length]
         // 确定性伪随机（避免引入随机源导致测试不稳定）
@@ -149,12 +145,13 @@ export async function ingestHotReferences(
     throw new Error(`单批摄入上限 ${MAX_HOT_REFERENCE_INGEST} 条（当前 ${input.items.length}）`)
   }
 
+  const content = await loadGrowthContent()
   const now = new Date()
   const skipped: Array<{ platform?: string; videoId?: string; reason: string }> = []
   const normalized: NormalizedHotReference[] = []
 
   input.items.forEach((raw) => {
-    const r = normalizeHotReference(raw, now)
+    const r = content.normalizeHotReference(raw, now)
     if (r.ok) normalized.push(r.value)
     else skipped.push({ platform: raw.platform, reason: r.reason })
   })
@@ -249,12 +246,13 @@ export async function refreshHotReferenceMetrics(now: Date = new Date()) {
 
   let refreshed = 0
   const zero = BigInt(0)
+  const content = await loadGrowthContent()
   for (const r of records) {
     const engagementRate =
       r.views > zero
         ? Number(((r.likes + r.comments + r.shares) * BigInt(10000)) / r.views) / 10000
         : 0
-    const trendScore = computeTrendScore({
+    const trendScore = content.computeTrendScore({
       views: r.views,
       likes: r.likes,
       comments: r.comments,
@@ -355,7 +353,8 @@ export async function listHotReferences(workspaceId: string, q: HotReferenceList
 
   if (q.platform) {
     const platform = q.platform.trim().toUpperCase()
-    if (HOT_REFERENCE_PLATFORMS.includes(platform as never)) where.platform = platform
+    const content = await loadGrowthContent()
+    if (content.HOT_REFERENCE_PLATFORMS.includes(platform as never)) where.platform = platform
   }
   if (q.region?.trim()) where.region = q.region.trim().toUpperCase()
   if (q.category?.trim()) where.category = q.category.trim().toLowerCase()

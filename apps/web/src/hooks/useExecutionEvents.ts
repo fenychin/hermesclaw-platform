@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useSessionStore } from "@/stores/session-store";
 import type { EventStreamStatus } from "@/stores/session-store";
-import type { ExecutionEvent } from "@hermesclaw/event-contracts";
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts";
 // P2-3 修复：从公共模块导入重连/轮询常量
 import {
   MAX_RECONNECT_ATTEMPTS,

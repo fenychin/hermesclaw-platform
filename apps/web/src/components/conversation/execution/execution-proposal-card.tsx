@@ -36,7 +36,7 @@ import type {
   ExecutionEvent,
   EvidenceRef,
   ExecutionSummary,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   getProposalStatusLabel,
   getRiskLevelLabel,

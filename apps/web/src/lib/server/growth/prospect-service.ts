@@ -13,14 +13,9 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import { AuditAction, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
-import {
-  validateProspectImport,
-  dedupeProspects,
-  minimizeProspectFields,
-  scoreAgainstIcp,
-  type ProspectImportInput,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction, ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { loadGrowthLogic } from "./pack-modules"
+import type { ProspectImportInput } from "./pack-contract-types"
 
 export interface ImportProspectsResult {
   imported: number
@@ -33,7 +28,8 @@ export async function importProspects(
   input: ProspectImportInput,
 ): Promise<ImportProspectsResult> {
   // 1. 校验（source 已批准 / 证据 / ≤20）
-  const validation = validateProspectImport(input)
+  const logic = await loadGrowthLogic()
+  const validation = logic.validateProspectImport(input)
   if (!validation.ok) {
     throw new Error(validation.error)
   }
@@ -46,13 +42,13 @@ export async function importProspects(
   const existingKeys = new Set(existing.map((p) => `${p.companyName.trim().toLowerCase()}::${(p.country ?? "").toUpperCase()}`))
 
   // 3. 去重
-  const { unique, duplicates } = dedupeProspects(input.prospects, existingKeys)
+  const { unique, duplicates } = logic.dedupeProspects(input.prospects, existingKeys)
 
   // 4. 字段最小化 + 来源证据落库
   if (unique.length > 0) {
     await prisma.prospect.createMany({
-      data: unique.map((p) => {
-        const m = minimizeProspectFields(p) as {
+      data: unique.map((p: ProspectImportInput["prospects"][number]) => {
+        const m = logic.minimizeProspectFields(p) as {
           companyName: string
           country?: string
           source: string
@@ -109,8 +105,9 @@ export async function scoreProspects(
   if (prospects.length === 0) return { scored: 0, assessments: [] }
 
   const assessments: Array<{ prospectId: string; score: number; riskTags: string[] }> = []
+  const logic = await loadGrowthLogic()
   for (const p of prospects) {
-    const result = scoreAgainstIcp(
+    const result = logic.scoreAgainstIcp(
       {
         companyName: p.companyName,
         country: p.country ?? undefined,

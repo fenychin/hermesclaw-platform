@@ -27,7 +27,7 @@ import type {
   EvidenceRef,
   ExecutionSummary,
   ExecutionProposalProjection,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   getReceiptCompletenessLabel,
   getReceiptCompletenessTone,

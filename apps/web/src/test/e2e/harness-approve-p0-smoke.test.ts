@@ -26,7 +26,7 @@ vi.mock("server-only", () => ({}))
 
 import { prisma } from "@/lib/prisma"
 import { POST as approvePOST } from "@/app/api/harness/proposals/[id]/approve/route"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 const TEST_USER_ID = "user-e2e-123" // 与 setup.ts mock auth().user.id 对齐
 const TEST_WORKSPACE = `ws-harness-p0-${Date.now()}`

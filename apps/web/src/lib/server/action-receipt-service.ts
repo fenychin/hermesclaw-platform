@@ -11,7 +11,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import type { AuditRiskLevel } from "@/types"
 
 // ==============================

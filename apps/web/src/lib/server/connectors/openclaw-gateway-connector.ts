@@ -5,8 +5,8 @@
 // Contract: AGENTS.md §3.4 — ConnectorLease + ActionReceipt required.
 
 import crypto from "crypto"
-import { ActionReceiptSchema, type ActionReceipt } from "@hermesclaw/event-contracts"
-import { ConnectorLeaseSchema, type ConnectorLease } from "@hermesclaw/event-contracts"
+import { ActionReceiptSchema, type ActionReceipt } from "@orrix/agent-os/event-contracts"
+import { ConnectorLeaseSchema, type ConnectorLease } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"

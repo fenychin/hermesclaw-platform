@@ -9,7 +9,7 @@ import { useState } from "react"
 import { ExternalLink, ShieldAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { SafeExternalLink } from "@/components/common/external-link-guard"
-import type { EvidenceRef } from "@hermesclaw/event-contracts"
+import type { EvidenceRef } from "@orrix/agent-os/event-contracts"
 import {
   getEvidenceKindLabel,
   getVerificationDisplay,

@@ -99,7 +99,7 @@ import type { ConversationRenderableMessage } from "@/types/answer-ui"
 import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerViewModel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { createPlanningStreamState } from "@/types/answer-ui"
 
 // ─── 辅助函数 ─────────────────────────────────────────────────────

@@ -10,8 +10,8 @@
  * @module apps/web
  */
 import crypto from "crypto"
-import type { RuntimeApprovalPort } from "@hermesclaw/hermes-runtime-pool"
-import { ApprovalTriggerReason, type RuntimeLeaseRequest } from "@hermesclaw/event-contracts"
+import type { RuntimeApprovalPort } from "@orrix/agent-os/runtime-pool"
+import { ApprovalTriggerReason, type RuntimeLeaseRequest } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 // P0-F 修复：统一审批入口（替代 3 处 prisma.approvalCheckpoint.create 直写）

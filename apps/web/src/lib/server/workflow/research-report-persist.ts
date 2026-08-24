@@ -13,7 +13,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { auditedWrite } from "@/lib/server/audited-write"
-import { AuditAction, type ResearchReportBodyV2 } from "@hermesclaw/event-contracts"
+import { AuditAction, type ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts"
 
 export interface ResearchReportMetadata {
   schemaVersion: "2.0"

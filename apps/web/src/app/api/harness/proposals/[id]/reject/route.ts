@@ -13,7 +13,7 @@ import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
 import { actorFromSession, writeAuditLog } from "@/lib/server/audit";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { ApiResponse } from "@/lib/server/api-response";
-import { rejectHarnessProposal } from "@hermesclaw/hermes-kernel";
+import { rejectHarnessProposal } from "@orrix/agent-os/kernel";
 import {
   decideApprovalCheckpoint,
 } from "@/lib/server/approval";

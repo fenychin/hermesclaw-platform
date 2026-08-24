@@ -9,7 +9,7 @@ import {
   loadIndustryDashboards,
   loadIndustrySchemas,
   loadIndustryEvalRules,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 export const GET = withRBAC<RouteContext<{ packId: string }>>(async (_req: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ packId: string }>) => {
   let packId = "unknown"

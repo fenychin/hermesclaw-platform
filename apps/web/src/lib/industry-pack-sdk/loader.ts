@@ -1,1 +1,1 @@
-export * from '@hermesclaw/industry-pack-sdk'
+export * from '@orrix/agent-os/sdk'

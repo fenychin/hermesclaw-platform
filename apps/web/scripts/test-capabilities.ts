@@ -7,7 +7,7 @@ import {
   loadIndustryDashboards,
   loadIndustrySchemas,
   loadIndustryEvalRules
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 async function run() {
   const packId = "foreign-trade"

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import fs from 'fs'
 import path from 'path'
+import { loadPackSrcModule } from "./pack-module-loader"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "./audit"
 import {
@@ -9,9 +10,20 @@ import {
   reactivateCapability,
   CapabilityAlreadyRegisteredError
 } from "./capability-registry"
-import { validateManifest, type IndustryPackManifest } from "@hermesclaw/event-contracts"
-import { validateIndustryPackCompatibility } from "@hermesclaw/industry-pack-sdk"
-import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v3/client"
+import { validateManifest, type IndustryPackManifest } from "@orrix/agent-os/event-contracts"
+import type { PackRuntimeEffect, RuntimeDisposerMeta } from "@orrix/agent-os/event-contracts"
+import {
+  validateIndustryPackCompatibility,
+  compilePackManifest,
+  validateRuntimeModules,
+  mountPackEffects,
+  unmountPackEffects,
+  type MountDeps,
+  type PackRuntimeAuditEntry,
+} from "@orrix/agent-os/sdk"
+import { createPackRuntimeContext, type PackRuntimeContext } from "@orrix/agent-os/kernel"
+import { Prisma } from "@/generated/prisma-v3/client"
+import type { IndustryPackInstallation } from "@/generated/prisma-v3/client"
 import { compareSemver, satisfiesSemver } from "./utils/semver"
 export { satisfiesSemver }
 
@@ -64,6 +76,10 @@ export interface PackLoaderDeps {
   registerCapability?: typeof registerCapability
   deprecateCapability?: typeof deprecateCapability
   reactivateCapability?: typeof reactivateCapability
+  // Phase 2 Runtime 轨（可注入，单测用）
+  mountPackEffects?: typeof mountPackEffects
+  unmountPackEffects?: typeof unmountPackEffects
+  getPackRuntimeContext?: typeof getPackRuntimeContext
 }
 
 
@@ -75,6 +91,138 @@ function getSystemVersion(): string {
   } catch {
     return '0.0.0'
   }
+}
+
+// ─── Phase 2：Runtime 轨基础设施（双轨执行，docs/pack-runtime-context-design.md §5）───
+
+/**
+ * 进程级 PackRuntimeContext 单例（globalThis 防 Next dev 多模块实例重复创建）。
+ * Registry 内的挂载 key 已由集成层做 workspace scoped 化（见 scopeRuntimeEffects），
+ * 单例被同进程所有 workspace 共享而不互相覆盖。
+ */
+const RUNTIME_CONTEXT_KEY = Symbol.for("hermesclaw.packRuntimeContext")
+export function getPackRuntimeContext(): PackRuntimeContext {
+  const g = globalThis as typeof globalThis & { [RUNTIME_CONTEXT_KEY]?: PackRuntimeContext }
+  if (!g[RUNTIME_CONTEXT_KEY]) {
+    g[RUNTIME_CONTEXT_KEY] = createPackRuntimeContext()
+  }
+  return g[RUNTIME_CONTEXT_KEY]
+}
+
+/**
+ * RT-204：并发安装守卫（模块级 promise 链）。
+ * 同一 workspace 同一 packId 的 installPack 以串行链兜底：后请求在前者 create 完成后
+ * 重查 existing → PackAlreadyInstalledError（乐观锁语义：后请求失败，杜绝双写）。
+ * 锁键天然隔离不同 workspace / 不同 packId，互不阻塞。
+ */
+const INSTALL_GATE_KEY = Symbol.for("hermesclaw.installGates")
+function getInstallGates(): Map<string, Promise<unknown>> {
+  const g = globalThis as typeof globalThis & { [INSTALL_GATE_KEY]?: Map<string, Promise<unknown>> }
+  if (!g[INSTALL_GATE_KEY]) g[INSTALL_GATE_KEY] = new Map()
+  return g[INSTALL_GATE_KEY]
+}
+export function withInstallGate<T>(key: string, body: () => Promise<T>): Promise<T> {
+  const gates = getInstallGates()
+  const prev = gates.get(key) ?? Promise.resolve()
+  const run = prev.then(body, body)
+  const gate = run.then(() => undefined, () => undefined)
+  gates.set(key, gate)
+  Promise.resolve().then(() => {
+    if (gates.get(key) === gate) gates.delete(key)
+  })
+  return run
+}
+
+/** 行业包根目录探测（与 SDK loader resolvePacksDir 同源：cwd 三候选） */
+function resolvePackRoot(packId: string): string {
+  const candidates = [
+    path.join(process.cwd(), "industry-packs"),
+    path.resolve(process.cwd(), "..", "industry-packs"),
+    path.resolve(process.cwd(), "..", "..", "industry-packs"),
+  ]
+  const base = candidates.find((c) => fs.existsSync(c)) ?? candidates[candidates.length - 1]
+  return path.join(base, packId)
+}
+
+/**
+ * 能力缝动态 import：将包内相对模块路径（如 `./src/handlers/x.ts`）按磁盘
+ * 绝对路径加载。观照 mounter 契约 `await import(absolutePath)`，对 bundler
+ * 透明、避免生产构建静态解析失败；运行时不可用则由调用方降级。
+ */
+async function loadPackModule(packId: string, modulePath: string): Promise<unknown> {
+  return loadPackSrcModule(packId, modulePath)
+}
+
+/** 读取行业包文本资产（prompts/、dashboards/ 相对包根目录） */
+async function readPackAsset(packId: string, assetPath: string): Promise<string> {
+  const absPath = path.join(resolvePackRoot(packId), ...assetPath.split("/"))
+  return fs.promises.readFile(absPath, "utf8")
+}
+
+/**
+ * runtimeEffects 的挂载 key 做 workspace scoped 化（与 DB 轨 toScopedId 策略一致），
+ * 保证不同 workspace 安装同一 pack 时 Registry 内互不覆盖。
+ */
+function scopeRuntimeEffects(effects: PackRuntimeEffect[], workspaceId: string): PackRuntimeEffect[] {
+  const toScopedId = (id: string) => (id.startsWith(`${workspaceId}:`) ? id : `${workspaceId}:${id}`)
+  return effects.map((effect) => {
+    switch (effect.type) {
+      case "register-skill-executor":
+        return { ...effect, skillId: toScopedId(effect.skillId) }
+      case "register-prompt-section":
+        return { ...effect, sectionName: toScopedId(effect.sectionName) }
+      case "register-dashboard":
+        return { ...effect, dashboardId: toScopedId(effect.dashboardId) }
+      case "register-workflow-hook":
+        return { ...effect, workflowId: toScopedId(effect.workflowId) }
+      case "register-agent-binding":
+        return {
+          ...effect,
+          agentId: toScopedId(effect.agentId),
+          bindings: {
+            skills: effect.bindings.skills?.map(toScopedId),
+            connectors: effect.bindings.connectors?.map(toScopedId),
+          },
+        }
+    }
+  })
+}
+
+/**
+ * mounter 审计回调 → 应用层 AuditLog 桥接（动作名对齐设计文档 §6.5）。
+ * traceId 由调用方闭包传入，保证 Runtime 轨审计与生命周期主审计（pack.install.* 等）
+ * 共享同一 traceId，实现 RT-404 全链路贯穿追溯。
+ */
+function bridgeRuntimeAudit(
+  activeWriteAuditLog: (typeof writeAuditLog),
+  actor: string,
+  workspaceId: string,
+  traceId?: string,
+): MountDeps["writeAuditLog"] {
+  return (entry: PackRuntimeAuditEntry) => {
+    return activeWriteAuditLog({
+      actor,
+      action: entry.action,
+      targetType: 'pack',
+      targetId: entry.packId,
+      detail: `effectIndex=${entry.effectIndex ?? "-"}${entry.effectType ? ` type=${entry.effectType}` : ""}${entry.detail ? ` ${entry.detail}` : ""}`,
+      riskLevel: entry.action === 'pack.runtime.mount.failed' ? 'high' : 'low',
+      workspaceId,
+      traceId,
+    })
+  }
+}
+
+/** 从 manifest 快照提取 runtimeEffects（历史包未声明 → null，Runtime 轨跳过） */
+function extractRuntimeEffects(manifest: unknown): PackRuntimeEffect[] | null {
+  const effects = (manifest as { runtimeEffects?: unknown } | null)?.runtimeEffects
+  return Array.isArray(effects) && effects.length > 0 ? (effects as PackRuntimeEffect[]) : null
+}
+
+/** 从安装记录提取 disposer 元数据（历史包未挂载 → null，Runtime 轨跳过） */
+function extractDisposerMetas(inst: IndustryPackInstallation): RuntimeDisposerMeta[] | null {
+  const metas = inst.runtimeDisposers as unknown
+  return Array.isArray(metas) && metas.length > 0 ? (metas as RuntimeDisposerMeta[]) : null
 }
 
 // 敏感词处理
@@ -160,11 +308,33 @@ export async function installPack(
   installedBy?: string,
   deps?: PackLoaderDeps
 ): Promise<IndustryPackInstallation> {
+  // RT-204：并发守卫——同 workspace 同 packId 串行化，杜绝并发双写
+  return withInstallGate(`${workspaceId}:${manifest.packId}`, () =>
+    installPackSerialized(manifest, workspaceId, installedBy, deps)
+  )
+}
+
+async function installPackSerialized(
+  manifest: IndustryPackManifest,
+  workspaceId: string,
+  installedBy?: string,
+  deps?: PackLoaderDeps
+): Promise<IndustryPackInstallation> {
   const activePrisma = deps?.prisma || prisma
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
   const activeGetSystemVersion = deps?.getSystemVersion || getSystemVersion
   const activeRegisterCapability = deps?.registerCapability || registerCapability
   const activeDeprecateCapability = deps?.deprecateCapability || deprecateCapability
+
+  // P6-4：安装期校验 src/ 运行时模块契约（能力缝动态 import 的模块必须存在）。
+  // 将"运行期 503 降级"提前为"安装期 fail-fast"；未声明 runtimeModules 时跳过（向后兼容）。
+  const runtimeModuleErrors = validateRuntimeModules(manifest.packId, manifest)
+  if (runtimeModuleErrors.length > 0) {
+    throw new PackManifestInvalidError(
+      manifest.packId || 'unknown',
+      [`runtimeModules 契约校验失败：${runtimeModuleErrors.join("; ")}`],
+    )
+  }
 
   // 提取本包的所有资产 ID，用于在 Workspace 级做 ID 隔离
   const packAgentIds = new Set<string>()
@@ -231,9 +401,10 @@ export async function installPack(
   const compHermes = getApiVersion((manifest as any).compatibleHermesApi)
   const compRuntime = getApiVersion((manifest as any).compatibleRuntimeApi)
 
-  // 6. 预记录审计日志
+  // 6. 预记录审计日志（traceId 贯穿 DB 轨主审计与 Runtime 轨审计，RT-404）
   const activeCreateAuditEntry = deps?.createAuditEntry || createAuditEntry
   const activeUpdateAuditEntry = deps?.updateAuditEntry || updateAuditEntry
+  const traceId = `trace-${crypto.randomUUID()}`
 
   const auditResult = await activeCreateAuditEntry({
     actor: installedBy || 'system',
@@ -242,6 +413,7 @@ export async function installPack(
     targetId: manifest.packId,
     riskLevel: 'low',
     workspaceId,
+    traceId,
     contextSnapshot: {
       packId: manifest.packId,
       packVersion: manifest.packVersion,
@@ -690,14 +862,63 @@ export async function installPack(
       }
     }
 
-    // 8. 标记安装成功
+    // 7d-pre. 升级场景：先卸载旧版本的 Runtime 轨挂载
+    //   （旧版本即将被 8b 废弃；先退场避免同名 effect 的新旧覆盖残留）
+    const previousInstalled = await activePrisma.industryPackInstallation.findFirst({
+      where: {
+        workspaceId,
+        packId: manifest.packId,
+        status: 'installed',
+        id: { not: logRecordId },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (previousInstalled) {
+      const previousMetas = extractDisposerMetas(previousInstalled)
+      if (previousMetas) {
+        const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
+        await activeUnmount(manifest.packId, previousMetas, {
+          writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, installedBy || 'system', workspaceId, traceId),
+        })
+        await activePrisma.industryPackInstallation.update({
+          where: { id: previousInstalled.id },
+          data: { runtimeDisposers: Prisma.JsonNull, runtimeUnmountedAt: new Date() },
+        })
+      }
+    }
+
+    // 7d. Runtime 轨：按 manifest.runtimeEffects 挂载运行时副作用（设计文档 §5.1）
+    //     挂载失败时 mounter 内部已逆序回滚，随后异常落入下方 catch 执行 DB 轨回滚（RT-201）
+    const runtimeEffects = extractRuntimeEffects(manifest)
+    let runtimeDisposers: RuntimeDisposerMeta[] | null = null
+    if (runtimeEffects) {
+      const activeMount = deps?.mountPackEffects || mountPackEffects
+      const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
+      const mountResult = await activeMount(
+        manifest.packId,
+        scopeRuntimeEffects(runtimeEffects, workspaceId),
+        activeGetCtx(),
+        {
+          loadModule: loadPackModule,
+          readFile: readPackAsset,
+          writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, installedBy || 'system', workspaceId, traceId),
+        },
+      )
+      runtimeDisposers = mountResult.disposers
+    }
+
+    // 8. 标记安装成功（含 Runtime 轨挂载元数据）
     const capList = registeredCapIds.map(c => `${c.id}@${c.version}`)
     const updated = await activePrisma.industryPackInstallation.update({
       where: { id: logRecordId },
       data: {
         status: 'installed',
         installedCapabilities: JSON.stringify(capList),
-        installedAt: new Date()
+        installedAt: new Date(),
+        ...(runtimeDisposers ? {
+          runtimeDisposers: runtimeDisposers as unknown as Prisma.InputJsonValue,
+          runtimeMountedAt: new Date(),
+        } : {}),
       }
     })
 
@@ -803,9 +1024,10 @@ export async function uninstallPack(
     data: { status: 'uninstalling' }
   })
 
-  // 3. 预记录审计日志
+  // 3. 预记录审计日志（traceId 贯穿 DB 轨主审计与 Runtime 轨审计，RT-404）
   const activeCreateAuditEntry = deps?.createAuditEntry || createAuditEntry
   const activeUpdateAuditEntry = deps?.updateAuditEntry || updateAuditEntry
+  const traceId = `trace-${crypto.randomUUID()}`
 
   const auditResult = await activeCreateAuditEntry({
     actor: uninstalledBy || 'system',
@@ -814,6 +1036,7 @@ export async function uninstallPack(
     targetId: packId,
     riskLevel: 'medium',
     workspaceId,
+    traceId,
     contextSnapshot: {
       packId,
       packVersion
@@ -826,6 +1049,15 @@ export async function uninstallPack(
     capList = JSON.parse(inst.installedCapabilities)
   } catch {
     capList = []
+  }
+
+  // 4-pre. Runtime 轨先行：逆序执行 disposer（设计文档 §5.2；历史包无挂载则跳过）
+  const disposerMetas = extractDisposerMetas(inst)
+  if (disposerMetas) {
+    const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
+    await activeUnmount(packId, disposerMetas, {
+      writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, uninstalledBy || 'system', workspaceId, traceId),
+    })
   }
 
   try {
@@ -870,13 +1102,15 @@ export async function uninstallPack(
       }
     }
 
-    // 5. 更新状态为 uninstalled
+    // 5. 更新状态为 uninstalled（清空 Runtime 轨挂载元数据）
     const updated = await activePrisma.industryPackInstallation.update({
       where: { id: inst.id },
       data: {
         status: 'uninstalled',
         uninstalledAt: new Date(),
-        uninstalledBy: uninstalledBy || 'system'
+        uninstalledBy: uninstalledBy || 'system',
+        runtimeDisposers: Prisma.JsonNull,
+        runtimeUnmountedAt: new Date(),
       }
     })
 
@@ -963,7 +1197,7 @@ export async function listInstalledPacks(
     page?: number
     pageSize?: number
   }
-): Promise<{ packs: IndustryPackInstallation[]; total: number }> {
+): Promise<{ packs: (IndustryPackInstallation & { latestVersion: string })[]; total: number }> {
   const page = options?.page || 1
   const pageSize = options?.pageSize || 10
   const skip = (page - 1) * pageSize
@@ -991,7 +1225,21 @@ export async function listInstalledPacks(
     })
   ])
 
-  return { packs, total }
+  // P6-3 版本 bug 修复：附加 manifest 最新版本，供升级弹窗/徽章等 UI 数据驱动
+  // （此前 pack-upgrade-modal 硬编码 LATEST_VERSIONS=1.1.0，与 manifest 实际 1.2.0 脱节，
+  //   导致已安装 1.1.0 的用户永远收不到升级提示）。
+  // compilePackManifest 有 SDK 层缓存；manifest 编译失败时降级为当前安装版本，不阻断列表。
+  const packsWithLatest = packs.map((p) => {
+    let latestVersion = p.packVersion
+    try {
+      latestVersion = compilePackManifest(p.packId).packVersion ?? p.packVersion
+    } catch {
+      // manifest 缺失/非法：保持当前版本，避免误导升级
+    }
+    return { ...p, latestVersion }
+  })
+
+  return { packs: packsWithLatest, total }
 }
 
 /**
@@ -1087,9 +1335,10 @@ export async function deactivatePack(
     throw new PackInstallationNotFoundError(packId)
   }
 
-  // 2. 预记录审计日志
+  // 2. 预记录审计日志（traceId 贯穿 DB 轨主审计与 Runtime 轨审计，RT-404）
   const activeCreateAuditEntry = deps?.createAuditEntry || createAuditEntry
   const activeUpdateAuditEntry = deps?.updateAuditEntry || updateAuditEntry
+  const traceId = `trace-${crypto.randomUUID()}`
 
   const auditResult = await activeCreateAuditEntry({
     actor: deactivatedBy || 'system',
@@ -1098,6 +1347,7 @@ export async function deactivatePack(
     targetId: packId,
     riskLevel: 'medium',
     workspaceId,
+    traceId,
     contextSnapshot: {
       packId,
       packVersion: inst.packVersion
@@ -1110,6 +1360,15 @@ export async function deactivatePack(
     capList = JSON.parse(inst.installedCapabilities)
   } catch {
     capList = []
+  }
+
+  // 3-pre. Runtime 轨先行：逆序执行 disposer（设计文档 §5.3；历史包无挂载则跳过）
+  const deactivateDisposerMetas = extractDisposerMetas(inst)
+  if (deactivateDisposerMetas) {
+    const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
+    await activeUnmount(packId, deactivateDisposerMetas, {
+      writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, deactivatedBy || 'system', workspaceId, traceId),
+    })
   }
 
   try {
@@ -1128,11 +1387,13 @@ export async function deactivatePack(
       )
     }
 
-    // 4. 更新状态为 paused
+    // 4. 更新状态为 paused（清空 Runtime 轨挂载元数据）
     const updated = await activePrisma.industryPackInstallation.update({
       where: { id: inst.id },
       data: {
-        status: 'paused'
+        status: 'paused',
+        runtimeDisposers: Prisma.JsonNull,
+        runtimeUnmountedAt: new Date(),
       }
     })
 
@@ -1186,9 +1447,10 @@ export async function activatePack(
     throw new PackInstallationNotFoundError(packId)
   }
 
-  // 2. 预记录审计日志
+  // 2. 预记录审计日志（traceId 贯穿 DB 轨主审计与 Runtime 轨审计，RT-404）
   const activeCreateAuditEntry = deps?.createAuditEntry || createAuditEntry
   const activeUpdateAuditEntry = deps?.updateAuditEntry || updateAuditEntry
+  const traceId = `trace-${crypto.randomUUID()}`
 
   const auditResult = await activeCreateAuditEntry({
     actor: activatedBy || 'system',
@@ -1197,6 +1459,7 @@ export async function activatePack(
     targetId: packId,
     riskLevel: 'medium',
     workspaceId,
+    traceId,
     contextSnapshot: {
       packId,
       packVersion: inst.packVersion
@@ -1226,11 +1489,35 @@ export async function activatePack(
       )
     }
 
-    // 4. 更新状态为 installed
+    // 3b. Runtime 轨：重新挂载（设计文档 §5.3，从 manifest 快照读取 runtimeEffects）
+    const activateRuntimeEffects = extractRuntimeEffects(inst.manifest)
+    let activateDisposers: RuntimeDisposerMeta[] | null = null
+    if (activateRuntimeEffects) {
+      const activeMount = deps?.mountPackEffects || mountPackEffects
+      const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
+      const mountResult = await activeMount(
+        packId,
+        scopeRuntimeEffects(activateRuntimeEffects, workspaceId),
+        activeGetCtx(),
+        {
+          loadModule: loadPackModule,
+          readFile: readPackAsset,
+          writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, activatedBy || 'system', workspaceId, traceId),
+        },
+      )
+      activateDisposers = mountResult.disposers
+    }
+
+    // 4. 更新状态为 installed（含 Runtime 轨挂载元数据）
     const updated = await activePrisma.industryPackInstallation.update({
       where: { id: inst.id },
       data: {
-        status: 'installed'
+        status: 'installed',
+        ...(activateDisposers ? {
+          runtimeDisposers: activateDisposers as unknown as Prisma.InputJsonValue,
+          runtimeMountedAt: new Date(),
+          runtimeUnmountedAt: null,
+        } : {}),
       }
     })
 
@@ -1343,7 +1630,8 @@ export async function rollbackPack(
     throw new Error(`回滚目标版本 ${targetPackVersion} 与当前版本相同，无需回滚`)
   }
 
-  // 3. 预记录审计日志
+  // 3. 预记录审计日志（traceId 贯穿 DB 轨主审计与 Runtime 轨审计，RT-404）
+  const traceId = `trace-${crypto.randomUUID()}`
   const auditResult = await activeCreateAuditEntry({
     actor: rolledBackBy || 'system',
     action: 'pack.rollback.started',
@@ -1351,6 +1639,7 @@ export async function rollbackPack(
     targetId: packId,
     riskLevel: 'high',
     workspaceId,
+    traceId,
     contextSnapshot: {
       packId,
       fromVersion: currentVersion,
@@ -1368,6 +1657,15 @@ export async function rollbackPack(
   try { targetCapList = JSON.parse(targetInst.installedCapabilities) } catch { /* ignore */ }
 
   try {
+    // 5-pre. Runtime 轨先行：卸载当前版本的运行时挂载（设计文档 §5.4；历史包无挂载则跳过）
+    const currentDisposerMetas = extractDisposerMetas(currentInst)
+    if (currentDisposerMetas) {
+      const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
+      await activeUnmount(packId, currentDisposerMetas, {
+        writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, rolledBackBy || 'system', workspaceId, traceId),
+      })
+    }
+
     // 5a. 废弃当前版本的所有能力
     for (const capStr of currentCapList) {
       const atIdx = capStr.lastIndexOf('@')
@@ -1535,10 +1833,33 @@ export async function rollbackPack(
       }
     }
 
-    // 6. 更新 installation 记录状态
+    // 5d. Runtime 轨：重新挂载目标版本的运行时副作用（设计文档 §5.4）
+    const targetRuntimeEffects = extractRuntimeEffects(targetInst.manifest)
+    let targetDisposers: RuntimeDisposerMeta[] | null = null
+    if (targetRuntimeEffects) {
+      const activeMount = deps?.mountPackEffects || mountPackEffects
+      const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
+      const mountResult = await activeMount(
+        packId,
+        scopeRuntimeEffects(targetRuntimeEffects, workspaceId),
+        activeGetCtx(),
+        {
+          loadModule: loadPackModule,
+          readFile: readPackAsset,
+          writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, rolledBackBy || 'system', workspaceId, traceId),
+        },
+      )
+      targetDisposers = mountResult.disposers
+    }
+
+    // 6. 更新 installation 记录状态（含 Runtime 轨挂载元数据）
     const previousInstallation = await activePrisma.industryPackInstallation.update({
       where: { id: currentInst.id },
-      data: { status: 'deprecated' }
+      data: {
+        status: 'deprecated',
+        runtimeDisposers: Prisma.JsonNull,
+        runtimeUnmountedAt: new Date(),
+      }
     })
 
     const restoredInstallation = await activePrisma.industryPackInstallation.update({
@@ -1548,7 +1869,12 @@ export async function rollbackPack(
         installedAt: new Date(),
         installedBy: rolledBackBy || 'system',
         uninstalledAt: null,
-        uninstalledBy: null
+        uninstalledBy: null,
+        ...(targetDisposers ? {
+          runtimeDisposers: targetDisposers as unknown as Prisma.InputJsonValue,
+          runtimeMountedAt: new Date(),
+          runtimeUnmountedAt: null,
+        } : {}),
       }
     })
 
@@ -1598,4 +1924,63 @@ export async function rollbackPack(
 
     throw error
   }
+}
+
+/**
+ * RT-205：进程重启后重建 Runtime 轨挂载。
+ *
+ * 背景：InMemory PackRuntimeContext 随进程重启而清空，但 DB 轨的 IndustryPackInstallation
+ * 仍持 status='installed' + runtimeDisposers 元数据。本函数按 workspace 扫描已安装且
+ * 留有挂载元数据的记录，从记录中的 manifest 快照重新提取 runtimeEffects，
+ * workspace scoped 化后重新 mount，实现"从元数据重建挂载"。
+ *
+ * 幂等性：重建仅针对 status='installed' 且携 runtimeDisposers 的空挂载记录；
+ * 已挂载（ctx 中已存在）的场景由调用方（如进程启动编排）自行权衡，本函数不做去重。
+ *
+ * @returns 成功重建的安装记录数（单条失败仅记录并继续，不阻断整体重建）
+ */
+export interface RehydrateRuntimeDeps extends PackLoaderDeps {
+  loadModule?: (packId: string, modulePath: string) => Promise<unknown>
+  readFile?: (packId: string, assetPath: string) => Promise<string>
+}
+export async function rehydrateWorkspaceRuntime(
+  workspaceId: string,
+  deps?: RehydrateRuntimeDeps,
+): Promise<{ rehydrated: number }> {
+  const activePrisma = deps?.prisma || prisma
+  const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
+  const activeMount = deps?.mountPackEffects || mountPackEffects
+
+  const installed = await activePrisma.industryPackInstallation.findMany({
+    where: { workspaceId, status: 'installed' },
+  })
+
+  let rehydrated = 0
+  for (const rec of installed) {
+    const disposers = extractDisposerMetas(rec)
+    if (!disposers || disposers.length === 0) continue
+    const runtimeEffects = extractRuntimeEffects(rec.manifest as unknown as IndustryPackManifest)
+    if (!runtimeEffects || runtimeEffects.length === 0) continue
+
+    try {
+      await activeMount(
+        rec.packId,
+        scopeRuntimeEffects(runtimeEffects, workspaceId),
+        activeGetCtx(),
+        {
+          loadModule: deps?.loadModule || loadPackModule,
+          readFile: deps?.readFile || readPackAsset,
+          // 重建属进程启动编排，不落单条审计（避免依赖具体 actor）
+          writeAuditLog: undefined,
+        },
+      )
+      rehydrated++
+    } catch (err) {
+      console.error(
+        `[rehydrateWorkspaceRuntime] ${rec.packId}@${rec.packVersion} 重建挂载失败：`,
+        err instanceof Error ? err.message : String(err),
+      )
+    }
+  }
+  return { rehydrated }
 }

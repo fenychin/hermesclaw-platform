@@ -21,7 +21,7 @@ import { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/ser
 import {
   createExecutionEvent,
   emitEvent,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { z } from "zod"
 
 export const runtime = "nodejs"

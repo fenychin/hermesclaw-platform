@@ -14,7 +14,7 @@
  * - 后向：KnowledgeQueryEnvelope 使用与 HarnessPlan 相同的 taskId / workflowRunId，
  *   使后续 ACTION 节点的 ActionReceipt 能通过同一 taskId 回溯到本次检索证据。
  */
-import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
+import type { HarnessNodeResultV1 } from "@orrix/agent-os/event-contracts"
 import type { KnowledgeAssetStore } from "./store"
 
 /** 知识检索能力的 entryRef 前缀约定（第 1 步：evidenceRef 格式约定）。 */

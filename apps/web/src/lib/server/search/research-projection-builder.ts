@@ -20,7 +20,7 @@ import type {
   EvidenceContextItem,
   EngineAttemptProjection,
   BudgetProjection,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 常量 ────────────────────────────────────────────────────────────────
 

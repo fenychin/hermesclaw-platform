@@ -14,15 +14,15 @@
  */
 
 import crypto from 'crypto'
-import { ExecutionEventSchema, type ExecutionEvent, TaskEnvelopeSchema, type TaskEnvelope } from '@hermesclaw/event-contracts'
+import { ExecutionEventSchema, type ExecutionEvent, TaskEnvelopeSchema, type TaskEnvelope } from '@orrix/agent-os/event-contracts'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
 import { validateTaskAutomationLevel } from '@/lib/server/guardrail'
 
 // ── 事件订阅/广播：直接 re-export ──
-export { subscribeExecutionEvents, emitBusEvent } from '@hermesclaw/openclaw-adapter'
+export { subscribeExecutionEvents, emitBusEvent } from '@orrix/agent-os/adapter'
 
 // ── 仅本地保留：dispatchTaskEnvelope（HTTP connector + audit 域逻辑）──
-import { emitBusEvent as _emitBus } from '@hermesclaw/openclaw-adapter'
+import { emitBusEvent as _emitBus } from '@orrix/agent-os/adapter'
 
 /**
  * 分发并执行任务封包（Hermes Kernel 编排层）
@@ -105,7 +105,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
       quality: 'high',
     })
 
-    const { ExecutionSummarySchema } = await import('@hermesclaw/event-contracts')
+    const { ExecutionSummarySchema } = await import('@orrix/agent-os/event-contracts')
     ExecutionSummarySchema.parse({
       summaryId: `sum-${crypto.randomUUID()}`,
       taskId,
@@ -121,7 +121,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
     const errMsg = err instanceof Error ? err.message : String(err)
     broadcast('run.failed', 'failed', { error: errMsg, message: `Task ${taskId} execution failed` })
     try {
-      const { ExecutionSummarySchema } = await import('@hermesclaw/event-contracts')
+      const { ExecutionSummarySchema } = await import('@orrix/agent-os/event-contracts')
       ExecutionSummarySchema.parse({
         summaryId: `sum-${crypto.randomUUID()}`,
         taskId,

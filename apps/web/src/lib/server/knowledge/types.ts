@@ -18,7 +18,7 @@ import type {
   KnowledgeAssetStatus,
   KnowledgeEvidenceLocator,
   KnowledgeAnswerStatus,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 /** 资产库实体。 */
 export interface KnowledgeAsset {

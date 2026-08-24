@@ -4,7 +4,7 @@ import {
   buildGovernanceContext,
   toRegistryErrorResponse,
 } from "@/lib/server/capability-registry/registry-service"
-import type { CapabilityLifecycle } from "@hermesclaw/event-contracts"
+import type { CapabilityLifecycle } from "@orrix/agent-os/event-contracts"
 
 const err = (e: unknown) =>
   toRegistryErrorResponse(e) ?? Response.json({ success: false, error: "服务器内部错误" }, { status: 500 })

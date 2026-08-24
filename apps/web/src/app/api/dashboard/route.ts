@@ -1,6 +1,6 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { getDashboardOverview } from "@hermesclaw/hermes-kernel"
+import { getDashboardOverview } from "@orrix/agent-os/kernel"
 import { prisma } from "@/lib/prisma"
 
 export const revalidate = 60

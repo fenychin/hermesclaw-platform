@@ -38,6 +38,8 @@ export type IndustryPackInstallationMinAggregateOutputType = {
   installedBy: string | null
   uninstalledAt: Date | null
   uninstalledBy: string | null
+  runtimeMountedAt: Date | null
+  runtimeUnmountedAt: Date | null
   errorMessage: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -57,6 +59,8 @@ export type IndustryPackInstallationMaxAggregateOutputType = {
   installedBy: string | null
   uninstalledAt: Date | null
   uninstalledBy: string | null
+  runtimeMountedAt: Date | null
+  runtimeUnmountedAt: Date | null
   errorMessage: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -77,6 +81,9 @@ export type IndustryPackInstallationCountAggregateOutputType = {
   installedBy: number
   uninstalledAt: number
   uninstalledBy: number
+  runtimeDisposers: number
+  runtimeMountedAt: number
+  runtimeUnmountedAt: number
   errorMessage: number
   createdAt: number
   updatedAt: number
@@ -98,6 +105,8 @@ export type IndustryPackInstallationMinAggregateInputType = {
   installedBy?: true
   uninstalledAt?: true
   uninstalledBy?: true
+  runtimeMountedAt?: true
+  runtimeUnmountedAt?: true
   errorMessage?: true
   createdAt?: true
   updatedAt?: true
@@ -117,6 +126,8 @@ export type IndustryPackInstallationMaxAggregateInputType = {
   installedBy?: true
   uninstalledAt?: true
   uninstalledBy?: true
+  runtimeMountedAt?: true
+  runtimeUnmountedAt?: true
   errorMessage?: true
   createdAt?: true
   updatedAt?: true
@@ -137,6 +148,9 @@ export type IndustryPackInstallationCountAggregateInputType = {
   installedBy?: true
   uninstalledAt?: true
   uninstalledBy?: true
+  runtimeDisposers?: true
+  runtimeMountedAt?: true
+  runtimeUnmountedAt?: true
   errorMessage?: true
   createdAt?: true
   updatedAt?: true
@@ -230,6 +244,9 @@ export type IndustryPackInstallationGroupByOutputType = {
   installedBy: string
   uninstalledAt: Date | null
   uninstalledBy: string | null
+  runtimeDisposers: runtime.JsonValue | null
+  runtimeMountedAt: Date | null
+  runtimeUnmountedAt: Date | null
   errorMessage: string | null
   createdAt: Date
   updatedAt: Date
@@ -271,6 +288,9 @@ export type IndustryPackInstallationWhereInput = {
   installedBy?: Prisma.StringFilter<"IndustryPackInstallation"> | string
   uninstalledAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   uninstalledBy?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  runtimeDisposers?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  runtimeMountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
+  runtimeUnmountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
@@ -291,6 +311,9 @@ export type IndustryPackInstallationOrderByWithRelationInput = {
   installedBy?: Prisma.SortOrder
   uninstalledAt?: Prisma.SortOrderInput | Prisma.SortOrder
   uninstalledBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeDisposers?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeMountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeUnmountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -315,6 +338,9 @@ export type IndustryPackInstallationWhereUniqueInput = Prisma.AtLeast<{
   installedBy?: Prisma.StringFilter<"IndustryPackInstallation"> | string
   uninstalledAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   uninstalledBy?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  runtimeDisposers?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  runtimeMountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
+  runtimeUnmountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
@@ -335,6 +361,9 @@ export type IndustryPackInstallationOrderByWithAggregationInput = {
   installedBy?: Prisma.SortOrder
   uninstalledAt?: Prisma.SortOrderInput | Prisma.SortOrder
   uninstalledBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeDisposers?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeMountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  runtimeUnmountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -361,6 +390,9 @@ export type IndustryPackInstallationScalarWhereWithAggregatesInput = {
   installedBy?: Prisma.StringWithAggregatesFilter<"IndustryPackInstallation"> | string
   uninstalledAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IndustryPackInstallation"> | Date | string | null
   uninstalledBy?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  runtimeDisposers?: Prisma.JsonNullableWithAggregatesFilter<"IndustryPackInstallation">
+  runtimeMountedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IndustryPackInstallation"> | Date | string | null
+  runtimeUnmountedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"IndustryPackInstallation"> | Date | string
@@ -381,6 +413,9 @@ export type IndustryPackInstallationCreateInput = {
   installedBy?: string
   uninstalledAt?: Date | string | null
   uninstalledBy?: string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Date | string | null
+  runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -401,6 +436,9 @@ export type IndustryPackInstallationUncheckedCreateInput = {
   installedBy?: string
   uninstalledAt?: Date | string | null
   uninstalledBy?: string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Date | string | null
+  runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -421,6 +459,9 @@ export type IndustryPackInstallationUpdateInput = {
   installedBy?: Prisma.StringFieldUpdateOperationsInput | string
   uninstalledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   uninstalledBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -441,6 +482,9 @@ export type IndustryPackInstallationUncheckedUpdateInput = {
   installedBy?: Prisma.StringFieldUpdateOperationsInput | string
   uninstalledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   uninstalledBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -461,6 +505,9 @@ export type IndustryPackInstallationCreateManyInput = {
   installedBy?: string
   uninstalledAt?: Date | string | null
   uninstalledBy?: string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Date | string | null
+  runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -481,6 +528,9 @@ export type IndustryPackInstallationUpdateManyMutationInput = {
   installedBy?: Prisma.StringFieldUpdateOperationsInput | string
   uninstalledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   uninstalledBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -501,6 +551,9 @@ export type IndustryPackInstallationUncheckedUpdateManyInput = {
   installedBy?: Prisma.StringFieldUpdateOperationsInput | string
   uninstalledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   uninstalledBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeDisposers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -527,6 +580,9 @@ export type IndustryPackInstallationCountOrderByAggregateInput = {
   installedBy?: Prisma.SortOrder
   uninstalledAt?: Prisma.SortOrder
   uninstalledBy?: Prisma.SortOrder
+  runtimeDisposers?: Prisma.SortOrder
+  runtimeMountedAt?: Prisma.SortOrder
+  runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -546,6 +602,8 @@ export type IndustryPackInstallationMaxOrderByAggregateInput = {
   installedBy?: Prisma.SortOrder
   uninstalledAt?: Prisma.SortOrder
   uninstalledBy?: Prisma.SortOrder
+  runtimeMountedAt?: Prisma.SortOrder
+  runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -565,6 +623,8 @@ export type IndustryPackInstallationMinOrderByAggregateInput = {
   installedBy?: Prisma.SortOrder
   uninstalledAt?: Prisma.SortOrder
   uninstalledBy?: Prisma.SortOrder
+  runtimeMountedAt?: Prisma.SortOrder
+  runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -587,6 +647,9 @@ export type IndustryPackInstallationSelect<ExtArgs extends runtime.Types.Extensi
   installedBy?: boolean
   uninstalledAt?: boolean
   uninstalledBy?: boolean
+  runtimeDisposers?: boolean
+  runtimeMountedAt?: boolean
+  runtimeUnmountedAt?: boolean
   errorMessage?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -607,6 +670,9 @@ export type IndustryPackInstallationSelectCreateManyAndReturn<ExtArgs extends ru
   installedBy?: boolean
   uninstalledAt?: boolean
   uninstalledBy?: boolean
+  runtimeDisposers?: boolean
+  runtimeMountedAt?: boolean
+  runtimeUnmountedAt?: boolean
   errorMessage?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -627,6 +693,9 @@ export type IndustryPackInstallationSelectUpdateManyAndReturn<ExtArgs extends ru
   installedBy?: boolean
   uninstalledAt?: boolean
   uninstalledBy?: boolean
+  runtimeDisposers?: boolean
+  runtimeMountedAt?: boolean
+  runtimeUnmountedAt?: boolean
   errorMessage?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -647,12 +716,15 @@ export type IndustryPackInstallationSelectScalar = {
   installedBy?: boolean
   uninstalledAt?: boolean
   uninstalledBy?: boolean
+  runtimeDisposers?: boolean
+  runtimeMountedAt?: boolean
+  runtimeUnmountedAt?: boolean
   errorMessage?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type IndustryPackInstallationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "installationId" | "workspaceId" | "packId" | "packName" | "packVersion" | "status" | "installedCapabilities" | "resolvedDependencies" | "manifest" | "installedAt" | "installedBy" | "uninstalledAt" | "uninstalledBy" | "errorMessage" | "createdAt" | "updatedAt", ExtArgs["result"]["industryPackInstallation"]>
+export type IndustryPackInstallationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "installationId" | "workspaceId" | "packId" | "packName" | "packVersion" | "status" | "installedCapabilities" | "resolvedDependencies" | "manifest" | "installedAt" | "installedBy" | "uninstalledAt" | "uninstalledBy" | "runtimeDisposers" | "runtimeMountedAt" | "runtimeUnmountedAt" | "errorMessage" | "createdAt" | "updatedAt", ExtArgs["result"]["industryPackInstallation"]>
 
 export type $IndustryPackInstallationPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "IndustryPackInstallation"
@@ -672,6 +744,9 @@ export type $IndustryPackInstallationPayload<ExtArgs extends runtime.Types.Exten
     installedBy: string
     uninstalledAt: Date | null
     uninstalledBy: string | null
+    runtimeDisposers: runtime.JsonValue | null
+    runtimeMountedAt: Date | null
+    runtimeUnmountedAt: Date | null
     errorMessage: string | null
     createdAt: Date
     updatedAt: Date
@@ -1112,6 +1187,9 @@ export interface IndustryPackInstallationFieldRefs {
   readonly installedBy: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
   readonly uninstalledAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly uninstalledBy: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly runtimeDisposers: Prisma.FieldRef<"IndustryPackInstallation", 'Json'>
+  readonly runtimeMountedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
+  readonly runtimeUnmountedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly errorMessage: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
   readonly createdAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>

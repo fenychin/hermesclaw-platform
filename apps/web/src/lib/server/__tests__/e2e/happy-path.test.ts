@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { startWorkflowRun, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
-import { subscribeExecutionEvents } from "@hermesclaw/openclaw-adapter"
+import { subscribeExecutionEvents } from "@orrix/agent-os/adapter"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"
 
 // ---- Mock next-auth 避免模块解析失败（G-2） ----
@@ -171,8 +171,8 @@ describe("E2E Integration Link 1: Happy Path Complete Closed-Loop", () => {
         expect(inputData.followupData).toBe("本周高价值询盘清单")
         
         // 构造并广播一个 ExecutionEvent 执行事件
-        const { emitBusEvent } = await import("@hermesclaw/openclaw-adapter")
-        const { generateReceiptHash } = await import("@hermesclaw/event-contracts")
+        const { emitBusEvent } = await import("@orrix/agent-os/adapter")
+        const { generateReceiptHash } = await import("@orrix/agent-os/event-contracts")
         
         const receiptId = `rcpt-happy-${Math.random().toString(36).substring(2, 7)}`
         const receiptHash = generateReceiptHash({

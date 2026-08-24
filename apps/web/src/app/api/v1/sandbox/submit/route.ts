@@ -11,7 +11,7 @@
 import { NextRequest } from "next/server"
 import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { submitSandbox } from "@/lib/server/industry-intel-service"
-import { SandboxScenarioRequestSchema } from "@hermesclaw/event-contracts"
+import { SandboxScenarioRequestSchema } from "@orrix/agent-os/event-contracts"
 import { ApiResponse } from "@/lib/server/api-response"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"

@@ -32,7 +32,7 @@ import { logger } from "@/lib/logger"
 import {
   AuditAction,
   type ExecutionSummary as ExecutionSummaryContract,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   storeExecutionSummary,
   computeExecutionSummaryAggregates,

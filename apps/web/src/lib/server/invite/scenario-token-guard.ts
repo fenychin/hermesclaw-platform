@@ -26,14 +26,16 @@
 import { prisma } from "@/lib/prisma"
 import {
   AuditAction,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   resolveScenarioRef,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 import {
   checkTokenPolicy,
 } from "./scenario-validator"
+// P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
+import { DEFAULT_PACK_ID } from "@/lib/server/industry-pack-defaults"
 
 export interface ScenarioTokenGuardContext {
   workspaceId: string
@@ -64,7 +66,7 @@ export async function guardScenarioLlmCall(
   const { workspaceId, bindingId, scenarioId } = ctx
 
   // 1. 解析 ScenarioPack 获取 tokenPolicy
-  const resolution = resolveScenarioRef(scenarioId)
+  const resolution = resolveScenarioRef(scenarioId, DEFAULT_PACK_ID)
   if (!resolution.resolved || !resolution.scenario) {
     // 场景不可解析 → fail-closed，不放行
     const reason = `scenario_unresolvable: ${resolution.errors.join("; ")}`

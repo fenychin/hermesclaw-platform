@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { POST } from "../route"
-import { INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts"
+import { INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@orrix/agent-os/event-contracts"
 
 vi.mock("@/lib/auth", () => ({
   auth: vi.fn(() => Promise.resolve({ user: { id: "u-1", email: "admin@x.com" } })),

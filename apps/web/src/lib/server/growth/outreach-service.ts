@@ -12,12 +12,8 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import { AuditAction, ApprovalTriggerReason, type ActionReceipt } from "@hermesclaw/event-contracts"
-import {
-  generateOutreachDraft,
-  computeDraftDiff,
-  checkSuppression,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction, ApprovalTriggerReason, type ActionReceipt } from "@orrix/agent-os/event-contracts"
+import { loadGrowthLogic } from "./pack-modules"
 
 export interface TestEmailInput {
   to: string
@@ -43,7 +39,8 @@ export async function generateAndStoreDraft(
   const icp = await prisma.icpProfile.findFirst({ where: { id: icpId, workspaceId } })
   if (!icp) throw new Error(`ICP 画像 ${icpId} 不存在或跨租户`)
 
-  const draft = generateOutreachDraft({
+  const logic = await loadGrowthLogic()
+  const draft = logic.generateOutreachDraft({
     companyName: prospect.companyName,
     contactName: prospect.contactName ?? undefined,
     icpName: icp.name,
@@ -85,7 +82,8 @@ export async function editDraft(
 ) {
   const existing = await prisma.outreachDraft.findFirst({ where: { id: draftId, workspaceId } })
   if (!existing) throw new Error(`草稿 ${draftId} 不存在或跨租户`)
-  const diff = computeDraftDiff(existing.aiVersion, humanEdited)
+  const logic = await loadGrowthLogic()
+  const diff = logic.computeDraftDiff(existing.aiVersion, humanEdited)
   const updated = await prisma.outreachDraft.update({
     where: { id: draftId },
     data: { humanEdited, diff, body: humanEdited },
@@ -155,7 +153,8 @@ export async function sendTestEmail(
   // 2. 压制名单检查
   const compliance = await prisma.complianceProfile.findFirst({ where: { workspaceId, active: true } })
   const suppressionList = (compliance?.suppressionList as string[] | undefined) ?? []
-  const suppression = checkSuppression(input.to, suppressionList)
+  const logic = await loadGrowthLogic()
+  const suppression = logic.checkSuppression(input.to, suppressionList)
   if (suppression.suppressed) {
     throw new Error(suppression.reason ?? "收件人命中压制名单")
   }

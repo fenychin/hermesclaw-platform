@@ -6,9 +6,9 @@ import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
-import type { ConnectorLease } from "@hermesclaw/event-contracts";
-import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
-import { checkSsrf } from "@hermesclaw/openclaw-adapter/browser";
+import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
+import { ACTION_RECEIPT_VERSION } from "@orrix/agent-os/event-contracts";
+import { checkSsrf } from "@orrix/agent-os/adapter/browser";
 
 const execAsync = promisify(exec);
 

@@ -101,7 +101,7 @@ vi.mock("@/lib/server/receipt-store", () => ({
 // 导入被测函数（在所有 vi.mock 之后）
 // ============================================================
 import { generateExecutionSummary } from "@/lib/server/execution-summary-service"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 辅助：构造合法 ExecutionEvent DB 记录

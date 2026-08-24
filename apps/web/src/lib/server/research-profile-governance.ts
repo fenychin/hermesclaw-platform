@@ -31,18 +31,18 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import type {
   ResearchReportProfile,
   ResearchProfileSnapshot,
   CanaryThresholdsConfig,
   ResearchProfileResolution,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   DEFAULT_CANARY_THRESHOLDS_CONFIG,
   ResearchProfileSnapshotSchema,
-} from "@hermesclaw/event-contracts"
-import { buildResolutionKey } from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/event-contracts"
+import { buildResolutionKey } from "@orrix/agent-os/kernel"
 
 // ====== Proposal Type ======
 

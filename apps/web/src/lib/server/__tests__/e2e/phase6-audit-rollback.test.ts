@@ -26,7 +26,7 @@
  */
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
-import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { captureSnapshot } from "@/lib/server/harness-snapshot"
 import { startCanary, evaluateCanaryHealth } from "@/lib/server/canary"

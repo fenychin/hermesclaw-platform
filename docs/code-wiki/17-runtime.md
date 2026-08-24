@@ -54,12 +54,10 @@ Turbopack 开发模式通过 Instrumentation.ts（/api/auth/session、/api/auth/
 ## 生产构建
 
 构建顺序：
-1. pnpm --filter @hermesclaw/event-contracts 构建。
-2. pnpm --filter @hermesclaw/hermes-kernel 构建。
-3. pnpm --filter @hermesclaw/hermes-runtime-pool 构建。
-4. pnpm --filter @hermesclaw/openclaw-adapter 构建。
-5. pnpm --filter @hermesclaw/industry-pack-sdk 构建。
-6. pnpm --filter @hermesclaw/web 构建。
+1. pnpm --filter @orrix/agent-os 构建。
+2. pnpm --filter @hermesclaw/web 构建。
+
+> 归档说明：本文档的构建依赖引用符合 @orrix/agent-os 伞包新架构——原 `@hermesclaw/event-contracts`、`@hermesclaw/hermes-kernel`、`@hermesclaw/hermes-runtime-pool`、`@hermesclaw/openclaw-adapter`、`@hermesclaw/industry-pack-sdk` 五个独立包已合并为单一伞包 `@orrix/agent-os`。`@hermesclaw/shared-types` 与 `@hermesclaw/web` 仍为独立消费包。
 
 ## Cron 作业（Vercel Cron 或任何 HTTP cron）
 

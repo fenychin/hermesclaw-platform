@@ -47,7 +47,7 @@ const mockFiles: Record<string, string> = {
 const normalizePath = (p: string) =>
   p.replace(/.*[/\\]industry-packs[/\\]/, "/mock-root/industry-packs/")
 
-vi.mock("@hermesclaw/industry-pack-sdk", () => {
+vi.mock("@orrix/agent-os/sdk", () => {
   return {
     loadIndustryManifest: vi.fn((packId: string) => {
       const manifestKey = `/mock-root/industry-packs/${packId}/manifest.json`
@@ -101,7 +101,7 @@ vi.mock("@hermesclaw/industry-pack-sdk", () => {
 
 vi.mock("@/lib/auth")
 
-import { loadIndustryManifest, getCachedManifest, mapLegacyManifest, loadIndustryWorkflows, loadIndustryAgents } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryManifest, getCachedManifest, mapLegacyManifest, loadIndustryWorkflows, loadIndustryAgents } from "@orrix/agent-os/sdk"
 
 describe("mapLegacyManifest 遗留配置转换", () => {
   it("应该能够将包含 id 和 directory 数组的旧格式映射为含 packId 和 directories 布尔标志的标准结构", () => {

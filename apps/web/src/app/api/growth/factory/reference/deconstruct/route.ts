@@ -1,6 +1,6 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { deconstructReference } from "@/lib/server/growth/reference-service"
-import type { DeconstructResult } from "@hermesclaw/industry-pack-sdk"
+import { type DeconstructResult } from "@/lib/server/growth/pack-contract-types"
 
 /**
  * SIMULATED 反拆产物（ADR-001 D6：开发环境回执 simulated=true）。

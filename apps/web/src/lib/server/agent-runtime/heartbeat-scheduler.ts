@@ -16,11 +16,11 @@
  * P1-002 修复：添加 maintenance.heartbeat-scheduler.completed/failed 审计日志（AGENTS.md §3.5）
  */
 import { prisma } from "../../prisma"
-import { loadIndustryManifest } from "@hermesclaw/industry-pack-sdk"
-import type { IndustryManifest } from "@hermesclaw/event-contracts"
+import { loadIndustryManifest } from "@orrix/agent-os/sdk"
+import type { IndustryManifest } from "@orrix/agent-os/event-contracts"
 import { logger } from "../../logger"
 import { runAgent } from "./agent-runner"
-import { startIntelMockGenerator, isIntelMockRunning } from "@hermesclaw/openclaw-adapter"
+import { startIntelMockGenerator, isIntelMockRunning } from "@orrix/agent-os/adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 
 // ─── Agent 绑定信息 ─────────────────────────────────────────────────

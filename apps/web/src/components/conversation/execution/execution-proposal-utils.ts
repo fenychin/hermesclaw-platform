@@ -14,7 +14,7 @@ import type {
   ProposalApprovalStatus,
   AutomationLevel,
   RiskLevel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 状态文案（严格映射，禁止自创）

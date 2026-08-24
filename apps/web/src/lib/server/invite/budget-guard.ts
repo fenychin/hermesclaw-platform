@@ -9,7 +9,7 @@
  *   3. onboarding/start 路由
  *
  * 设计原则：
- *   - 调用 @hermesclaw/hermes-kernel 的 checkBudget 纯函数做判定
+ *   - 调用 @orrix/agent-os/kernel 的 checkBudget 纯函数做判定
  *   - 使用 AuditLog 统计当日 usage 快照（task / real_llm_call / connector_call）
  *   - 预算检查失败时 fast-fail，不走重试（AGENTS.md §3.5 Fast-fail 契约）
  *   - 降级路径参照 AGENTS.md §9.4：输出标记 mode: "db-fallback"
@@ -18,14 +18,14 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import type { BudgetKind } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import type { BudgetKind } from "@orrix/agent-os/event-contracts"
 import {
   checkBudget,
   type BudgetPolicy,
   type BudgetUsageSnapshot,
   type BudgetDecision,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 
 // ---- 类型定义 ----
 

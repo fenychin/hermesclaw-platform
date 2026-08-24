@@ -46,13 +46,13 @@ const nextConfig: NextConfig = {
   //    —— 避免 webpack 误将 better-sqlite3 / bcryptjs 打入客户端 bundle 导致 fs 等模块解析失败
   //    —— pg / @prisma/adapter-pg 内部 require('fs') 读 SSL 证书，客户端 bundle 无 fs → 必须外部化
   //    —— @prisma/client runtime 用 ESM import "node:crypto" 等协议，webpack 5 默认不识别 → 必须外部化
-  //    —— @hermesclaw/openclaw-adapter 依赖 playwright → chromium-bidi（含 node: 协议），同样必须外部化
+  //    —— @orrix/agent-os 依赖 playwright → chromium-bidi（含 node: 协议），同样必须外部化
   serverExternalPackages: [
     "@prisma/client",
     "@prisma/adapter-pg",
     "pg",
     "pg-connection-string",
-    "@hermesclaw/openclaw-adapter",
+    "@orrix/agent-os",
     "playwright",
     "playwright-core",
     "chromium-bidi",
@@ -81,7 +81,7 @@ const nextConfig: NextConfig = {
       externalPattern("@prisma/adapter-pg"),
       externalPattern("pg"),
       externalPattern("pg-connection-string"),
-      externalPattern("@hermesclaw/openclaw-adapter"),
+      externalPattern("@orrix/agent-os"),
       externalPattern("playwright"),
       externalPattern("playwright-core"),
       externalPattern("chromium-bidi"),

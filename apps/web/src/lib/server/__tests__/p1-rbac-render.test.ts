@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
+import { WEB_ROOT } from "@/test/app-root"
 
 vi.mock("@/lib/server/agent-execute-service", () => ({
   executeAgentAction: vi.fn().mockResolvedValue({ result: "mocked" }),
@@ -66,7 +67,7 @@ describe("#53 P1-7: Pack POST RBAC + workspace isolation", () => {
 
   it("POST /api/industry-packs 在 workspace A 创建的 installation 不在 workspace B 中", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try { manifest = compilePackManifest("foreign-trade") } catch { return }
@@ -99,7 +100,7 @@ describe("#53 P1-7: Pack POST RBAC + workspace isolation", () => {
 
   it("installPack 的 audit workspaceId 与传入的 workspaceId 一致", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try { manifest = compilePackManifest("foreign-trade") } catch { return }
@@ -183,7 +184,7 @@ describe("#54 P1-10: 八页面运行时渲染", () => {
   it("GovernanceEvidencePanel 源码包含四区标题文本和降级状态", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/components/governance/GovernanceEvidencePanel.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/components/governance/GovernanceEvidencePanel.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 四区标题 — 作为 JSX 文本节点
@@ -223,7 +224,7 @@ describe("#54 P1-10: 八页面运行时渲染", () => {
     ]
 
     for (const { file, tag } of pages) {
-      const fullPath = path.resolve(process.cwd(), file)
+      const fullPath = path.resolve(WEB_ROOT, file)
       try {
         const content = fs.readFileSync(fullPath, "utf-8")
         // 必须同时有 import 和使用
@@ -237,7 +238,7 @@ describe("#54 P1-10: 八页面运行时渲染", () => {
   it("GovernanceEvidencePanel 在 runs/[id] 页面中作为 JSX 元素渲染", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/app/workspace/runs/[id]/page.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/app/workspace/runs/[id]/page.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 不只是 import — 还要有 JSX 渲染
@@ -249,7 +250,7 @@ describe("#54 P1-10: 八页面运行时渲染", () => {
   it("GovernanceEvidencePanel 在 agents/[id] 页面中作为 JSX 元素渲染", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/app/workspace/agents/[id]/page.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/app/workspace/agents/[id]/page.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     expect(content).toContain("import { GovernanceEvidencePanel }")

@@ -29,7 +29,7 @@ import {
   ActionReceiptSchema,
   AuditAction,
   type ActionReceipt,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   storeReceipt,
   generateReceiptHash,

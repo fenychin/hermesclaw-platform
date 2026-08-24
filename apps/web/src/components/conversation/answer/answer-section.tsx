@@ -12,7 +12,7 @@ import { useState, useCallback, memo } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 export interface AnswerSectionProps {
   section: AnswerViewModel["sections"][number]

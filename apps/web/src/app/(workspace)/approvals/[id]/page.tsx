@@ -2,7 +2,7 @@ import { findProposalByIdOrAlias, serializeProposal } from "@/lib/server/harness
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import ApprovalsDetailClient from "./approvals-detail-client";
-import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel";
+import { DEFAULT_CANARY_THRESHOLDS } from "@orrix/agent-os/kernel";
 import { getWorkspaceIdFromSession } from "@/lib/server/workspace-session";
 
 export default async function ApprovalDetailPage({ params }: { params: Promise<{ id: string }> }) {

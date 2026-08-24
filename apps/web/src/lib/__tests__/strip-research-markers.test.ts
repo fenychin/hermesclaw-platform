@@ -24,7 +24,7 @@
  */
 import { describe, it, expect } from "vitest"
 import { stripMatchedResearchMarkers } from "../strip-research-markers"
-import { RESEARCH_REPORT_V2_VERSION } from "@hermesclaw/event-contracts"
+import { RESEARCH_REPORT_V2_VERSION } from "@orrix/agent-os/event-contracts"
 
 // === Fixture：完整合法的 V2 报告（用于「合法 marker 被剥离」正向测试） ===
 function makeValidV2Body(): Record<string, unknown> {

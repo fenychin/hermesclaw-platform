@@ -10,7 +10,7 @@
 import { useState, useCallback } from "react"
 import { ChevronDown, Check, Loader2, X, AlertTriangle, Ban } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import type { AnswerStreamUiState } from "@/types/answer-ui"
 
 export interface AnswerDecisionTrailProps {

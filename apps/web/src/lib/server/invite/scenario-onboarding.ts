@@ -18,12 +18,14 @@
  */
 
 import { prisma } from "@/lib/prisma"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   resolveScenarioRef,
   loadIndustryWorkflowDag,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
+// P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
+import { DEFAULT_PACK_ID } from "@/lib/server/industry-pack-defaults"
 
 export interface ScenarioOnboardingResult {
   kind: "resolved" | "no-scenario" | "scenario-unresolvable" | "fallback-empty"
@@ -55,7 +57,7 @@ export async function startScenarioOnboarding(
 
   // 1. 解析第一个 ScenarioPack
   const primaryScenarioRef = targetScenarioIds[0]
-  const resolution = resolveScenarioRef(primaryScenarioRef)
+  const resolution = resolveScenarioRef(primaryScenarioRef, DEFAULT_PACK_ID)
 
   if (!resolution.resolved || !resolution.scenario) {
     // 写审计（P0-D 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式）

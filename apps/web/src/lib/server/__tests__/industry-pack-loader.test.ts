@@ -4,19 +4,27 @@ import {
   installPack,
   uninstallPack,
   activatePack,
+  listInstalledPacks,
   satisfiesSemver,
   PackManifestInvalidError,
   PackAlreadyInstalledError,
   PackDependencyNotMetError,
   PackInstallationNotFoundError,
-  PackCoreVersionIncompatibleError
+  PackCoreVersionIncompatibleError,
+  withInstallGate,
+  rehydrateWorkspaceRuntime
 } from "../industry-pack-loader"
-import { validateManifest } from "@hermesclaw/event-contracts"
+import { validateManifest } from "@orrix/agent-os/event-contracts"
+import { compilePackManifest, validateRuntimeModules } from "@orrix/agent-os/sdk"
 import { CapabilityAlreadyRegisteredError } from "../capability-registry"
 import { prisma } from "@/lib/prisma"
 
-vi.mock("@hermesclaw/industry-pack-sdk", () => ({
+vi.mock("@orrix/agent-os/sdk", () => ({
   validateIndustryPackCompatibility: vi.fn().mockReturnValue({ passed: true }),
+  // P6-3：listInstalledPacks 通过 compilePackManifest 附加 manifest 最新版本
+  compilePackManifest: vi.fn(),
+  // P6-4：installPack 安装期校验 src/ 运行时模块契约（默认放行，专项用例单独 mock 失败）
+  validateRuntimeModules: vi.fn().mockReturnValue([]),
 }))
 
 vi.mock("../capability-registry", () => {
@@ -637,5 +645,502 @@ describe("Industry Pack Loader Service Tests", () => {
       expect(mockSkillBindingCreate).toHaveBeenCalledTimes(1)
       expect(mockSkillBindingCreate.mock.calls[0][0].data.skillId).toBe("ws-1:skill-1")
     })
+  })
+
+  describe("P6-3: listInstalledPacks 附加 manifest 最新版本（版本 bug 回归）", () => {
+    // P6-3 修复（2026-08-24）：pack-upgrade-modal 曾硬编码 LATEST_VERSIONS=1.1.0，
+    // 与 manifest 实际版本（1.2.0）脱节，导致已安装 1.1.0 的用户永远收不到升级提示。
+    // 修复后 listInstalledPacks 附加 latestVersion（manifest 编译结果），UI 数据驱动。
+    const installedRecord = (overrides: any = {}) => ({
+      id: "inst-1",
+      packId: "foreign-trade",
+      packVersion: "1.1.0",
+      status: "installed",
+      ...overrides,
+    })
+
+    beforeEach(() => {
+      vi.mocked(compilePackManifest).mockReset()
+      mockCount.mockResolvedValue(1)
+    })
+
+    it("已安装 1.1.0 + manifest 1.2.0 → latestVersion=1.2.0（升级可被检测）", async () => {
+      mockFindMany.mockResolvedValueOnce([installedRecord()])
+      vi.mocked(compilePackManifest).mockReturnValue({ packVersion: "1.2.0" } as any)
+
+      const result = await listInstalledPacks("ws-1")
+
+      expect(result.packs).toHaveLength(1)
+      expect(result.packs[0].packVersion).toBe("1.1.0")
+      expect(result.packs[0].latestVersion).toBe("1.2.0")
+      expect(vi.mocked(compilePackManifest)).toHaveBeenCalledWith("foreign-trade")
+    })
+
+    it("manifest 编译失败（包文件缺失/非法）→ latestVersion 降级为已安装版本，不阻断列表", async () => {
+      mockFindMany.mockResolvedValueOnce([installedRecord()])
+      vi.mocked(compilePackManifest).mockImplementation(() => {
+        throw new Error("manifest not found")
+      })
+
+      const result = await listInstalledPacks("ws-1")
+
+      expect(result.packs).toHaveLength(1)
+      expect(result.packs[0].latestVersion).toBe("1.1.0")
+    })
+
+    it("多包列表逐一附加各自 manifest 版本", async () => {
+      mockFindMany.mockResolvedValueOnce([
+        installedRecord({ id: "inst-1", packId: "foreign-trade" }),
+        installedRecord({ id: "inst-2", packId: "other-pack", packVersion: "0.9.0" }),
+      ])
+      vi.mocked(compilePackManifest).mockImplementation((packId: string) =>
+        ({ packVersion: packId === "foreign-trade" ? "1.2.0" : "1.0.0" }) as any
+      )
+
+      const result = await listInstalledPacks("ws-1")
+
+      expect(result.packs[0].latestVersion).toBe("1.2.0")
+      expect(result.packs[1].latestVersion).toBe("1.0.0")
+    })
+  })
+
+  describe("P6-4: installPack 安装期校验 src/ 运行时模块契约", () => {
+    // P6-4：能力缝动态 import 的模块必须在安装期存在（fail-fast），
+    // 将"运行期 503 降级"提前为"安装期拒绝"。mock 默认返回 []（放行），
+    // 本组用例单独 mock 失败场景验证 PackManifestInvalidError 与不写 DB。
+    // 注意：用 mockImplementation 而非 mockReturnValueOnce，避免 once 队列
+    // 在 beforeEach(clearAllMocks) 后跨用例残留导致返回 undefined。
+    afterEach(() => {
+      vi.mocked(validateRuntimeModules).mockReset()
+      vi.mocked(validateRuntimeModules).mockReturnValue([])
+    })
+
+    it("runtimeModules 校验失败 → 抛出 PackManifestInvalidError，不写 DB", async () => {
+      vi.mocked(validateRuntimeModules).mockImplementation(() => [
+        "runtimeModule 'handlers/not-exist-handler' 声明的文件缺失：src/handlers/not-exist-handler.ts",
+      ])
+
+      const error = await installPack(validManifest as any, "ws-1", "admin", testDeps).catch(
+        (e: unknown) => e
+      )
+
+      expect(error).toBeInstanceOf(PackManifestInvalidError)
+      expect((error as Error).message).toMatch(/runtimeModules 契约校验失败/)
+      expect((error as Error).message).toContain("handlers/not-exist-handler")
+      expect((error as Error).message).toContain("test-pack")
+      expect(mockCreate).not.toHaveBeenCalled()
+      expect(mockRegisterCapability).not.toHaveBeenCalled()
+    })
+
+    it("多个校验错误合并为一条错误消息（; 分隔）", async () => {
+      vi.mocked(validateRuntimeModules).mockImplementation(() => [
+        "runtimeModule 'a' 声明的文件缺失：src/a.ts",
+        "runtimeModule 'b' 路径非法",
+      ])
+
+      await expect(installPack(validManifest as any, "ws-1", "admin", testDeps)).rejects.toThrow(
+        /src\/a\.ts; runtimeModule 'b' 路径非法/
+      )
+    })
+
+    it("校验以 manifest.packId 与整个 manifest 为参数（契约调用形态）", async () => {
+      vi.mocked(validateRuntimeModules).mockClear()
+      vi.mocked(validateRuntimeModules).mockReturnValue([])
+
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(validManifest as any, "ws-1", "admin", testDeps)
+
+      expect(vi.mocked(validateRuntimeModules)).toHaveBeenCalledWith(
+        "test-pack",
+        validManifest
+      )
+    })
+  })
+
+  describe("Phase 2: 双轨执行（DB 轨 + Runtime 轨集成，docs/pack-runtime-context-design.md §5）", () => {
+    // Runtime 轨 mock 经 PackLoaderDeps 注入（loader 已预留注入缝），
+    // 验证 installPack/uninstallPack 与 mounter 的编排契约，而非 mounter 内部逻辑
+    //（mounter 内部路径防御/回滚由 SDK 层 pack-runtime-mounter.test.ts 覆盖）。
+    const runtimeManifest = {
+      ...validManifest,
+      runtimeEffects: [
+        {
+          type: "register-skill-executor",
+          skillId: "inquiry-skill",
+          executor: "./src/handlers/inquiry-executor.ts",
+        },
+        {
+          type: "register-prompt-section",
+          sectionName: "trade-context",
+          order: 10,
+          contentFile: "prompts/trade-context.md",
+        },
+      ],
+    }
+    const fakeDisposers = [
+      { effectIndex: 0, disposerId: "disp-0", mountedAt: "2026-08-24T00:00:00.000Z" },
+      { effectIndex: 1, disposerId: "disp-1", mountedAt: "2026-08-24T00:00:00.000Z" },
+    ]
+    const fakeCtx = { skills: {}, prompts: {} } as any
+    let mockMountPackEffects: any
+    let mockUnmountPackEffects: any
+    let mockGetPackRuntimeContext: any
+
+    beforeEach(() => {
+      // mock 模拟真实 mounter 行为：挂载成功时经 deps.writeAuditLog 回调留痕，
+      // 使 bridgeRuntimeAudit 的 traceId 注入可被断言（RT-404）
+      mockMountPackEffects = vi.fn().mockImplementation(
+        async (packId: string, _effects: unknown, _ctx: unknown, deps: any) => {
+          await deps.writeAuditLog?.({
+            action: "pack.runtime.mounted",
+            packId,
+            effectType: "register-skill-executor",
+            effectIndex: 0,
+            at: "2026-08-24T00:00:00.000Z",
+          })
+          return { disposers: fakeDisposers }
+        },
+      )
+      mockUnmountPackEffects = vi.fn().mockImplementation(
+        async (packId: string, _metas: unknown, deps: any) => {
+          await deps.writeAuditLog?.({
+            action: "pack.runtime.unmounted",
+            packId,
+            effectIndex: 0,
+            at: "2026-08-24T00:00:00.000Z",
+          })
+        },
+      )
+      mockGetPackRuntimeContext = vi.fn().mockReturnValue(fakeCtx)
+    })
+
+    const runtimeDeps = () => ({
+      ...testDeps,
+      mountPackEffects: mockMountPackEffects,
+      unmountPackEffects: mockUnmountPackEffects,
+      getPackRuntimeContext: mockGetPackRuntimeContext,
+    })
+
+    it("RT-201：installPack 挂载 Runtime 轨（workspace scoped effects + 挂载元数据写 DB）", async () => {
+      mockFindFirst.mockResolvedValueOnce(null) // 重复安装检查
+      // 7d-pre 升级检查的 findFirst 未 mock → undefined → 跳过旧版本卸载
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(runtimeManifest as any, "ws-1", "admin", runtimeDeps())
+
+      expect(mockMountPackEffects).toHaveBeenCalledTimes(1)
+      const [packId, effects, ctx, mountDeps] = mockMountPackEffects.mock.calls[0]
+      expect(packId).toBe("test-pack")
+      // effects 已做 workspace scoped 化（不同 workspace 安装同一包互不覆盖）
+      expect(effects).toEqual([
+        {
+          type: "register-skill-executor",
+          skillId: "ws-1:inquiry-skill",
+          executor: "./src/handlers/inquiry-executor.ts",
+        },
+        {
+          type: "register-prompt-section",
+          sectionName: "ws-1:trade-context",
+          order: 10,
+          contentFile: "prompts/trade-context.md",
+        },
+      ])
+      expect(ctx).toBe(fakeCtx)
+      expect(mountDeps.loadModule).toBeDefined()
+      expect(mountDeps.readFile).toBeDefined()
+      expect(mountDeps.writeAuditLog).toBeDefined()
+      // DB 轨写入 Runtime 轨挂载元数据（重启后按元数据重建，RT-205 前置）
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "installed",
+            runtimeDisposers: fakeDisposers,
+            runtimeMountedAt: expect.any(Date),
+          }),
+        })
+      )
+    })
+
+    it("RT-201：mount 失败 → mounter 内部已回滚，异常落入 catch 执行 DB 轨回滚", async () => {
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+      mockMountPackEffects.mockRejectedValue(new Error("effect mount failed"))
+
+      await expect(
+        installPack(runtimeManifest as any, "ws-1", "admin", runtimeDeps())
+      ).rejects.toThrow("effect mount failed")
+
+      // DB 轨回滚：安装记录标记 failed + 错误消息
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "failed",
+            errorMessage: "effect mount failed",
+          }),
+        })
+      )
+      // 已注册能力被回滚废弃
+      expect(mockDeprecateCapability).toHaveBeenCalled()
+      // 审计失败留痕
+      expect(mockUpdateAuditEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ auditId: "audit-1", status: "failed" })
+      )
+    })
+
+    it("RT-202：uninstallPack Runtime 轨先行（disposers 传入 + 元数据清空）", async () => {
+      mockFindFirst.mockResolvedValueOnce({
+        id: "inst-1",
+        packId: "test-pack",
+        packVersion: "1.0.0",
+        status: "installed",
+        installedCapabilities: JSON.stringify(["skill-1@1.0.0"]),
+        manifest: runtimeManifest,
+        runtimeDisposers: fakeDisposers,
+      })
+
+      await uninstallPack("test-pack", "1.0.0", "ws-1", "admin", runtimeDeps())
+
+      expect(mockUnmountPackEffects).toHaveBeenCalledTimes(1)
+      const [packId, metas, unmountDeps] = mockUnmountPackEffects.mock.calls[0]
+      expect(packId).toBe("test-pack")
+      expect(metas).toEqual(fakeDisposers)
+      expect(unmountDeps.writeAuditLog).toBeDefined()
+      // DB 轨清空挂载元数据 + 记录卸载时间
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "uninstalled",
+            runtimeUnmountedAt: expect.any(Date),
+          }),
+        })
+      )
+    })
+
+    it("历史包兼容：无 runtimeEffects / 无 runtimeDisposers → Runtime 轨跳过", async () => {
+      // 安装：manifest 无 runtimeEffects → 不挂载
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+      await installPack(validManifest as any, "ws-1", "admin", runtimeDeps())
+      expect(mockMountPackEffects).not.toHaveBeenCalled()
+
+      // 卸载：安装记录无 runtimeDisposers → 不卸载
+      mockFindFirst.mockResolvedValueOnce({
+        id: "inst-2",
+        packId: "test-pack",
+        packVersion: "1.0.0",
+        status: "installed",
+        installedCapabilities: JSON.stringify(["skill-1@1.0.0"]),
+      })
+      await uninstallPack("test-pack", "1.0.0", "ws-1", "admin", runtimeDeps())
+      expect(mockUnmountPackEffects).not.toHaveBeenCalled()
+    })
+
+    it("RT-404：installPack 的主审计与 Runtime 轨审计共享同一 traceId（全链路贯穿）", async () => {
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(runtimeManifest as any, "ws-1", "admin", runtimeDeps())
+
+      // 主审计（pack.install.started）携带 traceId
+      expect(mockCreateAuditEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "pack.install.started",
+          traceId: expect.stringMatching(/^trace-/),
+        })
+      )
+      const mainTraceId = mockCreateAuditEntry.mock.calls.find(
+        (c: any[]) => c[0]?.action === "pack.install.started"
+      )?.[0]?.traceId
+
+      // Runtime 轨审计（pack.runtime.mounted）携带相同 traceId
+      const runtimeAuditCalls = mockWriteAuditLog.mock.calls.filter(
+        (c: any[]) => typeof c[0]?.action === "string" && c[0].action.startsWith("pack.runtime.")
+      )
+      expect(runtimeAuditCalls.length).toBeGreaterThan(0)
+      for (const call of runtimeAuditCalls) {
+        expect(call[0].traceId).toBe(mainTraceId)
+      }
+    })
+
+    it("RT-404：uninstallPack 的主审计与 Runtime 轨审计共享同一 traceId", async () => {
+      mockFindFirst.mockResolvedValueOnce({
+        id: "inst-1",
+        packId: "test-pack",
+        packVersion: "1.0.0",
+        status: "installed",
+        installedCapabilities: JSON.stringify(["skill-1@1.0.0"]),
+        manifest: runtimeManifest,
+        runtimeDisposers: fakeDisposers,
+      })
+
+      await uninstallPack("test-pack", "1.0.0", "ws-1", "admin", runtimeDeps())
+
+      expect(mockCreateAuditEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "pack.uninstall.started",
+          traceId: expect.stringMatching(/^trace-/),
+        })
+      )
+      const mainTraceId = mockCreateAuditEntry.mock.calls.find(
+        (c: any[]) => c[0]?.action === "pack.uninstall.started"
+      )?.[0]?.traceId
+
+      const runtimeAuditCalls = mockWriteAuditLog.mock.calls.filter(
+        (c: any[]) => typeof c[0]?.action === "string" && c[0].action.startsWith("pack.runtime.")
+      )
+      expect(runtimeAuditCalls.length).toBeGreaterThan(0)
+      for (const call of runtimeAuditCalls) {
+        expect(call[0].traceId).toBe(mainTraceId)
+      }
+    })
+
+    it("RT-204：withInstallGate 同 key 串行化，后请求在前者完成后才执行", async () => {
+      const order: string[] = []
+      const p1 = withInstallGate("ws-1:test-pack", async () => {
+        order.push("s1")
+        await new Promise((r) => setTimeout(r, 20))
+        order.push("e1")
+        return 1
+      })
+      const p2 = withInstallGate("ws-1:test-pack", async () => {
+        order.push("s2")
+        return 2
+      })
+      const [r1, r2] = await Promise.all([p1, p2])
+      expect(r1).toBe(1)
+      expect(r2).toBe(2)
+      // p2 必须等 p1 完全结束（e1）后才启动（s2）
+      expect(order).toEqual(["s1", "e1", "s2"])
+    })
+
+    it("RT-204：不同 packId 的安装互不阻塞（锁键隔离）", async () => {
+      const order: string[] = []
+      const slow = withInstallGate("ws-1:pack-a", async () => {
+        await new Promise((r) => setTimeout(r, 15))
+        order.push("a")
+        return 1
+      })
+      const fast = withInstallGate("ws-1:pack-b", async () => {
+        order.push("b")
+        return 2
+      })
+      const results = await Promise.all([slow, fast])
+      expect(results).toEqual([1, 2])
+      // b 不被 a 阻塞，先完成
+      expect(order).toEqual(["b", "a"])
+    })
+
+    it("RT-204：release 后锁删除，再次安装可重新进入", async () => {
+      await withInstallGate("ws-1:test-pack", async () => "first")
+      const second = await withInstallGate("ws-1:test-pack", async () => "second")
+      expect(second).toBe("second")
+    })
+
+    it("RT-205：rehydrateWorkspaceRuntime 从 runtimeDisposers 元数据重建挂载", async () => {
+      // 只重建 status='installed' 且携 runtimeDisposers + manifest.runtimeEffects 的记录
+      mockFindMany.mockResolvedValueOnce([
+        {
+          id: "rec-1",
+          packId: "test-pack",
+          packVersion: "1.0.0",
+          status: "installed",
+          manifest: runtimeManifest,
+          runtimeDisposers: fakeDisposers,
+        },
+        {
+          // 有 runtimeDisposers 但 manifest 无 runtimeEffects → 跳过
+          id: "rec-2",
+          packId: "legacy-pack",
+          packVersion: "1.0.0",
+          status: "installed",
+          manifest: validManifest,
+          runtimeDisposers: fakeDisposers,
+        },
+        {
+          // 有 runtimeEffects 但无 runtimeDisposers（未挂载成功/历史记录）→ 跳过
+          id: "rec-3",
+          packId: "test-pack",
+          packVersion: "2.0.0",
+          status: "installed",
+          manifest: runtimeManifest,
+        },
+      ])
+
+      const result = await rehydrateWorkspaceRuntime("ws-1", runtimeDeps())
+
+      expect(result.rehydrated).toBe(1)
+      // 只对 rec-1 执行了 mount，且 workspace scoped 化效果已传入
+      const mountCalls = mockMountPackEffects.mock.calls
+      expect(mountCalls.length).toBe(1)
+      const [packId, effects, ctx, mountDeps] = mountCalls[0]
+      expect(packId).toBe("test-pack")
+      expect(effects[0].skillId).toBe("ws-1:inquiry-skill")
+      expect(mountDeps).toMatchObject({ writeAuditLog: undefined })
+    })
+
+    it("RT-205：单条重建失败仅记录并继续，不阻断整体", async () => {
+      mockFindMany.mockResolvedValueOnce([
+        {
+          id: "rec-1",
+          packId: "bad-pack",
+          packVersion: "1.0.0",
+          status: "installed",
+          manifest: runtimeManifest,
+          runtimeDisposers: fakeDisposers,
+        },
+        {
+          id: "rec-2",
+          packId: "good-pack",
+          packVersion: "1.0.0",
+          status: "installed",
+          manifest: runtimeManifest,
+          runtimeDisposers: fakeDisposers,
+        },
+      ])
+      const mount = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("mount failed"))
+        .mockResolvedValueOnce({ disposers: fakeDisposers })
+      const deps = {
+        ...runtimeDeps(),
+        mountPackEffects: mount,
+      }
+      const result = await rehydrateWorkspaceRuntime("ws-1", deps)
+      expect(result.rehydrated).toBe(1)
+      expect(mount).toHaveBeenCalledTimes(2)
+    })
+  })
+})
+
+describe("P6-3: industry-pack-defaults 运行时配置", () => {
+  // P6-3：6 处调用点的 DEFAULT_PACK_ID 硬编码收敛为运行时配置源
+  afterEach(() => {
+    delete process.env.DEFAULT_INDUSTRY_PACK_ID
+  })
+
+  it("未配置环境变量时默认 fallback 为 foreign-trade", async () => {
+    vi.resetModules()
+    delete process.env.DEFAULT_INDUSTRY_PACK_ID
+    const mod = await import("../industry-pack-defaults")
+    expect(mod.DEFAULT_PACK_ID).toBe("foreign-trade")
+  })
+
+  it("环境变量 DEFAULT_INDUSTRY_PACK_ID 覆盖默认值（切换运营行业零代码改动）", async () => {
+    vi.resetModules()
+    process.env.DEFAULT_INDUSTRY_PACK_ID = "manufacturing"
+    const mod = await import("../industry-pack-defaults")
+    expect(mod.DEFAULT_PACK_ID).toBe("manufacturing")
   })
 })

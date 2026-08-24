@@ -23,9 +23,9 @@ import type {
   OpenClawSyncResult,
 } from './types'
 import { openclawMock } from './mock'
-import type { TaskEnvelope } from '@hermesclaw/event-contracts'
-import type { ActionReceipt } from '@hermesclaw/event-contracts'
-import { ACTION_RECEIPT_VERSION } from '@hermesclaw/event-contracts'
+import type { TaskEnvelope } from '@orrix/agent-os/event-contracts'
+import type { ActionReceipt } from '@orrix/agent-os/event-contracts'
+import { ACTION_RECEIPT_VERSION } from '@orrix/agent-os/event-contracts'
 
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'

@@ -12,7 +12,7 @@
  * 遵守 AGENTS.md §3 / §4.7 与 CLAUDE.md §4.1、§8.1。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // Mock：audit 留痕

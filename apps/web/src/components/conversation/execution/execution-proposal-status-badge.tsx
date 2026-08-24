@@ -15,7 +15,7 @@
  */
 import { memo } from "react"
 import { cn } from "@/lib/utils"
-import type { ExecutionProposalStatus } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalStatus } from "@orrix/agent-os/event-contracts"
 import {
   getProposalStatusLabel,
   getProposalStatusTone,

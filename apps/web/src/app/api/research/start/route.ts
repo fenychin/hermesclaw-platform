@@ -23,7 +23,7 @@ import {
   ResearchRequestInputSchema,
   AuditAction,
   type ResearchRunResult,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { runResearchOrchestrator } from "@/lib/server/workflow/research-orchestrator"
 import { selectModel } from "@/lib/server/model-router"
 import { callLlmText } from "@/lib/server/llm-provider"

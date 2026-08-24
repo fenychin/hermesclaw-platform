@@ -49,7 +49,7 @@ import type {
   ApprovalActivityBlock as ApprovalActivityBlockType,
   RollbackActivityBlock as RollbackActivityBlockType,
   ArtifactBlock as ArtifactBlockType,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { stripMatchedResearchMarkers } from "@/lib/strip-research-markers";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";

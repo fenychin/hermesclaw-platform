@@ -23,7 +23,7 @@ import { PrismaClient } from "../src/generated/prisma-v3/client.ts"
 import { PrismaPg } from "@prisma/adapter-pg"
 
 // 注意：AuditAction 字面量在 packages/event-contracts/src/audit-action.ts 已追加，
-// 但 @hermesclaw/event-contracts 是 tsup 编译产物，需先 `pnpm --filter @hermesclaw/event-contracts build`
+// 但 @orrix/agent-os/event-contracts 是 tsup 编译产物，需先 `pnpm --filter @orrix/agent-os/event-contracts build`
 // 才能在 apps/web 中通过 dist 导入。本脚本直接用字面量字符串（与 schema 一致）避免构建依赖。
 // 若字面量与 schema 漂移，CI 的 event-contracts 单测会捕获。
 const PERF_OPTIMIZATION_START = "performance.optimization.start"

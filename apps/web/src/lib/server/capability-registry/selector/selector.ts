@@ -13,7 +13,7 @@ import type {
   CapabilityCandidate,
   CapabilityCandidateSet,
   CapabilityExclusionCode,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type { CandidateObservation, SelectorWeights } from "./factors"
 import { computeBreakdown } from "./factors"
 import { resolveWeights, type WeightSource } from "./weights"

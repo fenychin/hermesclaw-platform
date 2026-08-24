@@ -37,9 +37,9 @@ import {
   SearchReportBodySchema,
   SEARCH_REPORT_MARKER_REGEX,
   parseResearchReportV2,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 // SEARCH-V3-#C7：研究上下文投影（受控证据上下文 UI）
-import type { ResearchContextProjection } from "@hermesclaw/event-contracts";
+import type { ResearchContextProjection } from "@orrix/agent-os/event-contracts";
 import { ResearchReportCard } from "./research-report-card";
 // PR-2：V2 完整研究报告卡（PR-1 placeholder 已被本卡替代）
 import { ResearchReportCardV2 } from "./research-report-card-v2";

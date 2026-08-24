@@ -23,7 +23,7 @@ import type {
   AutomationLevel,
   RiskLevel,
   ProposalApprovalStatus,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   getAutomationLevelLabel,
   getRiskLevelLabel,

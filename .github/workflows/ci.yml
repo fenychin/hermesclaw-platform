@@ -23,10 +23,16 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
-      - name: 验证契约包零运行时依赖
+      # RT-501 行业无关性检查：底座 4 包禁止硬编码行业语义
+      # （2026-08-24 豁免清单已清零删除，达成零豁免终态，实施记录见 docs/phase-1-5-coupling-fix-plan.md）
+      - run: pnpm check:industry-agnostic
+      # RT-505 底座独立打包检查：@orrix/agent-os（kernel/SDK/adapter）禁止依赖 apps/web 与 Next.js，
+      # 保证底座可独立打包发布为 npm 包（实施记录见 docs/pack-runtime-context-design.md）
+      - run: pnpm check:base-standalone
+      - name: 验证伞包自包含（无 @hermesclaw 私有依赖）
         run: |
-          cd packages/event-contracts
-          node -e "const pkg=require('./package.json'); const deps=Object.keys(pkg.dependencies||{}); if(deps.filter(d=>d!=='zod').length>0) { console.error('❌ event-contracts 有非 zod 依赖！'); process.exit(1); } console.log('✅ 契约包依赖检查通过')"
+          cd packages/agent-os
+          node -e "const pkg=require('./package.json'); const deps=Object.keys({...pkg.dependencies,...pkg.peerDependencies}); if(deps.some(d=>d.startsWith('@hermesclaw/'))) { console.error('❌ @orrix/agent-os 仍依赖 @hermesclaw/* 私有作用域！'); process.exit(1); } console.log('✅ @orrix/agent-os 自包含检查通过')"
 
   # ── D-P0-6 修复：TypeScript 类型检查 ────────────────────────────────
   typecheck:

@@ -1,1 +1,1 @@
-export * from "@hermesclaw/event-contracts";
+export * from "@orrix/agent-os/event-contracts";

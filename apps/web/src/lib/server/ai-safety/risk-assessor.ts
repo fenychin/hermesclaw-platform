@@ -11,7 +11,7 @@
  * - verdict='auto-approved'：可由 AI 自动审批
  * - verdict='escalate'：需升级给人类审批
  */
-import { ApprovalTriggerReason, type RiskLevel } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason, type RiskLevel } from "@orrix/agent-os/event-contracts";
 import { canAutoApprove } from "./auto-approve-policy";
 
 export interface RiskAssessmentInput {

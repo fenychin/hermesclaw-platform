@@ -5,15 +5,15 @@
  *
  * 覆盖 7 个场景：
  * 1. 普通 chat 请求返回 completed 或 partial，且有 auditTraceId
- * 2. "请帮我发送邮件"在本批必须 blocked/partial，绝不执行 connector
- * 3. "请搜索最新新闻"在本批必须 blocked/partial，绝不伪造搜索结果
+ * 2. "请帮我发送邮件"（task）走对话即交付受控管道（97faf462 起 task 放行）
+ * 3. "请搜索最新新闻"必须 blocked/partial，绝不伪造搜索结果
  * 4. 模型 JSON 无法解析时走 fallback，状态是 partial
  * 5. 含"已执行"但无 execution evidence 时不能 completed
  * 6. Markdown 未闭合围栏必须 partial
  * 7. audit failure 时不可暴露内部错误
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import type { AnswerViewModel, AnswerStreamEvent } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel, AnswerStreamEvent } from "@orrix/agent-os/event-contracts"
 
 // ─── Mock 依赖 ─────────────────────────────────────────────────────────
 
@@ -267,8 +267,8 @@ describe("isIntentAllowed", () => {
     expect(isIntentAllowed("research")).toBe(false)
   })
 
-  it("task 阻断", () => {
-    expect(isIntentAllowed("task")).toBe(false)
+  it("task 允许（对话即交付：97faf462 起 task 走 composeAnswer 受控交付管道）", () => {
+    expect(isIntentAllowed("task")).toBe(true)
   })
 })
 
@@ -310,30 +310,32 @@ describe("respondToConversation Service Tests", () => {
     expect(mockComposeAnswer).toHaveBeenCalledTimes(1)
   })
 
-  // ─── 场景 2："请帮我发送邮件"必须 blocked ───
-  it("场景2: 发送邮件请求必须 blocked，绝不执行 connector", async () => {
+  // ─── 场景 2："请帮我发送邮件"（task）走对话即交付受控管道 ───
+  it("场景2: 发送邮件请求走受控交付管道（composeAnswer），不旁路直连", async () => {
     const stream = await respondToConversation(
       makeInput("请帮我发送邮件给客户"),
       makeWorkspaceCtx(),
     )
     const events = await readSseStream(stream)
 
-    // 不应调用 composeAnswer（被阻断）
-    expect(mockComposeAnswer).not.toHaveBeenCalled()
+    // 对话即交付：task 必须经由 composeAnswer 受控管道处理
+    // （connector 调用与审批治理在管道内部执行，见 answer-composition-service 测试）
+    expect(mockComposeAnswer).toHaveBeenCalledTimes(1)
+    const composeInput = mockComposeAnswer.mock.calls[0][0] as {
+      intent: string
+      governance: { auditTraceId: string }
+    }
+    expect(composeInput.intent).toBe("task")
+    expect(composeInput.governance.auditTraceId).toBeTruthy()
 
-    // 终事件为 answer.partial（blocked）
+    // 终事件为 answer.completed（composeAnswer 默认成功）
     const terminal = events[events.length - 1]
-    expect(terminal.type).toBe("answer.partial")
-    const partial = terminal as Extract<
+    expect(terminal.type).toBe("answer.completed")
+    const completed = terminal as Extract<
       AnswerStreamEvent,
-      { type: "answer.partial" }
+      { type: "answer.completed" }
     >
-    expect(partial.answer.status).toBe("blocked")
-    expect(partial.answer.governance.approvalStatus).toBe("blocked")
-
-    // 不应包含伪 taskId / workflowRunId
-    expect(partial.answer.governance.taskId).toBeUndefined()
-    expect(partial.answer.governance.workflowRunId).toBeUndefined()
+    expect(completed.answer.governance.auditTraceId).toBeTruthy()
   })
 
   // ─── 场景 3："请搜索最新新闻"必须 blocked ───
@@ -539,7 +541,7 @@ describe("respondToConversation Service Tests", () => {
   // ─── 补充：blocked 路径应写 answer.composition.partial 审计 ───
   it("blocked 路径应写 answer.composition.partial 审计", async () => {
     await respondToConversation(
-      makeInput("请帮我发送邮件"),
+      makeInput("请搜索最新新闻"), // research 意图仍被阻断
       makeWorkspaceCtx(),
     )
 
@@ -744,7 +746,7 @@ describe("respondToConversation Service Tests", () => {
   // ─── 场景 P2-5：blocked 路径也持久化快照 ───
   it("场景P2-5: blocked 路径也持久化快照", async () => {
     const stream = await respondToConversation(
-      makeInput("请帮我发送邮件"),
+      makeInput("请搜索最新新闻"), // research 意图仍被阻断
       makeWorkspaceCtx(),
     )
     await readSseStream(stream)

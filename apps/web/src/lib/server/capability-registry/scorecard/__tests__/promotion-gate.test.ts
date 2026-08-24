@@ -4,7 +4,7 @@
  * 覆盖：硬门禁短路 / 样本量不足 / 软门禁不足 / 达标 eligible。
  */
 import { describe, it, expect } from "vitest"
-import type { CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
+import type { CapabilityRuntimeStatusV1 } from "@orrix/agent-os/event-contracts"
 import {
   evaluatePromotionGate,
   HARD_BLOCK_INCIDENTS,

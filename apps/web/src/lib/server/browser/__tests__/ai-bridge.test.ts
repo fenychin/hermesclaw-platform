@@ -129,7 +129,7 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: {} as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: {} as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })
@@ -157,16 +157,17 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: fakeSession as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: fakeSession as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })
     handle.setPayload({ url: "https://example.com" })
     const deps = handle.build()
     const result = await deps.invokeBrowserSession("sess-1", "navigate")
+    // 2026-08-04 v3 修复：超时延长到 60s（国外网站）+ waitUntil 回落 domcontentloaded
     expect(fakeSession.goto).toHaveBeenCalledWith(
       "https://example.com",
-      expect.objectContaining({ timeoutMs: 30_000 }),
+      expect.objectContaining({ timeoutMs: 60_000, waitUntil: "domcontentloaded" }),
     )
     expect(result).toMatchObject({
       ok: true,
@@ -175,13 +176,13 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
     })
   })
 
-  it("screenshot 成功 → 返回 JPEG 压缩截图 + 文本摘要", async () => {
+  it("screenshot 成功 → 返回文本摘要（截图改走 screencast，不再进 LLM 消息）", async () => {
     const fakeSession = {
-      // P0 修复（2026-07-24）：screenshot 现在接受 ScreenshotOptions，返回 JPEG
+      // 2026-08-06 修复：screenshot action 不再调用 session.screenshot()，
+      // 截图由 screencast WebSocket 实时推给前端面板；LLM 只接收 textSummary
       screenshot: vi
         .fn()
         .mockResolvedValue("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP"),
-      // P0 修复（2026-07-24）：screenshot action 现在也会调用 getContent 提取文本摘要
       getContent: vi.fn().mockResolvedValue({
         url: "https://example.com",
         title: "Example",
@@ -196,16 +197,16 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: fakeSession as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: fakeSession as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })
     handle.setPayload({})
     const deps = handle.build()
     const result = await deps.invokeBrowserSession("sess-1", "screenshot")
-    // 验证传给 screenshot 的 options 为 JPEG quality=80
-    expect(fakeSession.screenshot).toHaveBeenCalledWith({ type: "jpeg", quality: 80 })
-    expect(result).toMatchObject({ ok: true, screenshotMimeType: "image/jpeg" })
+    // 验证不再对 LLM 截图（避免 100-300KB base64 打爆 token / 400 错误）
+    expect(fakeSession.screenshot).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ ok: true, url: "https://example.com", title: "Example" })
     // 验证返回文本摘要（让 AI 能基于文本分析页面）
     expect(result).toMatchObject({ textSummary: expect.any(String) })
   })
@@ -221,7 +222,7 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: fakeSession as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: fakeSession as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })
@@ -252,7 +253,7 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: fakeSession as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: fakeSession as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })
@@ -273,7 +274,7 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
       userId: "u-1",
       profileId: "p-1",
       browser: {} as unknown,
-      browserSession: {} as unknown as import("@hermesclaw/openclaw-adapter/browser").BrowserSession,
+      browserSession: {} as unknown as import("@orrix/agent-os/adapter/browser").BrowserSession,
       createdAt: Date.now(),
     })
     const handle = createBrowserAIDepsHandle({ workspaceId: "ws-1" })

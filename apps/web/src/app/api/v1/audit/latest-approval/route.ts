@@ -7,7 +7,7 @@
  * 三域调用点：[控制域] — 审计日志读取。
  */
 import { prisma } from "@/lib/prisma"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
 import { buildWorkspaceContext } from "@/lib/workspace"

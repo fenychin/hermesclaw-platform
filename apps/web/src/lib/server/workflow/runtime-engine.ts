@@ -15,7 +15,7 @@ import {
   GuardrailViolationError
 } from "@/lib/server/exceptions"
 import { BudgetExhaustedError } from "@/lib/server/invite/budget-guard"
-import { emitEvent, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
+import { emitEvent, createExecutionEvent } from "@orrix/agent-os/adapter"
 
 function resolveEngineDeps(deps?: RuntimeEngineDeps) {
   const activeDeps = deps || defaultDeps

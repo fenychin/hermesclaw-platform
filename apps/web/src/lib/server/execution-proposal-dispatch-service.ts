@@ -32,8 +32,8 @@ import { dispatchApprovedTaskEnvelope } from "./openclaw-dispatch-adapter"
 import {
   AuditAction,
   type ExecutionProposalDispatchResult,
-} from "@hermesclaw/event-contracts"
-import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { TaskEnvelopeSchema } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 辅助：安全获取 actor

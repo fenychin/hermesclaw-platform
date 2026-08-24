@@ -98,7 +98,7 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
-vi.mock("@hermesclaw/event-contracts", () => ({
+vi.mock("@orrix/agent-os/event-contracts", () => ({
   AuditAction: {
     APPROVAL_REQUESTED: "approval.requested",
     APPROVAL_DECIDED: "approval.decided",

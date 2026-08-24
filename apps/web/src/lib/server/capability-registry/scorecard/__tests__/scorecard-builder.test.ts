@@ -5,8 +5,8 @@
  *       归因不充分 → contribution insufficient / EvaluationReport 映射。
  */
 import { describe, it, expect, vi } from "vitest"
-import type { CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
-import { EvaluationReportSchema } from "@hermesclaw/event-contracts"
+import type { CapabilityRuntimeStatusV1 } from "@orrix/agent-os/event-contracts"
+import { EvaluationReportSchema } from "@orrix/agent-os/event-contracts"
 import {
   buildScorecard,
   computeDimensions,

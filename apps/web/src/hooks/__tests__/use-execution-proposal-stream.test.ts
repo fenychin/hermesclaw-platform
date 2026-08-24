@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { useExecutionProposalStream } from "@/hooks/use-execution-proposal-stream"
-import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalProjection } from "@orrix/agent-os/event-contracts"
 
 // ─── Mock EventSource ─────────────────────────────────────────────
 

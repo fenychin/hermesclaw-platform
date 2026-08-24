@@ -25,7 +25,7 @@ import {
   type RouteContext,
 } from "@/lib/server/api-handler"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { rateLimitDistributed } from "@/lib/rate-limit"
 
 // P3 N-11 修复：reason 字段长度限制

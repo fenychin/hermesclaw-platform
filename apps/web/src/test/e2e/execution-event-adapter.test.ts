@@ -25,7 +25,7 @@ import type { GatewayClient } from "@/lib/server/adapters/openclaw/gateway-clien
 // Mock 依赖
 // ==============================
 
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   emitEvent: vi.fn(),
 }))
 

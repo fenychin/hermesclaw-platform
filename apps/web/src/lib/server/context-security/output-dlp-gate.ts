@@ -23,7 +23,7 @@
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
 import { createHash } from "node:crypto";
-import type { OutputDecision, OutputDecisionStatus, OutputRiskLevel } from "@hermesclaw/event-contracts";
+import type { OutputDecision, OutputDecisionStatus, OutputRiskLevel } from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 import {
   isContextInjectionBlocked,

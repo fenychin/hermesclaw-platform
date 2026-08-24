@@ -10,7 +10,7 @@
  */
 
 import { prisma } from "@/lib/prisma"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export type RejectResult =
   | { kind: "rejected"; campaignId: string; rejectedBy: string; reason?: string }

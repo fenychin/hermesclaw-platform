@@ -17,7 +17,7 @@ import {
   withRBAC,
   type RouteContext,
 } from "@/lib/server/api-handler"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { writeAuditLog } from "@/lib/server/audit"
 import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"

@@ -33,7 +33,7 @@ import {
 } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { decryptRecipient } from "@/lib/server/invite/recipient-crypto"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 // P0-E.6 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 // M-03 修复：resurface 操作速率限制

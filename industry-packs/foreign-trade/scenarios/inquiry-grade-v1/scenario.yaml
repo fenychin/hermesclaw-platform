@@ -1,0 +1,98 @@
+# inquiry-grade-v1 ScenarioPack — 询盘分级场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: inquiry-grade-v1
+version: "1.0.0"
+name: "询盘分级 v1"
+description: >
+  对入站询盘内容进行质量评估与 A/B/C 意向分级，识别高意向客户并
+  优先分配跟进资源。与黄金场景 inquiry-triage-v1 对齐同一工作流，
+  但聚焦纯分级评估（不含开发信草拟），适合大批量询盘的批量分诊。
+
+entrypoint: workflow
+entrypointId: inquiry-grade
+
+requiredWorkflows:
+  - inquiry-grade
+requiredSkills:
+  - inquiry-grade
+requiredAgents:
+  - lead-qualifier
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false  # 纯内部分级评估，无外部动作
+
+tokenPolicy:
+  maxRealLlmCalls: 4
+  allowedLlmNodeIds:
+    - inquiry-analysis
+    - lead-scoring
+  contextBudget: 6000
+
+inputSchema:
+  type: object
+  required:
+    - inquiryText
+    - productCategory
+  properties:
+    inquiryText:
+      type: string
+      title: "客户询盘原文"
+      description: "粘贴客户的原始询盘邮件内容或消息"
+      minLength: 20
+      ui:widget: textarea
+    productCategory:
+      type: string
+      title: "产品类别"
+      description: "本次询盘涉及的产品大类"
+      enum:
+        - "电子产品"
+        - "机械设备"
+        - "化工产品"
+        - "纺织服装"
+        - "家居建材"
+        - "其他"
+      ui:widget: select
+    targetMarket:
+      type: string
+      title: "目标市场"
+      description: "客户所在国家/地区（可选）"
+      default: ""
+      ui:widget: text
+
+displaySchema:
+  title: "询盘分级"
+  summary: >
+    AI 将对询盘原文进行质量评估，按购买意向强度输出 A/B/C 分级
+    与评分依据，帮助您优先分配跟进资源。
+  steps:
+    - id: "input"
+      title: "输入询盘信息"
+      description: "填写客户询盘原文与产品类别"
+      order: 1
+    - id: "analysis"
+      title: "AI 分析中"
+      description: "解析询盘内容，识别关键采购信号"
+      order: 2
+    - id: "grading"
+      title: "分级结果"
+      description: "查看 A/B/C 分级结果及评分依据"
+      order: 3
+
+evaluationSchema:
+  type: object
+  properties:
+    gradingAccuracy:
+      type: number
+      description: "分级准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - inquiry
+  - grading
+  - qualification
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

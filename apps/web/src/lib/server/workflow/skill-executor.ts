@@ -32,12 +32,12 @@ import type {
 // 经核实，本模块是 skill 节点 L3 唯一真实执行路径（AGENTS.md §4.5.1），
 // 承载 selectModel() 策略路由 + ctx.industryId 注入 + L3 HarnessProposal 门禁 + L4 禁止 +
 // ToolGrant 双签校验 + confidence 阈值校验等生产治理逻辑，从未真正被废弃。
-// 迁移至 @hermesclaw/openclaw-adapter 属于 P2+ 工作项，本次仅在注释中澄清现状，
+// 迁移至 @orrix/agent-os/adapter 属于 P2+ 工作项，本次仅在注释中澄清现状，
 // 不变更 openclawClient 调用契约，避免引入无关风险。
 import { openclawClient } from '@/lib/server/adapters/openclaw/client'
 import { budgetGuard, BudgetExhaustedError } from '@/lib/server/invite/budget-guard'
-import type { TaskEnvelope } from '@hermesclaw/event-contracts'
-import type { ActionReceipt, LlmResponse } from '@hermesclaw/event-contracts'
+import type { TaskEnvelope } from '@orrix/agent-os/event-contracts'
+import type { ActionReceipt, LlmResponse } from '@orrix/agent-os/event-contracts'
 import crypto from 'node:crypto'
 
 // ---- 常量 ----

@@ -10,7 +10,7 @@ import type {
   AnswerViewModel,
   EvidenceRef,
   EvidenceKind,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type { AnswerStreamPhase } from "@/types/answer-ui"
 
 // ============================================================

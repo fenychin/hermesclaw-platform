@@ -17,7 +17,7 @@ import {
   IntelAlertTacticalSchema,
   IntelEvolutionProposalCreatedSchema,
   IntelAgentHeartbeatSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 const BASE = "/api/v1"
 

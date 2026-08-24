@@ -30,9 +30,9 @@
  * @module apps/web
  */
 
-import type { LeaseStorePort, LeaseFilter } from "@hermesclaw/hermes-runtime-pool"
-import type { RuntimeLease, RuntimeIncident, RuntimeHeartbeatEvent } from "@hermesclaw/event-contracts"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
+import type { LeaseStorePort, LeaseFilter } from "@orrix/agent-os/runtime-pool"
+import type { RuntimeLease, RuntimeIncident, RuntimeHeartbeatEvent } from "@orrix/agent-os/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
 import type { PrismaClient } from "@/generated/prisma-v3/client"
 
 // ============================================================

@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
 import { buildWorkspaceContext } from "@/lib/workspace"
-import { EvaluationReportSchema, AuditAction } from "@hermesclaw/event-contracts"
+import { EvaluationReportSchema, AuditAction } from "@orrix/agent-os/event-contracts"
 
 export const runtime = "nodejs"
 export const revalidate = 60

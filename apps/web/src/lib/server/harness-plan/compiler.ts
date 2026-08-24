@@ -21,7 +21,7 @@ import {
   type HarnessPlanV1,
   type HarnessNode,
   type VersionFreezeBlock,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 export type HarnessRiskCeiling = "L1" | "L2" | "L3" | "L4"
 export type HarnessSideEffect = "none" | "proposal" | "external-write" | "irreversible"

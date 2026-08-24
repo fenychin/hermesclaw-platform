@@ -26,7 +26,7 @@ import {
   formatEvidenceContextForLlm,
   buildResearchProjection,
 } from "../research-projection-builder"
-import type { ResearchContextProjection } from "@hermesclaw/event-contracts"
+import type { ResearchContextProjection } from "@orrix/agent-os/event-contracts"
 
 // ─── Mock prisma ────────────────────────────────────────────────────────
 

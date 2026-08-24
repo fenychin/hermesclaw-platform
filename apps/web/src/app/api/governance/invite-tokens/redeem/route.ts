@@ -24,7 +24,7 @@ import {
   AuditAction,
   normalizeEmail,
   type RedeemInviteTokenResponse,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { hashToken, fingerprintEmail } from "@/lib/server/invite/token-hash"
 // P0-E.7 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"

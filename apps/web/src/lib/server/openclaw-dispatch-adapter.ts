@@ -8,7 +8,7 @@
  * - 获取 ConnectorLease（通过 prisma）
  * - 构造 connectorExecutor（本批使用受控 mock executor）
  * - 构造 eventCallback / receiptCallback（进程内直接调用 ingest service）
- * - 调用 @hermesclaw/openclaw-adapter 的 executeApprovedProposal
+ * - 调用 @orrix/agent-os/adapter 的 executeApprovedProposal
  *
  * 禁止：
  * - 浏览器侧调用
@@ -26,13 +26,13 @@ import {
   type ConnectorLease,
   type ExecutionEvent,
   type ActionReceipt,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   executeApprovedProposal,
   type ConnectorExecutor,
   type EventCallback,
   type ReceiptCallback,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 
 // ─── 类型定义 ─────────────────────────────────────────────────────────
 

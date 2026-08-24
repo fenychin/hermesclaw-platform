@@ -1,0 +1,64 @@
+# 智能响应自进化 UI 步骤定义（P6-5：随 dag.yaml 一并补全 v2 目录格式）
+id: intelligent-response-v2
+title: 智能响应自进化
+description: 整合知识库检索、Agent 团队协作与结果优先交付的核心工作流
+steps:
+  - id: step-knowledge-retrieval
+    title: 知识库优先检索
+    description: 从企业知识库检索与当前任务相关的上下文，识别知识缺口
+    status: pending
+    inputs:
+      - key: user_message
+        label: 用户请求
+        type: textarea
+        required: true
+        placeholder: "请输入您的任务请求（如：帮我给德国客户写一封开发信）..."
+    outputs:
+      - key: knowledge_context
+        label: 检索到的知识上下文
+        type: json
+
+  - id: step-intent-parse
+    title: 意图解析
+    description: AI 解析任务类型（email / analysis / quote / plan / other）
+    status: pending
+    outputs:
+      - key: intent_type
+        label: 识别的意图类型
+        type: text
+
+  - id: step-agent-dispatch
+    title: Agent 团队协作
+    description: 按意图分发给专业 Agent（写作 / 分析 / 报价 / 计划）处理
+    status: pending
+    outputs:
+      - key: agent_output
+        label: Agent 处理结果
+        type: markdown
+
+  - id: step-result-delivery
+    title: 结果交付（双语代码块）
+    description: 以中英双语代码块格式交付结果，附 Harness 进化日志
+    status: pending
+    outputs:
+      - key: delivery_result
+        label: 双语交付结果
+        type: markdown
+
+  - id: step-harness-evolution
+    title: 自进化记录
+    description: 将本次执行命中情况写入 HarnessProposal 评估池
+    status: pending
+    outputs:
+      - key: evolution_log
+        label: Harness 进化日志
+        type: json
+
+  - id: step-memory-consolidation
+    title: 记忆沉淀
+    description: 新增外贸业务知识按短/中/长期分层写入记忆库
+    status: pending
+    outputs:
+      - key: memory_summary
+        label: 记忆沉淀摘要
+        type: json

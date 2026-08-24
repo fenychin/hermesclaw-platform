@@ -19,7 +19,7 @@ import {
   IncidentClassification,
   type IncidentRepositoryPort,
   type AlarmDispatcherPort,
-} from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/runtime-pool"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 

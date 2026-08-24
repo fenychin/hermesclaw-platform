@@ -21,12 +21,12 @@ import {
   ScenarioAutomationLevelSchema,
   ScenarioEntrypointSchema,
   type ScenarioPack,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   parseScenarioRef,
   resolveScenarioPack,
   clearScenarioCache,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 const VALID_SCENARIO: ScenarioPack = {
   packId: "foreign-trade",
@@ -153,15 +153,15 @@ describe("ScenarioPack Schema 校验", () => {
 })
 
 describe("parseScenarioRef", () => {
-  it("含 packId:scenarioId 形式", () => {
-    expect(parseScenarioRef("foreign-trade:inquiry-triage-v1")).toEqual([
+  it("含 packId:scenarioId 形式（前缀优先于 defaultPackId）", () => {
+    expect(parseScenarioRef("foreign-trade:inquiry-triage-v1", "fallback-pack")).toEqual([
       "foreign-trade",
       "inquiry-triage-v1",
     ])
   })
 
-  it("纯 scenarioId（默认 packId）", () => {
-    expect(parseScenarioRef("inquiry-triage-v1")).toEqual([
+  it("纯 scenarioId（显式传入 defaultPackId）", () => {
+    expect(parseScenarioRef("inquiry-triage-v1", "foreign-trade")).toEqual([
       "foreign-trade",
       "inquiry-triage-v1",
     ])
@@ -174,7 +174,7 @@ describe("parseScenarioRef", () => {
   })
 
   it("scenarioId 中含冒号 → 仅取首次 colon 分割", () => {
-    expect(parseScenarioRef("pack:scene:extra")).toEqual(["pack", "scene:extra"])
+    expect(parseScenarioRef("pack:scene:extra", "fallback-pack")).toEqual(["pack", "scene:extra"])
   })
 })
 

@@ -19,7 +19,7 @@ import {
   CODE_EXECUTOR_DEFAULT_TIMEOUT_MS,
   CODE_EXECUTOR_HARD_TIMEOUT_MS,
 } from "../code-executor-connector"
-import type { ConnectorLease } from "@hermesclaw/event-contracts"
+import type { ConnectorLease } from "@orrix/agent-os/event-contracts"
 
 // Mock 治理链路依赖（P0-001 修复：新增 validateLeaseToken / createAuditEntry / storeReceipt）
 vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({

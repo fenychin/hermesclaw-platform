@@ -1,6 +1,6 @@
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
-import { clearCache } from "@hermesclaw/industry-pack-sdk"
+import { clearCache } from "@orrix/agent-os/sdk"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"; import type { WorkspaceContext } from "@/lib/workspace"
 import { activatePack } from "@/lib/server/industry-pack-loader"

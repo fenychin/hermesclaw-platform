@@ -17,8 +17,8 @@ import type {
   HarnessNode,
   HarnessNodeResultV1,
   ActionReceipt,
-} from "@hermesclaw/event-contracts"
-import { HARNESS_AUDIT_EVENT } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { HARNESS_AUDIT_EVENT } from "@orrix/agent-os/event-contracts"
 import { verifyAuthorization } from "./authorize"
 import { verifyActionReceipt } from "./receipt-verify"
 import { validatePlan } from "./validate-plan"

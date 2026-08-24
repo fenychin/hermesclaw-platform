@@ -319,7 +319,7 @@ async function main() {
   //   - 通过 deps.prisma 注入 seed 实例，避免 industry-pack-loader 内部 @/lib/prisma 单例创建第二个连接池
   console.log('→ 通过 installPack 闭环安装外贸行业包（同步注册 CapabilityVersion / Skill / Connector / Workflow / Agent）...')
   try {
-    const { compilePackManifest } = await import('../packages/industry-pack-sdk/src/manifest-compiler')
+    const { compilePackManifest } = await import('../packages/agent-os/src/sdk/manifest-compiler')
     const { installPack, PackAlreadyInstalledError } = await import('../apps/web/src/lib/server/industry-pack-loader')
     const ftManifest = compilePackManifest('foreign-trade')
     await installPack(ftManifest, 'default', 'seed-script', { prisma })

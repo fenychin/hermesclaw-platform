@@ -30,7 +30,7 @@ type SessionHandle = {
   userId: string
   profileId: string
   browser: unknown
-  browserSession: import("@hermesclaw/openclaw-adapter/browser").BrowserSession
+  browserSession: import("@orrix/agent-os/adapter/browser").BrowserSession
   createdAt: number
 }
 declare global {

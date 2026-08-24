@@ -82,7 +82,7 @@ vi.mock("@/lib/server/answer-execution-projection-service", () => ({
 // 导入被测函数（在所有 vi.mock 之后）
 // ============================================================
 import { ingestExecutionEvent } from "@/lib/server/execution-event-ingest-service"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 辅助：构造合法 ExecutionEvent

@@ -11,8 +11,8 @@ import { createTrace, withTraceStep, finalizeTrace } from "@/lib/server/reasonin
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
-import { ApprovalTriggerReason, AuditAction } from "@hermesclaw/event-contracts"
-import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, AuditAction } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { AuditRiskLevel } from "@/types/harness"
 import { TASK_ENVELOPE_CONTRACT_VERSION } from "@/lib/server/contract-versions"
 

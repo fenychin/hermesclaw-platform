@@ -9,7 +9,7 @@
 import { AlertCircle, Ban } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import {
   getAutomationLevelLabel,
   getRiskLevelLabel,

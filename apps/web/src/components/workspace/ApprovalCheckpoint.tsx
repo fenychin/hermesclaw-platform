@@ -1,6 +1,6 @@
 "use client";
 
-import type { HumanApprovalCheckpoint } from "@hermesclaw/event-contracts";
+import type { HumanApprovalCheckpoint } from "@orrix/agent-os/event-contracts";
 import { Shield, Check, X, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

@@ -23,7 +23,7 @@ import {
   AnswerViewModelSchema,
   AuditAction,
   type AnswerViewModel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 持久化记录 Schema

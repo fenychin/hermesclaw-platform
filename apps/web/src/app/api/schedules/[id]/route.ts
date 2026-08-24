@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { checkConfirmValue } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
 

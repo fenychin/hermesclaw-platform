@@ -31,7 +31,7 @@ import {
   type LegacyChatMessage,
   type ConversationRenderableMessage,
 } from "@/types/answer-ui"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 export interface UseConversationAnswerRuntimeResult {
   /** 统一可渲染消息数组 */

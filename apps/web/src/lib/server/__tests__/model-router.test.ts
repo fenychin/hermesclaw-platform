@@ -96,9 +96,9 @@ describe("selectModel — 基本路由决策", () => {
 
   it("默认路由使用缺省工作空间配置", async () => {
     const decision = await selectModel(ctx());
-    // 无工作空间配置 → 默认 MiniMax-M3（FALLBACK_MODEL）
-    expect(decision.provider).toBe("minimax");
-    expect(decision.model).toBe("MiniMax-M3");
+    // 无工作空间配置 → 默认 deepseek-chat（FALLBACK_MODEL：deepseek key 更常配置）
+    expect(decision.provider).toBe("deepseek");
+    expect(decision.model).toBe("deepseek-chat");
     expect(decision.reason).toContain("默认策略路由");
   });
 

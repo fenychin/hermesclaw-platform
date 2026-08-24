@@ -21,7 +21,7 @@ import { render, screen, waitFor, within, fireEvent } from "@testing-library/rea
 vi.setConfig({ testTimeout: 15_000 });
 
 import { ResearchReportCardV2 } from "../research-report-card-v2";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 
 // ===== Fixtures =====
 

@@ -31,7 +31,7 @@ import {
   sendIntelHeartbeat,
   sendFlowTickCompensation,
   isIntelMockRunning,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 
 // ─── 配置 ──────────────────────────────────────────────────────────────
 

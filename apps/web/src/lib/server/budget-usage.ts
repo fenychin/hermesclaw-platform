@@ -13,7 +13,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 
 export interface BudgetUsageResult {
   policy: {

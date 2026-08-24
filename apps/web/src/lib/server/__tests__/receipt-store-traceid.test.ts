@@ -12,7 +12,7 @@
  * - 测试目的是验证 mapRow 的字段透传逻辑，不需要走真实 DB
  */
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import type { ActionReceipt } from "@hermesclaw/event-contracts"
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 // === Mock Prisma ===
 const mockRows = new Map<string, Record<string, unknown>>()

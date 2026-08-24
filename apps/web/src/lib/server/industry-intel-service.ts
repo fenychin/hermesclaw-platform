@@ -17,20 +17,20 @@ import type {
   IndustryIntelSnapshot,
   SandboxScenarioRequest,
   ScenarioResult,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   IndustryIntelSnapshotSchema,
   SandboxScenarioRequestSchema,
   ScenarioResultSchema,
   TaskEnvelopeSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   createExecutionEvent,
   emitEvent,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
-import { loadIndustryManifest } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryManifest } from "@orrix/agent-os/sdk"
 
 // ─── GET /api/v1/industry/kpi-snapshot ────────────────────────────────
 

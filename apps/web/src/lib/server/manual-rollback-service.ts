@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 import {
   createApprovalCheckpoint,
   HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS,

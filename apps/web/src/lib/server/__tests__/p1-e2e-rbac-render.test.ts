@@ -213,7 +213,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
     it(`页面 ${name}: import + JSX 渲染 + evidence identity 传入`, async () => {
       const fs = await import("fs")
       const path = await import("path")
-      const content = fs.readFileSync(path.resolve(process.cwd(), file), "utf-8")
+      const content = fs.readFileSync(path.resolve(WEB_ROOT, file), "utf-8")
 
       // 1. import 存在
       expect(content).toContain("GovernanceEvidencePanel")
@@ -251,7 +251,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
   it("GovernanceEvidencePanel 四区标题在源码中作为 JSX 文本节点", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/components/governance/GovernanceEvidencePanel.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/components/governance/GovernanceEvidencePanel.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 四区标题作为 JSX children（不是注释）
@@ -277,7 +277,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
   it("runs/[id] 页面传入真实 workflowRunId prop", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/workspace/runs/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/workspace/runs/[id]/page.tsx"), "utf-8")
     expect(content).toContain("<GovernanceEvidencePanel")
     expect(content).toContain("workflowRunId=")
   })
@@ -285,7 +285,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
   it("agents/[id] 页面传入真实 agentId prop", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const content = fs.readFileSync(path.resolve(process.cwd(), "src/app/workspace/agents/[id]/page.tsx"), "utf-8")
+    const content = fs.readFileSync(path.resolve(WEB_ROOT, "src/app/workspace/agents/[id]/page.tsx"), "utf-8")
     expect(content).toContain("<GovernanceEvidencePanel")
     expect(content).toContain("agentId=")
   })
@@ -295,7 +295,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
     const path = await import("path")
 
     for (const { file } of pages) {
-      const content = fs.readFileSync(path.resolve(process.cwd(), file), "utf-8")
+      const content = fs.readFileSync(path.resolve(WEB_ROOT, file), "utf-8")
       const importLines = content.split("\n").filter(l => l.trim().startsWith("import "))
       const hasPrisma = importLines.some(l => l.includes('from "@/lib/prisma"') || l.includes('import { prisma }'))
       const hasConnector = importLines.some(l => l.includes("connector.execute") || l.includes("openclaw-adapter"))

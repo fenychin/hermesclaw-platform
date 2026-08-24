@@ -11,7 +11,7 @@ import { WifiOff, RotateCcw, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { fetchAnswerSnapshot } from "@/lib/client/answer-stream-adapter"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 export interface AnswerRecoveryBannerProps {
   requestId: string

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import type { ChatMessage } from "@/types/chat";
-import type { ExecutionEvent } from "@hermesclaw/event-contracts";
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts";
 
 /** 执行事件流连接状态（§3.2 Execution Truth Source 可见性保障） */
 export type EventStreamStatus =

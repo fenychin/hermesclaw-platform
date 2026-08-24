@@ -240,7 +240,7 @@ async function fetchFromGitHub(
   // 注意：不调用 acquireLease，因为 fetchGitHubRepoContents 内部已实现完整的
   // ActionReceipt + AuditLog 链路（storeReceipt + writeAuditLog），
   // 会用 idempotencyKey/workflowRunId 创建占位 lease 值（向后兼容路径）。
-  // 这样避免了 @/types ConnectorLease 与 @hermesclaw/event-contracts ConnectorLease 的类型不匹配。
+  // 这样避免了 @/types ConnectorLease 与 @orrix/agent-os/event-contracts ConnectorLease 的类型不匹配。
   for (const url of githubUrls.slice(0, options.maxResults)) {
     const githubInfo = parseGitHubUrl(url)
     if (!githubInfo) continue

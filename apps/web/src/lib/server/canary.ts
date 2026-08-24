@@ -3,14 +3,14 @@ import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
-import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { DEFAULT_CANARY_THRESHOLDS } from "@orrix/agent-os/kernel"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 顶层常量定义
 //
 // AGENTS.md §3.5 Canary 唯一阈值源约定：
-//   所有阈值从 @hermesclaw/hermes-kernel 的 DEFAULT_CANARY_THRESHOLDS 统一派生，
+//   所有阈值从 @orrix/agent-os/kernel 的 DEFAULT_CANARY_THRESHOLDS 统一派生，
 //   严禁在 apps/ 层面私自硬编码任何数值。
 // ==============================
 

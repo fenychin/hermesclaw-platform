@@ -5,7 +5,7 @@
  * buildRuntimeStatus 是纯函数（构造 CapabilityRuntimeStatusV1 payload）；
  * 实际的 DB 写经 DI（writeStatus）注入。
  */
-import type { CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
+import type { CapabilityRuntimeStatusV1 } from "@orrix/agent-os/event-contracts"
 
 export interface RuntimeObservation {
   success: boolean

@@ -22,7 +22,7 @@ import type {
   IntelAlertTactical,
   IntelEvolutionProposalCreated,
   IntelAgentHeartbeat,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // 重导出契约类型，避免组件直接 import event-contracts
 export type {

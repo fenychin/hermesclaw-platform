@@ -4,7 +4,9 @@ Capability Registry是存在技能/工作流/Connector、它们所在的版本�
 
 来源：apps/web/src/lib/server/capability-registry.ts (38KB)。
 相关：apps/web/src/lib/server/connectors/connector-registry.ts、apps/web/src/lib/server/runtime-pool/factory.ts。
-合同：packages/event-contracts/src/capability-registration.ts。
+合同：packages/agent-os/src/event-contracts/src/capability-registration.ts。
+
+> 归档说明：本文档的合同路径引用符合 @orrix/agent-os 伞包新架构——`packages/event-contracts/` 已并入 `packages/agent-os/src/event-contracts/`。
 
 ## 顶级常量
 

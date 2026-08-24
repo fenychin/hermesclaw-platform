@@ -18,7 +18,7 @@ import { validateBody } from "@/lib/server/validators";
 import {
   runHarnessEvaluation,
   generateHarnessProposals,
-} from "@hermesclaw/hermes-kernel";
+} from "@orrix/agent-os/kernel";
 import { callLlmText } from "@/lib/server/llm-provider";
 import { logger } from "@/lib/logger";
 import { writeAuditLog } from "@/lib/server/audit";

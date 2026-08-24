@@ -63,7 +63,7 @@ vi.mock("@/lib/server/search/multi-search-engine", () => ({
 }));
 
 // Mock openclaw-adapter（Tavily）
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   searchWeb: vi.fn(),
   isTavilyAvailable: vi.fn().mockReturnValue(false),
 }));

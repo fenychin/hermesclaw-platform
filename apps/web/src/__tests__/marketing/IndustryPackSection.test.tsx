@@ -18,12 +18,14 @@ beforeEach(() => {
 })
 
 describe("IndustryPackSection", () => {
-  it("renders all 4 industry tabs", () => {
+  it("renders only real pack tabs (aligned with industry-packs manifest)", () => {
     render(<IndustryPackSection />)
+    // P1 修复（2026-07-30）：仅保留后端实际存在 manifest.yaml 的 foreign-trade
     expect(screen.getByTestId("industry-tab-foreign-trade")).toBeInTheDocument()
-    expect(screen.getByTestId("industry-tab-medical")).toBeInTheDocument()
-    expect(screen.getByTestId("industry-tab-education")).toBeInTheDocument()
-    expect(screen.getByTestId("industry-tab-finance")).toBeInTheDocument()
+    // 虚构占位 tab 不得回归（P1 回归守卫）
+    expect(screen.queryByTestId("industry-tab-medical")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("industry-tab-education")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("industry-tab-finance")).not.toBeInTheDocument()
   })
 
   it("shows pack detail panel", () => {
@@ -36,13 +38,13 @@ describe("IndustryPackSection", () => {
     expect(screen.getByText("询盘跟进员")).toBeInTheDocument()
   })
 
-  it("switching to medical tab renders medical content", async () => {
+  it("foreign-trade tab click keeps manifest-aligned content active", async () => {
     render(<IndustryPackSection />)
     const user = userEvent.setup()
-    await user.click(screen.getByTestId("industry-tab-medical"))
+    await user.click(screen.getByTestId("industry-tab-foreign-trade"))
 
-    expect(screen.getByText("预约管理员")).toBeInTheDocument()
-    expect(screen.getByText("HIS 系统")).toBeInTheDocument()
+    expect(screen.getByText("询盘跟进员")).toBeInTheDocument()
+    expect(screen.getByText("报价审批流")).toBeInTheDocument()
   })
 
   it("renders 'Industry Pack 不会侵入' note", () => {

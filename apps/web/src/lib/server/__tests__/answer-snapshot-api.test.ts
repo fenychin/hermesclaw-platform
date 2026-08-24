@@ -58,7 +58,7 @@ vi.mock("@/lib/logger", () => ({
 // ─── 导入路由 handler ─────────────────────────────────────────────────
 
 import { GET } from "@/app/api/conversations/answers/[requestId]/route"
-import { ANSWER_COMPOSITION_VERSION, type AnswerViewModel } from "@hermesclaw/event-contracts"
+import { ANSWER_COMPOSITION_VERSION, type AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 // ─── 辅助函数 ─────────────────────────────────────────────────────────
 

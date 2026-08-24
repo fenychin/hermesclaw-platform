@@ -8,8 +8,8 @@
  *
  * 本文件是编排层（可触 DB/审批），依赖通过 DI 注入；签发/校验逻辑本身确定性。
  */
-import type { HarnessPlanV1, HarnessAuthorizationV1 } from "@hermesclaw/event-contracts"
-import { HARNESS_AUDIT_EVENT } from "@hermesclaw/event-contracts"
+import type { HarnessPlanV1, HarnessAuthorizationV1 } from "@orrix/agent-os/event-contracts"
+import { HARNESS_AUDIT_EVENT } from "@orrix/agent-os/event-contracts"
 
 export interface AuthorizeDeps {
   /** 创建审批检查点（高风险签发时调用）。 */

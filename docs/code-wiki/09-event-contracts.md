@@ -1,14 +1,16 @@
 # 09 - 事件合约（跨域 Zod Schema）
 
-所有跨域合约都位于 `@hermesclaw/event-contracts` 中。每个合约都是单一事实依据：Zod 模式加上推断的 TypeScript 类型。这些对象不允许手写接口。
+所有跨域合约都位于 `@orrix/agent-os/event-contracts` 中。每个合约都是单一事实依据：Zod 模式加上推断的 TypeScript 类型。这些对象不允许手写接口。
 
-来源：packages/event-contracts。
+来源：packages/agent-os/src/event-contracts。
+
+> 归档说明：该包已并入 @orrix/agent-os 伞包（Phase 5），现为事件合约子模块。
 
 ## 包边界
 
 > 此文件不得导入 `src/lib/server/*` 或 `@/` 别名。它是每个域的共享底层。所有跨域类型都从这里流出。
 
-来源：packages/event-contracts/src/index.ts 的顶部评论。
+来源：packages/agent-os/src/event-contracts/index.ts 的顶部评论。
 
 ## 常见导入
 

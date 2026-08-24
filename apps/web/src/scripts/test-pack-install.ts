@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { installPack, uninstallPack } from "@/lib/server/industry-pack-loader"
 // P1-7 修复：compilePackManifest 从 SDK 包导入，移除内联副本（AGENTS.md §2.3）
-import { compilePackManifest, clearCache } from "@hermesclaw/industry-pack-sdk"
+import { compilePackManifest, clearCache } from "@orrix/agent-os/sdk"
 
 async function run() {
   const workspaceId = "default" // 默认 workspaceId

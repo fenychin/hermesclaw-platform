@@ -22,7 +22,7 @@ import {
   type KnowledgeAnswerStatus,
   type KnowledgeSensitivity,
   type KnowledgeAssetKind,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   chunkText,
   buildInvertedIndex,

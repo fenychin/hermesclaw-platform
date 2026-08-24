@@ -38,7 +38,7 @@ import {
   type AnswerPartialEvent,
   type AnswerFailedEvent,
   type AnswerCancelledEvent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { parseSSEStream } from "@/lib/sse-parser"
 import { logger } from "@/lib/logger"
 

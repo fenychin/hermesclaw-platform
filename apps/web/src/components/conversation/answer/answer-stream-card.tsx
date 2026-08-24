@@ -22,7 +22,7 @@ export interface AnswerStreamCardProps {
   userQuerySummary?: string
   requestId?: string
   onCancel?: () => void
-  onRecover?: (answer: import("@hermesclaw/event-contracts").AnswerViewModel) => void
+  onRecover?: (answer: import("@orrix/agent-os/event-contracts").AnswerViewModel) => void
   className?: string
 }
 

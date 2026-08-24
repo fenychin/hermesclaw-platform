@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
 import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/api-client";
-import type { HarnessProposal } from "@hermesclaw/event-contracts";
+import type { HarnessProposal } from "@orrix/agent-os/event-contracts";
 
 interface SnapshotDetail {
   agentId: string;

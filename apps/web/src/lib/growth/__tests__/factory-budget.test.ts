@@ -6,7 +6,7 @@
  * RenderProfile 未加载/无预算上限时返回 null（不阻塞启动）。
  */
 import { describe, it, expect } from "vitest";
-import { checkBudget } from "@hermesclaw/industry-pack-sdk";
+import { checkBudget } from "@foreign-trade/growth-content";
 import {
   estimateRunBudget, SECONDS_PER_SHOT, CANDIDATES_PER_SHOT,
 } from "../factory-budget";

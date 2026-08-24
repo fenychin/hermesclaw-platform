@@ -13,7 +13,7 @@
 
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { getTavilyUsageStats, getTavilyCacheStats, isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
+import { getTavilyUsageStats, getTavilyCacheStats, isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { verifyCronSecret } from "@/lib/server/cron-auth"

@@ -2,7 +2,9 @@
 
 OpenClaw是HermesClaw的执行运行时。该包是唯一拥有实际副作用的适配器：通道消息、浏览器自动化、网关调度、Connector执行、实际数据检索。
 
-来源：[packages/openclaw-adapter](../../packages/openclaw-adapter/)。
+来源：[packages/agent-os/src/adapter](../../packages/agent-os/src/adapter/)。
+
+> 归档说明：该包已并入 @orrix/agent-os 伞包（Phase 5），现为适配器子模块。
 
 ## 封装原理
 
@@ -15,7 +17,7 @@ OpenClaw是HermesClaw的执行运行时。该包是唯一拥有实际副作用�
 > - 向前端泄露内部 OpenClaw API（必须通过 Hermes 内核）
 > - React / Next / 前端 UI 依赖项
 
-来源：[packages/openclaw-adapter/src/index.ts](../../packages/openclaw-adapter/src/index.ts)。
+来源：[packages/agent-os/src/adapter/index.ts](../../packages/agent-os/src/adapter/index.ts)。
 
 ## 顶级导出
 
@@ -35,7 +37,7 @@ OpenClaw是HermesClaw的执行运行时。该包是唯一拥有实际副作用�
 ## 子模块
 
 ```
-packages/openclaw-adapter/src/
+packages/agent-os/src/adapter/
   executor/                Core executor + skill + node executors
     skill-executor.ts      Skill config validator
     event-factory.ts       createExecutionEvent (single source of truth)
@@ -60,7 +62,7 @@ packages/openclaw-adapter/src/
 
 `executeApprovedProposal` 是物理副作用贯穿的唯一条目。它接受包含经过验证的 `TaskEnvelope` + `ConnectorLease` 的 `ExecuteApprovedProposalParams`，通过 CapabilityRegistry 执行功能查找，运行Connector，发布 `ExecutionEvent` 和 `ActionReceipt`，并返回 `ExecuteApprovedProposalResult`。
 
-来源：[packages/openclaw-adapter/src/execute-approved-proposal.ts](../../packages/openclaw-adapter/src/execute-approved-proposal.ts)。
+来源：[packages/agent-os/src/adapter/execute-approved-proposal.ts](../../packages/agent-os/src/adapter/execute-approved-proposal.ts)。
 
 强制执行的先决条件：
 
@@ -91,7 +93,7 @@ v3 中提供了两个通道：
 
 ## 网页搜索（泰维利）
 
-来源：[packages/openclaw-adapter/src/web-search.ts](../../packages/openclaw-adapter/src/web-search.ts)。
+来源：[packages/agent-os/src/adapter/web-search.ts](../../packages/agent-os/src/adapter/web-search.ts)。
 
 |出口|目的|
 |--------|---------|
@@ -104,22 +106,22 @@ v3 中提供了两个通道：
 
 ## 工件持久性
 
-`packages/openclaw-adapter/src/artifacts/` 存储从研究运行中收获的文物（屏幕截图、html 片段、证据记录）。适配器根据配置写入本地 Prisma `Artifact` 表或上游 OpenClaw 存储。
+`packages/agent-os/src/adapter/artifacts/` 存储从研究运行中收获的文物（屏幕截图、html 片段、证据记录）。适配器根据配置写入本地 Prisma `Artifact` 表或上游 OpenClaw 存储。
 
 ## 浏览器引擎
 
-`packages/openclaw-adapter/src/browser/engines/` 可插拔浏览器引擎：
+`packages/agent-os/src/adapter/browser/engines/` 可插拔浏览器引擎：
 
 - 默认 `playwright-core`（硬依赖）。
 - 可选 `playwright-extra` + `playwright-extra-plugin-stealth` 用于隐身。
 - 可选 `patchright` 用于修补 Playwright。
 
-引擎通过子路径 `./browser/engines` 导出（请参阅 [package.json](../../packages/openclaw-adapter/package.json)）。
+引擎通过子路径 `./browser/engines` 导出（请参阅 [package.json](../../packages/agent-os/package.json)）。
 
 ## 构建/测试
 
 ```bash
-pnpm --filter @hermesclaw/openclaw-adapter build
-pnpm --filter @hermesclaw/openclaw-adapter test
+pnpm --filter @orrix/agent-os/adapter build
+pnpm --filter @orrix/agent-os/adapter test
 # postinstall auto-runs npx playwright-core install chromium
 ```

@@ -7,7 +7,7 @@
  *
  * 域：apps/web 集成层（OpenClaw 执行域投影）。返回结构化结果（平台视频 ID/URL 或 failureReason）。
  */
-import type { DistributionMode } from "@hermesclaw/industry-pack-sdk"
+import type { DistributionMode } from "../growth/pack-contract-types"
 
 export interface YouTubePublishResult {
   outcome: "success" | "failure"

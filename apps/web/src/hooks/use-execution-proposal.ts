@@ -19,7 +19,7 @@
 "use client"
 
 import { useState, useCallback, useRef, useEffect, startTransition } from "react"
-import type { ExecutionProposal } from "@hermesclaw/event-contracts"
+import type { ExecutionProposal } from "@orrix/agent-os/event-contracts"
 
 export interface UseExecutionProposalOptions {
   proposalId: string | null

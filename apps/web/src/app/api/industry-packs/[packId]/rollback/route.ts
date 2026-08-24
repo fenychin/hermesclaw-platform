@@ -1,7 +1,7 @@
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
 import { rollbackPack, PackInstallationNotFoundError } from "@/lib/server/industry-pack-loader"
-import { clearCache } from "@hermesclaw/industry-pack-sdk"
+import { clearCache } from "@orrix/agent-os/sdk"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const POST = withRBAC<RouteContext<{ packId: string }>>(

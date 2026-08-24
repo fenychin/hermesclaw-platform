@@ -19,7 +19,7 @@ import {
   validateCapabilityImplementation,
   type CapabilityContractV1,
   type CapabilityImplementationV1,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 const APPLY = process.argv.includes("--apply")
 

@@ -12,12 +12,8 @@ import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import { AuditAction, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
-import {
-  generateIpScript,
-  checkProhibitedClaims,
-  computeDraftDiff,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction, ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { loadGrowthLogic, loadGrowthContent } from "./pack-modules"
 
 export interface GenerateScriptInput {
   personaProfileId: string
@@ -47,9 +43,10 @@ export async function generateAndStoreScript(
   if (input.evidenceRefs.length === 0) throw new Error("evidenceRefs 为空：事实依据缺失即拒绝")
 
   // 3. 命中禁用主张即阻断
+  const content = await loadGrowthContent()
   const claims = input.claims ?? []
   for (const claim of claims) {
-    const check = checkProhibitedClaims(claim)
+    const check = content.checkProhibitedClaims(claim)
     if (check.blocked) {
       throw new Error(`命中禁用主张「${check.matched.join("、")}」即阻断，禁止生成脚本`)
     }
@@ -65,7 +62,7 @@ export async function generateAndStoreScript(
   }
 
   // 5. 生成脚本 + 分镜
-  const result = generateIpScript({
+  const result = content.generateIpScript({
     personaName: persona.name,
     personaType: persona.type,
     styleTags: (persona.styleTags as string[] | undefined) ?? [],
@@ -114,7 +111,8 @@ export async function editScript(
 ) {
   const existing = await prisma.videoScript.findFirst({ where: { id: scriptId, workspaceId } })
   if (!existing) throw new Error(`脚本 ${scriptId} 不存在或跨租户`)
-  const diff = computeDraftDiff(existing.cta, humanEdited)
+  const logic = await loadGrowthLogic()
+  const diff = logic.computeDraftDiff(existing.cta, humanEdited)
   const updated = await prisma.videoScript.update({
     where: { id: scriptId },
     data: { cta: humanEdited, version: String(Number(existing.version) + 1) },

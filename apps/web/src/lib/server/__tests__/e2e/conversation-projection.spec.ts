@@ -21,7 +21,7 @@
  * - 对应 AuditLog 记录
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { projectConversation } from "@/lib/server/conversation-projection"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"

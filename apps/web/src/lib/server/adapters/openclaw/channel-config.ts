@@ -28,9 +28,9 @@
  */
 
 import crypto from "crypto"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import type { GatewayClient } from "./gateway-client"
-import { createExecutionEvent } from "@hermesclaw/openclaw-adapter"
+import { createExecutionEvent } from "@orrix/agent-os/adapter"
 
 // ============================================================
 // 类型定义

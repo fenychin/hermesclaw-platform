@@ -17,12 +17,8 @@ HermesClaw-v3/
     web/                       @hermesclaw/web v3.00.00 (Next.js 16)
     research-service/          Python FastAPI microservice
   packages/
-    event-contracts/           @hermesclaw/event-contracts (Zod schemas)
-    hermes-kernel/             @hermesclaw/hermes-kernel v0.1.0
-    hermes-runtime-pool/       @hermesclaw/hermes-runtime-pool v0.1.0 (M2 MVP)
-    industry-pack-sdk/         @hermesclaw/industry-pack-sdk
-    openclaw-adapter/          @hermesclaw/openclaw-adapter v0.2.0
-    shared-types/              @hermesclaw/shared-types
+    agent-os/                  @orrix/agent-os (伞包，Phase 5 合并：内含 event-contracts/kernel/sdk/adapter/runtime-pool 多入口子模块)
+    shared-types/              @hermesclaw/shared-types (独立包，未并入伞包)
   industry-packs/
     foreign-trade/             v1.2.0 (YAML + handler sources)
     industry-intelligence-v2/  v2.0.0 (declarative YAML only)
@@ -36,80 +32,84 @@ HermesClaw-v3/
 ```
                        apps/web  (the only consumer of everything below)
                            |
-        +------------------+------------------+------------------+
-        v                  v                  v                  v
-  hermes-kernel    openclaw-adapter   hermes-runtime-pool  industry-pack-sdk
-        |                  |                  |                  |
-        +--------+---------+--------+---------+--------+---------+
-                          v                  v
-                  event-contracts      shared-types
+                      packages/agent-os  (@orrix/agent-os 伞包)
+            +-------------+--------------+-------------+------------+
+            v             v              v             v
+       kernel/       adapter/      runtime-pool/      sdk/
+      (控制内核)     (Edge 执行层)    (运行时池)     (行业包 SDK)
+            +----------+-------------+----------------+
+                          v
+                    event-contracts (伞包内部子模块)
+ 另有独立包：@hermesclaw/shared-types（未并入伞包）
 ```
 
 规则（由 lint 配置和 AGENTS §1.3 / 2.x 强制执行）：
 
-- `@hermesclaw/hermes-kernel` 不得导入 `@hermesclaw/openclaw-adapter`。通信由 `@hermesclaw/event-contracts` 介导。
- `@hermesclaw/openclaw-adapter` 不得包含 React / Next / 前端 UI 依赖项（它是仅服务器包）。
-- `@hermesclaw/hermes-runtime-pool` 不得导入 Hermes 认知业务逻辑或直接调用 OpenClaw 适配器。来源：[packages/hermes-runtime-pool/src/index.ts](../../packages/hermes-runtime-pool/src/index.ts) 和 `runtime-pool-manager.ts:30-50` 评论。
-- `@hermesclaw/industry-pack-sdk` 不得导入内部 `src/lib/server/*`。它与文件系统和 `@hermesclaw/event-contracts` 通信。
-- `@hermesclaw/event-contracts` 不得导入任何应用程序代码或 `@/` 别名。
-- `apps/web` 是唯一将封装连接在一起的消费者。
+- `@orrix/agent-os/kernel` 不得导入 `@orrix/agent-os/adapter`。通信由 `@orrix/agent-os/event-contracts` 介导。
+- `@orrix/agent-os/adapter` 不得包含 React / Next / 前端 UI 依赖项（它是仅服务器模块）。
+- `@orrix/agent-os/runtime-pool` 不得导入 Hermes 认知业务逻辑或直接调用 OpenClaw 适配器内部文件。来源：[packages/agent-os/src/runtime-pool/index.ts](../../packages/agent-os/src/runtime-pool/index.ts) 和 `runtime-pool-manager.ts:30-50` 评论。
+- `@orrix/agent-os/sdk` 不得导入内部 `src/lib/server/*`。它与文件系统和 `@orrix/agent-os/event-contracts` 通信。
+- `@orrix/agent-os/event-contracts` 不得导入任何应用程序代码或 `@/` 别名。
+- `apps/web` 是唯一将封装连接在一起的消费者，只能通过 `@orrix/agent-os` 暴露的公开 exports 引入底座。
 
 ## 逐包卡
 
-### @hermesclaw/事件合同
+### @orrix/agent-os 伞包（Phase 5 合并）
+
+> 归档说明：自 Phase 5 起，原 `@hermesclaw` 作用域下的五个底座包源码（event-contracts / hermes-kernel / industry-pack-sdk / openclaw-adapter / hermes-runtime-pool）已合并为单一可发布伞包 `@orrix/agent-os`。源码位于 `packages/agent-os/src/`，按子模块多入口编译（`pnpm --filter @orrix/agent-os build`，产物 ESM/CJS + DTS）。
+
+#### 事件合同（`@orrix/agent-os/event-contracts`）
 
 - 目的：跨域 Zod 模式和推断类型。
-- 条目：[packages/event-contracts/src/index.ts](../../packages/event-contracts/src/index.ts)。
-- 值得注意的文件：shared.ts、runtime-pool.ts、capability-registration.ts、connector-lease.ts、 human-approval-checkpoint.ts、execution-event.ts、task-envelope.ts、harness-bundle.ts、harness-proposal.ts。
-- 版本：根据需要按合同增加；在 [CHANGELOG.md](../../packages/event-contracts/CHANGELOG.md) 中跟踪。
+- 条目：`packages/agent-os/src/event-contracts/index.ts`。
+- 值得注意的文件：shared.ts、runtime-pool.ts、capability-registration.ts、connector-lease.ts、human-approval-checkpoint.ts、execution-event.ts、task-envelope.ts、harness-bundle.ts、harness-proposal.ts。
+- 版本：按需增量版本化；变更记录见 `packages/agent-os` 内的 CHANGELOG。
 
-### @hermesclaw/hermes-kernel
+#### 控制内核（`@orrix/agent-os/kernel`）
 
 - 用途：控制内核纯逻辑库（顶层无 Next/无 Prisma；通过 `*Deps` 使用 DI）。
-- 条目：[packages/hermes-kernel/src/index.ts](../../packages/hermes-kernel/src/index.ts)。
+- 条目：`packages/agent-os/src/kernel/index.ts`。
 - 子区域：`orchestration/`、`memory/`、`policy/`、`harness/`、`handlers/`、`budget/`、`search/`、`research/`。
 - 顶级公共界面：`checkPolicy`、`enforceBoundary`、`enforceAutomationGate`、`parseIntent`、`orchestrate`、`createTaskEnvelope`，以及 12 个处理程序（聊天、任务、浏览器、仪表板、大脑、Harness、报告、工作流、Workspace、Agent、Connector、协调器）。
-- 构建：`tsup` 至 `dist/index.{js,mjs,d.ts}`，具有 `./memory`、`./orchestration`、`./harness`、`./policy`、`./handlers`、`./handlers/chat-handler` 的子路径导出。
+- 构建：入口 `kernel`，并额外公开 `./kernel/policy`、`./kernel/orchestration` 子路径出口。
 
-### @hermesclaw/openclaw-适配器- 用途：OpenClaw执行运行时适配器；将 Hermes 生成的 `TaskEnvelope` 转化为实际的副作用。
-- 条目：[packages/openclaw-adapter/src/index.ts](../../packages/openclaw-adapter/src/index.ts)。
+#### Edge 执行层适配器（`@orrix/agent-os/adapter`）
+
+- 用途：OpenClaw 执行运行时适配器；将 Hermes 生成的 `TaskEnvelope` 转化为实际的副作用。
+- 条目：`packages/agent-os/src/adapter/index.ts`。
 - 子区域：`executor/`、`channel/`、`gateway/`、`browser/`、`event-stream/`、`client/`、`artifacts/`。
-- 顶级导出：`createOpenClawAdapter`、`FeishuChannelAdapter`、`WecomChannelAdapter`、`OpenClawHttpClient`、`createGatewayClient`、`executeApprovedProposal`、`validateLease`、`publishExecutionEvent`、 `publishActionReceipt`、`searchWeb`（塔维利）。
-- 构建：`tsup`，具有 `./gateway`、`./executor`、`./browser`、`./browser/engines` 的子路径导出。
+- 顶级导出：`createOpenClawAdapter`、`FeishuChannelAdapter`、`WecomChannelAdapter`、`OpenClawHttpClient`、`createGatewayClient`、`executeApprovedProposal`、`validateLease`、`publishExecutionEvent`、`publishActionReceipt`、`searchWeb`。
+- 构建：额外公开 `./adapter/browser` 子路径出口。
 - 对等依赖项：`playwright-extra`、`playwright-extra-plugin-stealth`、`patchright` - 全部可选。
 
-### @hermesclaw/hermes-runtime-pool
+#### 运行时池（`@orrix/agent-os/runtime-pool`）
 
 - 目的：管理 Hermes Runtime 实例租约生命周期（独占/粘性/短暂）。
-- 条目：[packages/hermes-runtime-pool/src/index.ts](../../packages/hermes-runtime-pool/src/index.ts)。
+- 条目：`packages/agent-os/src/runtime-pool/index.ts`。
 - 组件：`RuntimePoolManager`、`InMemoryLeaseStore`、`HeartbeatMonitor`、`InMemoryMockProvisioner`、`ProcessProvisioner` (M5+)、`RuntimeIncidentMonitor`、`routeFallback`、`FallBackProviderRouter`。
-- 状态：M2 MVP 仅在记忆中。生产级分布式租约店登陆M9。
+- 状态：M2 MVP 仅在记忆中。生产级分布式租约店登陆 M9。
 - 审计：每个 `RuntimeLease` 生命周期事件都必须通过注入的 `AuditLogWriter` 写入 AuditLog（`runtime.lease.requested`、`runtime.session.opened` 等）。
 
-### @hermesclaw/industry-pack-sdk
+#### 行业包 SDK（`@orrix/agent-os/sdk`）
 
-- 目的：加载并验证Industry Pack资产（清单、工作流、技能、仪表板、评估规则、提示）。
-- 条目：[packages/industry-pack-sdk/src/index.ts](../../packages/industry-pack-sdk/src/index.ts)。
+- 目的：加载并验证 Industry Pack 资产（清单、工作流、技能、仪表板、评估规则、提示）。
+- 条目：`packages/agent-os/src/sdk/index.ts`。
 - 值得注意的文件：`loader.ts`、`manifest-compiler.ts`、`scenario-pack-loader.ts`、`schemas.ts`、`skill-validator.ts`、`output-extractors.ts`、`critical-action-registry.ts`。
 - 由：`apps/web` 和 `industry-packs/*/manifest.yaml` 验证器使用。
 
-### @hermesclaw/共享类型
+### @hermesclaw/shared-types（独立包，保持不变）
 
-- 目的：跨包重用的小型枚举/联合包（Workspace角色、公共事件负载位）。
+- 目的：跨包重用的小型枚举/联合包（Workspace 角色、公共事件负载位）。
 - 条目：`src/index.ts`。
-- 谨慎使用：更喜欢为新模式扩展 `@hermesclaw/event-contracts`。
+- 谨慎使用：更喜欢为新模式扩展 `@orrix/agent-os/event-contracts`。
 
 ## apps/web组合
 
-`apps/web/package.json` 将所有六个包声明为Workspace依赖项：
+`apps/web/package.json` 将底座依赖收敛为单一 `@orrix/agent-os`（外加独立包 `@hermesclaw/shared-types`）：
 
 ```
-"@hermesclaw/event-contracts":  "workspace:*",
-"@hermesclaw/hermes-kernel":    "workspace:*",
-"@hermesclaw/hermes-runtime-pool": "workspace:*",
-"@hermesclaw/industry-pack-sdk": "workspace:*",
-"@hermesclaw/openclaw-adapter": "workspace:*",
-"@hermesclaw/shared-types":     "workspace:*",
+"@orrix/agent-os":          "workspace:*",
+"@hermesclaw/shared-types": "workspace:*",
 ```
 
 它还引脚供应商库：`next 16.2.7`、`react 19.2.4`、`prisma 7.8.x`、`next-auth 5.0.0-beta.31`、`@anthropic-ai/sdk`、`zustand 5`、`@tanstack/react-query 5`、`framer-motion 12`、 `recharts 3`、`tailwindcss 4`、`@base-ui/react`。
@@ -127,7 +127,7 @@ pnpm dev               -> turbo dev; runs every package's `dev` task
 pnpm build             -> turbo build
 pnpm lint              -> turbo lint
 pnpm test              -> turbo run test
-pnpm test:kernel       -> vitest run --project @hermesclaw/hermes-kernel
+pnpm test:kernel       -> vitest run --project @orrix/agent-os/kernel
 pnpm test:e2e          -> vitest run --project @hermesclaw/web
 pnpm test:boundary     -> e2e tests filtered by name pattern "boundary"
 pnpm seed:auto-workflow -> scripts/seed-auto-workflow.ts

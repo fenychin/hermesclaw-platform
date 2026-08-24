@@ -21,7 +21,7 @@ const mockInstallBrowserEngines = vi.fn(() => ({
 }))
 const mockHasFullBrowserStack = vi.fn(() => true)
 
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   installBrowserEngines: (...args: unknown[]) => mockInstallBrowserEngines(...args),
   hasFullBrowserStack: (...args: unknown[]) => mockHasFullBrowserStack(...args),
   createBrowserRuntime: vi.fn(() => ({ execute: (...args: unknown[]) => mockRuntimeExecute(...args) })),

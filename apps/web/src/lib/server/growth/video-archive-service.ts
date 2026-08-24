@@ -21,7 +21,7 @@ import { join } from "path";
 import { prisma } from "@/lib/prisma";
 import { getMediaStorage } from "./media-storage";
 import { writeAuditLog } from "@/lib/server/audit";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 
 const execFileAsync = promisify(execFile);

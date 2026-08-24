@@ -1,4 +1,4 @@
-import { getDashboardOverview } from "@hermesclaw/hermes-kernel";
+import { getDashboardOverview } from "@orrix/agent-os/kernel";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { expireStaleCheckpoints } from "@/lib/server/approval";

@@ -17,10 +17,11 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync, existsSync } from "fs"
 import { resolve } from "path"
+import { WEB_ROOT } from "@/test/app-root"
 import { GET } from "../../../app/api/execution-events/[taskId]/route"
 
 const ROUTE_PATH = resolve(
-  process.cwd(),
+  WEB_ROOT,
   "src/app/api/execution-events/[taskId]/route.ts",
 )
 

@@ -39,7 +39,7 @@ vi.mock("@/lib/server/audit", () => ({
 }))
 
 // Mock openclaw-adapter/browser（img 模式走 Playwright 路径，避免真实启动）
-vi.mock("@hermesclaw/openclaw-adapter/browser", () => ({
+vi.mock("@orrix/agent-os/adapter/browser", () => ({
   createPlaywrightBrowser: vi.fn().mockResolvedValue({
     browser: {},
     port: 0,

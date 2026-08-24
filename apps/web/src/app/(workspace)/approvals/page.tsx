@@ -2,7 +2,7 @@
 import { expireStaleCheckpoints } from "@/lib/server/approval";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { getApprovalEvidenceBatch } from "@/lib/server/evidence-helpers";
 import ApprovalsClient from "./approvals-client";
 
@@ -69,7 +69,7 @@ export default async function ApprovalsPage() {
   const logs = records.length > 0 ? await prisma.auditLog.findMany({
     where: { 
       action: AuditAction.APPROVAL_REQUESTED,
-      targetId: { in: records.map((r) => r.checkpointId) } 
+      targetId: { in: records.map((r: { checkpointId: string }) => r.checkpointId) } 
     },
     select: { targetId: true, actor: true }
   }) : [];

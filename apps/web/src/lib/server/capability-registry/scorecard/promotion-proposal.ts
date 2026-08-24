@@ -14,7 +14,7 @@ import {
   EVOLUTION_PROPOSAL_VERSION,
   type CapabilityLifecycle,
   type EvolutionProposal,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   buildScorecard,
   type ScorecardConfig,

@@ -191,9 +191,9 @@ vi.mock("child_process", async () => {
 })
 
 // Mock industry-pack-sdk：使用真实 validateSkillMd
-vi.mock("@hermesclaw/industry-pack-sdk", async () => {
-  const actual = await vi.importActual<typeof import("@hermesclaw/industry-pack-sdk")>(
-    "@hermesclaw/industry-pack-sdk"
+vi.mock("@orrix/agent-os/sdk", async () => {
+  const actual = await vi.importActual<typeof import("@orrix/agent-os/sdk")>(
+    "@orrix/agent-os/sdk"
   )
   return {
     ...actual,

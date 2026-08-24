@@ -17,10 +17,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { InMemoryLeaseStore } from "@hermesclaw/hermes-runtime-pool"
+import { InMemoryLeaseStore } from "@orrix/agent-os/runtime-pool"
 import { PrismaLeaseStore } from "../prisma-lease-store"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
-import type { RuntimeLease } from "@hermesclaw/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
+import type { RuntimeLease } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 
 // ============================================================

@@ -17,16 +17,16 @@ import {
   loadIndustryManifest,
   loadIndustryWorkflowDag,
   loadIndustryAgents,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 import {
   runDag,
   buildDagFromWorkflowTemplate,
-} from "@hermesclaw/hermes-kernel/orchestration"
+} from "@orrix/agent-os/kernel/orchestration"
 import type {
   DagNode,
   DagContext,
   DagPrismaClient,
-} from "@hermesclaw/hermes-kernel/orchestration"
+} from "@orrix/agent-os/kernel/orchestration"
 import { logger } from "../../logger"
 import { writeAgentLog } from "../agent-log"
 import { writeAuditLog } from "../audit"
@@ -36,7 +36,7 @@ import {
   type SkillExecContext,
   type SkillExecResult,
 } from "./skill-executor"
-import type { IndustryManifest, TaskEnvelope } from "@hermesclaw/event-contracts"
+import type { IndustryManifest, TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import {
   recallAgentMemory,
   writeSkillMemory,

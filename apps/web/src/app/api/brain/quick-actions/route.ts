@@ -1,4 +1,4 @@
-import { listIndustryWorkflows, loadIndustrySkills } from "@hermesclaw/industry-pack-sdk"
+import { listIndustryWorkflows, loadIndustrySkills } from "@orrix/agent-os/sdk"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
 import { NextResponse } from "next/server"

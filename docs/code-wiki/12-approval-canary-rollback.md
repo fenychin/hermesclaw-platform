@@ -2,6 +2,8 @@
 
 HermesClaw 的治理循环由三个耦合服务构建：审批、Canary（灰度）和回滚。它们共同实现了 AGENTS §4.3 生命周期（`draft`、Canary（灰度）、`active`、`deprecated`、回滚）。
 
+> 归档说明：本文档的常量来源引用符合 @orrix/agent-os 伞包新架构——`@hermesclaw/hermes-kernel` 的 `DEFAULT_CANARY_THRESHOLDS` 已并入 `@orrix/agent-os/kernel`（import 说明符 `@hermesclaw/hermes-kernel` → `@orrix/agent-os/kernel`）。
+
 资料来源：
 
 apps/web/src/lib/server/approval.ts (28KB)。
@@ -58,7 +60,7 @@ RestoreFromSnapshot(snapshotId) 重新应用快照。
 
 ## Canary（灰度）服务
 
-阈值仅来自@hermesclaw/hermes-kernel DEFAULT_CANARY_THRESHOLDS：
+阈值仅来自@orrix/agent-os/kernel DEFAULT_CANARY_THRESHOLDS：
 
 CANARY_PROMOTE_SUCCESS_RATE_THRESHOLD = DEFAULT_CANARY_THRESHOLDS.promotionSuccessRate。
 CANARY_PROMOTE_ERROR_RATE_THRESHOLD = DEFAULT_CANARY_THRESHOLDS.promotionErrorRate。

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { TaskEnvelopeSchema, HarnessBundleSchema } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, HarnessBundleSchema } from "@orrix/agent-os/event-contracts"
 import { GuardrailError } from "@/lib/server/exceptions"
 
 // ---- Mock Audit ----
@@ -26,7 +26,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
 
 // ---- Mock OpenClaw Adapter ----
 const mockIsTavilyAvailable = vi.fn();
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   isTavilyAvailable: () => mockIsTavilyAvailable(),
 }));
 

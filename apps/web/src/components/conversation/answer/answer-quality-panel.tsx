@@ -11,7 +11,7 @@
 import { useState, useCallback } from "react"
 import { ChevronDown, AlertTriangle, Gauge } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import { formatScore } from "./answer-card-utils"
 
 export interface AnswerQualityPanelProps {

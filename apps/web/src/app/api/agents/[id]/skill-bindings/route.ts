@@ -5,7 +5,7 @@ import type { WorkspaceContext } from "@/lib/workspace"
 import { ApiResponse } from "@/lib/server/api-response"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { SkillBindingService } from "@/lib/server/skill-binding-service"
-import { ApprovalTriggerReason, ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
 
 export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {

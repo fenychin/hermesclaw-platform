@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
-import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
-import { startCanary, activateProposal } from "@hermesclaw/hermes-kernel"
+import { startCanary, activateProposal } from "@orrix/agent-os/kernel"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"
 
 // ---- Mock next-auth 避免模块解析失败（G-2） ----

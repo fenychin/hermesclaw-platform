@@ -91,7 +91,7 @@ import {
   type ArtifactCreatedEvent,
   type ArtifactFailedEvent,
   type ActionReceipt,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 辅助：构造合法的 ArtifactCreatedEvent

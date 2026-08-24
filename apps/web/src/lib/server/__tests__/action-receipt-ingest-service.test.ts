@@ -80,7 +80,7 @@ vi.mock("@/lib/server/answer-execution-projection-service", () => ({
 // 导入被测函数（在所有 vi.mock 之后）
 // ============================================================
 import { ingestActionReceipt } from "@/lib/server/action-receipt-ingest-service"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 辅助：构造合法 ActionReceipt

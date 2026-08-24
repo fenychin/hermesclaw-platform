@@ -60,7 +60,7 @@ async function main() {
   // 5. 检查 dispatchTask 是否可导入
   console.log("\n=== 检查 dispatchTask 导入 ===")
   try {
-    const mod = await import("@hermesclaw/openclaw-adapter")
+    const mod = await import("@orrix/agent-os/adapter")
     console.log("dispatchTask type:", typeof mod.dispatchTask)
     console.log("exports:", Object.keys(mod))
   } catch (e) {

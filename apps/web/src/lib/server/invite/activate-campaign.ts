@@ -20,7 +20,7 @@
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
-import { AuditAction, normalizeEmail } from "@hermesclaw/event-contracts"
+import { AuditAction, normalizeEmail } from "@orrix/agent-os/event-contracts"
 import {
   generateRawToken,
   hashToken,

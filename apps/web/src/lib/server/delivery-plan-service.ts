@@ -18,8 +18,8 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { resumeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
-import { ApprovalTriggerReason, AuditAction } from "@hermesclaw/event-contracts"
-import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, AuditAction } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 类型契约

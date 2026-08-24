@@ -41,7 +41,7 @@ import {
   EMAIL_OUTBOX_MAX_ATTEMPTS,
   EMAIL_OUTBOX_RETRY_BACKOFF_MS,
   AuditAction,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { claimPendingEmailOutboxes } from "@/lib/server/invite/email-outbox-claim"
 import { decryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import {
@@ -221,7 +221,7 @@ async function processEmailOne(
 
     // ── OpenClaw 执行层：dispatchTask 标准路径 ──
     const { dispatchTask } = await import(
-      "@hermesclaw/openclaw-adapter"
+      "@orrix/agent-os/adapter"
     )
 
     const dispatchResult = await dispatchTask(

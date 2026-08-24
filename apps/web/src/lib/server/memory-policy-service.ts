@@ -11,8 +11,8 @@ import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { logger } from "@/lib/logger"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
-import type { MemoryPolicy } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { MemoryPolicy } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 常量

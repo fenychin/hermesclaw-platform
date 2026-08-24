@@ -1,0 +1,89 @@
+# quote-gen-v1 ScenarioPack — 报价生成场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: quote-gen-v1
+version: "1.0.0"
+name: "报价生成 v1"
+description: >
+  根据产品参数与客户条件快速生成报价单：
+  多贸易术语成本核算 → AI 生成专业报价单 → 人工确认。
+
+entrypoint: workflow
+entrypointId: quote-gen
+
+requiredWorkflows:
+  - quote-gen
+requiredSkills:
+  - generate-quotation
+  - quote-gen
+requiredAgents:
+  - agent-003
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: true   # 报价单对外发出前需人工审批
+
+tokenPolicy:
+  maxRealLlmCalls: 4
+  allowedLlmNodeIds:
+    - cost-calc
+    - quote-compose
+  contextBudget: 6000
+
+inputSchema:
+  type: object
+  required:
+    - product_name
+    - quantity
+    - target_market
+  properties:
+    product_name:
+      type: string
+      title: "产品名称"
+      description: "需报价的产品名称"
+      ui:widget: text
+    quantity:
+      type: string
+      title: "数量"
+      description: "采购数量（如：500pcs）"
+      ui:widget: text
+    target_market:
+      type: string
+      title: "目标市场"
+      description: "客户所在市场（欧盟、美国等）"
+      ui:widget: text
+
+displaySchema:
+  title: "报价生成"
+  summary: >
+    AI 将按多贸易术语（FOB/CIF/EXW 等）自动核算成本，
+    并生成可直接发送客户的专业报价单。
+  steps:
+    - id: "input"
+      title: "输入产品参数"
+      description: "填写产品名称、数量与目标市场"
+      order: 1
+    - id: "cost"
+      title: "成本核算"
+      description: "自动核算多贸易术语下的成本"
+      order: 2
+    - id: "quote"
+      title: "生成报价单"
+      description: "AI 生成专业报价单供人工确认"
+      order: 3
+
+evaluationSchema:
+  type: object
+  properties:
+    quoteAccuracy:
+      type: number
+      description: "报价准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - quotation
+  - pricing
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

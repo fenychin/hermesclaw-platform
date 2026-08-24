@@ -10,7 +10,7 @@
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
 import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView, EvaluationReportView, IndexSnapshotView } from "@/lib/knowledge-types"
 import { useUser } from "@/hooks/use-user"
-// 注：不从 @hermesclaw/openclaw-adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
+// 注：不从 @orrix/agent-os/adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
 // 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
 
 // ============================================================

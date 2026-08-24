@@ -11,7 +11,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
-import { ApprovalTriggerReason, ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import {
   createApprovalCheckpoint,
   PROPOSAL_APPROVAL_EXPIRY_MS,

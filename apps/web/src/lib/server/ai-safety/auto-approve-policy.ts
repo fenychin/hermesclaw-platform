@@ -10,7 +10,7 @@
  * - AI 自动审批必须记录审计日志（actor='ai-safety'）
  * - 人类始终保留 override 能力（可在审批页面拒绝 AI 自动审批的结果）
  */
-import { ApprovalTriggerReason, type RiskLevel } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason, type RiskLevel } from "@orrix/agent-os/event-contracts";
 
 /**
  * 可由 AI 安全机制自动审批的 triggerReason

@@ -19,7 +19,7 @@ import { NextRequest } from "next/server"
 import { logger } from "@/lib/logger"
 import { prisma } from "@/lib/prisma"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { promoteCanaryToActive } from "@hermesclaw/hermes-kernel"
+import { promoteCanaryToActive } from "@orrix/agent-os/kernel"
 // P0-7 修复：补 route 层 AuditLog
 import { writeAuditLog } from "@/lib/server/audit"
 // P1-11 修复：接入集中鉴权（时序安全比较）

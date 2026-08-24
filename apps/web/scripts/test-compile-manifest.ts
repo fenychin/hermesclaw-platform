@@ -3,7 +3,7 @@ import path from 'path'
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
 // P1-7 修复：从 SDK 包导入，不再从路由文件导入
-import { compilePackManifest } from '@hermesclaw/industry-pack-sdk'
+import { compilePackManifest } from '@orrix/agent-os/sdk'
 
 async function main() {
   try {

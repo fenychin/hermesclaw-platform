@@ -5,7 +5,7 @@
  */
 import { cn } from "@/lib/utils"
 import { AnswerSection } from "./answer-section"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 export interface AnswerSectionListProps {
   sections: AnswerViewModel["sections"]

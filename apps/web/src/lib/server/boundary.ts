@@ -19,7 +19,7 @@
 import { prisma } from "@/lib/prisma"
 import { parseJsonField } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { enforceBoundary } from "@hermesclaw/hermes-kernel"
+import { enforceBoundary } from "@orrix/agent-os/kernel"
 import {
   resolveLlmProvider,
   callAnthropicStructured,

@@ -22,7 +22,7 @@ import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerViewModel,
   type EvidenceRef,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { evaluateAnswerCandidate } from "@/lib/server/answer-quality-evaluator"
 
 // ============================================================

@@ -19,7 +19,7 @@
  */
 
 import { prisma } from "../prisma"
-import type { AlarmDispatcherPort, AlarmChannel } from "@hermesclaw/hermes-runtime-pool"
+import type { AlarmDispatcherPort, AlarmChannel } from "@orrix/agent-os/runtime-pool"
 import { logger } from "../logger"
 
 interface WebhookAlarmOptions {

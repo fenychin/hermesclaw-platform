@@ -22,9 +22,9 @@ import { createAuditEntry, updateAuditEntry, actorFromSession, writeAuditLog } f
 import { dispatchEnvelope } from "@/lib/server/workflow/runtime-engine"
 import { storeExecutionSummary, computeExecutionSummaryAggregates } from "@/lib/server/execution-summary-store"
 import { mapAutomationToAuditRisk } from "@/types"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
-import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { TaskEnvelopeSchema } from "@orrix/agent-os/event-contracts"
 
 export interface DispatchTaskInput {
   inputText: string

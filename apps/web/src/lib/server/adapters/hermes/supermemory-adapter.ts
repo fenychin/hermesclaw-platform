@@ -27,7 +27,7 @@ import type {
   SupermemoryIngestResult,
   SupermemoryRetrieveInput,
   SupermemoryRetrieveResult,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 适配器实现（设计-only）

@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
-import { parseIntent, enforceBoundary, writeProposalsFromEvaluation } from "@hermesclaw/hermes-kernel"
-import { createTaskEnvelope } from "@hermesclaw/event-contracts"
-import type { EvaluationResult } from "@hermesclaw/hermes-kernel"
+import { parseIntent, enforceBoundary, writeProposalsFromEvaluation } from "@orrix/agent-os/kernel"
+import { createTaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { EvaluationResult } from "@orrix/agent-os/kernel"
 
 describe("外贸询盘闭环冒烟测试", () => {
   let workspaceId: string

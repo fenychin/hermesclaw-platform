@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { getTavilyUsageStats, clearTavilyCache } from "@hermesclaw/openclaw-adapter"
+import { getTavilyUsageStats, clearTavilyCache } from "@orrix/agent-os/adapter"
 import { getLlmUsageStats, resetLlmUsageStats } from "../llm-provider"
 import {
   getSearchCostSummary,
@@ -18,7 +18,7 @@ import {
 } from "../search-cost-tracker"
 
 // Mock 依赖模块
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   getTavilyUsageStats: vi.fn(() => ({
     totalApiCalls: 10,
     totalApiErrors: 1,

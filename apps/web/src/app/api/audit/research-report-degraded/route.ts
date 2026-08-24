@@ -13,7 +13,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { buildWorkspaceContext } from "@/lib/workspace"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog } from "@/lib/server/audit"
 
 const IssueSchema = z.object({

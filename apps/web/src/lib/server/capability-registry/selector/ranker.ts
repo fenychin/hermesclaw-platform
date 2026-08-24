@@ -4,7 +4,7 @@
  * 纯函数：输入已评分候选，输出确定性降序排序 + Top-1 / Top-2 cross-check /
  * minimal-DAG 模式判定。零 DB / 零 I/O / 零副作用。
  */
-import type { CapabilityContractV1, CapabilityImplementationV1 } from "@hermesclaw/event-contracts"
+import type { CapabilityContractV1, CapabilityImplementationV1 } from "@orrix/agent-os/event-contracts"
 import type { ScoredCandidate } from "./scorer"
 
 export type SelectMode = "top-1" | "top-2-cross-check" | "minimal-dag"

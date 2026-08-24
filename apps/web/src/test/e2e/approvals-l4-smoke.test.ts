@@ -31,7 +31,7 @@ vi.mock("server-only", () => ({}))
 
 import { prisma } from "@/lib/prisma"
 import { POST as decidePOST } from "@/app/api/approvals/[id]/decide/route"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // 必须与 setup.ts 第 54 行 mock auth().user.id 对齐,否则 withRBAC 会先于 L4 gate 返回 RBAC_DENIED
 const TEST_USER_ID = "user-e2e-123"

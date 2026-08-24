@@ -100,7 +100,7 @@ import {
   AnswerNotFoundError,
 } from "@/lib/server/execution-proposal-service"
 import { dispatchExecutionProposal } from "@/lib/server/execution-proposal-dispatch-service"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 辅助：构造合法 AnswerSnapshot（含 executionCandidates）

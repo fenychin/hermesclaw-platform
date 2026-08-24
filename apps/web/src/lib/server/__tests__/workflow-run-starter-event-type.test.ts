@@ -38,13 +38,13 @@ describe("workflow-run-starter.ts eventType 合法化（M11.2 #4.4 修复回归�
   })
 
   it("EventTypeSchema 拒绝 'approval.verified'（回归保证）", async () => {
-    const { EventTypeSchema } = await import("@hermesclaw/event-contracts")
+    const { EventTypeSchema } = await import("@orrix/agent-os/event-contracts")
     const result = EventTypeSchema.safeParse("approval.verified")
     expect(result.success).toBe(false)
   })
 
   it("EventTypeSchema 接受 'approval.resolved'（保证修复使用合法值）", async () => {
-    const { EventTypeSchema } = await import("@hermesclaw/event-contracts")
+    const { EventTypeSchema } = await import("@orrix/agent-os/event-contracts")
     const result = EventTypeSchema.safeParse("approval.resolved")
     expect(result.success).toBe(true)
   })

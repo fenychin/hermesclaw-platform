@@ -4,7 +4,7 @@
  * 三域原则：这些类型仅用于前端渲染与交互，
  * 不包含任何图谱语义计算逻辑（由服务端完成）。
  */
-import type { GraphNode, GraphEdge } from "@hermesclaw/event-contracts"
+import type { GraphNode, GraphEdge } from "@orrix/agent-os/event-contracts"
 
 export type { GraphNode, GraphEdge }
 

@@ -4,7 +4,7 @@
  * 串联 N2（已解析能力选择）+ N3（compile/authorize/run）+ Checkpoint。
  * 只产 EpochResult，不推进 Case（状态推进由 Core 的 advanceCase 执行）。
  */
-import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
+import type { HarnessNodeResultV1 } from "@orrix/agent-os/event-contracts"
 import { compilePlan, type ResolvedCapability } from "../harness-plan/compiler"
 import { validatePlan } from "../harness-plan/validate-plan"
 import { authorizePlan } from "../harness-plan/authorize"

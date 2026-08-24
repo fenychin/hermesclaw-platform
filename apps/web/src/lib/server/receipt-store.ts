@@ -17,7 +17,7 @@
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { ActionReceipt as ActionReceiptContract } from "@hermesclaw/event-contracts"
+import type { ActionReceipt as ActionReceiptContract } from "@orrix/agent-os/event-contracts"
 
 // ─── 写入 ────────────────────────────────────────────────────────────────
 

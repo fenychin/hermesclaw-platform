@@ -13,7 +13,7 @@
  * 独立为顶层资源，answerId 从请求体 body 提供（route 内已校验一致性）。
  */
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
-import { ExecutionProposalCreateRequestSchema } from "@hermesclaw/event-contracts"
+import { ExecutionProposalCreateRequestSchema } from "@orrix/agent-os/event-contracts"
 import {
   createExecutionProposal,
   AnswerNotFoundError,

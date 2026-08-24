@@ -17,7 +17,7 @@ export {
 } from "./auto-approve-policy";
 
 import { assessRisk } from "./risk-assessor";
-import type { ApprovalTriggerReason, RiskLevel } from "@hermesclaw/event-contracts";
+import type { ApprovalTriggerReason, RiskLevel } from "@orrix/agent-os/event-contracts";
 
 /** AI 安全自动审批钩子的输入 */
 export interface AiSafetyAutoApproveInput {

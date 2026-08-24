@@ -4,13 +4,15 @@
 
 源码入口：
 
-packages/hermes-kernel/src/harness/（生命周期阈值，评估核心）。
-packages/hermes-kernel/src/handlers/harness-handler.ts（公共接口）。
+packages/agent-os/src/kernel/src/harness/（生命周期阈值，评估核心）。
+packages/agent-os/src/kernel/src/handlers/harness-handler.ts（公共接口）。
 apps/web/src/lib/server/harness-eval.ts（服务器绑定）。
 apps/web/src/lib/server/harness/orchestrator.ts（评估协调器）。
 apps/web/src/lib/server/harness/metrics.ts（指标计算）。
 apps/web/src/lib/server/harness/eval-window.ts（滚动窗口）。
 apps/web/src/lib/server/harness/report-builder.ts（md 报告）。
+
+> 归档说明：本文档的源码/import 引用符合 @orrix/agent-os 伞包新架构——`packages/hermes-kernel/` 已并入 `packages/agent-os/src/kernel/`，import 说明符 `@hermesclaw/hermes-kernel` → `@orrix/agent-os/kernel`。
 
 ## 输入（AGENTS §5.3 节）
 
@@ -52,7 +54,7 @@ apps/web/src/lib/server/harness/report-builder.ts（md 报告）。
 
 ## 阈值
 
-所有阈值均源自 `@hermesclaw/hermes-kernel` 的 `DEFAULT_CANARY_THRESHOLDS` 对象。应用程序代码不得对它们进行硬编码。请参阅 [12-approval-canary-rollback.md](./12-approval-canary-rollback.md)。
+所有阈值均源自 `@orrix/agent-os/kernel` 的 `DEFAULT_CANARY_THRESHOLDS` 对象。应用程序代码不得对它们进行硬编码。请参阅 [12-approval-canary-rollback.md](./12-approval-canary-rollback.md)。
 
 ## 计划任务
 

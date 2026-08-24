@@ -12,13 +12,9 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction, type ActionReceipt } from "@hermesclaw/event-contracts"
-import {
-  validateReferenceLicense,
-  buildReferenceAnalysis,
-  type ReferenceIngestInput,
-  type DeconstructResult,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction, type ActionReceipt } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { ReferenceIngestInput, DeconstructResult } from "./pack-contract-types"
 
 async function storeSimulatedReceipt(
   workspaceId: string,
@@ -49,7 +45,8 @@ export async function ingestReference(
   actor: string,
   input: ReferenceIngestInput,
 ) {
-  const license = validateReferenceLicense(input.licenseNote)
+  const content = await loadGrowthContent()
+  const license = content.validateReferenceLicense(input.licenseNote)
   if (!license.ok) throw new Error(license.error)
 
   const assetId = `asset-${crypto.randomUUID()}`
@@ -91,7 +88,8 @@ export async function deconstructReference(
     throw new Error("反拆失败：transcript 为空，无法抽取结构节奏（结构化 failureReason）")
   }
 
-  const analysis = buildReferenceAnalysis({
+  const content = await loadGrowthContent()
+  const analysis = content.buildReferenceAnalysis({
     ...input.deconstruct,
     sourceUrl: input.sourceUrl,
     licenseNote: input.licenseNote,

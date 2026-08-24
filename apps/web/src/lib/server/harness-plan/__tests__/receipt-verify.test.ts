@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { verifyActionReceipt } from "../receipt-verify"
-import type { ActionReceipt } from "@hermesclaw/event-contracts"
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 function receipt(overrides: Partial<ActionReceipt> = {}): ActionReceipt {
   return {

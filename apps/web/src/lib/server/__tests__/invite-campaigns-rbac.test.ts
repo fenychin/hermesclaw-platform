@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import * as fs from "fs"
 import * as path from "path"
+import { WEB_ROOT } from "@/test/app-root"
 
 /**
  * Invite Campaign 治理路由全局管理员门禁测试
@@ -18,7 +19,7 @@ import * as path from "path"
  */
 
 const GOVERNANCE_DIR = path.resolve(
-  process.cwd(),
+  WEB_ROOT,
   "src/app/api/governance/invite-campaigns",
 )
 

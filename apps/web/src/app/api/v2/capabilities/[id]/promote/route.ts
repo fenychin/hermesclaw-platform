@@ -5,7 +5,7 @@ import {
 } from "@/lib/server/capability-registry/registry-service"
 import { promoteCapability } from "@/lib/server/capability-registry/scorecard/promotion-service"
 import { toEvaluationReport } from "@/lib/server/capability-registry/scorecard/scorecard-builder"
-import type { CapabilityLifecycle } from "@hermesclaw/event-contracts"
+import type { CapabilityLifecycle } from "@orrix/agent-os/event-contracts"
 
 const err = (e: unknown) =>
   toRegistryErrorResponse(e) ?? Response.json({ success: false, error: "服务器内部错误" }, { status: 500 })

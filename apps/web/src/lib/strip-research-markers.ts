@@ -3,7 +3,7 @@ import {
   SearchReportBodySchema,
   parseResearchReportV2,
   extractTopLevelJson,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 
 /**
  * G6 修复：剥离「已成功解析并渲染为卡片」的研究报告 marker。

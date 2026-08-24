@@ -4,7 +4,9 @@ AuditLog 是治理决策的记录系统。每个高风险或治理改变事件�
 
 来源：apps/web/src/lib/server/audit.ts (12KB)。
 模型：prisma/schema.prisma AuditLog。
-合同：packages/event-contracts/src/audit-action.ts。
+合同：packages/agent-os/src/event-contracts/src/audit-action.ts。
+
+> 归档说明：本文档的合同路径引用符合 @orrix/agent-os 伞包新架构——`packages/event-contracts/` 已并入 `packages/agent-os/src/event-contracts/`。
 
 ## API
 
@@ -66,7 +68,7 @@ await writeAuditLog({
 
 ## AuditAction 枚举
 
-在packages/event-contracts/src/audit-action.ts中定义：
+在packages/agent-os/src/event-contracts/src/audit-action.ts中定义：
 
 提案。*（审批、拒绝、回滚、升级、创建）。
 审批。*（请求、审批、拒绝、过期）。

@@ -29,7 +29,7 @@ vi.mock("@/lib/workspace", () => ({
 }))
 
 // mock hermes-kernel —— 仅桩出 POST 用到的入口
-vi.mock("@hermesclaw/hermes-kernel", () => ({
+vi.mock("@orrix/agent-os/kernel", () => ({
   createSearchIntentRouter: vi.fn(() => ({
     route: vi.fn(() => ({
       type: "direct_url_fetch",

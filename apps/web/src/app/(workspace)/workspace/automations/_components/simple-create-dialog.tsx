@@ -5,7 +5,8 @@
  *   - 标题：模板图标 + 名称输入（单行）
  *   - 触发器：频率 chips + 时间选择
  *   - 指令：多行文本区（口语化 AI 提示）
- *   - 连接器 / 技能：占位计数（待后续接入选择器）
+ *   - 连接器 / 技能：与智慧大脑打通的选择器（/api/brain/connectors、/api/brain/skills），
+ *     挂载项随指令写入 description，执行时进入 cron 任务 LLM 上下文
  *   - 速度：快速 / 深度 二选一
  *   - 通知：已连接渠道的多选 chips（点未连接的 chip 自动唤起 NotificationAuthDialog）
  *   - 底部：取消 / 保存
@@ -37,12 +38,14 @@ import {
   Check,
   Loader2,
   AlertCircle,
+  ExternalLink,
   Mail,
   MessageSquare,
   Webhook,
   X,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -58,7 +61,6 @@ import {
   NotificationAuthDialog,
   type NotificationChannelType,
 } from "./notification-auth-dialog";
-import { NotificationChannelsBar } from "./notification-channels-bar";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   Sun,
@@ -95,6 +97,13 @@ interface ChannelChip {
   name: string;
   icon: LucideIcon;
   connected: boolean;
+}
+
+/** 智慧大脑连接器 / 技能选择器条目（v3.44.11-dev 打通 /brain 库存） */
+interface PickerItem {
+  id: string;
+  name: string;
+  description?: string | null;
 }
 
 export interface SimpleCreateDialogProps {
@@ -142,6 +151,10 @@ export function SimpleCreateDialog({
   const [minute, setMinute] = useState(0);
   const [speed, setSpeed] = useState<typeof SPEED_OPTIONS[number]["value"]>("fast");
   const [notifyChannels, setNotifyChannels] = useState<NotificationChannelType[]>([]);
+  // 智慧大脑挂载（连接器 / 技能）
+  const [pickerOpen, setPickerOpen] = useState<"connector" | "skill" | null>(null);
+  const [attachedConnectors, setAttachedConnectors] = useState<PickerItem[]>([]);
+  const [attachedSkills, setAttachedSkills] = useState<PickerItem[]>([]);
 
   // UI 状态
   const [isSaving, setIsSaving] = useState(false);
@@ -162,10 +175,49 @@ export function SimpleCreateDialog({
     enabled: open,
   });
 
+  // 智慧大脑连接器库（/brain/connectors 同源管道）
+  const { data: brainConnectors } = useQuery<PickerItem[]>({
+    queryKey: ["brain-connectors", "schedule-picker"],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace("/api/brain/connectors");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      const list = (body.data?.connectors ?? []) as {
+        id: string;
+        name: string;
+        description?: string | null;
+      }[];
+      return list.map((c) => ({ id: c.id, name: c.name, description: c.description ?? null }));
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+
+  // 智慧大脑技能库（/brain/skills 同源管道）
+  const { data: brainSkills } = useQuery<PickerItem[]>({
+    queryKey: ["brain-skills", "schedule-picker"],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace("/api/brain/skills?pageSize=100");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      const list = (body.data?.skills ?? []) as {
+        id: string;
+        name: string;
+        description?: string | null;
+      }[];
+      return list.map((s) => ({ id: s.id, name: s.name, description: s.description ?? null }));
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+
   // 初始化表单（弹窗 open / template / initialValues 变化时重置表单字段）
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!open) return;
+    setPickerOpen(null);
+    setAttachedConnectors([]);
+    setAttachedSkills([]);
     if (initialValues) {
       // 编辑模式
       setName(initialValues.name);
@@ -273,7 +325,18 @@ export function SimpleCreateDialog({
         body.notifyChannels = notifyChannels;
       }
       // 把指令 prompt 存到 description（让 user-cron-runner 拿到完整指令）
-      body.description = instruction.trim();
+      // 挂载的智慧大脑连接器 / 技能以标注行追加，执行时随任务描述一起进入 LLM 上下文
+      const mountLines: string[] = [];
+      if (attachedConnectors.length > 0) {
+        mountLines.push(`【挂载连接器】${attachedConnectors.map((c) => c.name).join("、")}`);
+      }
+      if (attachedSkills.length > 0) {
+        mountLines.push(`【挂载技能】${attachedSkills.map((s) => s.name).join("、")}`);
+      }
+      body.description =
+        mountLines.length > 0
+          ? `${instruction.trim()}\n\n${mountLines.join("\n")}`
+          : instruction.trim();
 
       let res: Response;
       if (isEditMode) {
@@ -350,8 +413,8 @@ export function SimpleCreateDialog({
                   触发器
                 </label>
               </div>
-              <div className="flex items-center gap-1.5 flex-wrap rounded-lg border border-border bg-card p-2">
-                <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <div className="flex items-center gap-1 flex-nowrap rounded-lg border border-border bg-card p-1.5">
+                <div className="inline-flex shrink-0 items-center text-xs text-muted-foreground">
                   <Timer className="size-3" />
                 </div>
                 {FREQUENCY_OPTIONS.map((opt) => (
@@ -360,7 +423,7 @@ export function SimpleCreateDialog({
                     type="button"
                     onClick={() => setFrequency(opt.value)}
                     className={cn(
-                      "px-2.5 py-1 rounded-md text-xs transition-colors",
+                      "shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-xs transition-colors",
                       frequency === opt.value
                         ? "bg-primary text-primary-foreground"
                         : "hover:bg-accent/40 text-muted-foreground",
@@ -369,26 +432,28 @@ export function SimpleCreateDialog({
                     {opt.label}
                   </button>
                 ))}
-                <span className="text-xs text-muted-foreground mx-1">于</span>
+                <span className="shrink-0 text-xs text-muted-foreground">于</span>
                 <select
                   value={hour}
                   onChange={(e) => setHour(parseInt(e.target.value, 10))}
-                  className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                  className="h-7 w-[3.6rem] shrink-0 rounded-md border border-border bg-background px-1 text-xs"
+                  aria-label="小时"
                 >
                   {HOUR_OPTIONS.map((h) => (
                     <option key={h} value={h}>
-                      {String(h).padStart(2, "0")}:00
+                      {String(h).padStart(2, "0")} 时
                     </option>
                   ))}
                 </select>
                 <select
                   value={minute}
                   onChange={(e) => setMinute(parseInt(e.target.value, 10))}
-                  className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                  className="h-7 w-[3.2rem] shrink-0 rounded-md border border-border bg-background px-1 text-xs"
+                  aria-label="分钟"
                 >
                   {MINUTE_OPTIONS.map((m) => (
                     <option key={m} value={m}>
-                      :{String(m).padStart(2, "0")}
+                      {String(m).padStart(2, "0")} 分
                     </option>
                   ))}
                 </select>
@@ -398,18 +463,110 @@ export function SimpleCreateDialog({
               </p>
             </div>
 
-            {/* 指令 */}
+            {/* 指令：统一 LLM 对话卡片（输入区 + 连接器/技能/模型工具条） */}
             <div className="space-y-1.5">
               <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                 指令（让 AI 做什么）
               </label>
-              <textarea
-                value={instruction}
-                onChange={(e) => setInstruction(e.target.value)}
-                placeholder="简单说说你想让 AI 做什么…"
-                rows={5}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none"
-              />
+              <div className="rounded-lg border border-border bg-background focus-within:ring-1 focus-within:ring-primary/50">
+                <textarea
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  placeholder="简单说说你想让 AI 做什么…"
+                  rows={5}
+                  className="w-full bg-transparent px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none resize-none"
+                />
+                <div className="flex items-center gap-2 flex-wrap border-t border-border bg-card/50 px-2 py-1.5 rounded-b-lg">
+                  {/* 连接器选择器（打通 /brain/connectors 库存） */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPickerOpen((prev) => (prev === "connector" ? null : "connector"))
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1 px-2 py-1 rounded-md border border-dashed text-xs transition-colors",
+                        attachedConnectors.length > 0
+                          ? "border-primary/50 text-primary"
+                          : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                      )}
+                    >
+                      <Plus className="size-3" />
+                      连接器 {attachedConnectors.length}
+                    </button>
+                    {pickerOpen === "connector" && (
+                      <AttachPickerPanel
+                        items={brainConnectors ?? []}
+                        selected={attachedConnectors}
+                        loading={brainConnectors === undefined}
+                        emptyText="暂无可用连接器"
+                        manageHref="/brain/connectors"
+                        manageLabel="去智慧大脑管理连接器"
+                        onToggle={(item) =>
+                          setAttachedConnectors((prev) =>
+                            prev.some((x) => x.id === item.id)
+                              ? prev.filter((x) => x.id !== item.id)
+                              : [...prev, item],
+                          )
+                        }
+                        onClose={() => setPickerOpen(null)}
+                      />
+                    )}
+                  </div>
+                  {/* 技能选择器（打通 /brain/skills 库存） */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen((prev) => (prev === "skill" ? null : "skill"))}
+                      className={cn(
+                        "inline-flex items-center gap-1 px-2 py-1 rounded-md border border-dashed text-xs transition-colors",
+                        attachedSkills.length > 0
+                          ? "border-primary/50 text-primary"
+                          : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                      )}
+                    >
+                      <Plus className="size-3" />
+                      技能 {attachedSkills.length}
+                    </button>
+                    {pickerOpen === "skill" && (
+                      <AttachPickerPanel
+                        items={brainSkills ?? []}
+                        selected={attachedSkills}
+                        loading={brainSkills === undefined}
+                        emptyText="暂无可用技能"
+                        manageHref="/brain/skills"
+                        manageLabel="去智慧大脑管理技能"
+                        onToggle={(item) =>
+                          setAttachedSkills((prev) =>
+                            prev.some((x) => x.id === item.id)
+                              ? prev.filter((x) => x.id !== item.id)
+                              : [...prev, item],
+                          )
+                        }
+                        onClose={() => setPickerOpen(null)}
+                      />
+                    )}
+                  </div>
+                  <div className="ml-auto flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+                    {SPEED_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSpeed(opt.value)}
+                        className={cn(
+                          "px-2 py-0.5 rounded text-[11px] transition-colors",
+                          speed === opt.value
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                        title={opt.desc}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* 品牌关键词（仅模板需要时） */}
@@ -426,50 +583,12 @@ export function SimpleCreateDialog({
               </div>
             )}
 
-            {/* 连接器 / 技能 / 速度 */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
-                title="即将支持"
-              >
-                <Plus className="size-3" />
-                连接器 0
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
-                title="即将支持"
-              >
-                <Plus className="size-3" />
-                技能 0
-              </button>
-              <div className="ml-auto flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
-                {SPEED_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setSpeed(opt.value)}
-                    className={cn(
-                      "px-2.5 py-1 rounded text-[11px] transition-colors",
-                      speed === opt.value
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                    title={opt.desc}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* 通知 */}
             <div className="space-y-1.5">
               <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                 <Bell className="size-3" /> 通知（结果发到哪）
               </label>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto">
                 {channelChips.map((chip) => {
                   const checked = notifyChannels.includes(chip.type);
                   const ChipIcon = chip.icon;
@@ -489,24 +608,20 @@ export function SimpleCreateDialog({
                         }
                       }}
                       className={cn(
-                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors",
+                        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors",
                         checked && chip.connected && "border-primary bg-primary/5 text-primary",
                         !checked && chip.connected && "border-border text-muted-foreground hover:bg-accent/40",
                         !chip.connected && "border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
                       )}
-                      title={!chip.connected ? "点击去连接" : checked ? "已选，再点一下取消" : "点一下加进去"}
+                      title={!chip.connected ? "点击连接后即可通知" : checked ? "已选，再点一下取消" : "点一下加进去"}
                     >
                       {checked && chip.connected && <Check className="size-3" />}
                       <ChipIcon className="size-3" />
                       {chip.name}
-                      {!chip.connected && <span className="text-[10px] opacity-70">· 去连</span>}
                     </button>
                   );
                 })}
               </div>
-              {channelChips.some((c) => !c.connected) && (
-                <NotificationChannelsBar variant="compact" />
-              )}
             </div>
 
             {error && (
@@ -562,6 +677,92 @@ export function SimpleCreateDialog({
           setAuthChannel(null);
         }}
       />
+    </>
+  );
+}
+
+/**
+ * AttachPickerPanel — 连接器 / 技能挂载选择浮层
+ *
+ * 数据源与智慧大脑同源（/api/brain/connectors、/api/brain/skills），
+ * 底部提供跳转 /brain 管理页入口，实现「自动化弹窗 ↔ 智慧大脑」打通。
+ */
+function AttachPickerPanel({
+  items,
+  selected,
+  loading,
+  emptyText,
+  manageHref,
+  manageLabel,
+  onToggle,
+  onClose,
+}: {
+  items: PickerItem[];
+  selected: PickerItem[];
+  loading: boolean;
+  emptyText: string;
+  manageHref: string;
+  manageLabel: string;
+  onToggle: (item: PickerItem) => void;
+  onClose: () => void;
+}) {
+  const selectedIds = new Set(selected.map((s) => s.id));
+  return (
+    <>
+      {/* 点击外部关闭 */}
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="absolute bottom-full left-0 z-50 mb-1.5 w-64 rounded-lg border border-border bg-popover shadow-lg">
+        <div className="max-h-48 overflow-y-auto p-1">
+          {loading ? (
+            <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+              <Loader2 className="size-3 animate-spin" />
+              正在从智慧大脑读取…
+            </div>
+          ) : items.length === 0 ? (
+            <p className="px-2 py-3 text-xs text-muted-foreground">{emptyText}</p>
+          ) : (
+            items.map((item) => {
+              const checked = selectedIds.has(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onToggle(item)}
+                  className={cn(
+                    "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors",
+                    checked ? "bg-primary/10" : "hover:bg-accent/40",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center rounded border",
+                      checked ? "border-primary bg-primary text-primary-foreground" : "border-border",
+                    )}
+                  >
+                    {checked && <Check className="size-2.5" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs text-foreground">{item.name}</span>
+                    {item.description && (
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        {item.description}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+        <Link
+          href={manageHref}
+          onClick={onClose}
+          className="flex items-center gap-1 border-t border-border px-2 py-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
+        >
+          <ExternalLink className="size-3" />
+          {manageLabel}
+        </Link>
+      </div>
     </>
   );
 }

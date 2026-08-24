@@ -1,9 +1,8 @@
-# HermesClaw-v3 — Code Wiki
+# HermesClaw Platform v3 — Code Wiki
 
-> **版本**: V3.44.07-dev
-> **生成日期**: 2026-07-28
-> **治理文档**: [AGENTS.md](AGENTS.md)
-> **生成依据**: 基于仓库实际文件结构、源码 import 关系、Prisma schema 与命名约定，经三路 Explore 子代理实测核实（111 models / 41 migrations / 127 server .ts / ~344 API routes / 12 Zustand stores / 65+ hooks）
+> **代码基线**: V3.44.07-dev（AGENTS.md 治理版本） | **文档重制日期**: 2026-08-23
+> **数据来源**: 全仓子代理实测扫描（prisma schema、lib/server、API routes、packages、industry-packs、docker/CI/vercel 配置逐项核实）
+> **治理规则源**: [AGENTS.md](AGENTS.md)（最高工程宪法） | [README.md](README.md)（快速上手） | [CLAUDE.md](CLAUDE.md)（工程约束）
 
 ---
 
@@ -16,179 +15,144 @@
 5. [后端服务层](#5-后端服务层)
 6. [API 路由](#6-api-路由)
 7. [前端架构](#7-前端架构)
-8. [关键类与函数](#8-关键类与函数)
+8. [关键类与函数说明](#8-关键类与函数说明)
 9. [依赖关系图](#9-依赖关系图)
 10. [项目运行方式](#10-项目运行方式)
-11. [附录](#附录)
+11. [附录](#11-附录)
 
 ---
 
 ## 1. 项目概述
 
-### 1.1 一句话定义
+### 1.1 项目定位
 
-**HermesClaw-v3** 是面向中小企业的 **AI 数字员工操作系统**，由三大运行域组成：
+HermesClaw v3 是一个**多租户 AI Agent 平台**，采用"控制面 / 执行面分离"的操作系统式设计：
 
-| 域 | 名称 | 职责 |
-|---|------|------|
-| 控制内核 | **Hermes Control Kernel** | 意图理解、规划、记忆、编排、策略、治理与进化 |
-| 执行运行时 | **OpenClaw Execution Runtime** | 多通道会话、连接器动作、设备协作、现场数据采集与事件回传 |
-| 行业插件层 | **Industry Pack Layer** | 行业模板、岗位技能、知识包、工作流模板、指标模型与连接器映射 |
+- **Hermes Control Kernel（控制内核）** — 负责意图理解、规划、记忆、编排、策略与治理，是"大脑"，不直接触碰物理世界。
+- **OpenClaw Execution Runtime（执行运行时）** — 负责通道投递、连接器调用、浏览器/设备操控与事件回传，是"手脚"，不做决策。
+- **Industry Pack Layer（行业插件层）** — 以声明式 manifest + 资产包形式注入行业知识（当前含外贸、跨行业情报中心两套）。
+- **Hermes Runtime Pool（v3.43+ 壳层）** — 多租户生产化运行时池，管理 Runtime 实例租约、心跳与故障隔离。
 
-**落地行业**: 外贸（foreign-trade，v1.2.0）覆盖询盘、报价、客户跟进、市场情报、汇率监测全流程；行业特种作战情报中心（industry-intelligence-v2，v2.0.0）提供跨行业情报大屏。
+两域之间**只通过 `@orrix/agent-os/event-contracts` 定义的 Zod 契约通信**（Contract-First），任何跨域直连都在 CI 的 domain-boundary 检查中被拦截。
 
-### 1.2 技术栈
+### 1.2 核心数字速查（2026-08-23 实测）
 
-| 层级 | 技术 |
-|------|------|
-| 框架 | Next.js 16.2.7 (App Router + Turbopack) |
-| 前端 | React 19.2.4, Tailwind CSS 4, Zustand 5.0.14, @base-ui/react, Framer Motion 12 |
-| 数据请求 | TanStack Query 5, 自研 SSE Parser |
-| 后端 | Next.js API Routes, Prisma 7.8.x ORM, PostgreSQL |
-| 认证 | NextAuth.js v5 (5.0.0-beta.31, JWT + OAuth) + @auth/prisma-adapter |
-| AI/LLM | Anthropic Claude SDK, Vercel AI SDK 6, DeepSeek, MiniMax-M3, Tavily Web Search |
-| 可视化 | Three.js (3D), Recharts 3, D3.js (2D 降级) |
-| 包管理 | pnpm 11.5.2 + Turborepo |
-| 测试 | Vitest 4, Testing Library, Supertest, Playwright |
-| 部署 | Docker Compose, Vercel, 阿里云 ECS |
-| 浏览器自动化 | playwright-core (硬依赖), patchright / playwright-extra-stealth (peer dep, 可选) |
-| 数据库 | PostgreSQL（生产）/ better-sqlite3（开发，双适配器）+ embedded-postgres |
-
-### 1.3 治理与项目文档索引
-
-| 文档 | 路径 | 说明 |
+| 维度 | 数量 | 备注 |
 |------|------|------|
-| AGENTS.md | [AGENTS.md](AGENTS.md) | 最高规则文档，定义系统边界、三域原则、治理安全（V3.44.07-dev） |
-| SOUL.md | [SOUL.md](SOUL.md) | Hermes Agent 人格与用户交互规范 |
-| CLAUDE.md | [CLAUDE.md](CLAUDE.md) | 开发约定、版本演进、模块实现细节 |
-| PRD | [prd.md](prd.md) / [prd2.0.md](prd2.0.md) | 产品需求文档 |
-| API2.0.md | [API2.0.md](API2.0.md) | API 版本化规范 |
-| TECH_DEBT.md | [TECH_DEBT.md](TECH_DEBT.md) | 技术债追踪 |
-| ROUTE_CONVENTION.md | [apps/web/src/app/api/ROUTE_CONVENTION.md](apps/web/src/app/api/ROUTE_CONVENTION.md) | API 路由规范（≤40 行/薄门卫原则） |
+| Prisma Model | **148** | 较 2026-07 版 Wiki（111）新增约 37 个（知识中心/Growth/视频管线等域） |
+| Prisma Enum | 7 | |
+| 数据库迁移 | 41+ | 近期已调整为"基线 + 增量"迁移策略（见 §4.4） |
+| 种子脚本 | 18 | 位于 `prisma/` 根目录 |
+| API 路由文件 | **~421** | `apps/web/src/app/api/**/route.ts` |
+| 后端服务层 .ts | **406** | `apps/web/src/lib/server/**`，25 个子目录 |
+| Vercel Cron | **16 条** | `vercel.json`，region=hkg1，maxDuration 300s |
+| Monorepo 包 | 2 | `packages/*`（agent-os 伞包 + shared-types 独立包） |
+| 行业包 | 2 | `foreign-trade` v1.2.0、`industry-intelligence-v2` v2.0.0 |
+| Zustand Store | 12 | `apps/web/src/stores/` |
+| 前端 Hooks | 65+ | `apps/web/src/hooks/` |
+| LLM 提供商 × 模型 | 7 × 11 | `src/config/models.ts` 注册表 |
 
-### 1.4 项目根目录骨架
+### 1.3 技术栈总览
 
-```
-HermesClaw-v3/
-├── apps/                       # 应用目录
-│   └── web/                    # Next.js 主应用（@hermesclaw/web v3.00.00）
-├── packages/                   # 共享包目录（6 个包）
-│   ├── event-contracts/        # 跨域契约（Zod 单源，81 个 .ts 文件）
-│   ├── hermes-kernel/          # Hermes 控制内核（62 个 .ts 文件）
-│   ├── hermes-runtime-pool/    # Runtime 池（13 个 .ts 文件）
-│   ├── industry-pack-sdk/      # 行业包 SDK（13 个 .ts 文件，唯一对外发布）
-│   ├── openclaw-adapter/       # OpenClaw 适配器（67 个 .ts 文件，4 引擎）
-│   └── shared-types/           # 共享类型（2 个 .ts 文件）
-├── industry-packs/             # 行业包资产（2 个包）
-│   ├── foreign-trade/          # 外贸行业包 v1.2.0（12 工作流 + 21 skills + src/ handler）
-│   └── industry-intelligence-v2/  # 情报中心 v2.0.0（4 工作流 + 9 skills，纯声明式）
-├── prisma/                     # 数据库 Schema（111 模型 + 7 enum）+ 18 种子脚本 + 41 迁移
-├── docker/                     # Docker 部署配置
-├── docs/                       # 项目文档（m0~m11 报告）
-├── scripts/                    # 运维脚本
-├── tests/                      # 端到端测试与单元测试
-├── tools/                      # 工具脚本（含 review-bundle 导出）
-├── .github/workflows/ci.yml    # CI 配置
-├── AGENTS.md                   # 最高规则
-├── CLAUDE.md                   # 工程说明
-├── README.md                   # 项目 README
-├── prd.md                      # 产品需求
-├── CODE_WIKI.md                # 本文档
-├── package.json                # Workspace 根配置（name: hermesclaw-v2，18 scripts）
-├── pnpm-workspace.yaml         # pnpm 工作区
-└── turbo.json                  # Turborepo 配置（tasks: build/dev/lint/test）
-```
+| 层 | 技术 |
+|----|------|
+| 框架 | Next.js 16.2.7（App Router + Turbopack）、React 19.2.4、TypeScript 5 |
+| 状态 | Zustand ^5.0.14、TanStack Query ^5.101.0、react-hook-form |
+| UI | Tailwind CSS v4、shadcn、framer-motion、cmdk、sonner、lucide-react |
+| Markdown/渲染 | streamdown ^2.5.0（+ cjk/code/math 插件）、react-markdown、highlight.js、katex |
+| ORM/DB | Prisma ^7.8.x；PostgreSQL（生产，@prisma/adapter-pg）/ better-sqlite3（开发适配器）；embedded-postgres（本地起库） |
+| 认证 | Auth.js v5（next-auth 5.0.0-beta.31）、@auth/prisma-adapter |
+| AI/LLM | @anthropic-ai/sdk、Vercel AI SDK 6（`ai`）、DeepSeek、MiniMax、Z.ai、Moonshot、Tavily |
+| 可视化/3D | recharts、three、@novnc/novnc（VNC 接管） |
+| 浏览器执行 | playwright-core、patchright、playwright-stealth（四级降级引擎） |
+| 工程化 | pnpm 11.5.2 + Turborepo（tasks 字段）、ESLint、Vitest 4、Playwright Test |
+| 部署 | Vercel（hkg1 + 16 cron）/ Docker Compose（ghcr.io 镜像流） |
+| 辅助服务 | Python FastAPI research-service（深度研究，LangChain，端口 8100） |
 
 ---
 
 ## 2. 系统架构
 
-### 2.1 三域架构图
+### 2.1 三域架构总图
 
 ```
-┌────────────────────────────────────────────────────────────────────┐
-│                    HermesClaw-v3 System                             │
-├────────────────────────────────────────────────────────────────────┤
-│  ┌──────────────────────┐    ┌──────────────────────────────────┐   │
-│  │ Hermes Control       │    │ OpenClaw Execution Runtime       │   │
-│  │ Kernel               │◄──►│                                  │   │
-│  │ • Intent 解析        │    │ • Channel/Device 路由            │   │
-│  │ • Workflow 编排      │    │ • 连接器执行 (Email/GitHub/HTTP)  │   │
-│  │ • Memory 管理        │    │ • 浏览器自动化 (4 引擎降级)      │   │
-│  │ • Model Router       │    │ • ActionReceipt 回传             │   │
-│  │ • Harness 治理       │    │ • Tavily Web Search 适配         │   │
-│  │ • Budget 预算        │    │ • SSE 事件发射                   │   │
-│  │ • Audit 审计         │    │                                  │   │
-│  │ • Runtime Pool 管理  │    │                                  │   │
-│  └─────────┬────────────┘    └────────────────┬─────────────────┘   │
-│            │                                  │                     │
-│            └──────────┬───────────────────────┘                     │
-│                       │                                             │
-│  ┌────────────────────┴───────────────────────────────────────┐    │
-│  │ Industry Pack Layer                                          │    │
-│  │ • 外贸行业包 (foreign-trade v1.2.0)                          │    │
-│  │ • 情报中心 (industry-intelligence-v2 v2.0.0)                │    │
-│  │ • Skill Packs  • Workflow Templates  • Connector Mapping     │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-│                                                                     │
-│  ┌────────────────────────────────────────────────────────────┐    │
-│  │ Hermes Runtime Pool (v3.43 多租户生产化)                     │    │
-│  │ • RuntimeProvisioner  (Process / Mock)                       │    │
-│  │ • LeaseStore (In-Memory / Prisma)                           │    │
-│  │ • HeartbeatMonitor  • RuntimeIncidentMonitor                │    │
-│  │ • FallbackProviderRouter                                    │    │
-│  └────────────────────────────────────────────────────────────┘    │
-└────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                        apps/web (Next.js)                           │
+│  ┌───────────────┐   ┌──────────────────────────────────────────┐  │
+│  │  前端 (React)  │──▶│  API Routes (~421, 薄门卫 ≤40 行)         │  │
+│  └───────────────┘   └──────────────────┬───────────────────────┘  │
+│                                         ▼                          │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │              lib/server/ 服务层 (406 .ts, 25 子目录)           │  │
+│  └───────┬───────────────────────────────────────┬──────────────┘  │
+└──────────┼───────────────────────────────────────┼─────────────────┘
+           ▼                                       ▼
+┌─────────────────────────┐    TaskEnvelope   ┌─────────────────────────┐
+│  HERMES CONTROL KERNEL  │ ────────────────▶ │ OPENCLAW EXECUTION      │
+│  @orrix/agent-os/kernel │                   │ RUNTIME                 │
+│  · intent-parser        │ ◀──────────────── │ @orrix/agent-os/adapter  │
+│  · dag-engine 编排       │  ExecutionEvent/  │ · browser 4 引擎降级     │
+│  · policy/budget/memory │  ActionReceipt    │ · connectors/channel    │
+│  · harness 治理闭环      │                   │ · executor/event-stream │
+└───────────┬─────────────┘                   └───────────┬─────────────┘
+            │        @orrix/agent-os/event-contracts         │
+            │        （唯一跨域契约层, Zod 单源, 零依赖）      │
+            ▼                                              ▼
+┌─────────────────────────┐                   ┌─────────────────────────┐
+│  INDUSTRY PACK LAYER    │                   │  HERMES RUNTIME POOL    │
+│  industry-packs/*       │                   │ @orrix/agent-os/        │
+│  foreign-trade v1.2.0   │                   │  runtime-pool           │
+│  intel-center v2.0.0    │                   │  租约/心跳/故障隔离       │
+│ (经 @orrix/agent-os/sdk │                   │  (多租户生产化壳层)      │
+│   loader 安装激活)       │                   │                         │
+└─────────────────────────┘                   └─────────────────────────┘
+
+                    全部持久化 ▼ Prisma 148 models
+              PostgreSQL(生产) / SQLite(开发)
 ```
 
-### 2.2 运行时契约（定义于 `packages/event-contracts/`）
+### 2.2 Contract-First 运行时契约
 
-跨域通信使用 Zod 单源定义，`CONTRACT_VERSION = "1.0.0"`（`src/shared.ts`），`RUNTIME_POOL_CONTRACT_VERSION = "1.0.0"`（`src/runtime-pool.ts`，独立版本）。核心契约对象：
+所有跨域对象由 `@orrix/agent-os/event-contracts` 单源定义（`CONTRACT_VERSION = "1.0.0"`），核心契约：
 
-| 契约 | 方向 | 关键字段 |
-|------|------|----------|
-| `TaskEnvelope` | Hermes → OpenClaw | `taskId`, `workflowRunId`, `workspaceId`, `industryId`, `agentId`, `actionType`, `input`, `automationLevel`, `riskLevel`, `idempotencyKey`, `callbackTarget`, `policySnapshotVersion`, `version` |
-| `ExecutionEvent` | OpenClaw → Hermes | `eventId`, `taskId`, `workflowRunId`, `runtimeId`, `eventType`, `status`, `timestamp`, `payload`, `connectorId?`, `deviceId?`, `receiptHash?`, `version` |
-| `ActionReceipt` | OpenClaw → 审计 | `receiptId`, `traceId`, `taskId`, `workflowRunId`, `connectorId`, `outcome`, `executedAt`, `latencyMs`, `errorCode?` |
-| `ExecutionSummary` | OpenClaw → Hermes | `summaryId`, `runId`, `finalStatus`, `totalSteps`, `succeededSteps`, `failedSteps`, `summary` |
-| `CapabilityRegistration` | 上行 | `capabilityId`, `version` (semver), `capabilityType`, `descriptor` |
-| `ConnectorLease` | 内部 | `leaseId`, `traceId`, `connectorId`, `approvalSnapshotId`, `policySnapshotVersion` |
-| `HumanApprovalCheckpoint` | 内部 | `checkpointId`, `riskLevel`, `automationLevel`, `expiresAt`, `triggerReason` (12 枚举值) |
+| 契约 | 方向 | 最小字段集 |
+|------|------|-----------|
+| `TaskEnvelope` | Hermes → OpenClaw | taskId, workflowRunId, workspaceId, industryId, agentId, actionType, input, automationLevel, riskLevel, idempotencyKey, callbackTarget, policySnapshotVersion, version |
+| `ExecutionEvent` | OpenClaw → Hermes | eventId, taskId, workflowRunId, runtimeId, eventType, status, timestamp, payload, connectorId?, deviceId?, receiptHash?, version |
+| `ActionReceipt` | OpenClaw → 审计 | receiptId, traceId, taskId, workflowRunId, connectorId, outcome, executedAt, latencyMs, errorCode? |
+| `ExecutionSummary` | OpenClaw → Hermes | summaryId, runId, finalStatus, totalSteps, succeededSteps, failedSteps, summary |
+| `CapabilityRegistration` | 上行注册 | capabilityId, version(semver), capabilityType, descriptor |
+| `ConnectorLease` | 内部租约 | leaseId, traceId, connectorId, approvalSnapshotId, policySnapshotVersion |
+| `HumanApprovalCheckpoint` | 内部审批 | checkpointId, riskLevel, automationLevel, expiresAt, triggerReason(**12 枚举**) |
 | `RuntimeLease` / `RuntimeIncident` | 内部 | 多租户 Runtime Pool 租约与事件 |
 | `SupermemoryContract` | 设计中 | 0% 实现，仅设计契约（`SUPERMEMORY_VERSION`） |
 
-### 2.3 Session 三层边界（v3.43 M4 Session Triad）
+幂等键约定：`idempotencyKey` 必须出现在 `TaskEnvelope` 顶层，执行侧据此去重。
 
-四类 Session 物理拆表，禁止合并为单表 + type 字段：
+### 2.3 Session 四层拆表（禁止合并单表）
 
 | Session 类型 | 物理表 | 所属域 | 职责 |
 |---|---|---|---|
-| **UI Session** | 不落库 | 前端 | 仅前端投影，不持久化 |
-| **HermesCognitiveSession** | `HermesCognitiveSession` | Hermes | 认知上下文（意图/规划/记忆） |
-| **OpenClawDeliverySession** | `OpenClawDeliverySession` | OpenClaw | 投递上下文（通道/设备状态） |
-| **WorkflowSession** | `WorkflowSession` | Hermes 编排 | 业务级封装，串联认知与投递 |
+| **UI Session** | 不落库 | 前端 | 仅前端投影，永不持久化 |
+| **HermesCognitiveSession** | `hermes_cognitive_sessions` | Hermes | 认知上下文（意图/规划/记忆） |
+| **OpenClawDeliverySession** | 同名表 | OpenClaw | 投递上下文（通道/设备状态） |
+| **WorkflowSession** | 同名表 | Hermes 编排 | 业务级封装，串联认知与投递 |
 
-### 2.4 进化闭环（Harness Self-Evolution）
+跨域桥接只传 ID（见前端 `stores/session-context-store.ts`），禁止整对象透传。
+
+### 2.4 Harness 自演化闭环
 
 ```
-执行 → 反馈 → 评估 → 提案 → 审批 → 灰度 (Canary 24h) → 生效 → 复盘
-                       ↓
-              harness-eval.ts (LLM + 规则)
-                       ↓
-              HarnessProposal（提案，8 种 ProposalTriggerReason）
-                       ↓
-              approval.ts (ApprovalCheckpoint, 72h/24h 时效)
-                       ↓
-              canary.ts (HarnessCanary, 阈值继承自 DEFAULT_CANARY_THRESHOLDS)
-                       ↓
-              canary-eval Cron (每 5 分钟)
-                       ↓
-              晋级 或 rollback.ts
+执行 → 反馈 → 评估(harness-eval: LLM+规则) → 提案(HarnessProposal,
+        ProposalTriggerReason 8 枚举) → 审批(ApprovalCheckpoint,
+        提案 72h / 高危动作 24h 时效) → Canary 灰度(24h,
+        阈值唯一源 DEFAULT_CANARY_THRESHOLDS) → canary-eval Cron
+        (每 5 分钟评估) → 晋级(promoteCanary) 或 回滚(rollback.ts)
 ```
 
-**降级路径**: 当 LLM 不可用时，proposal-engine 启用硬编码 Fallback Rule Engine，向 AuditLog 写 `proposal.generation.fallback`，降级提案 automationLevel 上限为 L2。
+**降级路径**：LLM 不可用时 proposal-engine 启用硬编码 Fallback Rule Engine，向 AuditLog 写 `proposal.generation.fallback`，降级提案的 automationLevel 上限为 L2。
 
-### 2.5 自动化授权等级 × 风险等级 矩阵
+### 2.5 自动化等级 × 风险等级策略矩阵
 
 | riskLevel \ Level | L1 | L2 | L3 | L4 |
 |-------------------|----|----|----|----|
@@ -197,989 +161,607 @@ HermesClaw-v3/
 | high | ⚠️ confirm | 🔒 approval | 🚫 blocked | 🚫 blocked |
 | critical | 🔒 approval | 🚫 blocked | 🚫 blocked | 🚫 blocked |
 
-- ✅ **allowed**: 直接执行
-- ⚠️ **confirm**: 需人工确认
-- 🔒 **approval**: 需显式审批（`HumanApprovalCheckpoint`，`triggerReason` 必须为 12 枚举值之一）
-- 🚫 **blocked**: 当前等级不允许
+- ✅ allowed：直接执行；⚠️ confirm：需人工确认；🔒 approval：需显式审批（`triggerReason` 必须为 12 枚举之一）；🚫 blocked：拒绝。
+- 判定入口：`lib/server/policy/check-automation-gate.ts`。
 
-### 2.6 三层认证模型（无 Next.js Middleware）
+### 2.6 认证与入口模型（无 Next.js Middleware）
 
-> **重要**: 项目根目录与 `apps/web/` 下均**不存在 `middleware.ts`**，未使用 Next.js Edge Middleware 做请求拦截。
+> 项目中**不存在 `middleware.ts`**。请求拦截的唯一入口是 `apps/web/src/proxy.ts`。
 
-| 认证层 | 实现文件 | 用途 |
-|--------|----------|------|
-| Auth.js v5 | `apps/web/src/lib/auth.ts` | 浏览器用户认证（JWT + OAuth） |
-| Internal Auth | `apps/web/src/lib/server/internal-auth.ts` | 服务间互调认证 |
-| CRON Secret | `apps/web/src/app/api/cron/*/route.ts` | Cron 任务认证（`CRON_SECRET` env） |
+| 认证层 | 实现 | 用途 |
+|--------|------|------|
+| Auth.js v5 | `lib/auth.ts` | 浏览器用户认证（JWT + OAuth） |
+| Internal Auth | `lib/server/internal-auth.ts` | 服务间互调认证 |
+| CRON Secret | `/api/cron/*/route.ts` | 定时任务认证（`CRON_SECRET`） |
+
+`proxy.ts` 关键行为（实测）：
+
+- **DEV 免认证三重条件**：`NODE_ENV !== 'production'` && 显式 bypass 开关 && 本地回环来源，三者同时满足才放行。
+- **SKIP_PREFIXES**：`/_next`、`/api/auth`、`/api/health` 直接放行。
+- **SYSTEM_ROUTES**（cron 等）：凭 `CRON_SECRET` 访问。
+- **写方法保护**：POST/PUT/PATCH/DELETE 无 token 时返回 **401 JSON**（绝不重定向，避免前端拿到 HTML）。
+- **CSP nonce 注入**：每请求生成 nonce 注入 Content-Security-Policy。
+
+### 2.7 浏览器四级降级链
+
+```
+static fast path（纯 HTTP 抓取）
+  → playwright-stealth（隐身 Playwright）
+    → patchright（反检测强化版）
+      → 人工接管（captcha-handoff / VNC 会话, noVNC 前端）
+```
+
+实现位于 `packages/agent-os/src/adapter/browser/engines/`（static/playwright-stealth/patchright 三引擎 + 反爬分类器），会话层由 `browser-runtime.ts`/`session-manager.ts` 统一调度，配套 `ssrf-guard.ts`、`proxy-router.ts` 安全设施。
+
+### 2.8 双轨部署拓扑
+
+| 轨道 | 说明 |
+|------|------|
+| **Vercel** | region=hkg1；16 条 cron（maxDuration 300s）；连接 GitHub 自动构建 |
+| **Docker 自托管** | `ghcr.io/fenychin/hermesclaw-app` 镜像流；app 容器内双进程（Next.js :3000 + OpenClaw Gateway WS :18789）；独立 cron sidecar；可选 browser-vnc 调试容器 |
+
+详见 §10。
 
 ---
 
 ## 3. Monorepo 包组织
 
-### 3.1 包结构总览
+### 3.1 目录结构总览
 
 ```
 HermesClaw-v3/
 ├── apps/
-│   └── web/                            # Next.js 主应用 (@hermesclaw/web, v3.00.00)
+│   ├── web/                            # Next.js 主应用 (@hermesclaw/web)
+│   └── research-service/               # Python FastAPI 深度研究服务 (:8100)
 ├── packages/
-│   ├── event-contracts/                # @hermesclaw/event-contracts (v0.1.0, private, 81 .ts)
-│   ├── hermes-kernel/                  # @hermesclaw/hermes-kernel (v0.1.0, private, 62 .ts)
-│   ├── hermes-runtime-pool/            # @hermesclaw/hermes-runtime-pool (v0.1.0, private, 13 .ts)
-│   ├── industry-pack-sdk/              # @hermesclaw/industry-pack-sdk (v0.1.0, private:false, 13 .ts)
-│   ├── openclaw-adapter/               # @hermesclaw/openclaw-adapter (v0.2.0, private, 67 .ts)
-│   └── shared-types/                   # @hermesclaw/shared-types (v0.1.0, private, 2 .ts)
-├── industry-packs/                     # 行业包资产
-│   ├── foreign-trade/                  # 外贸行业包 (v1.2.0, 含 src/ handler)
-│   └── industry-intelligence-v2/       # 情报中心 (v2.0.0, 纯声明式)
-├── prisma/                             # 数据库 Schema (111 模型 + 7 enum) + 18 种子 + 41 迁移
-├── docker/                             # Docker 部署配置
-├── docs/                               # 项目文档 (m0~m11 报告)
-├── scripts/                            # 运维脚本
-├── tests/                              # 端到端测试与单元测试
-└── tools/                              # 工具脚本
+│   ├── agent-os/                       # 底座伞包 @orrix/agent-os（Phase 5 合并五包）
+│   │   ├── src/event-contracts/        # 跨域契约层 (Zod 单源, 零依赖)
+│   │   ├── src/kernel/                 # Hermes 控制内核
+│   │   ├── src/runtime-pool/           # 运行时池
+│   │   ├── src/sdk/                    # 行业包 SDK
+│   │   └── src/adapter/                # 执行运行时适配
+│   └── shared-types/                   # 共享类型 (2 .ts, 独立包)
+├── industry-packs/                     # 行业包资产（声明式 YAML + md + 少量 handler src）
+│   ├── foreign-trade/                  # 外贸行业包 v1.2.0
+│   └── industry-intelligence-v2/       # 跨行业情报中心 v2.0.0
+├── prisma/                             # schema.prisma (148 models + 7 enum) + 18 种子 + 迁移
+├── docker/                             # docker-compose.yml / prod / browser-vnc 调试 compose
+├── docs/                               # 项目文档（含 docs/code-wiki/ 历史分册）
+├── scripts/                            # 运维脚本（部署修复等）
+├── tests/                              # E2E 与单元测试（含 boundary 测试）
+├── tools/                              # 工具脚本
+├── AGENTS.md                           # 最高治理文档（三域/契约/审计/UIRR）
+├── turbo.json                          # Turborepo tasks
+└── vercel.json                         # region hkg1 + 16 crons
 ```
 
-### 3.2 包间依赖关系
+### 3.2 包间依赖关系（静态事实）
 
 ```
-event-contracts        ← 零依赖 (仅 zod)
-hermes-kernel          ← event-contracts + zod
-hermes-runtime-pool    ← event-contracts + zod
-openclaw-adapter       ← event-contracts + zod + playwright-core (硬依赖)
-industry-pack-sdk      ← event-contracts + yaml + gray-matter + zod
-shared-types           ← 零依赖
-apps/web               ← 消费以上所有包
+@orrix/agent-os 伞包内子模块（src/*，多入口编译 ESM/CJS + DTS）：
+  event-contracts  ← 零依赖（仅 zod）
+  kernel           ← event-contracts + zod
+  runtime-pool     ← event-contracts + zod
+  adapter          ← event-contracts + zod + playwright-core（硬依赖）
+  sdk              ← event-contracts + yaml + gray-matter + zod
+@hermesclaw/shared-types ← 零依赖（独立包，保持五包合并范围之外）
+apps/web           ← @orrix/agent-os（含全部子模块）+ shared-types（workspace:*）
 ```
+
+边界由 `pnpm check:boundaries`（eslint 规则）与 CI `domain-boundary` job 双重强制：packages 内禁止导入 Prisma / Next.js / `@/` 别名，DI 一律通过 `*Deps` 注入参数。
 
 ### 3.3 包元信息对比
 
-| 包名 | version | private | main | exports 数 | src/.ts 总数 | README |
-|---|---|---|---|---|---|---|
-| event-contracts | 0.1.0 | true | ./dist/index.js | 1 | 81 | ✅ |
-| hermes-kernel | 0.1.0 | true | 未声明 | 6 | 62 | ❌ |
-| hermes-runtime-pool | 0.1.0 | true | ./dist/index.js | 1 | 13 | ❌ |
-| industry-pack-sdk | 0.1.0 | **false** | ./dist/index.js | 3 | 13 | ❌ |
-| openclaw-adapter | **0.2.0** | true | 未声明 | 5 | 67 | ❌ |
-| shared-types | 0.1.0 | true | ./dist/index.js | 1 | 2 | ❌ |
+| 包名 | version | 说明 |
+|---|---|---|
+| @orrix/agent-os | 0.1.0（合并后） | 底座伞包；含 event-contracts/kernel/runtime-pool/sdk/adapter 五子模块多入口，产物 ESM/CJS + DTS |
+| @orrix/agent-os/sdk | 继承原 0.1.0 | 对外发布入口（沿用原 industry-pack-sdk 的唯一可发布定位） |
+| @hermesclaw/shared-types | 0.1.0 | 独立共享类型包，保持独立发布不受合并影响 |
 
-### 3.4 各包详细说明
+### 3.4 各包职责详解
 
-#### 3.4.1 `packages/event-contracts` — 跨域契约层（v0.1.0）
+> 归档说明：以下五节对应 `@orrix/agent-os` 伞包内的五个子模块（源码位于 `packages/agent-os/src/`），自 Phase 5 起由原 `@hermesclaw` 作用域下五个独立包合并而来。`shared-types` 仍为独立包。
 
-**职责**: 使用 Zod 单源定义所有跨域契约对象，是三域通信的共享底层。`src/` 下共 **81 个 .ts 文件**（45 个源文件 + 36 个测试文件）。
+#### 3.4.1 `@orrix/agent-os/event-contracts` — 跨域契约层（`packages/agent-os/src/event-contracts/`）
 
-**核心导出**（按功能分组，45 个源文件）:
+45 个源文件按功能分组：基础枚举（`shared.ts`: AutomationLevel/RiskLevel/TypedExecutionEvent discriminated union）、任务/执行/回执/摘要四件套、能力注册与连接器租约、审批检查点、Harness 提案与 Bundle、行业 manifest 契约、编排会话（AgentMessage/OrchestrationSession/SubAgentTask）、搜索契约族（SEARCH_CONTRACT_VERSION）、Runtime Pool 契约族（RUNTIME_POOL_CONTRACT_VERSION）、审计动作清单（AUDIT_REQUIRED_ACTIONS）、渠道元数据（8 种 channel union）、记忆修订（MemoryRevision KCL）、SkillDraft、情报快照与 SSE 事件、沙盒场景、对话投影/答案合成/答案流（Typed Blocks）、研究报告 profile 族、ReasoningTrace、任务负载、schema-registry/domain-boundary/governance-constants、邀约治理（invite.ts）、Supermemory（0% 实现仅设计）。
+关键工具函数：`createTaskEnvelope()`、`generateReceiptHash()`（SHA-256）、`isHighRiskWithoutReceipt()`、`isCheckpointExpired()`。
 
-| 分组 | 模块 | 主要类型/Schema |
-|------|------|----------------|
-| 基础 | `shared.ts` | `CONTRACT_VERSION="1.0.0"`, `AutomationLevel`, `RiskLevel`, `EventType`, `ExecutionStatus`, `TypedExecutionEvent` (discriminated union) |
-| 任务 | `task-envelope.ts` | `TaskEnvelope`, `createTaskEnvelope()` |
-| 执行 | `execution-event.ts` | `ExecutionEvent` |
-| 回执 | `action-receipt.ts` | `ActionReceipt`, `generateReceiptHash()` (SHA-256), `isHighRiskWithoutReceipt()` |
-| 摘要 | `execution-summary.ts` | `ExecutionSummary` (含 `summaryId`) |
-| 能力 | `capability-registration.ts` | `CapabilityRegistration`, `CapabilityDescriptor`, `ResolvedCapability` |
-| 连接器 | `connector-lease.ts` | `ConnectorLease`, `ConnectorExecuteInput` (discriminated union: http/im/scraper/code-executor/generic) |
-| 审批 | `human-approval-checkpoint.ts` | `HumanApprovalCheckpoint`, `ApprovalTriggerReason` (12 枚举), `isCheckpointExpired()` |
-| Harness | `harness-proposal.ts` / `harness-bundle.ts` | `HarnessProposal`, `ProposalTriggerReason` (8 枚举), `AgentPolicy`, `WorkflowTemplate`, `SkillBinding`, `ConnectorPolicy`, `EvalRuleSet` |
-| 行业包 | `industry-manifest.ts` / `industry-pack-manifest.ts` | `IndustryManifest`, `MigrationRule`, YAML 契约 |
-| 编排 | `agent-message.ts` / `orchestration-session.ts` | `AgentMessage`, `OrchestrationSession`, `SubAgentTask`, `SessionStatus` |
-| 进化 | `evolution-proposal.ts` / `evaluation-report.ts` | `EvolutionProposal`, `EvaluationReport`, `HarnessMetrics` |
-| 执行提案 | `execution-proposal.ts` | `ExecutionProposal` 契约 |
-| 搜索 | `search.ts` | `SearchTaskEnvelope`, `SearchEvidencePack`, `SearchReportBody`, `CaptchaEvidence` (`SEARCH_CONTRACT_VERSION`) |
-| Runtime | `runtime-pool.ts` | `RuntimeLeaseRequest`, `RuntimeLease`, `RuntimeInvokeRequest`, `RuntimeInvokeResult`, `RuntimeHeartbeatEvent`, `RuntimeIncident`, `LeaseMode` (`RUNTIME_POOL_CONTRACT_VERSION="1.0.0"`) |
-| 审计 | `audit-action.ts` | `AuditAction` 枚举, `AUDIT_REQUIRED_ACTIONS` |
-| 渠道 | `channel-metadata.ts` | `ChannelMetadata` (discriminated union, 8 种 channel: Telegram/Slack/Feishu/Wecom/Email/WhatsApp 等) |
-| 记忆 | `memory-revision.ts` | `MemoryRevision` (KCL 知识变更日志) |
-| Skill 草稿 | `skill-draft.ts` | `SkillDraft` (M11.2 Skill 自学习产出) |
-| 情报 | `industry-intel-snapshot.ts` / `intel-sse-events.ts` | `IndustryIntelSnapshot`, `RadarDimension`, `IntelSSEEvent` (5 种 phase-2 事件) |
-| 沙盒 | `sandbox-scenario.ts` / `scenario-pack.ts` | `SandboxScenarioRequest`, `ScenarioResult` |
-| 仪表盘 | `dashboard-config.ts` | `DashboardConfig`, `PanelConfig`, `LayoutConfig` |
-| 工件 | `artifact.ts` | `Artifact` 契约（运行时制品） |
-| 性能 | `perf-event.ts` | `PerfEvent` 契约 |
-| 上下文安全 | `context-security.ts` | 上下文注入安全契约 |
-| 对话投影 | `conversation-projection.ts` / `answer-composition.ts` / `answer-stream.ts` | Typed Blocks 架构契约 |
-| 研究报告 | `research-projection.ts` / `research-report-profile.ts` / `research-workflow.ts` | 研究流程契约 |
-| 推理 | `reasoning-trace.ts` | `ReasoningTrace` 推理透明化契约 |
-| 任务负载 | `task-payloads.ts` | 强类型任务负载 |
-| 基础设施 | `schema-registry.ts` / `domain-boundary.ts` / `governance-constants.ts` | 跨域 schema 注册表、三域边界、治理常量 |
-| 邀约治理 | `invite.ts` | 邀约治理（Stage 1 P0 新增） |
-| **Supermemory** | `supermemory.ts` | Supermemory 契约（`SUPERMEMORY_VERSION`，**0% 实现，仅设计**） |
+#### 3.4.2 `@orrix/agent-os/kernel` — 控制内核（`packages/agent-os/src/kernel/`）
 
-**零依赖原则**: 此包不导入任何 `src/lib/server/*` 或 `@/` 别名，是所有域的共享底层。
-
-#### 3.4.2 `packages/hermes-kernel` — Hermes 控制内核（v0.1.0）
-
-**职责**: 提供意图理解、规划、策略检查、记忆管理、工作流编排、预算管控等核心能力。共 **62 个 .ts 文件**（46 源 + 16 测试）。
-
-**多入口导出**: `.` / `./memory` / `./orchestration` / `./harness` / `./policy` / `./handlers` / `./handlers/chat-handler`
-
-**子目录结构**:
-
-| 子目录 | 文件数 | 主要导出 |
-|--------|--------|----------|
-| `budget/` | 3 | `check-budget.ts` — 预算校验 |
-| `handlers/` | 15 | `agent-handler.ts`, `brain-handler.ts`, `browser-handler.ts`, `chat-handler.ts`, `connector-handler.ts`, `dashboard-handler.ts`, `harness-handler.ts`, `orchestrator-handler.ts`, `report-handler.ts`, `task-handler.ts`, `workflow-handler.ts`, `workspace-handler.ts` |
-| `harness/` | 3 | `lifecycle.ts`, `proposal-writer.ts` — Harness 生命周期与提案写入 |
-| `memory/` | 6 | `crud.ts`, `read.ts`, `search.ts`, `write.ts` — 记忆 CRUD |
-| `orchestration/` | 3 | `dag-engine.ts`, `intent-parser.ts` — DAG 编排引擎 |
-| `policy/` | 3 | `boundary-enforcer.ts`, `roles.ts` — 三域边界与角色 |
-| `research/` | 9 | `evaluator.ts`, `validator.ts`, `workflow.ts`, `profile-registry.ts`, `generic-profile.ts` + `prompts/` (compose/eval/plan/rewrite) |
-| `search/` | 10 | `search-intent-router.ts`, `search-policy.ts`, `search-workflow-planner.ts`, `research-budget.ts`, `social-intent-mapper.ts` |
-
-**关键常量**: `DEFAULT_CANARY_THRESHOLDS`（Canary 评估唯一阈值源，apps 侧严禁硬编码）
-
-#### 3.4.3 `packages/hermes-runtime-pool` — Runtime Pool（v0.1.0）
-
-**职责**: v3.43 新增多租户 Runtime 池管理。共 **13 个 .ts 文件**（9 源 + 4 测试）。
-
-**核心文件**:
-- `runtime-pool-manager.ts` — Pool 管理主入口
-- `process-provisioner.ts` / `mock-provisioner.ts` — 双 Provisioner 实现
-- `in-memory-lease-store.ts` — 内存租约存储
-- `heartbeat-monitor.ts` — 心跳监控
-- `runtime-incident-monitor.ts` — 事件监控
-- `fallback-provider-router.ts` — Fallback 路由
-- `ports.ts` — 端口契约定义
-
-#### 3.4.4 `packages/industry-pack-sdk` — 行业包 SDK（v0.1.0，唯一对外发布）
-
-**职责**: 行业包开发 SDK，**唯一 `private: false` 的包**。共 **13 个 .ts 文件**（10 源 + 3 测试）。
-
-**多入口导出**: `.` / `./output-extractors` / `./types`
-
-**核心文件**:
-- `loader.ts` / `manifest-compiler.ts` — 装载与编译
-- `schemas.ts` / `types.ts` — Zod schema 与类型
-- `skill-validator.ts` — Skill 校验
-- `critical-action-registry.ts` — 关键动作注册
-- `scenario-pack-loader.ts` — 场景包装载
-- `output-extractors.ts` — 输出提取器
-- `legacy-mapper.ts` — 遗留映射
-
-#### 3.4.5 `packages/openclaw-adapter` — OpenClaw 适配器（v0.2.0）
-
-**职责**: OpenClaw 执行运行时适配，4 浏览器引擎降级。共 **67 个 .ts 文件**（51 源 + 16 测试）。
-
-**多入口导出**: `.` / `./gateway` / `./executor` / `./browser` / `./browser/engines`
-
-**子目录结构**:
+多入口导出：`.` / `./memory` / `./orchestration` / `./harness` / `./policy` / `./handlers` / `./handlers/chat-handler`。子目录：
 
 | 子目录 | 文件数 | 主要内容 |
 |--------|--------|----------|
-| 根目录 | 7 | `action-receipt-publisher.ts`, `execution-event-publisher.ts`, `execute-approved-proposal.ts`, `web-search.ts`, `mock.ts` |
-| `artifacts/` | 6 | 制品写入、完整性、预览契约、存储适配 |
-| `browser/` | 18 | `browser-runtime.ts`, `playwright-session.ts`, `screencast-session.ts`, `vnc-session.ts`, `captcha-handoff.ts`, `content-extractor.ts`, `evidence-pack.ts`, `proxy-router.ts`, `ssrf-guard.ts`, `session-manager.ts` |
-| `browser/engines/` | 9 | `playwright-core-engine.ts`, `patchright-engine.ts`, `playwright-stealth-engine.ts`, `static-engine.ts` — 4 引擎 + 反爬分类 |
-| `channel/` | 4 | `feishu.ts`, `wecom.ts` — 渠道适配 |
-| `client/` | 2 | `openclaw-client.ts` — OpenClaw 客户端 |
-| `event-stream/` | 5 | `event-emitter.ts`, `execution-bus.ts`, `intel-mock-generator.ts`, `intel-stream.ts` |
-| `executor/` | 3 | `skill-executor.ts`, `event-factory.ts` |
-| `gateway/` | 3 | `client.ts`, `gateway-client.ts` — Gateway 客户端 |
+| budget/ | 3 | check-budget 预算校验 |
+| handlers/ | 15 | agent/brain/browser/chat/connector/dashboard/harness/orchestrator/report/task/workflow/workspace-handler |
+| harness/ | 3 | lifecycle、proposal-writer |
+| memory/ | 6 | crud/read/search/write 记忆读写分离 |
+| orchestration/ | 3 | dag-engine（DAG 编排引擎）、intent-parser（意图解析） |
+| policy/ | 3 | boundary-enforcer（三域边界执行器）、roles |
+| research/ | 9 | evaluator/validator/workflow/profile-registry/generic-profile + prompts(compose/eval/plan/rewrite) |
+| search/ | 10 | search-intent-router、search-policy、search-workflow-planner、research-budget、social-intent-mapper |
 
-#### 3.4.6 `packages/shared-types` — 共享类型（v0.1.0）
+关键常量：`DEFAULT_CANARY_THRESHOLDS` —— Canary 评估阈值唯一源，apps 侧严禁硬编码复制。
 
-**职责**: 跨包共享类型。共 **2 个 .ts 文件**: `index.ts`, `session.ts`。
+#### 3.4.3 `@orrix/agent-os/runtime-pool` — 运行时池（`packages/agent-os/src/runtime-pool/`）
 
-### 3.5 行业包详细说明
+`runtime-pool-manager.ts`（主入口）、`process-provisioner.ts`/`mock-provisioner.ts`（双 Provisioner）、`in-memory-lease-store.ts`（内存租约存储）、`heartbeat-monitor.ts`、`runtime-incident-monitor.ts`、`fallback-provider-router.ts`、`ports.ts`（端口契约）。配合 DB 侧 RuntimePool/RuntimeInstance/RuntimeHeartbeat/RuntimeIncident/RuntimeBinding/TesterWorkspaceBinding 六张表。
 
-#### 3.5.1 `industry-packs/foreign-trade` — 外贸行业包（v1.2.0）
+#### 3.4.4 `@orrix/agent-os/sdk` — 行业包 SDK（对外发布入口）（`packages/agent-os/src/sdk/`）
 
-**Manifest 关键字段**:
-- packId: `foreign-trade`, industry: `foreign-trade`, status: active
-- compatibleHermesApi: min 0.12.0 / max 4.0.0
-- criticalActionTypes: `trade.send-quotation`, `trade.sign-contract`
-- 3 段迁移历史（0.9.0 → 1.0.0 → 1.1.0 → 1.2.0，全部非破坏性）
+多入口 `.` / `./output-extractors` / `./types`。核心：loader 与 manifest-compiler（装载编译）、schemas/types（Zod）、skill-validator、critical-action-registry（关键动作注册）、scenario-pack-loader、output-extractors、legacy-mapper。
 
-**目录结构**:
-```
-foreign-trade/
-├── manifest.yaml
-├── agents/                  (10 个文件: 8 JSON + 2 YAML)
-├── connectors/              (1 个: mapping.yaml)
-├── dashboards/              (2 个: default + kpi)
-├── eval-rules/              (2 个: default + rules)
-├── knowledge/               (12 个 .md + extraction/ 子目录含 2 schema.json)
-├── profiles/                (1 个: foreign-trade-research-profile.yaml)
-├── prompts/                 (17 个: 10 agent-XXX.system.md + 7 业务 prompt)
-├── scenarios/               (1 个工作流场景: inquiry-triage-v1)
-├── schemas/                 (3 个: agent-evolution + fields + workflow-outputs)
-├── skills/                  (21 个文件: 12 套 SKILL.md+yaml 组合)
-├── src/                     (3 个 .ts: inquiry-handler + critical-actions + harness-evolution-engine)
-└── workflows/               (12 个工作流: company-research/customer-profile/dev-letter/exhibition-leads/followup-remind/inquiry-followup/inquiry-grade/intelligent-response-v2/order-push/quote-gen/sample-mgmt)
-```
+#### 3.4.5 `@orrix/agent-os/adapter` — 执行运行时适配（`packages/agent-os/src/adapter/`）
 
-#### 3.5.2 `industry-packs/industry-intelligence-v2` — 情报中心（v2.0.0）
+多入口 `.` / `./gateway` / `./executor` / `./browser` / `./browser/engines`。子目录：artifacts/（制品写入与完整性校验）、browser/（18 文件：browser-runtime、playwright-session、screencast-session、vnc-session、captcha-handoff、content-extractor、evidence-pack、proxy-router、ssrf-guard、session-manager）、browser/engines/（4 引擎）、channel/（feishu、wecom 渠道适配）、client/（openclaw-client）、event-stream/（execution-bus 事件总线、intel-stream）、executor/（skill-executor、event-factory）、gateway/（gateway-client）。根导出含 `execute-approved-proposal.ts`（审批通过提案的执行入口）、action-receipt/execution-event 发布器。
 
-**Manifest 关键字段**:
-- packId: `industry-intelligence-v2`, industry: `cross-industry`, status: active
-- 1 段迁移历史（1.0.0 → 2.0.0，**破坏性变更 breaking: true**）
-- V2 门户特性：5 个 A1-A5 心跳 Agent、SSE 事件流、沙盘推演、进化闭环
+#### 3.4.6 `@hermesclaw/shared-types` — 共享类型（独立包）
 
-**目录结构**:
-```
-industry-intelligence-v2/
-├── manifest.yaml
-├── agents/                  (5 个 A1-A5 yaml)
-├── connectors/              (2 个: http-market-data + sse-gateway)
-├── dashboards/              (1 个: industry-intelligence-v2.dashboard.yaml, isIntelCenter: true)
-├── eval-rules/              (1 个: intel-eval-rules)
-├── knowledge/               (1 个: index.yaml)
-├── prompts/                 (1 个: intel-system.md)
-├── schemas/                 (1 个: industry-intel-schemas)
-├── skills/                  (9 个 skill yaml)
-└── workflows/               (4 个心跳工作流: wf-data-flux-stream / wf-evolution / wf-nebula-topology / wf-strategic-awareness)
-```
+`index.ts` + `session.ts`，跨包共享 TS 类型，零依赖。
 
-**V2 扩展字段**: `kpiSchemas`(4)、`agentBindings`(5, P1-P5 板块)、`sseSubscriptions`(6)、`routeConfig`(basePath: `/industry-intelligence`)
+### 3.5 行业包（industry-packs/）
+
+#### foreign-trade v1.2.0（外贸）
+
+- Manifest：packId=`foreign-trade`，status=active，compatibleHermesApi min 0.12.0 / max 4.0.0；**criticalActionTypes = `trade.send-quotation`、`trade.sign-contract`**（触发强制审批链）；3 段非破坏性迁移历史（0.9→1.0→1.1→1.2）。
+- 资产规模（实测）：agents 10 个、workflows 13 个（38 文件）、skills 21 文件（12 套 SKILL.md+yaml）、prompts 17 个、connectors 13 个、knowledge 14 个（含 extraction schema）。
+- 附带 `src/` 运行时 handler：inquiry-handler、critical-actions、harness-evolution-engine。
+- 代表工作流：company-research / customer-profile / dev-letter（开发信）/ exhibition-leads / inquiry-grade（询盘分级）/ intelligent-response-v2 / order-push / quote-gen（报价生成）等。
+
+#### industry-intelligence-v2 v2.0.0（跨行业情报中心）
+
+- packId=`industry-intelligence-v2`，industry=cross-industry；1.0→2.0 为**破坏性迁移（breaking: true）**。
+- **A1-A5 五个心跳 Agent**（300s 心跳 / 30s 事件驱动 / user-initiated 等混合触发模式）；SSE 事件流（`sseSubscriptions` 6 条）；沙盘推演；进化闭环。
+- 9 个 skill、4 条心跳工作流（wf-data-flux-stream / wf-evolution / wf-nebula-topology / wf-strategic-awareness）、connectors（http-market-data + sse-gateway）、dashboard（`isIntelCenter: true`，routeConfig.basePath=/industry-intelligence）、kpiSchemas×4、agentBindings×5（P1-P5 板块）。
 
 ---
 
 ## 4. 数据库模型
 
-### 4.1 Prisma Schema 概览
+### 4.1 Schema 概览
 
 | 类型 | 数量 |
 |------|------|
-| **Model** | **111** |
-| **Enum** | **7** |
-| **Migration 文件夹** | **41** |
-| **种子脚本** | **18** |
+| **Model** | **148** |
+| **Enum** | 7 |
+| Migration | 41+（策略已改为基线 + 增量） |
+| 种子脚本 | 18 |
 
-### 4.2 全部 Enum 清单
+配置要点（`prisma/schema.prisma`）：provider=postgresql；generator 输出到 `../apps/web/src/generated/prisma-v3`（**不入库**，改 schema 后必须 `pnpm db:generate` 并重启 dev server）。
 
-| # | Enum 名称 | 用途 |
-|---|-----------|------|
-| 1 | `WorkspaceKind` | 工作区类型 |
-| 2 | `SkillSource` | 技能来源 |
-| 3 | `HarnessProposalStatus` | Harness 提案状态 |
-| 4 | `RuntimeExecutionStatus` | 运行时执行状态 |
-| 5 | `RuntimeCompensationStatus` | 运行时补偿状态 |
-| 6 | `LearnedSkillDraftStatus` | 自学习 Skill 草稿状态 |
-| 7 | `LearnedSkillDraftProposedBy` | 自学习 Skill 草稿提案方 |
+### 4.2 Enum 清单
 
-### 4.3 Model 按业务域分类（111 个）
+`WorkspaceKind`、`SkillSource`、`HarnessProposalStatus`、`RuntimeExecutionStatus`、`RuntimeCompensationStatus`、`LearnedSkillDraftStatus`、`LearnedSkillDraftProposedBy`
 
-#### 多租户身份与组织（10）
-`Workspace`, `WorkspaceKind`(enum), `WorkspaceMember`, `WorkspaceSettings`, `User`, `UserPreference`, `Account`, `Session`, `ApiKey`, `Subscription`
+### 4.3 Model 按业务域分组（148 个）
 
-#### Agent 生态（10）
-`Agent`, `AgentLog`, `AgentMemoryEntry`, `AgentMessage`, `AgentTaskEvaluation`, `SubAgentTask`, `OrchestrationSession`, `HermesCognitiveSession`, `OpenClawDeliverySession`, `WorkflowSession`
+以下为核心域分组（★ 标注 2026-07 底之后新增/显著扩充的域）：
 
-#### 记忆与知识（7）
-`Memory`, `MemoryRevision`, `MemoryAccessLog`, `KnowledgeGap`, `SupermemoryEntry`, `LearnedSkillDraft`, `ReasoningTrace`
+| 业务域 | 代表 Model |
+|--------|-----------|
+| 多租户身份与组织 | Workspace, WorkspaceKind, WorkspaceMember, WorkspaceSettings, User, UserPreference, Account, Session, ApiKey, Subscription |
+| Agent 生态与会话四层 | Agent, AgentLog, AgentMemoryEntry, AgentMessage, SubAgentTask, OrchestrationSession, HermesCognitiveSession, OpenClawDeliverySession, WorkflowSession, AgentTaskEvaluation |
+| 工作流编排 | Workflow, WorkflowRun, WorkflowNodeRun, StepRun, Task, TaskEnvelope, Conversation, ConversationMessage, AnswerSnapshot |
+| 执行事件与回执 | ExecutionEvent, ExecutionProposal(+Event/EvidenceLink), ExecutionSummary, ActionReceipt, SearchActionReceipt, Artifact |
+| Harness 治理与进化 | HarnessProposal, HarnessCanary, HarnessRollback, HarnessSnapshot, EvaluationReport, EvolutionLog |
+| 审批与租约 | ApprovalCheckpoint, ConnectorLease, RuntimeLease, RuntimeApprovalExecution |
+| Runtime Pool | RuntimePool, RuntimeInstance, RuntimeHeartbeat, RuntimeIncident, RuntimeBinding, TesterWorkspaceBinding |
+| 记忆 | Memory, MemoryRevision, MemoryAccessLog, KnowledgeGap, SupermemoryEntry, LearnedSkillDraft, ReasoningTrace |
+| Skill 与工具 | Skill, SkillBinding, ToolRegistry, ToolGrant, CapabilityVersion, CapabilityUsageLog |
+| ★ 知识中心（Knowledge） | KB 条目/分块/嵌入/生命周期状态相关模型（配合 lib/server/knowledge/ 治理链，2026-08 新增） |
+| Connector 与设备 | Connector, ConnectorSetup, BrowserProfile, LiveBrowserSession |
+| 审计与治理 | AuditLog, CircuitBreakerState, RollbackRecord, BudgetPolicy |
+| 行业与项目空间 | IndustryPackInstallation, Project, ProjectInstruction, ProjectPriorityLink, ProjectSkillBinding（软删除 deletedAt） |
+| 外贸业务 | Inquiry, Quotation, MarketIntelligence, ExchangeRate |
+| 搜索 | SearchTask, SearchReport, SearchEvidenceRecord, SearchCacheEntry |
+| ★ Schedule 与交付 | DeliveryPlan, DeliveryRecord, ScheduleExecution, UserSchedule |
+| 邀请治理与账单 | Invite, InviteCampaign, InviteToken, InviteEmailOutbox, InviteOnboardingOutbox, InviteRecipientBatch, EmailSendLog, EmailTemplate, Invoice, CreditLedger, PaymentMethod |
+| ★ Growth / Orrix / 视频管线 | 2026-08 新增域：增长运营、Orrix 业务、视频生产管线（byteplus/tiktok/youtube publish 连接器对应的任务与制品模型） |
+| 其他 | FileRecord, ArtifactRecord(+AccessGrant/IntegrityCheck), FeedbackRecord, PasswordResetToken, LoginAttempt, Report 等 |
 
-#### 工作流编排（9）
-`Workflow`, `WorkflowRun`, `WorkflowNodeRun`, `StepRun`, `Task`, `TaskEnvelope`, `Conversation`, `ConversationMessage`, `AnswerSnapshot`
-
-#### 执行事件与回执（9）
-`ExecutionEvent`, `ExecutionProposal`, `ExecutionProposalEvent`, `ExecutionProposalEvidenceLink`, `ExecutionSummary`, `ActionReceipt`, `SearchActionReceipt`, `AgentMessage`, `Artifact`
-
-#### Harness 治理与进化（6）
-`HarnessProposal`, `HarnessCanary`, `HarnessRollback`, `HarnessSnapshot`, `EvaluationReport`, `EvolutionLog`
-
-#### 审批与租约（4）
-`ApprovalCheckpoint`, `ConnectorLease`, `RuntimeLease`, `RuntimeApprovalExecution`
-
-#### Runtime Pool（6）
-`RuntimePool`, `RuntimeInstance`, `RuntimeHeartbeat`, `RuntimeIncident`, `RuntimeBinding`, `TesterWorkspaceBinding`
-
-#### 连接器与能力（7）
-`Connector`, `ConnectorSetup`, `CapabilityVersion`, `CapabilityUsageLog`, `Skill`, `SkillBinding`, `ToolRegistry`, `ToolGrant`
-
-#### 审计与治理（4）
-`AuditLog`, `CircuitBreakerState`, `RollbackRecord`, `BudgetPolicy`
-
-#### 行业与项目（5）
-`IndustryPackInstallation`, `Project`, `ProjectInstruction`, `ProjectPriorityLink`, `ProjectSkillBinding`
-
-#### 外贸业务（4）
-`Inquiry`, `Quotation`, `MarketIntelligence`, `ExchangeRate`
-
-#### 搜索（5）
-`SearchTask`, `SearchReport`, `SearchEvidenceRecord`, `SearchCacheEntry`, `SearchActionReceipt`
-
-#### 邀请治理（5）
-`Invite`, `InviteCampaign`, `InviteToken`, `InviteEmailOutbox`, `InviteOnboardingOutbox`, `InviteRecipientBatch`
-
-#### 邮件与模板（3）
-`EmailSendLog`, `EmailTemplate`, `Invoice`
-
-#### 交付与计划（3）
-`DeliveryPlan`, `DeliveryRecord`, `ScheduleExecution`
-
-#### 浏览器与设备（3）
-`BrowserProfile`, `LiveBrowserSession`, `UserSchedule`
-
-#### 文件与制品（4）
-`FileRecord`, `ArtifactRecord`, `ArtifactAccessGrant`, `ArtifactIntegrityCheck`
-
-#### 其他（4）
-`FeedbackRecord`, `CreditLedger`, `PaymentMethod`, `PasswordResetToken`, `LoginAttempt`, `Report`
+> 完整 148 表清单以 `prisma/schema.prisma` 为准；本表给出域级地图，避免与代码漂移。
 
 ### 4.4 迁移与种子
 
-**41 个迁移**（覆盖 2026-06-13 ~ 2026-07-27），关键迁移节点：
-- `20260613115916_init` — 初始化
-- `20260621080745_add_account_center_models` — 账户中心
-- `20260706000000_m9_complete_runtime_pool_tables` — Runtime Pool 完整表
-- `20260714120000_phase1_chat_intent_routing` ~ `20260714160000_phase4_delivery_rollback` — 交付计划四阶段
-- `20260719090000_project_space_r02_r03_r05a` + `20260719100000_project_space_p2_3_soft_delete` — 项目空间
-- `20260719160000_b5_b16_b17_governance_fields` — 治理字段
-- `20260727000000_p2_invite_traceability_fields` — 邀请溯源（最新）
-
-**18 个种子脚本**（位于 `prisma/` 根目录，无独立 `seeds/` 子目录）：
-`seed.ts`(主入口), `seed-utils.ts`, `seed-workspace.ts`, `seed-skills.ts`, `seed-tools.ts`, `seed-logs.ts`, `seed-ft-skills.ts`, `seed-ft-workflows.ts`, `seed-trade.ts`, `seed-trade-workflows.ts`, `seed-inquiry-workflow.ts`, `seed-industry-skill-md.ts`, `seed-budget-policy.ts`, `backfill-userId.ts`, `backfill-conversation-userId-v2.ts`, `cleanup-cn-skills.ts`, `cleanup-recent-pollution.ts`, `verify-skill-executor.ts`
+- 迁移覆盖 2026-06-13（init）至今；关键节点：账户中心、M9 Runtime Pool 全表、交付计划四阶段、项目空间 R02/R03/R05a + 软删除、B5/B16/B17 治理字段、P2 邀请溯源。
+- **近期变更**：迁移策略由"全量基线重建"调整为**基线 + 增量**模式（2026-08），新环境先应用基线再依序增量，降低冷启动成本。
+- 种子脚本 18 个（`prisma/` 根）：`seed.ts` 主入口、workspace/skills/tools/logs/trade/trade-workflows/inquiry-workflow/ft-skills/ft-workflows/industry-skill-md/budget-policy 等种子，及 backfill-userId、cleanup-cn-skills、cleanup-recent-pollution、verify-skill-executor 等维护脚本。
 
 ---
 
-## 5. 后端服务层
+## 5. 后端服务层（`apps/web/src/lib/server/`）
 
 ### 5.1 服务层规模
 
 | 维度 | 数量 |
 |------|------|
-| `/lib/server/` 顶层 .ts 文件 | **127** |
-| `/lib/server/` 子目录 | **19** |
-| 子目录内 .ts 文件 | **150+** |
-| 服务层总文件数 | **~280** |
+| .ts 文件总数 | **406** |
+| 子目录数 | **25** |
 
-### 5.2 顶层服务文件分类（127 个）
+API Route 是薄门卫（≤40 行），全部业务逻辑下沉至此层。
 
-#### Audit 审计（2）
-`audit.ts`, `audited-write.ts`
+### 5.2 编排与工作流核心
 
-#### Approval 审批（3）
-`approval.ts`, `runtime-approval-binding.ts`, `openclaw-approval-gate.ts`
+```typescript
+// orchestrator.ts — 多子代理编排
+MAX_SUB_AGENTS = 8;
+createOrchestrationSession(...);      // 创建编排会话
+dispatchSubAgentTask(...);            // 分发子代理任务（≤8 并发）
+runOrchestration(...);                // 运行 DAG 编排
+resumeOrchestrationSession(...);      // 断点恢复
 
-#### Orchestration 编排（7）
-`orchestrator.ts`, `conversation-orchestrator.ts`, `conversation-projection.ts`, `conversation-mutations.ts`, `task-dispatch-service.ts`, `task-mutations.ts`, `pending-conversations.ts`
+// workflow/runtime-engine.ts — 工作流运行时
+// 限制：单步超时 60s / 并行分支 ≤10 / 整 Run ≤30min
+startWorkflowRun(...);
+executeWorkflowRun(...);
+resumeWorkflowRun(...);               // 从失败节点恢复
+cancelWorkflowRun(...);               // 取消并落补偿状态
+```
 
-#### Project 项目空间（5）
-`project-context-service.ts`, `project-context-dispatcher.ts`, `project-helpers.ts`, `project-mutations.ts`, `project-service.ts`
+### 5.3 LLM 统一门面与模型路由
 
-#### Canary 灰度（1）
-`canary.ts` — 阈值继承自 `DEFAULT_CANARY_THRESHOLDS`
+```typescript
+// llm-provider.ts — 七厂统一门面
+callLlmText(...);                     // 文本补全统一入口
+callDeepSeekJson(...) / callMiniMaxJson(...);  // JSON 模式便捷封装
+openChatStream(...);                  // SSE 流式对话
+classifyUpstreamError(...);           // 上游错误归类（限流/欠费/超时…）
+recordLlmUsage(...);                  // 用量记账（对接预算与账单）
 
-#### Connector 连接器（9）
-`connectors.ts`, `connector-automation.ts`, `connector-binding-proposal-service.ts`, `connector-mutations.ts`, `connector-registry.ts`, `connector-setup-execution-service.ts`, `connector-setup-service.ts`, `channel-bridge.ts`, `openclaw-dispatch-adapter.ts`
+// model-router.ts — TaskType × RiskLevel 路由
+selectModel(...);                     // 按任务类型+风险选模型
+getWorkspaceModelSettings(...);       // 工作区级模型偏好
+```
 
-#### Capability/Skill 能力与技能（4）
-`capability-registry.ts`, `skills.ts`, `skill-binding-proposal-service.ts`, `skill-binding-service.ts`
+模型注册表在 `src/config/models.ts`：**7 provider × 11 model**（anthropic/google/openai/zai/moonshot/deepseek/minimax）。当前实际可用 provider：zai/moonshot/deepseek/minimax（anthropic/google/openai 视 Key 配置启用），默认模型 minimax-m3。路由决策同时受工作区设置与预算策略约束。
 
-#### Memory 记忆（4）
-`memory-service.ts`, `memory-mutations.ts`, `memory-policy-service.ts`, `chat-memory-service.ts`
+### 5.4 Harness 治理链服务
 
-#### Harness 评估（6）
-`harness-eval.ts`, `harness-llm.ts`, `harness-proposal-rollback-service.ts`, `harness-proposal-service.ts`, `harness-snapshot.ts`, `agent-harness-service.ts`
+```typescript
+// approval.ts — 审批检查点
+createApprovalCheckpoint(...);        // 创建检查点（普通 72h / 高危 24h 时效）
+decideApprovalCheckpoint(...);        // 审批决定（approve/reject）
+expireStaleCheckpoints(...);          // 过期清理（cron 驱动）
 
-#### Agent 智能体（9）
-`agent-execute-service.ts`, `agent-governance-service.ts`, `agent-log.ts`, `agent-mutations.ts`, `agent-serializer.ts`, `agent-wizard-service.ts`, `agents-md.ts`, `brain.ts`, `intent-service.ts`
+// canary.ts — 金丝雀灰度（24h 观察窗）
+startCanary(...);
+evaluateCanaryHealth(...);            // 阈值来自 DEFAULT_CANARY_THRESHOLDS
+promoteCanary(...) / abortCanary(...);
 
-#### Execution 执行（10）
-`execution-event-ingest-service.ts`, `execution-proposal-dispatch-service.ts`, `execution-proposal-policy.ts`, `execution-proposal-service.ts`, `execution-summary-service.ts`, `execution-summary-store.ts`, `workflow-execute-service.ts`, `workflow-run-completion-service.ts`, `workflow-run-resolver.ts`, `workflow-run-starter.ts`
+// rollback.ts — 回滚
+executeRollback(...) / retryFailedRollback(...) / listRollbacks(...);
 
-#### Answer 回答组合（6）
-`answer-composition-service.ts`, `answer-evidence-service.ts`, `answer-execution-projection-service.ts`, `answer-persistence.ts`, `answer-quality-evaluator.ts`, `answer-template-resolver.ts`
+// capability-registry.ts — 能力注册与健康度
+registerCapability(...) / resolveCapability(...) / yankCapability(...)
+bindRuntimeToCapability(...);
+// 健康度判定：score ≥0.95 healthy / ≥0.80 degraded / 评估窗口 24h
 
-#### Artifact 制品（1）
-`artifact-service.ts`
+// industry-pack-loader.ts — 行业包安装器
+installPack(...) / uninstallPack(...) / activatePack(...) / rollbackPack(...);
+// 约束：依赖深度 ≤5，安装超时 5min，关键动作必须登记 critical-action
 
-#### Delivery 交付（4）
-`delivery-evaluation-service.ts`, `delivery-plan-service.ts`, `delivery-report-detector.ts`, `delivery-rollback-service.ts`
+// audit.ts — 两阶段审计
+writeAuditLog(...);                   // 通用写入（workflowRunId 必须为顶层参数）
+createAuditEntry(...);                // 操作前 pending 记录
+updateAuditEntry(...);                // 操作后 success/failed 收口
+actorFromSession(...);                // 从会话提取操作者
+```
 
-#### Rollback 回滚（2）
-`rollback.ts`, `manual-rollback-service.ts`
+### 5.5 连接器子系统（connectors/）
 
-#### Receipt 回执（3）
-`action-receipt-ingest-service.ts`, `action-receipt-service.ts`, `receipt-store.ts`
-
-#### Runtime/Lease 运行时（3）
-`runtime-incident-scheduler.ts`, `prisma-incident-repository.ts`, `prisma-lease-store.ts`
-
-#### Industry 行业包（5）
-`industry-health.ts`, `industry-intel-service.ts`, `industry-pack-loader.ts`, `research-profile-governance.ts`, `research-profile-pack-source.ts`
-
-#### LLM/AI 安全（12）
-`llm-output-guard.ts`, `llm-provider.ts`, `model-router.ts`, `chat-cognitive-service.ts`, `chat-connector-service.ts`, `hermes-suggestions.ts`, `proposal-engine.ts`, `reasoning-trace.ts`, `output-guard.ts`, `confidential-output-filter.ts`, `confidential-prompt.ts`, `guardrail.ts`
-
-#### Security/Auth 安全（9）
-`browser-cookie-crypto.ts`, `crypto.ts`, `internal-auth.ts`, `browser-screencast-server.ts`, `check-automation-gate.ts`, `policy-snapshot-service.ts`, `governance-timers.ts`, `budget-usage.ts`, `webhook-alarm-dispatcher.ts`
-
-#### 外贸/邮件（3）
-`quotation-service.ts`, `email-template-service.ts`, `mail-service.ts`
-
-#### Search 搜索（1）
-`search-cost-tracker.ts`
-
-#### Session/Workspace（5）
-`session-migration-adapter.ts`, `settings-service.ts`, `workspace-member-service.ts`, `workspace-session.ts`, `credit-service.ts`
-
-#### 通用工具（11）
-`api-handler.ts`, `api-response.ts`, `boundary.ts`, `contract-versions.ts`, `exceptions.ts`, `extract-file-text.ts`, `file-upload-service.ts`, `feedback-service.ts`, `evidence-helpers.ts`, `validators.ts`, `tool-registry.ts`
-
-### 5.3 子目录模块（19 个）
-
-| 子目录 | 主要内容 |
-|---|---|
-| `adapters/` | hermes/openclaw/dashboard 适配器（client、mcp-client、execution-bus、event-emitter） |
-| `agent-runtime/` | agent-runner、heartbeat-scheduler、skill-executor |
-| `agents/` | workflow-generator |
-| `ai-safety/` | auto-approve-policy、risk-assessor |
-| `browser/` | ai-bridge |
-| `chat/` | automation-extractor |
-| `config/` | adapter-config |
-| `connectors/` | email/（imap、smtp、sync）、github-connector、http-connector、code-executor-connector、openclaw-gateway-connector |
-| `context-security/` | broker/context-broker、capsule-store、circuit-breaker、exfiltration-detector、prompt-injection-detector、output-dlp-gate、emergency-circuit-breaker、daily-leak-scanner、governance-kpi-collector、policy-version-manager、restricted-blocklist、audit-recorder |
-| `harness/` | eval-window、harness-rollback、harness-spec-generator、metrics、orchestrator、report-builder |
-| `invite/` | activate-campaign、budget-guard、email-consumer、email-outbox-claim、onboarding-consumer、onboarding-workflow、outbox-claim、recipient-crypto、redeem、reject-campaign、requires-owner-approval、revoke-binding、scenario-onboarding、scenario-token-guard、scenario-validator、sweep-expiry、token-hash |
-| `memory/` | agent-memory-service |
-| `runtime/` | mock-heartbeat-emitter、process-metrics、runtime-events-emitter |
-| `runtime-pool/` | factory、prisma-audit-log-writer |
-| `sandbox/` | server |
-| `scheduler/` | automation-templates、cron-utils、user-cron-runner |
-| `search/` | captcha-handoff-impl、chat-search-bridge、connector-data-source、deep-research-engine、execute-search-task、multi-search-engine、research-projection-builder、search-cache、social-connector、social-media-fetcher、topic-classifier |
-| `sessions/` | sessions-service |
-| `workflow/` | dag-engine、dag-runner、dag-types、data-write-executor、evaluation-report-store、research-llm、research-orchestrator、research-report-persist、runtime-engine、scheduler、skill-executor、subworkflow-executor、utils/topo-sort |
-
-### 5.4 关键服务核心导出
-
-#### `audit.ts`
-- `type TriggeredBy = "user" | "system" | "cron" | "ai_agent"`
-- `type AuditStatus = "pending" | "success" | "failed"`
-- `writeAuditLog(input)`, `createAuditEntry`, `updateAuditEntry`, `actorFromSession()`
-- 设计：审计非致命（写失败不阻塞主流程）、预记录 + 后更新两阶段模式
-
-#### `approval.ts`
-- `const PROPOSAL_APPROVAL_EXPIRY_MS = 72 * 60 * 60 * 1000`（72 小时）
-- `const HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000`（24 小时）
-- `class ApprovalConfirmationRequiredError`
-- `createApprovalCheckpoint`, `decideApprovalCheckpoint`
-- 设计：依赖注入（`ApprovalDeps`）、L3/L4 二次确认门禁、AI 安全自动审批钩子
-
-#### `orchestrator.ts`
-- `const DEFAULT_SESSION_TIMEOUT_MS = 15 * 60 * 1000`（15 分钟）
-- `const MAX_SUB_AGENTS = 8`
-- `const SUB_AGENT_TASK_TIMEOUT_MS = 5 * 60 * 1000`（5 分钟）
-- `const MAX_TASK_RETRIES = 2`
-- `writeOrchestratorExecutionEvent(input)` — 每个 AuditLog 同步写入 ExecutionEvent
-
-#### `project-context-service.ts`
-- `const L4_AUTOMATION_LEVEL = "L4"`
-- `const PROJECT_SKILL_BINDING_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000`
-- `getProjectContext(projectId, workspaceId)` — 治理对象 CRUD 主入口
-- 设计：4 个治理对象（ProjectInstruction/FileRecord/ProjectSkillBinding/ProjectPriorityLink）、SQL 层过滤 workspaceId、自动过滤软删除
-
-#### `canary.ts`
-- 阈值全部派生自 `@hermesclaw/hermes-kernel` 的 `DEFAULT_CANARY_THRESHOLDS`
-- `const DEFAULT_TRAFFIC_PERCENT = 10`
-- 错误类：`CanaryNotFoundError`, `CanaryAlreadyExistsError`, `CanaryInvalidStateError`, `ProposalNotApprovedError`
-
-#### `capability-registry.ts`
-- `const HEALTH_SUCCESS_RATE_HEALTHY = 0.95`（≥95% healthy）
-- `const HEALTH_SUCCESS_RATE_DEGRADED = 0.80`（≥80% degraded）
-- `const HEALTH_CHECK_WINDOW_MS = 24 * 60 * 60 * 1000`（24h 滚动）
-- 错误类：`CapabilityNotFoundError`, `CapabilityAlreadyRegisteredError`, `CapabilityYankedError`, `InvalidVersionError`
-- 设计：依赖注入（`RegistryDeps`）、`registerCapability` / `deprecateCapability` / `reactivateCapability`
-
-#### `industry-pack-loader.ts`
-- `const MAX_DEPENDENCY_DEPTH = 5`（防循环依赖）
-- `const INSTALLATION_TIMEOUT_MS = 5 * 60 * 1000`（5 分钟超时）
-- 错误类：`PackManifestInvalidError`, `PackAlreadyInstalledError`, `PackDependencyNotMetError`, `PackInstallationNotFoundError`, `PackCoreVersionIncompatibleError`
-- 设计：依赖注入（`PackLoaderDeps`）、调用 SDK 的 `validateManifest`、异常回滚走 `deprecateCapability`（禁止物理删除）
-
----
-
-## 6. API 路由
-
-### 6.1 路由规模
-
-| 维度 | 数量 |
+| 模块 | 职责 |
 |------|------|
-| `route.ts` 文件总数 | **~344** |
-| 顶层目录数 | **68** |
-| Cron 定时任务 | **14** |
+| connector-registry / schema | 连接器注册表与参数 schema 校验 |
+| real-connectors/ http / github / code-executor | HTTP 抓取、GitHub、代码沙盒执行 |
+| email/ (+imap/smtp/sync 子目录) | 邮件收发与同步（nodemailer + imapflow） |
+| byteplus-video / tiktok-publish / youtube-publish | 视频生产与多平台发布管线（2026-08 扩充） |
+| openclaw-gateway | 与 OpenClaw Gateway WS(:18789) 的网关对接 |
 
-### 6.2 顶层路由分类（68 类）
+物理写操作前必须注册 `connector.execute` 预审计（AGENTS.md §6.2 强制）。
 
-| 功能类别 | 顶层目录 | route.ts 数量 |
-|---|---|---|
-| Agents | `agents/`, `agent/`, `agents-md/` | ~18 |
-| Approvals | `approvals/`, `runtime/approvals/` | 5 |
-| Audit | `audit/`, `v1/audit/` | 4 |
-| Auth | `auth/` | 7 |
-| Billing | `billing/` | 7 |
-| Brain | `brain/` | 31 |
-| Browser | `browser/` | 6 |
-| Capabilities | `capabilities/` | 6 |
-| Chat | `chat/` | 1 |
-| Circuit Breaker | `circuit-breaker/` | 1 |
-| Connectors | `connectors/` | 13 |
-| Conversations | `conversations/` | 7 |
-| Cron | `cron/` | 14 |
-| Dashboard | `dashboard/` | 5 |
-| Devices | `devices/` | 2 |
-| Email Templates | `email-templates/` | 2 |
-| Execution Events/Proposals | `execution-events/`, `execution-proposals/` | 6 |
-| Feedback | `feedback/` | 2 |
-| Files | `files/`, `fetch-meta/` | 5 |
-| Foreign Trade | `foreign-trade/` | 3 |
-| Governance | `governance/` | 15 |
-| Harness | `harness/` | 12 |
-| Health | `health/` | 1 |
-| Hermes | `hermes/` | 5 |
-| Industry | `industry-intelligence/`, `industry-packs/` | 12 |
-| Inquiries | `inquiries/` | 2 |
-| Intelligence | `intelligence/` | 2 |
-| Internal | `internal/openclaw/` | 2 |
-| Maintenance | `maintenance/` | 1 |
-| Memory | `memory/` | 7 |
-| Metrics | `metrics/` | 1 |
-| Models | `models/` | 1 |
-| OpenClaw | `openclaw/` | 13 |
-| Orchestration | `orchestration/` | 7 |
-| Projects | `projects/` | 15 |
-| Quotations | `quotations/` | 2 |
-| Reasoning Traces | `reasoning-traces/` | 2 |
-| Receipts | `receipts/`, `action-receipts/` | 3 |
-| Recent | `recent/` | 1 |
-| Reports | `reports/` | 2 |
-| Research | `research/` | 2 |
-| Rewards | `rewards/` | 3 |
-| Rollbacks | `rollbacks/` | 3 |
-| Runtime | `runtime/`（instances/incidents/leases/approvals） | 8 |
-| Schedules | `schedules/` | 6 |
-| Search | `search/` | 11 |
-| Sessions | `sessions/` | 3 |
-| Settings | `settings/` | 6 |
-| Skill Drafts | `skill-drafts/` | 3 |
-| Skills | `skills/` | 7 |
-| Supermemory | `supermemory/` | 1 |
-| Tasks | `tasks/` | 3 |
-| Tools | `tools/` | 3 |
-| V1 (Legacy) | `v1/` | 12 |
-| Workflow Runs/Workflows | `workflow-runs/`, `workflows/` | 13 |
-| Workspace | `workspace/`, `workspaces/` | 4 |
+### 5.6 ★ 知识中心治理链（knowledge/，2026-08 新增）
 
-### 6.3 Cron 定时任务（14 个）
+围绕 KB 生命周期新增的服务链：
 
-| 路由 | 用途 |
-|---|---|
-| `cron/canary-eval/route.ts` | 灰度评估巡检（每 5 分钟） |
-| `cron/capability-health/route.ts` | 能力健康度检查（每小时） |
-| `cron/evaluation/route.ts` | 通用评估巡检 |
-| `cron/expire-approvals/route.ts` | 审批超时过期处理 |
-| `cron/expire-leases/route.ts` | 租约超时过期处理 |
-| `cron/intel-heartbeat/route.ts` | 行业情报心跳采集 |
-| `cron/invite-email-outbox/route.ts` | 邀请邮件 outbox 投递 |
-| `cron/invite-onboarding-outbox/route.ts` | 邀请 onboarding outbox 派发 |
-| `cron/invite-sweep-expiry/route.ts` | 邀请过期清理 |
-| `cron/memory-consolidation/route.ts` | 记忆合并/巩固 |
-| `cron/session-dualwrite-check/route.ts` | Session 双写一致性校验 |
-| `cron/tavily-quota-check/route.ts` | Tavily 搜索 API 配额检查 |
-| `cron/user-cron-tick/route.ts` | 用户自定义 cron 触发器 tick |
-| `cron/workflow-timeout/route.ts` | 工作流超时检测与补偿 |
-
-### 6.4 路由规范
-
-参见 [apps/web/src/app/api/ROUTE_CONVENTION.md](apps/web/src/app/api/ROUTE_CONVENTION.md)：
-- **≤40 行/薄门卫原则**: route.ts 仅做参数校验、调用 service、返回响应
-- **禁止业务逻辑**: 业务逻辑必须下沉到 `lib/server/`
-- **CRON_SECRET 认证**: 所有 cron 路由使用 `CRON_SECRET` 环境变量认证
-
----
-
-## 7. 前端架构
-
-### 7.1 状态管理（Zustand v5.0.14，12 个 store）
-
-> 所有 store 通过 `create()` 工厂函数创建，未使用 Redux/Jotai 等其他状态库。`stores/index.ts` 严格遵循"三域原则"，仅导出 `useSessionStore`、`useAgentConfigStore`、`useSessionContextStore` 三个核心 store。
-
-| # | 文件 | Hook 名 | 职责 |
-|---|------|---------|------|
-| 1 | `agent-config-store.ts` | `useAgentConfigStore` | 智能体模板配置（三域之一） |
-| 2 | `agent-store.ts` | `useAgentStore` | 智能体列表管理（含 filter） |
-| 3 | `connector-store.ts` | `useConnectorStore` | 连接器状态 |
-| 4 | `industry-intel-store.ts` | `useIndustryIntelStore` | 行业情报中心（含 SSE、心跳、告警） |
-| 5 | `project-store.ts` | `useProjectStore` | 项目空间管理 |
-| 6 | `session-context-store.ts` | `useSessionContextStore` | 跨域桥接（三域之一） |
-| 7 | `session-store.ts` | `useSessionStore` | 会话消息与执行事件流（三域之一） |
-| 8 | `skill-store.ts` | `useSkillStore` + `useSkillEventBridge` | 技能库（含自动失效广播） |
-| 9 | `trade-store.ts` | `useTradeStore` | 外贸模块（询盘/情报/报价/提案） |
-| 10 | `ui-store.ts` | `useUiStore` | 全局 UI 交互态（侧边栏/通知/新话题） |
-| 11 | `workflow-execution-store.ts` | `useWorkflowExecutionStore` | 工作流执行态 |
-| 12 | `index.ts` | — | 中心导出（仅 3 个核心 store） |
-
-### 7.2 自定义 Hooks（65+ 个）
-
-共 **65+ 个 .ts/.tsx 文件**（含 15 个测试文件）。按功能分类：
-
-#### 对话与执行（10+）
-`useChat.ts`, `use-conversation-answer-runtime.ts`, `use-conversation-projection.ts`, `use-answer-execution-proposal.ts`, `use-answer-runtime-stream.ts`, `use-execution-proposal.ts`, `use-execution-proposal-stream.ts`, `use-task-execution.ts`, `use-tasks.ts`, `use-workflow-chat-bridge.ts`
-
-#### 搜索与浏览器（8+）
-`useSearchStatus.ts`, `use-search-run.ts`, `use-live-browser-panel.ts`, `use-live-browser-session-store.ts`, `use-open-live-browser.ts`, `use-intel-snapshot.ts`, `use-intel-stream.ts`, `use-sandbox-submit.ts`
-
-#### 智能体与技能（6+）
-`use-agent-heartbeat.ts`, `use-foreign-trade-capabilities.ts`, `use-evolution-proposals.ts`, `use-model-preference.ts`, `use-model-routing.ts`, `use-memory-policy.ts`
-
-#### 工作区与用户（5+）
-`use-user.ts`, `use-workspace.ts`, `use-workspace-role.ts`, `use-recent-conversations.ts`, `use-recent-records.ts`
-
-#### 运行时审批（5+）
-`use-runtime-approvals.ts` (含 5 个 hook: `useCapabilityStatus`, `useRuntimeInstances`, `useRuntimeApprovals`, `useAuditTrace`, `useRuntimeApprovalActions`), `use-runtime-instances-sse.ts`
-
-#### 仪表盘与报告（4+）
-`use-dashboard-stats.ts`, `use-reports.ts`, `use-activity-feed.ts`, `use-exchange-rates.ts`, `use-intelligence.ts`, `use-knowledge-graph.ts`
-
-#### 通用工具（10+）
-`use-clipboard.ts`, `use-container-size.ts`, `use-mounted.ts`, `use-reduced-motion.ts`, `use-smart-position.ts`, `use-brain-fetch.ts`, `use-link-verification.ts`, `use-artifact-preview-grant.ts`, `use-action-receipts.ts`, `use-silence-alerts.ts`, `use-mobile-checkin.ts`, `use-schedule-summary.ts`
-
-#### 可视化（1）
-`use-nebula-render.ts` — Three.js 3D + D3 2D 降级（500 节点上限）
-
-### 7.3 组件目录结构
-
-| 子目录 | 顶层文件数 | 说明 |
-|---|---|---|
-| `ui/` | **25** | shadcn/ui 基础组件（alert-dialog/badge/button/card/checkbox/dialog/dropdown-menu/input/select/table/tabs/tooltip 等） |
-| `common/` | **24** | 通用业务组件（PageTransition/markdown-renderer/streamdown-renderer/empty-state/status-badge/risk-badge/automation-badge/thinking-block/upgrade-toast 等） |
-| `conversation/` | 2 + `answer/`(21) + `execution/`(14) | 对话域（37 .tsx + 2 .ts 工具），分 answer/execution 两子域 |
-| `pages/new/` | **29** | 核心对话/搜索/执行面板（含 `research-report-card-v2/` 11 文件） |
-| `pages/` | 8 顶层 + 子目录 | panel-1~5、command-ticker、brain/、files/、recent/、settings/ |
-| `layout/` | **13** | 布局组件（app-shell/TopBar/sidebar/workspace-sidebar/intel-banner/keyboard-shortcuts 等） |
-| `marketing/` | 7 | 营销页区块（Hero/CTA/Governance 等） |
-| `browser/` | 3 | live/screencast/vnc 三种浏览器面板 |
-| `brain/` | agents/(6) + skills/(2) | Agent 详情/列表/徽章 + Skill 详情/创建 |
-| `workspace/` | 4 | AgentConfigDrawer/ApprovalCheckpoint/ModelSelectorInline/WorkspaceSidebar |
-| `agents/` | 1 | `AgentCreationWizard.tsx` |
-| `governance/` | 1 | `GovernanceEvidencePanel.tsx` |
-| `m8/` | 1 | `AuditTracePanel.tsx` |
-| `feedback/` | 1 | `feedback-dialog.tsx` |
-| `search/` | 2 | deep-research-progress、search-result-card |
-| `__tests__/` | 3 | 顶层组件测试 |
-| 根目录 | 1 | `command-palette.tsx` |
-
-### 7.4 App Router 路由结构
-
-#### Route Groups（3 个）
-| Route Group | 内容 |
-|---|---|
-| `(auth)/` | `layout.tsx` + 4 页面: forgot-password/login/onboarding/register |
-| `(marketing)/` | `layout.tsx` + 根 `page.tsx`（营销首页） |
-| `(workspace)/` | `layout.tsx` + `error.tsx` + `loading.tsx` + 26 个子路由 |
-
-#### Layout 层级（15 个 layout.tsx）
-```
-app/layout.tsx                              [根布局]
-├── app/(auth)/layout.tsx                   [认证组]
-├── app/(marketing)/layout.tsx              [营销组]
-├── app/(workspace)/layout.tsx              [工作区组]
-│   ├── app/(workspace)/dashboard/layout.tsx
-│   ├── app/(workspace)/files/layout.tsx
-│   ├── app/(workspace)/foreign-trade/layout.tsx
-│   ├── app/(workspace)/knowledge/layout.tsx
-│   ├── app/(workspace)/projects/layout.tsx
-│   │   └── app/(workspace)/projects/[id]/layout.tsx
-│   └── app/(workspace)/settings/layout.tsx
-├── app/brain/layout.tsx                    [Brain 模块]
-├── app/mobile/layout.tsx                   [移动端]
-└── app/workspace/layout.tsx                [独立 workspace]
-    └── app/workspace/chat/layout.tsx
+```typescript
+// retrieval.ts — 混合检索
+hybridRetrieve(...);                  // BM25 关键词 + 向量 cosine 双路召回融合
+// 其余模块：
+store/        入库与版本化
+repository/   KB 条目仓储（生命周期状态机：草稿→生效→归档）
+embedding/    嵌入生成与向量写库
+harness-bridge/ 将知识检索结果桥接进 Harness 评估上下文
+multimodal-parser/ 多模态文档解析（PDF/Word/图片 OCR，喂给入库链）
 ```
 
-#### 关键页面路由（顶层 + workspace）
-- **顶层**: `admin/feedback`, `billing/`, `brain/`（含 12 子页: agents/skills/memory/long-memory/mid-memory/short-memory/memory-search/supermemory/skill-drafts/connectors/kpi/knowledge）, `invite/[code]`, `invite/redeem`, `mobile/`（approvals/notifications/tasks）, `reset-password`, `rewards`, `workspace/`（chat/research/runs/sessions/agents）
-- **(workspace)组**: `approvals/`, `dashboard/`, `files/`, `foreign-trade/`（含 schedules）, `industry-intelligence/`, `industry-packs/`, `invite-campaigns/`, `invite-onboarding/`, `knowledge/`（含 media/image/video/voice）, `projects/`（含 [id]）, `recent/`, `settings/`（含 19 子页: agents/api-keys/audit/automation/billing/capabilities/channels/devices/harness/incidents/industry-packs/mcp-servers/models/preferences/profile/runtime/secrets/security/system/team）, `workspace/automations/`
+### 5.7 ★ 对话双速路由（chat/，2026-08 新增）
 
-### 7.5 Lib 工具层（28 个 .ts 文件，排除 server/）
+对话系统引入"快慢车道"分流：
 
-| 文件 | 功能 |
+| 模块 | 职责 |
 |------|------|
-| `auth.ts` | NextAuth v5 (beta.31) 认证配置中心 |
-| `auth-secret.ts` | 认证密钥管理 |
-| `prisma.ts` | Prisma Client 单例（双适配器: better-sqlite3 + pg） |
-| `api-client.ts` | 前端统一 API 客户端（被多个 store 依赖） |
-| `api-utils.ts` | API 工具函数 |
-| `utils.ts` | 通用工具（含 `cn()` 类名合并） |
-| `logger.ts` | 日志（带 PII redact） |
-| `env.ts` | 类型安全环境变量访问 |
-| `kernel-client.ts` | Hermes Kernel 客户端 |
-| `anthropic.ts` | Anthropic SDK 封装 |
-| `sse-parser.ts` | 自研 SSE 解析器 |
-| `rate-limit.ts` | 限流 |
-| `system-prompts.ts` | 系统 prompt |
-| `workflow-system-prompt-factory.ts` | 工作流系统 prompt 工厂 |
-| `search-chat-handoff.ts` | 搜索-聊天交接 |
-| `streaming-constants.ts` | 流式常量 |
-| `extract-thinking-blocks.ts` | 思考块提取 |
-| `normalize-markdown.ts` | Markdown 规范化 |
-| `strip-research-markers.ts` | 研究标记剥离 |
-| `agent-utils.ts` | 智能体工具 |
-| `country-utils.ts` | 国家工具 |
-| `date-utils.ts` | 日期工具 |
-| `diff-utils.ts` | 差异对比 |
-| `workspace.ts` | 工作区工具 |
-| `workspace-roles.ts` | 工作区角色 |
-| `workspace-route-prewarm.ts` | 路由预热 |
-| `answer-runtime-gate.ts` | Answer Runtime 门禁 |
-| `error-reporter.ts` | 错误上报 |
+| dual-speed-router | 意图分级：简单问答走快道（直接 LLM 回答），复杂任务走慢道（完整编排管线） |
+| slow-lane-pipeline | 慢道管线：规划 → 工具调用 → 证据聚合 → 合成回答 |
+| automation-extractor | 从自然语言对话中提取可自动化动作候选（喂给 Harness 提案） |
+| evidence-fusion | 多源证据融合（搜索/连接器/知识库）后统一合成 |
 
-**子目录**: `api/`（brain/workspace 辅助）、`browser/`（open-live-session）、`client/`（answer-stream-adapter/event-bus）、`industry-pack-sdk/`（前端 SDK 封装）、`models/`（openai-compat/registry/types 模型注册表）
+### 5.8 其他重要子目录（25 个子目录节选）
+
+audit、auth、budget、canary、capability、chat、connectors、knowledge、llm、memory、orchestration、policy、project（项目空间）、research、search、session、skill、trade、workflow 等——命名与服务域一一对应，均遵循"顶层薄文件 + 子目录聚簇"的组织法。
 
 ---
 
-## 8. 关键类与函数
+## 6. API 路由（`apps/web/src/app/api/`）
 
-### 8.1 契约层（`packages/event-contracts/`）
+### 6.1 规模与模式
 
-```typescript
-// shared.ts
-export const CONTRACT_VERSION = "1.0.0";
-export type AutomationLevel = "L1" | "L2" | "L3" | "L4";
-export type RiskLevel = "low" | "medium" | "high" | "critical";
-export type ExecutionStatus = "pending" | "running" | "success" | "failed" | "cancelled";
+- **~421 个 route.ts**（2026-08-23 实测，7 月底约 344 → 一个月净增 ~77）。
+- 统一模式：`/api/<资源>/[id]/[action]`（如 `/api/agents/[id]/propose`、`/api/agents/[id]/harness`）。
+- 薄门卫：鉴权 → 参数 Zod 校验 → 委托 lib/server → 统一错误映射；写方法未带 token 由 proxy.ts 直接 401 JSON。
 
-// task-envelope.ts
-export function createTaskEnvelope(input: TaskEnvelopeInput): TaskEnvelope;
+### 6.2 主要路由族
 
-// action-receipt.ts
-export function generateReceiptHash(receipt: ActionReceipt): string; // SHA-256
-export function isHighRiskWithoutReceipt(receipt: ActionReceipt): boolean;
+| 路由族 | 说明 |
+|--------|------|
+| `/api/auth/*` | Auth.js v5（放行前缀） |
+| `/api/health` | 健康检查（放行前缀） |
+| `/api/chat*` | 对话与流式回答（接 chat/ 双速路由） |
+| `/api/agents/[id]/*` | Agent 管理、propose/harness 治理入口 |
+| `/api/workflows*` | 工作流 CRUD 与 Run 控制 |
+| `/api/approvals*` | 审批队列与决定 |
+| `/api/harness*` | 提案/Canary/回滚治理面板数据 |
+| `/api/connectors*` | 连接器注册、租约、健康 |
+| `/api/skills*` | Skill 库与绑定 |
+| `/api/projects*` | 项目空间（指令/优先级/SkillBinding） |
+| `/api/knowledge*` | ★ 知识中心 KB CRUD/检索（新增） |
+| `/api/search/*` | internal（内部搜索聚合，供 research-service 复用）、deep-research（透传 FastAPI） |
+| `/api/intel*` | 情报中心（A1-A5 心跳、SSE 订阅） |
+| `/api/industry-packs*` | 行业包安装/激活/回滚 |
+| `/api/memory*` | 记忆读写与修订 |
+| `/api/trade/*` | 外贸业务（询盘/报价/汇率） |
+| `/api/invites*` | 邀请治理 |
+| `/api/cron/*` | 16 条定时任务入口（CRON_SECRET 保护） |
+| `/api/artifacts*`、`/api/files*` | 制品存取 |
+| `/api/runtime-pool*` | 运行时池管理面板 |
 
-// human-approval-checkpoint.ts
-export const ApprovalTriggerReason = {
-  RISK_LEVEL_HIGH: "risk.level.high",
-  RISK_LEVEL_CRITICAL: "risk.level.critical",
-  AUTOMATION_LEVEL_L3_L4: "automation.level.l3_l4",
-  IRREVERSIBLE_ACTION: "irreversible.action",
-  EVAL_PROPOSAL_GENERATED: "eval.proposal.generated",
-  CANARY_ACTIVATION: "canary.activation",
-  MANUAL_ESCALATION: "manual.escalation",
-  PLAN_DELIVERY_PROPOSED: "plan.delivery.proposed",
-  SKILL_BINDING_L4_APPROVAL: "skill.binding.l4_approval",
-  SKILL_DRAFT_REVIEW: "skill.draft.review",
-  MEMORY_POLICY_CHANGE: "memory.policy.change",
-  EVAL_WINDOW_ADAPTIVE: "eval.window.adaptive",
-} as const; // 12 枚举值
+### 6.3 Cron 任务矩阵（vercel.json，共 16 条）
 
-// harness-proposal.ts
-export const ProposalTriggerReason = {
-  CRON_EVALUATION: "cron.evaluation",
-  EVAL_ENGINE_SIGNAL: "eval.engine.signal",
-  RESEARCH_EVALUATOR: "research.evaluator",
-  MANUAL_SUBMIT: "manual.submit",
-  API_EXPLICIT: "api.explicit",
-  SKILL_BINDING_MANUAL: "skill.binding.manual",
-  CONNECTOR_BINDING_MANUAL: "connector.binding.manual",
-  EVAL_WINDOW_ADAPTIVE: "eval.window.adaptive",
-} as const; // 8 枚举值
+region=hkg1，全部 maxDuration=300s。代表性任务：
 
-// runtime-pool.ts
-export const RUNTIME_POOL_CONTRACT_VERSION = "1.0.0";
-export type LeaseMode = "exclusive" | "shared";
+| Cron 路径 | 频率 | 职责 |
+|-----------|------|------|
+| canary-eval | 每 5 分钟 | Canary 健康评估 → 晋级/中止 |
+| workflow-timeout | 每 5 分钟 | 超时 Run 清理（30min 上限执行者） |
+| user-cron-tick | 每分钟 | 用户级定时器 tick |
+| capability-health | 每小时 | 能力健康度打分（24h 窗口） |
+| memory-consolidation | 每日 02:00 | 记忆整理固化 |
+| session-dualwrite-check | 每日 09:00 | Session 四层双写一致性校验 |
+| tavily-quota-check | 每日 08:00 | Tavily 配额巡检 |
+| intel-heartbeat（多条） | 分钟级拆分 | A1-A5 心跳 Agent 触发 |
+| invite 系列（多条） | 日/周 | 邀请活动与 onboarding outbox 投递 |
+
+Docker 自托管场景下这些 cron 由 sidecar 容器的 crond/supercronic 以相同路径回调本机 API 实现。
+
+### 6.4 系统路由防护
+
+cron 类路由属 proxy.ts 的 SYSTEM_ROUTES：仅接受 `CRON_SECRET` 凭据；其余系统管理路由走 Internal Auth。
+
+---
+
+## 7. 前端架构（`apps/web/src/`）
+
+### 7.1 App Router 结构
+
+```
+app/
+├── (auth)/                 登录注册
+├── (dashboard)/layout.tsx  主工作台布局（侧栏+顶栏+命令面板）
+│   ├── chat/               对话主界面（快慢车道渲染）
+│   ├── agents/             Agent 管理与治理面板
+│   ├── workflows/          工作流编辑与 Run 观测
+│   ├── projects/           项目空间
+│   ├── knowledge/          ★ 知识中心（新增页面）
+│   ├── connectors/ skills/ trade/ invites/ ...
+│   └── industry-intelligence/  情报中心门户（isIntelCenter）
+├── api/                    ~421 路由（§6）
+└── layout.tsx              根布局（providers/session/CSP nonce）
 ```
 
-### 8.2 Hermes Kernel（`packages/hermes-kernel/`）
+proxy.ts 作为全局入口承担鉴权与 CSP nonce；页面数据获取以 TanStack Query 为主，实时事件用 SSE（intel-stream / execution-bus 对应的前端订阅）。
+
+### 7.2 状态管理（12 个 Zustand Store）
+
+| Store | 职责 |
+|-------|------|
+| session-store | sessionId、消息流、ExecutionEvent 流、streaming 状态 |
+| session-context-store | 三域桥接（**仅传 ID**，init/clear 生命周期） |
+| agent-config-store / agent-store | Agent 列表与选中态 |
+| project-store | 项目空间状态 |
+| workflow-execution-store | Run 执行观测 |
+| connector-store / skill-store / trade-store | 各资源域 |
+| industry-intel-store | 情报中心门户状态 |
+| ui-store | 侧栏/命令面板/通知/新话题草稿/agent 执行态（20+ actions） |
+| index.ts | 统一出口 |
+
+### 7.3 Hooks 与组件
+
+- `hooks/` 65+：数据查询（use-agents/use-workflows/...）、SSE 订阅、浏览器 VNC 会话、命令面板快捷键等。
+- `components/`：shadcn 基础组件 + 业务组件（chat 消息流、workflow DAG 画布、治理面板、情报仪表盘、noVNC 接管窗口）。
+- 可视化：recharts（图表）、three（3D 拓扑）、d3（关系图）。
+
+### 7.4 ★ Markdown 渲染管线（勘误，2026-08）
+
+> **AGENTS.md §11 已过时**：文中描述的 markdown 修复管线（repairMarkdownTables → validateTableIntegrity → splitMarkdownIntoBlocks）**已从代码移除**（采用"方案 B"）。
+
+现行实现：
+
+- `lib/normalize-markdown.ts` 仅保留 `stripInternalReasoningHeaders()`（剥离内部推理头）；
+- 流式渲染统一交给 `streamdown-renderer.tsx`（基于 streamdown ^2.5.0 + cjk/code/math 插件），表格完整性由 streamdown 自身容错保证。
+
+---
+
+## 8. 关键类与函数说明
+
+### 8.1 契约层关键签名
 
 ```typescript
-// harness/index.ts
-export const DEFAULT_CANARY_THRESHOLDS = {
-  successRatePromote: number,
-  errorRatePromote: number,
-  errorRateRollback: number,
-  observationWindowMs: number,
-}; // Canary 评估唯一阈值源
+// event-contracts
+createTaskEnvelope(input): TaskEnvelope;              // 补齐 idempotencyKey/version
+generateReceiptHash(receipt: ActionReceipt): string;  // SHA-256 回执指纹
+isHighRiskWithoutReceipt(events): boolean;            // 高危无回执检测（审计兜底）
+isCheckpointExpired(cp: HumanApprovalCheckpoint): boolean;
 
-// orchestration/dag-engine.ts
-export class DAGEngine { ... } // DAG 工作流引擎
-export class IntentParser { ... } // 意图解析
-
-// policy/boundary-enforcer.ts
-export class BoundaryEnforcer { ... } // 三域边界强制
-
-// memory/crud.ts
-export class MemoryCRUD { ... } // 记忆 CRUD
+// hermes-kernel
+DEFAULT_CANARY_THRESHOLDS;                            // Canary 阈值唯一源
+// orchestration/dag-engine.ts: DAG 解析与拓扑执行
+// orchestration/intent-parser.ts: 自然语言 → 结构化意图
+// policy/boundary-enforcer.ts: 三域越界拦截
 ```
 
-### 8.3 后端关键服务（`apps/web/src/lib/server/`）
+### 8.2 后端服务层关键签名
 
 ```typescript
-// audit.ts
-export type TriggeredBy = "user" | "system" | "cron" | "ai_agent";
-export type AuditStatus = "pending" | "success" | "failed";
-export async function writeAuditLog(input: WriteAuditLogInput): Promise<void>;
-export async function createAuditEntry(input): Promise<string>;
-export async function updateAuditEntry(id, status, detail?): Promise<void>;
+// orchestrator.ts
+export async function createOrchestrationSession(...): Promise<OrchestrationSessionDTO>;
+export async function dispatchSubAgentTask(...): Promise<void>;   // MAX_SUB_AGENTS=8
+export async function runOrchestration(sessionId): Promise<void>;
+export async function resumeOrchestrationSession(sessionId): Promise<void>;
+
+// workflow/runtime-engine.ts
+export async function startWorkflowRun(input: { workflowId, workspaceId, trigger, ... });
+export async function executeWorkflowRun(runId): Promise<ExecutionSummary>;
+export async function resumeWorkflowRun(runId, fromNodeId?): Promise<void>;
+export async function cancelWorkflowRun(runId, reason): Promise<void>;
+
+// llm-provider.ts
+export async function callLlmText(req: { provider, model, messages, ... }): Promise<string>;
+export async function callDeepSeekJson<T>(...) / callMiniMaxJson<T>(...): Promise<T>;
+export function openChatStream(...): ReadableStream;              // SSE
+export function classifyUpstreamError(err: unknown): UpstreamErrorClass;
+export async function recordLlmUsage(usage: LlmUsageRecord): Promise<void>;
+
+// model-router.ts
+export async function selectModel(input: { taskType, riskLevel, workspaceId }): Promise<ModelSelection>;
+export async function getWorkspaceModelSettings(workspaceId);
 
 // approval.ts
-export const PROPOSAL_APPROVAL_EXPIRY_MS = 72 * 60 * 60 * 1000;
-export const HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000;
-export class ApprovalConfirmationRequiredError extends Error {}
-export async function createApprovalCheckpoint(input, deps?): Promise<ApprovalCheckpoint>;
-export async function decideApprovalCheckpoint(id, decision, deps?): Promise<void>;
-
-// orchestrator.ts
-export const ORCHESTRATOR_CONTRACT_VERSION = ...;
-export const DEFAULT_SESSION_TIMEOUT_MS = 15 * 60 * 1000;
-export const MAX_SUB_AGENTS = 8;
+export async function createApprovalCheckpoint(input: {
+  riskLevel, automationLevel, triggerReason /* 12 枚举 */, payload, ...
+}): Promise<ApprovalCheckpoint>;
+export async function decideApprovalCheckpoint(id, decision, actor);
+export async function expireStaleCheckpoints(): Promise<number>;
 
 // canary.ts
-// 阈值全部派生自 DEFAULT_CANARY_THRESHOLDS
-export class CanaryNotFoundError extends Error {}
-export class CanaryAlreadyExistsError extends Error {}
-export class CanaryInvalidStateError extends Error {}
-export class ProposalNotApprovedError extends Error {}
+export async function startCanary(proposalId): Promise<HarnessCanary>;
+export async function evaluateCanaryHealth(canaryId): Promise<{ healthy, metrics }>;
+export async function promoteCanary(canaryId) / abortCanary(canaryId, reason);
 
 // capability-registry.ts
-export const CAPABILITY_REGISTRY_CONTRACT_VERSION = ...;
-export async function registerCapability(input, deps?): Promise<CapabilityVersion>;
-export async function deprecateCapability(id, deps?): Promise<void>;
-export async function reactivateCapability(id, deps?): Promise<void>;
+export async function registerCapability(reg: CapabilityRegistration);
+export async function resolveCapability(query): Promise<ResolvedCapability | null>;
+export async function yankCapability(capabilityId, reason);       // 紧急摘除
+export async function bindRuntimeToCapability(capabilityId, runtimeId);
 
-// industry-pack-loader.ts
-export const PACK_LOADER_CONTRACT_VERSION = ...;
-export const MAX_DEPENDENCY_DEPTH = 5;
-export async function installPack(manifestPath, deps?): Promise<IndustryPackInstallation>;
-export async function uninstallPack(packId, deps?): Promise<void>;
+// audit.ts
+export async function writeAuditLog(entry: { actorId, action, workflowRunId /*顶层必填*/, ... });
+export async function createAuditEntry(...): Promise<{ auditId }>; // pending
+export async function updateAuditEntry(auditId, outcome);          // success/failed
 
-// project-context-service.ts
-export async function getProjectContext(projectId, workspaceId): Promise<ProjectContext>;
-export async function addProjectSkillBinding(...): Promise<ProjectSkillBinding>;
-export async function approveProjectSkillBinding(...): Promise<void>;
-export async function rejectProjectSkillBinding(...): Promise<void>;
-
-// check-automation-gate.ts
-export async function checkAutomationGate(input: {
-  automationLevel: AutomationLevel;
-  riskLevel: RiskLevel;
-  ...
-}): Promise<{ allowed: boolean; needsConfirmation: boolean; needsApproval: boolean; }>;
+// knowledge/retrieval.ts
+export async function hybridRetrieve(query: { text, workspaceId, topK, filters })
+  : Promise<KnowledgeHit[]>;                                       // BM25 + cosine 融合
 ```
 
-### 8.4 前端关键 store
+### 8.3 前端关键 Store 签名
 
 ```typescript
-// stores/session-store.ts (三域之一)
-export const useSessionStore = create<SessionStore>((set, get) => ({
-  sessionId, messages: ChatMessage[], executionEvents: ExecutionEvent[],
-  isStreaming, eventStreamStatus,
-  setSession, appendEvent, setEventStreamStatus, reset,
-}));
+// stores/session-store.ts
+useSessionStore: { sessionId, messages, executionEvents, isStreaming,
+  eventStreamStatus, setSession, appendEvent, setEventStreamStatus, reset }
 
-// stores/agent-config-store.ts (三域之一)
-export const useAgentConfigStore = create<AgentConfigStore>((set) => ({
-  availableAgents, selectedAgentId, loading, error,
-  selectAgent, loadAgents, patchNewAgent,
-}));
+// stores/session-context-store.ts（跨域桥接，只传 ID）
+useSessionContextStore: { context, loading, error, initSession, clearSession }
 
-// stores/session-context-store.ts (三域之一)
-export const useSessionContextStore = create<SessionContextStore>((set) => ({
-  context, loading, error,
-  initSession, clearSession,
-}));
+// stores/ui-store.ts（20+ actions）
+useUiStore: { sidebarCollapsed, commandPaletteOpen, notifications,
+  upgradeProposalCount, newTopicInput, newTopicModelId, newTopicAttachments,
+  agentExecutionStates, ... }
+```
 
-// stores/ui-store.ts
-export const useUiStore = create<UiStore>((set) => ({
-  sidebarCollapsed, mobileSidebarOpen, commandPaletteOpen,
-  notifications: Notification[], upgradeProposalCount,
-  newTopicInput, newTopicModelId, newTopicAttachments,
-  agentExecutionStates,
-  // ... 20+ actions
-}));
+### 8.4 策略判定入口
+
+```typescript
+// policy/check-automation-gate.ts
+export async function checkAutomationGate(input: {
+  automationLevel, riskLevel, ...,
+}): Promise<{ allowed, needsConfirmation, needsApproval }>;
 ```
 
 ---
 
 ## 9. 依赖关系图
 
-### 9.1 包间依赖
+### 9.1 包间依赖（构建期）
 
 ```
                     ┌──────────────────┐
-                    │  event-contracts │ (零依赖，仅 zod)
+                    │  event-contracts │  ← 零依赖（仅 zod），全平台地基
                     └────────┬─────────┘
                              │
-        ┌────────────────────┼────────────────────┐
-        │                    │                    │
-        ▼                    ▼                    ▼
-┌───────────────┐  ┌──────────────────┐  ┌──────────────────┐
-│ hermes-kernel │  │ hermes-runtime-  │  │ industry-pack-sdk│
-│               │  │ pool             │  │ (private:false)  │
-└───────┬───────┘  └──────────────────┘  └──────────────────┘
-        │                    
-        │           ┌──────────────────┐
-        │           │ openclaw-adapter │ (v0.2.0, +playwright-core)
-        │           └────────┬─────────┘
-        │                    │
-        └──────────┬─────────┘
-                   │
-                   ▼
-           ┌──────────────┐
-           │   apps/web   │ (消费所有包)
-           └──────────────┘
-
-┌──────────────────┐
-│  shared-types    │ (零依赖，独立)
-└──────────────────┘
+        ┌────────────────────┼────────────────────┬──────────────────┐
+        ▼                    ▼                    ▼                  ▼
+┌───────────────┐  ┌──────────────────┐  ┌──────────────────┐  ┌─────────────┐
+│ hermes-kernel │  │ hermes-runtime-  │  │ openclaw-adapter │  │ industry-   │
+│               │  │ pool             │  │ (+playwright-core│  │ pack-sdk    │
+│               │  │                  │  │  patchright      │  │ (+yaml,     │
+│               │  │                  │  │  stealth)        │  │  gray-matter)│
+└───────┬───────┘  └────────┬─────────┘  └────────┬─────────┘  └──────┬──────┘
+        └───────────────────┴────────────────────┴───────────────────┘
+                                   │ 全部 workspace:* 依赖
+                                   ▼
+                          ┌──────────────────┐      ┌──────────────┐
+                          │    apps/web      │      │ shared-types │
+                          │ (消费所有六包)    │      │  (零依赖独立) │
+                          └──────────────────┘      └──────────────┘
 ```
 
-### 9.2 apps/web 关键依赖
+### 9.2 apps/web 关键外部依赖
 
-#### 框架与状态
-- `next`: 16.2.7, `react`: 19.2.4, `next-auth`: 5.0.0-beta.31
-- `zustand`: ^5.0.14, `@tanstack/react-query`: ^5.101.0
-- `react-hook-form`: ^7.80.0 + `@hookform/resolvers`: ^5.4.0
+| 分类 | 依赖 |
+|------|------|
+| 框架/状态 | next 16.2.7、react 19.2.4、next-auth 5.0.0-beta.31、zustand ^5、@tanstack/react-query ^5、react-hook-form + resolvers |
+| UI | shadcn、tailwind-merge、class-variance-authority、lucide-react、framer-motion、cmdk、sonner、@base-ui/react、react-resizable-panels |
+| Markdown | streamdown ^2.5.0（+cjk/code/math）、react-markdown、remark-gfm/math、rehype-highlight/katex、highlight.js、katex |
+| 数据库 | prisma/@prisma/client ^7.8、@prisma/adapter-better-sqlite3（开发）、@prisma/adapter-pg（生产）、@auth/prisma-adapter、better-sqlite3、pg |
+| AI/LLM | @anthropic-ai/sdk、ai（Vercel AI SDK 6） |
+| 邮件/文档 | nodemailer、imapflow、mammoth（Word）、pdf-parse、xlsx |
+| 可视化/远控 | recharts、three、@novnc/novnc、d3 |
+| 浏览器执行 | playwright-core、patchright、playwright-stealth |
+| 其他 | bcryptjs、@marsidev/react-turnstile、ws、yaml、zod ^4 |
 
-#### UI
-- `shadcn`: ^4.10.0, `tailwind-merge`: ^3.6.0, `class-variance-authority`: ^0.7.1
-- `lucide-react`: ^1.17.0, `framer-motion`: ^12.40.0, `cmdk`: ^1.1.1, `sonner`: ^2.0.7
-- `@base-ui/react`: ^1.5.0, `react-resizable-panels`: ^4.12.2
+内部包：底座伞包 `@orrix/agent-os`（含 event-contracts/kernel/runtime-pool/sdk/adapter 五子模块）＋独立共享类型 `@hermesclaw/shared-types`。
 
-#### Markdown 与内容
-- `react-markdown`: ^10.1.0, `remark-gfm`/`remark-math`, `rehype-highlight`/`rehype-katex`
-- `streamdown`: ^2.5.0 + `@streamdown/cjk`/`code`/`math`
-- `highlight.js`: ^11.11.1, `katex`: ^0.17.0
-
-#### 数据库
-- `prisma`: ^7.8.0, `@prisma/client`: ^7.8.0
-- `@prisma/adapter-better-sqlite3`: ^7.8.0 (开发)
-- `@prisma/adapter-pg`: ^7.8.0 (生产)
-- `@auth/prisma-adapter`: ^2.11.2, `better-sqlite3`: ^12.10.0, `pg`: ^8.22.0
-
-#### AI/LLM
-- `@anthropic-ai/sdk`: ^0.101.0, `ai`: ^6.0.197
-
-#### 邮件与文件
-- `nodemailer`: ^9.0.3, `imapflow`: ^1.4.0
-- `mammoth`: ^1.12.0 (Word), `pdf-parse`: ^2.4.5, `xlsx`: ^0.18.5
-
-#### 可视化
-- `recharts`: ^3.8.1, `three`: ^0.184.0, `@novnc/novnc`: ^1.7.0
-
-#### 内部包（workspace:*）
-- `@hermesclaw/event-contracts`, `@hermesclaw/hermes-kernel`, `@hermesclaw/hermes-runtime-pool`, `@hermesclaw/industry-pack-sdk`, `@hermesclaw/openclaw-adapter`, `@hermesclaw/shared-types`
-
-#### 其他
-- `bcryptjs`: ^3.0.3, `@marsidev/react-turnstile`: ^1.5.3, `ws`: ^8.21.1, `yaml`: ^2.9.0, `zod`: ^4.4.3
-
-### 9.3 数据流依赖
+### 9.3 运行时数据流
 
 ```
 用户操作 (React Component)
-    ↓
-Zustand Store (12 个)
-    ↓
-api-client.ts (前端统一 API 客户端)
-    ↓
-Next.js API Route (~344 个, 薄门卫)
-    ↓
-lib/server/ Service (127 顶层 + 19 子目录)
-    ↓
-Prisma ORM (111 models) + event-contracts (Zod 校验)
-    ↓
-PostgreSQL / SQLite
+    ↓ dispatch
+Zustand Store (12 个) / TanStack Query
+    ↓ fetch (api-client.ts 统一客户端)
+Next.js API Route (~421 个, 薄门卫 ≤40 行)
+    ↓ import
+lib/server/ 服务层 (406 .ts, 25 子目录)
+    ↓                      ↓
+Prisma ORM (148 models)   event-contracts (Zod 校验)
+    ↓                      ↓
+PostgreSQL / SQLite      OpenClaw Gateway (WS :18789)
+                           ↕ ExecutionEvent / ActionReceipt 回流
 ```
+
+### 9.4 research-service 依赖（Python）
+
+fastapi + uvicorn、langchain（planner→execution→aggregator 三段流水线）、LLM=deepseek-chat；搜索三层降级：Tavily API → Bing HTML 解析 → DuckDuckGo；内部搜索复用主应用 `/api/search/internal`（凭 CRON_SECRET）。前端经 `/api/search/deep-research` 透明透传调用。
 
 ---
 
@@ -1187,180 +769,189 @@ PostgreSQL / SQLite
 
 ### 10.1 环境准备
 
-**前置要求**:
-- Node.js (推荐 20+)
-- pnpm 11.5.2
-- PostgreSQL（生产）或 better-sqlite3（开发）
+前置要求：
 
-**环境变量**（关键）:
-- `DATABASE_URL` — PostgreSQL 连接串
-- `AUTH_SECRET` — NextAuth 密钥
-- `ADMIN_PASSWORD` — 管理员密码（**禁止在 seed.ts 中硬编码默认值**）
-- `CRON_SECRET` — Cron 任务认证密钥
-- `ANTHROPIC_API_KEY` / `MINIMAX_API_KEY` — LLM API Key
-- `TAVILY_API_KEY` — 搜索 API Key
+- Node.js 20+
+- pnpm 11.5.2（`packageManager` 字段锁定）
+- PostgreSQL 15（生产/Docker；本地开发可用 embedded-postgres 免安装）
 
-### 10.2 开发启动
+关键环境变量（模板 `.env.example` → 复制为 `.env.local`）：
+
+| 变量 | 用途 |
+|------|------|
+| `DATABASE_URL` | PostgreSQL 连接串 |
+| `AUTH_SECRET` | Auth.js v5 密钥 |
+| `ADMIN_PASSWORD` | 管理员密码（**严禁在 seed 中硬编码默认值**） |
+| `CRON_SECRET` | cron/系统路由 + research-service 内部调用凭据 |
+| `MINIMAX_API_KEY` / `DEEPSEEK_API_KEY` / `ZAI_API_KEY` / `MOONSHOT_API_KEY` / `ANTHROPIC_API_KEY` 等 | 各 LLM 提供商密钥（当前默认可用：zai/moonshot/deepseek/minimax） |
+| `TAVILY_API_KEY` | 搜索配额 |
+
+### 10.2 本地开发启动
 
 ```bash
 # 1. 安装依赖
 pnpm install
 
-# 2. 复制环境变量模板
+# 2. 环境变量
 cp .env.example .env.local
 
-# 3. 启动 PostgreSQL（开发环境使用 embedded-postgres）
-cd apps/web && pnpm start-db
+# 3. 启动本地数据库（embedded-postgres）
+cd apps/web && pnpm start-db        # 停止: pnpm stop-db
 
-# 4. 生成 Prisma Client
+# 4. 生成 Prisma Client（schema 变更后必须执行并重启 dev server）
 pnpm db:generate
 
-# 5. 运行数据库迁移
+# 5. 应用迁移
 pnpm prisma migrate deploy
 
-# 6. 执行种子脚本（可选）
-pnpm tsx prisma/seed.ts
+# 6. 种子数据（可选）
+pnpm tsx prisma/seed.ts             # 主入口；另有 seed:logs/seed:trade/seed:skills/seed:tools
 
 # 7. 启动开发服务器
-pnpm dev                    # → http://localhost:3000
+pnpm dev                            # → http://localhost:3000（Turbopack）
 
-# 8. 同时启动沙盘服务（可选）
-pnpm dev:all                # 同时启动 web + sandbox
+# 8. 同时启动沙盘（可选）
+pnpm dev:all                        # web + sandbox 并行（concurrently）
+pnpm dev:sandbox                    # 仅沙盘
 ```
 
-### 10.3 常用命令
+健康检查：`curl http://localhost:3000/api/health`。
 
-#### 开发
+> 开发免认证：proxy.ts 的 DEV_BYPASS_AUTH 三重条件（非生产 + 显式开关 + 本地回环）同时满足才生效。
+
+### 10.3 常用命令速查
+
 | 命令 | 说明 |
 |------|------|
-| `pnpm dev` | 启动开发服务器（Turbopack） |
-| `pnpm dev:all` | 同时启动 web + sandbox |
-| `pnpm dev:sandbox` | 仅启动沙盘服务 |
-| `pnpm build` | 生产构建 |
-| `pnpm lint` | ESLint 检查 |
-| `pnpm exec tsc --noEmit` | TypeScript 类型检查 |
-
-#### 数据库（位于 `apps/web/`）
-| 命令 | 说明 |
-|------|------|
-| `pnpm db:generate` | 重新生成 Prisma Client |
-| `pnpm start-db` | 启动 embedded-postgres |
-| `pnpm stop-db` | 停止 embedded-postgres |
-| `pnpm seed:logs` | 日志种子 |
-| `pnpm seed:trade` | 外贸种子 |
-| `pnpm seed:skills` | 技能种子 |
-| `pnpm seed:tools` | 工具种子 |
-
-#### 测试
-| 命令 | 说明 |
-|------|------|
-| `pnpm test` | 运行所有测试 |
-| `pnpm test:kernel` | 仅运行 hermes-kernel 测试 |
-| `pnpm test:e2e` | E2E 测试（verbose） |
-| `pnpm test:smoke` | 外贸冒烟测试 |
+| `pnpm build` / `lint` / `typecheck` / `test` | Turborepo 全仓任务 |
+| `pnpm test:kernel` | 仅 hermes-kernel 测试 |
+| `pnpm test:e2e` | Playwright E2E（verbose） |
 | `pnpm test:boundary` | 三域边界测试 |
+| `pnpm check:boundaries` | eslint 三域边界静态检查 |
+| `pnpm lint:domains` | 仅 lint packages/ |
+| `pnpm contracts:check`（apps/web 内） | 契约使用检查 |
+| `pnpm review:export[ :staged | :since]` | 导出变更 Markdown 供审查 |
+| `pnpm perf:baseline` / `perf:report` | 性能基线与报告 |
+| `pnpm seed:auto-workflow` | 自动工作流种子 |
 
-#### 边界与契约
-| 命令 | 说明 |
-|------|------|
-| `pnpm check:boundaries` | 三域边界检查（eslint packages） |
-| `pnpm lint:domains` | 仅 lint packages 目录 |
-| `pnpm contracts:check` (apps/web) | 契约使用检查 |
+### 10.4 Docker Compose 运行
 
-#### 代码审查导出
-| 命令 | 说明 |
-|------|------|
-| `pnpm review:export` | 导出全部变更为单个 Markdown |
-| `pnpm review:export:staged` | 仅导出已暂存的 |
-| `pnpm review:export:since` | 相对 main 的全部 diff |
-
-#### 性能
-| 命令 | 说明 |
-|------|------|
-| `pnpm perf:baseline` | 性能基线 |
-| `pnpm perf:report` | 性能报告 |
-
-### 10.4 健康检查
+**本地联调**（`docker/docker-compose.yml`，4 服务）：
 
 ```bash
-curl http://localhost:3000/api/health   # 健康检查
-```
-
-### 10.5 生产部署
-
-**Docker Compose**:
-```bash
-# 使用 docker/ 目录下的配置
 docker-compose -f docker/docker-compose.yml up -d
 ```
 
-**Vercel**: 直接连接 GitHub 仓库，自动识别 Next.js
+| 服务 | 镜像/说明 | 端口 |
+|------|-----------|------|
+| postgres | postgres:15-bookworm | 5432 |
+| app | Next.js + OpenClaw Gateway **双进程同容器** | 3000 (HTTP) + 18789 (WS Gateway) |
+| cron | supercronic sidecar，按 vercel.json 同表回调本机 API | - |
+| research-service | FastAPI 深度研究 | 8100 |
 
-**阿里云 ECS**: 使用 Docker Compose 部署
+**生产自托管**（`docker-compose.prod.yml` 差异）：
 
-### 10.6 Turborepo 配置
+- 镜像固定为 `ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG}`（IMAGE_TAG 必填）；
+- 密钥变量使用 `${VAR:?}` 语法（缺失即启动失败）；
+- cron 改用 alpine crond（替代 supercronic）；
+- 新增 **browser-vnc service**：CDP 9222 仅内网、noVNC 6080 仅绑定 127.0.0.1（人工接管通道）；
+- 不含 research-service；根文件系统只读（read_only）。
 
-`turbo.json` 使用新版 `tasks` 字段（非旧版 `pipeline`）:
+另有独立的 browser-vnc 调试 compose 供本地排查浏览器引擎问题。
 
-```json
-{
-  "$schema": "https://turbo.build/schema.json",
-  "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "dist/**"] },
-    "dev":   { "cache": false, "persistent": true },
-    "lint":  {},
-    "test":  {}
-  }
-}
+### 10.5 Vercel 部署
+
+- 连接 GitHub 自动识别 Next.js；region 固定 hkg1；
+- 16 条 cron 见 §6.3（maxDuration 均 300s）；
+- 环境变量在 Vercel 项目设置中配置（与 .env.local 同名）。
+
+### 10.6 CI/CD（GitHub Actions）
+
+`.github/workflows/ci.yml` 共 **7 个 job**：
+
+| Job | 内容 |
+|-----|------|
+| domain-boundary | 三域边界违规检查 |
+| typecheck | 全仓 tsc --noEmit |
+| lint | ESLint（基线豁免清单） |
+| build | 生产构建 |
+| vitest | 全局单元测试 |
+| release-gate | PG 环境迁移冒烟（prisma migrate deploy + 冒烟断言） |
+| gitleaks | 凭据泄漏扫描 |
+
+`build-push.yml`：构建并推送 `ghcr.io/fenychin/hermesclaw-app` 镜像，供 prod compose 消费（IMAGE_TAG 对应）。
+
+### 10.7 research-service 单独运行
+
+```bash
+cd apps/research-service
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8100
+# CONFIG 为 frozen dataclass：internal_search_url 默认指向 http://app:3000/api/search/internal
 ```
 
-### 10.7 pnpm Workspace
+主应用未部署该服务时，前端 deep-research 功能不可用但主流程不受影响。
 
-`pnpm-workspace.yaml`:
-```yaml
-packages:
-  - "apps/*"
-  - "packages/*"
-allowBuilds:
-  '@embedded-postgres/darwin-x64': true
-  '@prisma/engines': true
-  # ... 11 个 allowBuilds 条目
-```
+### 10.8 工程配置要点
+
+- `turbo.json` 使用新版 `tasks` 字段：build（dependsOn ^build，outputs .next/dist）、dev（persistent, no cache）、lint、test、typecheck。
+- `pnpm-workspace.yaml`：workspaces = apps/* + packages/*；allowBuilds 含 @prisma/engines、embedded-postgres 平台包等 11 项。
+- packages 导出变更后必须 `pnpm -F @orrix/agent-os build` 并重启 dev server（AGENTS.md §10）。
 
 ---
 
-## 附录
+## 11. 附录
 
 ### A. 关键约定速查
 
 | 约定 | 内容 |
 |------|------|
-| API 路由模式 | `/api/agents/[id]/[action]`（如 propose, harness） |
-| 路由薄门卫 | ≤40 行，业务逻辑下沉到 `lib/server/` |
-| 三域边界 | `pnpm check:boundaries` 通过 eslint 强制 |
-| 软删除 | `ProjectSkillBinding`、`ProjectPriorityLink` 等使用 `deletedAt: null` 过滤 |
-| 审计两阶段 | 操作前 `createAuditEntry`（pending）→ 操作后 `updateAuditEntry`（success/failed） |
-| Canary 阈值 | 唯一源 `DEFAULT_CANARY_THRESHOLDS`，禁止 apps 侧硬编码 |
-| 审批时效 | 提案 72h，高危动作 24h |
-| `ApprovalTriggerReason` | 12 枚举值，禁止自由字符串 |
-| `ProposalTriggerReason` | 8 枚举值，禁止自由字符串 |
-| `withTraceStep` | 推理轨迹必须用此高阶函数，禁止直接调用 `addTraceStep` |
-| `workflowRunId` 顶层字段 | 必须作为 `writeAuditLog` 顶层参数，禁止隐藏在 `contextSnapshot` |
-| 连接器预执行审计 | 物理写操作前必须注册 `connector.execute` 预审计 |
-| PostgreSQL 数据目录 | `/Users/Feng/.local/share/pgdata-v3` |
-| Prisma 生成代码 | `src/generated/` 不入库，改 schema 后必须 `pnpm db:generate` |
+| API 路由模式 | `/api/agents/[id]/[action]`（propose/harness 等） |
+| 薄门卫 | route.ts ≤40 行，逻辑下沉 lib/server/ |
+| 三域边界 | `pnpm check:boundaries` + CI domain-boundary 双强制；packages 禁止依赖 Prisma/Next.js，DI 走 *Deps |
+| 幂等键 | TaskEnvelope.idempotencyKey 顶层必填 |
+| 软删除 | ProjectSkillBinding / ProjectPriorityLink 等以 `deletedAt: null` 过滤 |
+| 审计两阶段 | createAuditEntry(pending) → updateAuditEntry(success/failed)；workflowRunId 必须是 writeAuditLog 顶层参数 |
+| 连接器预审计 | 物理写操作前必须注册 `connector.execute` 审计 |
+| 审批时效 | 提案 72h / 高危动作 24h；triggerReason 限 12 枚举（提案 8 枚举） |
+| Canary 阈值 | 唯一源 DEFAULT_CANARY_THRESHOLDS，apps 侧禁硬编码 |
+| withTraceStep | 推理轨迹必须经此高阶函数，禁直接调 addTraceStep |
+| Prisma 产物 | `src/generated/prisma-v3` 不入库；改 schema 后 `pnpm db:generate` + 重启 |
+| 包导出变更 | `pnpm -F @orrix/agent-os build` + 重启 dev server |
+| ★ Markdown 渲染 | repair 管线已移除；normalize 仅 stripInternalReasoningHeaders，渲染交 streamdown-renderer（AGENTS.md §11 待修订） |
+| 写方法 401 | 未认证写请求返回 401 JSON，绝不 302 重定向 |
 
-### B. 技术债索引
+### B. 近期变更摘要（2026-07-28 → 2026-08-23）
 
-详见 [TECH_DEBT.md](TECH_DEBT.md)，代码中用 `B14`、`B19` 等 ID 标记。
+| 变更 | 影响章节 |
+|------|---------|
+| 知识中心 KB 生命周期治理链落地（store/repository/retrieval/embedding/harness-bridge/multimodal-parser） | §5.6、§6.2、§7.1 |
+| 对话双速路由（dual-speed-router 快慢车道 + slow-lane-pipeline + evidence-fusion + automation-extractor） | §5.7 |
+| 审计 P2-5/P2-6 缺陷修复 | §5.4、附录 A |
+| 迁移策略改为基线 + 增量 | §4.4 |
+| 部署脚本修复：prod 环境 cron 容器与 browser-vnc 容器静默缺失问题 | §10.4 |
+| 动态浏览器 500 错误修复 | §2.7 |
+| Markdown 修复管线移除（方案 B），AGENTS.md §11 与代码脱节 | §7.4（勘误） |
+| 数字刷新：111→148 models、~344→~421 routes、~280→406 server .ts、14→16 crons | 全文 |
 
-### C. 文档版本历史
+### C. 相关文档索引
+
+| 文档 | 说明 |
+|------|------|
+| [AGENTS.md](AGENTS.md) | 最高治理规则（三域/契约/审计/UIRR） |
+| [README.md](README.md) | 快速上手与技术栈 |
+| [CLAUDE.md](CLAUDE.md) | 工程约束补充 |
+| [TECH_DEBT.md](TECH_DEBT.md) | 技术债索引（B14/B19 等 ID） |
+| docs/code-wiki/ | 历史版分册 Wiki（2026-07-23/24，部分内容已过时，以本文档为准） |
+
+### D. 文档版本历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
-| V3.44.07-dev | 2026-07-28 | 基于 111 models / 41 migrations / 127 server .ts / ~344 API routes / 12 Zustand stores / 65+ hooks 实测核实 |
+| V3.44.07-dev (rev.2) | 2026-08-23 | 重制：148 models / 41+ migrations / 406 server .ts / ~421 routes / 16 cron 实测核实；新增知识中心、双速路由、research-service、CI/CD、Docker 生产差异等章节；勘误 Markdown 渲染管线 |
+| V3.44.07-dev (rev.1) | 2026-07-28 | 基于 111 models / 41 migrations / 127 server .ts / ~344 routes 实测 |
 | V3.44.02-dev | 2026-07-10 | 早期版本（94 models / 20 migrations） |
 
 ---
 
-> **说明**: 本文档基于 2026-07-28 仓库实际文件结构生成，所有数字均通过子代理实测核实。如发现与代码不一致，以代码为准。
+> **说明**：本文档基于 2026-08-23 仓库实际结构由子代理全量扫描生成，所有数字均经实测核实。如发现与代码不一致，以代码为准。

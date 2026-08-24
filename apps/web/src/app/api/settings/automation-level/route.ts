@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
 
 // P2-3：确认 token 统一从 env 读取，缺失则返回空字符串（拒绝所有高危变更）

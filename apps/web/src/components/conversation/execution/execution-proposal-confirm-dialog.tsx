@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import type { ExecutionProposal } from "@hermesclaw/event-contracts"
+import type { ExecutionProposal } from "@orrix/agent-os/event-contracts"
 import {
   getRiskLevelLabel,
   getRiskLevelTone,

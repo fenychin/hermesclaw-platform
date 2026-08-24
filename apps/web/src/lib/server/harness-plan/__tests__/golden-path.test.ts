@@ -4,7 +4,7 @@ import { validatePlan } from "../validate-plan"
 import { convergeAll } from "../converge"
 import { authorizePlan } from "../authorize"
 import { executePlan } from "../executor"
-import type { ActionReceipt } from "@hermesclaw/event-contracts"
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 /** 三个 foreign-trade 能力（询盘链：normalize → quote → compose）+ 一个高风险外发 ACTION。 */
 function selections(): ResolvedCapability[] {

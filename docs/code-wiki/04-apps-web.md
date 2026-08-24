@@ -2,6 +2,8 @@
 
 `apps/web` 是唯一将所有其他封装连接在一起的消费封装。它基于带有 Turbopack 的 Next.js 16 App Router 构建，并公开 Next.js HTTP 接口（UI 页面 + API 路由）、服务器端业务库和集成粘合代码。
 
+> 归档说明：本文档中的封装/import 引用符合 @orrix/agent-os 伞包新架构——`@hermesclaw/event-contracts`、`@hermesclaw/industry-pack-sdk` 等已并入 `@orrix/agent-os`（路径 `packages/event-contracts/` → `packages/agent-os/src/event-contracts/`、`packages/industry-pack-sdk/` → `packages/agent-os/src/sdk/`）。`@hermesclaw/shared-types` 仍为独立包。
+
 源根目录：[apps/web/src](../../apps/web/src/)。
 
 ## 目录布局
@@ -30,7 +32,7 @@ apps/web/src/
   config/              Static configuration
   constants/           Static enums and constants
   contexts/            React context providers
-  contracts/           Local re-export of @hermesclaw/event-contracts
+  contracts/           Local re-export of @orrix/agent-os/event-contracts
   generated/           Prisma client output (gitignored)
   hooks/               Custom React hooks
   lib/                 Server + client shared library
@@ -42,7 +44,7 @@ apps/web/src/
     client/            Client utilities
     browser/           Browser-side helpers (cookies, anonymisation)
     models/            Model-side helpers
-    industry-pack-sdk/ Local alias mirror of @hermesclaw/industry-pack-sdk
+    industry-pack-sdk/ Local alias mirror of @orrix/agent-os/sdk
   services/            Client-side services (fetch wrappers)
   stores/              Zustand stores
   test/                Cross-cutting test fixtures

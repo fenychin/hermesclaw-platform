@@ -25,7 +25,7 @@ import {
   HttpConnectorInputSchema,
   type HttpConnectorInput,
   type ConnectorLease,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 import { ZodError } from "zod";
 import crypto from "crypto";
 

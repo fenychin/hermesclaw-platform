@@ -14,9 +14,9 @@
  * - 错误统一返回 { ok: false, error }，由调用方处理
  */
 
-import type { BrowserSession } from "@hermesclaw/openclaw-adapter/browser"
-import { extractMainContent } from "@hermesclaw/openclaw-adapter/browser"
-import type { BrowserHandlerDeps, BrowserAction } from "@hermesclaw/hermes-kernel"
+import type { BrowserSession } from "@orrix/agent-os/adapter/browser"
+import { extractMainContent } from "@orrix/agent-os/adapter/browser"
+import type { BrowserHandlerDeps, BrowserAction } from "@orrix/agent-os/kernel"
 
 /** 进程内 registry 类型（与 session/route.ts / preview/route.ts 共用） */
 interface SessionHandle {

@@ -35,7 +35,7 @@ import {
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
 } from "@/lib/streaming-constants";
-import { IntelSSEEventSchema } from "@hermesclaw/event-contracts";
+import { IntelSSEEventSchema } from "@orrix/agent-os/event-contracts";
 
 class IntelEventBus {
   private listeners = new Map<string, Set<EventHandler>>();

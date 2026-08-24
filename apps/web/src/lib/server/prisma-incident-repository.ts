@@ -8,14 +8,14 @@
  */
 
 import { prisma } from "../prisma"
-import { AlarmChannel } from "@hermesclaw/hermes-runtime-pool"
+import { AlarmChannel } from "@orrix/agent-os/runtime-pool"
 import type {
   IncidentRepositoryPort,
   AlarmDispatcherPort,
   CreateIncidentInput,
   UpdateIncidentInput,
   RuntimeIncident,
-} from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/runtime-pool"
 
 /**
  * Prisma 实现的 Incident 仓库。

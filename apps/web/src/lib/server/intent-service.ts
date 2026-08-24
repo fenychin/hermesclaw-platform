@@ -1,7 +1,7 @@
 import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
-import { TaskEnvelopeSchema, type TaskEnvelope } from "@hermesclaw/event-contracts"
-import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel } from "@orrix/agent-os/event-contracts"
 import type {
   HarnessBundle,
   WorkflowTemplate,
@@ -11,18 +11,18 @@ import type {
   MemoryPolicy,
   ConnectorPolicy,
   EvalRuleSet,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { selectModel, type RouteRiskLevel } from "@/lib/server/model-router"
 import { callAnthropicStructured, callDeepSeekJson, callLlmText, resolveLlmProvider, isProviderAvailable } from "@/lib/server/llm-provider"
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
+import { isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 import { actorFromSession } from "@/lib/server/audit"
 import { GuardrailError } from "@/lib/server/exceptions"
 import { withTraceStep } from "./reasoning-trace"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import { loadManifest } from "@/lib/server/industry-pack-loader"
-import type { IndustryPackManifest, PackCapabilityEntry } from "@hermesclaw/event-contracts"
+import type { IndustryPackManifest, PackCapabilityEntry } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 聊天意图分流（Phase 1）— Industry Pack 层

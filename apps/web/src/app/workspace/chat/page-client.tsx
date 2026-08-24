@@ -42,7 +42,7 @@ import { useAgentStore } from "@/stores/agent-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
-import type { AutomationLevel } from "@hermesclaw/event-contracts";
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
 

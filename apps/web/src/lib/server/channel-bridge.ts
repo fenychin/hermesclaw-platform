@@ -31,7 +31,7 @@
  */
 
 import { registerCapability, resolveCapability } from "@/lib/server/capability-registry"
-import type { CapabilityDescriptor } from "@hermesclaw/event-contracts"
+import type { CapabilityDescriptor } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 
 // ==============================

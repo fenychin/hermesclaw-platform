@@ -19,7 +19,7 @@
 "use client"
 
 import { useState, useCallback, useRef, useEffect, startTransition } from "react"
-import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalProjection } from "@orrix/agent-os/event-contracts"
 // P2-3 修复：从公共模块导入重连常量（原 MAX_RECONNECT_ATTEMPTS=5，统一为 6）
 import { MAX_RECONNECT_ATTEMPTS } from "@/lib/streaming-constants"
 

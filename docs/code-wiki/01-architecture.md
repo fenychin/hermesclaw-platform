@@ -70,20 +70,20 @@ HermesClaw-v3 在源代码、运行时合约和治理层面强制执行严格的
 ### 流程 A - 聊天意图执行1. 用户将聊天发送至 `/api/chat`。
    条目：[apps/web/src/app/api/chat/route.ts](../../apps/web/src/app/api/chat/route.ts)。
 2. 路由通过 [`validateBody`](../../apps/web/src/lib/server/validators.ts) 验证 body，通过 [`selectModel`](../../apps/web/src/lib/server/model-router.ts) 选择模型，并委托流式传输到 `createSseResponse(executeChatStream(...))`。
-3.爱马仕`[chat-handler.ts](../../packages/hermes-kernel/src/handlers/chat-handler.ts)`组成：
+3.爱马仕`[kernel/handlers/chat-handler.ts](../../packages/agent-os/src/kernel/handlers/chat-handler.ts)`组成：
    - 机密警卫指示（强制）
    - ContextCapsule 内容（仅当 `isContextInjectionBlocked` 返回 false 时，请参阅 [context-security.ts](../../apps/web/src/lib/server/context-security)）
    - 治理条款（可通过 [`getGovernanceClause`](../../apps/web/src/lib/server/agents-md.ts) 加载）
-   - 行业提示（来自`@hermesclaw/industry-pack-sdk#loadIndustryPrompt`）
+   - 行业提示（来自`@orrix/agent-os/sdk#loadIndustryPrompt`）
 4. Stream完成；如果需要任务调度，则调用[`dispatchTaskFromChat`](../../apps/web/src/lib/server/task-dispatch-service.ts)。
 5. 高风险任务通过审批门 ([`openclaw-approval-gate`](../../apps/web/src/lib/server/openclaw-approval-gate.ts)) 创建 `ApprovalCheckpoint`。
-6. 审批的任务将 `TaskEnvelope` 发送到 OpenClaw 适配器，该适配器通过 [`dispatchTask`](../../packages/openclaw-adapter/src/event-stream) 进行调度并流回 `ExecutionEvent` / `ActionReceipt`。
+6. 审批的任务将 `TaskEnvelope` 发送到 OpenClaw 适配器，该适配器通过 [`dispatchTask`](../../packages/agent-os/src/adapter/event-stream) 进行调度并流回 `ExecutionEvent` / `ActionReceipt`。
 7. 所有事件均以 `workspaceId` 和 `workflowRunId` 作为顶级字段登录 AuditLog（AGENTS §3.5 v3.28）。
 
 ### 流程 B - Harness评估和提案生命周期
 
 1. Cron `/api/cron/canary-eval/route.ts` 每 5 分钟运行一次。
-2. 调用 [`runHarnessEvaluation`](../../packages/hermes-kernel/src/handlers/harness-handler.ts)，收集信号：AgentLog 成功率、AuditEvent 计数、ConnectorResult 成功率、HumanCorrection 率、记忆缺失事件、IndustryKPI 快照。
+2. 调用 [`runHarnessEvaluation`](../../packages/agent-os/src/kernel/handlers/harness-handler.ts)，收集信号：AgentLog 成功率、AuditEvent 计数、ConnectorResult 成功率、HumanCorrection 率、记忆缺失事件、IndustryKPI 快照。
 3. 引擎发出 `EvaluationResult[]` 且 `generateHarnessProposals` 写入 `HarnessProposal` 行。
 4. Workspace所有者调用 `POST /api/harness/proposals/[id]/approve` -> 记录决策、拍摄快照 ([`HarnessSnapshot`](../../apps/web/src/lib/server/harness-snapshot.ts))，如果 `riskLevel >= high`，则启动Canary（灰度）。
 5. Cron `/api/cron/canary-eval` 继续评估Canary（灰度），并升级到 `active` 或回滚（请参阅 [12-approval-canary-rollback.md](./12-approval-canary-rollback.md)）。
@@ -91,7 +91,7 @@ HermesClaw-v3 在源代码、运行时合约和治理层面强制执行严格的
 
 ### 流程 C - Industry Pack安装/卸载
 
-1. Industry Pack清单由 [`loadIndustryManifest`](../../packages/industry-pack-sdk/src/loader.ts)（缓存层）挂载。
+1. Industry Pack清单由 [`loadIndustryManifest`](../../packages/agent-os/src/sdk/loader.ts)（缓存层）挂载。
 2. 服务器端 [`installIndustryPack`](../../apps/web/src/lib/server/industry-pack-loader.ts) 验证清单、解析依赖关系（深度 <= 5）、清理 `env:PLACEHOLDER` 的秘密配置密钥、将所有资产注册到 `CapabilityRegistry`（对于已注册的功能 ID 具有幂等性）。
 3、每个注册的能力返回一个`CapabilityVersion`行；运行状况指标显示在 `/api/cron/capability-health` 中。
 4. 卸载是正常`deprecated`：每项能力均转为 `deprecated`，没有物理删除（请参阅AGENTS §3.5 节）。

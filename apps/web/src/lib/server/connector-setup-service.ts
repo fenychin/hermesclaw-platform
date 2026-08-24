@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval";
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";

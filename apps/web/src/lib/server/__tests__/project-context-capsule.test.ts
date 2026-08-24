@@ -805,7 +805,7 @@ describe("[P1-RANK] projectFileRetriever 文件相关性排序", () => {
 // ==========================================================================
 const chatHandlerSourcePath = path.resolve(
   __dirname,
-  "../../../../../../packages/hermes-kernel/src/handlers/chat-handler.ts",
+  "../../../../../../packages/agent-os/src/kernel/handlers/chat-handler.ts",
 );
 const chatHandlerSource = fs.readFileSync(chatHandlerSourcePath, "utf-8");
 

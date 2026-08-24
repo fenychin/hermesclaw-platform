@@ -6,6 +6,8 @@
 > 报告位置：[docs/m11-staging-canary-report.md §N](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/docs/m11-staging-canary-report.md)
 > 状态：执行中（v3.44.02-dev 启动）
 > 最后更新：2026-07-09
+>
+> **归档说明（Phase 5/6）**：本路线图为历史执行文档，文内引用的 `packages/openclaw-adapter`、`packages/hermes-kernel`、`packages/industry-pack-sdk`、`packages/hermes-runtime-pool` 源码路径自 Phase 5 起已并入单一底座伞包 `@orrix/agent-os`（对应子模块 `src/adapter/`、`src/kernel/`、`src/sdk/`、`src/runtime-pool/`，import 说明符 `@hermesclaw/*` → `@orrix/agent-os/*`）。本文保留历史包名以忠实记录彼时（进度收于 2026-07-09）的落地路径；迁移后的权威架构见 [CODE_WIKI.md §3](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/CODE_WIKI.md)。
 
 ---
 
@@ -35,7 +37,7 @@
 - 验收标准（e2e / 单元测试 / 业务脚本）
 - 三域边界（哪些动作归哪个域）
 
-**铁律**：每项落地动作必须严格执行三域架构，**禁止**任何 apps/web 业务代码直接 import 上游私有包；所有接入必须经由 `packages/openclaw-adapter` / `packages/hermes-kernel` / `packages/industry-pack-sdk` 公开 API。
+**铁律**：每项落地动作必须严格执行三域架构，**禁止**任何 apps/web 业务代码直接 import 上游私有包；所有接入必须经由 `@orrix/agent-os/adapter` / `@orrix/agent-os/kernel` / `@orrix/agent-os/sdk` 公开 API（Phase 5 起原 `packages/openclaw-adapter` / `packages/hermes-kernel` / `packages/industry-pack-sdk` 并入伞包）。
 
 ---
 

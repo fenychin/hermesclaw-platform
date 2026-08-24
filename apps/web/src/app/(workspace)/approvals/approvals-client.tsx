@@ -27,7 +27,7 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { ConfirmRequiredDialog } from "@/components/common/confirm-required-dialog";
 import { cn } from "@/lib/utils";
 import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/api-client";
-import type { HarnessProposal } from "@hermesclaw/event-contracts";
+import type { HarnessProposal } from "@orrix/agent-os/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint } from "./page";
 import {

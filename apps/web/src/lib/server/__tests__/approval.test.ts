@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 
 // ==============================
 // Mocks

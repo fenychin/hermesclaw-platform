@@ -11,8 +11,8 @@
  * delivery-plan-service 自身的单测在 delivery-plan-service.test.ts。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { TaskEnvelopeSchema, AuditAction } from "@hermesclaw/event-contracts"
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, AuditAction } from "@orrix/agent-os/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // Mock：intent-service（保留 classifyChatIntent 真实，mock parseIntent）
@@ -104,7 +104,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
   isProviderAvailable: vi.fn(() => false),
 }))
 vi.mock("@/lib/server/model-router", () => ({ selectModel: vi.fn() }))
-vi.mock("@hermesclaw/openclaw-adapter", () => ({ isTavilyAvailable: vi.fn(() => false) }))
+vi.mock("@orrix/agent-os/adapter", () => ({ isTavilyAvailable: vi.fn(() => false) }))
 vi.mock("@/lib/server/industry-pack-loader", () => ({ loadManifest: vi.fn() }))
 vi.mock("@/lib/server/reasoning-trace", () => ({
   withTraceStep: vi.fn(async <T>(_trace: unknown, _step: unknown, fn: () => Promise<T>) => fn()),

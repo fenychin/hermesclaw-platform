@@ -11,12 +11,9 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import {
-  checkVoiceConsent,
-  checkVoiceQuality,
-  type ShotDefinition,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { ShotDefinition } from "./pack-contract-types"
 
 export interface SynthesizeVoiceInput {
   scriptId: string
@@ -38,10 +35,11 @@ export async function synthesizeVoiceTracks(
   // 2. 取 VoiceProfile + consent 门禁
   const voice = await prisma.voiceProfile.findFirst({ where: { id: input.voiceProfileId, workspaceId } })
   if (!voice) throw new Error(`VoiceProfile ${input.voiceProfileId} 不存在或跨租户`)
-  const consent = checkVoiceConsent({ consentRef: voice.consentRef, licenseStatus: voice.licenseStatus })
+  const content = await loadGrowthContent()
+  const consent = content.checkVoiceConsent({ consentRef: voice.consentRef, licenseStatus: voice.licenseStatus })
 
   // 3. 质量门禁
-  const quality = input.qualityScore != null ? checkVoiceQuality(input.qualityScore) : { degrade: false }
+  const quality = input.qualityScore != null ? content.checkVoiceQuality(input.qualityScore) : { degrade: false }
 
   // 4. 降级判定（consent 或质量任一不达标 → 通用 TTS）
   const degradeToTts = consent.degradeToTts || quality.degrade

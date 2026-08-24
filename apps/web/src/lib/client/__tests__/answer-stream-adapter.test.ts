@@ -22,7 +22,7 @@ import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerStreamEvent,
   type AnswerViewModel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 辅助函数 ─────────────────────────────────────────────────────────
 

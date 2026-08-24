@@ -10,7 +10,7 @@ import type {
   HarnessNodeResultV1,
   HarnessConvergenceResultV1,
   ConvergenceOutcome,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 const PASS: ConvergenceOutcome = "pass"
 const FAIL: ConvergenceOutcome = "fail"

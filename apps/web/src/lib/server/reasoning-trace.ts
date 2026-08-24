@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import type { ReasoningTrace, TraceStep } from '@hermesclaw/event-contracts'
+import type { ReasoningTrace, TraceStep } from '@orrix/agent-os/event-contracts'
 
 // 敏感字段黑名单（在 inputs/outputs 中自动脱敏）
 const SENSITIVE_KEYS = [

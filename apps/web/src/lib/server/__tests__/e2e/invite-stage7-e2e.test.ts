@@ -23,8 +23,8 @@ import { redeemTransaction } from "@/lib/server/invite/redeem"
 import { sweepExpiredInviteAssets } from "@/lib/server/invite/sweep-expiry"
 import { onboardingConsumerTick } from "@/lib/server/invite/onboarding-consumer"
 import { decideOwnerApproval } from "@/lib/server/invite/requires-owner-approval"
-import { checkBudget, emptyBudgetUsage } from "@hermesclaw/hermes-kernel"
-import { RedeemInviteTokenRequestSchema } from "@hermesclaw/event-contracts"
+import { checkBudget, emptyBudgetUsage } from "@orrix/agent-os/kernel"
+import { RedeemInviteTokenRequestSchema } from "@orrix/agent-os/event-contracts"
 import { cleanWorkspace } from "./e2e-helper"
 
 vi.mock("next-auth", () => ({

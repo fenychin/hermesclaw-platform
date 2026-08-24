@@ -7,7 +7,9 @@ Industry Pack是带有清单的可插入捆绑包。它们不是分散的业务�
 industry-packs/foreign-trade/ - 外贸 v1.2.0 （包括处理程序）。
 industry-packs/industry-intelligence-v2/ - 声明性行业智能 v2.0.0。
 apps/web/src/lib/server/industry-pack-loader.ts（服务器端安装）。
-packages/industry-pack-sdk/（SDK）。
+packages/agent-os/src/sdk/（SDK）。
+
+> 归档说明：本文档的 SDK 路径引用符合 @orrix/agent-os 伞包新架构——`packages/industry-pack-sdk/` 已并入 `packages/agent-os/src/sdk/`。
 
 ## 包布局
 

@@ -20,7 +20,7 @@ import { buildWorkspaceContext } from "@/lib/workspace"
 import { withDeprecation } from "@/lib/server/capability-deprecation"
 import { resolveCapabilityBinding } from "@/lib/server/capability-registry"
 import type { CapabilityBindingResolution } from "@/lib/server/capability-registry"
-import type { RuntimePoolManager } from "@hermesclaw/hermes-runtime-pool"
+import type { RuntimePoolManager } from "@orrix/agent-os/runtime-pool"
 
 /**
  * 与 RuntimePoolManager 同形的最小客户端 — 真实池化由 apps/web 集成层注入

@@ -18,7 +18,7 @@ import {
   ArtifactBlockSchema,
   toSha256Prefix,
   type ArtifactBlock,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 辅助：模拟 projectArtifact 的输出构造 ─────────────────────────────
 

@@ -2584,6 +2584,12 @@ model IndustryPackInstallation {
   uninstalledAt DateTime?
   uninstalledBy String?
 
+  // Phase 2 双轨执行：Runtime 轨挂载记录（docs/pack-runtime-context-design.md §3.3）
+  // disposer 元数据数组 [{ effectIndex, disposerId, mountedAt }]，函数本体在进程内 disposerStore
+  runtimeDisposers  Json?
+  runtimeMountedAt  DateTime?
+  runtimeUnmountedAt DateTime?
+
   // 失败原因
   errorMessage String?
 

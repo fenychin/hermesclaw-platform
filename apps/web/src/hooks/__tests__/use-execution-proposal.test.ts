@@ -16,7 +16,7 @@ import { useExecutionProposal } from "@/hooks/use-execution-proposal"
 import {
   EXECUTION_PROPOSAL_VERSION,
   type ExecutionProposal,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 const mockFetch = vi.fn()
 vi.stubGlobal("fetch", mockFetch)

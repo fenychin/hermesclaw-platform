@@ -138,7 +138,9 @@ function makePathRequest(url: string, headers: Record<string, string> = {}): Req
 
 describe("GET /api/openclaw/channels", () => {
   it("列出渠道", async () => {
-    const res = await listChannelsGet()
+    // withRBAC 需要真实 Request 执行 CSRF 校验（GET 幂等直接放行）
+    const req = new Request("http://localhost/api/openclaw/channels", { method: "GET" })
+    const res = await listChannelsGet(req)
     expect(res.status).toBe(200)
     const json = await res.json()
     expect(json.ok).toBe(true)
@@ -240,7 +242,9 @@ describe("DELETE /api/openclaw/channels/[channel]", () => {
 
   it("未知渠道 → 400", async () => {
     const ctx = { params: Promise.resolve({ channel: "magic" }) }
-    const res = await singleChannelDelete({} as never, ctx)
+    // withRBAC 需要真实 Request 执行 CSRF 校验（测试环境 NODE_ENV≠production，缺 Origin 放行）
+    const req = new Request("http://localhost/api/openclaw/channels/magic", { method: "DELETE" })
+    const res = await singleChannelDelete(req, ctx)
     expect(res.status).toBe(400)
   })
 })

@@ -5,8 +5,8 @@
  *       编排（达标产提案 + 审批单 / 不达标拒绝不产审批单）。
  */
 import { describe, it, expect, vi } from "vitest"
-import type { CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
-import { EvolutionProposalSchema } from "@hermesclaw/event-contracts"
+import type { CapabilityRuntimeStatusV1 } from "@orrix/agent-os/event-contracts"
+import { EvolutionProposalSchema } from "@orrix/agent-os/event-contracts"
 import {
   buildPromotionProposal,
   buildRevocationProposal,

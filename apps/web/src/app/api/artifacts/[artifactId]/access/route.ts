@@ -25,15 +25,15 @@ import { buildWorkspaceContext } from "@/lib/workspace"
 import { errorResponse } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import {
   validateAccessGrant,
   consumeAccessGrantAtomically,
   recordIntegrityCheck,
   quarantineArtifact,
 } from "@/lib/server/artifact-service"
-import { createLocalFilesystemAdapter } from "@hermesclaw/openclaw-adapter"
-import { computeSha256 } from "@hermesclaw/openclaw-adapter"
+import { createLocalFilesystemAdapter } from "@orrix/agent-os/adapter"
+import { computeSha256 } from "@orrix/agent-os/adapter"
 
 const DEFAULT_STORAGE_ROOT = process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT ?? "/tmp/openclaw-artifacts"
 

@@ -1,9 +1,12 @@
 /**
  * 询盘 API 路由
  *
- * 三域原则：询盘业务逻辑属于外贸行业包（industry-packs/foreign-trade），
+ * 三域原则：询盘业务逻辑属于行业包（industry-packs/<packId>），
  * 本路由仅作为通用 HTTP 入口通过动态 import 调用行业包 handler，
  * 避免 Hermes 控制平面对行业包代码产生编译期硬依赖。
+ *
+ * Phase 6 P6-1 能力缝正式化：handler 路径按 workspace 上下文的 industryId
+ * （由 IndustryPackInstallation 推导）动态解析，路由内零行业常量。
  */
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { type WorkspaceContext } from "@/lib/workspace"
@@ -15,20 +18,22 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { WorkflowSchedulerService } from "@/lib/server/workflow/scheduler"
 import { executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
+import { loadPackSrcModule } from "@/lib/server/pack-module-loader"
 
-async function loadInquiryHandlers() {
+async function loadInquiryHandlers(industryId: string | undefined) {
+  if (!industryId) return null
   try {
-    // 动态加载外贸行业包 handler。路径以变量形式传入，避免 Hermes 控制平面
-    // 对行业包产生编译期模块解析依赖——删除行业包后本路由仍可编译，
+    // 动态加载行业包 handler。按磁盘绝对路径（相对 src/）运行时 import，
+    // 对 bundler 透明、避免生产构建静态解析失败；删除行业包后本路由仍可编译，
     // 仅在运行时返回 503 降级。
-    const handlerPath = "@foreign-trade/handlers/inquiry-handler"
-    const mod: any = await import(/* @vite-ignore */ handlerPath)
+    const mod: any = await loadPackSrcModule(industryId, "handlers/inquiry-handler")
     return {
       listInquiries: mod.listInquiries as (input: any, deps: { prisma: typeof prisma }) => Promise<any>,
       createInquiry: mod.createInquiry as (input: any, deps: { prisma: typeof prisma }) => Promise<any>,
     }
   } catch (error) {
-    logger.warn("[InquiryRoute] 外贸行业包 inquiry-handler 不可用", {
+    logger.warn("[InquiryRoute] 行业包 inquiry-handler 不可用", {
+      industryId,
       error: error instanceof Error ? error.message : String(error),
     })
     return null
@@ -36,9 +41,9 @@ async function loadInquiryHandlers() {
 }
 
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
-  const handlers = await loadInquiryHandlers()
+  const handlers = await loadInquiryHandlers(ctx.industryId)
   if (!handlers) {
-    return errorResponse("外贸行业包未安装或不可用", 503)
+    return errorResponse("行业包未安装或不可用", 503)
   }
 
   try {
@@ -61,9 +66,9 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
 }, "VIEWER")
 
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
-  const handlers = await loadInquiryHandlers()
+  const handlers = await loadInquiryHandlers(ctx.industryId)
   if (!handlers) {
-    return errorResponse("外贸行业包未安装或不可用", 503)
+    return errorResponse("行业包未安装或不可用", 503)
   }
 
   const parsed = validateBody(await request.json(), InquiryCreateSchema)

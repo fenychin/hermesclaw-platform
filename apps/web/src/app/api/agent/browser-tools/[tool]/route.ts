@@ -26,7 +26,7 @@ import {
   browserInputText,
   browserListInputs,
   browserListClickables,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 import { createBrowserAIDepsHandle } from "@/lib/server/browser/ai-bridge"
 
 // 工具白名单（与 hermes-kernel handler 一致）

@@ -32,7 +32,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { selectModel } from "@/lib/server/model-router"
 import { callLlmText } from "@/lib/server/llm-provider"
 import { storeReceipt } from "@/lib/server/receipt-store"
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryPrompt } from "@orrix/agent-os/sdk"
 import { logger } from "@/lib/logger"
 
 export class AgentExecuteError extends Error {

@@ -28,7 +28,7 @@ import type {
   MarketIntelligence,
   Quotation,
 } from '@/types'
-import { ProposalTriggerReason } from '@hermesclaw/event-contracts'
+import { ProposalTriggerReason } from '@orrix/agent-os/event-contracts'
 
 // ============================================================
 // 技能 Skills（12 个）

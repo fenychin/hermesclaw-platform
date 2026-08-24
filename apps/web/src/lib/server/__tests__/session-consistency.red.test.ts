@@ -93,12 +93,12 @@ vi.mock('@/lib/server/session-migration-adapter', () => ({
 }))
 
 // mock openclaw-adapter 的 emitEvent（session-migration-adapter 内部依赖）
-vi.mock('@hermesclaw/openclaw-adapter', () => ({
+vi.mock('@orrix/agent-os/adapter', () => ({
   emitEvent: vi.fn(),
 }))
 
 // mock event-contracts 常量
-vi.mock('@hermesclaw/event-contracts', () => ({
+vi.mock('@orrix/agent-os/event-contracts', () => ({
   EXECUTION_EVENT_VERSION: '1.0',
   RUNTIME_POOL_CONTRACT_VERSION: '1.0',
   validateChannelMetadataWithVersion: vi.fn((m: any) => ({

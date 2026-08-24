@@ -12,7 +12,7 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
-      - name: 验证契约包零运行时依赖
+      - name: 验证伞包自包含（无 @hermesclaw 私有依赖）
         run: |
-          cd packages/event-contracts
-          node -e "const pkg=require('./package.json'); const deps=Object.keys(pkg.dependencies||{}); if(deps.filter(d=>d!=='zod').length>0) { console.error('❌ event-contracts 有非 zod 依赖！'); process.exit(1); } console.log('✅ 契约包依赖检查通过')"
+          cd packages/agent-os
+          node -e "const pkg=require('./package.json'); const deps=Object.keys({...pkg.dependencies,...pkg.peerDependencies}); if(deps.some(d=>d.startsWith('@hermesclaw/'))) { console.error('❌ @orrix/agent-os 仍依赖 @hermesclaw/* 私有作用域！'); process.exit(1); } console.log('✅ @orrix/agent-os 自包含检查通过')"

@@ -1,0 +1,96 @@
+# customer-profile-v1 ScenarioPack — 客户画像构建场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: customer-profile-v1
+version: "1.0.0"
+name: "客户画像构建 v1"
+description: >
+  整合多渠道公开信息，为指定客户自动构建完整画像：
+  基本信息 → 多渠道情报采集 → 结构化画像输出。
+
+entrypoint: workflow
+entrypointId: customer-profile
+
+requiredWorkflows:
+  - customer-profile
+requiredSkills:
+  - customer-profile
+  - company-intelligence
+  - website-discovery
+requiredAgents:
+  - agent-004
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false  # 纯公开信息研究，无外部写动作
+
+tokenPolicy:
+  maxRealLlmCalls: 5
+  allowedLlmNodeIds:
+    - profile-build
+    - channel-research
+  contextBudget: 8000
+
+inputSchema:
+  type: object
+  required:
+    - company_name
+    - country
+    - business_type
+  properties:
+    company_name:
+      type: string
+      title: "客户公司名"
+      description: "目标客户公司名称"
+      ui:widget: text
+    country:
+      type: string
+      title: "所在国家"
+      description: "客户所在国家或地区"
+      ui:widget: text
+    business_type:
+      type: string
+      title: "业务类型"
+      description: "客户业务类型"
+      enum:
+        - importer
+        - brand
+        - retailer
+        - engineer
+      ui:widget: select
+
+displaySchema:
+  title: "客户画像构建"
+  summary: >
+    AI 将整合多渠道公开信息，为您的目标客户构建完整画像，
+    输出结构化档案供销售跟进直接消费。
+  steps:
+    - id: "input"
+      title: "输入客户信息"
+      description: "填写客户公司名、国家与业务类型"
+      order: 1
+    - id: "research"
+      title: "多渠道情报采集"
+      description: "采集官网、社媒等公开渠道信息"
+      order: 2
+    - id: "profile"
+      title: "画像输出"
+      description: "生成结构化客户档案"
+      order: 3
+
+evaluationSchema:
+  type: object
+  properties:
+    profileCompleteness:
+      type: number
+      description: "画像完整度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - customer-profile
+  - research
+  - crm
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

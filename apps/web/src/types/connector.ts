@@ -5,7 +5,7 @@
  * 三域归属：OpenClaw Execution Runtime（连接器健康状态 / ActionReceipt / ConnectorLease）
  */
 
-import type { AutomationLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 export type ConnectorStatus = 'connected' | 'available' | 'error' | 'connecting'
 export type ConnectorCategory = 'email' | 'im' | 'crm' | 'erp' | 'document' | 'data' | 'api'

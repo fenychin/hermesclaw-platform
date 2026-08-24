@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { ExecutionProposalPanel } from "../execution-proposal-panel"
-import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalProjection } from "@orrix/agent-os/event-contracts"
 
 // ─── 辅助函数：构造合法 ExecutionProposalProjection ─────────────────
 

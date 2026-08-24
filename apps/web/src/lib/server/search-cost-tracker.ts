@@ -10,7 +10,7 @@
  * - 供监控面板和告警系统调用
  */
 
-import { getTavilyUsageStats, clearTavilyCache } from "@hermesclaw/openclaw-adapter"
+import { getTavilyUsageStats, clearTavilyCache } from "@orrix/agent-os/adapter"
 import { getLlmUsageStats, resetLlmUsageStats } from "./llm-provider"
 
 // ─── 定价配置（基于 2026-07 公开价格，可按需调整）─────────────────────

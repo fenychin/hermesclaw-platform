@@ -178,7 +178,7 @@ HermesClaw-v3/
 | `ContextCapsule` | context-security.ts | 上下文安全胶囊 |
 | `ArtifactBlock` | artifact.ts | 文件产物投影 |
 
-### 3.3 packages/hermes-kernel — Hermes 控制内核
+### 3.3 packages/agent-os/src/kernel — Hermes 控制内核
 
 **职责**: 策略评估、记忆管理、工作流编排、意图分类、审批门控。**禁止导入 React/UI 依赖**。
 
@@ -204,7 +204,7 @@ HermesClaw-v3/
 | `research/` | `startResearchWorkflow`, `validateResearchReport`, `evaluateResearchReport` | 研究报告工作流 |
 | `budget/` | `checkBudget`, `emptyBudgetUsage` | 预算判定 |
 
-### 3.4 packages/openclaw-adapter — OpenClaw 执行适配器
+### 3.4 packages/agent-os/src/adapter — OpenClaw 执行适配器
 
 **职责**: OpenClaw 上游服务的唯一适配层，包含任务执行、浏览器自动化、文件生成、搜索引擎、事件流。**禁止含 React/UI 依赖**。
 
@@ -227,7 +227,7 @@ HermesClaw-v3/
 | `action-receipt-publisher.ts` | `publishActionReceipt` | ActionReceipt 发布 |
 | `execution-event-publisher.ts` | `publishExecutionEvent` | ExecutionEvent 发布 |
 
-### 3.5 packages/industry-pack-sdk — 行业包 SDK
+### 3.5 packages/agent-os/src/sdk — 行业包 SDK
 
 **职责**: 行业包的装载、校验、Schema 定义。**禁止写具体行业业务实现，禁止引用 hermes-kernel 或 openclaw-adapter 内部**。
 
@@ -519,7 +519,7 @@ POST 请求处理流程:
 
 ### 7.2 工作流引擎 (Workflow Engine)
 
-**核心文件**: `packages/hermes-kernel/src/handlers/workflow-handler.ts`
+**核心文件**: `packages/agent-os/src/kernel/handlers/workflow-handler.ts`
 
 **工作流生命周期**:
 ```
@@ -543,13 +543,13 @@ HarnessProposal (提案)
 ```
 
 **核心文件**:
-- `packages/hermes-kernel/src/handlers/harness-handler.ts`
-- `packages/hermes-kernel/src/harness/lifecycle.ts`
+- `packages/agent-os/src/kernel/handlers/harness-handler.ts`
+- `packages/agent-os/src/kernel/harness/lifecycle.ts`
 - `apps/web/src/lib/server/harness-eval.ts`
 
 ### 7.4 记忆系统 (Memory System)
 
-**核心文件**: `packages/hermes-kernel/src/memory/`
+**核心文件**: `packages/agent-os/src/kernel/memory/`
 
 **三层记忆架构**:
 - `session` — 会话级 (短期)
@@ -560,7 +560,7 @@ HarnessProposal (提案)
 
 ### 7.5 研究报告工作流 (Research Workflow)
 
-**核心文件**: `packages/hermes-kernel/src/research/workflow.ts`
+**核心文件**: `packages/agent-os/src/kernel/research/workflow.ts`
 
 **8 节点工作流**:
 1. Plan (规划) → 2. Search (搜索) → 3. Extract (提取) → 4. Compose (撰写)
@@ -665,7 +665,7 @@ HarnessProposal (提案)
 
 - `IntelEventBus` (contexts/intel-event-bus.ts) — 情报事件总线
 - `EventBus` (lib/client/event-bus.ts) — 通用客户端事件总线
-- `openclaw-adapter/event-stream` — 服务端事件发射器
+- `agent-os/src/adapter/event-stream` — 服务端事件发射器
 
 ---
 
@@ -677,7 +677,7 @@ HarnessProposal (提案)
 ┌─────────────────────────────────────────────────────────────────┐
 │                    浏览器自动化子系统                              │
 ├─────────────────────────────────────────────────────────────────┤
-│  openclaw-adapter/src/browser/                                   │
+│  agent-os/src/adapter/browser/                                     │
 │  ├── browser-runtime.ts          # 浏览器运行时主入口              │
 │  ├── session-manager.ts          # 会话管理器                    │
 │  ├── screencast-session.ts       # CDP Screencast 会话            │
@@ -696,7 +696,7 @@ HarnessProposal (提案)
 │  ├── browser-screencast-server.ts # Screencast WebSocket 服务器   │
 │  └── browser/ai-bridge.ts         # AI 工具调用桥接              │
 ├─────────────────────────────────────────────────────────────────┤
-│  hermes-kernel/src/handlers/                                      │
+│  agent-os/src/kernel/handlers/                                      │
 │  └── browser-handler.ts           # AI 可调用的浏览器工具函数     │
 └─────────────────────────────────────────────────────────────────┘
 ```

@@ -12,14 +12,14 @@
  * 配套 actorFromSession() 从登录会话解析操作者标识。
  *
  * 推荐导入：
- *   import { AuditAction } from "@hermesclaw/event-contracts"
+ *   import { AuditAction } from "@orrix/agent-os/event-contracts"
  *   await writeAuditLog({ ..., action: AuditAction.CONNECTOR_EXECUTE })
  */
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { auth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
-import type { AutomationLevel, AuditAction as AuditActionType } from "@hermesclaw/event-contracts"
+import type { AutomationLevel, AuditAction as AuditActionType } from "@orrix/agent-os/event-contracts"
 import type { AuditRiskLevel } from "@/types"
 
 // ==============================

@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 
 export interface CollapsibleSectionsProps {
   report: ResearchReportBodyV2;

@@ -32,7 +32,7 @@ import { checkInternalToken } from "@/lib/server/internal-auth"
 import { writeAuditLog } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { logger } from "@/lib/logger"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export const dynamic = "force-dynamic"
 

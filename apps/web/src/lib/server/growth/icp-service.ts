@@ -1,16 +1,34 @@
 /**
  * Growth Pack ICP 服务（CC-3）——ICP 画像 CRUD，全部写审计
  *
- * 域：apps/web 集成层（复用 Prisma + writeAuditLog；业务校验用 SDK IcpProfileSchema）
+ * 域：apps/web 集成层（复用 Prisma + writeAuditLog；业务校验用行业包 IcpProfileSchema）
  * 多租户隔离：所有查询/写入强制 workspaceId 过滤（cross-tenant 测试覆盖）
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import { IcpProfileSchema } from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthSchemas } from "./pack-modules"
 
-const IcpCreateInputSchema = IcpProfileSchema.omit({ id: true, workspaceId: true, createdAt: true, updatedAt: true })
-const IcpUpdateInputSchema = IcpProfileSchema.partial().omit({ id: true, workspaceId: true, createdAt: true, updatedAt: true })
+/**
+ * 派生输入 schema 原为编译期初始化（IcpProfileSchema.omit/.partial().omit）；
+ * P6-2 行业包动态化后改为惰性构建：首次调用时加载 schemas 模块派生并缓存。
+ */
+let derivedSchemas: {
+  IcpCreateInputSchema: Awaited<ReturnType<typeof loadGrowthSchemas>>["IcpProfileSchema"]
+  IcpUpdateInputSchema: Awaited<ReturnType<typeof loadGrowthSchemas>>["IcpProfileSchema"]
+} | undefined
+
+async function getIcpSchemas() {
+  if (!derivedSchemas) {
+    const schemas = await loadGrowthSchemas()
+    const IcpProfileSchema = schemas.IcpProfileSchema
+    derivedSchemas = {
+      IcpCreateInputSchema: IcpProfileSchema.omit({ id: true, workspaceId: true, createdAt: true, updatedAt: true }),
+      IcpUpdateInputSchema: IcpProfileSchema.partial().omit({ id: true, workspaceId: true, createdAt: true, updatedAt: true }),
+    }
+  }
+  return derivedSchemas
+}
 
 export async function listIcpProfiles(workspaceId: string) {
   return prisma.icpProfile.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" } })
@@ -25,6 +43,7 @@ export async function createIcpProfile(
   actor: string,
   input: unknown,
 ) {
+  const { IcpCreateInputSchema } = await getIcpSchemas()
   const validated = IcpCreateInputSchema.parse(input)
   const id = `icp-${crypto.randomUUID()}`
   const created = await prisma.icpProfile.create({
@@ -51,6 +70,7 @@ export async function updateIcpProfile(
 ) {
   const existing = await getIcpProfile(workspaceId, id)
   if (!existing) return null
+  const { IcpUpdateInputSchema } = await getIcpSchemas()
   const validated = IcpUpdateInputSchema.parse(input)
   const updated = await prisma.icpProfile.update({
     where: { id },

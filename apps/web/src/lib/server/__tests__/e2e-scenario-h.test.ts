@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
-import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import request from "supertest"
 import { createServer, IncomingMessage, ServerResponse } from "http"

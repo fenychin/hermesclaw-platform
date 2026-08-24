@@ -8,7 +8,7 @@
  * dispatch API 不接受 connectorId、URL、recipient、raw connector payload 覆盖。
  */
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
-import { ExecutionProposalDispatchRequestSchema } from "@hermesclaw/event-contracts"
+import { ExecutionProposalDispatchRequestSchema } from "@orrix/agent-os/event-contracts"
 import { dispatchExecutionProposal } from "@/lib/server/execution-proposal-dispatch-service"
 
 export const POST = withRBAC<RouteContext<{ proposalId: string }>>(

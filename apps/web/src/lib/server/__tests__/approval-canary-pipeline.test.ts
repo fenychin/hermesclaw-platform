@@ -16,7 +16,7 @@
  *      CanaryAlreadyExistsError / Snapshot not found）有兜底审计，不再 500
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 
 // ─── Mocks ──────────────────────────────────────────────────────────────
 
@@ -92,7 +92,7 @@ vi.mock("@/lib/server/workflow/runtime-engine", () => ({
 
 import { decideProposal } from "../harness-proposal-service";
 import { decideApprovalCheckpoint } from "../approval";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 
 // ─── Tests ──────────────────────────────────────────────────────────────
 

@@ -12,7 +12,7 @@
  * 5. AnswerStreamUiState.phase 只表示前端看到的流状态，最终治理以 answer.governance 为准
  * 6. 所有 UI projection 避免 any；旧 trace 隔离为 unknown
  */
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 消息类型分流

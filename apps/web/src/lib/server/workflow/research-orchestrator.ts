@@ -32,8 +32,8 @@ import {
   type ResearchRunResult,
   type ResearchEvidencePack,
   type ResearchEvidenceItem,
-} from "@hermesclaw/event-contracts"
-import { startResearchWorkflow, HermesWorkflowError } from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/event-contracts"
+import { startResearchWorkflow, HermesWorkflowError } from "@orrix/agent-os/kernel"
 
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
@@ -46,19 +46,19 @@ import { actorFromSession } from "@/lib/server/audit"
 import { storeExecutionSummary, computeExecutionSummaryAggregates } from "@/lib/server/execution-summary-store"
 import { recordEvaluationReport } from "@/lib/server/workflow/evaluation-report-store"
 import { saveSearchReportV2 } from "@/lib/server/workflow/research-report-persist"
-import { createOpenClawAdapter, type ExecutionAdapter } from "@hermesclaw/openclaw-adapter"
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
-import { ApprovalTriggerReason, AuditAction, ProposalTriggerReason, type ResearchProfileResolution } from "@hermesclaw/event-contracts"
+import { createOpenClawAdapter, type ExecutionAdapter } from "@orrix/agent-os/adapter"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { ApprovalTriggerReason, AuditAction, ProposalTriggerReason, type ResearchProfileResolution } from "@orrix/agent-os/event-contracts"
 import {
   resolveResearchReportProfile,
   type PackProfileSource,
   type SnapshotSource,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 import {
   createResearchProfilePackSource,
 } from "@/lib/server/research-profile-pack-source"
 import { createResearchProfileSnapshotSource } from "@/lib/server/research-profile-governance"
-import type { ResearchReportProfile } from "@hermesclaw/event-contracts"
+import type { ResearchReportProfile } from "@orrix/agent-os/event-contracts"
 
 export interface ResearchOrchestratorInput {
   request: ResearchRequestInput
@@ -384,7 +384,7 @@ export async function runResearchOrchestrator(
         traceId: a.traceId,
       })
     },
-    persistReport: async (input: { report: import("@hermesclaw/event-contracts").ResearchReportBodyV2; metadata: import("@hermesclaw/hermes-kernel").ResearchReportMetadata; previousRevisionId?: string }) => {
+    persistReport: async (input: { report: import("@orrix/agent-os/event-contracts").ResearchReportBodyV2; metadata: import("@orrix/agent-os/kernel").ResearchReportMetadata; previousRevisionId?: string }) => {
       return await saveSearchReportV2Fn({
         report: input.report,
         metadata: input.metadata,
@@ -395,7 +395,7 @@ export async function runResearchOrchestrator(
         actor,
       })
     },
-    recordEvaluationReport: async (input: { evaluation: import("@hermesclaw/event-contracts").EvaluationReport; mergedIssues: import("@hermesclaw/event-contracts").QualityIssue[] }) => {
+    recordEvaluationReport: async (input: { evaluation: import("@orrix/agent-os/event-contracts").EvaluationReport; mergedIssues: import("@orrix/agent-os/event-contracts").QualityIssue[] }) => {
       return await recordEvalFn({
         evaluation: input.evaluation,
         mergedIssues: input.mergedIssues,
@@ -928,7 +928,7 @@ async function runWorkflowOnFailureFallback(args: {
   })
 
   // 写 EvaluationReport(failed/degraded) + ExecutionSummary
-  const fallbackEval: import("@hermesclaw/event-contracts").EvaluationReport = {
+  const fallbackEval: import("@orrix/agent-os/event-contracts").EvaluationReport = {
     reportId: `eval-${args.workflowRunId}`,
     workspaceId: args.workspaceId,
     triggeredBy: "auto",

@@ -20,7 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { createApprovalCheckpoint } from "@/lib/server/approval";
 import { writeAuditLog } from "@/lib/server/audit";
 import { ApiResponse } from "@/lib/server/api-response";
-import type { AutomationLevel } from "@hermesclaw/event-contracts";
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 
 // =====================================================================
 // 自动化等级解析（与 lib/server/connectors.ts 保持一致，避免分裂）

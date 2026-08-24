@@ -8,8 +8,8 @@ import type {
   CapabilityType,
   CapabilityStatus,
   HealthStatus
-} from "@hermesclaw/event-contracts"
-import type { RuntimePoolManager, RuntimeBindingSnapshot } from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/event-contracts"
+import type { RuntimePoolManager, RuntimeBindingSnapshot } from "@orrix/agent-os/runtime-pool"
 
 // 健康度计算阈值（顶层常量，不得内联）
 export const HEALTH_SUCCESS_RATE_HEALTHY = 0.95     // 成功率 >= 95% → healthy

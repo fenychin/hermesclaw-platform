@@ -19,14 +19,11 @@ import { resolve, dirname } from "node:path"
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const BASELINE = resolve(ROOT, ".eslint-baseline.json")
 
-/** 各包（独立 eslint 配置，需在各自目录内跑 eslint 才会命中对应 config）。 */
+/** 各包（独立 eslint 配置，需在各自目录内跑 eslint 才会命中对应 config）。
+ * Phase 5 后底座收敛为单一伞包 packages/agent-os。 */
 const PACKAGES = [
   { dir: "apps/web", baseline: true },
-  { dir: "packages/event-contracts", baseline: false },
-  { dir: "packages/hermes-kernel", baseline: false },
-  { dir: "packages/openclaw-adapter", baseline: false },
-  { dir: "packages/industry-pack-sdk", baseline: false },
-  { dir: "packages/hermes-runtime-pool", baseline: false },
+  { dir: "packages/agent-os", baseline: false },
   { dir: "packages/shared-types", baseline: false },
 ]
 

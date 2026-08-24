@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"; import { evaluateCanaryHealth } from "@/lib/server/canary"; import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"
-import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel"
+import { DEFAULT_CANARY_THRESHOLDS } from "@orrix/agent-os/kernel"
 import { writeAuditLog } from "@/lib/server/audit"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 

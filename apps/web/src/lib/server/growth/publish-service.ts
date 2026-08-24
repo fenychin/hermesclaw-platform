@@ -11,12 +11,9 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import {
-  checkDistributionMode,
-  type DistributionPlatform,
-  type DistributionMode,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { DistributionPlatform, DistributionMode } from "./pack-contract-types"
 
 export interface PublishReceiptResult {
   platform: DistributionPlatform
@@ -50,7 +47,8 @@ export async function publishToPlatforms(
   if (!master) throw new Error(`成片 ${input.masterVideoId} 不存在或跨租户`)
 
   // 分发模式门禁
-  const modeCheck = checkDistributionMode(input.distributionMode, false)
+  const content = await loadGrowthContent()
+  const modeCheck = content.checkDistributionMode(input.distributionMode, false)
   if (!modeCheck.ok) throw new Error(modeCheck.reason)
 
   // SEMI_AUTO：验证 approve-publish 审批已批准

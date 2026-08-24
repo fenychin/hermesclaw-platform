@@ -41,7 +41,7 @@ import {
   type ConversationIntent,
   type EvidenceRef,
   type ExecutionCandidate,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   callAnthropicStructured,
   callDeepSeekJson,

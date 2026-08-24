@@ -8,7 +8,7 @@
  * 不再手写重复 interface。
  */
 
-import type { RiskLevel, AutomationLevel } from "@hermesclaw/event-contracts"
+import type { RiskLevel, AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 // ─── 工作流相关 ──────────────────────────────────────────────
 
@@ -303,7 +303,7 @@ export interface HermesHealthCheckResponse {
 //   HermesRunWorkflowResponseSchema.parse(response)
 
 import { z } from "zod"
-import { RiskLevelSchema, AutomationLevelSchema } from "@hermesclaw/event-contracts"
+import { RiskLevelSchema, AutomationLevelSchema } from "@orrix/agent-os/event-contracts"
 
 /** Hermes 适配层契约版本（任何字段/枚举变更必须 +1） */
 export { HERMES_ADAPTER_CONTRACT_VERSION } from "@/lib/server/contract-versions"

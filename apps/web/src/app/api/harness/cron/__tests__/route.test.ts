@@ -19,7 +19,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }))
 
-vi.mock("@hermesclaw/hermes-kernel", () => ({
+vi.mock("@orrix/agent-os/kernel", () => ({
   promoteCanaryToActive: (...args: any[]) => mockPromote(...args),
 }))
 

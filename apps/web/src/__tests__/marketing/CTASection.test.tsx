@@ -1,8 +1,9 @@
 /**
  * CTASection 组件单元测试
  *
- * 邀约注册制调整后，CTA 区块不再提供个人注册表单，
- * 改为展示「邀约注册制」提示卡片。
+ * 邀约注册制（申请制）调整：
+ * CTA 区块展示「邀约注册制」提示卡片 + 申请表单
+ * （提交 /api/marketing/early-access → 管理员审批 → 邮件签发邀约）。
  */
 import { describe, it, expect } from "vitest"
 import { render, screen } from "@testing-library/react"
@@ -10,20 +11,22 @@ import { render, screen } from "@testing-library/react"
 import { CTASection } from "@/components/marketing/CTASection"
 
 describe("CTASection", () => {
-  it("renders invite-only notice instead of personal registration form", () => {
+  it("renders invite notice + application form (apply-and-review flow)", () => {
     render(<CTASection />)
     expect(screen.getByTestId("cta-invite-notice")).toBeInTheDocument()
-    // 个人注册入口已关闭：不再渲染邮箱输入框与提交按钮
-    expect(screen.queryByTestId("cta-email-input")).not.toBeInTheDocument()
-    expect(screen.queryByTestId("cta-submit-btn")).not.toBeInTheDocument()
-    expect(screen.queryByTestId("cta-form")).not.toBeInTheDocument()
+    // 申请制：渲染申请表单（企业邮箱 / 公司 / 用途 / 提交按钮），提交后走管理员审批
+    expect(screen.getByTestId("cta-form")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-email-input")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-company-input")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-usecase-input")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-submit-btn")).toBeInTheDocument()
   })
 
   it("notice shows required 邀约注册制 copy", () => {
     render(<CTASection />)
     const notice = screen.getByTestId("cta-invite-notice")
     expect(notice).toHaveTextContent(
-      "测试阶段，暂时不对外开放个人注册，实施邀约注册制，有需要请与管理员联系。",
+      "测试阶段，暂时不对外开放个人注册，实施邀约注册制。提交下方申请，管理员审核通过后将向您发送邀约邮件。",
     )
   })
 

@@ -10,7 +10,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ProposalStatus } from "@hermesclaw/event-contracts";
+import type { ProposalStatus } from "@orrix/agent-os/event-contracts";
 
 /** 移动端审批卡片（UI 展示用，非合约层 HarnessProposal） */
 interface MobileApprovalCard {

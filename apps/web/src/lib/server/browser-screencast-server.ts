@@ -26,7 +26,7 @@ import crypto from "crypto"
 
 /** Screencast session 句柄（由 openclaw-adapter 创建） */
 interface ScreencastSessionHandle {
-  attachViewer: (viewer: import("@hermesclaw/openclaw-adapter/browser").ScreencastViewer) => void
+  attachViewer: (viewer: import("@orrix/agent-os/adapter/browser").ScreencastViewer) => void
   detachViewer: () => void
 }
 

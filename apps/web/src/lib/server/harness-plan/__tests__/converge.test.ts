@@ -6,7 +6,7 @@ import {
   convergePolicy,
   convergeAll,
 } from "../converge"
-import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
+import type { HarnessNodeResultV1 } from "@orrix/agent-os/event-contracts"
 
 function result(overrides: Partial<HarnessNodeResultV1> = {}): HarnessNodeResultV1 {
   return {

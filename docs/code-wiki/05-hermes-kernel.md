@@ -2,11 +2,13 @@
 
 Hermes 控制内核是纯逻辑库，拥有意图、规划、记忆、策略、评估和处理程序调度。它与框架无关：内部没有 Next.js、Prisma、LLM SDK。所有副作用均通过 `*Deps` 接口注入。
 
-来源：[packages/hermes-kernel](../../packages/hermes-kernel/)。
+来源：[packages/agent-os/src/kernel](../../packages/agent-os/src/kernel/)。
+
+> 归档说明：该包已并入 @orrix/agent-os 伞包（Phase 5），现为内核子模块。
 
 ## 公共地面
 
-入口文件：[packages/hermes-kernel/src/index.ts](../../packages/hermes-kernel/src/index.ts)。
+入口文件：[packages/agent-os/src/kernel/index.ts](../../packages/agent-os/src/kernel/index.ts)（内核子模块，@orrix/agent-os/kernel）。
 
 出口分组如下：
 
@@ -50,7 +52,7 @@ Hermes 控制内核是纯逻辑库，拥有意图、规划、记忆、策略、�
 
 ###政策/
 
-L1-L4 矩阵。来源：[packages/hermes-kernel/src/policy/index.ts](../../packages/hermes-kernel/src/policy/index.ts)。
+L1-L4 矩阵。来源：[packages/agent-os/src/kernel/policy/index.ts](../../packages/agent-os/src/kernel/policy/index.ts)。
 
 ```ts
 type Verdict = "allowed" | "confirm" | "approval" | "blocked";
@@ -74,13 +76,13 @@ const MATRIX: Record<RiskLevel, Record<AutomationLevel, Verdict>> = {
 
 ### 安全带/
 
-住在 `packages/hermes-kernel/src/harness/`。通过 `../handlers/harness-handler` 重新导出评估编排。
+住在 `packages/agent-os/src/kernel/harness/`。通过 `../handlers/harness-handler` 重新导出评估编排。
 
 值得注意的文件：`lifecycle.ts`（Canary（灰度）/升级/回滚阈值），以及间接导入的子模块。
 
 ### 处理程序/
 
-[packages/hermes-kernel/src/handlers](../../packages/hermes-kernel/src/handlers/) 下有 12 个处理程序：|处理程序 |公开函数|使用网站 |
+[packages/agent-os/src/kernel/handlers](../../packages/agent-os/src/kernel/handlers/) 下有 12 个处理程序：|处理程序 |公开函数|使用网站 |
 |---------|------------------|----------|
 |聊天处理程序.ts | `executeChatStream`、`ChatHandlerError`、`createSseResponse` | `/api/chat` |
 |任务处理程序.ts | `handleQuickTask`、`TaskHandlerError` |快速任务路线|
@@ -126,7 +128,7 @@ const MATRIX: Record<RiskLevel, Record<AutomationLevel, Verdict>> = {
 
 ### 处理程序/Harness处理程序详细信息
 
-来源：[packages/hermes-kernel/src/handlers/harness-handler.ts](../../packages/hermes-kernel/src/handlers/harness-handler.ts)。- `runHarnessEvaluation(EvalInput, deps)` 聚合信号并返回 `EvaluationResult[]`。
+来源：[packages/agent-os/src/kernel/handlers/harness-handler.ts](../../packages/agent-os/src/kernel/handlers/harness-handler.ts)。- `runHarnessEvaluation(EvalInput, deps)` 聚合信号并返回 `EvaluationResult[]`。
 - `writeProposalsFromEvaluation(WriteProposalsParams)` 坚持建议。
 - `approveHarnessProposal(HarnessApproveInput)` 决定公开提案；如果 `riskLevel >= high`，则立即获取 HarnessSnapshot 并启动 Canary。
 - `promoteCanaryToActive(...)` / `rollbackHarnessProposal(...)` 完成Canary（灰度）生命周期。
@@ -135,20 +137,20 @@ const MATRIX: Record<RiskLevel, Record<AutomationLevel, Verdict>> = {
 ## 边界规则（内核）
 
 - 不得在包根目录导入 React / Next.js / Prisma / Anthropic SDK。
-- 不得导入 `@hermesclaw/openclaw-adapter`（使用共享事件合约类型）。
+- 不得导入 `@orrix/agent-os/adapter`（使用共享事件合约类型）。
 - 每个公共函数都采用 `*Deps` 接口 - 包内没有全局单例。
 - 每个错误类型都会为调用者导出。
 
-来源：[packages/hermes-kernel/src/index.ts](../../packages/hermes-kernel/src/index.ts)顶部的文件级注释。
+来源：[packages/agent-os/src/kernel/index.ts](../../packages/agent-os/src/kernel/index.ts)顶部的文件级注释。
 
 ## 构建和测试
 
 ```bash
 # build
-pnpm --filter @hermesclaw/hermes-kernel build
+pnpm --filter @orrix/agent-os/kernel build
 
 # run unit tests
 pnpm test:kernel
 ```
 
-构建使用 `tsup` （参见 [tsup.config.ts](../../packages/hermes-kernel/tsup.config.ts)）；输出转到 `dist/`，并在 [package.json](../../packages/hermes-kernel/package.json) 中声明子路径导出。
+构建使用 `tsup` （参见 [tsup.config.ts](../../packages/agent-os/tsup.config.ts)）；输出转到 `dist/`，并在 [package.json](../../packages/agent-os/package.json) 中声明子路径导出。

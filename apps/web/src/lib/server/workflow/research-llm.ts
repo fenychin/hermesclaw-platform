@@ -14,13 +14,13 @@ import type {
   ResearchPlan,
   ResearchReportBodyV2,
   QualityIssue,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   buildResearchPlanPrompt,
   buildResearchComposePrompt,
   buildResearchQualityEvalPrompt,
   buildResearchRewritePrompt,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 
 /** 默认 mock LLM —— 简单路由(PR-3 demo);生产环境注入真实 provider */
 export const mockResearchLLM = {

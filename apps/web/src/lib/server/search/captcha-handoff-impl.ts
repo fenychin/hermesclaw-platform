@@ -20,11 +20,11 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import { emitEvent } from "@hermesclaw/openclaw-adapter"
-import type { HandoffEvidence, HandoffResult } from "@hermesclaw/openclaw-adapter"
-import type { SearchTaskEnvelope, SearchFailureReason } from "@hermesclaw/event-contracts"
+import { emitEvent } from "@orrix/agent-os/adapter"
+import type { HandoffEvidence, HandoffResult } from "@orrix/agent-os/adapter"
+import type { SearchTaskEnvelope, SearchFailureReason } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
-import { ApprovalTriggerReason, type RiskLevel } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, type RiskLevel } from "@orrix/agent-os/event-contracts"
 
 /**
  * P0-C2 修复：SearchRiskLevel (L1_low/L2_medium/L3_high/L4_critical) → RiskLevel (low/medium/high/critical)

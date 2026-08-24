@@ -15,7 +15,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import { AnswerEvidenceItem } from "./answer-evidence-item"
 
 export interface AnswerEvidenceDrawerProps {

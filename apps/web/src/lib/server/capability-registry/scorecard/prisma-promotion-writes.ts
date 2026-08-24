@@ -8,7 +8,7 @@
  * 三域归属：Hermes Control Kernel 治理面写路径（经审批，不触发任何 Edge 调用）。
  */
 import { auditedRegistryWrite } from "../fail-closed-audit"
-import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import type { PromotionWriteDeps } from "./promotion-proposal"
 
 interface PromotionAuditPayload {

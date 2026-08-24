@@ -23,7 +23,7 @@
  * @module apps/web
  */
 
-import type { CapabilityType } from "@hermesclaw/event-contracts"
+import type { CapabilityType } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 统一 Connector Schema

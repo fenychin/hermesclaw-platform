@@ -11,14 +11,9 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { dispatchEnvelope } from "@/lib/server/workflow/runtime-engine"
-import { AuditAction, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
-import {
-  summarizePerformance,
-  evaluateAgainstBaseline,
-  suggestNextTopic,
-  detectDegradation,
-  type AttributionDimension,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction, ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { AttributionDimension } from "./pack-contract-types"
 
 /** 评估 + 下一条选题建议（Hermes 侧，行业投影，非 EvaluationReport 新写） */
 export async function evaluateAndPropose(
@@ -29,18 +24,19 @@ export async function evaluateAndPropose(
   const snapshots = await prisma.performanceSnapshot.findMany({ where: { workspaceId, workflowRunId } })
   if (snapshots.length === 0) throw new Error("无监控快照，无法评估")
 
-  const current = summarizePerformance(snapshots)
+  const content = await loadGrowthContent()
+  const current = content.summarizePerformance(snapshots)
   const baseline = { totalViews: 0, avgCompletionRate: 0.4, totalEngagement: 0, totalFollowers: 0, totalConversions: 0 }
-  const verdict = evaluateAgainstBaseline(current, baseline)
+  const verdict = content.evaluateAgainstBaseline(current, baseline)
 
   // 归因维度：从快照平台 + 钩子类型（简化：用平台做归因）
   const attribution: AttributionDimension[] = [
     { hookType: "反常识开场", score: current.avgCompletionRate },
     { hookType: "数据冲击", score: current.avgCompletionRate * 0.8 },
   ]
-  const suggestion = suggestNextTopic(attribution)
+  const suggestion = content.suggestNextTopic(attribution)
 
-  const degradation = detectDegradation(snapshots)
+  const degradation = content.detectDegradation(snapshots)
 
   await writeAuditLog({
     actor,
@@ -87,7 +83,7 @@ export async function requestNextApproval(
  * 反哺闭环派发时按需从行业包 DAG 补齐 Workflow 记录，避免整包重装。
  */
 async function ensureContentFactoryWorkflow(workspaceId: string, actor: string) {
-  const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+  const { compilePackManifest } = await import("@orrix/agent-os/sdk")
   const manifest = compilePackManifest("foreign-trade")
   const entry = manifest.capabilities.find((c: any) => c.id === "content-factory" && c.type === "workflow")
   if (!entry?.workflowDefinition) throw new Error("行业包缺少 content-factory 工作流定义（需更新 industry-packs）")

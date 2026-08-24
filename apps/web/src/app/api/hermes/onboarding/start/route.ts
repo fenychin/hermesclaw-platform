@@ -26,13 +26,15 @@ import { prisma } from "@/lib/prisma"
 import {
   resolveScenarioRef,
   loadIndustryWorkflowDag,
-} from "@hermesclaw/industry-pack-sdk"
-import { AuditAction } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { ensureOnboardingWorkflow } from "@/lib/server/invite/onboarding-workflow"
 import { validateScenarioInput } from "@/lib/server/invite/scenario-validator"
 import { budgetGuard } from "@/lib/server/invite/budget-guard"
 // P0-E.2 修复：统一审计入口（替代 2 处 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+// P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
+import { DEFAULT_PACK_ID } from "@/lib/server/industry-pack-defaults"
 
 const StartOnboardingRequestSchema = z.object({
   campaignId: z.string().min(1),
@@ -141,7 +143,7 @@ export const POST = withRBAC(
     }
 
     // 3. 解析 ScenarioPack
-    const resolution = resolveScenarioRef(input.scenarioId)
+    const resolution = resolveScenarioRef(input.scenarioId, DEFAULT_PACK_ID)
     if (!resolution.resolved || !resolution.scenario) {
       return NextResponse.json(
         {

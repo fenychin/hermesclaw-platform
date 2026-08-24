@@ -12,8 +12,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { resolveBudgetTier, createResearchBudget, BudgetTracker } from "@hermesclaw/hermes-kernel"
-import type { ResearchBudgetInput } from "@hermesclaw/hermes-kernel"
+import { resolveBudgetTier, createResearchBudget, BudgetTracker } from "@orrix/agent-os/kernel"
+import type { ResearchBudgetInput } from "@orrix/agent-os/kernel"
 
 // ─── 测试工具 ─────────────────────────────────────────────────────────
 

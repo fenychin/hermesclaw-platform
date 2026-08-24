@@ -39,7 +39,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 import { Button as UIButton } from "@/components/ui/button";
 
 const FINDING_KIND_LABEL: Record<

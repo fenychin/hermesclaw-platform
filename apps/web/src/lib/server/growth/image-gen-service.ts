@@ -12,8 +12,8 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import { checkBudget } from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
 
 /** 模型显示名 → slug（与 personas API 的 RenderProfile 匹配口径一致） */
 function modelSlug(displayName: string): string {
@@ -57,7 +57,8 @@ export async function generateImages(
   if (!render) throw new Error(`RenderProfile 不存在：模型「${input.model}」未配置渲染档案，请刷新重试或联系管理员`)
 
   // 成本熔断：count × unitPrice
-  const budget = checkBudget(count, 1, render.unitPrice, render.maxCostPerRun)
+  const content = await loadGrowthContent()
+  const budget = content.checkBudget(count, 1, render.unitPrice, render.maxCostPerRun)
   if (!budget.ok) throw new Error(budget.reason ?? "预估成本超预算，熔断暂停")
 
   const aspectRatio = input.aspectRatio ?? "1:1"

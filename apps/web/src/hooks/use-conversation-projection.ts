@@ -13,7 +13,7 @@
  * 若消息正在流式（isStreaming），调用方应禁用此 hook。
  */
 import { useQuery, keepPreviousData } from "@tanstack/react-query"
-import type { ConversationProjection } from "@hermesclaw/event-contracts"
+import type { ConversationProjection } from "@orrix/agent-os/event-contracts"
 
 export const conversationProjectionKeys = {
   all: ["conversation-projection"] as const,

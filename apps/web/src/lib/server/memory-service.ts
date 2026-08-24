@@ -8,8 +8,8 @@ import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { withTraceStep } from "./reasoning-trace"
 import { logger } from "@/lib/logger"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
-import { SKILL_DRAFT_VERSION, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
+import { SKILL_DRAFT_VERSION, ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 // P1-6 方案A: CRUD/搜索/访问日志下沉到 kernel,apps/web 保留 audit/trace 编排层
 import {
   createMemory as kernelCreateMemory,
@@ -17,7 +17,7 @@ import {
   deleteMemory as kernelDeleteMemory,
   searchMemory as kernelSearchMemory,
   recordAccess as kernelRecordAccess,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 
 export interface CreateMemoryInput {
   type: string
@@ -54,7 +54,7 @@ export interface UpdateMemoryInput {
  * P1-6 方案A: re-export kernel 的 shouldVersion,消除重复实现。
  *             kernel 是事实上的单一真源,apps/web 仅保留导出以维护接口兼容。
  */
-export { shouldVersion } from "@hermesclaw/hermes-kernel"
+export { shouldVersion } from "@orrix/agent-os/kernel"
 
 /**
  * 核心记忆 Service 层实现

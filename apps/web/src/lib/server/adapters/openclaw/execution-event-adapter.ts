@@ -18,9 +18,9 @@
  * - 调用方接口不变：emitEvent(executionEvent) + SSE 分发
  */
 
-import { emitEvent } from "@hermesclaw/openclaw-adapter"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
-import { EXECUTION_EVENT_VERSION } from "@hermesclaw/event-contracts"
+import { emitEvent } from "@orrix/agent-os/adapter"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
+import { EXECUTION_EVENT_VERSION } from "@orrix/agent-os/event-contracts"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { GatewayClient } from "./gateway-client"

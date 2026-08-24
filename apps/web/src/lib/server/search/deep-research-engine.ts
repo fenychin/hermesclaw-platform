@@ -15,7 +15,7 @@
  * 三域原则：Hermes Control Kernel（规划/预算）+ OpenClaw Execution Runtime（执行）
  */
 
-import { searchWebBatch, isTavilyAvailable, type TavilySearchResultItem } from "@hermesclaw/openclaw-adapter"
+import { searchWebBatch, isTavilyAvailable, type TavilySearchResultItem } from "@orrix/agent-os/adapter"
 import {
   createResearchBudget,
   BudgetTracker,
@@ -23,7 +23,7 @@ import {
   type ResearchBudget,
   type BudgetTier,
   type ResearchBudgetInput,
-} from "@hermesclaw/hermes-kernel"
+} from "@orrix/agent-os/kernel"
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"

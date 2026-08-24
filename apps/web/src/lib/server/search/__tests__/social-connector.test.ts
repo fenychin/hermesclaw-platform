@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { createSocialIntentMapper, buildSiteQuery, DEFAULT_SOCIAL_PLATFORM_MAPPINGS } from "@hermesclaw/hermes-kernel"
+import { createSocialIntentMapper, buildSiteQuery, DEFAULT_SOCIAL_PLATFORM_MAPPINGS } from "@orrix/agent-os/kernel"
 
 // ─── 社交意图映射器测试 ─────────────────────────────────────────────
 

@@ -22,7 +22,7 @@ import { memo } from "react"
 import { Send, XCircle, RotateCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import type { ExecutionProposalStatus } from "@hermesclaw/event-contracts"
+import type { ExecutionProposalStatus } from "@orrix/agent-os/event-contracts"
 
 export interface ExecutionProposalActionBarProps {
   status: ExecutionProposalStatus

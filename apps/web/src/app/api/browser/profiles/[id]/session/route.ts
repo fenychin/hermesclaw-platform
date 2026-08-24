@@ -30,7 +30,7 @@ type SessionHandle = {
   userId: string
   profileId: string
   browser: unknown
-  browserSession: import("@hermesclaw/openclaw-adapter/browser").BrowserSession
+  browserSession: import("@orrix/agent-os/adapter/browser").BrowserSession
   createdAt: number
 }
 declare global {
@@ -254,7 +254,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         try {
           if (useMode === "vnc") {
             // === VNC 模式：通过 CDP 连接 Docker 容器内的 Chromium ===
-            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const adapter = await import("@orrix/agent-os/adapter/browser")
             const { createVncBrowserSession, getVncConfigFromEnv } = adapter
             const vncConfig = getVncConfigFromEnv()
             cdpEndpoint = vncConfig.cdpEndpoint
@@ -335,7 +335,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             })
           } else if (useMode === "screencast") {
             // === Screencast 模式：CDP 双向转发（不依赖 Docker/VNC）===
-            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const adapter = await import("@orrix/agent-os/adapter/browser")
             const { createScreencastBrowserSession } = adapter
             const { registerScreencastSession, getScreencastServerPort } = await import(
               "@/lib/server/browser-screencast-server"
@@ -427,7 +427,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             })
           } else {
             // === img 轮询模式：原有 Playwright 启动 ===
-            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const adapter = await import("@orrix/agent-os/adapter/browser")
             const { createPlaywrightBrowser, createPlaywrightSession } = adapter
             // P1-2 修复：生产容器以 non-root user hermes 运行，Chromium 启动需要 --no-sandbox
             // —— 之前未传 args 导致容器内 Chromium 启动失败，前端看到 500 + SVG 占位图反复刷新

@@ -17,8 +17,8 @@ import { renderHook, act, waitFor } from "@testing-library/react"
 import type {
   AnswerViewModel,
   ExecutionProposalProjection,
-} from "@hermesclaw/event-contracts"
-import { ANSWER_COMPOSITION_VERSION } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { ANSWER_COMPOSITION_VERSION } from "@orrix/agent-os/event-contracts"
 
 // Mock answer-runtime-gate，默认 enabled，可在测试中覆盖
 vi.mock("@/lib/answer-runtime-gate", () => ({

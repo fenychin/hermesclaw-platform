@@ -1,0 +1,113 @@
+# outbound-v1 ScenarioPack — 主动获客场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: outbound-v1
+version: "1.0.0"
+name: "主动获客 v1"
+description: >
+  ICP 定义 → 线索研究（≤20 条）→ AI 可解释评分 →
+  证据锚定外展草稿 → 人工审批 → 测试邮件 → 评估报告。
+  全程合规校验，未经审批不对外发送。
+
+entrypoint: workflow
+entrypointId: outbound
+
+requiredWorkflows:
+  - outbound
+requiredSkills:
+  - write-development-letter
+  - result-first-delivery
+requiredAgents:
+  - agent-001
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: true   # 线索清单与测试外发均需人工审批
+
+tokenPolicy:
+  maxRealLlmCalls: 8
+  allowedLlmNodeIds:
+    - score-prospects
+    - generate-outreach-draft
+    - evaluate-run
+  contextBudget: 12000
+
+inputSchema:
+  type: object
+  required:
+    - compliance_profile_id
+    - knowledge_evidence_refs
+  properties:
+    compliance_profile_id:
+      type: string
+      title: "合规配置"
+      description: "已批准的合规配置 ID"
+      ui:widget: text
+    knowledge_evidence_refs:
+      type: string
+      title: "知识证据引用"
+      description: "外展内容需引用的知识证据（逗号分隔）"
+      ui:widget: textarea
+    icp_definition:
+      type: string
+      title: "ICP 定义"
+      description: "目标客户画像描述（可选，已有默认 ICP 时可留空）"
+      default: ""
+      ui:widget: textarea
+
+displaySchema:
+  title: "主动获客"
+  summary: >
+    在合规前置校验下研究目标线索，AI 产出可解释评分与
+    证据锚定的个性化外展草稿；所有对外动作均需人工审批。
+  steps:
+    - id: "input"
+      title: "校验输入"
+      description: "合规配置与知识证据引用缺失即拒绝"
+      order: 1
+    - id: "research"
+      title: "研究线索"
+      description: "通过已批准数据源研究目标线索（≤20 条）"
+      order: 2
+    - id: "score"
+      title: "AI 评分"
+      description: "可解释评分（分数/理由/风险标签/证据引用）"
+      order: 3
+    - id: "approve-list"
+      title: "审批线索清单"
+      description: "人工审批线索清单（SALES_MANAGER）"
+      order: 4
+    - id: "draft"
+      title: "生成外展草稿"
+      description: "证据锚定的个性化草稿，可人工编辑 + diff"
+      order: 5
+    - id: "test-send"
+      title: "审批并发送测试邮件"
+      description: "人工审批后经 OpenClaw 发送 1 封测试邮件"
+      order: 6
+    - id: "evaluate"
+      title: "生成评估报告"
+      description: "生成本轮 EvaluationReport"
+      order: 7
+
+evaluationSchema:
+  type: object
+  properties:
+    scoreExplainability:
+      type: number
+      description: "评分可解释性评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    draftQuality:
+      type: number
+      description: "外展草稿质量评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - outbound
+  - prospecting
+  - compliance
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

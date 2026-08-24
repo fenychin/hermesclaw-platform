@@ -82,8 +82,9 @@ describe("localStorage 持久化逻辑", () => {
   });
 
   it("从 localStorage 恢复上次选择的模型", () => {
-    store[LS_KEY] = "claude-sonnet-5";
-    expect(loadSavedModel()).toBe("claude-sonnet-5");
+    // claude-sonnet-5 已下架（available:false），改用当前可用模型 kimi-k3
+    store[LS_KEY] = "kimi-k3";
+    expect(loadSavedModel()).toBe("kimi-k3");
   });
 
   it("localStorage 中模型不可用时降级为 DEFAULT_MODEL_ID", () => {

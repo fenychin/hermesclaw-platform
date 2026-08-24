@@ -13,8 +13,8 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import { checkBudget } from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
 
 /** 数字人形象预设库（TikTok 原生感取向；v1 内置 4 款，后续可配置化下发） */
 export interface AvatarPreset {
@@ -90,7 +90,8 @@ export async function composeAvatarVideo(
   if (!render) throw new Error(`RenderProfile ${input.renderProfileId} 不存在或跨租户`)
 
   // 成本熔断：数字人按 1 镜 1 候选口径（与 shot-service 同源公式）
-  const budget = checkBudget(1, 1, render.unitPrice, render.maxCostPerRun)
+  const content = await loadGrowthContent()
+  const budget = content.checkBudget(1, 1, render.unitPrice, render.maxCostPerRun)
   if (!budget.ok) throw new Error(budget.reason ?? "预估成本超预算，熔断暂停")
 
   const storyboard = (script.storyboard as unknown as Array<{ durationSec?: number }>) ?? []

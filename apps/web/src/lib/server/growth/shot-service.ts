@@ -12,12 +12,9 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import {
-  checkBudget,
-  resolveShotFailure,
-  type ShotDefinition,
-} from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { loadGrowthContent } from "./pack-modules"
+import type { ShotDefinition } from "./pack-contract-types"
 
 export interface GenerateShotsInput {
   scriptId: string
@@ -41,7 +38,8 @@ export async function generateShotCandidates(
   const candidatesPerShot = input.candidatesPerShot ?? 3
 
   // 成本熔断：超 maxCostPerRun 即暂停（应生成 Proposal）
-  const budget = checkBudget(storyboard.length, candidatesPerShot, render.unitPrice, render.maxCostPerRun)
+  const content = await loadGrowthContent()
+  const budget = content.checkBudget(storyboard.length, candidatesPerShot, render.unitPrice, render.maxCostPerRun)
   if (!budget.ok) {
     throw new Error(budget.reason ?? "预估成本超预算，熔断暂停")
   }
@@ -133,9 +131,28 @@ export async function selectShots(
   return { selections: stored }
 }
 
+/**
+ * decideShotFailure 为同步导出（对外签名不可变），无法在函数体内 await 加载器：
+ * 模块求值时预取行业包并缓存模块引用，此处同步读取（失败时重抛加载器原始错误）。
+ */
+let contentModule: Awaited<ReturnType<typeof loadGrowthContent>>
+let prefetchError: unknown
+void loadGrowthContent().then(
+  (m) => {
+    contentModule = m
+  },
+  (error) => {
+    prefetchError = error
+  },
+)
+
 /** 单镜候选全失败的处置（供 CC-10 单镜降级路径复用） */
 export function decideShotFailure(attempt: number) {
-  return resolveShotFailure(attempt)
+  if (prefetchError) throw prefetchError
+  if (!contentModule) {
+    throw new Error("Growth 行业模块尚未就绪，请稍后重试")
+  }
+  return contentModule.resolveShotFailure(attempt)
 }
 
 /** 列出脚本的分镜候选 + 已选（供抽卡室 GET，F5 前端接真实 API） */

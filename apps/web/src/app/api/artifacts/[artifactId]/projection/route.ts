@@ -16,8 +16,8 @@ import { buildWorkspaceContext } from "@/lib/workspace"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import { toSha256Prefix, type ArtifactBlock } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { toSha256Prefix, type ArtifactBlock } from "@orrix/agent-os/event-contracts"
 
 export async function GET(
   _request: NextRequest,

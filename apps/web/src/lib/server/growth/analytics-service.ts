@@ -9,8 +9,8 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
-import type { DistributionPlatform } from "@hermesclaw/industry-pack-sdk"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import type { DistributionPlatform } from "./pack-contract-types"
 
 export interface AnalyticsMetrics {
   views: number

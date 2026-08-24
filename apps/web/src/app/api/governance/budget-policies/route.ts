@@ -18,7 +18,7 @@ import {
 import {
   CreateBudgetPolicyRequestSchema,
   AuditAction,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 /** 服务层：处理 isDefault 唯一性事务 + 审计 */
 async function createBudgetPolicy(input: z.infer<typeof CreateBudgetPolicyRequestSchema>, actor: string, workspaceId: string) {

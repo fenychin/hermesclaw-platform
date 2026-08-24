@@ -1,14 +1,14 @@
 import { randomUUID } from "crypto";
 import { rateLimit } from "@/lib/rate-limit";
 import { TaskExecuteSchema, validateBody } from "@/lib/server/validators";
-import { TypedTaskInputSchema } from "@hermesclaw/event-contracts";
+import { TypedTaskInputSchema } from "@orrix/agent-os/event-contracts";
 import { isCriticalActionType, getCriticalActionTypes } from "@/lib/server/check-automation-gate";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { withRBAC } from "@/lib/server/api-handler";
 import { selectModel } from "@/lib/server/model-router";
 import { callLlmText } from "@/lib/server/llm-provider";
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk";
-import { handleQuickTask, TaskHandlerError } from "@hermesclaw/hermes-kernel";
+import { loadIndustryPrompt } from "@orrix/agent-os/sdk";
+import { handleQuickTask, TaskHandlerError } from "@orrix/agent-os/kernel";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { TRADE_AGENT_PROMPTS } from "@/lib/system-prompts";
 import { prisma } from "@/lib/prisma";

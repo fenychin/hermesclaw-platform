@@ -2,7 +2,7 @@ import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC, type
 import { withDeprecation } from '@/lib/server/capability-deprecation'
 import { resolveCapability, CapabilityNotFoundError, CapabilityYankedError } from '@/lib/server/capability-registry'
 import type { WorkspaceContext } from '@/lib/workspace'; import { prisma } from '@/lib/prisma'
-import type { CapabilityType } from '@hermesclaw/event-contracts'
+import type { CapabilityType } from '@orrix/agent-os/event-contracts'
 
 export const GET = withDeprecation(withRBAC(async (_request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
   try {

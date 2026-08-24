@@ -42,7 +42,7 @@ import {
   type CapabilityPolicyBindingV1,
   type CapabilityLifecycle,
   type ValidationError,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   auditedRegistryWrite,
   AuditWriteFailedError,

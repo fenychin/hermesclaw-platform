@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { publishToPlatforms, type PlatformPublisher } from "@/lib/server/growth/publish-service"
 import { publishTikTokVideo } from "@/lib/server/connectors/tiktok-publish-connector"
 import { publishYouTubeVideo } from "@/lib/server/connectors/youtube-publish-connector"
-import type { DistributionPlatform, DistributionMode } from "@hermesclaw/industry-pack-sdk"
+import { type DistributionPlatform, type DistributionMode } from "@/lib/server/growth/pack-contract-types"
 
 /**
  * 真实平台发布器：按平台路由到 TikTok / YouTube 连接器；

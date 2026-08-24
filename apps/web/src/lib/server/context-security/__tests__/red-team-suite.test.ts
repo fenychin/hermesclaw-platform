@@ -41,7 +41,7 @@ import {
   resetCircuitBreaker,
 } from "../emergency-circuit-breaker";
 import { resetContextSecurityAuditRecorder } from "../audit-recorder";
-import type { ContextRequest } from "@hermesclaw/event-contracts";
+import type { ContextRequest } from "@orrix/agent-os/event-contracts";
 
 // ============================================================
 // 辅助工厂

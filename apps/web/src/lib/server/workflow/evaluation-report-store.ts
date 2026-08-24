@@ -15,9 +15,9 @@
  */
 
 import { prisma } from "@/lib/prisma"
-import type { EvaluationReport, QualityIssue } from "@hermesclaw/event-contracts"
+import type { EvaluationReport, QualityIssue } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export interface RecordEvaluationReportInput {
   evaluation: EvaluationReport

@@ -12,7 +12,7 @@
 import { prisma } from "@/lib/prisma";
 import { serializeConnector } from "@/lib/api-utils";
 import type { Connector, ConnectorHealth, ConnectorLease } from "@/types";
-import type { ActionReceipt } from "@hermesclaw/event-contracts";
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts";
 import { randomUUID } from "crypto";
 import { normalizeConnectorHealth } from "@/lib/server/connector-automation";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";

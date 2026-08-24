@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 import { executePlan, topologicalSort } from "../executor"
-import { computePlanHash, HARNESS_PLAN_VERSION, type HarnessPlanV1, type HarnessAuthorizationV1 } from "@hermesclaw/event-contracts"
-import type { ActionReceipt } from "@hermesclaw/event-contracts"
+import { computePlanHash, HARNESS_PLAN_VERSION, type HarnessPlanV1, type HarnessAuthorizationV1 } from "@orrix/agent-os/event-contracts"
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 function buildPlan(nodes: HarnessPlanV1["nodes"]): HarnessPlanV1 {
   const capabilityVersions: Record<string, string> = {}

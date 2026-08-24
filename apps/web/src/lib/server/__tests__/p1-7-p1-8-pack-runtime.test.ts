@@ -100,7 +100,7 @@ async function cleanupWorkspace(workspaceId: string) {
 
 describe("P1-7: Industry Pack Manifest 验证", () => {
   it("合法 manifest 应通过验证", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const validManifest = {
       manifestVersion: "1.0",
       packId: "test-pack",
@@ -134,7 +134,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("非法 manifestVersion 应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "2.0", // 错误版本
       packId: "test",
@@ -147,7 +147,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("非法 packVersion (非 semver) 应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "test",
@@ -160,7 +160,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("空 capabilities 数组应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "test",
@@ -173,7 +173,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("重复 capability id 应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "test",
@@ -189,7 +189,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("非法 capability type 应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "test",
@@ -204,7 +204,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("自循环依赖应失败", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     const result = validateManifest({
       manifestVersion: "1.0",
       packId: "self-ref-pack",
@@ -217,7 +217,7 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
   })
 
   it("manifest 不允许覆盖 governance 字段 — capabilities 仅限 skill/workflow/connector", () => {
-    const { validateManifest } = require("@hermesclaw/event-contracts")
+    const { validateManifest } = require("@orrix/agent-os/event-contracts")
     // 尝试注入 governance 类型的 capability
     const result = validateManifest({
       manifestVersion: "1.0",
@@ -241,8 +241,8 @@ describe("P1-7: Industry Pack Manifest 验证", () => {
 
 describe("P1-7: compilePackManifest 集成", () => {
   it("已安装的行业包应能编译出合法 manifest", async () => {
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
-    const { validateManifest } = await import("@hermesclaw/event-contracts")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
+    const { validateManifest } = await import("@orrix/agent-os/event-contracts")
 
     // 使用项目中已有的 foreign-trade 行业包
     try {

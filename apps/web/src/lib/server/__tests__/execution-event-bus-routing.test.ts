@@ -20,14 +20,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { readFileSync } from "fs"
 import { resolve } from "path"
+import { WEB_ROOT } from "@/test/app-root"
+
+// Phase 5 伞包收敛：旧 @hermesclaw/openclaw-adapter 已并入 @orrix/agent-os/adapter
+const ADAPTER_PKG = "(?:@hermesclaw\\/openclaw-adapter|@orrix\\/agent-os\\/adapter)"
 
 describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
   const industryIntelServicePath = resolve(
-    process.cwd(),
+    WEB_ROOT,
     "src/lib/server/industry-intel-service.ts",
   )
   const evolutionAdoptRoutePath = resolve(
-    process.cwd(),
+    WEB_ROOT,
     "src/app/api/v1/evolution/adopt/route.ts",
   )
 
@@ -47,12 +51,12 @@ describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
   describe("industry-intel-service.ts", () => {
     it("不再 import emitBusEvent（已切到 emitEvent 通道）", () => {
       const source = readFileSync(industryIntelServicePath, "utf-8")
-      expect(source).not.toMatch(/import\s*\{[^}]*\bemitBusEvent\b[^}]*\}\s*from\s*["']@hermesclaw\/openclaw-adapter["']/)
+      expect(source).not.toMatch(new RegExp(`import\\s*\\{[^}]*\\bemitBusEvent\\b[^}]*\\}\\s*from\\s*["']${ADAPTER_PKG}["']`))
     })
 
-    it("import 了 emitEvent（来自 @hermesclaw/openclaw-adapter）", () => {
+    it("import 了 emitEvent（来自 Edge 执行层）", () => {
       const source = readFileSync(industryIntelServicePath, "utf-8")
-      expect(source).toMatch(/import\s*\{[^}]*\bemitEvent\b[^}]*\}\s*from\s*["']@hermesclaw\/openclaw-adapter["']/)
+      expect(source).toMatch(new RegExp(`import\\s*\\{[^}]*\\bemitEvent\\b[^}]*\\}\\s*from\\s*["']${ADAPTER_PKG}["']`))
     })
 
     it("内部 sandbox.submit 流程改用 emitEvent（而非 emitBusEvent）", () => {
@@ -68,12 +72,12 @@ describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
   describe("evolution/adopt/route.ts", () => {
     it("不再 import emitBusEvent", () => {
       const source = readFileSync(evolutionAdoptRoutePath, "utf-8")
-      expect(source).not.toMatch(/import\s*\{[^}]*\bemitBusEvent\b[^}]*\}\s*from\s*["']@hermesclaw\/openclaw-adapter["']/)
+      expect(source).not.toMatch(new RegExp(`import\\s*\\{[^}]*\\bemitBusEvent\\b[^}]*\\}\\s*from\\s*["']${ADAPTER_PKG}["']`))
     })
 
     it("import 了 emitEvent", () => {
       const source = readFileSync(evolutionAdoptRoutePath, "utf-8")
-      expect(source).toMatch(/import\s*\{[^}]*\bemitEvent\b[^}]*\}\s*from\s*["']@hermesclaw\/openclaw-adapter["']/)
+      expect(source).toMatch(new RegExp(`import\\s*\\{[^}]*\\bemitEvent\\b[^}]*\\}\\s*from\\s*["']${ADAPTER_PKG}["']`))
     })
 
     it("内部 proposal.adopted 流程改用 emitEvent", () => {
@@ -91,7 +95,7 @@ describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
         registerEventPublisher,
         emitEvent,
         createExecutionEvent,
-      } = await import("@hermesclaw/openclaw-adapter")
+      } = await import("@orrix/agent-os/adapter")
       type ExecEvt = Parameters<typeof createExecutionEvent>[0] & {
         eventId: string
         timestamp: string
@@ -125,7 +129,7 @@ describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
         registerEventPublisher,
         emitEvent,
         createExecutionEvent,
-      } = await import("@hermesclaw/openclaw-adapter")
+      } = await import("@orrix/agent-os/adapter")
       type ExecEvt = Parameters<typeof createExecutionEvent>[0] & {
         eventId: string
         timestamp: string
@@ -169,7 +173,7 @@ describe("ExecutionEvent 通道路由（M11.2 #4.1 修复回归）", () => {
     it("execution-bus 总线自身仍工作（向后兼容：e2e 测试在用）", async () => {
       // 验证 emitBusEvent 仍能正常广播到 subscribeExecutionEvents 的订阅者
       const { emitBusEvent, subscribeExecutionEvents } = await import(
-        "@hermesclaw/openclaw-adapter"
+        "@orrix/agent-os/adapter"
       )
       type ExecEvt = Parameters<typeof emitBusEvent>[0]
 

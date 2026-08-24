@@ -1,4 +1,4 @@
-import { subscribeEvents, unsubscribeEvents, sendHeartbeat } from '@hermesclaw/openclaw-adapter'
+import { subscribeEvents, unsubscribeEvents, sendHeartbeat } from '@orrix/agent-os/adapter'
 import { rateLimit } from '@/lib/rate-limit'; import { logger } from '@/lib/logger'
 import { withRBAC } from '@/lib/server/api-handler'
 import type { WorkspaceContext } from '@/lib/workspace'

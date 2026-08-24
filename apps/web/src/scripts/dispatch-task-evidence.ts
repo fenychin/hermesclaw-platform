@@ -13,8 +13,8 @@
  * dispatchTask 的标准事件链。
  */
 
-import { dispatchTask, subscribeExecutionEvents } from "@hermesclaw/openclaw-adapter"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+import { dispatchTask, subscribeExecutionEvents } from "@orrix/agent-os/adapter"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 
 async function main() {
   const taskId = `task-evidence-${Date.now()}`

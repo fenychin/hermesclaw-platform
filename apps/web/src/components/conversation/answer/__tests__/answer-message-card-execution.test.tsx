@@ -18,7 +18,7 @@ import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerViewModel,
   type ExecutionProposalProjection,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // Mock next/dynamic to resolve the import and render synchronously in jsdom
 vi.mock("next/dynamic", () => ({

@@ -17,7 +17,7 @@
 import { memo, useId, useState, useCallback } from "react"
 import { ChevronDown, Circle } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { truncateProposalId } from "./execution-proposal-utils"
 
 export interface ExecutionProposalEventTimelineProps {

@@ -16,7 +16,7 @@ import {
   unsubscribeIntelStream,
   sendIntelHeartbeat,
   sendFlowTickCompensation,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { logger } from "@/lib/logger"
 import { startHeartbeatScheduler, stopHeartbeatScheduler, isSchedulerRunning } from "@/lib/server/agent-runtime/heartbeat-scheduler"
 import { buildWorkspaceContext } from "@/lib/workspace"

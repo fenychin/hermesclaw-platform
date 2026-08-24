@@ -69,10 +69,10 @@ The first deployed industry pack is foreign-trade (v1.2.0); the second is indust
 | Engineering | [CLAUDE.md](../../CLAUDE.md) | ~70KB |
 | Next.js Web | [apps/web/src/app](../../apps/web/src/app/) | 80+ routes |
 | Server Library | [apps/web/src/lib/server](../../apps/web/src/lib/server/) | 90+ services |
-| Hermes Kernel | [packages/hermes-kernel](../../packages/hermes-kernel/) | 12 handlers |
-| OpenClaw Adapter | [packages/openclaw-adapter](../../packages/openclaw-adapter/) | 4 engines |
-| Runtime Pool | [packages/hermes-runtime-pool](../../packages/hermes-runtime-pool/) | M2 MVP |
-| Contracts | [packages/event-contracts](../../packages/event-contracts/) | 33 Zod files |
+| Hermes Kernel | [packages/agent-os/src/kernel](../../packages/agent-os/src/kernel/) | 12 handlers |
+| OpenClaw Adapter | [packages/agent-os/src/adapter](../../packages/agent-os/src/adapter/) | 4 engines |
+| Runtime Pool | [packages/agent-os/src/runtime-pool](../../packages/agent-os/src/runtime-pool/) | M2 MVP |
+| Contracts | [packages/agent-os/src/event-contracts](../../packages/agent-os/src/event-contracts/) | 33 Zod files |
 | Database | [prisma/schema.prisma](../../prisma/schema.prisma) | 100+ models |
 | Industry Packs | [industry-packs/](../../industry-packs/) | 2 packs |
 

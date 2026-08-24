@@ -28,8 +28,8 @@ import {
   type ApprovalActivityBlock,
   type RollbackActivityBlock,
   type ArtifactBlock,
-} from "@hermesclaw/event-contracts"
-import { toSha256Prefix } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { toSha256Prefix } from "@orrix/agent-os/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
 

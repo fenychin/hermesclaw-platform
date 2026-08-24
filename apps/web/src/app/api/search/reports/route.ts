@@ -22,7 +22,7 @@ import {
   ResearchReportBodyV2Schema,
   ResearchReportV2MetadataSchema,
   SearchReportBodySchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { auditedWrite } from "@/lib/server/audited-write"
 import { actorFromSession } from "@/lib/server/audit"
 

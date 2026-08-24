@@ -15,12 +15,14 @@
     "lint": "turbo lint",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "test:kernel": "vitest run --project '@hermesclaw/hermes-kernel'",
+    "test:kernel": "vitest run --project '@orrix/agent-os'",
     "test:e2e": "vitest run --project '@hermesclaw/web' --reporter=verbose",
     "test:smoke": "vitest run apps/web/src/test/e2e/foreign-trade-smoke.test.ts",
     "test:boundary": "vitest run --project '@hermesclaw/web' -t \"boundary|Boundary|Cross-Tenant\"",
     "lint:domains": "eslint packages",
     "check:boundaries": "pnpm -w lint:domains && echo '✅ 三域边界检查通过'",
+    "check:industry-agnostic": "node scripts/industry-agnostic-check.mjs",
+    "check:base-standalone": "node scripts/base-standalone-check.mjs",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
     "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",
@@ -42,5 +44,8 @@
     "pg": "^8.22.0",
     "turbo": "latest",
     "vitest": "^4.1.8"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
   }
 }

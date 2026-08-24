@@ -6,7 +6,7 @@ import { MemoryCreateSchema, validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { guardOutput } from "@/lib/server/output-guard"
 import { MemoryService } from "@/lib/server/memory-service"
-import { memoryRead, memoryWrite } from "@hermesclaw/hermes-kernel"
+import { memoryRead, memoryWrite } from "@orrix/agent-os/kernel"
 
 export async function GET(request: Request) {
   try {

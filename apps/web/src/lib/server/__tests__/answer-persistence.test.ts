@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import {
   ANSWER_COMPOSITION_VERSION,
   type AnswerViewModel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // ─── Mock 依赖 ─────────────────────────────────────────────────────────
 

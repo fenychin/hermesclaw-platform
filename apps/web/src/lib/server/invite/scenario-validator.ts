@@ -15,7 +15,7 @@
  *     "场景级不做限制，由 BudgetPolicy 接管"，此时校验器放行
  */
 
-import type { ScenarioTokenPolicy } from "@hermesclaw/event-contracts"
+import type { ScenarioTokenPolicy } from "@orrix/agent-os/event-contracts"
 
 // ─── inputSchema 类型定义 ────────────────────────────────────────────────
 

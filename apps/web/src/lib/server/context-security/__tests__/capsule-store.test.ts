@@ -19,7 +19,7 @@
  *   - 已消费 → consume 返回 null
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ContextCapsule } from "@hermesclaw/event-contracts";
+import type { ContextCapsule } from "@orrix/agent-os/event-contracts";
 
 // ─── 熔断器 mock ────────────────────────────────────────────────────
 

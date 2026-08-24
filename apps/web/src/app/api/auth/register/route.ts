@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getClientIp } from "@/lib/rate-limit";
 import { createAuditEntry } from "@/lib/server/audit";
 import { fingerprintEmail } from "@/lib/server/invite/token-hash";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 
 /**
  * 邀约注册制：注册 API 已完全关闭

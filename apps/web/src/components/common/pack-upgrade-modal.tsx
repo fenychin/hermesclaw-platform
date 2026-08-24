@@ -19,9 +19,14 @@ function compareVersion(v1: string, v2: string): number {
   return 0;
 }
 
-const LATEST_VERSIONS: Record<string, string> = {
-  "foreign-trade": "1.1.0",
-};
+interface InstalledPack {
+  packId: string;
+  packName?: string;
+  packVersion: string;
+  /** manifest 编译出的最新版本（P6-3：服务端 listInstalledPacks 附加） */
+  latestVersion?: string;
+  status: string;
+}
 
 export function PackUpgradeModal() {
   const router = useRouter();
@@ -34,36 +39,36 @@ export function PackUpgradeModal() {
   } | null>(null);
 
   useEffect(() => {
-    // 检查 localStorage，如果本版本已被忽略，则不再弹窗
-    const dismissedVersion = localStorage.getItem("upgrade_dismissed_foreign-trade");
-    if (dismissedVersion === LATEST_VERSIONS["foreign-trade"]) {
-      return;
-    }
-
     async function checkUpgrades() {
       try {
         const res = await fetchWithWorkspace("/api/industry-packs?pageSize=50");
         if (!res.ok) return;
         const data = await res.json();
-        const packs = Array.isArray(data?.data?.packs) ? data.data.packs : [];
+        const packs = (Array.isArray(data?.data?.packs) ? data.data.packs : []) as InstalledPack[];
 
-        // 查找外贸行业包的已安装记录
-        const activePack = packs.find(
-          (p: any) => p.packId === "foreign-trade" && p.status === "installed"
+        // P6-3 版本 bug 修复：最新版本由服务端 manifest 编译结果驱动
+        // （此前硬编码 LATEST_VERSIONS=1.1.0，与 manifest 实际版本脱节，升级提示永不触发）
+        const outdated = packs.find(
+          (p) =>
+            p.status === "installed" &&
+            typeof p.latestVersion === "string" &&
+            compareVersion(p.packVersion, p.latestVersion) < 0,
         );
 
-        if (activePack) {
-          const latest = LATEST_VERSIONS["foreign-trade"];
-          if (compareVersion(activePack.packVersion, latest) < 0) {
-            setTargetPack({
-              id: "foreign-trade",
-              name: activePack.packName || "外贸行业包",
-              currentVersion: activePack.packVersion,
-              latestVersion: latest,
-            });
-            // 延迟一点弹出，以保证页面加载体验更平滑
-            setTimeout(() => setIsOpen(true), 1500);
+        if (outdated?.latestVersion) {
+          // 如果本版本已被忽略，则不再弹窗
+          const dismissedVersion = localStorage.getItem(`upgrade_dismissed_${outdated.packId}`);
+          if (dismissedVersion === outdated.latestVersion) {
+            return;
           }
+          setTargetPack({
+            id: outdated.packId,
+            name: outdated.packName || "行业包",
+            currentVersion: outdated.packVersion,
+            latestVersion: outdated.latestVersion,
+          });
+          // 延迟一点弹出，以保证页面加载体验更平滑
+          setTimeout(() => setIsOpen(true), 1500);
         }
       } catch (err) {
         console.error("[UpgradeModal] check upgrade failed:", err);

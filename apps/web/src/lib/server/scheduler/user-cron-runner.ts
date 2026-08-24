@@ -32,11 +32,11 @@
 
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 import { callDeepSeekText } from "@/lib/server/llm-provider";
 import { findTemplate } from "@/lib/server/scheduler/automation-templates";
-import { searchWeb, isTavilyAvailable } from "@hermesclaw/openclaw-adapter";
+import { searchWeb, isTavilyAvailable } from "@orrix/agent-os/adapter";
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
 import { env } from "@/lib/env";

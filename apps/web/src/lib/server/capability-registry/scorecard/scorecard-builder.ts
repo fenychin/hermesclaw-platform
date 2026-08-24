@@ -16,7 +16,7 @@ import type {
   EvaluationReport,
   ScorecardDimension,
   ScorecardDimensionStatus,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type { SelectorWeights } from "../selector/factors"
 import { DEFAULT_WEIGHTS } from "../selector/weights"
 import {

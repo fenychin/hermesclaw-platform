@@ -15,7 +15,7 @@ import { prisma } from "@/lib/prisma"
 import {
   OUTBOX_DISPATCHING_LEASE_TIMEOUT_MS,
   EMAIL_OUTBOX_CRON_BATCH_LIMIT,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 export interface ClaimedEmailOutbox {
   outboxId: string

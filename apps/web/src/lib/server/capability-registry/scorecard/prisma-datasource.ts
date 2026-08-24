@@ -12,7 +12,7 @@
 import { prisma } from "@/lib/prisma"
 import type {
   CapabilityRuntimeStatusV1,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type { ScorecardDataSource } from "./scorecard-builder"
 import type { EpochRecord } from "./attribution"
 import { INCIDENT_EVENT_PREFIX } from "./promotion-gate"

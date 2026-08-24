@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import { ApiResponse } from "@/lib/server/api-response"
-import { ApprovalTriggerReason, ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
 
 export interface SkillBindingPatch {

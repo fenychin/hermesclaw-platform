@@ -47,7 +47,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Eye, FileBarChart2, AlertCircle } from "lucide-react";
-import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
+import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 
 export interface ChartsProps {
   report: ResearchReportBodyV2;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { actorFromSession, writeAuditLog } from "@/lib/server/audit";
-import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel";
+import { rollbackHarnessProposal } from "@orrix/agent-os/kernel";
 
 export const HarnessProposalRollbackSchema = z.object({
   operatorId: z.string().optional(),

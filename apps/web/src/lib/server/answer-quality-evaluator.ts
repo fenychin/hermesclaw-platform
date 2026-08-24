@@ -24,7 +24,7 @@ import type {
   AnswerMode,
   AnswerQualityReport,
   EvidenceRef,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { hasExecutionEvidence } from "./answer-evidence-service"
 
 // ============================================================

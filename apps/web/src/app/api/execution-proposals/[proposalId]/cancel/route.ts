@@ -7,7 +7,7 @@
  */
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { z } from "zod"
-import { IdSchema } from "@hermesclaw/event-contracts"
+import { IdSchema } from "@orrix/agent-os/event-contracts"
 import { cancelExecutionProposal } from "@/lib/server/execution-proposal-service"
 
 const CancelRequestSchema = z.object({ clientRequestId: IdSchema }).strict()

@@ -268,10 +268,10 @@ function useIntentPredict(description: string, name: string) {
         const res = await fetch("/api/agents/interpret-intent", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          // P6-3：industryPackId 由服务端从 workspace 上下文推导（ctx.industryId），UI 不再硬编码
           body: JSON.stringify({
             userIntent: description,
             currentName: name,
-            industryPackId: "foreign-trade",
           }),
         })
         const raw = await res.text()

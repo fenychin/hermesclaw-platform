@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
+import { WEB_ROOT } from "@/test/app-root"
 
 vi.mock("@/lib/server/agent-execute-service", () => ({
   executeAgentAction: vi.fn().mockResolvedValue({ result: "mocked" }),
@@ -222,7 +223,7 @@ describe("#50 P1-7: Industry Pack POST Audit lifecycle", () => {
 
   it("installPack 成功路径写 audit lifecycle（started + terminal）", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try {
@@ -290,7 +291,7 @@ describe("#51 P1-7: Pack upload 零 OpenClaw I/O", () => {
 
   it("installPack 不产生 ExecutionEvent 或 ActionReceipt", async () => {
     const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
 
     let manifest
     try {
@@ -323,8 +324,8 @@ describe("#51 P1-7: Pack upload 零 OpenClaw I/O", () => {
   })
 
   it("manifest 不包含 governance/runtime event contract 重定义", async () => {
-    const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
-    const { validateManifest } = await import("@hermesclaw/event-contracts")
+    const { compilePackManifest } = await import("@orrix/agent-os/sdk")
+    const { validateManifest } = await import("@orrix/agent-os/event-contracts")
 
     try {
       const manifest = compilePackManifest("foreign-trade")
@@ -370,7 +371,7 @@ describe("#52 P1-10: GovernanceEvidencePanel 渲染验证", () => {
       // 使用 fs 检查文件内容
       const fs = await import("fs")
       const path = await import("path")
-      const fullPath = path.resolve(process.cwd(), page)
+      const fullPath = path.resolve(WEB_ROOT, page)
       try {
         const content = fs.readFileSync(fullPath, "utf-8")
         expect(content).toContain("GovernanceEvidencePanel")
@@ -391,7 +392,7 @@ describe("#52 P1-10: GovernanceEvidencePanel 渲染验证", () => {
   it("GovernanceEvidencePanel 渲染四区：输入/AI决策/执行证据/人工控制点", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/components/governance/GovernanceEvidencePanel.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/components/governance/GovernanceEvidencePanel.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     // 验证四区标题存在
@@ -415,7 +416,7 @@ describe("#52 P1-10: GovernanceEvidencePanel 渲染验证", () => {
   it("GovernanceEvidencePanel 使用 fetch /api/governance/evidence（不直接 import prisma）", async () => {
     const fs = await import("fs")
     const path = await import("path")
-    const fullPath = path.resolve(process.cwd(), "src/components/governance/GovernanceEvidencePanel.tsx")
+    const fullPath = path.resolve(WEB_ROOT, "src/components/governance/GovernanceEvidencePanel.tsx")
     const content = fs.readFileSync(fullPath, "utf-8")
 
     expect(content).toContain("/api/governance/evidence")

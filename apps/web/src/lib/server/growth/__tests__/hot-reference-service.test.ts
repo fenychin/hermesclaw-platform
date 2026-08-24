@@ -156,7 +156,7 @@ describe("createSimulatedProvider（开发环境样本）", () => {
   })
 
   it("生成条目全部可清洗通过（normalize ok）且三平台轮流覆盖", async () => {
-    const { normalizeHotReference } = await import("@hermesclaw/industry-pack-sdk")
+    const { normalizeHotReference } = await import("@foreign-trade/growth-content")
     const p = createSimulatedProvider()
     const items = await p.fetchHotVideos({ region: "US", limit: 9 })
     expect(items).toHaveLength(9)

@@ -1,1 +1,1 @@
-export * from "@hermesclaw/hermes-kernel/policy"
+export * from "@orrix/agent-os/kernel/policy"

@@ -8,7 +8,7 @@
 import type { NextRequest } from "next/server"
 import { handleInternalIngestCallback } from "@/lib/server/internal-auth"
 import { ingestActionReceipt } from "@/lib/server/action-receipt-ingest-service"
-import { IngestActionReceiptRequestSchema, type ActionReceipt } from "@hermesclaw/event-contracts"
+import { IngestActionReceiptRequestSchema, type ActionReceipt } from "@orrix/agent-os/event-contracts"
 
 export const dynamic = "force-dynamic"
 

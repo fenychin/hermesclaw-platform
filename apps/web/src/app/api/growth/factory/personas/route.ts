@@ -1,7 +1,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 /**
  * 内容工厂编排前置依赖：Persona / VoiceProfile / RenderProfile

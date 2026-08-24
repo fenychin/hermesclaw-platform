@@ -1,6 +1,6 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { runOrchestration } from '@/lib/server/orchestrator'; import { checkAutomationGate } from '@/lib/server/guardrail'
-import { logger } from '@/lib/logger'; import { orchestrate } from '@hermesclaw/hermes-kernel'
+import { logger } from '@/lib/logger'; import { orchestrate } from '@orrix/agent-os/kernel'
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   let body: any = {}; try { const text = await req.text(); if (text) body = JSON.parse(text) } catch {}

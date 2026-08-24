@@ -25,7 +25,7 @@ import { z } from "zod"
 import { withRBAC } from "@/lib/server/api-handler"
 import { respondToConversation } from "@/lib/server/conversation-orchestrator"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 
 // ============================================================

@@ -15,7 +15,7 @@ import { apiClient } from "@/lib/api-client"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
 import { SafeExternalLink } from "@/components/common/external-link-guard"
 import { Button } from "@/components/ui/button"
-import type { SearchReportBody } from "@hermesclaw/event-contracts"
+import type { SearchReportBody } from "@orrix/agent-os/event-contracts"
 
 export function ResearchReportCard({ body }: { body: SearchReportBody }) {
   const [expandedSections, setExpandedSections] = useState<Set<number>>(new Set())

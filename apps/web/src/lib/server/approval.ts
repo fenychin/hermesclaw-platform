@@ -1,14 +1,14 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma-v3/client";
-import { isCheckpointExpired } from "@hermesclaw/event-contracts";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { isCheckpointExpired } from "@orrix/agent-os/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import type {
   HumanApprovalCheckpoint,
   ApprovalDecision,
   ApprovalTriggerReason,
-} from "@hermesclaw/event-contracts";
-import type { RiskLevel, AutomationLevel } from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
+import type { RiskLevel, AutomationLevel } from "@orrix/agent-os/event-contracts";
 
 // 超时时间顶层常量（AGENTS.md / 硬约束要求不得硬编码）
 export const PROPOSAL_APPROVAL_EXPIRY_MS = 72 * 60 * 60 * 1000; // 72 小时

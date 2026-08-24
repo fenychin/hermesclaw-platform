@@ -9,7 +9,7 @@ import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
 import { actorFromSession } from "@/lib/server/audit";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { ApiResponse } from "@/lib/server/api-response";
-import { activateProposal } from "@hermesclaw/hermes-kernel";
+import { activateProposal } from "@orrix/agent-os/kernel";
 
 export const POST = withRBAC(
   async (

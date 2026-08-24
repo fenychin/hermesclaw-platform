@@ -27,7 +27,7 @@ import {
   OUTBOX_RETRY_BACKOFF_MS,
   ONBOARDING_RUN_TERMINAL_TIMEOUT_MS,
   AuditAction,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { ensureOnboardingWorkflow } from "@/lib/server/invite/onboarding-workflow"
 import { claimPendingOutboxes } from "@/lib/server/invite/outbox-claim"
 

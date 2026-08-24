@@ -2,9 +2,11 @@
 
 HermesClaw-v3 中使用的最重要术语的快速参考。每个术语都链接到其定义或实现的位置。
 
+> 归档说明：本文将实现路径中的包引用统一到 @orrix/agent-os 伞包新架构——`packages/event-contracts/` → `packages/agent-os/src/event-contracts/`、`packages/hermes-kernel/` → `packages/agent-os/src/kernel/`、`packages/hermes-runtime-pool/` → `packages/agent-os/src/runtime-pool/`。`@hermesclaw/shared-types` 仍为独立包。
+
 ## A
 
-AutomationLevel（L1 / L2 / L3 / L4）：每个Workspace授权。确定系统无需人工确认即可执行的操作。请参阅 [01-architecture.md](./01-architecture.md) 和packages/hermes-kernel/src/policy。
+AutomationLevel（L1 / L2 / L3 / L4）：每个Workspace授权。确定系统无需人工确认即可执行的操作。请参阅 [01-architecture.md](./01-architecture.md) 和packages/agent-os/src/kernel/src/policy。
 
 ApprovalCheckpoint：单个审批决策的持久治理记录。存在于 ApprovalCheckpoint 表中。当检测到高风险时由路由或 cron 创建。通过 apps/web/src/lib/server/approval.ts 决定。
 
@@ -18,7 +20,7 @@ AuditLog：治理决策的记录系统。存在于 AuditLog 表中。请参阅[1
 
 能力：具有能力 ID 和版本的已注册技能、Connector或工作流。请参阅 [13-capability-registry.md](./13-capability-registry.md)。
 
-CapabilityType：技能/Connector/工作流之一。在packages/event-contracts/src/capability-registration.ts中定义。
+CapabilityType：技能/Connector/工作流之一。在packages/agent-os/src/event-contracts/src/capability-registration.ts中定义。
 
 Canary：HarnessProposal 的版本分阶段推出。请参阅 [12-approval-canary-rollback.md](./12-approval-canary-rollback.md)。
 
@@ -46,11 +48,11 @@ DLPGate：输出侧数据丢失防护门，可防止模型发出凭证/系统内
 
 EmergencyCircuitBreaker：每个功能标志，可在可疑事件期间阻止上下文注入。请参阅 apps/web/src/lib/server/context-security/emergency- Circuit-breaker.ts。
 
-信封（TaskEnvelope）：标准合约对象，在将任务交给 OpenClaw 之前对其进行包装。请参阅packages/event-contracts/src/task-envelope.ts。
+信封（TaskEnvelope）：标准合约对象，在将任务交给 OpenClaw 之前对其进行包装。请参阅packages/agent-os/src/event-contracts/src/task-envelope.ts。
 
 EvalReport / EvaluationResult：Harness 评估引擎的输出。请参阅 [10-harness-eval.md](./10-harness-eval.md)。
 
-ExecutionEvent：OpenClaw 发出的标准事实记录，是执行事实的真相源。请参阅 packages/event-contracts/src/execution-event.ts。
+ExecutionEvent：OpenClaw 发出的标准事实记录，是执行事实的真相源。请参阅 packages/agent-os/src/event-contracts/src/execution-event.ts。
 
 ExecutionProposal：Hermes 控制的计划，可能会产生 ExecutionRun。步骤描述了预期的节点调用。请参阅 apps/web/src/lib/server/execution-proposal-service.ts。
 
@@ -60,7 +62,7 @@ ExecutionSummary：运行后聚合。存在于 ExecutionSummary 表中。
 
 ## F
 
-后备提供商路由器：LLM 提供商后备。决定当主模型不可用时使用哪个替代模型。请参阅packages/hermes-runtime-pool/src/fallback-provider-router.ts。
+后备提供商路由器：LLM 提供商后备。决定当主模型不可用时使用哪个替代模型。请参阅packages/agent-os/src/runtime-pool/src/fallback-provider-router.ts。
 
 快速失败：强制不重试错误类别。包括拒绝许可和拒绝审批。请参阅AGENTS §3.5 v3.11 节。
 
@@ -120,7 +122,7 @@ Rationale-Aware Care：SOUL.md 中的术语，要求 Agent 在采取高风险行
 
 回执（ActionReceipt）：副作用的标准证明。存储在receipt-store.ts中并通过API显示。
 
-研究工作流：具有 L3 / L4 审批门的 8 节点深度研究工作流。请参阅packages/hermes-kernel/src/handlers。
+研究工作流：具有 L3 / L4 审批门的 8 节点深度研究工作流。请参阅packages/agent-os/src/kernel/src/handlers。
 
 风险级别：低/中/高/严重。推动政策门。
 
@@ -150,7 +152,7 @@ Skill Binding：从Agent链接到具有 L4 审批状态的技能。存在于 Ski
 
 ## T
 
-TaskEnvelope：跨域任务合约。请参阅packages/event-contracts/src/task-envelope.ts。
+TaskEnvelope：跨域任务合约。请参阅packages/agent-os/src/event-contracts/src/task-envelope.ts。
 
 TaskDispatchService：聊天端调度程序，从聊天输入生成TaskEnvelope。请参阅 apps/web/src/lib/server/task-dispatch-service.ts。
 

@@ -49,8 +49,8 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
-import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema } from "@orrix/agent-os/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { fingerprintEmail } from "@/lib/server/invite/token-hash"
 
 export interface RedeemInput {

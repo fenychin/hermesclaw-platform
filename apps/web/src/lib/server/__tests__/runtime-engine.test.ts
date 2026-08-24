@@ -14,7 +14,7 @@ import {
 } from '../workflow/runtime-engine'
 
 // Mock openclaw-adapter (heavy package, prevent real load to avoid OOM)
-vi.mock('@hermesclaw/openclaw-adapter', () => ({
+vi.mock('@orrix/agent-os/adapter', () => ({
   emitEvent: vi.fn(),
   createExecutionEvent: vi.fn(() => ({})),
 }))
@@ -43,7 +43,7 @@ vi.mock('@/lib/server/exceptions', () => ({
   GuardrailViolationError: class GuardrailViolationError extends Error {},
 }))
 
-// Mock budget-guard (prevents loading @hermesclaw/hermes-kernel which is heavy)
+// Mock budget-guard (prevents loading @orrix/agent-os/kernel which is heavy)
 vi.mock('@/lib/server/invite/budget-guard', () => ({
   BudgetExhaustedError: class BudgetExhaustedError extends Error {},
   budgetGuard: vi.fn().mockResolvedValue({ allowed: true, degraded: false, reason: 'no_policy' }),
@@ -51,10 +51,10 @@ vi.mock('@/lib/server/invite/budget-guard', () => ({
 
 // Direct mocks for heavy @hermesclaw packages (double protection in case any
 // import chain bypasses the budget-guard mock)
-vi.mock('@hermesclaw/hermes-kernel', () => ({
+vi.mock('@orrix/agent-os/kernel', () => ({
   checkBudget: vi.fn(() => ({ allowed: true, degraded: false, reason: 'no_policy' })),
 }))
-vi.mock('@hermesclaw/event-contracts', () => ({
+vi.mock('@orrix/agent-os/event-contracts', () => ({
   AuditAction: {
     TASK_DISPATCH: 'task.dispatch',
     MODEL_ROUTE: 'model.route',

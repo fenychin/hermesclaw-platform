@@ -21,7 +21,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { rateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { fingerprintEmail } from '@/lib/server/invite/token-hash'
-import { normalizeEmail } from '@hermesclaw/event-contracts'
+import { normalizeEmail } from '@orrix/agent-os/event-contracts'
 import { emailOrPhoneSchema, isPhone, accountIdLabel } from '@/lib/account-id'
 
 const BodySchema = z.object({

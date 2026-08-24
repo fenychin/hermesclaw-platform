@@ -18,8 +18,8 @@ import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { checkAutomationGate } from "@/lib/server/guardrail"
-import { HarnessProposalSchema, AuditAction } from "@hermesclaw/event-contracts"
-import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel"
+import { HarnessProposalSchema, AuditAction } from "@orrix/agent-os/event-contracts"
+import { rollbackHarnessProposal } from "@orrix/agent-os/kernel"
 
 export function serializeProposal(p: any) {
   // Parse JSON fields if they're strings (Prisma may return JSON as strings)

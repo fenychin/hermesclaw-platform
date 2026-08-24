@@ -4,7 +4,7 @@
  * 验证：manifest / 3 skill / 1 workflow / 2 schema 都能被 SDK 正确解析
  *
  * 三域边界（AGENTS.md §10.3 / CLAUDE.md §3.2）：
- * - 仅通过 @hermesclaw/industry-pack-sdk 公开 API 装载行业包资产
+ * - 仅通过 @orrix/agent-os/sdk 公开 API 装载行业包资产
  * - 严禁 import "@hermesclaw/<pkg>/src/..." 或相对路径钻进 packages 内部
  * - schema 位于 knowledge/extraction/，不属于 SDK 装载目录，使用 Node 内置 fs 读取
  */
@@ -15,7 +15,7 @@ import {
   loadIndustryManifest,
   loadIndustrySkills,
   loadIndustryWorkflow,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 // 不依赖 process.cwd()：从脚本文件位置反推 monorepo 根。
 //   apps/web/scripts/verify-search-p2-01.ts  →  ../../../industry-packs/

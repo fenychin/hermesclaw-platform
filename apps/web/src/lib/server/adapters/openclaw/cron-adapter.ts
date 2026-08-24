@@ -10,7 +10,7 @@
  * - 不承担策略决策（属 Hermes Control Kernel）
  */
 
-import { OpenClawHttpClient } from "@hermesclaw/openclaw-adapter";
+import { OpenClawHttpClient } from "@orrix/agent-os/adapter";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 

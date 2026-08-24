@@ -7,7 +7,7 @@
 import { FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 import {
   getEvidenceStats,
   getReceiptCompletenessLabel,

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { assertWithinBoundary } from "@/lib/server/boundary"

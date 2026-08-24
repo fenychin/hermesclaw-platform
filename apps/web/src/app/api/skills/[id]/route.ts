@@ -103,7 +103,7 @@ export const PUT = withRBAC<RouteParams>(async (request: Request, ctx: Workspace
   // 校验 skillMdContent (P1)
   let skillMdWarnings: string[] = []
   if (parsed.skillMdContent) {
-    const { validateSkillMd, parseFrontmatter } = await import("@hermesclaw/industry-pack-sdk")
+    const { validateSkillMd, parseFrontmatter } = await import("@orrix/agent-os/sdk")
     const validation = validateSkillMd(parsed.skillMdContent)
     if (!validation.valid) {
       return errorResponse(`SKILL.md 校验失败: ${validation.errors.join("; ")}`, 400)

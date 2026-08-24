@@ -38,7 +38,9 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         return ApiResponse.error("userIntent 不能为空", 400)
       }
 
-      const industryId = body.industryPackId || "default"
+      // P6-3：行业上下文按「请求显式指定 → workspace 激活包 → default」推导，
+      // 消除 UI 端硬编码 industryPackId 的必要性
+      const industryId = body.industryPackId || ctx.industryId || "default"
       const taskId = `interpret-${crypto.randomUUID()}`
 
       // 复用孤岛版 intent-service.parseWizardIntent

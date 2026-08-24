@@ -18,7 +18,7 @@
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import { FileText, Loader2, AlertTriangle, Table, FileImage, Code2 } from "lucide-react"
-import type { ArtifactBlock } from "@hermesclaw/event-contracts"
+import type { ArtifactBlock } from "@orrix/agent-os/event-contracts"
 
 interface ArtifactPreviewProps {
   block: ArtifactBlock

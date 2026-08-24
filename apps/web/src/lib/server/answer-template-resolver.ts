@@ -17,7 +17,7 @@ import type {
   AnswerTemplate,
   ConversationIntent,
   AnswerMode,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 /**
  * NoOp 默认回答模板解析器。

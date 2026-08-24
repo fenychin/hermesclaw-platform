@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest"
-import { TaskEnvelope } from "@hermesclaw/event-contracts"
-import { ExecutionEventSchema, type ExecutionEvent } from "@hermesclaw/event-contracts"
+import { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { ExecutionEventSchema, type ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { dispatchTaskEnvelope, subscribeExecutionEvents } from "../execution-bus"
 import { prisma } from "@/lib/prisma"
 

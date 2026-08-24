@@ -25,7 +25,7 @@ import {
   IntelAlertTacticalSchema,
   IntelEvolutionProposalCreatedSchema,
   IntelAgentHeartbeatSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type {
   IntelFlowTick,
   IntelSignalDetected,
@@ -33,13 +33,13 @@ import type {
   IntelAlertTactical,
   IntelEvolutionProposalCreated,
   IntelAgentHeartbeat,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   emitIntelEvent,
   searchWebBatch,
   isTavilyAvailable,
   type TavilySearchResultItem,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { logger } from "../../logger"
 import type { PrismaClient } from "@/generated/prisma-v3/client"

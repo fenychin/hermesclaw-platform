@@ -2,7 +2,7 @@ import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } fro
 import { checkAutomationGate } from '@/lib/server/guardrail'
 import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError } from '@/lib/server/industry-pack-loader'
 // P1-7 修复（AGENTS.md §2.3）：compilePackManifest 迁移至 Industry Pack SDK 层
-import { compilePackManifest, clearCache } from '@hermesclaw/industry-pack-sdk'
+import { compilePackManifest, clearCache } from '@orrix/agent-os/sdk'
 import type { WorkspaceContext } from '@/lib/workspace'
 
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {

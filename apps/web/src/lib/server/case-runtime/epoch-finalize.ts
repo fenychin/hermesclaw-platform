@@ -8,7 +8,7 @@
  * 被 prisma-datasource.getHistoricalEpochs 读取，供 N5 贡献归因（消融/边际效用）使用。
  */
 import { prisma } from "@/lib/prisma"
-import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
+import type { HarnessNodeResultV1 } from "@orrix/agent-os/event-contracts"
 
 /** 由 nodeResults 推导 Epoch 质量（0..1）与完成态。 */
 export function deriveEpochQuality(nodeResults: HarnessNodeResultV1[]): {

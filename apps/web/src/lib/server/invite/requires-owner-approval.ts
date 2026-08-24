@@ -12,7 +12,7 @@
  */
 
 import { prisma } from "@/lib/prisma"
-import { INVITE_CAMPAIGN_OWNER_APPROVAL_EMAIL_THRESHOLD } from "@hermesclaw/event-contracts"
+import { INVITE_CAMPAIGN_OWNER_APPROVAL_EMAIL_THRESHOLD } from "@orrix/agent-os/event-contracts"
 
 export type OwnerApprovalDecision =
   | { kind: "low-risk" }                     // 直签发 token

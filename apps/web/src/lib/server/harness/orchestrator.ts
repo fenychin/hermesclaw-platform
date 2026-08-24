@@ -27,7 +27,7 @@ import type {
   EvaluationTrigger,
   AnalysisTrace,
   ProposalSummary,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 import {
   loadEvalWindowLogs,

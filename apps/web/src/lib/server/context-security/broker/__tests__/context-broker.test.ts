@@ -29,7 +29,7 @@ import {
   type RetrievalContext,
   type RedactionResult,
 } from "../context-broker";
-import type { ContextRequest } from "@hermesclaw/event-contracts";
+import type { ContextRequest } from "@orrix/agent-os/event-contracts";
 
 // ─── 熔断器 mock（每个测试重置状态） ────────────────────────────────
 

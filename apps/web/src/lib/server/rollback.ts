@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { resolveWorkflowRunId } from "@/lib/server/workflow-run-resolver"

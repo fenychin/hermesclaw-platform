@@ -7,7 +7,7 @@ import { getEnrichedConnectors } from "@/lib/server/connectors"
 import { withRBAC } from "@/lib/server/api-handler"
 // R-02 修复（2026-07-19）：L3/L4 新建连接器创建 ApprovalCheckpoint + 审计
 import { requestConnectorActivationApproval } from "@/lib/server/connector-automation"
-import type { AutomationLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 /**
  * GET/POST /api/connectors — 连接器基础 CRUD API（非脑页面）

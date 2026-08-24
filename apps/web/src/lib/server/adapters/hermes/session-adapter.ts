@@ -39,8 +39,8 @@ import type {
   TaskEnvelope,
   RuntimeLeaseRequest,
   RuntimeLease,
-} from "@hermesclaw/event-contracts"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
 import type { ChildProcess } from "child_process"
 import { HermesMCPClient } from "./mcp-client"
 import type { McpTool } from "./mcp-client"

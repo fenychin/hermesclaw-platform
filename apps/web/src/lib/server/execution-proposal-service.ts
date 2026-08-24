@@ -38,12 +38,12 @@ import {
   type ExecutionCandidate,
   type AutomationLevel,
   type RiskLevel,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   ExecutionProposalSchema,
   EXECUTION_PROPOSAL_VERSION,
   AnswerViewModelSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   selectExecutionCandidates,
   computeProposalRiskLevel,

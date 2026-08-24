@@ -20,7 +20,7 @@
  * - 不暴露敏感认证资料
  */
 
-import { createSocialIntentMapper, buildSiteQuery, type SocialIntentResult, type SocialIntentMapper } from "@hermesclaw/hermes-kernel"
+import { createSocialIntentMapper, buildSiteQuery, type SocialIntentResult, type SocialIntentMapper } from "@orrix/agent-os/kernel"
 import { multiSearch, type MultiSearchResult } from "./multi-search-engine"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
