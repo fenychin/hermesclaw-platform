@@ -42,3 +42,30 @@ describe("proxy auth bypass", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("reset-password 公开访问（2026-08-24 生产 bug 回归）", () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  function makeRequest(path: string, method = "GET"): NextRequest {
+    const url = new URL(path, "http://localhost:3000");
+    return new NextRequest(url, { method });
+  }
+
+  it("生产环境未登录访问 /reset-password?token=... 不重定向到 /login（bug 根因回归）", () => {
+    process.env.NODE_ENV = "production";
+    const res = proxy(makeRequest("/reset-password?token=abc123", "GET"));
+    // 修复前：307 重定向 /login 且丢弃 token，用户永远到不了新密码输入页
+    expect(res.status).toBe(200);
+  });
+
+  it("生产环境未登录访问受保护页面仍重定向 /login（负向校验，防 PUBLIC_PAGES 过度放行）", () => {
+    process.env.NODE_ENV = "production";
+    const res = proxy(makeRequest("/settings", "GET"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/login");
+  });
+});

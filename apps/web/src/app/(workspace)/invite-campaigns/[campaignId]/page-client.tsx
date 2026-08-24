@@ -57,6 +57,7 @@ import {
   Trash2,
   CalendarPlus,
   Gauge,
+  KeyRound,
 } from "lucide-react";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -531,6 +532,9 @@ function OverviewTab({
  *   - ISSUED → 待激活（用户尚未登录改密码）
  *   - REDEEMED → 已激活（用户已登录并完成改密码）
  *   - EXPIRED / REVOKED → 已失效
+ *
+ * 2026-08-24 急救能力：每个账号提供「一键重置密码」入口 ——
+ *   管理员确认后向该账号邮箱补发密码重置邮件（需二次确认防误操作）
  */
 function TokenRow({
   token,
@@ -544,12 +548,40 @@ function TokenRow({
     redeemedAt: string | null;
   };
 }) {
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
   const isExpired = new Date(token.expiresAt).getTime() <= Date.now();
   const isRedeemed = token.status === "REDEEMED";
   const isIssued = token.status === "ISSUED" && !isExpired;
   const expiredLabel = isExpired
     ? "已过期"
     : `过期：${new Date(token.expiresAt).toLocaleDateString("zh-CN")}`;
+
+  async function handleAdminResetPassword() {
+    setResetting(true);
+    try {
+      const res = await fetchWithWorkspace("/api/governance/users/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: token.email, confirm: true }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || `请求失败 (${res.status})`);
+      }
+      toast.success("重置邮件已发送", {
+        description: `已向 ${token.email} 补发密码重置邮件，链接 1 小时内有效`,
+      });
+      setResetOpen(false);
+    } catch (e) {
+      toast.error("重置密码邮件发送失败", {
+        description: (e as Error).message,
+      });
+    } finally {
+      setResetting(false);
+    }
+  }
 
   return (
     <div className="rounded border border-border/40 bg-muted/30 px-3 py-2 text-xs space-y-1.5">
@@ -563,6 +595,17 @@ function TokenRow({
         <Badge variant={isRedeemed ? "default" : "outline"}>
           {STATUS_LABEL[token.status] ?? token.status}
         </Badge>
+        {/* 急救入口：一键补发密码重置邮件 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-6 px-2 text-[10px] gap-1 shrink-0"
+          onClick={() => setResetOpen(true)}
+          title="向该账号邮箱补发密码重置邮件（用户忘记密码时的急救通道）"
+        >
+          <KeyRound className="size-3" />
+          重置密码
+        </Button>
       </div>
       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
         <span className={isExpired ? "text-rose-500" : ""}>{expiredLabel}</span>
@@ -578,6 +621,44 @@ function TokenRow({
         )}
         <span className="font-mono">fp:{token.emailFingerprint.slice(0, 8)}…</span>
       </div>
+
+      {/* 二次确认弹窗（防误操作） */}
+      <Dialog open={resetOpen} onOpenChange={(open) => !resetting && setResetOpen(open)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-4 text-amber-500" />
+              确认发送密码重置邮件？
+            </DialogTitle>
+            <DialogDescription>
+              即将向账号 <span className="font-medium text-foreground">{token.email}</span> 的邮箱发送一封密码重置邮件。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1.5">
+            <div className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>该账号此前申请的未使用重置链接将全部失效，用户需使用本次新邮件中的链接（1 小时内有效）。</span>
+            </div>
+            <div className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>请先与用户确认是本人申请，避免为冒名请求重置他人密码。此操作将记入审计日志。</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setResetOpen(false)} disabled={resetting}>
+              取消
+            </Button>
+            <Button
+              onClick={handleAdminResetPassword}
+              disabled={resetting}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {resetting ? <Loader2 className="mr-1 size-4 animate-spin" /> : <KeyRound className="mr-1 size-4" />}
+              确认发送
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
