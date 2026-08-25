@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -13,6 +14,7 @@ import {
   Trash2,
   Store,
   BadgeCheck,
+  ShieldCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -182,6 +184,10 @@ function ExternalPluginCard({
 // ============================================================
 
 export default function PluginsPage() {
+  // 插件管理是插件市场的治理面（仅全局管理员），入口收敛在本页，避免独立导航项造成认知负担
+  const { data: session } = useSession();
+  const isGlobalAdmin = session?.user?.role === "admin";
+
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   // 外部插件已安装状态（pluginId → installed），来自 /api/plugins/external
@@ -309,15 +315,26 @@ export default function PluginsPage() {
           title="插件"
           description="外部插件市场：精选办公提效插件，点击名称查看中文介绍后一键安装为技能；也可在对话框中直接发送 GitHub 仓库链接，由 AI 自动完成安装。"
           actions={
-            <button
-              type="button"
-              onClick={fetchExternalStatus}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-              刷新
-            </button>
+            <div className="flex items-center gap-2">
+              {isGlobalAdmin && (
+                <Link
+                  href="/plugins/admin"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
+                >
+                  <ShieldCheck className="size-3.5" />
+                  管理
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={fetchExternalStatus}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+                刷新
+              </button>
+            </div>
           }
         />
 

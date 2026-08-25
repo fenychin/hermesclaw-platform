@@ -8,6 +8,7 @@
  *   3. 已安装总览：跨工作空间已安装外部插件。
  */
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -23,6 +24,7 @@ import {
   ShieldCheck,
   Boxes,
   Package,
+  Store,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -1043,15 +1045,24 @@ export default function PluginsAdminPage() {
           title="插件市场管理"
           description="管理外部插件生态：审核社区插件的精选晋升申请、维护精选清单、查看全局已安装情况。仅全局管理员可见。"
           actions={
-            <button
-              type="button"
-              onClick={loadAll}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-              刷新
-            </button>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/plugins"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
+              >
+                <Store className="size-3.5" />
+                返回插件市场
+              </Link>
+              <button
+                type="button"
+                onClick={loadAll}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+                刷新
+              </button>
+            </div>
           }
         />
 
