@@ -41,6 +41,8 @@ import { QRPlaceholder } from "./qr-placeholder";
 
 export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
 
+export type ChannelStatus = "disconnected" | "pending" | "connected";
+
 interface ChannelMeta {
   type: NotificationChannelType;
   name: string;
@@ -80,6 +82,8 @@ interface NotificationAuthDialogProps {
   channel: NotificationChannelType | null;
   onOpenChange: (open: boolean) => void;
   onConnected?: () => void;
+  /** 当前渠道绑定状态（已连接时弹窗显示"已连接"，不自动重新发起授权） */
+  currentStatus?: ChannelStatus;
 }
 
 export function NotificationAuthDialog({
@@ -87,11 +91,15 @@ export function NotificationAuthDialog({
   channel,
   onOpenChange,
   onConnected,
+  currentStatus,
 }: NotificationAuthDialogProps) {
   const meta = channel ? META[channel] : null;
   const Icon = meta?.icon ?? Mail;
   // 只有 IM（扫码）模式才固定 3:4 宽高比；邮件/Webhook 内容少，让高度自适应
   const isIM = channel === "feishu" || channel === "wecom";
+  // 已连接渠道打开弹窗：不再自动发起新授权（避免 pending 覆盖 connected 导致图标转圈）
+  const alreadyConnected =
+    !!channel && currentStatus === "connected" && !["email", "webhook"].includes(channel);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -127,7 +135,11 @@ export function NotificationAuthDialog({
                 min-w-0 切断 min-content 顶开，URL 才能真正 truncate，QR 才能居中于弹窗真实内容区。 */}
             <div className="min-w-0 space-y-4">
               {channel === "feishu" || channel === "wecom" ? (
-                <IMAuthBody channel={channel} onConnected={onConnected} />
+                alreadyConnected ? (
+                  <ConnectedIMBody channel={channel} onConnected={onConnected} />
+                ) : (
+                  <IMAuthBody channel={channel} onConnected={onConnected} />
+                )
               ) : channel === "email" ? (
                 <EmailAuthBody onConnected={onConnected} />
               ) : (
@@ -138,6 +150,46 @@ export function NotificationAuthDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ============================================================
+// 已连接 IM 渠道：显示"已连接"确认态（不自动重新授权）
+// ============================================================
+
+function ConnectedIMBody({
+  channel,
+  onConnected,
+}: {
+  channel: "feishu" | "wecom";
+  onConnected?: () => void;
+}) {
+  const [reAuth, setReAuth] = useState(false);
+
+  // 用户选择"重新授权"后才发起新连接（避免挂载即 connect 覆盖 connected 态）
+  if (reAuth) {
+    return <IMAuthBody channel={channel} onConnected={onConnected} />;
+  }
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+          <Check className="size-8" />
+        </div>
+        <p className="text-sm text-muted-foreground text-center">
+          已连接{channel === "feishu" ? "飞书" : "企业微信"}，任务结果将推送到你的账号
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        onClick={() => setReAuth(true)}
+      >
+        重新扫码授权
+      </Button>
+    </div>
   );
 }
 
