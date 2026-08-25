@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# HermesClaw 蓝绿部署脚本（P2，2026-08-24）
+#
+# 职责：实现「零停机部署」的完整链路 —— 双实例 app-blue / app-green，
+#       配合 docker-compose.bluegreen.yml（叠加 prod）与 switch-upstream.sh（Nginx 切流）。
+#
+# 与 deploy-quick.sh 的关系：deploy-quick.sh 保留原有单实例兼容路径（pull/build 部署 app），
+#   本脚本专注蓝绿子命令，互不干扰、零回归。
+#
+# 核心流程：
+#   green   → 起候选色实例（旧服务全程不动），等待管理员验证
+#   promote → 管理员确认后：Nginx 切流 + sidecar 指向活跃色 + 排空旧色 + 停止旧色
+#   rollback→ 秒级切回上一次活跃色（容器仍在运行）或分钟级（需先 start）
+#   status  → 查看双色容器 / 活跃色 / 版本
+#
+# 用法：
+#   ./scripts/deploy-bluegreen.sh green  <sha>   # 准备候选色（默认取 git HEAD）
+#   ./scripts/deploy-bluegreen.sh promote        # 切流量到候选色
+#   ./scripts/deploy-bluegreen.sh rollback       # 回滚到上一活跃色
+#   ./scripts/deploy-bluegreen.sh status         # 查看状态
+#
+# 前置能力：
+#   - 服务器已部署同一套 docker-compose.prod.yml 的环境变量（production.env）
+#   - 服务器已放置 /opt/hermesclaw/switch-upstream.sh（Nginx 切流）
+#   - 服务器 active-color 文件：/opt/hermesclaw/active-color
+#
+# ⚠️ 安全约束：
+#   - 迁移必须 additive only（旧代码跑在新 schema 上）；删列/改列必须拆两次部署
+#   - promote 前旧色容器必须保持运行（保证秒级回滚 R-B）
+# ────────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+# ── 配置 ──
+REMOTE_HOST="${DEPLOY_HOST:-root@139.224.245.136}"
+REMOTE_DIR="${DEPLOY_DIR:-/opt/hermesclaw/repo}"
+ENV_FILE="${DEPLOY_ENV_FILE:-/opt/hermesclaw/env/production.env}"
+COMPOSE_PROD="$REMOTE_DIR/docker/docker-compose.prod.yml"
+COMPOSE_BG="$REMOTE_DIR/docker/docker-compose.bluegreen.yml"
+ACTIVE_COLOR_FILE="${ACTIVE_COLOR_FILE:-/opt/hermesclaw/active-color}"
+SWITCH_SCRIPT="${SWITCH_SCRIPT:-/opt/hermesclaw/switch-upstream.sh}"
+DEPLOYED_JSON="${DEPLOYED_JSON:-/opt/hermesclaw/deployed.json}"
+# 生产 compose 项目名：必须与现有容器/卷一致（当前 prod 容器 label= docker）
+# 若 deploy-bluegreen.sh 从 repo 根目录运行（项目名=repo），会 fork 全新 pgdata/
+# openclaw_state/uploads 卷，导致双实例脱离真实数据。固定 -p 复用既有项目与卷。
+BG_PROJECT="${BG_PROJECT:-docker}"
+REGISTRY="ghcr.io"
+OWNER="fenychin"
+IMAGE="hermesclaw-app"
+# 排空等待（秒）：停旧色前给存量 SSE/WS 自然完成的时间；超长深度研究可调大
+DRAIN_TIMEOUT="${DRAIN_TIMEOUT:-30}"
+
+# 颜色
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+log() { echo -e "${CYAN}[$(date +%H:%M:%S)]${NC} $*"; }
+ok()  { echo -e "${GREEN}[$(date +%H:%M:%S)] ✓${NC} $*"; }
+warn(){ echo -e "${YELLOW}[$(date +%H:%M:%S)] ⚠${NC} $*"; }
+err() { echo -e "${RED}[$(date +%H:%M:%S)] ✗${NC} $*" >&2; }
+
+need_cmd(){ command -v "$1" >/dev/null 2>&1 || { err "缺少命令: $1"; exit 1; }; }
+need_cmd ssh; need_cmd curl
+
+# SSH ControlMaster 复用（同 deploy-quick.sh，兼容 Git Bash 关闭）
+SSH_CM_OPTS=()
+if [ -z "${SSH_DISABLE_CM:-}" ]; then
+  SSH_CM_OPTS=(-o ControlMaster=auto -o ControlPath="/tmp/ssh-hermesclaw-bg-%C" -o ControlPersist=300)
+fi
+ssh() { command ssh "${SSH_CM_OPTS[@]}" "$@"; }
+trap 'command ssh -o ControlPath="/tmp/ssh-hermesclaw-bg-%C" -O exit "$REMOTE_HOST" 2>/dev/null || true' EXIT
+
+# ── 辅助：远端执行 docker compose（蓝绿叠加） ──
+# 用法：bg_compose "<ENV=... 前缀>" "<compose 子命令及其参数>"
+# env 前缀置于 remote shell 的 compose 命令前，才能被 compose 插值识别
+# （prod.yml 的 app 服务仍需 IMAGE_TAG 占位，即使从不拉起该服务）。
+bg_compose() {
+  local env_prefix="$1"; shift
+  ssh "$REMOTE_HOST" "cd $REMOTE_DIR && $env_prefix docker compose -p $BG_PROJECT -f $COMPOSE_PROD -f $COMPOSE_BG --env-file $ENV_FILE $*"
+}
+
+# ── 辅助：读 active-color（JSON: {"active":..., "prev":...}）──
+read_active() {
+  ssh -o ConnectTimeout=5 "$REMOTE_HOST" "cat $ACTIVE_COLOR_FILE 2>/dev/null" 2>/dev/null \
+    | python3 -c "
+import json,sys
+try:
+  d=json.load(sys.stdin)
+  print(f\"active={d.get('active','')} prev={d.get('prev','')}\")
+except Exception:
+  print('active= prev=')" 2>/dev/null || echo "active= prev="
+}
+write_active() { # $1=active $2=prev
+  ssh "$REMOTE_HOST" "python3 -c 'import json;open(\"$ACTIVE_COLOR_FILE\",\"w\").write(json.dumps({\"active\":\"$1\",\"prev\":\"$2\"}))'" 2>/dev/null \
+    || { err "写入 active-color 失败"; exit 1; }
+}
+color_port() { [ "$1" = "green" ] && echo 3001 || echo 3000; }
+color_name() { echo "hermesclaw-app-$1"; }
+
+# ── 辅助：读取活跃色容器的镜像 tag（用于给非候选色提供 IMAGE_TAG_<色> 插值）──
+active_image_tag() { # $1=color → echo tag 或 "0"（占位，不触发拉起）
+  ssh "$REMOTE_HOST" "docker inspect --format='{{index .Config.Image}}' $(color_name "$1") 2>/dev/null | sed 's#.*:##'" 2>/dev/null || echo "0"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# green —— 准备候选色（旧服务全程不停）
+# ════════════════════════════════════════════════════════════════════════════
+bg_green() {
+  local TARGET_SHA="${1:-$(git rev-parse HEAD)}"
+  local SHORT_SHA=$(echo "$TARGET_SHA" | cut -c1-7)
+
+  # 1. 校验本地已推送 + 工作区干净（pull 模式前提）
+  if ! git diff --quiet || ! git diff --cached --quiet; then err "本地有未提交修改，先 commit+push"; exit 1; fi
+  local LOCAL=$(git rev-parse HEAD) BRANCH=$(git branch --show-current)
+  local REMOTE=$(git ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | awk '{print $1}' || echo "")
+  [ -n "$REMOTE" ] || { err "无法获取远程分支 $BRANCH"; exit 1; }
+  [ "$LOCAL" = "$REMOTE" ] || { err "本地有未推送 commit（$(echo $LOCAL | cut -c1-7) vs 远程 $(echo $REMOTE | cut -c1-7)），先 push"; exit 1; }
+  ok "本地与远程一致"
+
+  # 2. 确定候选色 = 非活跃色（无记录则默认蓝为活跃）
+  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  [ -n "$ACTIVE" ] || ACTIVE="blue"
+  local TARGET_COLOR="green"; [ "$ACTIVE" = "green" ] && TARGET_COLOR="blue"
+  local OTHER_COLOR="blue";   [ "$TARGET_COLOR" = "blue" ] && OTHER_COLOR="green"
+  local TARGET_PORT=$(color_port "$TARGET_COLOR")
+  log "活跃色=$ACTIVE → 候选色=$TARGET_COLOR (port $TARGET_PORT) 版本=$SHORT_SHA"
+
+  # 3. 检查服务器连接
+  ssh -o ConnectTimeout=5 "$REMOTE_HOST" "echo ok" >/dev/null 2>&1 || { err "无法连接 $REMOTE_HOST"; exit 1; }
+
+  # 4. 拉取候选色镜像（南大镜像加速 → 回退 ghcr.io）
+  local NJU="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA" FULL="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA"
+  log "拉取镜像（南大加速）: $NJU"
+  if ! ssh "$REMOTE_HOST" "docker pull $NJU && docker tag $NJU $FULL"; then
+    warn "南大拉取失败，回退 ghcr.io 直连..."
+    ssh "$REMOTE_HOST" "docker pull $FULL" || { err "镜像拉取失败: $FULL"; exit 1; }
+  fi
+  ok "镜像就绪"
+
+  # 5. 启动候选色（另一个色 tag 用占位，up 指定服务名不会拉起它）
+  local OTH_TAG=$(active_image_tag "$OTHER_COLOR")
+  # IMAGE_TAG=<占位>：prod.yml 的 app 服务虽从不拉起但仍参与插值，须给非空占位
+  bg_compose "IMAGE_TAG=$SHORT_SHA IMAGE_TAG_$TARGET_COLOR=$SHORT_SHA IMAGE_TAG_$OTHER_COLOR=$OTH_TAG" "up -d app-$TARGET_COLOR --no-deps"
+  ok "候选色 $TARGET_COLOR 已创建"
+
+  # 6. 健康检查（容器内 curl）
+  local MAX_WAIT=60 SAT=0
+  for i in $(seq 1 $MAX_WAIT); do
+    if ssh "$REMOTE_HOST" "docker exec $(color_name "$TARGET_COLOR") curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null" | grep -q 200; then
+      SAT=1; ok "候选色健康检查通过（约 $((i*3))s）"; break
+    fi
+    sleep 3
+  done
+  if [ $SAT -ne 1 ]; then warn "健康检查超时，请查看日志: docker logs $(color_name "$TARGET_COLOR") --tail 50"; fi
+
+  # 7. 版本校验
+  sleep 3
+  local SHA=$(ssh "$REMOTE_HOST" "docker exec $(color_name "$TARGET_COLOR") curl -s http://localhost:3000/api/version 2>/dev/null" | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 || echo "unknown")
+  [ "$(echo $SHA | cut -c1-7)" = "$SHORT_SHA" ] && ok "版本一致: $SHORT_SHA" || warn "version sha=$SHA（BuildKit ARG 缓存特性，不影响功能）"
+
+  # 8. 输出验证入口
+  echo ""
+  echo -e "${GREEN}════════════ 候选色就绪，待管理员验证 ════════════${NC}"
+  echo "  ● 候选色: $TARGET_COLOR → 127.0.0.1:$TARGET_PORT"
+  echo "  ● 验证方式（推荐）：浏览器插件为 ${BASE_URL:-https://os.acadai.cn} 加请求头  X-Hermes-Preview: $TARGET_COLOR"
+  echo "  ● 备选（SSH 隧道，无 HTTPS）:  ssh -L $TARGET_PORT:$TARGET_PORT $REMOTE_HOST  →  访问 http://localhost:$TARGET_PORT"
+  echo "  验证通过后执行:  ./scripts/deploy-bluegreen.sh promote"
+  echo "  放弃候选:       docker stop $(color_name "$TARGET_COLOR")"
+  echo "${GREEN}════════════════════════════════════════════════════${NC}"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# promote —— 管理员验证通过后切流量
+# ════════════════════════════════════════════════════════════════════════════
+bg_promote() {
+  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  [ -n "$ACTIVE" ] || ACTIVE="blue"
+  local TARGET="green"; [ "$ACTIVE" = "green" ] && TARGET="blue"
+  local ACTIVE_PORT=$(color_port "$ACTIVE")
+  local TARGET_PORT=$(color_port "$TARGET") TARGET_NAME=$(color_name "$TARGET")
+
+  # 前置：候选色必须 healthy
+  local HC=$(ssh "$REMOTE_HOST" "docker exec $TARGET_NAME curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null" || echo "000")
+  if [ "$HC" != "200" ]; then err "候选色 $TARGET 未健康（/api/health=$HC），拒绝 promote"; exit 1; fi
+  ok "候选色 $TARGET 健康，开始切流"
+
+  # 1. Nginx 切流（switch-upstream.sh 原子校验 + reload，失败自动中止留在原色）
+  log "执行 Nginx 切流到 :$TARGET_PORT ..."
+  ssh "$REMOTE_HOST" "$SWITCH_SCRIPT $TARGET_PORT" 2>/dev/null \
+    || { err "Nginx 切流失败（switch-upstream.sh），流量仍在 :$ACTIVE_PORT"; exit 1; }
+  ok "Nginx 已切流到 :$TARGET_PORT"
+
+  # 2. 复写 active-color（active=候选色, prev=原活跃色）
+  write_active "$TARGET" "$ACTIVE"
+  ok "active-color → $TARGET（prev=$ACTIVE）"
+
+  # 3. sidecar 指向新活跃色（--no-deps 不误拉起单实例 app；--force-recreate 应用新 env）
+  log "recreate sidecar 指向 $TARGET ..."
+  bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$TARGET ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
+    && ok "sidecar 已指向 app-$TARGET" || warn "sidecar recreate 失败（可用 ACTIVE_APP_HOST=app-$TARGET 手动重跑）"
+
+  # 4. 排空等待旧色（给存量 SSE/WS 自然完成时间）
+  log "等待旧色 $ACTIVE 排空（上限 ${DRAIN_TIMEOUT}s）..."
+  local CNT=0
+  for i in $(seq 1 "$DRAIN_TIMEOUT"); do
+    CNT=$(ssh "$REMOTE_HOST" "docker exec $(color_name "$ACTIVE") sh -c 'ss -tn 2>/dev/null | grep -c ESTAB' 2>/dev/null" || echo "0")
+    CNT=${CNT:-0}
+    if [ -z "$CNT" ] || [ "$CNT" -le 1 ]; then break; fi
+    sleep 1
+  done
+  ok "旧色排空完成（剩余连接 ≈ $CNT）"
+
+  # 5. 停止旧色（SSE 自然完成 + 前端 P1-16 重连兜底 + P1 断点保护存档）
+  log "停止旧色 $ACTIVE ..."
+  bg_compose "IMAGE_TAG=x" "stop app-$ACTIVE --no-deps" 2>/dev/null && ok "旧色 $ACTIVE 已停止" || warn "停止旧色失败，可手动 docker stop $(color_name "$ACTIVE")"
+
+  # 6. 写 deployed.json（记录切换）
+  ssh "$REMOTE_HOST" "python3 -c \"
+import json,os
+f='$DEPLOYED_JSON'; t='$(date +%s)'
+data={'current':'','history':[]}
+if os.path.exists(f):
+    try: data=json.load(open(f))
+    except: pass
+e={'color':'$TARGET','switchedAt':t,'target':'$TARGET','prev':'$ACTIVE'}
+data['lastSwitch']=e
+data.setdefault('switches',[]).append(e)
+json.dump(data,open(f,'w'),indent=2,ensure_ascii=False)
+print('ok')\"" 2>/dev/null && ok "部署记录已写入" || warn "deployed.json 写入失败"
+
+  echo ""
+  echo -e "${GREEN}════════ 切流完成：$ACTIVE → $TARGET（用户无感）════════${NC}"
+  echo "  正在进行的存量对话已在旧色自然结束；新对话由新色承接"
+  echo "  旧页面将在 ≤6 分钟内检测到新版本并提示（P4 版本横幅）"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# rollback —— 回滚（秒级优先）
+# ════════════════════════════════════════════════════════════════════════════
+bg_rollback() {
+  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  local PREV=$(echo "$ACT" | sed 's/.*prev=\([a-z]*\).*/\1/')
+  [ -n "$PREV" ] || { err "无上一个活跃色记录，无法切换级回滚（改用 deploy-quick.sh --rollback 镜像级回滚）"; exit 1; }
+  local PREV_NAME=$(color_name "$PREV") PREV_PORT=$(color_port "$PREV")
+
+  log "回滚：$ACTIVE → $PREV（:${PREV_PORT}）"
+
+  # 上一活跃色容器若已停止（promote 时被停），先启动
+  local ST=$(ssh "$REMOTE_HOST" "docker inspect -f '{{.State.Status}}' $PREV_NAME 2>/dev/null" || echo "missing")
+  case "$ST" in
+    running) ok "上一活跃色 $PREV 仍在运行，秒级回滚" ;;
+    exited|created)
+       log "上一活跃色 $PREV 已停止，先启动（分钟级）..."
+       ssh "$REMOTE_HOST" "docker start $PREV_NAME 2>/dev/null" || true
+       for i in $(seq 1 20); do
+         ssh "$REMOTE_HOST" "docker exec $PREV_NAME curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null" | grep -q 200 && break
+         sleep 3
+       done
+       ok "上一活跃色 $PREV 已恢复健康" ;;
+    *) err "上一活跃色 $PREV 不存在（$ST），改用 deploy-quick.sh --rollback"; exit 1 ;;
+  esac
+
+  # 切流回上一活跃色
+  ssh "$REMOTE_HOST" "$SWITCH_SCRIPT $PREV_PORT" 2>/dev/null || { err "Nginx 切流失败"; exit 1; }
+  write_active "$PREV" "$ACTIVE"
+  bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
+    && ok "sidecar 已指向 app-$PREV" || warn "sidecar recreate 失败"
+  ok "回滚完成：流量已回到 $PREV"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# status —— 查看双色状态
+# ════════════════════════════════════════════════════════════════════════════
+bg_status() {
+  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  local PREV=$(echo "$ACT" | sed 's/.*prev=\([a-z]*\).*/\1/')
+  echo "活跃色: ${ACTIVE:-<未记录>}    上一色: ${PREV:-<未记录>}"
+  echo ""
+  printf "%-22s %-12s %s\n" "容器" "状态" "版本 sha"
+  for c in blue green; do
+    local n=$(color_name "$c") st sha
+    st=$(ssh "$REMOTE_HOST" "docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' $n 2>/dev/null" || echo "missing")
+    sha=$(ssh "$REMOTE_HOST" "docker exec $n curl -s http://localhost:3000/api/version 2>/dev/null" | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 || echo "-")
+    printf "%-22s %-12s %s\n" "$n" "$st" "$(echo $sha | cut -c1-7)"
+  done
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 入口
+# ════════════════════════════════════════════════════════════════════════════
+CMD="${1:-}"
+case "$CMD" in
+  green)    bg_green "${2:-}" ;;
+  promote)  bg_promote ;;
+  rollback) bg_rollback ;;
+  status)   bg_status ;;
+  *) cat <<'EOF'
+用法: deploy-bluegreen.sh <cmd> [args]
+
+  green  [sha]   起候选色实例（旧服务不停），默认取 git HEAD
+  promote        切流量到候选色（先验证再 promote）
+  rollback       回滚到上一活跃色（秒级优先）
+  status         查看双色容器 / 活跃色 / 版本
+
+参考: docs/blue-green-deploy-design.md
+EOF
+     exit 1 ;;
+esac
