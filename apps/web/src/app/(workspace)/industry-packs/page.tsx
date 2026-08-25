@@ -13,12 +13,14 @@ import {
   ChevronDown,
   Boxes,
   Zap,
-  Trash2,
   Sparkles,
   Clock,
   History,
   Shield,
   ArrowLeftRight,
+  Search,
+  Lock,
+  Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -771,6 +773,9 @@ export default function IndustryPacksPage() {
     message: string;
   } | null>(null);
 
+  // 搜索关键词
+  const [searchQuery, setSearchQuery] = useState("");
+
   // 二次确认弹窗状态
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
@@ -1019,6 +1024,81 @@ export default function IndustryPacksPage() {
   });
 
   // ============================================================
+  // 分段 / 搜索 派生数据
+  // ============================================================
+
+  const q = searchQuery.trim().toLowerCase();
+
+  // 已安装分区（内部）：status === installed / paused
+  const installedPacks = installations.filter(
+    (i) => i.status === "installed" || i.status === "paused"
+  );
+
+  // 内部"可用行业包"列表（available 优先，安装记录反向派生兜底）
+  const internalCatalog: AvailablePack[] =
+    available.length > 0
+      ? available
+      : (installations
+          .filter((i, idx, arr) => arr.findIndex((x) => x.packId === i.packId) === idx)
+          .map((i) => ({
+            packId: i.packId,
+            packName: i.packName || i.packId,
+            version: i.packVersion,
+            description: (i.manifest as any)?.description || "",
+            targetIndustry:
+              (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry || "general",
+            compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi),
+            compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi),
+            capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
+            agentCount: ((i.manifest as any)?.agents || []).length,
+          })) as AvailablePack[]);
+
+  // 内部搜索过滤
+  const filteredInternal = q
+    ? internalCatalog.filter(
+        (p) =>
+          p.packName.toLowerCase().includes(q) ||
+          p.packId.toLowerCase().includes(q) ||
+          (p.description || "").toLowerCase().includes(q)
+      )
+    : internalCatalog;
+
+  // ============================================================
+  // 内部插件卡片渲染（PackCard 包装：解析激活安装记录）
+  // ============================================================
+
+  function renderInternalCard(pack: AvailablePack) {
+    // 取该 packId 下最新的 installed 或 paused 记录
+    const relevantInstallations = installations
+      .filter((i) => i.packId === pack.packId)
+      .sort(
+        (a, b) =>
+          new Date(b.installedAt || b.createdAt).getTime() -
+          new Date(a.installedAt || a.createdAt).getTime()
+      );
+
+    const activeInstallation =
+      relevantInstallations.find(
+        (i) => i.status === "installed" || i.status === "paused"
+      ) || relevantInstallations[0];
+
+    return (
+      <PackCard
+        key={pack.packId}
+        available={pack}
+        installation={activeInstallation}
+        allInstallations={installations}
+        onInstall={handleInstall}
+        onActivate={handleActivate}
+        onDeactivate={handleDeactivate}
+        onRollback={handleRollback}
+        onUninstall={handleUninstall}
+        operating={operatingPackId === pack.packId}
+      />
+    );
+  }
+
+  // ============================================================
   // 渲染
   // ============================================================
 
@@ -1033,7 +1113,7 @@ export default function IndustryPacksPage() {
         )}
         <PageHeader
           title="行业包"
-          description="安装、激活与回滚 Industry Pack。每个行业包包含数字员工、技能组件、工作流模板与系统连接器，安装后自动注册到能力注册表。"
+          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部插件请前往「插件」市场。"
           actions={
             <button
               type="button"
@@ -1046,6 +1126,19 @@ export default function IndustryPacksPage() {
             </button>
           }
         />
+
+        {/* 搜索框 */}
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜索行业包"
+            aria-label="搜索行业包"
+            className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
+          />
+        </div>
 
         {/* P3-2：初始加载错误反馈（原实现仅 console.error，用户无可见反馈） */}
         {fetchError && (
@@ -1112,65 +1205,50 @@ export default function IndustryPacksPage() {
               />
             ))}
           </div>
-        ) : available.length === 0 && installations.length === 0 ? (
+        ) : internalCatalog.length === 0 && installations.length === 0 ? (
           <EmptyState
             icon={Package}
             title="尚未启用任何数字员工岗位包"
             description="当前工作空间尚未激活行业包。您可以点击右上角“刷新”重新扫描本地资产，或联系您的系统管理员部署行业包资源。"
           />
         ) : (
-          <div className="space-y-4">
-            {/* 分组标题 */}
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
-              <ChevronRight className="size-3" />
-              可用行业包
-              <span className="text-hint ml-auto">{available.length || installations.filter(i => i.status === 'installed').length}</span>
-            </div>
+          <div className="space-y-8">
+            {/* 已安装分区 */}
+            {installedPacks.length > 0 && !q && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
+                  <ChevronRight className="size-3" />
+                  已安装
+                  <span className="text-hint ml-auto">{installedPacks.length}</span>
+                </div>
+                <div className="grid gap-4">
+                  {internalCatalog
+                    .filter((p) =>
+                      installedPacks.some((i) => i.packId === p.packId)
+                    )
+                    .map((pack) => renderInternalCard(pack))}
+                </div>
+              </div>
+            )}
 
-            <div className="grid gap-4">
-              {/* 优先展示 available 列表（文件系统扫描结果），若为空则从安装记录反向派生 */}
-              {(available.length > 0 ? available : installations
-                .filter((i, idx, arr) => arr.findIndex(x => x.packId === i.packId) === idx)
-                .map(i => ({
-                  packId: i.packId,
-                  packName: i.packName || i.packId,
-                  version: i.packVersion,
-                  description: (i.manifest as any)?.description || "",
-                  targetIndustry: (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry || "general",
-                  compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi),
-                  compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi),
-                  capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
-                  agentCount: ((i.manifest as any)?.agents || []).length,
-                })) as AvailablePack[]
-              ).map((pack) => {
-                // 取该 packId 下最新的 installed 或 paused 记录
-                const relevantInstallations = installations
-                  .filter((i) => i.packId === pack.packId)
-                  .sort(
-                    (a, b) =>
-                      new Date(b.installedAt || b.createdAt).getTime() -
-                      new Date(a.installedAt || a.createdAt).getTime()
-                  );
-
-                const activeInstallation = relevantInstallations.find(
-                  (i) => i.status === "installed" || i.status === "paused"
-                ) || relevantInstallations[0];
-
-                return (
-                  <PackCard
-                    key={pack.packId}
-                    available={pack}
-                    installation={activeInstallation}
-                    allInstallations={installations}
-                    onInstall={handleInstall}
-                    onActivate={handleActivate}
-                    onDeactivate={handleDeactivate}
-                    onRollback={handleRollback}
-                    onUninstall={handleUninstall}
-                    operating={operatingPackId === pack.packId}
+            {/* 可用行业包分区（搜索时包含已安装项，便于命中展示） */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
+                <ChevronRight className="size-3" />
+                可用行业包
+                <span className="text-hint ml-auto">{filteredInternal.length}</span>
+              </div>
+              <div className="grid gap-4">
+                {filteredInternal.length > 0 ? (
+                  filteredInternal.map((pack) => renderInternalCard(pack))
+                ) : (
+                  <EmptyState
+                    icon={Search}
+                    title="未找到匹配的行业包"
+                    description={`没有与「${searchQuery}」匹配的行业包，请更换关键词。`}
                   />
-                );
-              })}
+                )}
+              </div>
             </div>
           </div>
         )}

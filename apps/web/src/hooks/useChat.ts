@@ -360,7 +360,7 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[]) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[]) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -462,6 +462,8 @@ export function useChat() {
             liveBrowserSessionId,
             // P1 修复（2026-07-26）：透传 agentId，激活详情页 ↔ 对话框同步（边界预检 + AGENT_BOUNDARY 注入）
             agentId,
+            // 插件挂载（P1 显式通道）：+ 菜单勾选的插件 skillId，后端注入完整 SKILL.md
+            pluginSkillIds,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -670,6 +672,31 @@ export function useChat() {
         return { kind: "stream" }; // 流正常结束
       };
 
+      /**
+       * P1（2026-08-24）：流式断点保护
+       * —— 当流式回复因网络断连 / 服务端错误 / 轮询超时被打断、且未走正常完成路径落库时，
+       *    立即把「用户消息 + 已接收的半截回复」持久化，避免部署/断网导致正在沟通的内容丢失。
+       *    复用 persistConversation 的持久化链：
+       *      · 数据库可达 → 写回当前会话（conversationIdRef），刷新后上下文连续、可直接续接对话；
+       *      · 数据库不可达（如服务重启/部署中）→ 内部自动写入本地 pending 队列，
+       *        由 flushPendingConversations 在恢复后兜底回放，内容不丢（见 pending-conversations.ts）。
+       * @param partialContent 本次请求已接收的半截 AI 回复（可为空串）
+       * @returns 是否已产生断点备份（false = 无已生成内容，跳过）
+       */
+      const saveInterruptedStream = (partialContent: string): boolean => {
+        const partial = (partialContent || "").trim();
+        if (!partial) return false;
+        void persistConversation(
+          finalContent,
+          partial,
+          traceObj,
+          taskId,
+          workflowRunId,
+          traceId,
+        );
+        return true;
+      };
+
       /** P1-16: 指数退避重连等待（可被 stopStreaming / unmount 提前放行） */
       const waitForReconnect = (attempt: number): Promise<void> => {
         const baseDelay = Math.min(
@@ -710,8 +737,10 @@ export function useChat() {
               clearInterval(pollingTimerRef.current);
               pollingTimerRef.current = null;
             }
+            // P1：断点保护——轮询超时放弃，持久化已接收的半截内容避免丢失
+            saveInterruptedStream(fullContent);
             setReconnectStatus("idle");
-            setError("网络连接中断，轮询超时，请重试");
+            setError("网络连接中断，轮询超时，已保留已生成的回复");
             setStreamingContent("");
       setStreamingReasoning("");
             setCurrentTrace(null);
@@ -991,11 +1020,13 @@ export function useChat() {
           return;
         } else {
           // 无 workflowRunId：无法轮询，直接失败
+          // P1：断点保护——先持久化已接收的半截内容，避免部署/断网导致正在沟通的内容丢失
+          saveInterruptedStream(fullContent);
           setReconnectStatus("idle");
           setError(
             lastError instanceof Error
               ? lastError.message
-              : "对话失败，网络连接中断",
+              : "对话失败，网络连接中断，已保留已生成的回复",
           );
           setStreamingContent("");
       setStreamingReasoning("");

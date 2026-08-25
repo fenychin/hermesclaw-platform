@@ -140,7 +140,7 @@ function ProjectChatInner({
   // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
   // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
-  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string) => {
+  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[]) => {
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
     const apiModelId = getApiModelId();
@@ -197,7 +197,7 @@ function ProjectChatInner({
     // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
     // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId);
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId, undefined, undefined, pluginSkillIds);
     clearNewTopicInput();
   }, [
     input,

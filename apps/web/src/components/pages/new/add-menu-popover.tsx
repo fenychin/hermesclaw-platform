@@ -9,6 +9,7 @@
  *     · 上传文件或照片  → 触发 onPickFile 回调
  *     · 动态浏览器      → 触发 onOpenLiveBrowser 回调（独立浏览器入口）
  *     · 连接器          → hover 展开二级子菜单（右侧）
+ *     · 插件            → hover 展开二级子菜单（右侧，已安装外部插件多选挂载）
  * - 二级子菜单（连接器多选 → 注入本轮对话上下文）：
  *     · 顶部搜索框：实时按 name 过滤
  *     · 列表：仅显示 status === "connected" 的可勾选连接器（=【智慧大脑】已激活）
@@ -16,6 +17,10 @@
  *     · 列表区 max-h-48（≈ 6 行），超出滚动
  *     · 底部固定：从云端添加文件 / 管理连接器
  *     · hover 子菜单外区域保留 80ms 关闭缓冲，避免误触
+ * - 二级子菜单（插件多选 → 挂载已安装插件能力到本轮对话）：
+ *     · 数据源 /api/plugins/external（仅 installed=true 且有 skillId 的项）
+ *     · 勾选项为 skillId，随消息以 pluginSkillIds 发送，后端注入完整 SKILL.md
+ *     · 空态引导（P3）：未安装任何插件时显示「去插件市场安装」跳转 /plugins
  *
  * 设计要点（CLAUDE.md §11.7 / AGENTS.md §8.1）：
  * - position: fixed + 锚点 ref，绕过父级 overflow-hidden 裁切
@@ -36,19 +41,38 @@ import {
   Check,
   CloudUpload,
   Globe,
+  Store,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Connector } from "@/types/connector";
 import { useSmartPosition } from "@/hooks/use-smart-position";
 
-// 一级菜单预估高度：3 项 × ~30px + padding ≈ 110px
+// 一级菜单预估高度：4 项 × ~30px + padding ≈ 140px
 // 留余量避免实际渲染时反向闪烁
-const ESTIMATED_MENU_HEIGHT = 110;
+const ESTIMATED_MENU_HEIGHT = 140;
 
 // ============================================================================
 // 契约类型
 // ============================================================================
+
+/** 已安装外部插件项（/api/plugins/external 返回的 installed=true 子集） */
+interface InstalledPluginItem {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  installed: boolean;
+  skillId: string | null;
+  /** 信任分级：精选=trusted（人工已验证）/ 社区=community（未经验证） */
+  trust?: { trust: "trusted" | "community"; curated: boolean; label: string; hint: string };
+}
+
+/** 社区插件是否：未经验证，需强化提示 */
+function isCommunity(p: { trust?: InstalledPluginItem["trust"] }): boolean {
+  return p.trust?.trust === "community";
+}
 
 interface AddMenuDropdownProps {
   /** 锚定目标 ref（必填）：+ 按钮的 ref，下拉用 position: fixed 精准对齐 */
@@ -61,6 +85,10 @@ interface AddMenuDropdownProps {
   selectedConnectorIds: string[];
   /** 切换某个连接器勾选状态（受控回调，command-box 持有真实 state） */
   onToggleConnector: (id: string) => void;
+  /** 当前对话已挂载的插件 Skill ID 列表（受控，勾选项 = /api/plugins/external 的 skillId） */
+  selectedPluginIds: string[];
+  /** 切换某个插件挂载状态（受控回调，command-box 持有真实 state） */
+  onTogglePlugin: (skillId: string) => void;
   /** 点击"动态浏览器"时回调（由 command-box 透传，调 openLiveSession + openViewer） */
   onOpenLiveBrowser: () => void;
 }
@@ -98,6 +126,8 @@ export function AddMenuDropdown({
   onClose,
   selectedConnectorIds,
   onToggleConnector,
+  selectedPluginIds,
+  onTogglePlugin,
   onOpenLiveBrowser,
 }: AddMenuDropdownProps) {
   const router = useRouter();
@@ -106,6 +136,11 @@ export function AddMenuDropdown({
   const submenuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── 插件子菜单 refs（复用连接器子菜单交互模式） ──
+  const pluginsItemRef = useRef<HTMLButtonElement | null>(null);
+  const pluginSubmenuRef = useRef<HTMLDivElement | null>(null);
+  const pluginSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const pluginCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 修复 v3.44.04-dev：使用 useSmartPosition 智能方向调整
   const { position, menuRef, isFlipped } = useSmartPosition({
@@ -124,6 +159,14 @@ export function AddMenuDropdown({
   const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [connectorsError, setConnectorsError] = useState<string | null>(null);
 
+  // ── 插件子菜单状态（数据源 /api/plugins/external，仅已安装项） ──
+  const [pluginSubmenuOpen, setPluginSubmenuOpen] = useState(false);
+  const [pluginPos, setPluginPos] = useState<{ top: number; left: number } | null>(null);
+  const [pluginSearchQuery, setPluginSearchQuery] = useState("");
+  const [plugins, setPlugins] = useState<InstalledPluginItem[] | null>(null);
+  const [pluginsLoading, setPluginsLoading] = useState(false);
+  const [pluginsError, setPluginsError] = useState<string | null>(null);
+
   // ---- 仅展示「已连接」连接器 + 搜索过滤 ----
   // 关键：过滤掉 status !== "connected" 的（已断连 / 错误 / 正在连接 / 仅 available）
   // 这一步把"全量连接器"收窄为"本轮对话真正可用"的子集
@@ -134,6 +177,73 @@ export function AddMenuDropdown({
       .filter((c) => c.status === "connected")
       .filter((c) => !q || c.name.toLowerCase().includes(q));
   }, [connectors, searchQuery]);
+
+  // ---- 插件子菜单：仅展示「已安装且可挂载」插件 + 搜索过滤 ----
+  const visiblePlugins = useMemo(() => {
+    if (!plugins) return [];
+    const q = pluginSearchQuery.trim().toLowerCase();
+    return plugins
+      .filter((p) => p.installed && p.skillId) // 仅已安装且能定位 Skill 的插件可挂载
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+  }, [plugins, pluginSearchQuery]);
+
+  // ---- 插件子菜单展开时自动聚焦搜索框 ----
+  useEffect(() => {
+    if (!pluginSubmenuOpen) return;
+    const raf = requestAnimationFrame(() => {
+      pluginSearchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pluginSubmenuOpen]);
+
+  // ---- 插件子菜单位置追踪（依赖"插件"项的 ref） ----
+  useEffect(() => {
+    if (!pluginSubmenuOpen) {
+      setPluginPos(null);
+      return;
+    }
+    const update = () => {
+      const el = pluginsItemRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setPluginPos({ top: rect.top - 4, left: rect.right + 4 });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [pluginSubmenuOpen]);
+
+  // ---- 拉取外部插件列表（插件子菜单首次展开时触发） ----
+  useEffect(() => {
+    if (!pluginSubmenuOpen) return;
+    if (plugins !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
+    let cancelled = false;
+    setPluginsLoading(true);
+    setPluginsError(null);
+    fetch("/api/plugins/external")
+      .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (!ok || j?.success === false) {
+          throw new Error(j?.error?.message || j?.error || "加载插件失败");
+        }
+        const list = (j?.data?.plugins ?? []) as InstalledPluginItem[];
+        setPlugins(list);
+        setPluginsLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPluginsError(err instanceof Error ? err.message : "加载插件失败");
+        setPluginsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginSubmenuOpen, plugins]);
 
   // ---- 子菜单展开时自动聚焦搜索框（连续多选场景的肌肉记忆） ----
   useEffect(() => {
@@ -201,6 +311,7 @@ export function AddMenuDropdown({
       const target = e.target as Node;
       if (menuRef.current && menuRef.current.contains(target)) return;
       if (submenuRef.current && submenuRef.current.contains(target)) return;
+      if (pluginSubmenuRef.current && pluginSubmenuRef.current.contains(target)) return;
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       onClose();
     };
@@ -242,6 +353,33 @@ export function AddMenuDropdown({
     };
   }, []);
 
+  // ---- 插件子菜单 hover 缓冲（同连接器：80ms 延迟关闭） ----
+  const openPluginSubmenu = () => {
+    if (pluginCloseTimerRef.current) {
+      clearTimeout(pluginCloseTimerRef.current);
+      pluginCloseTimerRef.current = null;
+    }
+    setPluginSubmenuOpen(true);
+  };
+  const scheduleClosePluginSubmenu = () => {
+    if (pluginCloseTimerRef.current) clearTimeout(pluginCloseTimerRef.current);
+    pluginCloseTimerRef.current = setTimeout(() => {
+      setPluginSubmenuOpen(false);
+      pluginCloseTimerRef.current = null;
+    }, 80);
+  };
+  const cancelClosePluginSubmenu = () => {
+    if (pluginCloseTimerRef.current) {
+      clearTimeout(pluginCloseTimerRef.current);
+      pluginCloseTimerRef.current = null;
+    }
+  };
+  useEffect(() => {
+    return () => {
+      if (pluginCloseTimerRef.current) clearTimeout(pluginCloseTimerRef.current);
+    };
+  }, []);
+
   // ---- 操作 ----
   const handlePickFile = () => {
     onPickFile();
@@ -264,6 +402,15 @@ export function AddMenuDropdown({
   // 勾选切换：不关闭菜单，便于连续多选
   const handleToggleConnectorItem = (id: string) => {
     onToggleConnector(id);
+  };
+  // 插件挂载切换：不关闭菜单，便于连续多选
+  const handleTogglePluginItem = (skillId: string) => {
+    onTogglePlugin(skillId);
+  };
+  // P3 空态引导 / 管理入口：跳转插件市场
+  const handleGoPluginsMarket = () => {
+    onClose();
+    router.push("/plugins");
   };
 
   return (
@@ -338,6 +485,33 @@ export function AddMenuDropdown({
         >
           <Plug className="size-3.5 text-foreground/60 shrink-0" />
           <span className="flex-1 text-left">连接器</span>
+          <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
+        </button>
+
+        {/* 4. 插件（hover 展开子菜单：已安装插件多选挂载） */}
+        <button
+          ref={pluginsItemRef}
+          type="button"
+          onMouseEnter={openPluginSubmenu}
+          onMouseLeave={scheduleClosePluginSubmenu}
+          onClick={() => setPluginSubmenuOpen((v) => !v)}
+          className={cn(
+            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+            "text-foreground/80 hover:bg-accent hover:text-foreground",
+            pluginSubmenuOpen && "bg-accent text-foreground",
+          )}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={pluginSubmenuOpen}
+          data-testid="add-menu-plugins"
+        >
+          <Store className="size-3.5 text-foreground/60 shrink-0" />
+          <span className="flex-1 text-left">插件</span>
+          {selectedPluginIds.length > 0 && (
+            <span className="text-[10px] font-mono text-primary bg-primary/10 rounded-full px-1.5 py-0.5 shrink-0">
+              {selectedPluginIds.length}
+            </span>
+          )}
           <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
         </button>
       </motion.div>
@@ -485,6 +659,173 @@ export function AddMenuDropdown({
             >
               <SettingsIcon className="size-3.5 shrink-0" />
               <span className="flex-1 text-left">管理连接器</span>
+              <ChevronRight className="size-3 shrink-0" />
+            </button>
+          </div>
+        </motion.div>
+      </AnimatePresenceHelper>
+
+      {/* 二级子菜单：插件多选（挂载已安装插件能力到本轮对话） */}
+      <AnimatePresenceHelper open={pluginSubmenuOpen}>
+        <motion.div
+          ref={pluginSubmenuRef}
+          initial={{ opacity: 0, x: -4 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -4 }}
+          transition={{ duration: 0.12 }}
+          onMouseEnter={cancelClosePluginSubmenu}
+          onMouseLeave={scheduleClosePluginSubmenu}
+          style={{
+            position: "fixed",
+            top: pluginPos?.top ?? -9999,
+            left: pluginPos?.left ?? -9999,
+            visibility: pluginPos ? "visible" : "hidden",
+          }}
+          className={cn(
+            "z-50",
+            "min-w-64 rounded-lg border border-border shadow-xl",
+            "bg-popover text-popover-foreground p-1",
+          )}
+          role="menu"
+          aria-label="已安装插件列表"
+          data-testid="add-menu-plugins-submenu"
+        >
+          {/* 顶部搜索框 */}
+          <div className="px-1 pb-1.5">
+            <div className="relative">
+              <SearchIcon className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+              <input
+                ref={pluginSearchInputRef}
+                type="text"
+                value={pluginSearchQuery}
+                onChange={(e) => setPluginSearchQuery(e.target.value)}
+                placeholder="搜索插件"
+                aria-label="搜索插件"
+                className={cn(
+                  "w-full h-7 pl-7 pr-2 text-[12px]",
+                  "bg-accent/30 border border-border/60 rounded-md",
+                  "outline-none focus:border-primary/50 focus:bg-background",
+                  "placeholder:text-muted-foreground/70",
+                  "transition-colors",
+                )}
+                data-testid="add-menu-plugin-search"
+                onMouseDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+            </div>
+          </div>
+
+          {/* 加载 / 错误 / 空态（P3：空态引导去插件市场） */}
+          {pluginsLoading && (
+            <div className="flex items-center gap-2 px-2.5 py-3 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>正在加载已安装插件…</span>
+            </div>
+          )}
+
+          {pluginsError && (
+            <div className="px-2.5 py-2 text-[12px] text-red-500">
+              {pluginsError}
+            </div>
+          )}
+
+          {plugins && plugins.every((p) => !p.installed) && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground" data-testid="add-menu-plugins-empty">
+              还没有已安装的插件
+              <button
+                type="button"
+                onClick={handleGoPluginsMarket}
+                className="text-primary hover:underline ml-1"
+              >
+                去插件市场安装 →
+              </button>
+            </div>
+          )}
+
+          {plugins && plugins.some((p) => p.installed) && visiblePlugins.length === 0 && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
+              {pluginSearchQuery
+                ? `未找到与 "${pluginSearchQuery}" 匹配的已安装插件`
+                : "暂无可挂载的插件"}
+            </div>
+          )}
+
+          {/* 已安装插件列表（勾选 = 挂载到本轮对话；按信任分级归类展示） */}
+          {visiblePlugins.length > 0 && (
+            <div className="max-h-52 overflow-y-auto" data-testid="add-menu-plugin-list">
+              {(() => {
+                const trusted = visiblePlugins.filter((p) => !isCommunity(p));
+                const community = visiblePlugins.filter(isCommunity);
+                const renderRow = (p: InstalledPluginItem) => {
+                  const checked = !!p.skillId && selectedPluginIds.includes(p.skillId);
+                  const cm = isCommunity(p);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => p.skillId && handleTogglePluginItem(p.skillId)}
+                      className={cn(
+                        "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors text-left",
+                        "text-foreground/80 hover:bg-accent hover:text-foreground",
+                        checked && "bg-accent/60 text-foreground",
+                      )}
+                      role="menuitemcheckbox"
+                      aria-checked={checked}
+                      title={p.trust?.hint ? `${p.description}\n${p.trust.hint}` : p.description}
+                      data-testid={`add-menu-plugin-${p.id}`}
+                    >
+                      <span className="text-[15px] shrink-0 leading-none">{p.icon || "🧩"}</span>
+                      <span className="flex-1 truncate">{p.name}</span>
+                      {cm ? (
+                        <span className="inline-flex items-center shrink-0 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">
+                          未验证
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center shrink-0 rounded-full bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-sky-500">
+                          已验证
+                        </span>
+                      )}
+                      <CheckMark checked={checked} />
+                    </button>
+                  );
+                };
+                return (
+                  <>
+                    {community.length > 0 && (
+                      <div className="px-1 pt-0.5 pb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+                        <AlertTriangle className="size-2.5 text-slate-500" />
+                        社区插件 · 未经验证
+                        <span className="text-hint ml-auto">{community.length}</span>
+                      </div>
+                    )}
+                    {community.map(renderRow)}
+                    {trusted.length > 0 && (
+                      <div className="px-1 pt-1.5 pb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+                        已验证插件
+                        <span className="text-hint ml-auto">{trusted.length}</span>
+                      </div>
+                    )}
+                    {trusted.map(renderRow)}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* 底部固定区：插件市场管理入口 */}
+          <div className="mt-1 pt-1 border-t border-border/60">
+            <button
+              type="button"
+              onClick={handleGoPluginsMarket}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[12px] transition-colors",
+                "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              role="menuitem"
+              data-testid="add-menu-manage-plugins"
+            >
+              <Store className="size-3.5 shrink-0" />
+              <span className="flex-1 text-left">插件市场（安装 / 卸载）</span>
               <ChevronRight className="size-3 shrink-0" />
             </button>
           </div>

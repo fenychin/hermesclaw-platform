@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Plug,
   Brain,
+  Store,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
@@ -79,8 +80,8 @@ async function compressImageDataUri(dataUri: string, maxSide: number): Promise<s
 interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
-  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表） */
-  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[]) => void;
+  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载插件对应 Skill ID） */
+  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[]) => void;
   /**
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
@@ -167,6 +168,42 @@ export function CommandBox({
             setConnectorNameMap((p) => ({
               ...p,
               [id]: { name: found.name, iconEmoji: found.iconEmoji },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
+  }, []);
+
+  // ── 本轮对话已挂载的插件（skillId 列表 = + 菜单插件子菜单勾选项） ──
+  // 发送时以 pluginSkillIds 传给 /api/chat，后端注入完整 SKILL.md（P1 显式挂载通道）
+  const [selectedPluginIds, setSelectedPluginIds] = useState<string[]>([]);
+  // skillId → 插件名称/图标/信任分级 映射（chips 回显用，对齐连接器 UX-7.2 模式）
+  const [pluginNameMap, setPluginNameMap] = useState<
+    Record<string, { name: string; icon?: string; trust?: "trusted" | "community" }>
+  >({});
+  const handleTogglePlugin = useCallback((skillId: string) => {
+    setSelectedPluginIds((prev) =>
+      prev.includes(skillId) ? prev.filter((x) => x !== skillId) : [...prev, skillId],
+    );
+    // 事件驱动拉取名称：toggle 时若该 skillId 名称未知，立即拉取（不在 effect 中 setState）
+    setPluginNameMap((prev) => {
+      if (prev[skillId]) return prev;
+      fetch("/api/plugins/external")
+        .then((res) => res.json())
+        .then((json) => {
+          const list = json?.data?.plugins;
+          if (!Array.isArray(list)) return;
+          const found = list.find((p: { skillId?: string | null }) => p.skillId === skillId);
+          if (found) {
+            setPluginNameMap((p) => ({
+              ...p,
+              [skillId]: {
+                name: found.name,
+                icon: found.icon,
+                trust: found.trust?.trust,
+              },
             }));
           }
         })
@@ -278,10 +315,11 @@ export function CommandBox({
       onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
-      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts);
+      // pluginSkillIds：+ 菜单勾选的挂载插件（后端注入完整 SKILL.md）
+      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts, selectedPluginIds);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
-  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds]);
+  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds, selectedPluginIds]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -518,6 +556,40 @@ export function CommandBox({
         </div>
       )}
 
+      {/* 已挂载插件 chips 回馈（对齐连接器 UX-7.2 模式：勾选后立即可见） */}
+      {selectedPluginIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-plugins-chips">
+          {selectedPluginIds.map((skillId) => {
+            const info = pluginNameMap[skillId];
+            return (
+              <div
+                key={`plugin-${skillId}`}
+                className="flex items-center gap-1.5 bg-brand/10 text-xs px-2.5 py-1 rounded-lg border border-brand/30 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Store className="size-3 text-brand shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.icon ? `${info.icon} ` : ""}{info?.name ?? "插件"}
+                </span>
+                {info?.trust === "community" && (
+                  <span className="text-[9px] text-slate-500 bg-slate-500/10 border border-slate-500/20 rounded-full px-1 py-px shrink-0">
+                    未验证
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTogglePlugin(skillId)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="取消挂载插件"
+                  aria-label={`取消挂载插件 ${info?.name ?? skillId}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <textarea
         ref={textareaRef}
         value={value}
@@ -570,6 +642,8 @@ export function CommandBox({
                   onClose={() => setAddMenuOpen(false)}
                   selectedConnectorIds={selectedConnectorIds}
                   onToggleConnector={handleToggleConnector}
+                  selectedPluginIds={selectedPluginIds}
+                  onTogglePlugin={handleTogglePlugin}
                   onOpenLiveBrowser={() => {
                     onOpenLiveBrowser?.();
                   }}

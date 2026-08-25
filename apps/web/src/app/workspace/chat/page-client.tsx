@@ -483,7 +483,7 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[]) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
@@ -664,7 +664,7 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url));
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), pluginSkillIds);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
