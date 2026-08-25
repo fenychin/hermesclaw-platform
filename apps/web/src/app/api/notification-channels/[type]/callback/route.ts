@@ -1,15 +1,15 @@
 /**
- * GET /api/notification-channels/[type]/callback — 真实 IM OAuth 回调（飞书）
+ * GET /api/notification-channels/[type]/callback — 真实 IM OAuth 回调（飞书 / 企业微信）
  *
- * 用户在飞书授权页同意后，飞书把浏览器重定向到本路由：
+ * 用户在 IM 授权页同意后，平台把浏览器重定向到本路由：
  *   GET /callback?code=<auth_code>&state=<state>
  *
- * 流程：
- *   1. 用 code + redirect_uri 换取 user_access_token（authen/v2/oauth/token）
- *   2. 用 user_access_token 获取用户信息（authen/v1/user_info，拿 open_id）
- *   3. completeImOAuth 按 state 反查 pending 会话 → 标记 connected 并持久化 token/open_id
+ * 流程（按渠道分支）：
+ *   - feishu：code 换 user_access_token（authen/v2/oauth/token）→ 获取用户信息（拿 open_id）
+ *   - wecom：CorpId+Secret 换全局 access_token → auth/getuserinfo（拿 userid）
+ *   然后 completeImOAuth 按 state 反查 pending 会话 → 标记 connected 并持久化
  *
- * 免 RBAC：state（5 分钟 TTL、单次有效）即凭证，飞书回调不携带本应用会话。
+ * 免 RBAC：state（5 分钟 TTL、单次有效）即凭证，IM 平台回调不携带本应用会话。
  * 成功后桌面端轮询 /poll 自动检测到 connected 并关闭弹窗。
  */
 import {
@@ -21,10 +21,14 @@ import {
   getFeishuUserInfo,
   getFeishuRedirectUri,
 } from "@/lib/server/notification-channels/feishu-oauth";
+import {
+  getWecomUserByCode,
+} from "@/lib/server/notification-channels/wecom-oauth";
 
-const SUPPORTED = ["feishu"] as const;
+const SUPPORTED = ["feishu", "wecom"] as const;
 const CHANNEL_NAME: Record<(typeof SUPPORTED)[number], string> = {
   feishu: "飞书",
+  wecom: "企业微信",
 };
 
 export const dynamic = "force-dynamic";
@@ -68,7 +72,7 @@ export async function GET(
   if (!SUPPORTED.includes(type as (typeof SUPPORTED)[number])) {
     return pageHtml(
       "授权失败",
-      `<div class="icon">⚠️</div><h1>不支持的渠道</h1><p>仅飞书支持 OAuth 回调</p>`,
+      `<div class="icon">⚠️</div><h1>不支持的渠道</h1><p>仅飞书 / 企业微信支持 OAuth 回调</p>`,
     );
   }
   if (!code || !state) {
@@ -81,6 +85,27 @@ export async function GET(
 
   const name = CHANNEL_NAME[type as (typeof SUPPORTED)[number]];
   try {
+    if (type === "wecom") {
+      // 企业微信：code 换成员 userid（内部已自动换全局 access_token）
+      const userInfo = await getWecomUserByCode(code);
+      if (!userInfo.userId) {
+        throw new Error("未获取到企业微信成员 userid");
+      }
+      // 企微无 per-user token：accessToken 存空，后续推送用全局 access_token + touser=userid
+      const binding = completeImOAuth(type as NotificationChannelType, state, {
+        openId: userInfo.userId,
+        accessToken: "",
+        name: userInfo.name,
+      });
+      return pageHtml(
+        "授权成功",
+        `<div class="icon">✅</div>
+         <h1>已连接${binding.displayName ?? name}</h1>
+         <p>${userInfo.name ? `你好，${userInfo.name}！` : ""}回到电脑端继续，弹窗会自动关闭</p>
+         <p class="muted">将把自动化任务结果推送到你的${name}</p>`,
+      );
+    }
+    // 飞书：code 换 user_access_token → 获取用户信息
     const redirectUri = getFeishuRedirectUri(url.origin);
     const tokenInfo = await exchangeCodeForToken(code, redirectUri);
     const userInfo = await getFeishuUserInfo(tokenInfo.accessToken);

@@ -299,9 +299,12 @@ export function createWebhookAlarmDispatcher(
   }
 
   /**
-   * 内部:企业微信机器人 webhook 通道分发。
+   * 内部:企业微信通道分发。
    *
-   * 复用 WorkspaceSettings.wecomWebhookUrl(若不存在则降级 webhookUrl)。
+   * 优先使用用户在自动化页面扫码授权拿到的成员 userid,通过企微自建应用
+   * message/send 给授权用户本人发送应用消息(推送准确触达用户本人);
+   * 若未连接 OAuth(无 openId/userid)则降级为企业微信机器人 webhook 推送。
+   *
    * 企微消息格式参考:https://developer.work.weixin.qq.com/document/path/91770
    */
   async function dispatchWecom(input: {
@@ -311,6 +314,28 @@ export function createWebhookAlarmDispatcher(
     incidentId: string
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
+      const text = `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+
+      // 优先走企微自建应用消息（全局 access_token + touser=userid 触达授权用户本人）。
+      try {
+        const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+        const { sendWecomAppMessage } = await import("./notification-channels/wecom-oauth")
+        await ensureLoaded(input.workspaceId)
+        const binding = getBinding(input.workspaceId, "wecom")
+        // 企微 OAuth 的 openId 字段存的就是成员 userid
+        if (binding.status === "connected" && binding.openId) {
+          await sendWecomAppMessage({ userId: binding.openId, text })
+          return { delivered: true }
+        }
+      } catch (botErr) {
+        logger.warn("[alarm-dispatcher] 企微应用消息失败，降级 webhook", {
+          workspaceId: input.workspaceId,
+          incidentId: input.incidentId,
+          error: botErr instanceof Error ? botErr.message : String(botErr),
+        })
+      }
+
+      // 降级:企业微信机器人 webhook 推送(复用 wecomWebhookUrl 字段)
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
       })

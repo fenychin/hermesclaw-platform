@@ -61,6 +61,15 @@ x-app-common: &app-common
     FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-}
     FEISHU_SCOPES: ${FEISHU_SCOPES:-}
 
+    # ── 企业微信 OAuth（通知渠道扫码授权，可选）──
+    # 配置后自动化页面的企微二维码指向企微官方扫码登录页（qrConnect），
+    # 扫码授权后走自建应用消息（message/send + touser=userid）推送。
+    # 前置：企微后台「设置可信域名」已完成 os.acadai.cn 域名归属校验。
+    WECOM_CORP_ID: ${WECOM_CORP_ID:-}
+    WECOM_AGENT_ID: ${WECOM_AGENT_ID:-}
+    WECOM_SECRET: ${WECOM_SECRET:-}
+    WECOM_REDIRECT_URI: ${WECOM_REDIRECT_URI:-}
+
     # ── OpenClaw Gateway 认证（容器内自连，18789 不暴露宿主机）──
     OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
     OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}

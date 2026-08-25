@@ -19,6 +19,11 @@ import {
   buildFeishuAuthorizeUrl,
   getFeishuRedirectUri,
 } from "./feishu-oauth";
+import {
+  isWecomOAuthConfigured,
+  buildWecomAuthorizeUrl,
+  getWecomRedirectUri,
+} from "./wecom-oauth";
 
 export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
 
@@ -149,6 +154,13 @@ export function startConnect(
     session.state = state;
     session.scanToken = state;
     session.qrPayload = buildFeishuAuthorizeUrl({ redirectUri, state });
+  } else if (type === "wecom" && isWecomOAuthConfigured()) {
+    // 真实企业微信 OAuth：二维码指向企微官方扫码登录页（qrConnect）
+    const state = makeId();
+    const redirectUri = getWecomRedirectUri(origin);
+    session.state = state;
+    session.scanToken = state;
+    session.qrPayload = buildWecomAuthorizeUrl({ redirectUri, state });
   } else if (type === "feishu" || type === "wecom") {
     // IM：QR 指向本应用扫码确认页（origin 由调用方按请求头构造，手机需可访问）
     session.scanToken = makeId();
