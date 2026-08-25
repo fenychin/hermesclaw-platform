@@ -449,12 +449,18 @@ export function pluginIdForGitHub(ref: GitHubRepoRef): string {
   return base.slice(0, 48);
 }
 
-const README_FETCH_TIMEOUT_MS = 8000;
+const README_FETCH_TIMEOUT_MS = 5000;
 const README_MAX_BYTES = 200 * 1024; // 200KB 上限，防超大文件
 
+/** 可选 GitHub token（GITHUB_TOKEN 环境变量）：提升 api.github.com 配额（未认证 60 次/h → 5000 次/h） */
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+
 /**
- * 抓取 GitHub 仓库 README（raw.githubusercontent.com 直链，无需 token）。
- * 候选顺序：main → master 分支 × README.md / readme.md（含 subPath 前缀）。
+ * 抓取 GitHub 仓库 README（多通道容错）。
+ * 候选顺序（串行，保持 main→master 降级语义）：
+ *   1. raw.githubusercontent.com 直链 × { main, master } × { README.md, readme.md }（含 subPath 前缀）
+ *   2. 全部失败后 → api.github.com/repos/{owner}/{repo}/readme 兜底
+ *      （raw 域名在国内网络时通时断，api 通道作为稳定备选；可选 token 提配额）
  * 返回 README 文本与来源 URL；全部候选 404/失败时返回 null。
  */
 export async function fetchGitHubReadme(
@@ -464,32 +470,45 @@ export async function fetchGitHubReadme(
   const branches = ["main", "master"];
   const names = ["README.md", "readme.md"];
 
+  const fetchWithTimeout = async (url: string, headers: Record<string, string>): Promise<string | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), README_FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { signal: controller.signal, headers, redirect: "follow" });
+      if (!res.ok) return null;
+      const text = await res.text();
+      if (text.length > README_MAX_BYTES || !text.trim()) return null;
+      return text;
+    } catch {
+      return null; // 网络错误/超时 → 尝试下一候选
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // 主通道：raw.githubusercontent.com 直链（无需 token）
   for (const branch of branches) {
     for (const name of names) {
       const url = `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${branch}/${prefix}${name}`;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), README_FETCH_TIMEOUT_MS);
-        let res: Response;
-        try {
-          res = await fetch(url, {
-            signal: controller.signal,
-            headers: { "User-Agent": "orrix-plugin-installer" },
-          });
-        } finally {
-          clearTimeout(timer);
-        }
-        if (!res.ok) continue;
-        const text = await res.text();
-        if (text.length > README_MAX_BYTES) continue;
-        if (!text.trim()) continue;
-        return { content: text, sourceUrl: url };
-      } catch {
-        // 网络错误/超时 → 尝试下一候选
-        continue;
-      }
+      const content = await fetchWithTimeout(url, { "User-Agent": "orrix-plugin-installer" });
+      if (content) return { content, sourceUrl: url };
     }
   }
+
+  // 兜底通道：api.github.com readme（默认分支，raw 渲染）。国内网络 raw 域名常被干扰，api 更稳定。
+  try {
+    const apiUrl = `https://api.github.com/repos/${ref.owner}/${ref.repo}/readme`;
+    const apiHeaders: Record<string, string> = {
+      "User-Agent": "orrix-plugin-installer",
+      Accept: "application/vnd.github.raw+json",
+    };
+    if (GITHUB_TOKEN) apiHeaders.Authorization = `Bearer ${GITHUB_TOKEN}`;
+    const content = await fetchWithTimeout(apiUrl, apiHeaders);
+    if (content) return { content, sourceUrl: apiUrl };
+  } catch {
+    // 忽略，返回 null
+  }
+
   return null;
 }
 
@@ -596,7 +615,9 @@ export async function previewPluginFromGitHub(repoUrl: string): Promise<GitHubPl
   const readmeResult = await fetchGitHubReadme(ref);
   if (!readmeResult) {
     throw new Error(
-      `未能从 ${ref.owner}/${ref.repo} 抓取 README（尝试了 main/master 分支）。请确认仓库存在且为公开仓库。`
+      `未能从 ${ref.owner}/${ref.repo} 抓取 README（已尝试 raw.githubusercontent.com 直链 + api.github.com 双通道）。` +
+        `可能原因：① 当前网络到 GitHub 不稳定（国内网络常见，raw/api 域名可能被干扰）② 仓库不存在或为私有仓库 ③ GitHub API 未认证限流（60 次/小时，配置 GITHUB_TOKEN 可提升至 5000）。` +
+        `请确认网络可达后重试。`
     );
   }
 

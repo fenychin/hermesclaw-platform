@@ -233,6 +233,20 @@ describe("fetchGitHubReadme", () => {
     expect(r).toBeNull();
   });
 
+  it("raw 四候选全失败时 api.github.com 兜底命中", async () => {
+    // 串行顺序：main/README.md, main/readme.md, master/README.md, master/readme.md → api.github.com
+    stubFetchReadme([
+      { status: 404 },
+      { status: 404 },
+      { status: 404 },
+      { status: 404 },
+      { status: 200, body: SAMPLE_README },
+    ]);
+    const r = await fetchGitHubReadme({ owner: "o", repo: "r" });
+    expect(r?.content).toBe(SAMPLE_README);
+    expect(r?.sourceUrl).toContain("api.github.com");
+  });
+
   it("网络异常时不抛出，尝试下一候选", async () => {
     let i = 0;
     vi.stubGlobal(
