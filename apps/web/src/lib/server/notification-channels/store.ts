@@ -314,14 +314,8 @@ export function disconnect(workspaceId: string, type: NotificationChannelType): 
 /** 已从 DB 加载过的 workspace（懒加载一次，进程生命周期内，跨模块实例共享） */
 const loadedWorkspaces = ncStore.loadedWorkspaces;
 
-/**
- * 从 DB 加载 connected 态绑定到内存（幂等）。
- * 读路径入口（list route / dispatchEmail）先调用本函数，
- * 保证冷启动后 getBinding/listBindings 拿到的是持久化状态。
- */
-export async function ensureLoaded(workspaceId: string): Promise<void> {
-  if (loadedWorkspaces.has(workspaceId)) return;
-  loadedWorkspaces.add(workspaceId);
+/** 从 DB 读取 connected 态绑定并写入内存（不检查 loadedWorkspaces，由调用方决定时机） */
+async function loadFromDb(workspaceId: string): Promise<void> {
   try {
     const settings = await prisma.workspaceSettings.findUnique({
       where: { workspaceId },
@@ -342,6 +336,26 @@ export async function ensureLoaded(workspaceId: string): Promise<void> {
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+/**
+ * 从 DB 加载 connected 态绑定到内存（幂等）。
+ * 读路径入口（list route / dispatchEmail）先调用本函数，
+ * 保证冷启动后 getBinding/listBindings 拿到的是持久化状态。
+ *
+ * 额外处理：过期 pending 残留。曾出现"用户发起一次未完成的重新授权（startConnect），
+ * pending 会话过期后 list 仍返回 pending，前端一直转圈"的问题。
+ * 这里在已加载过的情况下，若清理了过期 pending，则重新从 DB 恢复 connected
+ * （用户曾授权成功的绑定不应因一次未完成的重新授权而丢失）。
+ */
+export async function ensureLoaded(workspaceId: string): Promise<void> {
+  const cleaned = cleanupExpired(workspaceId);
+  if (loadedWorkspaces.has(workspaceId)) {
+    if (cleaned) await loadFromDb(workspaceId);
+    return;
+  }
+  loadedWorkspaces.add(workspaceId);
+  await loadFromDb(workspaceId);
 }
 
 /** 序列化当前 workspace 的 connected 态绑定 */
@@ -374,13 +388,15 @@ function persist(workspaceId: string): void {
     });
 }
 
-/** 清理过期 pending */
-function cleanupExpired(workspaceId: string): void {
+/** 清理过期 pending；返回本次是否清理了任何会话（供 ensureLoaded 决定是否回读 DB 恢复） */
+function cleanupExpired(workspaceId: string): boolean {
+  let cleaned = false;
   const now = Date.now();
   for (const [k, s] of pending.entries()) {
     if (!k.startsWith(`${workspaceId}::`)) continue;
     if (now - s.startedAt > TTL_MS) {
       pending.delete(k);
+      cleaned = true;
       // 把 binding 退回 disconnected
       const type = k.split("::")[1] as NotificationChannelType;
       const current = bindings.get(k);
@@ -389,4 +405,5 @@ function cleanupExpired(workspaceId: string): void {
       }
     }
   }
+  return cleaned;
 }
