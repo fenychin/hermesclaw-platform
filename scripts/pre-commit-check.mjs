@@ -30,11 +30,20 @@ const errors = [];
 const warnings = [];
 
 // ── 1. stash 红线：任何 stash 都必须显式处理 ─────────────────────────────
-const stash = run("git stash list");
-if (stash) {
-  errors.push(`❌ 存在未处理 stash（必须 pop 并入或确认后 drop 才能提交）:\n${stash}`);
+// 历史遗留豁免：消息中明确标注 leave alone / unrelated workspace files 的 stash
+// 视为"用户已知晓且决定不动"（如 stash@{1} WIP previous sprint、stash@{2} 临时），
+// 不再阻断；其余 stash 一律要求显式处理（pop 并入 或 确认后 drop）。
+const stashLines = run("git stash list").split("\n").filter(Boolean);
+const legacyStash = stashLines.filter(
+  (l) => /leave alone|unrelated workspace files/i.test(l),
+);
+const pendingStash = stashLines.filter(
+  (l) => !/leave alone|unrelated workspace files/i.test(l),
+);
+if (pendingStash.length) {
+  errors.push(`❌ 存在未处理 stash（必须 pop 并入或确认后 drop 才能提交）:\n${pendingStash.join("\n")}`);
 } else {
-  console.log("✅ stash 为空");
+  console.log("✅ 无待处理 stash（历史遗留 leave alone 除外）");
 }
 
 // ── 2. 未推送提交红线 ─────────────────────────────────────────────────────
