@@ -330,6 +330,42 @@ export async function handleChatPost(
     }
   }
 
+  // ═══ 插件挂载注入（P1 显式 + P2 常驻目录） ═══
+  // P2：常驻目录 — 每次对话附带已安装外部插件清单（id/名称/一句话能力），
+  //      让 LLM 感知可用插件，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
+  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds 时注入完整 SKILL.md（本轮生效）。
+  // 校验：workspace 隔离 + source=EXTERNAL + status=active，失败静默降级不阻断对话。
+  try {
+    const pluginSkills = await prisma.skill.findMany({
+      where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
+      select: { id: true, name: true, description: true, skillMdContent: true },
+      take: 20,
+    });
+
+    if (pluginSkills.length > 0) {
+      // P2 常驻目录（轻量：仅名称+描述，约数百 tokens）
+      const catalog = pluginSkills
+        .map((s) => `- ${s.name}: ${s.description}`)
+        .join("\n");
+      systemContextAppend += `\n\n[已安装插件目录]\n当前工作空间已安装以下外部插件（技能能力）。当用户消息提及某个插件或其能力关键词时，优先按该插件的能力方式处理；若需完整使用说明，提示用户通过输入框 + 菜单勾选挂载该插件。\n${catalog}`;
+
+      // P1 显式挂载（完整 SKILL.md，仅勾选项）
+      const selected = pluginSkills.filter((s) => p.pluginSkillIds?.includes(s.id));
+      if (selected.length > 0) {
+        const mounted = selected
+          .map((s) => `### ${s.name}\n${s.skillMdContent?.trim() || `（无 SKILL.md，能力简述：${s.description}）`}`)
+          .join("\n\n");
+        systemContextAppend += `\n\n[已挂载插件 — 用户显式勾选，本轮对话生效]\n以下是用户为本轮对话挂载的插件完整能力说明，请按其指引处理相关请求：\n${mounted}`;
+        logger.info("chat.plugin.mounted", {
+          workspaceId: ctx.workspaceId, traceId,
+          mountedCount: selected.length, mountedSkills: selected.map((s) => s.name),
+        });
+      }
+    }
+  } catch (err) {
+    logger.warn("[chat/route] 插件注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
+  }
+
   writeAuditLog({
     actor: await actorFromSession(), action: "chat.started", targetType: "task", targetId: resolvedTaskId,
     detail: `Chat 会话已启动${p.taskId ? `，关联任务: ${p.taskId}` : "（自动生成 taskId）"}`,
@@ -523,6 +559,70 @@ export async function handleChatPost(
           case "list_inputs": { handle.setPayload({}); const r = await browserListInputs(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
           case "list_clickables": { handle.setPayload({}); const r = await browserListClickables(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
           default: return JSON.stringify({ ok: false, error: `未知工具: ${resolvedToolName}` });
+        }
+      },
+
+      // 插件工具（install_github_plugin）：对话框内根据 GitHub 链接自动安装外部插件。
+      // 两段式：confirm=false 预览（抓 README 不落库）→ 用户确认 → confirm=true 安装（审计 + L2 语义）。
+      invokePluginTool: async ({ toolName, args }) => {
+        console.log(`[chat-route] invokePluginTool: toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
+        if (toolName !== "install_github_plugin") {
+          return JSON.stringify({ ok: false, error: `未知插件工具: ${toolName}` });
+        }
+        const repoUrl = String(args.repoUrl ?? "");
+        const confirm = args.confirm === true;
+        const { previewPluginFromGitHub, installPluginFromGitHub } = await import("@/lib/server/external-plugin-adapter");
+
+        // 预览阶段：不落库，返回插件信息供 LLM 向用户说明并请求确认
+        if (!confirm) {
+          try {
+            const preview = await previewPluginFromGitHub(repoUrl);
+            const community = !preview.curatedPluginId;
+            const confirmPrompt = community
+              ? "注意：该插件属于「社区插件」，由 GitHub 仓库 README 自动生成，未经人工安全核对。请务必先向用户明确提示这一风险，提醒其核实仓库来源与代码可靠性；用户明确同意后再以 confirm=true 重新调用完成安装。"
+              : "预览成功。请向用户说明插件名称、能力与来源，并询问是否确认安装；用户同意后以 confirm=true 重新调用完成安装。";
+            return JSON.stringify({
+              ok: true,
+              stage: "preview",
+              needsConfirm: true,
+              pluginId: preview.pluginId,
+              pluginName: preview.pluginName,
+              description: preview.description,
+              repoUrl: preview.repoUrl,
+              curated: Boolean(preview.curatedPluginId),
+              message: confirmPrompt,
+            });
+          } catch (err) {
+            return JSON.stringify({ ok: false, stage: "preview", error: err instanceof Error ? err.message : String(err) });
+          }
+        }
+
+        // 安装阶段：用户已明确确认（对齐 /api/plugins/external/install 的 L2 门禁语义）
+        const actor = await actorFromSession();
+        try {
+          const result = await installPluginFromGitHub(repoUrl, ctx.workspaceId);
+          await writeAuditLog({
+            actor, action: "plugin.external.install_from_github", targetType: "skill", targetId: result.skill.id,
+            detail: `对话框工具安装外部插件成功: ${result.pluginName} (${repoUrl})${result.curated ? " [精选通道]" : " [GitHub README 通道]"}${result.reinstalled ? "（重装/幂等）" : ""}`,
+            riskLevel: "medium", workspaceId: ctx.workspaceId, traceId,
+          }).catch((err) => { logger.warn("[chat/route] plugin install audit 失败", { error: err instanceof Error ? err.message : String(err) }); });
+          return JSON.stringify({
+            ok: true,
+            stage: "installed",
+            skillId: result.skill.id,
+            pluginId: result.pluginId,
+            pluginName: result.pluginName,
+            reinstalled: result.reinstalled,
+            curated: result.curated,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          await writeAuditLog({
+            actor, action: "plugin.external.install_from_github", targetType: "skill", targetId: repoUrl,
+            detail: `对话框工具安装外部插件失败: ${repoUrl} — ${msg}`,
+            riskLevel: "medium", workspaceId: ctx.workspaceId, traceId,
+          }).catch((auditErr) => { logger.warn("[chat/route] plugin install audit 失败", { error: auditErr instanceof Error ? auditErr.message : String(auditErr) }); });
+          return JSON.stringify({ ok: false, stage: "installed", error: msg });
         }
       },
 

@@ -16,6 +16,7 @@ import {
   Plug,
   PackageOpen,
   Store,
+  ShieldCheck,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -48,7 +49,6 @@ export const mainNav: NavItem[] = [
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   // 内容工厂（原「增长」降级：主动获客已迁入智能体板块的首选获客智能体 Hunter）
   { href: "/growth", label: "内容工厂", icon: Clapperboard, description: "可审计的 IP 内容工厂：反拆 → 脚本 → 生成 → 抽卡 → 合成 → 分发 → 监控" },
-  { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
   // { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
@@ -74,11 +74,15 @@ export const bottomNav: NavItem[] = [
 /** 智慧大脑二级导航（PRD 9.2）
  * —— §L.18：协作看版 / topK 检索 / 自学习草稿 / Supermemory
  *   已从侧栏收回至【设置 → 智能体与集成】分组（settings/layout.tsx），
- *   合适时再提炼为独立分区；本数组暂保留以便回滚。 */
+ *   合适时再提炼为独立分区；本数组暂保留以便回滚。
+ * —— 插件 / 插件管理：外部插件市场与治理（插件以技能型注入 SkillRegistry，属智慧大脑技能面）
+ *   插件管理仅全局管理员可见（sidebar-brain 按 roles 过滤 + admin/layout.tsx 服务端兜底）。 */
 export const brainNav: NavItem[] = [
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
   { href: "/knowledge-hub", label: "知识中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
+  { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
+  { href: "/plugins/admin", label: "插件管理", icon: ShieldCheck, description: "插件市场管理：入驻审核、精选维护、已安装总览（仅管理员）", roles: ["admin"] },
   { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];

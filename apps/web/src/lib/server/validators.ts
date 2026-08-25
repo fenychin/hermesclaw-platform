@@ -332,6 +332,13 @@ export const ChatMessageSchema = z.object({
    * 缺失时按"无智能体绑定"模式处理（向后兼容）。
    */
   agentId: z.string().max(100).nullish(),
+  /**
+   * 插件挂载（P1 显式通道）：用户在对话框 `+` 菜单勾选的已安装外部插件对应 Skill ID 列表。
+   *
+   * 后端 chat-route-service 校验（workspace 隔离 + source=EXTERNAL + status=active）后，
+   * 将完整 SKILL.md 注入 system prompt；缺失时仅注入常驻插件目录（P2 自然语言通道）。
+   */
+  pluginSkillIds: z.array(z.string().max(100)).max(10).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

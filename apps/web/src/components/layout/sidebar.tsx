@@ -88,7 +88,8 @@ export function Sidebar() {
           (pathname.startsWith("/brain/") && !pathname.startsWith("/brain/agents")) ||
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
-          pathname.startsWith("/industry-packs")
+          pathname.startsWith("/industry-packs") ||
+          pathname.startsWith("/plugins")
         ) {
           set.add(item.href);
         }

@@ -3,6 +3,7 @@
 import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { Brain, ChevronDown } from "lucide-react";
 import { brainNav } from "@/config/navigation";
@@ -27,6 +28,17 @@ export const SidebarBrain = memo(function SidebarBrain({
 }: SidebarBrainProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { data: session } = useSession();
+  const isGlobalAdmin = session?.user?.role === "admin";
+  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）
+  const visibleBrainNav = brainNav.filter(
+    (item) => !item.roles || item.roles.includes(isGlobalAdmin ? "admin" : "user"),
+  );
+  // 插件管理是「插件」的子集路由，避免在 /plugins/admin 时「插件」误高亮
+  const isChildActive = (childHref: string) =>
+    childHref === "/plugins"
+      ? pathname === "/plugins"
+      : pathname === childHref || pathname.startsWith(`${childHref}/`);
 
   // 是否展开子菜单 (初次渲染或在大脑相关路由时，默认展开)
   const [expanded, setExpanded] = useState(isActive);
@@ -106,9 +118,9 @@ export const SidebarBrain = memo(function SidebarBrain({
             {/* §L.18：协作看版入口已从侧栏收回至【设置 → 智能体与集成】分组，
                 合适时再提炼为独立分区；本块暂保留以便回滚 */}
 
-            {brainNav.map((child) => {
+            {visibleBrainNav.map((child) => {
               const ChildIcon = child.icon;
-              const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
+              const isChildActiveState = isChildActive(child.href);
               return (
                 <Link
                   key={child.href}
@@ -117,7 +129,7 @@ export const SidebarBrain = memo(function SidebarBrain({
                   onFocus={() => prewarm(child.href)}
                   className={cn(
                     "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
-                    isChildActive
+                    isChildActiveState
                       ? "bg-accent/80 text-foreground font-semibold"
                       : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                   )}
@@ -125,7 +137,7 @@ export const SidebarBrain = memo(function SidebarBrain({
                   <ChildIcon
                     className={cn(
                       "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isChildActive ? "text-brand" : "text-muted-foreground",
+                      isChildActiveState ? "text-brand" : "text-muted-foreground",
                     )}
                   />
                   <span className="truncate flex-1 text-left">{child.label}</span>

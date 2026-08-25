@@ -304,7 +304,9 @@ services:
       app:
         condition: service_started
     environment:
-      APP_URL: http://app:3000
+      # P2（2026-08-24）：蓝绿寻址 —— 默认 app 向后兼容（非蓝绿部署不变）；
+      # 蓝绿部署时 deploy-quick.sh --promote 注入 ACTIVE_APP_HOST=app-blue/app-green 并 recreate 本容器。
+      APP_URL: http://${ACTIVE_APP_HOST:-app}:${ACTIVE_APP_PORT:-3000}
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
     volumes:
       - ./crontab:/etc/crontabs/root:ro
@@ -459,7 +461,8 @@ services:
       # research-service 调用 TS /api/search/internal 端点，复用 multiSearch（10 引擎 + Exa）
       # 统一 Python research-service 与 TS chat 搜索的数据源
       # CRON_SECRET 与 app 共享（内部 API 认证）
-      INTERNAL_SEARCH_URL: http://app:3000/api/search/internal
+      # P2（2026-08-24）：蓝绿寻址 —— 同 cron，非蓝绿部署默认 app 不变
+      INTERNAL_SEARCH_URL: http://${ACTIVE_APP_HOST:-app}:${ACTIVE_APP_PORT:-3000}/api/search/internal
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
 
       # ── 出站代理（与 app 共享，用于访问被墙网站）──
