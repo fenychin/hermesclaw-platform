@@ -18,6 +18,8 @@ const FEISHU_AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/aut
 const FEISHU_TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token";
 const FEISHU_USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info";
 const FEISHU_MESSAGE_URL = "https://open.feishu.cn/open-apis/im/v1/messages";
+const FEISHU_TENANT_TOKEN_URL =
+  "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal";
 
 export interface FeishuOAuthConfig {
   appId: string;
@@ -176,5 +178,57 @@ export async function sendFeishuUserMessage(params: {
   };
   if (!resp.ok || (raw.code !== undefined && raw.code !== 0)) {
     throw new Error(`飞书发消息失败 ${resp.status}: ${raw.msg ?? JSON.stringify(raw)}`);
+  }
+}
+
+/** 用 App ID/App Secret 换取 tenant_access_token（应用身份，机器人发消息用） */
+export async function getTenantAccessToken(): Promise<string> {
+  const cfg = getFeishuOAuthConfig();
+  if (!cfg) throw new Error("飞书 OAuth 未配置 FEISHU_APP_ID/FEISHU_APP_SECRET");
+  const resp = await fetch(FEISHU_TENANT_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ app_id: cfg.appId, app_secret: cfg.appSecret }),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+    tenant_access_token?: string;
+  };
+  if (!resp.ok || raw.code !== 0 || !raw.tenant_access_token) {
+    throw new Error(
+      `飞书获取 tenant_access_token 失败 ${raw.code ?? resp.status}: ${raw.msg ?? JSON.stringify(raw)}`,
+    );
+  }
+  return raw.tenant_access_token;
+}
+
+/**
+ * 用应用机器人（tenant_access_token）给用户 open_id 发送文本私聊消息（IM v1）。
+ *
+ * 与 sendFeishuUserMessage 的区别：user_access_token 是"代用户发消息"，
+ * 发给授权用户本人时飞书 App 不显示（自己发给自己）；应用机器人发送则
+ * 以应用身份触达用户，前提是用户与机器人建立过会话且应用有 im:message:send_as_bot 权限。
+ */
+export async function sendFeishuBotMessage(params: { openId: string; text: string }): Promise<void> {
+  const token = await getTenantAccessToken();
+  const resp = await fetch(`${FEISHU_MESSAGE_URL}?receive_id_type=open_id`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({
+      receive_id: params.openId,
+      msg_type: "text",
+      content: JSON.stringify({ text: params.text }),
+    }),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+  };
+  if (!resp.ok || (raw.code !== undefined && raw.code !== 0)) {
+    throw new Error(`飞书机器人发消息失败 ${raw.code ?? resp.status}: ${raw.msg ?? JSON.stringify(raw)}`);
   }
 }

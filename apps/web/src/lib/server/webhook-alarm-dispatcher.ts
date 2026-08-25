@@ -234,32 +234,23 @@ export function createWebhookAlarmDispatcher(
     try {
       const text = `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
-      // 优先走 OAuth 私聊(用户扫码授权后触达本人)
+      // 优先走应用机器人私聊(tenant_access_token 以应用身份触达授权用户本人)。
+      // 说明：旧实现用 user_access_token"代用户发消息"，receive_id 为用户本人时
+      // 飞书 App 不展示(自己发给自己)；机器人身份发送才是真正的私聊触达。
       try {
         const { getBinding, ensureLoaded } = await import("./notification-channels/store")
-        const { sendFeishuUserMessage, isFeishuOAuthConfigured } = await import(
-          "./notification-channels/feishu-oauth"
-        )
+        const { sendFeishuBotMessage } = await import("./notification-channels/feishu-oauth")
         await ensureLoaded(input.workspaceId)
         const binding = getBinding(input.workspaceId, "feishu")
-        if (
-          isFeishuOAuthConfigured() &&
-          binding.status === "connected" &&
-          binding.accessToken &&
-          binding.openId
-        ) {
-          await sendFeishuUserMessage({
-            accessToken: binding.accessToken,
-            openId: binding.openId,
-            text,
-          })
+        if (binding.status === "connected" && binding.openId) {
+          await sendFeishuBotMessage({ openId: binding.openId, text })
           return { delivered: true }
         }
-      } catch (oauthErr) {
-        logger.warn("[alarm-dispatcher] 飞书 OAuth 私聊失败，降级 webhook", {
+      } catch (botErr) {
+        logger.warn("[alarm-dispatcher] 飞书机器人私聊失败，降级 webhook", {
           workspaceId: input.workspaceId,
           incidentId: input.incidentId,
-          error: oauthErr instanceof Error ? oauthErr.message : String(oauthErr),
+          error: botErr instanceof Error ? botErr.message : String(botErr),
         })
       }
 
