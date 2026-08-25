@@ -65,13 +65,13 @@ const META: Record<NotificationChannelType, ChannelMeta> = {
     type: "feishu",
     name: "飞书",
     icon: MessageSquare,
-    hint: "用飞书 App 扫一扫，把结果推送到你的机器人或群",
+    hint: "用飞书 App 扫一扫，授权后把任务结果推送给你本人",
   },
   wecom: {
     type: "wecom",
     name: "企业微信",
     icon: MessageSquare,
-    hint: "用企业微信扫一扫，把结果推送到你的机器人或群",
+    hint: "用企业微信扫一扫，授权后把任务结果推送给你本人",
   },
 };
 
@@ -247,7 +247,9 @@ function IMAuthBody({
           {qrPayload && <QRPlaceholder payload={qrPayload} size={220} />}
         </div>
         <p className="text-sm text-muted-foreground text-center">
-          手机相机扫一扫，页面上点【确认授权】
+          {channel === "feishu"
+            ? "用飞书 App 扫一扫并确认授权"
+            : "用企业微信 App 扫一扫并确认授权"}
         </p>
       </div>
       {/* 链接纵向 stack：链接单独一行可截断显示，复制按钮放下一行居中——避免被压出弹窗 */}

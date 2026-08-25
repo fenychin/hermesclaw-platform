@@ -1123,3 +1123,89 @@ Five canonical roles, default label strings (no overrides): `needs-triage`, `nee
 ### Domain docs
 
 Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+---
+
+## 第十三章：生产部署与蓝绿运维硬约束（2026-08-25 事故后强制生效）
+
+> **本章为最高级部署红线（Hard Constraint）。** 任何 AI Coding Agent（Claude Code / Trae / Cursor 等）、运维人员或 CI/CD 流程在生产环境执行任何升级 / 切换 / 回滚操作前，**必须**先完整阅读本章并逐条核对 §13.5 检查清单。违反本章红线的操作一律视为 P0 治理事故。
+>
+> 关联设计文档：[docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md) ；事故复盘：本节 §13.4。
+
+### 13.1 生产部署拓扑（必须先记住，禁止凭感觉改）
+
+```
+用户浏览器
+   │  DNS 解析
+   ▼
+129.204.7.198（腾讯云·宝塔反向代理，域名反代服务器）
+   │  虚拟主机 os.acadai.cn → proxy_pass http://139.224.245.136:3000
+   │  ⚠️ 直连源站 **公网 3000 端口**，绕过后端 Nginx 的 upstream 切流
+   ▼
+139.224.245.136（HermesClaw 生产机，aliyun 别名 / aliyun2.pem）
+   ├── Nginx（本机反代）→ upstream hermesclaw_app → 127.0.0.1:3000 或 :3001
+   ├── Docker app-blue  → 0.0.0.0:3000:3000（公网入口） + 127.0.0.1:3000（本机 Nginx）
+   ├── Docker app-green → 0.0.0.0:3000:3000（公网入口） + 127.0.0.1:3001（本机 Nginx）
+   └── sidecar：cron / research-service / vision-ocr-service（依赖 APP_URL / INTERNAL_SEARCH_URL 指向活跃色）
+```
+
+**关键判断原则（一句话）：** 生产流量存在**两条独立的公网入口**——一条走 `129 反代 → 0.0.0.0:3000`（公网直连源站），一条走 `139 本机 Nginx → upstream 3000/3001`。对 `129 反代` 而言，它只认源站 `0.0.0.0:3000` 是否有进程监听，**不认**蓝绿 upstream 切换。因此任何「承接公网流量」的活跃容器，**必须**保证 `0.0.0.0:3000` 始终有监听。
+
+### 13.2 蓝绿端口绑定铁律（502 根因）
+
+`docker/docker-compose.bluegreen.yml` 中两实例的端口绑定**必须满足以下超集规则**，禁止不对称：
+
+| 实例 | 绑定 | 说明 |
+|------|------|------|
+| app-blue | `0.0.0.0:3000:3000` | 同时承载「129 反代公网直连 3000」+「本机 Nginx 反代 3000」 |
+| app-green | `0.0.0.0:3000:3000` **且** `127.0.0.1:3001:3000` | 必须双绑定；3000 给公网直连，3001 给本机 Nginx upstream |
+
+**红线 1（禁止）**：`app-green` 只绑 `127.0.0.1:3001:3000`。
+**红线 2（禁止）**：将 3000 的公网入口只保留在 blue 上；promote 停掉 blue 后公网必断。
+**红线 3（禁止）**：promote 前未确认目标色容器在 `0.0.0.0:3000` 已有监听。
+
+> 说明：`0.0.0.0:3000` 是「公网直连 3000」与「本机 Nginx 反代」共同要求的超集端口。若未来把 129 反代改为转发到源站 Nginx 443（让公网也走 upstream 切流），此时才可把 3000 收紧回 `127.0.0.1`，但收紧前必须先在 129 侧完成反转代改造（见 §13.4 遗留项）。
+
+### 13.3 标准升级流程（禁止跳过 promote 前置校验）
+
+1. **准备候选色**（旧服务全程不动）：`docker compose -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色。
+2. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA。
+3. **验证公网入口**：`curl -f http://127.0.0.1:3000/api/version` **且** `curl -f http://127.0.0.1:3001/api/version`（若目标为 green），确认返回目标 SHA —— 这一步是防 502 的关键。
+4. **promote（切流）**：
+   - 执行 `switch-upstream.sh <目标端口>` 改本机 Nginx upstream（内部 `nginx -t` 校验，失败即中止）；
+   - `curl -H "Host: os.acadai.cn" http://127.0.0.1:8081/api/version` 经 Nginx 后确认返回目标 SHA；
+   - recreate sidecar（cron / research-service / vision-ocr-service）注入 `ACTIVE_APP_HOST` 指向新活跃色；
+   - 写 `/opt/hermesclaw/active-color` + `/opt/hermesclaw/deployed.json`；
+   - 等旧色容器排空（`stop_grace_period: 10m`）后再 stop 旧色。
+5. **停旧色**：确认新色在 `0.0.0.0:3000` 健康承接后才允许 stop 旧色；否则公网入口断档。
+
+### 13.4 事故档案：2026-08-25 生产 502 Bad Gateway（严禁重演）
+
+- **现象**：生产 `os.acadai.cn` 出现 502 Bad Gateway，用户投诉。
+- **根因链**：
+  1. 蓝绿 promote 将流量切到 `app-green`（当时只绑 `127.0.0.1:3001:3000`）；
+  2. `app-blue`（唯一绑 `0.0.0.0:3000:3000` 的实例）被 stop；
+  3. `0.0.0.0:3000` 无人监听；
+  4. `129.204.7.198` 反代 `proxy_pass → http://139.224.245.136:3000` 无法建立连接 → **502**。
+- **核心教训**：`green` 只绑 loopback 的设计只在「单机 Nginx 反代」拓扑下成立；一旦存在**公网直连源站 3000 的托管员**（129 反代），green 也必须让 3000 对公网可达。
+- **修复**：`app-green` 改为双绑定 `0.0.0.0:3000:3000` + `127.0.0.1:3001:3000`，重建后公网恢复 200。
+- **遗留待办**（需管理员在 129 服务器操作，129 当前 SSH 不可达）：将 129 站点 `proxy_pass` 由 `http://139.224.245.136:3000` 改为 `http://139.224.245.136:443`，让公网流量走源站 Nginx 统一蓝绿切流——改造后即可把 3000 收紧回 loopback，消除该拓扑隐患。
+
+### 13.5 部署前检查清单（逐条必核）
+
+- [ ] 已阅读本章与 [docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md)；
+- [ ] 已确认当前活跃色（`cat /opt/hermesclaw/active-color`）与 Nginx upstream 一致；
+- [ ] 目标色容器 `ports` 同时绑定 `0.0.0.0:3000`（公网入口）与对应 loopback 端口（3000/3001），**未只绑 loopback**；
+- [ ] 目标色 `/api/health` = healthy；
+- [ ] `127.0.0.1:3000` 与 `127.0.0.1:3001`（如适用）均返回目标 SHA；
+- [ ] 公网 `https://os.acadai.cn/api/version` 返回目标 SHA（经 129 反代全链路验证）；
+- [ ] sidecar 已 `--force-recreate` 并注入 `ACTIVE_APP_HOST`；
+- [ ] 旧色容器仅在确认新色公网承接后 stop，且保留回滚安全网（不立即删除）；
+- [ ] 数据库迁移 additive only（只加不删），禁止 migrate down；
+- [ ] 本地与服务器 `/opt/hermesclaw/repo` 的 compose 配置已同步，无版本漂移。
+
+### 13.6 配置同步红线
+
+- 服务器部署配置的真实生效路径是 `/opt/hermesclaw/repo/docker/*.yml`，**不是**本地仓库。
+- 本地修改 `docker/*.yml` 后，必须同步到服务器 repo（scp / 部署推送），否则蓝绿切换时出现「本地模板化 / 服务器仍硬编码」的版本漂移（此前已因 `APP_URL=http://app:3000` 硬编码导致 sidecar 解析 `bad address`）。
+- 修改 `docker-compose.bluegreen.yml` / `prod.yml` 前，先在服务器执行 `docker compose config` 验证合并结果。

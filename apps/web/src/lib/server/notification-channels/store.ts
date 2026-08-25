@@ -14,6 +14,11 @@
 
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import {
+  isFeishuOAuthConfigured,
+  buildFeishuAuthorizeUrl,
+  getFeishuRedirectUri,
+} from "./feishu-oauth";
 
 export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
 
@@ -30,6 +35,14 @@ export interface ChannelBinding {
   webhookUrl?: string;
   /** 绑定的 IM 群/账号 ID（feishu/wecom 类型） */
   externalId?: string;
+  /** 飞书 OAuth：授权用户 open_id（IM v1 发私聊消息用 receive_id） */
+  openId?: string;
+  /** 飞书 OAuth：user_access_token（服务端持久化，勿泄漏到客户端） */
+  accessToken?: string;
+  /** 飞书 OAuth：refresh_token */
+  refreshToken?: string;
+  /** 授权用户姓名（展示用） */
+  userName?: string;
   /** 连接时间 */
   connectedAt?: string;
   /** 发起连接时的时间（pending 状态） */
@@ -47,6 +60,8 @@ interface PendingSession {
   scanToken?: string;
   /** 邮件验证 token（前端跳转到"邮箱登录页"时携带） */
   verifyToken?: string;
+  /** 真实 IM OAuth 的 state 参数（回调时反查 pending 会话） */
+  state?: string;
 }
 
 /**
@@ -108,11 +123,13 @@ export function listBindings(workspaceId: string): ChannelBinding[] {
 
 /** 发起连接（IM/email）
  *
- * IM 的 qrPayload 指向本应用自己的扫码确认页（/api/notification-channels/[type]/scan-confirm），
- * 而不是飞书/企业微信官方 OAuth 端点 —— 官方端点需要企业自建应用配置（app_id/redirect_uri），
- * 未配置时伪造的官方 URL 手机打开只会 404。自建确认页形成完整可工作闭环：
- * 手机扫码 → 打开确认页 → 点"确认授权" → confirmScan 标记 connected → 桌面端轮询自动检测。
- * 后续接入真实 IM OAuth 时，替换此处 qrPayload 生成 + confirmScan 换官方回调即可。
+ * IM（飞书/企微）的 qrPayload 分两种：
+ *   - 飞书（已配置 FEISHU_APP_ID/FEISHU_APP_SECRET）：二维码指向飞书开放平台官方授权页
+ *     （authen/v1/authorize），用户用飞书 App 扫码 → 飞书内确认授权 → 重定向回 /callback 回调路由，
+ *     回调路由用 code 换 user_access_token → completeImOAuth 标记 connected。
+ *   - 企微 / 飞书（未配置 OAuth）：降级为本应用自建扫码确认页（/scan-confirm），
+ *     手机扫码 → 打开确认页 → 点"确认授权" → confirmScan 标记 connected。
+ * 自建确认页形成完整兜底闭环，避免未配置 OAuth 时伪造官方 URL 手机打开 404。
  */
 export function startConnect(
   workspaceId: string,
@@ -125,7 +142,14 @@ export function startConnect(
     type,
     startedAt: Date.now(),
   };
-  if (type === "feishu" || type === "wecom") {
+  if (type === "feishu" && isFeishuOAuthConfigured()) {
+    // 真实飞书 OAuth：二维码指向飞书官方授权页，state 用于回调时反查 pending 会话
+    const state = makeId();
+    const redirectUri = getFeishuRedirectUri(origin);
+    session.state = state;
+    session.scanToken = state;
+    session.qrPayload = buildFeishuAuthorizeUrl({ redirectUri, state });
+  } else if (type === "feishu" || type === "wecom") {
     // IM：QR 指向本应用扫码确认页（origin 由调用方按请求头构造，手机需可访问）
     session.scanToken = makeId();
     session.qrPayload = `${origin}/api/notification-channels/${type}/scan-confirm?token=${session.scanToken}`;
@@ -183,6 +207,48 @@ export function confirmScan(type: NotificationChannelType, token: string): Chann
     status: "connected",
     displayName: type === "feishu" ? "飞书" : "企业微信",
     externalId: `im_${type}_${token}`,
+    connectedAt: new Date().toISOString(),
+  };
+  bindings.set(key(matchedWorkspaceId, type), binding);
+  pending.delete(key(matchedWorkspaceId, type));
+  persist(matchedWorkspaceId);
+  return binding;
+}
+
+/** 真实 IM OAuth 回调完成（飞书回调路由调用）：按 state 反查 pending 会话 → 标记 connected 并持久化 token/open_id */
+export function completeImOAuth(
+  type: NotificationChannelType,
+  state: string,
+  info: {
+    openId: string;
+    accessToken: string;
+    refreshToken?: string;
+    name?: string;
+  },
+): ChannelBinding {
+  if (type !== "feishu" && type !== "wecom") {
+    throw new Error("completeImOAuth 仅支持 IM 类型");
+  }
+  // state 即凭证：反查匹配的 pending 会话（key 格式 `${workspaceId}::${type}`）
+  let matchedWorkspaceId: string | null = null;
+  for (const [k, session] of pending.entries()) {
+    if (k.endsWith(`::${type}`) && session.state === state) {
+      matchedWorkspaceId = k.split("::")[0];
+      break;
+    }
+  }
+  if (!matchedWorkspaceId) {
+    throw new Error("授权回调已失效，请刷新后重新发起连接");
+  }
+  const binding: ChannelBinding = {
+    type,
+    status: "connected",
+    displayName: info.name || (type === "feishu" ? "飞书" : "企业微信"),
+    externalId: info.openId,
+    openId: info.openId,
+    accessToken: info.accessToken,
+    refreshToken: info.refreshToken,
+    userName: info.name,
     connectedAt: new Date().toISOString(),
   };
   bindings.set(key(matchedWorkspaceId, type), binding);

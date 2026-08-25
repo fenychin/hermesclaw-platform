@@ -54,6 +54,13 @@ x-app-common: &app-common
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
 
+    # ── 飞书 OAuth（通知渠道扫码授权，可选）──
+    # 配置后自动化页面的飞书二维码指向飞书开放平台官方授权页，扫码授权后走 user_access_token 推送
+    FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+    FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+    FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-}
+    FEISHU_SCOPES: ${FEISHU_SCOPES:-}
+
     # ── OpenClaw Gateway 认证（容器内自连，18789 不暴露宿主机）──
     OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
     OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}
@@ -179,5 +186,8 @@ services:
     <<: *app-common
     container_name: hermesclaw-app-green
     ports:
+      # 绑 0.0.0.0:3000（超集）：兼容「前置反代公网直连源站:3000」+「本机 Nginx 反代 127.0.0.1:3001」。
+      # 修复 2026-08-25 502：app-blue 停掉后公网入口 3000 无监听；green 同时承载公网 3000 与本机 3001。
+      - "0.0.0.0:3000:3000"
       - "127.0.0.1:3001:3000"
     stop_grace_period: 10m

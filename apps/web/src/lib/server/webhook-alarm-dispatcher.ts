@@ -217,9 +217,12 @@ export function createWebhookAlarmDispatcher(
   }
 
   /**
-   * 内部:飞书机器人 webhook 通道分发。
+   * 内部:飞书通道分发。
    *
-   * 复用 WorkspaceSettings.feishuWebhookUrl(若不存在则降级 webhookUrl)。
+   * 优先使用用户在自动化页面扫码授权的 user_access_token,通过飞书 IM v1 给授权用户
+   * open_id 发送私聊消息(推送准确触达用户本人);
+   * 若未连接 OAuth(无 accessToken/openId)则降级为飞书机器人 webhook 推送。
+   *
    * 飞书消息格式参考:https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
    */
   async function dispatchFeishu(input: {
@@ -229,10 +232,41 @@ export function createWebhookAlarmDispatcher(
     incidentId: string
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
+      const text = `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+
+      // 优先走 OAuth 私聊(用户扫码授权后触达本人)
+      try {
+        const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+        const { sendFeishuUserMessage, isFeishuOAuthConfigured } = await import(
+          "./notification-channels/feishu-oauth"
+        )
+        await ensureLoaded(input.workspaceId)
+        const binding = getBinding(input.workspaceId, "feishu")
+        if (
+          isFeishuOAuthConfigured() &&
+          binding.status === "connected" &&
+          binding.accessToken &&
+          binding.openId
+        ) {
+          await sendFeishuUserMessage({
+            accessToken: binding.accessToken,
+            openId: binding.openId,
+            text,
+          })
+          return { delivered: true }
+        }
+      } catch (oauthErr) {
+        logger.warn("[alarm-dispatcher] 飞书 OAuth 私聊失败，降级 webhook", {
+          workspaceId: input.workspaceId,
+          incidentId: input.incidentId,
+          error: oauthErr instanceof Error ? oauthErr.message : String(oauthErr),
+        })
+      }
+
+      // 降级:飞书机器人 webhook 推送(复用 webhookUrl 字段)
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
       })
-      // 复用 webhookUrl 字段作为飞书机器人 webhook(未来可扩展专属字段)
       const feishuUrl =
         (settings as { feishuWebhookUrl?: string } | null)?.feishuWebhookUrl ??
         settings?.webhookUrl
@@ -243,9 +277,7 @@ export function createWebhookAlarmDispatcher(
       // 飞书机器人消息格式(text 类型,简单稳定)
       const payload = {
         msg_type: "text",
-        content: {
-          text: `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`,
-        },
+        content: { text },
       }
 
       const controller = new AbortController()

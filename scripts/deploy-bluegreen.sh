@@ -49,6 +49,10 @@ OWNER="fenychin"
 IMAGE="hermesclaw-app"
 # 排空等待（秒）：停旧色前给存量 SSE/WS 自然完成的时间；超长深度研究可调大
 DRAIN_TIMEOUT="${DRAIN_TIMEOUT:-30}"
+# 管理员验证门禁（2026-08-25 强制生效）：promote 前必须存在 verify-<color>.done
+# 证明管理员已通过 X-Hermes-Preview 预览验证。置 0 可紧急绕过（不推荐，需人工确认）。
+REQUIRE_ADMIN_VERIFY="${REQUIRE_ADMIN_VERIFY:-1}"
+verify_gate_file() { echo "/opt/hermesclaw/verify-$1.done"; }
 
 # 颜色
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
@@ -156,15 +160,37 @@ bg_green() {
   local SHA=$(ssh "$REMOTE_HOST" "docker exec $(color_name "$TARGET_COLOR") curl -s http://localhost:3000/api/version 2>/dev/null" | grep -o '"sha":"[^"]*"' | cut -d'"' -f4 || echo "unknown")
   [ "$(echo $SHA | cut -c1-7)" = "$SHORT_SHA" ] && ok "版本一致: $SHORT_SHA" || warn "version sha=$SHA（BuildKit ARG 缓存特性，不影响功能）"
 
-  # 8. 输出验证入口
+  # 8. 重置管理员验证门禁：每次起新候选色必须重新走「管理员预览验证 → approve」
+  ssh "$REMOTE_HOST" "rm -f $(verify_gate_file "$TARGET_COLOR")" 2>/dev/null \
+    && ok "已重置验证门禁：${TARGET_COLOR}（未 approve 前禁止 promote）" || warn "重置验证门禁失败"
+
+  # 9. 输出验证入口
   echo ""
   echo -e "${GREEN}════════════ 候选色就绪，待管理员验证 ════════════${NC}"
   echo "  ● 候选色: $TARGET_COLOR → 127.0.0.1:$TARGET_PORT"
   echo "  ● 验证方式（推荐）：浏览器插件为 ${BASE_URL:-https://os.acadai.cn} 加请求头  X-Hermes-Preview: $TARGET_COLOR"
   echo "  ● 备选（SSH 隧道，无 HTTPS）:  ssh -L $TARGET_PORT:$TARGET_PORT $REMOTE_HOST  →  访问 http://localhost:$TARGET_PORT"
-  echo "  验证通过后执行:  ./scripts/deploy-bluegreen.sh promote"
-  echo "  放弃候选:       docker stop $(color_name "$TARGET_COLOR")"
+  echo "  ① 管理员在候选色上验证功能正常后执行: ./scripts/deploy-bluegreen.sh approve $TARGET_COLOR"
+  echo "  ② 再执行:                          ./scripts/deploy-bluegreen.sh promote"
+  echo "  放弃候选:                          docker stop $(color_name "$TARGET_COLOR")"
   echo "${GREEN}════════════════════════════════════════════════════${NC}"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# approve —— 管理员验证候选色通过（写入门禁文件，promote 前置条件）
+# ════════════════════════════════════════════════════════════════════════════
+bg_approve() {
+  local COLOR="${1:-}"
+  case "$COLOR" in blue|green) ;; *) err "用法: deploy-bluegreen.sh approve <blue|green>"; exit 1 ;; esac
+  local NAME=$(color_name "$COLOR")
+  local ST=$(ssh "$REMOTE_HOST" "docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' $NAME 2>/dev/null" || echo "missing")
+  case "$ST" in
+    "running healthy")
+      ssh "$REMOTE_HOST" "echo 'verified by admin' > $(verify_gate_file "$COLOR")" \
+        && ok "管理员验证已记录：$COLOR（$(date +%H:%M:%S)）。可执行 promote" \
+        || { err "写入验证门禁失败: $(verify_gate_file "$COLOR")"; exit 1; } ;;
+    *) err "候选色 $COLOR 当前状态不允许 approve（$ST），需 running healthy"; exit 1 ;;
+  esac
 }
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -176,6 +202,20 @@ bg_promote() {
   local TARGET="green"; [ "$ACTIVE" = "green" ] && TARGET="blue"
   local ACTIVE_PORT=$(color_port "$ACTIVE")
   local TARGET_PORT=$(color_port "$TARGET") TARGET_NAME=$(color_name "$TARGET")
+
+  # 0. 管理员验证门禁（REQUIRE_ADMIN_VERIFY=1 时强制）：必须先 approve 候选色
+  if [ "$REQUIRE_ADMIN_VERIFY" = "1" ]; then
+    local GATE_FILE=$(verify_gate_file "$TARGET")
+    local GATE_OK=$(ssh "$REMOTE_HOST" "test -f '$GATE_FILE' && echo yes || echo no" 2>/dev/null || echo no)
+    if [ "$GATE_OK" != "yes" ]; then
+      err "管理员验证门禁未通过：候选色 $TARGET 尚未 approve"
+      err " ① 先在候选色 $TARGET 上通过 X-Hermes-Preview: $TARGET 预览验证功能"
+      err " ② 确认无误后执行:  ./scripts/deploy-bluegreen.sh approve $TARGET"
+      err " ③ 再执行:          ./scripts/deploy-bluegreen.sh promote（紧急可 REQUIRE_ADMIN_VERIFY=0 绕过）"
+      exit 1
+    fi
+    ok "管理员验证门禁已通过（$TARGET）"
+  fi
 
   # 前置：候选色必须 healthy
   local HC=$(ssh "$REMOTE_HOST" "docker exec $TARGET_NAME curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null" || echo "000")
@@ -289,6 +329,7 @@ bg_status() {
 CMD="${1:-}"
 case "$CMD" in
   green)    bg_green "${2:-}" ;;
+  approve)  bg_approve "${2:-}" ;;
   promote)  bg_promote ;;
   rollback) bg_rollback ;;
   status)   bg_status ;;
@@ -296,7 +337,8 @@ case "$CMD" in
 用法: deploy-bluegreen.sh <cmd> [args]
 
   green  [sha]   起候选色实例（旧服务不停），默认取 git HEAD
-  promote        切流量到候选色（先验证再 promote）
+  approve <色>   管理员验证候选色通过（写入门禁文件，promote 前置条件）
+  promote        切流量到候选色（先 approve + healthy 再 promote）
   rollback       回滚到上一活跃色（秒级优先）
   status         查看双色容器 / 活跃色 / 版本
 

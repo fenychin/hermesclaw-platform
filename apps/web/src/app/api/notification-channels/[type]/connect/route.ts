@@ -2,7 +2,9 @@
  * POST /api/notification-channels/[type]/connect — 发起通知渠道连接
  *
  * 行为：
- *   - feishu / wecom：返回 qrPayload（指向本应用扫码确认页），前端渲染二维码
+ *   - feishu（已配置 OAuth）：返回飞书开放平台官方授权 URL（qrPayload=授权页二维码），
+ *     用户用飞书 App 扫码后重定向回 /callback 回调路由完成授权
+ *   - feishu（未配置 OAuth）/ wecom：返回本应用自建扫码确认页（qrPayload）
  *   - email：返回 verifyToken，前端拼出"魔法链接"模拟邮箱登录页
  *   - webhook：直接返回错误，应调用 /webhook 子路由
  */
