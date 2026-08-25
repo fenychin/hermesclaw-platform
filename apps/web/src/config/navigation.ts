@@ -15,6 +15,7 @@ import {
   Puzzle,
   Plug,
   PackageOpen,
+  Store,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -47,6 +48,7 @@ export const mainNav: NavItem[] = [
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   // 内容工厂（原「增长」降级：主动获客已迁入智能体板块的首选获客智能体 Hunter）
   { href: "/growth", label: "内容工厂", icon: Clapperboard, description: "可审计的 IP 内容工厂：反拆 → 脚本 → 生成 → 抽卡 → 合成 → 分发 → 监控" },
+  { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
   // { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
