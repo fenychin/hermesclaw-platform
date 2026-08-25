@@ -3,8 +3,8 @@
  * G3「新版本已就绪」横幅（§9.2 非阻断横幅）回归测试
  *
  * 验收标准：
- * - 检测到新版本且非流式 → 显示横幅
- * - 流式进行中（connected/reconnecting/fallback-polling）→ 静默挂起不打扰
+ * - 检测到新版本且非流式（isStreaming=false）→ 显示横幅
+ * - 当前对话正在生成（isStreaming=true）→ 静默挂起不打扰
  * - 点击「立即体验」→ location.reload()
  * - 点击「稍后」→ 隐藏并写入 sessionStorage 冷却（同一会话最多 3 次）
  */
@@ -60,8 +60,8 @@ describe("VersionUpdateBanner", () => {
     });
   });
 
-  it("非流式（idle）且检测到新版本 → 显示横幅", () => {
-    useSessionStore.getState().actions.setEventStreamStatus("idle");
+  it("非流式（isStreaming=false）且检测到新版本 → 显示横幅", () => {
+    useSessionStore.getState().actions.setIsStreaming(false);
     render(<VersionUpdateBanner />);
     expect(
       screen.getByText("新版本已就绪，体验新功能"),
@@ -70,23 +70,8 @@ describe("VersionUpdateBanner", () => {
     expect(screen.getByText("稍后")).toBeInTheDocument();
   });
 
-  it("流式进行中（connected）→ 静默挂起，不显示横幅", () => {
-    useSessionStore.getState().actions.setEventStreamStatus("connected");
-    render(<VersionUpdateBanner />);
-    expect(
-      screen.queryByText("新版本已就绪，体验新功能"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("重连（reconnecting）/轮询降级（fallback-polling）同样挂起", () => {
-    useSessionStore.getState().actions.setEventStreamStatus("reconnecting");
-    const { unmount } = render(<VersionUpdateBanner />);
-    expect(
-      screen.queryByText("新版本已就绪，体验新功能"),
-    ).not.toBeInTheDocument();
-    unmount();
-
-    useSessionStore.getState().actions.setEventStreamStatus("fallback-polling");
+  it("当前对话正在生成（isStreaming=true）→ 静默挂起，不显示横幅", () => {
+    useSessionStore.getState().actions.setIsStreaming(true);
     render(<VersionUpdateBanner />);
     expect(
       screen.queryByText("新版本已就绪，体验新功能"),
@@ -94,14 +79,14 @@ describe("VersionUpdateBanner", () => {
   });
 
   it("点击「立即体验」→ 触发 location.reload", () => {
-    useSessionStore.getState().actions.setEventStreamStatus("idle");
+    useSessionStore.getState().actions.setIsStreaming(false);
     render(<VersionUpdateBanner />);
     fireEvent.click(screen.getByText("立即体验"));
     expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 
   it("点击「稍后」→ 横幅隐藏并写入 30 分钟冷却", async () => {
-    useSessionStore.getState().actions.setEventStreamStatus("idle");
+    useSessionStore.getState().actions.setIsStreaming(false);
     render(<VersionUpdateBanner />);
     fireEvent.click(screen.getByText("稍后"));
 
@@ -124,7 +109,7 @@ describe("VersionUpdateBanner", () => {
       SESSION_STATE_KEY,
       JSON.stringify({ count: 3, until: 0 }),
     );
-    useSessionStore.getState().actions.setEventStreamStatus("idle");
+    useSessionStore.getState().actions.setIsStreaming(false);
     render(<VersionUpdateBanner />);
     expect(
       screen.queryByText("新版本已就绪，体验新功能"),

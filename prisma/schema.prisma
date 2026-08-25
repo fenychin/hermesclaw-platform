@@ -4441,3 +4441,57 @@ model PerformanceSnapshot {
   @@index([workflowRunId])
   @@map("performance_snapshots")
 }
+
+/// 插件市场：精选清单运行时覆盖层（external-plugins.json seed + CuratedPlugin 覆盖）
+model CuratedPlugin {
+  pluginId     String   @id @default("")
+  name         String
+  description  String
+  introZh      String
+  repo         String
+  repoUrl      String
+  stars        Int      @default(0)
+  category     String   @default("tools")
+  tags         String   @default("[]")
+  capabilities String   @default("[]")
+  icon         String   @default("🧩")
+  status       String   @default("active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("CuratedPlugin")
+}
+
+/// 插件市场：入驻申请状态枚举
+enum PluginPromotionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// 插件市场：入驻申请
+model PluginPromotionApplication {
+  id               String               @id @default(cuid())
+  pluginId         String
+  name             String
+  description      String
+  repoUrl          String
+  source           String               @default("community")
+  reason           String?
+  status           PluginPromotionStatus @default(PENDING)
+  introZh          String?
+  category         String?
+  icon             String?
+  capabilitiesJson String               @default("[]")
+  tagsJson         String               @default("[]")
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdBy        String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([pluginId])
+  @@index([status])
+  @@map("PluginPromotionApplication")
+}

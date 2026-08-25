@@ -79,3 +79,12 @@ export const LearnedSkillDraftProposedBy = {
 } as const
 
 export type LearnedSkillDraftProposedBy = (typeof LearnedSkillDraftProposedBy)[keyof typeof LearnedSkillDraftProposedBy]
+
+
+export const PluginPromotionStatus = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED'
+} as const
+
+export type PluginPromotionStatus = (typeof PluginPromotionStatus)[keyof typeof PluginPromotionStatus]

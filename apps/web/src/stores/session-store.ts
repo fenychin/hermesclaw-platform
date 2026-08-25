@@ -25,6 +25,8 @@ interface SessionState {
     setSession: (sessionId: string) => void;
     appendEvent: (event: ExecutionEvent) => void;
     setEventStreamStatus: (status: EventStreamStatus) => void;
+    /** G3 横幅：当前对话是否正在生成回复（由 chat 页发布 combinedIsStreaming） */
+    setIsStreaming: (streaming: boolean) => void;
     reset: () => void;
   };
 }
@@ -49,6 +51,7 @@ export const useSessionStore = create<SessionState>((set) => ({
         };
       }),
     setEventStreamStatus: (status) => set({ eventStreamStatus: status }),
+    setIsStreaming: (streaming) => set({ isStreaming: streaming }),
     reset: () =>
       set({
         sessionId: null,

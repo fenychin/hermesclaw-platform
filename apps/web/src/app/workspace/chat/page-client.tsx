@@ -39,6 +39,7 @@ import { useChat } from "@/hooks/useChat";
 import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
+import { useSessionStore } from "@/stores/session-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
@@ -188,6 +189,15 @@ function NewTopicPageInner() {
 
   // 合并 isStreaming：任一路径活跃时为 true
   const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
+
+  // 发布「当前对话是否正在生成」到全局 store，供版本横幅等全局组件无打扰判定
+  // （通过 getState 写副作用，不订阅 → 不触发本组件重渲染循环）
+  useEffect(() => {
+    useSessionStore.getState().actions.setIsStreaming(combinedIsStreaming);
+    return () => {
+      useSessionStore.getState().actions.setIsStreaming(false);
+    };
+  }, [combinedIsStreaming]);
 
   // 合并 hasMessages：新路径使用 renderableMessages
   const hasMessages = useAnswerRuntimePath

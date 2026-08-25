@@ -28,14 +28,6 @@ const MAX_REMIND = 3;
 /** 「稍后」冷却时长：30 分钟 */
 const REMIND_DELAY_MS = 30 * 60 * 1000;
 
-/** 流式进行中（含重连/轮询降级）不打扰用户（§9.2 静默挂起规则） */
-const STREAMING_STATUSES: ReadonlySet<string> = new Set([
-  "connecting",
-  "connected",
-  "reconnecting",
-  "fallback-polling",
-]);
-
 interface SessionState {
   count: number;
   until: number;
@@ -64,20 +56,17 @@ function saveSessionState(state: SessionState) {
   }
 }
 
-function isStreaming(status: string | undefined): boolean {
-  return !!status && STREAMING_STATUSES.has(status);
-}
-
 export function VersionUpdateBanner() {
   const mounted = useMounted();
   const { hasNewVersion } = useVersionCheck();
-  const eventStreamStatus = useSessionStore((s) => s.eventStreamStatus);
+  // 「当前对话正在生成回复」信号（由 chat 页发布 combinedIsStreaming）
+  const sessionIsStreaming = useSessionStore((s) => s.isStreaming);
   const [sessionState, setSessionState] = useState<SessionState>(loadSessionState);
 
   const visible =
     mounted &&
     hasNewVersion &&
-    !isStreaming(eventStreamStatus) &&
+    !sessionIsStreaming &&
     sessionState.count < MAX_REMIND &&
     Date.now() >= sessionState.until;
 

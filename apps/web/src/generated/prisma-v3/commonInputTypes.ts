@@ -504,6 +504,23 @@ export type BigIntWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedBigIntFilter<$PrismaModel>
 }
 
+export type EnumPluginPromotionStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.PluginPromotionStatus | Prisma.EnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel> | $Enums.PluginPromotionStatus
+}
+
+export type EnumPluginPromotionStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.PluginPromotionStatus | Prisma.EnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPluginPromotionStatusWithAggregatesFilter<$PrismaModel> | $Enums.PluginPromotionStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
@@ -929,6 +946,23 @@ export type NestedBigIntWithAggregatesFilter<$PrismaModel = never> = {
   _sum?: Prisma.NestedBigIntFilter<$PrismaModel>
   _min?: Prisma.NestedBigIntFilter<$PrismaModel>
   _max?: Prisma.NestedBigIntFilter<$PrismaModel>
+}
+
+export type NestedEnumPluginPromotionStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.PluginPromotionStatus | Prisma.EnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel> | $Enums.PluginPromotionStatus
+}
+
+export type NestedEnumPluginPromotionStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.PluginPromotionStatus | Prisma.EnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PluginPromotionStatus[] | Prisma.ListEnumPluginPromotionStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPluginPromotionStatusWithAggregatesFilter<$PrismaModel> | $Enums.PluginPromotionStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumPluginPromotionStatusFilter<$PrismaModel>
 }
 
 

@@ -829,3 +829,13 @@ export type CoverImage = Prisma.CoverImageModel
  * 
  */
 export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
+/**
+ * Model CuratedPlugin
+ * 插件市场：精选清单运行时覆盖层（external-plugins.json seed + CuratedPlugin 覆盖）
+ */
+export type CuratedPlugin = Prisma.CuratedPluginModel
+/**
+ * Model PluginPromotionApplication
+ * 插件市场：入驻申请
+ */
+export type PluginPromotionApplication = Prisma.PluginPromotionApplicationModel

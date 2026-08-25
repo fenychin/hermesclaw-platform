@@ -198,7 +198,9 @@ export const ModelName = {
   VoiceTrack: 'VoiceTrack',
   MasterVideo: 'MasterVideo',
   CoverImage: 'CoverImage',
-  PerformanceSnapshot: 'PerformanceSnapshot'
+  PerformanceSnapshot: 'PerformanceSnapshot',
+  CuratedPlugin: 'CuratedPlugin',
+  PluginPromotionApplication: 'PluginPromotionApplication'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -3118,6 +3120,51 @@ export const PerformanceSnapshotScalarFieldEnum = {
 } as const
 
 export type PerformanceSnapshotScalarFieldEnum = (typeof PerformanceSnapshotScalarFieldEnum)[keyof typeof PerformanceSnapshotScalarFieldEnum]
+
+
+export const CuratedPluginScalarFieldEnum = {
+  pluginId: 'pluginId',
+  name: 'name',
+  description: 'description',
+  introZh: 'introZh',
+  repo: 'repo',
+  repoUrl: 'repoUrl',
+  stars: 'stars',
+  category: 'category',
+  tags: 'tags',
+  capabilities: 'capabilities',
+  icon: 'icon',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CuratedPluginScalarFieldEnum = (typeof CuratedPluginScalarFieldEnum)[keyof typeof CuratedPluginScalarFieldEnum]
+
+
+export const PluginPromotionApplicationScalarFieldEnum = {
+  id: 'id',
+  pluginId: 'pluginId',
+  name: 'name',
+  description: 'description',
+  repoUrl: 'repoUrl',
+  source: 'source',
+  reason: 'reason',
+  status: 'status',
+  introZh: 'introZh',
+  category: 'category',
+  icon: 'icon',
+  capabilitiesJson: 'capabilitiesJson',
+  tagsJson: 'tagsJson',
+  reviewedBy: 'reviewedBy',
+  reviewedAt: 'reviewedAt',
+  reviewNote: 'reviewNote',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PluginPromotionApplicationScalarFieldEnum = (typeof PluginPromotionApplicationScalarFieldEnum)[keyof typeof PluginPromotionApplicationScalarFieldEnum]
 
 
 export const SortOrder = {
