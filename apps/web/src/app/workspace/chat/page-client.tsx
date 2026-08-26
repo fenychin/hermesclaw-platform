@@ -280,7 +280,7 @@ function NewTopicPageInner() {
   // deepResearchStage 显示当前阶段（定时器更新，模拟流式信息流）
   const [deepResearchLoading, setDeepResearchLoading] = useState(false);
   const [deepResearchStage, setDeepResearchStage] = useState("");
-  // B 阶段双速路由：深度模式开关（L1 显式触发，默认关闭）
+  // B 阶段双速路由：知识增强开关（L1 显式触发，默认关闭）
   const [deepMode, setDeepMode] = useState(false);
   const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

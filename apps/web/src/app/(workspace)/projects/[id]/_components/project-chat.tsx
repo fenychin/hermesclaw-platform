@@ -112,7 +112,7 @@ function ProjectChatInner({
   const [deepResearchStage, setDeepResearchStage] = useState("");
   const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // B 阶段双速路由：深度模式开关（L1 显式触发，默认关闭）— 与 /new 主对话框一致
+  // B 阶段双速路由：知识增强开关（L1 显式触发，默认关闭）— 与 /new 主对话框一致
   const [deepMode, setDeepMode] = useState(false);
   // 空状态快捷工作流表单选中的卡片（复用 /new 主对话框同一套入口模板）
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);

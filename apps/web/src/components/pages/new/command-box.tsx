@@ -107,9 +107,9 @@ interface CommandBoxProps {
   footerBreadcrumb?: React.ReactNode;
   /** 点击「+ → 动态浏览器」时回调（由 page-client / project-chat 透传，调 openLiveSession + openViewer） */
   onOpenLiveBrowser?: () => void;
-  /** B 阶段双速路由：深度模式开关（L1 显式触发） */
+  /** B 阶段双速路由：知识增强开关（L1 显式触发） */
   deepMode?: boolean;
-  /** 深度模式变更回调 */
+  /** 知识增强变更回调 */
   onDeepModeChange?: (enabled: boolean) => void;
 }
 
@@ -718,7 +718,7 @@ export function CommandBox({
 
         {/* 右侧：模型选择器（语音左侧，参考图 1）+ 语音输入 + 发送 / 停止按钮 */}
         <div className="flex items-center gap-2">
-          {/* B 阶段双速路由：深度模式开关（L1 显式触发） */}
+          {/* B 阶段双速路由：知识增强开关（L1 显式触发） */}
           {onDeepModeChange && (
             <button
               type="button"
@@ -730,10 +730,10 @@ export function CommandBox({
                   ? "bg-primary/10 text-primary border border-primary/30"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent",
               )}
-              title={deepMode ? "深度模式已开启：知识库 + 证据增强" : "开启深度模式"}
+              title={deepMode ? "知识增强已开启：知识库 + 证据增强" : "开启知识增强"}
             >
               <Brain className="size-3.5" />
-              <span className="hidden sm:inline">深度</span>
+              <span className="hidden sm:inline">知识增强</span>
             </button>
           )}
 

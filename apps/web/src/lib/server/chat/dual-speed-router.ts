@@ -63,7 +63,7 @@ export function routeDualSpeed(
 ): DualSpeedDecision {
   const t0 = process.hrtime.bigint()
 
-  // L1 显式触发：用户主动开启深度模式
+  // L1 显式触发：用户主动开启知识增强（UI 按钮，透传 frontendPrimary="deep_mode"）
   if (frontendPrimary === "deep_mode") {
     return {
       lane: "slow",
