@@ -191,7 +191,7 @@ describe("sendWecomAppMessage", () => {
       "/cgi-bin/gettoken": async () => okWecom(0, { access_token: "T", expires_in: 7200 }),
       "/cgi-bin/message/send": async () => okWecom(0),
     })
-    await sendWecomAppMessage({ userId: "zhangsan", text: "[HermesClaw 报警] 任务完成" })
+    await sendWecomAppMessage({ userId: "zhangsan", text: "[ORRIX 报警] 任务完成" })
 
     const sendCall = fetchMock.mock.calls.find((c) => String(c[0]).includes("message/send"))
     expect(sendCall).toBeDefined()

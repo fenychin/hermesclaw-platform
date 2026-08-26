@@ -206,7 +206,7 @@ export async function executeApprovedConnectorSetup(
           const response = await fetch(resolvedUrl, {
             method: "GET",
             signal: controller.signal,
-            headers: { "User-Agent": "HermesClaw-HealthCheck/1.0", Accept: "application/json" },
+            headers: { "User-Agent": "ORRIX-HealthCheck/1.0", Accept: "application/json" },
           })
           if (response.status < 200 || response.status >= 300) {
             healthCheckPassed = false

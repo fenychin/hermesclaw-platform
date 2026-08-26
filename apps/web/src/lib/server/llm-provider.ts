@@ -1003,7 +1003,7 @@ async function streamMockShared({
   onDelta,
 }: MockStreamArgs): Promise<void> {
   const lastUserMsg = messages[messages.length - 1]?.content || ""
-  const mockText = `✨ **[HermesClaw 开发环境 Mock 降级模式]** ✨
+  const mockText = `✨ **[ORRIX 开发环境 Mock 降级模式]** ✨
 
 您好！由于系统目前没有配置 \`${provider.toUpperCase()}_API_KEY\`，为了保证您的使用体验不中断，系统已自动切换至本地虚拟智能体模式。
 

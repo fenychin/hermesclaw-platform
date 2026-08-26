@@ -96,7 +96,7 @@ async function performHealthCheck(config: ConnectorConfig, credentials: Record<s
       method: "GET",
       signal: controller.signal,
       headers: {
-        "User-Agent": "HermesClaw-HealthCheck/1.0",
+        "User-Agent": "ORRIX-HealthCheck/1.0",
         Accept: "application/json",
       },
     });

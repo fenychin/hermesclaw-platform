@@ -250,7 +250,7 @@ export async function execRadarScoreCompute(
 
 输出严格遵守 JSON Schema，不要任何额外字段。`, ctx)
 
-  const userPrompt = `# 内部上下文 (HermesClaw 数据库统计)
+  const userPrompt = `# 内部上下文 (ORRIX 数据库统计)
 - 治理提案总数: ${internalCtx.totalProposals}
 - 已批准提案数: ${internalCtx.approvedProposals}
 - 提案批准率: ${(internalCtx.approvalRate * 100).toFixed(1)}%
@@ -1828,7 +1828,7 @@ export async function execHarnessEvalReportRead(
 
 严格遵守 schema。`, ctx)
 
-  const userPrompt = `# HermesClaw 内部 24h 运行数据快照
+  const userPrompt = `# ORRIX 内部 24h 运行数据快照
 
 ## 失败运行 (${recentFailedRuns.length} 条)
 ${failureSummary}

@@ -188,7 +188,7 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
   
   const headers: Record<string, string> = {
     "Accept": "application/vnd.github.v3+json",
-    "User-Agent": "HermesClaw-Workspace-App",
+    "User-Agent": "ORRIX-Workspace-App",
   };
 
   if (token) {

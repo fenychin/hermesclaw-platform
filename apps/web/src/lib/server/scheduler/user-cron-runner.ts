@@ -183,7 +183,7 @@ export async function notifyTaskResult(params: {
   }
 
   const statusLabel = status === "success" ? "执行成功" : "执行失败";
-  const subject = `[HermesClaw 自动化任务 ${statusLabel}] ${taskName}`;
+  const subject = `[ORRIX 自动化任务 ${statusLabel}] ${taskName}`;
 
   // 通知正文(纯文本版,用于 webhook/feishu/wecom)
   const reportBody = status === "success"
@@ -206,8 +206,8 @@ export async function notifyTaskResult(params: {
       <pre style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.6; max-height: 600px; overflow-y: auto;">${reportBody.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
       <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
       <p style="color: #6b7280; font-size: 12px;">
-        本邮件由 HermesClaw 自动化任务调度器自动发送,请勿直接回复。<br/>
-        登录 <a href="${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/workspace/automations" style="color: #6d5ef9;">HermesClaw 控制台</a> 查看完整执行历史。
+        本邮件由 ORRIX 自动化任务调度器自动发送,请勿直接回复。<br/>
+        登录 <a href="${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/workspace/automations" style="color: #6d5ef9;">ORRIX 控制台</a> 查看完整执行历史。
       </p>
     </div>
   `;

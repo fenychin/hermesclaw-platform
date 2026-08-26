@@ -119,7 +119,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
           const res = await fetch(resolvedUrl, {
             method: "GET",
             signal: controller.signal,
-            headers: { "User-Agent": "HermesClaw-SelfCheck/1.0", Accept: "application/json" },
+            headers: { "User-Agent": "ORRIX-SelfCheck/1.0", Accept: "application/json" },
           });
           clearTimeout(timer);
           if (res.status >= 200 && res.status < 300) {

@@ -28,7 +28,7 @@ async function fetchMetaInner(url: string): Promise<{ title?: string; descriptio
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { "User-Agent": "HermesClaw/1.0", Accept: "text/html" },
+      headers: { "User-Agent": "ORRIX/1.0", Accept: "text/html" },
       // 显式禁用自动重定向：手动校验重定向目标，防止 SSRF 通过重定向绕过
       redirect: "manual",
     })
@@ -49,7 +49,7 @@ async function fetchMetaInner(url: string): Promise<{ title?: string; descriptio
         // 跟随一次重定向（递归交给 fetch，但已校验目标安全）
         const followedRes = await fetch(absoluteRedirect, {
           signal: controller.signal,
-          headers: { "User-Agent": "HermesClaw/1.0", Accept: "text/html" },
+          headers: { "User-Agent": "ORRIX/1.0", Accept: "text/html" },
         })
         if (!followedRes.ok) return { title: url }
         const html = await followedRes.text()

@@ -235,11 +235,33 @@ export const BRAND = {
 
 下列项目若需进一步切换为 ORRIX，必须先获得人工明确批准，且涉及外部配置：
 
-1. HTTP User-Agent 字符串切换为 `ORRIX/*`
+1. ~~HTTP User-Agent 字符串切换为 `ORRIX/*`~~ **已处理（2026-08-26 补充批次）**：ORG 统一替换为 `ORRIX-Workspace-App` / `ORRIX-HealthCheck/1.0` / `ORRIX-SelfCheck/1.0` / `ORRIX/1.0`，涉及 fetch-meta、connector health/test/setup、github-connector。
 2. 邮件 FROM address 域名切换为 ORRIX 域名（需 DNS / SPF / DKIM 配置）
 3. 公开链接 `hermesclaw.ai`（含密码重置页脚、账户菜单文档链接）切换为 ORRIX 新域名
 4. GitHub 仓库链接切换
 5. UI 兼容性徽标 `Hermes API` → `ORRIX API`（需同步重命名 API 路径，触发人工审批点 F）
+
+## 8.1 补充迁移批次（2026-08-26）：对外发布 / 自动回复残留修正
+
+品牌报告 v1 批次（2026-07-29）聚焦 UI 与 systemPrompt，遗漏了**自动化与报警等对外发布链路**中的 `HermesClaw` 品牌字符串。本次补充修正（对外发布 / 自动回复 / AI 上下文均为用户可见或会被 AI 引用的品牌词）：
+
+| 文件 | 变更 |
+|---|---|
+| `apps/web/src/lib/server/webhook-alarm-dispatcher.ts` | 飞书/企微自动报警文本 `[HermesClaw 报警]` → `[ORRIX 报警]`；企微 markdown `### HermesClaw 报警` → `### ORRIX 报警`；webhook 头 `X-HermesClaw-Incident-Id` → `X-ORRIX-Incident-Id` |
+| `apps/web/src/lib/server/scheduler/user-cron-runner.ts` | 自动化任务自动通知，邮件主题 `[HermesClaw 自动化任务 …]` → `[ORRIX 自动化任务 …]`；邮件正文署名 `HermesClaw 自动化任务调度器` / `HermesClaw 控制台` → `ORRIX …` |
+| `apps/web/src/lib/server/connectors/email/smtp-sender.ts` | 邮件发件名默认 `HermesClaw` → `ORRIX` |
+| `apps/web/src/lib/server/mail-service.ts` | SMTP fromName 默认 `HermesClaw` → `ORRIX` |
+| `apps/web/src/lib/server/llm-provider.ts` | Mock 降级提示 `[HermesClaw 开发环境 Mock 降级模式]` → `[ORRIX …]` |
+| `apps/web/src/lib/server/agent-runtime/skill-executor.ts` | 注入 LLM 的内部上下文标题 `(HermesClaw 数据库统计)` / `HermesClaw 内部 24h 运行数据快照` → `ORRIX …`（避免 AI 引用旧品牌） |
+| `apps/web/src/app/api/fetch-meta/route.ts` | User-Agent `HermesClaw/1.0` → `ORRIX/1.0` |
+| `apps/web/src/app/api/connectors/[id]/health/route.ts`、`test/route.ts` | User-Agent `HermesClaw-HealthCheck/1.0` / `HermesClaw-SelfCheck/1.0` → `ORRIX-*` |
+| `apps/web/src/lib/server/connector-setup-service.ts`、`connector-setup-execution-service.ts` | User-Agent `HermesClaw-HealthCheck/1.0` → `ORRIX-HealthCheck/1.0` |
+| `apps/web/src/lib/server/connectors/github-connector.ts` | User-Agent `HermesClaw-Workspace-App` → `ORRIX-Workspace-App` |
+| `apps/web/src/lib/server/notification-channels/__tests__/wecom-oauth.test.ts` | 测试断言 `[HermesClaw 报警]` → `[ORRIX 报警]` 保持与生产一致 |
+
+**保留为内部遗留标识符**（不影响用户可见/对外发布，按 §4 策略保留）：文件头注释 `// HermesClaw V3 第 X 批`、内部三域技术名（Hermes/OpenClaw 架构注释）、`@hermesclaw/*` 包名、`/api/hermes/*` 路径、`HERMES_*` env、prisma 表名、邮件域名 `noreply@hermesclaw.ai` / `hermesclaw.ai`（外部 DNS，见 §8 项 2/3）。
+
+**验证**：`tsc --noEmit` 0 错误；`wecom-oauth.test.ts` 13/13 通过。
 
 ## 9. 闭环链路 smoke test 验证项
 

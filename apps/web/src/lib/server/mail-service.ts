@@ -49,7 +49,7 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
       pass: process.env.SMTP_PASSWORD,
       tls: process.env.SMTP_TLS === "true",
       ssl: process.env.SMTP_SSL === "true",
-      fromName: process.env.EMAILS_FROM_NAME || "HermesClaw",
+      fromName: process.env.EMAILS_FROM_NAME || "ORRIX",
     };
 
     // ── SMTP 路径（163/QQ 等国内邮箱，走授权码）──

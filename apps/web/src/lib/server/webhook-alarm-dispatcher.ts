@@ -124,7 +124,7 @@ export function createWebhookAlarmDispatcher(
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-HermesClaw-Incident-Id": input.incidentId,
+            "X-ORRIX-Incident-Id": input.incidentId,
           },
           body: JSON.stringify(payload),
           signal: controller.signal,
@@ -232,7 +232,7 @@ export function createWebhookAlarmDispatcher(
     incidentId: string
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
-      const text = `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+      const text = `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
       // 优先走应用机器人私聊(tenant_access_token 以应用身份触达授权用户本人)。
       // 说明：旧实现用 user_access_token"代用户发消息"，receive_id 为用户本人时
@@ -314,7 +314,7 @@ export function createWebhookAlarmDispatcher(
     incidentId: string
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
-      const text = `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+      const text = `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
       // 优先走企微自建应用消息（全局 access_token + touser=userid 触达授权用户本人）。
       try {
@@ -350,7 +350,7 @@ export function createWebhookAlarmDispatcher(
       const payload = {
         msgtype: "markdown",
         markdown: {
-          content: `### HermesClaw 报警\n**${input.title}**\n\n${input.body}\n\n> incidentId: \`${input.incidentId}\``,
+          content: `### ORRIX 报警\n**${input.title}**\n\n${input.body}\n\n> incidentId: \`${input.incidentId}\``,
         },
       }
 
