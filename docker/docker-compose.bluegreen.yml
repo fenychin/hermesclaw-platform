@@ -90,6 +90,8 @@ x-app-common: &app-common
     NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL 必须设置（如 https://os.acadai.cn/api/auth）}
     AUTH_TRUST_HOST: "true"
     AUDIT_HMAC_SECRET: ${AUDIT_HMAC_SECRET:?AUDIT_HMAC_SECRET 必须设置}
+    # 连接器凭据 AES 加密密钥（32+ 字符，connector setup 必需）
+    SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?SECRETS_ENCRYPTION_KEY 必须设置（32+ 字符）}
 
     # ── VNC 浏览器密码（运行时环境变量，不暴露到客户端 JS）──
     VNC_PASSWORD: ${VNC_PASSWORD:?VNC_PASSWORD 必须设置}

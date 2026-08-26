@@ -148,6 +148,8 @@ services:
       # 如需回退到 HTTP 部署，设为 "false"
       # 审计日志 HMAC 签名密钥（生产环境强制，env.ts verifyRequiredEnv 校验）
       AUDIT_HMAC_SECRET: ${AUDIT_HMAC_SECRET:?AUDIT_HMAC_SECRET 必须设置}
+      # 连接器凭据 AES 加密密钥（32+ 字符，connector setup 必需）
+      SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?SECRETS_ENCRYPTION_KEY 必须设置（32+ 字符）}
 
       # ── VNC 浏览器密码（运行时环境变量，不暴露到客户端 JS bundle）──
       # 通过 /api/browser/vnc/credentials API（需登录）返回给前端
