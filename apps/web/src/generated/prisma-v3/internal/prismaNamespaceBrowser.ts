@@ -333,7 +333,8 @@ export const AgentScalarFieldEnum = {
   policySnapshotVersion: 'policySnapshotVersion',
   auditTraceId: 'auditTraceId',
   leaseStatus: 'leaseStatus',
-  runtimeHealth: 'runtimeHealth'
+  runtimeHealth: 'runtimeHealth',
+  harnessConfigJson: 'harnessConfigJson'
 } as const
 
 export type AgentScalarFieldEnum = (typeof AgentScalarFieldEnum)[keyof typeof AgentScalarFieldEnum]

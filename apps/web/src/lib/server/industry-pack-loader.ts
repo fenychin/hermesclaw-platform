@@ -821,6 +821,7 @@ async function installPackSerialized(
           templateId: agent.templateId || agent.id,
           // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
           ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
+          ...(agent.harnessConfig ? { harnessConfigJson: JSON.stringify(agent.harnessConfig) } : {}),
         }
 
         if (dbAgent) {

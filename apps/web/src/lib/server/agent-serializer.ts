@@ -55,6 +55,7 @@ const AGENT_FIELDS_WHITELIST = [
   "leaseStatus",
   "runtimeHealth",
   "externalPluginHooks",
+  "harnessConfigJson",
 ] as const
 
 /**
@@ -86,5 +87,6 @@ export function serializeAgent(agent: Record<string, unknown>) {
     statsJson: stats,
     stats,
     externalPluginHooks: parseJsonField(agent.externalPluginHooks as string, []),
+    harnessConfig: parseJsonField(agent.harnessConfigJson as string, {}),
   }
 }

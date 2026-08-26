@@ -40,6 +40,7 @@ import {
   AUTOMATION_LEVEL_META_V2,
 } from "./AutomationLevelBadge";
 import { GovernanceTab } from "./GovernanceTab";
+import { HarnessEnginePanel } from "./HarnessEnginePanel";
 import { OutboundConversationFlow } from "@/components/growth/outbound-conversation-flow";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -1259,6 +1260,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
           {/* ======================== Harness 版本 ======================== */}
           <TabsContent value="harness" className="space-y-5">
+            <HarnessEnginePanel agentId={currentAgent.id} agentName={currentAgent.name} config={currentAgent.harnessConfig} />
             <div className="bg-card border-border rounded-2xl border p-5">
               <div className="flex items-center justify-between">
                 <div>

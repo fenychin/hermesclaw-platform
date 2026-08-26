@@ -36,7 +36,7 @@ export function serializeProposal(p: any) {
   }
 
   // Validate enum values with fallbacks
-  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器"]
+  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器", "harness_config"]
   const validRiskLevels = ["low", "medium", "high", "critical"]
   const validAutomationLevels = ["L1", "L2", "L3", "L4"]
 
@@ -250,7 +250,18 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
           }
         })
       }
+
+    }
+  }
+
+  if (proposedChange && proposedChange.targetComponent === 'harness_config') {
+    const { agentId, harnessConfig } = proposedChange
+    // 整段快照：审批/晋级激活后把 after 写入 Agent.harnessConfigJson（运行时载体），回滚读 before
+    if (agentId && harnessConfig && harnessConfig.after) {
+      await tx.agent.update({
+        where: { id: agentId },
+        data: { harnessConfigJson: JSON.stringify(harnessConfig.after) }
+      })
     }
   }
 }
-

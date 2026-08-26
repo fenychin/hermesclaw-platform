@@ -26,6 +26,18 @@ export type HarnessStatusValue =
 /** Agent 当前风险等级 */
 export type AgentRiskLevel = 'low' | 'medium' | 'high'
 
+export interface HarnessConfig {
+  currentVersion?: string
+  evolutionEnabled?: boolean
+  evaluationWindow?: number
+  evaluationWindowUnit?: string
+  kpiDeviationThresholds?: { degradation?: number; breakthrough?: number }
+  autoMemoryPatch?: { shortTerm?: boolean; midTerm?: boolean; longTerm?: boolean }
+  proposalTriggers?: string[]
+  maxAutoLevelUpgrade?: string
+  requireApprovalFor?: string[]
+}
+
 export interface ExternalPluginHook {
   id: string
   name: string
@@ -86,4 +98,6 @@ export interface Agent {
   runtimeHealth?: "healthy" | "degraded" | "down" | "unknown"
   /** Phase1 精品化（2026-08-26）：外挂插件能力声明（可空数组） */
   externalPluginHooks?: ExternalPluginHook[]
+  /** Phase2（2026-08-26）：运行时 Harness 配置（整段快照，可空） */
+  harnessConfig?: HarnessConfig
 }
