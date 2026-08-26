@@ -1178,7 +1178,10 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 ### 13.3 标准升级流程（禁止跳过 promote 前置校验）
 
-1. **构建候选镜像**（服务器内存 8G 硬约束）：构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。建议用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区。
+1. **构建候选镜像**（服务器内存 8G 硬约束）：
+   - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像**必须**在服务器本地构建。
+   - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。
+   - 必须用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区（服务器 `/opt/hermesclaw/repo` 工作区可能带未提交热修复，pull/构建会冲突）。
 2. **准备候选色**（旧服务全程不动）：`docker compose -p docker -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色；用 stop-then-up 模式（`docker stop -t 5` + rm + up）替代 `--force-recreate`（v0.7 事故：force-recreate 触发 10m 优雅停机等待导致公网 502）。
 3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。
 4. **promote（切流，router-3000 三切流点全改）**：
@@ -1204,6 +1207,7 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 ### 13.5 部署前检查清单（逐条必核）
 
 - [ ] 已阅读本章与 [docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md)；
+- [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**，镜像在服务器本地构建（worktree + 停 sidecar）；
 - [ ] 已确认当前活跃色（`cat /opt/hermesclaw/active-color`）与 Nginx upstream 一致；
 - [ ] 目标色容器 `ports` 同时绑定 `0.0.0.0:3000`（公网入口）与对应 loopback 端口（3000/3001），**未只绑 loopback**；
 - [ ] 目标色 `/api/health` = healthy；
