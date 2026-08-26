@@ -32,6 +32,7 @@ import { EmptyState } from "@/components/common/empty-state"
 import { SkeletonCard } from "@/components/common/skeleton-card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel"
 import {
   Select,
   SelectTrigger,
@@ -92,9 +93,11 @@ interface SkillCardProps {
   boundAgentIds: Set<string>
   onBind: (skillId: string, agentId: string) => Promise<BindResult | null>
   onUnbind: (skillId: string, agentId: string) => Promise<boolean>
+  /** 点击技能名打开详情弹窗 */
+  onOpenDetail: (skill: Skill) => void
 }
 
-function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCardProps) {
+function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetail }: SkillCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState<string>("")
   const [binding, setBinding] = useState(false)
@@ -164,7 +167,14 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCard
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h4 className="text-sm font-semibold truncate">{skill.name}</h4>
+            <button
+              type="button"
+              onClick={() => onOpenDetail(skill)}
+              className="text-sm font-semibold truncate hover:text-brand transition-colors text-left"
+              title="查看详情与使用说明"
+            >
+              {skill.name}
+            </button>
             <Badge variant="outline" className="text-[10px] font-mono">
               {skill.version}
             </Badge>
@@ -215,28 +225,12 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCard
         className="flex items-center gap-1 mt-2 text-[10px] text-brand hover:underline"
       >
         {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        {expanded ? "收起详情" : "查看 schema 与绑定"}
+        {expanded ? "收起绑定" : "绑定管理"}
       </button>
 
       {/* 展开内容 */}
       {expanded && (
         <div className="mt-3 space-y-3">
-          {/* Schema preview */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-md bg-accent/30 p-2">
-              <p className="text-[9px] text-hint mb-1 uppercase tracking-wider">inputSchema</p>
-              <pre className="text-[10px] text-foreground font-mono whitespace-pre-wrap line-clamp-4 leading-tight">
-                {skill.inputSchema || "(empty)"}
-              </pre>
-            </div>
-            <div className="rounded-md bg-accent/30 p-2">
-              <p className="text-[9px] text-hint mb-1 uppercase tracking-wider">outputSchema</p>
-              <pre className="text-[10px] text-foreground font-mono whitespace-pre-wrap line-clamp-4 leading-tight">
-                {skill.outputSchema || "(empty)"}
-              </pre>
-            </div>
-          </div>
-
           {/* 已绑定 Agent 列表（P1-3 修复：从 SkillBinding 表读取，弃用 skill.usedByAgents JSON） */}
           {boundCount > 0 && (
             <div>
@@ -356,6 +350,9 @@ export function SkillsCatalog() {
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL")
   const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL")
   const [bindingsMap, setBindingsMap] = useState<Record<string, Set<string>>>({})
+
+  // 详情弹窗当前选中的技能（点击技能名触发）
+  const [detailSkill, setDetailSkill] = useState<Skill | null>(null)
 
   // P1-3 修复：用 ref 跟踪 skills，让 loadAgentsAndBindings 在 skills 加载完后重新触发
   const skillsRef = useRef(skills)
@@ -634,8 +631,31 @@ export function SkillsCatalog() {
               boundAgentIds={boundAgentIdsBySkill[skill.id] ?? new Set()}
               onBind={handleBind}
               onUnbind={handleUnbind}
+              onOpenDetail={setDetailSkill}
             />
           ))}
+        </div>
+      )}
+
+      {/* 技能详情弹窗：点击技能名打开（上=基本介绍，下=SKILL.md 文档） */}
+      {detailSkill && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-4 md:p-8 animate-fade-in"
+          onClick={() => setDetailSkill(null)}
+        >
+          <div className="mx-auto w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
+            <div className="relative bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
+              <SkillDetailPanel
+                skill={detailSkill}
+                onClose={() => setDetailSkill(null)}
+                onSkillUpdated={() => loadSkills()}
+                onSkillDeleted={() => {
+                  setDetailSkill(null)
+                  loadSkills()
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

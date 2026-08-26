@@ -3,7 +3,8 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { RouteContext } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { getSkillById } from "@/lib/server/skills"
+import { getSkillById, updateSkillRecord } from "@/lib/server/skills"
+import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import * as fs from "fs"
 import * as path from "path"
 
@@ -124,4 +125,90 @@ export const GET = withRBAC<RouteParams>(async (request: Request, ctx: Workspace
   }
 
   return errorResponse("文件不存在", 404)
+}, "MEMBER")
+
+/**
+ * PUT /api/skills/[id]/file-content?path=SKILL.md — 保存技能文件内容
+ *
+ * v3.45.x：为 SKILL.md 源码编辑&保存提供写通道。
+ * - 仅允许编辑 SKILL.md（其余文件保持只读展示，避免越权改动代码/脚本）
+ * - 受与 PUT /api/skills/[id] 相同的权限约束：MEMBER + 非 BUILTIN
+ * - 写物理文件 + 同步 DB skillMdContent，保证 file-content GET 可回读到一致内容
+ * - 复用 SDK validateSkillMd 做保存前校验（与 updateSkill 路径一致）
+ */
+export const PUT = withRBAC<RouteParams>(async (request: Request, ctx: WorkspaceContext, { params }) => {
+  const { id } = await params
+  const skill = await getSkillById(id)
+  if (!skill) return errorResponse("技能不存在", 404)
+  if (skill.workspaceId !== ctx.workspaceId) return errorResponse("无权访问该技能", 403)
+  if (skill.source === "BUILTIN") return errorResponse("内置技能不可修改", 403)
+
+  const url = new URL(request.url)
+  const filePathParam = url.searchParams.get("path")
+  if (!filePathParam) return errorResponse("缺少 path 参数", 400)
+
+  // 安全检查：防止路径穿透
+  const normPath = path.normalize(filePathParam)
+  if (normPath.startsWith("..") || path.isAbsolute(normPath)) {
+    return errorResponse("非法的路径参数", 400)
+  }
+  // 仅允许编辑 SKILL.md
+  if (normPath !== "SKILL.md") {
+    return errorResponse("仅支持编辑 SKILL.md", 403)
+  }
+
+  const body = await request.json().catch(() => null)
+  const content = body?.content
+  if (typeof content !== "string") {
+    return errorResponse("缺少 content 字段", 400)
+  }
+
+  // 保存前校验（与 PUT /api/skills/[id] 的 skillMdContent 校验对齐）
+  const { validateSkillMd } = await import("@orrix/agent-os/sdk")
+  const validation = validateSkillMd(content)
+  if (!validation.valid) {
+    return errorResponse(`SKILL.md 校验失败: ${validation.errors.join("; ")}`, 400)
+  }
+  const warnings: string[] = validation.warnings ?? []
+
+  const skillDir = getSkillDirectory(skill.id, skill.name)
+  if (!skillDir) {
+    return errorResponse("未找到技能目录，无法保存文件", 404)
+  }
+  const fullPath = path.resolve(skillDir, normPath)
+  if (!fullPath.startsWith(skillDir)) {
+    return errorResponse("非法的路径参数", 400)
+  }
+
+  const actor = await actorFromSession()
+  const auditEntry = await createAuditEntry({
+    actor,
+    action: "skill.file.update",
+    targetType: "skill",
+    targetId: id,
+    detail: `保存 ${normPath}: ${skill.name}${warnings.length > 0 ? `; SKILL.md warnings: ${warnings.join("; ")}` : ""}`,
+    riskLevel: warnings.length > 0 ? "medium" : "low",
+    workspaceId: ctx.workspaceId,
+    automationLevel: (skill.automationLevel ?? "L2") as "L1" | "L2" | "L3" | "L4",
+    triggeredBy: "user",
+    contextSnapshot: warnings.length > 0 ? { warnings } : undefined,
+  })
+
+  try {
+    fs.writeFileSync(fullPath, content, "utf-8")
+    // 同步 DB skillMdContent，保证 DB 与磁盘一致（suppress: 写库失败不阻断文件保存）
+    try {
+      await updateSkillRecord(id, { id, skillMdContent: content })
+    } catch (syncErr) {
+      logger.warn(`同步 DB skillMdContent 失败`, { skillId: id, error: String(syncErr) })
+    }
+    await updateAuditEntry({ auditId: auditEntry.auditId, status: "success" })
+    const payload: Record<string, unknown> = { message: `${normPath} 已保存` }
+    if (warnings.length > 0) payload.warnings = warnings
+    return successResponse(payload)
+  } catch (err) {
+    logger.error(`保存文件失败: ${fullPath}`, { error: String(err) })
+    await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: String(err) })
+    return errorResponse("保存文件失败")
+  }
 }, "MEMBER")

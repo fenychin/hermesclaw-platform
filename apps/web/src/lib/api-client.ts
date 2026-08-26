@@ -352,6 +352,16 @@ export const apiClient = {
   getSkillFileContent: (id: string, filePath: string) =>
     apiFetch<{ content: string }>(`/api/brain/skills/${id}/file-content?path=${encodeURIComponent(filePath)}`),
 
+  /**
+   * v3.45.x：保存 SKILL.md 源码内容。
+   * 后端仅允许编辑 SKILL.md（MEMBER + 非 BUILTIN），写物理文件并同步 DB。
+   */
+  updateSkillFileContent: (id: string, filePath: string, content: string) =>
+    apiFetch<{ message: string; warnings?: string[] }>(`/api/brain/skills/${id}/file-content?path=${encodeURIComponent(filePath)}`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+
   createSkill: (data: {
     name: string
     description: string

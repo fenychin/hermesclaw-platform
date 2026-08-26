@@ -36,5 +36,4 @@ export interface Skill {
     callCount: number
     successRate: number
   }
-  fileTree?: Array<{ path: string; type: "file" | "directory" }>
 }
