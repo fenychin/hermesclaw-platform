@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,6 +22,23 @@ import { ProjectContextPanel } from "./project-context-panel";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { fetchWithWorkspace } from "@/lib/api-client";
+// 动态浏览器面板（与 /workspace/chat 主对话框同构）：
+// - LiveBrowserPanel 为 img 轮询模式（Playwright 截图）
+// - VncBrowserPanel / ScreencastBrowserPanel 需 ssr:false（依赖 DOM/WebSocket）
+import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
+import {
+  useLiveBrowserPanel,
+  useLiveBrowserViewerStore,
+} from "@/hooks/use-live-browser-panel";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+const VncBrowserPanel = dynamic(
+  () => import("@/components/browser/vnc-browser-panel").then((m) => m.VncBrowserPanel),
+  { ssr: false },
+);
+const ScreencastBrowserPanel = dynamic(
+  () => import("@/components/browser/screencast-browser-panel").then((m) => m.ScreencastBrowserPanel),
+  { ssr: false },
+);
 
 interface ProjectTask {
   id: string;
@@ -499,6 +517,40 @@ export function ProjectTabs() {
   // 右栏面板固定为「项目上下文」（动态浏览器已从项目空间移除，避免污染项目数据）
   const rightPanelTab = "context";
 
+  // 动态浏览器面板状态（与 /workspace/chat 主对话框同构）：
+  // 打开时折叠右侧「项目上下文」面板，把空间让给动态浏览器
+  // 【页面级隔离】仅渲染归属本页面（owner="project"）的浏览器面板，
+  //   主对话框（owner="chat"）打开的浏览器不会被项目空间复用/同时显示
+  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "project";
+
+  // 【项目级隔离】浏览器 session 与对话透传不得跨项目污染：
+  //   1) 切换到不同项目时清空全局浏览器状态（会话归属上一个项目）
+  //   2) 离开项目空间（卸载）时同样清空，避免残留到主对话框
+  // 注意：/projects/[id] 的 [id] 变化时组件不卸载（App Router 复用），
+  //   必须依赖 projectId 变化 effect 显式清理，仅靠卸载 cleanup 不够。
+  useEffect(() => {
+    return () => {
+      useLiveBrowserViewerStore.getState().closeViewer();
+      useLiveBrowserSessionStore.getState().clearLiveBrowserSession();
+    };
+  }, [projectId]);
+
+  // 根据 viewerUrl 协议 + query 判断模式（与主对话框 page-client 完全一致）
+  //   - ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
+  //   - /api/browser/screencast/ws 开头 → Screencast 模式（相对路径，前端自动转 wss://）
+  //   - 带 ?sessionId= query → Screencast 模式（CDP 双向转发）
+  //   - 不带 query 的 ws:// → VNC 模式（noVNC RFB）
+  // 其他 → img 轮询模式（原有 Playwright 截图）
+  const isWsMode =
+    isLiveBrowserOwned &&
+    !!liveViewerUrl &&
+    (liveViewerUrl.startsWith("ws://") ||
+      liveViewerUrl.startsWith("wss://") ||
+      liveViewerUrl.startsWith("/api/browser/screencast/ws"));
+  const isScreencastMode = isWsMode && liveViewerUrl.includes("sessionId=");
+  const isVncMode = isWsMode && !isScreencastMode;
+
   // Fix: "开启新对话" 用 key 强制 ProjectChat 重新挂载，配合清空 Zustand 输入态
   const [chatKey, setChatKey] = useState(0);
   const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
@@ -584,18 +636,30 @@ export function ProjectTabs() {
           />
         </main>
 
-        {/* 右侧配置面板：仅保留「项目上下文」
-            动态浏览器已从项目空间移除，避免污染项目数据 */}
-        {!rightSidebarCollapsed && (
-          <aside className="hidden md:flex w-[320px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-card/10">
-            <div className="flex shrink-0 border-b border-border/40 px-3 py-2 text-xs font-medium text-foreground/80">
-              <SettingsIcon className="size-3.5 mr-1.5" />
-              项目上下文
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <ProjectContextPanel />
-            </div>
+        {/* 右侧面板：本页归属的动态浏览器打开时折叠「项目上下文」，把空间让给浏览器
+            与 /workspace/chat 主对话框同构（Screencast / VNC / img 轮询三种模式） */}
+        {isLiveBrowserOwned ? (
+          <aside className="hidden md:flex w-[360px] xl:w-[420px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-background">
+            {isScreencastMode ? (
+              <ScreencastBrowserPanel className="w-full h-full" />
+            ) : isVncMode ? (
+              <VncBrowserPanel className="w-full h-full" />
+            ) : (
+              <LiveBrowserPanel className="w-full h-full" />
+            )}
           </aside>
+        ) : (
+          !rightSidebarCollapsed && (
+            <aside className="hidden md:flex w-[320px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-card/10">
+              <div className="flex shrink-0 border-b border-border/40 px-3 py-2 text-xs font-medium text-foreground/80">
+                <SettingsIcon className="size-3.5 mr-1.5" />
+                项目上下文
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <ProjectContextPanel />
+              </div>
+            </aside>
+          )
         )}
       </div>
     </div>

@@ -29,6 +29,17 @@ export interface LiveBrowserViewerState {
   errorMessage: string | null;
   /** AI 是否正在控制浏览器（canvas 模式 vs 人工介入模式） */
   aiControlling: boolean;
+  /**
+   * 【页面级隔离】浏览器会话的页面归属：
+   *   - "chat"    —— 主对话框（/workspace/chat）
+   *   - "project" —— 项目空间（/projects/[id]）
+   *   - null      —— 未打开
+   *
+   * 根因：本 store 是模块级全局单例，无页面作用域。若不加归属标记，
+   *   主对话框打开的动态浏览器会在项目空间同样被订阅渲染（跨页面同时显示，
+   *   浪费资源且造成数据隔离疑虑）。每个页面只渲染 owner 与自身一致的浏览器面板。
+   */
+  owner: "chat" | "project" | null;
 }
 
 export interface LiveBrowserViewerActions {
@@ -37,6 +48,7 @@ export interface LiveBrowserViewerActions {
     sessionId: string;
     profileId: string;
     cookiesInjected?: boolean;
+    owner: "chat" | "project";
   }) => void;
   setLoading: (loading: boolean) => void;
   setError: (message: string | null) => void;
@@ -54,6 +66,7 @@ const INITIAL_STATE: LiveBrowserViewerState = {
   isLoading: false,
   errorMessage: null,
   aiControlling: false,
+  owner: null,
 };
 
 export const useLiveBrowserViewerStore = create<LiveBrowserViewerStore>((set) => ({
@@ -68,6 +81,7 @@ export const useLiveBrowserViewerStore = create<LiveBrowserViewerStore>((set) =>
       cookiesInjected: Boolean(payload.cookiesInjected),
       isLoading: false,
       errorMessage: null,
+      owner: payload.owner,
     }),
 
   setLoading: (loading) => set({ isLoading: loading }),
@@ -99,6 +113,7 @@ export function useLiveBrowserPanel() {
   const isLoading = useLiveBrowserViewerStore((s) => s.isLoading)
   const errorMessage = useLiveBrowserViewerStore((s) => s.errorMessage)
   const aiControlling = useLiveBrowserViewerStore((s) => s.aiControlling)
+  const owner = useLiveBrowserViewerStore((s) => s.owner)
 
   const openViewer = useLiveBrowserViewerStore((s) => s.openViewer)
   const setLoading = useLiveBrowserViewerStore((s) => s.setLoading)
@@ -114,6 +129,7 @@ export function useLiveBrowserPanel() {
     isLoading,
     errorMessage,
     aiControlling,
+    owner,
     openViewer,
     setLoading,
     setError,

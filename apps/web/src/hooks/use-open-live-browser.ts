@@ -28,14 +28,21 @@ export interface UseOpenLiveBrowserResult {
   pending: boolean;
 }
 
-export function useOpenLiveBrowser(): UseOpenLiveBrowserResult {
+/**
+ * 打开动态浏览器的统一入口 hook。
+ *
+ * @param owner 页面归属（"chat"=主对话框 / "project"=项目空间）。
+ *   用于【页面级隔离】：浏览器会话标记归属页面，且防重复判断只拦截同页已打开的会话。
+ *   避免主对话框开的浏览器在项目空间被复用/同时显示（资源浪费 + 数据隔离疑虑）。
+ */
+export function useOpenLiveBrowser(owner: "chat" | "project" = "chat"): UseOpenLiveBrowserResult {
   const [pending, setPending] = useState(false);
-  const { openViewer, isOpen, sessionId: existingSessionId } = useLiveBrowserPanel();
+  const { openViewer, isOpen, sessionId: existingSessionId, owner: currentOwner } = useLiveBrowserPanel();
 
   const handleOpenLiveBrowser = useCallback(async () => {
-    // 防重复：已打开或正在创建中 → 直接 return（避免用户连续点击 spawn 多个 Chrome）
+    // 防重复：同页已打开或正在创建中 → 直接 return（避免用户连续点击 spawn 多个 Chrome）
     if (pending) return;
-    if (isOpen && existingSessionId) return;
+    if (isOpen && currentOwner === owner && existingSessionId) return;
 
     setPending(true);
     const toastId = toast.loading("正在启动浏览器，请稍候…（约 5-10 秒）");
@@ -58,11 +65,13 @@ export function useOpenLiveBrowser(): UseOpenLiveBrowserResult {
       }
       toast.dismiss(toastId);
       // 推 viewer URL 到右栏面板 store（LiveBrowserPanel 订阅 isOpen/viewerUrl）
+      // owner 标记页面归属：各页面只渲染自己归属的浏览器面板
       openViewer({
         viewerUrl: result.liveViewerUrl,
         sessionId: result.sessionId,
         profileId: result.profileId,
         cookiesInjected: result.cookiesInjected,
+        owner,
       });
       // 同步写入 LiveBrowserSession store（让 handoff API / useSearchRun 都能感知）
       useLiveBrowserSessionStore.getState().setLiveViewerUrl(
@@ -87,7 +96,7 @@ export function useOpenLiveBrowser(): UseOpenLiveBrowserResult {
     } finally {
       setPending(false);
     }
-  }, [pending, openViewer, isOpen, existingSessionId]);
+  }, [pending, openViewer, isOpen, existingSessionId, currentOwner, owner]);
 
   return { handleOpenLiveBrowser, pending };
 }

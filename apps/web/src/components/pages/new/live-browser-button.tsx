@@ -98,11 +98,13 @@ export function LiveBrowserButton({
         return
       }
       // Phase 3：把 viewer URL 推到右栏面板（zustand store 跨组件共享）
+      // owner="chat"：该按钮仅出现在主对话框上下文，浏览器归属主对话框
       openViewer({
         viewerUrl: result.liveViewerUrl,
         sessionId: result.sessionId,
         profileId: result.profileId,
         cookiesInjected: result.cookiesInjected,
+        owner: "chat",
       })
       // Phase 4 闭环修复：同步写入 LiveBrowserSession store（让 handoff API / useSearchRun 都能感知）
       useLiveBrowserSessionStore.getState().setLiveViewerUrl(

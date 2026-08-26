@@ -31,10 +31,10 @@ const ScreencastBrowserPanel = dynamic(
 );
 import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+import { useLiveBrowserPanel, useLiveBrowserViewerStore } from "@/hooks/use-live-browser-panel";
 // Phase 5.8：可拖动分割线组件
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 // Phase 5.8：查询浏览器面板 isOpen 状态（用于决定是否渲染 ResizablePanelGroup）
-import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { useChat } from "@/hooks/useChat";
 import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
@@ -155,10 +155,13 @@ function NewTopicPageInner() {
   } = useChat();
 
   // 动态浏览器入口 hook（独立调用 openLiveSession + openViewer，不依赖搜索流程）
-  const { handleOpenLiveBrowser } = useOpenLiveBrowser();
+  const { handleOpenLiveBrowser } = useOpenLiveBrowser("chat");
   // Phase 5.8 / 5.8.1：查询浏览器面板 isOpen 状态（用于决定渲染 ResizablePanelGroup 还是单栏）
   // 同时获取 viewerUrl 用于区分 VNC / Screencast / img 轮询模式
-  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl } = useLiveBrowserPanel();
+  // 【页面级隔离】仅渲染归属本页面（owner="chat"）的浏览器面板，
+  //   杜绝主对话框打开的浏览器在项目空间被同时显示（owner 由 openViewer 写入）
+  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "chat";
   // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
   // 修复（2026-08-05）：支持相对路径 /api/browser/screencast/ws?sessionId=xxx
   //   - ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
@@ -167,7 +170,7 @@ function NewTopicPageInner() {
   //   - 不带 query 的 ws:// → VNC 模式（noVNC RFB）
   // 其他 → img 轮询模式（原有 Playwright 截图）
   const isWsMode =
-    isLiveBrowserOpen &&
+    isLiveBrowserOwned &&
     !!liveViewerUrl &&
     (liveViewerUrl.startsWith("ws://") ||
       liveViewerUrl.startsWith("wss://") ||
@@ -198,6 +201,18 @@ function NewTopicPageInner() {
       useSessionStore.getState().actions.setIsStreaming(false);
     };
   }, [combinedIsStreaming]);
+
+  // 【页面级浏览器隔离】主对话框卸载时清理全局浏览器状态（面板 + session 元数据）。
+  // 根因：useLiveBrowserViewerStore / useLiveBrowserSessionStore 是模块级全局单例，
+  //   无页面作用域。若不清空，主对话框打开的动态浏览器会在切换到项目空间后
+  //   继续显示/被对话透传（同一浏览器双页面渲染，浪费资源且造成数据隔离疑虑）。
+  // 清理后：切到项目空间时 isOpen=false 且 sessionId=null，项目空间重新开独立会话。
+  useEffect(() => {
+    return () => {
+      useLiveBrowserViewerStore.getState().closeViewer();
+      useLiveBrowserSessionStore.getState().clearLiveBrowserSession();
+    };
+  }, []);
 
   // 合并 hasMessages：新路径使用 renderableMessages
   const hasMessages = useAnswerRuntimePath
@@ -1125,12 +1140,12 @@ function NewTopicPageInner() {
           - key 随 isLiveBrowserOpen 变化 → PanelGroup 重新挂载，重新计算布局
           - 宽度比例持久化到 localStorage（autoSaveId） */}
       <ResizablePanelGroup
-        key={isLiveBrowserOpen ? "dual" : "single"}
+        key={isLiveBrowserOwned ? "dual" : "single"}
         direction="horizontal"
         className="h-full bg-background"
         storageKey="live-browser-panel-size"
       >
-        <ResizablePanel defaultSize={isLiveBrowserOpen ? "65" : "100"} minSize="30" className="min-w-0">
+        <ResizablePanel defaultSize={isLiveBrowserOwned ? "65" : "100"} minSize="30" className="min-w-0">
           {/* 左栏：整个中栏设为可滚动 */}
           <div className="h-full min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
               {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
@@ -1326,8 +1341,8 @@ function NewTopicPageInner() {
         </div>
           </ResizablePanel>
 
-          {/* 可拖动手柄 + 右栏：仅浏览器面板打开时渲染 */}
-          {isLiveBrowserOpen && (
+          {/* 可拖动手柄 + 右栏：仅本页归属的浏览器面板打开时渲染 */}
+          {isLiveBrowserOwned && (
             <>
               <ResizableHandle withHandle />
               <ResizablePanel defaultSize="35" minSize="20" className="min-w-0">

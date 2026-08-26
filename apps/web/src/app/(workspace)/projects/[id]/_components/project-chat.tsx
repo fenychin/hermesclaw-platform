@@ -5,14 +5,17 @@ import { useSearchParams, useParams } from "next/navigation";
 import { CommandBox } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
+import { QuickCards } from "@/components/pages/new/quick-cards";
+import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
+import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
-import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContext } from "@/hooks/use-project-context";
 import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { toast } from "sonner";
@@ -88,7 +91,12 @@ function ProjectChatInner({
   } = useChat();
 
   // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
-  const { handleOpenLiveBrowser } = useOpenLiveBrowser();
+  // owner="project"：浏览器会话归属项目空间页面，不占用主对话框（chat）的浏览器状态
+  const { handleOpenLiveBrowser } = useOpenLiveBrowser("project");
+  // 动态浏览器面板状态：本页归属的浏览器打开时右侧「项目上下文」面板已被浏览器接管，
+  // 顶部折叠按钮隐藏，避免出现无效按钮（与主对话框行为一致）
+  const { isOpen: isLiveBrowserOpen, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "project";
 
   // Phase E：持有 handleUpgradeToDeepResearch 的稳定引用，
   // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
@@ -103,6 +111,11 @@ function ProjectChatInner({
   const [deepResearchLoading, setDeepResearchLoading] = useState(false);
   const [deepResearchStage, setDeepResearchStage] = useState("");
   const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // B 阶段双速路由：深度模式开关（L1 显式触发，默认关闭）— 与 /new 主对话框一致
+  const [deepMode, setDeepMode] = useState(false);
+  // 空状态快捷工作流表单选中的卡片（复用 /new 主对话框同一套入口模板）
+  const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
   const input = useUiStore((s) => s.newTopicInput);
   const setInput = useUiStore((s) => s.setNewTopicInput);
@@ -197,7 +210,7 @@ function ProjectChatInner({
     // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
     // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId, undefined, undefined, pluginSkillIds);
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, undefined, undefined, pluginSkillIds);
     clearNewTopicInput();
   }, [
     input,
@@ -209,6 +222,7 @@ function ProjectChatInner({
     projectId,
     skills,
     connections,
+    deepMode,
   ]);
 
   /**
@@ -265,7 +279,7 @@ function ProjectChatInner({
             taskId,
             workflowRunId,
             projectId,
-            frontendPrimary,
+            deepMode ? "deep_mode" : frontendPrimary,
             undefined,
             liveBrowserSessionId,
           );
@@ -276,7 +290,40 @@ function ProjectChatInner({
         clearNewTopicInput();
       }
     },
-    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, skills, connections],
+    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, skills, connections, deepMode],
+  );
+
+  // ─── 空状态快捷工作流入口（复用 /new 主对话框同一套入口模板） ───
+  // 与 page-client 保持一致：4 个快捷卡片本质是带表单字段的增强 prompt，
+  // 直接 sendMessage 走普通 chat，不经过 Hermes Task 派发链路。
+  const handleWorkflowSelect = useCallback((cardKey: string) => {
+    setActiveWorkflowKey(cardKey);
+  }, []);
+
+  const handleWorkflowBack = useCallback(() => {
+    setActiveWorkflowKey(null);
+  }, []);
+
+  const handleWorkflowSubmit = useCallback(
+    async (prompt: string, systemPrompt?: string) => {
+      if (!prompt.trim() || isStreaming) return;
+      const apiModelId = getApiModelId();
+      setActiveWorkflowKey(null);
+      // 复用项目对话链路：透传 projectId + liveBrowserSessionId（与 handleSend 同构）
+      const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
+      sendMessage(
+        prompt.trim(),
+        systemPrompt,
+        apiModelId,
+        undefined,
+        undefined,
+        projectId,
+        deepMode ? "deep_mode" : undefined,
+        undefined,
+        liveBrowserSessionId,
+      );
+    },
+    [isStreaming, getApiModelId, setActiveWorkflowKey, sendMessage, projectId, deepMode],
   );
 
   /**
@@ -449,7 +496,7 @@ function ProjectChatInner({
           注：底部 sticky 输入框 line 322 仍保留 border-t，因为输入框
           本身没有 bg-card 边框，需要 border-t 与对话历史分层。 */}
       <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
-        {/* 左侧：折叠按钮 + 模型选择器 */}
+        {/* 左侧：折叠按钮（模型选择器已移入 CommandBox 工具栏，与 /new 主对话框一致） */}
         <div className="flex items-center gap-2">
           {setLeftCollapsed && (
             <button
@@ -460,15 +507,10 @@ function ProjectChatInner({
               {leftCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
             </button>
           )}
-          <ModelSelectorInline
-            value={selectedModelId}
-            onChange={handleModelChange}
-            disabled={isStreaming}
-          />
         </div>
 
-        {/* 右侧：折叠按钮 */}
-        {setRightCollapsed && (
+        {/* 右侧：折叠按钮（本页归属的动态浏览器打开时隐藏 — 右栏已被浏览器接管） */}
+        {setRightCollapsed && !isLiveBrowserOwned && (
           <button
             onClick={() => setRightCollapsed(!rightCollapsed)}
             className="p-1.5 rounded-xl border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
@@ -499,24 +541,9 @@ function ProjectChatInner({
         </div>
       )}
 
-      {/* 空状态引导 */}
-      {!hasMessages && (
-        <div className="flex-1 flex flex-col items-center justify-center px-4 md:px-8">
-          <div className="w-full max-w-2xl text-center space-y-3">
-            <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto">
-              <span className="text-primary text-sm font-bold">H</span>
-            </div>
-            <p className="text-foreground text-sm font-semibold">
-              在此项目空间开始会话
-            </p>
-            <p className="text-muted-foreground text-xs max-w-[280px] mx-auto leading-relaxed">
-              下方输入框与【新话题】完全一致，支持文件上传、语音、URL 解析、@智能体、#项目、/命令。
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* 输入框 — 固定在底部，与 /new 完全一致
+      {/* 输入区 — 与 /new 主对话框完全一致：
+          空状态 = greeting 标题 + CommandBox + 快捷入口卡片（QuickCards/QuickWorkflowForm）
+          有消息 = sticky 底部仅保留 CommandBox
           修复 v3.44.03-dev：移除 `backdrop-blur`，避免 sticky 元素
           + backdrop-filter 已知 CSS bug（sticky 合成层 hit-test 错位，
           工具栏底部 8-16px 区域点击穿透）。
@@ -527,21 +554,68 @@ function ProjectChatInner({
           "px-4 md:px-8 w-full",
           hasMessages
             ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
-            : "shrink-0 pb-4 pt-2",
+            : "flex-1 flex flex-col items-center justify-center min-h-full",
         )}
       >
-        <div className="max-w-2xl mx-auto">
-          <CommandBox
-            value={input}
-            onChange={setInput}
-            onSubmit={handleSend}
-            onSearchSubmit={handleSearchSend}
-            onStop={stopStreaming}
-            isStreaming={isStreaming}
-            error={error}
-            onOpenLiveBrowser={handleOpenLiveBrowser}
-          />
-        </div>
+        <>
+          <div className="w-full max-w-2xl mx-auto">
+            {!hasMessages && (
+              <h1
+                className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
+                style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
+              >
+                在此项目空间，有什么可以帮你的？
+              </h1>
+            )}
+            <CommandBox
+              value={input}
+              onChange={setInput}
+              onSubmit={handleSend}
+              onSearchSubmit={handleSearchSend}
+              onStop={stopStreaming}
+              isStreaming={isStreaming}
+              error={error}
+              selectedModelId={selectedModelId}
+              onModelChange={handleModelChange}
+              onOpenLiveBrowser={handleOpenLiveBrowser}
+              deepMode={deepMode}
+              onDeepModeChange={setDeepMode}
+            />
+          </div>
+
+          {/* 快捷入口：仅空状态展示，置于输入框下方（与 /new 主对话框同一套模板） */}
+          {!hasMessages && (
+            <div className="w-full max-w-2xl mx-auto mt-5 space-y-4">
+              <AnimatePresence mode="wait">
+                {activeWorkflowKey ? (
+                  <motion.div
+                    key="workflow-form"
+                    initial={{ opacity: 0, y: 16, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <QuickWorkflowForm
+                      cardKey={activeWorkflowKey}
+                      onSubmit={handleWorkflowSubmit}
+                      onBack={handleWorkflowBack}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="quick-cards"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <QuickCards onWorkflowSelect={handleWorkflowSelect} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+        </>
       </div>
     </div>
   );
