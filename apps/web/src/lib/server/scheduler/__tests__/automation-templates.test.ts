@@ -15,14 +15,15 @@ import {
   AUTOMATION_TEMPLATES,
   findTemplate,
   getEnabledTemplates,
+  type AutomationTemplate,
 } from "../automation-templates";
 
 describe("automation-templates", () => {
   // ============================================================
-  // 测试 1：模板数量为 8
+  // 测试 1：模板数量为 18
   // ============================================================
-  it("应有 8 张模板", () => {
-    expect(AUTOMATION_TEMPLATES).toHaveLength(8);
+  it("应有 18 张模板", () => {
+    expect(AUTOMATION_TEMPLATES).toHaveLength(18);
   });
 
   // ============================================================
@@ -119,12 +120,10 @@ describe("automation-templates", () => {
   // ============================================================
   // v3.00.20.02-beta：每张模板都有 category 字段（用于页面分组）
   // ============================================================
-  it("每张模板都应有 category（news / productivity / development 之一）", () => {
-    const allowed: ReadonlyArray<"news" | "productivity" | "development"> = [
-      "news",
-      "productivity",
-      "development",
-    ];
+  it("每张模板都应有 category（news / productivity / research / lifestyle / development 之一）", () => {
+    const allowed: ReadonlyArray<
+      "news" | "productivity" | "research" | "lifestyle" | "development"
+    > = ["news", "productivity", "research", "lifestyle", "development"];
     for (const tpl of AUTOMATION_TEMPLATES) {
       expect(tpl.category).toBeTruthy();
       expect(allowed).toContain(tpl.category);
@@ -136,6 +135,25 @@ describe("automation-templates", () => {
     const devTemplates = AUTOMATION_TEMPLATES.filter((t) => t.category === "development");
     expect(newsTemplates.length).toBeGreaterThan(0);
     expect(devTemplates.length).toBeGreaterThan(0);
+  });
+
+  it("分组顺序应为 news → productivity → research → lifestyle → development（开发类移到最后）", () => {
+    const groupOrder: AutomationTemplate["category"][] = [
+      "news",
+      "productivity",
+      "research",
+      "lifestyle",
+      "development",
+    ];
+    const orderInArray = groupOrder.map((cat) =>
+      AUTOMATION_TEMPLATES.findIndex((t) => t.category === cat),
+    );
+    // 每个分组都应该存在
+    expect(orderInArray.every((idx) => idx >= 0)).toBe(true);
+    // 分组在数组中的出现顺序应为升序
+    for (let i = 1; i < orderInArray.length; i++) {
+      expect(orderInArray[i]).toBeGreaterThan(orderInArray[i - 1]);
+    }
   });
 
   // ============================================================

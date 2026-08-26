@@ -5,7 +5,7 @@
  *   1. 单一新建入口：右上角"新建"按钮，点击后弹出模板选择器
  *      → 选模板 / 从空白开始 / 用对话描述
  *   2. 顶部"通知渠道"状态条：直接点 IM chip 弹二维码 / 点邮件弹邮箱登录
- *   3. 卡片网格按 category 分组：新闻 / 生产力 / 开发
+ *   3. 卡片网格按 category 分组：新闻 / 生产率 / 研究 / 生活方式 / 开发（开发类移到最后）
  *   4. "我的自动化"折叠区：紧凑展示已配置任务，hover 展开操作
  *   5. 全文本口语化：按钮"存好"/"立即跑"而非"创建"/"立即运行"
  *
@@ -43,8 +43,19 @@ import {
   FileCheck,
   GitCommitHorizontal,
   Bot,
+  Mail,
+  CalendarCheck,
+  CalendarDays,
+  ListChecks,
+  Radar,
+  Microscope,
+  Lightbulb,
+  Heart,
+  ChefHat,
+  Globe,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { EmptyState } from "@/components/common/empty-state";
@@ -100,7 +111,7 @@ interface AutomationTemplate {
   source?: "static" | "ai_generated";
   scheduleId?: string;
   // v3.00.20.02-beta
-  category: "news" | "productivity" | "development";
+  category: "news" | "productivity" | "research" | "lifestyle" | "development";
   instructionPrompt: string;
   brandKeywordsPlaceholder: string | null;
   notifyChannelsDefault: ("email" | "webhook" | "feishu" | "wecom")[];
@@ -119,13 +130,17 @@ interface UserSchedule {
 
 const CATEGORY_LABELS: Record<AutomationTemplate["category"], string> = {
   news: "新闻",
-  productivity: "生产力",
+  productivity: "生产率",
+  research: "研究",
+  lifestyle: "生活方式",
   development: "开发",
 };
 
 const CATEGORY_ORDER: AutomationTemplate["category"][] = [
   "news",
   "productivity",
+  "research",
+  "lifestyle",
   "development",
 ];
 
@@ -222,6 +237,8 @@ export function AutomationsPageClient() {
     const map: Record<AutomationTemplate["category"], AutomationTemplate[]> = {
       news: [],
       productivity: [],
+      research: [],
+      lifestyle: [],
       development: [],
     };
     for (const t of staticTemplates) {
@@ -244,10 +261,21 @@ export function AutomationsPageClient() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
       }
-      return res.json();
+      return (await res.json()).data;
     },
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData<UserSchedule[]>(["schedules", "configured"], (old) =>
+        old?.map((s) => (s.id === updated.id ? { ...s, enabled: updated.enabled } : s)) ?? [],
+      );
       queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
+      toast.success(updated.enabled ? "已启用" : "已暂停", {
+        description: updated.name,
+      });
+    },
+    onError: (err) => {
+      toast.error("操作失败", {
+        description: err instanceof Error ? err.message : String(err),
+      });
     },
   });
 
@@ -262,10 +290,16 @@ export function AutomationsPageClient() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
       }
-      return res.json();
+      return (await res.json()).data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
+      toast.success("已删除");
+    },
+    onError: (err) => {
+      toast.error("删除失败", {
+        description: err instanceof Error ? err.message : String(err),
+      });
     },
   });
 
@@ -280,12 +314,24 @@ export function AutomationsPageClient() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
       }
-      return res.json();
+      return (await res.json()).data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
+      queryClient.invalidateQueries({ queryKey: ["schedules", "executions-inline"] });
+      toast.success("已触发执行", {
+        description: "任务已跑完，结果会发到你的通知渠道",
+      });
+    },
+    onError: (err) => {
+      toast.error("触发失败", {
+        description: err instanceof Error ? err.message : String(err),
+      });
     },
   });
+
+  const runningId = triggerMutation.isPending ? triggerMutation.variables : null;
+  const togglingId = toggleMutation.isPending ? toggleMutation.variables?.id : null;
 
   const confirmAiTemplate = async (tpl: AutomationTemplate) => {
     if (!tpl.scheduleId) return;
@@ -336,6 +382,8 @@ export function AutomationsPageClient() {
         <MyAutomationsSection
           schedules={schedules ?? []}
           isLoading={isLoadingSchedules}
+          runningId={runningId}
+          togglingId={togglingId}
           onEdit={(s) => {
             setEditingSchedule(s);
             setSelectedTemplate(null);
@@ -503,6 +551,8 @@ export function AutomationsPageClient() {
 function MyAutomationsSection({
   schedules,
   isLoading,
+  runningId,
+  togglingId,
   onEdit,
   onToggle,
   onDelete,
@@ -510,6 +560,8 @@ function MyAutomationsSection({
 }: {
   schedules: UserSchedule[];
   isLoading: boolean;
+  runningId?: string | null;
+  togglingId?: string | null;
   onEdit: (s: UserSchedule) => void;
   onToggle: (id: string, enabled: boolean) => void;
   onDelete: (id: string, name: string) => void;
@@ -600,10 +652,20 @@ function MyAutomationsSection({
               <button
                 type="button"
                 onClick={() => onRun(task.id)}
-                className="p-1 rounded hover:bg-success/10 text-muted-foreground hover:text-success transition-colors"
+                disabled={runningId === task.id}
+                className={cn(
+                  "p-1 rounded transition-colors",
+                  runningId === task.id
+                    ? "cursor-not-allowed text-success"
+                    : "hover:bg-success/10 text-muted-foreground hover:text-success",
+                )}
                 title="立即跑一次"
               >
-                <Play className="size-3" />
+                {runningId === task.id ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Play className="size-3" />
+                )}
               </button>
               <button
                 type="button"
@@ -615,11 +677,19 @@ function MyAutomationsSection({
               </button>
               <button
                 type="button"
-                onClick={() => onToggle(task.id, task.enabled)}
-                className="p-1 rounded hover:bg-accent/40 transition-colors"
+                onClick={() => onToggle(task.id, !task.enabled)}
+                disabled={togglingId === task.id}
+                className={cn(
+                  "p-1 rounded transition-colors",
+                  togglingId === task.id
+                    ? "cursor-not-allowed"
+                    : "hover:bg-accent/40",
+                )}
                 title={task.enabled ? "暂停" : "启动"}
               >
-                {task.enabled ? (
+                {togglingId === task.id ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : task.enabled ? (
                   <ToggleRight className="size-3.5 text-success" />
                 ) : (
                   <ToggleLeft className="size-3.5 text-muted-foreground" />
@@ -892,6 +962,26 @@ function TemplateIcon({ name, className = "size-4 text-primary" }: { name: strin
       return <Bot className={className} />;
     case "Timer":
       return <Timer className={className} />;
+    case "Mail":
+      return <Mail className={className} />;
+    case "CalendarCheck":
+      return <CalendarCheck className={className} />;
+    case "CalendarDays":
+      return <CalendarDays className={className} />;
+    case "ListChecks":
+      return <ListChecks className={className} />;
+    case "Radar":
+      return <Radar className={className} />;
+    case "Microscope":
+      return <Microscope className={className} />;
+    case "Lightbulb":
+      return <Lightbulb className={className} />;
+    case "Heart":
+      return <Heart className={className} />;
+    case "ChefHat":
+      return <ChefHat className={className} />;
+    case "Globe":
+      return <Globe className={className} />;
     default:
       return <Sparkles className={className} />;
   }

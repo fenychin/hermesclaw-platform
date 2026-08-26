@@ -5,7 +5,7 @@
  *
  * 安全约束：
  *   - 最低角色 VIEWER
- *   - 返回模板列表：8 张静态模板 + AI 对话生成的待确认模板
+ *   - 返回模板列表：18 张静态模板 + AI 对话生成的待确认模板
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
