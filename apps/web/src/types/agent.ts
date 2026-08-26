@@ -26,6 +26,15 @@ export type HarnessStatusValue =
 /** Agent 当前风险等级 */
 export type AgentRiskLevel = 'low' | 'medium' | 'high'
 
+export interface ExternalPluginHook {
+  id: string
+  name: string
+  description: string
+  pluginType: "email" | "crm" | "data" | "textmessage" | "customs" | "erp" | "search" | "other"
+  autonomyLevel: "auto" | "suggest" | "approve"
+  requiredConnector?: string
+}
+
 export interface Agent {
   id: string
   name: string
@@ -75,4 +84,6 @@ export interface Agent {
   leaseStatus?: "active" | "expired" | "revoked" | "none"
   /** Runtime 实例健康度 */
   runtimeHealth?: "healthy" | "degraded" | "down" | "unknown"
+  /** Phase1 精品化（2026-08-26）：外挂插件能力声明（可空数组） */
+  externalPluginHooks?: ExternalPluginHook[]
 }

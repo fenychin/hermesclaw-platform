@@ -229,7 +229,7 @@ model Agent {
   policySnapshotVersion String?
   auditTraceId          String?
   leaseStatus           String? // active | expired | revoked | none
-  runtimeHealth         String? // healthy | degraded | down | unknown
+  runtimeHealth         String? // healthy | degraded | down | unknown\r\n  // Phase1 绮惧搧鍖栵紙2026-08-26锛夛細澶栨寕鎻掍欢鑳藉姏澹版槑锛圝SON 鏁扮粍 ExternalPluginHook[]锛夛紝additive 鍙┖\r\n  externalPluginHooks   String? // JSON 鏁扮粍锛屽０鏄庢櫤鑳戒綋鍙鎸傜殑鎻掍欢鑳藉姏娓呭崟涓庤嚜涓诲害
 
   @@index([workspaceId])
   @@index([industryId])

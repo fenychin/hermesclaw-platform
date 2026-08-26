@@ -7,7 +7,12 @@
   "description": "专精B2B外贸客诉危机公关、质量纠纷索赔谈判以及高价值大客户关系留存生命周期管理的AI客户成功顾问。能实现客诉的敏捷分级响应，基于不同国别文化制定低摩擦、保护公司利益的赔偿方案，建立预防性客户流失防线。",
   "status": "running",
   "source": "builtin",
-  "category": ["售后", "客户成功", "危机公关", "售后谈判"],
+  "category": [
+    "售后",
+    "客户成功",
+    "危机公关",
+    "售后谈判"
+  ],
   "bindSkills": [
     "customer-profile",
     "dev-letter",
@@ -30,9 +35,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前客诉详情", "质检图片/证据链", "索赔金额要求"],
-    "midTerm": ["高价值客户流失红线", "历史客诉妥协基准", "往期QC纠正预防措施"],
-    "longTerm": ["年度大客户保留度目标", "核心客户采购决策人偏好图谱", "客诉危机公关成功方案库"]
+    "shortTerm": [
+      "当前客诉详情",
+      "质检图片/证据链",
+      "索赔金额要求"
+    ],
+    "midTerm": [
+      "高价值客户流失红线",
+      "历史客诉妥协基准",
+      "往期QC纠正预防措施"
+    ],
+    "longTerm": [
+      "年度大客户保留度目标",
+      "核心客户采购决策人偏好图谱",
+      "客诉危机公关成功方案库"
+    ]
   },
   "automationLevel": "L2",
   "automationGate": {
@@ -45,7 +62,8 @@
     "质检异常图片与证据分析及原因溯源（RCA）",
     "根据不同文化背景买家量身定制赔偿与善意（Goodwill）条款",
     "规划高价值客户季度业务回顾（QBR）以维持客户健康度",
-    "自动识别流失大客的痛点并起草危机公关邮件"
+    "自动识别流失大客的痛点并起草危机公关邮件",
+    "可外挂质检证据链引擎插件，自动分类质检照片辅助客诉 RCA 与索赔定责"
   ],
   "cannotDo": [
     "在未获经理批准前向客户直接授权大额财务赔偿或退款",
@@ -72,9 +90,19 @@
     }
   ],
   "evalRules": {
-    "kpi": ["complaintResolutionRate", "customerRetentionRate", "netPromoterScore"],
-    "baseline": { "complaintResolutionRate": 0.92, "customerRetentionRate": 0.95, "netPromoterScore": 0.45 },
-    "alertThreshold": { "customerRetentionRate": 0.88 }
+    "kpi": [
+      "complaintResolutionRate",
+      "customerRetentionRate",
+      "netPromoterScore"
+    ],
+    "baseline": {
+      "complaintResolutionRate": 0.92,
+      "customerRetentionRate": 0.95,
+      "netPromoterScore": 0.45
+    },
+    "alertThreshold": {
+      "customerRetentionRate": 0.88
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -83,15 +111,15 @@
   "harnessConfig": {
     "currentVersion": "2.2.0",
     "evolutionEnabled": true,
-    "evaluationWindow": 20,
+    "evaluationWindow": 30,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
       "degradation": -0.1,
-      "breakthrough": 0.15
+      "breakthrough": 0.2
     },
     "autoMemoryPatch": {
       "shortTerm": true,
-      "midTerm": true,
+      "midTerm": false,
       "longTerm": false
     },
     "proposalTriggers": [
@@ -100,7 +128,7 @@
       "human_override_spike",
       "kpi_breakthrough"
     ],
-    "maxAutoLevelUpgrade": "L3",
+    "maxAutoLevelUpgrade": "L2",
     "requireApprovalFor": [
       "upgrade_automation_level",
       "update_automationGate",
@@ -113,17 +141,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：客户生命周期阶段与流失信号识别能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为客户成功经理定位，客诉敏捷三级分诊",
+        "新增质量证据链分析、Goodwill 谈判与流失防线"
       ]
     },
     {
@@ -131,15 +159,21 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],
   "lastEvaluationAt": null,
   "pendingProposalId": null,
   "evolutionStatus": "active",
-  "upgradeNote": "v2.0: 升级为客户成功经理，新增客诉敏捷分诊、质量纠纷谈判体系、QBR 客户健康管理与流失危机公关能力"
+  "upgradeNote": "v2.0: 升级为客户成功经理，新增客诉敏捷分诊、质量纠纷谈判体系、QBR 客户健康管理与流失危机公关能力",
+  "externalPluginHooks": [
+    {
+      "id": "ext-qc",
+      "name": "质检证据链引擎",
+      "description": "质检照片·缺陷分类外挂，支撑客诉 RCA 与索赔定责",
+      "pluginType": "crm",
+      "autonomyLevel": "approve"
+    }
+  ]
 }

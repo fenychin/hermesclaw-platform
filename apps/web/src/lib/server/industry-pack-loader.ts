@@ -818,7 +818,9 @@ async function installPackSerialized(
           statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
           lastActive: agent.lastActive || new Date().toISOString(),
           industryId: agent.industryId || manifest.packId,
-          templateId: agent.templateId || agent.id
+          templateId: agent.templateId || agent.id,
+          // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
+          ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
         }
 
         if (dbAgent) {
@@ -1770,7 +1772,9 @@ export async function rollbackPack(
               cannotDo: JSON.stringify(agent.cannotDo || []),
               statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
               industryId: agent.industryId || packId,
-              templateId: agent.templateId || agent.id
+              templateId: agent.templateId || agent.id,
+          // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
+          ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
             },
             create: {
               id: scopedAgentId,
@@ -1791,7 +1795,9 @@ export async function rollbackPack(
               cannotDo: JSON.stringify(agent.cannotDo || []),
               statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
               industryId: agent.industryId || packId,
-              templateId: agent.templateId || agent.id
+              templateId: agent.templateId || agent.id,
+          // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
+          ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
             }
           })
 

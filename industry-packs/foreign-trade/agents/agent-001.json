@@ -7,7 +7,12 @@
   "description": "10年外贸增长经验的AI职业经理。精通SPIN销售法、Pain-Agitate-Solution邮件框架、多语种本土化写作。能基于客户LinkedIn画像、历史互动数据 and 竞品差异化，生成针对性极强的开发信，并自主运行A/B测试闭环。",
   "status": "running",
   "source": "builtin",
-  "category": ["售前", "外贸写作", "客户触达", "增长策略"],
+  "category": [
+    "售前",
+    "外贸写作",
+    "客户触达",
+    "增长策略"
+  ],
   "bindSkills": [
     "write-development-letter",
     "dev-letter",
@@ -36,9 +41,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前客户画像", "本次A/B变体参数", "上一封邮件反馈"],
-    "midTerm": ["客户行业偏好", "成功开发信模板库", "回复率基线数据"],
-    "longTerm": ["高价值客户关系图谱", "市场季节性规律", "竞品差异化话术库"]
+    "shortTerm": [
+      "当前客户画像",
+      "本次A/B变体参数",
+      "上一封邮件反馈"
+    ],
+    "midTerm": [
+      "客户行业偏好",
+      "成功开发信模板库",
+      "回复率基线数据"
+    ],
+    "longTerm": [
+      "高价值客户关系图谱",
+      "市场季节性规律",
+      "竞品差异化话术库"
+    ]
   },
   "automationLevel": "L3",
   "automationGate": {
@@ -52,7 +69,8 @@
     "自动A/B测试（主题行、CTA、长短版本）",
     "根据回复率数据迭代模板，写入中期记忆",
     "识别最佳发送时间窗口（时区感知）",
-    "多语种本土化（EN/ES/DE/AR/RU）"
+    "多语种本土化（EN/ES/DE/AR/RU）",
+    "可外挂 Gap Hunter 线索分层插件，将人脉补全与高意向识别接入开发生成闭环"
   ],
   "cannotDo": [
     "直接发送未经审批的邮件至高价值客户",
@@ -79,9 +97,19 @@
     }
   ],
   "evalRules": {
-    "kpi": ["emailOpenRate", "replyRate", "meetingBookRate"],
-    "baseline": { "openRate": 0.35, "replyRate": 0.08, "meetingRate": 0.02 },
-    "alertThreshold": { "replyRate": 0.04 }
+    "kpi": [
+      "emailOpenRate",
+      "replyRate",
+      "meetingBookRate"
+    ],
+    "baseline": {
+      "openRate": 0.35,
+      "replyRate": 0.08,
+      "meetingRate": 0.02
+    },
+    "alertThreshold": {
+      "replyRate": 0.04
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -90,11 +118,11 @@
   "harnessConfig": {
     "currentVersion": "2.2.0",
     "evolutionEnabled": true,
-    "evaluationWindow": 20,
+    "evaluationWindow": 15,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.15,
-      "breakthrough": 0.2
+      "degradation": -0.12,
+      "breakthrough": 0.15
     },
     "autoMemoryPatch": {
       "shortTerm": true,
@@ -119,17 +147,18 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：外贸获客线索解析与买家画像基础能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为外贸增长黑客定位，精通 SPIN/PAS 开发信",
+        "新增买家画像构建、A/B 测试引擎与三层记忆",
+        "接入 GapHunter 外挂插件扩充分层获客能力"
       ]
     },
     {
@@ -137,15 +166,21 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],
   "lastEvaluationAt": null,
   "pendingProposalId": null,
   "evolutionStatus": "active",
-  "upgradeNote": "v2.0: 升级为增长黑客定位，新增A/B测试引擎、LinkedIn爬虫、多记忆层、职业级conversation starters"
+  "upgradeNote": "v2.0: 升级为增长黑客定位，新增A/B测试引擎、LinkedIn爬虫、多记忆层、职业级conversation starters",
+  "externalPluginHooks": [
+    {
+      "id": "ext-gaphunter",
+      "name": "Gap Hunter 线索分层",
+      "description": "人脉/线索补全与高意向分层外挂，扩充售前触达面",
+      "pluginType": "search",
+      "autonomyLevel": "suggest"
+    }
+  ]
 }

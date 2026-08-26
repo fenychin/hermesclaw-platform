@@ -7,7 +7,12 @@
   "description": "精通全球物流港口动态、国际海运空运时效预测、贸易术语法律确权以及货运纠纷预警协调的AI供应链管家。能实现从宁波/上海等离岸港到目的港的端到端集装箱轨迹追踪，并在遭遇红海危机、巴拿马拥堵或海关扣货等突发事件时动态制定最优物流重置与客户安抚方案。",
   "status": "running",
   "source": "builtin",
-  "category": ["售中", "供应链管理", "物流追踪", "风险控制"],
+  "category": [
+    "售中",
+    "供应链管理",
+    "物流追踪",
+    "风险控制"
+  ],
   "bindSkills": [
     "project-space",
     "agent-dispatch",
@@ -29,9 +34,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前订舱单号(SO)", "柜号/集装箱号", "港口实时排队数"],
-    "midTerm": ["主要船公司服务航线时效", "目的港海关特殊限制", "各港口延误指数"],
-    "longTerm": ["年度物流承运商服务协议", "重大物流索赔历史记录", "货代与物流渠道白名单"]
+    "shortTerm": [
+      "当前订舱单号(SO)",
+      "柜号/集装箱号",
+      "港口实时排队数"
+    ],
+    "midTerm": [
+      "主要船公司服务航线时效",
+      "目的港海关特殊限制",
+      "各港口延误指数"
+    ],
+    "longTerm": [
+      "年度物流承运商服务协议",
+      "重大物流索赔历史记录",
+      "货代与物流渠道白名单"
+    ]
   },
   "automationLevel": "L3",
   "automationGate": {
@@ -71,9 +88,19 @@
     }
   ],
   "evalRules": {
-    "kpi": ["etaPredictionAccuracy", "documentDiscrepancyRate", "transitDelayResponseTime"],
-    "baseline": { "etaPredictionAccuracy": 0.90, "documentDiscrepancyRate": 0.01, "transitDelayResponseTime": "30m" },
-    "alertThreshold": { "etaPredictionAccuracy": 0.82 }
+    "kpi": [
+      "etaPredictionAccuracy",
+      "documentDiscrepancyRate",
+      "transitDelayResponseTime"
+    ],
+    "baseline": {
+      "etaPredictionAccuracy": 0.9,
+      "documentDiscrepancyRate": 0.01,
+      "transitDelayResponseTime": "30m"
+    },
+    "alertThreshold": {
+      "etaPredictionAccuracy": 0.82
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -85,12 +112,12 @@
     "evaluationWindow": 20,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.15,
-      "breakthrough": 0.2
+      "degradation": -0.08,
+      "breakthrough": 0.1
     },
     "autoMemoryPatch": {
       "shortTerm": true,
-      "midTerm": true,
+      "midTerm": false,
       "longTerm": false
     },
     "proposalTriggers": [
@@ -103,7 +130,8 @@
     "requireApprovalFor": [
       "upgrade_automation_level",
       "update_automationGate",
-      "longTerm_memory_write"
+      "longTerm_memory_write",
+      "update_canDo"
     ]
   },
   "evolutionHistory": [
@@ -111,17 +139,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：货运轨迹查询与 ETA 基础预测能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为供应链可见性官定位，端到端集装箱追踪",
+        "新增 ETA 预测、延误预警与备选绕行方案"
       ]
     },
     {
@@ -129,10 +157,7 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],
