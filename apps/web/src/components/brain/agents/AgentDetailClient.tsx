@@ -41,6 +41,7 @@ import {
 } from "./AutomationLevelBadge";
 import { GovernanceTab } from "./GovernanceTab";
 import { HarnessEnginePanel } from "./HarnessEnginePanel";
+import { PluginEnginePanel } from "./PluginEnginePanel";
 import { OutboundConversationFlow } from "@/components/growth/outbound-conversation-flow";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -642,6 +643,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             <TabsTrigger value="harness">
               <GitBranch className="size-4 mr-1.5" />Harness 版本
             </TabsTrigger>
+            <TabsTrigger value="plugins">插件外挂</TabsTrigger>
             <TabsTrigger value="governance">
               <Shield className="size-4 mr-1.5" />治理
             </TabsTrigger>
@@ -1657,6 +1659,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           </TabsContent>
 
           {/* ======================== 治理 ======================== */}
+          <TabsContent value="plugins" className="space-y-5">
+            <PluginEnginePanel agent={currentAgent} />
+          </TabsContent>
           <TabsContent value="governance">
             <GovernanceTab agentId={currentAgent.id} />
           </TabsContent>
