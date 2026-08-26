@@ -364,7 +364,7 @@ const NOTION: RealConnectorDef = {
       { key: "NOTION_CLIENT_SECRET", label: "OAuth Client Secret", required: true, placeholder: "secret_xxxxxxxxxxxxx" },
       { key: "NOTION_INTEGRATION_TOKEN", label: "Internal Integration Token（简化方案）", required: false, placeholder: "secret_xxxxxxxxxxxxx" },
     ],
-    applyUrl: "https://www.notion.so/my-integrations",
+    applyUrl: "https://www.notion.so/profile/integrations",
     docsUrl: "https://developers.notion.com/docs/authorization",
     applyHint: "在 Notion Integrations 创建集成，选择 OAuth 或 Internal Integration；OAuth 需要用户授权后获取 access_token。",
   },
@@ -443,9 +443,10 @@ const HUBSPOT: RealConnectorDef = {
       { key: "HUBSPOT_CLIENT_SECRET", label: "OAuth Client Secret", required: false, placeholder: "xxxxxxxxxxxxx" },
       { key: "HUBSPOT_ACCESS_TOKEN", label: "Private App Access Token（简化方案）", required: true, placeholder: "pat-na1-xxxxxxxxxxxxx" },
     ],
-    applyUrl: "https://developers.hubspot.com/get-started/api-key",
+    // 2026-08-27 修正：旧 API key 已于 2022-11 停用，官方现行入口是 Private Apps 创建页
+    applyUrl: "https://app.hubspot.com/l/private-apps",
     docsUrl: "https://developers.hubspot.com/docs/api/overview",
-    applyHint: "推荐 Private App 方案：在 HubSpot → Settings → Integrations → Private Apps 创建，授予所需 scopes（crm.objects.contacts 等）。",
+    applyHint: "推荐 Private App 方案：在 HubSpot → Settings → Integrations → Private Apps 创建，授予所需 scopes（crm.objects.contacts 等），复制 pat- 开头的 Access Token。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:hubspot
   registryType: "hubspot",

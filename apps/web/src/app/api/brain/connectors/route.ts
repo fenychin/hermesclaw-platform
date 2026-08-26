@@ -77,57 +77,81 @@ function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): any {
 
 async function ensureRealConnectorsSeeded(workspaceId: string) {
   const count = await prisma.connector.count({ where: { workspaceId } });
-  if (count > 0) return;
+  const isFirstSeed = count === 0;
 
+  // 元数据刷新策略：
+  // - 空库 → 全量 create（首启 seed）
+  // - 非空库 → 只 update 已存在的行（刷 applyUrl/docsUrl/envVars 等 config JSON），
+  //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
+  // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
+  // 导致前端「去官网授权」按钮与凭据表单完全不渲染（表现为按钮无响应/假链接）。
   for (const c of REAL_CONNECTORS) {
     const cfg = buildConnectorConfig(c);
-    await prisma.connector.upsert({
-      where: { id: c.id },
-      update: {
-        name: c.name,
-        iconEmoji: c.iconEmoji,
-        description: c.description,
-        category: c.category,
-        source: c.source,
-        packId: c.packId ?? null,
-        requiredAutomationLevel: c.requiredAutomationLevel,
-        permissions: JSON.stringify(c.permissions),
-        // 把官方申请入口 / 文档 URL 持久化到 config JSON，
-        // 前端 Drawer Config 标签页直接读 config 渲染
-        config: cfg,
-      },
-      create: {
-        id: c.id,
-        workspaceId,
-        name: c.name,
-        iconEmoji: c.iconEmoji,
-        description: c.description,
-        status: c.defaultStatus,
-        category: c.category,
-        source: c.source,
-        packId: c.packId ?? null,
-        requiredAutomationLevel: c.requiredAutomationLevel,
-        permissions: JSON.stringify(c.permissions),
-        usedByAgents: JSON.stringify([]),
-        config: cfg,
-      },
-    });
+    if (isFirstSeed) {
+      await prisma.connector.upsert({
+        where: { id: c.id },
+        update: {
+          name: c.name,
+          iconEmoji: c.iconEmoji,
+          description: c.description,
+          category: c.category,
+          source: c.source,
+          packId: c.packId ?? null,
+          requiredAutomationLevel: c.requiredAutomationLevel,
+          permissions: JSON.stringify(c.permissions),
+          config: cfg,
+        },
+        create: {
+          id: c.id,
+          workspaceId,
+          name: c.name,
+          iconEmoji: c.iconEmoji,
+          description: c.description,
+          status: c.defaultStatus,
+          category: c.category,
+          source: c.source,
+          packId: c.packId ?? null,
+          requiredAutomationLevel: c.requiredAutomationLevel,
+          permissions: JSON.stringify(c.permissions),
+          usedByAgents: JSON.stringify([]),
+          config: cfg,
+        },
+      });
+    } else {
+      // update-only：行不存在（已被删除）时跳过，避免复活
+      const updated = await prisma.connector.updateMany({
+        where: { id: c.id, workspaceId },
+        data: {
+          name: c.name,
+          iconEmoji: c.iconEmoji,
+          description: c.description,
+          category: c.category,
+          requiredAutomationLevel: c.requiredAutomationLevel,
+          permissions: JSON.stringify(c.permissions),
+          config: cfg,
+        },
+      });
+      void updated;
+    }
   }
 
-  // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
-  //   - 幂等：已注册的会跳过
-  //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
-  try {
-    const results = await registerAllConnectors(workspaceId, "system");
-    const registered = results.filter((r) => r.registered).length;
-    const skipped = results.length - registered;
-    // eslint-disable-next-line no-console
-    console.info(
-      `[brain/connectors] 首启注册 CapabilityRegistry 完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`,
-    );
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
+  // 仅首次 seed（DB 从空到有）时注册 CapabilityRegistry，避免每次 GET 重复注册
+  if (isFirstSeed) {
+    // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
+    //   - 幂等：已注册的会跳过
+    //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
+    try {
+      const results = await registerAllConnectors(workspaceId, "system");
+      const registered = results.filter((r) => r.registered).length;
+      const skipped = results.length - registered;
+      // eslint-disable-next-line no-console
+      console.info(
+        `[brain/connectors] 首启注册 CapabilityRegistry 完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`,
+      );
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
+    }
   }
 }
 

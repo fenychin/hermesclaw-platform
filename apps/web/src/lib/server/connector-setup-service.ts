@@ -5,7 +5,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval";
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";
 import { encryptCredential } from "@/lib/server/crypto";
-import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service";
+import { ensureWorkspacePolicySnapshot, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service";
 import type { AuditRiskLevel } from "@/types";
 
 export const ConnectorSetupSchema = z.object({
@@ -140,9 +140,11 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
   }
 
   // P1-6 修复：从共享服务获取真实 policy snapshot version
+  // 2026-08-27：改用 ensureWorkspacePolicySnapshot —— workspace 缺失 active 快照时
+  // 自动引导创建默认快照，避免用户填完真实凭据后卡死在 fail-closed（见事故记录）
   let policySnapshotVersion: string;
   try {
-    policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId);
+    policySnapshotVersion = await ensureWorkspacePolicySnapshot(workspaceId);
   } catch (err) {
     if (err instanceof PolicySnapshotMissingError) {
       throw new ConnectorSetupValidationError(`无 active policy snapshot，无法配置连接器: ${err.message}`, 400);
@@ -296,6 +298,17 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
       updatedAt: new Date(),
     },
   });
+
+  // 2026-08-27 修复：setup 成功后同步更新 Connector.status → connected，
+  // 否则前端列表仍显示"待配置"（ConnectorSetup 与 Connector 状态脱节）
+  await prisma.connector
+    .updateMany({
+      where: { id: connectorId, workspaceId },
+      data: { status: "connected" },
+    })
+    .catch((err) => {
+      console.error("[connector-setup] 同步 Connector.status 失败（不影响凭据保存）", err);
+    });
 
   await writeAuditLog({
     actor,

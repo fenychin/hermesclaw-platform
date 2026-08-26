@@ -32,6 +32,74 @@ export class PolicySnapshotReadFailedError extends Error {
 }
 
 /**
+ * 确保 workspace 存在 active policy snapshot；缺失时引导创建默认快照。
+ *
+ * 背景（2026-08-27 连接器配置事故）：HarnessSnapshot 仅在创建 Agent 快照时落库，
+ * 新 workspace（如 default）从未有过 Agent 快照 → 连接器 setup 强制 fail-closed，
+ * 用户填完真实凭据也无法保存。此函数在缺失时显式落一条 workspace 级默认快照
+ * （非静默 fallback：写入 DB 记录 + 审计日志，后续读取走的仍是真实记录）。
+ *
+ * 归属域: Hermes Control Kernel（控制内核）
+ */
+export async function ensureWorkspacePolicySnapshot(workspaceId: string): Promise<string> {
+  try {
+    return await getWorkspaceActivePolicySnapshotVersion(workspaceId)
+  } catch (err) {
+    if (!(err instanceof PolicySnapshotMissingError)) throw err
+  }
+
+  // 双重检查后创建（并发下可能已被其它请求补齐）
+  const existing = await prisma.harnessSnapshot.findFirst({
+    where: { workspaceId, status: "active" },
+    orderBy: { createdAt: "desc" },
+    select: { policySnapshotVersion: true },
+  })
+  if (existing?.policySnapshotVersion) return existing.policySnapshotVersion
+
+  const bootstrapped = await prisma.harnessSnapshot.create({
+    data: {
+      snapshotId: `hss-workspace-default-${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId,
+      agentId: "workspace-policy",
+      snapshotType: "manual",
+      agentConfig: { bootstrap: true },
+      workflowTemplates: [],
+      skillBindings: [],
+      connectorBindings: [],
+      policySnapshotVersion: "v0.1.0",
+      status: "active",
+      createdBy: "system",
+    },
+  })
+
+  try {
+    await writeAuditLog({
+      actor: "system",
+      action: "policy.snapshot.bootstrapped",
+      targetType: "workspace",
+      targetId: workspaceId,
+      detail: `Workspace ${workspaceId} 无 active policy snapshot，已自动创建默认快照 (v0.1.0)`,
+      riskLevel: "low",
+      workspaceId,
+      contextSnapshot: {
+        snapshotId: bootstrapped.snapshotId,
+        policySnapshotVersion: "v0.1.0",
+        reason: "connector setup bootstrap",
+      },
+    })
+  } catch {
+    // 审计写入失败不阻断主流程
+  }
+
+  logger.info("[policy-snapshot-service] bootstrapped default policy snapshot", {
+    workspaceId,
+    policySnapshotVersion: "v0.1.0",
+  })
+
+  return bootstrapped.policySnapshotVersion
+}
+
+/**
  * 获取 workspace 当前 active policy snapshot version。
  *
  * 这是全链路唯一入口。所有需要 policySnapshotVersion 的 service 必须调用此函数，

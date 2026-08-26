@@ -48,10 +48,8 @@ export async function deleteConnector(id: string, workspaceId: string, request: 
   const existing = await prisma.connector.findFirst({ where: { id, workspaceId } })
   if (!existing) throw new ConnectorMutationError(404, "连接器不存在")
 
-  // 系统内置连接器不可删除
-  if (existing.source === "builtin") {
-    throw new ConnectorMutationError(403, "系统内置连接器不可删除")
-  }
+  // 2026-08-27：按用户要求放开 builtin 删除限制（内置连接器也可删除；
+  // 删除后不会被 brain/connectors GET 的 update-only 元数据刷新复活）
 
   // 检查是否有智能体依赖此连接器
   const usedByAgents = parseJsonArray(existing.usedByAgents)
