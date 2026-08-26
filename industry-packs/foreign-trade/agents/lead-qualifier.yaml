@@ -11,6 +11,7 @@ description: >
 # P2 升级：主动获客「首选智能体」（数字员工），从增长板块迁入智能体板块
 preferred: true
 category:
+  - 售前
   - primary-agent
   - acquisition
 

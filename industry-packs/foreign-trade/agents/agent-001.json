@@ -7,7 +7,7 @@
   "description": "10年外贸增长经验的AI职业经理。精通SPIN销售法、Pain-Agitate-Solution邮件框架、多语种本土化写作。能基于客户LinkedIn画像、历史互动数据 and 竞品差异化，生成针对性极强的开发信，并自主运行A/B测试闭环。",
   "status": "running",
   "source": "builtin",
-  "category": ["外贸写作", "客户触达", "增长策略"],
+  "category": ["售前", "外贸写作", "客户触达", "增长策略"],
   "bindSkills": [
     "write-development-letter",
     "dev-letter",

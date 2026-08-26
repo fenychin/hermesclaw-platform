@@ -7,7 +7,7 @@
   "description": "负责外贸客户从冷开发触达、报价、样品、试单到长账期复购全生命周期的AI职业经理。精通跟进节奏设计、沉默客激活、流失信号预测和复购提升策略，致力于最大化客户终身价值（LTV）。",
   "status": "running",
   "source": "builtin",
-  "category": ["客户管理", "生命周期运营", "销售跟进"],
+  "category": ["售后", "客户管理", "生命周期运营", "销售跟进"],
   "bindSkills": [
     "customer-profile",
     "dev-letter",

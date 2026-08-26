@@ -1,7 +1,9 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 import {
   Bot,
   AlertTriangle,
@@ -9,6 +11,10 @@ import {
   Plus,
   RefreshCw,
   Play,
+  Target,
+  Handshake,
+  HeartHandshake,
+  LayoutGrid,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -20,6 +26,128 @@ import { HarnessStatusBadge } from "./HarnessStatusBadge";
 import { NewAgentDialog } from "@/components/brain/agents/NewAgentDialog";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentRiskLevel } from "@/types";
+
+// ============================================================
+// 任务2（2026-08-26）：数字员工按 售前 / 售中 / 售后 三大销售阶段分组展示
+// —— 分组依据两级策略：
+//    1) 显式标签优先：行业包 agent JSON 的 category 数组中已注入「售前/售中/售后」
+//    2) 关键词计分兜底：存量 DB 数据 / 自建智能体未打标时，按岗位语义归组，
+//       保证任何来源的数字员工都能落到用户看得懂的业务阶段里
+// ============================================================
+
+type SalesStageKey = "presale" | "insale" | "postsale";
+
+interface StageMeta {
+  key: string;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  iconClass: string;
+}
+
+const SALES_STAGES: StageMeta[] = [
+  {
+    key: "presale",
+    title: "售前 · 获客与商机",
+    description: "找客户、筛询盘、做情报 —— 帮你在外贸赢单前抢得先机",
+    icon: Target,
+    iconClass: "bg-primary/10 text-primary",
+  },
+  {
+    key: "insale",
+    title: "售中 · 成交与履约",
+    description: "报价、合同、跟单、出运 —— 订单执行全程护航",
+    icon: Handshake,
+    iconClass: "bg-brand/10 text-brand",
+  },
+  {
+    key: "postsale",
+    title: "售后 · 服务与留存",
+    description: "客诉处理、客户维护与复购 —— 让生意越做越久",
+    icon: HeartHandshake,
+    iconClass: "bg-success/10 text-success",
+  },
+];
+
+/** 未归入三大阶段的智能体（自建 / 其他岗位）兜底分组 */
+const GENERAL_STAGE_META: StageMeta = {
+  key: "general",
+  title: "通用 · 其他岗位",
+  description: "未归入售前 / 售中 / 售后的数字员工",
+  icon: LayoutGrid,
+  iconClass: "bg-accent text-accent-foreground",
+};
+
+/** 关键词兜底映射：按 name/role/description/category 命中数计分，最高分胜出 */
+const STAGE_KEYWORDS: Record<SalesStageKey, string[]> = {
+  presale: [
+    "获客",
+    "客开",
+    "开发信",
+    "询盘",
+    "商机",
+    "增长黑客",
+    "市场研究",
+    "商业情报",
+    "竞争情报",
+    "买家画像",
+    "线索",
+    "路由",
+  ],
+  insale: [
+    "报价",
+    "定价",
+    "合同",
+    "法务",
+    "合规",
+    "履单",
+    "跟单",
+    "订单",
+    "物流",
+    "供应链",
+    "出运",
+    "单证",
+    "交期",
+    "货款",
+  ],
+  postsale: [
+    "客户成功",
+    "客诉",
+    "生命周期",
+    "复购",
+    "留存",
+    "挽回",
+    "索赔",
+    "售后",
+    "维护",
+  ],
+};
+
+function deriveSalesStage(agent: Agent): SalesStageKey | null {
+  // 1) 显式标签优先：category 数组包含 售前/售中/售后
+  const categories = Array.isArray(agent.category) ? agent.category : [];
+  if (categories.includes("售前")) return "presale";
+  if (categories.includes("售中")) return "insale";
+  if (categories.includes("售后")) return "postsale";
+
+  // 2) 关键词计分兜底：命中关键词最多的阶段胜出（平分时按 presale→insale→postsale 顺序取先者）
+  const text = [agent.name, agent.role, agent.description, ...categories]
+    .filter(Boolean)
+    .join(" ");
+  let best: SalesStageKey | null = null;
+  let bestScore = 0;
+  for (const stage of Object.keys(STAGE_KEYWORDS) as SalesStageKey[]) {
+    const score = STAGE_KEYWORDS[stage].reduce(
+      (acc, kw) => acc + (text.includes(kw) ? 1 : 0),
+      0,
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      best = stage;
+    }
+  }
+  return best;
+}
 
 function RiskLevelIndicator({ level }: { level?: AgentRiskLevel }) {
   if (!level) return null;
@@ -139,24 +267,73 @@ function AgentCard({ agent }: { agent: Agent }) {
   );
 }
 
+/** 阶段分组区块：图标 + 标题 + 员工数 + 说明，下接卡片网格 */
+function StageSection({ meta, agents }: { meta: StageMeta; agents: Agent[] }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center gap-3">
+        <div
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-lg",
+            meta.iconClass,
+          )}
+        >
+          <meta.icon className="size-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-foreground truncate">
+              {meta.title}
+            </h2>
+            <span className="text-[10px] text-muted-foreground bg-accent px-1.5 py-0.5 rounded-md shrink-0">
+              {agents.length} 名员工
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">
+            {meta.description}
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        {agents.map((agent) => (
+          <AgentCard key={agent.id} agent={agent} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** 骨架屏 */
 function AgentGridSkeleton() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div
-          key={i}
-          className="border border-border rounded-xl bg-card/30 p-4 h-[176px] animate-pulse"
-        >
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
-            <div className="flex-1 space-y-2">
-              <div className="w-24 h-4 rounded bg-accent" />
-              <div className="w-16 h-3 rounded bg-accent" />
-              <div className="w-full h-3 rounded bg-accent mt-3" />
-              <div className="w-2/3 h-3 rounded bg-accent" />
-              <div className="w-32 h-3 rounded bg-accent mt-3" />
+    <div className="space-y-8">
+      {Array.from({ length: 2 }).map((_, s) => (
+        <div key={s} className="space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-accent shrink-0" />
+            <div className="space-y-1.5">
+              <div className="w-40 h-4 rounded bg-accent" />
+              <div className="w-56 h-3 rounded bg-accent" />
             </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="border border-border rounded-xl bg-card/30 p-4 h-[176px] animate-pulse"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="w-24 h-4 rounded bg-accent" />
+                    <div className="w-16 h-3 rounded bg-accent" />
+                    <div className="w-full h-3 rounded bg-accent mt-3" />
+                    <div className="w-2/3 h-3 rounded bg-accent" />
+                    <div className="w-32 h-3 rounded bg-accent mt-3" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ))}
@@ -185,12 +362,28 @@ export function AgentListClient() {
     staleTime: 30_000,
   });
 
+  // 任务2：按销售阶段分组（售前/售中/售后 + 通用兜底）
+  const grouped = useMemo(() => {
+    const groups: Record<SalesStageKey, Agent[]> = {
+      presale: [],
+      insale: [],
+      postsale: [],
+    };
+    const general: Agent[] = [];
+    for (const agent of agents) {
+      const stage = deriveSalesStage(agent);
+      if (stage) groups[stage].push(agent);
+      else general.push(agent);
+    }
+    return { groups, general };
+  }, [agents]);
+
   return (
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="智能体"
-          description="管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态"
+          description="管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态"
           actions={
             <div className="flex items-center gap-2">
               <Button
@@ -231,10 +424,19 @@ export function AgentListClient() {
             description="尚未创建任何智能体，点击右上角「新建智能体」创建第一个。"
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {agents.map((agent) => (
-              <AgentCard key={agent.id} agent={agent} />
-            ))}
+          <div className="space-y-8">
+            {SALES_STAGES.map((meta) =>
+              grouped.groups[meta.key as SalesStageKey].length > 0 ? (
+                <StageSection
+                  key={meta.key}
+                  meta={meta}
+                  agents={grouped.groups[meta.key as SalesStageKey]}
+                />
+              ) : null,
+            )}
+            {grouped.general.length > 0 && (
+              <StageSection meta={GENERAL_STAGE_META} agents={grouped.general} />
+            )}
           </div>
         )}
       </div>

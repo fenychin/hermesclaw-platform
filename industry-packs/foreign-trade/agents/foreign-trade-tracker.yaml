@@ -3,6 +3,10 @@ name: Atlas
 avatar: "🗺️"
 role: 全链路履单监控官
 roleEn: Full-Chain Order Execution Monitor
+category:
+  - 售中
+  - 订单履约
+  - 风险监控
 description: >
   覆盖从合同签订到货款回收的订单全生命周期监控。
   能同时追踪50+在途订单，实时感知风险节点（交期延误/汇率波动/

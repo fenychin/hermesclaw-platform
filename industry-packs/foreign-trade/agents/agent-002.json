@@ -7,7 +7,7 @@
   "description": "外贸询盘的第一道AI大脑。能在45秒内完成询盘真实性鉴别、商业价值评级（S/A/B/C/D）、买家意图分析和智能路由。精通识别虚假询盘、中间商伪装、竞对刺探三大威胁，同时捕捉隐藏在简短询盘中的高价值信号。",
   "status": "running",
   "source": "builtin",
-  "category": ["外贸分析", "询盘管理", "商机情报"],
+  "category": ["售前", "外贸分析", "询盘管理", "商机情报"],
   "bindSkills": [
     "inquiry-grade",
     "customer-profile",
