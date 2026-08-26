@@ -165,11 +165,26 @@ function ConnectedIMBody({
   onConnected?: () => void;
 }) {
   const [reAuth, setReAuth] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // 用户选择"重新授权"后才发起新连接（避免挂载即 connect 覆盖 connected 态）
   if (reAuth) {
     return <IMAuthBody channel={channel} onConnected={onConnected} />;
   }
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    setError(null);
+    try {
+      await disconnectChannel(channel);
+      onConnected?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "断开失败");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   return (
     <div className="min-w-0 space-y-4">
@@ -181,6 +196,12 @@ function ConnectedIMBody({
           已连接{channel === "feishu" ? "飞书" : "企业微信"}，任务结果将推送到你的账号
         </p>
       </div>
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">
+          <AlertCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+          <p className="text-xs text-danger">{error}</p>
+        </div>
+      )}
       <Button
         variant="outline"
         size="sm"
@@ -188,6 +209,22 @@ function ConnectedIMBody({
         onClick={() => setReAuth(true)}
       >
         重新扫码授权
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="w-full text-danger hover:text-danger hover:bg-danger/5"
+        disabled={disconnecting}
+        onClick={handleDisconnect}
+      >
+        {disconnecting ? (
+          <>
+            <Loader2 className="size-3 animate-spin" />
+            断开中…
+          </>
+        ) : (
+          "断开连接"
+        )}
       </Button>
     </div>
   );
