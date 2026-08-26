@@ -1140,44 +1140,46 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
    ▼
 129.204.7.198（腾讯云·宝塔反向代理，域名反代服务器）
    │  虚拟主机 os.acadai.cn → proxy_pass http://139.224.245.136:3000
-   │  ⚠️ 直连源站 **公网 3000 端口**，绕过后端 Nginx 的 upstream 切流
    ▼
 139.224.245.136（HermesClaw 生产机，aliyun 别名 / aliyun2.pem）
-   ├── Nginx（本机反代）→ upstream hermesclaw_app → 127.0.0.1:3000 或 :3001
-   ├── Docker app-blue  → 0.0.0.0:3000:3000（公网入口） + 127.0.0.1:3000（本机 Nginx）
-   ├── Docker app-green → 0.0.0.0:3000:3000（公网入口） + 127.0.0.1:3001（本机 Nginx）
-   └── sidecar：cron / research-service / vision-ocr-service（依赖 APP_URL / INTERNAL_SEARCH_URL 指向活跃色）
+   ├── Nginx router-3000.conf → 监听 0.0.0.0:3000（承接公网 3000 与全部本机流量）
+   │     ├── /api/notification-channels → 硬编码 proxy_pass 127.0.0.1:3002 或 :3001（活跃色）
+   │     ├── /api/schedules             → 硬编码 proxy_pass 127.0.0.1:3002 或 :3001（活跃色）
+   │     └── /（其余，含 SSE/WS）       → upstream app_pool（primary=活跃色 / backup=回滚色）
+   ├── Docker app-blue  → 127.0.0.1:3002:3000
+   ├── Docker app-green → 127.0.0.1:3001:3000
+   └── sidecar：cron / research-service / vision-ocr-service（APP_URL / INTERNAL_SEARCH_URL 指向活跃色）
 ```
 
-**关键判断原则（一句话）：** 生产流量存在**两条独立的公网入口**——一条走 `129 反代 → 0.0.0.0:3000`（公网直连源站），一条走 `139 本机 Nginx → upstream 3000/3001`。对 `129 反代` 而言，它只认源站 `0.0.0.0:3000` 是否有进程监听，**不认**蓝绿 upstream 切换。因此任何「承接公网流量」的活跃容器，**必须**保证 `0.0.0.0:3000` 始终有监听。
+**关键判断原则（一句话）：** 公网 3000 由本机 Nginx `router-3000.conf` 监听，容器**只绑 loopback**（blue=3002 / green=3001），不再直连公网。蓝绿切流 = 修改 router-3000.conf 的 **三个切流点**：① `upstream app_pool` 的 primary 端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处必须全部切到新活跃色，**漏切任一处**会导致该 API 仍走旧色（2026-08-26 事故：promote 只切 app_pool，漏切两个硬编码 location → 公网 /api/version 已新、/api/schedules/templates 仍返回旧版 8 张模板）。
 
-### 13.2 蓝绿端口绑定铁律（502 根因）
+### 13.2 蓝绿端口绑定铁律（502 根因，router-3000 拓扑版）
 
-`docker/docker-compose.bluegreen.yml` 中两实例的端口绑定**必须满足以下超集规则**，禁止不对称：
+`docker/docker-compose.bluegreen.yml` 中两实例的端口绑定（2026-08-26 起生效）：
 
 | 实例 | 绑定 | 说明 |
 |------|------|------|
-| app-blue | `0.0.0.0:3000:3000` | 同时承载「129 反代公网直连 3000」+「本机 Nginx 反代 3000」 |
-| app-green | `0.0.0.0:3000:3000` **且** `127.0.0.1:3001:3000` | 必须双绑定；3000 给公网直连，3001 给本机 Nginx upstream |
+| app-blue | `127.0.0.1:3002:3000` | 候选色；经 router-3000.conf app_pool backup / 硬编码 location 承接 |
+| app-green | `127.0.0.1:3001:3000` | 活跃色；经 router-3000.conf app_pool primary 承接 |
 
-**红线 1（禁止）**：`app-green` 只绑 `127.0.0.1:3001:3000`。
-**红线 2（禁止）**：将 3000 的公网入口只保留在 blue 上；promote 停掉 blue 后公网必断。
-**红线 3（禁止）**：promote 前未确认目标色容器在 `0.0.0.0:3000` 已有监听。
+**红线 1（禁止）**：容器直接绑 `0.0.0.0:3000`（与 router-3000.conf 监听冲突，且公网入口已由 Nginx 统一接管）。
+**红线 2（禁止）**：promote 只改 `app_pool`，不改两个硬编码 location（`/api/schedules`、`/api/notification-channels`）——会导致部分 API 走旧色。
+**红线 3（禁止）**：promote 前未确认目标色容器在对应 loopback 端口（3001/3002）healthy 且 `/api/version` 返回目标 SHA。
 
-> 说明：`0.0.0.0:3000` 是「公网直连 3000」与「本机 Nginx 反代」共同要求的超集端口。若未来把 129 反代改为转发到源站 Nginx 443（让公网也走 upstream 切流），此时才可把 3000 收紧回 `127.0.0.1`，但收紧前必须先在 129 侧完成反转代改造（见 §13.4 遗留项）。
+> 说明：旧文档 v0.7 之前为「129 反代直连源站 0.0.0.0:3000」拓扑（blue/green 绑 0.0.0.0:3000）。2026-08-26 企微正式上线时演进为 router-3000 路径路由：129 反代仍指向 `:3000`，但 `:3000` 由本机 Nginx router-3000.conf 监听并转发到 loopback 3001/3002，蓝绿切流对公网完全生效。`switch-upstream.sh` 的端口白名单（3000/3001）已不覆盖 3002 场景，切流以修改 router-3000.conf 三切流点为准。
 
 ### 13.3 标准升级流程（禁止跳过 promote 前置校验）
 
-1. **准备候选色**（旧服务全程不动）：`docker compose -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色。
-2. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA。
-3. **验证公网入口**：`curl -f http://127.0.0.1:3000/api/version` **且** `curl -f http://127.0.0.1:3001/api/version`（若目标为 green），确认返回目标 SHA —— 这一步是防 502 的关键。
-4. **promote（切流）**：
-   - 执行 `switch-upstream.sh <目标端口>` 改本机 Nginx upstream（内部 `nginx -t` 校验，失败即中止）；
-   - `curl -H "Host: os.acadai.cn" http://127.0.0.1:8081/api/version` 经 Nginx 后确认返回目标 SHA；
+1. **构建候选镜像**（服务器内存 8G 硬约束）：构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。建议用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区。
+2. **准备候选色**（旧服务全程不动）：`docker compose -p docker -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色；用 stop-then-up 模式（`docker stop -t 5` + rm + up）替代 `--force-recreate`（v0.7 事故：force-recreate 触发 10m 优雅停机等待导致公网 502）。
+3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。
+4. **promote（切流，router-3000 三切流点全改）**：
+   - `router-3000.conf`：① `upstream app_pool` primary 切到目标色端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处一起改（用 sed 后 `nginx -t` 校验，失败即中止）；
+   - `hermesclaw-upstream.conf` 的 HERMESCLAW_ACTIVE_PORT 块同步切到目标端口（`switch-upstream.sh` 白名单 3000/3001 已不覆盖 3002，3002 场景直接 sed）；
    - recreate sidecar（cron / research-service / vision-ocr-service）注入 `ACTIVE_APP_HOST` 指向新活跃色；
    - 写 `/opt/hermesclaw/active-color` + `/opt/hermesclaw/deployed.json`；
-   - 等旧色容器排空（`stop_grace_period: 10m`）后再 stop 旧色。
-5. **停旧色**：确认新色在 `0.0.0.0:3000` 健康承接后才允许 stop 旧色；否则公网入口断档。
+   - 公网全链路验证：`/api/version`=目标 SHA、`/api/schedules/templates` 数量/分组正确、`/api/notification-channels` 渠道状态正常。
+5. **保留回滚安全网**：旧色容器不立即停止，保留作回滚安全网（双实例并存内存约 5G ≤ 8G，可承受）；确认新色公网承接稳定后再决定是否停旧色。
 
 ### 13.4 事故档案：2026-08-25 生产 502 Bad Gateway（严禁重演）
 
