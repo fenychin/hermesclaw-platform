@@ -1161,6 +1161,11 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 **关键判断原则（一句话）：** 公网 3000 由本机 Nginx `router-3000.conf` 监听，容器**只绑 loopback**（blue=3002 / green=3001），不再直连公网。蓝绿切流 = 修改 router-3000.conf 的 **三个切流点**：① `upstream app_pool` 的 primary 端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处必须全部切到新活跃色，**漏切任一处**会导致该 API 仍走旧色（2026-08-26 事故：promote 只切 app_pool，漏切两个硬编码 location → 公网 /api/version 已新、/api/schedules/templates 仍返回旧版 8 张模板）。
 
+> **已知约束（2026-08-26 实测）：129 反代丢弃 `x-workspace-id` 自定义 header。** 公网请求经 129.204.7.198（宝塔反代）转发到源站时，自定义 header `x-workspace-id` 被丢弃（实测：外部带任意 workspace header 访问项目 API 均落到无 header 路径；源站本机直连时 header 严格生效）。影响：
+> - 公网环境下前端依赖 `x-workspace-id` header 的 **workspace 切换机制实际失效**，后端退化为按 session 解析用户默认 workspace（`buildWorkspaceContext` 无 header 分支）。单 workspace 用户无感知，多 workspace 切换会失效。
+> - 排查 404/数据隔离问题时，**必须用源站本机直连（`ssh root@139.224.245.136` + `curl http://127.0.0.1:3000/...` 带 header）验证后端真实行为**，外部 curl（经 129）结果不可信。
+> - 129 SSH 当前不可达，暂无法在 129 侧修复（需管理员在 129 宝塔放行自定义 header 转发，或将 `proxy_pass` 改经源站 Nginx 统一处理）。修复前此约束持续生效。
+
 ### 13.2 蓝绿端口绑定铁律（502 根因，router-3000 拓扑版）
 
 `docker/docker-compose.bluegreen.yml` 中两实例的端口绑定（2026-08-26 起生效）：
