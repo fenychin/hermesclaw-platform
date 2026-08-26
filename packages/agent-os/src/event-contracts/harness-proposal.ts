@@ -22,7 +22,11 @@ export const ProposalStatusSchema = z.enum([
 ])
 export type ProposalStatus = z.infer<typeof ProposalStatusSchema>
 
-/** Harness 目标组件（AGENTS.md §4.1-§4.6 六大核心组件）。 */
+/**
+ * Harness 目标组件（AGENTS.md §4.1-§4.6 六大核心组件）。
+ * 追加 "harness_config"：整段 Harness 配置变更提案（harness-config-propose 创建），
+ * 与 harness-proposal-service.validTargetComponents 白名单保持一致。
+ */
 export const TargetComponentSchema = z.enum([
   "任务边界",
   "上下文供给",
@@ -30,6 +34,7 @@ export const TargetComponentSchema = z.enum([
   "反馈闭环",
   "安全护栏",
   "进化调度器",
+  "harness_config",
 ])
 export type TargetComponent = z.infer<typeof TargetComponentSchema>
 

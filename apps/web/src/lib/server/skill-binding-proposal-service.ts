@@ -202,6 +202,14 @@ export async function createSkillBindingProposal(
     } as Parameters<typeof createApprovalCheckpoint>[0])
 
     // v3.44.08-dev: 同步创建 pending SkillBinding 记录
+    // v3.44.09-dev 修复：addedSkillIds 可能包含已存在 SkillBinding 行的技能，
+    //   例如 (a) 之前提案仍未审批的 pending 行，(b) 之前审批被拒的 rejected 行。
+    //   原实现直接 createMany 会触发 @@unique([agentId, skillId]) 唯一约束失败。
+    //   修复：按既有行的 approvalStatus 分流——
+    //     - 无既有行 → createMany 新 pending 行
+    //     - 既有 rejected 行 → 复用该行重新激活为 pending（更新 checkpointId）
+    //     - 既有 pending 行 → 保持不动（该技能已在审批中，避免重复插入）
+    //     - 既有 approved 行 → 跳过（已绑定，防御性处理）
     const addedSkillIds = finalSkillIds.filter(
       (skillId) => !currentBoundIds.includes(skillId),
     )
@@ -212,9 +220,25 @@ export async function createSkillBindingProposal(
       ]),
     )
 
-    if (addedSkillIds.length > 0) {
+    const existingBindings = addedSkillIds.length
+      ? await prisma.skillBinding.findMany({
+          where: { agentId, skillId: { in: addedSkillIds }, workspaceId },
+          select: { id: true, skillId: true, approvalStatus: true },
+        })
+      : []
+    const existingBySkillId = new Map(existingBindings.map((b) => [b.skillId, b]))
+
+    const trulyAddedSkillIds = addedSkillIds.filter(
+      (skillId) => !existingBySkillId.has(skillId),
+    )
+    const reactivateSkillIds = addedSkillIds.filter(
+      (skillId) => existingBySkillId.get(skillId)?.approvalStatus === "rejected",
+    )
+    const effectiveAddedCount = trulyAddedSkillIds.length + reactivateSkillIds.length
+
+    if (trulyAddedSkillIds.length > 0) {
       await prisma.skillBinding.createMany({
-        data: addedSkillIds.map((skillId) => ({
+        data: trulyAddedSkillIds.map((skillId) => ({
           id: crypto.randomUUID(),
           workspaceId,
           agentId,
@@ -222,6 +246,16 @@ export async function createSkillBindingProposal(
           approvalStatus: "pending",
           approvalCheckpointId: checkpointId,
         })),
+      })
+    }
+    if (reactivateSkillIds.length > 0) {
+      await prisma.skillBinding.updateMany({
+        where: {
+          id: {
+            in: reactivateSkillIds.map((skillId) => existingBySkillId.get(skillId)!.id),
+          },
+        },
+        data: { approvalStatus: "pending", approvalCheckpointId: checkpointId },
       })
     }
     if (removedSkillIds.length > 0) {
@@ -240,7 +274,7 @@ export async function createSkillBindingProposal(
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "success",
-      detail: `提案已创建：${proposal.id}，含 ${addedSkillIds.length} 个新增绑定、${removedSkillIds.length} 个移除绑定`,
+      detail: `提案已创建：${proposal.id}，含 ${effectiveAddedCount} 个新增绑定、${removedSkillIds.length} 个移除绑定`,
     })
 
     return {
@@ -249,19 +283,20 @@ export async function createSkillBindingProposal(
         proposalId: proposal.proposalId,
         affectedWorkflowRuns,
         orphanPendingBindingCount: pendingBindings.length,
-        addedCount: addedSkillIds.length,
+        addedCount: effectiveAddedCount,
         removedCount: removedSkillIds.length,
       },
     }
-  } catch (err: any) {
+  } catch (err) {
+    const errMessage = err instanceof Error ? err.message : String(err)
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "failed",
-      detail: err.message,
+      detail: errMessage,
     })
     return {
       ok: false,
-      response: ApiResponse.error(`提交绑定变更提案失败: ${err.message}`, 500),
+      response: ApiResponse.error(`提交绑定变更提案失败: ${errMessage}`, 500),
     }
   }
 }

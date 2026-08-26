@@ -30,6 +30,7 @@ import {
   ChevronUp,
   Activity,
   MessageCircle,
+  Store,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -634,6 +635,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             <TabsTrigger value="connectors">
               <Plug className="size-4 mr-1.5" />连接器
             </TabsTrigger>
+            <TabsTrigger value="plugins">
+              <Store className="size-4 mr-1.5" />插件外挂
+            </TabsTrigger>
             <TabsTrigger value="memory">
               <Brain className="size-4 mr-1.5" />记忆权限
             </TabsTrigger>
@@ -643,7 +647,6 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             <TabsTrigger value="harness">
               <GitBranch className="size-4 mr-1.5" />Harness 版本
             </TabsTrigger>
-            <TabsTrigger value="plugins">插件外挂</TabsTrigger>
             <TabsTrigger value="governance">
               <Shield className="size-4 mr-1.5" />治理
             </TabsTrigger>
