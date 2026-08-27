@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { useWorkspaceData } from "@/hooks/use-workspace";
 
 // ─── 接口类型（与 GET /api/usage 响应一一对应，全部为真实数据）────────
 interface PlanSummary {
@@ -131,12 +130,9 @@ export default function UsageSettingsPage() {
   // 序号守卫：快速切换时间范围时丢弃过期响应，避免旧请求覆盖新数据
   const requestSeqRef = useRef(0);
 
-  // 角色判定：邀约测试阶段，用量管理仅管理员（OWNER / ADMIN）可见
+  // 用量管理对所有登录用户开放（查看自己的模型用量与积分消耗）；
+  // 仅「订阅管理」「模型路由」保持全局管理员专属
   const { data: session } = useSession();
-  const { isLoading: membersLoading } = useWorkspaceData();
-  // 2026-08-28 绕过修复：以全局管理员（User.role === "admin"）判定，
-  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
-  const isAdminUser = session?.user?.role === "admin";
 
   const buildUsageUrl = useCallback(() => {
     if (range === "custom" && fromStr && toStr) {
@@ -146,9 +142,7 @@ export default function UsageSettingsPage() {
   }, [range, fromStr, toStr]);
 
   useEffect(() => {
-    // 等角色判定完成后再拉取数据，避免非管理员请求被后端 403 拦截
-    if (!session || membersLoading) return;
-    if (!isAdminUser) return;
+    if (!session) return;
     let cancelled = false;
     const seq = ++requestSeqRef.current;
     async function fetchData() {
@@ -167,7 +161,7 @@ export default function UsageSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [buildUsageUrl, session, membersLoading, isAdminUser]);
+  }, [buildUsageUrl, session]);
 
   // 手动刷新（事件处理器中调用）
   const handleRefresh = useCallback(async () => {
@@ -184,8 +178,8 @@ export default function UsageSettingsPage() {
     }
   }, [buildUsageUrl]);
 
-  // ─── 权限守卫：邀约测试阶段仅管理员可访问 ───────────────────────────
-  if (!session || membersLoading) {
+  // ─── 权限守卫：登录即可访问（数据按当前用户/所在工作空间隔离）───────
+  if (!session) {
     return (
       <div className="space-y-8 font-sans animate-pulse select-none">
         <div className="space-y-1.5 pb-5 border-b border-border">
@@ -193,21 +187,6 @@ export default function UsageSettingsPage() {
           <Skeleton className="h-4 w-64 bg-muted" />
         </div>
         <Skeleton className="h-44 bg-card rounded-lg border border-border" />
-      </div>
-    );
-  }
-
-  if (!isAdminUser) {
-    return (
-      <div className="space-y-8 font-sans">
-        <PageHeader planLabel={null} />
-        <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3 select-none">
-          <Gauge className="size-8 text-muted-foreground mx-auto" />
-          <div className="text-sm font-semibold">仅管理员可访问</div>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            用量管理当前处于邀约测试阶段，仅工作空间管理员可查看，感谢理解。
-          </p>
-        </div>
       </div>
     );
   }
