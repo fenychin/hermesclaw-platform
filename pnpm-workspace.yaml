@@ -6,14 +6,17 @@ packages:
 # 不用 pnpm overrides，因为 openclaw 全局包是 npm install -g 安装的，不受 pnpm overrides 影响
 # 代码中已加 executablePath 自动探测 chromium-*/chrome-linux64/chrome，兼容不同版本
 
+# pnpm 11.5+ 构建脚本白名单：allowBuilds 为 map，值必须为布尔 true/false。
+# 切勿写成占位文本（pnpm 11.5 检测到旧键 onlyBuiltDependencies 时自动写入
+# "set this to true or false" 占位符，非布尔会导致 ERR_PNPM_IGNORED_BUILDS 阻断安装）。
 allowBuilds:
   '@embedded-postgres/darwin-arm64': true
   '@embedded-postgres/darwin-x64': true
   '@embedded-postgres/linux-arm64': true
   '@embedded-postgres/linux-x64': true
-  '@parcel/watcher': set this to true or false
+  '@parcel/watcher': true
   '@prisma/engines': true
-  '@swc/core': set this to true or false
+  '@swc/core': true
   agent-browser: true
   better-sqlite3: true
   esbuild: true
