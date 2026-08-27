@@ -11,54 +11,6 @@
  */
 import { prisma } from "@/lib/prisma"
 
-// ─── 计费表（积分 / 1M tokens，按模型家族前缀匹配）──────────────────
-// 比例参考各 provider 公开定价的相对关系，统一折算为"积分"口径；
-// 未匹配到的模型走 DEFAULT 档。
-const MODEL_CREDIT_RATES: Array<{
-  pattern: RegExp
-  input: number
-  output: number
-}> = [
-  // Anthropic（fable/opus 高、sonnet 中、haiku 低）
-  { pattern: /^claude-(fable|opus)/i, input: 120, output: 360 },
-  { pattern: /^claude-sonnet/i, input: 60, output: 180 },
-  { pattern: /^claude-haiku/i, input: 20, output: 50 },
-  // Google
-  { pattern: /^gemini-.*pro/i, input: 30, output: 90 },
-  { pattern: /^gemini-.*flash/i, input: 4, output: 12 },
-  // OpenAI
-  { pattern: /^gpt-/i, input: 25, output: 60 },
-  // DeepSeek（reasoner/pro 反思链更长，输出计价更高）
-  { pattern: /^deepseek-.*(reasoner|pro)/i, input: 8, output: 30 },
-  { pattern: /^deepseek-/i, input: 4, output: 8 },
-  // Z.AI GLM
-  { pattern: /^glm-/i, input: 8, output: 16 },
-  // Moonshot Kimi
-  { pattern: /^kimi-/i, input: 12, output: 24 },
-  // MiniMax
-  { pattern: /^minimax/i, input: 5, output: 10 },
-]
-
-const DEFAULT_RATE = { input: 20, output: 40 }
-
-/** 按模型家族取积分费率（credits / 1M tokens） */
-export function getModelCreditRate(model: string): { input: number; output: number } {
-  for (const rate of MODEL_CREDIT_RATES) {
-    if (rate.pattern.test(model)) return { input: rate.input, output: rate.output }
-  }
-  return DEFAULT_RATE
-}
-
-/**
- * token → 积分换算（四舍五入到 2 位小数）。
- * credits = input/1M × 输入费率 + output/1M × 输出费率
- */
-export function computeModelCredits(model: string, inputTokens: number, outputTokens: number): number {
-  const rate = getModelCreditRate(model)
-  const credits = (inputTokens / 1_000_000) * rate.input + (outputTokens / 1_000_000) * rate.output
-  return Math.round(credits * 100) / 100
-}
-
 // ─── 会员价格反推的积分换算（token 用量 ≈ 会员价格）──────────────────
 // 思路：以官方套餐“月价 ÷ 月赠积分”得到每个积分的现金价值 creditCnyValue
 // （1 积分 = X 元）。模型真实 token 成本（¥/1M）除以 creditCnyValue，
@@ -196,13 +148,13 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
 
 const CST_OFFSET_MS = 8 * 60 * 60 * 1000
 
-/** 按北京时间把某时刻折算为 YYYY-MM-DD 日键 */
-function dayKeyCST(date: Date): string {
+/** 按北京时间把某时刻折算为 YYYY-MM-DD 日键（跨端唯一日键口径，billing/usage 复用） */
+export function dayKeyCST(date: Date): string {
   return new Date(date.getTime() + CST_OFFSET_MS).toISOString().slice(0, 10)
 }
 
 /** 北京时间某日 00:00 对应的 UTC 时间 */
-function cstDayStart(day: string): Date {
+export function cstDayStart(day: string): Date {
   return new Date(new Date(`${day}T00:00:00.000Z`).getTime() - CST_OFFSET_MS)
 }
 
@@ -345,13 +297,33 @@ export async function getModelUsagePageData(
     const key = d.toISOString().slice(0, 10)
     dayMap.set(key, { day: key, calls: 0, totalTokens: 0, creditsUsed: 0 })
   }
-  // 明细用于按天分桶（limit 内）；超限部分按总量差补齐首日，避免曲线低估
-  for (const row of rows) {
-    const key = dayKeyCST(row.createdAt)
+  // 按天聚合改用 SQL date_trunc 全量分组，覆盖范围内全部记录。
+  // 旧实现仅对 detailLimit=200 条明细分桶，高用量工作区按天曲线会被严重低估；
+  // 这里以北京时间（+8h）切日，与 DaySnapshot / 日键 dayKeyCST 口径一致。
+  const dayRows = await prisma.$queryRaw<Array<{
+    day: Date
+    calls: bigint
+    totalTokens: bigint
+    creditsUsed: number
+  }>>`
+    SELECT
+      date_trunc('day', "createdAt" + interval '8 hour') AS day,
+      COUNT(*)::bigint AS calls,
+      SUM("totalTokens")::bigint AS "totalTokens",
+      SUM("creditsUsed")::float8 AS "creditsUsed"
+    FROM "ModelUsageRecord"
+    WHERE "workspaceId" = ${workspaceId}
+      AND "createdAt" >= ${range.from}
+      AND "createdAt" < ${range.to}
+    GROUP BY day
+    ORDER BY day ASC
+  `
+  for (const row of dayRows) {
+    const key = dayKeyCST(row.day)
     const point = dayMap.get(key) ?? { day: key, calls: 0, totalTokens: 0, creditsUsed: 0 }
-    point.calls += 1
-    point.totalTokens += row.totalTokens
-    point.creditsUsed += row.creditsUsed
+    point.calls = Number(row.calls)
+    point.totalTokens = Number(row.totalTokens)
+    point.creditsUsed = Math.round(Number(row.creditsUsed) * 100) / 100
     dayMap.set(key, point)
   }
   const byDay = Array.from(dayMap.values()).sort((a, b) => a.day.localeCompare(b.day))
