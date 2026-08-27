@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildWorkspaceContext } from "@/lib/workspace";
+import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 import { TOPUP_PACKS } from "@/lib/server/model-usage";
 
@@ -19,6 +19,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const ctx = await buildWorkspaceContext(req);
+    // 加量包购买仅管理员可操作（邀约测试阶段）
+    const guard = guardRole(ctx.role, "ADMIN");
+    if (guard) return guard;
     const body = (await req.json().catch(() => null)) as { packId?: string } | null;
     const packId = typeof body?.packId === "string" ? body.packId : "";
 

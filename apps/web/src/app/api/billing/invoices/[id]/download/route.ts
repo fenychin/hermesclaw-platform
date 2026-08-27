@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 
 // SSRF 安全校验：仅允许代理下载来自 Stripe 官方域名的发票文件
@@ -28,6 +29,11 @@ export async function GET(
   if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
+    // 订阅管理仅管理员可访问（邀约测试阶段）
+    const ctx = await buildWorkspaceContext(_req);
+    const guard = guardRole(ctx.role, "ADMIN");
+    if (guard) return guard;
+
     const { id: invoiceId } = await params;
 
     // 查询真实发票

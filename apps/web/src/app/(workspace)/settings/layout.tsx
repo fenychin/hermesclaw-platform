@@ -75,7 +75,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 用量管理：真实模型 / token 用量与积分消耗（位于「订阅管理」上方）
       // —— 邀约测试阶段仅管理员可见（OWNER / ADMIN），普通用户不在侧栏展示
       { labelKey: "items.usage", href: "/settings/usage", icon: Gauge, adminOnly: true },
-      { labelKey: "items.billing", href: "/settings/billing", icon: CreditCard },
+      // 订阅管理：邀约测试阶段仅管理员可见（购买/积分/发票入口）
+      { labelKey: "items.billing", href: "/settings/billing", icon: CreditCard, adminOnly: true },
       // 安全设置：修改密码、两步验证、活跃设备 — 邀约闭环用户首次登录后在此修改临时密码
       { labelKey: "items.security", href: "/settings/security", icon: Shield },
       // MVP 简化：隐藏「受保护密钥」与「API 密钥」——读取链路断裂，待下游消费方落地后恢复

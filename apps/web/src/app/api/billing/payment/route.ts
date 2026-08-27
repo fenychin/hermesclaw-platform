@@ -8,7 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { buildWorkspaceContext } from "@/lib/workspace";
+import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 import {
   CHANNEL_LABELS,
@@ -22,6 +22,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const ctx = await buildWorkspaceContext(req);
+    // 支付下单仅管理员可操作（邀约测试阶段）
+    const guard = guardRole(ctx.role, "ADMIN");
+    if (guard) return guard;
     const body = (await req.json().catch(() => null)) as {
       type?: string;
       targetId?: string;
@@ -67,6 +70,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const ctx = await buildWorkspaceContext(req);
+    // 支付查询仅管理员可访问（邀约测试阶段）
+    const guard = guardRole(ctx.role, "ADMIN");
+    if (guard) return guard;
     const { searchParams } = new URL(req.url);
     const orderNo = searchParams.get("orderNo") ?? "";
 

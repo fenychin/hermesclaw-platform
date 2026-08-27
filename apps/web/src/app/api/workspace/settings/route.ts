@@ -10,6 +10,8 @@ const UpdateSettingsSchema = z.object({ defaultModel: z.string().min(1).max(100)
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
+    // 模型路由配置仅管理员可读（邀约测试阶段）
+    const guard = guardRole(ctx.role, "ADMIN"); if (guard) return guard
     const row = await prisma.workspaceSettings.findUnique({ where: { workspaceId: ctx.workspaceId } })
     if (!row) return successResponse({ defaultModel: "DeepSeek-V4-Flash-Vision-Exp", taskProviderMap: {}, workflowEngine: "local" })
     return successResponse({ defaultModel: row.defaultModel, taskProviderMap: parseJsonField(row.taskProviderMap, {}), workflowEngine: row.workflowEngine })

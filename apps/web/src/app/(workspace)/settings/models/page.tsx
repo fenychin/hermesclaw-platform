@@ -19,12 +19,15 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Cpu, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap } from "lucide-react"
+import { useSession } from "next-auth/react"
+import { Cpu, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+import { useWorkspaceData } from "@/hooks/use-workspace"
+import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles"
 // 对话框模型单一数据源：Provider 卡片以同一口径展示产品名，杜绝两套命名漂移
 import { SELECTABLE_MODELS } from "@/config/models"
 // P0-4（2026-07-24）：合并原 /settings/system?section=model-routing 的可写配置
@@ -105,11 +108,20 @@ function dialogModelName(apiModel: string): string {
 }
 
 export default function ModelsPage() {
+  const { data: session } = useSession()
+  const { members, isLoading: membersLoading } = useWorkspaceData()
+  const currentRole = members.find(
+    (m) => m.email === session?.user?.email,
+  )?.role as WorkspaceRole | undefined
+  const isAdminUser = isAdmin(currentRole ?? "VIEWER")
+
   const [data, setData] = useState<ModelsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const fetchModels = async () => {
+    // 等角色判定完成且为管理员后再拉取，避免非管理员请求被后端 403 拦截
+    if (!session || membersLoading || !isAdminUser) return
     setLoading(true)
     setError(null)
     try {
@@ -117,16 +129,33 @@ export default function ModelsPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = (await res.json()) as ModelsResponse
       setData(body)
-    } catch (err: any) {
-      setError(err.message ?? "加载失败")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载失败")
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    void fetchModels()
-  }, [])
+    // 等角色判定完成且为管理员后再拉取，避免非管理员请求被后端 403 拦截
+    if (!session || membersLoading || !isAdminUser) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetchWithWorkspace("/api/models", { cache: "no-store" })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const body = (await res.json()) as ModelsResponse
+        if (!cancelled) setData(body)
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [session, membersLoading, isAdminUser])
 
   // 排序：active 在前 → available 在前
   const sortedProviders = data?.data.providers
@@ -136,6 +165,38 @@ export default function ModelsPage() {
         return 0
       })
     : []
+
+  // ─── 权限守卫：邀约测试阶段仅管理员可访问 ───────────────────────────
+  if (!session || membersLoading) {
+    return (
+      <PageTransition>
+        <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6 animate-pulse">
+          <div className="h-8 w-40 rounded bg-muted" />
+          <div className="h-40 w-full rounded-lg bg-card border border-border" />
+        </div>
+      </PageTransition>
+    )
+  }
+
+  if (!isAdminUser) {
+    return (
+      <PageTransition>
+        <div className="w-full max-w-7xl mx-auto py-6 px-6">
+          <PageHeader
+            title="模型管理"
+            description="LLM Provider 状态与模型路由配置"
+          />
+          <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
+            <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
+            <div className="text-sm font-semibold">仅管理员可访问</div>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              模型路由当前处于邀约测试阶段，仅工作空间管理员可查看与配置，感谢理解。
+            </p>
+          </div>
+        </div>
+      </PageTransition>
+    )
+  }
 
   return (
     <PageTransition>

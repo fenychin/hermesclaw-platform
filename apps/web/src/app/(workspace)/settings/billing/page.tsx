@@ -43,6 +43,9 @@ import {
 } from "@/components/ui/dialog";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { useSession } from "next-auth/react";
+import { useWorkspaceData } from "@/hooks/use-workspace";
+import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 
 // ─── 接口类型（与 GET /api/billing/overview 响应一一对应）────────────
 
@@ -155,6 +158,13 @@ function QrImage({ text }: { text: string }) {
 // ─── 页面 ────────────────────────────────────────────────────────────
 
 export default function BillingPage() {
+  const { data: session } = useSession();
+  const { members, isLoading: membersLoading } = useWorkspaceData();
+  const currentRole = members.find(
+    (m) => m.email === session?.user?.email,
+  )?.role as WorkspaceRole | undefined;
+  const isAdminUser = isAdmin(currentRole ?? "VIEWER");
+
   const [data, setData] = useState<OverviewApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
@@ -170,6 +180,8 @@ export default function BillingPage() {
   const paySeqRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    // 等角色判定完成且为管理员后再拉取，避免非管理员请求被后端 403 拦截
+    if (!session || membersLoading || !isAdminUser) return;
     const seq = ++requestSeqRef.current;
     try {
       const res = await fetchWithWorkspace("/api/billing/overview");
@@ -181,9 +193,10 @@ export default function BillingPage() {
     } finally {
       if (seq === requestSeqRef.current) setLoading(false);
     }
-  }, []);
+  }, [session, membersLoading, isAdminUser]);
 
   useEffect(() => {
+    if (!session || membersLoading || !isAdminUser) return;
     let cancelled = false;
     const seq = ++requestSeqRef.current;
     (async () => {
@@ -201,7 +214,7 @@ export default function BillingPage() {
     return () => {
       cancelled = true;
     };
-  }, [refresh]);
+  }, [refresh, session, membersLoading, isAdminUser]);
 
   /** 打开收银台并创建订单 */
   async function createOrder(target: PayTarget, channel: PaymentChannel) {
@@ -309,6 +322,33 @@ export default function BillingPage() {
     } finally {
       setDownloadingId(null);
     }
+  }
+
+  // ─── 权限守卫：邀约测试阶段仅管理员可访问 ───────────────────────────
+  if (!session || membersLoading) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-6 py-10 space-y-8 animate-pulse">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <Skeleton className="h-40 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-6 py-10">
+        <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
+          <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
+          <div className="text-sm font-semibold">仅管理员可访问</div>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            订阅管理当前处于邀约测试阶段，仅工作空间管理员可查看与操作，感谢理解。
+          </p>
+        </div>
+      </div>
+    );
   }
 
   const plan = data?.plan;
