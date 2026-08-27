@@ -417,6 +417,11 @@ export type RewardLedger = Prisma.RewardLedgerModel
  */
 export type Invite = Prisma.InviteModel
 /**
+ * Model ModelUsageRecord
+ * 
+ */
+export type ModelUsageRecord = Prisma.ModelUsageRecordModel
+/**
  * Model Secret
  * 
  */

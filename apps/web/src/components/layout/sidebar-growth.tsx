@@ -3,6 +3,7 @@
 import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Clapperboard, ChevronDown, FolderKanban, Library, BarChart3 } from "lucide-react";
 
@@ -30,6 +31,14 @@ export const SidebarGrowth = memo(function SidebarGrowth({
 }: SidebarGrowthProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations("shell");
+
+  const childLabels: Record<string, string> = {
+    "/growth": t("growth.workspace"),
+    "/growth/projects": t("growth.projects"),
+    "/growth/assets": t("growth.assets"),
+    "/growth/monitor": t("growth.monitor"),
+  };
   const [expanded, setExpanded] = useState(isActive);
 
   useEffect(() => {
@@ -51,7 +60,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="内容工厂"
+          title={t("nav.contentFactory.label")}
           onPointerEnter={() => prewarm("/growth")}
           onFocus={() => prewarm("/growth")}
         >
@@ -67,10 +76,10 @@ export const SidebarGrowth = memo(function SidebarGrowth({
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="内容工厂"
+          title={t("nav.contentFactory.label")}
         >
           <Clapperboard className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
-          <span className="flex-1 truncate text-left">内容工厂</span>
+          <span className="flex-1 truncate text-left">{t("nav.contentFactory.label")}</span>
           <span
             className={cn(
               "flex shrink-0 items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
@@ -112,7 +121,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
                       isChildActive ? "text-brand" : "text-muted-foreground",
                     )}
                   />
-                  <span className="flex-1 truncate text-left">{child.label}</span>
+                  <span className="flex-1 truncate text-left">{childLabels[child.href] ?? child.label}</span>
                 </Link>
               );
             })}

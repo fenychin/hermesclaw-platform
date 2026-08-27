@@ -46,15 +46,27 @@ export default async function WorkspaceLayout({
   // 原实现 findFirst 无排序，DB 返回第一条（审批建号用户同时持有 default + ws-user-* 时，
   // 常选到 default），导致新用户被路由到共享 default workspace，看到管理员数据。
   // 显式排序：非 default 优先，其余按创建时间倒序（最近加入的 workspace 排前）。
+  // 2026-08-27 偏好设置闭环：若用户在「偏好设置」中指定了默认工作空间（defaultWorkspaceId）
+  // 且该工作区仍在其名下，则优先采用该工作区；否则回退到原有排序规则。
   let member: { workspaceId: string } | null = null;
   try {
-    const memberships = await prisma.workspaceMember.findMany({
-      where: { userId },
-      select: { workspaceId: true },
-      orderBy: { createdAt: "desc" },
-    });
+    const [memberships, pref] = await Promise.all([
+      prisma.workspaceMember.findMany({
+        where: { userId },
+        select: { workspaceId: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.userPreference.findUnique({
+        where: { userId },
+        select: { defaultWorkspaceId: true },
+      }),
+    ]);
+
+    const defaultWsId = pref?.defaultWorkspaceId;
     member =
-      memberships.find((m) => m.workspaceId !== "default")
+      (defaultWsId && memberships.some((m) => m.workspaceId === defaultWsId)
+        ? { workspaceId: defaultWsId }
+        : null) ?? memberships.find((m) => m.workspaceId !== "default")
       ?? memberships[0]
       ?? null;
   } catch {

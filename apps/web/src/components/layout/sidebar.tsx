@@ -7,7 +7,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
-import { mainNav, bottomNav } from "@/config/navigation";
+import { useTranslations } from "next-intl";
+import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
@@ -19,6 +20,25 @@ import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
 
+// href → nav 翻译键映射：将配置文件中的中文 label/description 换成当前语言的文案，
+// 未收录的 href（由 SidebarRecent/SidebarBrain/SidebarGrowth 自行本地化）原样返回
+const NAV_LABEL_KEYS: Record<string, string> = {
+  "/workspace/chat": "nav.chat.label",
+  "/projects": "nav.spaces.label",
+  "/workspace/automations": "nav.automations.label",
+  "/brain/agents": "nav.agents.label",
+  "/approvals": "nav.approvals.label",
+  "/settings": "nav.settings.label",
+};
+const NAV_DESC_KEYS: Record<string, string> = {
+  "/workspace/chat": "nav.chat.desc",
+  "/projects": "nav.spaces.desc",
+  "/workspace/automations": "nav.automations.desc",
+  "/brain/agents": "nav.agents.desc",
+  "/approvals": "nav.approvals.desc",
+  "/settings": "nav.settings.desc",
+};
+
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
 export function Sidebar() {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
@@ -27,6 +47,7 @@ export function Sidebar() {
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen);
   // P3 修复：从 useUiStore 订阅读取，轮询由 AppShell 单点执行
   const pendingCount = useUiStore((s) => s.pendingApprovalsCount);
+  const t = useTranslations("shell");
 
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见
   const { role } = useCurrentWorkspaceRole();
@@ -115,6 +136,15 @@ export function Sidebar() {
     [activeSet],
   );
 
+  const localizeItem = useCallback(
+    (item: NavItem): NavItem => ({
+      ...item,
+      label: NAV_LABEL_KEYS[item.href] ? t(NAV_LABEL_KEYS[item.href]) : item.label,
+      description: NAV_DESC_KEYS[item.href] ? t(NAV_DESC_KEYS[item.href]) : item.description,
+    }),
+    [t],
+  );
+
   // ---- 桌面端始终可见 ----
   const showContentDesktop = !isMobile;
 
@@ -150,7 +180,7 @@ export function Sidebar() {
             type="button"
             onClick={toggleSidebar}
             className="text-muted-foreground hover:text-foreground flex size-7 items-center justify-center rounded-lg transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-            aria-label={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
+            aria-label={sidebarCollapsed ? t("sidebar.expand") : t("sidebar.collapse")}
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="size-[18px]" />
@@ -196,7 +226,7 @@ export function Sidebar() {
           return (
             <SidebarNavItem
               key={item.href}
-              item={item}
+              item={localizeItem(item)}
               collapsed={sidebarCollapsed}
               isActive={isActive(item.href)}
             />
@@ -210,8 +240,8 @@ export function Sidebar() {
         <button
           type="button"
           onClick={() => setFeedbackOpen(true)}
-          title="提交问题或建议"
-          aria-label="意见反馈"
+          title={t("sidebar.feedbackHint")}
+          aria-label={t("sidebar.feedbackAria")}
           className={cn(
             "flex items-center rounded-xl h-10 text-sm font-medium transition-all duration-150 relative group/feedback w-full",
             "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
@@ -229,7 +259,7 @@ export function Sidebar() {
               sidebarCollapsed ? "opacity-0 w-0" : "opacity-100 w-auto",
             )}
           >
-            意见反馈
+            {t("sidebar.feedbackAria")}
           </span>
         </button>
 
@@ -239,7 +269,7 @@ export function Sidebar() {
             return (
               <SidebarNavItem
                 key={item.href}
-                item={item}
+                item={localizeItem(item)}
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}
                 count={pendingCount}
@@ -249,7 +279,7 @@ export function Sidebar() {
           return (
             <SidebarNavItem
               key={item.href}
-              item={item}
+              item={localizeItem(item)}
               collapsed={sidebarCollapsed}
               isActive={isActive(item.href)}
             />
@@ -304,7 +334,7 @@ export function Sidebar() {
                     type="button"
                     onClick={() => setMobileSidebarOpen(false)}
                     className="hover:bg-sidebar-accent text-muted-foreground hover:text-sidebar-foreground flex size-7 items-center justify-center rounded-full transition-colors"
-                    aria-label="关闭侧边栏"
+                    aria-label={t("sidebar.close")}
                   >
                     <X className="size-4" />
                   </button>

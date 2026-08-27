@@ -2314,6 +2314,33 @@ model Invite {
 }
 
 // ============================================================
+// 模型用量明细（设置 → 用量管理页的真实数据源）
+// —— 每次真实 LLM 调用一行：input/output tokens 来自 provider
+//    返回的 usage（流式经 include_usage / Anthropic message_start+
+//    message_delta 尾帧解析），credits 按 token 计费表换算。
+// —— 系统编排调用（cron / 内部 agent）可能无用户态，userId 可空。
+// ============================================================
+model ModelUsageRecord {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  provider     String
+  model        String
+  product      String   @default("Chat") // 产品端：Chat | Research | Agent | ContentFactory | System
+  source       String? // 使用记录描述（如 智能对话 / 研究编排）
+  inputTokens  Int
+  outputTokens Int
+  totalTokens  Int
+  creditsUsed  Float    @default(0)
+  latencyMs    Int?
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([userId, createdAt])
+  @@index([model, createdAt])
+}
+
+// ============================================================
 // Phase 1 密钥与偏好（账户中心 Settings）
 // ============================================================
 model Secret {

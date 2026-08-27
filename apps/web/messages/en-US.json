@@ -1,0 +1,188 @@
+{
+  "shell": {
+    "sidebar": {
+      "expand": "Expand sidebar",
+      "collapse": "Collapse sidebar",
+      "close": "Close sidebar",
+      "feedbackAria": "Feedback",
+      "feedbackHint": "Share issues or suggestions"
+    },
+    "nav": {
+      "chat": { "label": "New Chat", "desc": "The super entry to launch requests, conversations and tasks" },
+      "spaces": { "label": "Spaces", "desc": "AI work units for clients / orders / markets" },
+      "automations": { "label": "Automations", "desc": "Control center for scheduled tasks, history and templates" },
+      "agents": { "label": "Agents", "desc": "Manage Orrix digital workers — view, configure and monitor agent runs" },
+      "brain": { "label": "Brain", "desc": "Control hub for memory, skills and connectors" },
+      "contentFactory": { "label": "Content Factory", "desc": "Auditable IP content factory: deconstruct → script → generate → pick → compose → distribute → monitor" },
+      "recent": { "label": "Recent", "desc": "Continue your recent chats, projects, tasks and files" },
+      "approvals": { "label": "Approvals", "desc": "Task interception approvals and Harness upgrade proposals" },
+      "settings": { "label": "Settings", "desc": "Organization, team, model routing and upgrade approvals" }
+    },
+    "brainChildren": {
+      "memory": "Memory",
+      "knowledgeHub": "Knowledge Hub",
+      "skills": "Skills",
+      "plugins": "Plugins",
+      "connectors": "Connectors",
+      "industryPacks": "Industry Packs"
+    },
+    "growth": {
+      "workspace": "Workspace",
+      "projects": "Projects",
+      "assets": "Assets",
+      "monitor": "Monitor"
+    },
+    "recent": {
+      "title": "Recent",
+      "search": "Search past conversations",
+      "types": {
+        "conversation": "Chats",
+        "task": "Tasks",
+        "project": "Projects",
+        "file": "Files",
+        "upgrade": "Reports"
+      },
+      "chipCollapse": "Collapse {type} records",
+      "chipExpand": "Expand {type} records",
+      "loading": "Loading…",
+      "loadFailed": "Load failed",
+      "emptyAll": "No records to display",
+      "emptyFiltered": "No matching records",
+      "seeAll": "View all →",
+      "seeAllMore": "{count} more · View all →"
+    },
+    "topbar": {
+      "openMenu": "Open menu",
+      "retryToast": "Reconnection of EventStream requested…",
+      "dotAria": "ORRIX Edge stream status: {status} (click for details)",
+      "panelDialogLabel": "ORRIX Edge stream connection status",
+      "panelTitle": "ORRIX Edge Stream",
+      "panelStatusLabel": "Status: ",
+      "retry": "Retry connection",
+      "resetBackoff": "Reset backoff",
+      "manage": "Manage connection",
+      "bellAria": "Approval notifications",
+      "bellAriaCount": "Approval notifications ({count} pending)",
+      "bellTitle": "Approval notifications",
+      "bellTitleCount": "{count} pending approvals",
+      "status": {
+        "unknown": { "label": "Unknown", "desc": "ORRIX Edge stream status not yet available." },
+        "connected": { "label": "Connected", "desc": "ORRIX Edge live stream is running, events pushing normally." },
+        "connecting": { "label": "Connecting", "desc": "Establishing event stream connection to ORRIX Edge Gateway…" },
+        "reconnecting": { "label": "Reconnecting", "desc": "Auto-reconnecting after interruption; events may be delayed." },
+        "fallback-polling": { "label": "Polling Fallback", "desc": "Live stream degraded to polling mode (baseline UX kept, real-time reduced)." },
+        "disconnected": { "label": "Disconnected", "desc": "ORRIX Edge live stream disconnected; new events won't push. Check connection manually." },
+        "idle": { "label": "Idle", "desc": "Not on an Agent session page; the global stream is inactive (settings/admin pages don't rely on it)." }
+      }
+    },
+    "account": {
+      "title": "Account Menu",
+      "freePlan": "Free Plan",
+      "proPlan": "Pro Plan",
+      "enterprisePlan": "Enterprise Plan",
+      "freeBadge": "Free",
+      "proBadge": "Pro",
+      "enterpriseBadge": "Enterprise",
+      "pointsText": "Points",
+      "subPoints": "Sub. Points",
+      "dailyPoints": "Daily Reward",
+      "fallbackUser": "Account",
+      "testCenter": "Test Center",
+      "inviteManagement": "Invitation Campaigns",
+      "userFeedback": "User Feedback",
+      "settings": "Settings",
+      "rewards": "Rewards",
+      "language": "Language",
+      "docs": "Documentation",
+      "logout": "Log Out",
+      "login": "Log In",
+      "back": "Back"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close settings",
+    "loading": "Loading...",
+    "plan": {
+      "free": "Free",
+      "pro": "Pro",
+      "enterprise": "Enterprise"
+    },
+    "groups": {
+      "account": "Account & Billing",
+      "agentsIntegrations": "Agents & Integrations",
+      "governance": "Governance & Audit"
+    },
+    "items": {
+      "profile": "Profile",
+      "preferences": "Preferences",
+      "usage": "Usage",
+      "billing": "Subscription",
+      "security": "Security",
+      "models": "Model Routing",
+      "automation": "Automation Level",
+      "connectors": "Connector Auth",
+      "channels": "Channels",
+      "mcp": "MCP Servers",
+      "capabilities": "Capabilities",
+      "industryPacks": "Industry Packs",
+      "browserProfiles": "Browser Profiles",
+      "kanban": "Kanban",
+      "topK": "topK Search",
+      "skillDrafts": "Skill Drafts",
+      "harness": "Harness Approvals",
+      "audit": "Audit Logs"
+    }
+  },
+  "preferences": {
+    "title": "Preferences",
+    "subtitle": "Customize your theme appearance, default workspace, and notification frequency",
+    "appearance": {
+      "heading": "Theme Appearance",
+      "dark": "Dark Mode",
+      "darkDesc": "Classic geek dark",
+      "light": "Light Mode",
+      "lightDesc": "Soft bright light",
+      "system": "Follow System",
+      "systemDesc": "Smart adaptive"
+    },
+    "interface": {
+      "heading": "Interface & Runtime",
+      "language": "Interface Language",
+      "defaultWorkspace": "Default Workspace",
+      "noWorkspace": "No workspace available",
+      "selectWorkspace": "Select a default workspace",
+      "noWorkspaceHint": "Your account is not assigned to any workspace. Contact an admin or log in again to initialize a default workspace."
+    },
+    "notifications": {
+      "heading": "Notification Frequency",
+      "email": "Email Subscriptions",
+      "system": "Console Real-time Notifications",
+      "taskCompleted": "Task Completed",
+      "taskCompletedDesc": "Get a summary when an agent finishes execution",
+      "workflowFailed": "Workflow Failure",
+      "workflowFailedDesc": "Triggered on node timeout or missing permissions",
+      "approvalPending": "Approval Pending",
+      "approvalPendingDesc": "When an L3 high-risk action awaits your approval",
+      "weeklySummary": "Weekly Operations Brief",
+      "weeklySummaryDesc": "Aggregated KPI performance and evolution results",
+      "approvalRequest": "Approval Request",
+      "approvalRequestDesc": "Right panel flashes",
+      "proposalGenerated": "Proposal Generated",
+      "proposalGeneratedDesc": "Canary rollout ready",
+      "connectorFailure": "Connector Failure",
+      "connectorFailureDesc": "Re-authentication required"
+    },
+    "save": "Save Preferences",
+    "saving": "Saving...",
+    "success": "Preferences saved",
+    "saveFailed": "Failed to save. Please try again.",
+    "loadFailed": "Failed to load data",
+    "workspaceLoadFailed": "Failed to load workspace list",
+    "languageOptions": {
+      "zh-CN": "简体中文 (Simplified Chinese)",
+      "en-US": "English (US)",
+      "zh-TW": "繁體中文 (Traditional Chinese)"
+    }
+  }
+}

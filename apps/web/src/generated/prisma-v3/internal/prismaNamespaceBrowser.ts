@@ -125,6 +125,7 @@ export const ModelName = {
   CreditLedger: 'CreditLedger',
   RewardLedger: 'RewardLedger',
   Invite: 'Invite',
+  ModelUsageRecord: 'ModelUsageRecord',
   Secret: 'Secret',
   ApiKey: 'ApiKey',
   UserPreference: 'UserPreference',
@@ -1747,6 +1748,25 @@ export const InviteScalarFieldEnum = {
 } as const
 
 export type InviteScalarFieldEnum = (typeof InviteScalarFieldEnum)[keyof typeof InviteScalarFieldEnum]
+
+
+export const ModelUsageRecordScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  provider: 'provider',
+  model: 'model',
+  product: 'product',
+  source: 'source',
+  inputTokens: 'inputTokens',
+  outputTokens: 'outputTokens',
+  totalTokens: 'totalTokens',
+  creditsUsed: 'creditsUsed',
+  latencyMs: 'latencyMs',
+  createdAt: 'createdAt'
+} as const
+
+export type ModelUsageRecordScalarFieldEnum = (typeof ModelUsageRecordScalarFieldEnum)[keyof typeof ModelUsageRecordScalarFieldEnum]
 
 
 export const SecretScalarFieldEnum = {

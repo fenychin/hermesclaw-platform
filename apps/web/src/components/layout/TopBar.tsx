@@ -13,6 +13,7 @@ import { AccountMenu } from "./AccountMenu";
 import { cn } from "@/lib/utils";
 import { requestEventStreamReconnect } from "@/hooks/useExecutionEvents";
 import { toast } from "sonner";
+import { useTranslations } from "next-intl";
 import type { EventStreamStatus } from "@/stores/session-store";
 
 // ============================================================
@@ -27,45 +28,15 @@ import type { EventStreamStatus } from "@/stores/session-store";
 
 const STATUS_DOT_META: Record<
   EventStreamStatus,
-  { color: string; label: string; description: string; severity: "ok" | "warn" | "down" }
+  { color: string; severity: "ok" | "warn" | "down" }
 > = {
-  connected: {
-    color: "bg-success",
-    label: "已连接",
-    description: "ORRIX Edge 实时流运行中，事件正常推送。",
-    severity: "ok",
-  },
-  connecting: {
-    color: "bg-success animate-pulse",
-    label: "连接中",
-    description: "正在与 ORRIX Edge Gateway 建立事件流连接……",
-    severity: "ok",
-  },
-  reconnecting: {
-    color: "bg-warning animate-pulse",
-    label: "重连中",
-    description: "连接中断后正在自动重连，事件可能延迟到达。",
-    severity: "warn",
-  },
-  "fallback-polling": {
-    color: "bg-warning",
-    label: "轮询降级",
-    description: "实时流降级为轮询模式（基础体验可保证，实时性下降）。",
-    severity: "warn",
-  },
-  disconnected: {
-    color: "bg-danger",
-    label: "已断开",
-    description: "ORRIX Edge 实时流已断开，新事件不会主动推送，需手动检查连接。",
-    severity: "down",
-  },
+  connected: { color: "bg-success", severity: "ok" },
+  connecting: { color: "bg-success animate-pulse", severity: "ok" },
+  reconnecting: { color: "bg-warning animate-pulse", severity: "warn" },
+  "fallback-polling": { color: "bg-warning", severity: "warn" },
+  disconnected: { color: "bg-danger", severity: "down" },
   // §L.15：用户未在 Agent 会话页面，全局流无关（灰色，无告警）
-  idle: {
-    color: "bg-muted-foreground/40",
-    label: "未激活",
-    description: "当前不在 Agent 会话页面，全局事件流未激活（设置/管理类页面不依赖它）。",
-    severity: "ok",
-  },
+  idle: { color: "bg-muted-foreground/40", severity: "ok" },
 };
 
 const SEVERITY_RING: Record<"ok" | "warn" | "down", string> = {
@@ -76,12 +47,19 @@ const SEVERITY_RING: Record<"ok" | "warn" | "down", string> = {
 
 const StatusDot = memo(function StatusDot() {
   const status = useEventStreamStatus();
-  const meta = STATUS_DOT_META[status] ?? {
-    color: "bg-muted-foreground",
-    label: "未知",
-    description: "尚未获取 ORRIX Edge 实时流状态。",
-    severity: "ok" as const,
+  const t = useTranslations("shell");
+  const statusTexts: Record<string, { label: string; description: string }> = {
+    connected: { label: t("topbar.status.connected.label"), description: t("topbar.status.connected.desc") },
+    connecting: { label: t("topbar.status.connecting.label"), description: t("topbar.status.connecting.desc") },
+    reconnecting: { label: t("topbar.status.reconnecting.label"), description: t("topbar.status.reconnecting.desc") },
+    "fallback-polling": { label: t("topbar.status.fallback-polling.label"), description: t("topbar.status.fallback-polling.desc") },
+    disconnected: { label: t("topbar.status.disconnected.label"), description: t("topbar.status.disconnected.desc") },
+    idle: { label: t("topbar.status.idle.label"), description: t("topbar.status.idle.desc") },
   };
+  const meta = STATUS_DOT_META[status] ?? { color: "bg-muted-foreground", severity: "ok" as const };
+  const text =
+    statusTexts[status] ??
+    { label: t("topbar.status.unknown.label"), description: t("topbar.status.unknown.desc") };
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [popoverPos, setPopoverPos] = useState<{ top: number; right: number } | null>(null);
@@ -144,9 +122,9 @@ const StatusDot = memo(function StatusDot() {
   // 触发 custom event 让所有 hook 实例重置 retryCount + 重新 connectWS
   const handleRetryReconnect = useCallback(() => {
     requestEventStreamReconnect();
-    toast.success("已请求重试连接 EventStream…", { duration: 2000 });
+    toast.success(t("topbar.retryToast"), { duration: 2000 });
     setIsOpen(false);
-  }, []);
+  }, [t]);
 
   const panelTransition = reducedMotion
     ? { duration: 0 }
@@ -161,8 +139,8 @@ const StatusDot = memo(function StatusDot() {
         ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        title={meta.label}
-        aria-label={`ORRIX Edge 实时流状态：${meta.label}（点击查看详情）`}
+        title={text.label}
+        aria-label={t("topbar.dotAria", { status: text.label })}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={cn(
@@ -206,7 +184,7 @@ const StatusDot = memo(function StatusDot() {
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={panelTransition}
               role="dialog"
-              aria-label="ORRIX Edge 实时流连接状态"
+              aria-label={t("topbar.panelDialogLabel")}
               style={{
                 position: "fixed",
                 top: popoverPos.top,
@@ -226,18 +204,19 @@ const StatusDot = memo(function StatusDot() {
                   <div className="flex items-center gap-1.5">
                     <span className={cn("size-2 rounded-full", meta.color)} />
                     <h3 className="text-foreground text-sm font-semibold">
-                      ORRIX Edge 实时流
+                      {t("topbar.panelTitle")}
                     </h3>
                   </div>
                   <p className="text-muted-foreground text-xs mt-0.5">
-                    状态：<span className="text-foreground font-medium">{meta.label}</span>
+                    {t("topbar.panelStatusLabel")}
+                    <span className="text-foreground font-medium">{text.label}</span>
                   </p>
                 </div>
               </div>
 
               {/* Body：状态说明 */}
               <div className="px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-                {meta.description}
+                {text.description}
               </div>
 
               {/* Footer：操作入口 — 状态自适应 */}
@@ -252,9 +231,9 @@ const StatusDot = memo(function StatusDot() {
                   >
                     <span className="flex items-center gap-1.5">
                       <RefreshCw className="size-3.5" />
-                      重试连接
+                      {t("topbar.retry")}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">重置退避</span>
+                    <span className="text-[10px] text-muted-foreground">{t("topbar.resetBackoff")}</span>
                   </button>
                 )}
                 <button
@@ -262,7 +241,7 @@ const StatusDot = memo(function StatusDot() {
                   onClick={goToRuntimeSettings}
                   className="text-foreground hover:bg-accent flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors"
                 >
-                  <span>管理连接</span>
+                  <span>{t("topbar.manage")}</span>
                   <ArrowRight className="text-muted-foreground size-3.5" />
                 </button>
               </div>
@@ -286,6 +265,7 @@ const StatusDot = memo(function StatusDot() {
 const NotificationBell = memo(function NotificationBell() {
   const pendingCount = useUiStore((s) => s.pendingApprovalsCount);
   const router = useRouter();
+  const t = useTranslations("shell");
 
   return (
     <button
@@ -294,8 +274,8 @@ const NotificationBell = memo(function NotificationBell() {
       className={cn(
         "hover:bg-accent text-muted-foreground hover:text-foreground relative flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
-      aria-label={`审批通知${pendingCount > 0 ? `（${pendingCount} 项待处理）` : ""}`}
-      title={pendingCount > 0 ? `${pendingCount} 项待审批` : "审批通知"}
+      aria-label={pendingCount > 0 ? t("topbar.bellAriaCount", { count: pendingCount }) : t("topbar.bellAria")}
+      title={pendingCount > 0 ? t("topbar.bellTitleCount", { count: pendingCount }) : t("topbar.bellTitle")}
     >
       <Bell className="size-4" />
       {pendingCount > 0 && (
@@ -316,6 +296,7 @@ const NotificationBell = memo(function NotificationBell() {
 
 export const TopBar = memo(function TopBar() {
   const toggleMobileSidebar = useUiStore((s) => s.toggleMobileSidebar);
+  const t = useTranslations("shell");
 
   return (
     <header className="border-border bg-background/80 sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between border-b px-4 backdrop-blur-sm">
@@ -325,7 +306,7 @@ export const TopBar = memo(function TopBar() {
           type="button"
           onClick={toggleMobileSidebar}
           className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 lg:hidden"
-          aria-label="打开菜单"
+          aria-label={t("topbar.openMenu")}
         >
           <Menu className="size-4" />
         </button>

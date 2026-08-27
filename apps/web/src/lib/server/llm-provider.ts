@@ -11,6 +11,8 @@ import anthropic from "../anthropic"
 import { parseJsonLoose } from "./harness-llm"
 import type { ModelProvider } from "../../types/chat"
 import { storeReceipt } from "@/lib/server/receipt-store"
+import { recordModelUsage } from "./model-usage"
+import { getLlmUsageContext } from "./llm-usage-context"
 
 // ---- LLM Token 使用统计（Phase 2.5.3）----
 
@@ -34,12 +36,18 @@ let llmUsageStats: LlmUsageStats = {
 
 /**
  * 记录 LLM 调用的 token 使用情况
+ *
+ * 双轨持久化：
+ * 1. 内存统计（getLlmUsageStats，测试/监控用）
+ * 2. ModelUsageRecord 表（经 AsyncLocalStorage 上下文归属工作区/用户，
+ *    fire-and-forget 不阻塞对话主链路）
  */
 export function recordLlmUsage(
   provider: string,
   model: string,
   inputTokens: number,
   outputTokens: number,
+  latencyMs?: number,
 ): void {
   llmUsageStats.totalCalls++
   llmUsageStats.totalInputTokens += inputTokens
@@ -47,6 +55,22 @@ export function recordLlmUsage(
   llmUsageStats.totalTokens += inputTokens + outputTokens
   llmUsageStats.callsByProvider[provider] = (llmUsageStats.callsByProvider[provider] || 0) + 1
   llmUsageStats.callsByModel[model] = (llmUsageStats.callsByModel[model] || 0) + 1
+
+  // 无上下文（评估脚本等内部调用）只记内存，不落库
+  const usageContext = getLlmUsageContext()
+  if (!usageContext?.workspaceId) return
+
+  recordModelUsage({
+    workspaceId: usageContext.workspaceId,
+    userId: usageContext.userId,
+    provider,
+    model,
+    inputTokens,
+    outputTokens,
+    product: usageContext.product,
+    source: usageContext.sourceLabel,
+    ...(typeof latencyMs === "number" ? { latencyMs } : {}),
+  })
 }
 
 /**
@@ -1269,6 +1293,12 @@ async function streamOpenAICompatShared({
     max_tokens: maxTokens,
     temperature: resolveTemperature,
     stream: true,
+    // 请求上游在流末尾下发真实 token 用量帧（OpenAI 兼容规范）。
+    // DeepSeek/Moonshot/Z.AI 已文档化支持；MiniMax 未确认该字段故跳过（其末帧通常自带 usage），
+    // 避免未知字段被严格校验拒绝、破坏既有流式链路。
+    ...(providerName.toLowerCase() === "minimax"
+      ? {}
+      : { stream_options: { include_usage: true } }),
     messages: [
       { role: "system", content: ensureNonEmptyContent(system) },
       ...messages.map((m) => {
@@ -1320,6 +1350,22 @@ async function streamOpenAICompatShared({
     throw new Error(`${providerName} 响应流为空`)
   }
 
+  // 流式真实用量跟踪（usage 帧捕获 → finally 统一落库）
+  const streamStartedAt = Date.now()
+  let usagePromptTokens = 0
+  let usageCompletionTokens = 0
+  const finalizeStreamUsage = () => {
+    if (usagePromptTokens > 0 || usageCompletionTokens > 0) {
+      recordLlmUsage(
+        providerName.toLowerCase(),
+        model,
+        usagePromptTokens,
+        usageCompletionTokens,
+        Date.now() - streamStartedAt,
+      )
+    }
+  }
+
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   // 行缓冲：保留跨 chunk 的不完整行，避免 TCP 切包时 JSON.parse 失败丢失 token
@@ -1354,6 +1400,11 @@ async function streamOpenAICompatShared({
 
         try {
           const parsed = JSON.parse(data)
+          // 捕获 usage 帧（开启 stream_options.include_usage 后上游在流尾回传真实用量）
+          if (parsed.usage) {
+            usagePromptTokens = parsed.usage.prompt_tokens ?? usagePromptTokens
+            usageCompletionTokens = parsed.usage.completion_tokens ?? usageCompletionTokens
+          }
           const choice = parsed.choices?.[0]
           const delta = choice?.delta
           if (delta) {
@@ -1391,6 +1442,11 @@ async function streamOpenAICompatShared({
       if (data !== "[DONE]") {
         try {
           const parsed = JSON.parse(data)
+          // 缓冲残帧同样尝试捕获 usage（上游把用量放最后一帧时的兜底）
+          if (parsed.usage) {
+            usagePromptTokens = parsed.usage.prompt_tokens ?? usagePromptTokens
+            usageCompletionTokens = parsed.usage.completion_tokens ?? usageCompletionTokens
+          }
           const delta = parsed.choices?.[0]?.delta
           if (delta) {
             if (delta.reasoning_content) {
@@ -1415,6 +1471,7 @@ async function streamOpenAICompatShared({
     }
   } finally {
     reader.releaseLock()
+    finalizeStreamUsage()
   }
 }
 
@@ -1498,8 +1555,17 @@ async function streamAnthropicShared({
   // 累积 tool_use blocks（Anthropic 在 content_block_stop 事件给出完整 tool_use）
   const pendingToolCalls: ChatToolCall[] = []
 
+  // 真实 token 用量捕获：message_start 给 input_tokens，message_delta 给累计 output_tokens
+  const anthropicStreamStartedAt = Date.now()
+  let anthropicInputTokens = 0
+  let anthropicOutputTokens = 0
+
   for await (const event of stream) {
-    if (event.type === "content_block_delta" && event.delta) {
+    if (event.type === "message_start") {
+      anthropicInputTokens = event.message.usage?.input_tokens ?? 0
+    } else if (event.type === "message_delta") {
+      anthropicOutputTokens = Math.max(anthropicOutputTokens, event.usage.output_tokens ?? 0)
+    } else if (event.type === "content_block_delta" && event.delta) {
       if (event.delta.type === "text_delta" && event.delta.text) {
         await onDelta(event.delta.text, false)
       } else if (event.delta.type === "thinking_delta" && (event.delta as any).thinking) {
@@ -1518,6 +1584,15 @@ async function streamAnthropicShared({
       }
     }
   }
+
+  // 流结束：落库真实用量（recordLlmUsage 内部按上下文持久化到 ModelUsageRecord）
+  recordLlmUsage(
+    "anthropic",
+    model,
+    anthropicInputTokens,
+    anthropicOutputTokens,
+    Date.now() - anthropicStreamStartedAt,
+  )
 
   // 流结束后 flush tool_calls
   if (onToolCall && pendingToolCalls.length > 0) {

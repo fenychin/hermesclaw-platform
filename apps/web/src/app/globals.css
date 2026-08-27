@@ -6,7 +6,7 @@
 
 /*
   HermesClaw 设计系统 token 地基（Vercel-aligned）
-  —— 全站强制深色：:root 与 .dark 同值，避免首屏闪白与门户(portal)层脱离 .dark 作用域时丢色。
+  —— 主题双轨：:root 为浅色（默认），.dark 覆盖为深色；由 ThemeProvider + 首屏防闪白脚本切换。
   —— 骨架配色对齐 Vercel 单色体系（近黑/近白/灰阶），通过明度对比而非色相建立层次。
   —— 品牌紫 #7c5cff 降权为 --brand：仅用于 logo / 主 CTA / focus ring / active 指示，
      不再作为 --primary 按钮背景，避免高饱和紫喧宾夺主。
@@ -14,7 +14,89 @@
   —— 边框即分层：1px solid var(--border)，几乎不用阴影（shadow-opacity: 0）。
   —— 所有 --color-* 经下方 @theme inline 注册为 Tailwind 工具类。
 */
-:root,
+/* 浅色主题（默认 :root）—— Vercel 单色骨架的明色反转 */
+:root {
+  /* —— 基础语义色（Vercel 单色骨架）—— */
+  --background: #ffffff;           /* 页面主背景 — Vercel 纯白 */
+  --foreground: #0a0a0a;           /* 一级文字 — 近黑，高对比 */
+  --card: #ffffff;                 /* 卡片背景 */
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;              /* 浮层背景 */
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;              /* 主按钮色 — 单色近黑 */
+  --primary-foreground: #ffffff;   /* 主按钮文字 — 白色 */
+  --secondary: #f4f4f5;            /* 次级按钮 */
+  --secondary-foreground: #0a0a0a;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b7280;     /* 二级文字 — 中灰 */
+  --accent: #f4f4f5;               /* hover 背景 */
+  --accent-foreground: #0a0a0a;
+  --destructive: #dc2626;          /* 风险色 */
+  --destructive-foreground: #ffffff;
+  --border: #e4e4e7;               /* 分隔线 */
+  --input: #d4d4d8;                /* 输入框边框 */
+  --ring: #7c5cff;                 /* 焦点环 = 品牌紫 */
+  --radius: 0.5rem;                /* Vercel 圆角基准 8px */
+
+  /* 圆角梯度（基于 --radius 0.5rem） */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-xl: calc(var(--radius) * 2);
+  --radius-card: calc(var(--radius) * 1.5);   /* 卡片 12px */
+  --radius-input: var(--radius);              /* 输入框 8px */
+  --radius-badge: 0.5rem;                     /* badge 8px */
+  --spacing-card-padding: 1rem;               /* 卡片内边距 16px */
+
+  /* —— 图表色（Vercel 蓝色梯度）—— */
+  --chart-1: #91c5ff;
+  --chart-2: #3a81f6;
+  --chart-3: #2563ef;
+  --chart-4: #1a4eda;
+  --chart-5: #1f3fad;
+  /* ─── Data Visualization Palette (--viz-*) ─── */
+  --viz-1: #3b82f6;
+  --viz-2: #10b981;
+  --viz-3: #f59e0b;
+  --viz-4: #8b5cf6;
+  --viz-5: #ec4899;
+  --viz-6: #06b6d4;
+  --viz-7: #6366f1;
+  --viz-8: #84cc16;
+  --viz-9: #f97316;
+  --viz-10: #6b7280;
+
+  /* —— 二维码 —— */
+  --qr-surface: #ffffff;
+  --qr-module: #0a0a0a;
+
+  /* —— 侧边栏 —— */
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #0a0a0a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebebee;       /* 侧栏项 hover — 对齐全局 accent 层 */
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #e4e4e7;
+  --sidebar-ring: #7c5cff;
+
+  /* —— HermesClaw 品牌强调色（降权使用）—— */
+  --brand: #7c5cff;
+  --brand-foreground: #ffffff;
+  --brand-muted: #6d28d9;
+  --brand-subtle: color-mix(in srgb, var(--brand) 14%, var(--background));
+  --hint: #6b7280;
+  --brand-blue: #3a81f6;
+  --success: #16a34a;
+  --success-foreground: #ffffff;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --danger: #dc2626;
+  --overlay: #ffffff;
+  --hover: #f4f4f5;
+}
+
+/* 深色主题（.dark 覆盖 :root）—— Vercel 纯黑骨架 */
 .dark {
   /* —— 基础语义色（Vercel 单色骨架）—— */
   --background: #0a0a0a;            /* 页面主背景 — Vercel 纯黑 */
@@ -393,3 +475,62 @@
   animation: marquee 30s linear infinite;
   width: max-content;
 }
+
+/* ============================================================
+   代码高亮双主题覆写
+   highlight.js 官方样式包（github-dark.css）在 JS 组件内全局引入，
+   无法随 .dark 类切换 —— 此处按 GitHub Light/Dark 色板覆写 token，
+   深色场景值与 github-dark 原值一致，浅色场景接管为明色代码块。
+   （html:not(.dark) 双选择器优先级高于组件内的裸 .hljs 规则）
+   ============================================================ */
+
+/* —— 浅色主题：GitHub Light 色板 —— */
+html:not(.dark) .hljs {
+  color: #24292f;
+  background: #f6f8fa;
+}
+html:not(.dark) .hljs-doctag,
+html:not(.dark) .hljs-keyword,
+html:not(.dark) .hljs-meta .hljs-keyword,
+html:not(.dark) .hljs-template-tag,
+html:not(.dark) .hljs-template-variable,
+html:not(.dark) .hljs-type,
+html:not(.dark) .hljs-variable.language_ {
+  color: #cf222e;
+}
+html:not(.dark) .hljs-title,
+html:not(.dark) .hljs-title.class_,
+html:not(.dark) .hljs-title.class_.inherited__,
+html:not(.dark) .hljs-title.function_ {
+  color: #8250df;
+}
+html:not(.dark) .hljs-attr,
+html:not(.dark) .hljs-attribute,
+html:not(.dark) .hljs-literal,
+html:not(.dark) .hljs-meta,
+html:not(.dark) .hljs-number,
+html:not(.dark) .hljs-operator,
+html:not(.dark) .hljs-selector-attr,
+html:not(.dark) .hljs-selector-class,
+html:not(.dark) .hljs-selector-id,
+html:not(.dark) .hljs-variable {
+  color: #0550ae;
+}
+html:not(.dark) .hljs-string,
+html:not(.dark) .hljs-regexp {
+  color: #116329;
+}
+html:not(.dark) .hljs-comment {
+  color: #6e7781;
+}
+html:not(.dark) .hljs-built_in {
+  color: #953800;
+}
+html:not(.dark) .hljs-section,
+html:not(.dark) .hljs-name,
+html:not(.dark) .hljs-selector-tag,
+html:not(.dark) .hljs-quote {
+  color: #1a7f37;
+}
+html:not(.dark) .hljs-emphasis { font-style: italic; }
+html:not(.dark) .hljs-strong { font-weight: 600; }

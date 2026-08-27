@@ -11,6 +11,7 @@
 import { randomUUID } from "crypto";
 import { selectModel } from "@/lib/server/model-router";
 import { openChatStream } from "@/lib/server/llm-provider";
+import { withLlmUsageContext } from "@/lib/server/llm-usage-context";
 import { loadIndustryPrompt } from "@orrix/agent-os/sdk";
 import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReasoningTrace } from "@/lib/server/reasoning-trace";
@@ -481,7 +482,12 @@ export async function handleChatPost(
           }
           return od(text, isReasoning);
         };
-        return openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, wrappedDelta)
+        // 用量归因上下文：真实 workspace/user + 产品端标识，LLM 流结束时按此落库 ModelUsageRecord。
+        // 工具循环每轮 openStream 各自进入该上下文，每轮调用独立成一条用量记录（按次计费口径）。
+        return withLlmUsageContext(
+          { workspaceId: ctx.workspaceId, userId: ctx.userId, product: "Chat", sourceLabel: "智能对话" },
+          () => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, wrappedDelta),
+        )
       },
       loadPrompt: (_id: any, k: any) => {
         const base = loadIndustryPrompt(ctx.industryId ?? "default", k);

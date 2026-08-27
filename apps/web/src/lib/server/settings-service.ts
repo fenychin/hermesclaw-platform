@@ -193,7 +193,11 @@ export async function getUserPreferences(userId: string) {
         userId,
         theme: DEFAULT_PREFERENCES.theme,
         language: DEFAULT_PREFERENCES.language,
-        notificationSettings: JSON.stringify(DEFAULT_PREFERENCES),
+        // 快照只存通知配置：混入 theme/language 会导致 GET 返回时旧值回灌覆盖实时列
+        notificationSettings: JSON.stringify({
+          emailNotifications: DEFAULT_PREFERENCES.emailNotifications,
+          systemNotifications: DEFAULT_PREFERENCES.systemNotifications,
+        }),
       },
     });
     return DEFAULT_PREFERENCES;
@@ -202,12 +206,13 @@ export async function getUserPreferences(userId: string) {
   // 合并通知设置
   const savedNotifications = JSON.parse(pref.notificationSettings || "{}");
   return {
+    // 快照先展开、实时列后置：列值永远优先，兼容历史快照中残留的 theme/language
+    ...savedNotifications,
     theme: pref.theme,
     language: pref.language,
     // 数据链闭环：defaultWorkspaceId 在 schema 中为 nullable，
     // 未设置时返回空字符串而非虚拟 "default"，避免伪造工作区引用
     defaultWorkspace: pref.defaultWorkspaceId ?? "",
-    ...savedNotifications,
   };
 }
 

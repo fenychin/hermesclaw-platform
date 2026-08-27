@@ -4,6 +4,7 @@ import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Brain, ChevronDown } from "lucide-react";
 import { brainNav } from "@/config/navigation";
@@ -30,6 +31,16 @@ export const SidebarBrain = memo(function SidebarBrain({
   const router = useRouter();
   const { data: session } = useSession();
   const isGlobalAdmin = session?.user?.role === "admin";
+  const t = useTranslations("shell");
+  // href → brainChildren 翻译键映射（配置文件中的 label 为中文兜底）
+  const childLabels: Record<string, string> = {
+    "/knowledge": t("brainChildren.memory"),
+    "/knowledge-hub": t("brainChildren.knowledgeHub"),
+    "/brain/skills": t("brainChildren.skills"),
+    "/plugins": t("brainChildren.plugins"),
+    "/brain/connectors": t("brainChildren.connectors"),
+    "/industry-packs": t("brainChildren.industryPacks"),
+  };
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）
   const visibleBrainNav = brainNav.filter(
     (item) => !item.roles || item.roles.includes(isGlobalAdmin ? "admin" : "user"),
@@ -75,7 +86,7 @@ export const SidebarBrain = memo(function SidebarBrain({
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="智慧大脑"
+          title={t("nav.brain.label")}
           onPointerEnter={() => prewarm("/brain/memory")}
           onFocus={() => prewarm("/brain/memory")}
         >
@@ -91,10 +102,10 @@ export const SidebarBrain = memo(function SidebarBrain({
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="智慧大脑控制面"
+          title={t("nav.brain.desc")}
         >
           <Brain className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
-          <span className="truncate flex-1 text-left">智慧大脑</span>
+          <span className="truncate flex-1 text-left">{t("nav.brain.label")}</span>
           <span
             className={cn(
               "shrink-0 flex items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
@@ -140,7 +151,7 @@ export const SidebarBrain = memo(function SidebarBrain({
                       isChildActiveState ? "text-brand" : "text-muted-foreground",
                     )}
                   />
-                  <span className="truncate flex-1 text-left">{child.label}</span>
+                  <span className="truncate flex-1 text-left">{childLabels[child.href] ?? child.label}</span>
                 </Link>
               );
             })}

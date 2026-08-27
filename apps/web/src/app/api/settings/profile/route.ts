@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { name, action, platform } = body;
+    const { name, avatar, action, platform } = body;
 
     if (action === "disconnect") {
       if (!platform || !["twitter", "discord", "google"].includes(platform)) {
@@ -105,6 +105,27 @@ export async function POST(req: NextRequest) {
         riskLevel: "low",
         contextSnapshot: { newName: name },
       });
+    }
+
+    if (avatar && typeof avatar === "string" && avatar.trim().length > 0) {
+      // 头像 URL 仅接受站内 /uploads 路径或 http(s) 绝对地址，避免写入任意字符串
+      const trimmedAvatar = avatar.trim();
+      if (/^(\/uploads\/|https?:\/\/)/.test(trimmedAvatar)) {
+        await prisma.user.update({
+          where: { id: session.user.id },
+          data: { image: trimmedAvatar },
+        });
+        await writeAuditLog({
+          actor: session.user.email || session.user.id,
+          action: "user.profile.update",
+          targetType: "User",
+          targetId: session.user.id,
+          detail: `更新头像`,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "medium",
+          contextSnapshot: { imageUrl: trimmedAvatar },
+        });
+      }
     }
 
     return NextResponse.json({ success: true });

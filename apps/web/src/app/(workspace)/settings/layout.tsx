@@ -3,6 +3,7 @@
 import React, { useState, useSyncExternalStore, Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { useUser } from "@/hooks/use-user";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
@@ -11,18 +12,14 @@ import {
   User,
   Settings,
   CreditCard,
+  Gauge,
   Shield,
-  Code,
   Sparkles,
-  Building2,
-  Users,
   Cpu,
   Plug,
   GitBranch,
   ShieldCheck,
   ScrollText,
-  ShieldAlert,
-  Palette,
   PackageOpen,
   Globe,
   MessageSquare,
@@ -31,7 +28,6 @@ import {
   LayoutGrid,
   Search,
   FileEdit,
-  Cloud,
   ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
@@ -54,7 +50,7 @@ import { cn } from "@/lib/utils";
  * 所有被隐藏的页面文件保留，可通过直接 URL 访问，便于后续阶段恢复。
  */
 type SettingsNavItem = {
-  label: string;
+  labelKey: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   ownerOnly?: boolean;
@@ -62,7 +58,7 @@ type SettingsNavItem = {
 
 type SettingsGroup = {
   key: string;
-  label: string;
+  labelKey: string;
   items: SettingsNavItem[];
 };
 
@@ -70,13 +66,15 @@ const DEFAULT_EXPANDED_GROUP_KEYS: ReadonlySet<string> = new Set(["account"]);
 const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "account",
-    label: "账户与计费",
+    labelKey: "groups.account",
     items: [
-      { label: "个人资料", href: "/settings/profile", icon: User },
-      { label: "偏好设置", href: "/settings/preferences", icon: Settings },
-      { label: "账户账单", href: "/settings/billing", icon: CreditCard },
+      { labelKey: "items.profile", href: "/settings/profile", icon: User },
+      { labelKey: "items.preferences", href: "/settings/preferences", icon: Settings },
+      // 用量管理：真实模型 / token 用量与积分消耗（位于「订阅管理」上方）
+      { labelKey: "items.usage", href: "/settings/usage", icon: Gauge },
+      { labelKey: "items.billing", href: "/settings/billing", icon: CreditCard },
       // 安全设置：修改密码、两步验证、活跃设备 — 邀约闭环用户首次登录后在此修改临时密码
-      { label: "安全", href: "/settings/security", icon: Shield },
+      { labelKey: "items.security", href: "/settings/security", icon: Shield },
       // MVP 简化：隐藏「受保护密钥」与「API 密钥」——读取链路断裂，待下游消费方落地后恢复
       // { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
       // { label: "API 密钥", href: "/settings/api-keys", icon: Code },
@@ -95,34 +93,34 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
   // },
   {
     key: "agents-integrations",
-    label: "智能体与集成",
+    labelKey: "groups.agentsIntegrations",
     items: [
-      { label: "模型路由", href: "/settings/models", icon: Cpu },
-      { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
-      { label: "连接器授权", href: "/settings/system?section=connectors", icon: Plug },
-      { label: "渠道", href: "/settings/channels", icon: MessageSquare },
-      { label: "MCP Servers", href: "/settings/mcp-servers", icon: Server },
-      { label: "能力注册", href: "/settings/capabilities", icon: Cpu },
-      { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
+      { labelKey: "items.models", href: "/settings/models", icon: Cpu },
+      { labelKey: "items.automation", href: "/settings/automation", icon: ShieldCheck },
+      { labelKey: "items.connectors", href: "/settings/system?section=connectors", icon: Plug },
+      { labelKey: "items.channels", href: "/settings/channels", icon: MessageSquare },
+      { labelKey: "items.mcp", href: "/settings/mcp-servers", icon: Server },
+      { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu },
+      { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
-      { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
+      { labelKey: "items.browserProfiles", href: "/settings/system?section=browser-profiles", icon: Globe },
       // §L.18：从智慧大脑收回的 4 个治理面入口（合适的时候再提炼为独立分区）
-      { label: "协作看版", href: "/workspace/agents/kanban", icon: LayoutGrid },
-      { label: "topK 检索", href: "/brain/memory-search", icon: Search },
-      { label: "自学习草稿", href: "/brain/skill-drafts", icon: FileEdit },
+      { labelKey: "items.kanban", href: "/workspace/agents/kanban", icon: LayoutGrid },
+      { labelKey: "items.topK", href: "/brain/memory-search", icon: Search },
+      { labelKey: "items.skillDrafts", href: "/brain/skill-drafts", icon: FileEdit },
       // MVP 简化：隐藏「Supermemory」——0% 实现、零下游消费方，待 V2 落地后恢复
       // { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
     ],
   },
   {
     key: "governance",
-    label: "治理与审计",
+    labelKey: "groups.governance",
     items: [
       // MVP 简化：合并「Harness 治理」入口到「Harness 审批」页面（导航层合并）
       // 治理页面仍可通过 /settings/harness-governance 直接访问，或从审批页面顶部按钮跳转
       // { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
-      { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
-      { label: "审计日志", href: "/settings/system?section=audit", icon: ScrollText },
+      { labelKey: "items.harness", href: "/settings/harness", icon: GitBranch },
+      { labelKey: "items.audit", href: "/settings/system?section=audit", icon: ScrollText },
       // MVP 简化：隐藏「AGENTS 规则」——/api/agents-md 已 DEPRECATED，页面静默失败；
       // AGENTS.md 物理文件保护 OK，引导用户通过 Git 查看。待 ContextBroker 落地后恢复。
       // { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },
@@ -135,6 +133,7 @@ function SettingsSidebarNav() {
   const searchParams = useSearchParams();
   const { data: session } = useSession();
   const { members } = useWorkspaceData();
+  const t = useTranslations("settings");
 
   // P2-折叠：分组展开/折叠状态；初始默认仅展开「账户与计费」「工作空间」
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
@@ -202,7 +201,7 @@ function SettingsSidebarNav() {
               className="w-full flex items-center justify-between px-3 mb-1.5 group cursor-pointer select-none"
             >
               <span className="text-[10px] text-muted-foreground/40 font-semibold uppercase tracking-wider group-hover:text-muted-foreground/70 transition-colors">
-                {group.label}
+                {t(group.labelKey)}
               </span>
               <ChevronDown
                 className={cn(
@@ -233,7 +232,7 @@ function SettingsSidebarNav() {
                         isActive ? "text-brand" : "text-muted-foreground",
                       )}
                     />
-                    <span>{item.label}</span>
+                    <span>{t(item.labelKey)}</span>
                   </Link>
                 );
               })}
@@ -253,6 +252,7 @@ export default function SettingsLayout({
   const router = useRouter();
   const { data: session } = useSession();
   const { plan } = useUser();
+  const t = useTranslations("settings");
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -282,11 +282,11 @@ export default function SettingsLayout({
   const getBadgeStyle = () => {
     switch (plan) {
       case "pro":
-        return { text: "专业", style: "text-brand bg-brand/10 border-brand/20" };
+        return { text: t("plan.pro"), style: "text-brand bg-brand/10 border-brand/20" };
       case "enterprise":
-        return { text: "企业", style: "text-warning bg-warning/10 border-warning/20" };
+        return { text: t("plan.enterprise"), style: "text-warning bg-warning/10 border-warning/20" };
       default:
-        return { text: "免费", style: "text-muted-foreground bg-muted border-border" };
+        return { text: t("plan.free"), style: "text-muted-foreground bg-muted border-border" };
     }
   };
 
@@ -314,21 +314,21 @@ export default function SettingsLayout({
                 </svg>
               </div>
               <span className="text-foreground text-sm font-bold tracking-wide">
-                设置中心
+                {t("title")}
               </span>
             </div>
             {/* 关闭按钮 (X，右上角) */}
             <button
               onClick={() => router.push("/workspace/chat")}
               className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:border-border transition-all duration-200 shadow-sm cursor-pointer group"
-              title="关闭设置"
+              title={t("close")}
             >
               <X className="size-3 group-hover:rotate-90 transition-transform duration-300" />
             </button>
           </div>
 
           {/* 导航菜单部分 */}
-          <Suspense fallback={<div className="text-xs text-hint p-3">加载中...</div>}>
+          <Suspense fallback={<div className="text-xs text-hint p-3">{t("loading")}</div>}>
             <SettingsSidebarNav />
           </Suspense>
         </div>

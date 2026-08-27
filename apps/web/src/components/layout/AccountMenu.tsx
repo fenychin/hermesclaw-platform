@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { useTranslations, useLocale } from "next-intl";
 import { useUser } from "@/hooks/use-user";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -24,71 +25,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// 轻量级 i18n 翻译字典
-const translations = {
-  "zh-CN": {
-    title: "账户菜单",
-    freePlan: "免费版",
-    proPlan: "专业版",
-    enterprisePlan: "企业版",
-    freeBadge: "免费",
-    proBadge: "专业",
-    enterpriseBadge: "企业",
-    pointsText: "积分",
-    subPoints: "订阅积分",
-    dailyPoints: "每日奖励积分",
-    // 合并"账户设置 + 工作区设置"为单一入口，与侧栏左下角【设置】一致
-    settings: "设置",
-    rewards: "推荐奖励",
-    language: "语言",
-    docs: "文档",
-    logout: "退出登录",
-    login: "登录",
-    back: "返回",
-    currentPlan: "当前套餐",
-  },
-  "en-US": {
-    title: "Account Menu",
-    freePlan: "Free Plan",
-    proPlan: "Pro Plan",
-    enterprisePlan: "Enterprise Plan",
-    freeBadge: "Free",
-    proBadge: "Pro",
-    enterpriseBadge: "Enterprise",
-    pointsText: "Points",
-    subPoints: "Sub. Points",
-    dailyPoints: "Daily Reward",
-    settings: "Settings",
-    rewards: "Rewards",
-    language: "Language",
-    docs: "Documentation",
-    logout: "Log Out",
-    login: "Log In",
-    back: "Back",
-    currentPlan: "Current Plan",
-  },
-  "zh-TW": {
-    title: "帳戶選單",
-    freePlan: "免費版",
-    proPlan: "專業版",
-    enterprisePlan: "企業版",
-    freeBadge: "免費",
-    proBadge: "專業",
-    enterpriseBadge: "企業",
-    pointsText: "積分",
-    subPoints: "訂閱積分",
-    dailyPoints: "每日獎勵積分",
-    settings: "設定",
-    rewards: "推薦獎勵",
-    language: "語言",
-    docs: "文檔",
-    logout: "登出",
-    login: "登入",
-    back: "返回",
-    currentPlan: "當前套餐",
-  }
-};
+import { setLangCookie } from "@/i18n/lang-cookie";
 
 type LangType = "zh-CN" | "en-US" | "zh-TW";
 
@@ -101,7 +38,13 @@ interface AccountMenuProps {
 export function AccountMenu({ side = "bottom", align = "end", collapsed = false }: AccountMenuProps) {
   const { data: session } = useSession();
   const router = useRouter();
-  
+
+  // next-intl 翻译：文案与全站共用一套 messages，当前语言由 lang cookie 驱动
+  const ta = useTranslations("shell.account");
+
+  // 当前渲染 locale（SSR 一致），用于语言面板的选中标记
+  const locale = useLocale();
+
   // Zustand 全局状态
   const { points, subscriptionPoints, dailyRewardPoints, maxDailyRewardPoints, plan } = useUser();
 
@@ -114,18 +57,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [activePanel, setActivePanel] = useState<"main" | "lang">("main");
-  const [currentLang, setCurrentLang] = useState<LangType>("zh-CN");
   const [menuOpen, setMenuOpen] = useState(false);
 
   // 1. Hydration 保护与移动端屏幕检测
   useEffect(() => {
     setMounted(true);
-    
-    // 获取语言设置
-    const savedLang = localStorage.getItem("lang") as LangType;
-    if (savedLang && translations[savedLang]) {
-      setCurrentLang(savedLang);
-    }
 
     const checkScreen = () => {
       setIsMobile(window.innerWidth < 1024);
@@ -135,12 +71,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
     return () => window.removeEventListener("resize", checkScreen);
   }, []);
 
-  // 2. 语言切换动作
+  // 2. 语言切换动作：写共享 lang cookie（服务端 i18n/request.ts 据此读取）+ 刷新服务端渲染文本
   const handleLangChange = (lang: LangType) => {
-    setCurrentLang(lang);
-    localStorage.setItem("lang", lang);
-    // 写入 Cookie 供服务端可能的多语言路由识别
-    document.cookie = `lang=${lang};path=/;max-age=31536000`;
+    setLangCookie(lang);
     router.refresh();
   };
 
@@ -150,9 +83,8 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
     );
   }
 
-  const t = translations[currentLang] || translations["zh-CN"];
   const userEmail = session?.user?.email || "guest@orrix.ai";
-  
+
   // 积分计算进度百分比 (最高 100%)
   const totalPointsLimit = subscriptionPoints + 100;
   const progressPercent = Math.min(100, Math.round((points / totalPointsLimit) * 100));
@@ -161,11 +93,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   const getPlanInfo = () => {
     switch (plan) {
       case "pro":
-        return { name: t.proPlan, badge: t.proBadge, color: "text-brand bg-brand/10 border-brand/20" };
+        return { name: ta("proPlan"), badge: ta("proBadge"), color: "text-brand bg-brand/10 border-brand/20" };
       case "enterprise":
-        return { name: t.enterprisePlan, badge: t.enterpriseBadge, color: "text-warning bg-warning/10 border-warning/20" };
+        return { name: ta("enterprisePlan"), badge: ta("enterpriseBadge"), color: "text-warning bg-warning/10 border-warning/20" };
       default:
-        return { name: t.freePlan, badge: t.freeBadge, color: "text-muted-foreground bg-muted border-border" };
+        return { name: ta("freePlan"), badge: ta("freeBadge"), color: "text-muted-foreground bg-muted border-border" };
     }
   };
 
@@ -182,12 +114,12 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="size-3.5" />
-            {t.back}
+            {ta("back")}
           </button>
           <div className="text-xs font-semibold text-muted-foreground select-none pl-1">
-            {t.language}
+            {ta("language")}
           </div>
-          
+
           {/* 语言选项 */}
           <div className="space-y-1">
             {(["zh-CN", "en-US", "zh-TW"] as LangType[]).map((langKey) => (
@@ -199,7 +131,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
                 <span>
                   {langKey === "zh-CN" ? "简体中文" : langKey === "en-US" ? "English" : "繁體中文"}
                 </span>
-                {currentLang === langKey && (
+                {locale === langKey && (
                   <Check className="size-4 text-brand" />
                 )}
               </button>
@@ -233,13 +165,13 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               {planInfo.name}
             </span>
             <span className="text-muted-foreground">
-              <strong className="text-foreground font-bold">{points}</strong> {t.pointsText}
+              <strong className="text-foreground font-bold">{points}</strong> {ta("pointsText")}
             </span>
           </div>
 
           {/* 积分进度条 */}
           <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
-            <div 
+            <div
               className="h-full bg-brand rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
@@ -249,11 +181,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
           <div className="text-[11px] text-muted-foreground leading-normal space-y-0.5 pl-0.5 select-none">
             <div className="flex items-center gap-1.5">
               <span className="size-1 bg-muted-foreground/40 rounded-full" />
-              <span>{t.subPoints}: {subscriptionPoints}</span>
+              <span>{ta("subPoints")}: {subscriptionPoints}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="size-1 bg-muted-foreground/40 rounded-full" />
-              <span>{t.dailyPoints}: {dailyRewardPoints}/{maxDailyRewardPoints}</span>
+              <span>{ta("dailyPoints")}: {dailyRewardPoints}/{maxDailyRewardPoints}</span>
             </div>
           </div>
         </div>
@@ -271,7 +203,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
             <TestTube2 className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">测试中心</span>
+            <span className="flex-1 text-left">{ta("testCenter")}</span>
           </button>
 
           {/* 邀约管理（仅全局管理员可见） */}
@@ -284,7 +216,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
             >
               <Megaphone className="size-4 text-muted-foreground" />
-              <span className="flex-1 text-left">邀约管理</span>
+              <span className="flex-1 text-left">{ta("inviteManagement")}</span>
             </button>
           )}
 
@@ -298,7 +230,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
             >
               <Inbox className="size-4 text-muted-foreground" />
-              <span className="flex-1 text-left">用户反馈</span>
+              <span className="flex-1 text-left">{ta("userFeedback")}</span>
             </button>
           )}
 
@@ -313,7 +245,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
             <Settings className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">{t.settings}</span>
+            <span className="flex-1 text-left">{ta("settings")}</span>
           </button>
 
           {/* 推荐奖励 */}
@@ -325,7 +257,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
             <Gift className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">{t.rewards}</span>
+            <span className="flex-1 text-left">{ta("rewards")}</span>
           </button>
 
           {/* 语言 */}
@@ -337,7 +269,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
             <Globe className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">{t.language}</span>
+            <span className="flex-1 text-left">{ta("language")}</span>
             <ChevronRight className="size-3.5 text-muted-foreground" />
           </button>
 
@@ -350,7 +282,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
             <BookOpen className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">{t.docs}</span>
+            <span className="flex-1 text-left">{ta("docs")}</span>
             <ExternalLink className="size-3 text-muted-foreground" />
           </a>
         </div>
@@ -367,7 +299,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
           >
             <LogOut className="size-4" />
-            <span className="flex-1 text-left font-semibold">{t.logout}</span>
+            <span className="flex-1 text-left font-semibold">{ta("logout")}</span>
           </button>
         ) : (
           <button
@@ -378,7 +310,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-brand hover:bg-brand/10 transition-colors cursor-pointer"
           >
             <LogIn className="size-4" />
-            <span className="flex-1 text-left font-semibold">{t.login}</span>
+            <span className="flex-1 text-left font-semibold">{ta("login")}</span>
           </button>
         )}
 
@@ -395,10 +327,10 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   // 触发源组件 (使用 React.forwardRef 并透传 props 与 ref，确保 Base UI 注入的事件和定位 ref 能正确绑定到底层 button)
   const MenuTriggerButton = React.forwardRef<HTMLButtonElement, React.ComponentPropsWithoutRef<"button"> & { collapsed?: boolean }>(
     ({ collapsed, ...props }, ref) => (
-      <button 
+      <button
         ref={ref}
         {...props}
-        title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || "账户") : undefined}
+        title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || ta("fallbackUser")) : undefined}
         className={cn(
           "flex items-center rounded-xl bg-card hover:bg-accent transition-all duration-150 outline-none select-none cursor-pointer",
           collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "h-9 gap-2 pl-1.5 pr-2"
@@ -406,10 +338,10 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
       >
         <div className="flex size-7 items-center justify-center rounded-lg bg-brand/10 text-brand shrink-0">
           {session?.user?.image ? (
-            <img 
-              src={session.user.image} 
-              alt="User" 
-              className="size-full rounded-lg object-cover" 
+            <img
+              src={session.user.image}
+              alt="User"
+              className="size-full rounded-lg object-cover"
             />
           ) : (
             <User className="size-3.5" />
@@ -440,7 +372,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         <SheetTrigger render={<MenuTriggerButton collapsed={collapsed} />} />
         <SheetContent side="bottom" className="bg-card border-t border-border rounded-t-lg p-6 max-h-[90vh] overflow-y-auto">
           <SheetHeader className="sr-only">
-            <SheetTitle>{t.title}</SheetTitle>
+            <SheetTitle>{ta("title")}</SheetTitle>
           </SheetHeader>
           <div className="outline-none mt-2">
             {renderMenuContent(() => setMenuOpen(false))}
@@ -456,10 +388,10 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
       if (!open) setActivePanel("main"); // 关闭时切回主视图
     }}>
       <PopoverTrigger render={<MenuTriggerButton collapsed={collapsed} />} />
-      <PopoverContent 
-        side={side} 
-        align={align} 
-        sideOffset={6} 
+      <PopoverContent
+        side={side}
+        align={align}
+        sideOffset={6}
         className="w-[240px] bg-card border border-border rounded-lg p-4 shadow-xl z-50 transition-transform"
       >
         {renderMenuContent(() => setMenuOpen(false))}

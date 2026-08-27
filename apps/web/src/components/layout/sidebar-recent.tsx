@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, MessageSquare, FolderKanban, Zap, CheckSquare, File, Loader2, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "next-intl";
 import { useRecentRecords, type RecentRecordEnriched } from "@/hooks/use-recent-records";
 
 /**
@@ -92,6 +93,16 @@ interface SidebarRecentProps {
 // ============================================================
 
 export function SidebarRecent({ collapsed }: SidebarRecentProps) {
+  const t = useTranslations("shell");
+
+  const typeLabels: Record<string, string> = {
+    conversation: t("recent.types.conversation"),
+    task: t("recent.types.task"),
+    project: t("recent.types.project"),
+    file: t("recent.types.file"),
+    upgrade: t("recent.types.upgrade"),
+  };
+
   // 拉取所有记录（含治理型），由本组件做客户端过滤
   const { data: apiRecords = [], isLoading, isError } = useRecentRecords("all");
 
@@ -152,7 +163,7 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
       <Link
         href="/recent"
         className="flex items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-        title="最近"
+        title={t("recent.title")}
       >
         <span className="text-base">🕐</span>
       </Link>
@@ -169,7 +180,7 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
           className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors rounded-md flex-1"
         >
           <span className="inline-flex items-center gap-1.5">
-            <span>最近</span>
+            <span>{t("recent.title")}</span>
             {userFacingRecords.length > 0 && (
               <span className="rounded-full bg-accent/60 px-1.5 py-0.5 text-[10px] text-muted-foreground font-normal">
                 {filteredRecords.length}
@@ -184,8 +195,8 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
         <Link
           href="/recent"
           className="ml-1 inline-flex items-center justify-center rounded-md p-1 text-muted-foreground/70 hover:text-foreground hover:bg-accent/60 transition-colors"
-          title="搜索历史对话"
-          aria-label="搜索历史对话"
+          title={t("recent.search")}
+          aria-label={t("recent.search")}
         >
           <Search className="size-3.5" />
         </Link>
@@ -197,6 +208,7 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
       <div className="flex items-center gap-1 px-1.5 flex-wrap">
         {FILTER_CHIPS.map((chip) => {
           const active = activeChips.has(chip.key);
+          const chipLabel = typeLabels[chip.key] ?? chip.label;
           return (
             <button
               key={chip.key}
@@ -209,9 +221,9 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
                   : "bg-muted/30 text-muted-foreground border border-transparent hover:text-foreground hover:bg-muted/60"
               )}
               aria-expanded={active}
-              aria-label={`${active ? "收起" : "展开"}${chip.label}记录`}
+              aria-label={active ? t("recent.chipCollapse", { type: chipLabel }) : t("recent.chipExpand", { type: chipLabel })}
             >
-              <span>{chip.label}</span>
+              <span>{chipLabel}</span>
               <motion.span
                 animate={{ rotate: active ? 0 : -90 }}
                 transition={{ duration: 0.15, ease: "easeOut" }}
@@ -229,20 +241,20 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
         {isLoading ? (
           <div className="flex items-center gap-1.5 px-2 py-2 text-xs text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />
-            <span>加载中…</span>
+            <span>{t("recent.loading")}</span>
           </div>
         ) : isError ? (
-          <div className="px-2 py-2 text-xs text-muted-foreground/70">加载失败</div>
+          <div className="px-2 py-2 text-xs text-muted-foreground/70">{t("recent.loadFailed")}</div>
         ) : visibleRecords.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground/70">
-            {activeChips.size === 0 ? "暂无可显示的记录" : "无匹配记录"}
+            {activeChips.size === 0 ? t("recent.emptyAll") : t("recent.emptyFiltered")}
           </div>
         ) : (
           <AnimatePresence initial={false}>
             {visibleRecords.map((r) => {
               const Icon = ICON_MAP[r.type] || MessageSquare;
               const color = COLOR_MAP[r.type] || "text-muted-foreground";
-              const label = LABEL_MAP[r.type] || r.type;
+              const label = typeLabels[r.type] ?? LABEL_MAP[r.type] ?? r.type;
               return (
                 <motion.div
                   key={r.id}
@@ -279,8 +291,8 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
           className="text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md hover:bg-accent/40"
         >
           {isTruncated
-            ? `还有 ${filteredRecords.length - MAX_EXPANDED_COUNT} 条 · 查看全部 →`
-            : "查看全部 →"}
+            ? t("recent.seeAllMore", { count: filteredRecords.length - MAX_EXPANDED_COUNT })
+            : t("recent.seeAll")}
         </Link>
       )}
     </div>

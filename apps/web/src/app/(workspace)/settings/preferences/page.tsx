@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTheme } from "@/components/theme-provider";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { setLangCookie } from "@/i18n/lang-cookie";
 
 // Zod 字段校验规则
 // defaultWorkspace 接受空字符串：当用户暂无工作区成员关系时不应阻断表单提交
@@ -42,7 +45,7 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: (val: boole
       }`}
     >
       <span
-        className={`pointer-events-none inline-block size-4 transform rounded-full bg-foreground shadow-lg transition duration-200 ease-in-out ${
+        className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow-lg transition duration-200 ease-in-out ${
           checked ? "translate-x-4" : "translate-x-0"
         }`}
       />
@@ -52,6 +55,8 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: (val: boole
 
 export default function PreferencesSettingsPage() {
   const router = useRouter();
+  const t = useTranslations("preferences");
+  const { setTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
@@ -100,7 +105,7 @@ export default function PreferencesSettingsPage() {
             setWorkspaces(wsData);
           }
         } else {
-          toast.error("获取工作区列表失败");
+          toast.error(t("workspaceLoadFailed"));
         }
 
         if (prefRes.ok) {
@@ -115,16 +120,21 @@ export default function PreferencesSettingsPage() {
                 ? prefData.defaultWorkspace
                 : "",
           };
+          // 数据链闭环：服务端存有合法主题时才同步到 ThemeProvider；
+          // 服务端未存储时不回退，保留用户本地已选主题，避免加载即覆盖
+          if (prefData.theme === "light" || prefData.theme === "system" || prefData.theme === "dark") {
+            setTheme(prefData.theme);
+          }
           reset(normalizedPref);
         }
-      } catch (err) {
-        toast.error("拉取数据失败");
+      } catch {
+        toast.error(t("loadFailed"));
       } finally {
         setLoading(false);
       }
     }
     initData();
-  }, [reset]);
+  }, [reset, setTheme, t]);
 
   const onSubmit = async (data: PreferencesFormValues) => {
     setSaving(true);
@@ -136,19 +146,22 @@ export default function PreferencesSettingsPage() {
       });
 
       if (res.ok) {
-        toast.success("偏好设置保存成功");
-        
-        // 模拟多语言更新机制并重载会话
+        toast.success(t("success"));
+
+        // 主题即时生效：保存时同步到 ThemeProvider
+        setTheme(data.theme);
+
+        // 多语言更新机制：写入 lang cookie 并重载会话
         localStorage.setItem("lang", data.language);
-        document.cookie = `lang=${data.language};path=/;max-age=31536000`;
-        
+        setLangCookie(data.language);
+
         // 调用 Next.js router.refresh 刷新整个页面文字
         router.refresh();
       } else {
         throw new Error();
       }
     } catch {
-      toast.error("保存失败，请稍后重试");
+      toast.error(t("saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -173,30 +186,33 @@ export default function PreferencesSettingsPage() {
     <div className="space-y-8 font-sans">
       {/* 标题 */}
       <div className="space-y-1.5 border-b border-border pb-5 select-none">
-        <div className="text-foreground text-2xl font-bold">偏好设置</div>
+        <div className="text-foreground text-2xl font-bold">{t("title")}</div>
         <p className="text-muted-foreground text-sm">
-          定制您的主题外观、默认工作空间及通知触发频率
+          {t("subtitle")}
         </p>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* 1. 外观偏好 */}
         <div className="bg-card border border-border rounded-lg p-5 space-y-4">
-          <div className="text-foreground text-sm font-semibold select-none">主题外观</div>
+          <div className="text-foreground text-sm font-semibold select-none">{t("appearance.heading")}</div>
           <Controller
             name="theme"
             control={control}
             render={({ field }) => (
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
-                  { value: "dark", label: "深色模式", desc: "经典极客深色" },
-                  { value: "light", label: "浅色模式", desc: "柔和明亮浅色" },
-                  { value: "system", label: "跟随系统", desc: "智能自适应" },
+                  { value: "dark" as const, label: t("appearance.dark"), desc: t("appearance.darkDesc") },
+                  { value: "light" as const, label: t("appearance.light"), desc: t("appearance.lightDesc") },
+                  { value: "system" as const, label: t("appearance.system"), desc: t("appearance.systemDesc") },
                 ].map((item) => (
                   <button
                     key={item.value}
                     type="button"
-                    onClick={() => field.onChange(item.value)}
+                    onClick={() => {
+                      field.onChange(item.value);
+                      setTheme(item.value);
+                    }}
                     className={`flex flex-col items-start p-4 rounded-lg border text-left transition-all cursor-pointer ${
                       field.value === item.value
                         ? "bg-brand/10 border-brand text-foreground"
@@ -214,11 +230,11 @@ export default function PreferencesSettingsPage() {
 
         {/* 2. 界面语言与默认工作区 */}
         <div className="bg-card border border-border rounded-lg p-5 space-y-4">
-          <div className="text-foreground text-sm font-semibold select-none">界面与运行域</div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="text-foreground text-sm font-semibold select-none">{t("interface.heading")}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* 界面语言 */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-muted-foreground text-xs font-medium select-none">界面语言</label>
+              <label className="text-muted-foreground text-xs font-medium select-none">{t("interface.language")}</label>
               <Controller
                 name="language"
                 control={control}
@@ -228,9 +244,9 @@ export default function PreferencesSettingsPage() {
                     onChange={field.onChange}
                     className="w-full h-10 px-3 bg-card border border-border rounded-lg text-foreground outline-none transition-colors focus:border-brand cursor-pointer text-sm"
                   >
-                    <option value="zh-CN">简体中文 (Simplified Chinese)</option>
-                    <option value="en-US">English (US)</option>
-                    <option value="zh-TW">繁體中文 (Traditional Chinese)</option>
+                    <option value="zh-CN">{t("languageOptions.zh-CN")}</option>
+                    <option value="en-US">{t("languageOptions.en-US")}</option>
+                    <option value="zh-TW">{t("languageOptions.zh-TW")}</option>
                   </select>
                 )}
               />
@@ -238,7 +254,7 @@ export default function PreferencesSettingsPage() {
 
             {/* 默认工作区 */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-muted-foreground text-xs font-medium select-none">默认工作空间</label>
+              <label className="text-muted-foreground text-xs font-medium select-none">{t("interface.defaultWorkspace")}</label>
               <Controller
                 name="defaultWorkspace"
                 control={control}
@@ -250,10 +266,10 @@ export default function PreferencesSettingsPage() {
                     className="w-full h-10 px-3 bg-card border border-border rounded-lg text-foreground outline-none transition-colors focus:border-brand cursor-pointer text-sm disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {workspaces.length === 0 ? (
-                      <option value="">暂无可用工作区</option>
+                      <option value="">{t("interface.noWorkspace")}</option>
                     ) : (
                       <>
-                        <option value="">请选择默认工作区</option>
+                        <option value="">{t("interface.selectWorkspace")}</option>
                         {workspaces.map((ws) => (
                           <option key={ws.id} value={ws.id}>
                             {ws.name}
@@ -266,7 +282,7 @@ export default function PreferencesSettingsPage() {
               />
               {workspaces.length === 0 && (
                 <span className="text-[10px] text-muted-foreground/60 mt-0.5">
-                  当前账号未归属任何工作区，请联系管理员或重新登录以初始化默认工作区
+                  {t("interface.noWorkspaceHint")}
                 </span>
               )}
             </div>
@@ -275,17 +291,17 @@ export default function PreferencesSettingsPage() {
 
         {/* 3. 通知偏好 */}
         <div className="bg-card border border-border rounded-lg p-5 space-y-5">
-          <div className="text-foreground text-sm font-semibold select-none border-b border-border/60 pb-3">通知频次</div>
+          <div className="text-foreground text-sm font-semibold select-none border-b border-border/60 pb-3">{t("notifications.heading")}</div>
 
           {/* 邮件通知 */}
           <div className="space-y-4">
-            <div className="text-muted-foreground text-xs font-semibold select-none">邮件推送订阅</div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="text-muted-foreground text-xs font-semibold select-none">{t("notifications.email")}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
-                { name: "emailNotifications.taskCompleted" as const, title: "任务完成通知", desc: "当智能体结束执行向您发送汇总" },
-                { name: "emailNotifications.workflowFailed" as const, title: "工作流故障警报", desc: "当节点超时、权限缺失触发中断" },
-                { name: "emailNotifications.approvalPending" as const, title: "审批待处理提示", desc: "L3高危动作等待您授权时" },
-                { name: "emailNotifications.weeklySummary" as const, title: "每周运营简报", desc: "聚合KPI表现与进化成果" },
+                { name: "emailNotifications.taskCompleted" as const, title: t("notifications.taskCompleted"), desc: t("notifications.taskCompletedDesc") },
+                { name: "emailNotifications.workflowFailed" as const, title: t("notifications.workflowFailed"), desc: t("notifications.workflowFailedDesc") },
+                { name: "emailNotifications.approvalPending" as const, title: t("notifications.approvalPending"), desc: t("notifications.approvalPendingDesc") },
+                { name: "emailNotifications.weeklySummary" as const, title: t("notifications.weeklySummary"), desc: t("notifications.weeklySummaryDesc") },
               ].map((item) => (
                 <div key={item.name} className="flex items-center justify-between p-3 bg-card border border-border rounded-lg">
                   <div className="min-w-0 pr-2 select-none">
@@ -306,12 +322,12 @@ export default function PreferencesSettingsPage() {
 
           {/* 系统内通知 */}
           <div className="space-y-4 pt-2">
-            <div className="text-muted-foreground text-xs font-semibold select-none">系统控制台实时通知</div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="text-muted-foreground text-xs font-semibold select-none">{t("notifications.system")}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { name: "systemNotifications.approvalRequest" as const, title: "审批请求", desc: "右侧面板闪烁" },
-                { name: "systemNotifications.proposalGenerated" as const, title: "提案生成", desc: "Canary灰度就绪" },
-                { name: "systemNotifications.connectorFailure" as const, title: "连接器故障", desc: "需要重新认证" },
+                { name: "systemNotifications.approvalRequest" as const, title: t("notifications.approvalRequest"), desc: t("notifications.approvalRequestDesc") },
+                { name: "systemNotifications.proposalGenerated" as const, title: t("notifications.proposalGenerated"), desc: t("notifications.proposalGeneratedDesc") },
+                { name: "systemNotifications.connectorFailure" as const, title: t("notifications.connectorFailure"), desc: t("notifications.connectorFailureDesc") },
               ].map((item) => (
                 <div key={item.name} className="flex flex-col justify-between items-start p-3 bg-card border border-border rounded-lg h-24">
                   <div className="select-none">
@@ -343,12 +359,12 @@ export default function PreferencesSettingsPage() {
             {saving ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
-                正在保存...
+                {t("saving")}
               </>
             ) : (
               <>
                 <Save className="size-3.5" />
-                保存偏好设置
+                {t("save")}
               </>
             )}
           </button>

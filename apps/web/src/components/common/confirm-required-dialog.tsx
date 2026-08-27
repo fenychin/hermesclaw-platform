@@ -23,7 +23,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -69,7 +68,11 @@ export function ConfirmRequiredDialog({
             <ShieldAlert className="size-4" />
             该操作需要二次确认
           </AlertDialogTitle>
-          <AlertDialogDescription className="space-y-2 text-sm text-muted-foreground">
+          {/* 默认渲染为 <p>，内部含块级 <div> 会导致水合错误，故改渲染为 <div> */}
+          <AlertDialogDescription
+            render={<div />}
+            className="space-y-2 text-sm text-muted-foreground"
+          >
             <div>
               你正在执行
               <span className="mx-1 font-semibold text-foreground">{actionName}</span>

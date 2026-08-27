@@ -1,453 +1,456 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+/**
+ * 订阅管理（/settings/billing）
+ * 版式：权益方案（当前方案 / 到期时间 / 可用积分 / 升级方案）+ 购买记录
+ * 数据与用量管理（/settings/usage）完全同源：
+ * - GET /api/billing/overview 内部复用 getCurrentPlan + getCreditBalance，
+ *   与 GET /api/usage 调用的是同一组服务端函数，余额/方案两页必然一致
+ * - 升级权益 → POST /api/billing/subscription（Subscription + Invoice + CreditLedger 入账）
+ * - 积分加量包 → POST /api/billing/purchase（Invoice + CreditLedger 入账）
+ * - 购买记录即 Invoice paid 行；入账后余额与用量页「总可用积分」实时一致
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  Sparkles,
-  Calendar,
-  CreditCard,
-  Wallet,
-  Loader2,
-  Download,
-  AlertCircle,
-  FileText,
-  HelpCircle,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 
-// 自动重试的动态导入包装函数，解决 HMR 编译或网络瞬时抖动导致的 ChunkLoadError
-const loadComponentWithRetry = <T,>(importFn: () => Promise<T>, retries = 3, interval = 1000): Promise<T> => {
-  return new Promise((resolve, reject) => {
-    importFn()
-      .then(resolve)
-      .catch((error) => {
-        // 如果是 ChunkLoadError，尝试重新加载
-        if (retries === 0) {
-          reject(error);
-          return;
-        }
-        setTimeout(() => {
-          loadComponentWithRetry(importFn, retries - 1, interval).then(resolve, reject);
-        }, interval);
+// ─── 接口类型（与 GET /api/billing/overview 响应一一对应）────────────
+
+interface OverviewPlan {
+  planId: string;
+  label: string;
+  billingMode: string;
+  status: string;
+  expiresAt: string | null;
+  monthlyCredits: number;
+  priceCny: number;
+}
+
+interface PlanOption {
+  planId: string;
+  label: string;
+  priceCny: number;
+  monthlyCredits: number;
+  current: boolean;
+}
+
+interface TopupPack {
+  id: string;
+  label: string;
+  credits: number;
+  priceCny: number;
+  validityDays: number;
+}
+
+interface PurchaseRow {
+  id: string;
+  name: string;
+  amountCny: number;
+  currency: string;
+  paidAt: string;
+  expiresAt: string;
+  invoiceUrl: string | null;
+  invoicePdf: string | null;
+}
+
+interface OverviewApiResponse {
+  plan: OverviewPlan;
+  credits: { balance: number };
+  plans: PlanOption[];
+  packs: TopupPack[];
+  purchases: PurchaseRow[];
+}
+
+// ─── 展示格式化（图1：2026/08/26 18:19 / ¥50）────────────────────────
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatCny(amount: number): string {
+  return `¥${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+}
+
+function formatCredits(value: number): string {
+  return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+}
+
+// ─── 页面 ────────────────────────────────────────────────────────────
+
+export default function BillingPage() {
+  const [data, setData] = useState<OverviewApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [acting, setActing] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    try {
+      const res = await fetchWithWorkspace("/api/billing/overview");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: OverviewApiResponse = await res.json();
+      if (seq === requestSeqRef.current) setData(json);
+    } catch {
+      toast.error("加载订阅数据失败，请重试");
+    } finally {
+      if (seq === requestSeqRef.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // 首次加载：异步函数内联在 effect 内（与 usage 页同构），避免在 effect 中同步触发 setState
+    let cancelled = false;
+    const seq = ++requestSeqRef.current;
+    (async () => {
+      try {
+        const res = await fetchWithWorkspace("/api/billing/overview");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json: OverviewApiResponse = await res.json();
+        if (!cancelled && seq === requestSeqRef.current) setData(json);
+      } catch {
+        if (!cancelled) toast.error("加载订阅数据失败，请重试");
+      } finally {
+        if (!cancelled && seq === requestSeqRef.current) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh]);
+
+  async function handleUpgrade() {
+    if (!data || !selectedPlan || selectedPlan === data.plan.planId) return;
+    setActing(`sub:${selectedPlan}`);
+    try {
+      const res = await fetchWithWorkspace("/api/billing/subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: selectedPlan }),
       });
-  });
-};
-
-// 异步 SSR-safe 导入折线图组件，加载过程中渲染 Skeleton，包含重试容错与泛型类型保留
-const UsageChart = dynamic(() => loadComponentWithRetry(() => import("./_components/usage-chart")), {
-  ssr: false,
-  loading: () => <Skeleton className="h-[300px] w-full bg-card border border-border rounded-lg animate-pulse" />
-});
-
-// React 错误边界，防止图表渲染或加载崩溃导致整个账单主页面白屏
-class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+      toast.success(`已升级至${json.plan.label}，入账 ${formatCredits(json.plan.monthlyCredits)} 积分`);
+      setUpgradeOpen(false);
+      setSelectedPlan(null);
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? `升级失败：${err.message}` : "升级失败，请重试");
+    } finally {
+      setActing(null);
+    }
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  async function handlePurchase(packId: string) {
+    setActing(`pack:${packId}`);
+    try {
+      const res = await fetchWithWorkspace("/api/billing/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+      toast.success("购买成功，积分已到账");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? `购买失败：${err.message}` : "购买失败，请重试");
+    } finally {
+      setActing(null);
+    }
   }
 
-  override componentDidCatch(error: any, errorInfo: any) {
-    console.error("UsageChart load failed:", error, errorInfo);
+  async function handleDownloadInvoice(row: PurchaseRow) {
+    setDownloadingId(row.id);
+    try {
+      const res = await fetchWithWorkspace(`/api/billing/invoices/${row.id}/download`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${row.name}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("发票下载失败，请重试");
+    } finally {
+      setDownloadingId(null);
+    }
   }
 
-  override render() {
-    if (this.state.hasError) {
-      return (
-        <div className="w-full h-[300px] bg-card border border-border rounded-lg p-5 flex flex-col items-center justify-center text-center select-none">
-          <AlertCircle className="size-8 text-destructive mb-2" />
-          <div className="text-foreground text-sm font-semibold mb-1">使用量图表加载失败</div>
-          <p className="text-muted-foreground text-xs max-w-xs mb-4">
-            可能是网络抖动或组件热重载所致，点击下方按钮尝试重新加载。
-          </p>
-          <Button
-            size="sm"
-            onClick={() => {
-              this.setState({ hasError: false });
-            }}
-            className="h-8 rounded-lg bg-card text-foreground border border-border hover:bg-accent text-xs cursor-pointer"
-          >
+  const plan = data?.plan;
+  const upgradeablePlans = data?.plans.filter((p) => !p.current && p.planId !== "free") ?? [];
+  const atTopTier = data ? data.plans.filter((p) => p.planId !== "free").every((p) => p.current) : false;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-6 py-10">
+      {/* 页头 */}
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">订阅管理</h1>
+        <p className="mt-2 text-sm text-muted-foreground">查看当前权益方案与购买记录</p>
+      </div>
+
+      {loading && !data ? (
+        <div className="mt-10 space-y-8">
+          <div>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-3 h-40 w-full rounded-xl" />
+          </div>
+          <div>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-3 h-32 w-full rounded-xl" />
+          </div>
+        </div>
+      ) : !data ? (
+        <div className="mt-10 rounded-xl border border-dashed px-6 py-16 text-center">
+          <p className="text-sm text-muted-foreground">订阅数据加载失败</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={() => void refresh()}>
             重试
           </Button>
         </div>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
-interface BillingOverview {
-  plan: {
-    name: string;
-    active: boolean;
-    nextBillingDate: string | null;
-    amount: number;
-    paymentMethod: {
-      last4: string;
-      brand: string;
-    } | null;
-  };
-  credits: {
-    used: number;
-    total: number;
-    subscription: number;
-    dailyReward: number;
-    resetDate: string;
-  };
-  invoices: Array<{
-    id: string;
-    date: string;
-    planName: string;
-    amount: number;
-    status: string;
-  }>;
-}
-
-interface UsageDataItem {
-  date: string;
-  credits: number;
-}
-
-// 格式化日期为 "xxxx年x月x日"
-const formatDateToChinese = (dateStr: string | null | undefined) => {
-  if (!dateStr) return "无即将到来的收费";
-  const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return dateStr;
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-};
-
-// 渲染卡品牌图标
-const renderCardBrandIcon = (brand: string) => {
-  const normalized = brand.toLowerCase();
-  if (normalized === "visa") {
-    return (
-      <svg className="size-6 text-chart-3" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m5.2 12.8H15L16.2 9h2.2L17.2 14.8m-6-5.8 1 3.5.4-2.1c.1-.8-.4-1.4-1.2-1.4H8.8L8.7 9l2.1.2c.4 0 .4.2.4.6l-1.3 5h2.2L14.7 9h-3.5M6.2 9H4.1L4 9.2c1.7.4 2.8 1.1 3.2 2.2l.8-4H6.2m-1.2 5.8h.4l.6-2.9 2-2.9H6l-1 5.8z"/>
-      </svg>
-    );
-  }
-  return <CreditCard className="size-4 text-muted-foreground" />;
-};
-
-export default function BillingSettingsPage() {
-  const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<BillingOverview | null>(null);
-  const [usageData, setUsageData] = useState<UsageDataItem[]>([]);
-
-  // 下载发票中的状态记录
-  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
-
-  // 1. 初始化拉取数据
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [overviewRes, usageRes] = await Promise.all([
-          fetchWithWorkspace("/api/billing/overview"),
-          fetchWithWorkspace("/api/billing/usage?range=current_cycle")
-        ]);
-
-        if (overviewRes.ok && usageRes.ok) {
-          const overviewJson = await overviewRes.json();
-          const usageJson = await usageRes.json();
-          setOverview(overviewJson);
-          setUsageData(usageJson);
-        }
-      } catch (err) {
-        toast.error("加载账单信息失败，请重试");
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  // 2. 下载 PDF 发票
-  const handleDownloadInvoice = async (invoiceId: string) => {
-    setDownloadingInvoiceId(invoiceId);
-    try {
-      const res = await fetchWithWorkspace(`/api/billing/invoices/${invoiceId}/download`);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `invoice_${invoiceId}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        toast.success(`发票 ${invoiceId} 下载成功`);
-      } else {
-        throw new Error();
-      }
-    } catch {
-      toast.error("发票下载失败");
-    } finally {
-      setDownloadingInvoiceId(null);
-    }
-  };
-
-  // 骨架屏加载态呈现
-  if (loading || !overview) {
-    return (
-      <div className="space-y-8 select-none font-sans animate-pulse">
-        {/* 标题 */}
-        <div className="space-y-1.5 pb-5 border-b border-border">
-          <Skeleton className="h-7 w-28 bg-muted" />
-          <Skeleton className="h-4 w-72 bg-muted" />
-        </div>
-        {/* 4格卡片骨架 */}
-        <div className="grid grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 bg-card rounded-lg border border-border" />
-          ))}
-        </div>
-        {/* 积分详情卡片骨架 */}
-        <Skeleton className="h-48 bg-card rounded-lg border border-border" />
-        {/* 图表骨架 */}
-        <Skeleton className="h-[300px] w-full bg-card rounded-lg border border-border" />
-      </div>
-    );
-  }
-
-  // 计算积分进度百分比
-  const usedCredits = overview.credits.used;
-  const totalCredits = overview.credits.total;
-  const usagePercentage = totalCredits > 0
-    ? Math.min(100, parseFloat(((usedCredits / totalCredits) * 100).toFixed(1)))
-    : 0;
-
-  // 超出 90% 变警告橙 var(--warning)，否则是品牌紫 var(--brand)
-  const isExceededWarning = usagePercentage >= 90;
-  const progressColor = isExceededWarning ? "bg-warning" : "bg-brand";
-  const progressTextColor = isExceededWarning ? "text-warning" : "text-brand";
-
-  return (
-    <div className="space-y-8 font-sans">
-      {/* 标题 */}
-      <div className="space-y-1.5 border-b border-border pb-5 select-none">
-        <div className="text-foreground text-2xl font-bold">账单管理</div>
-        <p className="text-muted-foreground text-sm">
-          查看您的订阅套餐、账户积分使用情况与历史付款发票
-        </p>
-      </div>
-
-      {/* ==========================================
-          区块1：账单概览（4格信息卡，只读展示）
-         ========================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 select-none">
-        {/* 卡1：当前套餐 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">当前套餐</span>
-              <div className="text-foreground text-base font-bold flex items-center gap-1.5">
-                {overview.plan.name}
-                {overview.plan.active && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-success/10 text-success border border-success/20 leading-none">
-                    Active
-                  </span>
-                )}
+      ) : (
+        <div className="mt-10 space-y-10">
+          {/* 权益方案 */}
+          <section>
+            <h2 className="text-sm font-semibold">权益方案</h2>
+            <div className="mt-3 divide-y divide-border rounded-xl border bg-card">
+              <div className="flex items-center justify-between px-5 py-5">
+                <span className="text-sm text-foreground/90">当前方案</span>
+                <span className="text-sm font-medium tabular-nums">
+                  {plan?.label}
+                  {plan?.billingMode ? ` ${plan.billingMode}` : ""}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-5 py-5">
+                <span className="text-sm text-foreground/90">到期时间</span>
+                <span className="text-sm font-medium tabular-nums">{formatDateTime(plan?.expiresAt ?? null)}</span>
+              </div>
+              <div className="flex items-center justify-between px-5 py-5">
+                <span className="text-sm text-foreground/90">可用积分</span>
+                <span className="text-sm font-medium tabular-nums" title="与用量管理页「总可用积分」同源">
+                  {formatCredits(data.credits.balance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-5 py-5">
+                <span className="text-sm text-foreground/90">升级方案</span>
+                <Button
+                  className="bg-success text-success-foreground hover:bg-success/90"
+                  onClick={() => setUpgradeOpen(true)}
+                >
+                  升级权益
+                </Button>
               </div>
             </div>
-            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-brand">
-              <Sparkles className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-muted-foreground/50 mt-2">
-            套餐变更请联系管理员
-          </div>
-        </div>
+          </section>
 
-        {/* 卡2：下次续费 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次续费</span>
-              <div className="text-foreground text-sm font-bold mt-0.5 leading-snug">
-                {formatDateToChinese(overview.plan.nextBillingDate)}
-              </div>
+          {/* 购买记录 */}
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">购买记录</h2>
+              <Button variant="outline" size="sm" onClick={() => setInvoiceOpen(true)}>
+                开票管理
+              </Button>
             </div>
-            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-              <Calendar className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-muted-foreground/50">
-            自动按月结账
-          </div>
-        </div>
-
-        {/* 卡3：金额 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次账单金额</span>
-              <div className="text-foreground text-lg font-mono font-bold mt-0.5">
-                ${overview.plan.amount.toFixed(2)}
-              </div>
-            </div>
-            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-              <Wallet className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-muted-foreground/50">
-            含应纳税款金额
-          </div>
-        </div>
-
-        {/* 卡4：支付方式（只读展示） */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">支付方式</span>
-              {overview.plan.paymentMethod ? (
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  {renderCardBrandIcon(overview.plan.paymentMethod.brand)}
-                  <span className="text-foreground text-xs font-mono font-bold">
-                    •••• {overview.plan.paymentMethod.last4}
-                  </span>
+            <div className="mt-3 overflow-hidden rounded-xl border bg-card">
+              {data.purchases.length === 0 ? (
+                <div className="px-5 py-12 text-center">
+                  <p className="text-sm text-muted-foreground">暂无购买记录</p>
+                  <p className="mt-1 text-xs text-muted-foreground/70">
+                    升级权益或购买积分加量包后将展示在这里
+                  </p>
                 </div>
               ) : (
-                <div className="text-muted-foreground/50 text-xs mt-1">未设置支付方式</div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                      <th className="px-5 py-3 font-medium">权益名称</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">金额</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">支付时间</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">权益到期时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.purchases.map((row) => (
+                      <tr key={row.id} className="border-b border-border/50 last:border-0">
+                        <td className="px-5 py-4">{row.name}</td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">{formatCny(row.amountCny)}</td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">
+                          {formatDateTime(row.paidAt)}
+                        </td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">
+                          {formatDateTime(row.expiresAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
-            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-              <CreditCard className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-muted-foreground/50 mt-2">
-            支付方式变更请联系管理员
-          </div>
+          </section>
         </div>
-      </div>
+      )}
 
-      {/* ==========================================
-          区块2：积分使用情况
-         ========================================== */}
-      <div className="bg-card border border-border rounded-lg p-5 shadow-sm select-none">
-        <div className="space-y-3.5">
-          <div className="flex justify-between items-end">
-            <div className="space-y-0.5">
-              <span className="text-xs text-muted-foreground font-medium">账户积分使用</span>
-              <div className="text-foreground text-2xl font-bold font-mono">
-                {usedCredits} <span className="text-xs text-muted-foreground/50 font-normal">/ {totalCredits}</span>
-              </div>
+      {/* 升级权益对话框：套餐变更 + 积分加量包直购 */}
+      <Dialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>升级权益</DialogTitle>
+            <DialogDescription>
+              {data
+                ? `选择权益方案立即生效并入账对应积分，当前可用积分 ${formatCredits(data.credits.balance)}`
+                : "选择权益方案立即生效并入账对应积分"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {atTopTier ? (
+            <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+              当前已是最高权益方案，可按需购买积分加量包
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {upgradeablePlans.map((p) => (
+                <button
+                  key={p.planId}
+                  type="button"
+                  onClick={() => setSelectedPlan(p.planId)}
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left transition-colors",
+                    selectedPlan === p.planId ? "border-brand bg-brand/10" : "hover:bg-muted/50"
+                  )}
+                >
+                  <div>
+                    <div className="text-sm font-medium">{p.label}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {formatCredits(p.monthlyCredits)} 积分/期 · 连续包月
+                    </div>
+                  </div>
+                  <div className="text-sm font-semibold tabular-nums">
+                    {formatCny(p.priceCny)}
+                    <span className="ml-0.5 text-xs font-normal text-muted-foreground">/月</span>
+                  </div>
+                </button>
+              ))}
             </div>
-            <div className="text-right">
-              <span className={`text-[10px] font-bold ${progressTextColor}`}>
-                已使用 {usagePercentage}%
-              </span>
-              <div className="text-[9px] text-muted-foreground/40 mt-0.5">积分剩余</div>
+          )}
+
+          <div className="border-t pt-4">
+            <div className="text-sm font-medium">积分加量包</div>
+            <div className="mt-2 space-y-2">
+              {(data?.packs ?? []).map((pack) => (
+                <div key={pack.id} className="flex items-center justify-between rounded-lg border px-4 py-3">
+                  <div>
+                    <div className="text-sm font-medium">{pack.label}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      +{formatCredits(pack.credits)} 积分 · 有效期 {pack.validityDays} 天
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-semibold tabular-nums">{formatCny(pack.priceCny)}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={acting !== null}
+                      onClick={() => void handlePurchase(pack.id)}
+                    >
+                      {acting === `pack:${pack.id}` ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        "购买"
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* 横向进度条 (超出 90% 变橙色) */}
-          <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
-            <div
-              className={`h-full transition-all duration-500 rounded-full ${progressColor}`}
-              style={{ width: `${usagePercentage}%` }}
-            />
-          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUpgradeOpen(false)}>
+              关闭
+            </Button>
+            {!atTopTier && (
+              <Button
+                className="bg-success text-success-foreground hover:bg-success/90"
+                disabled={!selectedPlan || acting !== null}
+                onClick={() => void handleUpgrade()}
+              >
+                {acting?.startsWith("sub:") ? (
+                  <>
+                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                    升级中
+                  </>
+                ) : (
+                  "确认升级"
+                )}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-          {/* 积分构成明细 */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="size-2 rounded-full bg-brand" />
-              <span className="truncate">订阅积分: {overview.credits.subscription}</span>
+      {/* 开票管理对话框：已支付记录 + 电子发票下载 */}
+      <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>开票管理</DialogTitle>
+            <DialogDescription>对已支付记录下载电子发票（PDF）</DialogDescription>
+          </DialogHeader>
+          {data && data.purchases.length > 0 ? (
+            <div className="max-h-80 space-y-2 overflow-y-auto">
+              {data.purchases.map((row) => (
+                <div key={row.id} className="flex items-center justify-between rounded-lg border px-4 py-3">
+                  <div>
+                    <div className="text-sm font-medium">{row.name}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {formatCny(row.amountCny)} · {formatDateTime(row.paidAt)}
+                    </div>
+                  </div>
+                  {row.invoicePdf ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={downloadingId !== null}
+                      onClick={() => void handleDownloadInvoice(row)}
+                    >
+                      {downloadingId === row.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        "下载 PDF"
+                      )}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">暂无电子发票</span>
+                  )}
+                </div>
+              ))}
             </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="size-2 rounded-full bg-chart-1" />
-              <span className="truncate">每日奖励积分: {overview.credits.dailyReward}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 底部重置时间 */}
-        <div className="border-t border-border pt-3 mt-3 text-[10px] text-muted-foreground/60 flex items-center gap-1">
-          <span>🔄 积分重置于 {formatDateToChinese(overview.credits.resetDate)}</span>
-        </div>
-      </div>
-
-      {/* ==========================================
-          区块3：本周期每日使用量（折线图）
-         ========================================== */}
-      <ChartErrorBoundary>
-        <UsageChart data={usageData} />
-      </ChartErrorBoundary>
-
-      {/* ==========================================
-          区块4：发票记录
-         ========================================== */}
-      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
-        <div className="text-foreground text-sm font-semibold select-none flex items-center gap-1.5">
-          <FileText className="size-4 text-brand" />
-          历史付款发票
-        </div>
-
-        {overview.invoices.length === 0 ? (
-          /* 发票空态 */
-          <div className="p-10 border border-border border-dashed rounded-lg text-center flex flex-col items-center justify-center space-y-3.5 select-none">
-            <div className="size-10 rounded-full bg-card border border-border flex items-center justify-center text-muted-foreground">
-              <HelpCircle className="size-5" />
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-xs text-foreground font-semibold">暂无发票</div>
-              <p className="text-[10px] text-muted-foreground/50">您的发票将在首次付款后显示在此处</p>
-            </div>
-          </div>
-        ) : (
-          /* 发票表格 */
-          <div className="overflow-x-auto border border-border rounded-lg select-none">
-            <table className="w-full text-left border-collapse text-xs text-muted-foreground">
-              <thead>
-                <tr className="bg-card border-b border-border text-foreground font-semibold">
-                  <th className="p-3">发票日期</th>
-                  <th className="p-3">订阅套餐</th>
-                  <th className="p-3">付款金额</th>
-                  <th className="p-3">付款状态</th>
-                  <th className="p-3 text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-border/50 hover:bg-card/40 transition-colors">
-                    <td className="p-3">{inv.date}</td>
-                    <td className="p-3 text-foreground font-medium">{inv.planName}</td>
-                    <td className="p-3 font-mono font-semibold">${inv.amount.toFixed(2)}</td>
-                    <td className="p-3">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-success">
-                        <span className="size-1.5 rounded-full bg-success" />
-                        已付清
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      <button
-                        onClick={() => handleDownloadInvoice(inv.id)}
-                        disabled={downloadingInvoiceId === inv.id}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer bg-transparent border-none outline-none"
-                      >
-                        {downloadingInvoiceId === inv.id ? (
-                          <Loader2 className="size-3 animate-spin" />
-                        ) : (
-                          <Download className="size-3" />
-                        )}
-                        下载 PDF
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="py-8 text-center text-sm text-muted-foreground">暂无已支付记录</div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

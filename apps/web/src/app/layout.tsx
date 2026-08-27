@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import { Providers } from "./providers";
+import { ThemeProvider } from "@/components/theme-provider";
 import { siteConfig } from "@/config/site";
 import { BRAND } from "@/lib/branding";
 import "./globals.css";
@@ -64,25 +67,42 @@ export const metadata: Metadata = {
   },
 };
 
-/** 根布局 Viewport：移动端视口与主题色 */
+/** 根布局 Viewport：移动端视口与主题色（浏览器工具栏色随系统深浅切换） */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0a0a0a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
 };
 
-export default function RootLayout({
+/**
+ * 首屏防闪白脚本：在 hydration 前根据 localStorage 设置 <html> 的 dark class。
+ * —— 默认主题为深色：仅当用户显式选择 light/system 时才偏离，未存储或未知值一律深色
+ * —— 与 ThemeProvider 的 STORAGE_KEY("theme") 保持一致，避免浅色/深色首屏闪烁
+ */
+const themeInitScript = `(function(){try{var t=localStorage.getItem("theme");var d=t==="light"?false:t==="system"?window.matchMedia("(prefers-color-scheme: dark)").matches:true;document.documentElement.classList.toggle("dark",d);}catch(e){document.documentElement.classList.add("dark");}})();`;
+
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
+  const messages = await getMessages();
+
   return (
-    // 全站强制深色：html 固定挂 dark class（暂不支持浅色切换）
     <html
-      lang="zh-CN"
-      className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang={locale}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="bg-background text-foreground min-h-full">
-        <Providers>{children}</Providers>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <ThemeProvider>
+            <Providers>{children}</Providers>
+          </ThemeProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
