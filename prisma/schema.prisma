@@ -2268,6 +2268,33 @@ model PaymentMethod {
   @@index([userId])
 }
 
+// 支付订单（微信 / 支付宝 收银台）
+// —— 升级权限 / 购买加量包时创建，支付成功后转入账（Invoice + CreditLedger + Subscription）。
+//    当前采用「网关缝 + 模拟通道」：channel 支持 wechat | alipay，后续接入 SDK 时
+//    只需替换 gateway.pay() 实现，订单模型无需改动。
+model PaymentOrder {
+  id            String    @id @default(cuid())
+  orderNo       String    @unique // 商户订单号（对外展示与查询）
+  userId        String
+  workspaceId   String
+  type          String    // subscription | topup
+  targetId      String    // 套餐 planId 或加量包 id
+  amount        Float // 支付金额（元）
+  currency      String    @default("cny")
+  channel       String? // wechat | alipay
+  status        String    @default("pending") // pending | paid | failed | closed | refunded
+  qrCodeUrl     String? // 收银台二维码内容（模拟通道 / SDK 预支付返回）
+  transactionId String? // 第三方流水号（支付成功后回填）
+  paidAt        DateTime?
+  expiresAt     DateTime? // 订单过期时间，超时未付转 failed/closed
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([workspaceId, status])
+  @@index([orderNo])
+}
+
 // ============================================================
 // Phase 1 积分与奖励（账户中心 Rewards）
 // ============================================================

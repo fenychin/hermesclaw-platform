@@ -14,10 +14,12 @@ import {
   BILLING_PERIOD_DAYS,
   getCurrentPlan,
   getCreditBalance,
+  PLAN_FEATURES,
   PLAN_LABELS,
   PLAN_MONTHLY_CREDITS,
   PLAN_ORDER,
   PLAN_PRICES,
+  PLAN_TAGLINE,
   TOPUP_PACKS,
 } from "@/lib/server/model-usage";
 
@@ -66,6 +68,9 @@ export async function GET(req: NextRequest) {
         label: PLAN_LABELS[id] ?? id,
         priceCny: PLAN_PRICES[id].cny,
         monthlyCredits: PLAN_MONTHLY_CREDITS[id] ?? 0,
+        billingMode: PLAN_PRICES[id].billingMode,
+        tagline: PLAN_TAGLINE[id] ?? "",
+        features: PLAN_FEATURES[id] ?? [],
         current: id === plan.planId,
       })),
       packs: TOPUP_PACKS,

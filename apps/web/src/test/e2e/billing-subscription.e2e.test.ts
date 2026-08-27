@@ -17,12 +17,19 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+// 测试环境下让模拟支付通道立即自动置为已支付，避免轮询等待
+vi.hoisted(() => {
+  process.env.PAYMENT_SIMULATE_DELAY_MS = "0";
+});
+
 import { prisma } from "@/lib/prisma";
 import { getCurrentPlan, getCreditBalance } from "@/lib/server/model-usage";
 
 import { GET as overviewGET } from "@/app/api/billing/overview/route";
 import { POST as subscriptionPOST } from "@/app/api/billing/subscription/route";
 import { POST as purchasePOST } from "@/app/api/billing/purchase/route";
+import { GET as paymentGET, POST as paymentPOST } from "@/app/api/billing/payment/route";
+import { POST as paymentConfirmPOST } from "@/app/api/billing/payment/confirm/route";
 
 const TEST_USER_ID = "user-e2e-123"; // 与 setup.ts mock auth().user.id 对齐
 const TEST_WORKSPACE = `ws-billing-e2e-${Date.now()}`;
@@ -94,6 +101,7 @@ afterAll(async () => {
   await prisma.invoice.deleteMany({ where: { workspaceId: TEST_WORKSPACE } });
   await prisma.creditLedger.deleteMany({ where: { workspaceId: TEST_WORKSPACE } });
   await prisma.auditLog.deleteMany({ where: { workspaceId: TEST_WORKSPACE } });
+  await prisma.paymentOrder.deleteMany({ where: { workspaceId: TEST_WORKSPACE } });
 });
 
 describe("订阅管理 ↔ 用量管理 打通真实数据", () => {
@@ -108,9 +116,17 @@ describe("订阅管理 ↔ 用量管理 打通真实数据", () => {
     expect(body.plan.label).toBe("免费版");
     expect(body.credits.balance).toBe(initialBalance);
     expect(body.purchases).toEqual([]);
-    // 商品目录齐全（5 套餐 + 3 加量包），与 model-usage.ts 同源
-    expect(body.plans).toHaveLength(5);
+    // 商品目录齐全（6 套餐 + 3 加量包），与 model-usage.ts 同源
+    expect(body.plans).toHaveLength(6);
     expect(body.packs).toHaveLength(3);
+    // 企业专属会员位于末位，价格 7000 元/月
+    const enterprise = body.plans[body.plans.length - 1];
+    expect(enterprise.planId).toBe("enterprise");
+    expect(enterprise.label).toBe("企业专属会员");
+    expect(enterprise.priceCny).toBe(7000);
+    expect(enterprise.billingMode).toBe("连续包月");
+    expect(enterprise.monthlyCredits).toBe(700_000);
+    expect(enterprise.current).toBe(false);
   });
 
   it("升级 pro_plus：旧订阅取消+新订阅 active + Invoice + CreditLedger(12000) 真实落库", async () => {
@@ -214,5 +230,78 @@ describe("订阅管理 ↔ 用量管理 打通真实数据", () => {
     expect(billing.plan.planId).toBe("pro_plus");
     // 与用量页展示字段（本期额度）一致
     expect(billing.plan.monthlyCredits).toBe(plan.monthlyCredits);
+  });
+
+  it("支付通道全面打通：支付宝下单企业专属会员 → 模拟支付 → 确认入账 70 万积分", async () => {
+    if (!process.env.DATABASE_URL_TEST) return;
+
+    const balanceBefore = await getCreditBalance(TEST_USER_ID);
+
+    // 1. 支付宝下单「企业专属会员」（¥7000/月）
+    const createRes = await paymentPOST(
+      makeRequest("/api/billing/payment", "POST", {
+        type: "subscription",
+        targetId: "enterprise",
+        channel: "alipay",
+      }),
+    );
+    expect(createRes.status).toBe(200);
+    const created = await createRes.json();
+    expect(created.ok).toBe(true);
+    expect(created.order.orderNo).toBeTruthy();
+    expect(created.order.amount).toBe(7000);
+    expect(created.order.channel).toBe("alipay");
+    expect(created.order.qrContent).toContain("alipay://qrpay");
+
+    // 2. 轮询状态：模拟通道延迟=0，立即置为 paid（端到端打通扫码支付）
+    const statusRes = await paymentGET(
+      makeRequest(`/api/billing/payment?orderNo=${encodeURIComponent(created.order.orderNo)}`, "GET"),
+    );
+    expect(statusRes.status).toBe(200);
+    const status = await statusRes.json();
+    expect(status.ok).toBe(true);
+    expect(status.autoPaid).toBe(true);
+    expect(status.status).toBe("paid");
+
+    // 3. 确认入账：旧订阅 canceled + 新订阅 active(enterprise) + Invoice + CreditLedger(700000)
+    const confirmRes = await paymentConfirmPOST(
+      makeRequest("/api/billing/payment/confirm", "POST", { orderNo: created.order.orderNo }),
+    );
+    expect(confirmRes.status).toBe(200);
+    const confirmed = await confirmRes.json();
+    expect(confirmed.ok).toBe(true);
+    expect(confirmed.plan.planId).toBe("enterprise");
+    expect(confirmed.confirmed.planId).toBe("enterprise");
+    expect(confirmed.confirmed.credits).toBe(700_000);
+    expect(confirmed.credits.balance).toBe(balanceBefore + 700_000);
+
+    // SQL 三方核对：仅保留一条 active 订阅，且为企业专属会员
+    const activeSub = await prisma.subscription.findFirst({
+      where: { workspaceId: TEST_WORKSPACE, status: "active" },
+    });
+    expect(activeSub?.planId).toBe("enterprise");
+
+    const ledger = await prisma.creditLedger.findFirst({
+      where: { workspaceId: TEST_WORKSPACE, type: "subscription" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(ledger?.amount).toBe(700_000);
+  });
+
+  it("微信通道下单：orderNo/qrContent 返回微信协议二维码串", async () => {
+    if (!process.env.DATABASE_URL_TEST) return;
+
+    const createRes = await paymentPOST(
+      makeRequest("/api/billing/payment", "POST", {
+        type: "topup",
+        targetId: "pack_5k",
+        channel: "wechat",
+      }),
+    );
+    expect(createRes.status).toBe(200);
+    const created = await createRes.json();
+    expect(created.order.channel).toBe("wechat");
+    expect(created.order.qrContent).toContain("weixin://wxpay/bizpayurl");
+    expect(created.order.amount).toBe(50);
   });
 });

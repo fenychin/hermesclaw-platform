@@ -122,6 +122,7 @@ export const ModelName = {
   Subscription: 'Subscription',
   Invoice: 'Invoice',
   PaymentMethod: 'PaymentMethod',
+  PaymentOrder: 'PaymentOrder',
   CreditLedger: 'CreditLedger',
   RewardLedger: 'RewardLedger',
   Invite: 'Invite',
@@ -1705,6 +1706,28 @@ export const PaymentMethodScalarFieldEnum = {
 } as const
 
 export type PaymentMethodScalarFieldEnum = (typeof PaymentMethodScalarFieldEnum)[keyof typeof PaymentMethodScalarFieldEnum]
+
+
+export const PaymentOrderScalarFieldEnum = {
+  id: 'id',
+  orderNo: 'orderNo',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  type: 'type',
+  targetId: 'targetId',
+  amount: 'amount',
+  currency: 'currency',
+  channel: 'channel',
+  status: 'status',
+  qrCodeUrl: 'qrCodeUrl',
+  transactionId: 'transactionId',
+  paidAt: 'paidAt',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PaymentOrderScalarFieldEnum = (typeof PaymentOrderScalarFieldEnum)[keyof typeof PaymentOrderScalarFieldEnum]
 
 
 export const CreditLedgerScalarFieldEnum = {

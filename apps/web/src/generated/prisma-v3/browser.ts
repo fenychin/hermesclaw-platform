@@ -378,6 +378,11 @@ export type Invoice = Prisma.InvoiceModel
  */
 export type PaymentMethod = Prisma.PaymentMethodModel
 /**
+ * Model PaymentOrder
+ * 
+ */
+export type PaymentOrder = Prisma.PaymentOrderModel
+/**
  * Model CreditLedger
  * 
  */

@@ -59,6 +59,67 @@ export function computeModelCredits(model: string, inputTokens: number, outputTo
   return Math.round(credits * 100) / 100
 }
 
+// ─── 会员价格反推的积分换算（token 用量 ≈ 会员价格）──────────────────
+// 思路：以官方套餐“月价 ÷ 月赠积分”得到每个积分的现金价值 creditCnyValue
+// （1 积分 = X 元）。模型真实 token 成本（¥/1M）除以 creditCnyValue，
+// 即得到“按会员价格口径”换算出的积分消耗，保证套餐越贵、单积分越值钱。
+
+/** 模型家族真实现金成本（元 / 1M tokens），用于把 token 折算回人民币 */
+const MODEL_CNY_RATES: Array<{
+  pattern: RegExp
+  input: number
+  output: number
+}> = [
+  { pattern: /^claude-(fable|opus)/i, input: 60, output: 300 },
+  { pattern: /^claude-sonnet/i, input: 30, output: 150 },
+  { pattern: /^claude-haiku/i, input: 12, output: 60 },
+  { pattern: /^gemini-.*pro/i, input: 15, output: 45 },
+  { pattern: /^gemini-.*flash/i, input: 2, output: 8 },
+  { pattern: /^gpt-/i, input: 15, output: 40 },
+  { pattern: /^deepseek-.*(reasoner|pro)/i, input: 4, output: 16 },
+  { pattern: /^deepseek-/i, input: 2, output: 6 },
+  { pattern: /^glm-/i, input: 5, output: 10 },
+  { pattern: /^kimi-/i, input: 8, output: 20 },
+  { pattern: /^minimax/i, input: 3, output: 8 },
+]
+
+/** 未匹配模型的兜底现金费率（元 / 1M tokens） */
+const DEFAULT_CNY_RATE = { input: 12, output: 30 }
+
+/** 按模型家族取真实现金成本（元 / 1M tokens） */
+function getModelCnyRate(model: string): { input: number; output: number } {
+  for (const rate of MODEL_CNY_RATES) {
+    if (rate.pattern.test(model)) return { input: rate.input, output: rate.output }
+  }
+  return DEFAULT_CNY_RATE
+}
+
+/**
+ * 每个积分的现金价值（元）。
+ * 以“企业专属会员”为基准反推：月价 7000 元 ÷ 700,000 积分 = 0.01 元/积分。
+ * 若套餐目录更新，直接跟随 PLAN_PRICES / PLAN_MONTHLY_CREDITS 变化。
+ */
+export function getCreditCnyValue(): number {
+  const price = PLAN_PRICES.enterprise?.cny ?? 100
+  const credits = PLAN_MONTHLY_CREDITS.enterprise ?? 100_000
+  return price / credits
+}
+
+/**
+ * 按会员价格反推的 token → 积分换算。
+ * 积分 = (输入 token/1M × 输入费率 + 输出 token/1M × 输出费率) ÷ creditCnyValue
+ */
+export function computeModelCreditsFromPrice(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  const rate = getModelCnyRate(model)
+  const cnyCost = (inputTokens / 1_000_000) * rate.input + (outputTokens / 1_000_000) * rate.output
+  const credits = cnyCost / getCreditCnyValue()
+  return Math.round(credits * 100) / 100
+}
+
 // ─── 落库 ────────────────────────────────────────────────────────────
 
 export interface RecordModelUsageInput {
@@ -80,7 +141,7 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
   if (entry.inputTokens <= 0 && entry.outputTokens <= 0) return
 
   const totalTokens = entry.inputTokens + entry.outputTokens
-  const creditsUsed = computeModelCredits(entry.model, entry.inputTokens, entry.outputTokens)
+  const creditsUsed = computeModelCreditsFromPrice(entry.model, entry.inputTokens, entry.outputTokens)
 
   void prisma.modelUsageRecord
     .create({
@@ -295,6 +356,7 @@ export const PLAN_MONTHLY_CREDITS: Record<string, number> = {
   pro_plus: 12_000,
   max: 30_000,
   ultra: 96_000,
+  enterprise: 700_000,
 }
 
 export const PLAN_LABELS: Record<string, string> = {
@@ -303,6 +365,33 @@ export const PLAN_LABELS: Record<string, string> = {
   pro_plus: "会员 Pro+",
   max: "会员 Max",
   ultra: "会员 Ultra",
+  enterprise: "企业专属会员",
+}
+
+/** 套餐一句话卖点（升级权限卡片副标题） */
+export const PLAN_TAGLINE: Record<string, string> = {
+  free: "基础体验，适合个人轻量使用",
+  pro: "进阶能力，适合高频个人用户",
+  pro_plus: "专业增强，适合重度创作场景",
+  max: "高并发专属，适合团队协作",
+  ultra: "旗舰算力，适合规模化生产",
+  enterprise: "专属资源与私有化，适合企业级团队",
+}
+
+/** 套餐核心权益（升级权限卡片展示） */
+export const PLAN_FEATURES: Record<string, string[]> = {
+  free: ["每月 1,000 积分", "基础模型访问", "标准推理速度"],
+  pro: ["每月 6,000 积分", "解锁 Pro 模型", "优先推理通道"],
+  pro_plus: ["每月 12,000 积分", "解锁 Pro+ 模型", "更高额度上限"],
+  max: ["每月 30,000 积分", "解锁 Max 模型", "专属算力保障"],
+  ultra: ["每月 96,000 积分", "解锁 Ultra 模型", "专属客服支持"],
+  enterprise: [
+    "每月 700,000 积分",
+    "全部模型无限制访问",
+    "专属客户成功经理",
+    "数据私有化部署",
+    "SSO 团队统一管理",
+  ],
 }
 
 export interface PlanSummary {
@@ -377,10 +466,11 @@ export const PLAN_PRICES: Record<string, { cny: number; billingMode: string }> =
   pro_plus: { cny: 199, billingMode: "连续包月" },
   max: { cny: 399, billingMode: "连续包月" },
   ultra: { cny: 999, billingMode: "连续包月" },
+  enterprise: { cny: 7000, billingMode: "连续包月" },
 }
 
 /** 套餐档位顺序（低 → 高），供升级面板渲染 */
-export const PLAN_ORDER = ["free", "pro", "pro_plus", "max", "ultra"]
+export const PLAN_ORDER = ["free", "pro", "pro_plus", "max", "ultra", "enterprise"]
 
 export interface TopupPack {
   id: string
