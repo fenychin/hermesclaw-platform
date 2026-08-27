@@ -115,10 +115,10 @@ ${content.slice(0, 1500)}
 对话历史:
 ${historyText || "(无)"}`;
 
-    const { callLlmText } = await import("@/lib/server/llm-provider");
+    const { callLlmText, DEFAULT_DEEPSEEK_MODEL } = await import("@/lib/server/llm-provider");
     const jsonText = await callLlmText({
       provider: "deepseek",
-      model: "deepseek-chat",
+      model: DEFAULT_DEEPSEEK_MODEL,
       systemPrompt: "你是一个JSON提取器。只返回JSON。从对话历史中识别用户选定的方案,提取对应任务的 name/cronExpression/description。",
       userPrompt: extractPrompt,
       maxTokens: 300,

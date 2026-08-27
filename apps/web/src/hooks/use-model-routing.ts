@@ -10,7 +10,7 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 /** 任务类型（与 model-router.ts TaskType 对齐） */
 export type TaskType = "chat" | "workflow" | "analysis" | "generation";
 /** Provider 标识 —— 与 model-router.ts ALL_PROVIDERS / api/workspace/settings ProviderEnum 对齐 */
-export type LlmProvider = "anthropic" | "deepseek" | "minimax";
+export type LlmProvider = "anthropic" | "deepseek" | "minimax" | "zai" | "moonshot";
 
 /** 模型路由配置 */
 export interface ModelRoutingSettings {

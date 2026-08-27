@@ -283,7 +283,7 @@ ${searchSummary}
     llmResult = {
       dimensions: raw.dimensions,
       generatedAt: nowISO(),
-      modelUsed: "deepseek-chat",
+      modelUsed: "DeepSeek-V4-Flash-Vision-Exp",
     }
   } catch (err) {
     logger.error("[RadarScore] LLM 评分失败，降级到 DB 统计模式", {

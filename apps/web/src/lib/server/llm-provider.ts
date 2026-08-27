@@ -126,7 +126,7 @@ export interface LlmProviderMeta {
 export interface DeepSeekJsonOptions {
   systemPrompt: string
   userPrompt: string
-  /** 模型 ID，默认 deepseek-chat */
+  /** 模型 ID，默认 DeepSeek-V4-Flash-Vision-Exp */
   model?: string
   /** 最大 token 数，默认 4096 */
   maxTokens?: number
@@ -147,7 +147,20 @@ export interface AnthropicTextOptions {
 // ---- Provider 选择 ----
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
+// 2026-08-27 四家国内 Provider 官方 API 上线新版模型（均为 1M 上下文）：
+// - DeepSeek 默认 DeepSeek-V4-Flash-Vision-Exp（多模态），另配 DeepSeek-V4-Pro-0813
+// - Z.AI 默认 glm-5.3-flash（多模态），另配 glm-5.3
+// - Moonshot kimi-K3（1M 上下文）
+// - MiniMax-M3（多模态，1M 上下文）
+export const DEFAULT_DEEPSEEK_MODEL = "DeepSeek-V4-Flash-Vision-Exp"
+// DeepSeek-V4-Pro-0813：高能力长时推理（1M 上下文）
+export const DEEPSEEK_PRO_MODEL = "DeepSeek-V4-Pro-0813"
+// Z.AI GLM-5.3-Flash：多模态 + 1M 上下文（默认）
+export const DEFAULT_ZAI_MODEL = "glm-5.3-flash"
+// Z.AI GLM-5.3：标准版（1M 上下文）
+export const ZAI_STANDARD_MODEL = "glm-5.3"
+// Moonshot Kimi-K3：1M 上下文
+export const DEFAULT_MOONSHOT_MODEL = "kimi-K3"
 // MiniMax-M3：多模态模型，支持图片/视频理解。
 // 动态浏览器场景下 AI 需要真正"看见"页面截图，必须使用多模态模型。
 export const DEFAULT_MINIMAX_MODEL = "MiniMax-M3"
@@ -168,8 +181,8 @@ const MOONSHOT_CHAT_URL = "https://api.moonshot.cn/v1/chat/completions"
 const ALL_PROVIDER_DEFAULTS: Record<string, { model: string; maxTokens: number; temperature: number }> = {
   deepseek: { model: DEFAULT_DEEPSEEK_MODEL, maxTokens: 2048, temperature: 0.4 },
   minimax: { model: DEFAULT_MINIMAX_MODEL, maxTokens: 2048, temperature: 0.4 },
-  zai: { model: "glm-5.2", maxTokens: 2048, temperature: 0.4 },
-  moonshot: { model: "kimi-k3", maxTokens: 2048, temperature: 1.0 },
+  zai: { model: DEFAULT_ZAI_MODEL, maxTokens: 2048, temperature: 0.4 },
+  moonshot: { model: DEFAULT_MOONSHOT_MODEL, maxTokens: 2048, temperature: 1.0 },
 }
 
 /**
@@ -211,19 +224,19 @@ const DEFAULT_MODEL: Record<LlmProvider, string> = {
   minimax: DEFAULT_MINIMAX_MODEL,
   openai: "gpt-4o-mini",
   gemini: "gemini-1.5-flash",
-  zai: "glm-5.2",
-  moonshot: "kimi-k3",
+  zai: DEFAULT_ZAI_MODEL,
+  moonshot: DEFAULT_MOONSHOT_MODEL,
 }
 
-/** 各 Provider 最大上下文窗口（tokens，估算）。openai/gemini 占位值参考文档。 */
+/** 各 Provider 最大上下文窗口（tokens）。2026-08-27：四家国内 Provider 均为 1M。openai/gemini 占位值参考文档。 */
 const MAX_CONTEXT: Record<LlmProvider, number> = {
   anthropic: 200_000,
-  deepseek: 64_000,
-  minimax: 245_760,
+  deepseek: 1_000_000,
+  minimax: 1_000_000,
   openai: 128_000,
   gemini: 1_000_000,
-  zai: 128_000,
-  moonshot: 128_000,
+  zai: 1_000_000,
+  moonshot: 1_000_000,
 }
 
 /**

@@ -25,13 +25,15 @@ import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+// 对话框模型单一数据源：Provider 卡片以同一口径展示产品名，杜绝两套命名漂移
+import { SELECTABLE_MODELS } from "@/config/models"
 // P0-4（2026-07-24）：合并原 /settings/system?section=model-routing 的可写配置
 import { ModelRoutingSettings } from "@/app/(workspace)/settings/settings-page-client"
 
 interface LlmProviderMeta {
   // 与服务端 LlmProvider (apps/web/src/lib/server/llm-provider.ts L76) 对齐：
-  // anthropic / deepseek / minimax / openai / gemini
-  id: "anthropic" | "deepseek" | "minimax" | "openai" | "gemini"
+  // anthropic / deepseek / minimax / openai / gemini / zai / moonshot
+  id: "anthropic" | "deepseek" | "minimax" | "openai" | "gemini" | "zai" | "moonshot"
   displayName: string
   available: boolean
   maxContextWindow: number
@@ -55,6 +57,8 @@ const PROVIDER_ACCENT: Record<LlmProviderMeta["id"], string> = {
   minimax: "from-brand/20 to-brand/5 border-brand/30",
   openai: "from-success/20 to-success/5 border-success/30",
   gemini: "from-info/20 to-info/5 border-info/30",
+  zai: "from-purple-500/20 to-purple-500/5 border-purple-500/30",
+  moonshot: "from-cyan-500/20 to-cyan-500/5 border-cyan-500/30",
 }
 
 /** Provider 文档/注册链接 */
@@ -64,6 +68,8 @@ const PROVIDER_LINKS: Record<LlmProviderMeta["id"], string> = {
   minimax: "https://platform.minimaxi.com/",
   openai: "https://platform.openai.com/api-keys",
   gemini: "https://aistudio.google.com/app/apikey",
+  zai: "https://open.bigmodel.cn/",
+  moonshot: "https://platform.moonshot.cn/console/api-keys",
 }
 
 /** Provider 所需环境变量名（敏感信息防范 — §3.3.1 邮件密码前缀规则同款） */
@@ -73,6 +79,29 @@ const PROVIDER_ENV_KEY: Record<LlmProviderMeta["id"], string> = {
   minimax: "MINIMAX_API_KEY",
   openai: "OPENAI_API_KEY",
   gemini: "GEMINI_API_KEY",
+  zai: "ZHIPU_API_KEY",
+  moonshot: "MOONSHOT_API_KEY",
+}
+
+/**
+ * 上游 API 模型名 → 对话框产品名（与 config/models.ts 的 apiModelId 反查）。
+ * 同一 API 模型可能对应多个产品（如 deepseek-chat ← V4 Pro / V4 Flash），合并展示。
+ * 命中失败时回退显示原始 API 模型名。
+ */
+const API_TO_DIALOG_MODEL: Record<string, string> = (() => {
+  const map = new Map<string, string>()
+  for (const m of SELECTABLE_MODELS) {
+    const current = map.get(m.apiModelId)
+    map.set(
+      m.apiModelId,
+      current ? `${current} / ${m.version}` : `${m.label} ${m.version}`,
+    )
+  }
+  return Object.fromEntries(map)
+})()
+
+function dialogModelName(apiModel: string): string {
+  return API_TO_DIALOG_MODEL[apiModel] ?? apiModel
 }
 
 export default function ModelsPage() {
@@ -298,7 +327,13 @@ function ProviderCard({ provider }: { provider: LlmProviderMeta }) {
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <div>
           <div className="text-muted-foreground text-[10px]">默认模型</div>
-          <div className="font-mono mt-0.5">{provider.defaultModel}</div>
+          <div className="font-mono mt-0.5">{dialogModelName(provider.defaultModel)}</div>
+          {/* 产品名与 API 名不一致时补充说明（保证管理员口径与对话框一致） */}
+          {dialogModelName(provider.defaultModel) !== provider.defaultModel && (
+            <div className="text-[9px] text-muted-foreground/60 font-mono mt-0.5">
+              API: {provider.defaultModel}
+            </div>
+          )}
         </div>
         <div>
           <div className="text-muted-foreground text-[10px]">上下文窗口</div>

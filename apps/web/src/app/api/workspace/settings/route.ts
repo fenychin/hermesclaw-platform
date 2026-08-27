@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
     const row = await prisma.workspaceSettings.findUnique({ where: { workspaceId: ctx.workspaceId } })
-    if (!row) return successResponse({ defaultModel: "deepseek-chat", taskProviderMap: {}, workflowEngine: "local" })
+    if (!row) return successResponse({ defaultModel: "DeepSeek-V4-Flash-Vision-Exp", taskProviderMap: {}, workflowEngine: "local" })
     return successResponse({ defaultModel: row.defaultModel, taskProviderMap: parseJsonField(row.taskProviderMap, {}), workflowEngine: row.workflowEngine })
   } catch (error) { logger.error("GET /api/workspace/settings: 失败", { error: error instanceof Error ? error.message : "未知错误" }); return errorResponse("服务器内部错误") }
 }

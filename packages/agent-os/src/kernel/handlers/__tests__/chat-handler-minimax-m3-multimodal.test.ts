@@ -144,7 +144,8 @@ describe("动态浏览器工具循环冒烟测试", () => {
 
     expect(calls.length).toBeGreaterThanOrEqual(1);
     expect(calls[0].provider).toBe("deepseek");
-    expect(calls[0].model).toBe("deepseek-chat");
+    // 2026-08-27：deepseek-v4-pro → DeepSeek-V4-Pro-0813（新版官方 API 名）
+    expect(calls[0].model).toBe("DeepSeek-V4-Pro-0813");
   });
 
   // ============================================================

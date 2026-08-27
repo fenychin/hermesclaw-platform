@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { PageTransition } from "@/components/common/PageTransition";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
+// 对话框模型单一数据源：默认模型选项与对话框同口径（产品名 → API 名）
+import { SELECTABLE_MODELS } from "@/config/models";
 import {
   useModelRouting,
   useUpdateModelRouting,
@@ -307,16 +309,37 @@ function BillingSettings() {
   );
 }
 
-// 可选默认模型清单（与 model-router.ts 常量保持一致）：
-//   HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-//   COST_OPTIMIZED_MODEL  = DEFAULT_MINIMAX_MODEL    = "MiniMax-M3"
-//   FALLBACK_MODEL        = DEFAULT_MINIMAX_MODEL    = "MiniMax-M3"
-//   DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
-const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = [
-  { value: "MiniMax-M3", label: "MiniMax-M3", provider: "MiniMax（多模态成本优化）" },
-  { value: "deepseek-chat", label: "DeepSeek Chat", provider: "DeepSeek（成本优化）" },
-  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "Anthropic（高能力）" },
-];
+// 可选默认模型清单 —— 与对话框同一数据源（config/models.ts），保证命名口径一致：
+//   - value = 上游 API 实际模型名（model-router / llm-provider 使用的名称）
+//   - label = 对话框产品名（SELECTABLE_MODELS 的 apiModelId 反查并合并同名 API 的多产品）
+// 额外保留 claude-sonnet-4-6：服务端高风险路由（HIGH_CAPABILITY_MODEL）专用，
+// 对话框 Claude 系列暂未开放，故不以产品名形式出现。
+const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = (() => {
+  const map = new Map<string, { value: string; label: string; provider: string }>();
+  for (const m of SELECTABLE_MODELS) {
+    if (!m.available) continue;
+    const existing = map.get(m.apiModelId);
+    if (existing) {
+      existing.label = `${existing.label} / ${m.version}`;
+    } else {
+      map.set(m.apiModelId, {
+        value: m.apiModelId,
+        label: `${m.label} ${m.version}`,
+        provider: m.feature,
+      });
+    }
+  }
+  map.set("claude-sonnet-4-6", {
+    value: "claude-sonnet-4-6",
+    label: "Claude Sonnet 4.6",
+    provider: "Anthropic（高能力，高风险任务专用）",
+  });
+  // MiniMax 优先展示（对话框默认模型），随后按对话框 Provider 顺序
+  const ordered = map.get("MiniMax-M3")
+    ? [map.get("MiniMax-M3")!, ...Array.from(map.values()).filter((v) => v.value !== "MiniMax-M3")]
+    : Array.from(map.values());
+  return ordered;
+})();
 
 // taskType 列表与中文标签
 const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
@@ -327,11 +350,14 @@ const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
 ];
 
 // Provider 下拉选项（空值 = 跟随默认模型自动推断）
+// 2026-08-27 起四家国内 Provider 全部可用，zai/moonshot 一并开放
 const PROVIDER_OPTIONS: { value: "" | LlmProvider; label: string }[] = [
   { value: "", label: "自动（跟随默认模型）" },
   { value: "minimax", label: "MiniMax" },
   { value: "anthropic", label: "Anthropic" },
   { value: "deepseek", label: "DeepSeek" },
+  { value: "zai", label: "Z.AI" },
+  { value: "moonshot", label: "Moonshot" },
 ];
 
 // P0-4（2026-07-24）：导出 ModelRoutingSettings 供 /settings/models 页面合并渲染
@@ -401,7 +427,7 @@ export function ModelRoutingSettings() {
         </p>
         <p className="flex items-center gap-2">
           <span className="text-warning font-medium">工作流</span>
-          → MiniMax-M3（成本优化，非高风险时）
+          → GLM 5.3 Flash（成本优化，非高风险时）
         </p>
         <p className="flex items-center gap-2">
           <span className="text-success font-medium">其余</span>

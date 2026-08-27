@@ -108,11 +108,20 @@ describe("localStorage 持久化逻辑", () => {
 describe("getApiModelId 逻辑", () => {
   function getApiModelId(selectedModelId: string): string {
     const model = SELECTABLE_MODELS.find((m) => m.id === selectedModelId);
-    return model?.modelId ?? DEFAULT_MODEL_ID;
+    // 2026-08-27：返回真实上游 API 模型名（apiModelId），Answer Runtime 直接使用
+    return model?.apiModelId ?? DEFAULT_MODEL_ID;
   }
 
-  it("DeepSeek V4 Pro 解析为 deepseek-v4-pro", () => {
-    expect(getApiModelId("deepseek-v4-pro")).toBe("deepseek-v4-pro");
+  it("DeepSeek V4 Pro 解析为 DeepSeek-V4-Pro-0813", () => {
+    expect(getApiModelId("deepseek-v4-pro")).toBe("DeepSeek-V4-Pro-0813");
+  });
+
+  it("DeepSeek V4 Flash 解析为 DeepSeek-V4-Flash-Vision-Exp", () => {
+    expect(getApiModelId("deepseek-v4-flash")).toBe("DeepSeek-V4-Flash-Vision-Exp");
+  });
+
+  it("Kimi K3 解析为 kimi-K3", () => {
+    expect(getApiModelId("kimi-k3")).toBe("kimi-K3");
   });
 
   it("Claude Sonnet 解析为 claude-sonnet-5", () => {

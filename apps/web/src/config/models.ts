@@ -11,6 +11,9 @@
  * - feature: 业务语义描述（§14.2：禁止技术术语直露给用户）
  * - color: 标识点（按 provider 配色，参考图1）
  * - modelId: 传给 /api/chat 的实际模型名
+ * - apiModelId: 真实上游 API 模型名（产品展示名 → 厂商 API 实际名）。
+ *   与 chat-handler.resolveClientModelId 的映射语义一致（如 deepseek-v4-flash → DeepSeek-V4-Flash-Vision-Exp、
+ *   minimax-m3 → MiniMax-M3、kimi-k3 → kimi-K3），供设置页/对话框以同一口径展示，杜绝两套命名漂移
  * - available: 是否对当前工作区开放（false = 需付费 / 尚未解锁）
  * - badge: 可选徽章（NEW = 新上线 / 锁 = 需付费）
  * - tier: 成本档（用户可见，low 快速任务 / mid 日常 / high 复杂推理）
@@ -37,6 +40,8 @@ export interface SelectableModel {
   feature: string;
   color: string;
   modelId: string;
+  /** 真实上游 API 模型名（产品名映射后；与 chat-handler.resolveClientModelId 语义一致） */
+  apiModelId: string;
   available: boolean;
   tier: ModelTier;
   badge: ModelBadge;
@@ -52,6 +57,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "高质量创作与复杂推理",
     color: "bg-warning",
     modelId: "claude-fable-5",
+    apiModelId: "claude-fable-5",
     available: false,
     tier: "high",
     badge: "locked",
@@ -64,6 +70,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "日常编程、智能体与专业工作",
     color: "bg-warning",
     modelId: "claude-sonnet-5",
+    apiModelId: "claude-sonnet-5",
     available: false,
     tier: "mid",
     badge: "locked",
@@ -77,6 +84,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "跨长文档的变式推理",
     color: "bg-blue-500",
     modelId: "gemini-3.1-pro",
+    apiModelId: "gemini-3.1-pro",
     available: false,
     tier: "high",
     badge: "locked",
@@ -89,6 +97,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "快速、并发型的智能体工作",
     color: "bg-blue-500",
     modelId: "gemini-3.5-flash",
+    apiModelId: "gemini-3.5-flash",
     available: false,
     tier: "low",
     badge: "locked",
@@ -103,6 +112,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "严谨编程与多步推理",
     color: "bg-emerald-500",
     modelId: "gpt-5.6-terra",
+    apiModelId: "gpt-5.6-terra",
     available: false,
     tier: "mid",
     badge: "locked",
@@ -115,6 +125,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "创意写作与轻量推理",
     color: "bg-emerald-500",
     modelId: "gpt-5.6-luna",
+    apiModelId: "gpt-5.6-luna",
     available: false,
     tier: "low",
     badge: "locked",
@@ -122,13 +133,27 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
 
   // ===== Z.AI =====
   {
-    id: "glm-5-2",
+    id: "glm-5-3",
     provider: "zai",
     label: "GLM",
-    version: "5.2",
-    feature: "低预算下的长时智能体编程",
+    version: "5.3",
+    feature: "低预算长时智能体任务（1M 上下文）",
     color: "bg-purple-500",
-    modelId: "glm-5.2",
+    modelId: "glm-5.3",
+    apiModelId: "glm-5.3",
+    available: true,
+    tier: "low",
+    badge: "new",
+  },
+  {
+    id: "glm-5-3-flash",
+    provider: "zai",
+    label: "GLM",
+    version: "5.3 Flash",
+    feature: "多模态快速推理（1M 上下文）",
+    color: "bg-purple-500",
+    modelId: "glm-5.3-flash",
+    apiModelId: "glm-5.3-flash",
     available: true,
     tier: "low",
     badge: "new",
@@ -140,9 +165,10 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     provider: "moonshot",
     label: "Kimi",
     version: "K3",
-    feature: "长上下文理解与深度推理",
+    feature: "长上下文理解与深度推理（1M 上下文）",
     color: "bg-cyan-500",
     modelId: "kimi-k3",
+    apiModelId: "kimi-K3",
     available: true,
     tier: "mid",
     badge: "new",
@@ -154,9 +180,10 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     provider: "deepseek",
     label: "DeepSeek",
     version: "V4 Pro",
-    feature: "高性价比的复杂任务",
+    feature: "高性价比的复杂任务（1M 上下文）",
     color: "bg-success",
     modelId: "deepseek-v4-pro",
+    apiModelId: "DeepSeek-V4-Pro-0813",
     available: true,
     tier: "high",
     badge: null,
@@ -165,10 +192,11 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     id: "deepseek-v4-flash",
     provider: "deepseek",
     label: "DeepSeek",
-    version: "V4 Flash",
-    feature: "高性价比的快速任务",
+    version: "V4 Flash Vision",
+    feature: "多模态快速任务（1M 上下文）",
     color: "bg-success",
     modelId: "deepseek-v4-flash",
+    apiModelId: "DeepSeek-V4-Flash-Vision-Exp",
     available: true,
     tier: "low",
     badge: null,
@@ -180,14 +208,15 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     provider: "minimax",
     label: "Minimax",
     version: "M3",
-    feature: "多模态底座模型，支持图片/视频理解（动态浏览器场景自动启用）",
+    feature: "多模态底座模型，支持图片/视频理解（动态浏览器场景自动启用，1M 上下文）",
     color: "bg-foreground",
     modelId: "minimax-m3",
+    apiModelId: "MiniMax-M3",
     available: true,
     tier: "mid",
     badge: null,
   },
 ];
 
-/** 默认选中的模型 —— MiniMax 优先（用户首选，2026-07-23） */
-export const DEFAULT_MODEL_ID = "minimax-m3";
+/** 默认选中的模型 —— 2026-08-27 对话最佳组合：DeepSeek-V4-Flash-Vision-Exp（多模态 + 1M 上下文） */
+export const DEFAULT_MODEL_ID = "deepseek-v4-flash";

@@ -449,15 +449,22 @@ const SSE_HEADERS = {
  * 支持 Anthropic 模型（claude-*）→ anthropic Provider，
  * 支持 MiniMax 模型（abab-* / minimax-*）→ minimax Provider，
  * 支持 DeepSeek 模型（*deepseek*）→ deepseek Provider，
+ * 支持 Z.AI（glm-*）→ zai、Moonshot（kimi-*）→ moonshot，
  * 未识别的 ID 返回 null（由策略路由兜底）。
  *
  * 关键修复（2026-07-23）：前端 config/models.ts 中的 modelId 是展示名
  *（如 "deepseek-v4-pro"、"minimax-m3"），不是 API 实际模型名。
  * 直接传给 API 会返回 404/400，触发 openChatStream catch 块的 Mock 降级。
- * 现在在映射时统一转换为 API 实际模型名：
- *   - deepseek-v4-pro / deepseek-v4-flash → deepseek-chat（DeepSeek API 实际名）
+ * 现在在映射时统一转换为 API 实际模型名。
+ *
+ * 2026-08-27：四家国内 Provider 官方 API 新版模型（1M 上下文）：
+ *   - deepseek-v4-pro   → DeepSeek-V4-Pro-0813
+ *   - deepseek-v4-flash → DeepSeek-V4-Flash-Vision-Exp（多模态，对话默认）
+ *   - glm-5.3 / glm-5.3-flash → 原样透传（zai）
+ *   - kimi-k3 → kimi-K3（moonshot）
  *   - minimax-m3 → MiniMax-M3（MiniMax 多模态模型，支持图片/视频理解）
  *   - claude-* → 保持原样（Anthropic API 接受这些名称）
+ * 本函数对真实 API 模型名幂等（再次传入不会二次改写）。
  */
 function resolveClientModelId(
   modelId: string,
@@ -476,11 +483,25 @@ function resolveClientModelId(
     return { provider: "minimax", model: apiModel };
   }
 
-  // DeepSeek 系列
+  // DeepSeek 系列（真实 API 名幂等：DeepSeek-V4-Pro-0813 / DeepSeek-V4-Flash-Vision-Exp 直接透传）
   if (lower.includes("deepseek")) {
-    // 前端展示名 deepseek-v4-pro / deepseek-v4-flash → API 实际名 deepseek-chat
-    const apiModel = lower.startsWith("deepseek-v4") ? "deepseek-chat" : modelId;
+    // 前端展示名 deepseek-v4-flash / deepseek-v4-pro → 2026-08-27 新版 API 实际名
+    const apiModel = lower.startsWith("deepseek-v4-flash")
+      ? "DeepSeek-V4-Flash-Vision-Exp"
+      : lower.startsWith("deepseek-v4")
+        ? "DeepSeek-V4-Pro-0813"
+        : modelId;
     return { provider: "deepseek", model: apiModel };
+  }
+
+  // Z.AI GLM 系列（glm-5.3 / glm-5.3-flash）
+  if (lower.startsWith("glm")) {
+    return { provider: "zai", model: modelId };
+  }
+
+  // Moonshot Kimi 系列（前端展示名 kimi-k3 → API 实际名 kimi-K3）
+  if (lower.startsWith("kimi")) {
+    return { provider: "moonshot", model: lower === "kimi-k3" ? "kimi-K3" : modelId };
   }
 
   return null;

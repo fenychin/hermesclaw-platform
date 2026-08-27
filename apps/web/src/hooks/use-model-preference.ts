@@ -28,7 +28,7 @@ export interface UseModelPreferenceReturn {
   setSelectedModelId: (id: string) => void;
   /** 模型变更回调（含 localStorage 持久化），直接传给 CommandBox.onModelChange */
   handleModelChange: (modelId: string) => void;
-  /** 获取选中模型的 API modelId（传给 /api/chat） */
+  /** 获取选中模型的 API modelId（真实上游模型名，传给 /api/chat 或 Answer Runtime） */
   getApiModelId: () => string | undefined;
   /** 可选模型列表（暴露给调用方检查可用性） */
   models: SelectableModel[];
@@ -77,8 +77,12 @@ export function useModelPreference(syncToExternal?: (id: string) => void): UseMo
   const setSelectedModelId = persistAndSync;
 
   const getApiModelId = useCallback(() => {
+    // 返回真实上游 API 模型名（apiModelId）：
+    // - Answer Runtime 将 selectedModelId 直接作为 API 模型名使用（answer-composition-service）
+    // - /api/chat 的 resolveClientModelId 对真实 API 名幂等（可正确识别），
+    //   同时也兼容旧的产品名（如 deepseek-v4-pro）
     const model = SELECTABLE_MODELS.find((m) => m.id === selectedModelId);
-    return model?.modelId;
+    return model?.apiModelId;
   }, [selectedModelId]);
 
   return {

@@ -46,6 +46,7 @@ import {
   callAnthropicStructured,
   callDeepSeekJson,
   callMiniMaxJson,
+  DEFAULT_DEEPSEEK_MODEL,
 } from "@/lib/server/llm-provider"
 import { selectModel, type RouteRiskLevel, type RoutingDecision } from "@/lib/server/model-router"
 import { writeAuditLog } from "@/lib/server/audit"
@@ -459,7 +460,7 @@ async function callLlmForCandidate(
   // ─── 1. 确定模型 ───
   // 优先级：用户指定的 selectedModelId > selectModel 决策 > 默认
   const provider = modelRouteDecision?.provider ?? "deepseek"
-  const model = input.selectedModelId ?? modelRouteDecision?.model ?? "deepseek-chat"
+  const model = input.selectedModelId ?? modelRouteDecision?.model ?? DEFAULT_DEEPSEEK_MODEL
 
   const template = await resolveAnswerTemplate({
     industryId: input.industryId,
