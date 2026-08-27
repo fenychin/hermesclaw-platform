@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { buildWorkspaceContext } from "@/lib/workspace";
+import { isAdmin } from "@/lib/workspace-roles";
 import {
   getModelUsagePageData,
   getCurrentPlan,
@@ -24,6 +25,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const ctx = await buildWorkspaceContext(req);
+
+    // 邀约测试阶段：用量管理仅管理员（OWNER / ADMIN）可见
+    if (!isAdmin(ctx.role)) {
+      return NextResponse.json({ error: "仅管理员可访问用量数据" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(req.url);
     const range = resolveUsageRange(
       searchParams.get("range") ?? undefined,

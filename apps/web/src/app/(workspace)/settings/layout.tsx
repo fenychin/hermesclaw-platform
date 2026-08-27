@@ -6,7 +6,7 @@ import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { useUser } from "@/hooks/use-user";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 import {
   X,
   User,
@@ -54,6 +54,8 @@ type SettingsNavItem = {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   ownerOnly?: boolean;
+  /** 仅管理员（OWNER / ADMIN）可见：用于模型路由等基础设施配置入口 */
+  adminOnly?: boolean;
 };
 
 type SettingsGroup = {
@@ -71,7 +73,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       { labelKey: "items.profile", href: "/settings/profile", icon: User },
       { labelKey: "items.preferences", href: "/settings/preferences", icon: Settings },
       // 用量管理：真实模型 / token 用量与积分消耗（位于「订阅管理」上方）
-      { labelKey: "items.usage", href: "/settings/usage", icon: Gauge },
+      // —— 邀约测试阶段仅管理员可见（OWNER / ADMIN），普通用户不在侧栏展示
+      { labelKey: "items.usage", href: "/settings/usage", icon: Gauge, adminOnly: true },
       { labelKey: "items.billing", href: "/settings/billing", icon: CreditCard },
       // 安全设置：修改密码、两步验证、活跃设备 — 邀约闭环用户首次登录后在此修改临时密码
       { labelKey: "items.security", href: "/settings/security", icon: Shield },
@@ -95,7 +98,9 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
     key: "agents-integrations",
     labelKey: "groups.agentsIntegrations",
     items: [
-      { labelKey: "items.models", href: "/settings/models", icon: Cpu },
+      // 模型管理（Model Picker + 路由配置）：基础设施级配置，仅管理员可见
+      // —— 普通用户无操作价值（Key 由运维配 env），且 Provider 状态属内部运维情报
+      { labelKey: "items.models", href: "/settings/models", icon: Cpu, adminOnly: true },
       { labelKey: "items.automation", href: "/settings/automation", icon: ShieldCheck },
       { labelKey: "items.connectors", href: "/settings/system?section=connectors", icon: Plug },
       { labelKey: "items.channels", href: "/settings/channels", icon: MessageSquare },
@@ -180,7 +185,9 @@ function SettingsSidebarNav() {
     <nav className="space-y-5 overflow-y-auto pr-1 flex-1 min-h-0 select-none">
       {SETTINGS_GROUPS.map((group) => {
         const visibleItems = group.items.filter(
-          (item) => !item.ownerOnly || currentRole === "OWNER",
+          (item) =>
+            (!item.ownerOnly || currentRole === "OWNER") &&
+            (!item.adminOnly || isAdmin(currentRole ?? "VIEWER")),
         );
         if (visibleItems.length === 0) return null;
 

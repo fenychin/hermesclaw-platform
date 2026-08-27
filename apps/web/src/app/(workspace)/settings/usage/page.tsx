@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { useSession } from "next-auth/react";
 import {
   Gauge,
   Sparkles,
@@ -18,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { useWorkspaceData } from "@/hooks/use-workspace";
+import { isAdmin } from "@/lib/workspace-roles";
 
 // ─── 接口类型（与 GET /api/usage 响应一一对应，全部为真实数据）────────
 interface PlanSummary {
@@ -129,6 +132,12 @@ export default function UsageSettingsPage() {
   // 序号守卫：快速切换时间范围时丢弃过期响应，避免旧请求覆盖新数据
   const requestSeqRef = useRef(0);
 
+  // 角色判定：邀约测试阶段，用量管理仅管理员（OWNER / ADMIN）可见
+  const { data: session } = useSession();
+  const { members, isLoading: membersLoading } = useWorkspaceData();
+  const currentRole = members.find((m) => m.email === session?.user?.email)?.role;
+  const isAdminUser = isAdmin(currentRole ?? "VIEWER");
+
   const buildUsageUrl = useCallback(() => {
     if (range === "custom" && fromStr && toStr) {
       return `/api/usage?range=custom&from=${encodeURIComponent(fromStr)}&to=${encodeURIComponent(toStr)}`;
@@ -137,6 +146,9 @@ export default function UsageSettingsPage() {
   }, [range, fromStr, toStr]);
 
   useEffect(() => {
+    // 等角色判定完成后再拉取数据，避免非管理员请求被后端 403 拦截
+    if (!session || membersLoading) return;
+    if (!isAdminUser) return;
     let cancelled = false;
     const seq = ++requestSeqRef.current;
     async function fetchData() {
@@ -155,7 +167,7 @@ export default function UsageSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [buildUsageUrl]);
+  }, [buildUsageUrl, session, membersLoading, isAdminUser]);
 
   // 手动刷新（事件处理器中调用）
   const handleRefresh = useCallback(async () => {
@@ -171,6 +183,34 @@ export default function UsageSettingsPage() {
       if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [buildUsageUrl]);
+
+  // ─── 权限守卫：邀约测试阶段仅管理员可访问 ───────────────────────────
+  if (!session || membersLoading) {
+    return (
+      <div className="space-y-8 font-sans animate-pulse select-none">
+        <div className="space-y-1.5 pb-5 border-b border-border">
+          <Skeleton className="h-7 w-28 bg-muted" />
+          <Skeleton className="h-4 w-64 bg-muted" />
+        </div>
+        <Skeleton className="h-44 bg-card rounded-lg border border-border" />
+      </div>
+    );
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="space-y-8 font-sans">
+        <PageHeader planLabel={null} />
+        <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3 select-none">
+          <Gauge className="size-8 text-muted-foreground mx-auto" />
+          <div className="text-sm font-semibold">仅管理员可访问</div>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            用量管理当前处于邀约测试阶段，仅工作空间管理员可查看，感谢理解。
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // ─── 骨架屏 ──────────────────────────────────────────────────────
   if (loading && !data) {
