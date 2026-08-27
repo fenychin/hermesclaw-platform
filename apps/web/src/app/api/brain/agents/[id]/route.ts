@@ -36,11 +36,24 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(
     try {
       const { id } = await routeContext.params
       // A4 修复同步：不带 include，runLogs 走独立管道
-      const agent = await prisma.agent.findUnique({
+      let agent = await prisma.agent.findUnique({
         where: { id, workspaceId: ctx.workspaceId },
       })
+      // 复合 ID 容错：内建/行业包智能体常挂 default 工作区，而用户被路由到独立
+      // ws-user-* 工作区时，URL 形如 `${workspaceId}:agent-00X`（或裸 `agent-00X`），
+      // 按 { id, workspaceId } 精确匹配会 404（智能体不存在）。剥离工作区前缀后回退到 default。
+      if (!agent) {
+        const bareId = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id
+        agent =
+          (await prisma.agent.findUnique({
+            where: { id: `default:${bareId}`, workspaceId: "default" },
+          })) ??
+          (await prisma.agent.findUnique({
+            where: { id: bareId, workspaceId: "default" },
+          }))
+      }
       if (!agent) return errorResponse("智能体不存在", 404)
-      const evidence = await getAgentEvidence(ctx.workspaceId, id)
+      const evidence = await getAgentEvidence(ctx.workspaceId, agent.id)
       return successResponse({ agent: { ...serializeAgent(agent as any), ...evidence } })
     } catch {
       return errorResponse("服务器内部错误")
