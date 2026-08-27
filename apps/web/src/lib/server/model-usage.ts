@@ -140,24 +140,49 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
   if (!entry.workspaceId) return
   if (entry.inputTokens <= 0 && entry.outputTokens <= 0) return
 
+  // 提取局部常量，保留外层收窄（事务闭包内不再重新推断为可选）
+  const workspaceId = entry.workspaceId
+  const userId = entry.userId
   const totalTokens = entry.inputTokens + entry.outputTokens
   const creditsUsed = computeModelCreditsFromPrice(entry.model, entry.inputTokens, entry.outputTokens)
 
-  void prisma.modelUsageRecord
-    .create({
-      data: {
-        workspaceId: entry.workspaceId,
-        ...(entry.userId ? { userId: entry.userId } : {}),
-        provider: entry.provider,
-        model: entry.model,
-        product: entry.product ?? "Chat",
-        ...(entry.source ? { source: entry.source } : {}),
-        inputTokens: entry.inputTokens,
-        outputTokens: entry.outputTokens,
-        totalTokens,
-        creditsUsed,
-        ...(typeof entry.latencyMs === "number" ? { latencyMs: entry.latencyMs } : {}),
-      },
+  // 订阅/积分联动：一次事务内同时写“用量记录”与“积分扣减流水”。
+  // - 用量记录（modelUsageRecord）：用量页“本期消耗 / 按天 / 明细”的数据源；
+  // - 积分扣减（creditLedger，type=usage）：使「总可用积分」（getCreditBalance）
+  //   随模型调用真实下降，与用量页本期消耗同上源一致，订阅管理页余额同步。
+  void prisma
+    .$transaction(async (tx) => {
+      const record = await tx.modelUsageRecord.create({
+        data: {
+          workspaceId,
+          ...(userId ? { userId } : {}),
+          provider: entry.provider,
+          model: entry.model,
+          product: entry.product ?? "Chat",
+          ...(entry.source ? { source: entry.source } : {}),
+          inputTokens: entry.inputTokens,
+          outputTokens: entry.outputTokens,
+          totalTokens,
+          creditsUsed,
+          ...(typeof entry.latencyMs === "number" ? { latencyMs: entry.latencyMs } : {}),
+        },
+      })
+
+      // 仅有归属用户且确已产生积分的调用才扣减余额（避免 0 值流水）
+      if (userId && creditsUsed > 0) {
+        await tx.creditLedger.create({
+          data: {
+            userId,
+            workspaceId,
+            amount: -creditsUsed,
+            type: "usage",
+            description: `模型调用 · ${entry.model}`,
+            referenceId: record.id,
+          },
+        })
+      }
+
+      return record
     })
     .catch((err: unknown) => {
       console.error("[model-usage] 用量落库失败（不影响主流程）", {
