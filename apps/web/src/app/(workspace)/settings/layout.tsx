@@ -6,7 +6,7 @@ import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { useUser } from "@/hooks/use-user";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
+import { type WorkspaceRole } from "@/lib/workspace-roles";
 import {
   X,
   User,
@@ -162,6 +162,10 @@ function SettingsSidebarNav() {
     (m) => m.email === session?.user?.email,
   )?.role as WorkspaceRole | undefined;
 
+  // 2026-08-28 绕过修复：adminOnly 板块以全局管理员（User.role === "admin"）判定，
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isGlobalAdmin = session?.user?.role === "admin";
+
   const checkIsActive = (href: string) => {
     const url = new URL(href, "http://localhost");
     const itemPathname = url.pathname;
@@ -188,7 +192,7 @@ function SettingsSidebarNav() {
         const visibleItems = group.items.filter(
           (item) =>
             (!item.ownerOnly || currentRole === "OWNER") &&
-            (!item.adminOnly || isAdmin(currentRole ?? "VIEWER")),
+            (!item.adminOnly || isGlobalAdmin),
         );
         if (visibleItems.length === 0) return null;
 

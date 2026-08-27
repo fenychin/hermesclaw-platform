@@ -469,3 +469,18 @@ export function guardRole(
   }
   return null;
 }
+
+/**
+ * 全局管理员门禁：检查 User.role（全局角色）=== "admin"，否则返回 403 Response。
+ * —— 用于订阅管理 / 模型路由等基础设施类路由，防止用户借个人 workspace（ws-user-*）
+ *    的 OWNER 角色绕过 per-workspace 检查（与 withRBAC 的 requireGlobalAdmin 同一判定）。
+ */
+export async function guardGlobalAdmin(): Promise<Response | null> {
+  const session = await auth();
+  const globalRole = (session?.user as { role?: string } | undefined)?.role;
+  if (globalRole === "admin") return null;
+  return Response.json(
+    { success: false, error: "RBAC_DENIED", message: "权限不足，需要全局管理员权限" },
+    { status: 403 },
+  );
+}

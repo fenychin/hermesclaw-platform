@@ -6,7 +6,7 @@
  * - purchases：Invoice 真实购买记录（升级订阅 + 加量包直购落库）
  */
 import { NextRequest, NextResponse } from "next/server";
-import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
+import { buildWorkspaceContext, guardGlobalAdmin, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -32,6 +32,9 @@ export async function GET(req: NextRequest) {
     // 订阅管理仅管理员可访问（邀约测试阶段）
     const guard = guardRole(ctx.role, "ADMIN");
     if (guard) return guard;
+    // 绕过修复：防止借个人 ws-user-* workspace 的 OWNER 角色绕过上方检查
+    const globalGuard = await guardGlobalAdmin();
+    if (globalGuard) return globalGuard;
 
     await writeAuditLog({
       actor: session.user.email || session.user.id,

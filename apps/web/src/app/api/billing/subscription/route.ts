@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
+import { buildWorkspaceContext, guardGlobalAdmin, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 import {
   BILLING_PERIOD_DAYS,
@@ -76,6 +76,9 @@ export async function POST(req: NextRequest) {
     // 订阅变更仅管理员可操作（邀约测试阶段）
     const guard = guardRole(ctx.role, "ADMIN");
     if (guard) return guard;
+    // 绕过修复：防止借个人 ws-user-* workspace 的 OWNER 角色绕过上方检查
+    const globalGuard = await guardGlobalAdmin();
+    if (globalGuard) return globalGuard;
     const body = (await req.json().catch(() => null)) as { planId?: string } | null;
     const planId = typeof body?.planId === "string" ? body.planId : "";
 

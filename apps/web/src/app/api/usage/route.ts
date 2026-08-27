@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { buildWorkspaceContext } from "@/lib/workspace";
+import { buildWorkspaceContext, guardGlobalAdmin } from "@/lib/workspace";
 import { isAdmin } from "@/lib/workspace-roles";
 import {
   getModelUsagePageData,
@@ -30,6 +30,10 @@ export async function GET(req: NextRequest) {
     if (!isAdmin(ctx.role)) {
       return NextResponse.json({ error: "仅管理员可访问用量数据" }, { status: 403 });
     }
+
+    // 绕过修复：防止用户借个人 ws-user-* workspace 的 OWNER 角色绕过上方检查
+    const globalGuard = await guardGlobalAdmin();
+    if (globalGuard) return globalGuard;
 
     const { searchParams } = new URL(req.url);
     const range = resolveUsageRange(

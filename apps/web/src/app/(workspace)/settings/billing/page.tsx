@@ -45,7 +45,6 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useSession } from "next-auth/react";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 
 // ─── 接口类型（与 GET /api/billing/overview 响应一一对应）────────────
 
@@ -159,11 +158,10 @@ function QrImage({ text }: { text: string }) {
 
 export default function BillingPage() {
   const { data: session } = useSession();
-  const { members, isLoading: membersLoading } = useWorkspaceData();
-  const currentRole = members.find(
-    (m) => m.email === session?.user?.email,
-  )?.role as WorkspaceRole | undefined;
-  const isAdminUser = isAdmin(currentRole ?? "VIEWER");
+  const { isLoading: membersLoading } = useWorkspaceData();
+  // 2026-08-28 绕过修复：以全局管理员（User.role === "admin"）判定，
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isAdminUser = session?.user?.role === "admin";
 
   const [data, setData] = useState<OverviewApiResponse | null>(null);
   const [loading, setLoading] = useState(true);

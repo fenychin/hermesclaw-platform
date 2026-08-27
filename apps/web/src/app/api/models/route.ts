@@ -12,6 +12,12 @@
  * 2026-08-27（模型管理收敛）：requiredRole 从 VIEWER 收紧为 ADMIN。
  * - 该接口返回 Provider 环境变量名 / Key 配置状态 / stub 实施进度，属内部运维情报；
  * - 普通用户无操作价值（Key 由运维在服务端配置），仅管理员用于模型搭配管理。
+ *
+ * 2026-08-28（绕过修复）：加 requireGlobalAdmin。
+ * - 2026-08-10 租户路由修复后，普通用户（default=MEMBER）会被路由到其个人
+ *   ws-user-* workspace（OWNER），per-workspace 的 ADMIN 检查因此被绕过；
+ * - 本接口属全局运维情报，须以 User.role === "admin"（全局管理员）兜底，
+ *   当前仅 admin@hermesclaw.ai。
  */
 import { NextResponse } from "next/server"
 import { listLlmProviders } from "@/lib/server/llm-provider"
@@ -30,4 +36,4 @@ export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promi
       generatedAt: new Date().toISOString(),
     },
   })
-}, "ADMIN")
+}, "ADMIN", { requireGlobalAdmin: true })

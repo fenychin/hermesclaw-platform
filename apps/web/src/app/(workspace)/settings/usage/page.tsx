@@ -20,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import { isAdmin } from "@/lib/workspace-roles";
 
 // ─── 接口类型（与 GET /api/usage 响应一一对应，全部为真实数据）────────
 interface PlanSummary {
@@ -134,9 +133,10 @@ export default function UsageSettingsPage() {
 
   // 角色判定：邀约测试阶段，用量管理仅管理员（OWNER / ADMIN）可见
   const { data: session } = useSession();
-  const { members, isLoading: membersLoading } = useWorkspaceData();
-  const currentRole = members.find((m) => m.email === session?.user?.email)?.role;
-  const isAdminUser = isAdmin(currentRole ?? "VIEWER");
+  const { isLoading: membersLoading } = useWorkspaceData();
+  // 2026-08-28 绕过修复：以全局管理员（User.role === "admin"）判定，
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isAdminUser = session?.user?.role === "admin";
 
   const buildUsageUrl = useCallback(() => {
     if (range === "custom" && fromStr && toStr) {

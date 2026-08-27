@@ -20,14 +20,13 @@
 
 import { useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
-import { Cpu, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap, ShieldCheck } from "lucide-react"
+import { CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 import { useWorkspaceData } from "@/hooks/use-workspace"
-import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles"
 // 对话框模型单一数据源：Provider 卡片以同一口径展示产品名，杜绝两套命名漂移
 import { SELECTABLE_MODELS } from "@/config/models"
 // P0-4（2026-07-24）：合并原 /settings/system?section=model-routing 的可写配置
@@ -109,11 +108,10 @@ function dialogModelName(apiModel: string): string {
 
 export default function ModelsPage() {
   const { data: session } = useSession()
-  const { members, isLoading: membersLoading } = useWorkspaceData()
-  const currentRole = members.find(
-    (m) => m.email === session?.user?.email,
-  )?.role as WorkspaceRole | undefined
-  const isAdminUser = isAdmin(currentRole ?? "VIEWER")
+  const { isLoading: membersLoading } = useWorkspaceData()
+  // 2026-08-28 绕过修复：以全局管理员（User.role === "admin"）判定，
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isAdminUser = session?.user?.role === "admin"
 
   const [data, setData] = useState<ModelsResponse | null>(null)
   const [loading, setLoading] = useState(true)

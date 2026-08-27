@@ -5,7 +5,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
+import { buildWorkspaceContext, guardGlobalAdmin, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 
 // SSRF 安全校验：仅允许代理下载来自 Stripe 官方域名的发票文件
@@ -33,6 +33,9 @@ export async function GET(
     const ctx = await buildWorkspaceContext(_req);
     const guard = guardRole(ctx.role, "ADMIN");
     if (guard) return guard;
+    // 绕过修复：防止借个人 ws-user-* workspace 的 OWNER 角色绕过上方检查
+    const globalGuard = await guardGlobalAdmin();
+    if (globalGuard) return globalGuard;
 
     const { id: invoiceId } = await params;
 

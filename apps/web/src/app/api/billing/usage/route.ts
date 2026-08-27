@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildWorkspaceContext, guardRole } from "@/lib/workspace";
+import { buildWorkspaceContext, guardGlobalAdmin, guardRole } from "@/lib/workspace";
 import { writeAuditLog } from "@/lib/server/audit";
 import { cstDayStart, dayKeyCST } from "@/lib/server/model-usage";
 
@@ -19,6 +19,9 @@ export async function GET(req: NextRequest) {
     // 订阅用量仅管理员可访问（邀约测试阶段）
     const guard = guardRole(ctx.role, "ADMIN");
     if (guard) return guard;
+    // 绕过修复：防止借个人 ws-user-* workspace 的 OWNER 角色绕过上方检查
+    const globalGuard = await guardGlobalAdmin();
+    if (globalGuard) return globalGuard;
     const { searchParams } = new URL(req.url);
     const range = searchParams.get("range") || "current_cycle";
     const days = range === "current_cycle" ? 30 : parseInt(range) || 30;
