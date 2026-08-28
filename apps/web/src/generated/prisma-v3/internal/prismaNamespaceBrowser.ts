@@ -226,6 +226,8 @@ export const WorkspaceScalarFieldEnum = {
   name: 'name',
   plan: 'plan',
   automationLevel: 'automationLevel',
+  automationL3ConfirmTokenHash: 'automationL3ConfirmTokenHash',
+  automationL4ConfirmTokenHash: 'automationL4ConfirmTokenHash',
   status: 'status',
   kind: 'kind',
   memoryPolicy: 'memoryPolicy',

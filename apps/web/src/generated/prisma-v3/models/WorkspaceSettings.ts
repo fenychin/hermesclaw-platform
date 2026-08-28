@@ -476,10 +476,6 @@ export type WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceSettingsUpdateToOneWithWhereWithoutWorkspaceInput, Prisma.WorkspaceSettingsUpdateWithoutWorkspaceInput>, Prisma.WorkspaceSettingsUncheckedUpdateWithoutWorkspaceInput>
 }
 
-export type NullableStringFieldUpdateOperationsInput = {
-  set?: string | null
-}
-
 export type IntFieldUpdateOperationsInput = {
   set?: number
   increment?: number

@@ -29,6 +29,8 @@ export type WorkspaceMinAggregateOutputType = {
   name: string | null
   plan: string | null
   automationLevel: string | null
+  automationL3ConfirmTokenHash: string | null
+  automationL4ConfirmTokenHash: string | null
   status: string | null
   kind: $Enums.WorkspaceKind | null
   createdAt: Date | null
@@ -39,6 +41,8 @@ export type WorkspaceMaxAggregateOutputType = {
   name: string | null
   plan: string | null
   automationLevel: string | null
+  automationL3ConfirmTokenHash: string | null
+  automationL4ConfirmTokenHash: string | null
   status: string | null
   kind: $Enums.WorkspaceKind | null
   createdAt: Date | null
@@ -49,6 +53,8 @@ export type WorkspaceCountAggregateOutputType = {
   name: number
   plan: number
   automationLevel: number
+  automationL3ConfirmTokenHash: number
+  automationL4ConfirmTokenHash: number
   status: number
   kind: number
   memoryPolicy: number
@@ -62,6 +68,8 @@ export type WorkspaceMinAggregateInputType = {
   name?: true
   plan?: true
   automationLevel?: true
+  automationL3ConfirmTokenHash?: true
+  automationL4ConfirmTokenHash?: true
   status?: true
   kind?: true
   createdAt?: true
@@ -72,6 +80,8 @@ export type WorkspaceMaxAggregateInputType = {
   name?: true
   plan?: true
   automationLevel?: true
+  automationL3ConfirmTokenHash?: true
+  automationL4ConfirmTokenHash?: true
   status?: true
   kind?: true
   createdAt?: true
@@ -82,6 +92,8 @@ export type WorkspaceCountAggregateInputType = {
   name?: true
   plan?: true
   automationLevel?: true
+  automationL3ConfirmTokenHash?: true
+  automationL4ConfirmTokenHash?: true
   status?: true
   kind?: true
   memoryPolicy?: true
@@ -166,6 +178,8 @@ export type WorkspaceGroupByOutputType = {
   name: string
   plan: string
   automationLevel: string
+  automationL3ConfirmTokenHash: string | null
+  automationL4ConfirmTokenHash: string | null
   status: string
   kind: $Enums.WorkspaceKind
   memoryPolicy: runtime.JsonValue | null
@@ -198,6 +212,8 @@ export type WorkspaceWhereInput = {
   name?: Prisma.StringFilter<"Workspace"> | string
   plan?: Prisma.StringFilter<"Workspace"> | string
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
+  automationL3ConfirmTokenHash?: Prisma.StringNullableFilter<"Workspace"> | string | null
+  automationL4ConfirmTokenHash?: Prisma.StringNullableFilter<"Workspace"> | string | null
   status?: Prisma.StringFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.JsonNullableFilter<"Workspace">
@@ -261,6 +277,8 @@ export type WorkspaceOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
+  automationL3ConfirmTokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  automationL4ConfirmTokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   memoryPolicy?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -327,6 +345,8 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   name?: Prisma.StringFilter<"Workspace"> | string
   plan?: Prisma.StringFilter<"Workspace"> | string
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
+  automationL3ConfirmTokenHash?: Prisma.StringNullableFilter<"Workspace"> | string | null
+  automationL4ConfirmTokenHash?: Prisma.StringNullableFilter<"Workspace"> | string | null
   status?: Prisma.StringFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.JsonNullableFilter<"Workspace">
@@ -390,6 +410,8 @@ export type WorkspaceOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
+  automationL3ConfirmTokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  automationL4ConfirmTokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   memoryPolicy?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -407,6 +429,8 @@ export type WorkspaceScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   plan?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   automationLevel?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
+  automationL3ConfirmTokenHash?: Prisma.StringNullableWithAggregatesFilter<"Workspace"> | string | null
+  automationL4ConfirmTokenHash?: Prisma.StringNullableWithAggregatesFilter<"Workspace"> | string | null
   status?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindWithAggregatesFilter<"Workspace"> | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.JsonNullableWithAggregatesFilter<"Workspace">
@@ -418,6 +442,8 @@ export type WorkspaceCreateInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -481,6 +507,8 @@ export type WorkspaceUncheckedCreateInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -544,6 +572,8 @@ export type WorkspaceUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -607,6 +637,8 @@ export type WorkspaceUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -670,6 +702,8 @@ export type WorkspaceCreateManyInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -681,6 +715,8 @@ export type WorkspaceUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -692,6 +728,8 @@ export type WorkspaceUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -703,6 +741,8 @@ export type WorkspaceCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
+  automationL3ConfirmTokenHash?: Prisma.SortOrder
+  automationL4ConfirmTokenHash?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   memoryPolicy?: Prisma.SortOrder
@@ -714,6 +754,8 @@ export type WorkspaceMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
+  automationL3ConfirmTokenHash?: Prisma.SortOrder
+  automationL4ConfirmTokenHash?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -724,6 +766,8 @@ export type WorkspaceMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
+  automationL3ConfirmTokenHash?: Prisma.SortOrder
+  automationL4ConfirmTokenHash?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -736,6 +780,10 @@ export type WorkspaceScalarRelationFilter = {
 
 export type StringFieldUpdateOperationsInput = {
   set?: string
+}
+
+export type NullableStringFieldUpdateOperationsInput = {
+  set?: string | null
 }
 
 export type EnumWorkspaceKindFieldUpdateOperationsInput = {
@@ -1479,6 +1527,8 @@ export type WorkspaceCreateWithoutSettingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1541,6 +1591,8 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1619,6 +1671,8 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1681,6 +1735,8 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1743,6 +1799,8 @@ export type WorkspaceCreateWithoutMembersInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1805,6 +1863,8 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1883,6 +1943,8 @@ export type WorkspaceUpdateWithoutMembersInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -1945,6 +2007,8 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2007,6 +2071,8 @@ export type WorkspaceCreateWithoutAgentsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2069,6 +2135,8 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2147,6 +2215,8 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2209,6 +2279,8 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2271,6 +2343,8 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2333,6 +2407,8 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2411,6 +2487,8 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2473,6 +2551,8 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2535,6 +2615,8 @@ export type WorkspaceCreateWithoutProjectsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2597,6 +2679,8 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2675,6 +2759,8 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2737,6 +2823,8 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2799,6 +2887,8 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2861,6 +2951,8 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -2939,6 +3031,8 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3001,6 +3095,8 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3063,6 +3159,8 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3125,6 +3223,8 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3203,6 +3303,8 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3265,6 +3367,8 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3327,6 +3431,8 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3389,6 +3495,8 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3467,6 +3575,8 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3529,6 +3639,8 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3591,6 +3703,8 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3653,6 +3767,8 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3731,6 +3847,8 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3793,6 +3911,8 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3855,6 +3975,8 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3917,6 +4039,8 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -3995,6 +4119,8 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4057,6 +4183,8 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4119,6 +4247,8 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4181,6 +4311,8 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4259,6 +4391,8 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4321,6 +4455,8 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4383,6 +4519,8 @@ export type WorkspaceCreateWithoutSkillsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4445,6 +4583,8 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4523,6 +4663,8 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4585,6 +4727,8 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4647,6 +4791,8 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4709,6 +4855,8 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4787,6 +4935,8 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4849,6 +4999,8 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4911,6 +5063,8 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -4973,6 +5127,8 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5051,6 +5207,8 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5113,6 +5271,8 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5175,6 +5335,8 @@ export type WorkspaceCreateWithoutConversationsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5237,6 +5399,8 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5315,6 +5479,8 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5377,6 +5543,8 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5439,6 +5607,8 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5501,6 +5671,8 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5579,6 +5751,8 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5641,6 +5815,8 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5703,6 +5879,8 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5765,6 +5943,8 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5843,6 +6023,8 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5905,6 +6087,8 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -5967,6 +6151,8 @@ export type WorkspaceCreateWithoutAnswerSnapshotsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6029,6 +6215,8 @@ export type WorkspaceUncheckedCreateWithoutAnswerSnapshotsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6107,6 +6295,8 @@ export type WorkspaceUpdateWithoutAnswerSnapshotsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6169,6 +6359,8 @@ export type WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6231,6 +6423,8 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6293,6 +6487,8 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6371,6 +6567,8 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6433,6 +6631,8 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6495,6 +6695,8 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6557,6 +6759,8 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6635,6 +6839,8 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6697,6 +6903,8 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6759,6 +6967,8 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6821,6 +7031,8 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6899,6 +7111,8 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -6961,6 +7175,8 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7023,6 +7239,8 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7085,6 +7303,8 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7163,6 +7383,8 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7225,6 +7447,8 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7287,6 +7511,8 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7349,6 +7575,8 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7427,6 +7655,8 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7489,6 +7719,8 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7551,6 +7783,8 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7613,6 +7847,8 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7691,6 +7927,8 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7753,6 +7991,8 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7815,6 +8055,8 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7877,6 +8119,8 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -7955,6 +8199,8 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8017,6 +8263,8 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8079,6 +8327,8 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8141,6 +8391,8 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8219,6 +8471,8 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8281,6 +8535,8 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8343,6 +8599,8 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8405,6 +8663,8 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8483,6 +8743,8 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8545,6 +8807,8 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8607,6 +8871,8 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8669,6 +8935,8 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8747,6 +9015,8 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8809,6 +9079,8 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8871,6 +9143,8 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -8933,6 +9207,8 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9011,6 +9287,8 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9073,6 +9351,8 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9135,6 +9415,8 @@ export type WorkspaceCreateWithoutTasksInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9197,6 +9479,8 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9275,6 +9559,8 @@ export type WorkspaceUpdateWithoutTasksInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9337,6 +9623,8 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9399,6 +9687,8 @@ export type WorkspaceCreateWithoutReportsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9461,6 +9751,8 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9539,6 +9831,8 @@ export type WorkspaceUpdateWithoutReportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9601,6 +9895,8 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9663,6 +9959,8 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9725,6 +10023,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9803,6 +10103,8 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9865,6 +10167,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9927,6 +10231,8 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -9989,6 +10295,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10067,6 +10375,8 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10129,6 +10439,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10191,6 +10503,8 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10253,6 +10567,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10331,6 +10647,8 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10393,6 +10711,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10455,6 +10775,8 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10517,6 +10839,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10595,6 +10919,8 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10657,6 +10983,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10719,6 +11047,8 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10781,6 +11111,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10859,6 +11191,8 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10921,6 +11255,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -10983,6 +11319,8 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11045,6 +11383,8 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11123,6 +11463,8 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11185,6 +11527,8 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11247,6 +11591,8 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11309,6 +11655,8 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11387,6 +11735,8 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11449,6 +11799,8 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11511,6 +11863,8 @@ export type WorkspaceCreateWithoutSearchCacheEntriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11573,6 +11927,8 @@ export type WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11651,6 +12007,8 @@ export type WorkspaceUpdateWithoutSearchCacheEntriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11713,6 +12071,8 @@ export type WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11775,6 +12135,8 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11837,6 +12199,8 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11915,6 +12279,8 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -11977,6 +12343,8 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12039,6 +12407,8 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12101,6 +12471,8 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12179,6 +12551,8 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12241,6 +12615,8 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12303,6 +12679,8 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12365,6 +12743,8 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12443,6 +12823,8 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12505,6 +12887,8 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12567,6 +12951,8 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12629,6 +13015,8 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12707,6 +13095,8 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12769,6 +13159,8 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12831,6 +13223,8 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12893,6 +13287,8 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -12971,6 +13367,8 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13033,6 +13431,8 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13095,6 +13495,8 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13157,6 +13559,8 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13235,6 +13639,8 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13297,6 +13703,8 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13359,6 +13767,8 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13421,6 +13831,8 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13499,6 +13911,8 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13561,6 +13975,8 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13623,6 +14039,8 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13685,6 +14103,8 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13763,6 +14183,8 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13825,6 +14247,8 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13887,6 +14311,8 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -13949,6 +14375,8 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14027,6 +14455,8 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14089,6 +14519,8 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14151,6 +14583,8 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14213,6 +14647,8 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14291,6 +14727,8 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14353,6 +14791,8 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14415,6 +14855,8 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14477,6 +14919,8 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14555,6 +14999,8 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14617,6 +15063,8 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14679,6 +15127,8 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14741,6 +15191,8 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14819,6 +15271,8 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14881,6 +15335,8 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -14943,6 +15399,8 @@ export type WorkspaceCreateWithoutRecipientBatchesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -15005,6 +15463,8 @@ export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
   name: string
   plan?: string
   automationLevel?: string
+  automationL3ConfirmTokenHash?: string | null
+  automationL4ConfirmTokenHash?: string | null
   status?: string
   kind?: $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -15083,6 +15543,8 @@ export type WorkspaceUpdateWithoutRecipientBatchesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -15145,6 +15607,8 @@ export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -15688,6 +16152,8 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   name?: boolean
   plan?: boolean
   automationLevel?: boolean
+  automationL3ConfirmTokenHash?: boolean
+  automationL4ConfirmTokenHash?: boolean
   status?: boolean
   kind?: boolean
   memoryPolicy?: boolean
@@ -15752,6 +16218,8 @@ export type WorkspaceSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   name?: boolean
   plan?: boolean
   automationLevel?: boolean
+  automationL3ConfirmTokenHash?: boolean
+  automationL4ConfirmTokenHash?: boolean
   status?: boolean
   kind?: boolean
   memoryPolicy?: boolean
@@ -15763,6 +16231,8 @@ export type WorkspaceSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   name?: boolean
   plan?: boolean
   automationLevel?: boolean
+  automationL3ConfirmTokenHash?: boolean
+  automationL4ConfirmTokenHash?: boolean
   status?: boolean
   kind?: boolean
   memoryPolicy?: boolean
@@ -15774,13 +16244,15 @@ export type WorkspaceSelectScalar = {
   name?: boolean
   plan?: boolean
   automationLevel?: boolean
+  automationL3ConfirmTokenHash?: boolean
+  automationL4ConfirmTokenHash?: boolean
   status?: boolean
   kind?: boolean
   memoryPolicy?: boolean
   createdAt?: boolean
 }
 
-export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "status" | "kind" | "memoryPolicy" | "createdAt", ExtArgs["result"]["workspace"]>
+export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "automationL3ConfirmTokenHash" | "automationL4ConfirmTokenHash" | "status" | "kind" | "memoryPolicy" | "createdAt", ExtArgs["result"]["workspace"]>
 export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   members?: boolean | Prisma.Workspace$membersArgs<ExtArgs>
   agents?: boolean | Prisma.Workspace$agentsArgs<ExtArgs>
@@ -15900,6 +16372,12 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     name: string
     plan: string
     automationLevel: string
+    /**
+     * 确认短语哈希（sha256）——OWNER 在设置页自助配置；仅存哈希，不回显明文。
+     * 用于 L3/L4 等敏感自动化等级变更时的安全确认比对（P2 自助配置改造后替代 env 方案）。
+     */
+    automationL3ConfirmTokenHash: string | null
+    automationL4ConfirmTokenHash: string | null
     status: string
     /**
      * Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
@@ -16391,6 +16869,8 @@ export interface WorkspaceFieldRefs {
   readonly name: Prisma.FieldRef<"Workspace", 'String'>
   readonly plan: Prisma.FieldRef<"Workspace", 'String'>
   readonly automationLevel: Prisma.FieldRef<"Workspace", 'String'>
+  readonly automationL3ConfirmTokenHash: Prisma.FieldRef<"Workspace", 'String'>
+  readonly automationL4ConfirmTokenHash: Prisma.FieldRef<"Workspace", 'String'>
   readonly status: Prisma.FieldRef<"Workspace", 'String'>
   readonly kind: Prisma.FieldRef<"Workspace", 'WorkspaceKind'>
   readonly memoryPolicy: Prisma.FieldRef<"Workspace", 'Json'>

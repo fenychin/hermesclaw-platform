@@ -30,6 +30,10 @@ model Workspace {
   name            String
   plan            String            @default("free") // free | pro | enterprise
   automationLevel String            @default("L2") // 自动化授权等级（AGENTS.md §5.2）：L1/L2/L3/L4
+  /// 确认短语哈希（sha256）——OWNER 在设置页自助配置；仅存哈希，不回显明文。
+  /// 用于 L3/L4 等敏感自动化等级变更时的安全确认比对（P2 自助配置改造后替代 env 方案）。
+  automationL3ConfirmTokenHash String?
+  automationL4ConfirmTokenHash String?
   status          String            @default("active") // active | suspended | archived
   /// Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
   /// TesterWorkspaceBinding 触发创建时设为 TESTER

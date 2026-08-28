@@ -179,27 +179,41 @@ export default function AutomationSettingsPage() {
       } catch {
         // 验证失败不影响主流程（乐观更新已生效）
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       // 捕获 RBAC 拒绝或 token 错误并予以反馈
-      toast.error(`授权等级调整失败: ${err.message}`, { id: toastId });
+      toast.error(`授权等级调整失败: ${err instanceof Error ? err.message : String(err)}`, { id: toastId });
     } finally {
       setIsUpdating(false);
     }
   };
 
-  const handleConfirmSubmit = () => {
+  const handleConfirmSubmit = async () => {
     if (!selectedLevel) return;
-    // P0 安全修复：前端不再比对令牌明文（也拿不到明文），仅做非空与配置状态预检；
-    // 令牌正确性由 PATCH 服务端唯一校验
-    if (tokenConfigured && !tokenConfigured[selectedLevel]) {
-      toast.error(`服务端未配置 ${selectedLevel} 确认令牌（环境变量 AUTOMATION_${selectedLevel}_CONFIRM_TOKEN），变更被禁用，请联系管理员在部署环境配置`);
-      return;
-    }
     if (!inputToken.trim()) {
       toast.error("请输入安全确认短语");
       return;
     }
-    updateLevel(selectedLevel, inputToken);
+    // P2 自助配置改造：若该等级确认短语尚未配置，先调用 POST 保存哈希（首次即设置），再升级。
+    // 已配置则直接由 PATCH 服务端做哈希比对（前端不做明文比对，避免拿回显明文）。
+    const needSetup = tokenConfigured ? !tokenConfigured[selectedLevel] : false;
+    try {
+      if (needSetup) {
+        const setupRes = await fetchWithWorkspace("/api/settings/automation-level", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ level: selectedLevel, token: inputToken }),
+        });
+        const setupData = await setupRes.json();
+        if (!setupRes.ok) {
+          throw new Error(setupData.message || setupData.error || "设置确认短语失败");
+        }
+        // 本地同步配置状态为已配置（服务端哈希存储，前端仅持有布尔）
+        setTokenConfigured((prev) => ({ ...(prev ?? {}), [selectedLevel]: true }));
+      }
+      await updateLevel(selectedLevel, inputToken);
+    } catch (err: unknown) {
+      toast.error(`确认失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   return (
@@ -352,23 +366,25 @@ export default function AutomationSettingsPage() {
                   </span>
                   <p className="text-hint text-[10px] leading-snug">
                     {selectedLevel === "L4"
-                      ? "若您经过详细安全评估确知一切后果并执意开启，请在下方文本框中输入确认标识短语："
-                      : "启用 L3 监督自动等级需要进行安全确认，请输入确认标识短语："}
+                      ? "若您经过详细安全评估确知一切后果并执意开启，请在下方文本框中输入或设置确认标识短语："
+                      : tokenConfigured && tokenConfigured[selectedLevel]
+                        ? "启用 L3 监督自动等级需要进行安全确认，请输入确认标识短语："
+                        : "启用 L3 监督自动等级需要进行安全确认，请设置确认短语（首次启用即保存）："}
                     <code className={cn(
                       "font-bold rounded px-1.5 py-0.5 mx-1 font-mono text-[9px]",
                       selectedLevel === "L4" ? "text-danger bg-danger/10" : "text-warning bg-warning/10"
                     )}>
-                      {/* P0 安全修复：后端不再下发令牌明文，此处仅展示配置状态；令牌比对唯一发生在 PATCH 服务端 */}
+                      {/* P2 自助配置改造：后端仅返回"是否已配置"布尔状态，不回落显明文；短语设置/比对由服务端完成 */}
                       {tokenConfigured && tokenConfigured[selectedLevel]
-                        ? "已配置（请输入部署环境设定的令牌）"
-                        : "（未配置）"}
+                        ? "已配置（请输入确认短语）"
+                        : "未配置（确认启用即完成设置）"}
                     </code>
                   </p>
                   <input
                     type="text"
                     value={inputToken}
                     onChange={(e) => setInputToken(e.target.value)}
-                    placeholder="请输入安全确认令牌"
+                    placeholder={tokenConfigured && tokenConfigured[selectedLevel] ? "请输入安全确认令牌" : "设置安全确认短语（至少 8 个字符）"}
                     className={cn(
                       "w-full bg-background rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none font-mono border",
                       selectedLevel === "L4" ? "border-danger/30 focus:border-danger" : "border-warning/30 focus:border-warning"
