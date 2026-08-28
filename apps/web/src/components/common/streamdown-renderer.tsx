@@ -8,6 +8,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { stripInternalReasoningHeaders } from "@/lib/normalize-markdown";
 import { extractThinkingBlocks } from "@/lib/extract-thinking-blocks";
+import { repairStreamingMarkdown } from "@/lib/streaming-markdown";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download } from "lucide-react";
@@ -155,6 +156,11 @@ function StreamdownRendererImpl({
   const thinking = reasoning || extractedThinking;
   // 尾部/中部内部推理标题仍由 stripInternalReasoningHeaders 处理（职责不重叠）
   const safeContent = useMemo(() => stripInternalReasoningHeaders(withoutThinking), [withoutThinking]);
+  // 流式期间闭合暂态语法，避免半截表格/代码块被解析成和终态不同的 DOM。
+  const renderContent = useMemo(
+    () => (isStreaming ? repairStreamingMarkdown(safeContent) : safeContent),
+    [isStreaming, safeContent],
+  );
 
   const [linkCheck, setLinkCheck] = useState<{ url: string; open: boolean } | null>(null);
 
@@ -240,7 +246,7 @@ function StreamdownRendererImpl({
           ),
         }}
       >
-        {safeContent}
+        {renderContent}
       </ReactMarkdown>
       {linkCheck?.open && (
         <ExternalLinkGuardModal

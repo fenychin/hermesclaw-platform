@@ -12,6 +12,7 @@ import {
   Trash2,
   Loader2,
   CheckCircle2,
+  ArrowDown,
   ArrowUpRight,
   Pencil,
   Copy,
@@ -51,6 +52,20 @@ import type { ConversationRenderableMessage } from "@/types/answer-ui";
 import { AnswerMessageCard } from "@/components/conversation/answer/answer-message-card";
 import { AnswerStreamCard } from "@/components/conversation/answer/answer-stream-card";
 import { AnswerErrorCard } from "@/components/conversation/answer/answer-error-card";
+
+function findScrollableParent(element: HTMLElement | null): HTMLElement | null {
+  let current = element?.parentElement ?? null;
+
+  while (current) {
+    const overflowY = window.getComputedStyle(current).overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll") && current.scrollHeight > current.clientHeight) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+
+  return null;
+}
 
 /** 执行轨迹数据源 */
 interface TraceDataSource {
@@ -360,6 +375,11 @@ export function ConversationArea({
   deepResearchStage,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
+  const shouldFollowOutputRef = useRef(true);
+  const previousScrollTopRef = useRef(0);
+  const programmaticScrollUntilRef = useRef(0);
+  const [showBackToLatest, setShowBackToLatest] = useState(false);
   const router = useRouter();
 
   // v3.44 SSE 状态 + ActionReceipt 查询
@@ -376,8 +396,59 @@ export function ConversationArea({
   const [creatingProject, setCreatingProject] = useState(false);
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null);
 
-  // 自动滚底
-  // 第 3 批：新路径流式状态变化时也触发滚底
+  const scrollToLatest = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const bottom = bottomRef.current;
+    if (!bottom) return;
+
+    shouldFollowOutputRef.current = true;
+    setShowBackToLatest(false);
+    programmaticScrollUntilRef.current = Date.now() + 250;
+
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollTo({ top: container.scrollHeight, behavior });
+      previousScrollTopRef.current = container.scrollTop;
+    } else {
+      bottom.scrollIntoView({ behavior });
+    }
+  }, []);
+
+  // Only follow generated output when the reader has stayed near the bottom.
+  useEffect(() => {
+    const container = findScrollableParent(bottomRef.current);
+    scrollContainerRef.current = container;
+    previousScrollTopRef.current = container?.scrollTop ?? 0;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const scrollTop = container.scrollTop;
+      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+      const distanceFromBottom = maxScrollTop - scrollTop;
+      const movedUp = scrollTop < previousScrollTopRef.current - 1;
+      const isProgrammaticScroll = Date.now() < programmaticScrollUntilRef.current;
+
+      if (!isProgrammaticScroll || movedUp) {
+        if (distanceFromBottom <= 120) {
+          shouldFollowOutputRef.current = true;
+          setShowBackToLatest(false);
+        } else if (movedUp || !shouldFollowOutputRef.current) {
+          shouldFollowOutputRef.current = false;
+          setShowBackToLatest(true);
+        }
+      }
+
+      previousScrollTopRef.current = scrollTop;
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    return () => container.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // 新路径流式状态变化时也触发滚底，但仅限用户仍停留在底部附近。
+  useEffect(() => {
+    if (!shouldFollowOutputRef.current) return;
+    scrollToLatest(isStreaming ? "auto" : "smooth");
+  }, [messages, streamingContent, renderableMessages, isStreaming, scrollToLatest]);
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingContent, renderableMessages]);
@@ -1161,6 +1232,21 @@ export function ConversationArea({
           </motion.div>
         )}
         </AnimatePresence>
+
+        {showBackToLatest && (
+          <div className="pointer-events-none sticky bottom-32 z-20 flex justify-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="pointer-events-auto gap-1.5 rounded-full bg-background/95 shadow-md"
+              onClick={() => scrollToLatest()}
+            >
+              回到最新
+              <ArrowDown className="size-3.5" />
+            </Button>
+          </div>
+        )}
 
         {/* 自动滚底锚点，增加 scroll-margin 避免被底部 sticky 的输入框遮挡 */}
         <div ref={bottomRef} className="scroll-mt-32 scroll-mb-32 h-1" />

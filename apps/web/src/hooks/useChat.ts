@@ -180,6 +180,33 @@ export function useChat() {
     setCurrentTrace(traceRef.current);
   }, []);
 
+  // PERF: 流式正文与推理也按帧合并。SSE 可能在同一帧内发送多个片段；
+  // 直接 setState 会让长 Markdown 在每个片段上重新解析一次。
+  const streamingTextRef = useRef("");
+  const streamingReasoningRef = useRef("");
+  const streamingRafIdRef = useRef<number | null>(null);
+  const flushStreamingState = useCallback(() => {
+    streamingRafIdRef.current = null;
+    setStreamingContent(streamingTextRef.current);
+    setStreamingReasoning(streamingReasoningRef.current);
+  }, []);
+
+  const scheduleStreamingFlush = useCallback(() => {
+    if (streamingRafIdRef.current !== null || typeof window === "undefined") return;
+    streamingRafIdRef.current = window.requestAnimationFrame(flushStreamingState);
+  }, [flushStreamingState]);
+
+  const clearStreamingState = useCallback(() => {
+    if (streamingRafIdRef.current !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(streamingRafIdRef.current);
+    }
+    streamingRafIdRef.current = null;
+    streamingTextRef.current = "";
+    streamingReasoningRef.current = "";
+    setStreamingContent("");
+    setStreamingReasoning("");
+  }, []);
+
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
   const isStreamingRef = useRef(isStreaming);
   useEffect(() => {
@@ -374,8 +401,7 @@ export function useChat() {
 
       setMessages((prev) => [...prev, userMessage]);
       setIsStreaming(true);
-      setStreamingContent("");
-      setStreamingReasoning("");
+      clearStreamingState();
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
@@ -595,12 +621,14 @@ export function useChat() {
             const parsed = json as { text?: string; type?: string; trace?: unknown; reasoning?: string; error?: unknown; contentType?: string };
             if (parsed.text) {
               fullContent += parsed.text;
-              setStreamingContent(fullContent);
+              streamingTextRef.current = fullContent;
+              scheduleStreamingFlush();
             } else if (parsed.reasoning) {
               // 累积 reasoning 到 streamingReasoning（供 ThinkingBlock 折叠展示）
               // —— 与 trace 同步累积，但走独立 state 避免污染 streamingContent
               reasoningAccumulator += parsed.reasoning;
-              setStreamingReasoning(reasoningAccumulator);
+              streamingReasoningRef.current = reasoningAccumulator;
+              scheduleStreamingFlush();
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
                 // 深拷贝确保触发 React 渲染
@@ -722,9 +750,9 @@ export function useChat() {
        */
       const startPollingFallback = (wfRunId: string, originalContent: string, task: string | undefined) => {
         setReconnectStatus("fallback-polling");
-        setStreamingContent(
-          fullContent + "\n\n⚠️ 连接断开，已降级到轮询模式，正在获取任务状态...",
-        );
+        streamingTextRef.current = fullContent + "\n\n⚠️ 连接断开，已降级到轮询模式，正在获取任务状态...";
+        streamingReasoningRef.current = reasoningAccumulator;
+        scheduleStreamingFlush();
 
         let pollCount = 0;
 
@@ -741,8 +769,7 @@ export function useChat() {
             saveInterruptedStream(fullContent);
             setReconnectStatus("idle");
             setError("网络连接中断，轮询超时，已保留已生成的回复");
-            setStreamingContent("");
-      setStreamingReasoning("");
+            clearStreamingState();
             setCurrentTrace(null);
             setIsStreaming(false);
             abortControllerRef.current = null;
@@ -762,7 +789,9 @@ export function useChat() {
 
             // 断点 B 修复：streamingContent 只存简短状态，不塞节点详情
             // 节点执行轨迹是执行事实，通过投影服务（workflowRunId）查询
-            setStreamingContent(`连接已降级到轮询模式（进度: ${progress}%）`);
+            streamingTextRef.current = `连接已降级到轮询模式（进度: ${progress}%）`;
+            streamingReasoningRef.current = reasoningAccumulator;
+            scheduleStreamingFlush();
 
             // 终态：停止轮询，展示最终结果
             if (SSE_TERMINAL_STATUSES.includes(status)) {
@@ -794,8 +823,7 @@ export function useChat() {
               };
               setMessages((prev) => [...prev, assistantMessage]);
               void persistConversation(originalContent, finalContent, undefined, task, workflowRunId, traceId);
-              setStreamingContent("");
-      setStreamingReasoning("");
+              clearStreamingState();
               setCurrentTrace(null);
               setIsStreaming(false);
               abortControllerRef.current = null;
@@ -825,10 +853,10 @@ export function useChat() {
           // 重连前：展示"正在重连..."，保持 isStreaming=true（不误显示"已完成"）
           reconnectCountRef.current = attempt;
           setReconnectStatus("reconnecting");
-          setStreamingContent(
-            fullContent +
-              `\n\n⚠️ 连接断开，正在重连...（${attempt}/${SSE_MAX_RECONNECT_ATTEMPTS}）`,
-          );
+          streamingTextRef.current = fullContent +
+            `\n\n⚠️ 连接断开，正在重连...（${attempt}/${SSE_MAX_RECONNECT_ATTEMPTS}）`;
+          streamingReasoningRef.current = reasoningAccumulator;
+          scheduleStreamingFlush();
 
           // 指数退避等待
           await waitForReconnect(attempt);
@@ -932,8 +960,7 @@ export function useChat() {
         rafScheduledRef.current = false;
         traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
-        setStreamingContent("");
-      setStreamingReasoning("");
+        clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -968,8 +995,7 @@ export function useChat() {
         rafScheduledRef.current = false;
         traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
-        setStreamingContent("");
-      setStreamingReasoning("");
+        clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -998,8 +1024,7 @@ export function useChat() {
           setMessages((prev) => [...prev, partialMessage]);
           void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
         }
-        setStreamingContent("");
-      setStreamingReasoning("");
+        clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -1028,15 +1053,14 @@ export function useChat() {
               ? lastError.message
               : "对话失败，网络连接中断，已保留已生成的回复",
           );
-          setStreamingContent("");
-      setStreamingReasoning("");
+          clearStreamingState();
           setCurrentTrace(null);
           setIsStreaming(false);
           abortControllerRef.current = null;
         }
       }
     },
-    [persistConversation, flushTraceState],
+    [persistConversation, flushTraceState, clearStreamingState, scheduleStreamingFlush],
   );
 
   const stopStreaming = useCallback(() => {
@@ -1065,8 +1089,7 @@ export function useChat() {
     // 清空 trace 节流状态，取消挂起的 RAF
     rafScheduledRef.current = false;
     traceRef.current = null;
-    setStreamingContent("");
-      setStreamingReasoning("");
+    clearStreamingState();
     setCurrentTrace(null);
     setError(null);
     // 关键修复：等待 in-flight persist 完成后再重置 ref，防止 persist 读到被清空的 ref 写入失败
@@ -1090,7 +1113,7 @@ export function useChat() {
     reconnectCountRef.current = 0;
     serverErrorRef.current = null;
     setReconnectStatus("idle");
-  }, []);
+  }, [clearStreamingState]);
 
   /**
    * 从数据库加载历史对话（含重试）
@@ -1125,8 +1148,7 @@ export function useChat() {
           traceId: m.traceId ?? null,
         }));
         setMessages(loaded);
-        setStreamingContent("");
-      setStreamingReasoning("");
+        clearStreamingState();
         conversationIdRef.current = conv.id;
         setConversationId(conv.id);
 
@@ -1165,7 +1187,7 @@ export function useChat() {
         description: lastErr instanceof Error ? lastErr.message : "请稍后重试",
       });
     }
-  }, []);
+  }, [clearStreamingState]);
 
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string) => {
