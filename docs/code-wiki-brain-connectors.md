@@ -1103,6 +1103,23 @@ pnpm --filter web dev
 **HubSpot**：`HUBSPOT_CLIENT_ID`（可选）/ `HUBSPOT_CLIENT_SECRET`（可选）/ `HUBSPOT_ACCESS_TOKEN`
 **Code Executor**（可选）：`CODE_EXECUTOR_MAX_TIMEOUT_MS`
 
+**连接器 OAuth 一键授权（服务端 helper）**：
+
+- **GitHub**：`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`（必填）；`GITHUB_REDIRECT_URI` / `GITHUB_SCOPES`（可选，默认 `repo read:org read:user user:email`）
+- **Gmail**：`GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`（必填）；`GOOGLE_OAUTH_REDIRECT_URI` / `GOOGLE_OAUTH_SCOPES`（可选，默认 `gmail.send gmail.readonly`）
+- **Outlook**：`MS_AUTH_CLIENT_ID` / `MS_AUTH_CLIENT_SECRET`（必填）；`MS_AUTH_TENANT_ID`（可选，默认 `common`）/ `MS_AUTH_REDIRECT_URI` / `MS_AUTH_SCOPES`（可选，需含 `offline_access` 才能换取 refresh_token）
+
+来源：[google-oauth.ts](../apps/web/src/lib/server/connectors/google-oauth.ts) / [microsoft-oauth.ts](../apps/web/src/lib/server/connectors/microsoft-oauth.ts) / [github-oauth.ts](../apps/web/src/lib/server/connectors/github-oauth.ts)，由 [oauth-providers.ts](../apps/web/src/lib/server/connectors/oauth-providers.ts) 按 `registryType`（github / gmail / outlook）分发。流程：`POST /api/connectors/[id]/oauth/start`（MEMBER+，provider 未配置时 503）→ 平台授权页同意 → `GET /api/connectors/[id]/oauth/callback`（RBAC 豁免，以 `state` 作为凭据）→ token 加密写入 ConnectorSetup，后续执行由对应 connector 解密使用。回调地址形如 `https://<origin>/api/connectors/[id]/oauth/callback`，`*_REDIRECT_URI` 留空时按请求 origin 自动派生。
+
+**命名双轨说明（一键授权 vs 手动凭据，两套变量互不通用）**：
+
+| 用途 | Gmail | Outlook | GitHub |
+|------|-------|---------|--------|
+| 一键授权（服务端 OAuth helper） | `GOOGLE_OAUTH_*` | `MS_AUTH_*` | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` |
+| 手动凭据（凭据抽屉 envVars 提示） | `GMAIL_OAUTH_*` | `MS_GRAPH_*` | `GITHUB_TOKEN`（PAT） |
+
+一键授权成功后 token 加密存入 ConnectorSetup，不依赖手动凭据变量；服务端 helper 未配置时「一键授权」返回 503 提示，用户仍可手动填写凭据。注意与登录用的 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`（Auth.js，见 `.env.example`「Google OAuth」段）用途不同，互不通用。
+
 写入位置：`apps/web/.env.local` 或部署环境。
 
 ---
