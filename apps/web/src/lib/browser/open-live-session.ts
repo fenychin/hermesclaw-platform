@@ -178,9 +178,12 @@ export async function openLiveSession(
     }
   }
   if (!res.ok) {
+    // 修复（2026-08-28）：优先透传服务端返回的真实错误信息（route 已把根因写入 error 字段），
+    //   而不是只显示无诊断价值的通用文案。解析失败/无 error 时再回退到状态码文案。
+    const serverErr = (await res.json().catch(() => null)) as { error?: string } | null
     return {
       ok: false,
-      error: `服务器内部错误 (HTTP ${res.status})`,
+      error: serverErr?.error ?? `服务器内部错误 (HTTP ${res.status})`,
       code: "SERVER",
       status: res.status,
     }

@@ -544,30 +544,35 @@ export async function createPlaywrightBrowser(
   const path = await import("node:path")
   let executablePath: string | undefined = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
   if (!executablePath) {
-    const playwrightCacheDir = path.join(
-      process.env.HOME || "/root",
-      ".cache",
-      "ms-playwright",
-    )
-    if (fs.existsSync(playwrightCacheDir)) {
-      const chromiumDirs = fs
-        .readdirSync(playwrightCacheDir)
-        .filter((name) => name.startsWith("chromium-") && !name.includes("headless_shell"))
-        .sort()
-        .reverse() // 取最新版本
-      for (const dir of chromiumDirs) {
-        const chromePath = path.join(
-          playwrightCacheDir,
-          dir,
-          "chrome-linux64",
-          "chrome",
-        )
-        if (fs.existsSync(chromePath)) {
-          executablePath = chromePath
-          break
+    // 修复（2026-08-28）：跨版本/跨架构兜底查找 Chromium 二进制。
+    //   - 目录前缀：chrome-linux64（新版 Chrome-for-Testing 布局，x86_64）
+    //             与 chrome-linux（旧版 / ARM64）
+    //   - 缓存根：HOME、/home/hermes、/root（容器内 non-root 用户 hermes）
+    //   之前只搜 HOME/.cache/ms-playwright 的 chrome-linux64，若版本/架构不同会
+    //   找不到 executablePath，落到 Playwright 自行解析，在 headless:true 下可能
+    //   报 "Executable doesn't exist" 而 500。
+    const leafCandidates = ["chrome-linux64", "chrome-linux"]
+    const cacheRoots = [
+      path.join(process.env.HOME || "/home/hermes", ".cache", "ms-playwright"),
+      "/home/hermes/.cache/ms-playwright",
+      "/root/.cache/ms-playwright",
+    ].filter((p, i, arr) => arr.indexOf(p) === i)
+
+    const foundPath = (() => {
+      for (const cacheRoot of cacheRoots) {
+        if (!fs.existsSync(cacheRoot)) continue
+        const dirs = fs.readdirSync(cacheRoot).sort().reverse() // 取最新版本
+        for (const dir of dirs) {
+          if (!dir.startsWith("chromium-") || dir.includes("headless_shell")) continue
+          for (const leaf of leafCandidates) {
+            const chromePath = path.join(cacheRoot, dir, leaf, "chrome")
+            if (fs.existsSync(chromePath)) return chromePath
+          }
         }
       }
-    }
+      return undefined
+    })()
+    executablePath = foundPath
   }
 
   const browser = await chromium.launch({

@@ -563,12 +563,16 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             channelMetadata: channelMeta,
           })
         } catch (err) {
-          logger.error("[M4] OpenClawDeliverySession 双写失败，新表优先已抛异常阻塞", {
+          // 修复（2026-08-28）：浏览器会话此时已成功启动（status=running）。
+          //   OpenClawDeliverySession 是"新表优先"的 telemetry/ledger 同步写入，
+          //   若此处抛错会让用户看到 500，且已经 running 的浏览器会话失去响应（泄漏）。
+          //   改为非致命：记录错误 + 双写失败统计，不再向上抛出阻塞整个会话创建。
+          const errMsg = err instanceof Error ? err.message : String(err)
+          logger.error("[M4] OpenClawDeliverySession 双写失败（已降级为非致命，不阻塞会话）", {
             deliverySessionId: sessionId,
-            error: err instanceof Error ? err.message : String(err),
+            error: errMsg,
             stack: err instanceof Error ? err.stack : undefined,
           })
-          throw err // 新表是真相源，写入失败必须阻塞
         }
 
         await updateAuditEntry({
@@ -612,7 +616,12 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           stack: error instanceof Error ? error.stack : undefined,
           errorType: error?.constructor?.name,
         })
-        return errorResponse("创建 live browser session 失败", 500)
+        // 修复（2026-08-28）：把真实错误信息透出到响应，便于前端/日志定位根因，
+        //   而不是只返回无诊断价值的通用文案。
+        return errorResponse(
+          `创建 live browser session 失败: ${error instanceof Error ? error.message : String(error)}`,
+          500,
+        )
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "未知错误"
@@ -624,7 +633,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         stack: error instanceof Error ? error.stack : undefined,
         errorType: error?.constructor?.name,
       })
-      return errorResponse("创建 live browser session 失败", 500)
+      return errorResponse(`创建 live browser session 失败: ${message}`, 500)
     }
   },
   "MEMBER",

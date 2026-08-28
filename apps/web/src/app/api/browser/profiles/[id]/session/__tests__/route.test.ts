@@ -75,8 +75,9 @@ vi.mock("@/lib/server/browser-screencast-server", () => ({
 }))
 
 // Mock session-migration-adapter（M4 双写，避免真实 DB 写入 OpenClawDeliverySession）
+const mockWriteDeliverySessionDual = vi.fn(() => Promise.resolve({}))
 vi.mock("@/lib/server/session-migration-adapter", () => ({
-  writeDeliverySessionDual: vi.fn().mockResolvedValue({}),
+  writeDeliverySessionDual: (...args: unknown[]) => mockWriteDeliverySessionDual(...args),
 }))
 
 // Mock browser-cookie-crypto（encryptedCookies 解密）
@@ -243,5 +244,37 @@ describe("POST /api/browser/profiles/[id]/session", () => {
     const res = await POST(req, { params: Promise.resolve({ id: "bp-uuid-1" }) })
 
     expect(res.status).toBe(500)
+  })
+
+  it("M4 双写失败不阻塞：已启动的浏览器会话仍返回 200（回归：曾导致 500 + 泄漏）", async () => {
+    mockProfileFindFirst.mockResolvedValue({
+      id: "bp-row-001",
+      profileId: "bp-uuid-1",
+      workspaceId: "ws-test-123",
+      ownerUserId: "u-test-123",
+      status: "active",
+      encryptedCookies: null,
+    })
+    mockSessionCreate.mockImplementation((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({
+        sessionId: args.data.sessionId,
+        profileId: "bp-row-001",
+        status: args.data.status,
+        engineStack: args.data.engineStack,
+        expiresAt: args.data.expiresAt,
+        startedAt: new Date(),
+      })
+    )
+    // 让 M4 双写失败（修复前会对外抛错 → 500，并泄漏已 running 的浏览器会话）
+    mockWriteDeliverySessionDual.mockRejectedValueOnce(new Error("OpenClawDeliverySession 写入失败"))
+
+    const req = makeRequest("bp-uuid-1", {})
+    const res = await POST(req, { params: Promise.resolve({ id: "bp-uuid-1" }) })
+    const body = await res.json()
+
+    // 双写失败已降级为非致命：会话应仍成功创建
+    expect(res.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect(body.data.status).toBe("running")
   })
 })
