@@ -1,0 +1,1040 @@
+"use client";
+
+/**
+ * /brain/mcp —— MCP 连接器独立页（跟随 brain 布局，不与 Settings 子页混淆）
+ *
+ * 2026-08-29 重构：
+ *   1. 移除全屏 overlay，改为与 /brain/connectors 一致的版式
+ *      （PageTransition + max-w-7xl 容器 + PageHeader + 内容卡片）。
+ *   2. 「添加」按钮直接打开「手动配置」弹窗（不再是下拉 + 假市场列表）。
+ *   3. 手动配置采用 JSON 编辑器（参考图1），解析后真实 POST /api/openclaw/mcp 注册，
+ *      本地(stdio) / 云端(sse / streamableHttp) Server 添加后立即生效并回显。
+ *   4. 本地 / 云端 Tab 按 transport 对真实后端数据做过滤，不再展示虚假市场列表。
+ *
+ * 数据源：GET /api/openclaw/mcp（VIEWER）
+ * 操作：
+ *   - POST /api/openclaw/mcp           注册 stdio/sse/streamableHttp Server（ADMIN）
+ *   - POST /api/openclaw/mcp/[name]    探测能力（VIEWER）
+ *   - DELETE /api/openclaw/mcp/[name]  删除 Server + 停止实例（ADMIN）
+ *   - POST /api/openclaw/mcp/[name]/instances/[instanceId]/stop 停止实例
+ */
+
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  X,
+  Plus,
+  Cable,
+  Globe,
+  Loader2,
+  Trash2,
+  Zap,
+  CheckCircle2,
+  AlertCircle,
+  AlertTriangle,
+  Square,
+  Activity,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
+import { PageHeader } from "@/components/common/page-header";
+import { PageTransition } from "@/components/common/PageTransition";
+
+// ─── 类型定义 ──────────────────────────────────────────────────────────
+
+type MCPTransport = "stdio" | "sse" | "streamableHttp";
+type MCPTab = "local" | "cloud";
+
+interface McpServer {
+  name: string;
+  transport: MCPTransport;
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+  includeTools?: string[];
+  excludeTools?: string[];
+  autoStart?: boolean;
+  connected?: boolean;
+  lastConnectedAt?: string;
+  error?: string;
+  toolsCount?: number;
+  resourcesCount?: number;
+}
+
+interface McpInstance {
+  instanceId: string;
+  serverId: string;
+  pid: number;
+  status: "running" | "idle" | "error" | "stopped";
+  startedAt: string;
+  restartCount: number;
+  workspaceId: string;
+  lastError?: string;
+  leaseId?: string;
+  taskId?: string;
+  workflowRunId?: string;
+  traceId?: string;
+}
+
+interface ProbeResult {
+  name: string;
+  tools: Array<{ name: string; description?: string }>;
+  resources: Array<{ uri: string; name: string; description?: string }>;
+  toolsCount: number;
+  resourcesCount: number;
+  probedAt: string;
+}
+
+/** GET /api/openclaw/mcp 响应体（用于写入组件状态） */
+interface McpListPayload {
+  ok?: boolean;
+  error?: { message?: string };
+  data?: {
+    servers?: McpServer[];
+    instances?: McpInstance[];
+    gateway?: { reachable?: boolean; error?: string };
+  };
+}
+
+/** 从 JSON 配置解析出的 Server 定义 */
+interface ParsedServer {
+  name: string;
+  transport: MCPTransport;
+  command?: string;
+  args?: string[];
+  url?: string;
+  autoStart?: boolean;
+}
+
+// ─── 辅助函数 ──────────────────────────────────────────────────────────
+
+function transportIcon(transport: MCPTransport) {
+  switch (transport) {
+    case "stdio":
+      return <Cable className="size-3.5" />;
+    case "sse":
+    case "streamableHttp":
+      return <Globe className="size-3.5" />;
+  }
+}
+
+function transportLabel(transport: MCPTransport) {
+  switch (transport) {
+    case "stdio":
+      return "stdio";
+    case "sse":
+      return "SSE";
+    case "streamableHttp":
+      return "Streamable HTTP";
+  }
+}
+
+function formatRelativeTime(dateStr?: string): string {
+  if (!dateStr) return "—";
+  try {
+    const date = new Date(dateStr);
+    const diffMs = Date.now() - date.getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return `${diffSec} 秒前`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} 分钟前`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour} 小时前`;
+    return date.toLocaleDateString("zh-CN");
+  } catch {
+    return "—";
+  }
+}
+
+function formatUptime(startedAt?: string): string {
+  if (!startedAt) return "—";
+  try {
+    const start = new Date(startedAt).getTime();
+    const diffMs = Date.now() - start;
+    if (diffMs < 0) return "—";
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return `${diffSec}s`;
+    const diffMin = Math.floor(diffSec / 60);
+    const remSec = diffSec % 60;
+    if (diffMin < 60) return `${diffMin}m ${remSec}s`;
+    const diffHour = Math.floor(diffMin / 60);
+    const remMin = diffMin % 60;
+    if (diffHour < 24) return `${diffHour}h ${remMin}m`;
+    const diffDay = Math.floor(diffHour / 24);
+    return `${diffDay}d ${diffHour % 24}h`;
+  } catch {
+    return "—";
+  }
+}
+
+function instanceStatusColor(status: McpInstance["status"]): string {
+  switch (status) {
+    case "running":
+      return "text-success bg-success/10";
+    case "idle":
+      return "text-muted-foreground bg-accent/60";
+    case "error":
+      return "text-destructive bg-destructive/10";
+    case "stopped":
+      return "text-muted-foreground bg-accent/40";
+  }
+}
+
+function instanceStatusLabel(status: McpInstance["status"]): string {
+  switch (status) {
+    case "running":
+      return "运行中";
+    case "idle":
+      return "空闲";
+    case "error":
+      return "错误";
+    case "stopped":
+      return "已停止";
+  }
+}
+
+/** 将任意 transport / type 归一化为后端认可的 MCPTransport */
+function normalizeTransport(value: unknown): MCPTransport {
+  const s = value === undefined || value === null ? "" : String(value).toLowerCase();
+  if (s === "stdio") return "stdio";
+  if (s === "sse") return "sse";
+  if (s === "streamablehttp" || s === "streamable" || s === "http" || s === "https") {
+    return "streamableHttp";
+  }
+  return "stdio";
+}
+
+/**
+ * 解析「手动配置」粘贴的 JSON 文本。
+ * 支持两种形态：
+ *   ① Claude Desktop 风格：{ "mcpServers": { "name": { "command": ..., "args": [...], "url": ... } } }
+ *   ② 单个 Server 对象：   { "name": "x", "transport": "stdio", "command": "npx ...", "args": [...] }
+ * 抛错时给出可读的错误信息。
+ */
+function parseConfigJson(raw: string): ParsedServer[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("JSON 格式错误，请粘贴合法的 JSON 配置");
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("配置需为 JSON 对象");
+  }
+
+  const top = parsed as Record<string, unknown>;
+
+  // ① mcpServers 包裹格式
+  if (top.mcpServers && typeof top.mcpServers === "object") {
+    const servers = top.mcpServers as Record<string, unknown>;
+    return Object.entries(servers).map(([name, cfg]) => {
+      const c = (cfg && typeof cfg === "object" ? cfg : {}) as Record<string, unknown>;
+      return {
+        name,
+        transport: normalizeTransport(c.transport ?? (c.type ? "sse" : undefined) ?? (c.command ? "stdio" : "sse")),
+        command: typeof c.command === "string" ? c.command : undefined,
+        args: Array.isArray(c.args) ? (c.args as string[]) : undefined,
+        url: typeof c.url === "string" ? c.url : undefined,
+        autoStart: c.autoStart === true ? true : undefined,
+      };
+    });
+  }
+
+  // ② 单个配置对象
+  if (typeof top.name === "string" && top.name.trim()) {
+    const transport = normalizeTransport(
+      top.transport ?? (top.command ? "stdio" : top.url ? "sse" : "stdio"),
+    );
+    return [
+      {
+        name: top.name.trim(),
+        transport,
+        command: typeof top.command === "string" ? top.command : undefined,
+        args: Array.isArray(top.args) ? (top.args as string[]) : undefined,
+        url: typeof top.url === "string" ? top.url : undefined,
+        autoStart: top.autoStart === true ? true : undefined,
+      },
+    ];
+  }
+
+  throw new Error('未识别到 MCP Server 配置，请使用 { "mcpServers": { "name": {...} } } 或单对象格式');
+}
+
+/** 手动配置弹窗的示例 JSON（真实可解析，添加即可使用） */
+const MANUAL_EXAMPLE = `{
+  "mcpServers": {
+    "example-server": {
+      "command": "npx",
+      "args": ["-y", "mcp-server-example"]
+    }
+  }
+}`;
+
+// ─── 主组件 ──────────────────────────────────────────────────────────
+
+export default function BrainMcpPage() {
+  const router = useRouter();
+  const [tab, setTab] = useState<MCPTab>("local");
+  const [servers, setServers] = useState<McpServer[]>([]);
+  const [instances, setInstances] = useState<McpInstance[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [gatewayDown, setGatewayDown] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const loadedOnceRef = useRef(false);
+  const [probing, setProbing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
+  const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
+  const [showAddDialog, setShowAddDialog] = useState(false);
+
+  // 将接口响应写入组件状态（仅在异步回调 / 事件处理器内调用，避免 effect 内同步 setState）
+  const applyServersPayload = useCallback((json: McpListPayload) => {
+    if (!json?.ok) {
+      setGatewayDown(false);
+      setErrorMsg(json.error?.message ?? "获取 MCP Server 列表失败");
+      setLoading(false);
+      setRefreshing(false);
+      loadedOnceRef.current = true;
+      return;
+    }
+    const data = json.data ?? {};
+    setServers(data.servers ?? []);
+    setInstances(data.instances ?? []);
+    const gw = data.gateway;
+    if (gw && gw.reachable === false) {
+      setGatewayDown(true);
+      setErrorMsg(gw.error ?? "Orrix Gateway 不可达");
+    } else {
+      setGatewayDown(false);
+      setErrorMsg(null);
+    }
+    setLoading(false);
+    setRefreshing(false);
+    loadedOnceRef.current = true;
+  }, []);
+
+  const applyServersError = useCallback((err: unknown) => {
+    setGatewayDown(false);
+    setErrorMsg(err instanceof Error ? err.message : "网络请求失败");
+    setLoading(false);
+    setRefreshing(false);
+    loadedOnceRef.current = true;
+  }, []);
+
+  // 拉取 MCP 列表（供事件处理器 / 手动刷新调用）
+  const fetchServers = useCallback(async () => {
+    try {
+      const res = await fetchWithWorkspace("/api/openclaw/mcp");
+      applyServersPayload(await res.json());
+    } catch (err) {
+      applyServersError(err);
+    }
+  }, [applyServersPayload, applyServersError]);
+
+  // 手动刷新：在事件处理器内调用，可同步置位 refreshing 指示器（effect 内禁止）
+  const refreshServers = useCallback(async () => {
+    setRefreshing(true);
+    await fetchServers();
+  }, [fetchServers]);
+
+  // 首次挂载拉取：仅在 Promise 回调内写状态，规避 effect 内同步 setState
+  useEffect(() => {
+    let cancelled = false;
+    fetchWithWorkspace("/api/openclaw/mcp")
+      .then((res) => (cancelled ? null : res.json()))
+      .then((json) => {
+        if (!cancelled && json) applyServersPayload(json);
+      })
+      .catch((err) => {
+        if (!cancelled) applyServersError(err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyServersPayload, applyServersError]);
+
+  const handleProbe = async (name: string) => {
+    setProbing(name);
+    try {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `探测「${name}」失败`);
+        return;
+      }
+      setProbeResults((prev) => ({ ...prev, [name]: json.data }));
+      toast.success(
+        `探测「${name}」完成：${json.data.toolsCount} 个工具，${json.data.resourcesCount} 个资源`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "探测请求失败");
+    } finally {
+      setProbing(null);
+    }
+  };
+
+  const handleDelete = async (name: string) => {
+    if (!confirm(`确定删除 MCP Server「${name}」？关联的进程实例也将停止。此操作不可撤销。`)) return;
+    setDeleting(name);
+    try {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `删除「${name}」失败`);
+        return;
+      }
+      toast.success(`已删除 MCP Server「${name}」`);
+      setServers((prev) => prev.filter((s) => s.name !== name));
+      setProbeResults((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+      refreshServers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除请求失败");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  const handleStopInstance = async (instanceId: string, serverId: string) => {
+    if (!confirm(`确定停止实例「${instanceId.slice(0, 16)}…」(Server: ${serverId})？`)) return;
+    setStoppingInstance(instanceId);
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/openclaw/mcp/${encodeURIComponent(serverId)}/instances/${encodeURIComponent(instanceId)}/stop`,
+        { method: "POST" },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `停止实例失败`);
+        return;
+      }
+      toast.success(`已停止实例 (Server: ${serverId})`);
+      setInstances((prev) => prev.filter((i) => i.instanceId !== instanceId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "停止请求失败");
+    } finally {
+      setStoppingInstance(null);
+    }
+  };
+
+  const onAdded = useCallback(async () => {
+    setShowAddDialog(false);
+    await refreshServers();
+  }, [refreshServers]);
+
+  // 本地 = stdio；云端 = sse / streamableHttp（真实后端按 transport 过滤）
+  const localServers = servers.filter((s) => s.transport === "stdio");
+  const cloudServers = servers.filter(
+    (s) => s.transport === "sse" || s.transport === "streamableHttp",
+  );
+  const visibleServers = tab === "local" ? localServers : cloudServers;
+
+  // ─── 渲染 ──────────────────────────────────────────────────────────
+
+  return (
+    <PageTransition>
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="MCP"
+          description="接入与管理 MCP Servers，为智能体提供工具能力；本地 stdio 或云端 SSE / Streamable HTTP 均可添加。"
+          actions={
+            <button
+              type="button"
+              onClick={() => router.push("/brain/connectors")}
+              className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              title="返回连接器"
+            >
+              <ArrowLeft className="size-3.5" />
+              返回连接器
+            </button>
+          }
+        />
+
+        {/* 本地 / 云端 Tab */}
+        <div className="inline-flex items-center gap-1 rounded-lg bg-accent/40 p-1">
+          <button
+            type="button"
+            onClick={() => setTab("local")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+              tab === "local"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Cable className="size-3.5" />
+            本地
+            <span className="rounded bg-accent/60 px-1 py-0.5 text-[10px] text-muted-foreground">
+              {localServers.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("cloud")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+              tab === "cloud"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Globe className="size-3.5" />
+            云端
+            <span className="rounded bg-accent/60 px-1 py-0.5 text-[10px] text-muted-foreground">
+              {cloudServers.length}
+            </span>
+          </button>
+        </div>
+
+        {/* MCP Servers 管理 卡片 */}
+        <section className="rounded-2xl border border-border/60 bg-card/40">
+          {/* 卡片头部 */}
+          <div className="flex items-start justify-between gap-4 border-b border-border/40 px-5 py-4">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-foreground">MCP Servers 管理</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                管理您已添加的 MCP 服务器，可启用、配置或添加新的工具能力。
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddDialog(true)}
+              className="bg-brand text-brand-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors hover:bg-brand/90"
+              title="通过 JSON 配置添加 MCP Server（stdio / SSE / Streamable HTTP）"
+            >
+              <Plus className="size-3.5" />
+              添加
+            </button>
+          </div>
+
+          {/* 卡片内容区 */}
+          <div className="p-5">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                <span className="ml-2 text-xs text-muted-foreground">加载中…</span>
+              </div>
+            ) : gatewayDown ? (
+              <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+                <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-warning dark:text-warning">
+                    Orrix Gateway 不可达
+                  </p>
+                  <p className="mt-1 break-all text-xs text-muted-foreground">
+                    {errorMsg ?? "无法连接到 Orrix Gateway"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    请确认网关服务已就绪，或稍后重试。
+                  </p>
+                </div>
+              </div>
+            ) : errorMsg ? (
+              <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                <AlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
+                <div>
+                  <p className="text-sm text-destructive">加载失败</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{errorMsg}</p>
+                </div>
+              </div>
+            ) : visibleServers.length === 0 ? (
+              <McpEmptyState scope={tab} />
+            ) : (
+              <McpServerList
+                servers={visibleServers}
+                probeResults={probeResults}
+                probing={probing}
+                deleting={deleting}
+                onProbe={handleProbe}
+                onDelete={handleDelete}
+              />
+            )}
+
+            {/* 运行中实例（本地 Tab 且存在实例时） */}
+            {tab === "local" && !loading && !gatewayDown && !errorMsg && instances.length > 0 && (
+              <div className="mt-6 space-y-3 border-t border-border/40 pt-5">
+                <div className="flex items-center gap-2">
+                  <Activity className="size-4 text-brand" />
+                  <h3 className="text-sm font-semibold text-foreground">运行中实例</h3>
+                  <span className="rounded bg-accent/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {instances.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {instances.map((inst) => (
+                    <McpInstanceCard
+                      key={inst.instanceId}
+                      instance={inst}
+                      stopping={stoppingInstance === inst.instanceId}
+                      onStop={() => handleStopInstance(inst.instanceId, inst.serverId)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 刷新提示 */}
+            {refreshing && (
+              <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                正在刷新…
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* 手动配置弹窗 */}
+      {showAddDialog && (
+        <AddMcpServerDialog onClose={() => setShowAddDialog(false)} onAdded={onAdded} />
+      )}
+    </PageTransition>
+  );
+}
+
+// ─── 空状态（示意图 + 什么是 MCP Servers?）─────────────────────────────
+
+function McpEmptyState({ scope }: { scope: MCPTab }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-10 text-center">
+      <McpDiagram />
+      <h3 className="mt-6 text-lg font-semibold text-foreground">
+        {scope === "local" ? "什么是 MCP Servers?" : "暂无云端 MCP 服务"}
+      </h3>
+      <p className="mt-2 max-w-xl text-center text-xs leading-relaxed text-muted-foreground">
+        {scope === "local"
+          ? "Model Context Protocol（MCP）允许大语言模型访问自定义工具和服务。MCP Servers 是支持该协议的服务，提供工具和功能来扩展智能体的能力。添加后，智能体会自动调用合适的工具完成任务。"
+          : "云端 MCP 服务以 SSE / Streamable HTTP 方式接入。点击右上角「添加」，粘贴云端 Server 的 JSON 配置即可注册并立即使用。"}
+      </p>
+    </div>
+  );
+}
+
+/** 空状态示意图：MCP Services 图标 + 弧形扩散的子服务器 */
+function McpDiagram() {
+  return (
+    <svg viewBox="0 0 520 232" className="mx-auto w-full max-w-[520px]">
+      <defs>
+        <linearGradient id="mcpArcGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="var(--viz-2)" stopOpacity="0" />
+          <stop offset="50%" stopColor="var(--viz-2)" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="var(--viz-2)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {/* 顶部图标（类显示器） */}
+      <rect x="212" y="6" width="96" height="56" rx="12" className="fill-muted stroke-muted-foreground" strokeWidth="2" />
+      <circle cx="238" cy="34" r="7" className="fill-muted-foreground" />
+      <rect x="256" y="27" width="34" height="14" rx="4" className="fill-muted-foreground" />
+      <text x="260" y="84" textAnchor="middle" className="fill-foreground" fontSize="15" fontWeight="600">
+        MCP Servers
+      </text>
+
+      {/* 连接线 + 弧形 */}
+      <line x1="260" y1="92" x2="260" y2="112" className="stroke-muted-foreground" strokeWidth="2" />
+      <path d="M80,190 Q260,96 440,190" className="stroke-viz-2" strokeWidth="2" fill="none" />
+
+      {/* 弧形上的节点 */}
+      <circle cx="80" cy="188" r="15" className="fill-viz-3 stroke-border" strokeWidth="2" />
+      <circle cx="125" cy="168" r="15" className="fill-viz-2 stroke-border" strokeWidth="2" />
+      <circle cx="180" cy="153" r="15" className="fill-destructive stroke-border" strokeWidth="2" />
+      <circle cx="260" cy="143" r="16" className="fill-viz-1 stroke-border" strokeWidth="2" />
+      <circle cx="340" cy="153" r="15" className="fill-viz-4 stroke-border" strokeWidth="2" />
+      <circle cx="395" cy="168" r="15" className="fill-viz-6 stroke-border" strokeWidth="2" />
+      <circle cx="440" cy="188" r="15" className="fill-viz-5 stroke-border" strokeWidth="2" />
+    </svg>
+  );
+}
+
+// ─── Server 列表 ──────────────────────────────────────────────────────
+
+function McpServerList({
+  servers,
+  probeResults,
+  probing,
+  deleting,
+  onProbe,
+  onDelete,
+}: {
+  servers: McpServer[];
+  probeResults: Record<string, ProbeResult>;
+  probing: string | null;
+  deleting: string | null;
+  onProbe: (name: string) => void;
+  onDelete: (name: string) => void;
+}) {
+  if (servers.length === 0) return null;
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      {servers.map((srv) => {
+        const probe = probeResults[srv.name];
+        return (
+          <div key={srv.name} className="space-y-3 rounded-lg border border-border bg-accent/20 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className={cn("shrink-0", srv.connected ? "text-success" : "text-muted-foreground")}>
+                  {srv.connected ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{srv.name}</p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                      {transportIcon(srv.transport)}
+                      {transportLabel(srv.transport)}
+                    </span>
+                    {srv.transport !== "stdio" && (
+                      <span className="rounded bg-warning/10 px-1 py-0.5 text-[10px] text-warning">
+                        仅注册 · 暂不支持执行
+                      </span>
+                    )}
+                    {srv.autoStart && (
+                      <span className="rounded bg-brand/10 px-1 py-0.5 text-[10px] text-brand">自动启动</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={cn(
+                  "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                  srv.connected ? "bg-success/10 text-success" : "bg-accent/60 text-muted-foreground",
+                )}
+              >
+                {srv.connected ? "已连接" : "未连接"}
+              </span>
+            </div>
+
+            <div className="space-y-0.5 text-xs text-muted-foreground">
+              {srv.transport === "stdio" && srv.command && (
+                <p className="truncate">
+                  <span className="text-muted-foreground/60">命令：</span>
+                  <code className="text-foreground/80">{srv.command}</code>
+                  {srv.args && srv.args.length > 0 && (
+                    <span className="text-muted-foreground/60"> {srv.args.join(" ")}</span>
+                  )}
+                </p>
+              )}
+              {(srv.transport === "sse" || srv.transport === "streamableHttp") && srv.url && (
+                <p className="truncate">
+                  <span className="text-muted-foreground/60">URL：</span>
+                  <code className="text-foreground/80">{srv.url}</code>
+                </p>
+              )}
+              {srv.lastConnectedAt && (
+                <p>
+                  <span className="text-muted-foreground/60">最近连接：</span>
+                  {formatRelativeTime(srv.lastConnectedAt)}
+                </p>
+              )}
+              {srv.error && (
+                <p className="truncate text-destructive/80">
+                  <span className="text-muted-foreground/60">错误：</span>
+                  {srv.error}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="text-muted-foreground">
+                工具：<span className="ml-1 font-medium text-foreground">{probe?.toolsCount ?? srv.toolsCount ?? "—"}</span>
+              </span>
+              <span className="text-muted-foreground">
+                资源：<span className="ml-1 font-medium text-foreground">{probe?.resourcesCount ?? srv.resourcesCount ?? "—"}</span>
+              </span>
+            </div>
+
+            {probe && probe.tools.length > 0 && (
+              <div className="space-y-1 rounded-lg border border-border/40 bg-card p-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  工具列表（{probe.tools.length}）
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {probe.tools.slice(0, 8).map((tool) => (
+                    <span
+                      key={tool.name}
+                      className="rounded bg-accent/60 px-1.5 py-0.5 text-[10px] text-foreground/70"
+                      title={tool.description}
+                    >
+                      {tool.name}
+                    </span>
+                  ))}
+                  {probe.tools.length > 8 && (
+                    <span className="text-[10px] text-muted-foreground">+{probe.tools.length - 8}</span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                onClick={() => onProbe(srv.name)}
+                disabled={probing === srv.name}
+                className="flex h-7 items-center gap-1 rounded-md bg-brand/10 px-2.5 text-[11px] font-medium text-brand transition-colors hover:bg-brand/20 disabled:opacity-50"
+              >
+                {probing === srv.name ? <Loader2 className="size-3 animate-spin" /> : <Zap className="size-3" />}
+                探测
+              </button>
+              <button
+                onClick={() => onDelete(srv.name)}
+                disabled={deleting === srv.name}
+                className="flex h-7 items-center gap-1 rounded-md bg-destructive/10 px-2.5 text-[11px] font-medium text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
+              >
+                {deleting === srv.name ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                删除
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── 运行实例卡片 ──────────────────────────────────────────────────────
+
+function McpInstanceCard({
+  instance: inst,
+  stopping,
+  onStop,
+}: {
+  instance: McpInstance;
+  stopping: boolean;
+  onStop: () => void;
+}) {
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-accent/20 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-foreground">{inst.serverId}</p>
+          <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground/70">{inst.instanceId}</p>
+        </div>
+        <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", instanceStatusColor(inst.status))}>
+          {instanceStatusLabel(inst.status)}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-[11px]">
+        <div>
+          <p className="text-[9px] uppercase text-muted-foreground/60">PID</p>
+          <p className="font-mono font-medium text-foreground">{inst.pid}</p>
+        </div>
+        <div>
+          <p className="text-[9px] uppercase text-muted-foreground/60">Uptime</p>
+          <p className="font-mono font-medium text-foreground">{formatUptime(inst.startedAt)}</p>
+        </div>
+        <div>
+          <p className="text-[9px] uppercase text-muted-foreground/60">重启</p>
+          <p className="font-mono font-medium text-foreground">{inst.restartCount}</p>
+        </div>
+      </div>
+
+      {inst.lastError && (
+        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+          <p className="break-all text-xs text-destructive/80">{inst.lastError}</p>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <span className="truncate text-[10px] text-muted-foreground/60">
+          {inst.workspaceId ? `Workspace: ${inst.workspaceId}` : "Workspace: —"}
+        </span>
+        <button
+          type="button"
+          onClick={onStop}
+          disabled={stopping}
+          className="bg-destructive/10 text-destructive hover:bg-destructive/20 inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors disabled:opacity-50"
+        >
+          {stopping ? <Loader2 className="size-3 animate-spin" /> : <Square className="size-3" />}
+          停止
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── 手动配置弹窗（JSON 编辑器，参照图1）────────────────────────────────
+
+function AddMcpServerDialog({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: () => Promise<void>;
+}) {
+  const [raw, setRaw] = useState(MANUAL_EXAMPLE);
+  const [submitting, setSubmitting] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
+
+  const onEditorScroll = () => {
+    if (taRef.current && gutterRef.current) {
+      gutterRef.current.scrollTop = taRef.current.scrollTop;
+    }
+  };
+
+  const handleConfirm = async () => {
+    setParseError(null);
+    let parsed: ParsedServer[];
+    try {
+      parsed = parseConfigJson(raw);
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : "配置解析失败");
+      return;
+    }
+
+    if (parsed.length === 0) {
+      setParseError("未解析到任何 Server 配置");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let addedCount = 0;
+      for (const server of parsed) {
+        if (!server.name.trim()) continue;
+        const res = await fetchWithWorkspace("/api/openclaw/mcp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: server.name.trim(),
+            transport: server.transport,
+            command: server.command,
+            args: server.args,
+            url: server.url,
+            autoStart: server.autoStart,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          toast.error(json.error?.message ?? `添加「${server.name}」失败`);
+          continue;
+        }
+        addedCount += 1;
+      }
+
+      if (addedCount > 0) {
+        toast.success(`已添加 ${addedCount} 个 MCP Server`);
+        await onAdded();
+      } else {
+        toast.error("未能添加任何 MCP Server");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "注册请求失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const lineCount = raw.split("\n").length;
+
+  return (
+    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="关闭"
+        onClick={onClose}
+        disabled={submitting}
+        className="absolute inset-0 cursor-default"
+      />
+      <div className="bg-card relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-border/60 shadow-2xl">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
+          <h2 className="text-sm font-semibold text-foreground">手动配置</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md p-1 transition-colors disabled:opacity-50"
+            title="关闭"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* 描述 */}
+        <div className="px-5 pt-4">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            请从 MCP Servers 的介绍页面复制配置 JSON（优先使用 NPX 或 UVX 配置），并粘贴到输入框中。
+          </p>
+          {parseError && (
+            <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+              <p className="text-xs text-destructive">{parseError}</p>
+            </div>
+          )}
+        </div>
+
+        {/* JSON 编辑器 */}
+        <div className="px-5 py-4">
+          <div className="overflow-hidden rounded-lg border border-border/60 bg-foreground/5">
+            <div className="bg-foreground/5 border-b border-border/40 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+              JSON 配置
+            </div>
+            <div className="flex">
+              <div
+                ref={gutterRef}
+                aria-hidden
+                className="select-none overflow-hidden border-r border-border/40 bg-foreground/5 py-3 text-right font-mono text-[11px] leading-[1.7] text-muted-foreground/40"
+              >
+                {Array.from({ length: lineCount }, (_, i) => (
+                  <div key={i} className="px-2.5">
+                    {i + 1}
+                  </div>
+                ))}
+              </div>
+              <textarea
+                ref={taRef}
+                value={raw}
+                onChange={(e) => setRaw(e.target.value)}
+                onScroll={onEditorScroll}
+                spellCheck={false}
+                className="h-64 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[11px] leading-[1.7] text-foreground/90 outline-none placeholder:text-muted-foreground/40"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 底部：风险提示 + 取消 / 确认 */}
+        <div className="bg-accent/10 flex items-center justify-between gap-3 border-t border-border/40 px-5 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <AlertTriangle className="size-3.5 text-warning" />
+            配置前请确认来源，甄别风险
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-8 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={submitting}
+              className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              {submitting ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+              确认
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

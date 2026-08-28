@@ -2323,11 +2323,11 @@ export default function ConnectorsPage() {
             授权设置
           </button>
 
-          {/* 方案 A（2026-08-28）：MCP Server 折叠进连接器系统 ——
-              连接器页提供「通过 MCP 接入」高级入口，跳转 MCP Server 管理页 */}
+          {/* 2026-08-28：MCP Server 独立页（/brain/mcp）——
+              连接器页提供「通过 MCP 接入」入口，打开独立的 MCP 管理页 */}
           <button
             type="button"
-            onClick={() => router.push("/settings/mcp-servers")}
+            onClick={() => router.push("/brain/mcp")}
             className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
             title="通过 MCP 协议接入自定义 Server（stdio / SSE / Streamable HTTP）"
           >
