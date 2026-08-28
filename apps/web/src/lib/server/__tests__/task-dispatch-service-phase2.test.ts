@@ -50,8 +50,11 @@ vi.mock("@/lib/server/audit", () => ({
 }))
 
 const mockCheckAutomationGate = vi.fn()
+// P1-2：主链新增 envelope 等级封顶校验，测试默认放行（封顶逻辑由 guardrail 自身测试覆盖）
+const mockValidateTaskAutomationLevel = vi.fn(async () => undefined)
 vi.mock("@/lib/server/guardrail", () => ({
   checkAutomationGate: (args: unknown) => mockCheckAutomationGate(args),
+  validateTaskAutomationLevel: (envelope: unknown, actor?: string) => mockValidateTaskAutomationLevel(envelope, actor),
 }))
 
 const mockDispatchEnvelope = vi.fn()
@@ -204,6 +207,13 @@ describe("Phase 2 集成场景 1：L1/L2 自动派发", () => {
     const planCall = mockCreateDeliveryPlan.mock.calls[0][0] as { automationLevel: string; riskLevel: string; traceId: string }
     expect(planCall.automationLevel).toBe("L2")
     expect(planCall.traceId).toBe("trace-l2-001")
+
+    // P1-2 回归：envelope 构建后必须经过等级封顶校验，且收到的是最终 envelope
+    expect(mockValidateTaskAutomationLevel).toHaveBeenCalledTimes(1)
+    expect(mockValidateTaskAutomationLevel.mock.calls[0][0]).toMatchObject({
+      taskId: envelope.taskId,
+      automationLevel: "L2",
+    })
   })
 })
 

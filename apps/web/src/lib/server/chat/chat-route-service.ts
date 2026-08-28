@@ -247,10 +247,11 @@ export async function handleChatPost(
   if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     const dispatchInputText = lastMessage.content;
     try {
+      // P1-1 安全修复：不再透传客户端 confirm —— 等级封顶与 L3 确认均由服务端裁决，
+      // 用户确认通道收敛为 ApprovalCheckpoint 审批
       const dispatchResult = await dispatchTaskFromChat({
         inputText: dispatchInputText, workspaceId: ctx.workspaceId, userId: ctx.userId, industryId: ctx.industryId,
         taskId: p.taskId ?? undefined, workflowRunId: p.workflowRunId ?? undefined, traceId,
-        confirmed: (p as { confirm?: boolean }).confirm === true,
       });
 
       if (dispatchResult.intent.decision === "deliverable") {

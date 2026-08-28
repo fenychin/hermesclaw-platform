@@ -88,6 +88,8 @@ vi.mock("@/lib/server/audit", () => ({
 const mockCheckAutomationGate = vi.fn()
 vi.mock("@/lib/server/guardrail", () => ({
   checkAutomationGate: (args: unknown) => mockCheckAutomationGate(args),
+  // P1-2：主链新增 envelope 等级封顶校验，测试默认放行（封顶逻辑由 guardrail 自身测试覆盖）
+  validateTaskAutomationLevel: vi.fn(async () => undefined),
 }))
 
 // ============================================================
@@ -345,10 +347,10 @@ describe("Phase 1 场景 2：交付请求创建 TaskEnvelope/WorkflowRun", () =>
       traceId: "trace-deploy-001",
     })
 
-    // deploy 命中 HIGH_RISK_DELIVERABLE_PATTERN，L2 → medium 风险
+    // deploy 命中 HIGH_RISK_DELIVERABLE_PATTERN，L2 下动作内在风险为 high（P2 解耦：风险不随授权等级降级）
     expect(result.intent.decision).toBe("deliverable")
     expect(result.intent.actionType).toBe("deploy")
-    expect(result.intent.riskLevel).toBe("medium")
+    expect(result.intent.riskLevel).toBe("high")
     expect(result.dispatched).toBe(true)
     expect(result.taskId).toBe("task-deploy-001")
   })

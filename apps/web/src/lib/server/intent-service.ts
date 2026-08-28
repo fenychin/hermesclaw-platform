@@ -130,14 +130,14 @@ export function classifyChatIntent(
     }
   }
 
+  // P2 修复：riskLevel 只反映动作的内在风险，与工作区授权等级解耦——
+  // 同一动作在 L1~L4 下风险判定应一致；授权等级仅决定该等级下的放行/拦截（requiresApproval + 门禁）。
+  // 此前 riskLevel 随 automationLevel 漂移（L4→critical / L3→high / L2→medium），
+  // 导致"高危动作在低等级工作区被降级判中风险"，语义倒置。
   const isHighRisk = HIGH_RISK_DELIVERABLE_PATTERN.test(inputText)
-  let riskLevel: RiskLevel
-  if (automationLevel === "L4") riskLevel = "critical"
-  else if (automationLevel === "L3") riskLevel = isHighRisk ? "high" : "medium"
-  else if (automationLevel === "L2") riskLevel = isHighRisk ? "medium" : "low"
-  else riskLevel = "low"
+  const riskLevel: RiskLevel = isHighRisk ? "high" : "low"
 
-  const requiresApproval = riskLevel === "high" || riskLevel === "critical" || automationLevel === "L3" || automationLevel === "L4"
+  const requiresApproval = riskLevel === "high" || automationLevel === "L3" || automationLevel === "L4"
 
   return {
     decision: "deliverable",

@@ -17,7 +17,8 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { parseIntentToTaskEnvelope, classifyChatIntent, type IntentDecision } from "@/lib/server/intent-service"
 import { createDeliveryPlan, type DeliveryPlanPayload } from "@/lib/server/delivery-plan-service"
-import { checkAutomationGate } from "@/lib/server/guardrail"
+import { checkAutomationGate, validateTaskAutomationLevel } from "@/lib/server/guardrail"
+import { GuardrailViolationError } from "@/lib/server/exceptions"
 import { createAuditEntry, updateAuditEntry, actorFromSession, writeAuditLog } from "@/lib/server/audit"
 import { dispatchEnvelope } from "@/lib/server/workflow/runtime-engine"
 import { storeExecutionSummary, computeExecutionSummaryAggregates } from "@/lib/server/execution-summary-store"
@@ -31,9 +32,9 @@ export interface DispatchTaskInput {
   workspaceId: string
   userId?: string
   industryId?: string
-  automationLevel?: AutomationLevel
+  // P1-1 安全修复：automationLevel / confirmed 已从输入契约移除——
+  // 等级由服务端从 workspace 配置读取（防提权），确认由 ApprovalCheckpoint 审批承载（防确认旁路）
   idempotencyKey?: string
-  confirmed?: boolean
   taskId?: string
   workflowRunId?: string
   /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
@@ -233,12 +234,13 @@ async function envelopeToWorkflowRun(
 export async function dispatchTaskFromChat(
   input: DispatchTaskInput,
 ): Promise<DispatchTaskResult> {
-  const { inputText, workspaceId, industryId, confirmed = false } = input
+  const { inputText, workspaceId, industryId } = input
 
   // 1. 获取 workspace 默认自动化等级
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } })
   const workspaceAutomationLevel = (workspace?.automationLevel as AutomationLevel) || "L2"
-  const automationLevel = input.automationLevel || workspaceAutomationLevel
+  // P1-1 安全修复：等级强制封顶为 workspace 配置值——客户端无法通过请求体提权或降级
+  const automationLevel = workspaceAutomationLevel
 
   // 2. 意图分类（Industry Pack 层，规则型，零 LLM 延迟）
   const intent = classifyChatIntent(inputText, { automationLevel, workspaceAutomationLevel })
@@ -371,7 +373,7 @@ export async function dispatchTaskFromChat(
     rollbackPlan: planPayload.rollbackPlan,
     policySnapshotVersion: "1.0.0",
     traceId: input.traceId,
-    confirmed,
+    // P1-1：confirmed 不再由客户端请求携带；L3 拦截后用户经 ApprovalCheckpoint 审批确认
   })
 
   // 7. L3/L4 阻断：返回 blocked 结果，不创建 Task/WorkflowRun，等待审批或人工处理
@@ -413,7 +415,7 @@ export async function dispatchTaskFromChat(
     {
       automationLevel,
       riskLevel,
-      confirmed,
+      confirmed: false,
       actionName: "调度任务",
     },
     undefined,
@@ -478,6 +480,19 @@ export async function dispatchTaskFromChat(
     parseError = err instanceof Error ? err : new Error(String(err))
     envelope = buildFallbackTaskEnvelope(input, agent.id)
     fallback = true
+  }
+
+  // P1-2 安全修复：主派发链挂载 envelope 等级封顶校验（纵深防御）——
+  // 即使上游（意图解析 / fallback / 未来新增路径）产生超出 workspace 等级的 envelope，
+  // 在落库与派发前统一拦截：guardrail 内部写 guardrail.violation 审计 + 高危时创建 ApprovalCheckpoint
+  try {
+    const envelopeActor = await actorFromSession()
+    await validateTaskAutomationLevel(envelope, envelopeActor)
+  } catch (err) {
+    if (err instanceof GuardrailViolationError) {
+      throw new TaskDispatchError(403, err.message, "AUTOMATION_LEVEL_EXCEEDED")
+    }
+    throw err
   }
 
   // 6. 创建 Task 数据库记录（自动关联 Project，使空间板块可见）

@@ -123,6 +123,25 @@ describe("classifyChatIntent — schedule.create 讨论/确认阶段识别 (v3.0
     expect(result.decision).toBe("answer")
     expect(result.riskLevel).toBe("low")
   })
+
+  it("P2 语义倒置修复：同一高风险动作在不同授权等级下 riskLevel 一致为 high", () => {
+    // 高危动作（发送邮件）风险由动作本身判定，不随工作区授权等级漂移
+    const input = "帮我发送邮件给所有客户"
+    ;(["L1", "L3", "L4"] as const).forEach((level) => {
+      const result = classifyChatIntent(input, { automationLevel: level })
+      expect(result.decision).toBe("deliverable")
+      expect(result.riskLevel).toBe("high")
+    })
+  })
+
+  it("P2 语义倒置修复：普通动作在 L4 下不再被误标 critical，riskLevel 为 low", () => {
+    // 普通写代码动作不含高风险模式 → riskLevel=low（原实现 L4 下会被误判为 critical）
+    const result = classifyChatIntent("帮我写代码生成一个脚本", { automationLevel: "L4" })
+    expect(result.decision).toBe("deliverable")
+    expect(result.riskLevel).toBe("low")
+    // 但 L4 工作区仍要求审批（授权等级独立决定）
+    expect(result.requiresApproval).toBe(true)
+  })
 })
 
 describe("parseIntentToTaskEnvelope", () => {

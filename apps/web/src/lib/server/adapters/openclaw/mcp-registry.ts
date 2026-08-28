@@ -1116,6 +1116,17 @@ function handleProcessExit(
           data: { status: "healthy", lastHeartbeatAt: new Date() },
         }).catch(() => {})
 
+        // P2 修复：自动重启成功 → 关闭该实例全部 open 的 process_crash incident（半自动闭环）
+        prisma.runtimeIncident.updateMany({
+          where: { runtimeId: instanceId, type: "process_crash", status: "open" },
+          data: {
+            status: "auto_resolved",
+            resolvedBy: "runtime",
+            resolution: `自动重启成功 (exit=${exitReason})`,
+            resolvedAt: new Date(),
+          },
+        }).catch(() => {})
+
         // 重新绑定 exit 事件
         newChild.on("exit", (c, s) => handleProcessExit(instanceId, spec, c, s))
         newChild.on("error", (err) => handleProcessError(instanceId, spec, err))

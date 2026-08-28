@@ -13,18 +13,16 @@ const L3_CONFIRM_TOKEN = process.env["AUTOMATION_L3_CONFIRM_TOKEN"] ?? ""
 export const GET = withRBAC(async (request: any, ctx: any) => {
   try {
     const workspace = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { automationLevel: true } })
-    // P2-3：返回 L3/L4 确认短语提示（从 env 读取，前端不再硬编码 token）
-    // 仅 OWNER 能看到真实提示短语，其他角色返回 null（前端无法构造有效请求）
-    const canSeeHint = ctx.role === "OWNER"
+    // P0 安全修复：GET 不再向任何角色下发令牌明文（原 confirmTokenHints 会把真实短语回显在 UI，
+    // 使"秘密比对"退化为"照抄回显"），仅返回是否已配置的布尔状态供前端给出可操作提示。
+    // 布尔状态非敏感，对所有可见角色一致；令牌比对唯一发生在 PATCH 服务端。
     return successResponse({
       workspaceId: ctx.workspaceId,
       automationLevel: workspace?.automationLevel || "L2",
-      confirmTokenHints: canSeeHint
-        ? {
-            L3: L3_CONFIRM_TOKEN,
-            L4: L4_CONFIRM_TOKEN,
-          }
-        : null,
+      confirmTokenConfigured: {
+        L3: Boolean(L3_CONFIRM_TOKEN),
+        L4: Boolean(L4_CONFIRM_TOKEN),
+      },
     })
   } catch { return errorResponse("获取配置失败", 500) }
 }, "VIEWER")

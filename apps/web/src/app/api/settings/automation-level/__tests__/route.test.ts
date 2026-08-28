@@ -1,9 +1,9 @@
 /**
- * P2-3 回归测试：GET/PATCH /api/settings/automation-level
+ * P2-3 / P0-2 回归测试：GET/PATCH /api/settings/automation-level
  *
  * 验证点：
- *   1. GET 返回 confirmTokenHints，仅 OWNER 可见真实短语
- *   2. GET 非 OWNER 角色 confirmTokenHints 为 null
+ *   1. GET 返回 confirmTokenConfigured 布尔状态（是否已配置），对所有可见角色一致
+ *   2. GET 响应绝不下发令牌明文（P0-2 安全回归：明文比对唯一发生在 PATCH 服务端）
  *   3. PATCH L4 时 env 未配置 token → 503
  *   4. PATCH L4 时 token 错误 → 400
  *   5. PATCH L4 时 token 正确 → 200（需用 stubEnv 重新加载模块）
@@ -102,7 +102,7 @@ describe("GET /api/settings/automation-level", () => {
     mocks.prismaFindUnique.mockResolvedValue({ automationLevel: "L2" })
   })
 
-  it("P2-3：OWNER 可见 confirmTokenHints（含 L3/L4 短语）", async () => {
+  it("P0-2：OWNER 获取 confirmTokenConfigured 布尔状态，且响应绝不含令牌明文", async () => {
     const { GET, restore } = await loadRouteWithEnv({
       AUTOMATION_L3_CONFIRM_TOKEN: "L3_SECRET_PHRASE",
       AUTOMATION_L4_CONFIRM_TOKEN: "L4_SECRET_PHRASE",
@@ -113,16 +113,21 @@ describe("GET /api/settings/automation-level", () => {
       const body = await res.json()
 
       expect(res.status).toBe(200)
-      expect(body.data.confirmTokenHints).toEqual({
-        L3: "L3_SECRET_PHRASE",
-        L4: "L4_SECRET_PHRASE",
+      expect(body.data.confirmTokenConfigured).toEqual({
+        L3: true,
+        L4: true,
       })
+      // P0-2 安全回归：即使角色是 OWNER，明文短语也绝不能出现在响应中
+      const raw = JSON.stringify(body)
+      expect(raw).not.toContain("L3_SECRET_PHRASE")
+      expect(raw).not.toContain("L4_SECRET_PHRASE")
+      expect(raw).not.toContain("confirmTokenHints")
     } finally {
       restore()
     }
   })
 
-  it("P2-3：非 OWNER 角色 confirmTokenHints 为 null（信息隔离）", async () => {
+  it("P0-2：布尔配置状态非敏感，对所有角色一致（ADMIN）", async () => {
     const { GET, restore } = await loadRouteWithEnv({
       AUTOMATION_L3_CONFIRM_TOKEN: "L3_SECRET_PHRASE",
       AUTOMATION_L4_CONFIRM_TOKEN: "L4_SECRET_PHRASE",
@@ -133,13 +138,16 @@ describe("GET /api/settings/automation-level", () => {
       const body = await res.json()
 
       expect(res.status).toBe(200)
-      expect(body.data.confirmTokenHints).toBeNull()
+      expect(body.data.confirmTokenConfigured).toEqual({
+        L3: true,
+        L4: true,
+      })
     } finally {
       restore()
     }
   })
 
-  it("P2-3：VIEWER 角色 confirmTokenHints 也为 null", async () => {
+  it("P0-2：VIEWER 同样可获取布尔状态，且正确反映部分配置（L3 已配置 / L4 未配置）", async () => {
     const { GET, restore } = await loadRouteWithEnv({
       AUTOMATION_L3_CONFIRM_TOKEN: "L3_SECRET",
     })
@@ -148,7 +156,10 @@ describe("GET /api/settings/automation-level", () => {
       const res = await GET(new Request("http://localhost"), ctx)
       const body = await res.json()
 
-      expect(body.data.confirmTokenHints).toBeNull()
+      expect(body.data.confirmTokenConfigured).toEqual({
+        L3: true,
+        L4: false,
+      })
     } finally {
       restore()
     }

@@ -419,9 +419,9 @@ export const WorkflowRunSchema = z.object({
 export const TaskDispatchSchema = z.object({
   inputText: z.string().min(1).max(5000),
   industryId: z.string().max(100).optional(),
-  automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional(),
+  // P1-1 安全修复：automationLevel / confirmed 不再接受客户端传入——
+  // 等级唯一真相源是 workspace 配置（服务端读取），确认唯一权威通道是 ApprovalCheckpoint 审批。
   idempotencyKey: z.string().max(120).optional(),
-  confirmed: z.boolean().optional(),
   taskId: z.string().max(120).optional(),
   workflowRunId: z.string().max(120).optional(),
   /** Phase 1: 端到端 traceId（审计/消息关联） */

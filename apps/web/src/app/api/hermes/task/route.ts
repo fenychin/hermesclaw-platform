@@ -42,10 +42,13 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 
   // P0-2 修复：critical action 必须经 checkAutomationGate 统一门禁（替代 checkPolicy 降级放行）
   if (pj?._type && isCriticalActionType(pj._type, workspaceCriticalTypes)) {
+    // P1-1 安全修复（与 task-dispatch-service 对齐）：客户端在 input JSON 内嵌的 confirm 字段不再被信任——
+    // 确认唯一权威通道是 ApprovalCheckpoint 审批；本端点未接入审批执行链（handleQuickTask 为纯文本生成），
+    // 故 L3 critical 动作一律 fail-closed 拦截（409），并写 hermes.task.gate.blocked 审计
     const gate = await checkAutomationGate({
       automationLevel: workspaceAutomationLevel,
       riskLevel: "high",
-      confirmed: (pj as { confirm?: boolean }).confirm === true,
+      confirmed: false,
       actionName: `Hermes Task: ${pj._type}`,
     });
     if (!gate.ok) {

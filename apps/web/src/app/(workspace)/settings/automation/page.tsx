@@ -16,7 +16,7 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { type WorkspaceRole } from "@/lib/workspace-roles";
 
-// P2-3：移除前端硬编码 token 常量，改从后端 GET 接口的 confirmTokenHints 获取
+// P0 安全修复：后端不再下发令牌明文，前端只持有"是否已配置"布尔状态，令牌比对统一由 PATCH 服务端完成
 
 interface LevelDetail {
   id: "L1" | "L2" | "L3" | "L4";
@@ -44,8 +44,8 @@ export default function AutomationSettingsPage() {
     (members.find((m) => m.email === session?.user?.email)?.role as WorkspaceRole) ?? "VIEWER";
   const canChange = currentRole === "OWNER";
 
-  // P2-3：从后端获取 L3/L4 确认短语提示（仅 OWNER 可见，非 OWNER 为 null）
-  const [tokenHints, setTokenHints] = useState<{ L3: string; L4: string } | null>(null);
+  // P0 安全修复：仅获取令牌"是否已配置"的布尔状态（不下发明文）
+  const [tokenConfigured, setTokenConfigured] = useState<Partial<Record<"L1" | "L2" | "L3" | "L4", boolean>> | null>(null);
 
   const levels: LevelDetail[] = [
     {
@@ -81,9 +81,10 @@ export default function AutomationSettingsPage() {
     {
       id: "L4",
       title: "L4 · 全自动 (Fully Autonomous)",
-      subTitle: "全部动作自动执行，无干预，仅异常告警",
-      description: "高风险和低风险动作全部交由 Hermes 智能体独立做出判断并在后台执行，无任何人工介入确认。存在极高资产受损与逻辑失控风险。默认受安全护栏保护被禁用。",
-      badge: "极高风险",
+      // P1-3 契约对齐：后端安全护栏对 L4 绝对禁止（403 L4_FORBIDDEN），UI 不得承诺"全自动执行"
+      subTitle: "受安全护栏绝对禁止保护：L4 下自动执行一律拦截",
+      description: "定义上为完全无人介入的全自动等级，但后端安全护栏（AGENTS.md §4.7）对 L4 采取绝对禁止策略：任何任务无论风险高低都不会以 L4 自动放行。选择该等级等效于冻结本工作空间的全部自动派发，动作须回到源业务系统由人工发起。",
+      badge: "绝对禁止",
       colorClass: "text-danger",
       bgLightClass: "bg-danger/5",
       borderClass: "border-danger/20 hover:border-danger/40"
@@ -100,9 +101,9 @@ export default function AutomationSettingsPage() {
       .then((data) => {
         if (!active) return;
         setCurrentLevel(data.automationLevel || "L2");
-        // P2-3：从后端获取确认短语提示（仅 OWNER 可见）
-        if (data.confirmTokenHints) {
-          setTokenHints(data.confirmTokenHints);
+        // P0 安全修复：仅接收"是否已配置"布尔状态
+        if (data.confirmTokenConfigured) {
+          setTokenConfigured(data.confirmTokenConfigured);
         }
         setIsLoading(false);
       })
@@ -155,7 +156,7 @@ export default function AutomationSettingsPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || data.message || "更新权限失败");
+        throw new Error(data.message || data.error || "更新权限失败");
       }
 
       // P3-3：成功后先本地更新（乐观），再 refetch 后端同步验证（原实现仅本地更新）
@@ -171,9 +172,8 @@ export default function AutomationSettingsPage() {
           if (verifyData.automationLevel) {
             setCurrentLevel(verifyData.automationLevel);
           }
-          // 同步刷新 tokenHints（OWNER 可见）
-          if (verifyData.confirmTokenHints) {
-            setTokenHints(verifyData.confirmTokenHints);
+          if (verifyData.confirmTokenConfigured) {
+            setTokenConfigured(verifyData.confirmTokenConfigured);
           }
         }
       } catch {
@@ -189,30 +189,15 @@ export default function AutomationSettingsPage() {
 
   const handleConfirmSubmit = () => {
     if (!selectedLevel) return;
-    // P2-3：使用从后端获取的 tokenHints 校验（替代硬编码常量）
-    if (!tokenHints) {
-      toast.error("无法获取确认短语提示，请刷新页面或联系管理员配置环境变量");
+    // P0 安全修复：前端不再比对令牌明文（也拿不到明文），仅做非空与配置状态预检；
+    // 令牌正确性由 PATCH 服务端唯一校验
+    if (tokenConfigured && !tokenConfigured[selectedLevel]) {
+      toast.error(`服务端未配置 ${selectedLevel} 确认令牌（环境变量 AUTOMATION_${selectedLevel}_CONFIRM_TOKEN），变更被禁用，请联系管理员在部署环境配置`);
       return;
     }
-    if (selectedLevel === "L4") {
-      if (!tokenHints.L4) {
-        toast.error("服务端未配置 L4 确认令牌，L4 变更被禁用");
-        return;
-      }
-      if (inputToken !== tokenHints.L4) {
-        toast.error("确认标识短语输入不正确，拒绝开启 L4 全自动状态！");
-        return;
-      }
-    }
-    if (selectedLevel === "L3") {
-      if (!tokenHints.L3) {
-        toast.error("服务端未配置 L3 确认令牌，L3 变更被禁用");
-        return;
-      }
-      if (inputToken !== tokenHints.L3) {
-        toast.error("启用 L3 监督自动需要输入正确的确认令牌！");
-        return;
-      }
+    if (!inputToken.trim()) {
+      toast.error("请输入安全确认短语");
+      return;
     }
     updateLevel(selectedLevel, inputToken);
   };
@@ -342,11 +327,11 @@ export default function AutomationSettingsPage() {
                 </div>
                 <div className="space-y-2">
                   <h3 className="text-foreground text-base font-bold">
-                    {selectedLevel === "L4" ? "警告：是否确认升级至 L4 (全自动) 等级？" : "确认：调整自动化等级为 L3"}
+                    {selectedLevel === "L4" ? "警告：是否确认将自动化等级调整为 L4？" : "确认：调整自动化等级为 L3"}
                   </h3>
                   <p className="text-muted-foreground text-xs leading-relaxed">
                     {selectedLevel === "L4" ? (
-                      "这是极其高危的操作。升级为 L4 状态下系统将开启全自动静默运行模式，包括敏感数据删除、资产操作等所有高风险行为均可在后台自行做出决策并完成，无需人类介入批准！这极易因策略偏离或模型偏置造成无法撤销的重大资产受损。"
+                      "注意：后端安全护栏对 L4 采取绝对禁止策略——调整后本工作空间的所有任务（无论风险高低）都不会被自动执行，派发将被一律拦截（403），动作须回到源业务系统由人工发起。此等级用于治理上显式声明\"禁止全自动\"姿态，确认令牌仅证明操作者身份，不会使系统进入自动运行模式。"
                     ) : (
                       "升级至 L3 等级后，普通和低风险性质的任务（如日常会话、比对）将在后台静默自动运行，仅在高风险（数据销毁、出账等）操作时才会拦截。这要求您已确认该工作流中关联的所有智能体运行稳定。是否确认？"
                     )}
@@ -373,8 +358,10 @@ export default function AutomationSettingsPage() {
                       "font-bold rounded px-1.5 py-0.5 mx-1 font-mono text-[9px]",
                       selectedLevel === "L4" ? "text-danger bg-danger/10" : "text-warning bg-warning/10"
                     )}>
-                      {/* P2-3：从后端获取的提示短语，而非硬编码常量 */}
-                      {selectedLevel === "L4" ? (tokenHints?.L4 ?? "（未配置）") : (tokenHints?.L3 ?? "（未配置）")}
+                      {/* P0 安全修复：后端不再下发令牌明文，此处仅展示配置状态；令牌比对唯一发生在 PATCH 服务端 */}
+                      {tokenConfigured && tokenConfigured[selectedLevel]
+                        ? "已配置（请输入部署环境设定的令牌）"
+                        : "（未配置）"}
                     </code>
                   </p>
                   <input
@@ -398,8 +385,9 @@ export default function AutomationSettingsPage() {
                 >
                   取消
                 </button>
+                {/* P0 安全修复：前端仅做非空预检，令牌正确性由 PATCH 服务端唯一校验 */}
                 <button
-                  disabled={isUpdating || !tokenHints || (selectedLevel === "L4" && inputToken !== tokenHints.L4) || (selectedLevel === "L3" && inputToken !== tokenHints.L3)}
+                  disabled={isUpdating || !inputToken.trim()}
                   onClick={handleConfirmSubmit}
                   className={cn(
                     "text-xs font-semibold rounded-lg px-4 py-2 transition-all shadow-sm text-primary-foreground disabled:opacity-50",
