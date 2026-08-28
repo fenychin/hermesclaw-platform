@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import {
   ScrollText,
   Search,
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   RefreshCw,
   AlertCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +55,11 @@ function formatTime(iso: string): string {
 }
 
 export function AuditSettings() {
+  const { data: session } = useSession();
+  // 2026-08-29 收敛：以全局管理员（User.role === "admin"）判定（与 channels 页对齐），
+  // 普通用户直接输入 ?section=audit 深链时展示无权限提示而非空壳日志页
+  const isGlobalAdmin = session?.user?.role === "admin";
+
   const [searchText, setSearchText] = useState("");
   const [filterText, setFilterText] = useState("");
   const [riskFilter, setRiskFilter] = useState<string>("all");
@@ -92,6 +99,7 @@ export function AuditSettings() {
       };
     },
     staleTime: 10_000,
+    enabled: isGlobalAdmin,
   });
 
   const logs = data?.logs ?? [];
@@ -102,6 +110,21 @@ export function AuditSettings() {
     setRiskFilter(val);
     setPage(1); // 筛选条件变更时，重置到第一页
   };
+
+  // 管理员守卫：非管理员（含 session 未加载时）不渲染任何日志内容
+  if (!isGlobalAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <div className="bg-muted mb-4 flex size-14 items-center justify-center rounded-2xl">
+          <ShieldCheck className="text-muted-foreground size-7" />
+        </div>
+        <p className="text-foreground text-lg font-semibold">仅管理员可访问</p>
+        <p className="text-muted-foreground mt-1 max-w-sm text-sm">
+          审计日志包含项目构建过程等内部治理信息，仅系统管理员可查看，感谢理解。
+        </p>
+      </div>
+    );
+  }
 
   if (isError && logs.length === 0) {
     return (

@@ -23,7 +23,6 @@ import {
   Globe,
   MessageSquare,
   // §L.18：从智慧大脑收回的 4 个治理面入口
-  LayoutGrid,
   Search,
   FileEdit,
   ChevronDown,
@@ -120,9 +119,15 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
       { labelKey: "items.browserProfiles", href: "/settings/system?section=browser-profiles", icon: Globe },
       // §L.18：从智慧大脑收回的 4 个治理面入口（合适的时候再提炼为独立分区）
-      { labelKey: "items.kanban", href: "/workspace/agents/kanban", icon: LayoutGrid },
-      { labelKey: "items.topK", href: "/brain/memory-search", icon: Search },
-      { labelKey: "items.skillDrafts", href: "/brain/skill-drafts", icon: FileEdit },
+      // 2026-08-29：原 /brain/memory-search 独立页已收编为 /brain/memory 的
+      // 「策略配置」Tab（MemoryRevisionPanel，即 topK 配置处）；检索调试面板
+      // （MemorySearchPanel）暂时下线不渲染（组件保留，后端 /api/brain/memory/search
+      // 数据链路不变），恢复方式见 memory-view.tsx admin 视图注释。
+      // 入口仍指深链 ?view=admin，仅管理员可见（与模型管理同款 adminOnly 惯例）
+      { labelKey: "items.topK", href: "/brain/memory?view=admin", icon: Search, adminOnly: true },
+      // 自学习草稿：治理面（技能升级审批），普通用户无直接使用价值，仅管理员可见
+      // （2026-08-29，与 models/channels 同款 adminOnly 惯例；页面已同步加全局管理员守卫）
+      { labelKey: "items.skillDrafts", href: "/brain/skill-drafts", icon: FileEdit, adminOnly: true },
       // MVP 简化：隐藏「Supermemory」——0% 实现、零下游消费方，待 V2 落地后恢复
       // { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
     ],
@@ -135,7 +140,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 治理页面仍可通过 /settings/harness-governance 直接访问，或从审批页面顶部按钮跳转
       // { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
       { labelKey: "items.harness", href: "/settings/harness", icon: GitBranch },
-      { labelKey: "items.audit", href: "/settings/system?section=audit", icon: ScrollText },
+      // 2026-08-29 收敛：审计日志含项目构建过程等内部治理情报，仅管理员可见（与 models/channels 同款 adminOnly 惯例）
+      { labelKey: "items.audit", href: "/settings/system?section=audit", icon: ScrollText, adminOnly: true },
       // MVP 简化：隐藏「AGENTS 规则」——/api/agents-md 已 DEPRECATED，页面静默失败；
       // AGENTS.md 物理文件保护 OK，引导用户通过 Git 查看。待 ContextBroker 落地后恢复。
       // { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },

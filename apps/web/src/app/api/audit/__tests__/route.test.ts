@@ -1,9 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "../route";
 
+// 2026-08-29 审计收敛：路由加 requireGlobalAdmin 后以 User.role === "admin"
+// （小写，大小写敏感）判定；用可变状态按用例切换会话角色
+const mockAuthState = vi.hoisted(() => ({ role: "admin" as string | undefined }));
+
 // mock auth
 vi.mock("@/lib/auth", () => ({
-  auth: vi.fn(() => Promise.resolve({ user: { email: "admin@hermesclaw.ai" } })),
+  auth: vi.fn(async () => ({
+    user: {
+      email: "admin@hermesclaw.ai",
+      role: mockAuthState.role,
+    },
+  })),
 }));
 
 // mock logger
@@ -48,6 +57,7 @@ vi.mock("@/lib/prisma", () => ({
 describe("GET /api/audit API 路由测试", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthState.role = "admin";
     mockFindMany.mockResolvedValue([
       {
         id: "audit-1",
@@ -142,5 +152,29 @@ describe("GET /api/audit API 路由测试", () => {
     expect(res.status).toBe(500);
     expect(body.success).toBe(false);
     expect(body.error).toBe("服务器内部错误");
+  });
+
+  // 2026-08-29 审计收敛：审计日志仅全局管理员可读
+  it("非全局管理员（role=member）读取审计日志被 403 拒绝且不触达数据库", async () => {
+    mockAuthState.role = "member";
+    const req = new Request("http://localhost/api/audit");
+    const res = await GET(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe("RBAC_DENIED");
+    expect(mockFindMany).not.toHaveBeenCalled();
+  });
+
+  it("requireGlobalAdmin 判定大小写敏感（role=ADMIN 大写被拒，防 workspace 角色绕过）", async () => {
+    mockAuthState.role = "ADMIN";
+    const req = new Request("http://localhost/api/audit");
+    const res = await GET(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe("RBAC_DENIED");
   });
 });

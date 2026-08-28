@@ -24,6 +24,8 @@ const AUDIT_LOG_SELECT = {
 } as const
 
 // P1-7 修复：GET 补 withRBAC("VIEWER")，防止跨工作空间越权读取审计日志
+// 2026-08-29 收敛：审计日志含项目构建过程等内部治理情报，仅全局管理员可读
+// （与 models / channels 同款 "ADMIN" + requireGlobalAdmin 惯例）
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url)
@@ -50,4 +52,4 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
     ])
     return successResponse({ logs: logs.map(serializeAuditLog), total, page, limit })
   } catch (error) { logger.error('GET /api/audit: 失败'); return errorResponse("服务器内部错误") }
-}, "VIEWER")
+}, "ADMIN", { requireGlobalAdmin: true })
