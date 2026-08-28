@@ -511,7 +511,7 @@ function ChannelConfigDialog({
               }}
             />
             <p className="text-[10px] text-hint text-center">
-              扫码授权用于连接 {label} 账号用于通知投递；如需在 OpenClaw Gateway 绑定该渠道，可切回「凭据 Token」填 Bot Token。
+              扫码授权用于连接 {label} 账号用于通知投递；如需在网关绑定该渠道，可切回「凭据 Token」填 Bot Token。
             </p>
           </div>
         )}
@@ -859,9 +859,9 @@ export default function ChannelsPage() {
         <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
           <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-warning">OpenClaw Gateway 不可达</p>
+            <p className="text-sm text-warning">Orrix Gateway 不可达</p>
             <p className="text-xs text-hint mt-1 leading-relaxed">
-              渠道状态查询依赖 OpenClaw Gateway CLI，当前环境未安装或不在 PATH 中。上方仍可配置渠道，但状态查询暂不可用。
+              渠道状态查询依赖网关服务，当前环境未就绪。上方仍可配置渠道，但状态查询暂不可用。
             </p>
             {gatewayErrorItem?.error && (
               <p className="text-[10px] text-hint mt-2 font-mono break-all opacity-70">
@@ -887,7 +887,7 @@ export default function ChannelsPage() {
           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-danger">渠道列表加载失败</p>
-            <p className="text-xs text-hint mt-1">请检查 OpenClaw Gateway 是否在线后重试。</p>
+            <p className="text-xs text-hint mt-1">请检查网关服务是否在线后重试。</p>
           </div>
         </div>
       )}
@@ -970,7 +970,7 @@ export default function ChannelsPage() {
                 {pendingDelete.secretId ? (
                   <p>• 关联的 SecretRef（加密凭据）将同步删除，避免凭据残留</p>
                 ) : (
-                  <p>• 当前渠道无关联 SecretRef（旧数据或 Gateway 直配），仅删除渠道配置</p>
+                  <p>• 当前渠道无关联 SecretRef（旧数据或网关直配），仅删除渠道配置</p>
                 )}
                 <p>• 删除后该渠道将无法收发消息，相关会话记录保留</p>
               </div>

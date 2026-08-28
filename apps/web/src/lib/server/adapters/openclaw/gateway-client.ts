@@ -50,16 +50,25 @@ import { spawn, type SpawnOptions } from "node:child_process"
 
 export class GatewayUnreachableError extends Error {
   constructor(reason: string) {
-    super(`OpenClaw Gateway 不可达: ${reason}`)
+    super(`Orrix Gateway 不可达: ${reason}`)
     this.name = "GatewayUnreachableError"
   }
 }
 
 export class GatewayCommandError extends Error {
   constructor(command: string, stderr: string) {
-    super(`openclaw ${command} 执行失败: ${stderr}`)
+    super(`网关命令执行失败: ${sanitizeGatewayText(stderr)}`)
     this.name = "GatewayCommandError"
   }
+}
+
+/**
+ * 隐藏网关输出中的 openclaw 品牌字样（含二进制路径 / 可执行文件后缀）。
+ * 仅用于用户可见的错误信息，避免向普通用户暴露底层 CLI 关联。
+ */
+function sanitizeGatewayText(text: string): string {
+  if (!text) return text
+  return text.replace(/openclaw/gi, "网关命令")
 }
 
 // ============================================================
@@ -693,7 +702,7 @@ export class GatewayClient {
         child.kill("SIGTERM")
         // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
         // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
-        reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`))
+        reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
       }, effectiveTimeout)
 
       child.on("error", (err) => {
@@ -702,9 +711,9 @@ export class GatewayClient {
         clearTimeout(timer)
         const msg = err.message
         if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
-          reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`))
+          reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
         } else {
-          reject(new GatewayUnreachableError(`命令执行异常: ${msg}`))
+          reject(new GatewayUnreachableError(`命令执行异常: ${sanitizeGatewayText(msg)}`))
         }
       })
 

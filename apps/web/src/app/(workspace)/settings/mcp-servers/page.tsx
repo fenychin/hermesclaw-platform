@@ -222,7 +222,7 @@ export default function McpServersPage() {
       const gw = data.gateway;
       if (gw && gw.reachable === false) {
         setGatewayDown(true);
-        setErrorMsg(gw.error ?? "OpenClaw Gateway 不可达");
+        setErrorMsg(gw.error ?? "Orrix Gateway 不可达");
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "网络请求失败");
@@ -359,13 +359,13 @@ export default function McpServersPage() {
           <AlertTriangle className="size-5 text-warning shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-warning dark:text-warning font-medium">
-              OpenClaw Gateway 不可达
+              Orrix Gateway 不可达
             </p>
             <p className="text-xs text-muted-foreground mt-1 break-all">
-              {errorMsg ?? "无法连接到 OpenClaw Gateway"}
+              {errorMsg ?? "无法连接到 Orrix Gateway"}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              请确认 openclaw CLI 已安装并启动，或稍后重试。
+              请确认网关服务已就绪，或稍后重试。
             </p>
           </div>
         </div>

@@ -143,7 +143,7 @@ export default function RuntimeApprovalsPage() {
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="Runtime 审批中心"
-          description="Hermes Runtime 与 OpenClaw Gateway 高风险操作的审批与回滚追踪"
+          description="Hermes Runtime 与网关服务高风险操作的审批与回滚追踪"
         />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div />

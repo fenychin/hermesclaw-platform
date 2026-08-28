@@ -93,7 +93,7 @@ export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promi
         error: {
           message: "获取渠道列表失败",
           reason: err instanceof Error ? err.message : String(err),
-          nextStep: "请稍后重试，或检查 OpenClaw Gateway 是否在线",
+          nextStep: "请稍后重试，或检查网关服务是否在线",
         },
       },
       { status: 500 }
