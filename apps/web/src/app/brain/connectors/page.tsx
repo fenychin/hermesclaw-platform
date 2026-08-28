@@ -417,12 +417,16 @@ function ConnectorDrawer({
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
 
-  // OAuth2 连接器支持「一键授权」（当前仅 GitHub 接入；Gateway 邮箱等仍走手动填 client id/secret）
-  // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType === "github"）
+  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook；Gateway 邮箱等仍走手动填 client id/secret）
+  // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType 命中白名单）
+  // 注意：白名单需与后端 lib/server/connectors/oauth-providers.ts 的 OAUTH_REGISTRY_TYPES 保持一致
+  const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook"];
   const isOAuth2 =
     ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
       (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
-    (connector as Connector & { registryType?: string | null }).registryType === "github";
+    OAUTH_REGISTRY_TYPES.includes(
+      (connector as Connector & { registryType?: string | null }).registryType ?? "",
+    );
 
   // 第一步动作：有官方授权页则直接新开真实 URL，并切到配置 Tab 填凭据
   const goToCredentialStep = () => {

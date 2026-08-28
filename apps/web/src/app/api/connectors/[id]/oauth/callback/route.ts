@@ -1,25 +1,24 @@
 /**
- * GET /api/connectors/[id]/oauth/callback — 连接器 OAuth 回调（如 GitHub）
+ * GET /api/connectors/[id]/oauth/callback — 连接器 OAuth 回调（GitHub / Gmail / Outlook）
  *
- * 用户在 GitHub 授权页同意后，GitHub 把浏览器重定向到本路由：
+ * 用户在授权页同意后，平台把浏览器重定向到本路由：
  *   GET /callback?code=<auth_code>&state=<state>
  *
  * 流程：
  *   1. state 即凭证（5 分钟 TTL、单次有效），反查 pending 会话拿到 workspaceId/connectorId
- *   2. code 换 user access_token（github.com/login/oauth/access_token）
- *   3. 加密写入 ConnectorSetup（encryptedCredentials.accessToken），标记 Connector.status=connected
+ *   2. 按连接器 registryType 分发到对应 provider，用 code 换 access_token（+ refresh_token）
+ *   3. 加密写入 ConnectorSetup（encryptedCredentials.accessToken/.refreshToken），标记 Connector.status=connected
  *   4. 返回成功页；前端通过 window.opener.postMessage 通知 + 轮询检测 connected 后关闭弹窗
  *
- * 免 RBAC：state 即凭证，GitHub 回调不携带本应用会话（与 notification-channels 回调同款设计）。
+ * 免 RBAC：state 即凭证，回调不携带本应用会话（与 notification-channels 回调同款设计）。
  */
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { encryptCredential } from "@/lib/server/crypto";
 import {
-  exchangeCodeForToken,
-  getGitHubUserInfo,
-  getGitHubRedirectUri,
-} from "@/lib/server/connectors/github-oauth";
+  getOAuthProvider,
+  isOAuthRegistryType,
+} from "@/lib/server/connectors/oauth-providers";
 import { consumeConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
 
 export const dynamic = "force-dynamic";
@@ -83,7 +82,7 @@ export async function GET(
       return pageHtml(
         "授权失败",
         `<div class="icon">⚠️</div><h1>授权已失效</h1><p>授权回调已过期或已被消费，请重新发起授权</p>
-         <p class="muted">回到连接器页面点「GitHub 授权」重新开始</p>`,
+         <p class="muted">回到连接器页面重新开始</p>`,
       );
     }
     if (session.connectorId !== id) {
@@ -94,14 +93,39 @@ export async function GET(
       );
     }
 
-    // 2. code 换 access_token
+    // 1.5 按连接器 registryType 确定 OAuth provider
+    const connector = await prisma.connector.findUnique({ where: { id } });
+    if (!connector) {
+      return pageHtml(
+        "授权失败",
+        `<div class="icon">⚠️</div><h1>连接器不存在</h1><p>授权目标连接器不存在</p>`,
+      );
+    }
+    const config = connector.config as Record<string, unknown> | null;
+    const registryType = (config?.registryType as string | null) ?? "";
+    if (!isOAuthRegistryType(registryType)) {
+      return pageHtml(
+        "授权失败",
+        `<div class="icon">⚠️</div><h1>通道不支持</h1><p>该连接器未接入 OAuth 一键授权通道</p>
+         <p class="muted">请回到连接器页面使用「保存并连接」填写凭据</p>`,
+      );
+    }
+    const provider = getOAuthProvider(registryType);
+
+    // 2. code 换 access_token（+ refresh_token）
     const origin = buildPublicOrigin(req);
-    const redirectUri = getGitHubRedirectUri(origin, id);
-    const tokenInfo = await exchangeCodeForToken(code, redirectUri);
+    const redirectUri = provider.getRedirectUri(origin, id);
+    const tokenInfo = await provider.exchangeCodeForToken(code, redirectUri);
 
     // 3. 加密写入 ConnectorSetup，标记 connected
-    const encrypted = await encryptCredential(tokenInfo.accessToken);
-    const encryptedCredentials = JSON.stringify({ accessToken: encrypted });
+    const encryptedAccess = await encryptCredential(tokenInfo.accessToken);
+    const encryptedRefresh = tokenInfo.refreshToken
+      ? await encryptCredential(tokenInfo.refreshToken)
+      : null;
+    const encryptedCredentials = JSON.stringify({
+      accessToken: encryptedAccess,
+      ...(encryptedRefresh ? { refreshToken: encryptedRefresh } : {}),
+    });
 
     await prisma.$transaction([
       prisma.connectorSetup.upsert({
@@ -132,10 +156,11 @@ export async function GET(
     ]);
 
     // 4. 获取用户信息用于展示（失败不阻断主流程）
-    let display = "GitHub";
+    let display = provider.displayName;
     try {
-      const user = await getGitHubUserInfo(tokenInfo.accessToken);
-      if (user.login) display = `GitHub · ${user.login}`;
+      const user = await provider.getUserInfo(tokenInfo.accessToken);
+      const label = user.login ?? user.email ?? user.name;
+      if (label) display = `${provider.displayName} · ${label}`;
     } catch {
       // 展示信息失败不阻断授权成功
     }

@@ -1,0 +1,183 @@
+/**
+ * 连接器 OAuth provider 分发器（服务端专用）
+ *
+ * 用途：把各家 OAuth 平台（GitHub / Google / Microsoft）的「是否配置、构造授权 URL、
+ * code 换 token、获取用户信息」统一包装成一份 provider 契约，供 oauth/start 与
+ * oauth/callback 两个路由按连接器的 registryType 分发复用。
+ *
+ * 设计：
+ *   - 一份 provider 对应一类 registryType（github / gmail / outlook）。
+ *   - start 路由只需调用 getOAuthProvider(registryType)，拿到 isConfigured + buildAuthorizeUrl。
+ *   - callback 路由只需调用 exchangeCodeForToken + getUserInfo，并统一把 access_token
+ *     与 refresh_token（若有）连同加密后的字段一起写入 ConnectorSetup。
+ */
+import "server-only";
+import {
+  getGitHubOAuthConfig,
+  isGitHubOAuthConfigured,
+  getGitHubRedirectUri,
+  buildGitHubAuthorizeUrl,
+  exchangeCodeForToken as exchangeGitHubCodeForToken,
+  getGitHubUserInfo,
+  type GitHubUserInfo,
+  type GitHubTokenInfo,
+} from "./github-oauth";
+import {
+  getGoogleOAuthConfig,
+  isGoogleOAuthConfigured,
+  getGoogleRedirectUri,
+  buildGoogleAuthorizeUrl,
+  exchangeCodeForToken as exchangeGoogleCodeForToken,
+  getGoogleUserInfo,
+  type GoogleUserInfo,
+  type GoogleTokenInfo,
+} from "./google-oauth";
+import {
+  getMicrosoftOAuthConfig,
+  isMicrosoftOAuthConfigured,
+  getMicrosoftRedirectUri,
+  buildMicrosoftAuthorizeUrl,
+  exchangeCodeForToken as exchangeMicrosoftCodeForToken,
+  getMicrosoftUserInfo,
+  type MicrosoftUserInfo,
+  type MicrosoftTokenInfo,
+} from "./microsoft-oauth";
+
+/** 已接入 OAuth 一键授权的 registryType 集合 */
+export const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook"] as const;
+export type OAuthRegistryType = (typeof OAUTH_REGISTRY_TYPES)[number];
+
+/** 是否已接入 OAuth 一键授权通道（供 start 路由前置校验） */
+export function isOAuthRegistryType(registryType: string): registryType is OAuthRegistryType {
+  return (OAUTH_REGISTRY_TYPES as readonly string[]).includes(registryType);
+}
+
+export interface OAuthTokenInfo {
+  accessToken: string;
+  refreshToken?: string;
+  tokenType: string;
+  scope: string;
+  expiresIn?: number;
+}
+
+export interface OAuthUserInfo {
+  login?: string;
+  email?: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
+export interface OAuthProvider {
+  /** 平台显示名（用于成功页 / 文案） */
+  displayName: string;
+  /** 是否已配置该平台的服务端 OAuth（client id/secret） */
+  isConfigured(): boolean;
+  /** 计算回调 URL：优先平台 REDIRECT_URI，否则 origin + 连接器回调路径 */
+  getRedirectUri(origin: string, connectorId: string): string;
+  /** 构造授权链接 */
+  buildAuthorizeUrl(params: { redirectUri: string; state: string; scopes?: string }): string;
+  /** code 换 access_token（+ refresh_token，视平台而定） */
+  exchangeCodeForToken(code: string, redirectUri: string): Promise<OAuthTokenInfo>;
+  /** 获取用户展示信息（失败抛出，由外层兜底） */
+  getUserInfo(accessToken: string): Promise<OAuthUserInfo>;
+}
+
+function toOAuthUserInfo(
+  u: GitHubUserInfo | GoogleUserInfo | MicrosoftUserInfo,
+): OAuthUserInfo {
+  return {
+    login: (u as GitHubUserInfo).login,
+    email: (u as GoogleUserInfo).email,
+    name:
+      (u as GitHubUserInfo).name ??
+      (u as GoogleUserInfo).name ??
+      (u as MicrosoftUserInfo).displayName,
+    avatarUrl: (u as GitHubUserInfo).avatarUrl,
+  };
+}
+
+const GITHUB_PROVIDER: OAuthProvider = {
+  displayName: "GitHub",
+  isConfigured: isGitHubOAuthConfigured,
+  getRedirectUri: getGitHubRedirectUri,
+  buildAuthorizeUrl: buildGitHubAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: GitHubTokenInfo = await exchangeGitHubCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getGitHubUserInfo(accessToken));
+  },
+};
+
+const GOOGLE_PROVIDER: OAuthProvider = {
+  displayName: "Gmail",
+  isConfigured: isGoogleOAuthConfigured,
+  getRedirectUri: getGoogleRedirectUri,
+  buildAuthorizeUrl: buildGoogleAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: GoogleTokenInfo = await exchangeGoogleCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+      expiresIn: t.expiresIn,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getGoogleUserInfo(accessToken));
+  },
+};
+
+const MICROSOFT_PROVIDER: OAuthProvider = {
+  displayName: "Microsoft Graph",
+  isConfigured: isMicrosoftOAuthConfigured,
+  getRedirectUri: getMicrosoftRedirectUri,
+  buildAuthorizeUrl: buildMicrosoftAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: MicrosoftTokenInfo = await exchangeMicrosoftCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+      expiresIn: t.expiresIn,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getMicrosoftUserInfo(accessToken));
+  },
+};
+
+const PROVIDERS: Record<OAuthRegistryType, OAuthProvider> = {
+  github: GITHUB_PROVIDER,
+  gmail: GOOGLE_PROVIDER,
+  outlook: MICROSOFT_PROVIDER,
+};
+
+/** 按 registryType 取 provider；非 OAuth registryType 抛错（调用方应先校验 isOAuthRegistryType） */
+export function getOAuthProvider(registryType: string): OAuthProvider {
+  if (!isOAuthRegistryType(registryType)) {
+    throw new Error(`未知的 OAuth registryType: ${registryType}`);
+  }
+  return PROVIDERS[registryType];
+}
+
+/** 读取某平台 OAuth 配置（用于向 start 路由返回缺哪个环境变量的提示文案），未配置返回 null */
+export function getOAuthConfig(registryType: string) {
+  switch (registryType) {
+    case "github":
+      return getGitHubOAuthConfig();
+    case "gmail":
+      return getGoogleOAuthConfig();
+    case "outlook":
+      return getMicrosoftOAuthConfig();
+    default:
+      return null;
+  }
+}
