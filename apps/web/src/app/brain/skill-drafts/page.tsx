@@ -22,7 +22,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown } from "lucide-react"
+import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown, ShieldCheck } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
@@ -88,10 +88,15 @@ export default function SkillDraftsPage() {
 
   // P2-2：前端 RBAC 预检——审批需 MEMBER+ 权限，VIEWER 只读
   const { data: session } = useSession();
-  const { members } = useWorkspaceData();
+  const { members, isLoading: membersLoading } = useWorkspaceData();
   const currentRole: WorkspaceRole =
     (members.find((m) => m.email === session?.user?.email)?.role as WorkspaceRole) ?? "VIEWER";
   const canReview = isWritable(currentRole);
+
+  // 治理面收敛（2026-08-29）：自学习草稿属治理审批面，普通用户无直接使用价值，
+  // 页面仅对全局管理员开放（与 channels/models 同款守卫；settings 侧栏入口已 adminOnly 隐藏）
+  const isAdminUser = session?.user?.role === "admin";
+  const canAccess = !!session && !membersLoading && isAdminUser;
 
   const fetchDrafts = useCallback(async () => {
     setLoading(true)
@@ -115,8 +120,10 @@ export default function SkillDraftsPage() {
   }, [activeTab])
 
   useEffect(() => {
+    // 仅管理员可访问时才拉取数据（普通用户避免无效 403 请求）
+    if (!canAccess) return
     void fetchDrafts()
-  }, [fetchDrafts])
+  }, [fetchDrafts, canAccess])
 
   /** 批准草稿 */
   const handleApprove = async (draft: SkillDraft) => {
@@ -183,6 +190,28 @@ export default function SkillDraftsPage() {
           description="Agent 基于执行反馈自动提议的技能升级（M12+ 升级到 Skill 资产库；当前仅审批）"
         />
 
+      {/* 权限守卫：治理审批面仅全局管理员可访问（与 channels/models 同款惯例） */}
+      {!canAccess ? (
+        isAdminUser === false && !!session ? (
+          <div className="p-10 bg-card border border-border rounded-xl text-center space-y-3">
+            <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
+            <div className="text-sm font-semibold">仅管理员可访问</div>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              自学习草稿属治理审批面（Agent 技能升级建议的批准/驳回），普通用户无直接使用价值，仅系统管理员可查看与审批。
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+                <div className="h-3 w-12 bg-accent/40 rounded mb-2" />
+                <div className="h-6 w-8 bg-accent/50 rounded" />
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+      <>
       {/* 状态概览 */}
       {data ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -287,6 +316,9 @@ export default function SkillDraftsPage() {
             />
           ))}
         </div>
+      )}
+
+      </>
       )}
 
       {/* 数据源说明 */}
