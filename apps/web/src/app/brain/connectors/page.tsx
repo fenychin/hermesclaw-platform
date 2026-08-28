@@ -25,9 +25,11 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  GitBranch,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
+import { SafeExternalLink } from "@/components/common/external-link-guard";
 
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
@@ -48,6 +50,11 @@ import type {
   ConnectorLease,
 } from "@/types";
 import { cn } from "@/lib/utils";
+import {
+  BRAIN_CONNECTORS_PATH,
+  buildSettingsConnectorsPath,
+  resolveConnectorDeepLink,
+} from "@/lib/connector-deep-link";
 
 /** 分类中文映射 */
 const CATEGORY_LABEL: Record<ConnectorCategory | "all", string> = {
@@ -78,6 +85,111 @@ const AUTOMATION_LABEL: Record<string, string> = {
   L2: "L2 — 半自动，低风险操作",
   L3: "L3 — 需审批，高风险操作",
   L4: "L4 — 人工执行，禁止自动",
+};
+
+/** 已知凭证键 → 获取指引 + 官网直达页（覆盖行业包连接器 requiredEnvVars） */
+type CredentialGuide = { url?: string; hint: string };
+const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
+  // SendGrid（外贸邮件群发器）
+  SENDGRID_API_KEY: {
+    url: "https://app.sendgrid.com/settings/api_keys",
+    hint: "在 SendGrid 控制台 → Settings → API Keys 创建，格式为 SG. 开头",
+  },
+  SENDGRID_FROM_EMAIL: {
+    url: "https://app.sendgrid.com/settings/sender_auth",
+    hint: "发件人邮箱，需在 SendGrid 完成发件人身份验证",
+  },
+  SENDGRID_FROM_NAME: {
+    url: "https://app.sendgrid.com/settings/sender_auth",
+    hint: "收件人看到的发件人名称",
+  },
+  SENDGRID_BASE_URL: {
+    hint: "SendGrid API 地址，默认 https://api.sendgrid.com",
+  },
+  // WhatsApp（外贸 IM 营销）
+  WHATSAPP_ACCESS_TOKEN: {
+    url: "https://developers.facebook.com/apps",
+    hint: "Meta 开发者后台 → 你的应用 → WhatsApp，获取系统用户访问令牌",
+  },
+  WHATSAPP_PHONE_NUMBER_ID: {
+    url: "https://developers.facebook.com/apps",
+    hint: "WhatsApp 业务号的 Phone Number ID",
+  },
+  WHATSAPP_BUSINESS_ACCOUNT_ID: {
+    url: "https://developers.facebook.com/apps",
+    hint: "WhatsApp Business Account ID（WABA ID）",
+  },
+  WHATSAPP_BASE_URL: {
+    hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v18.0",
+  },
+  // 物流 / 海关
+  FLEXPORT_API_KEY: {
+    url: "https://www.flexport.com/developers",
+    hint: "Flexport 开发者平台生成的应用 API Key",
+  },
+  FLEXPORT_BASE_URL: {
+    hint: "Flexport API 地址，默认 https://api.flexport.com",
+  },
+  CUSTOMS_API_KEY: {
+    hint: "海关数据接口服务商提供的 API Key",
+  },
+  CUSTOMS_API_BASE_URL: {
+    hint: "海关数据接口服务地址",
+  },
+  CUSTOMS_ANALYTICS_API_KEY: {
+    hint: "海关分析接口服务商提供的 API Key",
+  },
+  CUSTOMS_ANALYTICS_BASE_URL: {
+    hint: "海关分析接口服务地址",
+  },
+  // 阿里 / 外贸平台
+  ALIBABA_APP_KEY: {
+    url: "https://open.alibaba.com",
+    hint: "阿里巴巴开放平台 → 应用管理，获取 AppKey",
+  },
+  ALIBABA_APP_SECRET: {
+    url: "https://open.alibaba.com",
+    hint: "与 AppKey 配套的 AppSecret，创建应用时生成",
+  },
+  ALIBABA_API_BASE_URL: {
+    hint: "阿里巴巴开放平台网关地址",
+  },
+  // CRM / ERP
+  CRM_WEBHOOK_SECRET: {
+    hint: "CRM 系统回调 webhook 时校验的共享密钥",
+  },
+  ERP_OAUTH_CLIENT_ID: {
+    hint: "ERP 系统 OAuth 应用 Client ID",
+  },
+  ERP_BASE_URL: {
+    hint: "ERP 系统接口地址",
+  },
+  SALESFORCE_CLIENT_ID: {
+    url: "https://login.salesforce.com",
+    hint: "Salesforce 互联应用的 Consumer Key（Client ID）",
+  },
+  SALESFORCE_BASE_URL: {
+    hint: "Salesforce 实例地址，如 your-org.my.salesforce.com",
+  },
+  // 通用私有接口
+  OPENCLAW_GATEWAY_BASE_URL: {
+    hint: "网关地址，默认与当前系统同源",
+  },
+  EMAIL_API_KEY: {
+    hint: "邮件服务商提供的 API Key",
+  },
+  DOC_AI_API_KEY: {
+    hint: "单据识别服务商提供的 API Key",
+  },
+  DOC_AI_BASE_URL: {
+    hint: "单据识别服务接口地址",
+  },
+  PRICE_ENGINE_API_KEY: {
+    hint: "价格引擎服务商提供的 API Key",
+  },
+  PRICE_ENGINE_BASE_URL: {
+    hint: "价格引擎服务接口地址",
+  },
 };
 
 /** 复制到剪贴板 */
@@ -177,6 +289,9 @@ function ConnectorCredentialPanel({
   const hasApplyUrl = !!connector.applyUrl;
   const hasDocsUrl = !!connector.docsUrl;
   const envVars = connector.envVars ?? [];
+  const guidedVars = envVars
+    .map((v) => ({ ...v, guide: CREDENTIAL_GUIDE[v.key] }))
+    .filter((v) => v.guide && v.guide.hint);
 
   if (!hasApplyUrl && !hasDocsUrl && envVars.length === 0) {
     return null;
@@ -203,32 +318,56 @@ function ConnectorCredentialPanel({
       {/* 官方申请入口 */}
       {hasApplyUrl && (
         <div className="space-y-2">
-          <a
-            href={connector.applyUrl!}
-            target="_blank"
-            rel="noopener noreferrer"
+          <SafeExternalLink
+            url={connector.applyUrl!}
             className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
           >
             <ExternalLink className="size-4" />
             前往官网授权 / 获取 API
-          </a>
+          </SafeExternalLink>
           <p className="text-hint text-[11px] leading-relaxed">
             在官网完成登录授权后，将拿到的 ID / API 填入下方对应字段，回到本页点「连接」即可激活。
           </p>
         </div>
       )}
 
+      {/* 无官网入口但存在必需凭据时：逐字段指引 + 直达申请页 */}
+      {!hasApplyUrl && guidedVars.length > 0 && (
+        <div className="space-y-2">
+          {guidedVars.map((v) => (
+            <div
+              key={v.key}
+              className="bg-accent/40 border-border/60 flex items-start justify-between gap-2 rounded-lg border px-3 py-2"
+            >
+              <div className="min-w-0">
+                <p className="text-foreground font-mono text-[11px]">{v.key}</p>
+                <p className="text-hint text-[11px] leading-relaxed">{v.guide!.hint}</p>
+              </div>
+              {v.guide!.url && (
+                <SafeExternalLink
+                  url={v.guide!.url}
+                  className="text-brand hover:underline inline-flex shrink-0 items-center gap-1 text-[11px] font-medium"
+                >
+                  去获取 <ExternalLink className="size-3" />
+                </SafeExternalLink>
+              )}
+            </div>
+          ))}
+          <p className="text-hint text-[11px] leading-relaxed">
+            拿到对应凭证后填入下方字段，点「保存并连接」即可激活，无需离开本页。
+          </p>
+        </div>
+      )}
+
       {/* 文档 */}
       {hasDocsUrl && (
-        <a
-          href={connector.docsUrl!}
-          target="_blank"
-          rel="noopener noreferrer"
+        <SafeExternalLink
+          url={connector.docsUrl!}
           className="border-border text-foreground hover:bg-accent inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-medium transition-colors"
         >
           <Info className="size-3.5" />
           查看集成文档
-        </a>
+        </SafeExternalLink>
       )}
     </div>
   );
@@ -275,6 +414,15 @@ function ConnectorDrawer({
   const [showCred, setShowCred] = useState<Record<string, boolean>>({});
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
+  const [oauthError, setOauthError] = useState<string | null>(null);
+
+  // OAuth2 连接器支持「一键授权」（当前仅 GitHub 接入；Gateway 邮箱等仍走手动填 client id/secret）
+  // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType === "github"）
+  const isOAuth2 =
+    ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
+      (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
+    (connector as Connector & { registryType?: string | null }).registryType === "github";
 
   // 第一步动作：有官方授权页则直接新开真实 URL，并切到配置 Tab 填凭据
   const goToCredentialStep = () => {
@@ -328,6 +476,72 @@ function ConnectorDrawer({
     } catch (err: any) {
       setSetupLoading(false);
       setSetupError(err?.message || "凭据保存失败");
+    }
+  };
+
+  // OAuth 一键授权：发起 → 跳转平台授权页 → 回调成功通知/轮询检测 connected
+  const handleOAuthSuccess = () => {
+    setOauthLoading(false);
+    toast.success(`${connector.name} 授权成功，连接器已激活`);
+    queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+    if ((connector as Connector & { status?: string }).status !== "connected") {
+      onToggle(connector.id, "connected");
+    }
+  };
+
+  const handleOAuthConnect = async () => {
+    setOauthLoading(true);
+    setOauthError(null);
+    try {
+      const res = await fetch(`/api/connectors/${connector.id}/oauth/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOauthError(data?.message || data?.error || "发起授权失败");
+        return;
+      }
+      const w = window.open(data.authorizeUrl, "_blank", "noopener,noreferrer");
+      if (!w) {
+        setOauthError("浏览器拦截了弹窗，请允许弹窗后重试");
+        return;
+      }
+      // 监听 OAuth 回调成功通知（同源 postMessage）
+      const onMessage = (e: MessageEvent) => {
+        if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
+          window.removeEventListener("message", onMessage);
+          handleOAuthSuccess();
+        }
+      };
+      window.addEventListener("message", onMessage);
+      // 兜底轮询：弹窗因故未发通知时，2s 轮询一次连接器列表，最长 120s
+      let attempts = 0;
+      const timer = window.setInterval(async () => {
+        attempts += 1;
+        if (attempts > 60) {
+          window.clearInterval(timer);
+          window.removeEventListener("message", onMessage);
+          setOauthLoading(false);
+          return;
+        }
+        try {
+          const list = await apiClient.getBrainConnectors().catch(() => null);
+          const found = list?.connectors?.find(
+            (c: any) => c.id === connector.id,
+          ) as { status?: string } | undefined;
+          if (found?.status === "connected") {
+            window.clearInterval(timer);
+            window.removeEventListener("message", onMessage);
+            handleOAuthSuccess();
+          }
+        } catch {
+          // 忽略单次轮询失败
+        }
+      }, 2000);
+    } catch (err: any) {
+      setOauthLoading(false);
+      setOauthError(err?.message || "发起授权失败");
     }
   };
 
@@ -1092,6 +1306,43 @@ function ConnectorDrawer({
           {/* CONFIG */}
           {activeTab === "config" && (
             <>
+              {/* 第零步（OAuth2 连接器）：一键授权，免手动填 token */}
+              {isOAuth2 && (
+                <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                    一键授权
+                  </h3>
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    点击下方按钮跳转到 {connector.name} 授权页，授权完成后自动写入加密凭证并激活连接器，无需手动复制粘贴
+                    Token。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOAuthConnect}
+                    disabled={oauthLoading}
+                    className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {oauthLoading ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        跳转授权中…
+                      </>
+                    ) : (
+                      <>
+                        <GitBranch className="size-4" />
+                        {connector.name} 一键授权
+                      </>
+                    )}
+                  </button>
+                  {oauthError && (
+                    <p className="text-danger text-xs">{oauthError}</p>
+                  )}
+                  <p className="text-hint text-[10px]">
+                    已连接后仍可重新授权刷新凭证；也可使用下方手动填写 Token 的方式（降级方案）。
+                  </p>
+                </div>
+              )}
+
               {/* 第一步：去官方授权 / 拿 API（真实官网 URL），或直接看文档 */}
               <ConnectorCredentialPanel connector={connector as Connector & { applyUrl?: string | null; docsUrl?: string | null; applyHint?: string | null; envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>; registryType?: string | null; credentialKind?: string | null }} />
 
@@ -1930,7 +2181,37 @@ export default function ConnectorsPage() {
         },
       },
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectors]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const decision = resolveConnectorDeepLink(
+      window.location.search,
+      connectors.map((c) => c.id),
+    );
+    if (
+      !decision.openCreateModal &&
+      !decision.drawerConnectorId &&
+      !decision.shouldCleanupUrl
+    ) {
+      return;
+    }
+    queueMicrotask(() => {
+      if (decision.openCreateModal) {
+        setShowCreateModal(true);
+      }
+      if (decision.drawerConnectorId) {
+        const target = connectors.find(
+          (c) => c.id === decision.drawerConnectorId,
+        );
+        if (!target) return;
+        setDrawerConnector(target);
+        setDrawerInitialTab("config");
+      }
+      if (decision.shouldCleanupUrl) {
+        window.history.replaceState({}, "", BRAIN_CONNECTORS_PATH);
+      }
+    });
   }, [connectors]);
 
   const handleToggle = (id: string, next: "connected" | "available") => {
@@ -2024,6 +2305,15 @@ export default function ConnectorsPage() {
             )}
           >
             {showConnected ? "已连接" : "可用"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push(buildSettingsConnectorsPath())}
+            className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+            title="前往 设置 → 连接器授权，管理连接开关与健康检查"
+          >
+            授权设置
           </button>
 
           <button

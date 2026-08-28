@@ -14,16 +14,17 @@
  * PATCH：连接器状态切换（激活/停用），内置连接器保护，含完整审计日志
  */
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma-v3/client";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
 import { getEnrichedConnectors, expireStaleLeases } from "@/lib/server/connectors";
 import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
-import {
-  resolveAutomationLevel,
-  checkConnectorActivationGate,
-} from "@/lib/server/connector-automation";
+import { checkConnectorActivationGate } from "@/lib/server/connector-automation";
 import { REAL_CONNECTORS } from "@/lib/server/connectors/real-connectors";
+// 凭据表单元数据解析（行业包 requiredEnvVars → 结构化 envVars）
+import { resolveFormEnvVars } from "@/lib/server/connector-form-metadata";
+import type { WorkspaceContext } from "@/lib/workspace";
 // R-04 修复（2026-07-19）：首次 seeding 后调用 registerAllConnectors
 //   将 13 个 connector（6 builtin + 7 OAuth/API Key）注册到 CapabilityRegistry
 import { registerAllConnectors } from "@/lib/server/connectors/connector-registry";
@@ -56,7 +57,7 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
  * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等 upsert。
  * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
  */
-function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): any {
+function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): Prisma.InputJsonValue {
   return {
     authType: c.authType,
     riskLevel:
@@ -69,7 +70,7 @@ function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): any {
     applyUrl: c.credentialSource.applyUrl ?? null,
     docsUrl: c.credentialSource.docsUrl,
     applyHint: c.credentialSource.applyHint,
-    envVars: c.credentialSource.envVars as any,
+    envVars: c.credentialSource.envVars as unknown as Prisma.InputJsonValue,
     registryType: c.registryType ?? null,
     credentialKind: c.credentialSource.kind,
   };
@@ -144,24 +145,21 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
       const results = await registerAllConnectors(workspaceId, "system");
       const registered = results.filter((r) => r.registered).length;
       const skipped = results.length - registered;
-      // eslint-disable-next-line no-console
       console.info(
         `[brain/connectors] 首启注册 CapabilityRegistry 完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`,
       );
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
     }
   }
 }
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
 
     // §5.2 P0 修复（2026-07-13）：兜底清理当前 workspace 过期租约
     void expireStaleLeases(workspaceId).catch((err) => {
-      // eslint-disable-next-line no-console
       console.error("[brain/connectors] 兜底清理过期租约失败", err);
     });
 
@@ -215,7 +213,8 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
         applyUrl: (cfg?.applyUrl as string) ?? null,
         docsUrl: (cfg?.docsUrl as string) ?? null,
         applyHint: (cfg?.applyHint as string) ?? null,
-        envVars: (cfg?.envVars as Array<{ key: string; label: string; required: boolean; placeholder?: string }>) ?? [],
+        envVars: resolveFormEnvVars(cfg),
+        requiredEnvVars: (cfg?.requiredEnvVars as string[] | undefined) ?? null,
         registryType: (cfg?.registryType as string) ?? null,
         credentialKind: (cfg?.credentialKind as string) ?? null,
         // R-01：注入 linkedAgents（只包含实际存在的 agent，过滤掉孤儿 ID）
@@ -240,7 +239,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER");
 
-export const PATCH = withRBAC(async (req: Request, ctx: any) => {
+export const PATCH = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
     const body = await req.json();

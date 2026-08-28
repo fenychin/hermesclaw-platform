@@ -1,25 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Mail,
   MessageSquare,
   Database,
   LayoutGrid,
   FileSpreadsheet,
-  Building,
   ShoppingCart,
   Globe,
   RefreshCw,
   Activity,
   Loader2,
   Plug,
+  ArrowRight,
+  Plus,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Connector } from "@/types";
+import {
+  buildBrainConnectorsPath,
+  buildConnectorCredentialDeepLink,
+  buildCreateDeepLinkPath,
+} from "@/lib/connector-deep-link";
 
 /** P1-2：健康检查结果（GET /api/connectors/[id]/health 返回结构） */
 interface HealthResult {
@@ -30,7 +38,7 @@ interface HealthResult {
 }
 
 // 对应分类的 Lucide 图标
-const CATEGORY_ICONS: Record<string, any> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   email: Mail,
   im: MessageSquare,
   crm: Database,
@@ -56,6 +64,7 @@ function formatLastSync(iso: string | null | undefined): string {
 }
 
 export function ConnectorsSettings() {
+  const router = useRouter();
   const {
     data: connectors = [],
     isLoading,
@@ -90,7 +99,7 @@ export function ConnectorsSettings() {
   });
 
   const toggleConnection = (id: string, currentlyConnected: boolean) => {
-    const nextStatus = currentlyConnected ? "disconnected" : "connected";
+    const nextStatus = currentlyConnected ? "available" : "connected";
     updateMutation.mutate({ id, status: nextStatus });
   };
 
@@ -100,7 +109,7 @@ export function ConnectorsSettings() {
       await apiClient.updateConnector(id, { status: "connected" });
       refetch();
       toast.success("同步成功");
-    } catch (error) {
+    } catch {
       toast.error("同步失败");
     }
   };
@@ -180,11 +189,32 @@ export function ConnectorsSettings() {
 
   return (
     <div className="max-w-4xl pb-10">
-      <div className="mb-6">
-        <h2 className="text-lg font-semibold text-foreground">连接器授权</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          管理第三方平台与工具的授权连接，赋予系统更多能力
-        </p>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">连接器授权</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            管理第三方平台与工具的授权连接，赋予系统更多能力
+          </p>
+        </div>
+        <div className="shrink-0 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(buildBrainConnectorsPath())}
+            className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors inline-flex items-center gap-1"
+            title="新建连接器、配置凭据与完整治理均在智慧大脑"
+          >
+            智慧大脑完整配置
+            <ArrowRight className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push(buildCreateDeepLinkPath())}
+            className="bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-primary/90 transition-colors inline-flex items-center gap-1.5"
+          >
+            <Plus className="size-3.5" />
+            添加连接器
+          </button>
+        </div>
       </div>
 
       {connectors.length === 0 ? (
@@ -195,6 +225,14 @@ export function ConnectorsSettings() {
           <p className="text-xs text-muted-foreground mt-1">
             当前工作区未注册任何连接器。创建连接器后可在此管理授权与健康状态。
           </p>
+          <button
+            type="button"
+            onClick={() => router.push(buildCreateDeepLinkPath())}
+            className="bg-primary text-primary-foreground mt-4 rounded-lg px-4 py-2 text-xs font-medium hover:bg-primary/90 transition-colors inline-flex items-center gap-1.5"
+          >
+            <Plus className="size-3.5" />
+            前往添加连接器
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -311,6 +349,15 @@ export function ConnectorsSettings() {
                       <span className="text-danger/70 truncate" title={health.errorMessage}>
                         {health.errorMessage}
                       </span>
+                    )}
+                    {health.status === "unconfigured" && (
+                      <button
+                        type="button"
+                        onClick={() => router.push(buildConnectorCredentialDeepLink(c.id))}
+                        className="text-brand hover:underline shrink-0 font-medium"
+                      >
+                        去配置凭据
+                      </button>
                     )}
                   </div>
                 )}

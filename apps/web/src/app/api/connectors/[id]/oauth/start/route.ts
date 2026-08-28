@@ -1,0 +1,98 @@
+/**
+ * POST /api/connectors/[id]/oauth/start — 发起连接器 OAuth 一键授权（如 GitHub）
+ *
+ * 流程：
+ *   1. 校验连接器存在且属于当前 workspace，且支持 OAuth（credentialKind === "oauth2"）
+ *   2. 检查对应 OAuth 平台已配置（如 GitHub 的 GITHUB_CLIENT_ID/SECRET）
+ *   3. 登记 pending 会话（state → workspaceId/connectorId），构造平台授权 URL
+ *   4. 返回 { authorizeUrl }，前端跳转到该 URL 完成授权
+ *
+ * 说明：真正的 code 换 token 在 oauth/callback 完成（免 RBAC，state 即凭证）。
+ */
+import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
+import { successResponse, errorResponse } from "@/lib/api-utils";
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
+import { type WorkspaceContext } from "@/lib/workspace";
+import { actorFromSession } from "@/lib/server/audit";
+import {
+  isGitHubOAuthConfigured,
+  getGitHubRedirectUri,
+  buildGitHubAuthorizeUrl,
+} from "@/lib/server/connectors/github-oauth";
+import { startConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/** 按请求头构造本应用对外可访问的 origin（GitHub 需回跳，必须是非局域网公网地址） */
+function buildPublicOrigin(req: Request): string {
+  const h = req.headers;
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  return `${proto}://${host}`;
+}
+
+export const POST = withRBAC(
+  async (
+    req: Request,
+    ctx: WorkspaceContext,
+    { params }: RouteContext<{ id: string }>,
+  ) => {
+    try {
+      const { id } = await params;
+
+      const connector = await prisma.connector.findUnique({ where: { id } });
+      if (!connector) return errorResponse("连接器不存在", 404);
+      if (connector.workspaceId !== ctx.workspaceId)
+        return errorResponse("无权访问该连接器", 403);
+
+      const config = connector.config as Record<string, unknown> | null;
+      const credentialKind = config?.credentialKind ?? null;
+      const authType = config?.authType ?? null;
+
+      // 仅 OAuth2 连接器支持一键授权
+      if (credentialKind !== "oauth2" && authType !== "oauth2") {
+        return errorResponse("该连接器不支持 OAuth 一键授权，请改用「保存并连接」填写凭据", 400);
+      }
+      // 当前仅 GitHub 接入 OAuth App 通道；Gateway 邮箱等仍走手动填 client id/secret
+      if ((config?.registryType as string | null) !== "github") {
+        return errorResponse(
+          "该连接器暂未接入 OAuth 一键授权通道，请使用「保存并连接」填写凭据",
+          400,
+        );
+      }
+
+      if (!isGitHubOAuthConfigured()) {
+        return errorResponse(
+          "GitHub OAuth 未配置（缺少 GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET 环境变量），暂无法一键授权，请手动填写 PAT",
+          503,
+        );
+      }
+
+      const origin = buildPublicOrigin(req);
+      const redirectUri = getGitHubRedirectUri(origin, connector.id);
+      const userId = await actorFromSession().catch(() => undefined);
+      const state = startConnectorOAuth({
+        workspaceId: ctx.workspaceId,
+        connectorId: connector.id,
+        userId,
+      });
+      const authorizeUrl = buildGitHubAuthorizeUrl({ redirectUri, state });
+
+      return successResponse({
+        authorizeUrl,
+        redirectUri,
+        state,
+        connectorId: connector.id,
+        message: `已生成 GitHub 授权链接，跳转后完成授权即可激活「${connector.name}」`,
+      });
+    } catch (error) {
+      logger.error("POST /api/connectors/[id]/oauth/start: 失败", {
+        error: error instanceof Error ? error.message : "未知错误",
+      });
+      return errorResponse("发起 OAuth 授权失败");
+    }
+  },
+  "MEMBER",
+);

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
+import { decryptCredential } from "@/lib/server/crypto";
 import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@orrix/agent-os/event-contracts";
 import { checkSsrf } from "@orrix/agent-os/adapter/browser";
@@ -178,7 +179,24 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
   });
 
   let token: string | null = null;
-  if (connector && connector.config) {
+  // 优先从加密 ConnectorSetup 读取 OAuth/PAT token（OAuth App 一键授权写入）
+  if (connector) {
+    try {
+      const setup = await prisma.connectorSetup.findUnique({
+        where: {
+          workspaceId_connectorId: { workspaceId, connectorId: connector.id },
+        },
+      });
+      if (setup?.encryptedCredentials) {
+        const creds = JSON.parse(setup.encryptedCredentials) as Record<string, string>;
+        if (creds.accessToken) token = await decryptCredential(creds.accessToken);
+      }
+    } catch {
+      // 解密失败降级到下方明文 config
+    }
+  }
+  // 兜底：兼容旧的明文 config.accessToken
+  if (!token && connector && connector.config) {
     const config = connector.config as Record<string, any>;
     token = config?.accessToken || null;
   }
