@@ -199,8 +199,8 @@ export default function CapabilitiesPage() {
       {/* §L.20：统一「记忆体版式规范」 */}
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
-          title="能力注册"
-          description="系统已注册的能力组件及其当前状态与健康趋势"
+          title="能力注册表"
+          description="系统自动注册的内置能力组件（技能 / 连接器 / 工作流）及其状态与健康趋势，仅供管理员监控"
         />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div />
@@ -301,7 +301,7 @@ export default function CapabilitiesPage() {
                 : null
             return (
               <div
-                key={cap.capabilityId}
+                key={`${cap.capabilityId}:${cap.version}`}
                 className={cn(
                   "bg-card border border-border rounded-lg p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
