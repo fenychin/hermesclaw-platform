@@ -72,6 +72,11 @@ export interface UseConversationAnswerRuntimeResult {
    * 若提供 userContent，先推送 user 消息再推送 assistant 消息。
    */
   addAssistantMessage: (content: string, userContent?: string) => Promise<LegacyChatMessage | null>
+  /**
+   * Persist and render only the user turn. Long-running progress belongs to a
+   * temporary task card, not to a permanent assistant Markdown message.
+   */
+  addUserMessage: (content: string) => Promise<LegacyChatMessage | null>
 }
 
 export function useConversationAnswerRuntime(
@@ -294,6 +299,38 @@ export function useConversationAnswerRuntime(
     [],
   )
 
+  const addUserMessage = useCallback(
+    async (content: string): Promise<LegacyChatMessage | null> => {
+      const safeContent = content.trim()
+      if (!safeContent) return null
+
+      const userMessage: LegacyChatMessage = {
+        kind: "legacy-chat",
+        id: `legacy-user-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        role: "user",
+        content: safeContent,
+        timestamp: new Date(),
+      }
+      setMessages((prev) => [...prev, userMessage])
+
+      const convId = conversationIdRef.current
+      if (convId) {
+        try {
+          await apiClient.addMessage(convId, "user", safeContent)
+          window.dispatchEvent(new CustomEvent("conversation-saved"))
+        } catch (err) {
+          console.error(
+            "[useConversationAnswerRuntime] addUserMessage 持久化失败",
+            err,
+          )
+        }
+      }
+
+      return userMessage
+    },
+    [],
+  )
+
   // 实时更新流式中的 AnswerCardMessage
   // 当 stream.state 变化时，更新对应的 optimistic card
   const renderableMessages = useMemo(() => {
@@ -339,5 +376,6 @@ export function useConversationAnswerRuntime(
     clearMessages,
     loadLegacyMessages,
     addAssistantMessage,
+    addUserMessage,
   }
 }

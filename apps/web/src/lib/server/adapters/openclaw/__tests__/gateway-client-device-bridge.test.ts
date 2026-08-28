@@ -171,7 +171,7 @@ describe("GatewayClient — Device CLI Bridge (M11.2 #6)", () => {
 
     it("--token 在 args 中应被安全断言拦截", async () => {
       const c = freshClientWithRealExec()
-      // execOpenClaw 是同步函数（不返回 Promise），安全断言同步抛错。
+      // execOpenClaw 返回 Promise，但安全断言在返回 Promise 之前同步抛错。
       expect(() =>
         (c as unknown as { execOpenClaw: (a: string[]) => string }).execOpenClaw([
           "devices",

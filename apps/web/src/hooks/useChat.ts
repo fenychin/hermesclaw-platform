@@ -1190,6 +1190,54 @@ export function useChat() {
     }
   }, [clearStreamingState]);
 
+  /**
+   * Persist a user turn without creating an assistant placeholder.
+   * Long-running actions (deep research) own their temporary progress UI and
+   * append the final result only when a terminal state is known.
+   */
+  const addUserMessage = useCallback(
+    async (content: string) => {
+      const safeContent = content.trim();
+      if (!safeContent) return null;
+
+      const userMessage: Message = {
+        id: genMessageId(),
+        role: "user",
+        content: safeContent,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, userMessage]);
+
+      try {
+        if (!conversationIdRef.current) {
+          const result = await apiClient.createConversation(
+            truncateTitle(safeContent),
+            safeContent,
+            undefined,
+            projectIdRef.current || undefined,
+          );
+          conversationIdRef.current = result.conversation.id;
+          setConversationId(result.conversation.id);
+        } else {
+          await apiClient.addMessage(
+            conversationIdRef.current,
+            "user",
+            safeContent,
+            undefined,
+            { taskId: null, workflowRunId: null, traceId: null },
+          );
+        }
+        await flush().catch(() => {});
+        window.dispatchEvent(new CustomEvent("conversation-saved"));
+      } catch (err) {
+        console.error("[useChat] addUserMessage 持久化失败", err);
+      }
+
+      return userMessage;
+    },
+    [flush],
+  );
+
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string) => {
       // Phase UX-7.4 修复：若提供 userContent，先推送 user message 再推送 assistant message
@@ -1255,6 +1303,7 @@ export function useChat() {
     stopStreaming,
     clearMessages,
     loadConversation,
+    addUserMessage,
     addAssistantMessage,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,

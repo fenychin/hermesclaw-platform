@@ -107,6 +107,14 @@ interface AgentSpec {
   cannotDo?: string[];
 }
 
+const DEEP_RESEARCH_STAGES = [
+  "正在拆解研究问题…",
+  "正在并行搜索多个来源…",
+  "正在对每个来源做摘要与相关性评估…",
+  "正在过滤聚合高质量证据…",
+  "正在综合分析生成完整报告…",
+] as const;
+
 /**
  * SEARCH-V3-#C7：受控证据上下文徽章
  *
@@ -381,6 +389,10 @@ export function ConversationArea({
   const programmaticScrollUntilRef = useRef(0);
   const [showBackToLatest, setShowBackToLatest] = useState(false);
   const router = useRouter();
+  const deepResearchStageIndex = Math.max(
+    0,
+    DEEP_RESEARCH_STAGES.indexOf((deepResearchStage ?? "") as typeof DEEP_RESEARCH_STAGES[number]),
+  );
 
   // v3.44 SSE 状态 + ActionReceipt 查询
   const sseStatus = useEventStreamStatus();
@@ -971,9 +983,10 @@ export function ConversationArea({
                   return (
                     <motion.div
                       key={rMsg.answerId}
+                      layout
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2, ease: "easeOut" }}
+                      transition={{ duration: 0.2, ease: "easeOut", layout: { duration: 0.22, ease: "easeOut" } }}
                       className="flex justify-start"
                     >
                       <div className="w-full min-w-0">
@@ -1054,38 +1067,21 @@ export function ConversationArea({
                       {deepResearchStage || "正在多轮迭代搜索…"}
                     </p>
                   </div>
-                  {/* 进度条动画 */}
-                  <div className="hidden sm:flex items-center gap-1">
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className="inline-block h-1.5 w-1.5 rounded-full bg-primary/60"
-                        style={{
-                          animation: "pulse 1.4s ease-in-out infinite",
-                          animationDelay: `${i * 0.2}s`,
-                        }}
-                      />
-                    ))}
-                  </div>
                 </div>
-                {/* 阶段进度条（动画填充） */}
-                <div className="h-0.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full bg-primary/60"
-                    style={{
-                      animation: "deep-research-progress 20s ease-in-out forwards",
-                    }}
-                  />
+                {/* Stage tracker: elapsed time is unknown, so do not imply a percentage. */}
+                <div aria-hidden="true" className="flex gap-1">
+                  {DEEP_RESEARCH_STAGES.map((stage, index) => (
+                    <span
+                      key={stage}
+                      className={cn(
+                        "h-1 flex-1 rounded-full transition-colors",
+                        index < deepResearchStageIndex && "bg-primary",
+                        index === deepResearchStageIndex && "bg-primary/70 animate-pulse",
+                        index > deepResearchStageIndex && "bg-muted",
+                      )}
+                    />
+                  ))}
                 </div>
-                <style jsx>{`
-                  @keyframes deep-research-progress {
-                    0% { width: 0%; }
-                    30% { width: 40%; }
-                    60% { width: 70%; }
-                    90% { width: 90%; }
-                    100% { width: 95%; }
-                  }
-                `}</style>
               </div>
             </motion.div>
           )}

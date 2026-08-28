@@ -46,7 +46,10 @@ import {
   callAnthropicStructured,
   callDeepSeekJson,
   callMiniMaxJson,
+  callOpenAICompatJson,
   DEFAULT_DEEPSEEK_MODEL,
+  MOONSHOT_CHAT_URL,
+  ZHIPU_CHAT_URL,
 } from "@/lib/server/llm-provider"
 import { selectModel, type RouteRiskLevel, type RoutingDecision } from "@/lib/server/model-router"
 import { writeAuditLog } from "@/lib/server/audit"
@@ -550,6 +553,20 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       temperature: 0.4,
+    })
+  } else if (provider === "moonshot" || provider === "zai") {
+    // 2026-08-28 修复：此前 moonshot/zai 会落进 DeepSeek 分支，把 kimi-k3/glm-* 发到
+    // DeepSeek 端点导致 404（model not found）。现在按 provider 走正确的 OpenAI 兼容端点。
+    const isZai = provider === "zai"
+    return await callOpenAICompatJson({
+      endpoint: isZai ? ZHIPU_CHAT_URL : MOONSHOT_CHAT_URL,
+      apiKey: isZai ? (process.env.ZHIPU_API_KEY ?? "") : (process.env.MOONSHOT_API_KEY ?? ""),
+      providerName: isZai ? "Z.AI" : "Moonshot",
+      systemPrompt: `${systemPrompt}\n\n只输出一个符合 AnswerCandidateSchema 的 JSON 对象，不要包含任何额外文字或 Markdown 标记包裹。`,
+      userPrompt,
+      model,
+      maxTokens: 4096,
+      temperature: isZai ? 0.7 : 1.0,
     })
   } else {
     return await callDeepSeekJson({

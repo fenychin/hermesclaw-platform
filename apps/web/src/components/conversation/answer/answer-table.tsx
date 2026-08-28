@@ -6,7 +6,7 @@
  * 宽表可横向滚动。防御性限制 12 列 100 行。
  * rows 与 columns 不匹配时不崩溃，显示安全降级行。
  */
-import { memo } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import type { AnswerViewModel } from "@orrix/agent-os/event-contracts"
 
@@ -19,6 +19,33 @@ export interface AnswerTableProps {
 const MAX_COLUMNS = 12
 const MAX_ROWS = 100
 
+/** Columns whose domain is naturally short can stay on one line. */
+const COMPACT_COLUMN_NAME = /(status|level|type|score|risk|count|date|time|priority|状态|等级|级别|类型|评分|分数|风险|数量|日期|时间|优先级)/i
+const COMPACT_VALUE_LENGTH = 24
+
+export function isCompactTableColumn(
+  column: string,
+  rows: AnswerViewModel["tables"][number]["rows"],
+  columnIndex: number,
+): boolean {
+  if (COMPACT_COLUMN_NAME.test(column)) return true
+
+  const values = rows
+    .map((row) => row[columnIndex])
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .slice(0, 20)
+
+  if (values.length === 0) return column.length <= COMPACT_VALUE_LENGTH
+
+  return values.every(
+    (value) =>
+      value.length <= COMPACT_VALUE_LENGTH &&
+      !value.includes("\n") &&
+      !value.startsWith("http://") &&
+      !value.startsWith("https://"),
+  )
+}
+
 export const AnswerTable = memo(function AnswerTable({
   table,
   className,
@@ -26,14 +53,41 @@ export const AnswerTable = memo(function AnswerTable({
   const columns = table.columns.slice(0, MAX_COLUMNS)
   const rows = table.rows.slice(0, MAX_ROWS)
   const columnCount = columns.length
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const tableRef = useRef<HTMLTableElement | null>(null)
+  const [isScrollable, setIsScrollable] = useState(false)
+
+  useEffect(() => {
+    const container = containerRef.current
+    const table = tableRef.current
+    if (!container) return
+
+    const update = () => {
+      setIsScrollable(container.scrollWidth > container.clientWidth + 1)
+    }
+    update()
+
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null
+    observer?.observe(container)
+    if (table) observer?.observe(table)
+    window.addEventListener("resize", update)
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener("resize", update)
+    }
+  }, [table])
 
   return (
     <div
-      className={cn("overflow-x-auto rounded-md border border-border", className)}
+      ref={containerRef}
+      data-testid="answer-table-scroll"
+      className={cn("max-w-full overflow-x-auto rounded-md border border-border", className)}
       role="region"
       aria-label={table.title ?? "回答数据表"}
     >
-      <table className="w-full border-collapse text-sm">
+      <table ref={tableRef} className="w-full min-w-full border-collapse text-sm align-top">
         <caption className="sr-only">
           {table.title ?? "回答数据表"}
         </caption>
@@ -43,7 +97,10 @@ export const AnswerTable = memo(function AnswerTable({
               <th
                 key={`col-${idx}`}
                 scope="col"
-                className="whitespace-nowrap px-3 py-2 text-left font-medium text-foreground"
+                className={cn(
+                  "px-3 py-2 text-left align-top font-medium break-words text-foreground",
+                  isCompactTableColumn(col, rows, idx) && "whitespace-nowrap",
+                )}
               >
                 {col}
               </th>
@@ -79,10 +136,14 @@ export const AnswerTable = memo(function AnswerTable({
                 >
                   {columns.map((_, colIdx) => {
                     const cell = row[colIdx]
+                    const compact = isCompactTableColumn(columns[colIdx], rows, colIdx)
                     return (
                       <td
                         key={`cell-${rowIdx}-${colIdx}`}
-                        className="whitespace-nowrap px-3 py-2 text-foreground/90"
+                        className={cn(
+                          "px-3 py-2 align-top text-foreground/90 break-words",
+                          compact ? "whitespace-nowrap" : "whitespace-pre-wrap",
+                        )}
                       >
                         {cell !== undefined ? (
                           String(cell)
@@ -100,6 +161,11 @@ export const AnswerTable = memo(function AnswerTable({
           )}
         </tbody>
       </table>
+      {isScrollable && (
+        <p className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+          表格较宽，可左右滑动查看
+        </p>
+      )}
     </div>
   )
 })

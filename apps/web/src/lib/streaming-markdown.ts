@@ -96,3 +96,16 @@ export function repairStreamingMarkdown(content: string): string {
 
   return result
 }
+
+/**
+ * Keep a streaming preview bounded without cutting through visible Markdown.
+ * The cutoff prefers a line boundary; closing transient fences is handled by
+ * the normal streaming repair pass.
+ */
+export function truncateStreamingPreview(content: string, maxLength = 4_000): string {
+  if (content.length <= maxLength) return content
+
+  const lineBoundary = content.lastIndexOf("\n", maxLength)
+  const cutoff = lineBoundary > Math.floor(maxLength * 0.5) ? lineBoundary : maxLength
+  return repairStreamingMarkdown(content.slice(0, cutoff))
+}

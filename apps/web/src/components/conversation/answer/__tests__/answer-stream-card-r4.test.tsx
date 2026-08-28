@@ -183,4 +183,22 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
 
     expect(screen.queryByText("临时预览（最终内容以完成结果为准）")).not.toBeInTheDocument()
   })
+
+  it("shows only the active section instead of splicing every section together", async () => {
+    const state = makeStreamState({
+      phase: "composing",
+      activeSectionId: "sec-001",
+      deltaBySection: {
+        "sec-001": "active section content",
+        "sec-002": "another section that must not be joined",
+      },
+    })
+    const { container } = render(<AnswerStreamCard state={state} />)
+
+    await waitFor(() => {
+      expect(container.querySelector(".markdown-renderer")).toBeTruthy()
+    }, WAIT_TIMEOUT)
+    expect(container.textContent).toContain("active section content")
+    expect(container.textContent).not.toContain("another section that must not be joined")
+  })
 })

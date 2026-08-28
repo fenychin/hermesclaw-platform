@@ -26,6 +26,7 @@ import {
   EyeOff,
   Loader2,
   GitBranch,
+  Server,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -2318,6 +2319,18 @@ export default function ConnectorsPage() {
             title="前往 设置 → 连接器授权，管理连接开关与健康检查"
           >
             授权设置
+          </button>
+
+          {/* 方案 A（2026-08-28）：MCP Server 折叠进连接器系统 ——
+              连接器页提供「通过 MCP 接入」高级入口，跳转 MCP Server 管理页 */}
+          <button
+            type="button"
+            onClick={() => router.push("/settings/mcp-servers")}
+            className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+            title="通过 MCP 协议接入自定义 Server（stdio / SSE / Streamable HTTP）"
+          >
+            <Server className="size-3.5" />
+            MCP 接入
           </button>
 
           <button

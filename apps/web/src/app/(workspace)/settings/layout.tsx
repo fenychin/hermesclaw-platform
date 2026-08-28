@@ -23,7 +23,6 @@ import {
   PackageOpen,
   Globe,
   MessageSquare,
-  Server,
   // §L.18：从智慧大脑收回的 4 个治理面入口
   LayoutGrid,
   Search,
@@ -107,7 +106,10 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 渠道管理（OpenClaw 投递渠道）：基础设施级配置，仅管理员可见（2026-08-28，与模型管理对齐）
       // —— 渠道状态为 Gateway 全局态（非 workspace 隔离），普通用户配置会污染全服务器渠道路由
       { labelKey: "items.channels", href: "/settings/channels", icon: MessageSquare, adminOnly: true },
-      { labelKey: "items.mcp", href: "/settings/mcp-servers", icon: Server },
+      // 方案 A（2026-08-28）：MCP Server 折叠进连接器系统 —— 从 Settings 导航移除独立入口，
+      // 普通用户无需区分 MCP 与连接器。页面保留（/settings/mcp-servers URL 可达），
+      // 由连接器页（/brain/connectors）「通过 MCP 接入」入口跳转管理。
+      // { labelKey: "items.mcp", href: "/settings/mcp-servers", icon: Server },
       { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu },
       { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）

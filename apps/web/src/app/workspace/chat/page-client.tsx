@@ -32,6 +32,7 @@ const ScreencastBrowserPanel = dynamic(
 import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import { useLiveBrowserPanel, useLiveBrowserViewerStore } from "@/hooks/use-live-browser-panel";
+import { useMediaQuery } from "@/hooks/use-media-query";
 // Phase 5.8：可拖动分割线组件
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 // Phase 5.8：查询浏览器面板 isOpen 状态（用于决定是否渲染 ResizablePanelGroup）
@@ -152,6 +153,7 @@ function NewTopicPageInner() {
     loadConversation,
     currentTrace,
     addAssistantMessage,
+    addUserMessage,
   } = useChat();
 
   // 动态浏览器入口 hook（独立调用 openLiveSession + openViewer，不依赖搜索流程）
@@ -160,8 +162,9 @@ function NewTopicPageInner() {
   // 同时获取 viewerUrl 用于区分 VNC / Screencast / img 轮询模式
   // 【页面级隔离】仅渲染归属本页面（owner="chat"）的浏览器面板，
   //   杜绝主对话框打开的浏览器在项目空间被同时显示（owner 由 openViewer 写入）
-  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner, closeViewer } = useLiveBrowserPanel();
   const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "chat";
+  const isMobileViewport = useMediaQuery("(max-width: 767px)");
   // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
   // 修复（2026-08-05）：支持相对路径 /api/browser/screencast/ws?sessionId=xxx
   //   - ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
@@ -177,6 +180,13 @@ function NewTopicPageInner() {
       liveViewerUrl.startsWith("/api/browser/screencast/ws"));
   const isScreencastMode = isWsMode && liveViewerUrl.includes("sessionId=");
   const isVncMode = isWsMode && !isScreencastMode;
+  const browserViewport = isScreencastMode ? (
+    <ScreencastBrowserPanel className="w-full" />
+  ) : isVncMode ? (
+    <VncBrowserPanel className="w-full" />
+  ) : (
+    <LiveBrowserPanel className="w-full" />
+  );
 
   // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
   // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
@@ -503,11 +513,25 @@ function NewTopicPageInner() {
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
     const trimmedInput = promptToSend.trim();
+    const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
+    const legacyOnlyCapabilities = [
+      filesContext?.trim() && "文件上下文",
+      selectedConnectorIds?.length && "连接器",
+      images?.length && "图片",
+      pluginSkillIds?.length && "插件",
+      liveBrowserSessionId && "动态浏览器",
+      activeAgentId && "智能体绑定",
+      deepMode && "深度模式",
+    ].filter((item): item is string => Boolean(item));
+    const requiresLegacyRuntime = legacyOnlyCapabilities.length > 0;
 
     // ═══ 第 3 批：新 Answer Runtime 路径（feature flag 受控） ═══
     // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
     // conversation-orchestrator 内部完成 intent 判定和阻断
-    if (useAnswerRuntimePath) {
+    if (useAnswerRuntimePath && !requiresLegacyRuntime) {
       // 修复（2026-08-04）：临时上传文件内容注入 LLM 上下文
       // answerRuntime.sendMessage 无 systemPrompt 参数，将文件内容拼到 userQuery
       // 之前 P1-9 清理时错误丢弃了 filesContext，导致 LLM 看不到上传文件内容
@@ -522,6 +546,14 @@ function NewTopicPageInner() {
       clearNewTopicInput();
       setWorkflowContextCard(null);
       return;
+    }
+
+    // Answer Runtime V1 尚未覆盖执行上下文。显式走旧通道，避免插件、浏览器、
+    // 图片、文件或智能体绑定被静默丢弃。
+    if (useAnswerRuntimePath && requiresLegacyRuntime) {
+      toast.info("已使用兼容通道处理本轮消息", {
+        description: `包含：${legacyOnlyCapabilities.join("、")}`,
+      });
     }
 
     // ═══ 旧路径：/api/tasks/dispatch → /api/chat ═══
@@ -672,13 +704,6 @@ function NewTopicPageInner() {
     const finalSystemPrompt = filesContext
       ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContext}`
       : enhancedSystemPrompt;
-    // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
-    // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
-    const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
-    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
-    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
-      ? (liveBrowserSessionIdState.sessionId ?? undefined)
-      : undefined;
     sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), pluginSkillIds);
     clearNewTopicInput();
 
@@ -773,22 +798,14 @@ function NewTopicPageInner() {
         : `正在执行深度研究，多轮搜索 + 综合分析中…`;
       const toastId = toast.loading(toastHint);
 
-      // Phase UX-9 修复：中间态过渡——先推送 user 消息 + 进度 assistant 消息
-      // Phase UX-10 修复：增加动态转圈视觉效果——启动 spinner + 定时器更新阶段
+      // Persist only the user turn. Progress is owned by the temporary card
+      // below; the final report or error is appended when the terminal state
+      // is known. This prevents a static Markdown preamble from remaining.
       // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
-      const progressMessage = [
-        `> **正在执行深度研究…**`,
-        "",
-        `研究主题：${query}`,
-        "",
-        "深度研究涉及多轮搜索 + 综合分析，预计需要 1-5 分钟。",
-        "完成后将自动推送完整报告到下方。",
-      ].join("\n");
-
       if (useAnswerRuntimePath) {
-        await answerRuntime.addAssistantMessage(progressMessage, query);
+        await answerRuntime.addUserMessage(query);
       } else {
-        await addAssistantMessage(progressMessage, query);
+        await addUserMessage(query);
       }
 
       // 启动动态 spinner + 定时器更新阶段
@@ -1137,15 +1154,16 @@ function NewTopicPageInner() {
       {/* Phase 5.8：可拖动分割线布局
           - 始终用 ResizablePanelGroup，浏览器面板关闭时只渲染左栏（独占 100%）
           - 浏览器面板打开时渲染左栏 + 手柄 + 右栏（65/35 比例，可拖动调整）
+          - 移动端浏览器改为全屏抽屉，避免聊天正文被水平分栏挤压
           - key 随 isLiveBrowserOpen 变化 → PanelGroup 重新挂载，重新计算布局
           - 宽度比例持久化到 localStorage（autoSaveId） */}
       <ResizablePanelGroup
-        key={isLiveBrowserOwned ? "dual" : "single"}
+        key={isLiveBrowserOwned && !isMobileViewport ? "dual" : "single"}
         direction="horizontal"
         className="h-full bg-background"
         storageKey="live-browser-panel-size"
       >
-        <ResizablePanel defaultSize={isLiveBrowserOwned ? "65" : "100"} minSize="30" className="min-w-0">
+        <ResizablePanel defaultSize={isLiveBrowserOwned && !isMobileViewport ? "65" : "100"} minSize="30" className="min-w-0">
           {/* 左栏：整个中栏设为可滚动 */}
           <div className="h-full min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
               {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
@@ -1341,23 +1359,30 @@ function NewTopicPageInner() {
         </div>
           </ResizablePanel>
 
-          {/* 可拖动手柄 + 右栏：仅本页归属的浏览器面板打开时渲染 */}
-          {isLiveBrowserOwned && (
+          {/* 可拖动手柄 + 右栏：桌面端仅本页归属的浏览器面板打开时渲染 */}
+          {isLiveBrowserOwned && !isMobileViewport && (
             <>
               <ResizableHandle withHandle />
               <ResizablePanel defaultSize="35" minSize="20" className="min-w-0">
-                {/* Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 切换 Screencast / VNC / img */}
-                {isScreencastMode ? (
-                  <ScreencastBrowserPanel className="w-full" />
-                ) : isVncMode ? (
-                  <VncBrowserPanel className="w-full" />
-                ) : (
-                  <LiveBrowserPanel className="w-full" />
-                )}
+                {browserViewport}
               </ResizablePanel>
             </>
           )}
         </ResizablePanelGroup>
+
+      {/* Mobile keeps the live browser in a full-screen drawer because a 65/35
+          horizontal split leaves too little width for Markdown tables and code. */}
+      {isLiveBrowserOwned && isMobileViewport && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-background">
+          <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
+            <span className="text-sm font-medium">实时浏览器</span>
+            <Button type="button" variant="outline" size="sm" onClick={closeViewer}>
+              返回对话
+            </Button>
+          </header>
+          <div className="min-h-0 flex-1">{browserViewport}</div>
+        </div>
+      )}
 
       {/* 修复 v2：RiskConfirmDialog 在 chat 内不再渲染。
           L3 高风险统一走 toast → /approvals 流程（AGENTS.md §6.5）。

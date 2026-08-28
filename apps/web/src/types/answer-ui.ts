@@ -90,6 +90,8 @@ export type AnswerStreamUiState = {
   traceId: string | null
   /** 临时增量内容，按 sectionId 分块 */
   deltaBySection: Record<string, string>
+  /** 最近一次收到 delta 的 section，仅用于临时预览聚焦 */
+  activeSectionId?: string | null
   error: {
     code: string
     message: string
@@ -129,6 +131,7 @@ export function createInitialStreamState(): AnswerStreamUiState {
     answerId: null,
     traceId: null,
     deltaBySection: {},
+    activeSectionId: null,
     error: null,
     startedAt: null,
     lastEventAt: null,
@@ -147,6 +150,7 @@ export function createPlanningStreamState(): AnswerStreamUiState {
     answerId: null,
     traceId: null,
     deltaBySection: {},
+    activeSectionId: null,
     error: null,
     startedAt: now,
     lastEventAt: now,

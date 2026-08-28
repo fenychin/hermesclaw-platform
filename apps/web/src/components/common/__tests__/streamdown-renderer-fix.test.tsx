@@ -190,6 +190,8 @@ describe("StreamdownRenderer GFM 表格", () => {
     await waitFor(() => {
       const table = container.querySelector("table")
       expect(table).toBeTruthy()
+      const scroll = container.querySelector('[data-testid="markdown-table-scroll"]')
+      expect(scroll?.className).toContain("overflow-x-auto")
       const thead = table!.querySelector("thead")
       expect(thead).toBeTruthy()
       const tbody = table!.querySelector("tbody")
@@ -198,7 +200,31 @@ describe("StreamdownRenderer GFM 表格", () => {
       expect(headerCells.length).toBe(3)
       const rows = tbody!.querySelectorAll("tr")
       expect(rows.length).toBe(2)
+      const cell = container.querySelector("td")
+      expect(cell?.className).toContain("break-words")
     }, WAIT_TIMEOUT)
+  })
+})
+
+describe("StreamdownRenderer 代码块单线框版式", () => {
+  it("renders code inside a single outer border without a nested inner border", async () => {
+    const md = `
+\`\`\`typescript
+const value: number = 1
+\`\`\`
+`
+    const { container } = render(<MarkdownRenderer content={md} />)
+
+    await waitFor(() => {
+      expect(container.querySelector(".markdown-code-pre")).toBeTruthy()
+    }, WAIT_TIMEOUT)
+
+    const codePre = container.querySelector(".markdown-code-pre")
+    // Single-frame design: the inner pre must not add another border.
+    expect(codePre?.className).not.toContain("border")
+    const outer = codePre?.parentElement
+    expect(outer?.className).toContain("border")
+    expect(outer?.className).toContain("overflow-hidden")
   })
 })
 

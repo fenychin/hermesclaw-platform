@@ -458,13 +458,16 @@ const SSE_HEADERS = {
  * 现在在映射时统一转换为 API 实际模型名。
  *
  * 2026-08-27：四家国内 Provider 官方 API 新版模型（1M 上下文）：
- *   - deepseek-v4-pro   → DeepSeek-V4-Pro-0813
- *   - deepseek-v4-flash → DeepSeek-V4-Flash-Vision-Exp（多模态，对话默认）
+ *   - deepseek-v4-pro   → deepseek-v4-pro
+ *   - deepseek-v4-flash → deepseek-v4-flash-vision-exp（多模态，对话默认）
  *   - glm-5.3 / glm-5.3-flash → 原样透传（zai）
- *   - kimi-k3 → kimi-K3（moonshot）
+ *   - kimi-k3 → kimi-k3（moonshot，端点只接受小写，大写 K3 会 404）
  *   - minimax-m3 → MiniMax-M3（MiniMax 多模态模型，支持图片/视频理解）
  *   - claude-* → 保持原样（Anthropic API 接受这些名称）
  * 本函数对真实 API 模型名幂等（再次传入不会二次改写）。
+ * 注意：DeepSeek 端点只接受小写官方 ID（deepseek-v4-pro / deepseek-v4-flash /
+ *       deepseek-v4-flash-vision-exp）；产品展示名与大小写/版本后缀名（如
+ *       DeepSeek-V4-Pro-0813）均会在端点触发 400 Invalid Model。
  */
 function resolveClientModelId(
   modelId: string,
@@ -483,13 +486,13 @@ function resolveClientModelId(
     return { provider: "minimax", model: apiModel };
   }
 
-  // DeepSeek 系列（真实 API 名幂等：DeepSeek-V4-Pro-0813 / DeepSeek-V4-Flash-Vision-Exp 直接透传）
+  // DeepSeek 系列（真实 API 名幂等：deepseek-v4-pro / deepseek-v4-flash-vision-exp 直接透传）
   if (lower.includes("deepseek")) {
-    // 前端展示名 deepseek-v4-flash / deepseek-v4-pro → 2026-08-27 新版 API 实际名
+    // 前端展示名 deepseek-v4-flash / deepseek-v4-pro → 2026-08-27 官方小写 API 实际名
     const apiModel = lower.startsWith("deepseek-v4-flash")
-      ? "DeepSeek-V4-Flash-Vision-Exp"
+      ? "deepseek-v4-flash-vision-exp"
       : lower.startsWith("deepseek-v4")
-        ? "DeepSeek-V4-Pro-0813"
+        ? "deepseek-v4-pro"
         : modelId;
     return { provider: "deepseek", model: apiModel };
   }
@@ -499,9 +502,9 @@ function resolveClientModelId(
     return { provider: "zai", model: modelId };
   }
 
-  // Moonshot Kimi 系列（前端展示名 kimi-k3 → API 实际名 kimi-K3）
+  // Moonshot Kimi 系列（前端展示名 kimi-k3 → API 实际名 kimi-k3，端点只接受小写）
   if (lower.startsWith("kimi")) {
-    return { provider: "moonshot", model: lower === "kimi-k3" ? "kimi-K3" : modelId };
+    return { provider: "moonshot", model: lower === "kimi-k3" ? "kimi-k3" : modelId };
   }
 
   return null;
@@ -1140,7 +1143,8 @@ export async function executeChatStream(
   // P0 修复（2026-07-24）：动态浏览器场景强制使用 MiniMax-M3 多模态模型。
   //   原因：动态浏览器的 screenshot 工具会返回页面截图，AI 需要真正"看见"图片才能
   //   分析页面视觉内容（布局、图片、视频缩略图等）。纯文本模型（abab6.5s-chat/
-  //   deepseek-chat）无法理解图片，导致 AI"看不见"浏览器内容。
+  //   deepseek-chat 等历史别名，或当前非视觉的 deepseek-v4-pro）无法理解图片，
+  //   导致 AI"看不见"浏览器内容。
   //   MiniMax-M3 是多模态模型，支持 image_url 输入。
   //   此覆写优先于客户端 modelId，确保动态浏览器场景一定使用多模态模型。
 
@@ -1312,7 +1316,7 @@ export async function executeChatStream(
 
           providerDegraded = true;
           routing.provider = "deepseek" as typeof routing.provider;
-          routing.model = "deepseek-chat";
+          routing.model = "deepseek-v4-flash-vision-exp";
           routing.reason += "；MiniMax 降级到 DeepSeek（纯文本模式）";
 
           // Phase 3：用户消息可能含 image_url parts，DeepSeek 纯文本模型无法消费，

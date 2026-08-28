@@ -112,16 +112,16 @@ describe("getApiModelId 逻辑", () => {
     return model?.apiModelId ?? DEFAULT_MODEL_ID;
   }
 
-  it("DeepSeek V4 Pro 解析为 DeepSeek-V4-Pro-0813", () => {
-    expect(getApiModelId("deepseek-v4-pro")).toBe("DeepSeek-V4-Pro-0813");
+  it("DeepSeek V4 Pro 解析为 deepseek-v4-pro", () => {
+    expect(getApiModelId("deepseek-v4-pro")).toBe("deepseek-v4-pro");
   });
 
-  it("DeepSeek V4 Flash 解析为 DeepSeek-V4-Flash-Vision-Exp", () => {
-    expect(getApiModelId("deepseek-v4-flash")).toBe("DeepSeek-V4-Flash-Vision-Exp");
+  it("DeepSeek V4 Flash 解析为 deepseek-v4-flash-vision-exp", () => {
+    expect(getApiModelId("deepseek-v4-flash")).toBe("deepseek-v4-flash-vision-exp");
   });
 
-  it("Kimi K3 解析为 kimi-K3", () => {
-    expect(getApiModelId("kimi-k3")).toBe("kimi-K3");
+  it("Kimi K3 解析为 kimi-k3", () => {
+    expect(getApiModelId("kimi-k3")).toBe("kimi-k3");
   });
 
   it("Claude Sonnet 解析为 claude-sonnet-5", () => {

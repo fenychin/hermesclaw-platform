@@ -26,7 +26,6 @@ import { memo, useEffect, useMemo } from "react";
 import {
   ShieldAlert,
   FileCheck2,
-  Code2,
   AlertTriangle,
   Info,
   Zap,
@@ -172,17 +171,9 @@ function CodeArtifactBlock({ code, language }: { code: string; language?: string
   return (
     <div
       data-testid="code-artifact-block"
-      className="my-2 rounded-lg border border-border/40 bg-muted/20 overflow-hidden"
+      className="my-2"
     >
-      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border/30 bg-muted/30">
-        <Code2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
-        <span className="text-[11px] text-muted-foreground font-mono">
-          {language || "code"}
-        </span>
-      </div>
-      <div className="px-3 py-1 [&_pre]:my-0 [&_pre]:rounded-none [&_pre]:border-0">
-        <MarkdownRenderer content={fenced} />
-      </div>
+      <MarkdownRenderer content={fenced} />
     </div>
   );
 }

@@ -69,7 +69,7 @@ function makeDeps(opts: {
     }) as any,
     loadPrompt: vi.fn(() => null),
     loadGovernance: vi.fn(async () => ""),
-    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-chat", reason: "test-default" })),
+    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-v4-flash-vision-exp", reason: "test-default" })),
     writeLog: vi.fn(async () => {}),
     createTrace: vi.fn(() => ({ traceId: "t", steps: [] }) as any),
     addTraceStep: vi.fn(() => ({ id: "s", status: "running" }) as any),
@@ -144,8 +144,8 @@ describe("动态浏览器工具循环冒烟测试", () => {
 
     expect(calls.length).toBeGreaterThanOrEqual(1);
     expect(calls[0].provider).toBe("deepseek");
-    // 2026-08-27：deepseek-v4-pro → DeepSeek-V4-Pro-0813（新版官方 API 名）
-    expect(calls[0].model).toBe("DeepSeek-V4-Pro-0813");
+    // 2026-08-27：deepseek-v4-pro → deepseek-v4-pro（官方小写 API ID）
+    expect(calls[0].model).toBe("deepseek-v4-pro");
   });
 
   // ============================================================
@@ -298,6 +298,6 @@ describe("动态浏览器工具循环冒烟测试", () => {
 
     // 应降级到默认路由（deepseek），不阻塞
     expect(calls[0].provider).toBe("deepseek");
-    expect(calls[0].model).toBe("deepseek-chat");
+    expect(calls[0].model).toBe("deepseek-v4-flash-vision-exp");
   });
 });

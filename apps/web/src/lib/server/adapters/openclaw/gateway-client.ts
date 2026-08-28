@@ -18,7 +18,7 @@
  *
  * | 维度       | Hermes Agent (M5)              | OpenClaw Gateway (M6b)         |
  * |-----------|-------------------------------|--------------------------------|
- * | 传输层     | child_process.spawn + stdio    | child_process.spawnSync (CLI)  |
+ * | 传输层     | child_process.spawn + stdio    | child_process.spawn (CLI)     |
  * | 消息格式   | MCP JSON-RPC 2.0               | openclaw CLI args + stdout     |
  * | 握手机制   | MCP initialize/initialized      | CLI 自身的 config/state 管理   |
  * | 进程模型   | 每 workspace+runtimeId 一进程   | 单 Gateway 进程 + 多 Agent      |
@@ -28,7 +28,7 @@
  * ## 凭据安全（M7 前置任务 2 加固）
  *
  * - **禁止** Token 等敏感信息以命令行参数明文形式出现（此前为 execSync + 字符串拼接）
- * - 统一使用 child_process.spawnSync + 参数数组 + 环境变量注入
+ * - 统一使用 child_process.spawn + 参数数组 + 环境变量注入
  * - 所有凭据相关环境变量通过 options.env 传入，不拼接到命令字符串中
  * - Token 值不会出现在子进程 argv 中（进程列表中不可见）
  * - 与 M5 的 SecretsProvider 模式对齐：凭据只出现在进程环境变量中
@@ -42,7 +42,7 @@
  * @module apps/web
  */
 
-import { spawnSync, type SpawnSyncOptions } from "node:child_process"
+import { spawn, type SpawnOptions } from "node:child_process"
 
 // ============================================================
 // 错误类型
@@ -103,7 +103,7 @@ export interface GatewayStatus {
  *
  * ⚠️ "connected" 不表示 WebSocket 长连接存在。
  * 它仅表示"最近一次 CLI health 调用成功"——每次 RPC 都是独立的
- * spawnSync 子进程，不存在跨请求复用的网络连接。
+ * spawn 子进程，不存在跨请求复用的网络连接。
  */
 export type GatewayClientState = "disconnected" | "connected" | "degraded" | "error"
 
@@ -113,7 +113,7 @@ export type GatewayClientState = "disconnected" | "connected" | "degraded" | "er
 // ⚠️ 整体架构：CLI Bridge 模式（非 WebSocket RPC）
 //
 // 本模块所有"RPC"调用（health / status / channels / mcp / devices）
-// 均通过 child_process.spawnSync 启动独立的 openclaw CLI 子进程完成。
+// 均通过 child_process.spawn 启动独立的 openclaw CLI 子进程完成。
 // 不存在 WebSocket 长连接，不存在 connect.challenge 握手，
 // 不存在事件推送订阅。class 命名中的 "Gateway" 指"与 OpenClaw Gateway
 // 通信的客户端"，通信介质是 CLI 子进程而非网络套接字。
@@ -131,7 +131,7 @@ export class GatewayClient {
 
   constructor(config: GatewayClientConfig = {}) {
     // 优先级：显式配置 > 环境变量 OPENCLAW_CLI_PATH > 默认 "openclaw"
-    // Windows 上 Node.js spawnSync 不带 shell:true 时不会自动查找 .cmd 文件，
+    // Windows 上 Node.js spawn 不带 shell:true 时不会自动查找 .cmd 文件，
     // 需通过环境变量指定完整路径（如 C:\nvm4w\nodejs\openclaw.cmd）
     this.cliPath = config.cliPath ?? process.env.OPENCLAW_CLI_PATH ?? "openclaw"
     // 可选：指定 node 可执行文件路径 + JS 入口模块路径，绕过 .cmd 文件
@@ -149,7 +149,7 @@ export class GatewayClient {
   /**
    * 验证 Gateway 可连通性（CLI bridge：一次性 health check，非长连接握手）。
    *
-   * 实际执行：spawnSync openclaw gateway call health --json。
+   * 实际执行：spawn openclaw gateway call health --json。
    * state="connected" 仅语义标记，不代表 WebSocket 连接存在。
    *
    * P1 MVP 修复：在 dev 模式下 OPENCLAW_GATEWAY_BASE_URL 为 mock URL 时，
@@ -209,7 +209,7 @@ export class GatewayClient {
   // ============================================================
   // CLI Bridge RPC（非 WebSocket RPC）
   //
-  // ⚠️ 所有以下方法均通过 spawnSync 执行独立的 CLI 子进程。
+  // ⚠️ 所有以下方法均通过 spawn 执行独立的 CLI 子进程。
   // 每次调用启动一个新的 openclaw 进程 → 读取 stdout → 解析 JSON。
   // 不存在跨请求复用的网络连接、会话状态或事件流。
   //
@@ -220,14 +220,14 @@ export class GatewayClient {
   /**
    * 通过 CLI 子进程调用 Gateway 方法。
    *
-   * ⚠️ 当前实现：spawnSync openclaw gateway call <method> --json
+   * ⚠️ 当前实现：spawn openclaw gateway call <method> --json
    * 非 WebSocket RPC。每次调用是独立进程，无连接复用。
    *
    * @param method - 方法名（"health" 或 "status"）
    * @returns 解析后的 JSON 响应
    */
   async call<T = unknown>(method: string): Promise<T> {
-    const output = this.execOpenClaw(
+    const output = await this.execOpenClaw(
       ["gateway", "call", method, "--json", "--timeout", `${Math.floor(this.timeoutMs * 0.8)}`],
       { trim: true }
     )
@@ -250,14 +250,14 @@ export class GatewayClient {
   }
 
   /**
-   * 检查 Gateway 健康状态（CLI bridge：spawnSync health check）。
+   * 检查 Gateway 健康状态（CLI bridge：spawn health check）。
    */
   async health(): Promise<GatewayHealth> {
     return this.call<GatewayHealth>("health")
   }
 
   /**
-   * 获取 Gateway 完整状态（CLI bridge：spawnSync status query）。
+   * 获取 Gateway 完整状态（CLI bridge：spawn status query）。
    */
   async status(): Promise<GatewayStatus> {
     return this.call<GatewayStatus>("status")
@@ -382,7 +382,7 @@ export class GatewayClient {
    *
    * 环境变量通过 `options.env` 注入（OPENCLAW_MCP_SERVER_ENV），以
    * `JSON.stringify(env)` 字符串形式传递（避免 `--env key=value` 形式 argv 暴露）。
-   * `args` 数组走 spawnSync 子进程参数数组，不走 shell。
+   * `args` 数组走 spawn 子进程参数数组，不走 shell。
    *
    * 对应命令: openclaw mcp add --name {name} --transport {transport}
    *          [--command {command}] [--args <a> <b> ...] [--url {url}]
@@ -626,21 +626,23 @@ export class GatewayClient {
   /**
    * 执行 openclaw CLI 命令并返回 stdout。
    *
-   * M7 安全加固：使用 spawnSync + 参数数组替代 execSync + 字符串拼接。
+   * P0 性能修复（v3.45）：由 spawnSync 改为异步 spawn + Promise。
+   * - 消除事件循环阻塞：CLI 冷启动初始化 SQLite（8-10s）期间不再卡住整个 Node 进程
+   * - 超时由显式定时器 + child.kill("SIGTERM") 实现，语义与 spawnSync timeout 对齐
+   * - 安全断言保持同步抛错：禁止 '--token' / '--secret' 等凭据参数通过 args 数组明文传入
    * - 凭据通过 env 注入，不出现在子进程 argv 中
    * - 命令参数通过数组传递，避免 shell 注入
-   * - 内部有安全断言：禁止 '--token' / '--secret' 等凭据参数通过 args 数组明文传入
    *
    * @param args - CLI 参数数组（不包含 "openclaw" 前缀），例如 ["gateway", "call", "health", "--json"]
    * @param options - 额外选项
-   * @returns stdout 输出
-   * @throws GatewayUnreachableError 或 GatewayCommandError
+   * @returns Promise<string>，resolve stdout 输出
+   * @throws GatewayUnreachableError 或 GatewayCommandError（安全断言同步抛 Error）
    */
   private execOpenClaw(
     args: string[],
     options: { trim?: boolean; ignoreError?: boolean; env?: Record<string, string>; timeoutMs?: number } = {}
-  ): string {
-    // ── 安全断言：禁止凭据相关参数明文出现在 argv 中 ──
+  ): Promise<string> {
+    // ── 安全断言：禁止凭据相关参数明文出现在 argv 中（同步抛错，测试契约保持不变）──
     const FORBIDDEN_ARG_PREFIXES = ["--token", "--secret", "--password", "--api-key", "--key"]
     for (const arg of args) {
       const lower = arg.toLowerCase()
@@ -656,9 +658,8 @@ export class GatewayClient {
 
     // 始终显式传递 env：继承父进程环境变量 + 调用方额外注入
     // 这确保 OPENCLAW_STATE_DIR / OPENCLAW_CLI_NODE 等配置被子进程继承
-    const spawnOptions: SpawnSyncOptions = {
-      encoding: "utf-8",
-      timeout: options.timeoutMs ?? this.timeoutMs,
+    const effectiveTimeout = options.timeoutMs ?? this.timeoutMs
+    const spawnOptions: SpawnOptions = {
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       env: { ...process.env, ...options.env },
@@ -676,43 +677,54 @@ export class GatewayClient {
     const finalCliPath = (this.cliNode && this.cliModule) ? this.cliNode : this.cliPath
     const finalArgs = (this.cliNode && this.cliModule) ? [this.cliModule, ...args] : args
 
-    try {
-      const result = spawnSync(finalCliPath, finalArgs, spawnOptions)
+    return new Promise<string>((resolve, reject) => {
+      let settled = false
+      let stdout = ""
+      let stderr = ""
 
-      if (result.error) {
-        const msg = result.error.message
-        if (msg.includes("ETIMEDOUT") || msg.includes("killed") || result.signal === "SIGTERM") {
-          // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
-          // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
-          const effectiveTimeout = options.timeoutMs ?? this.timeoutMs
-          throw new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`)
+      const child = spawn(finalCliPath, finalArgs, spawnOptions)
+      child.stdout?.on("data", (chunk) => { stdout += chunk.toString() })
+      child.stderr?.on("data", (chunk) => { stderr += chunk.toString() })
+
+      // 超时兜底：替代 spawnSync 的 timeout 选项（超时后 kill 子进程并 reject）
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        child.kill("SIGTERM")
+        // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
+        // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
+        reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`))
+      }, effectiveTimeout)
+
+      child.on("error", (err) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        const msg = err.message
+        if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
+          reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`))
+        } else {
+          reject(new GatewayUnreachableError(`命令执行异常: ${msg}`))
         }
-        throw new GatewayUnreachableError(`命令执行异常: ${msg}`)
-      }
+      })
 
-      if (result.status !== 0) {
-        const stderr = (result.stderr ?? "").toString()
-        if (options.ignoreError) {
-          const stdout = (result.stdout ?? "").toString()
-          return options.trim ? (stdout || stderr).trim() : (stdout || stderr)
+      child.on("close", (code) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+
+        if (code !== 0) {
+          const text = stdout || stderr
+          if (options.ignoreError) {
+            resolve(options.trim ? text.trim() : text)
+          } else {
+            reject(new GatewayCommandError(args.join(" "), stderr))
+          }
+        } else {
+          resolve(options.trim ? stdout.trim() : stdout)
         }
-        throw new GatewayCommandError(args.join(" "), stderr)
-      }
-
-      const text = (result.stdout ?? "").toString()
-      return options.trim ? text.trim() : text
-    } catch (err) {
-      // 已经是我们的错误类型，直接抛出
-      if (err instanceof GatewayUnreachableError || err instanceof GatewayCommandError) {
-        throw err
-      }
-      // spawnSync 抛出的异常（极少见，但防御性处理）
-      const message = err instanceof Error ? err.message : String(err)
-      if (options.ignoreError) {
-        return message
-      }
-      throw new GatewayUnreachableError(`命令执行异常: ${message}`)
-    }
+      })
+    })
   }
 }
 

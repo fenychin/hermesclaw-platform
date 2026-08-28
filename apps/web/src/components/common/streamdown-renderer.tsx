@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useCallback, useState } from "react";
+import { memo, useMemo, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -105,15 +105,15 @@ function CodeBlock({
   }, [codeContent, language]);
 
   return (
-    <div className="my-4 flex w-full flex-col gap-2 rounded-xl border border-border bg-sidebar p-2">
-      <div className="flex h-8 items-center justify-between">
-        <span className="ml-1 font-mono lowercase text-xs text-muted-foreground">
+    <div className="my-4 w-full overflow-hidden rounded-lg border border-border bg-background">
+      <div className="flex h-9 items-center justify-between border-b border-border/60 px-3">
+        <span className="font-mono lowercase text-xs text-muted-foreground">
           {language || "code"}
         </span>
         <div className="flex items-center gap-1">
           <button
             onClick={handleDownload}
-            className="cursor-pointer rounded-md border border-sidebar bg-sidebar/80 p-1 text-muted-foreground transition-all hover:text-foreground"
+            className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title="Download file"
             type="button"
           >
@@ -121,7 +121,7 @@ function CodeBlock({
           </button>
           <button
             onClick={handleCopy}
-            className="cursor-pointer rounded-md border border-sidebar bg-sidebar/80 p-1 text-muted-foreground transition-all hover:text-foreground"
+            className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title={copied ? "Copied" : "Copy Code"}
             type="button"
           >
@@ -129,9 +129,51 @@ function CodeBlock({
           </button>
         </div>
       </div>
-      <div className="markdown-code-pre overflow-x-auto rounded-md border border-border bg-background p-4 text-sm">
+      <div className="markdown-code-pre overflow-x-auto p-4 text-sm">
         {children}
       </div>
+    </div>
+  );
+}
+
+function MarkdownTableBlock({ children }: { children?: React.ReactNode }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isScrollable, setIsScrollable] = useState(false);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+
+    const update = () => {
+      setIsScrollable(element.scrollWidth > element.clientWidth + 1);
+    };
+    update();
+
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(element);
+    window.addEventListener("resize", update);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="markdown-table-scroll"
+      className="my-4 max-w-full overflow-x-auto rounded-md border border-border"
+    >
+      <table className="w-full min-w-full border-collapse text-sm align-top">
+        {children}
+      </table>
+      {isScrollable && (
+        <p className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+          表格较宽，可左右滑动查看
+        </p>
+      )}
     </div>
   );
 }
@@ -224,16 +266,16 @@ function StreamdownRendererImpl({
               </a>
             );
           },
-          table: ({ children }) => (
-            <div className="my-4 overflow-x-auto rounded-md border border-border">
-              <table className="w-full border-collapse text-sm">{children}</table>
-            </div>
-          ),
+          table: ({ children }) => <MarkdownTableBlock>{children}</MarkdownTableBlock>,
           thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
           th: ({ children }) => (
-            <th className="border border-border px-3 py-2 text-left font-medium">{children}</th>
+            <th className="border border-border px-3 py-2 text-left align-top font-medium break-words">
+              {children}
+            </th>
           ),
-          td: ({ children }) => <td className="border border-border px-3 py-2">{children}</td>,
+          td: ({ children }) => (
+            <td className="border border-border px-3 py-2 align-top break-words">{children}</td>
+          ),
           img: ({ src, alt, ...imgProps }) => (
             <img
               src={typeof src === "string" ? src : undefined}

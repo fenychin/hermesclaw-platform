@@ -63,7 +63,7 @@ export async function executeCapabilityWithLlm(
   let output = ""
   let usage: TokenUsage | null = null
   let provider = "deepseek"
-  let model = "DeepSeek-V4-Flash-Vision-Exp"
+  let model = "deepseek-v4-flash-vision-exp"
   let success = true
   let failureReason: string | null = null
 

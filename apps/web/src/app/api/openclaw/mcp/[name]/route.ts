@@ -115,13 +115,14 @@ export const DELETE = withRBAC<RouteCtx>(async (
     const relatedInstances = allInstances.filter(
       (inst) => inst.serverId === name && inst.status === "running"
     )
-    const stoppedInstances: string[] = []
-    for (const inst of relatedInstances) {
-      const stopResult = await stopMcpInstance(inst.instanceId, actor)
-      if (stopResult.ok) {
-        stoppedInstances.push(inst.instanceId)
-      }
-    }
+    // P2：并行停止关联实例（各 stopMcpInstance 相互独立 —— 不同 instanceId 的
+    // 进程句柄 / Prisma 记录 / 审计互不冲突，串行逐个 await 无必要）
+    const stopResults = await Promise.all(
+      relatedInstances.map((inst) => stopMcpInstance(inst.instanceId, actor))
+    )
+    const stoppedInstances = stopResults
+      .map((r, i) => (r.ok ? relatedInstances[i].instanceId : null))
+      .filter((id): id is string => id !== null)
 
     // 再删除 Gateway 中的 Server 配置
     const result = await adapter.removeServer(name)

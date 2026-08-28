@@ -88,6 +88,7 @@ function ProjectChatInner({
     loadConversation,
     currentTrace,
     addAssistantMessage,
+    addUserMessage,
   } = useChat();
 
   // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
@@ -344,19 +345,11 @@ function ProjectChatInner({
         : `正在执行深度研究，多轮搜索 + 综合分析中…`;
       const toastId = toast.loading(toastHint);
 
-      // Phase UX-9 修复：中间态过渡——先推送 user 消息 + 进度 assistant 消息
-      // Phase UX-10 修复：增加动态转圈视觉效果——启动 spinner + 定时器更新阶段
+      // Persist only the user turn. Progress is owned by the temporary card
+      // below; the final report or error is appended when the terminal state
+      // is known. This prevents a static Markdown preamble from remaining.
       // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
-      const progressMessage = [
-        `> **正在执行深度研究…**`,
-        "",
-        `研究主题：${query}`,
-        "",
-        "深度研究涉及多轮搜索 + 综合分析，预计需要 1-5 分钟。",
-        "完成后将自动推送完整报告到下方。",
-      ].join("\n");
-
-      await addAssistantMessage(progressMessage, query);
+      await addUserMessage(query);
 
       // 启动动态 spinner + 定时器更新阶段
       const stages = [
@@ -469,7 +462,7 @@ function ProjectChatInner({
         });
       }
     },
-    [isStreaming, addAssistantMessage],
+    [isStreaming, addAssistantMessage, addUserMessage],
   );
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用

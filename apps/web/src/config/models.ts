@@ -12,8 +12,8 @@
  * - color: 标识点（按 provider 配色，参考图1）
  * - modelId: 传给 /api/chat 的实际模型名
  * - apiModelId: 真实上游 API 模型名（产品展示名 → 厂商 API 实际名）。
- *   与 chat-handler.resolveClientModelId 的映射语义一致（如 deepseek-v4-flash → DeepSeek-V4-Flash-Vision-Exp、
- *   minimax-m3 → MiniMax-M3、kimi-k3 → kimi-K3），供设置页/对话框以同一口径展示，杜绝两套命名漂移
+ *   与 chat-handler.resolveClientModelId 的映射语义一致（如 deepseek-v4-flash → deepseek-v4-flash-vision-exp、
+ *   minimax-m3 → MiniMax-M3、kimi-k3 → kimi-k3），供设置页/对话框以同一口径展示，杜绝两套命名漂移
  * - available: 是否对当前工作区开放（false = 需付费 / 尚未解锁）
  * - badge: 可选徽章（NEW = 新上线 / 锁 = 需付费）
  * - tier: 成本档（用户可见，low 快速任务 / mid 日常 / high 复杂推理）
@@ -168,7 +168,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "长上下文理解与深度推理（1M 上下文）",
     color: "bg-cyan-500",
     modelId: "kimi-k3",
-    apiModelId: "kimi-K3",
+    apiModelId: "kimi-k3",
     available: true,
     tier: "mid",
     badge: "new",
@@ -183,7 +183,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "高性价比的复杂任务（1M 上下文）",
     color: "bg-success",
     modelId: "deepseek-v4-pro",
-    apiModelId: "DeepSeek-V4-Pro-0813",
+    apiModelId: "deepseek-v4-pro",
     available: true,
     tier: "high",
     badge: null,
@@ -196,7 +196,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "多模态快速任务（1M 上下文）",
     color: "bg-success",
     modelId: "deepseek-v4-flash",
-    apiModelId: "DeepSeek-V4-Flash-Vision-Exp",
+    apiModelId: "deepseek-v4-flash-vision-exp",
     available: true,
     tier: "low",
     badge: null,
@@ -218,5 +218,5 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
   },
 ];
 
-/** 默认选中的模型 —— 2026-08-27 对话最佳组合：DeepSeek-V4-Flash-Vision-Exp（多模态 + 1M 上下文） */
+/** 默认选中的模型 —— 2026-08-27 对话最佳组合：deepseek-v4-flash-vision-exp（多模态 + 1M 上下文） */
 export const DEFAULT_MODEL_ID = "deepseek-v4-flash";

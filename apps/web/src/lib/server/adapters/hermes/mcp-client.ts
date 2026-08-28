@@ -37,6 +37,7 @@
 import type { ChildProcess } from "child_process"
 import crypto from "crypto"
 import { Writable } from "stream"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // JSON-RPC 2.0 类型
@@ -274,6 +275,14 @@ export class HermesMCPClient {
     const connId = this.connectorId ?? `mcp:${toolName}`
 
     try {
+      // ── A3 护栏：workspace 自动化等级门禁（§5.2，复用 validateTaskAutomationLevel）──
+      // 对齐 action-receipt-service / registerMcpServerInstance 的治理模式：
+      // - 声明 automationLevel=L2（半自动）+ riskLevel=medium（外部工具调用）
+      // - workspace 允许等级 ≥ L2 → 放行（现有调用路径无 workspaceId → 默认 L2 → 零行为变化）
+      // - workspace 允许等级 < L2 → GuardrailViolationError 拦截（治理缺口修复）
+      // - riskLevel=high/critical 时 guardrail 内部自动创建 ApprovalCheckpoint（阻塞式）
+      await this.enforceCallToolGate({ toolName, mcpArgs: args, wsId, tId, wfRunId, traceId: callTraceId })
+
       const result = await this.request(
         "tools/call",
         { name: toolName, arguments: args },
@@ -379,6 +388,49 @@ export class HermesMCPClient {
   // ============================================================
   // 内部方法
   // ============================================================
+
+  /**
+   * A3（方案 A）：MCP 工具调用前置护栏 —— workspace 自动化等级门禁（§5.2）。
+   *
+   * 复用 guardrail.validateTaskAutomationLevel（与 action-receipt-service /
+   * registerMcpServerInstance 完全同一套治理逻辑）：
+   * - 该函数内部读取 workspace.automationLevel（DB），并比对任务声明的等级；
+   * - 超出允许等级 → 写 guardrail.violation 审计；riskLevel=high/critical 时
+   *   内部自动创建 ApprovalCheckpoint（阻塞式审批）→ 抛 GuardrailViolationError；
+   * - 调用方（callTool）捕获后走失败审计 + ActionReceipt，且不发送 tools/call。
+   *
+   * 默认声明：automationLevel=L2（半自动，与连接器 email/api/crm/erp 类一致）、
+   * riskLevel=medium（外部工具调用）。workspace 允许等级 ≥ L2 时零行为变化；
+   * 无 workspaceId 的调用（wsId="default"）在 guardrail 中亦回退 L2 放行。
+   */
+  private async enforceCallToolGate(args: {
+    toolName: string
+    mcpArgs: Record<string, unknown>
+    wsId: string
+    tId: string
+    wfRunId: string
+    traceId: string
+  }): Promise<void> {
+    const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
+    await validateTaskAutomationLevel(
+      {
+        taskId: args.tId,
+        workflowRunId: args.wfRunId,
+        workspaceId: args.wsId,
+        industryId: "default",
+        agentId: "hermes",
+        actionType: `mcp.call.${args.toolName}`,
+        input: { toolName: args.toolName, arguments: args.mcpArgs },
+        automationLevel: "L2",
+        riskLevel: "medium",
+        idempotencyKey: `mcp-${args.toolName}-${args.traceId}`,
+        callbackTarget: "workflow-callback",
+        policySnapshotVersion: "1.0.0",
+        version: "1.0",
+      } as TaskEnvelope,
+      "system",
+    )
+  }
 
   /** 发送 JSON-RPC 请求并等待响应。 */
   private async request(

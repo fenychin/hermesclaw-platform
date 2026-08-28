@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { repairStreamingMarkdown } from "../streaming-markdown"
+import { repairStreamingMarkdown, truncateStreamingPreview } from "../streaming-markdown"
 
 describe("repairStreamingMarkdown", () => {
   it("closes an incomplete code fence without changing complete content", () => {
@@ -24,6 +24,14 @@ describe("repairStreamingMarkdown", () => {
   it("closes transient bold and inline code markers", () => {
     expect(repairStreamingMarkdown("这是 **重点")).toBe("这是 **重点**")
     expect(repairStreamingMarkdown("使用 `npm")).toBe("使用 `npm`")
+  })
+
+  it("truncates long previews at a line boundary and closes transient fences", () => {
+    const content = `${"line\n".repeat(30)}\`\`\`python\n${"x".repeat(1200)}`
+    const result = truncateStreamingPreview(content, 1000)
+    expect(result.length).toBeLessThanOrEqual(1010)
+    expect(result.endsWith("\n```")).toBe(true)
+    expect(result).not.toContain("print('incomplete')")
   })
 
 })

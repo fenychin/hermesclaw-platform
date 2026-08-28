@@ -112,7 +112,11 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <SessionProvider
-      session={devSession}
+      // 关键：next-auth/react 的 SessionProvider 只在 session === undefined 时才发起初始
+      // /api/auth/session fetch。即使预热因时序/渲染竞态尚未完成，也强制归一为 null，
+      // 让 SessionProvider 把 null 视为“已同步的初始值”，从而不再触发 _getSession 的
+      // ClientFetchError（冷编译期间端点尚未就绪时尤为关键）。
+      session={devSession ?? null}
       refetchOnWindowFocus={!isDev}
       refetchInterval={isDev ? 0 : 5 * 60}
       refetchWhenOffline={false}

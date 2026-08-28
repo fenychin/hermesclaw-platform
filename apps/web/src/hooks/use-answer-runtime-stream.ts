@@ -93,6 +93,7 @@ function streamReducer(state: AnswerStreamUiState, action: StreamAction): Answer
           ...state.deltaBySection,
           [action.sectionId]: existingDelta + action.delta,
         },
+        activeSectionId: action.sectionId,
         lastEventAt: now,
       }
     }

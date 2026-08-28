@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
           status: "active",
           settings: {
             create: {
-              defaultModel: "deepseek-chat",
+              defaultModel: "deepseek-v4-flash-vision-exp",
               taskProviderMap: "{}",
               workflowEngine: "local",
               evalWindowHours: 24,

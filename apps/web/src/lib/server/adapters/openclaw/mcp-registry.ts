@@ -188,6 +188,62 @@ const MCP_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
 const MCP_RUNTIME_POOL_ID = "mcp-stdio-pool"
 
 // ============================================================
+// 查询缓存（P0-2：拆分 list/status TTL，刷新不默认触发全量 CLI 探测）
+// ============================================================
+
+/**
+ * 配置列表缓存 TTL（5 分钟）：`mcp list` 返回注册表配置，变更频率极低
+ * （仅 add/remove 时变化）。刷新页面不应重复 spawn CLI（冷启动 8-10s）。
+ */
+const MCP_LIST_CACHE_TTL_MS = 5 * 60 * 1000
+
+/**
+ * 连接状态缓存 TTL（30 秒）：`mcp status` 反映实时连接状况，TTL 宜短。
+ * 「刷新」按钮在 30s 内点击时不触发全量健康探测。
+ */
+const MCP_STATUS_CACHE_TTL_MS = 30 * 1000
+
+/**
+ * 缓存 key：OpenClaw Gateway 为全局单实例（非 workspace 维度），固定 key。
+ * 注：listMcpInstances 查询 Prisma（workspace 维度），不走此缓存。
+ */
+const MCP_CACHE_KEY = "default"
+
+/**
+ * vitest 环境禁用查询缓存：保证 mcp-registry-call-types 等单测
+ * 每次调用都走 mock gateway 调用路径（不被模块级缓存互相污染）。
+ * 懒检测（运行时读取 env），便于缓存专项测试通过 vi.stubEnv 启用。
+ */
+function isCacheEnabled(): boolean {
+  return process.env.NODE_ENV !== "test" && !process.env.VITEST
+}
+
+interface CacheEntry<T> {
+  data: T
+  ts: number
+}
+
+function readCache<T>(cache: Map<string, CacheEntry<T>>, ttlMs: number): T | null {
+  const entry = cache.get(MCP_CACHE_KEY)
+  if (!entry) return null
+  if (Date.now() - entry.ts >= ttlMs) return null
+  return entry.data
+}
+
+function writeCache<T>(cache: Map<string, CacheEntry<T>>, data: T): void {
+  cache.set(MCP_CACHE_KEY, { data, ts: Date.now() })
+}
+
+/** 写操作（add/remove server）后清空 list + status 缓存，保证下次查询取到新数据。 */
+export function invalidateMCPCaches(): void {
+  mcpListCache.delete(MCP_CACHE_KEY)
+  mcpStatusCache.delete(MCP_CACHE_KEY)
+}
+
+const mcpListCache = new Map<string, CacheEntry<MCPServerConfig[]>>()
+const mcpStatusCache = new Map<string, CacheEntry<MCPServerStatus[]>>()
+
+// ============================================================
 // 进程句柄内存缓存（仅句柄，治理状态在 Prisma）
 // ============================================================
 
@@ -209,8 +265,22 @@ const processHandleMap = new Map<string, ProcessHandleEntry>()
 export class MCPRegistryAdapter {
   private readonly gateway: GatewayClient
 
+  /**
+   * 最近一次 listServers 的 Gateway 错误（P1：结构化可达性上报）。
+   * - null = 上次查询成功或 TTL 缓存命中（缓存新鲜度即隐含 Gateway 可达）
+   * - 非 null = 上次真实查询抛错（CLI ENOENT / 超时等）
+   * 供路由在 GET 响应中结构化返回 `gateway: { reachable, error }`，
+   * 替代前端对错误信息的字符串嗅探。
+   */
+  private lastListServersError: string | null = null
+
   constructor(gateway: GatewayClient) {
     this.gateway = gateway
+  }
+
+  /** 返回最近一次 listServers 的 Gateway 错误（null = 可达）。 */
+  getListServersError(): string | null {
+    return this.lastListServersError
   }
 
   // ============================================================
@@ -218,12 +288,18 @@ export class MCPRegistryAdapter {
   // ============================================================
 
   async listServers(): Promise<MCPServerConfig[]> {
+    // P0-2：TTL 缓存命中直接返回，刷新页面不重复 spawn CLI
+    if (isCacheEnabled()) {
+      const cached = readCache(mcpListCache, MCP_LIST_CACHE_TTL_MS)
+      if (cached) return cached
+    }
+
     try {
       const stdout = await this.gateway.listMCPServers()
       const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
       const servers = parsed?.servers ?? []
 
-      return servers.map((s) => ({
+      const result = servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
         transport: (s.transport as MCPTransport) ?? "stdio",
         command: s.command as string | undefined,
@@ -234,8 +310,12 @@ export class MCPRegistryAdapter {
         excludeTools: s.excludeTools as string[] | undefined,
         autoStart: s.autoStart as boolean | undefined,
       }))
+      this.lastListServersError = null
+      if (isCacheEnabled()) writeCache(mcpListCache, result)
+      return result
     } catch (err) {
-      console.error("[MCPRegistryAdapter] listServers 失败:", err instanceof Error ? err.message : String(err))
+      this.lastListServersError = err instanceof Error ? err.message : String(err)
+      console.error("[MCPRegistryAdapter] listServers 失败:", this.lastListServersError)
       return []
     }
   }
@@ -264,12 +344,18 @@ export class MCPRegistryAdapter {
   }
 
   async listServerStatus(): Promise<MCPServerStatus[]> {
+    // P0-2：状态缓存 TTL 30s，「刷新」在 TTL 内不触发全量健康探测
+    if (isCacheEnabled()) {
+      const cached = readCache(mcpStatusCache, MCP_STATUS_CACHE_TTL_MS)
+      if (cached) return cached
+    }
+
     try {
       const stdout = await this.gateway.mcpStatus()
       const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
       const servers = parsed?.servers ?? []
 
-      return servers.map((s) => ({
+      const result = servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
         transport: (s.transport as MCPTransport) ?? "stdio",
         connected: (s.connected as boolean) ?? false,
@@ -278,6 +364,8 @@ export class MCPRegistryAdapter {
         toolsCount: s.toolsCount as number | undefined,
         resourcesCount: s.resourcesCount as number | undefined,
       }))
+      if (isCacheEnabled()) writeCache(mcpStatusCache, result)
+      return result
     } catch (err) {
       console.error("[MCPRegistryAdapter] listServerStatus 失败:", err instanceof Error ? err.message : String(err))
       return []
@@ -309,6 +397,8 @@ export class MCPRegistryAdapter {
         config.excludeTools,
         config.autoStart
       )
+      // P0-2：配置变更 → 清空 list/status 缓存，保证下次查询取到新数据
+      invalidateMCPCaches()
       return { ok: true }
     } catch (err) {
       return {
@@ -321,6 +411,8 @@ export class MCPRegistryAdapter {
   async removeServer(name: string): Promise<{ ok: boolean; error?: string }> {
     try {
       await this.gateway.removeMCPServer(name)
+      // P0-2：配置变更 → 清空 list/status 缓存
+      invalidateMCPCaches()
       return { ok: true }
     } catch (err) {
       return {
@@ -821,6 +913,23 @@ export async function listMcpInstances(workspaceId: string): Promise<MCPServerIn
     orderBy: { startedAt: "desc" },
   })
 
+  // P2：修 N+1 —— 一次 findMany 取回本 workspace 全部相关 RuntimeLease，
+  // 按 runtimeId 建索引（orderBy grantedAt desc 保证 Map 首个条目即最新 lease），
+  // 替代原先对每个实例逐条 findFirst（N 次查询 → 1 次）。
+  const leases = await prisma.runtimeLease.findMany({
+    where: {
+      runtimeId: { in: instances.map((i) => i.runtimeId) },
+    },
+    orderBy: { grantedAt: "desc" },
+  }).catch(() => [])
+
+  const leaseByRuntimeId = new Map<string, (typeof leases)[number]>()
+  for (const l of leases) {
+    if (!leaseByRuntimeId.has(l.runtimeId)) {
+      leaseByRuntimeId.set(l.runtimeId, l)
+    }
+  }
+
   const result: MCPServerInstance[] = []
   for (const inst of instances) {
     const handle = processHandleMap.get(inst.runtimeId)
@@ -850,11 +959,8 @@ export async function listMcpInstances(workspaceId: string): Promise<MCPServerIn
       status = inst.status as MCPServerInstance["status"]
     }
 
-    // 从 RuntimeLease 获取 taskId/workflowRunId/traceId
-    const lease = await prisma.runtimeLease.findFirst({
-      where: { runtimeId: inst.runtimeId },
-      orderBy: { grantedAt: "desc" },
-    }).catch(() => null)
+    // 从 RuntimeLease 获取 taskId/workflowRunId/traceId（P2：Map 索引查找，不再逐实例查询）
+    const lease = leaseByRuntimeId.get(inst.runtimeId) ?? null
 
     result.push({
       instanceId: inst.runtimeId,

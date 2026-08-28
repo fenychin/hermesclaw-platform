@@ -217,6 +217,11 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext): Promis
       }
     })
 
+    // P1：结构化 Gateway 可达性（替代前端字符串嗅探）。
+    // adapter 内部记录最近一次 listServers 的真实查询结果：
+    // 成功或 TTL 缓存命中 → null（可达）；CLI 抛错 → 错误信息。
+    const gatewayError = adapter.getListServersError()
+
     return NextResponse.json({
       ok: true,
       data: {
@@ -224,6 +229,10 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext): Promis
         count: merged.length,
         instances,
         instancesCount: instances.length,
+        gateway: {
+          reachable: gatewayError === null,
+          error: gatewayError ?? undefined,
+        },
       },
     })
   } catch (err) {

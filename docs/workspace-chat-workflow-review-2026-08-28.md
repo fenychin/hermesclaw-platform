@@ -399,3 +399,44 @@ stateDiagram-v2
 2. 给旧路径自动滚动增加 `isNearBottom` 判断，并给 `streamingContent` 更新加 RAF 合并。
 
 第 1 期应把“流式渲染协议”纳入 `ConversationRun` 设计：协议至少包含 `blockId`、`blockStatus`、`sectionId`、`language`、`isComplete`、`streamRevision`，让前端能区分稳定块、临时块和终态投影。否则后续 Artifact、工具事件和结构化回答仍会各自产生一套视觉行为。
+
+## 14. 流式视觉 P1 落地记录
+
+本轮已完成四项 UI 止血：
+
+1. `AnswerStreamCard` 只渲染 `activeSectionId` 对应的临时 section，不再把多个 section 拼接成一个假 Markdown 文档；单 section 预览按行边界截断到 4000 字符，并由流式修复器闭合暂态语法。
+2. 状态播报与正文分离：动态 Markdown 预览不再位于整个卡片的 `aria-live` 范围内，屏幕阅读器只播报状态变化。
+3. `AnswerStreamCard -> AnswerMessageCard` 的外层加入 layout transition，减少终态高度变化的生硬跳变；完整方案仍应落到第 1 期的 `ConversationRun` 稳定块协议。
+4. 深度研究移除固定 20 秒推进到 95% 的假进度条，改为五个阶段指示器；动态浏览器在小于 768px 的视口改为全屏抽屉，不再用 65/35 横向分栏挤压聊天正文。
+
+这些改动解决的是用户可见的视觉风险。服务端 `ConversationRun`、统一 Tool Runtime、Artifact Intent Router、插件权限安装单等架构级 P1 仍未完成，应继续按第 10 期计划推进。
+
+### 14.1 P2 表格版式落地记录
+
+Markdown 表格和结构化 `AnswerTable` 已统一为“默认换行、必要时局部滚动”：
+
+1. Markdown 表格单元格默认顶部对齐，长句、长 URL 和长 token 会在单元格内换行；表格仍由局部滚动容器包裹，超出可视宽度时显示“表格较宽，可左右滑动查看”。
+2. 结构化 `AnswerTable` 按列语义和数据样本区分显示模式：状态、等级、类型、日期、评分、优先级等短枚举列保持不换行；说明、摘要、URL、长文本列允许换行。
+3. 两类表格都用 ResizeObserver 监听容器与表格尺寸变化，只在实际溢出时展示滚动提示，不在窄内容上浪费视觉层级。
+
+这解决的是 P2 的前端版式问题。更长期的表格契约仍可以在 `AnswerTableSchema.columns` 从纯字符串扩展为 `{ key, label, widthHint, format }`，届时可由服务端明确声明列类型，前端不再依赖列名和样本值启发式判断。
+
+## 15. 缺口补齐与单线框落地记录
+
+本轮把审查报告里的两个真实 P0 缺口补上，并把代码块版式收敛为单线框：
+
+### 15.1 深度研究残留消息
+
+主对话框与项目空间都只持久化用户消息，不再把“正在执行深度研究…”写为助手正式消息。运行进度由临时任务卡承担，终态报告或错误在拿到结果后再推送。新增 `addUserMessage` 用于这类长任务的用户轮次持久化。
+
+### 15.2 Answer Runtime 上下文丢失
+
+当一轮消息包含文件、连接器、图片、插件、动态浏览器、智能体绑定或深度模式时，`handleSend` 会显式改走旧 `/api/chat` 通道，并提示用了兼容通道。避免“新路径能回答但静默丢失执行上下文”的问题。纯文本问答仍走结构化 Answer Runtime。
+
+### 15.3 代码块单线框
+
+`MarkdownRenderer` 代码块现在只有一个外层容器 `border border-border` 加内容分隔线，代码区不再叠加第二层边框；复制/下载按钮去掉边框，只保留语言栏和简洁悬停态。`CodeArtifactBlock` 也不再包裹第二层卡片壳，直接复用同一套单线框渲染，消除“卡中卡”的双外框视觉。
+
+### 15.4 遗留非本轮阻塞
+
+`apps/web/src/lib/server/adapters/openclaw/gateway-client.ts` 仍有 2 个独立类型错误（`Promise<string>` 上调用 `match` / `slice`），不属于聊天链路改动，未修复。服务端 `ConversationRun`、统一 Tool Runtime、Artifact Intent Router、插件权限安装单仍是架构级后续项。

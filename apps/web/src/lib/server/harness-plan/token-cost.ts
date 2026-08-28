@@ -38,8 +38,9 @@ export const TOKEN_PRICE_TABLE: Readonly<Record<string, Readonly<Record<string, 
   deepseek: {
     // DeepSeek 官方人民币价（输入分缓存命中/未命中两档）
     "deepseek-chat": { inputCnyPer1m: 2.0, inputCacheHitCnyPer1m: 0.5, outputCnyPer1m: 8.0 },
-    "DeepSeek-V4-Flash-Vision-Exp": { inputCnyPer1m: 3.0, inputCacheHitCnyPer1m: 0.1, outputCnyPer1m: 9.0 },
-    "DeepSeek-V4-Pro-0813": { inputCnyPer1m: 9.0, inputCacheHitCnyPer1m: 0.3, outputCnyPer1m: 27.0 },
+    // 2026-08-27 官方小写 API ID（端点只接受此命名，大小写/版本后缀名会 400）
+    "deepseek-v4-flash-vision-exp": { inputCnyPer1m: 3.0, inputCacheHitCnyPer1m: 0.1, outputCnyPer1m: 9.0 },
+    "deepseek-v4-pro": { inputCnyPer1m: 9.0, inputCacheHitCnyPer1m: 0.3, outputCnyPer1m: 27.0 },
   },
   anthropic: {
     // $3/$15 每百万 tokens，按 7.1 折算
@@ -50,7 +51,7 @@ export const TOKEN_PRICE_TABLE: Readonly<Record<string, Readonly<Record<string, 
     "glm-5.3-flash": { inputCnyPer1m: 0.8, outputCnyPer1m: 2.8 },
   },
   moonshot: {
-    "kimi-K3": { inputCnyPer1m: 21.0, outputCnyPer1m: 105.0 },
+    "kimi-k3": { inputCnyPer1m: 21.0, outputCnyPer1m: 105.0 },
   },
   minimax: {
     "MiniMax-M3": { inputCnyPer1m: 4.2, outputCnyPer1m: 16.8 },

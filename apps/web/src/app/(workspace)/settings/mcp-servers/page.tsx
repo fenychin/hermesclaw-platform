@@ -15,7 +15,7 @@
  * 三域归属：前端展示 OpenClaw 执行域的 MCP Server 注册表状态。
  */
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Server,
   Loader2,
@@ -186,6 +186,9 @@ export default function McpServersPage() {
   const [loading, setLoading] = useState(true);
   const [gatewayDown, setGatewayDown] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // P1：刷新态与首次加载分离 —— 已有数据时刷新不清空列表（stale-while-revalidate）
+  const [refreshing, setRefreshing] = useState(false);
+  const loadedOnceRef = useRef(false);
   const [probing, setProbing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
@@ -193,7 +196,13 @@ export default function McpServersPage() {
   const [showAddDialog, setShowAddDialog] = useState(false);
 
   const fetchServers = useCallback(async () => {
-    setLoading(true);
+    // P1：stale-while-revalidate —— 已有数据时刷新不清空列表，
+    // 仅进入 refreshing 态（列表保留 + 顶部轻提示）；首次加载才全屏 loading。
+    if (loadedOnceRef.current) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setGatewayDown(false);
     setErrorMsg(null);
     try {
@@ -201,24 +210,27 @@ export default function McpServersPage() {
       const json = await res.json();
       if (!res.ok || !json.ok) {
         const errMsg = json.error?.message ?? "获取 MCP Server 列表失败";
-        if (errMsg.includes("Gateway") || errMsg.includes("ENOENT") || errMsg.includes("不可达")) {
-          setGatewayDown(true);
-          setErrorMsg(json.error?.reason ?? errMsg);
-        } else {
-          setErrorMsg(errMsg);
-        }
-        setServers([]);
-        setInstances([]);
+        setErrorMsg(errMsg);
+        // 保留旧数据（stale-while-revalidate），错误以横幅呈现
         return;
       }
-      setServers(json.data?.servers ?? []);
-      setInstances(json.data?.instances ?? []);
+      const data = json.data ?? {};
+      setServers(data.servers ?? []);
+      setInstances(data.instances ?? []);
+      // P1：结构化 Gateway 可达性判断（替代字符串嗅探）。
+      // 后端 GET 返回 data.gateway = { reachable, error }。
+      const gw = data.gateway;
+      if (gw && gw.reachable === false) {
+        setGatewayDown(true);
+        setErrorMsg(gw.error ?? "OpenClaw Gateway 不可达");
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "网络请求失败");
-      setServers([]);
-      setInstances([]);
+      // 保留旧数据
     } finally {
       setLoading(false);
+      setRefreshing(false);
+      loadedOnceRef.current = true;
     }
   }, []);
 
@@ -317,12 +329,12 @@ export default function McpServersPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={fetchServers}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-accent/40 hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-            刷新
-          </button>
+              disabled={loading || refreshing}
+              className="flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-accent/40 hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={cn("size-3.5", (loading || refreshing) && "animate-spin")} />
+              {refreshing ? "刷新中…" : "刷新"}
+            </button>
           <button
             onClick={() => setShowAddDialog(true)}
             className="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-brand text-brand-foreground text-xs font-semibold hover:bg-brand/90 transition-colors"
@@ -332,6 +344,14 @@ export default function McpServersPage() {
           </button>
         </div>
       </div>
+
+      {/* P1：刷新中轻提示（列表保留，不清空 — stale-while-revalidate） */}
+      {refreshing && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />
+          正在刷新…
+        </div>
+      )}
 
       {/* Gateway 不可达警告 */}
       {gatewayDown && (
@@ -415,6 +435,13 @@ export default function McpServersPage() {
                           {transportIcon(srv.transport)}
                           {transportLabel(srv.transport)}
                         </span>
+                        {/* P3：sse/streamableHttp 仅注册到 Gateway，Hermes 执行平面
+                            进程池（mcp-stdio-pool）暂不支持运行此类传输 */}
+                        {srv.transport !== "stdio" && (
+                          <span className="text-[10px] text-warning bg-warning/10 rounded px-1 py-0.5">
+                            仅注册 · 暂不支持执行
+                          </span>
+                        )}
                         {srv.autoStart && (
                           <span className="text-[10px] text-brand bg-brand/10 rounded px-1 py-0.5">
                             自动启动
@@ -675,24 +702,29 @@ function AddMcpServerDialog({
   onClose: () => void;
   onAdded: () => void;
 }) {
+  // 接入方式卡片：local = stdio（本地进程）｜ remote = SSE / Streamable HTTP（远程服务）
+  const [mode, setMode] = useState<"local" | "remote">("local");
+  const [remoteProto, setRemoteProto] = useState<MCPTransport>("sse");
   const [name, setName] = useState("");
-  const [transport, setTransport] = useState<MCPTransport>("stdio");
   const [command, setCommand] = useState("");
   const [url, setUrl] = useState("");
   const [autoStart, setAutoStart] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // 卡片选择 → 实际传输协议
+  const transport: MCPTransport = mode === "local" ? "stdio" : remoteProto;
 
   const handleSubmit = async () => {
     if (!name.trim()) {
       toast.error("请输入 Server 名称");
       return;
     }
-    if (transport === "stdio" && !command.trim()) {
-      toast.error("stdio 传输方式需要 command 字段");
+    if (mode === "local" && !command.trim()) {
+      toast.error("本地接入需要填写启动命令（command）");
       return;
     }
-    if ((transport === "sse" || transport === "streamableHttp") && !url.trim()) {
-      toast.error(`${transport} 传输方式需要 url 字段`);
+    if (mode === "remote" && !url.trim()) {
+      toast.error("远程接入需要填写 URL 地址");
       return;
     }
 
@@ -704,8 +736,8 @@ function AddMcpServerDialog({
         body: JSON.stringify({
           name: name.trim(),
           transport,
-          command: command.trim() || undefined,
-          url: url.trim() || undefined,
+          command: mode === "local" ? (command.trim() || undefined) : undefined,
+          url: mode === "remote" ? (url.trim() || undefined) : undefined,
           autoStart,
         }),
       });
@@ -748,22 +780,53 @@ function AddMcpServerDialog({
             />
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label className="text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
-              传输方式
+              接入方式
             </label>
-            <select
-              value={transport}
-              onChange={(e) => setTransport(e.target.value as MCPTransport)}
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:outline-none focus:border-brand"
-            >
-              <option value="stdio">stdio（本地进程）</option>
-              <option value="sse">SSE（远程服务）</option>
-              <option value="streamableHttp">Streamable HTTP（远程服务）</option>
-            </select>
+            {/* 卡片式选择面板：本地接入 / 远程接入 */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("local")}
+                className={cn(
+                  "flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all",
+                  mode === "local"
+                    ? "border-brand bg-brand/5 ring-1 ring-brand/40"
+                    : "border-border bg-background hover:border-brand/40"
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-foreground text-xs font-semibold">
+                  <Cable className="size-3.5 text-brand" />
+                  本地接入
+                </span>
+                <span className="text-[10px] text-muted-foreground leading-relaxed">
+                  stdio · 本机进程
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode("remote")}
+                className={cn(
+                  "flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all",
+                  mode === "remote"
+                    ? "border-brand bg-brand/5 ring-1 ring-brand/40"
+                    : "border-border bg-background hover:border-brand/40"
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-foreground text-xs font-semibold">
+                  <Globe className="size-3.5 text-brand" />
+                  远程接入
+                </span>
+                <span className="text-[10px] text-muted-foreground leading-relaxed">
+                  SSE / Streamable HTTP
+                </span>
+              </button>
+            </div>
           </div>
 
-          {transport === "stdio" && (
+          {mode === "local" && (
             <div className="space-y-1">
               <label className="text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
                 启动命令
@@ -777,17 +840,37 @@ function AddMcpServerDialog({
             </div>
           )}
 
-          {(transport === "sse" || transport === "streamableHttp") && (
-            <div className="space-y-1">
-              <label className="text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
-                URL
-              </label>
-              <input
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://example.com/mcp"
-                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:outline-none focus:border-brand"
-              />
+          {mode === "remote" && (
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <label className="text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
+                  传输协议
+                </label>
+                <select
+                  value={remoteProto}
+                  onChange={(e) => setRemoteProto(e.target.value as MCPTransport)}
+                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:outline-none focus:border-brand"
+                >
+                  <option value="sse">SSE（Server-Sent Events）</option>
+                  <option value="streamableHttp">Streamable HTTP</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
+                  URL
+                </label>
+                <input
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://example.com/mcp"
+                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:outline-none focus:border-brand"
+                />
+                {/* P3：远程传输仅注册到 Gateway，无法在 Hermes 执行平面启动进程实例 */}
+                <p className="text-[10px] text-warning/80 leading-relaxed">
+                  仅注册到 Gateway 供外部 MCP 客户端使用；Hermes 进程池（mcp-stdio-pool）暂不支持执行
+                  SSE / Streamable HTTP 传输，如需执行请切换为「本地接入」。
+                </p>
+              </div>
             </div>
           )}
 

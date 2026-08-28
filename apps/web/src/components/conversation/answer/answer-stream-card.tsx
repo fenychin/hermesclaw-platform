@@ -16,6 +16,7 @@ import type { AnswerStreamUiState } from "@/types/answer-ui"
 import { getPhaseLabel } from "./answer-card-utils"
 import { AnswerRecoveryBanner } from "./answer-recovery-banner"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
+import { truncateStreamingPreview } from "@/lib/streaming-markdown"
 
 export interface AnswerStreamCardProps {
   state: AnswerStreamUiState
@@ -67,6 +68,9 @@ export function AnswerStreamCard({
   const isTerminal = ["completed", "partial", "failed", "cancelled"].includes(state.phase)
   const showCancel = !isTerminal && onCancel
   const showRecovery = (state.recoverable || showStaleWarning) && requestId && onRecover
+  const sectionEntries = Object.entries(state.deltaBySection)
+  const activeSectionId = state.activeSectionId ?? sectionEntries.at(-1)?.[0]
+  const activePreview = activeSectionId ? state.deltaBySection[activeSectionId] ?? "" : ""
 
   return (
     <div
@@ -74,9 +78,11 @@ export function AnswerStreamCard({
         "rounded-lg border border-border bg-card p-4 space-y-3",
         className,
       )}
-      aria-live="polite"
       aria-label={isTerminal ? "ORRIX 处理结果" : "ORRIX 正在思考"}
     >
+      <span aria-live="polite" className="sr-only">
+        {isTerminal ? "ORRIX 处理完成" : "ORRIX 正在思考"}
+      </span>
       {/* Header：动态思考提示，减少用户等待焦虑 */}
       <div className="flex items-center gap-2">
         {isTerminal ? (
@@ -130,8 +136,9 @@ export function AnswerStreamCard({
         </div>
       )}
 
-      {/* 临时 delta 预览 */}
-      {Object.keys(state.deltaBySection).length > 0 && !isTerminal && (
+      {/* Temporary preview follows the active section only; do not splice
+          unrelated sections into one transient Markdown document. */}
+      {activePreview.trim().length > 0 && !isTerminal && (
         <div className="rounded-md border border-border bg-muted/20 p-2">
           <p className="text-xs text-muted-foreground mb-1">
             临时预览（最终内容以完成结果为准）
@@ -145,9 +152,7 @@ export function AnswerStreamCard({
            *    （parseIncompleteMarkdown + fadeIn 动画），与 conversation-blocks-renderer L1185 一致。
            */}
           <MarkdownRenderer
-            content={Object.values(state.deltaBySection)
-              .join("\n")
-              .slice(0, 2000)}
+            content={truncateStreamingPreview(activePreview)}
             isStreaming={true}
           />
         </div>

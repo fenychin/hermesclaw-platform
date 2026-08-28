@@ -21,23 +21,23 @@ describe("token-cost（N5-1）", () => {
   })
 
   it("单价表含 6 个 2026-08-27 新版国内模型", () => {
-    expect(TOKEN_PRICE_TABLE.deepseek?.["DeepSeek-V4-Flash-Vision-Exp"]).toBeDefined()
-    expect(TOKEN_PRICE_TABLE.deepseek?.["DeepSeek-V4-Pro-0813"]).toBeDefined()
+    expect(TOKEN_PRICE_TABLE.deepseek?.["deepseek-v4-flash-vision-exp"]).toBeDefined()
+    expect(TOKEN_PRICE_TABLE.deepseek?.["deepseek-v4-pro"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.zai?.["glm-5.3"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.zai?.["glm-5.3-flash"]).toBeDefined()
-    expect(TOKEN_PRICE_TABLE.moonshot?.["kimi-K3"]).toBeDefined()
+    expect(TOKEN_PRICE_TABLE.moonshot?.["kimi-k3"]).toBeDefined()
     expect(TOKEN_PRICE_TABLE.minimax?.["MiniMax-M3"]).toBeDefined()
   })
 
   it("DeepSeek 新模型保留缓存命中/未命中双档（未命中价计费）", () => {
-    const flash = TOKEN_PRICE_TABLE.deepseek!["DeepSeek-V4-Flash-Vision-Exp"]!
+    const flash = TOKEN_PRICE_TABLE.deepseek!["deepseek-v4-flash-vision-exp"]!
     expect(flash.inputCnyPer1m).toBe(3.0) // 未命中价（计费用）
     expect(flash.inputCacheHitCnyPer1m).toBe(0.1) // 命中价（备用）
     expect(flash.outputCnyPer1m).toBe(9.0)
   })
 
-  it("算例：DeepSeek-V4-Flash-Vision-Exp 1M 输入 + 1M 输出 = 12 元 ≈ 1.6901 USD", () => {
-    const r = computeTokenCost("deepseek", "DeepSeek-V4-Flash-Vision-Exp", {
+  it("算例：deepseek-v4-flash-vision-exp 1M 输入 + 1M 输出 = 12 元 ≈ 1.6901 USD", () => {
+    const r = computeTokenCost("deepseek", "deepseek-v4-flash-vision-exp", {
       promptTokens: 1_000_000,
       completionTokens: 1_000_000,
     })
@@ -45,8 +45,8 @@ describe("token-cost（N5-1）", () => {
     expect(r.costUsd).toBeCloseTo(12 / USD_TO_CNY_RATE, 4)
   })
 
-  it("算例：kimi-K3 100K 输入 + 50K 输出 = 21*0.1 + 105*0.05 元", () => {
-    const r = computeTokenCost("moonshot", "kimi-K3", {
+  it("算例：kimi-k3 100K 输入 + 50K 输出 = 21*0.1 + 105*0.05 元", () => {
+    const r = computeTokenCost("moonshot", "kimi-k3", {
       promptTokens: 100_000,
       completionTokens: 50_000,
     })

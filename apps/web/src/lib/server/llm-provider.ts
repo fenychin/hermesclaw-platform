@@ -148,34 +148,132 @@ export interface AnthropicTextOptions {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 // 2026-08-27 四家国内 Provider 官方 API 上线新版模型（均为 1M 上下文）：
-// - DeepSeek 默认 DeepSeek-V4-Flash-Vision-Exp（多模态），另配 DeepSeek-V4-Pro-0813
+// - DeepSeek 默认 deepseek-v4-flash-vision-exp（多模态），另配 deepseek-v4-pro
 // - Z.AI 默认 glm-5.3-flash（多模态），另配 glm-5.3
-// - Moonshot kimi-K3（1M 上下文）
+// - Moonshot kimi-k3（1M 上下文）
 // - MiniMax-M3（多模态，1M 上下文）
-export const DEFAULT_DEEPSEEK_MODEL = "DeepSeek-V4-Flash-Vision-Exp"
-// DeepSeek-V4-Pro-0813：高能力长时推理（1M 上下文）
-export const DEEPSEEK_PRO_MODEL = "DeepSeek-V4-Pro-0813"
+// 注意：DeepSeek 端点只接受小写 API ID（deepseek-v4-pro / deepseek-v4-flash /
+//       deepseek-v4-flash-vision-exp）。deepseek-chat / deepseek-reasoner 已于 2026-07-24 退役，
+//       带大小写或版本后缀的 "DeepSeek-V4-*" 会在端点触发 400 Invalid Model。
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash-vision-exp"
+// deepseek-v4-pro：高能力长时推理（1M 上下文）
+export const DEEPSEEK_PRO_MODEL = "deepseek-v4-pro"
+
+/**
+ * 归一化 DeepSeek 上游模型 ID 为官方小写 API ID。
+ *
+ * DeepSeek 端点自 2026-07-24 起仅接受：deepseek-v4-pro / deepseek-v4-flash /
+ * deepseek-v4-flash-vision-exp。历史别名 deepseek-chat / deepseek-reasoner 已退役；
+ * 产品展示名（deepseek-v4-flash / deepseek-v4-pro）与带版本后缀的大小写名称
+ * （如 DeepSeek-V4-Pro-0813）均会在端点触发 400 Invalid Model。
+ *
+ * 本函数在所有发起 DeepSeek fetch 的边界作为最后一道兜底，确保即便上游传入
+ * 陈旧 DB 默认值（deepseek-chat）或错误大小写名称，也不会把非法 model 发给上游。
+ */
+export function toDeepSeekApiModel(modelId: string): string {
+  const lower = modelId.trim().toLowerCase()
+  // 历史退役别名 → 当前默认多模态模型
+  if (lower === "deepseek-chat" || lower === "deepseek-reasoner") {
+    return "deepseek-v4-flash-vision-exp"
+  }
+  // flash 家族（含 deepseek-v4-flash-vision-exp）→ 多模态默认
+  if (lower.startsWith("deepseek-v4-flash")) {
+    return "deepseek-v4-flash-vision-exp"
+  }
+  // 其余 deepseek-v4（pro / 版本后缀等）→ pro
+  if (lower.startsWith("deepseek-v4")) {
+    return "deepseek-v4-pro"
+  }
+  // 无法识别的模型名保持原样返回，让上游错误信息仍具诊断价值
+  return modelId
+}
 // Z.AI GLM-5.3-Flash：多模态 + 1M 上下文（默认）
 export const DEFAULT_ZAI_MODEL = "glm-5.3-flash"
 // Z.AI GLM-5.3：标准版（1M 上下文）
 export const ZAI_STANDARD_MODEL = "glm-5.3"
 // Moonshot Kimi-K3：1M 上下文
-export const DEFAULT_MOONSHOT_MODEL = "kimi-K3"
+// 注意：Moonshot 端点只接受小写 API ID（kimi-k3）；kimi-K3（大写 K3）会返回 404 model not found。
+export const DEFAULT_MOONSHOT_MODEL = "kimi-k3"
 // MiniMax-M3：多模态模型，支持图片/视频理解。
 // 动态浏览器场景下 AI 需要真正"看见"页面截图，必须使用多模态模型。
 export const DEFAULT_MINIMAX_MODEL = "MiniMax-M3"
 
 /** DeepSeek Chat API 端点（OpenAI 兼容） */
-const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
+export const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
 
 /** MiniMax Chat API 端点（OpenAI 兼容） */
-const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
+export const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 
 /** 智谱 GLM Chat API 端点（OpenAI 兼容） */
-const ZHIPU_CHAT_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+export const ZHIPU_CHAT_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
 
-/** Moonshot Kimi Chat API 端点（OpenAI 兼容，temperature 必须为 1） */
-const MOONSHOT_CHAT_URL = "https://api.moonshot.cn/v1/chat/completions"
+/**
+ * Moonshot Kimi Chat API 端点（OpenAI 兼容，temperature 必须为 1）。
+ * 国内版默认 api.moonshot.cn；若 key 属于国际版（platform.kimi.ai / api.moonshot.ai），
+ * 通过环境变量 MOONSHOT_BASE_URL 覆盖（如 https://api.moonshot.ai/v1）。
+ */
+export const MOONSHOT_CHAT_URL = `${process.env.MOONSHOT_BASE_URL ?? "https://api.moonshot.cn/v1"}/chat/completions`
+
+/**
+ * Moonshot 可用模型优先级（按能力从高到低）。账户 /v1/models 中实际可用者优先。
+ * 说明：不同账号/区域开放模型不同（如某些国内账号含 kimi-k2.6/kimi-k2.5 但未开放 kimi-k3），
+ * 故在调用前按账户模型列表做一次解析，避免硬编码模型名导致 404。
+ */
+const MOONSHOT_MODEL_PRIORITY = [
+  "kimi-k3",
+  "kimi-k2.6",
+  "kimi-k2.5",
+  "kimi-k2-0711",
+  "moonshot-v1-8k",
+] as const
+
+/** 账户模型列表缓存：避免每次请求都打 /v1/models */
+let moonshotModelCache: { ids: string[]; at: number } | null = null
+const MOONSHOT_MODEL_CACHE_TTL_MS = 5 * 60_000
+
+/**
+ * 查询当前 Moonshot 账户可用的模型 ID 列表（GET /v1/models，缓存 5 分钟）。
+ * 账户无 key / key 占位 / 网络失败时返回空数组，调用方应回退到配置模型。
+ */
+async function listMoonshotModels(): Promise<string[]> {
+  const apiKey = process.env.MOONSHOT_API_KEY
+  if (isPlaceholderKey(apiKey)) return []
+  const now = Date.now()
+  if (moonshotModelCache && now - moonshotModelCache.at < MOONSHOT_MODEL_CACHE_TTL_MS) {
+    return moonshotModelCache.ids
+  }
+  // MOONSHOT_CHAT_URL 形如 {base}/chat/completions，取其 base 拼接 /models
+  const base = MOONSHOT_CHAT_URL.replace(/\/chat\/completions$/, "")
+  try {
+    const res = await fetch(`${base}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!res.ok) return []
+    const data = (await res.json()) as { data?: Array<{ id?: string }> }
+    const ids = (data.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === "string" && id.length > 0)
+    moonshotModelCache = { ids, at: now }
+    return ids
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 解析当前 Moonshot 账户实际可用的模型 ID。
+ * 优先级：调用方指定且账户可用 > MOONSHOT_MODEL_PRIORITY 首个可用 > 调用方指定原值 > DEFAULT_MOONSHOT_MODEL。
+ * 通过环境变量 MOONSHOT_MODEL 可强制指定（例如账户只开放了 kimi-k2.6）。
+ */
+export async function resolveMoonshotModel(preferred?: string): Promise<string> {
+  const forced = process.env.MOONSHOT_MODEL
+  if (forced) return forced
+  const ids = await listMoonshotModels()
+  if (preferred && ids.includes(preferred)) return preferred
+  for (const m of MOONSHOT_MODEL_PRIORITY) {
+    if (ids.includes(m)) return m
+  }
+  return preferred ?? DEFAULT_MOONSHOT_MODEL
+}
 
 /** */
 const ALL_PROVIDER_DEFAULTS: Record<string, { model: string; maxTokens: number; temperature: number }> = {
@@ -372,7 +470,7 @@ export async function callLlmText(options: CallLlmTextOptions): Promise<string> 
   } else if (provider === "zai") {
     result = await callOpenAICompatText({ endpoint: ZHIPU_CHAT_URL, apiKey: process.env.ZHIPU_API_KEY!, providerName: "Z.AI", systemPrompt, userPrompt, model, maxTokens, temperature: 0.4, signal })
   } else if (provider === "moonshot") {
-    result = await callOpenAICompatText({ endpoint: MOONSHOT_CHAT_URL, apiKey: process.env.MOONSHOT_API_KEY!, providerName: "Moonshot", systemPrompt, userPrompt, model, maxTokens, temperature: 1.0, signal })
+    result = await callOpenAICompatText({ endpoint: MOONSHOT_CHAT_URL, apiKey: process.env.MOONSHOT_API_KEY!, providerName: "Moonshot", systemPrompt, userPrompt, model: await resolveMoonshotModel(model), maxTokens, temperature: 1.0, signal })
   } else {
     // M11.2 stub providers
     throw new Error(
@@ -416,6 +514,7 @@ export interface CallDeepSeekTextOptions {
  */
 export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promise<string> {
   const { systemPrompt, userPrompt, model = DEFAULT_DEEPSEEK_MODEL, maxTokens = 2048, signal } = options
+  const apiModel = toDeepSeekApiModel(model)
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (isPlaceholderKey(apiKey)) {
     throw new Error("DEEPSEEK_API_KEY 未配置或为占位符（请将 .env.local 中的 REPLACE_ME_AFTER_ROTATION 替换为真实密钥）")
@@ -428,7 +527,7 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model,
+      model: apiModel,
       max_tokens: maxTokens,
       temperature: 0.4,
       messages: [
@@ -459,7 +558,7 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
   if (data.usage) {
     recordLlmUsage(
       "deepseek",
-      model,
+      apiModel,
       data.usage.prompt_tokens ?? 0,
       data.usage.completion_tokens ?? 0,
     )
@@ -675,6 +774,7 @@ export async function callDeepSeekJson(
     maxTokens = 4096,
     temperature = 0.4,
   } = options
+  const apiModel = toDeepSeekApiModel(model)
 
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey) {
@@ -695,7 +795,7 @@ export async function callDeepSeekJson(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model,
+        model: apiModel,
         max_tokens: maxTokens,
         temperature,
         response_format: { type: "json_object" },
@@ -810,6 +910,95 @@ export async function callMiniMaxJson(
   const content = data.choices?.[0]?.message?.content
   if (!content) {
     throw new Error("MiniMax 未返回内容")
+  }
+
+  return parseJsonLoose(content)
+}
+
+// ---- 通用 OpenAI 兼容 JSON 调用 ----
+
+export interface CallOpenAICompatJsonOptions {
+  /** API 端点（如 https://api.moonshot.cn/v1/chat/completions） */
+  endpoint: string
+  /** API Key */
+  apiKey: string
+  /** Provider 名称（用于错误消息） */
+  providerName: string
+  systemPrompt: string
+  userPrompt: string
+  model: string
+  maxTokens?: number
+  temperature?: number
+}
+
+/**
+ * 通用 OpenAI 兼容结构化 JSON 调用（Moonshot / Z.AI / 其他 OpenAI 兼容提供商共用）。
+ * 与 callDeepSeekJson / callMiniMaxJson 一致，使用 response_format: json_object 并要求模型
+ * 只输出 JSON，随后经 parseJsonLoose 解析。供 Answer Composition 等需要结构化输出的路径使用。
+ */
+export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions): Promise<unknown> {
+  const {
+    endpoint,
+    apiKey,
+    providerName,
+    systemPrompt,
+    userPrompt,
+    model,
+    maxTokens = 4096,
+    temperature = 0.4,
+  } = options
+
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error(`${providerName} API Key 未配置或为占位符`)
+  }
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+
+  let res: Response
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        temperature,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: controller.signal,
+    })
+  } catch (err) {
+    clearTimeout(timeoutId)
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`${providerName} 请求超时（60 秒未响应）`)
+    }
+    throw err
+  }
+  clearTimeout(timeoutId)
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "")
+    const classified = classifyUpstreamError(res.status)
+    throw Object.assign(
+      new Error(`${providerName} 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+      { upstreamStatus: res.status, classified },
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) {
+    throw new Error(`${providerName} 未返回内容`)
   }
 
   return parseJsonLoose(content)
@@ -1295,6 +1484,9 @@ async function streamOpenAICompatShared({
   //   用于向 MiniMax-M3 等多模态模型传递图片（如浏览器截图）。
   //   当 content 是字符串时，做非空兜底。
   const resolveTemperature = streamTemperature ?? 0.7
+  // DeepSeek 模型名归一化（最后一道兜底）：确保历史退役名 / 错误大小写不触发上游 400。
+  // 仅对 DeepSeek 生效；MiniMax / Z.AI / Moonshot 沿用原 model 名。
+  const apiModel = providerName.toLowerCase() === "deepseek" ? toDeepSeekApiModel(model) : model
   const ensureNonEmptyContent = (c: unknown): string => {
     if (typeof c === "string" && c.length > 0) return c
     // 空 content 占位符（不用空格 " "，避免被某些 API 的 trim 逻辑过滤）
@@ -1302,16 +1494,17 @@ async function streamOpenAICompatShared({
   }
 
   const body: Record<string, unknown> = {
-    model,
+    model: apiModel,
     max_tokens: maxTokens,
     temperature: resolveTemperature,
     stream: true,
     // 请求上游在流末尾下发真实 token 用量帧（OpenAI 兼容规范）。
-    // DeepSeek/Moonshot/Z.AI 已文档化支持；MiniMax 未确认该字段故跳过（其末帧通常自带 usage），
+    // 仅 DeepSeek / Moonshot 确认支持 stream_options.include_usage；
+    // Z.AI GLM 不接受该字段（会 400），MiniMax 未确认故跳过（其末帧通常自带 usage），
     // 避免未知字段被严格校验拒绝、破坏既有流式链路。
-    ...(providerName.toLowerCase() === "minimax"
-      ? {}
-      : { stream_options: { include_usage: true } }),
+    ...(["deepseek", "moonshot"].includes(providerName.toLowerCase())
+      ? { stream_options: { include_usage: true } }
+      : {}),
     messages: [
       { role: "system", content: ensureNonEmptyContent(system) },
       ...messages.map((m) => {
@@ -1352,7 +1545,9 @@ async function streamOpenAICompatShared({
     console.error(`[streamOpenAICompat] ${providerName} API 错误 ${res.status}:`, errBody.slice(0, 1000))
     console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as any[])?.map((m: any) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
     const classified = classifyUpstreamError(res.status)
-    throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status})`), {
+    // 把上游原始错误体拼进消息（如 "model not exist"），便于区分模型名错/模型未开通/额度问题，
+    // 避免用户只看到笼统的 "AI 服务请求失败 (404)"。
+    throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status}) ${errBody.slice(0, 200)}`), {
       upstreamStatus: res.status,
       upstreamBody: errBody.slice(0, 500),
       classified,
@@ -1371,7 +1566,7 @@ async function streamOpenAICompatShared({
     if (usagePromptTokens > 0 || usageCompletionTokens > 0) {
       recordLlmUsage(
         providerName.toLowerCase(),
-        model,
+        apiModel,
         usagePromptTokens,
         usageCompletionTokens,
         Date.now() - streamStartedAt,
