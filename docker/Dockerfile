@@ -157,7 +157,20 @@ RUN groupadd -g 1001 hermes && useradd -m -u 1001 -g 1001 -s /bin/bash hermes
 
 # 从 builder 复制 OpenClaw（全局 npm 包）
 COPY --from=builder /usr/local/lib/node_modules/openclaw /usr/local/lib/node_modules/openclaw
-COPY --from=builder /usr/local/bin/openclaw /usr/local/bin/openclaw
+# 修复（2026-08-28）：禁止 COPY /usr/local/bin/openclaw——builder 中它是指向
+# openclaw.mjs 的符号链接（2026-08-04 修复），而 Docker COPY 会解引用符号链接，
+# 落到运行镜像后退化为普通文件副本。launcher 以 import.meta.url 相对自身解析
+# ./dist/entry.js，副本游离在 /usr/local/bin/ 时必然抛
+# "missing dist/entry.(m)js (build output)"（生产 Gateway 不可达的根因）。
+# 改为在运行镜像内重建符号链接；末尾 --version 校验版本字符串——
+# 冒烟结论（2026-08-28 实测）：坏副本（符号链接被 COPY 解引用）跑 --version 走 help
+# fast-path 不 import dist，退出码仍为 0，仅版本退化为 "0.0.0"；好链接输出真实版本，
+# 故不能用退出码判成败，必须校验版本字符串 != 0.0.0。
+RUN ln -sf /usr/local/lib/node_modules/openclaw/openclaw.mjs /usr/local/bin/openclaw && \
+    v=$(openclaw --version) && \
+    echo "openclaw --version => $v" && \
+    echo "$v" | grep -qE '^OpenClaw [0-9]+\.' && \
+    ! echo "$v" | grep -q '0\.0\.0'
 
 # pnpm
 RUN corepack enable && corepack prepare pnpm@11.5.2 --activate

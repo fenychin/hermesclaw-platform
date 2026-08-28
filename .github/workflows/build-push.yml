@@ -90,6 +90,26 @@ jobs:
           echo "=== ffmpeg 版本 ==="
           docker run --rm --entrypoint ffmpeg "$IMAGE" -version | head -n 1
 
+      # D-P0 修复（2026-08-28）：部署前 openclaw 冒烟校验
+      # 背景：运行镜像曾用 COPY --from=builder /usr/local/bin/openclaw 把符号链接
+      #     解引用为普通文件，launcher 以 import.meta.url 相对自身解析 ./dist/entry.js
+      #     失败，抛 "missing dist/entry.(m)js" → 渠道页 Gateway 不可达。
+      # 判别信号：坏副本跑 --version 走 help fast-path 不 import dist，退出码仍为 0，
+      #     仅版本退化为 "0.0.0"；好链接输出真实版本。故校验版本字符串，而非退出码。
+      - name: Verify openclaw in image (smoke)
+        env:
+          IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+        run: |
+          echo "=== openclaw 版本（部署前 smoke，防符号链接被 COPY 解引用导致 Gateway 不可达）==="
+          VERSION=$(docker run --rm --entrypoint openclaw "$IMAGE" --version)
+          echo "openclaw --version => $VERSION"
+          echo "$VERSION" | grep -qE '^OpenClaw [0-9]+\.'
+          if echo "$VERSION" | grep -q '0\.0\.0'; then
+            echo "❌ openclaw 版本退化为 0.0.0，符号链接被 COPY 解引用（Gateway 将不可达）"
+            exit 1
+          fi
+          echo "✅ openclaw 可用：$VERSION"
+
       - name: Summary
         run: |
           echo "### 镜像构建完成" >> $GITHUB_STEP_SUMMARY
