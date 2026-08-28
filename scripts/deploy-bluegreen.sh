@@ -233,9 +233,13 @@ bg_promote() {
   ok "active-color → $TARGET（prev=$ACTIVE）"
 
   # 3. sidecar 指向新活跃色（--no-deps 不误拉起单实例 app；--force-recreate 应用新 env）
+  # 修复（2026-08-29）：browser-vnc 必须一并拉起，否则 LIVE_BROWSER_MODE=vnc 时
+  # 动态浏览器会因 browser-vnc 未运行而报 getaddrinfo ENOTFOUND browser-vnc → HTTP 500。
   log "recreate sidecar 指向 $TARGET ..."
   bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$TARGET ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
     && ok "sidecar 已指向 app-$TARGET" || warn "sidecar recreate 失败（可用 ACTIVE_APP_HOST=app-$TARGET 手动重跑）"
+  bg_compose "IMAGE_TAG=x" "up -d browser-vnc --no-deps" 2>/dev/null \
+    && ok "browser-vnc 已拉起" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
 
   # 4. 排空等待旧色（给存量 SSE/WS 自然完成时间）
   log "等待旧色 $ACTIVE 排空（上限 ${DRAIN_TIMEOUT}s）..."
@@ -303,6 +307,8 @@ bg_rollback() {
   write_active "$PREV" "$ACTIVE"
   bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
     && ok "sidecar 已指向 app-$PREV" || warn "sidecar recreate 失败"
+  bg_compose "IMAGE_TAG=x" "up -d browser-vnc --no-deps" 2>/dev/null \
+    && ok "browser-vnc 已拉起" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
   ok "回滚完成：流量已回到 $PREV"
 }
 
