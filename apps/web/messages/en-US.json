@@ -124,7 +124,7 @@
       "connectors": "Connector Auth",
       "channels": "Channels",
       "mcp": "MCP Servers",
-      "capabilities": "Capabilities",
+      "capabilities": "Capability Registry",
       "industryPacks": "Industry Packs",
       "browserProfiles": "Browser Profiles",
       "kanban": "Kanban",

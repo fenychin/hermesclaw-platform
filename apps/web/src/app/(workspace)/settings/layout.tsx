@@ -110,7 +110,9 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 普通用户无需区分 MCP 与连接器。页面保留（/settings/mcp-servers URL 可达），
       // 由连接器页（/brain/connectors）「通过 MCP 接入」入口跳转管理。
       // { labelKey: "items.mcp", href: "/settings/mcp-servers", icon: Server },
-      { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu },
+      // 能力注册表：Capability Registry 是基础设施级监控视图（系统自动注册组件 + 健康趋势），
+      // 普通用户无操作价值且易误解为"需要手动注册"，仅全局管理员可见（与 models/channels 同款 adminOnly 惯例）
+      { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu, adminOnly: true },
       { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
       { labelKey: "items.browserProfiles", href: "/settings/system?section=browser-profiles", icon: Globe },
