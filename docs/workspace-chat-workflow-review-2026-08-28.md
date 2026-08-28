@@ -314,3 +314,88 @@ flowchart TD
 
 不要继续在 `page-client.tsx` 中按路径打补丁。当前页面已经承担了路由、意图分流、模型选择、插件、浏览器、搜索、深度研究、文件、Agent 和渲染路径等过多职责。短期修 P0 后，应把 `handleSend`、`handleSearchSend`、`handleUpgradeToDeepResearch` 收敛为一个 `ConversationRunController`：前端只提交意图与上下文，服务端返回 run 状态、证据、工具事件和产物。这样后续新增任何格式或工具，都不会再出现“旧路径能做、新路径丢失”的裂缝。
 
+## 13. 复审补充：流式版式与视觉输出
+
+### 13.1 复审结论
+
+主报告中的深度研究残留、双路径能力分叉和 Artifact 链路缺口均复核成立。但流式渲染部分需要修正一个关键表述：代码中的 `StreamdownRenderer` 只是组件名，实际实现已经改用 `react-markdown` + `remark-gfm` + `remark-math` + `rehype-highlight`。`isStreaming` 目前主要影响 ThinkingBlock，并没有进入 Markdown 解析层，也没有未闭合 Markdown 修复。相关注释中“Streamdown 内置 remend / parseIncompleteMarkdown”的说法已经过期。
+
+这意味着流式体验的最大视觉风险不是缺少统一渲染器，而是“半截 Markdown 被当成完整 Markdown 全量重渲染”。生成中的表格、代码块、列表、标题可能先按错误结构渲染，几秒后跳变；长回答会在每个 delta 上重新解析和重建 Markdown 树。
+
+### 13.2 流式版式路径
+
+```mermaid
+flowchart TD
+  SSE[SSE delta] --> Legacy{渲染路径}
+
+  Legacy -->|旧 /api/chat| Raw[streamingContent 全量更新]
+  Raw --> Markdown[MarkdownRenderer]
+  Markdown --> Actual[StreamdownRenderer 组件]
+  Actual --> RMD[react-markdown 全量解析]
+  RMD --> DOM[Markdown DOM 全量重建]
+  DOM --> Scroll[无条件 scrollIntoView]
+
+  SSE --> Answer[Answer Runtime]
+  Answer --> Reducer[deltaBySection 全量累积]
+  Reducer --> Preview[AnswerStreamCard 临时预览]
+  Preview --> Slice[多 section 合并 + 2000 字符截断]
+  Slice --> Markdown
+
+  Preview -->|terminal| Final[AnswerMessageCard]
+  Final --> LayoutShift[状态卡消失 + 内容/证据/治理卡重排]
+```
+
+### 13.3 发现清单
+
+| 级别 | 发现 | 代码证据 | 视觉影响 | 建议修复 |
+| --- | --- | --- | --- | --- |
+| P0 | 流式参数没有进入 Markdown 解析层，也没有未闭合语法修复。 | `markdown-renderer.tsx` 将 `isStreaming` 传给渲染组件；`streamdown-renderer.tsx` 的 `ReactMarkdown` 没有接收或使用该参数。 | 半截表格、代码块、加粗、列表会按错误 DOM 渲染，随后跳变。 | 引入流式 Markdown parser 或在 delta 边界做块级缓冲；只对已闭合的 block 提交渲染。 |
+| P0 | 旧路径每个 SSE delta 直接 `setStreamingContent(fullContent)`。 | `useChat.ts` 的 `onData` 中无节流。 | 长回答每个 token/片段都触发 React 重渲染和 Markdown 全量解析，低端设备易掉帧。 | 用 16ms/32ms RAF 或 80-120ms fixed-interval 合并 delta，流结束立即 flush。 |
+| P0 | 自动滚动无条件触发，不判断用户是否上滚。 | `conversation-area.tsx` 依赖 `messages / streamingContent / renderableMessages` 后调用 `scrollIntoView`。 | 用户往上查看报告或代码时被反复拉回底部。 | 维护 `isNearBottom`；只有距离底部小于 80-120px 时自动跟随，用户上滚后显示“回到最新”。 |
+| P1 | Answer Runtime 临时预览把多个 section 直接 `join("\n")` 并截断 2000 字符。 | `answer-stream-card.tsx` 的临时 delta 预览。 | Markdown 结构可能被拼接破坏；2000 字符截断可能在表格/代码块中间断开。 | 按 section 独立渲染，或只预览当前 section；截断必须按块边界并显示省略卡。 |
+| P1 | 流式状态卡 `aria-live="polite"` 包含持续变化的完整预览内容。 | `answer-stream-card.tsx` 根节点使用 `aria-live`，内部渲染 Markdown delta。 | 屏幕阅读器可能随每个 delta 反复播报，可访问性受损。 | 状态变更单独放 `aria-live`，正文预览移出 live region。 |
+| P1 | 流式卡切终态卡时缺少高度和结构过渡。 | `AnswerStreamCard` 清空 delta 后切换 `AnswerMessageCard`。 | 用户看到预览消失、标题/摘要/证据/治理卡重新占位，长回答易产生明显跳动。 | 保留同一外层高度骨架或使用布局动画；终态先渲染主结论，治理和证据面板延迟展开。 |
+| P1 | 深度研究进度条固定 20 秒推进到 95%，但任务可运行 330 秒。 | `conversation-area.tsx` 的 `deep-research-progress` 动画。 | 前几十秒后进度长期停在 95%，用户容易误判卡死。 | 改为阶段态进度或基于 ResearchRun 事件的阶段指示，不伪造时间比例。 |
+| P1 | 动态浏览器开启后，主聊天与浏览器始终横向分栏，未提供移动端折叠/抽屉策略。 | `page-client.tsx` 中左栏默认 65%、右栏默认 35%。 | 小屏上左栏过窄，流式 Markdown、表格、代码块和操作按钮都会被挤压。 | 小屏改为浏览器抽屉或全屏切换；主聊天最小内容宽度不得低于约 320px。 |
+| P2 | Markdown 表格有局部横向滚动，但单元格没有统一换行策略；结构化 `AnswerTable` 表头和单元格使用 `whitespace-nowrap`。 | `streamdown-renderer.tsx` 的 table 映射；`answer-table.tsx`。 | 长句、长 URL 会让表格过宽，局部滚动可防止破版但降低扫读效率。 | 长文本列允许换行，短枚举列保持 nowrap；表格底部加滚动提示。 |
+
+### 13.4 目标流式渲染设计
+
+```mermaid
+stateDiagram-v2
+  [*] --> Buffering
+  Buffering --> StableBlock: 检测到已闭合段落/列表/表格/代码块
+  StableBlock --> Rendering: RAF 合并 delta
+  Rendering --> StableBlock: 追加新 delta
+  StableBlock --> Terminal: 服务端 completed
+  Terminal --> FinalProjection: 渲染 AnswerViewModel / ResearchAnswer
+  Buffering --> Error: failed / timeout
+  Error --> Recoverable: 显示已保留内容 + 重试
+```
+
+建议实现原则：
+
+1. **先状态，后正文**：状态、错误、取消和工具事件使用轻量 status bar；正文预览与状态分离。
+2. **只渲染稳定块**：未闭合表格或代码块先显示结构化 skeleton，不强行渲染半截语法。
+3. **节流但不延迟终态**：delta 用 RAF 或 80-120ms 合并；completed / failed / cancelled 立即 flush。
+4. **滚动是用户意图**：靠近底部才自动跟随；用户上滚后停止跟随并给出“回到最新”。
+5. **同一视觉系统**：流式、partial、final、恢复内容使用同一排版 token、代码块、表格和卡片层级。
+6. **移动端优先约束**：聊天主栏保底宽度；浏览器、Artifact、证据必须使用抽屉或覆盖层，不与正文抢宽度。
+
+### 13.5 需要新增的测试
+
+1. 半截 Markdown：`| 表头 |`、` ```python\nprint`、`**加粗` 不得长期渲染成错误结构；终态后正确渲染。
+2. 滚动控制：用户上滚后新 delta 不改变视口；“回到最新”点击后跟随。
+3. 性能：10k 字符 Markdown 流式更新时，单位时间 Markdown 解析次数和 React commit 次数有上限。
+4. 终态过渡：`AnswerStreamCard -> AnswerMessageCard` 主标题和结论位置不发生明显跳动。
+5. 小屏 375px：开启动态浏览器、长表格、长代码、中文长词同时存在，页面不横向滚动，按钮不遮挡正文。
+6. 屏幕阅读器：状态变化最多播报一次，正文 delta 不进入 live region。
+
+### 13.6 复审后的执行顺序调整
+
+原第 0 期继续保留，但应插入两个流式止血项：
+
+1. 在 `AnswerStreamCard` 中取消 2000 字符拼接预览，改为当前 section 预览或纯状态卡。
+2. 给旧路径自动滚动增加 `isNearBottom` 判断，并给 `streamingContent` 更新加 RAF 合并。
+
+第 1 期应把“流式渲染协议”纳入 `ConversationRun` 设计：协议至少包含 `blockId`、`blockStatus`、`sectionId`、`language`、`isComplete`、`streamRevision`，让前端能区分稳定块、临时块和终态投影。否则后续 Artifact、工具事件和结构化回答仍会各自产生一套视觉行为。

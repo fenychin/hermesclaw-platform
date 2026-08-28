@@ -449,9 +449,6 @@ export function ConversationArea({
     if (!shouldFollowOutputRef.current) return;
     scrollToLatest(isStreaming ? "auto" : "smooth");
   }, [messages, streamingContent, renderableMessages, isStreaming, scrollToLatest]);
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent, renderableMessages]);
 
   /** 沉淀为技能:收集对话内容,创建技能记录
    *

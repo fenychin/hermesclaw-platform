@@ -239,6 +239,7 @@ export function useChat() {
   // 挂载时：尝试回放积压对话（计数已在 lazy init 就绪，此处只 flush）
   // flush 内部 setState 仅在异步成功后触发，非同步级联渲染
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- flush 为 async，setState 仅在 await 后触发（非同步级联）
     flush().catch(() => {});
   }, [flush]);
 
