@@ -20,7 +20,6 @@ import {
   GitBranch,
   ShieldCheck,
   ScrollText,
-  PackageOpen,
   Globe,
   MessageSquare,
   // §L.18：从智慧大脑收回的 4 个治理面入口
@@ -113,7 +112,11 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 能力注册表：Capability Registry 是基础设施级监控视图（系统自动注册组件 + 健康趋势），
       // 普通用户无操作价值且易误解为"需要手动注册"，仅全局管理员可见（与 models/channels 同款 adminOnly 惯例）
       { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu, adminOnly: true },
-      { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },
+      // 行业包管理：与「智慧大脑 → 行业包」(brainNav，navigation.ts) 指向同一页面 /industry-packs，
+      // 属于重复导航面，从设置侧栏移除（2026-08-28）。页面本身保留——/industry-packs 仍被
+      // 仪表盘、升级弹窗、推荐工作流等深度链接引用，智慧大脑侧栏为唯一入口。
+      // 如后续需要恢复独立入口，取消注释并重新引入 PackageOpen 图标即可。
+      // { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
       { labelKey: "items.browserProfiles", href: "/settings/system?section=browser-profiles", icon: Globe },
       // §L.18：从智慧大脑收回的 4 个治理面入口（合适的时候再提炼为独立分区）
