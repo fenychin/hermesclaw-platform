@@ -192,4 +192,37 @@ test.describe("动态浏览器 E2E", () => {
 
     await screenshot(page, "D-after-stop")
   })
+
+  // ==========================================================================
+  // E. 创建配置文件入口（hover 展开子菜单 → 点击跳转浏览器画像设置页）
+  // ==========================================================================
+
+  test("E. hover「动态浏览器」→ 子菜单含 active 画像 + 点击「创建配置文件」跳转", async ({ page }) => {
+    await page.getByTestId("add-menu-btn").click()
+    const dynamicBrowserItem = page.getByTestId("add-menu-dynamic-browser")
+    await dynamicBrowserItem.waitFor({ state: "visible", timeout: 5_000 })
+
+    // hover 展开浏览器子菜单
+    await dynamicBrowserItem.hover()
+    const createButton = page.getByTestId("add-menu-create-browser-profile")
+    await createButton.waitFor({ state: "visible", timeout: 5_000 })
+
+    // 子菜单应同时展示 active 画像
+    await expect(page.getByTestId(`add-menu-browser-profile-${MOCK_PROFILE_ID}`)).toBeVisible()
+    await expect(page.getByTestId("add-menu-browser-profile-list")).toContainText("E2E Test Profile")
+
+    await screenshot(page, "E-browser-submenu")
+
+    // 点击创建配置文件 → 跳转 settings 页
+    await createButton.click()
+    await expect(page).toHaveURL(/\/settings\/system\?section=browser-profiles/, {
+      timeout: 10_000,
+    })
+
+    // 设置页渲染浏览器画像表单
+    await expect(page.getByText("浏览器画像", { exact: true })).toBeVisible()
+    await expect(page.getByTestId("browser-profile-create-btn")).toBeVisible()
+
+    await screenshot(page, "E-settings-page")
+  })
 })

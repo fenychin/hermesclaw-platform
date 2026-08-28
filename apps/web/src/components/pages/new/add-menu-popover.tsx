@@ -42,10 +42,12 @@ import {
   CloudUpload,
   Globe,
   Store,
+  Plus,
   AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import type { Connector } from "@/types/connector";
 import { useSmartPosition } from "@/hooks/use-smart-position";
 
@@ -72,6 +74,13 @@ interface InstalledPluginItem {
 /** 社区插件是否：未经验证，需强化提示 */
 function isCommunity(p: { trust?: InstalledPluginItem["trust"] }): boolean {
   return p.trust?.trust === "community";
+}
+
+/** 浏览器画像（子菜单展示用，仅 active 项参与列表渲染） */
+interface BrowserProfileSubmenuItem {
+  profileId: string;
+  name: string;
+  status: string;
 }
 
 interface AddMenuDropdownProps {
@@ -141,6 +150,10 @@ export function AddMenuDropdown({
   const pluginSubmenuRef = useRef<HTMLDivElement | null>(null);
   const pluginSearchInputRef = useRef<HTMLInputElement | null>(null);
   const pluginCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── 浏览器子菜单 refs（复用连接器/插件子菜单交互模式） ──
+  const browserItemRef = useRef<HTMLButtonElement | null>(null);
+  const browserSubmenuRef = useRef<HTMLDivElement | null>(null);
+  const browserCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 修复 v3.44.04-dev：使用 useSmartPosition 智能方向调整
   const { position, menuRef, isFlipped } = useSmartPosition({
@@ -166,6 +179,13 @@ export function AddMenuDropdown({
   const [plugins, setPlugins] = useState<InstalledPluginItem[] | null>(null);
   const [pluginsLoading, setPluginsLoading] = useState(false);
   const [pluginsError, setPluginsError] = useState<string | null>(null);
+
+  // ── 浏览器子菜单状态（数据源 /api/browser/profiles，展示 active 画像 + 创建入口） ──
+  const [browserSubmenuOpen, setBrowserSubmenuOpen] = useState(false);
+  const [browserPos, setBrowserPos] = useState<{ top: number; left: number } | null>(null);
+  const [browserProfiles, setBrowserProfiles] = useState<BrowserProfileSubmenuItem[] | null>(null);
+  const [browserProfilesLoading, setBrowserProfilesLoading] = useState(false);
+  const [browserProfilesError, setBrowserProfilesError] = useState<string | null>(null);
 
   // ---- 仅展示「已连接」连接器 + 搜索过滤 ----
   // 关键：过滤掉 status !== "connected" 的（已断连 / 错误 / 正在连接 / 仅 available）
@@ -198,10 +218,8 @@ export function AddMenuDropdown({
 
   // ---- 插件子菜单位置追踪（依赖"插件"项的 ref） ----
   useEffect(() => {
-    if (!pluginSubmenuOpen) {
-      setPluginPos(null);
-      return;
-    }
+    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
+    if (!pluginSubmenuOpen) return;
     const update = () => {
       const el = pluginsItemRef.current;
       if (!el) return;
@@ -217,13 +235,30 @@ export function AddMenuDropdown({
     };
   }, [pluginSubmenuOpen]);
 
+  // ---- 浏览器子菜单位置追踪（依赖"动态浏览器"项的 ref） ----
+  useEffect(() => {
+    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
+    if (!browserSubmenuOpen) return;
+    const update = () => {
+      const el = browserItemRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setBrowserPos({ top: rect.top - 4, left: rect.right + 4 });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [browserSubmenuOpen]);
+
   // ---- 拉取外部插件列表（插件子菜单首次展开时触发） ----
   useEffect(() => {
     if (!pluginSubmenuOpen) return;
     if (plugins !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
     let cancelled = false;
-    setPluginsLoading(true);
-    setPluginsError(null);
     fetch("/api/plugins/external")
       .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
       .then(({ ok, j }) => {
@@ -245,6 +280,32 @@ export function AddMenuDropdown({
     };
   }, [pluginSubmenuOpen, plugins]);
 
+  // ---- 拉取浏览器画像列表（浏览器子菜单首次展开时触发） ----
+  useEffect(() => {
+    if (!browserSubmenuOpen) return;
+    if (browserProfiles !== null) return; // 已加载则跳过
+    let cancelled = false;
+    fetchWithWorkspace("/api/browser/profiles")
+      .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (!ok || j?.success === false) {
+          throw new Error(j?.error?.message || j?.error || "加载浏览器画像失败");
+        }
+        const list = (j?.data?.profiles ?? []) as BrowserProfileSubmenuItem[];
+        setBrowserProfiles(list);
+        setBrowserProfilesLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBrowserProfilesError(err instanceof Error ? err.message : "加载浏览器画像失败");
+        setBrowserProfilesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [browserSubmenuOpen, browserProfiles]);
+
   // ---- 子菜单展开时自动聚焦搜索框（连续多选场景的肌肉记忆） ----
   useEffect(() => {
     if (!submenuOpen) return;
@@ -257,10 +318,8 @@ export function AddMenuDropdown({
 
   // ---- 子菜单位置追踪（依赖"连接器"项的 ref） ----
   useEffect(() => {
-    if (!submenuOpen) {
-      setSubmenuPos(null);
-      return;
-    }
+    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
+    if (!submenuOpen) return;
     const update = () => {
       const el = connectorsItemRef.current;
       if (!el) return;
@@ -282,8 +341,6 @@ export function AddMenuDropdown({
     if (!submenuOpen) return;
     if (connectors !== null) return; // 已加载则跳过
     let cancelled = false;
-    setConnectorsLoading(true);
-    setConnectorsError(null);
     fetch("/api/connectors")
       .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
       .then(({ ok, j }) => {
@@ -312,6 +369,7 @@ export function AddMenuDropdown({
       if (menuRef.current && menuRef.current.contains(target)) return;
       if (submenuRef.current && submenuRef.current.contains(target)) return;
       if (pluginSubmenuRef.current && pluginSubmenuRef.current.contains(target)) return;
+      if (browserSubmenuRef.current && browserSubmenuRef.current.contains(target)) return;
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       onClose();
     };
@@ -333,6 +391,10 @@ export function AddMenuDropdown({
       closeTimerRef.current = null;
     }
     setSubmenuOpen(true);
+    if (connectors === null) {
+      setConnectorsLoading(true);
+      setConnectorsError(null);
+    }
   };
   const scheduleCloseSubmenu = () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -360,6 +422,10 @@ export function AddMenuDropdown({
       pluginCloseTimerRef.current = null;
     }
     setPluginSubmenuOpen(true);
+    if (plugins === null) {
+      setPluginsLoading(true);
+      setPluginsError(null);
+    }
   };
   const scheduleClosePluginSubmenu = () => {
     if (pluginCloseTimerRef.current) clearTimeout(pluginCloseTimerRef.current);
@@ -380,6 +446,44 @@ export function AddMenuDropdown({
     };
   }, []);
 
+  // ---- 浏览器子菜单 hover 缓冲（同连接器：80ms 延迟关闭） ----
+  const openBrowserSubmenu = () => {
+    if (browserCloseTimerRef.current) {
+      clearTimeout(browserCloseTimerRef.current);
+      browserCloseTimerRef.current = null;
+    }
+    setBrowserSubmenuOpen(true);
+    if (browserProfiles === null) {
+      setBrowserProfilesLoading(true);
+      setBrowserProfilesError(null);
+    }
+  };
+  const scheduleCloseBrowserSubmenu = () => {
+    if (browserCloseTimerRef.current) clearTimeout(browserCloseTimerRef.current);
+    browserCloseTimerRef.current = setTimeout(() => {
+      setBrowserSubmenuOpen(false);
+      browserCloseTimerRef.current = null;
+    }, 80);
+  };
+  const cancelCloseBrowserSubmenu = () => {
+    if (browserCloseTimerRef.current) {
+      clearTimeout(browserCloseTimerRef.current);
+      browserCloseTimerRef.current = null;
+    }
+  };
+  useEffect(() => {
+    return () => {
+      if (browserCloseTimerRef.current) clearTimeout(browserCloseTimerRef.current);
+    };
+  }, []);
+
+  // ---- 当前 active 画像名（作为"动态浏览器"项右侧提示，无则留空） ----
+  const activeProfileName = useMemo(() => {
+    if (!browserProfiles) return "";
+    const active = browserProfiles.find((p) => p.status === "active");
+    return active?.name ?? "";
+  }, [browserProfiles]);
+
   // ---- 操作 ----
   const handlePickFile = () => {
     onPickFile();
@@ -388,6 +492,11 @@ export function AddMenuDropdown({
   const handleOpenLiveBrowser = () => {
     onOpenLiveBrowser();
     onClose();
+  };
+  // 创建配置文件 → 跳转浏览器画像设置页（新用户使用动态浏览器的关键入口）
+  const handleCreateBrowserProfile = () => {
+    onClose();
+    router.push("/settings/system?section=browser-profiles");
   };
   const handleManageConnectors = () => {
     onClose();
@@ -451,19 +560,31 @@ export function AddMenuDropdown({
           <span className="flex-1 text-left">上传文件或照片</span>
         </button>
 
-        {/* 2. 动态浏览器（独立入口，不依赖搜索流程） */}
+        {/* 2. 动态浏览器（hover 展开子菜单：active 画像 + 创建配置文件；点击仍直接打开实时浏览器） */}
         <button
+          ref={browserItemRef}
           type="button"
+          onMouseEnter={openBrowserSubmenu}
+          onMouseLeave={scheduleCloseBrowserSubmenu}
           onClick={handleOpenLiveBrowser}
           className={cn(
             "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
             "text-foreground/80 hover:bg-accent hover:text-foreground",
+            browserSubmenuOpen && "bg-accent text-foreground",
           )}
           role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={browserSubmenuOpen}
           data-testid="add-menu-dynamic-browser"
         >
           <Globe className="size-3.5 text-foreground/60 shrink-0" />
           <span className="flex-1 text-left">动态浏览器</span>
+          {activeProfileName && (
+            <span className="text-[11px] text-muted-foreground truncate max-w-28 shrink-0">
+              {activeProfileName}
+            </span>
+          )}
+          <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
         </button>
 
         {/* 3. 连接器（hover 展开子菜单） */}
@@ -472,7 +593,14 @@ export function AddMenuDropdown({
           type="button"
           onMouseEnter={openSubmenu}
           onMouseLeave={scheduleCloseSubmenu}
-          onClick={() => setSubmenuOpen((v) => !v)}
+          onClick={() => {
+            const willOpen = !submenuOpen;
+            setSubmenuOpen(willOpen);
+            if (willOpen && connectors === null) {
+              setConnectorsLoading(true);
+              setConnectorsError(null);
+            }
+          }}
           className={cn(
             "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
             "text-foreground/80 hover:bg-accent hover:text-foreground",
@@ -827,6 +955,94 @@ export function AddMenuDropdown({
               <Store className="size-3.5 shrink-0" />
               <span className="flex-1 text-left">插件市场（安装 / 卸载）</span>
               <ChevronRight className="size-3 shrink-0" />
+            </button>
+          </div>
+        </motion.div>
+      </AnimatePresenceHelper>
+
+      {/* 二级子菜单：浏览器画像（active 画像快捷打开 + 创建配置文件入口） */}
+      <AnimatePresenceHelper open={browserSubmenuOpen}>
+        <motion.div
+          ref={browserSubmenuRef}
+          initial={{ opacity: 0, x: -4 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -4 }}
+          transition={{ duration: 0.12 }}
+          onMouseEnter={cancelCloseBrowserSubmenu}
+          onMouseLeave={scheduleCloseBrowserSubmenu}
+          style={{
+            position: "fixed",
+            top: browserPos?.top ?? -9999,
+            left: browserPos?.left ?? -9999,
+            visibility: browserPos ? "visible" : "hidden",
+          }}
+          className={cn(
+            "z-50",
+            "min-w-56 rounded-lg border border-border shadow-xl",
+            "bg-popover text-popover-foreground p-1",
+          )}
+          role="menu"
+          aria-label="浏览器画像列表"
+          data-testid="add-menu-browser-submenu"
+        >
+          {/* 画像列表（仅 status === "active"） */}
+          {browserProfilesLoading && (
+            <div className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>正在加载画像…</span>
+            </div>
+          )}
+
+          {browserProfilesError && (
+            <div className="px-2.5 py-2 text-[12px] text-red-500">{browserProfilesError}</div>
+          )}
+
+          {browserProfiles &&
+            browserProfiles.filter((p) => p.status === "active").length === 0 && (
+              <div className="px-2.5 py-2 text-[12px] text-muted-foreground">
+                暂无 active 画像，请先创建
+              </div>
+            )}
+
+          {browserProfiles &&
+            browserProfiles.filter((p) => p.status === "active").length > 0 && (
+              <div className="max-h-40 overflow-y-auto" data-testid="add-menu-browser-profile-list">
+                {browserProfiles
+                  .filter((p) => p.status === "active")
+                  .map((p) => (
+                    <button
+                      key={p.profileId}
+                      type="button"
+                      onClick={handleOpenLiveBrowser}
+                      className={cn(
+                        "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors text-left",
+                        "text-foreground/80 hover:bg-accent hover:text-foreground",
+                      )}
+                      role="menuitem"
+                      data-testid={`add-menu-browser-profile-${p.profileId}`}
+                    >
+                      <Globe className="size-3.5 text-foreground/60 shrink-0" />
+                      <span className="flex-1 truncate">{p.name}</span>
+                      <Check className="size-3.5 text-primary shrink-0" />
+                    </button>
+                  ))}
+              </div>
+            )}
+
+          {/* 创建配置文件 → 跳转浏览器画像设置页 */}
+          <div className="mt-1 pt-1 border-t border-border/60">
+            <button
+              type="button"
+              onClick={handleCreateBrowserProfile}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+                "text-foreground/80 hover:bg-accent hover:text-foreground",
+              )}
+              role="menuitem"
+              data-testid="add-menu-create-browser-profile"
+            >
+              <Plus className="size-3.5 text-foreground/60 shrink-0" />
+              <span className="flex-1 text-left">创建配置文件</span>
             </button>
           </div>
         </motion.div>
