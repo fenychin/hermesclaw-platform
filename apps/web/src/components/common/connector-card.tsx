@@ -614,6 +614,7 @@ export function ConnectorCard({
                           onChange={(e) => setWizardCredentials({ ...wizardCredentials, [envKey]: e.target.value })}
                           className="w-full bg-accent border border-border rounded-lg pl-3 pr-10 py-2 font-mono text-[11px] placeholder-muted-foreground focus:outline-none focus:border-brand transition-colors text-foreground"
                           placeholder={`请输入 ${envKey} 的值`}
+                          autoComplete="new-password"
                           required
                         />
                         <button

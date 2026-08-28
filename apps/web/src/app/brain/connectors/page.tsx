@@ -1413,6 +1413,7 @@ function ConnectorDrawer({
                             setCreds((p) => ({ ...p, [v.key]: e.target.value }))
                           }
                           placeholder={v.placeholder || `填写 ${v.key}`}
+                          autoComplete="new-password"
                           className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-lg border px-3 py-2 pr-9 text-xs outline-none focus:border-brand/50"
                         />
                         <button
@@ -2277,6 +2278,7 @@ export default function ConnectorsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="搜索连接器…"
+              autoComplete="off"
               className="bg-card border-border text-foreground placeholder:text-hint w-full rounded-xl border py-2 pl-9 pr-4 text-sm outline-none transition-colors focus:border-brand/50"
             />
           </div>
