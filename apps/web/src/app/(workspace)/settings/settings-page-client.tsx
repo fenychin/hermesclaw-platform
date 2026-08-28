@@ -29,7 +29,6 @@ import {
   AlertCircle,
   Power,
   PowerOff,
-  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -532,17 +531,10 @@ function BrowserProfilesSettings() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
-  const [newSites, setNewSites] = useState("")
   const [error, setError] = useState<string | null>(null)
   // P0 修复：DELETE/PATCH 状态追踪（per-profile）
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
-  // P1 修复：高级选项折叠 + 字段消费（description / userAgent / cookieScopes / javaScriptEnabled）
-  const [showAdvanced, setShowAdvanced] = useState(false)
-  const [newDescription, setNewDescription] = useState("")
-  const [newUserAgent, setNewUserAgent] = useState("")
-  const [newCookieScopes, setNewCookieScopes] = useState("")
-  const [newJsEnabled, setNewJsEnabled] = useState(true)
 
   const fetchProfiles = async () => {
     setLoading(true)
@@ -579,24 +571,9 @@ function BrowserProfilesSettings() {
     }
     setCreating(true)
     try {
-      const targetSites = newSites
-        .split(/[,，\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-      // P1 修复：cookieScopes 与 targetSites 解析规则一致（逗号/空格分隔）
-      const cookieScopes = newCookieScopes
-        .split(/[,，\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
       const payload: Record<string, unknown> = {
         name: newName.trim(),
-        targetSites,
-        javaScriptEnabled: newJsEnabled,
       }
-      // P1 修复：高级字段仅在用户填写时传入，避免覆盖后端默认值
-      if (newDescription.trim()) payload.description = newDescription.trim()
-      if (newUserAgent.trim()) payload.userAgent = newUserAgent.trim()
-      if (cookieScopes.length > 0) payload.cookieScopes = cookieScopes
 
       const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "POST",
@@ -609,14 +586,8 @@ function BrowserProfilesSettings() {
         toast.error("创建失败", { description: json.error ?? `HTTP ${res.status}` })
       } else {
         toast.success(`已创建浏览器画像: ${newName.trim()}`)
-        // 重置所有输入
+        // 重置输入
         setNewName("")
-        setNewSites("")
-        setNewDescription("")
-        setNewUserAgent("")
-        setNewCookieScopes("")
-        setNewJsEnabled(true)
-        setShowAdvanced(false)
         await fetchProfiles()
       }
     } catch (err) {
@@ -710,93 +681,22 @@ function BrowserProfilesSettings() {
       {/* 说明：何时需要 */}
       <div className="mb-6 bg-warning/5 border border-warning/20 rounded-lg px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-        <div className="space-y-1">
-          <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。</p>
-          <p>Cookie 加密、代理池、自动轮换等高级配置可后续扩展；当前已支持基础字段：targetSites / User-Agent / Cookie 作用域 / JS 开关。</p>
-        </div>
+        <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。Cookie 加密、代理池、自动轮换等高级配置可后续扩展。</p>
       </div>
 
       {/* 创建表单 */}
       <div className="bg-card border border-border rounded-2xl p-5 mb-6 space-y-3">
         <h3 className="text-sm font-semibold text-foreground">创建新画像</h3>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="例：default / github-research / perplexity-pro"
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">目标站点（逗号分隔，可选）</label>
-            <input
-              type="text"
-              value={newSites}
-              onChange={(e) => setNewSites(e.target.value)}
-              placeholder="github.com, www.perplexity.ai"
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="例：default / github-research / perplexity-pro"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
         </div>
-
-        {/* P1 修复：高级选项折叠区（description / userAgent / cookieScopes / javaScriptEnabled） */}
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors pt-1"
-          aria-expanded={showAdvanced}
-        >
-          <ChevronDown className={cn("size-3 transition-transform", showAdvanced && "rotate-180")} />
-          {showAdvanced ? "收起高级选项" : "展开高级选项"}
-        </button>
-        {showAdvanced && (
-          <div className="space-y-3 pt-1 border-t border-border/60 mt-1">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">描述（可选）</label>
-              <input
-                type="text"
-                value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
-                placeholder="例：用于 GitHub 私有仓库抓取的画像"
-                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">User-Agent（可选）</label>
-                <input
-                  type="text"
-                  value={newUserAgent}
-                  onChange={(e) => setNewUserAgent(e.target.value)}
-                  placeholder="留空使用默认 UA"
-                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">Cookie 作用域（逗号分隔，可选）</label>
-                <input
-                  type="text"
-                  value={newCookieScopes}
-                  onChange={(e) => setNewCookieScopes(e.target.value)}
-                  placeholder="github.com, .perplexity.ai"
-                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-                />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={newJsEnabled}
-                onChange={(e) => setNewJsEnabled(e.target.checked)}
-                className="size-3.5 rounded border-border"
-              />
-              启用 JavaScript（建议开启，多数站点需要 JS 才能渲染）
-            </label>
-          </div>
-        )}
 
         <div className="flex justify-end">
           <button
