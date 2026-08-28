@@ -14,6 +14,7 @@ import {
   Search,
   Edit2,
   Calendar,
+  Settings2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -22,6 +23,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SkeletonCard } from "@/components/common/skeleton-card";
 import type { Memory, MemoryType } from "@/types";
 import { MemoryRevisionPanel } from "@/components/pages/brain/memory-revision-panel";
+// 2026-08-29：MemorySearchPanel（topK 检索调试）暂时下线不渲染，组件文件保留，恢复方式见下方 admin 视图注释
+// import { MemorySearchPanel } from "@/components/pages/brain/memory-search-panel";
+import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -237,13 +241,22 @@ function MemoryCard({ memory, onEdit, onViewRevisions, onDelete, onUpgrade, onFr
 
 interface MemoryViewProps {
   initialTab?: MemoryType;
+  /** 初始外层视图：admin = 策略与检索调试（仅管理员生效） */
+  initialView?: "browse" | "admin";
 }
 
-export function MemoryView({ initialTab }: MemoryViewProps) {
+export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
   // P1-9 修复: 从 useUser 获取 workspaceId 传递给 MemoryRevisionPanel,
   // 避免硬编码 "default" 导致跨 workspace TanStack Query 缓存污染。
   // useUser 不属 §8.2 禁止的工作空间 Store。
   const { workspaceId } = useUser();
+  const { isAdmin, isLoading: roleLoading } = useCurrentWorkspaceRole();
+  // 外层视图 Tab：记忆浏览（所有人）/ 策略配置（仅管理员）
+  // 收编说明：原 /brain/memory-search 独立页已收编进本页；topK 检索调试面板
+  // （MemorySearchPanel）2026-08-29 起暂时下线不渲染，恢复方式见下方 admin 视图注释
+  const [activeView, setActiveView] = useState<"browse" | "admin">(
+    initialView === "admin" ? "admin" : "browse",
+  );
   const [activeTab, setActiveTab] = useState<MemoryType>(initialTab || "short");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
@@ -435,10 +448,39 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
           description="短/中/长期三级记忆体系：实时会话 → 项目沉淀 → 企业知识"
         />
 
-        {/* MemoryPolicy 配置 + 修订历史面板（§8.2 /brain 独立管道） */}
-        <MemoryRevisionPanel workspaceId={workspaceId} />
+        {/* 外层视图 Tab：记忆浏览（所有人）/ 策略配置（仅管理员）
+            2026-08-29：MemorySearchPanel（topK 检索调试）暂时下线不渲染，
+            组件保留于 components/pages/brain/memory-search-panel.tsx，后端
+            /api/brain/memory/search 数据链路不变；恢复时取消下方注释即可。
+            原独立页 /brain/memory-search 已收编为本 Tab 下的面板 */}
+        {isAdmin && !roleLoading && (
+          <Tabs value={activeView} onValueChange={(v) => setActiveView(v as "browse" | "admin")}>
+            <TabsList>
+              <TabsTrigger value="browse">
+                <Layers className="size-3.5" />
+                记忆浏览
+              </TabsTrigger>
+              <TabsTrigger value="admin">
+                <Settings2 className="size-3.5" />
+                策略配置
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
 
-        {/* 统一搜索过滤工具栏 */}
+        {isAdmin && activeView === "admin" ? (
+          /* 管理员视图：MemoryPolicy 策略配置（含修订历史）
+             恢复 topK 检索调试：重新 import MemorySearchPanel（components/pages/brain/
+             memory-search-panel.tsx）并改回双栏布局 ——
+             <div className="grid gap-6 lg:grid-cols-2 items-start">
+               <MemoryRevisionPanel workspaceId={workspaceId} />
+               <MemorySearchPanel />
+             </div>
+          */
+          <MemoryRevisionPanel workspaceId={workspaceId} />
+        ) : (
+          <>
+          {/* 统一搜索过滤工具栏 */}
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
@@ -526,6 +568,8 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
             )}
           </TabsContent>
         </Tabs>
+          </>
+        )}
 
         {/* 中期记忆编辑 Dialog */}
         {editingMemory && (

@@ -12,7 +12,7 @@ $urls = @(
   'api/schedules/templates',
   'api/cron/user-cron-tick',
   'brain/supermemory',
-  'brain/memory-search',
+  'brain/memory?view=admin',
   'settings/audit/receipts',
   'brain/skill-drafts',
   'settings/models',
