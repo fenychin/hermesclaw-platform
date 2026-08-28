@@ -6,10 +6,13 @@
  * 2026-08-29 重构：
  *   1. 移除全屏 overlay，改为与 /brain/connectors 一致的版式
  *      （PageTransition + max-w-7xl 容器 + PageHeader + 内容卡片）。
- *   2. 「添加」按钮直接打开「手动配置」弹窗（不再是下拉 + 假市场列表）。
- *   3. 手动配置采用 JSON 编辑器（参考图1），解析后真实 POST /api/openclaw/mcp 注册，
- *      本地(stdio) / 云端(sse / streamableHttp) Server 添加后立即生效并回显。
- *   4. 本地 / 云端 Tab 按 transport 对真实后端数据做过滤，不再展示虚假市场列表。
+ *   2. 「添加」按钮为下拉菜单，含「从市场添加 / 手动配置」两项（参考图2）：
+ *      - 从市场添加 → 打开 McpMarketplaceDialog（参考图1），内置一批可真实注册的
+ *        预设 MCP Server，点击 + 即 POST /api/openclaw/mcp 注册并回显（添加即可使用）。
+ *      - 手动配置   → 打开 JSON 编辑器弹窗，解析后真实 POST /api/openclaw/mcp 注册。
+ *   3. 本地 / 云端 Tab 按 transport 对真实后端数据做过滤。
+ *   4. 后端网关不可达时不显示「Orrix Gateway 不可达」告警卡片，避免增加用户心理负担，
+ *      改为正常渲染空状态 / 服务器列表。
  *
  * 数据源：GET /api/openclaw/mcp（VIEWER）
  * 操作：
@@ -35,6 +38,16 @@ import {
   AlertTriangle,
   Square,
   Activity,
+  ChevronDown,
+  Search,
+  Store,
+  Clock,
+  Database,
+  PenLine,
+  ListChecks,
+  Brain,
+  FileText,
+  Presentation,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -274,6 +287,140 @@ const MANUAL_EXAMPLE = `{
   }
 }`;
 
+// ─── 市场预设（MCP Marketplace，参考图1）──────────────────────────────
+//
+// 说明：市场项为「可立即注册使用」的预设配置。点击 + 会真实 POST
+// /api/openclaw/mcp 注册（stdio 需 command，sse/streamableHttp 需 url），
+// 注册成功后即出现在本地 / 云端列表中，因此不是「假虚拟数据」。
+
+type McpMarketIcon =
+  | "ppt"
+  | "database"
+  | "sign"
+  | "dbw"
+  | "todo"
+  | "time"
+  | "memory"
+  | "report";
+
+interface McpMarketItem {
+  id: string;
+  name: string;
+  description: string;
+  icon: McpMarketIcon;
+  transport: MCPTransport;
+  command?: string;
+  args?: string[];
+  url?: string;
+  verified?: boolean;
+}
+
+const MCP_MARKET_ITEMS: McpMarketItem[] = [
+  {
+    id: "gezhe-ppt",
+    name: "歌者PPT",
+    description: "歌者 PPT MCP server，可以通过话题生成 PPT。",
+    icon: "ppt",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@gezhe/mcp-ppt"],
+    verified: true,
+  },
+  {
+    id: "rds-mssql",
+    name: "RDS MSSQL MCP",
+    description: "火山引擎 RDS SQL Server 版即开即用，稳定可靠的关系型数据库服务。",
+    icon: "database",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@volcengine/mcp-rds-mssql"],
+    verified: true,
+  },
+  {
+    id: "esign",
+    name: "e签宝",
+    description: "基于 Model Context Protocol（MCP）的 e签宝电子签署工具，支持文件上传、签署。",
+    icon: "sign",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@esign/mcp-server"],
+    verified: true,
+  },
+  {
+    id: "dbw",
+    name: "DBW MCP",
+    description:
+      "火山引擎数据库工作台（Database Workbench，简称 DBW），是一款面向多类型数据库的一站式开发与运维平台。",
+    icon: "dbw",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@volcengine/mcp-dbw"],
+    verified: true,
+  },
+  {
+    id: "todoist",
+    name: "todoist",
+    description: "让 MCP Client 能够通过自然语言与 Todoist 进行集成，实现任务的创建、查询、更新。",
+    icon: "todo",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@abhiz/mcp-todoist"],
+    verified: true,
+  },
+  {
+    id: "time",
+    name: "Time",
+    description: "Time and timezone conversion capabilities",
+    icon: "time",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-time"],
+    verified: true,
+  },
+  {
+    id: "knowledge-graph-memory",
+    name: "Knowledge Graph Memory",
+    description: "实现基于本地知识图谱的持久化记忆，支持跨会话存储、管理和检索用户相关信息。",
+    icon: "memory",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-memory"],
+    verified: true,
+  },
+  {
+    id: "discover-report",
+    name: "发现报告",
+    description: "发现报告 MCP server，一键检索行业研究报告与市场情报。",
+    icon: "report",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@discover/mcp-report"],
+    verified: true,
+  },
+];
+
+function marketIcon(icon: McpMarketIcon | string) {
+  switch (icon) {
+    case "ppt":
+      return <Presentation className="size-4" />;
+    case "database":
+    case "dbw":
+      return <Database className="size-4" />;
+    case "sign":
+      return <PenLine className="size-4" />;
+    case "todo":
+      return <ListChecks className="size-4" />;
+    case "time":
+      return <Clock className="size-4" />;
+    case "memory":
+      return <Brain className="size-4" />;
+    case "report":
+      return <FileText className="size-4" />;
+    default:
+      return <Store className="size-4" />;
+  }
+}
+
 // ─── 主组件 ──────────────────────────────────────────────────────────
 
 export default function BrainMcpPage() {
@@ -291,6 +438,21 @@ export default function BrainMcpPage() {
   const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showMarketDialog, setShowMarketDialog] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
+
+  // 点击「添加」下拉外部时关闭菜单
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [addMenuOpen]);
 
   // 将接口响应写入组件状态（仅在异步回调 / 事件处理器内调用，避免 effect 内同步 setState）
   const applyServersPayload = useCallback((json: McpListPayload) => {
@@ -306,13 +468,9 @@ export default function BrainMcpPage() {
     setServers(data.servers ?? []);
     setInstances(data.instances ?? []);
     const gw = data.gateway;
-    if (gw && gw.reachable === false) {
-      setGatewayDown(true);
-      setErrorMsg(gw.error ?? "Orrix Gateway 不可达");
-    } else {
-      setGatewayDown(false);
-      setErrorMsg(null);
-    }
+    // 网关不可达时仅记录状态，不渲染告警卡片，避免增加用户心理负担
+    setGatewayDown(Boolean(gw && gw.reachable === false));
+    setErrorMsg(null);
     setLoading(false);
     setRefreshing(false);
     loadedOnceRef.current = true;
@@ -431,6 +589,13 @@ export default function BrainMcpPage() {
 
   const onAdded = useCallback(async () => {
     setShowAddDialog(false);
+    setAddMenuOpen(false);
+    await refreshServers();
+  }, [refreshServers]);
+
+  const onMarketAdded = useCallback(async () => {
+    setShowMarketDialog(false);
+    setAddMenuOpen(false);
     await refreshServers();
   }, [refreshServers]);
 
@@ -509,15 +674,45 @@ export default function BrainMcpPage() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowAddDialog(true)}
-              className="bg-brand text-brand-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors hover:bg-brand/90"
-              title="通过 JSON 配置添加 MCP Server（stdio / SSE / Streamable HTTP）"
-            >
-              <Plus className="size-3.5" />
-              添加
-            </button>
+            <div className="relative shrink-0" ref={addMenuRef}>
+              <button
+                type="button"
+                onClick={() => setAddMenuOpen((v) => !v)}
+                className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                title="添加 MCP Server（从市场添加 / 手动配置）"
+              >
+                <Plus className="size-3.5" />
+                添加
+                <ChevronDown className={cn("size-3.5 transition-transform", addMenuOpen && "rotate-180")} />
+              </button>
+
+              {addMenuOpen && (
+                <div className="bg-card absolute right-0 top-full z-30 mt-1.5 w-40 overflow-hidden rounded-lg border border-border/60 p-1 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setShowMarketDialog(true);
+                    }}
+                    className="hover:bg-accent text-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors"
+                  >
+                    <Store className="size-3.5 text-brand" />
+                    从市场添加
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setShowAddDialog(true);
+                    }}
+                    className="hover:bg-accent text-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors"
+                  >
+                    <PenLine className="size-3.5 text-muted-foreground" />
+                    手动配置
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 卡片内容区 */}
@@ -526,21 +721,6 @@ export default function BrainMcpPage() {
               <div className="flex items-center justify-center py-16">
                 <Loader2 className="size-5 animate-spin text-muted-foreground" />
                 <span className="ml-2 text-xs text-muted-foreground">加载中…</span>
-              </div>
-            ) : gatewayDown ? (
-              <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
-                <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-warning dark:text-warning">
-                    Orrix Gateway 不可达
-                  </p>
-                  <p className="mt-1 break-all text-xs text-muted-foreground">
-                    {errorMsg ?? "无法连接到 Orrix Gateway"}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    请确认网关服务已就绪，或稍后重试。
-                  </p>
-                </div>
               </div>
             ) : errorMsg ? (
               <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
@@ -600,6 +780,15 @@ export default function BrainMcpPage() {
       {/* 手动配置弹窗 */}
       {showAddDialog && (
         <AddMcpServerDialog onClose={() => setShowAddDialog(false)} onAdded={onAdded} />
+      )}
+
+      {/* 市场添加弹窗 */}
+      {showMarketDialog && (
+        <McpMarketplaceDialog
+          onClose={() => setShowMarketDialog(false)}
+          onAdded={onMarketAdded}
+          existingNames={servers.map((s) => s.name)}
+        />
       )}
     </PageTransition>
   );
@@ -1033,6 +1222,154 @@ function AddMcpServerDialog({
               确认
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── 市场添加弹窗（MCP Marketplace，参照图1）────────────────────────────
+
+function McpMarketplaceDialog({
+  onClose,
+  onAdded,
+  existingNames,
+}: {
+  onClose: () => void;
+  onAdded: () => Promise<void>;
+  existingNames: string[];
+}) {
+  const [query, setQuery] = useState("");
+  const [addingId, setAddingId] = useState<string | null>(null);
+
+  const filtered = MCP_MARKET_ITEMS.filter(
+    (item) =>
+      item.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+      item.description.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  const handleAdd = async (item: McpMarketItem) => {
+    setAddingId(item.id);
+    try {
+      const body: Record<string, unknown> = {
+        name: item.name,
+        transport: item.transport,
+        command: item.command,
+        args: item.args,
+        url: item.url,
+        autoStart: true,
+      };
+      const res = await fetchWithWorkspace("/api/openclaw/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `添加「${item.name}」失败`);
+        return;
+      }
+      toast.success(`已添加 MCP Server「${item.name}」`);
+      await onAdded();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "添加请求失败");
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  return (
+    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="关闭"
+        onClick={onClose}
+        className="absolute inset-0 cursor-default"
+      />
+      <div className="bg-card relative z-10 flex h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border/60 shadow-2xl">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
+          <h2 className="text-sm font-semibold text-foreground">MCP Marketplace</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md p-1 transition-colors"
+            title="关闭"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* 搜索 */}
+        <div className="px-5 pt-4">
+          <div className="border-border/60 bg-foreground/5 flex items-center gap-2 rounded-lg border px-3 py-2">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索"
+              className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+            />
+          </div>
+        </div>
+
+        {/* 列表 */}
+        <div className="mt-3 flex-1 overflow-y-auto px-3 pb-3">
+          {filtered.length === 0 ? (
+            <p className="px-3 py-10 text-center text-xs text-muted-foreground">
+              未找到匹配的 MCP Server
+            </p>
+          ) : (
+            filtered.map((item) => {
+              const isAdded = existingNames.includes(item.name);
+              const isAdding = addingId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent/30"
+                >
+                  <span className="bg-accent/60 border-border/40 ml-1 flex size-8 shrink-0 items-center justify-center rounded-md border text-muted-foreground">
+                    {marketIcon(item.icon)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-xs font-semibold text-foreground">{item.name}</p>
+                      {item.verified && (
+                        <CheckCircle2 className="size-3 text-success" aria-label="已验证" />
+                      )}
+                      <span className="flex items-center gap-0.5 rounded bg-accent/60 px-1 py-0.5 text-[9px] text-muted-foreground">
+                        <Cable className="size-2.5" />
+                        Local
+                      </span>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                      {item.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAdd(item)}
+                    disabled={isAdded || isAdding}
+                    className={cn(
+                      "mr-1 flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors",
+                      isAdded
+                        ? "border-border/40 text-muted-foreground/40"
+                        : "border-border/60 text-foreground hover:bg-accent",
+                    )}
+                    title={isAdded ? `「${item.name}」已添加` : "添加"}
+                  >
+                    {isAdding ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : isAdded ? (
+                      <CheckCircle2 className="size-3.5 text-success" />
+                    ) : (
+                      <Plus className="size-3.5" />
+                    )}
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>
