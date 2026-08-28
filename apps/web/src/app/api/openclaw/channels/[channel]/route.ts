@@ -1,10 +1,13 @@
 /**
  * /api/openclaw/channels/[channel]
  *
- * - GET    查询单渠道健康状态（VIEWER）
- * - DELETE 删除一个渠道（ADMIN）
+ * - GET    查询单渠道健康状态（ADMIN + 全局管理员）
+ * - DELETE 删除一个渠道（ADMIN + 全局管理员）
  *
  * P2-1（2026-07-07）：补 RBAC 包装，符合 AGENTS.md §6.1 租户边界要求。
+ *
+ * 2026-08-28（渠道管理收敛）：加 requireGlobalAdmin，与模型管理对齐——
+ * 渠道为 Gateway 全局态，per-workspace 检查可被个人 workspace OWNER 身份绕过。
  */
 
 import { NextResponse } from "next/server"
@@ -139,4 +142,4 @@ export const DELETE = withRBAC<RouteCtx>(async (
       { status: 500 }
     )
   }
-}, "ADMIN")
+}, "ADMIN", { requireGlobalAdmin: true })

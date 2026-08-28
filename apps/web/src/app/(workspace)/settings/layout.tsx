@@ -104,7 +104,9 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       { labelKey: "items.models", href: "/settings/models", icon: Cpu, adminOnly: true },
       { labelKey: "items.automation", href: "/settings/automation", icon: ShieldCheck },
       { labelKey: "items.connectors", href: "/settings/system?section=connectors", icon: Plug },
-      { labelKey: "items.channels", href: "/settings/channels", icon: MessageSquare },
+      // 渠道管理（OpenClaw 投递渠道）：基础设施级配置，仅管理员可见（2026-08-28，与模型管理对齐）
+      // —— 渠道状态为 Gateway 全局态（非 workspace 隔离），普通用户配置会污染全服务器渠道路由
+      { labelKey: "items.channels", href: "/settings/channels", icon: MessageSquare, adminOnly: true },
       { labelKey: "items.mcp", href: "/settings/mcp-servers", icon: Server },
       { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu },
       { labelKey: "items.industryPacks", href: "/industry-packs", icon: PackageOpen },

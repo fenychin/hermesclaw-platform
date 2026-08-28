@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import {
   Plug,
@@ -16,9 +17,11 @@ import {
   Activity,
   Clock,
   Trash2,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { useWorkspaceData } from "@/hooks/use-workspace";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/common/page-header";
 
@@ -376,6 +379,13 @@ function formatRelativeTime(dateStr?: string): string {
 // ============================================================
 
 export default function ChannelsPage() {
+  const { data: session } = useSession();
+  const { isLoading: membersLoading } = useWorkspaceData();
+  // 2026-08-28 收敛：以全局管理员（User.role === "admin"）判定（与模型管理对齐），
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isAdminUser = session?.user?.role === "admin";
+  const canAccess = !!session && !membersLoading && isAdminUser;
+
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   // 待删除的渠道（点击删除按钮后弹出确认对话框）
@@ -392,6 +402,8 @@ export default function ChannelsPage() {
       return (json.data?.channels || []) as ChannelStatus[];
     },
     retry: 1,
+    // 等角色判定完成且为管理员后再拉取，避免非管理员请求被后端 403 拦截
+    enabled: canAccess,
   });
 
   // P3-2: 会话统计查询：GET /api/openclaw/channels/sessions
@@ -410,6 +422,7 @@ export default function ChannelsPage() {
     },
     retry: 0,
     // 失败不重试，不显示错误（静默降级，仅丢失页面顶部会话摘要）
+    enabled: canAccess,
   });
 
   // 添加渠道：POST /api/openclaw/channels
@@ -431,7 +444,7 @@ export default function ChannelsPage() {
       toast.success("渠道添加成功（凭据已加密持久化为 SecretRef）");
       queryClient.invalidateQueries({ queryKey: ["openclaw-channels"] });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "添加渠道失败");
     },
   });
@@ -462,7 +475,7 @@ export default function ChannelsPage() {
       setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["openclaw-channels"] });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "删除渠道失败");
     },
   });
@@ -485,6 +498,34 @@ export default function ChannelsPage() {
   // 按分组归类：已配置渠道中，飞书/wecom 单独分组
   const mainstreamConfigured = channels.filter((c) => !DOMESTIC_CHANNELS.includes(c.channel as ChannelType));
   const domesticConfigured = channels.filter((c) => DOMESTIC_CHANNELS.includes(c.channel as ChannelType));
+
+  // ─── 权限守卫：渠道为 Gateway 全局基础设施配置，仅管理员可访问（与模型管理对齐）───
+  if (!session || membersLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="h-8 w-40 rounded bg-muted animate-pulse" />
+        <div className="h-40 w-full rounded-lg bg-card border border-border animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="渠道"
+          description="管理 OpenClaw 投递渠道配置与连接健康状态。"
+        />
+        <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
+          <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
+          <div className="text-sm font-semibold">仅管理员可访问</div>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            投递渠道属服务器全局配置（影响所有工作空间的渠道路由），仅系统管理员可查看与配置，感谢理解。
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -600,7 +641,7 @@ export default function ChannelsPage() {
             <div className="flex flex-col items-center justify-center py-8 border border-dashed border-border rounded-2xl">
               <Plug className="size-8 text-hint mb-2" />
               <p className="text-sm text-muted-foreground">暂无已配置渠道</p>
-              <p className="text-xs text-hint mt-1">Gateway 恢复后可点击"添加渠道"开始配置。</p>
+              <p className="text-xs text-hint mt-1">Gateway 恢复后可点击「添加渠道」开始配置。</p>
             </div>
           ) : null}
         </div>
@@ -611,7 +652,7 @@ export default function ChannelsPage() {
         <div className="flex flex-col items-center justify-center py-12 border border-dashed border-border rounded-2xl">
           <Plug className="size-8 text-hint mb-2" />
           <p className="text-sm text-muted-foreground">暂无已配置渠道</p>
-          <p className="text-xs text-hint mt-1">点击右上角"添加渠道"开始配置。</p>
+          <p className="text-xs text-hint mt-1">点击右上角「添加渠道」开始配置。</p>
         </div>
       )}
 

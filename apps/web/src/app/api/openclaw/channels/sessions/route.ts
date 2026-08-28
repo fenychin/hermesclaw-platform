@@ -1,9 +1,12 @@
 /**
  * /api/openclaw/channels/sessions
  *
- * - GET  查询 Gateway 级别的会话统计（VIEWER）
+ * - GET  查询 Gateway 级别的会话统计（ADMIN + 全局管理员）
  *
  * P3-2（2026-07-07）：新增渠道会话查询 API，用于前端展示总会话数与最近会话列表。
+ *
+ * 2026-08-28（渠道管理收敛）：加 requireGlobalAdmin，与模型管理对齐——
+ * Gateway 会话属全局运维情报，per-workspace 检查可被个人 workspace OWNER 身份绕过。
  *
  * 数据源：GatewayClient.status() → GatewayStatus.sessions
  *
@@ -78,4 +81,4 @@ export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promi
       { status: 500 }
     )
   }
-}, "VIEWER")
+}, "ADMIN", { requireGlobalAdmin: true })

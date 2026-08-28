@@ -99,7 +99,7 @@ export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promi
       { status: 500 }
     )
   }
-}, "VIEWER")
+}, "ADMIN", { requireGlobalAdmin: true })
 
 // ------------------------------------------------------------
 // POST /api/openclaw/channels
@@ -284,7 +284,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       { status: 500 }
     )
   }
-}, "ADMIN")
+}, "ADMIN", { requireGlobalAdmin: true })
 
 // 仅占位：导出 ChannelType 让消费方了解支持范围（不影响运行）
 export type { ChannelType, ConnectorChannelType, ChannelConfigInput }

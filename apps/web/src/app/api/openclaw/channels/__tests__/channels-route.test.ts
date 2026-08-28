@@ -54,6 +54,20 @@ vi.mock("@/lib/workspace", async () => {
   }
 })
 
+// 2026-08-28 渠道管理收敛：路由加 requireGlobalAdmin 后以 User.role === "admin"
+// （小写，大小写敏感）判定；全局 setup.ts 的 auth mock 为 "ADMIN"（大写）会被拒，
+// 此处本地覆盖为全局管理员会话
+vi.mock("@/lib/auth", () => ({
+  auth: vi.fn(async () => ({
+    user: {
+      id: "user-e2e-123",
+      email: "e2e-admin@hermesclaw.ai",
+      name: "E2E Admin",
+      role: "admin",
+    },
+  })),
+}))
+
 // Mock logger（api-handler 与路由均依赖）
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
