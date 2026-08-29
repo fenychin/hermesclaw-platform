@@ -1,0 +1,359 @@
+import { z } from "zod"
+import {
+  IdSchema,
+  TimestampSchema,
+  VersionSchema,
+} from "./shared"
+
+/**
+ * Research Studio 4 阶段交互契约
+ *
+ * 背景（2026-08-29）：把单端点深度研究升级为 Gemini Deep Research 形态的端到端 4 阶段流程：
+ *   Stage 1 Clarify  → Stage 2 Plan → Stage 3 Stream (SSE) → Stage 4 Preview
+ *
+ * 三域边界：
+ * - Hermes 路由薄壳（apps/web/src/app/api/search/research/*）消费本契约
+ * - Python research-service 通过 SSE 推送的 Progress 事件也按本契约的 ResearchStreamEvent 子集序列化
+ * - 前端 Zustand store + 4 Stage 组件消费
+ *
+ * 严格遵守 CLAUDE.md §2.2 Contract-First、§7 Schema 设计规则、§10.3 禁止反向依赖：
+ * - 本文件禁止 import 任何 server / kernel / adapter 代码
+ * - 所有版本号写入 event.version 字段（§7.2）
+ */
+
+// ─── 版本 ────────────────────────────────────────────────────────────
+
+export const RESEARCH_STUDIO_VERSION = "1.0.0"
+export const CLARIFY_RESPONSE_VERSION = "1.0.0"
+export const PLAN_RESPONSE_VERSION = "1.0.0"
+export const RENDER_HTML_VERSION = "1.0.0"
+export const RESEARCH_STREAM_EVENT_VERSION = "1.0.0"
+
+// ─── Stage 1: Clarify（问题盘问） ────────────────────────────────────
+
+/**
+ * 单个选项。
+ * - label：业务语言（CLAUDE.md §14.2），避免暴露技术栈
+ * - hint：可选的 1 句话解释，帮助用户决策
+ */
+export const ClarifyOptionSchema = z.object({
+  /** 选项 ID（在同一 question 内唯一） */
+  id: IdSchema,
+  /** 选项显示文本（业务语言） */
+  label: z.string().min(1).max(120),
+  /** 1 句话补充说明 */
+  hint: z.string().max(200).optional(),
+})
+export type ClarifyOption = z.infer<typeof ClarifyOptionSchema>
+
+/**
+ * 单个选择题。
+ * - multiSelect：默认 false（单选）；某些维度题（如"哪些行业需覆盖"）可多选
+ */
+export const ClarifyQuestionSchema = z.object({
+  id: IdSchema,
+  /** 问题文本（业务语言，避免"intent/routing"等技术术语） */
+  text: z.string().min(1).max(280),
+  /** 选项列表（2-4 个） */
+  options: z.array(ClarifyOptionSchema).min(2).max(4),
+  /** true=多选；false=单选 */
+  multiSelect: z.boolean().default(false),
+  /** 默认推荐选项 ID（用户可改） */
+  suggestedOptionId: z.string().optional(),
+})
+export type ClarifyQuestion = z.infer<typeof ClarifyQuestionSchema>
+
+/** Clarify 请求体 */
+export const ClarifyRequestSchema = z.object({
+  /** 研究主题（用户原始输入） */
+  topic: z.string().trim().min(1).max(500),
+  /** 对话 ID（可选，用于上下文追溯） */
+  conversationId: z.string().optional(),
+  /** 行业 ID（可选，决定 LLM 提示词行业包） */
+  industryId: z.string().optional(),
+  /** 语言（可选，默认跟随 topic） */
+  language: z.string().max(10).optional(),
+})
+export type ClarifyRequest = z.infer<typeof ClarifyRequestSchema>
+
+/** Clarify 响应体 */
+export const ClarifyResponseSchema = z.object({
+  /** 3-5 个选择题 */
+  questions: z.array(ClarifyQuestionSchema).min(3).max(5),
+  /** 一句话研究主题重构（让用户确认 AI 理解正确） */
+  summary: z.string().min(1).max(280),
+  /** 是否已有足够信息进入下一步（默认 false） */
+  readyToPlan: z.boolean().default(false),
+  /** 协议版本（CLAUDE.md §7.2） */
+  version: VersionSchema,
+  /** 生成时间戳 */
+  generatedAt: TimestampSchema,
+})
+export type ClarifyResponse = z.infer<typeof ClarifyResponseSchema>
+
+// ─── Stage 1 → 2: 用户答案 ──────────────────────────────────────────
+
+/** 单个问题的答案 */
+export const ClarifyAnswerSchema = z.object({
+  questionId: z.string(),
+  /** 选中的 option id 列表（单选也用数组，方便多选场景复用） */
+  selectedOptionIds: z.array(z.string().min(1)).min(1).max(4),
+  /** 用户在末尾文本框补充的自由文本 */
+  freeText: z.string().max(500).optional(),
+})
+export type ClarifyAnswer = z.infer<typeof ClarifyAnswerSchema>
+
+// ─── Stage 2: Plan（方案拟定） ───────────────────────────────────────
+
+/** 方案请求 */
+export const PlanRequestSchema = z.object({
+  topic: z.string().trim().min(1).max(500),
+  answers: z.array(ClarifyAnswerSchema).default([]),
+  /** 详细程度：standard（默认）/ detailed */
+  planMode: z.enum(["standard", "detailed"]).default("standard"),
+  /** 行业 ID */
+  industryId: z.string().optional(),
+  /** 语言 */
+  language: z.string().max(10).optional(),
+})
+export type PlanRequest = z.infer<typeof PlanRequestSchema>
+
+/** 方案大纲中的章节 */
+export const PlanOutlineItemSchema = z.object({
+  sectionId: IdSchema,
+  /** 章节标题 */
+  title: z.string().min(1).max(120),
+  /** 章节要点（每条 1 句话） */
+  bullets: z.array(z.string().min(1).max(200)).min(1).max(6),
+})
+export type PlanOutlineItem = z.infer<typeof PlanOutlineItemSchema>
+
+/** 候选来源（用于方案拟定阶段展示拟研究站点） */
+export const PlanSourceSchema = z.object({
+  /** 来源 URL */
+  url: z.string().url(),
+  /** 站点/文章标题 */
+  title: z.string().min(1).max(280),
+  /** 简短摘要 */
+  snippet: z.string().max(500),
+  /** 来源分类（如 "official" / "research" / "news" / "industry"） */
+  category: z.enum(["official", "research", "news", "industry", "market_data"]).default("industry"),
+})
+export type PlanSource = z.infer<typeof PlanSourceSchema>
+
+/** 方案响应 */
+export const PlanResponseSchema = z.object({
+  /** 方案唯一 ID（前端用于关联后续研究） */
+  planId: IdSchema,
+  /** 一句话方案总结 */
+  summary: z.string().min(1).max(280),
+  /** 完整大纲章节 */
+  outline: z.array(PlanOutlineItemSchema).min(3).max(8),
+  /** 拟研究站点列表（前端展示"研究网站"卡片） */
+  candidateSources: z.array(PlanSourceSchema).min(3).max(12),
+  /** 预计耗时（秒） */
+  estimatedDurationSeconds: z.number().int().min(30).max(600),
+  /** 协议版本 */
+  version: VersionSchema,
+  /** 生成时间戳 */
+  generatedAt: TimestampSchema,
+})
+export type PlanResponse = z.infer<typeof PlanResponseSchema>
+
+// ─── Stage 3: Stream SSE 事件 ────────────────────────────────────────
+
+/**
+ * 事件：Planner 完成，子问题列表就绪
+ */
+export const PlanReadyEventSchema = z.object({
+  event: z.literal("plan_ready"),
+  /** 拆解出的子问题列表 */
+  subQueries: z.array(z.string().min(1)).min(1).max(5),
+  /** 事件时间戳 */
+  timestamp: TimestampSchema,
+})
+export type PlanReadyEvent = z.infer<typeof PlanReadyEventSchema>
+
+/**
+ * 事件：单个来源被发现（execution agent 完成一条搜索 + 抓取 + 摘要）
+ *
+ * 这是用户截图所示"已检索来源卡片"逐条进入的载体
+ */
+export const SourceFoundEventSchema = z.object({
+  event: z.literal("source_found"),
+  /** 来源 URL */
+  url: z.string().url(),
+  /** 站点/文章标题 */
+  title: z.string().min(1).max(280),
+  /** 摘要（LLM 针对子问题的相关性摘要） */
+  summary: z.string().min(1).max(1000),
+  /** 关联的子问题 */
+  subQuery: z.string().min(1),
+  /** 域名（前端展示 favicon 用） */
+  domain: z.string(),
+  /** 时间戳 */
+  timestamp: TimestampSchema,
+})
+export type SourceFoundEvent = z.infer<typeof SourceFoundEventSchema>
+
+/**
+ * 事件：单个子问题完成
+ */
+export const SubQueryDoneEventSchema = z.object({
+  event: z.literal("sub_query_done"),
+  /** 子问题文本 */
+  subQuery: z.string().min(1),
+  /** 该子问题累计发现的来源数 */
+  sourcesCount: z.number().int().min(0),
+  /** 该子问题耗时 ms */
+  durationMs: z.number().int().min(0),
+  timestamp: TimestampSchema,
+})
+export type SubQueryDoneEvent = z.infer<typeof SubQueryDoneEventSchema>
+
+/**
+ * 事件：Aggregator 完成，synthesis 就绪
+ *
+ * 注：aggregator 仍同步返回完整 Markdown（用户决策：不流式 aggregator）。
+ * 此事件携带合成报告全文 + 来源 URL 列表。
+ */
+export const AggregatorDoneEventSchema = z.object({
+  event: z.literal("aggregator_done"),
+  /** 完整 Markdown 研究报告 */
+  synthesis: z.string().min(1),
+  /** 来源 URL 列表（去重） */
+  sourceUrls: z.array(z.string().url()),
+  /** 总耗时 ms */
+  totalDurationMs: z.number().int().min(0),
+  /** 执行模式（planner / multi-search / tavily / duckduckgo） */
+  mode: z.string(),
+  /** 是否降级 */
+  degraded: z.boolean().default(false),
+  timestamp: TimestampSchema,
+})
+export type AggregatorDoneEvent = z.infer<typeof AggregatorDoneEventSchema>
+
+/**
+ * 事件：流正常结束
+ */
+export const DoneEventSchema = z.object({
+  event: z.literal("done"),
+  status: z.enum(["ok", "cancelled"]).default("ok"),
+  timestamp: TimestampSchema,
+})
+export type DoneEvent = z.infer<typeof DoneEventSchema>
+
+/**
+ * 事件：错误中断
+ */
+export const ErrorEventSchema = z.object({
+  event: z.literal("error"),
+  /** 错误码（语义化，不暴露堆栈） */
+  code: z.enum([
+    "PLAN_FAILED",
+    "EXECUTION_FAILED",
+    "AGGREGATOR_FAILED",
+    "TIMEOUT",
+    "LLM_UNAVAILABLE",
+    "SEARCH_UNAVAILABLE",
+    "INTERNAL",
+  ]),
+  /** 业务语言描述的错误（CLAUDE.md §14.4） */
+  message: z.string().min(1).max(500),
+  /** 可选：建议的下一步 */
+  nextStep: z.string().max(280).optional(),
+  timestamp: TimestampSchema,
+})
+export type ErrorEvent = z.infer<typeof ErrorEventSchema>
+
+/**
+ * 研究流事件 discriminatedUnion
+ *
+ * SSE 协议层会把 event: <name> 解析后用本 schema 校验 data: <json>
+ * 前端 EventSource 订阅时按 event 字段做 switch 分发
+ */
+export const ResearchStreamEventSchema = z.discriminatedUnion("event", [
+  PlanReadyEventSchema,
+  SourceFoundEventSchema,
+  SubQueryDoneEventSchema,
+  AggregatorDoneEventSchema,
+  DoneEventSchema,
+  ErrorEventSchema,
+])
+export type ResearchStreamEvent = z.infer<typeof ResearchStreamEventSchema>
+
+// ─── Stage 4: Preview（HTML 渲染） ────────────────────────────────────
+
+/**
+ * KPI 指标卡（图1/图2 顶部的 4 张小卡）
+ */
+export const KpiMetricSchema = z.object({
+  /** KPI 标签（如"市场集中度"、"装机量"） */
+  label: z.string().min(1).max(60),
+  /** KPI 值（已格式化字符串，如"61.26%"） */
+  value: z.string().min(1).max(40),
+  /** 变化量（如"↓ 较历史高点回调"） */
+  delta: z.string().max(80).optional(),
+  /** 情感倾向（用于配色：positive=绿 / negative=红 / neutral=灰） */
+  sentiment: z.enum(["positive", "negative", "neutral"]).default("neutral"),
+})
+export type KpiMetric = z.infer<typeof KpiMetricSchema>
+
+/** 渲染 HTML 请求 */
+export const RenderHtmlRequestSchema = z.object({
+  /** Markdown 合成报告 */
+  synthesis: z.string().min(1).max(120_000),
+  /** 研究主题 */
+  topic: z.string().min(1).max(280),
+  /** 来源 URL 列表 */
+  sourceUrls: z.array(z.string().url()).max(200),
+  /** KPI 数据（可选，由后端从 synthesis 抽取） */
+  kpiMetrics: z.array(KpiMetricSchema).max(8).optional(),
+  /** 行业 ID */
+  industryId: z.string().optional(),
+  /** 语言 */
+  language: z.string().max(10).optional(),
+})
+export type RenderHtmlRequest = z.infer<typeof RenderHtmlRequestSchema>
+
+/** 渲染 HTML 响应 */
+export const RenderHtmlResponseSchema = z.object({
+  /** 完整 HTML 字符串（含 CSS、可视化、表格） */
+  html: z.string().min(1),
+  /** 顶部 KPI 卡（与 HTML 内嵌一致，前端可单独渲染预览） */
+  kpiMetrics: z.array(KpiMetricSchema).max(8),
+  /** 警告信息（如"synthesis 截断"、"HTML 中检测到 <script> 已降级"） */
+  warnings: z.array(z.string().max(280)).default([]),
+  /** 协议版本 */
+  version: VersionSchema,
+  generatedAt: TimestampSchema,
+})
+export type RenderHtmlResponse = z.infer<typeof RenderHtmlResponseSchema>
+
+// ─── 校验工具：HTML 安全（CLAUDE.md §14 红线） ──────────────────────
+
+/**
+ * 检测 HTML 是否包含 sandbox="" 不允许的元素。
+ *
+ * 用于 render-html 路由后置校验：LLM 偶发输出 <script> / <canvas> / onclick 时降级处理。
+ * 命中规则：<script> / <canvas> / on*= event handler（onclick/onerror/onload 等）
+ * 注意：on*= 正则在 zod refine 中转义使用，避免被 IDE 误识别为自定义元素。
+ */
+const FORBIDDEN_HTML_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /<script[\s>]/i, label: "<script>" },
+  { pattern: /<canvas[\s>]/i, label: "<canvas>" },
+  { pattern: /<iframe[\s>]/i, label: "<iframe>" },
+  { pattern: /\son[a-z]+\s*=/i, label: "on*= event handler" },
+]
+
+/**
+ * 返回违规标签列表；空数组表示安全。
+ * 后端 render-html 路由用此函数过滤 LLM 输出。
+ */
+export function detectUnsafeHtml(html: string): string[] {
+  const violations: string[] = []
+  for (const { pattern, label } of FORBIDDEN_HTML_PATTERNS) {
+    if (pattern.test(html)) violations.push(label)
+  }
+  return violations
+}
