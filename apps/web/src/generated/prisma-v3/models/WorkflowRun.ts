@@ -55,6 +55,7 @@ export type WorkflowRunMinAggregateOutputType = {
   projectId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  lastHeartbeatAt: Date | null
   trigger: string | null
   input: string | null
   output: string | null
@@ -86,6 +87,7 @@ export type WorkflowRunMaxAggregateOutputType = {
   projectId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  lastHeartbeatAt: Date | null
   trigger: string | null
   input: string | null
   output: string | null
@@ -121,6 +123,7 @@ export type WorkflowRunCountAggregateOutputType = {
   projectId: number
   createdAt: number
   updatedAt: number
+  lastHeartbeatAt: number
   trigger: number
   input: number
   output: number
@@ -164,6 +167,7 @@ export type WorkflowRunMinAggregateInputType = {
   projectId?: true
   createdAt?: true
   updatedAt?: true
+  lastHeartbeatAt?: true
   trigger?: true
   input?: true
   output?: true
@@ -195,6 +199,7 @@ export type WorkflowRunMaxAggregateInputType = {
   projectId?: true
   createdAt?: true
   updatedAt?: true
+  lastHeartbeatAt?: true
   trigger?: true
   input?: true
   output?: true
@@ -230,6 +235,7 @@ export type WorkflowRunCountAggregateInputType = {
   projectId?: true
   createdAt?: true
   updatedAt?: true
+  lastHeartbeatAt?: true
   trigger?: true
   input?: true
   output?: true
@@ -352,6 +358,7 @@ export type WorkflowRunGroupByOutputType = {
   projectId: string | null
   createdAt: Date
   updatedAt: Date
+  lastHeartbeatAt: Date | null
   trigger: string
   input: string
   output: string | null
@@ -410,6 +417,7 @@ export type WorkflowRunWhereInput = {
   projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
   input?: Prisma.StringFilter<"WorkflowRun"> | string
   output?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
@@ -453,6 +461,7 @@ export type WorkflowRunOrderByWithRelationInput = {
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   trigger?: Prisma.SortOrder
   input?: Prisma.SortOrder
   output?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -499,6 +508,7 @@ export type WorkflowRunWhereUniqueInput = Prisma.AtLeast<{
   projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
   input?: Prisma.StringFilter<"WorkflowRun"> | string
   output?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
@@ -542,6 +552,7 @@ export type WorkflowRunOrderByWithAggregationInput = {
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   trigger?: Prisma.SortOrder
   input?: Prisma.SortOrder
   output?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -585,6 +596,7 @@ export type WorkflowRunScalarWhereWithAggregatesInput = {
   projectId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"WorkflowRun"> | Date | string
+  lastHeartbeatAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WorkflowRun"> | Date | string | null
   trigger?: Prisma.StringWithAggregatesFilter<"WorkflowRun"> | string
   input?: Prisma.StringWithAggregatesFilter<"WorkflowRun"> | string
   output?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
@@ -617,6 +629,7 @@ export type WorkflowRunCreateInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -660,6 +673,7 @@ export type WorkflowRunUncheckedCreateInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -697,6 +711,7 @@ export type WorkflowRunUpdateInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -740,6 +755,7 @@ export type WorkflowRunUncheckedUpdateInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -780,6 +796,7 @@ export type WorkflowRunCreateManyInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -812,6 +829,7 @@ export type WorkflowRunUpdateManyMutationInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -847,6 +865,7 @@ export type WorkflowRunUncheckedUpdateManyInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -897,6 +916,7 @@ export type WorkflowRunCountOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
   input?: Prisma.SortOrder
   output?: Prisma.SortOrder
@@ -933,6 +953,7 @@ export type WorkflowRunMaxOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
   input?: Prisma.SortOrder
   output?: Prisma.SortOrder
@@ -964,6 +985,7 @@ export type WorkflowRunMinOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
   input?: Prisma.SortOrder
   output?: Prisma.SortOrder
@@ -1208,6 +1230,7 @@ export type WorkflowRunCreateWithoutWorkspaceInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1249,6 +1272,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkspaceInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1318,6 +1342,7 @@ export type WorkflowRunScalarWhereInput = {
   projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
   input?: Prisma.StringFilter<"WorkflowRun"> | string
   output?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
@@ -1350,6 +1375,7 @@ export type WorkflowRunCreateWithoutProjectInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1391,6 +1417,7 @@ export type WorkflowRunUncheckedCreateWithoutProjectInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1454,6 +1481,7 @@ export type WorkflowRunCreateWithoutMemoriesInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1496,6 +1524,7 @@ export type WorkflowRunUncheckedCreateWithoutMemoriesInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1548,6 +1577,7 @@ export type WorkflowRunUpdateWithoutMemoriesInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1590,6 +1620,7 @@ export type WorkflowRunUncheckedUpdateWithoutMemoriesInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1626,6 +1657,7 @@ export type WorkflowRunCreateWithoutWorkflowInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1667,6 +1699,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkflowInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1730,6 +1763,7 @@ export type WorkflowRunCreateWithoutNodeRunsInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1772,6 +1806,7 @@ export type WorkflowRunUncheckedCreateWithoutNodeRunsInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1824,6 +1859,7 @@ export type WorkflowRunUpdateWithoutNodeRunsInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1866,6 +1902,7 @@ export type WorkflowRunUncheckedUpdateWithoutNodeRunsInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1902,6 +1939,7 @@ export type WorkflowRunCreateWithoutStepsInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1944,6 +1982,7 @@ export type WorkflowRunUncheckedCreateWithoutStepsInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -1996,6 +2035,7 @@ export type WorkflowRunUpdateWithoutStepsInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2038,6 +2078,7 @@ export type WorkflowRunUncheckedUpdateWithoutStepsInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2074,6 +2115,7 @@ export type WorkflowRunCreateWithoutSearchTasksInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2116,6 +2158,7 @@ export type WorkflowRunUncheckedCreateWithoutSearchTasksInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2168,6 +2211,7 @@ export type WorkflowRunUpdateWithoutSearchTasksInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2210,6 +2254,7 @@ export type WorkflowRunUncheckedUpdateWithoutSearchTasksInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2246,6 +2291,7 @@ export type WorkflowRunCreateWithoutLiveBrowserSessionsInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2288,6 +2334,7 @@ export type WorkflowRunUncheckedCreateWithoutLiveBrowserSessionsInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2340,6 +2387,7 @@ export type WorkflowRunUpdateWithoutLiveBrowserSessionsInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2382,6 +2430,7 @@ export type WorkflowRunUncheckedUpdateWithoutLiveBrowserSessionsInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2420,6 +2469,7 @@ export type WorkflowRunCreateManyWorkspaceInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2452,6 +2502,7 @@ export type WorkflowRunUpdateWithoutWorkspaceInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2493,6 +2544,7 @@ export type WorkflowRunUncheckedUpdateWithoutWorkspaceInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2532,6 +2584,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2566,6 +2619,7 @@ export type WorkflowRunCreateManyProjectInput = {
   sessionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2598,6 +2652,7 @@ export type WorkflowRunUpdateWithoutProjectInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2639,6 +2694,7 @@ export type WorkflowRunUncheckedUpdateWithoutProjectInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2678,6 +2734,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutProjectInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2712,6 +2769,7 @@ export type WorkflowRunCreateManyWorkflowInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  lastHeartbeatAt?: Date | string | null
   trigger?: string
   input?: string
   output?: string | null
@@ -2744,6 +2802,7 @@ export type WorkflowRunUpdateWithoutWorkflowInput = {
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2785,6 +2844,7 @@ export type WorkflowRunUncheckedUpdateWithoutWorkflowInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2824,6 +2884,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkflowInput = {
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.StringFieldUpdateOperationsInput | string
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -2926,6 +2987,7 @@ export type WorkflowRunSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  lastHeartbeatAt?: boolean
   trigger?: boolean
   input?: boolean
   output?: boolean
@@ -2970,6 +3032,7 @@ export type WorkflowRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  lastHeartbeatAt?: boolean
   trigger?: boolean
   input?: boolean
   output?: boolean
@@ -3008,6 +3071,7 @@ export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  lastHeartbeatAt?: boolean
   trigger?: boolean
   input?: boolean
   output?: boolean
@@ -3046,6 +3110,7 @@ export type WorkflowRunSelectScalar = {
   projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  lastHeartbeatAt?: boolean
   trigger?: boolean
   input?: boolean
   output?: boolean
@@ -3058,7 +3123,7 @@ export type WorkflowRunSelectScalar = {
   packVersion?: boolean
 }
 
-export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "projectId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt" | "profileId" | "profileVersion" | "packId" | "packVersion", ExtArgs["result"]["workflowRun"]>
+export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "projectId" | "createdAt" | "updatedAt" | "lastHeartbeatAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt" | "profileId" | "profileVersion" | "packId" | "packVersion", ExtArgs["result"]["workflowRun"]>
 export type WorkflowRunInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
@@ -3120,6 +3185,7 @@ export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.Interna
     projectId: string | null
     createdAt: Date
     updatedAt: Date
+    lastHeartbeatAt: Date | null
     trigger: string
     input: string
     output: string | null
@@ -3583,6 +3649,7 @@ export interface WorkflowRunFieldRefs {
   readonly projectId: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly createdAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
+  readonly lastHeartbeatAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
   readonly trigger: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly input: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly output: Prisma.FieldRef<"WorkflowRun", 'String'>

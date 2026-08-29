@@ -274,5 +274,46 @@ OpenClaw Gateway 真实接入
 - **类型**：构建配置收紧（非阻塞）
 - **风险**：低（生产环境已严格：`ignoreBuildErrors: process.env.NODE_ENV !== "production"`，仅 dev 模式宽松）
 - **背景**：MVP_RELEASE_REVIEW 附录 C 遗留项。`event-contracts` 包导出问题修复后，可将 dev 模式也改为 `false`，实现全环境严格类型检查。
-- **解决方案**：修复 `event-contracts` 包 `exports` 字段后，将 `ignoreBuildErrors: false`（无条件），并跑一次 `pnpm -F @hermesclaw/web build` 验证 dev 构建也通过。
+- **解决方案**：修复 `apps/web` 侧 `event-contracts` 包 exports 字段引用后，将 `ignoreBuildErrors: false`（无条件），并跑一次 `pnpm -F @hermesclaw/web build` 验证 dev 构建也通过。
 - **目标修复日期**：MVP+1 下一迭代。
+
+### TD-2026-08-29-001 — T-C2 残留：心跳判死的历史 null 数据窗口
+
+- **位置**：`apps/web/src/app/api/cron/workflow-timeout/route.ts` + `apps/web/src/lib/server/workflow/runtime-engine.ts`
+- **类型**：数据迁移残留（非代码缺陷）
+- **风险**：低
+- **背景**：心跳判死上线后，部署新版本**前**已处于 running 的历史 WorkflowRun 的 `lastHeartbeatAt` 为 null。
+  判死条件 `{ lastHeartbeatAt: null, startedAt < heartbeatCutoff }` 会把它们在 120s 后回收——
+  这正是预期行为（老引擎确实不会续期心跳），但意味着**升级窗口内**存活的长任务会被一次性误杀。
+- **缓解**：升级尽量安排在低峰期；或升级前手动将活跃长任务的 `lastHeartbeatAt` 置为当前时间。
+- **目标完成日期**：随预览版部署说明发布。
+
+### TD-2026-08-29-002 — T-R1 残留：orchestrator 未传播 AbortSignal
+
+- **位置**：`apps/Web/src/lib/server/orchestrator.ts`（callWithRetry / 顶层 session 超时）
+- **类型**：能力缺口（非缺陷）
+- **风险**：低（超时后后台调用继续占用资源直至自然结束）
+- **背景**：本次修复了 callWithRetry 的超时定时器泄漏，但超时 winner 后台调用未真正取消
+  （`callSubAgent` 依赖接口不支持 AbortSignal）。真正取消需要跨包修改 `RuntimeEngineDeps` 契约（event-contracts），超出预览版范围。
+- **跟进路径**：`RuntimeEngineDeps.callSubAgent` 增加 `signal?: AbortSignal`，超时 race 胜出时 abort；涉及 `packages/event-contracts` 契约变更，按 §9 顺序走契约先行流程。
+
+### TD-2026-08-29-003 — T-R2：会话表双写（Session 三表拆分未落地）
+
+- **位置**：`apps/web/src/lib/server/` 会话相关模块（`prisma.session` 主表 + 旧 sessionStore/brain store）
+旧 sessionStore 仍承担部分业务真相源职责（CLAUDE.md §12.2）
+- **类型**：架构债（预览版范围外）
+- **风险**：中
+- **背景**：复审 T-R2「会话表双写」即 CLAUDE.md §12.2/§12.4 Session 三表拆分
+  （`HermesCognitiveSession` / `OpenClawDeliverySession` / `WorkflowSession`），
+  属 Runtime Pool 工作流（契约先行 + 迁移脚本 + 数据回填），非预览版热修复可承载。
+- **跟进路径**：按 CLAUDE.md §12.4 顺序立项：event-contracts 契约 → runtime-pool 单测 → capability-binding → 三表迁移 + 回填脚本。
+
+### TD-2026-08-29-004 — S-R4 残留：存量 .svg/.html 已上传文件
+
+- **位置**：`apps/web/public/uploads/`（存量文件）
+- **类型**：存量数据风险（非代码缺陷）
+**风险**：中——白名单已剔除 .svg/.html/.htm（新上传被拒），但存量文件仍可被直接导航触发同源脚本。
+- **缓解**：
+  1. 中间件对 `/uploads/*` 的 `.svg/.html/.htm` 强制 `Content-Disposition: attachment`（建议 MVP+1 落地）；
+  2. 或一次性脚本扫描 `public/uploads` 并清理/迁移存量 svg/html。
+- **目标完成日期**：MVP+1。

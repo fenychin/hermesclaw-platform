@@ -28,6 +28,7 @@
  */
 
 import { z } from "zod"
+import { createRequire } from "node:module"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
@@ -55,9 +56,10 @@ function getNoProxyDispatcher(): Dispatcher | undefined {
   // 创建一个显式不走代理的 dispatcher：仅影响"调用处 fetch 传入 dispatcher"。
   try {
     // 动态 require undici，避免与 undici-types 冲突
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const undici = require("undici")
-    const { ProxyAgent, Agent: UndiciAgent } = undici
+     
+    const nodeRequire = createRequire(import.meta.url)
+    const undici = nodeRequire("undici")
+    const { Agent: UndiciAgent } = undici
     // 不带 ProxyAgent 配置的 Agent 等价于直连
     _noProxyDispatcher = new UndiciAgent({
       connections: 64,
@@ -72,12 +74,38 @@ function getNoProxyDispatcher(): Dispatcher | undefined {
 
 /**
  * Next.js 路由最大执行时长（秒）。
- * GPT Researcher 深度研究可能运行 3-5 分钟，设为 330s（5.5 分钟），
- * 与上游 Python 服务的 AbortSignal.timeout(330_000) 对齐，
- * 避免 Next.js 平台层在研究完成前提前终止请求。
+ * GPT Researcher 深度研究可能运行 3-5 分钟，默认 330s（5.5 分钟），
+ * 与上游 Python 服务的调用超时对齐（env.researchServiceTimeoutMs 默认 330_000ms），
+ * 避免 Next.js 平台层提前终止请求。
+ * 注意：段配置导出必须是可静态分析的字面量，不能引用运行时 env。
  * 本地 dev 不强制，但 Vercel/生产部署会读取此声明。
  */
 export const maxDuration = 330;
+
+// ── T-R4: 进程级信号量 —— 限制对 Python research-service 的并发调用 ──
+// Python 服务为重资源（planner + 多 execution agents），并发过高会拖垮链路。
+// 上限来自 env.researchServiceMaxConcurrency（默认 2）。
+let researchActive = 0;
+const researchWaiters: Array<() => void> = [];
+
+async function acquireResearchSlot(): Promise<void> {
+  if (researchActive < env.researchServiceMaxConcurrency) {
+    researchActive++;
+    return;
+  }
+  await new Promise<void>((resolve) => researchWaiters.push(resolve));
+  researchActive++;
+}
+
+function releaseResearchSlot(): void {
+  const next = researchWaiters.shift();
+  if (next) {
+    // 直接把名额移交下一个等待者，计数不回退
+    next();
+  } else {
+    researchActive--;
+  }
+}
 
 const DeepResearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
@@ -136,6 +164,16 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
     const { query, reportType, language } = parsed.data
     const serviceUrl = env.researchServiceUrl
 
+    // T-R4: 获取信号量名额（releaseOnce 保证任一路径恰好释放一次）
+    await acquireResearchSlot()
+    let released = false
+    const releaseOnce = () => {
+      if (!released) {
+        released = true
+        releaseResearchSlot()
+      }
+    }
+
     try {
       // Phase R: 代理到 GPT Researcher Python 子服务
       // dispatcher: 不走任何代理（绕过 HTTP_PROXY 环境变量），内部环回直连
@@ -148,13 +186,14 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
           ...(reportType ? { report_type: reportType } : {}),
           ...(language ? { language } : {}),
         }),
-        // 超时保护（GPT Researcher 可能运行 3-5 分钟）
-        signal: AbortSignal.timeout(330_000),
+        // 超时保护（GPT Researcher 可能运行 3-5 分钟；T-R4 统一走 env 配置）
+        signal: AbortSignal.timeout(env.researchServiceTimeoutMs),
         ...(noProxyDispatcher ? { dispatcher: noProxyDispatcher } : {}),
       } as RequestInit & { dispatcher?: Dispatcher })
 
       if (!upstreamRes.ok) {
         const errText = await upstreamRes.text().catch(() => "")
+        releaseOnce()
         logger.error("[search/deep-research] Python 服务返回错误", {
           status: upstreamRes.status,
           statusText: upstreamRes.statusText,
@@ -168,6 +207,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       }
 
       const data = (await upstreamRes.json()) as ResearchServiceResponse
+      releaseOnce()
 
       // 把 Python 服务的响应转换为前端期望的格式
       // 前端 project-chat.tsx 消费 synthesis / sourceUrls / totalRounds / mode
@@ -196,6 +236,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         degraded: data.degraded,
       })
     } catch (err) {
+      releaseOnce()
       const errMsg = err instanceof Error ? err.message : String(err)
       logger.error("[search/deep-research] 深度研究失败", {
         error: errMsg,
@@ -204,7 +245,10 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
 
       // 区分超时与其他错误
       if (err instanceof Error && err.name === "TimeoutError") {
-        return errorResponse("深度研究超时（超过 330s）", 504)
+        return errorResponse(
+          `深度研究超时（超过 ${Math.round(env.researchServiceTimeoutMs / 1000)}s）`,
+          504,
+        )
       }
       // Python 服务不可达
       if (err instanceof Error && err.cause instanceof Error) {

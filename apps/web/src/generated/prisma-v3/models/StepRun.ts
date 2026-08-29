@@ -52,6 +52,7 @@ export type StepRunMinAggregateOutputType = {
   completedAt: Date | null
   durationMs: number | null
   retryCount: number | null
+  lastHeartbeatAt: Date | null
   parentStepId: string | null
   childStepIds: string | null
   createdAt: Date | null
@@ -74,6 +75,7 @@ export type StepRunMaxAggregateOutputType = {
   completedAt: Date | null
   durationMs: number | null
   retryCount: number | null
+  lastHeartbeatAt: Date | null
   parentStepId: string | null
   childStepIds: string | null
   createdAt: Date | null
@@ -98,6 +100,7 @@ export type StepRunCountAggregateOutputType = {
   completedAt: number
   durationMs: number
   retryCount: number
+  lastHeartbeatAt: number
   parentStepId: number
   childStepIds: number
   createdAt: number
@@ -132,6 +135,7 @@ export type StepRunMinAggregateInputType = {
   completedAt?: true
   durationMs?: true
   retryCount?: true
+  lastHeartbeatAt?: true
   parentStepId?: true
   childStepIds?: true
   createdAt?: true
@@ -154,6 +158,7 @@ export type StepRunMaxAggregateInputType = {
   completedAt?: true
   durationMs?: true
   retryCount?: true
+  lastHeartbeatAt?: true
   parentStepId?: true
   childStepIds?: true
   createdAt?: true
@@ -178,6 +183,7 @@ export type StepRunCountAggregateInputType = {
   completedAt?: true
   durationMs?: true
   retryCount?: true
+  lastHeartbeatAt?: true
   parentStepId?: true
   childStepIds?: true
   createdAt?: true
@@ -289,6 +295,7 @@ export type StepRunGroupByOutputType = {
   completedAt: Date | null
   durationMs: number | null
   retryCount: number
+  lastHeartbeatAt: Date | null
   parentStepId: string | null
   childStepIds: string
   createdAt: Date
@@ -336,6 +343,7 @@ export type StepRunWhereInput = {
   completedAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   durationMs?: Prisma.IntNullableFilter<"StepRun"> | number | null
   retryCount?: Prisma.IntFilter<"StepRun"> | number
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   parentStepId?: Prisma.StringNullableFilter<"StepRun"> | string | null
   childStepIds?: Prisma.StringFilter<"StepRun"> | string
   createdAt?: Prisma.DateTimeFilter<"StepRun"> | Date | string
@@ -362,6 +370,7 @@ export type StepRunOrderByWithRelationInput = {
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
   retryCount?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   parentStepId?: Prisma.SortOrderInput | Prisma.SortOrder
   childStepIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -391,6 +400,7 @@ export type StepRunWhereUniqueInput = Prisma.AtLeast<{
   completedAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   durationMs?: Prisma.IntNullableFilter<"StepRun"> | number | null
   retryCount?: Prisma.IntFilter<"StepRun"> | number
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   parentStepId?: Prisma.StringNullableFilter<"StepRun"> | string | null
   childStepIds?: Prisma.StringFilter<"StepRun"> | string
   createdAt?: Prisma.DateTimeFilter<"StepRun"> | Date | string
@@ -417,6 +427,7 @@ export type StepRunOrderByWithAggregationInput = {
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
   retryCount?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   parentStepId?: Prisma.SortOrderInput | Prisma.SortOrder
   childStepIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -449,6 +460,7 @@ export type StepRunScalarWhereWithAggregatesInput = {
   completedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"StepRun"> | Date | string | null
   durationMs?: Prisma.IntNullableWithAggregatesFilter<"StepRun"> | number | null
   retryCount?: Prisma.IntWithAggregatesFilter<"StepRun"> | number
+  lastHeartbeatAt?: Prisma.DateTimeNullableWithAggregatesFilter<"StepRun"> | Date | string | null
   parentStepId?: Prisma.StringNullableWithAggregatesFilter<"StepRun"> | string | null
   childStepIds?: Prisma.StringWithAggregatesFilter<"StepRun"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"StepRun"> | Date | string
@@ -471,6 +483,7 @@ export type StepRunCreateInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -497,6 +510,7 @@ export type StepRunUncheckedCreateInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -519,6 +533,7 @@ export type StepRunUpdateInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -545,6 +560,7 @@ export type StepRunUncheckedUpdateInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -569,6 +585,7 @@ export type StepRunCreateManyInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -591,6 +608,7 @@ export type StepRunUpdateManyMutationInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -615,6 +633,7 @@ export type StepRunUncheckedUpdateManyInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -649,6 +668,7 @@ export type StepRunCountOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
   retryCount?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   parentStepId?: Prisma.SortOrder
   childStepIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -676,6 +696,7 @@ export type StepRunMaxOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
   retryCount?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   parentStepId?: Prisma.SortOrder
   childStepIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -698,6 +719,7 @@ export type StepRunMinOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
   retryCount?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   parentStepId?: Prisma.SortOrder
   childStepIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -809,6 +831,7 @@ export type StepRunCreateWithoutWorkspaceInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -833,6 +856,7 @@ export type StepRunUncheckedCreateWithoutWorkspaceInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -886,6 +910,7 @@ export type StepRunScalarWhereInput = {
   completedAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   durationMs?: Prisma.IntNullableFilter<"StepRun"> | number | null
   retryCount?: Prisma.IntFilter<"StepRun"> | number
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"StepRun"> | Date | string | null
   parentStepId?: Prisma.StringNullableFilter<"StepRun"> | string | null
   childStepIds?: Prisma.StringFilter<"StepRun"> | string
   createdAt?: Prisma.DateTimeFilter<"StepRun"> | Date | string
@@ -908,6 +933,7 @@ export type StepRunCreateWithoutWorkflowRunInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -932,6 +958,7 @@ export type StepRunUncheckedCreateWithoutWorkflowRunInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -981,6 +1008,7 @@ export type StepRunCreateManyWorkspaceInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -1003,6 +1031,7 @@ export type StepRunUpdateWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1027,6 +1056,7 @@ export type StepRunUncheckedUpdateWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1050,6 +1080,7 @@ export type StepRunUncheckedUpdateManyWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1073,6 +1104,7 @@ export type StepRunCreateManyWorkflowRunInput = {
   completedAt?: Date | string | null
   durationMs?: number | null
   retryCount?: number
+  lastHeartbeatAt?: Date | string | null
   parentStepId?: string | null
   childStepIds?: string
   createdAt?: Date | string
@@ -1095,6 +1127,7 @@ export type StepRunUpdateWithoutWorkflowRunInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1119,6 +1152,7 @@ export type StepRunUncheckedUpdateWithoutWorkflowRunInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1142,6 +1176,7 @@ export type StepRunUncheckedUpdateManyWithoutWorkflowRunInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   parentStepId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   childStepIds?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1168,6 +1203,7 @@ export type StepRunSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   completedAt?: boolean
   durationMs?: boolean
   retryCount?: boolean
+  lastHeartbeatAt?: boolean
   parentStepId?: boolean
   childStepIds?: boolean
   createdAt?: boolean
@@ -1194,6 +1230,7 @@ export type StepRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   completedAt?: boolean
   durationMs?: boolean
   retryCount?: boolean
+  lastHeartbeatAt?: boolean
   parentStepId?: boolean
   childStepIds?: boolean
   createdAt?: boolean
@@ -1220,6 +1257,7 @@ export type StepRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   completedAt?: boolean
   durationMs?: boolean
   retryCount?: boolean
+  lastHeartbeatAt?: boolean
   parentStepId?: boolean
   childStepIds?: boolean
   createdAt?: boolean
@@ -1246,13 +1284,14 @@ export type StepRunSelectScalar = {
   completedAt?: boolean
   durationMs?: boolean
   retryCount?: boolean
+  lastHeartbeatAt?: boolean
   parentStepId?: boolean
   childStepIds?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type StepRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "stepId" | "runId" | "workspaceId" | "nodeId" | "nodeType" | "status" | "inputData" | "outputData" | "errorCode" | "errorMessage" | "agentId" | "capabilityId" | "startedAt" | "completedAt" | "durationMs" | "retryCount" | "parentStepId" | "childStepIds" | "createdAt" | "updatedAt", ExtArgs["result"]["stepRun"]>
+export type StepRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "stepId" | "runId" | "workspaceId" | "nodeId" | "nodeType" | "status" | "inputData" | "outputData" | "errorCode" | "errorMessage" | "agentId" | "capabilityId" | "startedAt" | "completedAt" | "durationMs" | "retryCount" | "lastHeartbeatAt" | "parentStepId" | "childStepIds" | "createdAt" | "updatedAt", ExtArgs["result"]["stepRun"]>
 export type StepRunInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflowRun?: boolean | Prisma.WorkflowRunDefaultArgs<ExtArgs>
@@ -1290,6 +1329,7 @@ export type $StepRunPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     completedAt: Date | null
     durationMs: number | null
     retryCount: number
+    lastHeartbeatAt: Date | null
     parentStepId: string | null
     childStepIds: string
     createdAt: Date
@@ -1736,6 +1776,7 @@ export interface StepRunFieldRefs {
   readonly completedAt: Prisma.FieldRef<"StepRun", 'DateTime'>
   readonly durationMs: Prisma.FieldRef<"StepRun", 'Int'>
   readonly retryCount: Prisma.FieldRef<"StepRun", 'Int'>
+  readonly lastHeartbeatAt: Prisma.FieldRef<"StepRun", 'DateTime'>
   readonly parentStepId: Prisma.FieldRef<"StepRun", 'String'>
   readonly childStepIds: Prisma.FieldRef<"StepRun", 'String'>
   readonly createdAt: Prisma.FieldRef<"StepRun", 'DateTime'>

@@ -140,6 +140,26 @@ export const env = {
     return process.env.RESEARCH_SERVICE_URL ?? "http://localhost:8100";
   },
 
+  /**
+   * T-R4：research-service 调用超时（ms）。
+   * 此前 330_000 硬编码散落在 /api/search/deep-research 路由与 user-cron-runner
+   * 两处（死配置，改一处漏一处），现统一收敛，可用 RESEARCH_SERVICE_TIMEOUT_MS 覆写。
+   */
+  get researchServiceTimeoutMs(): number {
+    const raw = Number(process.env.RESEARCH_SERVICE_TIMEOUT_MS);
+    return Number.isFinite(raw) && raw > 0 ? raw : 330_000;
+  },
+
+  /**
+   * T-R4：research-service 最大并发调用数（进程级信号量）。
+   * Python 服务为重资源（planner + 多 agent），并发过高会拖垮整条链路。
+   * 可用 RESEARCH_SERVICE_MAX_CONCURRENCY 覆写，默认 2。
+   */
+  get researchServiceMaxConcurrency(): number {
+    const raw = Number(process.env.RESEARCH_SERVICE_MAX_CONCURRENCY);
+    return Number.isFinite(raw) && raw > 0 ? raw : 2;
+  },
+
   /** 运行环境 */
   get nodeEnv(): string {
     return process.env.NODE_ENV || "development";

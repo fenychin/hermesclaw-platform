@@ -36,6 +36,8 @@ import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { logger } from "@/lib/logger";
 import { callDeepSeekText } from "@/lib/server/llm-provider";
 import { findTemplate } from "@/lib/server/scheduler/automation-templates";
+// T-R3 修复：cron 解析复用 cron-utils 共享实现，消除本文件的双份解析器副本
+import { parseCronExpression } from "@/lib/server/scheduler/cron-utils";
 import { searchWeb, isTavilyAvailable } from "@orrix/agent-os/adapter";
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
@@ -50,9 +52,8 @@ const MAX_TASKS_PER_TICK = 50;
  * 与会话框 /api/search/deep-research 路由保持同链路,避免双轨维护。
  *
  * 上游服务地址:env.researchServiceUrl (默认 http://localhost:8100)
- * 上游超时:330s（与 deep-research/route.ts 对齐）
+ * 上游超时:env.researchServiceTimeoutMs（T-R4 统一收敛，此前 330s 硬编码于两处）
  */
-const RESEARCH_SERVICE_TIMEOUT_MS = 330_000;
 
 interface ResearchServiceResponse {
   topic: string;
@@ -87,7 +88,7 @@ async function callResearchService(query: string): Promise<ResearchServiceRespon
         // 跟随查询内容语言,空值让 Python 服务自判
         language: "zh-CN",
       }),
-      signal: AbortSignal.timeout(RESEARCH_SERVICE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(env.researchServiceTimeoutMs),
     });
 
     if (!res.ok) {
@@ -262,106 +263,7 @@ function extractSearchQueryFromDescription(description: string, title: string): 
   return cleaned;
 }
 
-/** cron 表达式解析（5 段 unix cron，无秒字段） */
-function parseCronExpression(expr: string): { next: (from: Date) => Date } | null {
-  try {
-    const parts = expr.trim().split(/\s+/);
-    if (parts.length !== 5) return null;
-    // 简化实现：解析为 minute/hour/dayOfMonth/month/dayOfWeek
-    // 生产建议替换为 cron-parser npm 包
-    const [minute, hour, dom, month, dow] = parts;
-    return {
-      next: (from: Date): Date => {
-        return computeNextCron(from, { minute, hour, dom, month, dow });
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-
-interface CronFields {
-  minute: string;
-  hour: string;
-  dom: string;
-  month: string;
-  dow: string;
-}
-
-/** 计算下次执行时间（简化版，支持常见模式） */
-function computeNextCron(from: Date, fields: CronFields): Date {
-  const next = new Date(from.getTime() + 60 * 1000); // 至少下一分钟
-  next.setSeconds(0, 0);
-
-  // 最多向前探测 366 天（防死循环）
-  for (let i = 0; i < 366 * 24 * 60; i++) {
-    if (matchesCron(next, fields)) {
-      return next;
-    }
-    next.setMinutes(next.getMinutes() + 1);
-  }
-
-  // fallback: 1 小时后
-  return new Date(from.getTime() + 3600 * 1000);
-}
-
-/** 检查给定时间是否匹配 cron 字段 */
-function matchesCron(date: Date, fields: CronFields): boolean {
-  const m = date.getMinutes();
-  const h = date.getHours();
-  const dom = date.getDate();
-  const month = date.getMonth() + 1;
-  const dow = date.getDay(); // 0=Sunday
-
-  return (
-    matchField(fields.minute, m, 0, 59) &&
-    matchField(fields.hour, h, 0, 23) &&
-    matchField(fields.dom, dom, 1, 31) &&
-    matchField(fields.month, month, 1, 12) &&
-    matchField(fields.dow, dow === 0 ? 7 : dow, 0, 7)
-  );
-}
-
-/** 匹配单个字段（支持 * / 数字 / 逗号 / 范围 / 步进） */
-function matchField(field: string, value: number, min: number, max: number): boolean {
-  if (field === "*") return true;
-
-  // 步进：*/N 或 A-B/N
-  if (field.includes("/")) {
-    const [range, stepStr] = field.split("/");
-    const step = parseInt(stepStr, 10);
-    if (isNaN(step) || step <= 0) return false;
-    const [start, end] = range === "*"
-      ? [min, max]
-      : range.includes("-")
-        ? range.split("-").map((n) => parseInt(n, 10))
-        : [parseInt(range, 10), max];
-    if (isNaN(start) || isNaN(end)) return false;
-    for (let v = start; v <= end; v += step) {
-      if (v === value) return true;
-    }
-    return false;
-  }
-
-  // 范围：A-B
-  if (field.includes("-")) {
-    const [start, end] = field.split("-").map((n) => parseInt(n, 10));
-    if (isNaN(start) || isNaN(end)) return false;
-    return value >= start && value <= end;
-  }
-
-  // 逗号列表
-  if (field.includes(",")) {
-    return field.split(",").some((f) => {
-      const n = parseInt(f.trim(), 10);
-      return !isNaN(n) && n === value;
-    });
-  }
-
-  // 单值
-  const n = parseInt(field, 10);
-  return !isNaN(n) && n === value;
-}
+/** cron 表达式解析：复用 cron-utils 共享实现（见顶部 import，T-R3 消除双份副本） */
 
 export interface TickResult {
   scanned: number;
@@ -479,7 +381,14 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
       });
     }
 
-    for (const task of dueTasks) {
+    // T-R3 修复：dueTasks 由纯串行改为有界并发（默认 4，可经 CRON_TICK_CONCURRENCY 调整）。
+    // 单任务最长可跑 330s（research-service 超时），串行 50 任务最坏可阻塞 tick 数小时。
+    const CRON_TICK_CONCURRENCY = Math.max(
+      1,
+      Math.min(Number(process.env.CRON_TICK_CONCURRENCY ?? 4) || 4, 10),
+    );
+    const taskQueue = [...dueTasks];
+    const processDueTask = async (task: (typeof dueTasks)[number]): Promise<void> => {
       // execution 声明在 try 外,使 catch 块也能访问(用于失败邮件通知的 executionId)
       let execution: { id: string } | null = null;
       try {
@@ -545,7 +454,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
               cronExpression: task.cronExpression,
             },
           });
-          continue;
+          return; // T-R3 重构：原循环 continue，改为函数内 return
         }
 
         const nextRunAt = cronParser.next(now);
@@ -832,7 +741,18 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           });
         });
       }
-    }
+    };
+
+    // 有界并发 worker 池：每个 worker 依次从队列取任务，直到清空
+    await Promise.all(
+      Array.from({ length: Math.min(CRON_TICK_CONCURRENCY, taskQueue.length) }, async () => {
+        let task = taskQueue.shift();
+        while (task) {
+          await processDueTask(task);
+          task = taskQueue.shift();
+        }
+      }),
+    );
   } catch (err: any) {
     logger.error("[user-cron-runner] tick 整体失败", {
       error: err?.message ?? "未知错误",

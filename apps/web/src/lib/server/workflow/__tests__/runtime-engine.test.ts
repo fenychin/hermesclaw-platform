@@ -30,6 +30,8 @@ vi.mock('@/lib/prisma', () => {
       create: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      // T-C2 心跳判死改造：心跳续期与终态条件化回写使用 updateMany
+      updateMany: vi.fn(),
       findMany: vi.fn(),
     },
     stepRun: {
@@ -228,15 +230,22 @@ describe('Workflow Runtime Engine 单元测试', () => {
 
     it('串行模式：所有步骤 completed 时更新 WorkflowRun 为 completed', async () => {
       const completedStep = makeStep({ status: 'completed', outputData: { result: 'ok' } })
-      vi.mocked(prisma.workflowRun.findUnique).mockResolvedValue(
-        makeWorkflowRun({ status: 'running', mode: 'sequential', steps: [completedStep] }) as any
-      )
+      const runningRun = makeWorkflowRun({ status: 'running', mode: 'sequential', steps: [completedStep] })
+      // T-C2 心跳判死改造：findUnique 按调用次序返回 ——
+      //   1) executeWorkflowRun 初始读取  2) 循环内存活自检  3) 终态回写后重读
+      vi.mocked(prisma.workflowRun.findUnique)
+        .mockResolvedValueOnce(runningRun as any)
+        .mockResolvedValueOnce(runningRun as any)
+        .mockResolvedValueOnce(
+          makeWorkflowRun({ status: 'completed', mode: 'sequential', steps: [completedStep] }) as any
+        )
       vi.mocked(prisma.stepRun.findMany).mockResolvedValue([completedStep] as any)
-      vi.mocked(prisma.workflowRun.update).mockResolvedValue(makeWorkflowRun({ status: 'completed' }) as any)
+      // T-C2 心跳判死改造：终态回写改为条件化 updateMany（仅 status=running 时生效）
+      vi.mocked(prisma.workflowRun.updateMany).mockResolvedValue({ count: 1 } as any)
 
       const result = await executeWorkflowRun('run-abc', 'ws-1', { writeAuditLog: vi.fn() })
       expect(result.status).toBe('completed')
-      expect(prisma.workflowRun.update).toHaveBeenCalledWith(
+      expect(prisma.workflowRun.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ status: 'completed' }) })
       )
     })

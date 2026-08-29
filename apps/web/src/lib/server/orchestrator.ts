@@ -483,17 +483,19 @@ export async function dispatchSubAgentTask(
   // 6. 执行调用 (带重试)
   const callWithRetry = async (attempt: number): Promise<Record<string, unknown>> => {
     try {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('TASK_TIMEOUT')), task.timeoutMs)
-      )
-      const result = await Promise.race([
+      // T-R1 修复：超时定时器在调用 settle 后必须清理，否则每次调用泄漏一个
+      // 最长 timeoutMs 的挂起 timer（保持事件循环存活、延迟停机）
+      const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('TASK_TIMEOUT')), task.timeoutMs)
         deps!.callSubAgent(agentId, instruction, inputData, {
           workspaceId,
           timeoutMs: task.timeoutMs
-        }),
-        timeoutPromise
-      ])
-      return result as Record<string, unknown>
+        }).then(
+          (v) => { clearTimeout(timer); resolve(v as Record<string, unknown>) },
+          (e) => { clearTimeout(timer); reject(e) }
+        )
+      })
+      return result
     } catch (err: any) {
       const isTimeout = err.message === 'TASK_TIMEOUT'
       if (!isTimeout && attempt < task.maxRetries) {

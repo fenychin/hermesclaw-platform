@@ -31,6 +31,9 @@ export const MAX_WORKFLOW_RUN_DURATION_MS = 30 * 60 * 1000 // 单次 Run 最长 
 export const STEP_RETRY_DELAY_MS = 3000                    // 步骤重试间隔 3s
 export const MAX_STEP_RETRIES = 3                          // 步骤最大重试次数
 export const WORKFLOW_HEARTBEAT_INTERVAL_MS = 10 * 1000    // 心跳检测间隔 10s
+// T-C2: 心跳停更判死阈值 —— 超过该时长未续期即视为执行体死亡（cron 侧击落依据）。
+// 取心跳间隔的 12 倍，容忍瞬时 DB 抖动；引擎侧每轮循环 + 长步骤内定时器双路续期。
+export const RUN_HEARTBEAT_STALE_MS = 120 * 1000
 
 // 支持的节点类型列表
 export const SUPPORTED_NODE_TYPES = [
@@ -100,6 +103,14 @@ export class WorkflowRunAlreadyCompletedError extends Error {
   constructor(runId: string, status: string) {
     super(`Workflow run ${runId} is already in a completed state: ${status}`)
     this.name = 'WorkflowRunAlreadyCompletedError'
+  }
+}
+
+// T-C2: run 已被 cron 判死（或人工取消）后，执行体检测到状态漂移并自我终止
+export class WorkflowRunKilledError extends Error {
+  constructor(runId: string, status: string) {
+    super(`Workflow run ${runId} was externally terminated (status: ${status})`)
+    this.name = 'WorkflowRunKilledError'
   }
 }
 
@@ -239,8 +250,10 @@ async function failWorkflowRunAndAudit(
   activeWriteAuditLog: any
 ) {
   try {
-    await prisma.workflowRun.update({
-      where: { runId },
+    // T-C2: 条件化回写 —— 仅当 run 仍处于活跃态时才标记失败，
+    // 防止执行体把已被 cron 判死 / 人工取消的 run 复活（空中击落竞态）
+    await prisma.workflowRun.updateMany({
+      where: { runId, status: { in: ['running', 'waiting'] } },
       data: {
         status: 'failed',
         errorMessage,
@@ -265,6 +278,32 @@ async function failWorkflowRunAndAudit(
     })
   } catch (auditErr) {
     console.error(`[runtime-engine] CRITICAL: failed to write AuditLog for workflow run error`, auditErr)
+  }
+}
+
+// T-C2 心跳辅助：run / step 存活续期。
+// updateMany 均带 status 过滤 —— 对已判死的 run/step 写心跳是 no-op，
+// 保证心跳永远不会让已死亡的记录"复活"。
+async function touchRunHeartbeat(runId: string): Promise<void> {
+  try {
+    await prisma.workflowRun.updateMany({
+      where: { runId, status: 'running' },
+      data: { lastHeartbeatAt: new Date() },
+    })
+  } catch {
+    // 心跳失败不阻断业务执行（判死由 cron 侧的 stale 阈值兜底）
+  }
+}
+
+async function touchStepHeartbeat(step: { stepId: string; runId: string }): Promise<void> {
+  try {
+    await prisma.stepRun.updateMany({
+      where: { stepId: step.stepId, status: 'running' },
+      data: { lastHeartbeatAt: new Date() },
+    })
+    await touchRunHeartbeat(step.runId)
+  } catch {
+    // 同上，静默
   }
 }
 
@@ -466,7 +505,8 @@ export async function startWorkflowRun(
     where: { runId },
     data: {
       status: 'running',
-      startedAt: new Date()
+      startedAt: new Date(),
+      lastHeartbeatAt: new Date() // T-C2: 心跳起点
     }
   })
 
@@ -517,6 +557,26 @@ export async function executeWorkflowRun(
     // 开始执行
     try {
       while (true) {
+        // ── T-C2: Run 级存活自检（每轮循环执行）──────────────────────
+        // 1) 心跳续期（updateMany 带 status 过滤，已判死的 run 写不进去）
+        await touchRunHeartbeat(runId)
+
+        // 2) 空中击落竞态防护：run 已被 cron 判死 / 人工取消 → 执行体自我终止，
+        //    不再继续推进任何步骤（running / waiting 均为合法存活态）
+        const liveRun = await prisma.workflowRun.findUnique({
+          where: { runId },
+          select: { status: true, startedAt: true }
+        })
+        if (!liveRun || !['running', 'waiting'].includes(liveRun.status)) {
+          throw new WorkflowRunKilledError(runId, liveRun?.status ?? 'missing')
+        }
+
+        // 3) Run 级时长上限：执行体内部主动超时，不再完全依赖 cron 外部清扫
+        const elapsedMs = Date.now() - (liveRun.startedAt?.getTime() ?? Date.now())
+        if (elapsedMs > MAX_WORKFLOW_RUN_DURATION_MS) {
+          throw new WorkflowRunTimeoutError(runId)
+        }
+
         // 动态加载最新的 steps 状态
         const steps = await prisma.stepRun.findMany({
           where: { runId }
@@ -655,8 +715,10 @@ export async function executeWorkflowRun(
       const durationMs = Date.now() - (run.startedAt ? run.startedAt.getTime() : Date.now())
 
       // 更新 WorkflowRun 为 completed
-      const finalRun = await prisma.workflowRun.update({
-        where: { runId },
+      // T-C2: 条件化回写 —— 若执行期间 run 已被 cron 判死 / 人工取消（status 漂移），
+      // 此处不再覆盖终态，避免"已判死的 run 被执行体复活"
+      const completeResult = await prisma.workflowRun.updateMany({
+        where: { runId, status: 'running' },
         data: {
           status: 'completed',
           outputContext: stepOutputs as any,
@@ -667,6 +729,16 @@ export async function executeWorkflowRun(
           finishedAt: new Date()
         }
       })
+
+      if (completeResult.count === 0) {
+        logger.warn('[runtime-engine] WorkflowRun 已被外部终态化，放弃回写 completed', {
+          runId,
+          workspaceId,
+        })
+        return await prisma.workflowRun.findUnique({ where: { runId } })
+      }
+
+      const finalRun = await prisma.workflowRun.findUnique({ where: { runId } })
 
       // 写入 AuditLog
       const successCount = finalSteps.filter(s => s.status === 'completed').length
@@ -788,6 +860,7 @@ export async function executeStep(
     data: {
       status: 'running',
       startedAt: new Date(),
+      lastHeartbeatAt: new Date(), // T-C2: 步骤心跳起点
       inputData: inputData as any
     }
   })
@@ -798,6 +871,13 @@ export async function executeStep(
     let output: Record<string, unknown> = {}
     let retries = 0
 
+    // T-C2: 长步骤心跳定时器 —— 深度执行（如 research 300s）期间主循环不会迭代，
+    // 需在步骤执行期间独立续期 run/step 心跳，否则会被 cron 的 stale 判死误杀。
+    const heartbeatTimer = setInterval(() => {
+      void touchStepHeartbeat(step)
+    }, WORKFLOW_HEARTBEAT_INTERVAL_MS)
+
+    try {
     while (true) {
       try {
         if (step.nodeType === 'agent-call') {
@@ -1002,6 +1082,9 @@ export async function executeStep(
         }
       }
     }
+    } finally {
+      clearInterval(heartbeatTimer)
+    }
   })()
 }
 
@@ -1103,8 +1186,9 @@ export async function resumeWorkflowRun(
         workspaceId,
         error: errorMessage,
       })
-      // 审批恢复失败必须同时写入 approval.resume.failed 审计（AGENTS.md §3.5 审批链强关联）
-      await activeWriteAuditLog({
+      // 审批恢复失败必须同时写入 approval.resume.failed 审计（AGENTS.md §3.5 审计链强关联）
+      // Promise.resolve 包装：防御 deps.writeAuditLog 返回非 Promise 的实现
+      await Promise.resolve(activeWriteAuditLog({
         actor: resumedBy,
         action: 'approval.resume.failed',
         targetType: 'approval',
@@ -1113,14 +1197,14 @@ export async function resumeWorkflowRun(
         riskLevel: 'high',
         workspaceId,
         workflowRunId: runId,
-      }).catch((auditErr) => {
+      })).catch((auditErr) => {
         logger.error('[runtime-engine] approval.resume.failed 审计写入失败', {
           runId,
           workspaceId,
           error: auditErr instanceof Error ? auditErr.message : String(auditErr),
         })
       })
-      await activeWriteAuditLog({
+      await Promise.resolve(activeWriteAuditLog({
         actor: resumedBy,
         action: 'workflow.run.failed',
         targetType: 'workflow',
@@ -1129,7 +1213,7 @@ export async function resumeWorkflowRun(
         riskLevel: 'high',
         workspaceId,
         workflowRunId: runId,
-      }).catch((auditErr) => {
+      })).catch((auditErr) => {
         logger.error('[runtime-engine] workflow.run.failed 审计写入失败', {
           runId,
           workspaceId,

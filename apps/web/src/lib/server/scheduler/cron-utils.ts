@@ -5,6 +5,8 @@
  * —— 提供 cron 表达式解析与下次执行时间计算
  */
 
+import { z } from "zod";
+
 interface CronFields {
   minute: string;
   hour: string;
@@ -125,3 +127,71 @@ export function computeNextRunAt(cronExpression: string): Date {
   }
   return parser.next(new Date());
 }
+
+// ============================================================
+// S-R2 修复（v3.00.21.01-MVP）：cron 表达式入参校验
+// 此前 /api/schedules 直接透传用户提供的 cron 字符串到调度器 / OpenClaw，
+// 存在参数注入面；现在入站统一过 isValidCronExpression + Zod schema。
+// ============================================================
+
+/** 各字段的合法取值边界：分 时 日 月 周（dow 0/7 均表示周日） */
+const CRON_FIELD_BOUNDS: Array<[number, number]> = [
+  [0, 59], // minute
+  [0, 23], // hour
+  [1, 31], // day of month
+  [1, 12], // month
+  [0, 7],  // day of week
+];
+
+/** 单字段白名单字符：数字 / * , - / */
+const CRON_FIELD_CHARS = /^[\d*,\-/]+$/;
+
+function isValidCronAlternative(alt: string, min: number, max: number): boolean {
+  if (alt.length === 0) return false;
+  const slashIdx = alt.indexOf("/");
+  const rangePart = slashIdx === -1 ? alt : alt.slice(0, slashIdx);
+  const stepPart = slashIdx === -1 ? undefined : alt.slice(slashIdx + 1);
+
+  if (stepPart !== undefined) {
+    const step = Number(stepPart);
+    if (!Number.isInteger(step) || step <= 0) return false;
+  }
+
+  if (rangePart === "*") return true;
+  if (rangePart.includes("-")) {
+    const [a, b] = rangePart.split("-").map(Number);
+    return (
+      Number.isInteger(a) &&
+      Number.isInteger(b) &&
+      a >= min &&
+      b <= max &&
+      a <= b
+    );
+  }
+  const n = Number(rangePart);
+  return Number.isInteger(n) && n >= min && n <= max;
+}
+
+/**
+ * 校验是否为合法的 5 段 unix cron 表达式（与 parseCronExpression 的解析范围一致）
+ */
+export function isValidCronExpression(expr: unknown): expr is string {
+  if (typeof expr !== "string") return false;
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) return false;
+  return parts.every((field, i) => {
+    if (!CRON_FIELD_CHARS.test(field)) return false;
+    const [min, max] = CRON_FIELD_BOUNDS[i];
+    // 逗号列表逐项校验（禁止空项 / 越界）
+    return field.split(",").every((alt) => isValidCronAlternative(alt, min, max));
+  });
+}
+
+/** cron 表达式 Zod schema（S-R2：供 API 路由统一引用） */
+export const cronExpressionSchema = z
+  .string()
+  .trim()
+  .min(1, "cron 表达式不能为空")
+  .refine(isValidCronExpression, {
+    message: "cron 表达式不合法（需为 5 段 unix cron：分 时 日 月 周）",
+  });

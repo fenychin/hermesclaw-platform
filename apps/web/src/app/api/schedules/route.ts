@@ -16,6 +16,7 @@ import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { checkConfirmValue } from "@/lib/server/guardrail";
+import { cronExpressionSchema } from "@/lib/server/scheduler/cron-utils";
 import { logger } from "@/lib/logger";
 
 /** ========== GET /api/schedules — 列表查询 ========== */
@@ -114,6 +115,15 @@ export const POST = withRBAC(async (req, ctx) => {
     }
     if (!resolvedCron || typeof resolvedCron !== "string") {
       return ApiResponse.apiError("cron 表达式不能为空", 400);
+    }
+    // S-R2 修复：cron 表达式必须通过格式校验后才允许进入调度器 / OpenClaw
+    const cronCheck = cronExpressionSchema.safeParse(resolvedCron);
+    if (!cronCheck.success) {
+      return ApiResponse.apiError(
+        cronCheck.error.issues[0]?.message ?? "cron 表达式不合法",
+        400,
+        "INVALID_CRON",
+      );
     }
 
     const actor = await actorFromSession();

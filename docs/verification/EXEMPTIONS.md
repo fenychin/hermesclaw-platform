@@ -57,6 +57,9 @@
 | # | 门禁 | 失败项 | 类别 | 根因 | 修复路径 | Owner | Due | Status |
 |---|---|---|---|---|---|---|---|---|
 | EX-CI-001 | CI | GitHub Actions 额度/账单拦截（全部 job "not started"，3-5s 失败） | environment-billing | GitHub 返回 "account payments have failed / spending limit needs to be increased"，job 启动前即被拦 | 核实 GitHub Billing & plans（Actions 免费分钟/额度）；本地全量验证（build/test/typecheck）作为补偿证据随 PR 附带 | @fenychin | 2026-09-13 | OPEN |
+| EX-AUDIT-001 | G4 | `pnpm audit --prod` 残留 49 项（21 high / 23 moderate / 5 low，0 critical） | transitive-deps | 全部为传递依赖：hono/js-yaml/brace-expansion（prisma dev 工具链）、mermaid/dompurify（streamdown）、semver/nanoid/postcss/fast-uri（构建链）；2026-08-29 已完成 next 16.2.12 + next-auth beta.32 + @auth/prisma-adapter 2.11.3 + exceljs 替换（critical 3→0，xlsx CVE 归零），剩余项强行 overrides 有破坏 next/prisma 内部依赖解析风险 | 升级等待上游（next/prisma/streamdown）发版后逐项消化；每 release 周期复扫一次 | release-engineer | 2026-09-28 | OPEN |
+| EX-TEST-001 | G4 | 全量 vitest 4366 用例中 2 文件 5 用例基线既有失败（sidebar-recent.test.tsx 5 + e2e/happy-path 1） | historical-defect | UI 测试为历史遗留断言过期；happy-path e2e 依赖真实 PG 数据状态；与 2026-08-29 预览版改动无关（stash 基线对比证实） | 独立工单修复；不在预览版阻断路径 | release-engineer | 2026-09-28 | OPEN |
+| EX-LINT-002 | G4 | lint 残留 1126 error / 1408 warning（治理前 1991/660） | historical-defect | 分层治理已完成：3a 过期 disable=0；3b --fix 机械项清零；3c unused-vars 加 ^_ 约定（582→506）；3d 测试域 no-explicit-any 按 2026-08-29 决策 2 降 warn（约 850 项）；触达文件修复（deep-research createRequire + prisma.ts Function 类型）。残留构成：src 域 no-explicit-any 约 900 + no-require-imports 64 + react-hooks v6 新规则 140（set-state-in-effect 73 / refs 14 / immutability 12 等，为真实风险需逐域评估）+ no-unescaped-entities 34 | **工单 EX-LINT-002**（30 天，owner release-engineer；分域推进：① react-hooks 140 项优先评估真实缺陷 ② no-require-imports 65 项机械转换 ③ src any 分域消灭；typecheck 0 + 全量测试 364/366 + build 通过作为补偿验证） | release-engineer | 2026-09-28 | OPEN(EX-LINT-002) |
 
 ## 治理规则
 

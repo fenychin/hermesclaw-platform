@@ -348,7 +348,9 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
   }
 
   // ── 缓存未命中：单次合并 DB 查询 ────────────────────────────────
-  let workspaceId: string = headerWorkspaceId ?? "default";
+  // S-C1 修复（2026-08-29）：x-workspace-id 是客户端可控输入，禁止作为信任源。
+  // 初始值一律为 "default"，只有在 DB 中验证过 membership 后才允许指向 header 声明的 workspace。
+  let workspaceId: string = "default";
   let role: WorkspaceRole = "VIEWER";
 
   if (session) {
@@ -365,6 +367,12 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
         headerWorkspaceId,
       })
     }
+  } else if (headerWorkspaceId) {
+    // S-C1 修复：未登录请求不得携带 header 指向任意 workspace。
+    // 此前 headerWorkspaceId 会直接生效（role=VIEWER），构成跨租户越权读。
+    logger.warn("[workspace] 未认证请求携带 x-workspace-id 头，强制回退 default", {
+      headerWorkspaceId,
+    })
   }
 
   // ── 开发环境 bypass（仅 DEV_BYPASS_AUTH=true 时激活）──────────

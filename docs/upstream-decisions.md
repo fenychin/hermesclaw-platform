@@ -535,3 +535,35 @@
 
 - **决策人**：Workspace ADMIN
 - **决策跟踪**：每 6 个月 review 一次，必要上升为上游 PR
+
+---
+
+## #015 | 2026-08-29 | pdf-parse@2.4.5 供应链核验：S-C4 判定误报，保留 2.4.5
+
+- **触发需求**：预览版发布复审将 `pdf-parse@2.4.5` 列为供应链红色警报（S-C4），疑为「非官方 2.x 伪装包」，代码使用 `new PDFParse({data})` 的 2.x API 与「官方 1.1.1 的 `pdfParse(buffer)`」不符。
+- **核验过程**（2026-08-29，npm registry + node_modules 实测）：
+  1. npm registry 数据显示 `pdf-parse` 自 2017 年 1.0.1 起由**同一维护者 `mehmet.kozan`**（mehmet.kozan@live.com）独占发布，1.1.1（2018-10）与 2.4.5（2025-10）同源同账号；
+  2. 2.x 是原作者对自家包的 TypeScript 重写（包装 pdfjs-dist 5.4.296），license MIT→Apache-2.0，`publishConfig.provenance: true`（npm provenance 签名）；
+  3. 「官方权威版 1.1.1」前提有误：GitHub `Hopding/pdf-parse` 为同名异仓库项目，不是 npm 包 `pdf-parse` 的真相源（npm 包仓库为 gitlab `autokent/pdf-parse` → github `mehmet-kozan/pdf-parse`）；
+  4. 包内无 install scripts；对 dist 扫描仅命中 pdf.js 上游标准代码（`isEvalSupported` 特性探测 + PostScript 编译器的 `new Function`），无可疑网络/进程调用。
+- **审查结论**：不构成恶意包 / 劫持包，无需凭据轮换，无需回退 1.1.1。复审 S-C4 为误报，正式关闭。
+- **兜底方案**：保留 `pdf-parse@2.4.5`；`extract-file-text.ts` 的 2.x API（`new PDFParse({data}).load().getText()`）为正确用法。
+- **退出条件**：若 npm 官方或安全社区公告 2.x 供应链事件，或上游提供独立 `pdf.text(buffer)` 类型化 API 时重审。
+- **决策人**：release-engineer（AI 复核 + registry 证据）
+- **决策跟踪**：随每次 `pnpm audit` 复扫复核。
+
+## #016 | 2026-08-29 | S-C3：xlsx@0.18.5 → exceljs（原型污染 CVE 修复）
+
+- **触发需求**：`xlsx@0.18.5` 存在 CVE-2023-30533（原型污染，CVSS 7.8）与 CVE-2024-22363（ReDoS，CVSS 7.5），且 `extract-file-text.ts` 直接解析用户上传的 .xlsx/.xls，攻击面真实可达（上传白名单含 .xlsx/.xls）。SheetJS 官方通道（CDN 0.20.3）ReDoS 修复状态无法确认。
+- **UIRR 决策表**：
+
+  | 层 | 路径 | 是否复用 | 说明 |
+  |---|---|---|---|
+  | L3 上游（xlsx 官方 CDN tarball） | sheetjs.com 0.20.3 | ❌ | 需锁定供应商域名 + ReDoS 修复状态不可确认，供应链管理成本高 |
+  | L3 上游（exceljs） | npm exceljs | ✅ | 活跃维护、无原型污染 CVE、API 覆盖 read + sheet 输出，迁移面小 |
+  | L5 既有 adapter | `extractSpreadsheet` | ✅ | 仅用 read + sheet_to_csv，函数签名不变 |
+
+- **兜底方案**：`extract-file-text.ts` 迁移到 exceljs（worksheets + eachRow + 单元格值扁平化）；旧版 .xls（BIFF 二进制，exceljs 不支持）明确降级为「请另存为 .xlsx」提示，顺带收窄 BIFF 解析攻击面；CSV/TSV 改直读纯文本（解析-再序列化无增益）。
+- **退出条件**：无（exceljs 为长期替换）；若 SheetJS 官方 npm 通道恢复安全发布且 CI audit 通过，可评估切回。
+- **决策人**：release-engineer
+- **决策跟踪**：阶段 0 验证门禁含 `pnpm audit` 复扫归零。

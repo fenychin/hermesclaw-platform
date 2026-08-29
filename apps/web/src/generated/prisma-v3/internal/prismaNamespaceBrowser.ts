@@ -245,6 +245,8 @@ export const WorkspaceSettingsScalarFieldEnum = {
   webhookUrl: 'webhookUrl',
   evalWindowHours: 'evalWindowHours',
   notificationChannels: 'notificationChannels',
+  externalSearchProvider: 'externalSearchProvider',
+  externalSearchClassificationCeiling: 'externalSearchClassificationCeiling',
   updatedAt: 'updatedAt',
   createdAt: 'createdAt'
 } as const
@@ -955,6 +957,7 @@ export const WorkflowRunScalarFieldEnum = {
   projectId: 'projectId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
+  lastHeartbeatAt: 'lastHeartbeatAt',
   trigger: 'trigger',
   input: 'input',
   output: 'output',
@@ -1004,6 +1007,7 @@ export const StepRunScalarFieldEnum = {
   completedAt: 'completedAt',
   durationMs: 'durationMs',
   retryCount: 'retryCount',
+  lastHeartbeatAt: 'lastHeartbeatAt',
   parentStepId: 'parentStepId',
   childStepIds: 'childStepIds',
   createdAt: 'createdAt',

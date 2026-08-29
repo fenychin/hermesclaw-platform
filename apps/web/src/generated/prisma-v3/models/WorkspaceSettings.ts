@@ -42,6 +42,8 @@ export type WorkspaceSettingsMinAggregateOutputType = {
   webhookUrl: string | null
   evalWindowHours: number | null
   notificationChannels: string | null
+  externalSearchProvider: boolean | null
+  externalSearchClassificationCeiling: string | null
   updatedAt: Date | null
   createdAt: Date | null
 }
@@ -54,6 +56,8 @@ export type WorkspaceSettingsMaxAggregateOutputType = {
   webhookUrl: string | null
   evalWindowHours: number | null
   notificationChannels: string | null
+  externalSearchProvider: boolean | null
+  externalSearchClassificationCeiling: string | null
   updatedAt: Date | null
   createdAt: Date | null
 }
@@ -66,6 +70,8 @@ export type WorkspaceSettingsCountAggregateOutputType = {
   webhookUrl: number
   evalWindowHours: number
   notificationChannels: number
+  externalSearchProvider: number
+  externalSearchClassificationCeiling: number
   updatedAt: number
   createdAt: number
   _all: number
@@ -88,6 +94,8 @@ export type WorkspaceSettingsMinAggregateInputType = {
   webhookUrl?: true
   evalWindowHours?: true
   notificationChannels?: true
+  externalSearchProvider?: true
+  externalSearchClassificationCeiling?: true
   updatedAt?: true
   createdAt?: true
 }
@@ -100,6 +108,8 @@ export type WorkspaceSettingsMaxAggregateInputType = {
   webhookUrl?: true
   evalWindowHours?: true
   notificationChannels?: true
+  externalSearchProvider?: true
+  externalSearchClassificationCeiling?: true
   updatedAt?: true
   createdAt?: true
 }
@@ -112,6 +122,8 @@ export type WorkspaceSettingsCountAggregateInputType = {
   webhookUrl?: true
   evalWindowHours?: true
   notificationChannels?: true
+  externalSearchProvider?: true
+  externalSearchClassificationCeiling?: true
   updatedAt?: true
   createdAt?: true
   _all?: true
@@ -211,6 +223,8 @@ export type WorkspaceSettingsGroupByOutputType = {
   webhookUrl: string | null
   evalWindowHours: number
   notificationChannels: string | null
+  externalSearchProvider: boolean
+  externalSearchClassificationCeiling: string
   updatedAt: Date
   createdAt: Date
   _count: WorkspaceSettingsCountAggregateOutputType | null
@@ -246,6 +260,8 @@ export type WorkspaceSettingsWhereInput = {
   webhookUrl?: Prisma.StringNullableFilter<"WorkspaceSettings"> | string | null
   evalWindowHours?: Prisma.IntFilter<"WorkspaceSettings"> | number
   notificationChannels?: Prisma.StringNullableFilter<"WorkspaceSettings"> | string | null
+  externalSearchProvider?: Prisma.BoolFilter<"WorkspaceSettings"> | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFilter<"WorkspaceSettings"> | string
   updatedAt?: Prisma.DateTimeFilter<"WorkspaceSettings"> | Date | string
   createdAt?: Prisma.DateTimeFilter<"WorkspaceSettings"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -259,6 +275,8 @@ export type WorkspaceSettingsOrderByWithRelationInput = {
   webhookUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   evalWindowHours?: Prisma.SortOrder
   notificationChannels?: Prisma.SortOrderInput | Prisma.SortOrder
+  externalSearchProvider?: Prisma.SortOrder
+  externalSearchClassificationCeiling?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -275,6 +293,8 @@ export type WorkspaceSettingsWhereUniqueInput = Prisma.AtLeast<{
   webhookUrl?: Prisma.StringNullableFilter<"WorkspaceSettings"> | string | null
   evalWindowHours?: Prisma.IntFilter<"WorkspaceSettings"> | number
   notificationChannels?: Prisma.StringNullableFilter<"WorkspaceSettings"> | string | null
+  externalSearchProvider?: Prisma.BoolFilter<"WorkspaceSettings"> | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFilter<"WorkspaceSettings"> | string
   updatedAt?: Prisma.DateTimeFilter<"WorkspaceSettings"> | Date | string
   createdAt?: Prisma.DateTimeFilter<"WorkspaceSettings"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -288,6 +308,8 @@ export type WorkspaceSettingsOrderByWithAggregationInput = {
   webhookUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   evalWindowHours?: Prisma.SortOrder
   notificationChannels?: Prisma.SortOrderInput | Prisma.SortOrder
+  externalSearchProvider?: Prisma.SortOrder
+  externalSearchClassificationCeiling?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.WorkspaceSettingsCountOrderByAggregateInput
@@ -308,6 +330,8 @@ export type WorkspaceSettingsScalarWhereWithAggregatesInput = {
   webhookUrl?: Prisma.StringNullableWithAggregatesFilter<"WorkspaceSettings"> | string | null
   evalWindowHours?: Prisma.IntWithAggregatesFilter<"WorkspaceSettings"> | number
   notificationChannels?: Prisma.StringNullableWithAggregatesFilter<"WorkspaceSettings"> | string | null
+  externalSearchProvider?: Prisma.BoolWithAggregatesFilter<"WorkspaceSettings"> | boolean
+  externalSearchClassificationCeiling?: Prisma.StringWithAggregatesFilter<"WorkspaceSettings"> | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"WorkspaceSettings"> | Date | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WorkspaceSettings"> | Date | string
 }
@@ -319,6 +343,8 @@ export type WorkspaceSettingsCreateInput = {
   webhookUrl?: string | null
   evalWindowHours?: number
   notificationChannels?: string | null
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: string
   updatedAt?: Date | string
   createdAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutSettingsInput
@@ -332,6 +358,8 @@ export type WorkspaceSettingsUncheckedCreateInput = {
   webhookUrl?: string | null
   evalWindowHours?: number
   notificationChannels?: string | null
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: string
   updatedAt?: Date | string
   createdAt?: Date | string
 }
@@ -343,6 +371,8 @@ export type WorkspaceSettingsUpdateInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSettingsNestedInput
@@ -356,6 +386,8 @@ export type WorkspaceSettingsUncheckedUpdateInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -368,6 +400,8 @@ export type WorkspaceSettingsCreateManyInput = {
   webhookUrl?: string | null
   evalWindowHours?: number
   notificationChannels?: string | null
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: string
   updatedAt?: Date | string
   createdAt?: Date | string
 }
@@ -379,6 +413,8 @@ export type WorkspaceSettingsUpdateManyMutationInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -391,6 +427,8 @@ export type WorkspaceSettingsUncheckedUpdateManyInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -408,6 +446,8 @@ export type WorkspaceSettingsCountOrderByAggregateInput = {
   webhookUrl?: Prisma.SortOrder
   evalWindowHours?: Prisma.SortOrder
   notificationChannels?: Prisma.SortOrder
+  externalSearchProvider?: Prisma.SortOrder
+  externalSearchClassificationCeiling?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -424,6 +464,8 @@ export type WorkspaceSettingsMaxOrderByAggregateInput = {
   webhookUrl?: Prisma.SortOrder
   evalWindowHours?: Prisma.SortOrder
   notificationChannels?: Prisma.SortOrder
+  externalSearchProvider?: Prisma.SortOrder
+  externalSearchClassificationCeiling?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -436,6 +478,8 @@ export type WorkspaceSettingsMinOrderByAggregateInput = {
   webhookUrl?: Prisma.SortOrder
   evalWindowHours?: Prisma.SortOrder
   notificationChannels?: Prisma.SortOrder
+  externalSearchProvider?: Prisma.SortOrder
+  externalSearchClassificationCeiling?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -484,6 +528,10 @@ export type IntFieldUpdateOperationsInput = {
   divide?: number
 }
 
+export type BoolFieldUpdateOperationsInput = {
+  set?: boolean
+}
+
 export type WorkspaceSettingsCreateWithoutWorkspaceInput = {
   defaultModel?: string
   taskProviderMap?: string
@@ -491,6 +539,8 @@ export type WorkspaceSettingsCreateWithoutWorkspaceInput = {
   webhookUrl?: string | null
   evalWindowHours?: number
   notificationChannels?: string | null
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: string
   updatedAt?: Date | string
   createdAt?: Date | string
 }
@@ -502,6 +552,8 @@ export type WorkspaceSettingsUncheckedCreateWithoutWorkspaceInput = {
   webhookUrl?: string | null
   evalWindowHours?: number
   notificationChannels?: string | null
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: string
   updatedAt?: Date | string
   createdAt?: Date | string
 }
@@ -529,6 +581,8 @@ export type WorkspaceSettingsUpdateWithoutWorkspaceInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -540,6 +594,8 @@ export type WorkspaceSettingsUncheckedUpdateWithoutWorkspaceInput = {
   webhookUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evalWindowHours?: Prisma.IntFieldUpdateOperationsInput | number
   notificationChannels?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalSearchProvider?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  externalSearchClassificationCeiling?: Prisma.StringFieldUpdateOperationsInput | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -554,6 +610,8 @@ export type WorkspaceSettingsSelect<ExtArgs extends runtime.Types.Extensions.Int
   webhookUrl?: boolean
   evalWindowHours?: boolean
   notificationChannels?: boolean
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: boolean
   updatedAt?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -567,6 +625,8 @@ export type WorkspaceSettingsSelectCreateManyAndReturn<ExtArgs extends runtime.T
   webhookUrl?: boolean
   evalWindowHours?: boolean
   notificationChannels?: boolean
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: boolean
   updatedAt?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -580,6 +640,8 @@ export type WorkspaceSettingsSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   webhookUrl?: boolean
   evalWindowHours?: boolean
   notificationChannels?: boolean
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: boolean
   updatedAt?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -593,11 +655,13 @@ export type WorkspaceSettingsSelectScalar = {
   webhookUrl?: boolean
   evalWindowHours?: boolean
   notificationChannels?: boolean
+  externalSearchProvider?: boolean
+  externalSearchClassificationCeiling?: boolean
   updatedAt?: boolean
   createdAt?: boolean
 }
 
-export type WorkspaceSettingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"workspaceId" | "defaultModel" | "taskProviderMap" | "workflowEngine" | "webhookUrl" | "evalWindowHours" | "notificationChannels" | "updatedAt" | "createdAt", ExtArgs["result"]["workspaceSettings"]>
+export type WorkspaceSettingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"workspaceId" | "defaultModel" | "taskProviderMap" | "workflowEngine" | "webhookUrl" | "evalWindowHours" | "notificationChannels" | "externalSearchProvider" | "externalSearchClassificationCeiling" | "updatedAt" | "createdAt", ExtArgs["result"]["workspaceSettings"]>
 export type WorkspaceSettingsInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }
@@ -621,6 +685,14 @@ export type $WorkspaceSettingsPayload<ExtArgs extends runtime.Types.Extensions.I
     webhookUrl: string | null
     evalWindowHours: number
     notificationChannels: string | null
+    /**
+     * G5：外部搜索引擎外发开关（TinyFish/Tavily/Exa）；false → 仅本地免费引擎（multiSearch curl + DDG），敏感租户可一键关闭
+     */
+    externalSearchProvider: boolean
+    /**
+     * G5：外发分级阈值（PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED）；仅允许敏感度不高于该阈值的查询外发
+     */
+    externalSearchClassificationCeiling: string
     updatedAt: Date
     createdAt: Date
   }, ExtArgs["result"]["workspaceSettings"]>
@@ -1054,6 +1126,8 @@ export interface WorkspaceSettingsFieldRefs {
   readonly webhookUrl: Prisma.FieldRef<"WorkspaceSettings", 'String'>
   readonly evalWindowHours: Prisma.FieldRef<"WorkspaceSettings", 'Int'>
   readonly notificationChannels: Prisma.FieldRef<"WorkspaceSettings", 'String'>
+  readonly externalSearchProvider: Prisma.FieldRef<"WorkspaceSettings", 'Boolean'>
+  readonly externalSearchClassificationCeiling: Prisma.FieldRef<"WorkspaceSettings", 'String'>
   readonly updatedAt: Prisma.FieldRef<"WorkspaceSettings", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"WorkspaceSettings", 'DateTime'>
 }

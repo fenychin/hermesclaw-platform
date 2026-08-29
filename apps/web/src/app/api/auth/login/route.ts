@@ -107,9 +107,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Turnstile 验证：可通过 DISABLE_TURNSTILE=true 跳过（仅测试环境或未配置生产密钥时使用）
+    // Turnstile 验证：可通过 DISABLE_TURNSTILE=true 跳过
+    // S-R3 修复：bypass 增加 NODE_ENV 防线 —— 生产环境一律强制人机验证，
+    // 防止误配 DISABLE_TURNSTILE=true 到生产导致 fail-open
     let isTurnstileValid = false;
-    if (process.env.DISABLE_TURNSTILE === "true") {
+    if (
+      process.env.DISABLE_TURNSTILE === "true" &&
+      process.env.NODE_ENV !== "production"
+    ) {
       isTurnstileValid = true;
     } else if (turnstileToken) {
       isTurnstileValid = await validateTurnstile(turnstileToken);

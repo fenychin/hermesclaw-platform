@@ -11,14 +11,18 @@ import { extractFileText } from "@/lib/server/extract-file-text"
 import { isRecognizableImage, recognizeUploadedImage } from "@/lib/server/vision-recognition-service"
 import { logger } from "@/lib/logger"
 
-const ALLOWED_MIME_TYPES = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","text/markdown","application/json","text/html","text/xml","image/png","image/jpeg","image/gif","image/webp","image/svg+xml","video/mp4","video/quicktime","video/x-msvideo","video/webm","audio/mpeg","audio/mp4","audio/wav","audio/ogg","audio/x-m4a","application/zip","application/x-rar-compressed","application/gzip"])
-const ALLOWED_EXTENSIONS = new Set([".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".txt",".csv",".md",".json",".html",".xml",".png",".jpg",".jpeg",".gif",".webp",".svg",".mp4",".mov",".avi",".webm",".mp3",".m4a",".wav",".ogg",".zip",".rar",".gz"])
+// S-R4 修复（2026-08-29）：剔除 .svg / .html / .htm 白名单。
+// 这些文件写入 public/uploads/ 后可被浏览器直接导航渲染，构成存储型 XSS
+// （nosniff 对正确的 Content-Type 无效，X-Frame-Options 不防直接导航）。
+// 如后续产品需要 svg/html 上传，必须走受控下载通道（Content-Disposition: attachment）。
+const ALLOWED_MIME_TYPES = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","text/markdown","application/json","text/xml","image/png","image/jpeg","image/gif","image/webp","video/mp4","video/quicktime","video/x-msvideo","video/webm","audio/mpeg","audio/mp4","audio/wav","audio/ogg","audio/x-m4a","application/zip","application/x-rar-compressed","application/gzip"])
+const ALLOWED_EXTENSIONS = new Set([".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".txt",".csv",".md",".json",".xml",".png",".jpg",".jpeg",".gif",".webp",".mp4",".mov",".avi",".webm",".mp3",".m4a",".wav",".ogg",".zip",".rar",".gz"])
 const MAX_FILE_SIZE = 50 * 1024 * 1024
 
 /** 根据扩展名推断业务分类 */
 function inferCategory(ext: string): string {
   const e = ext.replace(".", "").toLowerCase()
-  if (["png","jpg","jpeg","gif","webp","svg"].includes(e)) return "image"
+  if (["png","jpg","jpeg","gif","webp"].includes(e)) return "image"
   if (["mp4","mov","avi","webm"].includes(e)) return "video"
   if (["mp3","m4a","wav","ogg"].includes(e)) return "audio"
   if (["zip","rar","gz","7z"].includes(e)) return "archive"

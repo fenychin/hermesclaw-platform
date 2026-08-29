@@ -93,6 +93,9 @@ vi.mock('@/lib/prisma', () => {
       create: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      // T-C2 心跳判死改造：心跳续期与终态条件化回写使用 updateMany
+      updateMany: vi.fn(),
+      findMany: vi.fn(),
     },
     stepRun: {
       create: vi.fn(),
@@ -154,6 +157,8 @@ describe('Workflow Runtime Engine 单元测试', () => {
     vi.mocked(prisma.workflowRun.create).mockResolvedValue({ runId: 'run-123', status: 'pending' } as any)
     vi.mocked(prisma.stepRun.create).mockResolvedValue({} as any)
     vi.mocked(prisma.workflowRun.update).mockResolvedValue({ runId: 'run-123', status: 'running' } as any)
+    // T-C2 心跳判死改造：条件化终态回写默认成功（count=1）
+    vi.mocked(prisma.workflowRun.updateMany).mockResolvedValue({ count: 1 } as any)
   })
 
   afterEach(() => {
@@ -233,9 +238,10 @@ describe('Workflow Runtime Engine 单元测试', () => {
     })
 
     expect(mockCallAgent).toHaveBeenCalledWith('agent-1', expect.objectContaining({ init: 'hello' }), expect.any(Object))
-    expect(prisma.workflowRun.update).toHaveBeenCalledWith(
+    // T-C2 心跳判死改造：终态回写为条件化 updateMany（仅 status=running 时生效）
+    expect(prisma.workflowRun.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { runId },
+        where: { runId, status: 'running' },
         data: expect.objectContaining({ status: 'completed' })
       })
     )
@@ -277,9 +283,9 @@ describe('Workflow Runtime Engine 单元测试', () => {
       writeAuditLog: vi.fn()
     })
 
-    expect(prisma.workflowRun.update).toHaveBeenCalledWith(
+    expect(prisma.workflowRun.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { runId },
+        where: { runId, status: 'running' },
         data: expect.objectContaining({ status: 'completed' })
       })
     )

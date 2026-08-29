@@ -67,10 +67,20 @@ export const PATCH = withRBAC(
       if (name !== undefined) updateData.name = name;
       if (description !== undefined) updateData.description = description?.trim() || null;
       if (cronExpression !== undefined) {
-        updateData.cronExpression = cronExpression;
+        // S-R2 修复：更新路径同样必须通过 cron 格式校验
+        const { cronExpressionSchema } = await import("@/lib/server/scheduler/cron-utils");
+        const cronCheck = cronExpressionSchema.safeParse(cronExpression);
+        if (!cronCheck.success) {
+          return ApiResponse.apiError(
+            cronCheck.error.issues[0]?.message ?? "cron 表达式不合法",
+            400,
+            "INVALID_CRON",
+          );
+        }
+        updateData.cronExpression = cronCheck.data;
         // 重新计算下次执行时间（心跳机制闭环关键）
         const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
-        updateData.nextRunAt = computeNextRunAt(cronExpression);
+        updateData.nextRunAt = computeNextRunAt(cronCheck.data);
       }
 
       // v3.00.18.04-beta: 支持 brandKeywords 与 notifyChannels 字段更新

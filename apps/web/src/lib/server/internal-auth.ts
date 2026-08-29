@@ -14,11 +14,23 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import type { ZodType } from "zod"
+import { createHash, timingSafeEqual } from "crypto"
 import { logger } from "@/lib/logger"
 
-/** 内部服务间通信令牌；生产环境必须由环境变量注入 */
+/** 内部服务间通信令牌；生产环境必须由环境变量注入（见 checkInternalToken 的 fail-fast 拦截） */
 export const INTERNAL_API_TOKEN =
   process.env.INTERNAL_API_TOKEN || "dev_internal_token"
+
+/**
+ * S-R1 修复：恒定时间字符串比较。
+ * 先做 SHA-256 摘要再 timingSafeEqual，规避原生函数对长度不等直接抛异常 /
+ * 短路返回的时序泄漏（摘要长度恒定，与原文长度无关）。
+ */
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const da = createHash("sha256").update(a, "utf8").digest()
+  const db = createHash("sha256").update(b, "utf8").digest()
+  return timingSafeEqual(da, db)
+}
 
 /**
  * 校验内部服务请求的 Authorization 头是否携带合法 Bearer token。
@@ -27,14 +39,25 @@ export const INTERNAL_API_TOKEN =
  * @returns true 表示认证通过；false 表示令牌缺失或不匹配
  *
  * 安全说明：
- * - 使用恒定时间比较的字符串等值判断（Node Runtime 已具备常量时间比较）
+ * - S-C2 修复：生产环境（NODE_ENV=production）未配置 INTERNAL_API_TOKEN 时
+ *   一律拒绝（fail-fast），杜绝 "dev_internal_token" 默认值在生产生效的 fail-open
+ * - 使用 SHA-256 + timingSafeEqual 恒定时间比较，防计时攻击
  * - 不抛出异常，避免泄漏内部状态
  */
+let warnedMissingProdToken = false
+
 export function checkInternalToken(request: Request | NextRequest): boolean {
+  if (process.env.NODE_ENV === "production" && !process.env.INTERNAL_API_TOKEN) {
+    // 生产 fail-fast：令牌未注入时视为所有请求非法（状态仅记录一次，不逐请求刷日志）
+    if (!warnedMissingProdToken) {
+      warnedMissingProdToken = true
+      logger.error("[internal-auth] 生产环境未配置 INTERNAL_API_TOKEN，所有内部回调请求将被拒绝")
+    }
+    return false
+  }
   const authHeader = request.headers.get("authorization")
   if (!authHeader) return false
-  if (authHeader === `Bearer ${INTERNAL_API_TOKEN}`) return true
-  return false
+  return timingSafeStringEqual(authHeader, `Bearer ${INTERNAL_API_TOKEN}`)
 }
 
 // ─── Internal Ingest Callback Helper ────────────────────────────────

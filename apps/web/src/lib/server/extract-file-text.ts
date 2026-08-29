@@ -61,20 +61,27 @@ export async function extractFileText(
       return await extractDocx(buffer);
     }
 
-    // XLSX / XLS
+    // XLSX（S-C3 修复：xlsx@0.18.5 存在原型污染 CVE-2023-30533 / ReDoS CVE-2024-22363，
+    // 迁移到活跃维护且无此 CVE 的 exceljs；旧版 .xls（BIFF 二进制）不在支持范围）
     if (
       mimeType ===
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-      mimeType === "application/vnd.ms-excel" ||
-      ext === ".xlsx" ||
-      ext === ".xls"
+      ext === ".xlsx"
     ) {
       return await extractSpreadsheet(buffer);
     }
 
-    // CSV / TSV
+    // 旧版 .xls（BIFF 二进制）：exceljs 不支持解析，明确告知用户转换格式
+    if (mimeType === "application/vnd.ms-excel" || ext === ".xls") {
+      return {
+        ok: false,
+        note: "暂不支持旧版 .xls 格式，请将文件另存为 .xlsx 后重新上传。",
+      };
+    }
+
+    // CSV / TSV：解析-再序列化对文本无增益，直接按纯文本读取
     if (mimeType === "text/csv" || ext === ".csv" || ext === ".tsv") {
-      return await extractSpreadsheet(buffer);
+      return extractPlainText(buffer);
     }
 
     // 纯文本 / JSON / XML / Markdown 等
@@ -146,24 +153,53 @@ async function extractDocx(buffer: Buffer): Promise<ExtractResult> {
   };
 }
 
-/** 电子表格文本提取（XLSX / XLS / CSV / TSV） */
-async function extractSpreadsheet(buffer: Buffer): Promise<ExtractResult> {
-  // xlsx 为 CJS 模块，需类型绕过
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const XLSX: { read(buf: Buffer, opts: { type: "buffer"; codepage?: number }): { SheetNames: string[]; Sheets: Record<string, unknown> }; utils: { sheet_to_csv(sheet: unknown, opts?: { blankrows?: boolean }): string } } = await import("xlsx") as any;
-  const workbook = XLSX.read(buffer, { type: "buffer", codepage: 65001 });
-  const sheetNames: string[] = workbook.SheetNames;
+/** 单元格值扁平化为文本（兼容富文本 / 公式结果 / 超链接等 exceljs CellValue 形态） */
+function flattenCellValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    if (Array.isArray(obj.richText)) {
+      // 富文本：[{ text }, ...]
+      return obj.richText
+        .map((seg) => String((seg as { text?: unknown })?.text ?? ""))
+        .join("");
+    }
+    if ("text" in obj) return flattenCellValue(obj.text);
+    if ("result" in obj) return flattenCellValue(obj.result); // 公式缓存结果
+    if ("error" in obj) return ""; // 公式错误单元格留空
+  }
+  return String(value);
+}
 
+/** 电子表格文本提取（XLSX，基于 exceljs —— S-C3 修复替换 xlsx） */
+async function extractSpreadsheet(buffer: Buffer): Promise<ExtractResult> {
+  const ExcelJS = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  // exceljs 的类型声明将全局 Buffer 增强为 extends ArrayBuffer，与 Node Buffer 泛型
+  // 不兼容（TS2345）；此处仅为编译期转换，运行时仍传入 Node Buffer（exceljs 实际接受）。
+  await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+
+  const sheetNames: string[] = workbook.worksheets.map((ws) => ws?.name ?? "");
   const parts: string[] = [];
   const MAX_SHEETS = 3; // 最多处理 3 个工作表
 
-  for (let i = 0; i < Math.min(sheetNames.length, MAX_SHEETS); i++) {
-    const name = sheetNames[i];
-    const sheet = workbook.Sheets[name];
-    const csvText = XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
+  for (const sheet of workbook.worksheets.slice(0, MAX_SHEETS)) {
+    if (!sheet) continue;
+    const lines: string[] = [];
+    sheet.eachRow((row) => {
+      // row.values 为 1-based 稀疏数组，index 0 是占位 null
+      const cells = ((row.values as unknown[]) ?? []).slice(1);
+      const line = cells
+        .map(flattenCellValue)
+        .join(",")
+        .replace(/,+$/, "");
+      if (line.trim()) lines.push(line);
+    });
+    const csvText = lines.join("\n");
     if (csvText.trim()) {
       if (sheetNames.length > 1) {
-        parts.push(`--- 工作表: ${name} ---\n${csvText}`);
+        parts.push(`--- 工作表: ${sheet.name} ---\n${csvText}`);
       } else {
         parts.push(csvText);
       }

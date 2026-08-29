@@ -116,6 +116,10 @@ model WorkspaceSettings {
   webhookUrl          String? // 评估异常通知 webhook
   evalWindowHours     Int       @default(24) // 评估时间窗口（小时）
   notificationChannels String? // JSON：自动化通知渠道绑定（connected 态），格式 {"email":{"status":"connected","email":"..."},...}；pending 态不持久化
+  /// G5：外部搜索引擎外发开关（TinyFish/Tavily/Exa）；false → 仅本地免费引擎（multiSearch curl + DDG），敏感租户可一键关闭
+  externalSearchProvider Boolean @default(true)
+  /// G5：外发分级阈值（PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED）；仅允许敏感度不高于该阈值的查询外发
+  externalSearchClassificationCeiling String @default("PUBLIC") // PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
   updatedAt           DateTime  @updatedAt
   createdAt           DateTime  @default(now())
 }
@@ -1180,6 +1184,16 @@ model WorkflowRun {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // ============================================================
+  // T-C2 修复（v3.00.21.01-MVP 预览版）— Run 级心跳判死
+  //
+  // lastHeartbeatAt: 运行中由 runtime-engine 周期性更新（含长步骤内 10s 定时器）。
+  // cron workflow-timeout 判死依据：heartbeat 停更（> RUN_HEARTBEAT_STALE_MS）
+  // 或超过绝对时长上限（MAX_WORKFLOW_RUN_DURATION_MS）。
+  // 解决：仅凭 startedAt 判死会击落仍然存活的 run（空中击落竞态）。
+  // ============================================================
+  lastHeartbeatAt DateTime?
+
   steps    StepRun[]
   memories Memory[] // 该工作流运行产生的记忆
 
@@ -1211,6 +1225,8 @@ model WorkflowRun {
   @@index([workspaceId, profileId])
   @@index([workspaceId, packId])
   @@index([projectId])
+  // T-C2: 心跳判死检测索引 — status=running 且 lastHeartbeatAt 过期
+  @@index([status, lastHeartbeatAt])
 }
 
 // 单节点运行记录（与 AuditLog/AgentLog 互补，承载结构化 IO）
@@ -1261,6 +1277,9 @@ model StepRun {
   durationMs  Int?
   retryCount  Int       @default(0)
 
+  // T-C2 修复：步骤级心跳（由 runtime-engine 执行步骤期间随 Run 心跳一并更新）
+  lastHeartbeatAt DateTime?
+
   // 父节点与子节点关系（DAG 追踪）
   parentStepId String?
   childStepIds String  @default("[]") // JSON 数组
@@ -1276,6 +1295,8 @@ model StepRun {
   @@index([workspaceId, createdAt])
   // v3.0 性能优化（CLAUDE.md §11.3 L2）：timeout 轮询需要 (status, startedAt) 扫描
   @@index([status, startedAt])
+  // T-C2: 步骤级心跳超时检测索引
+  @@index([status, lastHeartbeatAt])
 }
 
 model OrchestrationSession {
