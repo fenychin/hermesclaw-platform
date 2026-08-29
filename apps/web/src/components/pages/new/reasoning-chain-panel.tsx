@@ -319,27 +319,48 @@ export function ReasoningChainPanel({
   return (
     <div
       data-testid="reasoning-chain-panel"
-      className={cn("overflow-hidden", className)}
+      className={cn("overflow-hidden group/rcp", className)}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="切换 AI 推理过程"
+        // 折叠态压缩为紧凑药丸：减小 padding、icon、字号，与 TaskExecutionPanel 保持一致的视觉权重
         className={cn(
-          "flex w-full items-center justify-between gap-3 py-1 text-left",
+          "flex w-full items-center justify-between gap-2 py-0.5 text-left",
           "text-muted-foreground hover:text-foreground transition-colors",
         )}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <Brain className="size-3.5 shrink-0" />
-          <span className="text-xs truncate">查看 AI 推理过程</span>
-          {(totalSteps > 0 || totalRefs > 0) && (
-            <span className="text-xs truncate opacity-70">
-              {totalSteps > 0 && `· ${groups.length} 组 · ${totalSteps} 步`}
-              {totalRefs > 0 && ` · ${totalRefs} 条参考`}
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <Brain className="size-3 shrink-0" />
+          {/* 折叠态：仅显示紧凑计数徽章，避免在对话末尾形成第二条显眼的"调试输出"行 */}
+          {!open && (totalSteps > 0 || totalRefs > 0) && (
+            <span
+              data-testid="reasoning-chain-compact-badge"
+              className="inline-flex items-center gap-0.5 rounded-full bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground leading-none group-hover/rcp:hidden"
+            >
+              {totalSteps > 0 ? `${totalSteps} 步` : `${totalRefs} 参`}
             </span>
           )}
+          {/* 完整描述：默认 hidden，展开态常驻显示，hover 时由 group-hover/rcp 唤起
+              文字始终在 DOM 中（满足 a11y 与既有 getByRole/getByText 测试） */}
+          <span
+            className={cn(
+              "items-center gap-1 text-[11px] truncate",
+              open
+                ? "inline-flex"
+                : "hidden group-hover/rcp:inline-flex",
+            )}
+          >
+            <span>查看 AI 推理过程</span>
+            {(totalSteps > 0 || totalRefs > 0) && (
+              <span className="opacity-70">
+                {totalSteps > 0 && `· ${groups.length} 组 · ${totalSteps} 步`}
+                {totalRefs > 0 && ` · ${totalRefs} 条参考`}
+              </span>
+            )}
+          </span>
           {loading && <Loader2 className="size-3 text-primary animate-spin shrink-0" />}
           {error && <span className="text-[10px] text-danger truncate">（{error}）</span>}
         </div>

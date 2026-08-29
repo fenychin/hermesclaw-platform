@@ -156,7 +156,7 @@ class ClientEventBus {
         (handler as Handler<ClientEventPayloads[T]>)(payload);
       } catch (err) {
         // 单个 handler 抛错不应影响其他订阅者
-        // eslint-disable-next-line no-console
+         
         console.error(`[clientEventBus] handler error for "${name}":`, err);
       }
     });

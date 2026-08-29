@@ -43,7 +43,7 @@ async function isSandboxAvailable(): Promise<boolean> {
 
 /** 沙盒模式：代理沙盒的 SSE 流到客户端 */
 function sandboxProxyStream(packId: string, workspaceId: string | undefined): { stream: ReadableStream; headers: HeadersInit } {
-  let sandboxHeaders: HeadersInit = {}
+  const sandboxHeaders: HeadersInit = {}
 
   const stream = new ReadableStream({
     async start(controller) {

@@ -49,7 +49,7 @@ function readPackManifest(packsDir: string, packId: string): Record<string, unkn
       if (ext === ".json") return JSON.parse(raw)
 
       // 动态 require yaml 以避免顶层 import 在极端环境下的解析问题
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const yaml = require("yaml")
       return yaml.parse(raw) as Record<string, unknown>
     } catch (err) {

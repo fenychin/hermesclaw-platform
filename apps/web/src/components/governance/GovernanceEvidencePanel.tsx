@@ -162,7 +162,7 @@ export function GovernanceEvidencePanel({
           </CardHeader>
           <CardContent className="text-xs space-y-1">
             <div className="flex flex-wrap gap-1.5">
-              {/* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment */}
+              { }
               {aiDecision.policySnapshotVersion != null && (
                 <Badge variant="outline" className="text-xs">
                   Policy: {String(aiDecision.policySnapshotVersion)}

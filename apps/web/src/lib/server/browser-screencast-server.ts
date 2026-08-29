@@ -44,7 +44,7 @@ interface ScreencastRegistryEntry {
 
 /** globalThis 单例（避免 dev hot reload 重建） */
 declare global {
-  // eslint-disable-next-line no-var
+   
   var __screencastServer: {
     wss: WebSocketServer
     registry: Map<string, ScreencastRegistryEntry>

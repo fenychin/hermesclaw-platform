@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     })
 
     let parsedEval: { proposalType?: string; title?: string; rationale?: string; estimatedImpact?: string; confidence?: number } = {}
-    let a5RunCount = 0
+    const a5RunCount = 0
     if (latestA5Run?.outputContext) {
       try {
         const oc = typeof latestA5Run.outputContext === "string"

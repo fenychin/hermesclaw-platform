@@ -767,7 +767,7 @@ export async function executeRollback(
     // snapshot_missing 路径已在上方单独记录 harness.rollback.failed，避免重复审计
     if (!(error instanceof SnapshotMissingForRollbackError)) {
       // P1-9: 使用持久化的 rollbackWorkflowRunId（已在创建 rollback 记录时解析）
-      let catchWorkflowRunId: string | undefined = rollbackWorkflowRunId
+      const catchWorkflowRunId: string | undefined = rollbackWorkflowRunId
       try {
         await activeDeps.writeAuditLog({
           actor: triggeredBy,

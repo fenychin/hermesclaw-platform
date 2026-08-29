@@ -299,7 +299,7 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
             },
             onValidationFailed: (raw, errors) => {
               if (process.env.NODE_ENV === "development") {
-                // eslint-disable-next-line no-console
+                 
                 console.warn("[useAnswerRuntimeStream] SSE 帧校验失败", {
                   errors: errors.slice(0, 3),
                 })

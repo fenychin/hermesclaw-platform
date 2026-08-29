@@ -14,7 +14,7 @@ import type { ComponentType } from 'react'
  * 注意：必须放在 vi.mock 之前，因为 vi.mock('child_process') 等模块可能依赖
  *   globalThis.Request/Response。影响范围：整个 test 会话，性能开销可忽略。
  */
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 const undici = require('undici') as typeof import('undici')
 const nodeBuffer = require('node:buffer') as typeof import('node:buffer')
 

@@ -1,4 +1,4 @@
-/* eslint-disable max-lines */
+ 
 /**
  * GET /api/execution-proposals/[proposalId]/stream
  * Domain: Hermes

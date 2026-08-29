@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     // 在 cron 上下文中，RuntimePoolManager 仅在 app 内存中存在（非独立进程），
     // 因此此处 resolveCapabilityBinding 不传入 runtimePoolManager，
     // 依赖 Prisma RuntimeBinding 记录的完整性做降级判断。
-    let bindingHealthStats = { checked: 0, degraded: 0, unresolved: 0 }
+    const bindingHealthStats = { checked: 0, degraded: 0, unresolved: 0 }
 
     try {
       // 遍历所有 workspace 的绑定记录（通过 CapabilityVersion 反向获取 workspace 列表）

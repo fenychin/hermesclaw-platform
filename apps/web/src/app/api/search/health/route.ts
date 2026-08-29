@@ -17,21 +17,28 @@ import {
   getExaHealthStatus,
   probeExaConnectivity,
 } from "@/lib/server/search/exa-mcp-client"
+import {
+  getTinyfishHealthStatus,
+  probeTinyfishConnectivity,
+} from "@/lib/server/search/tinyfish-client"
 
 export const dynamic = "force-dynamic"
 
 export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
   async (request: Request, _ctx: WorkspaceContext) => {
-    // 检查是否需要主动探测（?probe=true 时执行真实 Exa 调用）
+    // 检查是否需要主动探测（?probe=true 时执行真实 Exa / TinyFish 调用）
     const url = new URL(request.url)
     const shouldProbe = url.searchParams.get("probe") === "true"
 
     const exaStatus = getExaHealthStatus()
+    const tinyfishStatus = getTinyfishHealthStatus()
 
-    // 主动探测模式：执行一次轻量 Exa 搜索验证连通性
+    // 主动探测模式：执行一次轻量调用验证连通性
     let probeResult: Awaited<ReturnType<typeof probeExaConnectivity>> | undefined
+    let tinyfishProbe: Awaited<ReturnType<typeof probeTinyfishConnectivity>> | undefined
     if (shouldProbe) {
       probeResult = await probeExaConnectivity()
+      tinyfishProbe = await probeTinyfishConnectivity()
     }
 
     return successResponse({
@@ -60,6 +67,24 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
         duckduckgo: {
           available: false,
           note: "DuckDuckGo 在阿里云上海不可直连（被墙），需代理",
+        },
+        tinyfish: {
+          available: tinyfishProbe ? tinyfishProbe.ok : tinyfishStatus.available,
+          note: "TinyFish Search API（首选源），需 TINYFISH_API_KEY",
+          passiveStatus: {
+            consecutiveFailures: tinyfishStatus.consecutiveFailures,
+            cooledDownUntil: tinyfishStatus.cooledDownUntil,
+            cooldownRemainingMs: tinyfishStatus.cooldownRemainingMs,
+          },
+          ...(tinyfishProbe
+            ? {
+                probe: {
+                  ok: tinyfishProbe.ok,
+                  latencyMs: tinyfishProbe.latencyMs,
+                  error: tinyfishProbe.error,
+                },
+              }
+            : {}),
         },
         tavily: {
           available: Boolean(process.env.TAVILY_API_KEY),

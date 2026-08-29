@@ -15,7 +15,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (request: Reque
     const schema = { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"], additionalProperties: false }
     const systemPrompt = `你是外贸开发信写作专家。收到询盘后生成个性化开发信。${style === 'friendly' ? '友好生动' : '正式专业'}风格，${language === 'zh' ? '中文' : '英文'}回复。只输出JSON，不要Markdown包裹。`
     const userPrompt = `客户：${inquiry.companyName}，国家：${inquiry.fromCountry}，询盘概要：${inquiry.summary}`
-    let responseJson: any = routing.provider === "anthropic" ? await callAnthropicStructured({ systemPrompt, userPrompt, schema, model: routing.model }) : await callDeepSeekJson({ systemPrompt, userPrompt, model: routing.model })
+    const responseJson: any = routing.provider === "anthropic" ? await callAnthropicStructured({ systemPrompt, userPrompt, schema, model: routing.model }) : await callDeepSeekJson({ systemPrompt, userPrompt, model: routing.model })
     if (!responseJson?.subject || !responseJson?.body) throw new Error("模型返回内容格式不正确")
     const actor = await actorFromSession()
     await auditedWrite({ actor, action: "connector.execute", targetType: "inquiry", targetId: id, detail: `生成开发信: ${style}-${language}`, riskLevel: "low", workspaceId: ctx.workspaceId, automationLevel: "L2", triggeredBy: "user" }, async () => true)

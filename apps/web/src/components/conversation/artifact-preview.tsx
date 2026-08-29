@@ -103,7 +103,7 @@ export function ArtifactPreview({ block, grantId, onClose }: ArtifactPreviewProp
     const fetchKey = `${block.artifactId}:${grantId}`
     if (lastFetchKeyRef.current === fetchKey) return
     lastFetchKeyRef.current = fetchKey
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     fetchPreview()
   }, [fetchPreview, block.artifactId, grantId])
 

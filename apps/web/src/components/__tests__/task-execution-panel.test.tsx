@@ -149,4 +149,23 @@ describe("TaskExecutionPanel · UI 行为", () => {
     fireEvent.click(screen.getByRole("button", { name: /任务执行/ }));
     expect(screen.getByText("思考")).toBeTruthy();
   });
+
+  it("折叠态：默认只渲染紧凑计数徽章，完整描述隐藏在 DOM 中", () => {
+    // 防回归：用户曾反馈「任务执行 · 2/2 步已完成」整行在对话末尾过于显眼，妨碍阅读。
+    // 新行为：折叠态只显示 icon + 紧凑徽章 (e.g. "2/2")，完整描述「任务执行 · 2/2 步已完成」
+    // 默认 display:none，hover 时唤起，文字仍在 DOM 中（a11y / 既有测试兼容）。
+    const trace = {
+      steps: [
+        { id: "s1", type: "llm.generate", status: "completed", label: "s1" },
+        { id: "s2", type: "llm.generate", status: "completed", label: "s2" },
+      ],
+    };
+    render(<TaskExecutionPanel trace={trace} />);
+    // 紧凑徽章存在并显示核心数字
+    const badge = screen.getByTestId("task-execution-compact-badge");
+    expect(badge).toBeTruthy();
+    expect(badge.textContent).toBe("2/2");
+    // 完整描述文字仍在 DOM（a11y + 测试兼容）
+    expect(screen.getByText("任务执行")).toBeTruthy();
+  });
 });

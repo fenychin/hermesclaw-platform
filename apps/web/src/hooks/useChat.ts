@@ -571,7 +571,7 @@ export function useChat() {
             const firstByte = firstChunk && firstChunk.length > 0 ? firstChunk[0] : 0;
             if (firstByte === 123 /* { */) {
               const chunks: Uint8Array[] = firstChunk ? [firstChunk] : [];
-              // eslint-disable-next-line no-constant-condition
+               
               while (true) {
                 const { value, done } = await peekReader.read();
                 if (done) break;
@@ -930,7 +930,7 @@ export function useChat() {
           //   下游 ConversationProjectionRenderer / 任务执行面板可拉到结构化数据。
           // content 只放简短提示（不展示后端原始 JSON），避免泄露内部细节。
           if (typeof window !== "undefined" && (window as { __HERMES_DEBUG__?: boolean }).__HERMES_DEBUG__) {
-            // eslint-disable-next-line no-console
+             
             console.log("[useChat] deliverable 分支执行", { taskId: deliverableData.taskId, workflowRunId: deliverableData.workflowRunId });
           }
           const derivedTaskId = deliverableData.taskId ?? taskId ?? null;

@@ -25,7 +25,7 @@ type SessionHandle = {
   createdAt: number
 }
 declare global {
-  // eslint-disable-next-line no-var
+   
   var __browserSessionRegistry: Map<string, SessionHandle> | undefined
 }
 function getSessionRegistry(): Map<string, SessionHandle> {

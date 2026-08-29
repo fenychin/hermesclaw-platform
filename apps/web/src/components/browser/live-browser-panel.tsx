@@ -898,7 +898,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
           </div>
         ) : viewerUrl ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            { }
             {/*
               频闪修复（2026-08-03）：
               - 去掉 key={frame.ts}：之前每次 frame.ts 变化都强制 React 卸载/挂载 <img>，

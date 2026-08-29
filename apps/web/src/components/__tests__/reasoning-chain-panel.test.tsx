@@ -91,6 +91,25 @@ describe("ReasoningChainPanel · 退化路径（无 traceId）", () => {
     render(<ReasoningChainPanel trace={{ steps: [] }} streaming />);
     expect(screen.queryByTestId("reasoning-chain-panel")).toBeNull();
   });
+
+  it("折叠态：默认只渲染紧凑计数徽章，完整描述隐藏在 DOM 中", () => {
+    // 防回归：用户曾反馈「查看 AI 推理过程 · 2 组 · 2 步」整行在对话末尾过于显眼，妨碍阅读。
+    // 新行为：折叠态只显示 icon + 紧凑徽章 (e.g. "2 步")，完整描述默认 display:none，hover 唤起。
+    const trace = {
+      traceId: "trace-1",
+      steps: [
+        { id: "s1", type: "intent.parse", status: "completed", label: "解析意图" },
+        { id: "s2", type: "llm.generate", status: "completed", label: "模型生成" },
+      ],
+    };
+    render(<ReasoningChainPanel trace={trace} />);
+    // 紧凑徽章存在并显示核心步数
+    const badge = screen.getByTestId("reasoning-chain-compact-badge");
+    expect(badge).toBeTruthy();
+    expect(badge.textContent).toBe("2 步");
+    // 完整描述文字仍在 DOM（a11y + 测试兼容）
+    expect(screen.getByText("查看 AI 推理过程")).toBeTruthy();
+  });
 });
 
 // ── 2. 主路径：traceId + workflowRunId ──

@@ -74,7 +74,7 @@ async function apiFetch<T>(
       `content-type=${contentType.split(";")[0] || "(empty)"}`,
       `snippet=${JSON.stringify(snippet)}`,
     ].join(" | ")
-    // eslint-disable-next-line no-console
+     
     console.error(`[apiFetch] 非 JSON 响应: ${summary}`)
     const error = new Error(
       `服务端返回非 JSON 响应 (HTTP ${res.status}, content-type=${contentType.split(";")[0]})`,
@@ -96,7 +96,7 @@ async function apiFetch<T>(
       `error=${err instanceof Error ? err.message : String(err)}`,
       `text=${JSON.stringify(text.slice(0, 500))}`,
     ].join(" | ")
-    // eslint-disable-next-line no-console
+     
     console.error(`[apiFetch] JSON 解析失败: ${parseSummary}`)
     const error = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
     ;(error as any).status = res.status

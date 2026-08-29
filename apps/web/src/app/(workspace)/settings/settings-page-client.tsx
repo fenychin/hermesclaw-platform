@@ -14,6 +14,7 @@ import {
   useUpdateModelRouting,
   type TaskType,
   type LlmProvider,
+  type ExternalSearchCeiling,
 } from "@/hooks/use-model-routing";
 import {
   Cpu,
@@ -377,6 +378,10 @@ export function ModelRoutingSettings() {
   const [taskProviderMap, setTaskProviderMap] = useState<
     Partial<Record<TaskType, LlmProvider>>
   >({});
+  // G5：外部搜索引擎外发开关 + 分级阈值（默认全开 / PUBLIC）
+  const [externalSearchProvider, setExternalSearchProvider] = useState(true);
+  const [externalSearchCeiling, setExternalSearchCeiling] =
+    useState<ExternalSearchCeiling>("PUBLIC");
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -384,6 +389,8 @@ export function ModelRoutingSettings() {
       initialized.current = true;
       setDefaultModel(settings.defaultModel);
       setTaskProviderMap(settings.taskProviderMap ?? {});
+      setExternalSearchProvider(settings.externalSearchProvider ?? true);
+      setExternalSearchCeiling(settings.externalSearchClassificationCeiling ?? "PUBLIC");
     }
   }, [settings]);
 
@@ -401,7 +408,12 @@ export function ModelRoutingSettings() {
 
   const handleSave = () => {
     updateMutation.mutate(
-      { defaultModel, taskProviderMap },
+      {
+        defaultModel,
+        taskProviderMap,
+        externalSearchProvider,
+        externalSearchClassificationCeiling: externalSearchCeiling,
+      },
       {
         onSuccess: () => toast.success("模型路由配置已保存"),
         onError: (err) => toast.error(err instanceof Error ? err.message : "保存失败"),
@@ -493,6 +505,48 @@ export function ModelRoutingSettings() {
                 </select>
               </div>
             ))}
+          </div>
+
+          {/* G5：外部搜索引擎外发策略 */}
+          <div className="bg-card border border-border rounded-lg p-4 space-y-4">
+            <div>
+              <h3 className="text-sm font-medium text-foreground">外部搜索引擎外发</h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                控制对话搜索 / 深度研究所用的第三方搜索 API（TinyFish / Tavily / Exa）。关闭后仅使用本地免费引擎（百度 / 必应 RSS / DuckDuckGo）。敏感租户可一键关闭。
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm text-foreground">允许外发第三方搜索</label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={externalSearchProvider}
+                onClick={() => setExternalSearchProvider((v) => !v)}
+                disabled={!canManage}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${externalSearchProvider ? "bg-primary" : "bg-muted"}`}
+              >
+                <span
+                  className={`inline-block size-4 rounded-full bg-background shadow transition-transform ${externalSearchProvider ? "translate-x-6" : "translate-x-1"}`}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm text-foreground">外发分级阈值</label>
+              <select
+                value={externalSearchCeiling}
+                onChange={(e) => setExternalSearchCeiling(e.target.value as ExternalSearchCeiling)}
+                disabled={!canManage}
+                className="bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="PUBLIC">PUBLIC（仅公开内容可外发）</option>
+                <option value="INTERNAL">INTERNAL</option>
+                <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+                <option value="RESTRICTED">RESTRICTED</option>
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              阈值越严，可外发的查询越少，敏感数据越安全。
+            </p>
           </div>
 
           {canManage && (

@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma"
 import request from "supertest"
 import { createServer, IncomingMessage, ServerResponse } from "http"
 
-let currentMockUser = {
+const currentMockUser = {
   id: "user-admin-ds",
   email: "admin-ds@hermesclaw.ai",
   role: "ADMIN"

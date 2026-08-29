@@ -139,7 +139,7 @@ export function useSmartPosition(
       window.removeEventListener("scroll", recalc, true);
       window.removeEventListener("resize", recalc);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [estimatedHeight, margin]);
 
   // 渲染后用 ResizeObserver 测量实际高度微调 top

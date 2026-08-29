@@ -44,6 +44,37 @@ import path from "node:path";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // ============================================================
+  // 阶段 3 lint 分层治理（2026-08-29，EX-LINT-002 配套）
+  // 3d-测试域：测试代码的 mock 桩大量使用 any（决策点 2 裁定），降为 warn；
+  //   生产代码维持 error。新增测试代码的 any 仍会被 CI 可见（warning 计数）。
+  // 3c-unused-vars：为预期的未使用形参提供 ^_ 约定出口，降低误报噪音。
+  // ============================================================
+  {
+    files: [
+      "**/__tests__/**/*",
+      "**/*.test.*",
+      "**/*.spec.*",
+      "src/test/**/*",
+    ],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "warn",
+    },
+  },
+  {
+    files: ["src/**/*"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          args: "all",
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrors: "none",
+        },
+      ],
+    },
+  },
   // 三域架构边界隔离规则 (no-restricted-imports)
   {
     files: ["src/lib/server/adapters/openclaw/**/*"],

@@ -56,7 +56,7 @@ vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
 }))
 
 // ---- Global State for Mock Session ----
-let currentMockUser = {
+const currentMockUser = {
   id: "user-admin-g",
   email: "admin-g@hermesclaw.ai",
   role: "ADMIN"

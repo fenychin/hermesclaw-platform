@@ -77,7 +77,7 @@ export async function startAgentWorkflowRun(opts: {
     }
   } else {
     const hasHighRisk = typeof opts.input === "string" ? /发送|发信|邮件|email|删除|delete|修改|更新|update|高危|high/i.test(opts.input) : false
-    let riskLevel: any = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
+    const riskLevel: any = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
     const automationLevel = (agent.automationLevel || 'L2') as 'L1' | 'L2' | 'L3' | 'L4'
     envelope = await parseIntentToTaskEnvelope(opts.input, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
     // P1-6: 确保 intent-service 返回的 envelope 也有真实 policySnapshotVersion

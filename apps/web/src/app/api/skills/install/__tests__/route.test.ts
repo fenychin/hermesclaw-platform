@@ -49,9 +49,9 @@ import * as path from "path"
 // ============================================================
 // 关键修复（顶层立即执行）：确保测试运行时使用 undici FormData/File/Request。
 // ============================================================
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 const undiciEarly = require("undici") as typeof import("undici")
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 const nodeBufferEarly = require("node:buffer") as typeof import("node:buffer")
 ;(globalThis as any).FormData = undiciEarly.FormData
 ;(globalThis as any).File = nodeBufferEarly.File
@@ -66,7 +66,7 @@ const nodeBufferEarly = require("node:buffer") as typeof import("node:buffer")
 // 保存真实 OS 平台（os.platform() 内部读 process.platform，某些测试用
 //   Object.defineProperty 切 process.platform 到 "linux" 模拟 Docker slim 缺 unzip，
 //   这会污染 os.platform()，所以必须在所有测试之前用 require 锁定真实值）。
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 const REAL_OS_PLATFORM: NodeJS.Platform = (require("os") as typeof import("os")).platform()
 
 const skillStore = new Map<string, any>()
@@ -77,7 +77,7 @@ let installSuccessSpy = vi.fn()
 // 保留真实 child_process 引用（在 vi.mock 之前用，避开 mock 替换）
 // vi.hoisted 让这段代码在 vi.mock 之前执行
 const { realExecSync, realSpawnSync } = vi.hoisted(() => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   const cp = require("child_process") as typeof import("child_process")
   return {
     realExecSync: cp.execSync.bind(cp),

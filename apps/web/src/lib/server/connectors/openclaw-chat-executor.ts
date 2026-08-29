@@ -265,7 +265,8 @@ async function performExternalIO(
 
     case "web.multi_search": {
       if (!input.query) throw new Error("web.multi_search 需要 query 参数");
-      const result = await multiSearch(input.query);
+      // fetchContent=false：避免 top 结果二次抓正文拖到 ~60s（Exa 限流 + 目标站慢），必应RSS 摘要已够
+      const result = await multiSearch(input.query, 3, false);
       return formatMultiSearchResult(result, input.query);
     }
 

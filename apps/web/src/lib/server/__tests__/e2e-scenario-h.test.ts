@@ -30,7 +30,7 @@ vi.mock("@/lib/server/intent-service", () => {
 })
 
 // ---- Global State for Mock Session ----
-let currentMockUser = {
+const currentMockUser = {
   id: "user-admin-h",
   email: "admin-h@hermesclaw.ai",
   role: "ADMIN"

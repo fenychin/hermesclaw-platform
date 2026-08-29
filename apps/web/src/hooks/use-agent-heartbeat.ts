@@ -49,7 +49,7 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
     if (Object.keys(store.agentHeartbeats).length === 0) {
       store.setAgentHeartbeats(initialized)
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])  
 
   // P1 修复：订阅 intelEventBus heartbeat 事件，写入 store
   // v3.42.05 移除 IntelStreamProvider 后，原 useIntelStream 的订阅逻辑丢失

@@ -12,12 +12,19 @@ export type TaskType = "chat" | "workflow" | "analysis" | "generation";
 /** Provider 标识 —— 与 model-router.ts ALL_PROVIDERS / api/workspace/settings ProviderEnum 对齐 */
 export type LlmProvider = "anthropic" | "deepseek" | "minimax" | "zai" | "moonshot";
 
+/** 外发搜索分级阈值（与 external-search-policy 保持一致） */
+export type ExternalSearchCeiling = "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED";
+
 /** 模型路由配置 */
 export interface ModelRoutingSettings {
   /** 默认模型（路由 fallback） */
   defaultModel: string;
   /** 各 taskType 的 Provider 偏好 */
   taskProviderMap: Partial<Record<TaskType, LlmProvider>>;
+  /** G5：外部搜索引擎外发开关（TinyFish/Tavily/Exa）；false → 仅本地免费引擎 */
+  externalSearchProvider?: boolean;
+  /** G5：外发分级阈值 */
+  externalSearchClassificationCeiling?: ExternalSearchCeiling;
 }
 
 // ==============================

@@ -84,7 +84,7 @@ describe("Maximum update depth 回归 — useEffect 依赖稳定性", () => {
   it("修复后：当 length 变化时 effect 正确触发", () => {
     let effectRunCount = 0
     const messages: unknown[] = []
-    let lengthState = 0
+    const lengthState = 0
 
     const { rerender } = renderHook(
       ({ length }: { length: number }) => {

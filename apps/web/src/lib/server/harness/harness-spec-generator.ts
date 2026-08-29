@@ -247,7 +247,7 @@ ${
     }
   } catch (err) {
     // LLM 不可用时静默降级——日志层由调用方处理
-    // eslint-disable-next-line no-console
+     
     console.error(
       "[HarnessSpecGenerator] LLM 调用失败，进入兜底分支",
       err instanceof Error ? err.message : err,

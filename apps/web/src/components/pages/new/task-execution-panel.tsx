@@ -259,27 +259,46 @@ export function TaskExecutionPanel({
   return (
     <div
       data-testid="task-execution-panel"
-      className={cn("overflow-hidden", className)}
+      className={cn("overflow-hidden group/tep", className)}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         className={cn(
-          "flex w-full items-center justify-between gap-3 py-1 text-left",
+          // 折叠态压缩为紧凑药丸：减小 padding、icon、字号，避免在对话末尾形成两条显眼的"调试输出"行
+          "flex w-full items-center justify-between gap-2 py-0.5 text-left",
           "text-muted-foreground hover:text-foreground transition-colors",
         )}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {fromPlan ? (
-            <ListTodo className="size-3.5 shrink-0" />
+            <ListTodo className="size-3 shrink-0" />
           ) : (
-            <Terminal className="size-3.5 shrink-0" />
+            <Terminal className="size-3 shrink-0" />
           )}
-          <span className="text-xs truncate">
-            任务执行
+          {/* 折叠态：仅显示紧凑计数徽章（核心信息），hover/展开时由 group-hover/tep 隐藏 */}
+          {!open && total > 0 && (
+            <span
+              data-testid="task-execution-compact-badge"
+              className="inline-flex items-center gap-0.5 rounded-full bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground leading-none group-hover/tep:hidden"
+            >
+              {completed}/{total}
+            </span>
+          )}
+          {/* 完整描述：默认 hidden，展开态常驻显示，hover 时由 group-hover/tep 唤起
+              文字始终在 DOM 中（满足 a11y 与既有 getByRole/getByText 测试） */}
+          <span
+            className={cn(
+              "items-center gap-1 text-[11px] truncate",
+              open
+                ? "inline-flex"
+                : "hidden group-hover/tep:inline-flex",
+            )}
+          >
+            <span>任务执行</span>
+            <span className="opacity-70">· {summary}</span>
           </span>
-          <span className="text-xs truncate opacity-70">· {summary}</span>
           {streaming && (
             <Loader2 className="size-3 text-primary animate-spin shrink-0" />
           )}

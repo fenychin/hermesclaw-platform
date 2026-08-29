@@ -30,7 +30,7 @@ interface SessionHandle {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
+   
   var __browserSessionRegistry: Map<string, SessionHandle> | undefined
 }
 
