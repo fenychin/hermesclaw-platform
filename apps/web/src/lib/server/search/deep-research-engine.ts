@@ -29,6 +29,9 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
+import { tinyfishSearch, isTinyfishAvailable } from "./tinyfish-client"
+import { sanitizeOutboundQuery } from "./outbound-query-sanitizer"
+import { resolveExternalSearchPolicy, isClassificationAllowed } from "./external-search-policy"
 import {
   identifyTopicType,
   getTopicExpertProfile,
@@ -748,10 +751,36 @@ async function executeSearchRound(
 ): Promise<Array<{ title: string; url: string; snippet: string }>> {
   const results: Array<{ title: string; url: string; snippet: string }> = []
 
+  // G5：解析工作空间外部搜索外发策略（TinyFish/Tavily 均受其约束；DDG/multiSearch 本地免费链不受限）
+  const policy = await resolveExternalSearchPolicy(options.workspaceId)
+
   for (const query of queries) {
-    // 1. 优先使用 multiSearch（6 引擎免费聚合）
+    // 0. 首选源：TinyFish（免费、结构化 JSON、rank-stable；G2 脱敏 + G5 租户门控在 client 内部）
+    //    失败/未配置 Key → 静默降级到 multiSearch + Tavily + DDG 现有降级链
+    if (isTinyfishAvailable() && policy.enabled) {
+      try {
+        const tfResults = await tinyfishSearch(query, {
+          maxResults: maxResultsPerQuery,
+          workspaceId: options.workspaceId,
+        })
+        for (const r of tfResults) {
+          results.push({
+            title: r.title,
+            url: r.url,
+            snippet: r.snippet.slice(0, maxSnippetChars),
+          })
+        }
+      } catch (err) {
+        logger.warn("[DeepResearch] TinyFish 首选源失败，降级到 multiSearch", {
+          query: query.slice(0, 50),
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+
+    // 1. 优先使用 multiSearch（6 引擎免费聚合 + 内部 TinyFish/Exa 门控）
     try {
-      const multiResult = await multiSearch(query, 3, false)
+      const multiResult = await multiSearch(query, 3, false, { workspaceId: options.workspaceId })
       for (const r of multiResult.results.slice(0, maxResultsPerQuery)) {
         results.push({
           title: r.title,
@@ -783,11 +812,16 @@ async function executeSearchRound(
       }
     }
 
-    // 3. 结果仍不足 → Tavily 保底（仅当配置了 API Key）
-    if (results.length < maxResultsPerQuery && tavilyOk) {
+    // 3. 结果仍不足 → Tavily 保底（仅当配置了 API Key 且 G5 允许外部搜索）
+    const qGate = sanitizeOutboundQuery(query)
+    const tavilyAllowed = tavilyOk
+      && !qGate.restricted
+      && policy.enabled
+      && isClassificationAllowed(qGate.classification, policy.classificationCeiling)
+    if (results.length < maxResultsPerQuery && tavilyAllowed) {
       try {
         logger.info("[DeepResearch] searchWebBatch 调用", { taskId: options.taskId, workflowRunId: options.workflowRunId, query: query.slice(0, 50) })
-        const tavilyResults = await searchWebBatch([query], {
+        const tavilyResults = await searchWebBatch([qGate.sanitizedQuery], {
           searchDepth: "basic",
           topic: "general",
           maxResults: maxResultsPerQuery,
@@ -805,24 +839,26 @@ async function executeSearchRound(
           query: query.slice(0, 50),
           error: err instanceof Error ? err.message : String(err),
         })
-        // 4. Tavily 也失败 → DuckDuckGo HTML 版
-        try {
-          const ddgResults = await searchDuckDuckGoAsTavily(query)
-          for (const item of (ddgResults?.results ?? [])) {
-            results.push({
-              title: item.title,
-              url: item.url,
-              snippet: (item.content ?? "").slice(0, maxSnippetChars),
-            })
+        // 4. Tavily 也失败 → DuckDuckGo HTML 版（RESTRICTED 查询一律不外发）
+        if (!qGate.restricted) {
+          try {
+            const ddgResults = await searchDuckDuckGoAsTavily(qGate.sanitizedQuery)
+            for (const item of (ddgResults?.results ?? [])) {
+              results.push({
+                title: item.title,
+                url: item.url,
+                snippet: (item.content ?? "").slice(0, maxSnippetChars),
+              })
+            }
+          } catch {
+            // 所有搜索引擎都失败，跳过这个 query
           }
-        } catch {
-          // 所有搜索引擎都失败，跳过这个 query
         }
       }
-    } else if (results.length < maxResultsPerQuery) {
-      // Tavily 未配置，直接用 DuckDuckGo
+    } else if (results.length < maxResultsPerQuery && !qGate.restricted) {
+      // Tavily 未配置 / 未启用外部搜索，直接用 DuckDuckGo（本地免费降级链；RESTRICTED 不外发）
       try {
-        const ddgResults = await searchDuckDuckGoAsTavily(query)
+        const ddgResults = await searchDuckDuckGoAsTavily(qGate.sanitizedQuery)
         for (const item of (ddgResults?.results ?? [])) {
           results.push({
             title: item.title,

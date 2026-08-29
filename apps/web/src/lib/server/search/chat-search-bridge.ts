@@ -489,7 +489,9 @@ async function executeSearchForChat(
 
   let result: MultiSearchResult
   try {
-    result = await multiSearch(query)
+    // fetchContent=false：避免对 top 结果二次抓正文（此主机 Exa 免费限流 + 目标站慢，
+    //   串行 Exa→curl→fetch 降级会把普通搜索拖到 ~60s）。必应RSS 摘要已足够，与深度研究一致。
+    result = await multiSearch(query, 3, false, { workspaceId })
   } catch (err) {
     // 搜索失败：创建失败 receipt
     await createSearchReceipt({
@@ -587,7 +589,7 @@ async function executeDeepResearchForChat(
   const startedAt = Date.now()
   let result: DeepResearchResult
   try {
-    result = await executeDeepResearch(topic)
+    result = await executeDeepResearch(topic, { workspaceId })
   } catch (err) {
     await createSearchReceipt({
       taskId, workspaceId, workflowRunId, traceId,

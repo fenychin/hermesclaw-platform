@@ -14,6 +14,8 @@
  */
 
 import { fetchWithCurl } from "@/lib/server/connectors/github-connector";
+import { sanitizeOutboundQuery } from "./outbound-query-sanitizer";
+import { resolveExternalSearchPolicy, isClassificationAllowed } from "./external-search-policy";
 
 // ─── 搜索引擎配置 ───────────────────────────────────────────────────────────
 
@@ -402,8 +404,12 @@ export async function multiSearch(
   query: string,
   maxEngines = 3,
   fetchContent = true,
+  options?: { workspaceId?: string },
 ): Promise<MultiSearchResult> {
   const start = Date.now();
+
+  // G5：解析工作空间外发策略；未提供 workspaceId → 默认全开+PUBLIC（历史调用行为不变）
+  const policy = await resolveExternalSearchPolicy(options?.workspaceId);
 
   // 1. 根据语言选择引擎池
   const pool = isChineseQuery(query) ? CN_ENGINES : GLOBAL_ENGINES;
@@ -417,7 +423,24 @@ export async function multiSearch(
     try {
       const { exaSearch, isExaAvailable } = await import("./exa-mcp-client");
       if (!isExaAvailable()) return [];
-      return await exaSearch(query, 5);
+      // G5/G2：租户外发关闭或分类超阈值 → 跳过 Exa 外发
+      if (!policy.enabled) return [];
+      const exaGate = sanitizeOutboundQuery(query);
+      if (exaGate.restricted) return [];
+      if (options?.workspaceId && !isClassificationAllowed(exaGate.classification, policy.classificationCeiling)) return [];
+      return await exaSearch(exaGate.sanitizedQuery, 5);
+    } catch {
+      return [];
+    }
+  })();
+
+  // 首选源：TinyFish Search（G2/G5 门控在 client 内部执行；失败静默降级）
+  //   并行启动，结果 unshift 到 allResults 最前（优先于 Exa 与 RSS 引擎）
+  const tinyfishPromise = (async () => {
+    try {
+      const { tinyfishSearch, isTinyfishAvailable } = await import("./tinyfish-client");
+      if (!isTinyfishAvailable()) return [];
+      return await tinyfishSearch(query, { maxResults: 5, workspaceId: options?.workspaceId });
     } catch {
       return [];
     }
@@ -501,6 +524,30 @@ export async function multiSearch(
     }
   } catch {
     // Exa 失败不影响现有搜索流程
+  }
+
+  // 4.6 TinyFish 首选源结果合并（unshift 到最前，优先于 Exa 与 RSS 引擎）
+  //     TinyFish 在 client 内部已执行 G2 合规脱敏门（RESTRICTED 阻断 / PII 脱敏）
+  try {
+    const tinyfishResults = await tinyfishPromise;
+    const tfToAdd: SearchResult[] = [];
+    for (const r of tinyfishResults) {
+      if (!seenLinks.has(r.url)) {
+        seenLinks.add(r.url);
+        tfToAdd.push({
+          title: r.title,
+          link: r.url,
+          snippet: r.snippet,
+          engine: "TinyFish",
+        });
+      }
+    }
+    if (tfToAdd.length > 0) {
+      allResults.unshift(...tfToAdd);
+      enginesUsed.push("TinyFish");
+    }
+  } catch {
+    // TinyFish 失败不影响现有搜索流程
   }
 
   // 5. 所有引擎全部失败时的稳定性修复（2026-08-08）
