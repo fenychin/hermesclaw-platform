@@ -1,204 +1,271 @@
 "use client"
 
 /**
- * DeepResearchCard（v3.45 升级 · 2026-08-29 修正版）
+ * DeepResearchCard 左栏对话流交互卡（Gemini 双栏 · 2026-08-30）
  *
- * 用户修正要求（最终）：
- * - 不要中央弹窗（覆盖式） —— 不再使用 createPortal + fixed overlay
- * - 不要占右栏（与 live-browser 互斥）—— 但需要并列双窗口
- * - 「并列双窗口：左边对话框 + 右边详细内容输出」 —— 用户真正要的是 ResizablePanel 右栏
- *   （左栏对话气泡始终可见，右栏显示深度研究 4 阶段流式内容）
+ * 定位：挂在左栏对话框内。
+ *   Stage 1 Clarify — <ClarifyStage />（3 题选择题 + 自定义补充，用户作答）
+ *   Stage 2 Plan    — <PlanStage />（方案摘要 + 拟研究来源，用户确认「开始研究」）
+ *   Stage 3 Stream  — <ResearchThinkingPanel />（思考过程滚动面板：实时显示子问题进度 + 来源检索流）
+ *   Stage 4 Preview — 完成态（保留紧凑卡 + 提示右栏预览）
  *
- * 实现策略：
- * - DeepResearchCard 本身**只渲染折叠态标题卡**，挂在对话流顶部
- * - 触发"展开"时不弹窗，而是 setExpanded(true) 触发右栏 ResizablePanel 渲染 ResearchStudio
- * - 右栏宽度 = 40%，确保深度研究图表充分展示
- * - 折叠态卡始终显示（即使右栏已打开），让用户看到状态进度
- * - 自动激活：SSE 启动时（stage=stream）自动 setExpanded(true)
+ * 与右栏分工：
+ *   交互（作答/确认）→ 左栏本卡
+ *   展示（检索/报告）→ 右栏 ResearchStudio
+ *
+ * 思考过程滚动：stream 阶段左栏实时滚动显示 store 中的来源检索动态与子问题进度，
+ * 让对话流随研究进行持续更新，体现"互动交流延续"。仅读 store（不开 EventSource，避免与右栏双连接）。
  */
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { motion } from "framer-motion"
 import {
   Telescope,
-  ChevronRight,
   Loader2,
   CheckCircle2,
   AlertCircle,
-  ExternalLink,
   X,
+  Globe,
+  Search,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useResearchStudioStore } from "@/stores/research-studio-store"
+import { ClarifyStage } from "./clarify-stage"
+import { PlanStage } from "./plan-stage"
+import type { SourceFoundEvent } from "@orrix/agent-os/event-contracts"
 
-// ─── 主组件（仅折叠态卡片） ──────────────────────────────────────
+// ─── 主组件（按 stage 渲染交互卡或滚动面板） ──────────────────────
 
-export function DeepResearchCard() {
+export function DeepResearchCard({
+  onReportReady,
+}: {
+  /** 深研报告就绪（synthesis 已生成）时回调——供外层把报告推为对话消息实现"可找回" */
+  onReportReady?: (report: { synthesis: string; sourceUrls: string[] }) => void
+}) {
   const isOpen = useResearchStudioStore((s) => s.isOpen)
   const stage = useResearchStudioStore((s) => s.stage)
   const topic = useResearchStudioStore((s) => s.session?.topic ?? "")
-  const expanded = useResearchStudioStore((s) => s.expanded)
-  const setExpanded = useResearchStudioStore((s) => s.setExpanded)
   const stream = useResearchStudioStore((s) => s.session?.stream)
   const error = stream?.error
-  const foundSourcesCount = stream?.foundSources?.length ?? 0
-  const completedSubQueries = stream?.completedSubQueries?.length ?? 0
-  const totalSubQueries = stream?.subQueries?.length ?? 0
   const close = useResearchStudioStore((s) => s.close)
+  const sources = stream?.sources ?? []
+  // 用含来源列表的 markdownSynthesis（store 已在 synthesis 末尾拼"## 参考来源"），
+  // 确保推送到对话的是完整报告（含溯源），而非裸 synthesis
+  const markdownSynthesis = useResearchStudioStore((s) => s.session?.preview?.markdownSynthesis)
 
-  // 自动激活：SSE 连接建立时自动展开右栏（除非用户已手动折叠且无新事件）
-  // 实际行为：openWith 默认 expanded=true，这里仅处理「用户折叠后又遇新阶段」的边界情况
+  // 深研完成（stage="preview" 且 synthesis 就绪）→ 第一次触发 onReportReady（ref 防重复推送）
+  const reportedRef = useRef(false)
   useEffect(() => {
-    if (stage === "stream" && !expanded && !error) {
-      setExpanded(true)
+    if (stage === "preview" && (stream?.synthesis || markdownSynthesis) && !reportedRef.current) {
+      reportedRef.current = true
+      onReportReady?.({ synthesis: markdownSynthesis || stream!.synthesis!, sourceUrls: sources })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage])
+  }, [stage, stream?.synthesis, sources, markdownSynthesis, onReportReady])
 
   if (!isOpen || !topic) return null
 
-  // 折叠态卡片：始终显示在对话流顶部
-  // 点击 / 已展开 → 右栏显示 ResearchStudio
+  // clarify / plan → 可交互内嵌卡（用户在对话流里作答/确认）
+  if (stage === "clarify" || stage === "plan") {
+    return (
+      <div className="my-2">
+        <InteractiveCard topic={topic} stage={stage} />
+      </div>
+    )
+  }
+
+  // stream → 滚动思考面板（实时研究动态）；preview → 完成态
   return (
-    <CollapsedCard
+    <ResearchThinkingPanel
       topic={topic}
       stage={stage}
-      foundSourcesCount={foundSourcesCount}
-      completedSubQueries={completedSubQueries}
-      totalSubQueries={totalSubQueries}
+      stream={stream}
       error={!!error}
-      expanded={expanded}
-      onExpand={() => setExpanded(true)}
       onClose={close}
     />
   )
 }
 
-// ─── 折叠态卡片 ─────────────────────────────────────────────────
+// ─── 交互卡（clarify / plan） ────────────────────────────────────
 
-function CollapsedCard({
-  topic,
-  stage,
-  foundSourcesCount,
-  completedSubQueries,
-  totalSubQueries,
-  error,
-  expanded,
-  onExpand,
-  onClose,
-}: {
-  topic: string
-  stage: string
-  foundSourcesCount: number
-  completedSubQueries: number
-  totalSubQueries: number
-  error: boolean
-  expanded: boolean
-  onExpand: () => void
-  onClose: () => void
-}) {
+function InteractiveCard({ topic, stage }: { topic: string; stage: string }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.2 }}
+      className="rounded-lg border border-border bg-card shadow-sm overflow-hidden"
+      data-testid="deep-research-interactive-card"
+    >
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/60 bg-muted/20">
+        <Telescope className="size-4 text-primary shrink-0" />
+        <span className="text-sm font-medium text-foreground truncate">
+          深度研究 · {topic}
+        </span>
+        <span className="text-[11px] text-muted-foreground ml-auto shrink-0">
+          {stage === "clarify" ? "请回答以确认研究方向" : "这是拟定的研究方向"}
+        </span>
+      </div>
+      {stage === "clarify" ? <ClarifyStage /> : <PlanStage />}
+    </motion.div>
+  )
+}
+
+// ─── 思考过程滚动面板（stream / preview） ────────────────────────
+
+function ResearchThinkingPanel({
+  topic,
+  stage,
+  stream,
+  error,
+  onClose,
+}: {
+  topic: string
+  stage: string
+  stream?: {
+    subQueries: string[]
+    foundSources: SourceFoundEvent[]
+    completedSubQueries: string[]
+    synthesis?: string
+    error?: { code: string; message: string }
+  }
+  error: boolean
+  onClose: () => void
+}) {
+  const subQueries = stream?.subQueries ?? []
+  const completedSubQueries = stream?.completedSubQueries ?? []
+  const foundSources = stream?.foundSources ?? []
+  const totalSubQueries = subQueries.length
+  const completedCount = completedSubQueries.length
+  const progress = totalSubQueries > 0 ? (completedCount / totalSubQueries) * 100 : 0
+
+  // 面板滚动到底部（随研究动态自动滚动，体现"延续"）
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (panelRef.current) {
+      panelRef.current.scrollTop = panelRef.current.scrollHeight
+    }
+  }, [foundSources.length, completedCount, stage])
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
       className={cn(
-        "mx-auto max-w-2xl my-2 rounded-lg border bg-card shadow-sm overflow-hidden",
+        "rounded-lg border bg-card shadow-sm overflow-hidden flex flex-col",
         error ? "border-destructive/50" : "border-border",
       )}
-      data-testid="deep-research-collapsed-card"
+      data-testid="deep-research-thinking-panel"
     >
-      <div className="flex items-center gap-2 px-4 py-3">
-        {/* 状态图标 */}
+      {/* 顶部：标题 + 状态 */}
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/60 bg-muted/20 shrink-0">
         <div className="shrink-0">
           {error ? (
             <AlertCircle className="size-4 text-destructive" />
           ) : stage === "preview" ? (
             <CheckCircle2 className="size-4 text-success" />
-          ) : stage === "idle" ? (
-            <Telescope className="size-4 text-muted-foreground" />
           ) : (
             <Loader2 className="size-4 text-primary animate-spin" />
           )}
         </div>
-
-        {/* 标题 + 状态文字（点击展开右栏） */}
-        <button
-          type="button"
-          onClick={onExpand}
-          className="flex-1 min-w-0 text-left"
-          disabled={expanded}
-          data-testid="deep-research-expand-trigger"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground truncate">
-              深度研究 · {topic}
-            </span>
-            {expanded && (
-              <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0">
-                右栏已展开
-              </span>
-            )}
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-foreground truncate">
+            深度研究 · {topic}
           </div>
-          <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
-            {stage === "clarify" && "AI 助手正在向你确认研究方向"}
-            {stage === "plan" && "已拟定研究方案，等待你开始"}
+          <div className="text-xs text-muted-foreground">
             {stage === "stream" &&
-              `检索中（${completedSubQueries} / ${totalSubQueries || "?"} 个子问题，${foundSourcesCount} 条来源）`}
-            {stage === "preview" && "研究报告已就绪，点击查看完整报告"}
-            {stage === "idle" && "准备中…"}
+              `AI 正在检索（已完成 ${completedCount} / ${totalSubQueries || "?"} 个子问题，${foundSources.length} 条来源，完成后自动生成报告）`}
+            {stage === "preview" && "研究报告已就绪（右栏查看完整报告）"}
             {error && <span className="text-destructive">深度研究失败</span>}
           </div>
-        </button>
-
-        {/* 操作按钮 */}
-        <div className="flex items-center gap-1 shrink-0">
-          {!expanded && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={onExpand}
-              className="h-7 px-2.5 text-xs"
-              data-testid="deep-research-expand-btn"
-            >
-              <ExternalLink className="size-3 mr-1" />
-              在右栏打开
-              <ChevronRight className="size-3 ml-0.5" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => {
-              e.stopPropagation()
-              onClose()
-            }}
-            className="size-7"
-            title="关闭研究卡片"
-            aria-label="关闭深度研究"
-          >
-            <X className="size-3.5" />
-          </Button>
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          className="size-7 shrink-0"
+          title="关闭研究卡片"
+          aria-label="关闭深度研究"
+        >
+          <X className="size-3.5" />
+        </Button>
       </div>
 
-      {/* 子问题进度条（仅 stream 阶段） */}
+      {/* 进度条 */}
       {stage === "stream" && totalSubQueries > 0 && (
-        <div className="px-4 pb-3">
+        <div className="px-4 pt-3 shrink-0">
           <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
             <span>研究进度</span>
-            <span>{Math.round((completedSubQueries / totalSubQueries) * 100)}%</span>
+            <span>{Math.round(progress)}%</span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
               className="h-full bg-primary transition-all duration-300"
-              style={{
-                width: `${(completedSubQueries / totalSubQueries) * 100}%`,
-              }}
+              style={{ width: `${progress}%` }}
             />
           </div>
+        </div>
+      )}
+
+      {/* 滚动思考区：子问题 + 来源流（自动滚到底部） */}
+      {stage === "stream" && (
+        <div ref={panelRef} className="flex-1 min-h-0 max-h-56 overflow-y-auto px-4 py-3 space-y-2.5">
+          {/* 子问题清单 */}
+          {subQueries.length > 0 && (
+            <div>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <Search className="size-3 text-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                  研究子问题
+                </span>
+              </div>
+              <div className="space-y-1">
+                {subQueries.map((sq, i) => {
+                  const done = completedSubQueries.includes(sq)
+                  return (
+                    <div key={sq} className="flex items-center gap-2 text-xs">
+                      {done ? (
+                        <CheckCircle2 className="size-3 text-success shrink-0" />
+                      ) : (
+                        <span className="size-3 rounded-full border border-current text-muted-foreground shrink-0" />
+                      )}
+                      <span className={cn("truncate", done ? "text-foreground/60" : "text-foreground")}>
+                        {sq}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 来源检索流（滚动追加） */}
+          {foundSources.length > 0 && (
+            <div>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <Globe className="size-3 text-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                  检索到 {foundSources.length} 条来源
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {foundSources.slice(-15).map((src) => (
+                  <div key={src.url} className="flex items-start gap-2 text-xs">
+                    <span className="size-3 rounded-full bg-primary/20 text-primary flex items-center justify-center text-[8px] shrink-0 mt-0.5">
+                      ·
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-foreground/80 line-clamp-1">{src.title}</div>
+                      <div className="text-[10px] text-muted-foreground truncate">{src.domain}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 空态 */}
         </div>
       )}
     </motion.div>

@@ -47,6 +47,15 @@ import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dia
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
+// Deep Research（Gemini 双栏版式 · 2026-08-30）
+// - DeepResearchCard：左栏对话流交互卡（承载 盘问/方案，可作答）
+// - ResearchStudio：右栏 ResizablePanel（仅展示 检索/报告，无输入）
+import { DeepResearchCard } from "@/components/research/deep-research-card";
+import { ResearchStudio } from "@/components/research/research-studio";
+import { useResearchStudioStore } from "@/stores/research-studio-store";
+
+// 已推送的深研报告指纹（模块级，跨 DeepResearchCard 实例共享，防止 hasMessages 翻转导致重复推送"两份报告"）
+const researchPushedSet = new Set<string>();
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -164,6 +173,11 @@ function NewTopicPageInner() {
   //   杜绝主对话框打开的浏览器在项目空间被同时显示（owner 由 openViewer 写入）
   const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner, closeViewer } = useLiveBrowserPanel();
   const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "chat";
+  // Deep Research Gemini 双栏（2026-08-30）
+  // - isResearchStudioOpen：Studio 已启动（DeepResearchCard 显示在左栏）
+  // - isResearchStudioExpanded：右栏是否打开（= 已进入 stream/preview 阶段）
+  const isResearchStudioOpen = useResearchStudioStore((s) => s.isOpen);
+  const isResearchStudioExpanded = useResearchStudioStore((s) => s.expanded);
   const isMobileViewport = useMediaQuery("(max-width: 767px)");
   // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
   // 修复（2026-08-05）：支持相对路径 /api/browser/screencast/ws?sessionId=xxx
@@ -725,9 +739,14 @@ function NewTopicPageInner() {
 
       // Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
       // 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
-      // 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
+      // Gemini 双栏（2026-08-30）：触发前先结束进行中的对话流（防 combinedIsStreaming 卡死），
+      // 再调 openWith 启动左栏盘问 + 右栏展示。
       if (searchMode.primary === "deep_research") {
-        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
+        stopStreaming();
+        if (useAnswerRuntimePath) answerRuntime.cancel();
+        // 互斥：右栏同时只能开一个面板，深度研究优先时关闭动态浏览器右栏
+        useLiveBrowserViewerStore.getState().closeViewer();
+        useResearchStudioStore.getState().openWith({ topic: finalPrompt, model: getApiModelId() });
         clearNewTopicInput();
         setWorkflowContextCard(null);
         return;
@@ -918,19 +937,22 @@ function NewTopicPageInner() {
             ].join("\n")
           : "";
 
-        const fullReport = `${reportHeader}${synthesis}${sourceList}`;
+        // 修复（2026-08-30）：截断只作用于「报告头 + 正文」，参考来源列表无条件保留到末尾，
+        // 否则超长报告 substring 会把"## 参考来源"整段切掉，来源溯源丢失。
+        const body = `${reportHeader}${synthesis}`;
+        const truncatedBody =
+          body.length > 15000
+            ? body.substring(0, 15000) + "\n\n…（报告正文已截断，完整内容请查看深度研究结果）"
+            : body;
 
-        const truncatedReport =
-          fullReport.length > 15000
-            ? fullReport.substring(0, 15000) + "\n\n…（报告已截断，完整内容请查看深度研究结果）"
-            : fullReport;
+        const fullReport = `${truncatedBody}${sourceList}`;
 
         // Phase UX-8：根据 useAnswerRuntimePath 分流推送完整报告
         // 注意：不传 userContent（user 气泡已在进度消息时推送过）
         if (useAnswerRuntimePath) {
-          await answerRuntime.addAssistantMessage(truncatedReport);
+          await answerRuntime.addAssistantMessage(fullReport);
         } else {
-          await addAssistantMessage(truncatedReport);
+          await addAssistantMessage(fullReport);
         }
       } catch (err) {
         clearTimeout(timeoutId);
@@ -985,6 +1007,27 @@ function NewTopicPageInner() {
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
   handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
+
+  // 深研右栏报告就绪 → 推送为对话消息（2026-08-30 可找回修复）
+  // 右栏 Studio 保留内存态实时展示，同时镜像到对话消息（agent in ConversationMessage），
+  // 这样右栏关闭后用户能从未对话历史找回完整报告（含来源）。
+  // 防重复：模块级 reportedSet（跨 DeepResearchCard 实例共享）——若 hasMessages 翻转导致组件
+  // 重挂载，reportedRef 会重置触发第二次 → 产生两份报告；这里用全局 Set 去重。
+  const handleResearchReportReady = useCallback(
+    (report: { synthesis: string }) => {
+      if (!report.synthesis.trim()) return;
+      const fingerprint = report.synthesis.slice(0, 120);
+      if (researchPushedSet.has(fingerprint)) return;
+      researchPushedSet.add(fingerprint);
+      const reportMd = `> 📄 **深度研究报告**\n\n${report.synthesis}`;
+      if (useAnswerRuntimePath) {
+        void answerRuntime.addAssistantMessage(reportMd);
+      } else {
+        void addAssistantMessage(reportMd);
+      }
+    },
+    [addAssistantMessage, answerRuntime, useAnswerRuntimePath],
+  );
 
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
@@ -1158,12 +1201,26 @@ function NewTopicPageInner() {
           - key 随 isLiveBrowserOpen 变化 → PanelGroup 重新挂载，重新计算布局
           - 宽度比例持久化到 localStorage（autoSaveId） */}
       <ResizablePanelGroup
-        key={isLiveBrowserOwned && !isMobileViewport ? "dual" : "single"}
+        // Gemini 双栏（2026-08-30）：
+        // - 深度研究展开右栏时用独立 key "research-dual" + 不传 storageKey（不持久化布局），
+        //   避免浏览器遗留的单栏 layout 覆盖右栏 defaultSize 导致右栏被拦为 0 宽度。
+        // - 浏览器右栏用 "browser-dual" + 持久化 key（可拖动记住比例）。
+        key={
+          (isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned)
+            ? "research-dual"
+            : isLiveBrowserOwned && !isMobileViewport
+            ? "browser-dual"
+            : "single"
+        }
         direction="horizontal"
         className="h-full bg-background"
-        storageKey="live-browser-panel-size"
+        storageKey={
+          isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned
+            ? undefined
+            : "live-browser-panel-size"
+        }
       >
-        <ResizablePanel defaultSize={isLiveBrowserOwned && !isMobileViewport ? "65" : "100"} minSize="30" className="min-w-0">
+        <ResizablePanel defaultSize={(isLiveBrowserOwned || (isResearchStudioOpen && isResearchStudioExpanded)) && !isMobileViewport ? "60" : "100"} minSize="30" className="min-w-0">
           {/* 左栏：整个中栏设为可滚动 */}
           <div className="h-full min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
               {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
@@ -1225,6 +1282,11 @@ function NewTopicPageInner() {
           {hasMessages && (
             <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
               <div className="max-w-2xl mx-auto">
+                {/* Deep Research Gemini 双栏（2026-08-30）：
+                    左栏对话流顶部常驻 DeepResearchCard —— 承载 盘问/方案 交互（可作答）。
+                    右栏 ResearchStudio 仅展示 检索/报告，由 expanded 控制开关。 */}
+                <DeepResearchCard onReportReady={handleResearchReportReady} />
+
                 {/* 修复 v2：移除 TaskDispatchBanner 与 DeliveryCard 在 chat 内的渲染调用。
                     所有派发动作的 taskId / workflowRunId / ExecutionEvent / ActionReceipt
                     仍写入 AuditLog（AGENTS.md §6.2 必备），
@@ -1290,13 +1352,15 @@ function NewTopicPageInner() {
             <>
               <div className="w-full max-w-2xl mx-auto">
                 {!hasMessages && (
-                  <h1 
+                  <h1
                     className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
                     style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
                   >
                     {username}, 有什么可以帮你的？
                   </h1>
                 )}
+                {/* 空状态也渲染 DeepResearchCard（openWith 后即显示盘问卡，无需先有历史消息） */}
+                <DeepResearchCard onReportReady={handleResearchReportReady} />
                 <CommandBox
                   value={input}
                   onChange={setInput}
@@ -1359,12 +1423,21 @@ function NewTopicPageInner() {
         </div>
           </ResizablePanel>
 
-          {/* 可拖动手柄 + 右栏：桌面端仅本页归属的浏览器面板打开时渲染 */}
-          {isLiveBrowserOwned && !isMobileViewport && (
+          {/* 可拖动手柄 + 右栏：桌面端仅本页归属的浏览器面板或深度研究面板打开时渲染
+               （深度研究 vs 浏览器互斥：右栏同一时刻只渲染一个，避免宽度争抢） */}
+          {(isLiveBrowserOwned || (isResearchStudioOpen && isResearchStudioExpanded)) && !isMobileViewport && (
             <>
               <ResizableHandle withHandle />
-              <ResizablePanel defaultSize="35" minSize="20" className="min-w-0">
-                {browserViewport}
+              <ResizablePanel
+                defaultSize={isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned ? "40" : "35"}
+                minSize="20"
+                className="min-w-0"
+              >
+                {isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned ? (
+                  <ResearchStudio />
+                ) : (
+                  browserViewport
+                )}
               </ResizablePanel>
             </>
           )}
