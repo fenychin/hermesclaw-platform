@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, Field
 
@@ -399,6 +399,68 @@ class BingHTMLSearchAdapter:
         return results
 
 
+class AuthoritativeNewsAdapter:
+    """权威媒体 RSS 聚合适配器（2026-08-30 信息源扩展）。
+
+    抓取 Google News RSS（news.google.com/rss/search?q=xxx），按研究实体聚合
+    Reuters / Bloomberg / AP / FT / BBC 等国际权威媒体的即时新闻，弥补
+    「深研信息源基本都是国内」的缺口。无需 API key，Google News RSS 是公开 feed。
+
+    results() 返回与 DuckDuckGo/Bing 兼容的 {title, link, snippet, href}，可直接进深研降级链。
+    """
+
+    GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
+
+    def __init__(self, max_results: int = 20):
+        self._max_results = max_results
+
+    def results(self, query: str, max_results: int) -> list[dict[str, str]]:
+        limit = min(max_results, self._max_results)
+        params = {
+            "q": query,
+            "hl": "en-US",
+            "gl": "US",
+            "ceid": "US:en",
+        }
+        url = f"{self.GOOGLE_NEWS_RSS}?{urllib.parse.urlencode(params)}"
+        try:
+            resp = httpx.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; HermesClawResearch/0.1)"},
+                follow_redirects=True,
+                timeout=15.0,
+            )
+            if resp.status_code != 200:
+                logger.warning(f"权威媒体 RSS HTTP {resp.status_code}: {url[:100]}")
+                return []
+            xml = resp.text
+        except Exception as e:
+            logger.warning(f"权威媒体 RSS 请求失败: {e}")
+            return []
+
+        # 解析 RSS 2.0 <item>（与 TS parseBingRss 同款 regex）
+        results: list[dict[str, str]] = []
+        for item in re.findall(r"<item>([\s\S]*?)</item>", xml):
+            title_m = re.search(r"<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</title>", item)
+            link_m = re.search(r"<link>([^<]+)</link>", item)
+            desc_m = re.search(r"<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</description>", item)
+            if not (title_m and link_m):
+                continue
+            title = title_m.group(1).strip()
+            link = link_m.group(1).strip()
+            snippet = re.sub(r"<[^>]+>", " ", desc_m.group(1)).strip() if desc_m else ""
+            snippet = re.sub(r"\s+", " ", snippet)
+            results.append({
+                "title": title,
+                "link": link,
+                "snippet": snippet,
+                "href": link,
+            })
+            if len(results) >= limit:
+                break
+        return results
+
+
 # ─── 搜索引擎连通性检测 ───────────────────────────────────────────────────
 # 启动时对每个引擎做一次轻量连通性测试，确定"引擎链"的实际可用性顺序，
 # 避免把不可达引擎放在前面导致每次搜索都先超时再降级。
@@ -491,8 +553,9 @@ def _build_search_wrappers(
       3. 其余已被探测为可达的引擎 → 按预置顺序（tavily > bing > duckduckgo）
       4. 不可达引擎仍然追加到末尾（万一某次突然可用，不至于完全跳过）
     """
-    # 预置顺序：tavily → bing → duckduckgo（按中国大陆/阿里云环境的可靠性排序）
-    PREF_ORDER = ["tavily", "bing", "duckduckgo"]
+    # 预置顺序：authority（权威媒体RSS，全球/即时）→ tavily → bing → duckduckgo
+    # 2026-08-30 信息源扩展：authority 放最前，即使 deep(主流经降级链)也优先获得国际权威源
+    PREF_ORDER = ["authority", "tavily", "bing", "duckduckgo"]
 
     def _make(name: str) -> dict[str, Any] | None:
         if name == "internal" and CONFIG.internal_search_url and CONFIG.internal_search_token:
@@ -503,6 +566,11 @@ def _build_search_wrappers(
                     token=CONFIG.internal_search_token,
                     max_results=max_results,
                 ),
+            }
+        if name == "authority":
+            return {
+                "name": "authority",
+                "wrapper": AuthoritativeNewsAdapter(max_results=max_results),
             }
         if name == "tavily" and CONFIG.tavily_api_key and TavilyClient:
             return {
@@ -543,7 +611,17 @@ def _build_search_wrappers(
             "将使用降级链 Tavily→Bing→DDG"
         )
 
-    # Step 1: 主引擎（若可达，且不是 internal）
+    # Step 0.5: 权威媒体 RSS（2026-08-30 信息源扩展）—— 全球/即时权威源，不依赖连通性探测
+    #   Google News RSS 即使中国大陆直连不稳也优先尝试（有 15s 超时兜底），确保深研主链路
+    #   优先获得 Reuters/Bloomberg/AP 等国际权威源，解决「信息源基本都是国内」。
+    #   若 internal 已启用则 authority 排其后（internal 含 TS 权威源，冗余但不冲突）。
+    authority_w = _make("authority")
+    if authority_w:
+        wrappers.append(authority_w)
+        seen.add("authority")
+        logger.info("权威媒体 RSS 引擎已启用（全球/即时权威源）")
+
+    # Step 1: 主引擎（若可达，且不是 internal / authority）
     if primary in PREF_ORDER and _engine_health.get(primary, {}).get("reachable"):
         w = _make(primary)
         if w:
@@ -593,9 +671,39 @@ async def execution_agent(
     }
     """
 
-    # 1. 搜索（按优先级尝试多个搜索引擎，失败时降级）
+    # 1. 复用：搜索（按优先级尝试多个搜索引擎，失败时降级）
+    results, _engine_used = await _search_sub_query(sub_query, search_wrappers, max_results)
+    if not results:
+        return {"sub_query": sub_query, "summaries": [], "urls": []}
+
+    # 2. 并发抓取每个搜索结果的页面正文并做摘要
+    semaphore = asyncio.Semaphore(3)
+
+    async def bounded_fetch(item: dict[str, str]) -> dict[str, str] | None:
+        async with semaphore:
+            return await _fetch_and_summarize_one(item, sub_query, llm)
+
+    tasks = [bounded_fetch(item) for item in results[:max_results]]
+    fetch_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    summaries: list[dict[str, str]] = []
+    urls: list[str] = []
+    for r in fetch_results:
+        if isinstance(r, dict) and r:
+            summaries.append(r)
+            urls.append(r["url"])
+
+    return {"sub_query": sub_query, "summaries": summaries, "urls": urls}
+
+
+async def _search_sub_query(
+    sub_query: str,
+    search_wrappers: list[Any],
+    max_results: int,
+) -> tuple[list[dict[str, str]], str]:
+    """执行子问题搜索：按优先级尝试多个搜索引擎，失败时降级。"""
     results: list[dict[str, str]] = []
-    search_engine_used = ""
+    engine_used = ""
     for wrapper in search_wrappers:
         engine_name = wrapper.get("name", "unknown")
         search_instance = wrapper.get("wrapper")
@@ -604,69 +712,61 @@ async def execution_agent(
         try:
             results = await asyncio.to_thread(search_instance.results, sub_query, max_results)
             if results:
-                search_engine_used = engine_name
+                engine_used = engine_name
                 logger.info(f"搜索成功 ({engine_name}): {sub_query[:50]}... ({len(results)} 条结果)")
-                break
+                return results, engine_used
             else:
                 logger.warning(f"搜索返回空结果 ({engine_name}): {sub_query[:50]}...")
         except Exception as e:
             logger.warning(f"搜索失败 ({engine_name}) ({sub_query[:50]}...): {e}")
             results = []
+    return results, engine_used
 
-    if not results:
-        return {"sub_query": sub_query, "summaries": [], "urls": []}
 
-    # 2. 并发抓取每个搜索结果的页面正文并做摘要
-    summaries: list[dict[str, str]] = []
-    urls: list[str] = []
+async def _fetch_and_summarize_one(
+    item: dict[str, str],
+    sub_query: str,
+    llm: ChatOpenAI,
+) -> dict[str, str] | None:
+    """
+    单条来源的「抓取页面 + LLM 摘要」流程。
+    提取为 module-level 函数，便于 /research/stream SSE 端点复用。
+    """
+    url = item.get("link", "") or item.get("href", "")
+    title = item.get("title", "")
+    snippet = item.get("snippet", "")
 
-    async def fetch_and_summarize(item: dict[str, str]) -> dict[str, str] | None:
-        url = item.get("link", "") or item.get("href", "")
-        title = item.get("title", "")
-        snippet = item.get("snippet", "")
+    if not url:
+        return None
 
-        if not url:
-            return None
+    page_content = ""
+    try:
+        async with httpx.AsyncClient(
+            timeout=15.0,
+            follow_redirects=True,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; HermesClawResearch/0.1)"},
+        ) as client:
+            resp = await client.get(url)
+            if resp.status_code == 200:
+                text = resp.text[:50_000]
+                page_content = _html_to_text(text)[:3000]
+    except Exception as fetch_err:
+        logger.debug(f"抓取页面失败 {url}: {fetch_err}")
 
-        # 用 snippet 作为基础摘要（DuckDuckGo 的 snippet 已经是搜索引擎摘要）
-        # 抓取页面正文为增强上下文（httpx 异步）
-        page_content = ""
-        try:
-            async with httpx.AsyncClient(
-                timeout=15.0,
-                follow_redirects=True,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; HermesClawResearch/0.1)"},
-            ) as client:
-                resp = await client.get(url)
-                if resp.status_code == 200:
-                    # 限制大小防止超大页面
-                    text = resp.text[:50_000]
-                    page_content = _html_to_text(text)[:3000]
-        except Exception as fetch_err:
-            logger.debug(f"抓取页面失败 {url}: {fetch_err}")
+    combined = f"标题: {title}\nURL: {url}\n摘要: {snippet}\n正文摘录:\n{page_content}"
+    summary_text = await _summarize_for_query(llm, sub_query, combined)
 
-        # LLM 摘要（snippet + page_content → 结构化摘要）
-        combined = f"标题: {title}\nURL: {url}\n摘要: {snippet}\n正文摘录:\n{page_content}"
-        summary_text = await _summarize_for_query(llm, sub_query, combined)
+    return {"url": url, "title": title, "summary": summary_text}
 
-        return {"url": url, "title": title, "summary": summary_text}
 
-    # 限制并发数避免被反爬
-    semaphore = asyncio.Semaphore(3)
+def _extract_domain(url: str) -> str:
+    """从 URL 提取域名（前端展示 favicon 用）。"""
+    try:
+        from urllib.parse import urlparse
 
-    async def bounded_fetch(item: dict[str, str]) -> dict[str, str] | None:
-        async with semaphore:
-            return await fetch_and_summarize(item)
-
-    tasks = [bounded_fetch(item) for item in results[:max_results]]
-    fetch_results = await asyncio.gather(*tasks, return_exceptions=True)
-
-    for r in fetch_results:
-        if isinstance(r, dict) and r:
-            summaries.append(r)
-            urls.append(r["url"])
-
-    return {"sub_query": sub_query, "summaries": summaries, "urls": urls}
+        return urlparse(url).netloc or ""
+    except Exception:
+        return ""
 
 
 SUMMARIZE_PROMPT = """你是一位研究助手。请基于下面的资料片段，针对研究子问题生成一个简洁的摘要。
@@ -813,6 +913,240 @@ async def aggregator_synthesize(
     return report, all_urls
 
 
+# ─── SSE 流式端点（Deep Research 4 阶段 · 2026-08-30）────────────────────
+#
+# 端点：GET /research/stream?topic=...&answers=...&plan_id=...
+# 协议：SSE（text/event-stream），data 帧内嵌 {"event": "...", ...}
+# 事件：plan_ready → source_found (×N per sub_query) → sub_query_done → aggregator_done → done / error
+#
+# 设计要点：
+# 1. 复用 planner_decompose / aggregator_synthesize / _search_sub_query / _fetch_and_summarize_one
+# 2. 每个子问题内逐条 yield source_found（前端实时显示"已检索来源"卡片 / 滚动思考面板）
+# 3. aggregator 仍同步返回完整 Markdown（返回 aggregator_done 事件）
+
+import json as _json
+from datetime import datetime as _datetime
+
+
+def _now_iso() -> str:
+    """ISO-8601 时间戳（带时区偏移，与 TS TimestampSchema 对齐）。"""
+    return _datetime.now(_datetime.now().astimezone().tzinfo).isoformat(timespec="seconds")
+
+
+def _format_sse(event: str, data: dict) -> str:
+    """
+    SSE 帧格式化：data: <json>\n\n（仅 data 行，且 data 内嵌 event 字段）
+    与前端 EventSource.onmessage + dispatchStreamEvent(event.event) 对齐：
+    - 前端 es.onmessage 只对「无 event: 命名头」的帧触发，因此这里不发 event: 头
+    - 前端 switch(event.event) 分发，因此 data 内必须携带 event 字段
+    """
+    payload = dict(data)
+    payload.setdefault("event", event)
+    return f"data: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+async def _stream_sub_query(
+    sub_query: str,
+    search_wrappers: list[Any],
+    llm: ChatOpenAI,
+    max_results: int,
+):
+    """流式版本的 execution_agent：复用 _search_sub_query + _fetch_and_summarize_one。
+
+    2026-08-30 修复（来源过多/无关信息多）：
+    - 每子问题最多取 MIN(max_results, 8) 条（收紧，避免 20×17=340 条）
+    - LLM 判定"（无关资料）"的摘要直接跳过（SSUMMARIZE_PROMPT 已让 LLM 返回该标记但从未拦截）
+    """
+    # 收紧每子问题来源条数（原 20 → 8），大幅压降"子问题数 × 每子问题条数"
+    per_query_limit = min(max_results, 8)
+    results, _engine_used = await _search_sub_query(sub_query, search_wrappers, per_query_limit)
+    if not results:
+        yield {
+            "event": "sub_query_done",
+            "sub_query": sub_query,
+            "sources_count": 0,
+            "duration_ms": 0,
+            "timestamp": _now_iso(),
+        }
+        return
+
+    semaphore = asyncio.Semaphore(3)
+
+    async def bounded_fetch(item):
+        async with semaphore:
+            return await _fetch_and_summarize_one(item, sub_query, llm)
+
+    tasks = [asyncio.create_task(bounded_fetch(item)) for item in results[:per_query_limit]]
+    sources_count = 0
+    t0 = _datetime.now().astimezone()
+    # 先收集相关源（过滤"明确无关标记"），若本子问题全被过滤则"保底"保留前几条避免报告缺据
+    kept: list[dict[str, str]] = []
+    for coro in asyncio.as_completed(tasks):
+        try:
+            r = await coro
+        except Exception as fetch_err:
+            logger.warning(f"流式 fetch 失败: {fetch_err}")
+            continue
+        if not (isinstance(r, dict) and r):
+            continue
+        summary_text = str(r.get("summary", ""))
+        # 相关性过滤：仅当摘要整体就是无关标记（很短且全部是"无关"）才丢弃，避免误杀有关内容
+        stripped = summary_text.strip()
+        is_irrelevant = (
+            stripped in ("（无关资料）", "无关资料", "（无关）")
+            or (len(stripped) <= 12 and "无关" in stripped and "资料" in stripped)
+        )
+        if is_irrelevant:
+            logger.debug(f"跳过无关来源: {r.get('url', '')[:60]}")
+            continue
+        kept.append(r)
+    # 保底：若全被过滤，保留前几条原始（至少 2 条，避免子问题 0 来源）。
+    # 注意：results 是搜索引擎原始条目，url 可能是 link/href 键，需统一提取。
+    if not kept and results:
+        for r in results[:2]:
+            url = r.get("url") or r.get("link") or r.get("href") or ""
+            if not url:
+                continue
+            kept.append({
+                "url": url,
+                "title": str(r.get("title", "")),
+                "summary": str(r.get("snippet", "") or r.get("summary", "")),
+            })
+    for r in kept:
+        src_url = r.get("url") or r.get("link") or r.get("href") or ""
+        if not src_url:
+            continue
+        sources_count += 1
+        yield {
+            "event": "source_found",
+            "url": src_url,
+            "title": r.get("title", ""),
+            "summary": str(r.get("summary", "")),
+            "sub_query": sub_query,
+            "domain": _extract_domain(src_url),
+            "timestamp": _now_iso(),
+        }
+    duration_ms = int((_datetime.now().astimezone() - t0).total_seconds() * 1000)
+
+    yield {
+        "event": "sub_query_done",
+        "sub_query": sub_query,
+        "sources_count": sources_count,
+        "duration_ms": duration_ms,
+        "timestamp": _now_iso(),
+    }
+
+
+async def research_stream(
+    topic: str,
+    answers: str = "[]",
+    plan_id: str | None = None,
+    industry_id: str | None = None,
+    language: str | None = None,
+) -> StreamingResponse:
+    """
+    SSE 流式深度研究端点（路由在 app 定义后挂载）。
+
+    事件流：plan_ready → source_found (×N) → sub_query_done → aggregator_done → done / error
+    """
+    if not _langchain_available:
+        async def _error_gen():
+            yield _format_sse("error", {
+                "code": "INTERNAL", "message": "LangChain 组件未安装，无法执行流式深度研究",
+                "next_step": "请检查 Python service 依赖", "timestamp": _now_iso(),
+            })
+        return StreamingResponse(_error_gen(), media_type="text/event-stream")
+
+    if not CONFIG.llm_api_key:
+        async def _no_key_gen():
+            yield _format_sse("error", {
+                "code": "LLM_UNAVAILABLE", "message": "DEEPSEEK_API_KEY 未配置，无法调用 LLM",
+                "next_step": "请联系管理员配置 LLM 服务", "timestamp": _now_iso(),
+            })
+        return StreamingResponse(_no_key_gen(), media_type="text/event-stream")
+
+    async def _event_generator():
+        t_start = time.time()
+        try:
+            try:
+                _parsed_answers = _json.loads(answers) if answers else []
+                logger.info(f"流式研究开始: {topic[:50]}... (answers={len(_parsed_answers)})")
+            except Exception:
+                _parsed_answers = []
+                logger.warning(f"answers 参数 JSON 解析失败，使用空列表: {answers[:50]}")
+
+            llm = ChatOpenAI(
+                model=CONFIG.llm_model, api_key=CONFIG.llm_api_key,
+                base_url=CONFIG.llm_base_url, temperature=0.3, max_tokens=4000, timeout=120,
+            )
+            search_wrappers = _build_search_wrappers(
+                primary=CONFIG.search_provider, max_results=CONFIG.max_results,
+            )
+            logger.info(f"流式搜索引擎降级链: {[w['name'] for w in search_wrappers]}")
+
+            logger.info("[stream] Planner: 拆解子问题")
+            sub_queries = await planner_decompose(topic, llm)
+            yield _format_sse("plan_ready", {"sub_queries": sub_queries, "timestamp": _now_iso()})
+
+            logger.info(f"[stream] Execution: {len(sub_queries)} 个子问题流式检索")
+            sub_results: list[dict[str, Any]] = []
+            # 2026-08-30 全局来源上限：超过 GLOBAL_MAX_SOURCES 即停止新子问题，尽快收敛，
+            # 避免"无上限 → 20×17=340 条 → 检索不停"。
+            GLOBAL_MAX_SOURCES = 40
+            total_sources = 0
+            for sq in sub_queries:
+                if total_sources >= GLOBAL_MAX_SOURCES:
+                    logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，提前收敛")
+                    break
+                summaries: list[dict[str, str]] = []
+                urls: list[str] = []
+                async for event in _stream_sub_query(sq, search_wrappers, llm, CONFIG.max_results):
+                    if event["event"] == "source_found":
+                        summaries.append({"url": event["url"], "title": event["title"], "summary": event["summary"]})
+                        urls.append(event["url"])
+                        total_sources += 1
+                        yield _format_sse(event["event"], event)
+                    elif event["event"] == "sub_query_done":
+                        yield _format_sse(event["event"], event)
+                sub_results.append({"sub_query": sq, "summaries": summaries, "urls": urls})
+
+            logger.info("[stream] Aggregator: 综合报告生成")
+            report, all_urls = await aggregator_synthesize(topic, sub_results, llm)
+            duration_ms = int((time.time() - t_start) * 1000)
+
+            yield _format_sse("aggregator_done", {
+                "synthesis": report or "（综合报告生成失败）",
+                "source_urls": all_urls,
+                "total_duration_ms": duration_ms,
+                "mode": "langchain-planner-execution-aggregator-stream",
+                "degraded": False,
+                "timestamp": _now_iso(),
+            })
+            yield _format_sse("done", {"status": "ok", "timestamp": _now_iso()})
+            logger.info(f"[stream] 流式研究完成: {topic[:50]}...", extra={"duration_ms": duration_ms, "source_count": len(all_urls)})
+
+        except asyncio.TimeoutError:
+            yield _format_sse("error", {
+                "code": "TIMEOUT", "message": f"流式研究超时（{CONFIG.timeout_seconds}s）",
+                "next_step": "请缩小研究范围或增加 RESEARCH_TIMEOUT_SECONDS", "timestamp": _now_iso(),
+            })
+        except Exception as e:
+            logger.error(f"[stream] 流式研究失败: {e}\n{traceback.format_exc()}")
+            yield _format_sse("error", {
+                "code": "INTERNAL", "message": f"流式研究执行失败: {str(e)[:200]}", "timestamp": _now_iso(),
+            })
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 # ─── 生命周期 ─────────────────────────────────────────────────────────────
 
 @asynccontextmanager
@@ -846,6 +1180,9 @@ app = FastAPI(
     version="0.2.0",
     lifespan=lifespan,
 )
+
+# 注册 SSE 流式端点（research_stream 定义在文件前部，此处 app 就绪后挂载）
+app.get("/research/stream", name="research_stream")(research_stream)
 
 
 @app.get("/health")

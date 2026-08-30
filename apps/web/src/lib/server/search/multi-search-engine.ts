@@ -26,7 +26,7 @@ interface SearchEngine {
   parseResults: (html: string) => SearchResult[];
 }
 
-interface SearchResult {
+export interface SearchResult {
   title: string;
   link: string;
   snippet: string;
@@ -68,7 +68,7 @@ function parseBing(_html: string): SearchResult[] {
  * 与传统 HTML 搜索页相比：① 无反爬虫；② 描述即搜索引擎摘要，等价于正文；
  * ③ 含 pubDate 可筛选时间；④ 中英文均支持。
  */
-function parseBingRss(xml: string): SearchResult[] {
+export function parseBingRss(xml: string): SearchResult[] {
   const results: SearchResult[] = [];
   const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
   let match: RegExpExecArray | null;

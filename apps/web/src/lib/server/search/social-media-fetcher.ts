@@ -36,6 +36,7 @@ export type SocialPlatform =
   | "wechat"
   | "bilibili"
   | "xiaohongshu"
+  | "youtube"
 
 export interface SocialMediaEvidence {
   platform: SocialPlatform
@@ -518,7 +519,52 @@ const PLATFORM_FETCHERS: PlatformFetcher[] = [
   { platform: "wechat", fetch: fetchWeChat },
   { platform: "bilibili", fetch: fetchBilibili },
   { platform: "xiaohongshu", fetch: fetchXiaohongshu },
+  { platform: "youtube", fetch: fetchYouTube },
 ]
+
+/**
+ * YouTube 搜索抓取器（免 API Key，2026-08-30 信息源扩展）。
+ * 端点：https://www.youtube.com/results?search_query={query}
+ * 用 fetchWithCurl 抓 SSR HTML，正则提取 ytInitialData 中的 videoId + title（轻量，不解析完整 JSON）。
+ * YouTube 搜索结果页含 ytInitialData 内嵌 JSON，videoId/title 以 "videoId":"..." / "title":{"runs":[...]} 形式存在，
+ * 用两个稳定正则提取，无需完整 JSON.parse。
+ */
+async function fetchYouTube(
+  query: string,
+  maxResults: number,
+  maxSnippetChars: number,
+): Promise<SocialMediaEvidence[]> {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`
+  let html: string
+  try {
+    html = await fetchWithCurl(url)
+  } catch {
+    return []
+  }
+  // 提取所有 videoId 块（含其近似标题位置）
+  const videoMatches = html.match(/"videoId":"([\w-]{11})"[^}]*?"title":\{"runs":\[\{"text":"([^"]+)"/g) || []
+  const evidence: SocialMediaEvidence[] = []
+  const seen = new Set<string>()
+  for (const m of videoMatches) {
+    const idMatch = m.match(/"videoId":"([\w-]{11})"/)
+    const titleMatch = m.match(/"title":\{"runs":\[\{"text":"([^"]+)"/)
+    if (!idMatch || !titleMatch) continue
+    const vid = idMatch[1]
+    if (seen.has(vid)) continue
+    seen.add(vid)
+    const title = titleMatch[1].replace(/\\u0026/g, "&").trim()
+    if (!title) continue
+    evidence.push({
+      platform: "youtube",
+      title,
+      url: `https://www.youtube.com/watch?v=${vid}`,
+      snippet: `[YouTube] ${title}`.slice(0, maxSnippetChars),
+      source: "social-media-native",
+    })
+    if (evidence.length >= maxResults) break
+  }
+  return evidence
+}
 
 // ─── 主入口：并行调用所有平台 ───────────────────────────────────────────
 

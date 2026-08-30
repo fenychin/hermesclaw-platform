@@ -21,6 +21,22 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 import { multiSearch } from "@/lib/server/search/multi-search-engine"
+import { fetchAuthoritativeNews } from "@/lib/server/search/authoritative-news-fetcher"
+
+// 权威全球信息源 + 即时社媒域名（2026-08-30 信息源扩展）：TinyFish include_domains 定向
+const AUTHORITY_GLOBAL_DOMAINS = [
+  "reuters.com",
+  "bloomberg.com",
+  "apnews.com",
+  "ft.com",
+  "bbc.com",
+  "wsj.com",
+  "economist.com",
+  "x.com",
+  "reddit.com",
+  "linkedin.com",
+  "youtube.com",
+]
 
 const InternalSearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
@@ -50,18 +66,62 @@ export async function POST(request: Request) {
     const maxEngines = parsed.data.maxEngines ?? 3
     const fetchContent = parsed.data.fetchContent ?? false
 
+    // 2026-08-30 信息源扩展：multiSearch（主）并行 权威媒体 RSS + TinyFish 权威全球源定向，
+    // 让深研（Python /research 经本端点）的中文 query 也能获得 Reuters/Bloomberg/X/Reddit 等全球权威源。
     const result = await multiSearch(parsed.data.query, maxEngines, fetchContent)
+
+    const authorityPromise = (async () => {
+      try {
+        const entity = parsed.data.query.slice(0, 40)
+        return await fetchAuthoritativeNews(entity, 6)
+      } catch {
+        return []
+      }
+    })()
+
+    const tinyfishAuthorityPromise = (async () => {
+      try {
+        const { tinyfishSearch, isTinyfishAvailable } = await import("@/lib/server/search/tinyfish-client")
+        if (!isTinyfishAvailable()) return []
+        return (await tinyfishSearch(parsed.data.query, {
+          maxResults: 4,
+          includeDomains: AUTHORITY_GLOBAL_DOMAINS,
+          location: "global",
+        })).map((r) => ({
+          title: `[全球权威] ${r.title}`,
+          link: r.url,
+          snippet: r.snippet,
+          engine: "TinyFish权威",
+        }))
+      } catch {
+        return []
+      }
+    })()
+
+    const [authorityResults, tinyfishAuthority] = await Promise.all([authorityPromise, tinyfishAuthorityPromise])
 
     // 返回格式与 Python research-service 的 results() 方法兼容：
     // { title, link, snippet, href }
     // 便于 Python 直接复用现有解析逻辑，无需修改 aggregator
-    const results = result.results.map((r) => ({
+    const baseResults = result.results.map((r) => ({
       title: r.title,
       link: r.link,
       snippet: r.snippet,
       href: r.link, // Python 侧用 href 字段
       engine: r.engine,
     }))
+    // 权威源去重合并到最前（优先于通用引擎）
+    const results = [
+      ...authorityResults.map((r) => ({
+        title: `[权威媒体] ${r.title}`,
+        link: r.link,
+        snippet: r.snippet,
+        href: r.link,
+        engine: r.engine,
+      })),
+      ...tinyfishAuthority,
+      ...baseResults,
+    ]
 
     // 附加页面正文（如果 fetchContent=true）
     const pageContents = result.pageContents?.map((p) => ({
@@ -72,7 +132,7 @@ export async function POST(request: Request) {
 
     return successResponse({
       results,
-      enginesUsed: result.enginesUsed,
+      enginesUsed: [...new Set(result.enginesUsed.concat(authorityResults.length ? ["权威媒体RSS"] : [], tinyfishAuthority.length ? ["TinyFish权威"] : []))],
       enginesFailed: result.enginesFailed,
       totalDurationMs: result.totalDurationMs,
       pageContents,
