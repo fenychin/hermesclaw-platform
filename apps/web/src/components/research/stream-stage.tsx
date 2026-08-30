@@ -56,15 +56,12 @@ export function StreamStage() {
   // ─── SSE 连接生命周期 ─────────────────────────────────────────
 
   useEffect(() => {
-    // 阶段 1：死亡螺旋防护（dev 模式禁用 SSE）
-    if (process.env.NODE_ENV !== "production") {
-      console.warn(
-        "[research/stream] 开发模式下禁用 SSE，避免 dev 冷编译触发死亡螺旋（CLAUDE.md §14）。请用 `next build && next start` 验证生产体验。",
-      )
-      return
-    }
+    // 修复（2026-08-30）：深研 SSE 是用户主动点「开始研究」后的一次性长流程连接，
+    // 不同于 CLAUDE.md §14 所述的「页面挂载即自动连 SSE」被动连接（那是 useOpenClawStream 场景，
+    // 会触发 dev 冷编译死亡螺旋）。深研用户主动触发，风险低，故 dev 也建立连接。
+    // 防螺旋保障：单例 ref（StrictMode 双调用不重复建）+ onerror 仅记录不强制重连 + 卸载清理。
 
-    // 阶段 2：单例保护
+    // 阶段 1：单例保护
     if (eventSourceRef.current) {
       // 已存在连接（StrictMode 双调用场景），不重复创建
       return
@@ -124,27 +121,6 @@ export function StreamStage() {
 
   // ─── 渲染分支 ──────────────────────────────────────────────
 
-  // dev 模式提示
-  if (process.env.NODE_ENV !== "production") {
-    return (
-      <div className="p-6 text-center">
-        <div className="text-sm font-medium text-foreground mb-2">开发模式禁用 SSE</div>
-        <div className="text-xs text-muted-foreground mb-4">
-          为避免 dev 冷编译触发「Failed to fetch」死亡螺旋（CLAUDE.md §14），
-          <br />
-          流式连接仅在生产模式启用。
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setStage("preview")}
-        >
-          跳过到报告预览（演示用）
-        </Button>
-      </div>
-    )
-  }
-
   if (error) {
     return (
       <div className="p-6">
@@ -179,7 +155,7 @@ export function StreamStage() {
             <Search className="size-3.5 text-primary" />
             <div className="text-xs font-medium text-foreground">研究子问题进度</div>
             <div className="text-[11px] text-muted-foreground ml-auto">
-              {completed.length} / {subQueries.length}
+              {completed.length} / {subQueries.length} 个子问题 · 已完成 {subQueries.length > 0 ? Math.round((completed.length / subQueries.length) * 100) : 0}%
             </div>
           </div>
           <div className="space-y-1.5">

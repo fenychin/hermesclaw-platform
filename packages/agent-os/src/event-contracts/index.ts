@@ -1076,3 +1076,69 @@ export type {
 } from "./knowledge"
 
 
+// ============================================================
+// Deep Research Studio 契约（Gemini Deep Research 形态 · 2026-08-29）
+// 域：Hermes Control Kernel（编排 + Plan + 报告）
+// 端到端 4 阶段：Clarify → Plan → Stream (SSE) → Preview
+// ============================================================
+export {
+  RESEARCH_STUDIO_VERSION,
+  CLARIFY_RESPONSE_VERSION,
+  PLAN_RESPONSE_VERSION,
+  RENDER_HTML_VERSION,
+  RESEARCH_STREAM_EVENT_VERSION,
+  // Stage 1 Clarify
+  ClarifyOptionSchema,
+  ClarifyQuestionSchema,
+  ClarifyRequestSchema,
+  ClarifyResponseSchema,
+  ClarifyAnswerSchema,
+  // Stage 2 Plan
+  PlanRequestSchema,
+  PlanOutlineItemSchema,
+  PlanSourceSchema,
+  PlanResponseSchema,
+  // Stage 3 Stream SSE
+  PlanReadyEventSchema,
+  SourceFoundEventSchema,
+  SubQueryDoneEventSchema,
+  AggregatorDoneEventSchema,
+  DoneEventSchema,
+  ErrorEventSchema,
+  ResearchStreamEventSchema,
+  // Stage 4 Preview
+  KpiMetricSchema,
+  HtmlBarItemSchema,
+  HtmlTableSchema,
+  HtmlSectionSchema,
+  RenderHtmlRequestSchema,
+  RenderHtmlResponseSchema,
+  // HTML 安全校验（CLAUDE.md §14 红线）
+  detectUnsafeHtml,
+} from "./research-studio"
+export type {
+  ClarifyOption,
+  ClarifyQuestion,
+  ClarifyRequest,
+  ClarifyResponse,
+  ClarifyAnswer,
+  PlanRequest,
+  PlanOutlineItem,
+  PlanSource,
+  PlanResponse,
+  PlanReadyEvent,
+  SourceFoundEvent,
+  SubQueryDoneEvent,
+  AggregatorDoneEvent,
+  DoneEvent,
+  ErrorEvent,
+  ResearchStreamEvent,
+  KpiMetric,
+  HtmlBarItem,
+  HtmlTable,
+  HtmlSection,
+  RenderHtmlRequest,
+  RenderHtmlResponse,
+} from "./research-studio"
+
+

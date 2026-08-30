@@ -23,13 +23,14 @@ import {
 import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { callDeepSeekJson } from "@/lib/server/llm-provider"
+import { callDeepSeekJson, DEEPSEEK_PRO_MODEL } from "@/lib/server/llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import {
   RENDER_HTML_SYSTEM_PROMPT,
   buildRenderHtmlUserPrompt,
 } from "@/lib/server/research/prompts"
 import { extractStrictJson } from "@/lib/server/research/json-extractor"
+import { normalizeJsonToContract } from "@/lib/server/research/normalize-llm-response"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
@@ -45,7 +46,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`参数校验失败: ${detail}`, 400)
     }
 
-    const { synthesis, topic, sourceUrls, language } = parsed.data
+    const { synthesis, topic, sourceUrls, language, model } = parsed.data
 
     // 限长：synthesis 截断到 12000 字（保护 token 上限 + 减少 LLM 幻觉）
     const SYNTHESIS_LIMIT = 12_000
@@ -74,8 +75,13 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       const rawJson = await callDeepSeekJson({
         systemPrompt: RENDER_HTML_SYSTEM_PROMPT,
         userPrompt: buildRenderHtmlUserPrompt(topic, synthesisExcerpt, sourceUrls.length, language),
-        maxTokens: 4500,
+        // 遵循前端选择（model），回退到 DeepSeek V4 Pro（稳定）
+        model: model ?? DEEPSEEK_PRO_MODEL,
+        // 结构化数据（kpiMetrics + sections）——但含 5 Tab + 柱状图 + 表格，输出量不小；
+        // V4 Flash/Pro 生成偶发 >90s，放宽到 4000 token + 150s（实测 V4 Pro 130s 内成功）
+        maxTokens: 4000,
         temperature: 0.3,
+        timeoutMs: 150_000,
       })
 
       let parsed2: unknown
@@ -97,48 +103,28 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         )
       }
 
-      // ★ 安全校验 + 自动降级（CLAUDE.md §14 红线）
-      const rawHtml = String((parsed2 as { html?: unknown }).html ?? "")
-      const violations = detectUnsafeHtml(rawHtml)
-      let safeHtml = rawHtml
+      // 归一化 LLM 输出（清洗 kpiMetrics / sections 结构化数据）+ 补全 version/generatedAt
+      const normalized = normalizeJsonToContract(parsed2, "renderHtml")
       const warnings: string[] = [...(((parsed2 as { warnings?: string[] }).warnings) ?? [])]
-
-      if (violations.length > 0) {
-        warnings.push(
-          `AI 生成的 HTML 包含不安全元素（${violations.join("、")}），已自动剥离`,
-        )
-        safeHtml = sanitizeHtml(rawHtml)
-        logger.warn("[research/render-html] LLM 输出 HTML 触发安全校验", {
-          violations,
-          originalLength: rawHtml.length,
-          sanitizedLength: safeHtml.length,
-        })
-      }
-
-      // 体积护栏：超过 200KB 时警告
-      if (safeHtml.length > 200_000) {
-        warnings.push(
-          `HTML 体积过大（${Math.round(safeHtml.length / 1024)}KB），可能影响 iframe 渲染速度`,
-        )
-      }
-
-      // 截断警告透传
+      // 截断警告透传（保留）
       if (truncated) {
         warnings.push(
-          `原始报告超过 ${SYNTHESIS_LIMIT} 字，仅基于前段生成 HTML。完整内容请查看 Markdown 预览`,
+          `原始报告超过 ${SYNTHESIS_LIMIT} 字，仅基于前段生成结构化数据。完整内容请查看 Markdown 预览`,
         )
       }
 
-      // 构造最终响应
       const candidate = {
-        html: safeHtml,
-        kpiMetrics: Array.isArray((parsed2 as { kpiMetrics?: unknown }).kpiMetrics)
-          ? (parsed2 as { kpiMetrics: unknown[] }).kpiMetrics
+        topic,
+        kpiMetrics: Array.isArray((normalized as { kpiMetrics?: unknown }).kpiMetrics)
+          ? (normalized as { kpiMetrics: unknown[] }).kpiMetrics
+          : [],
+        sections: Array.isArray((normalized as { sections?: unknown }).sections)
+          ? (normalized as { sections: unknown[] }).sections
           : [],
         warnings,
         version: RENDER_HTML_VERSION,
         generatedAt:
-          (parsed2 as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
+          (normalized as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
       }
 
       const validated = RenderHtmlResponseSchema.safeParse(candidate)

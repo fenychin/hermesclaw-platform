@@ -24,6 +24,7 @@ import type { ClarifyQuestion, ClarifyResponse, ClarifyAnswer } from "@orrix/age
 
 export function ClarifyStage() {
   const topic = useResearchStudioStore((s) => s.session?.topic ?? "")
+  const model = useResearchStudioStore((s) => s.session?.model)
   const clarification = useResearchStudioStore((s) => s.session?.clarification)
   const setClarification = useResearchStudioStore((s) => s.setClarification)
   const setClarifyAnswers = useResearchStudioStore((s) => s.setClarifyAnswers)
@@ -43,7 +44,7 @@ export function ClarifyStage() {
         const res = await fetchWithWorkspace("/api/search/research/clarify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topic }),
+          body: JSON.stringify({ topic, ...(model ? { model } : {}) }),
         })
         const json = await res.json()
         if (!res.ok || !json.success || !json.data) {
@@ -73,7 +74,7 @@ export function ClarifyStage() {
         setLoading(false)
       }
     },
-    [topic, loading, setClarification, setClarifyAnswers],
+    [topic, model, loading, setClarification, setClarifyAnswers],
   )
 
   // 首次进入时自动拉取
@@ -137,6 +138,35 @@ export function ClarifyStage() {
             }}
           />
         ))}
+      </div>
+
+      {/* 自定义问题补充（3 题之外的第 4 项：自由文本，让用户补充研究方向） */}
+      <div className="px-5 pb-4">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="inline-flex items-center justify-center size-5 rounded-full bg-primary/10 text-primary text-xs font-semibold shrink-0">
+            +
+          </span>
+          <div className="text-sm font-medium text-foreground">
+            自定义补充（可选）
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            除上述外，你还想研究什么？
+          </div>
+        </div>
+        <textarea
+          value={answers.find((a) => a.questionId === "__custom__")?.customText ?? ""}
+          onChange={(e) => {
+            const existing = answers.find((a) => a.questionId === "__custom__")
+            const next = existing
+              ? answers.map((a) => (a.questionId === "__custom__" ? { ...a, customText: e.target.value } : a))
+              : [...answers, { questionId: "__custom__", selectedOptionIds: ["custom"], customText: e.target.value, freeText: e.target.value }]
+            setClarifyAnswers(next)
+          }}
+          placeholder="例如：重点关注技术路线对比、或海外市场进入策略…"
+          rows={3}
+          className="w-full text-xs px-3 py-2 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:border-primary/50"
+          data-testid="clarify-custom-text"
+        />
       </div>
 
       {/* 底部：跳过 + 下一步 */}

@@ -23,13 +23,14 @@ import {
 import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { callDeepSeekJson } from "@/lib/server/llm-provider"
+import { callDeepSeekJson, DEEPSEEK_PRO_MODEL } from "@/lib/server/llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import {
   buildClarifySystemPrompt,
   buildClarifyUserPrompt,
 } from "@/lib/server/research/prompts"
 import { extractStrictJson } from "@/lib/server/research/json-extractor"
+import { normalizeJsonToContract } from "@/lib/server/research/normalize-llm-response"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
@@ -45,7 +46,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`参数校验失败: ${detail}`, 400)
     }
 
-    const { topic, industryId, language } = parsed.data
+    const { topic, industryId, language, model } = parsed.data
 
     // 审计：clarify 阶段
     void writeAuditLog({
@@ -68,7 +69,9 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       const rawJson = await callDeepSeekJson({
         systemPrompt: buildClarifySystemPrompt(),
         userPrompt: buildClarifyUserPrompt(topic, language),
-        maxTokens: 1500,
+        // 遵循前端选择（model），回退到 DeepSeek V4 Pro（稳定）
+        model: model ?? DEEPSEEK_PRO_MODEL,
+        maxTokens: 3000,
         temperature: 0.4,
       })
 
@@ -93,16 +96,17 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         )
       }
 
-      // 用契约 schema 校验 + 自动补全 version/generatedAt
+      // 归一化 LLM 输出（兼容 {questionId,question,optionId,text} 等别名，防 502）+ 补全 version/generatedAt
+      const normalized = normalizeJsonToContract(parsed2, "clarify")
       const candidate = {
-        ...(parsed2 as object),
-        version: (parsed2 as { version?: string }).version ?? CLARIFY_RESPONSE_VERSION,
+        ...normalized,
+        version: (normalized as { version?: string }).version ?? CLARIFY_RESPONSE_VERSION,
         generatedAt:
-          (parsed2 as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
+          (normalized as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
       }
       const validated = ClarifyResponseSchema.safeParse(candidate)
       if (!validated.success) {
-        logger.error("[research/clarify] LLM 输出不符合契约", {
+        logger.error("[research/clarify] LLM 输出归一化后仍不符合契约", {
           issues: validated.error.issues,
         })
         return errorResponse(

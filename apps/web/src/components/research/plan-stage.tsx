@@ -38,6 +38,7 @@ const CATEGORY_LABEL: Record<string, { label: string; color: string }> = {
 
 export function PlanStage() {
   const topic = useResearchStudioStore((s) => s.session?.topic ?? "")
+  const model = useResearchStudioStore((s) => s.session?.model)
   const answers = useResearchStudioStore((s) => s.session?.clarification?.answers ?? [])
   const plan = useResearchStudioStore((s) => s.session?.plan)
   const setPlan = useResearchStudioStore((s) => s.setPlan)
@@ -70,6 +71,7 @@ export function PlanStage() {
             topic,
             answers: useExistingAnswers,
             planMode: "standard",
+            ...(model ? { model } : {}),
           }),
         })
         const json = await res.json()
@@ -88,7 +90,7 @@ export function PlanStage() {
         setLoading(false)
       }
     },
-    [topic, loading, setPlan],
+    [topic, model, loading, setPlan],
   )
 
   // 首次进入时自动拉取方案

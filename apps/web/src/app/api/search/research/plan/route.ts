@@ -21,13 +21,14 @@ import {
 import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { callDeepSeekJson } from "@/lib/server/llm-provider"
+import { callDeepSeekJson, DEEPSEEK_PRO_MODEL } from "@/lib/server/llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import {
   buildPlanSystemPrompt,
   buildPlanUserPrompt,
 } from "@/lib/server/research/prompts"
 import { extractStrictJson } from "@/lib/server/research/json-extractor"
+import { normalizeJsonToContract } from "@/lib/server/research/normalize-llm-response"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
@@ -43,7 +44,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`参数校验失败: ${detail}`, 400)
     }
 
-    const { topic, answers, planMode, industryId, language } = parsed.data
+    const { topic, answers, planMode, industryId, language, model } = parsed.data
 
     // 序列化答案为 LLM 可读文本
     const answersSummary = answers
@@ -76,8 +77,12 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       const rawJson = await callDeepSeekJson({
         systemPrompt: buildPlanSystemPrompt(),
         userPrompt: buildPlanUserPrompt(topic, answersSummary, language),
-        maxTokens: 2000,
+        // 遵循前端选择（model），回退到 DeepSeek V4 Pro（稳定）
+        model: model ?? DEEPSEEK_PRO_MODEL,
+        maxTokens: 3000,
         temperature: 0.5,
+        // V4 Pro 生成 outline+candidateSources 内容大，放宽到 120s
+        timeoutMs: 120_000,
       })
 
       let parsed2: unknown
@@ -99,18 +104,19 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         )
       }
 
-      // 校验 + 强制覆盖 planId/version/generatedAt（避免 LLM 编造 ID）
+      // 归一化 LLM 输出（兼容 outline/candidateSources 字段偏差，防 502）+ 强制覆盖 planId/version/generatedAt
+      const normalized = normalizeJsonToContract(parsed2, "plan")
       const planId = `plan_${randomSuffix()}`
       const candidate = {
-        ...(parsed2 as object),
+        ...normalized,
         planId,
-        version: (parsed2 as { version?: string }).version ?? PLAN_RESPONSE_VERSION,
+        version: (normalized as { version?: string }).version ?? PLAN_RESPONSE_VERSION,
         generatedAt:
-          (parsed2 as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
+          (normalized as { generatedAt?: string }).generatedAt ?? new Date().toISOString(),
       }
       const validated = PlanResponseSchema.safeParse(candidate)
       if (!validated.success) {
-        logger.error("[research/plan] LLM 输出不符合契约", {
+        logger.error("[research/plan] LLM 输出归一化后仍不符合契约", {
           issues: validated.error.issues,
         })
         return errorResponse("AI 助手返回内容不符合规范，请稍后重试", 502)

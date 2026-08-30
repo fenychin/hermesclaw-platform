@@ -73,13 +73,15 @@ export const ClarifyRequestSchema = z.object({
   industryId: z.string().optional(),
   /** 语言（可选，默认跟随 topic） */
   language: z.string().max(10).optional(),
+  /** 前端选中的模型 ID（透传给后端 LLM，保证遵循前端选择） */
+  model: z.string().max(64).optional(),
 })
 export type ClarifyRequest = z.infer<typeof ClarifyRequestSchema>
 
 /** Clarify 响应体 */
 export const ClarifyResponseSchema = z.object({
-  /** 3-5 个选择题 */
-  questions: z.array(ClarifyQuestionSchema).min(3).max(5),
+  /** 3 个选择题（2026-08-30 用户要求：3题 + 1 自定义补充） */
+  questions: z.array(ClarifyQuestionSchema).min(3).max(3),
   /** 一句话研究主题重构（让用户确认 AI 理解正确） */
   summary: z.string().min(1).max(280),
   /** 是否已有足够信息进入下一步（默认 false） */
@@ -98,8 +100,10 @@ export const ClarifyAnswerSchema = z.object({
   questionId: z.string(),
   /** 选中的 option id 列表（单选也用数组，方便多选场景复用） */
   selectedOptionIds: z.array(z.string().min(1)).min(1).max(4),
-  /** 用户在末尾文本框补充的自由文本 */
+  /** 用户在末尾文本框补充的自由文本（每题补充，保留兼容） */
   freeText: z.string().max(500).optional(),
+  /** 全局自定义补充（3 题之外的"自定义问题"输入框，2026-08-30） */
+  customText: z.string().max(1000).optional(),
 })
 export type ClarifyAnswer = z.infer<typeof ClarifyAnswerSchema>
 
@@ -115,6 +119,8 @@ export const PlanRequestSchema = z.object({
   industryId: z.string().optional(),
   /** 语言 */
   language: z.string().max(10).optional(),
+  /** 前端选中的模型 ID（透传给后端 LLM，保证遵循前端选择） */
+  model: z.string().max(64).optional(),
 })
 export type PlanRequest = z.infer<typeof PlanRequestSchema>
 
@@ -299,6 +305,48 @@ export const KpiMetricSchema = z.object({
 })
 export type KpiMetric = z.infer<typeof KpiMetricSchema>
 
+/**
+ * 柱状图数据点（纯 CSS 渲染，value 为 0-100 相对比例）
+ */
+export const HtmlBarItemSchema = z.object({
+  /** 柱条标签（如企业名） */
+  label: z.string().min(1).max(60),
+  /** 相对比例 0-100（决定柱条宽度） */
+  value: z.number().min(0).max(100),
+  /** 展示文本（如 "42.33%"） */
+  display: z.string().min(1).max(40),
+})
+export type HtmlBarItem = z.infer<typeof HtmlBarItemSchema>
+
+/**
+ * 表格数据（GFM 风格，header + rows）
+ */
+export const HtmlTableSchema = z.object({
+  headers: z.array(z.string().min(1).max(60)).min(1).max(8),
+  rows: z.array(z.array(z.string().min(1).max(200)).min(1).max(8)).min(1).max(30),
+})
+export type HtmlTable = z.infer<typeof HtmlTableSchema>
+
+/**
+ * 单个 Tab 的结构化内容（前端模板组装成 HTML）。
+ * 2026-08-30：LLM 只输出结构化数据（避免单次生成超长 HTML 超时），前端用模板渲染。
+ */
+export const HtmlSectionSchema = z.object({
+  /** Tab id（前端 CSS :target 切换用） */
+  id: z.string().min(1).max(40),
+  /** Tab 标题（行业格局 / 龙头经营 / 技术路线 / 全球化 / 决策矩阵） */
+  title: z.string().min(1).max(60),
+  /** 该 Tab 一句话摘要 */
+  summary: z.string().min(1).max(280),
+  /** 要点列表 */
+  bullets: z.array(z.string().min(1).max(280)).default([]),
+  /** 柱状图数据（可选） */
+  barChart: z.array(HtmlBarItemSchema).max(12).optional(),
+  /** 表格数据（可选） */
+  table: z.array(HtmlTableSchema).max(3).optional(),
+})
+export type HtmlSection = z.infer<typeof HtmlSectionSchema>
+
 /** 渲染 HTML 请求 */
 export const RenderHtmlRequestSchema = z.object({
   /** Markdown 合成报告 */
@@ -313,16 +361,20 @@ export const RenderHtmlRequestSchema = z.object({
   industryId: z.string().optional(),
   /** 语言 */
   language: z.string().max(10).optional(),
+  /** 前端选中的模型 ID（透传给后端 LLM，保证遵循前端选择） */
+  model: z.string().max(64).optional(),
 })
 export type RenderHtmlRequest = z.infer<typeof RenderHtmlRequestSchema>
 
-/** 渲染 HTML 响应 */
+/** 渲染 HTML 响应（结构化 sections，前端模板组装成 HTML） */
 export const RenderHtmlResponseSchema = z.object({
-  /** 完整 HTML 字符串（含 CSS、可视化、表格） */
-  html: z.string().min(1),
-  /** 顶部 KPI 卡（与 HTML 内嵌一致，前端可单独渲染预览） */
+  /** 研究主题 */
+  topic: z.string().min(1).max(280),
+  /** 顶部 KPI 卡 */
   kpiMetrics: z.array(KpiMetricSchema).max(8),
-  /** 警告信息（如"synthesis 截断"、"HTML 中检测到 <script> 已降级"） */
+  /** 结构化 Tab 内容（前端用模板组装成 HTML 交互大屏） */
+  sections: z.array(HtmlSectionSchema).min(1).max(6),
+  /** 警告信息 */
   warnings: z.array(z.string().max(280)).default([]),
   /** 协议版本 */
   version: VersionSchema,

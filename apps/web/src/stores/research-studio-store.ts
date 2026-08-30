@@ -39,6 +39,8 @@ export interface ResearchStudioSession {
   language?: string
   /** 行业 ID */
   industryId?: string
+  /** 前端选中的模型 ID（用于深研请求透传，保证后端遵循前端选择） */
+  model?: string
 
   /** Stage 1：Clarify */
   clarification?: {
@@ -59,6 +61,8 @@ export interface ResearchStudioSession {
     completedSubQueries: string[]
     /** 最终合成报告 */
     synthesis?: string
+    /** aggregator_done 携带的来源 URL 列表（2026-08-30 溯源修复） */
+    sources?: string[]
     /** 错误信息 */
     error?: { code: string; message: string }
     /** 总耗时 ms */
@@ -104,7 +108,7 @@ interface ResearchStudioState {
   // ─── Actions ──────────────────────────────────────────────────────
 
   /** 打开 Studio 并初始化新会话 */
-  openWith: (input: { topic: string; language?: string; industryId?: string }) => void
+  openWith: (input: { topic: string; language?: string; industryId?: string; model?: string }) => void
   /** 关闭 Studio 并清空 session（深度研究模式 + 动态浏览器同时只能开一个） */
   close: () => void
   /** 跳转阶段 */
@@ -159,7 +163,9 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
     set(() => ({
       isOpen: true,
       stage: "clarify",
-      expanded: true, // 默认展开（用户主动触发研究 → 立即看到进度）
+      // Gemini 双栏（2026-08-30）：盘问/方案在左栏对话流内交互，右栏先不打开。
+      // 右栏仅在进入 stream/preview 阶段时自动展开（见 setStage needsPanel）。
+      expanded: false,
       session: {
         sessionId:
           typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -168,6 +174,7 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
         topic: input.topic,
         language: input.language,
         industryId: input.industryId,
+        model: input.model,
       },
     })),
 
@@ -189,13 +196,16 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
   setExpanded: (expanded) => set(() => ({ expanded })),
 
   setStage: (stage) =>
-    set((s) =>
-      s.session === null
-        ? s
-        : {
-            stage,
-          },
-    ),
+    set((s) => {
+      if (s.session === null) return s
+      // Gemini 双栏（2026-08-30）：进入 stream（检索）/ preview（报告）时自动打开右栏，
+      // clarify（盘问）/ plan（方案）在左栏对话流内交互，右栏保持关闭。
+      const needsPanel = stage === "stream" || stage === "preview"
+      return {
+        stage,
+        expanded: needsPanel ? true : s.expanded,
+      }
+    }),
 
   setClarification: ({ questions, summary }) =>
     set((s) => {
@@ -286,8 +296,22 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
   setSynthesis: ({ synthesis, sourceUrls, totalDurationMs, mode, degraded }) =>
     set((s) => {
       if (!s.session) return s
-      void sourceUrls // sourceUrls 已通过 source_found 事件分散收集；aggregator_done 再次给出时仅用于审计
-      void degraded // 同上
+      void degraded
+      // 修复（2026-08-30）：不再丢弃 sourceUrls。保存到 stream.sources（供引用/渲染），
+      // 并在 markdownSynthesis 末尾拼接"## 参考来源"列表——深研报告必须有溯源。
+      const sources = Array.isArray(sourceUrls) ? sourceUrls : []
+      const sourceBlock = sources.length > 0
+        ? "\n\n---\n\n## 参考来源\n\n" +
+          sources.slice(0, 40).map((url: string) => {
+            let display = url
+            try {
+              const p = new URL(url)
+              display = p.hostname + (p.pathname !== "/" ? p.pathname : "")
+            } catch { /* 保持原始 url */ }
+            return `- [${display}](${url})`
+          }).join("\n")
+        : ""
+      const synthesisWithSources = `${synthesis}${sourceBlock}`
       return {
         session: {
           ...s.session,
@@ -297,13 +321,14 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
             foundSources: s.session.stream?.foundSources ?? [],
             completedSubQueries: s.session.stream?.completedSubQueries ?? [],
             synthesis,
+            sources,
             totalDurationMs,
             mode,
           },
-          // 同步写入 preview.markdownSynthesis，便于 Stage 4 直接消费
+          // 同步写入 preview.markdownSynthesis（含来源列表），便于 Stage 4 直接消费
           preview: {
             ...(s.session.preview ?? { markdownSynthesis: "" }),
-            markdownSynthesis: synthesis,
+            markdownSynthesis: synthesisWithSources,
           },
         },
         stage: "preview",
@@ -384,33 +409,54 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
 /** 顶层非 selector 读取（避免 useEffect 中订阅整个 store 触发重渲染） */
 export const getResearchStudioStore = () => useResearchStudioStore.getState()
 
-/** 处理 SSE 事件 payload 的统一分发入口（被 StreamStage useEffect 调用） */
+/**
+ * 处理 SSE 事件 payload 的统一分发入口（被 StreamStage useEffect 调用）。
+ *
+ * 修复（2026-08-30）：Python `/research/stream` 输出 snake_case 字段
+ * （sub_queries / source_urls / total_duration_ms / sources_count），而契约类型是 camelCase。
+ * 直接解析后 switch(event.subQueries) 读不到 → 全部 undefined，导致子问题进度/来源/完成全部失效，
+ * UI 只显示增长的数字让人以为"无限检索"。
+ * 这里先做 snake_case→camelCase 规范化，再分发给 store，一次解决字段不匹配。
+ */
 export function dispatchStreamEvent(event: ResearchStreamEvent): void {
   const store = getResearchStudioStore()
-  switch (event.event) {
+  const e = normalizeStreamEvent(event)
+  switch (e.event) {
     case "plan_ready":
-      store.setSubQueries(event.subQueries)
+      // 契约 subQueries 上限 5，前端兜底截断防超量子问题（防"17个子问题"回归）
+      store.setSubQueries(Array.isArray(e.subQueries) ? e.subQueries.slice(0, 5) : [])
       break
     case "source_found":
-      store.appendFoundSource(event)
+      store.appendFoundSource(e)
       break
     case "sub_query_done":
-      store.markSubQueryDone(event.subQuery, event.durationMs)
+      store.markSubQueryDone(e.subQuery, e.durationMs)
       break
     case "aggregator_done":
       store.setSynthesis({
-        synthesis: event.synthesis,
-        sourceUrls: event.sourceUrls,
-        totalDurationMs: event.totalDurationMs,
-        mode: event.mode,
-        degraded: event.degraded,
+        synthesis: e.synthesis,
+        sourceUrls: e.sourceUrls,
+        totalDurationMs: e.totalDurationMs,
+        mode: e.mode,
+        degraded: e.degraded,
       })
       break
     case "error":
-      store.setStreamError({ code: event.code, message: event.message })
+      store.setStreamError({ code: e.code, message: e.message })
       break
     case "done":
       // aggregator_done 已自动切到 preview，done 仅作收尾标记（当前无 UI 消费）
       break
   }
+}
+
+/** snake_case → camelCase 键映射（Python SSE 字段与契约类型对齐） */
+function normalizeStreamEvent(event: ResearchStreamEvent): ResearchStreamEvent {
+  const raw = event as unknown as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    const camelKey = k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
+    out[camelKey] = v
+  }
+  return out as unknown as ResearchStreamEvent
 }

@@ -396,25 +396,47 @@ describe("RenderHtmlRequest", () => {
 })
 
 describe("RenderHtmlResponse", () => {
-  it("合法响应", () => {
+  it("合法响应（结构化 sections，2026-08-30）", () => {
     const r = RenderHtmlResponseSchema.parse({
-      html: "<html><body><h1>Report</h1></body></html>",
+      topic: "动力电池行业",
       kpiMetrics: [
         { label: "A", value: "100" },
         { label: "B", value: "200", delta: "+10", sentiment: "positive" },
+      ],
+      sections: [
+        {
+          id: "s1",
+          title: "行业格局",
+          summary: "市场集中度提升",
+          bullets: ["宁德时代 42.33%"],
+          barChart: [{ label: "宁德时代", value: 42.33, display: "42.33%" }],
+          table: [{ headers: ["企业", "占比"], rows: [["宁德时代", "42.33%"]] }],
+        },
       ],
       warnings: [],
       version: RESEARCH_STUDIO_VERSION,
       generatedAt: "2026-08-29T10:00:00Z",
     })
-    expect(r.html).toContain("Report")
     expect(r.kpiMetrics).toHaveLength(2)
+    expect(r.sections).toHaveLength(1)
+    expect(r.sections[0].id).toBe("s1")
+  })
+
+  it("sections 少于 1 被拒", () => {
+    expect(RenderHtmlResponseSchema.safeParse({
+      topic: "x",
+      kpiMetrics: [],
+      sections: [],
+      version: RESEARCH_STUDIO_VERSION,
+      generatedAt: "2026-08-29T10:00:00Z",
+    }).success).toBe(false)
   })
 
   it("warnings 默认为空数组", () => {
     const r = RenderHtmlResponseSchema.parse({
-      html: "<p>x</p>",
+      topic: "x",
       kpiMetrics: [],
+      sections: [{ id: "s1", title: "T", summary: "s" }],
       version: RESEARCH_STUDIO_VERSION,
       generatedAt: "2026-08-29T10:00:00Z",
     })
