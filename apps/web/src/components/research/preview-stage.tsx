@@ -14,7 +14,7 @@
  * HTML 自动渲染：进入 stage 时若 session.preview.htmlReport 为空，调用 /api/search/research/render-html。
  */
 
-import { useEffect, useMemo, useState, useCallback } from "react"
+import { useEffect, useMemo, useState, useCallback, useRef } from "react"
 import dynamic from "next/dynamic"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -27,6 +27,7 @@ import {
   FileText,
   Loader2,
   AlertCircle,
+  CheckCircle2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useResearchStudioStore } from "@/stores/research-studio-store"
@@ -34,6 +35,8 @@ import { fetchWithWorkspace } from "@/lib/api-client"
 import type {
   RenderHtmlResponse,
   SourceFoundEvent,
+  HtmlSection,
+  KpiMetric,
 } from "@orrix/agent-os/event-contracts"
 
 // MarkdownRenderer 懒加载（与对话区复用同一份）
@@ -61,6 +64,17 @@ export function PreviewStage() {
   const [tab, setTab] = useState<"markdown" | "html">("markdown")
   const [htmlMode, setHtmlMode] = useState<"preview" | "code">("preview")
   const [fullscreen, setFullscreen] = useState(false)
+  // HTML 生成滚动过程展示（模拟阶段序列，让用户看到"正在生成"而非静态 spinner）
+  const [htmlGenStageIdx, setHtmlGenStageIdx] = useState(0)
+  const htmlGenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // 用 blob URL 渲染 HTML 报告（规避 srcDoc 拒绝连接 edge case），卸载时 revoke
+  const [htmlBlobUrl, setHtmlBlobUrl] = useState<string | null>(null)
+  const HTML_GEN_STAGES = [
+    "提取报告核心指标（KPI 卡片）…",
+    "构建 5 个数据 Tab 结构…",
+    "生成纯 CSS 图表与可视化…",
+    "组装来源列表与样式…",
+  ]
 
   const foundSources = session?.stream?.foundSources ?? []
   // HTML 渲染时需要聚合所有 found_sources 的 URL 列表（stage 3 累计）
@@ -77,6 +91,12 @@ export function PreviewStage() {
     }
     if (htmlReport || htmlLoading) return
     setHtmlLoading(true)
+    // 启动"生成过程"滚动展示：定时推进阶段序列，让用户看到正在生成而非静态等待
+    setHtmlGenStageIdx(0)
+    if (htmlGenTimerRef.current) clearInterval(htmlGenTimerRef.current)
+    htmlGenTimerRef.current = setInterval(() => {
+      setHtmlGenStageIdx((idx) => Math.min(idx + 1, HTML_GEN_STAGES.length - 1))
+    }, 4000)
     try {
       const res = await fetchWithWorkspace("/api/search/research/render-html", {
         method: "POST",
@@ -85,6 +105,7 @@ export function PreviewStage() {
           synthesis,
           topic: session?.topic ?? "",
           sourceUrls,
+          ...(session?.model ? { model: session.model } : {}),
         }),
       })
       const json = await res.json()
@@ -95,10 +116,19 @@ export function PreviewStage() {
         return
       }
       const data = json.data as RenderHtmlResponse
+      // 成功：停止滚动生成展示
+      if (htmlGenTimerRef.current) { clearInterval(htmlGenTimerRef.current); htmlGenTimerRef.current = null }
+      // 结构化 sections → 前端模板组装成漂亮 HTML（ui-ux-pro-max 设计规范）
+      const htmlStr = buildHtmlFromSections(data.sections, data.kpiMetrics ?? [], data.topic ?? session?.topic ?? "")
       setHtmlReport({
-        html: data.html,
+        html: htmlStr,
         kpiMetrics: data.kpiMetrics ?? [],
       })
+      // 用 blob URL 渲染（规避 srcDoc 在部分浏览器/沙箱的"拒绝连接" edge case）
+      if (typeof URL !== "undefined" && htmlStr.startsWith("<!DOCTYPE")) {
+        const url = URL.createObjectURL(new Blob([htmlStr], { type: "text/html" }))
+        setHtmlBlobUrl(url)
+      }
       // 警告透传
       if (data.warnings.length > 0) {
         toast.warning("HTML 报告含警告", {
@@ -107,6 +137,7 @@ export function PreviewStage() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
+      if (htmlGenTimerRef.current) { clearInterval(htmlGenTimerRef.current); htmlGenTimerRef.current = null }
       setHtmlError(msg)
       toast.error("网络错误", { description: msg })
     }
@@ -118,6 +149,13 @@ export function PreviewStage() {
       void requestHtml()
     }
   }, [tab, htmlReport, htmlLoading, htmlError, requestHtml])
+
+  // 卸载时 revoke blob URL（防内存泄漏）
+  useEffect(() => {
+    return () => {
+      if (htmlBlobUrl) URL.revokeObjectURL(htmlBlobUrl)
+    }
+  }, [htmlBlobUrl])
 
   // ─── 工具函数 ──────────────────────────────────────────────
   const downloadFile = useCallback(
@@ -269,16 +307,39 @@ export function PreviewStage() {
         {/* HTML 内容 */}
         <TabsContent
           value="html"
-          className="flex-1 min-h-0 overflow-hidden m-0"
+          // 修复（2026-08-30）：overflow-auto 让 iframe 内部正常滚动，避免 HTML 被截断
+          className="flex-1 min-h-0 overflow-auto m-0"
         >
           {htmlLoading ? (
-            <div className="flex flex-col items-center justify-center h-full min-h-[300px]">
-              <Loader2 className="size-7 text-primary animate-spin mb-3" />
-              <div className="text-sm text-muted-foreground">
+            <div className="flex flex-col items-center justify-center h-full min-h-[300px] px-8">
+              <Loader2 className="size-7 text-primary animate-spin mb-4" />
+              <div className="text-sm font-medium text-foreground mb-3">
                 AI 助手正在生成 HTML 报告…
               </div>
-              <div className="text-xs text-muted-foreground/70 mt-1">
-                顶部 KPI 卡 + 5 个 Tab 的可视化（纯 CSS 实现）
+              {/* 滚动生成过程（阶段序列，自动推进） */}
+              <div className="w-full max-w-sm space-y-2">
+                {HTML_GEN_STAGES.map((stageText, idx) => (
+                  <div
+                    key={stageText}
+                    className={cn(
+                      "flex items-start gap-2 text-xs px-3 py-2 rounded-md border transition-colors",
+                      idx < htmlGenStageIdx
+                        ? "bg-success/10 border-success/30 text-success"
+                        : idx === htmlGenStageIdx
+                        ? "bg-primary/10 border-primary/40 text-foreground"
+                        : "bg-muted/40 border-border/40 text-muted-foreground/60",
+                    )}
+                  >
+                    {idx < htmlGenStageIdx ? (
+                      <CheckCircle2 className="size-3.5 shrink-0 mt-0.5" />
+                    ) : idx === htmlGenStageIdx ? (
+                      <Loader2 className="size-3.5 shrink-0 mt-0.5 animate-spin text-primary" />
+                    ) : (
+                      <span className="size-3.5 rounded-full border border-current shrink-0 mt-0.5" />
+                    )}
+                    <span className="line-clamp-1">{stageText}</span>
+                  </div>
+                ))}
               </div>
             </div>
           ) : htmlError ? (
@@ -295,8 +356,12 @@ export function PreviewStage() {
           ) : htmlReport ? (
             htmlMode === "preview" ? (
               // ★ 关键：sandbox="" 禁止所有 JS（CLAUDE.md §14 红线）
+              // 用 blob URL（htmlBlobUrl）优先渲染，规避 srcDoc 在部分浏览器/沙箱的"拒绝连接"问题；
+              // blob URL 不可用时回退 srcDoc。
               <iframe
-                srcDoc={htmlReport}
+                key={`html-${htmlBlobUrl ? "blob" : htmlReport.length}`}
+                src={htmlBlobUrl ?? undefined}
+                srcDoc={htmlBlobUrl ? undefined : htmlReport}
                 sandbox=""
                 referrerPolicy="no-referrer"
                 title="研究报告（沙箱预览）"
@@ -365,7 +430,8 @@ export function PreviewStage() {
           <div className="flex-1 min-h-0 overflow-auto px-8 py-6">
             {tab === "html" && htmlReport ? (
               <iframe
-                srcDoc={htmlReport}
+                src={htmlBlobUrl ?? undefined}
+                srcDoc={htmlBlobUrl ? undefined : htmlReport}
                 sandbox=""
                 referrerPolicy="no-referrer"
                 title="研究报告（沙箱预览·全屏）"
@@ -383,4 +449,143 @@ export function PreviewStage() {
       )}
     </div>
   )
+}
+
+// ============================================================
+// buildHtmlFromSections — 结构化 sections → 漂亮 HTML 交互大屏
+// （纯 CSS：KPI 卡 + Tab :target 切换 + 柱状条渐变 + 表格 + sandbox 安全）
+// 依据 ui-ux-pro-max 设计规范（2026-08-30）：卡片式布局 + 蓝紫渐变主色 + 大字号 KPI
+// ============================================================
+
+function buildHtmlFromSections(
+  sections: HtmlSection[],
+  kpiMetrics: KpiMetric[],
+  topic: string,
+): string {
+  // 顶层导航（Tab 切换用 CSS :target，无 JS）
+  const navItems = sections
+    .map((s) => `<a class="nav-item" href="#${esc(s.id)}" id="nav-${esc(s.id)}">${esc(s.title)}</a>`)
+    .join("\n")
+
+  // KPI 卡（grid 4 列）
+  const kpiCards = kpiMetrics.length > 0
+    ? `<div class="kpi-grid">${kpiMetrics.slice(0, 4).map((k) => `
+        <div class="kpi-card ${k.sentiment}">
+          <div class="kpi-label">${esc(k.label)}</div>
+          <div class="kpi-value">${esc(k.value)}</div>
+          ${k.delta ? `<div class="kpi-delta">${esc(k.delta)}</div>` : ""}
+        </div>`).join("")}
+      </div>`
+    : ""
+
+  // 各 Tab 面板
+  const panels = sections.map((s) => {
+    const barHtml = s.barChart && s.barChart.length > 0
+      ? `<div class="bar-chart">${s.barChart.map((b) => `
+          <div class="bar-row">
+            <span class="bar-label">${esc(b.label)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${b.value}%"></div></div>
+            <span class="bar-display">${esc(b.display)}</span>
+          </div>`).join("")}
+        </div>`
+      : ""
+    const tableHtml = s.table && s.table.length > 0
+      ? s.table.map((t) => `
+          <table class="data-table">
+            <thead><tr>${t.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+            <tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table>`).join("")
+      : ""
+    const bulletsHtml = s.bullets.length > 0
+      ? `<ul class="bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`
+      : ""
+    return `
+      <section class="panel" id="${esc(s.id)}">
+        <div class="panel-head"><span class="panel-title">${esc(s.title)}</span></div>
+        <p class="panel-summary">${esc(s.summary)}</p>
+        ${bulletsHtml}
+        ${barHtml}
+        ${tableHtml}
+      </section>`
+  }).join("\n")
+
+  // 设计规范（ui-ux-pro-max skill · Data-Dense Dashboard 深色 + Financial Dashboard 配色，2026-08-30）
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${esc(topic)}</title>
+<style>
+:root {
+  --bg: #020617; --card: #0E1223; --card2: #131A2E; --fg: #F8FAFC;
+  --muted: #94A3B8; --muted-bg: #1A1E2F; --border: #334155;
+  --primary: #3B82F6; --primary-deep: #1E40AF; --accent: #F59E0B;
+  --green: #22C55E; --red: #EF4444;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Fira Sans", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--fg); padding: 28px; line-height: 1.5; }
+.h-title { font-size: 24px; font-weight: 700; margin-bottom: 6px; color: var(--fg); letter-spacing: -0.01em; }
+.h-sub { font-size: 12px; color: var(--muted); margin-bottom: 22px; }
+/* KPI 卡 */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+.kpi-card { background: linear-gradient(160deg, var(--card), var(--card2)); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; position: relative; overflow: hidden; }
+.kpi-card::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: var(--primary); }
+.kpi-card.positive::before { background: var(--green); }
+.kpi-card.negative::before { background: var(--red); }
+.kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.kpi-value { font-size: 30px; font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+.kpi-delta { font-size: 11px; margin-top: 6px; color: var(--muted); }
+/* Tab 导航 */
+.nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; background: var(--card); padding: 10px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 20px; }
+.nav-item { padding: 8px 14px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none; transition: all 0.18s ease; cursor: pointer; border: 1px solid transparent; }
+.nav-item:hover { background: var(--muted-bg); color: var(--fg); }
+.nav-item:target, .nav-item.active { background: var(--primary-deep); color: #fff; border-color: var(--primary); }
+/* Tab 面板（CSS :target 切换） */
+.panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.panel:target { display: block; }
+.panel:target ~ .panel { display: none; }
+.panel:first-of-type { display: block; }
+.panel:target:first-of-type { display: block; }
+.panel:first-of-type:has(~ .panel:target) { display: none; }
+.panel-title { font-size: 17px; font-weight: 700; color: var(--fg); margin-bottom: 8px; }
+.panel-summary { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+/* 要点 */
+.bullets { list-style: none; margin-bottom: 10px; }
+.bullets li { font-size: 13px; color: #CBD5E1; padding: 6px 0 6px 22px; position: relative; }
+.bullets li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 7px; height: 7px; border-radius: 2px; background: var(--primary); }
+/* 柱状图（skill 规范：值标签可见、区分色、降序） */
+.bar-chart { margin: 14px 0; }
+.bar-row { display: flex; align-items: center; gap: 12px; margin: 9px 0; font-size: 12px; }
+.bar-label { width: 100px; color: #CBD5E1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { flex: 1; background: var(--muted-bg); border-radius: 6px; height: 16px; overflow: hidden; }
+.bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-deep)); border-radius: 6px; transition: width 0.3s ease; }
+.bar-display { width: 76px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 数据表 */
+.data-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+.data-table th, .data-table td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; }
+.data-table th { background: var(--card2); color: var(--fg); font-weight: 600; }
+.data-table td { color: #CBD5E1; }
+.data-table tbody tr:hover { background: var(--muted-bg); }
+@media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .nav { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<div class="h-title">${esc(topic)}</div>
+<div class="h-sub">AI 深度研究 · 生成于 ${new Date().toLocaleString("zh-CN")}</div>
+${kpiCards}
+<nav class="nav">${navItems}</nav>
+${panels}
+</body>
+</html>`
+}
+
+// HTML 转义（防注入，sandbox iframe 仍应清理）
+function esc(s: string): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
 }
