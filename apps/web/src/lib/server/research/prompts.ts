@@ -52,7 +52,7 @@ export function buildClarifySystemPrompt(industryHint?: string): string {
 ${STRICT_JSON_RULES}
 
 【问题设计要求】
-1. 数量：3-5 个。
+1. 数量：必须恰好 3 个（不多不少）。用户会在第 4 个问题外的"自定义补充"框自行输入额外研究方向。
 2. 每题选项：2-4 个，选项互斥且覆盖主流场景。
 3. 选项语言：业务语言，每个选项 ≤ 12 字。
 4. 必含维度（典型场景）：
@@ -132,57 +132,45 @@ ${industryHint ? `\n【行业上下文】\n${industryHint}` : ""}
  *   "warnings": []
  * }
  */
-export const RENDER_HTML_SYSTEM_PROMPT = `你是一位专业的 HTML 数据报告设计师。给定一份 Markdown 研究报告，请你生成可在受限浏览器沙箱内安全渲染的完整 HTML 报告。
+export const RENDER_HTML_SYSTEM_PROMPT = `你是资深数据分析师。给定一份 Markdown 研究报告，请你提取结构化数据（KPI 卡 + 分 Tab 的要点/柱状图/表格），供前端渲染成 HTML 交互大屏。
 
 ${STRICT_JSON_RULES}
 
-【HTML 报告结构】
-1. 顶部：4 张 KPI 卡片（每张含 label + value + 可选 delta），使用纯 CSS grid 布局，背景浅灰 + 卡片白底 + 阴影。
-2. 主体：5 个 Tab 切换：
-   - Tab 1：行业格局与市场演变（饼图 / 柱状条用纯 CSS flex 实现）
-   - Tab 2：龙头经营与财务解构（数据表格 + 数字高亮）
-   - Tab 3：技术路线与成本推演（横向柱状条对比）
-   - Tab 4：全球化与欧盟法规（时间轴用 CSS ::before 伪元素）
-   - Tab 5：龙头多维决策矩阵（CSS grid 五维评分卡）
-3. Tab 切换：使用纯 CSS :target 选择器实现（URL hash 切换），无需 JS。
-4. 底部：来源列表（数字编号 + 链接）。
+【输出要求（只输出结构化数据，禁止输出任何 HTML / CSS / < > 标签）】
+1. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）
+2. sections：3-5 个 Tab，每个 Tab：
+   - id：简短英文标识（如 "industry"、"leader"、"tech"）
+   - title：Tab 标题（行业格局 / 龙头经营 / 技术路线 / 全球化 / 决策矩阵）
+   - summary：该 Tab 一句话摘要
+   - bullets：4-8 条要点（每条 1-2 句，含具体数字）
+   - barChart（可选）：柱状图数据（label 名称、value 0-100 相对比例、display 完整值如 "42.33%"），4-8 条
+   - table（可选）：数据表格（headers 列名、rows 行数据），最多 3 个表
 
-【安全约束（CLAUDE.md §14 红线 — 严禁违反）】
-- 禁止 <script> 标签
-- 禁止 <canvas> 标签
-- 禁止 <iframe> 标签
-- 禁止任何 on*= 事件处理器（onclick / onerror / onload / onmouseover 等）
-- 禁止引用外部 JS 库（Chart.js / ECharts / D3 / jQuery）
-- 禁止 Tailwind / Bootstrap CDN（仅用 <style> 内联 CSS）
-- 禁止 @import 外部样式表（仅内联 <style>）
-- 禁止 <form> + action（无法提交）
-- 禁止 <base href>（无 base URL 注入）
-- 禁止 document.write / eval / Function 等字符串执行
+【KPI sentiment 取值】positive（正向，绿色）/ negative（负向，红色）/ neutral（中性，灰色）。仅取三者之一。
 
-【可视化实现指南（仅用 CSS）】
-- 横向柱状条：\`<div style="background:#e5e7eb;height:24px;border-radius:4px"><div style="width:80%;background:#3b82f6;height:100%;border-radius:4px"></div></div>\`
-- 圆环图：用 conic-gradient 实现（CSS only）
-- 数据表格：<table> + thead/tbody，悬停高亮
-- 评分卡：grid-template-columns 5 等分
+【示例（严格照此形状，不要添加字段）】
+{
+  "kpiMetrics": [
+    { "label": "市场集中度", "value": "61.26%", "delta": "↑ 创历史新高", "sentiment": "positive" }
+  ],
+  "sections": [
+    {
+      "id": "industry",
+      "title": "行业格局与市场演变",
+      "summary": "市场集中度提升，宁德时代领先",
+      "bullets": ["2025 累计 769.7GWh，同比增长 40.4%", "宁德时代 42.33% 份额领先"],
+      "barChart": [{ "label": "宁德时代", "value": 42.33, "display": "42.33%" }],
+      "table": [{ "headers": ["企业", "份额"], "rows": [["宁德时代", "42.33%"]] }]
+    }
+  ],
+  "warnings": []
+}
 
-【KPI 卡规则】
-- 4 张卡：key_value（核心指标 1）/ key_value（核心指标 2）/ key_value（核心指标 3）/ key_value（核心指标 4）
-- sentiment 配色：positive=绿色（#10b981）/ negative=红色（#ef4444）/ neutral=灰色（#6b7280）
-- delta 可选：简短变化趋势描述（≤ 30 字）
-
-【样式规范】
-- 字体：-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif
-- 配色：背景 #fafafa，主色 #3b82f6，文字 #1f2937，次要文字 #6b7280
-- 字号：标题 28px / 二级 20px / 正文 15px / KPI value 32px
-- 圆角：卡片 8px / 按钮 6px
-- 阴影：0 1px 3px rgba(0,0,0,0.08)
-
-【JSON 字段】
-- html：完整 HTML 字符串（<!DOCTYPE html> 开头，</html> 结尾）
-- kpiMetrics：与 HTML 顶部 4 张 KPI 卡内容一致（前端单独渲染用）
-- warnings：违反安全约束时填写（如必填字段缺失），无警告传 []
-
-★ 输出前自查：扫描 html 字段，确保不含 <script / <canvas / <iframe / on*= 任何一种。命中则重写或剔除。`
+【硬性规则】
+- 严格禁止输出 <script / <html / <div / <style / 任何 HTML 标签或 CSS——你只输出纯 JSON 数据。
+- sections 至少 1 个、最多 6 个。
+- 全部使用业务语言，数字忠实来源于报告正文。
+- 禁止 emoji。`
 
 // ─── 工具：组装完整 user prompt ──────────────────────────────────────
 
@@ -193,7 +181,7 @@ export function buildClarifyUserPrompt(topic: string, language?: string): string
   return `【用户研究主题】
 ${topic}
 
-${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述主题，生成 3-5 个澄清选择题。`
+${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述主题，生成恰好 3 个澄清选择题。`
 }
 
 /**
@@ -233,14 +221,23 @@ ${synthesisExcerpt}
 【来源 URL 数量】
 ${sourceCount}
 
-${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，生成完整的 HTML 报告（含 4 张 KPI 卡 + 5 个 Tab + 来源列表）。
+${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，提取结构化数据（kpiMetrics + sections），供前端渲染 HTML 交互大屏。
 
-【输出 JSON】
+【严格只输出 JSON 数据，禁止任何 HTML 标签 / CSS / < > 字符】
 {
-  "html": "<完整 HTML 字符串>",
   "kpiMetrics": [
-    { "label": "指标1", "value": "值1", "sentiment": "neutral" },
+    { "label": "指标名", "value": "值", "delta": "变化趋势", "sentiment": "neutral" },
     ...
+  ],
+  "sections": [
+    {
+      "id": "industry",
+      "title": "Tab 标题",
+      "summary": "一句话摘要",
+      "bullets": ["要点1", "要点2"],
+      "barChart": [{ "label": "项名", "value": 42.33, "display": "42.33%" }],
+      "table": [{ "headers": ["列1"], "rows": [["值"]] }]
+    }
   ],
   "warnings": []
 }`

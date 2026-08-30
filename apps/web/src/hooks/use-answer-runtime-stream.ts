@@ -341,6 +341,9 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
 
   const cancel = useCallback(() => {
     abortControllerRef.current?.abort()
+    // 修复：直接复位 isStreaming，不依赖 abort 触发的 finally。
+    // 否则 abort 时若 fetch 已自然结束 / 存在竞态，isStreaming 会永久卡 true。
+    setIsStreaming(false)
   }, [])
 
   const recover = useCallback(async (requestId: string): Promise<AnswerViewModel | null> => {

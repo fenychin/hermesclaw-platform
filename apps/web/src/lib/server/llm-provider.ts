@@ -132,6 +132,8 @@ export interface DeepSeekJsonOptions {
   maxTokens?: number
   /** 采样温度，默认 0.4 */
   temperature?: number
+  /** 超时毫秒，默认 60_000；深研 plan/render-html 用 V4 Pro 生成内容大，需放宽 */
+  timeoutMs?: number
 }
 
 /** Anthropic 文本调用参数 */
@@ -773,6 +775,7 @@ export async function callDeepSeekJson(
     model = DEFAULT_DEEPSEEK_MODEL,
     maxTokens = 4096,
     temperature = 0.4,
+    timeoutMs = 60_000,
   } = options
   const apiModel = toDeepSeekApiModel(model)
 
@@ -781,57 +784,77 @@ export async function callDeepSeekJson(
     throw new Error("DEEPSEEK_API_KEY 未配置")
   }
 
-  // Phase UX-10 修复：增加 60 秒超时，避免 LLM 长时间无响应导致前端 30 秒空白后失败
-  // 之前无超时设置，fetch 会无限等待，前端用户看到 30 秒空白后突然出现"LLM 调用异常"
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+  // 修复（2026-08-30）：深研 plan/render-html 用 V4 Pro 生成内容大，偶发超时/空 content/5xx。
+  // 增加一次重试，大幅降低"AI 助手调用失败"的偶发率（V4 Pro 推理抖动/瞬间超时）。
+  const MAX_ATTEMPTS = 2
 
-  let res: Response
-  try {
-    res = await fetch(DEEPSEEK_CHAT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: apiModel,
-        max_tokens: maxTokens,
-        temperature,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    clearTimeout(timeoutId)
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error("DeepSeek 请求超时（60 秒未响应）")
+  let lastErr: unknown
+  // 把单次请求体提取为内层函数，便于重试复用（避免重复拼装 body）
+  const requestBody = JSON.stringify({
+    model: apiModel,
+    max_tokens: maxTokens,
+    temperature,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  })
+
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+    let res: Response
+    try {
+      res = await fetch(DEEPSEEK_CHAT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: requestBody,
+        signal: controller.signal,
+      })
+    } catch (err) {
+      clearTimeout(timeoutId)
+      const isAbort = err instanceof Error && err.name === "AbortError"
+      // 超时/网络错误：若还有重试次数则重试，否则抛错
+      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
+        lastErr = new Error(isAbort ? "DeepSeek 请求超时" : "DeepSeek 网络错误")
+        continue
+      }
+      throw err
     }
-    throw err
-  }
-  clearTimeout(timeoutId)
+    clearTimeout(timeoutId)
 
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "")
-    throw new Error(
-      `DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`,
-    )
+    if (!res.ok && attempt < MAX_ATTEMPTS - 1) {
+      const errBody = await res.text().catch(() => "")
+      // 5xx 服务端错误 → 重试一次；4xx 参数错误不重试
+      if (res.status >= 500) {
+        lastErr = new Error(`DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+        continue
+      }
+      throw new Error(`DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string; reasoning_content?: string } }[]
+    }
+    // 修复（2026-08-30）：DeepSeek 多模态模型偶发 content 为空，但 reasoning_content 有值。
+    const content = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.message?.reasoning_content
+    if (!content) {
+      if (attempt < MAX_ATTEMPTS - 1) {
+        lastErr = new Error("DeepSeek 未返回内容")
+        continue
+      }
+      throw new Error("DeepSeek 未返回内容")
+    }
+
+    // 复用 harness-llm.ts 的 JSON 解析器（静态导入）
+    return parseJsonLoose(content)
   }
 
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
-  const content = data.choices?.[0]?.message?.content
-  if (!content) {
-    throw new Error("DeepSeek 未返回内容")
-  }
-
-  // 复用 harness-llm.ts 的 JSON 解析器（静态导入）
-  return parseJsonLoose(content)
+  throw lastErr instanceof Error ? lastErr : new Error("DeepSeek 调用失败")
 }
 
 // ---- MiniMax JSON 调用 ----

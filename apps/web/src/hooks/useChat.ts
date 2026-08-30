@@ -1081,6 +1081,13 @@ export function useChat() {
     }
     setReconnectStatus("idle");
     abortControllerRef.current?.abort();
+    // 修复：直接复位 isStreaming，不依赖 abort 触发的 fetch finally。
+    // 否则 abort 时若 fetch 已自然结束 / 存在竞态，isStreaming 会永久卡 true，
+    // 导致发送按钮一直显示"停止"、combinedIsStreaming 卡死，所有输入"石沉大海"。
+    setIsStreaming(false);
+    isStreamingRef.current = false;
+    clearStreamingState();
+    setCurrentTrace(null);
   }, []);
 
   const clearMessages = useCallback(() => {

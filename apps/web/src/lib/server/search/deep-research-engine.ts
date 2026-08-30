@@ -30,6 +30,23 @@ import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
 import { tinyfishSearch, isTinyfishAvailable } from "./tinyfish-client"
+import { fetchAuthoritativeNews } from "./authoritative-news-fetcher"
+
+// 权威全球信息源 + 即时社交媒体域名（2026-08-30 信息源扩展）
+// 用于 TinyFish include_domains 定向：中文 query 也能捞到国际权威媒体与全球社媒官方内容
+const AUTHORITY_GLOBAL_DOMAINS = [
+  "reuters.com",
+  "bloomberg.com",
+  "apnews.com",
+  "ft.com",
+  "bbc.com",
+  "wsj.com",
+  "economist.com",
+  "x.com",
+  "reddit.com",
+  "linkedin.com",
+  "youtube.com",
+]
 import { sanitizeOutboundQuery } from "./outbound-query-sanitizer"
 import { resolveExternalSearchPolicy, isClassificationAllowed } from "./external-search-policy"
 import {
@@ -778,6 +795,31 @@ async function executeSearchRound(
       }
     }
 
+    // 0.5 权威全球源定向（2026-08-30 信息源扩展）：TinyFish include_domains 定向国际权威媒体 +
+    //    全球社媒官方内容，解决「中文 query 信息源全国内」。失败静默（不阻断主流程）。
+    if (isTinyfishAvailable() && policy.enabled) {
+      try {
+        const tfaResults = await tinyfishSearch(query, {
+          maxResults: 4,
+          includeDomains: AUTHORITY_GLOBAL_DOMAINS,
+          location: "global",
+          workspaceId: options.workspaceId,
+        })
+        for (const r of tfaResults) {
+          results.push({
+            title: `[全球权威] ${r.title}`,
+            url: r.url,
+            snippet: r.snippet.slice(0, maxSnippetChars),
+          })
+        }
+      } catch (err) {
+        logger.warn("[DeepResearch] TinyFish 权威全球源定向失败（忽略）", {
+          query: query.slice(0, 50),
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+
     // 1. 优先使用 multiSearch（6 引擎免费聚合 + 内部 TinyFish/Exa 门控）
     try {
       const multiResult = await multiSearch(query, 3, false, { workspaceId: options.workspaceId })
@@ -956,9 +998,37 @@ async function executeNewsSearch(
 ): Promise<Array<{ title: string; url: string; snippet: string }>> {
   const results: Array<{ title: string; url: string; snippet: string }> = []
 
-  // 构建新闻源 site: 查询
-  const newsQuery = `${query} site:news.google.com OR site:cn.bing.com/news OR site:news.baidu.com`
+  // 2026-08-30 信息源扩展：优先用权威媒体 RSS 聚合（Google News RSS 按实体覆盖
+  // Reuters/Bloomberg/AP/FT/BBC 等国际权威媒体），解决「信息源基本都是国内」；
+  // 失败降级到 site: 新闻索引摘要。
+  const entity = extractEntity(query) || query.slice(0, 30)
 
+  try {
+    const newsItems = await fetchAuthoritativeNews(entity, maxResults)
+    for (const r of newsItems) {
+      results.push({
+        title: `[权威媒体] ${r.title}`,
+        url: r.link,
+        snippet: r.snippet.slice(0, maxSnippetChars),
+      })
+    }
+
+    if (results.length > 0) {
+      logger.info("[DeepResearch] 权威媒体 RSS 搜索完成", {
+        query: query.slice(0, 50),
+        count: results.length,
+      })
+      return results
+    }
+  } catch (err) {
+    logger.warn("[DeepResearch] 权威媒体 RSS 搜索失败，降级 site: 索引", {
+      query: query.slice(0, 50),
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
+  // 兜底：site: 新闻索引摘要（原有逻辑）
+  const newsQuery = `${query} site:news.google.com OR site:cn.bing.com/news OR site:news.baidu.com`
   try {
     const newsResult = await multiSearch(newsQuery, 2, false)
     for (const r of newsResult.results.slice(0, maxResults)) {
