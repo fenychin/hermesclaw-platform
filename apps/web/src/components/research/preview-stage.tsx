@@ -664,7 +664,7 @@ function buildSectionChart(s: HtmlSection): string {
   }
 }
 
-function buildHtmlFromSections(
+export function buildHtmlFromSections(
   sections: HtmlSection[],
   kpiMetrics: KpiMetric[],
   topic: string,
