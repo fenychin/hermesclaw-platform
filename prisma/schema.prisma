@@ -26,23 +26,23 @@ enum WorkspaceKind {
 }
 
 model Workspace {
-  id              String            @id @default(cuid())
-  name            String
-  plan            String            @default("free") // free | pro | enterprise
-  automationLevel String            @default("L2") // 自动化授权等级（AGENTS.md §5.2）：L1/L2/L3/L4
+  id                           String            @id @default(cuid())
+  name                         String
+  plan                         String            @default("free") // free | pro | enterprise
+  automationLevel              String            @default("L2") // 自动化授权等级（AGENTS.md §5.2）：L1/L2/L3/L4
   /// 确认短语哈希（sha256）——OWNER 在设置页自助配置；仅存哈希，不回显明文。
   /// 用于 L3/L4 等敏感自动化等级变更时的安全确认比对（P2 自助配置改造后替代 env 方案）。
   automationL3ConfirmTokenHash String?
   automationL4ConfirmTokenHash String?
-  status          String            @default("active") // active | suspended | archived
+  status                       String            @default("active") // active | suspended | archived
   /// Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
   /// TesterWorkspaceBinding 触发创建时设为 TESTER
-  kind            WorkspaceKind     @default(STANDARD)
+  kind                         WorkspaceKind     @default(STANDARD)
   /// Workspace 级 MemoryPolicy JSON（AGENTS.md §4.1 Harness 治理对象）
   /// 存储 { policyId, topK, retrievalStrategy, shortTermTtl, midTermTtl, longTermRetention, version }
-  memoryPolicy    Json?
-  createdAt       DateTime          @default(now())
-  members         WorkspaceMember[]
+  memoryPolicy                 Json?
+  createdAt                    DateTime          @default(now())
+  members                      WorkspaceMember[]
 
   // 反向关系
   agents    Agent[]
@@ -98,6 +98,7 @@ model Workspace {
   workflowSessions     WorkflowSession[]
   learnedSkillDrafts   LearnedSkillDraft[]
   answerSnapshots      AnswerSnapshot[]
+  researchRenderCache  ResearchRenderCache[]
 
   @@index([kind])
 }
@@ -108,20 +109,20 @@ model Workspace {
 // —— 由 OWNER/ADMIN 在 /settings 模型路由页配置，selectModel() 读取
 // ============================================================
 model WorkspaceSettings {
-  workspaceId         String    @id
-  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  defaultModel        String    @default("deepseek-v4-flash-vision-exp") // 默认模型（可配置，路由 fallback）
-  taskProviderMap     String    @default("{}") // JSON：{chat|workflow|analysis|generation} -> 'anthropic'|'deepseek'
-  workflowEngine      String    @default("local") // local | hermes
-  webhookUrl          String? // 评估异常通知 webhook
-  evalWindowHours     Int       @default(24) // 评估时间窗口（小时）
-  notificationChannels String? // JSON：自动化通知渠道绑定（connected 态），格式 {"email":{"status":"connected","email":"..."},...}；pending 态不持久化
+  workspaceId                         String    @id
+  workspace                           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  defaultModel                        String    @default("deepseek-v4-flash-vision-exp") // 默认模型（可配置，路由 fallback）
+  taskProviderMap                     String    @default("{}") // JSON：{chat|workflow|analysis|generation} -> 'anthropic'|'deepseek'
+  workflowEngine                      String    @default("local") // local | hermes
+  webhookUrl                          String? // 评估异常通知 webhook
+  evalWindowHours                     Int       @default(24) // 评估时间窗口（小时）
+  notificationChannels                String? // JSON：自动化通知渠道绑定（connected 态），格式 {"email":{"status":"connected","email":"..."},...}；pending 态不持久化
   /// G5：外部搜索引擎外发开关（TinyFish/Tavily/Exa）；false → 仅本地免费引擎（multiSearch curl + DDG），敏感租户可一键关闭
-  externalSearchProvider Boolean @default(true)
+  externalSearchProvider              Boolean   @default(true)
   /// G5：外发分级阈值（PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED）；仅允许敏感度不高于该阈值的查询外发
-  externalSearchClassificationCeiling String @default("PUBLIC") // PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
-  updatedAt           DateTime  @updatedAt
-  createdAt           DateTime  @default(now())
+  externalSearchClassificationCeiling String    @default("PUBLIC") // PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
+  updatedAt                           DateTime  @updatedAt
+  createdAt                           DateTime  @default(now())
 }
 
 // TD-2026-06-17-002 RESOLVED v3.20 — 引入独立 id + createdAt 列，复合唯一约束保留
@@ -187,6 +188,7 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   // DB-R1 修复：userId 独立索引（next-auth PrismaAdapter 按 userId 查询/删除 Session）
   @@index([userId])
 }
@@ -440,7 +442,7 @@ model ProjectSkillBinding {
   /// P2.3 软删除标记（遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
   /// 移除原 @@unique([projectId, skillId])，改用 partial unique index（migration 中创建）
   /// 仅 deletedAt IS NULL 的记录参与唯一性约束，允许"复活"已软删除的同 skillId 绑定
-  deletedAt            DateTime?
+  deletedAt DateTime?
 
   @@index([projectId])
   @@index([skillId])
@@ -463,7 +465,7 @@ model ProjectPriorityLink {
   updatedAt   DateTime @updatedAt
 
   /// P2.3 软删除标记（遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
-  deletedAt  DateTime?
+  deletedAt DateTime?
 
   @@index([projectId])
   @@index([workspaceId])
@@ -675,9 +677,9 @@ model SkillBinding {
   //   - 多版本 Skill 绑定无法区分（同 skillId 不同 version 共存场景缺失）
   //   - 调度器无法按 orderId 排序执行（DAG 编排断裂）
   //   - automationLevel 仅依赖 Skill 表的 requiredAutomationLevel，绑定级覆盖能力缺失
-  version         String    @default("1.0.0") // 绑定的 Skill 版本快照
-  orderId         Int       @default(0) // DAG 编排顺序（0=无序，>0 表示按数字升序调度）
-  automationLevel String    @default("L2") // 绑定级自动化等级覆盖（L1/L2/L3/L4）
+  version         String @default("1.0.0") // 绑定的 Skill 版本快照
+  orderId         Int    @default(0) // DAG 编排顺序（0=无序，>0 表示按数字升序调度）
+  automationLevel String @default("L2") // 绑定级自动化等级覆盖（L1/L2/L3/L4）
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
@@ -2302,8 +2304,8 @@ model PaymentOrder {
   orderNo       String    @unique // 商户订单号（对外展示与查询）
   userId        String
   workspaceId   String
-  type          String    // subscription | topup
-  targetId      String    // 套餐 planId 或加量包 id
+  type          String // subscription | topup
+  targetId      String // 套餐 planId 或加量包 id
   amount        Float // 支付金额（元）
   currency      String    @default("cny")
   channel       String? // wechat | alipay
@@ -2666,8 +2668,8 @@ model IndustryPackInstallation {
 
   // Phase 2 双轨执行：Runtime 轨挂载记录（docs/pack-runtime-context-design.md §3.3）
   // disposer 元数据数组 [{ effectIndex, disposerId, mountedAt }]，函数本体在进程内 disposerStore
-  runtimeDisposers  Json?
-  runtimeMountedAt  DateTime?
+  runtimeDisposers   Json?
+  runtimeMountedAt   DateTime?
   runtimeUnmountedAt DateTime?
 
   // 失败原因
@@ -3309,17 +3311,17 @@ model UserSchedule {
 //   pending → running → success | failed | skipped
 // ============================================================
 model ScheduleExecution {
-  id            String       @id @default(cuid())
-  scheduleId    String
-  schedule      UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  workspaceId   String
-  triggeredAt   DateTime     @default(now())
-  finishedAt    DateTime?
-  status        String       @default("pending") // pending | running | success | failed | skipped
-  triggerType   String       @default("cron") // cron | manual | template
-  workflowRunId String? // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
-  errorMessage  String?
-  output        String? // 执行输出摘要（LLM 生成或模板描述）
+  id              String       @id @default(cuid())
+  scheduleId      String
+  schedule        UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  workspaceId     String
+  triggeredAt     DateTime     @default(now())
+  finishedAt      DateTime?
+  status          String       @default("pending") // pending | running | success | failed | skipped
+  triggerType     String       @default("cron") // cron | manual | template
+  workflowRunId   String? // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
+  errorMessage    String?
+  output          String? // 执行输出摘要（LLM 生成或模板描述）
   // ============================================================
   // v3.00.18.04-beta — 心跳机制补全
   //
@@ -3330,7 +3332,7 @@ model ScheduleExecution {
   //   - 解决审查报告缺口:tick 执行超 300s 无心跳续期,任务被强杀后永停留 running
   // ============================================================
   lastHeartbeatAt DateTime?
-  createdAt     DateTime     @default(now())
+  createdAt       DateTime     @default(now())
 
   @@index([workspaceId, triggeredAt])
   @@index([scheduleId, triggeredAt])
@@ -3552,27 +3554,27 @@ model InviteCampaign {
 ///   - emailFingerprint = sha256(email)，仅用于 AuditLog
 ///   - 审批通过后关联 InviteCampaign，便于追溯
 model WaitlistEntry {
-  id              String   @id @default(cuid())
+  id               String  @id @default(cuid())
   /// C-03 修复：workspace 隔离 —— 每个申请归属一个 workspace，跨 workspace 互不可见
   /// CTA 入口写入 "default"（系统默认 workspace），管理员手动创建写入 ctx.workspaceId
-  workspaceId     String   @default("default")
+  workspaceId      String  @default("default")
   /// 规范化邮箱（trim + toLowerCase），workspace 内唯一（见 @@unique([workspaceId, email])）
-  email           String
+  email            String
   /// sha256(normalizeEmail(email))，仅用于审计日志/追溯
   emailFingerprint String
   /// 公司名称（可选，便于管理员判断企业背景）
-  company         String?
+  company          String?
   /// 用途说明（可选，用户填写的使用场景）
-  useCase         String?
+  useCase          String?
   /// PENDING | APPROVED | REJECTED
-  status          String   @default("PENDING")
+  status           String  @default("PENDING")
   /// 申请来源：CTA / admin-manual
-  source          String   @default("CTA")
+  source           String  @default("CTA")
 
-  appliedAt       DateTime @default(now())
-  reviewedAt      DateTime?
-  reviewerId      String?
-  rejectReason    String?
+  appliedAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+  reviewerId   String?
+  rejectReason String?
 
   /// 审批通过后关联的 InviteCampaign（REJECTED 时为 null）
   approvedCampaignId String?
@@ -3696,9 +3698,9 @@ model InviteOnboardingOutbox {
   failureReason String?
 
   /// P2 断点G修复：端到端 traceId（与 TaskEnvelope.traceId / AuditLog.traceId 对齐）
-  traceId      String?
+  traceId    String?
   /// P2 断点I修复：绝对超时时间戳，超过则 consumer 标记 FAILED
-  deadlineAt   DateTime?
+  deadlineAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3932,16 +3934,16 @@ model OrrixCapabilityAuditEvent {
 // ─── N4 Case 运行时（长周期 Case / Epoch / Checkpoint / Signal）───
 
 model OrrixCase {
-  id             String   @id @default(cuid())
-  caseId         String   @unique
+  id             String    @id @default(cuid())
+  caseId         String    @unique
   workspaceId    String
   type           String // e.g. "foreign_trade.inquiry_triage"
-  status         String   @default("DRAFT")
-  idempotencyKey String   @unique
-  currentEpoch   Int      @default(0)
+  status         String    @default("DRAFT")
+  idempotencyKey String    @unique
+  currentEpoch   Int       @default(0)
   createdBy      String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   /// 等待截止时间（WAITING_EXTERNAL / WAITING_APPROVAL 时设置，供 cron 扫描超时）
   deadlineAt     DateTime?
 
@@ -3999,24 +4001,24 @@ model OrrixCaseSignal {
 // ============================================================
 
 model KnowledgeAsset {
-  id               String   @id @default(cuid())
-  assetId          String   @unique
-  tenantId         String
-  kind             String // document | image | video | audio | brand_design_system | design_tokens | brand_component_doc
-  title            String
-  businessDomain   String
-  sensitivity      String // public | internal | confidential | restricted
+  id                String   @id @default(cuid())
+  assetId           String   @unique
+  tenantId          String
+  kind              String // document | image | video | audio | brand_design_system | design_tokens | brand_component_doc
+  title             String
+  businessDomain    String
+  sensitivity       String // public | internal | confidential | restricted
   retentionPolicyId String
-  status           String // draft | scanning | parsed | indexed | evaluated | approved | active | deprecated | revoked | quarantined | failed
-  activeVersionId  String?
-  owner            String
-  aclVersion       String
-  indexSnapshotId  String?
-  auditTraceId     String
-  isOfficial       Boolean  @default(false)
-  approvalStatus   String   @default("not_required")
-  metadata         Json     @default("{}")
-  createdAt        DateTime @default(now())
+  status            String // draft | scanning | parsed | indexed | evaluated | approved | active | deprecated | revoked | quarantined | failed
+  activeVersionId   String?
+  owner             String
+  aclVersion        String
+  indexSnapshotId   String?
+  auditTraceId      String
+  isOfficial        Boolean  @default(false)
+  approvalStatus    String   @default("not_required")
+  metadata          Json     @default("{}")
+  createdAt         DateTime @default(now())
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -4047,19 +4049,19 @@ model KnowledgeAssetVersion {
 }
 
 model KnowledgeDerivative {
-  id           String   @id @default(cuid())
-  derivativeId String   @unique
+  id             String   @id @default(cuid())
+  derivativeId   String   @unique
   assetVersionId String
-  tenantId     String
-  kind         String // chunk | design_token | component | brand_rule | image_ocr | ...
-  index        Int
-  text         String
-  aclVersion   String
-  principals   Json // string[]
-  sensitivity  String
-  sourceDigest String
-  locator      Json // KnowledgeEvidenceLocator
-  createdAt    DateTime @default(now())
+  tenantId       String
+  kind           String // chunk | design_token | component | brand_rule | image_ocr | ...
+  index          Int
+  text           String
+  aclVersion     String
+  principals     Json // string[]
+  sensitivity    String
+  sourceDigest   String
+  locator        Json // KnowledgeEvidenceLocator
+  createdAt      DateTime @default(now())
 
   @@index([assetVersionId])
   @@index([tenantId])
@@ -4103,16 +4105,16 @@ model KnowledgeQuery {
 }
 
 model KnowledgeEvidence {
-  id            String   @id @default(cuid())
-  evidenceId    String   @unique
-  queryId       String
+  id             String   @id @default(cuid())
+  evidenceId     String   @unique
+  queryId        String
   assetVersionId String
-  derivativeId  String
-  locator       Json
-  sourceDigest  String
-  aclDecisionId String
+  derivativeId   String
+  locator        Json
+  sourceDigest   String
+  aclDecisionId  String
   relevanceScore Float
-  createdAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   @@index([queryId])
   @@map("knowledge_evidence")
@@ -4294,39 +4296,43 @@ model RenderProfile {
 /// 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
 /// 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
 model HotReferenceVideo {
-  id                  String   @id
-  workspaceId         String   @default("default")
+  id                  String    @id
+  workspaceId         String    @default("default")
   platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
   videoId             String // 平台视频 ID（同平台去重键）
   sourceUrl           String
   title               String
   creatorHandle       String?
-  region              String @default("US") // US / UK / DE / SEA …
-  category            String @default("general") // 类目（cleaning / kitchen / tools …）
-  locale              String   @default("en")
+  region              String    @default("US") // US / UK / DE / SEA …
+  category            String    @default("general") // 类目（cleaning / kitchen / tools …）
+  locale              String    @default("en")
   hookType            String? // 主钩子类型（与反拆 hookTypes 词表对齐）
   durationSec         Int?
   publishedAt         DateTime?
-  capturedAt          DateTime @default(now()) // 数据采集时间（热度快照）
-  views               BigInt   @default(0)
-  likes               BigInt   @default(0)
-  comments            BigInt   @default(0)
-  shares              BigInt   @default(0)
+  capturedAt          DateTime  @default(now()) // 数据采集时间（热度快照）
+  views               BigInt    @default(0)
+  likes               BigInt    @default(0)
+  comments            BigInt    @default(0)
+  shares              BigInt    @default(0)
   engagementRate      Float? // (likes+comments+shares)/views
   trendScore          Float? // 热度分（时间衰减 + 互动加权）
-  replicaCount        Int      @default(0) // 被复刻次数（2.5 热度回填）
-  replicaSuccessCount Int      @default(0) // 复刻成片达标次数
+  replicaCount        Int       @default(0) // 被复刻次数（2.5 热度回填）
+  replicaSuccessCount Int       @default(0) // 复刻成片达标次数
   metadata            Json? // 弹性字段：反拆摘要 / 标签等
-  /** 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入） */
+  /**
+   * 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入）
+   */
   coverUrl            String? // 首帧封面图 URL（9:16 竖版）
   videoUrl            String? // 视频文件 URL（hover 播放）
-  /** 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed */
-  videoArchiveStatus  String   @default("none")
+  /**
+   * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
+   */
+  videoArchiveStatus  String    @default("none")
   videoArchiveError   String? // 归档失败原因（videoArchiveStatus=failed 时）
   intro               String? // 模板介绍
   scenario            String? // 使用场景
   promptHint          String? // 模板提示词（用户可在此基础上修改）
-  credits             Int      @default(75) // 生成所需积分
+  credits             Int       @default(75) // 生成所需积分
 
   @@unique([workspaceId, platform, videoId])
   @@index([workspaceId, platform, capturedAt])
@@ -4388,22 +4394,22 @@ model ProductSnapshot {
 /// 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
 /// 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
 model GeneratedImage {
-  id            String   @id
-  workspaceId   String   @default("default")
-  workflowRunId String?
-  prompt        String
-  negativePrompt String  @default("")
-  model         String
-  provider      String
-  aspectRatio   String   @default("1:1")
-  resolution    String   @default("1024x1024")
-  cost          Float    @default(0)
+  id             String   @id
+  workspaceId    String   @default("default")
+  workflowRunId  String?
+  prompt         String
+  negativePrompt String   @default("")
+  model          String
+  provider       String
+  aspectRatio    String   @default("1:1")
+  resolution     String   @default("1024x1024")
+  cost           Float    @default(0)
   /// pending | generated | failed
-  status        String   @default("generated")
-  assetId       String
+  status         String   @default("generated")
+  assetId        String
   /// 人工选图入素材库（同一 workflowRun 内多选一或全弃）
-  selected      Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
 
   @@index([workspaceId])
   @@index([workflowRunId])
@@ -4412,17 +4418,17 @@ model GeneratedImage {
 }
 
 model VideoScript {
-  id              String   @id
-  workspaceId     String   @default("default")
-  workflowRunId   String?
+  id               String   @id
+  workspaceId      String   @default("default")
+  workflowRunId    String?
   personaProfileId String
-  storyboard      Json
-  cta             String   @default("")
+  storyboard       Json
+  cta              String   @default("")
   platformVariants Json
-  evidenceRefs    Json
-  version         String   @default("1")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  evidenceRefs     Json
+  version          String   @default("1")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([workspaceId])
   @@index([workflowRunId])
@@ -4551,27 +4557,68 @@ enum PluginPromotionStatus {
 
 /// 插件市场：入驻申请
 model PluginPromotionApplication {
-  id               String               @id @default(cuid())
+  id               String                @id @default(cuid())
   pluginId         String
   name             String
   description      String
   repoUrl          String
-  source           String               @default("community")
+  source           String                @default("community")
   reason           String?
   status           PluginPromotionStatus @default(PENDING)
   introZh          String?
   category         String?
   icon             String?
-  capabilitiesJson String               @default("[]")
-  tagsJson         String               @default("[]")
+  capabilitiesJson String                @default("[]")
+  tagsJson         String                @default("[]")
   reviewedBy       String?
   reviewedAt       DateTime?
   reviewNote       String?
   createdBy        String?
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
 
   @@index([pluginId])
   @@index([status])
   @@map("PluginPromotionApplication")
+}
+
+// ============================================================
+// 深度研究 HTML 渲染缓存（待办 B，2026-08-31）
+//
+// 用途：跨进程/重启持久化 render-html 的确定性渲染结果。
+// 从「报告折叠卡片」/【最近】恢复会话时，前端用相同的 synthesis 再次调用 render-html，
+// 命中本表直接返回上次生成的结构化数据（sections/kpiMetrics/footnote/topic），
+// 前端 buildHtmlFromSections 立即重建 HTML，避免重复消耗 LLM token。
+//
+// key 设计：cacheKey = sha256(workspaceId || synthesis || language || renderModel)。
+// 刻意不包含 sourceUrls——首次生成时 PreviewStage 聚合的是 foundSources ∪ stream.sources，
+// 从【最近】恢复时只有 stream.sources（foundSources 为空），集合不一致会导致缓存永不命中。
+// 而 synthesis 已内嵌"## 参考来源"列表，首轮与恢复用的是同一份，天然一致。
+//
+// 安全性：cacheKey 全局唯一（跨 workspace 也可分表隔离），实际查询仍按 workspaceId 过滤，
+// 防止跨租户读取；body Json 仅存已通过 RenderHtmlResponseSchema 校验的结构化数据，不含密钥。
+// ============================================================
+model ResearchRenderCache {
+  id          String    @id @default(cuid())
+  /// sha256 缓存键（唯一）
+  cacheKey    String    @unique
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 研究主题（便于审计/排查，如报告已删除时定位来源）
+  topic       String    @default("")
+  /// render-html 返回的完整结构化数据（RenderHtmlResponse JSON）
+  body        Json
+  /// 命中次数（可用于未来统计缓存收益）
+  hitCount    Int       @default(1)
+  /// TTL 过期时间（2026-08-31 待办 B）——读取时 expiresAt <= now 视为 miss；
+  /// 由 cron /api/cron/prune-render-cache 定期物理清理（惰性过期 + 定期清扫双层保障）
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, cacheKey])
+  @@index([workspaceId])
+  /// TTL 清扫索引：findMany WHERE expiresAt < now（cron 删除过期行）
+  @@index([expiresAt])
+  @@map("research_render_cache")
 }

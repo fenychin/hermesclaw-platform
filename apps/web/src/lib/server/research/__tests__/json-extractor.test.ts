@@ -1,3 +1,6 @@
+// @vitest-environment node
+// 导入链 json-extractor → harness-llm → llm-provider 会在模块顶层实例化
+// Anthropic SDK，jsdom 环境触发 dangerouslyAllowBrowser 防护，故声明 node 环境。
 import { describe, it, expect } from "vitest"
 import { extractStrictJson } from "../json-extractor"
 

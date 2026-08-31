@@ -220,3 +220,13 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
 
 /** 默认选中的模型 —— 2026-08-27 对话最佳组合：deepseek-v4-flash-vision-exp（多模态 + 1M 上下文） */
 export const DEFAULT_MODEL_ID = "deepseek-v4-flash";
+
+/**
+ * HTML 报告生成（render-html）专用模型 —— 固定使用非推理模型 GLM-5.3-Flash（zai）。
+ *
+ * 背景（2026-08-31）：DeepSeek 为推理模型，render-html 需要输出 3-5 Tab + 柱状图 + 表格的长 JSON，
+ * reasoning_content 会抢占 max_tokens 导致 finish_reason=length、输出被截断（表现为"只出一个页面、
+ * 其余 4 个为空"）。zai/GLM 走 OpenAI 兼容路径（callOpenAICompatJson），无 reasoning_content 抢占。
+ * 因此 HTML 渲染这一步统一切到非推理模型，研究主体（synthesis/deep-research）仍用前端所选模型。
+ */
+export const RENDER_HTML_MODEL_ID = "glm-5-3-flash";

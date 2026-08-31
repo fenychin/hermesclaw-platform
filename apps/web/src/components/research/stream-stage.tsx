@@ -77,6 +77,8 @@ export function StreamStage() {
     if (planId) params.set("plan_id", planId)
     if (session.language) params.set("language", session.language)
     if (session.industryId) params.set("industry_id", session.industryId)
+    // 2026-08-31 Phase 1 模型透传：openWith 已写入前端选中模型，SSE 代理层透传到 Python
+    if (session.model) params.set("model", session.model)
 
     const es = new EventSource(
       `/api/search/research/stream?${params.toString()}`,

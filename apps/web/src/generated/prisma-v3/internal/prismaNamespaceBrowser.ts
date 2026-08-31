@@ -202,7 +202,8 @@ export const ModelName = {
   CoverImage: 'CoverImage',
   PerformanceSnapshot: 'PerformanceSnapshot',
   CuratedPlugin: 'CuratedPlugin',
-  PluginPromotionApplication: 'PluginPromotionApplication'
+  PluginPromotionApplication: 'PluginPromotionApplication',
+  ResearchRenderCache: 'ResearchRenderCache'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -3215,6 +3216,21 @@ export const PluginPromotionApplicationScalarFieldEnum = {
 } as const
 
 export type PluginPromotionApplicationScalarFieldEnum = (typeof PluginPromotionApplicationScalarFieldEnum)[keyof typeof PluginPromotionApplicationScalarFieldEnum]
+
+
+export const ResearchRenderCacheScalarFieldEnum = {
+  id: 'id',
+  cacheKey: 'cacheKey',
+  workspaceId: 'workspaceId',
+  topic: 'topic',
+  body: 'body',
+  hitCount: 'hitCount',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ResearchRenderCacheScalarFieldEnum = (typeof ResearchRenderCacheScalarFieldEnum)[keyof typeof ResearchRenderCacheScalarFieldEnum]
 
 
 export const SortOrder = {

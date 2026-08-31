@@ -12,6 +12,8 @@ import { repairStreamingMarkdown } from "@/lib/streaming-markdown";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download } from "lucide-react";
+import { ResearchReportCard } from "@/components/research/research-report-card";
+import { REPORT_CARD_LANG, decodeReportPayload } from "@/lib/research-report-card-block";
 
 // highlight.js 样式（深色主题）
 import "highlight.js/styles/github-dark.css";
@@ -103,6 +105,13 @@ function CodeBlock({
     a.click();
     URL.revokeObjectURL(url);
   }, [codeContent, language]);
+
+  // 2026-08-30 持久化修复：识别「报告折叠卡片」代码块，渲染为可交互卡片而非代码。
+  // 放在所有 hook 之后，避免条件提前 return 违反 Rules of Hooks。
+  if (language === REPORT_CARD_LANG) {
+    const payload = decodeReportPayload(codeContent);
+    if (payload) return <ResearchReportCard payload={payload} />;
+  }
 
   return (
     <div className="my-4 w-full overflow-hidden rounded-lg border border-border bg-background">

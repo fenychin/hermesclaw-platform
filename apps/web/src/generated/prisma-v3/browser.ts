@@ -849,3 +849,8 @@ export type CuratedPlugin = Prisma.CuratedPluginModel
  * 插件市场：入驻申请
  */
 export type PluginPromotionApplication = Prisma.PluginPromotionApplicationModel
+/**
+ * Model ResearchRenderCache
+ * 
+ */
+export type ResearchRenderCache = Prisma.ResearchRenderCacheModel

@@ -36,6 +36,8 @@ const StreamQuerySchema = z.object({
   industry_id: z.string().max(64).optional(),
   /** 语言 */
   language: z.string().max(10).optional(),
+  /** 2026-08-31 Phase 1 模型透传：前端选中的研究模型（apiModelId，Python 端 DeepSeek 兜底） */
+  model: z.string().max(120).optional(),
 })
 
 // ─── noProxyDispatcher（复用 deep-research/route.ts 的实现模式） ────
@@ -77,7 +79,7 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`查询参数校验失败: ${detail}`, 400)
     }
 
-    const { topic, answers, plan_id, industry_id, language } = queryParsed.data
+    const { topic, answers, plan_id, industry_id, language, model } = queryParsed.data
 
     // 构造上游 URL（research_service_url/research/stream?topic=...）
     const upstreamUrl = new URL(`${env.researchServiceUrl}/research/stream`)
@@ -86,6 +88,7 @@ export const GET = withRBAC<{ params: Promise<Record<string, string>> }>(
     if (plan_id) upstreamUrl.searchParams.set("plan_id", plan_id)
     if (industry_id) upstreamUrl.searchParams.set("industry_id", industry_id)
     if (language) upstreamUrl.searchParams.set("language", language)
+    if (model) upstreamUrl.searchParams.set("model", model)
 
     const dispatcher = getNoProxyDispatcher()
     let upstream: Response

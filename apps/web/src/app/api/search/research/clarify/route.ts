@@ -23,7 +23,7 @@ import {
 import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { callDeepSeekJson, DEEPSEEK_PRO_MODEL } from "@/lib/server/llm-provider"
+import { callLlmJson } from "@/lib/server/llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import {
   buildClarifySystemPrompt,
@@ -65,13 +65,13 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
     }).catch((err) => logger.warn("[research/clarify] 审计写入失败（不影响主流程）", { err }))
 
     try {
-      // 调用 DeepSeek JSON 模式
-      const rawJson = await callDeepSeekJson({
+      // 按前端所选模型路由到对应 Provider（修复 MiniMax/GLM/Kimi 选型被直传 DeepSeek 导致的 400）
+      const rawJson = await callLlmJson({
         systemPrompt: buildClarifySystemPrompt(),
         userPrompt: buildClarifyUserPrompt(topic, language),
-        // 遵循前端选择（model），回退到 DeepSeek V4 Pro（稳定）
-        model: model ?? DEEPSEEK_PRO_MODEL,
-        maxTokens: 3000,
+        model: model ?? undefined,
+        // 修复（2026-08-30）：DeepSeek 推理模型会先消耗 reasoning token，3000 偏紧，放宽到 8192
+        maxTokens: 8192,
         temperature: 0.4,
       })
 
@@ -123,7 +123,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       if (errMsg.includes("DEEPSEEK_API_KEY") || errMsg.includes("未配置")) {
         return errorResponse("AI 助手暂不可用：未配置 LLM 服务", 503)
       }
-      return errorResponse("AI 助手调用失败，请稍后重试", 500)
+      // 2026-08-31 修复：透出真实错误原因（与 render-html 对齐），便于区分网络/超时/模型故障
+      return errorResponse(`AI 助手调用失败：${errMsg.slice(0, 200)}`, 500)
     }
   },
   "MEMBER",

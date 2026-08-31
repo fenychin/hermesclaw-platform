@@ -134,6 +134,56 @@ describe("normalizeJsonToContract · renderHtml", () => {
     expect(normalizeJsonToContract(null, "plan")).toEqual({})
     expect(normalizeJsonToContract(undefined, "renderHtml")).toEqual({})
   })
+
+  it("chartType 归一化到合法枚举（非法回退 bar）", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        { id: "s1", title: "A", bullets: ["a"], chartType: "donut" },
+        { id: "s2", title: "B", bullets: ["b"], chartType: "pie" }, // 非法 → bar
+        { id: "s3", title: "C", bullets: ["c"], chartType: "" }, // 空 → bar
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    expect(out.sections[0].chartType).toBe("donut")
+    expect(out.sections[1].chartType).toBe("bar")
+    expect(out.sections[2].chartType).toBe("bar")
+  })
+
+  it("statCards 归一化 label/value/delta/sentiment，超 4 个截断", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          bullets: ["a"],
+          statCards: [
+            { label: "规模", value: "100", delta: "+12%", sentiment: "good" }, // 非法 sentiment
+            { label: "份额", value: "45%", delta: "-3%", sentiment: "negative" },
+            { label: "增速", value: "8%", sentiment: "neutral" },
+            { label: "R&D", value: "20亿", sentiment: "positive" },
+            { label: "溢出", value: "99", sentiment: "neutral" }, // 第 5 个 → 截断
+          ],
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const cards = out.sections[0].statCards
+    expect(cards).toHaveLength(4)
+    expect(cards[0].sentiment).toBe("neutral") // 非法 → neutral
+    expect(cards[1].delta).toBe("-3%")
+    expect(cards[2].delta).toBeUndefined() // 缺 delta 不留字段
+  })
+
+  it("footnote 透传，缺失时不留字段", () => {
+    const raw = { topic: "t", sections: [], footnote: "数据截至 2026Q2" }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    expect(out.footnote).toBe("数据截至 2026Q2")
+
+    const raw2 = { topic: "t", sections: [] }
+    expect(normalizeJsonToContract(raw2, "renderHtml").footnote).toBeUndefined()
+  })
 })
 
 describe("normalizeJsonToContract · LLM 别名字段兼容（2026-08-30 修复）", () => {

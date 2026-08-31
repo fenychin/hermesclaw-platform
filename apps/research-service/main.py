@@ -127,6 +127,14 @@ class ResearchRequest(BaseModel):
         None,
         description="报告语言覆盖（如 zh-CN / en），空=跟随查询",
     )
+    model: str | None = Field(
+        None,
+        description=(
+            "2026-08-31 Phase 1 模型透传：前端选中的研究模型（apiModelId，"
+            "如 deepseek-v4-pro / glm-5.3 / kimi-k3 / MiniMax-M3）。"
+            "按 OpenAI-compatible 路由表匹配 provider，未匹配或 key 缺失时回退 CONFIG.llm_model（DeepSeek）"
+        ),
+    )
 
 
 class ResearchResponse(BaseModel):
@@ -140,6 +148,76 @@ class ResearchResponse(BaseModel):
     mode: str
     degraded: bool
     error: str | None = None
+
+
+# ─── Phase 1 模型路由（2026-08-31）──────────────────────────────────────
+# 前端深研流程允许用户指定研究模型；Python 服务按 apiModelId 匹配 OpenAI-compatible
+# provider（base_url + key + model）。所有 provider 均带 DeepSeek 兜底：
+#   - 主模型运行时失败 → with_fallbacks 自动切 DeepSeek
+#   - 前端模型不在路由表 / 对应 key 未配置 → 直接用 CONFIG（DeepSeek）默认
+# 路由表与 TS 端 config/models.ts 的 apiModelId 保持一致（结构对齐，非运行时依赖）。
+
+_RESEARCH_MODEL_ROUTES: list[dict[str, str]] = [
+    {"api_model_id": "deepseek-v4-pro", "model": "deepseek-v4-pro", "base_url_env": "", "key_env": "DEEPSEEK_API_KEY", "provider": "deepseek"},
+    {"api_model_id": "deepseek-v4-flash-vision-exp", "model": "deepseek-v4-flash-vision-exp", "base_url_env": "", "key_env": "DEEPSEEK_API_KEY", "provider": "deepseek"},
+    {"api_model_id": "glm-5.3", "model": "glm-5.3", "base_url_env": "ZHIPU_BASE_URL", "key_env": "ZHIPU_API_KEY", "provider": "zai"},
+    {"api_model_id": "glm-5.3-flash", "model": "glm-5.3-flash", "base_url_env": "ZHIPU_BASE_URL", "key_env": "ZHIPU_API_KEY", "provider": "zai"},
+    {"api_model_id": "kimi-k3", "model": "kimi-k3", "base_url_env": "MOONSHOT_BASE_URL", "key_env": "MOONSHOT_API_KEY", "provider": "moonshot"},
+    {"api_model_id": "MiniMax-M3", "model": "MiniMax-M3", "base_url_env": "MINIMAX_BASE_URL", "key_env": "MINIMAX_API_KEY", "provider": "minimax"},
+]
+
+_RESEARCH_PROVIDER_BASE_URLS: dict[str, str] = {
+    "deepseek": "https://api.deepseek.com/v1",
+    "zai": "https://open.bigmodel.cn/api/paas/v4",
+    "moonshot": "https://api.moonshot.cn/v1",
+    "minimax": "https://api.minimax.chat/v1",
+}
+
+
+def _resolve_research_llm(model: str | None) -> Any:
+    """按前端模型选择构造带 DeepSeek 兜底的 LLM（Phase 1 模型透传）。
+
+    返回 Runnable（ChatOpenAI 或 RunnableWithFallbacks），下游 planner/
+    execution/aggregator 统一用 `await llm.ainvoke(prompt)` 调用。
+    """
+    primary = ChatOpenAI(
+        model=CONFIG.llm_model,
+        api_key=CONFIG.llm_api_key,
+        base_url=CONFIG.llm_base_url,
+        temperature=0.3,
+        max_tokens=4000,
+        timeout=120,
+    )
+    if not model:
+        return primary
+
+    route = next((r for r in _RESEARCH_MODEL_ROUTES if r["api_model_id"] == model), None)
+    if not route:
+        logger.warning(f"[model-route] 前端模型 '{model}' 不在路由表，回退 {CONFIG.llm_model}")
+        return primary
+
+    api_key = os.getenv(route["key_env"], "")
+    if not api_key:
+        logger.warning(f"[model-route] 前端模型 '{model}' 对应 {route['key_env']} 未配置，回退 {CONFIG.llm_model}")
+        return primary
+
+    default_base = _RESEARCH_PROVIDER_BASE_URLS.get(route["provider"], "")
+    base_url = os.getenv(route["base_url_env"], "") if route["base_url_env"] else ""
+    routed = ChatOpenAI(
+        model=route["model"],
+        api_key=api_key,
+        base_url=base_url or default_base,
+        temperature=0.3,
+        max_tokens=4000,
+        timeout=120,
+    )
+    if route["provider"] == "deepseek":
+        logger.info(f"[model-route] 使用前端指定 DeepSeek 模型: {route['model']}")
+        return routed
+
+    # 非 DeepSeek 主模型 → DeepSeek 运行时兜底（ainvoke 失败自动切换）
+    logger.info(f"[model-route] 使用前端指定模型: {route['model']} ({route['provider']})，DeepSeek 兜底")
+    return routed.with_fallbacks([primary])
 
 
 # ─── Planner: 子问题生成 ─────────────────────────────────────────────────
@@ -1043,6 +1121,7 @@ async def research_stream(
     plan_id: str | None = None,
     industry_id: str | None = None,
     language: str | None = None,
+    model: str | None = None,
 ) -> StreamingResponse:
     """
     SSE 流式深度研究端点（路由在 app 定义后挂载）。
@@ -1075,10 +1154,7 @@ async def research_stream(
                 _parsed_answers = []
                 logger.warning(f"answers 参数 JSON 解析失败，使用空列表: {answers[:50]}")
 
-            llm = ChatOpenAI(
-                model=CONFIG.llm_model, api_key=CONFIG.llm_api_key,
-                base_url=CONFIG.llm_base_url, temperature=0.3, max_tokens=4000, timeout=120,
-            )
+            llm = _resolve_research_llm(model)
             search_wrappers = _build_search_wrappers(
                 primary=CONFIG.search_provider, max_results=CONFIG.max_results,
             )
@@ -1224,15 +1300,8 @@ async def research(req: ResearchRequest) -> ResearchResponse:
     logger.info(f"开始深度研究: {req.query}")
 
     try:
-        # 构造 LLM（DeepSeek via OpenAI-compatible）
-        llm = ChatOpenAI(
-            model=CONFIG.llm_model,
-            api_key=CONFIG.llm_api_key,
-            base_url=CONFIG.llm_base_url,
-            temperature=0.3,
-            max_tokens=4000,
-            timeout=120,
-        )
+        # 构造 LLM（Phase 1 模型透传：按 req.model 路由，DeepSeek 兜底）
+        llm = _resolve_research_llm(req.model)
 
         # 构造 3 层搜索引擎降级链（连通性 + 配置优先级排序）
         # 顺序：Tavily（主引擎，若可达）→ Bing HTML（无 key，阿里云直连）→ DuckDuckGo（末位兜底）

@@ -132,6 +132,11 @@ const DeepResearchSchema = z.object({
    * 报告语言覆盖（可选）：如 zh-CN / en，空=跟随查询内容
    */
   language: z.string().max(10).optional(),
+  /**
+   * 2026-08-31 Phase 1 模型透传：前端选中的研究模型（apiModelId）。
+   * 透传到 Python 研究服务，未匹配 provider 或 key 缺失时服务端回退 DeepSeek。
+   */
+  model: z.string().max(120).optional(),
 })
 
 /**
@@ -161,7 +166,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`参数校验失败: ${detail}`, 400)
     }
 
-    const { query, reportType, language } = parsed.data
+    const { query, reportType, language, model } = parsed.data
     const serviceUrl = env.researchServiceUrl
 
     // T-R4: 获取信号量名额（releaseOnce 保证任一路径恰好释放一次）
@@ -185,6 +190,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
           query,
           ...(reportType ? { report_type: reportType } : {}),
           ...(language ? { language } : {}),
+          ...(model ? { model } : {}),
         }),
         // 超时保护（GPT Researcher 可能运行 3-5 分钟；T-R4 统一走 env 配置）
         signal: AbortSignal.timeout(env.researchServiceTimeoutMs),

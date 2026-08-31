@@ -374,6 +374,8 @@ function ProjectChatInner({
           body: JSON.stringify({
             query,
             maxIterations: 3,
+            // 2026-08-31 Phase 1 模型透传：前端选中模型作为研究模型（Python 端 DeepSeek 兜底）
+            model: getApiModelId(),
             ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
           }),
         });

@@ -101,6 +101,11 @@ output/review-bundle/
 # Playwright 测试产物（截图/trace/video 由 CI artifact 上传，不入仓）
 apps/web/test-results/
 
+# Playwright 浏览器缓存 / 临时工作目录（本地运行产物，不入仓）
+.pw-browsers/
+.tmp-pw/
+apps/web/.tmp-pw/
+
 # 临时 lint/tsc 调试输出（本地诊断用，不入仓）
 apps/web/lint_*.txt
 apps/web/tsc_*.txt

@@ -62,3 +62,7 @@
 # /api/cron/tavily-quota-check — 每天 08:00 UTC（北京 16:00）（vercel: "0 8 * * *"）
 # Tavily 搜索配额监控，超阈值告警
 0 8 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tavily-quota-check" || true
+
+# /api/cron/prune-render-cache — 每天 03:30 UTC（北京 11:30）（vercel: "30 3 * * *"）
+# 深度研究 HTML 渲染缓存 TTL 清理：删除 expiresAt < now 的过期行，防止表无限增长
+30 3 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/prune-render-cache" || true

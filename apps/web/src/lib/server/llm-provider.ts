@@ -13,6 +13,8 @@ import type { ModelProvider } from "../../types/chat"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { recordModelUsage } from "./model-usage"
 import { getLlmUsageContext } from "./llm-usage-context"
+import { SELECTABLE_MODELS } from "@/config/models"
+import { logger } from "@/lib/logger"
 
 // ---- LLM Token 使用统计（Phase 2.5.3）----
 
@@ -206,8 +208,13 @@ export const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
 /** MiniMax Chat API 端点（OpenAI 兼容） */
 export const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 
-/** 智谱 GLM Chat API 端点（OpenAI 兼容） */
-export const ZHIPU_CHAT_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+/**
+ * 智谱 GLM Chat API 端点（OpenAI 兼容）。
+ * 默认通用 API 端点 https://open.bigmodel.cn/api/paas/v4；
+ * 若使用 GLM Coding Plan 专属端点（https://open.bigmodel.cn/api/coding/paas/v4），
+ * 通过环境变量 ZHIPU_BASE_URL 覆盖（如 https://open.bigmodel.cn/api/coding/paas/v4）。
+ */
+export const ZHIPU_CHAT_URL = `${process.env.ZHIPU_BASE_URL ?? "https://open.bigmodel.cn/api/paas/v4"}/chat/completions`
 
 /**
  * Moonshot Kimi Chat API 端点（OpenAI 兼容，temperature 必须为 1）。
@@ -827,27 +834,43 @@ export async function callDeepSeekJson(
     }
     clearTimeout(timeoutId)
 
-    if (!res.ok && attempt < MAX_ATTEMPTS - 1) {
+    // 修复（2026-08-31，5xx 漏判）：旧条件 `!res.ok && attempt < MAX_ATTEMPTS - 1`
+    // 会把「最后一次尝试的 5xx」漏进正常解析分支——错误体被当响应 JSON 解析，
+    // 抛出非瞬时错误的"DeepSeek 未返回内容"，导致 callLlmJson 的回退链完全不触发。
+    // 现在统一处理：5xx 无论第几次尝试都抛"请求失败 (5xx)"文案（isTransientUpstreamError
+    // 可识别 → 触发跨 Provider 回退）；4xx 参数/鉴权类不重试直接抛。
+    if (!res.ok) {
       const errBody = await res.text().catch(() => "")
-      // 5xx 服务端错误 → 重试一次；4xx 参数错误不重试
-      if (res.status >= 500) {
-        lastErr = new Error(`DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+      const errMsg = `DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`
+      if (res.status >= 500 && attempt < MAX_ATTEMPTS - 1) {
+        lastErr = new Error(errMsg)
         continue
       }
-      throw new Error(`DeepSeek 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+      throw new Error(errMsg)
     }
 
     const data = (await res.json()) as {
-      choices?: { message?: { content?: string; reasoning_content?: string } }[]
+      choices?: {
+        finish_reason?: string
+        message?: { content?: string; reasoning_content?: string }
+      }[]
     }
-    // 修复（2026-08-30）：DeepSeek 多模态模型偶发 content 为空，但 reasoning_content 有值。
-    const content = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.message?.reasoning_content
+    // 修复（2026-08-30）：DeepSeek 为推理模型，token 会先消耗在 reasoning_content；
+    // 若 max_tokens 被推理阶段占满，则 content 为空但 reasoning_content 非空。
+    // 此时绝不能把推理文本降级当作 JSON 输出（会导致 parseJsonLoose 抛 SyntaxError），
+    // 而是应作为"输出超长/未返回内容"重试或抛出，交由上层提示用户。
+    const content = data.choices?.[0]?.message?.content
     if (!content) {
+      const finishReason = data.choices?.[0]?.finish_reason
+      const errMsg =
+        finishReason === "length"
+          ? "DeepSeek 输出超长（max_tokens 被推理阶段耗尽）"
+          : "DeepSeek 未返回内容"
       if (attempt < MAX_ATTEMPTS - 1) {
-        lastErr = new Error("DeepSeek 未返回内容")
+        lastErr = new Error(errMsg)
         continue
       }
-      throw new Error("DeepSeek 未返回内容")
+      throw new Error(errMsg)
     }
 
     // 复用 harness-llm.ts 的 JSON 解析器（静态导入）
@@ -865,6 +888,8 @@ export interface MiniMaxJsonOptions {
   model?: string
   maxTokens?: number
   temperature?: number
+  /** 超时毫秒，默认 60_000；深研 render-html 用大输出模型需放宽 */
+  timeoutMs?: number
 }
 
 /**
@@ -881,6 +906,7 @@ export async function callMiniMaxJson(
     model = DEFAULT_MINIMAX_MODEL,
     maxTokens = 4096,
     temperature = 0.4,
+    timeoutMs = 60_000,
   } = options
 
   const apiKey = process.env.MINIMAX_API_KEY
@@ -888,54 +914,72 @@ export async function callMiniMaxJson(
     throw new Error("MINIMAX_API_KEY 未配置或为占位符")
   }
 
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+  // 2026-08-31 网络容错：与 callDeepSeekJson 对齐，转瞬失败（超时/5xx/网络）重试一次。
+  // 环境默认 Provider 为 MiniMax，单次网络抖动即失败会导致"AI 助手调用失败"。
+  const MAX_ATTEMPTS = 2
 
-  let res: Response
-  try {
-    res = await fetch(MINIMAX_CHAT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    clearTimeout(timeoutId)
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error("MiniMax 请求超时（60 秒未响应）")
+  const requestBody = JSON.stringify({
+    model,
+    max_tokens: maxTokens,
+    temperature,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  })
+
+  let lastErr: unknown
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+    let res: Response
+    try {
+      res = await fetch(MINIMAX_CHAT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: requestBody,
+        signal: controller.signal,
+      })
+    } catch (err) {
+      clearTimeout(timeoutId)
+      const isAbort = err instanceof Error && err.name === "AbortError"
+      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
+        lastErr = new Error(
+          isAbort
+            ? `MiniMax 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`
+            : "MiniMax 网络错误",
+        )
+        continue
+      }
+      throw err
     }
-    throw err
-  }
-  clearTimeout(timeoutId)
+    clearTimeout(timeoutId)
 
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "")
-    throw new Error(
-      `MiniMax 请求失败 (${res.status})：${errBody.slice(0, 200)}`,
-    )
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "")
+      if (res.status >= 500 && attempt < MAX_ATTEMPTS - 1) {
+        lastErr = new Error(`MiniMax 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+        continue
+      }
+      throw new Error(`MiniMax 请求失败 (${res.status})：${errBody.slice(0, 200)}`)
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[]
+    }
+    const content = data.choices?.[0]?.message?.content
+    if (!content) {
+      throw new Error("MiniMax 未返回内容")
+    }
+
+    return parseJsonLoose(content)
   }
 
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
-  const content = data.choices?.[0]?.message?.content
-  if (!content) {
-    throw new Error("MiniMax 未返回内容")
-  }
-
-  return parseJsonLoose(content)
+  throw lastErr instanceof Error ? lastErr : new Error("MiniMax 调用失败")
 }
 
 // ---- 通用 OpenAI 兼容 JSON 调用 ----
@@ -952,6 +996,8 @@ export interface CallOpenAICompatJsonOptions {
   model: string
   maxTokens?: number
   temperature?: number
+  /** 超时毫秒，默认 60_000 */
+  timeoutMs?: number
 }
 
 /**
@@ -969,62 +1015,363 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
     model,
     maxTokens = 4096,
     temperature = 0.4,
+    timeoutMs = 60_000,
   } = options
 
   if (isPlaceholderKey(apiKey)) {
     throw new Error(`${providerName} API Key 未配置或为占位符`)
   }
 
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+  // 2026-08-31 网络容错：与 callDeepSeekJson 对齐，转瞬失败（超时/5xx/网络）重试一次。
+  // zai（GLM）/ moonshot 均走此路径，render-html 强制 GLM，单次抖动即失败会导致"AI 助手调用失败"。
+  const MAX_ATTEMPTS = 2
 
-  let res: Response
-  try {
-    res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    clearTimeout(timeoutId)
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`${providerName} 请求超时（60 秒未响应）`)
+  const requestBody = JSON.stringify({
+    model,
+    max_tokens: maxTokens,
+    temperature,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  })
+
+  let lastErr: unknown
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+    let res: Response
+    try {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: requestBody,
+        signal: controller.signal,
+      })
+    } catch (err) {
+      clearTimeout(timeoutId)
+      const isAbort = err instanceof Error && err.name === "AbortError"
+      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
+        lastErr = new Error(
+          isAbort
+            ? `${providerName} 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`
+            : `${providerName} 网络错误`,
+        )
+        continue
+      }
+      throw err
     }
-    throw err
-  }
-  clearTimeout(timeoutId)
+    clearTimeout(timeoutId)
 
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "")
-    const classified = classifyUpstreamError(res.status)
-    throw Object.assign(
-      new Error(`${providerName} 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
-      { upstreamStatus: res.status, classified },
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "")
+      if (res.status >= 500 && attempt < MAX_ATTEMPTS - 1) {
+        lastErr = Object.assign(
+          new Error(`${providerName} 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+          { upstreamStatus: res.status, classified: classifyUpstreamError(res.status) },
+        )
+        continue
+      }
+      const classified = classifyUpstreamError(res.status)
+      throw Object.assign(
+        new Error(`${providerName} 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+        { upstreamStatus: res.status, classified },
+      )
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[]
+    }
+    const content = data.choices?.[0]?.message?.content
+    if (!content) {
+      throw new Error(`${providerName} 未返回内容`)
+    }
+
+    return parseJsonLoose(content)
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error(`${providerName} 调用失败`)
+}
+
+// ---- 统一结构化 JSON 分发（按所选模型路由 Provider）----
+
+/** 统一结构化 JSON 调用参数 */
+export interface CallLlmJsonOptions {
+  systemPrompt: string
+  userPrompt: string
+  /** 前端选择的模型 ID（product modelId，如 deepseek-v4-flash / minimax-m3 / kimi-k3） */
+  model?: string
+  maxTokens?: number
+  temperature?: number
+  /** 超时毫秒，默认 120_000 */
+  timeoutMs?: number
+  /**
+   * 调用阶段（2026-08-31 阶段感知回退）：
+   * - "html"：HTML 渲染等需要结构化长输出的阶段，回退候选排除推理模型
+   *   （minimax / deepseek 的 reasoning_content 会抢占 max_tokens，输出必然截断，
+   *   回退到推理模型等于注定失败——如"选了 DeepSeek 却调 Z.AI 超时后切 MiniMax"）。
+   * - "general"（默认）：研究报告/clarify/plan 等阶段，保留完整回退链。
+   */
+  stage?: "html" | "general"
+}
+
+/** 推理模型 Provider：JSON 结构化输出会被 reasoning_content 抢占 token，不适合回退承接 HTML 长输出 */
+const REASONING_PROVIDERS: ReadonlySet<LlmProvider> = new Set(["minimax", "deepseek"])
+
+/**
+ * 根据前端所选模型 ID 解析对应 Provider。
+ *
+ * 先在 SELECTABLE_MODELS 中按 id / modelId / apiModelId 精确匹配，得到真实上游 Provider 与 API 模型名；
+ * 无法识别（含 google/openai 占位）时回退到环境驱动选择 resolveLlmProvider()。
+ */
+function resolveProviderForModel(modelId?: string): LlmProviderSelection {
+  const input = modelId?.trim()
+  if (input) {
+    const lower = input.toLowerCase()
+    const match = SELECTABLE_MODELS.find(
+      (m) =>
+        m.id.toLowerCase() === lower ||
+        m.modelId.toLowerCase() === lower ||
+        m.apiModelId.toLowerCase() === lower,
     )
+    if (match) {
+      const rawProvider = match.provider
+      // google / openai 为占位（stub），不在此分发，交给环境驱动选择兜底
+      if (rawProvider !== "google" && rawProvider !== "openai") {
+        return { provider: rawProvider as LlmProvider, model: match.apiModelId }
+      }
+    }
+  }
+  return resolveLlmProvider()
+}
+
+/**
+ * 严格匹配前端所选模型 → 对应 Provider（不做环境兜底）。
+ * 无法识别（google/openai 占位、未知 ID）时返回 null，由调用方决定回退策略。
+ * 2026-08-31 模型路由修复：用于确保"前端选了 DeepSeek 就走 DeepSeek"，不再被
+ * resolveLlmProvider() 的 MiniMax 优先策略覆盖。
+ */
+function resolveProviderForModelStrict(modelId: string): LlmProviderSelection | null {
+  const lower = modelId.trim().toLowerCase()
+  const match = SELECTABLE_MODELS.find(
+    (m) =>
+      m.id.toLowerCase() === lower ||
+      m.modelId.toLowerCase() === lower ||
+      m.apiModelId.toLowerCase() === lower,
+  )
+  if (!match) return null
+  const rawProvider = match.provider
+  if (rawProvider === "google" || rawProvider === "openai") return null
+  return { provider: rawProvider as LlmProvider, model: match.apiModelId }
+}
+
+/** 返回 Provider 对应的环境变量名（用于报错提示）。 */
+function envKeyForProvider(provider: LlmProvider): string {
+  switch (provider) {
+    case "deepseek":
+      return "DEEPSEEK_API_KEY"
+    case "minimax":
+      return "MINIMAX_API_KEY"
+    case "anthropic":
+      return "ANTHROPIC_API_KEY"
+    case "zai":
+      return "ZHIPU_API_KEY"
+    case "moonshot":
+      return "MOONSHOT_API_KEY"
+    case "openai":
+      return "OPENAI_API_KEY"
+    case "gemini":
+      return "GEMINI_API_KEY"
+    default:
+      return "UNKNOWN_API_KEY"
+  }
+}
+
+/**
+ * 按已解析的 Provider 分发结构化 JSON 调用（callLlmJson 的内层分发器）。
+ * 2026-08-31 跨 Provider 回退：从 callLlmJson 中抽出，供主调用与回退重试共用。
+ */
+async function dispatchLlmJsonCall(
+  provider: LlmProvider,
+  resolvedModel: string,
+  options: CallLlmJsonOptions,
+): Promise<unknown> {
+  const { systemPrompt, userPrompt, maxTokens, temperature, timeoutMs } = options
+  switch (provider) {
+    case "deepseek":
+      return callDeepSeekJson({
+        systemPrompt,
+        userPrompt,
+        model: resolvedModel,
+        maxTokens,
+        temperature,
+        timeoutMs,
+      })
+    case "minimax":
+      return callMiniMaxJson({
+        systemPrompt,
+        userPrompt,
+        model: resolvedModel,
+        maxTokens,
+        temperature,
+        timeoutMs,
+      })
+    case "zai":
+      return callOpenAICompatJson({
+        endpoint: ZHIPU_CHAT_URL,
+        apiKey: process.env.ZHIPU_API_KEY ?? "",
+        providerName: "Z.AI",
+        systemPrompt,
+        userPrompt,
+        model: resolvedModel,
+        maxTokens,
+        temperature,
+        timeoutMs,
+      })
+    case "moonshot":
+      // 修复（2026-08-31）：Moonshot 端点在非 1 的 temperature 下会返回 400，
+      // 而 render-html 传 0.3 → 被上游拒绝 → 500 "AI 助手调用失败"。此处强制修正为 1。
+      return callOpenAICompatJson({
+        endpoint: MOONSHOT_CHAT_URL,
+        apiKey: process.env.MOONSHOT_API_KEY ?? "",
+        providerName: "Moonshot",
+        systemPrompt,
+        userPrompt,
+        model: await resolveMoonshotModel(resolvedModel),
+        maxTokens,
+        temperature: 1,
+        timeoutMs,
+      })
+    default:
+      throw new Error(`Provider "${provider}" 暂不支持结构化 JSON 调用路径`)
+  }
+}
+
+/**
+ * 瞬时上游错误判定（跨 Provider 回退的触发条件）：
+ * - HTTP 5xx（上游服务端故障，如 Z.AI 偶发 500 "操作失败"）
+ * - 请求超时（"请求超时"）
+ * - 网络层错误（fetch failed / ECONNREFUSED 等 TypeError）
+ * 4xx（参数/鉴权类）不回退：换 Provider 无法解决，且静默切换会掩盖配置错误。
+ */
+function isTransientUpstreamError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  if (err.name === "AbortError" || err.name === "TimeoutError") return true
+  const upstreamStatus = (err as { upstreamStatus?: number }).upstreamStatus
+  if (typeof upstreamStatus === "number" && upstreamStatus >= 500) return true
+  const msg = err.message
+  if (msg.includes("请求超时")) return true
+  if (msg.includes("fetch failed") || msg.includes("ECONNREFUSED") || msg.includes("ENOTFOUND")) return true
+  // callDeepSeekJson / callMiniMaxJson 未挂 upstreamStatus，兜底匹配 5xx 文案
+  if (/请求失败 \((5\d\d)\)/.test(msg)) return true
+  return false
+}
+
+/**
+ * 回退候选 Provider 有序表：与 resolveLlmProvider 环境优先级一致
+ * （MiniMax → Anthropic → DeepSeek → Z.AI → Moonshot），过滤掉指定 Provider 与 key 未配置者。
+ * stage="html" 时额外排除推理模型（minimax / deepseek）——其 reasoning_content
+ * 抢占 max_tokens 会导致结构化长输出必然截断（2026-08-31 生产 bug：Z.AI 超时切 MiniMax 后
+ * JSON 解析失败）。宁可无候选可回退，也不切到注定失败的推理模型。
+ */
+function fallbackProviderCandidates(
+  excludeProvider: LlmProvider,
+  stage: "html" | "general" = "general",
+): { provider: LlmProvider; model: string }[] {
+  const ordered: LlmProvider[] = ["minimax", "anthropic", "deepseek", "zai", "moonshot"]
+  return ordered
+    .filter((p) => p !== excludeProvider && !(stage === "html" && REASONING_PROVIDERS.has(p)))
+    .filter((p) => isProviderAvailable(p))
+    .map((p) => ({ provider: p, model: DEFAULT_MODEL[p] ?? "" }))
+    .filter((c) => c.model !== "")
+}
+
+/**
+ * 统一结构化 JSON 调用 —— 按所选模型的 Provider 分发到 callDeepSeekJson /
+ * callMiniMaxJson / callOpenAICompatJson（zai / moonshot）。
+ *
+ * 修复（2026-08-30）：深研 clarify/plan/render-html 原先硬编码 callDeepSeekJson，
+ * 但把前端所选模型（如 MiniMax-M3）直传 DeepSeek 端点，触发 400 Invalid Model，
+ * 表现为"AI 助手调用失败"。本函数改为按模型路由到正确 Provider 端点。
+ *
+ * 若选中 Provider 的 API Key 未配置，自动回退到系统可用 Provider，避免 500。
+ *
+ * 2026-08-31 跨 Provider 回退保护：显式模型 Provider 命中瞬时故障
+ * （HTTP 5xx / 超时 / 网络错误）时，按环境可用优先级自动换 Provider 重试一次，
+ * 并以 [llm-fallback] 日志留痕。4xx 参数/鉴权类错误不回退（换 Provider 无法解决）。
+ */
+export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown> {
+  const {
+    model,
+  } = options
+
+  // 2026-08-31 模型路由修复：前端显式选择了模型时，必须走该模型对应的 Provider。
+  // 之前的逻辑在"选中 Provider 未配置 Key"时静默回退到 resolveLlmProvider()，
+  // 而 resolveLlmProvider() 以 MiniMax 为最高优先级，导致"选了 DeepSeek 却走 MiniMax 并超时"。
+  // 现在显式模型 → 严格匹配；仅当未显式选择或模型无法识别时才环境兜底。
+  let resolved: LlmProviderSelection
+  const input = model?.trim()
+  if (input) {
+    const strict = resolveProviderForModelStrict(input)
+    if (strict) {
+      if (!isProviderAvailable(strict.provider)) {
+        throw new Error(
+          `所选模型 "${input}" 对应的 Provider "${strict.provider}" 未配置 API Key，无法调用（请检查 ${envKeyForProvider(strict.provider)}）`,
+        )
+      }
+      resolved = strict
+    } else {
+      resolved = resolveLlmProvider()
+    }
+  } else {
+    resolved = resolveLlmProvider()
   }
 
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
-  const content = data.choices?.[0]?.message?.content
-  if (!content) {
-    throw new Error(`${providerName} 未返回内容`)
-  }
+  const { provider, model: resolvedModel } = resolved
 
-  return parseJsonLoose(content)
+  try {
+    return await dispatchLlmJsonCall(provider, resolvedModel, options)
+  } catch (primaryErr) {
+    // 2026-08-31 修复：移除「未显式选模型不回退」的限制。
+    // 环境默认 Provider（resolveLlmProvider 的 MiniMax 优先）同样是单点——网络抖动时不会
+    // 自动切到下一优先级的 DeepSeek/GLM，导致"AI 助手调用失败"。现统一启用跨 Provider 回退。
+    if (!isTransientUpstreamError(primaryErr)) throw primaryErr
+    // 2026-08-31 修复（单点回退）：旧逻辑只试 candidates[0]，首个回退候选也失败时
+    // 直接抛主错误。现遍历全部候选直到成功，全部失败才抛主错误。
+    const candidates = fallbackProviderCandidates(provider, options.stage ?? "general")
+    if (candidates.length === 0) throw primaryErr
+
+    let lastFallbackErr: unknown
+    for (const fallback of candidates) {
+      logger.warn(
+        `[llm-fallback] Provider "${provider}" 瞬时故障，切换到 "${fallback.provider}" 重试`,
+        {
+          primaryProvider: provider,
+          primaryModel: resolvedModel,
+          fallbackProvider: fallback.provider,
+          fallbackModel: fallback.model,
+          stage: options.stage ?? "general",
+          primaryError: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+        },
+      )
+      try {
+        return await dispatchLlmJsonCall(fallback.provider, fallback.model, options)
+      } catch (fallbackErr) {
+        lastFallbackErr = fallbackErr
+        logger.error("[llm-fallback] 回退 Provider 失败，尝试下一候选", {
+          fallbackProvider: fallback.provider,
+          err: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+        })
+      }
+    }
+    // 全部候选失败：保留 lastFallbackErr 便于后续排查扩展，当前与旧行为一致抛主错误
+    void lastFallbackErr
+    throw primaryErr
+  }
 }
 
 // ---- Anthropic 文本调用 ----

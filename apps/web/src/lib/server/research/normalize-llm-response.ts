@@ -259,11 +259,31 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
               }
             }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 3)
           : undefined
+        // 2026-08-30 增强：statCards 迷你指标卡（label/value/delta/sentiment）
+        const statCards = Array.isArray(sec.statCards)
+          ? sec.statCards.map((k) => {
+              if (typeof k !== "object" || k === null) return null
+              const kk = k as Record<string, unknown>
+              return {
+                label: asString(kk.label),
+                value: asString(kk.value),
+                ...(asString(kk.delta) ? { delta: asString(kk.delta) } : {}),
+                sentiment: ["positive", "negative", "neutral"].includes(asString(kk.sentiment))
+                  ? asString(kk.sentiment)
+                  : "neutral",
+              }
+            }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 4)
+          : undefined
+        // chartType：bar / donut，非法值回退 "bar"
+        const rawChartType = asString(sec.chartType)
+        const chartType = rawChartType === "donut" ? "donut" : "bar"
         return {
           id: asString(sec.id) || `sec_${asString(sec.title).slice(0, 8) || "x"}`,
           title: stitle,
           summary: asString(sec.summary) || bullets[0] || "",
           bullets,
+          chartType,
+          ...(statCards ? { statCards } : {}),
           ...(barChart ? { barChart } : {}),
           ...(table ? { table } : {}),
         }
@@ -287,6 +307,7 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
       : [],
     sections,
     warnings: Array.isArray(obj.warnings) ? obj.warnings.map((w) => asString(w)) : [],
+    ...(asString(obj.footnote) ? { footnote: asString(obj.footnote) } : {}),
     ...(obj.version ? { version: asString(obj.version) } : {}),
     ...(obj.generatedAt ? { generatedAt: asString(obj.generatedAt) } : {}),
   }

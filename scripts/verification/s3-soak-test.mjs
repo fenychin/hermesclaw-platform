@@ -55,7 +55,7 @@ const THRESHOLDS = {
   cronFailureThreshold: 3,  // 连续 3 次 cron 失败视为不可达
 }
 
-// ── 16 个 cron 端点（与 vercel.json 一致）──
+// ── 17 个 cron 端点（与 vercel.json 一致）──
 const CRON_ENDPOINTS = [
   "/api/harness/cron",
   "/api/maintenance/cleanup",
@@ -73,6 +73,7 @@ const CRON_ENDPOINTS = [
   "/api/cron/invite-sweep-expiry",
   "/api/cron/session-dualwrite-check",
   "/api/cron/tavily-quota-check",
+  "/api/cron/prune-render-cache",
 ]
 
 // ── 初始化输出目录 ──
@@ -305,7 +306,7 @@ async function generateSummary() {
 |---|---|---|---|
 | 错误率（5xx）| ${errorPct.toFixed(2)}% | < ${THRESHOLDS.errorRatePct}% | ${errorPct <= THRESHOLDS.errorRatePct ? "✅ PASS" : "❌ FAIL"} |
 | 异常事件数 | ${totalAnomalies} | 0 | ${totalAnomalies === 0 ? "✅ PASS" : "❌ FAIL"} |
-| Cron 端点可达 | 16/16 | 16/16 | ${Object.values(cronFailureCounts).every((c) => c < THRESHOLDS.cronFailureThreshold) ? "✅ PASS" : "❌ FAIL"} |
+| Cron 端点可达 | 17/17 | 17/17 | ${Object.values(cronFailureCounts).every((c) => c < THRESHOLDS.cronFailureThreshold) ? "✅ PASS" : "❌ FAIL"} |
 
 ## 验收结论
 ${passed ? "✅ **PASS** — 可进入灰度发布阶段" : "❌ **FAIL** — 存在异常，需排查后再灰度"}

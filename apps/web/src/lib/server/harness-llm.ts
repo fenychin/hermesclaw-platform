@@ -186,22 +186,132 @@ function validateDraft(raw: unknown): HarnessProposalDraft {
   }
 }
 
-/** 从可能含 ```json 包裹的文本中提取 JSON 并解析 */
+/**
+ * 修复 LLM 常见的"松散 JSON"缺陷，使其可通过 JSON.parse：
+ * - 裸属性名（{ key: 1 }）→ 补双引号
+ * - 单引号字符串（'值'）→ 转双引号
+ * - 尾随逗号（[1,2,]）→ 移除
+ * 采用单遍字符扫描，仅处理字符串之外的裸键/逗号，避免误伤字符串内部内容。
+ */
+export function repairLooseJson(text: string): string {
+  let result = ""
+  let inString = false
+  let quoteChar = ""
+  let i = 0
+  const n = text.length
+
+  while (i < n) {
+    const ch = text[i]
+
+    if (inString) {
+      if (ch === "\\") {
+        result += ch
+        if (i + 1 < n) {
+          result += text[i + 1]
+          i += 2
+        } else {
+          i += 1
+        }
+        continue
+      }
+      if (ch === quoteChar) {
+        result += '"'
+        inString = false
+        i += 1
+        continue
+      }
+      if (quoteChar === "'" && ch === '"') {
+        result += '\\"'
+        i += 1
+        continue
+      }
+      result += ch
+      i += 1
+      continue
+    }
+
+    if (ch === '"') {
+      inString = true
+      quoteChar = '"'
+      result += '"'
+      i += 1
+      continue
+    }
+    if (ch === "'") {
+      inString = true
+      quoteChar = "'"
+      result += '"'
+      i += 1
+      continue
+    }
+    if (ch === ",") {
+      let k = i + 1
+      while (k < n && (text[k] === " " || text[k] === "\t" || text[k] === "\n" || text[k] === "\r")) k += 1
+      if (text[k] === "}" || text[k] === "]") {
+        i += 1
+        continue
+      }
+      result += ch
+      i += 1
+      continue
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i
+      while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j += 1
+      const ident = text.slice(i, j)
+      let k = j
+      while (k < n && (text[k] === " " || text[k] === "\t" || text[k] === "\n" || text[k] === "\r")) k += 1
+      if (text[k] === ":") {
+        result += '"' + ident + '"'
+        i = j
+        continue
+      }
+      result += ident
+      i = j
+      continue
+    }
+
+    result += ch
+    i += 1
+  }
+
+  return result
+}
+
+/** 从可能含 ```json 包裹的文本中提取 JSON 并解析（含松散 JSON 修复兜底） */
 export function parseJsonLoose(text: string): unknown {
   const trimmed = text.trim()
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const candidate = fenced ? fenced[1] : trimmed
-  try {
-    return JSON.parse(candidate)
-  } catch {
-    // 兜底：截取第一个 { 到最后一个 }
-    const start = candidate.indexOf("{")
-    const end = candidate.lastIndexOf("}")
-    if (start >= 0 && end > start) {
-      return JSON.parse(candidate.slice(start, end + 1))
+
+  const tryParse = (s: string): unknown | undefined => {
+    try {
+      return JSON.parse(s) as unknown
+    } catch {
+      return undefined
     }
-    throw new Error("无法从模型输出中解析出 JSON")
   }
+
+  // 1. 直接解析（严格 JSON）
+  const direct = tryParse(candidate)
+  if (direct !== undefined) return direct
+
+  // 2. 兜底：截取第一个 { 到最后一个 } 的片段，先严格后修复
+  const start = candidate.indexOf("{")
+  const end = candidate.lastIndexOf("}")
+  if (start >= 0 && end > start) {
+    const sliced = candidate.slice(start, end + 1)
+    const slicedDirect = tryParse(sliced)
+    if (slicedDirect !== undefined) return slicedDirect
+    const slicedRepaired = tryParse(repairLooseJson(sliced))
+    if (slicedRepaired !== undefined) return slicedRepaired
+  }
+
+  // 3. 兜底：整体修复
+  const repairedWhole = tryParse(repairLooseJson(candidate))
+  if (repairedWhole !== undefined) return repairedWhole
+
+  throw new Error("无法从模型输出中解析出 JSON")
 }
 
 /**

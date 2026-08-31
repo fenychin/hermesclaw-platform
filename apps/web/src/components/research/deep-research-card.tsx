@@ -41,11 +41,18 @@ export function DeepResearchCard({
   onReportReady,
 }: {
   /** 深研报告就绪（synthesis 已生成）时回调——供外层把报告推为对话消息实现"可找回" */
-  onReportReady?: (report: { synthesis: string; sourceUrls: string[] }) => void
+  onReportReady?: (report: {
+    synthesis: string
+    sourceUrls: string[]
+    topic: string
+    model?: string
+  }) => void
 }) {
   const isOpen = useResearchStudioStore((s) => s.isOpen)
   const stage = useResearchStudioStore((s) => s.stage)
+  const sessionId = useResearchStudioStore((s) => s.session?.sessionId ?? null)
   const topic = useResearchStudioStore((s) => s.session?.topic ?? "")
+  const model = useResearchStudioStore((s) => s.session?.model)
   const stream = useResearchStudioStore((s) => s.session?.stream)
   const error = stream?.error
   const close = useResearchStudioStore((s) => s.close)
@@ -54,14 +61,28 @@ export function DeepResearchCard({
   // 确保推送到对话的是完整报告（含溯源），而非裸 synthesis
   const markdownSynthesis = useResearchStudioStore((s) => s.session?.preview?.markdownSynthesis)
 
-  // 深研完成（stage="preview" 且 synthesis 就绪）→ 第一次触发 onReportReady（ref 防重复推送）
-  const reportedRef = useRef(false)
+  // 深研完成（stage="preview" 且 synthesis 就绪）→ 触发 onReportReady。
+  // 修复（2026-08-31 重复/漏推双向问题）：原来用 boolean ref 防重复——组件重挂载后
+  // ref 重置导致同一报告重复推送（配合外层镜像逻辑会把 45KB 报告存多份）；
+  // 而同一页面内不重挂载开启第二次研究时 ref 又保持 true 导致新报告永远漏推。
+  // 改为记录「已上报的 sessionId」：每个新研究会话只上报一次，重挂载/重渲染不再重复。
+  const reportedSessionRef = useRef<string | null>(null)
   useEffect(() => {
-    if (stage === "preview" && (stream?.synthesis || markdownSynthesis) && !reportedRef.current) {
-      reportedRef.current = true
-      onReportReady?.({ synthesis: markdownSynthesis || stream!.synthesis!, sourceUrls: sources })
+    if (
+      stage === "preview" &&
+      (stream?.synthesis || markdownSynthesis) &&
+      sessionId &&
+      reportedSessionRef.current !== sessionId
+    ) {
+      reportedSessionRef.current = sessionId
+      onReportReady?.({
+        synthesis: markdownSynthesis || stream!.synthesis!,
+        sourceUrls: sources,
+        topic,
+        model,
+      })
     }
-  }, [stage, stream?.synthesis, sources, markdownSynthesis, onReportReady])
+  }, [stage, stream?.synthesis, sources, markdownSynthesis, onReportReady, topic, model, sessionId])
 
   if (!isOpen || !topic) return null
 

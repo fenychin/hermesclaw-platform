@@ -138,37 +138,61 @@ ${STRICT_JSON_RULES}
 
 【输出要求（只输出结构化数据，禁止输出任何 HTML / CSS / < > 标签）】
 1. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）
-2. sections：3-5 个 Tab，每个 Tab：
+2. sections：必须 3-5 个 Tab，每个 Tab 都必须有内容（禁止输出空章节）：
    - id：简短英文标识（如 "industry"、"leader"、"tech"）
    - title：Tab 标题（行业格局 / 龙头经营 / 技术路线 / 全球化 / 决策矩阵）
-   - summary：该 Tab 一句话摘要
-   - bullets：4-8 条要点（每条 1-2 句，含具体数字）
-   - barChart（可选）：柱状图数据（label 名称、value 0-100 相对比例、display 完整值如 "42.33%"），4-8 条
-   - table（可选）：数据表格（headers 列名、rows 行数据），最多 3 个表
+   - summary：该 Tab 一句话摘要（≥1 句，必填）
+   - bullets：3-6 条要点（每条 1-2 句，含具体数字，必填）
+   - chartType（可选）："bar" 或 "donut"。bar=横向柱状做对比；donut=甜甜圈表示部分-整体占比（≤6 类且需要强调"谁占多少"时用）。默认 bar。
+   - statCards（可选）：该 Tab 内的 1-3 个迷你指标卡（label 指标名、value 值、delta 变化、sentiment），用于在模块内突出关键数字。
+   - barChart（可选）：柱状/甜甜圈数据（label 名称、value 0-100 相对比例、display 完整值如 "42.33%"），3-6 条
+   - table（可选）：数据表格（headers 列名、rows 行数据），最多 1 个表，每个表 ≤5 行 5 列
+3. footnote（可选）：报告末尾的来源清单 / 免责声明一句话（≤200 字）。
 
 【KPI sentiment 取值】positive（正向，绿色）/ negative（负向，红色）/ neutral（中性，灰色）。仅取三者之一。
 
-【示例（严格照此形状，不要添加字段）】
+【示例（严格照此形状，不要添加字段；示例仅示意 2 个 section，实际必须输出 3-5 个）】
 {
   "kpiMetrics": [
-    { "label": "市场集中度", "value": "61.26%", "delta": "↑ 创历史新高", "sentiment": "positive" }
+    { "label": "市场集中度", "value": "61.26%", "delta": "↑ 创历史新高", "sentiment": "positive" },
+    { "label": "累计装机量", "value": "769.7GWh", "delta": "↑ 40.4%", "sentiment": "positive" },
+    { "label": "TOP5 份额", "value": "78.4%", "delta": "↑ 持续集中", "sentiment": "positive" }
   ],
   "sections": [
     {
       "id": "industry",
       "title": "行业格局与市场演变",
-      "summary": "市场集中度提升，宁德时代领先",
-      "bullets": ["2025 累计 769.7GWh，同比增长 40.4%", "宁德时代 42.33% 份额领先"],
-      "barChart": [{ "label": "宁德时代", "value": 42.33, "display": "42.33%" }],
-      "table": [{ "headers": ["企业", "份额"], "rows": [["宁德时代", "42.33%"]] }]
+      "summary": "市场集中度提升，宁德时代领先，二三线加速分化",
+      "bullets": ["2025 累计 769.7GWh，同比增长 40.4%", "宁德时代 42.33% 份额领先", "CR5 达 78.4%，向头部集中"],
+      "chartType": "donut",
+      "statCards": [{ "label": "CR5", "value": "78.4%", "delta": "↑ 提升", "sentiment": "positive" }],
+      "barChart": [
+        { "label": "宁德时代", "value": 42.33, "display": "42.33%" },
+        { "label": "比亚迪", "value": 25.7, "display": "25.7%" }
+      ],
+      "table": [{ "headers": ["企业", "份额"], "rows": [["宁德时代", "42.33%"], ["比亚迪", "25.7%"]] }]
+    },
+    {
+      "id": "leader",
+      "title": "龙头经营与盈利",
+      "summary": "头部企业毛利率企稳，海外产能贡献新增量",
+      "bullets": ["宁德时代毛利率 24.5%，同比提升 2.1pct", "海外收入占比升至 32%", "研发投入强度 5.2% 保持高位"],
+      "chartType": "bar",
+      "statCards": [
+        { "label": "毛利率", "value": "24.5%", "delta": "↑ 2.1pct", "sentiment": "positive" },
+        { "label": "海外占比", "value": "32%", "delta": "↑ 6pct", "sentiment": "positive" }
+      ]
     }
   ],
+  "footnote": "数据来源：公开财报与行业报告，仅供参考。",
   "warnings": []
 }
 
 【硬性规则】
 - 严格禁止输出 <script / <html / <div / <style / 任何 HTML 标签或 CSS——你只输出纯 JSON 数据。
-- sections 至少 1 个、最多 6 个。
+- sections 必须恰好 3-5 个，每个 section 必须有非空 summary 与 ≥3 条 bullets；禁止输出空章节。
+- 若你无法凑满 3 个有效章节，宁可减少到 2 个非空章节，也不要输出空内容充数。
+- chartType 缺少时默认 bar；部分-整体占比 ≤6 类用 donut，否则用 bar。
 - 全部使用业务语言，数字忠实来源于报告正文。
 - 禁止 emoji。`
 
@@ -235,10 +259,13 @@ ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报�
       "title": "Tab 标题",
       "summary": "一句话摘要",
       "bullets": ["要点1", "要点2"],
+      "chartType": "bar",
+      "statCards": [{ "label": "指标名", "value": "值", "delta": "变化", "sentiment": "neutral" }],
       "barChart": [{ "label": "项名", "value": 42.33, "display": "42.33%" }],
       "table": [{ "headers": ["列1"], "rows": [["值"]] }]
     }
   ],
+  "footnote": "来源清单/免责声明",
   "warnings": []
 }`
 }

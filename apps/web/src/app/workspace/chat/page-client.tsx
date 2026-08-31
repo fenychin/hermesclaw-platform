@@ -53,6 +53,7 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import { DeepResearchCard } from "@/components/research/deep-research-card";
 import { ResearchStudio } from "@/components/research/research-studio";
 import { useResearchStudioStore } from "@/stores/research-studio-store";
+import { buildReportCardBlock } from "@/lib/research-report-card-block";
 
 // 已推送的深研报告指纹（模块级，跨 DeepResearchCard 实例共享，防止 hasMessages 翻转导致重复推送"两份报告"）
 const researchPushedSet = new Set<string>();
@@ -258,8 +259,12 @@ function NewTopicPageInner() {
   //   renderableMessages.length 也只读不写，单独提取。
   const legacySyncedRef = useRef(false);
   const loadLegacyMessagesRef = useRef(answerRuntime.loadLegacyMessages);
-  loadLegacyMessagesRef.current = answerRuntime.loadLegacyMessages;
   const renderableMessagesLength = answerRuntime.renderableMessages.length;
+  // P1 修复：answerRuntime 每次渲染都是新对象、不能进依赖数组，而 loadLegacyMessages 内部已 useCallback 稳定。
+  //   渲染期写 ref.current 会触发 react-hooks/refs，改到 effect 内同步（随每次渲染刷新稳定引用）。
+  useEffect(() => {
+    loadLegacyMessagesRef.current = answerRuntime.loadLegacyMessages;
+  });
   useEffect(() => {
     if (!useAnswerRuntimePath || legacySyncedRef.current) return;
     if (renderableMessagesLength > 0) return;
@@ -365,8 +370,9 @@ function NewTopicPageInner() {
   useEffect(() => {
     const agentId = searchParams.get("agent");
     if (agentId) {
-      // P1 修复：保存 agentId 到 state，供 sendMessage 结构化传递
-      setActiveAgentId(agentId);
+      // P1 修复：保存 agentId 到 state，供 sendMessage 结构化传递。
+      //   react-hooks/set-state-in-effect：不在 effect 体内同步 setState，延迟到宏任务执行。
+      setTimeout(() => setActiveAgentId(agentId), 0);
       fetchWithWorkspace(`/api/agents/${agentId}`)
         .then((res) => res.json())
         .then((json) => {
@@ -747,6 +753,14 @@ function NewTopicPageInner() {
         // 互斥：右栏同时只能开一个面板，深度研究优先时关闭动态浏览器右栏
         useLiveBrowserViewerStore.getState().closeViewer();
         useResearchStudioStore.getState().openWith({ topic: finalPrompt, model: getApiModelId() });
+        // 持久化用户消息（创建会话）：确保后续报告能追加到会话并出现在【最近】历史。
+        // 否则仅 openWith 不落库，handleResearchReportReady 里 addAssistantMessage(report)
+        // 会因 conversationIdRef 为空只改 React state，报告刷新/回【最近】即丢失。
+        if (useAnswerRuntimePath) {
+          await answerRuntime.addUserMessage(finalPrompt);
+        } else {
+          await addUserMessage(finalPrompt);
+        }
         clearNewTopicInput();
         setWorkflowContextCard(null);
         return;
@@ -856,6 +870,8 @@ function NewTopicPageInner() {
           body: JSON.stringify({
             query,
             maxIterations: 3,
+            // 2026-08-31 Phase 1 模型透传：前端选中模型作为研究模型（Python 端 DeepSeek 兜底）
+            model: getApiModelId(),
             // Phase A：透传对话框勾选的连接器 ID 列表（Phase R: Python 服务暂不消费）
             ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
           }),
@@ -1002,31 +1018,77 @@ function NewTopicPageInner() {
         }
       }
     },
-    [combinedIsStreaming, getApiModelId, addAssistantMessage, answerRuntime, useAnswerRuntimePath],
+    [combinedIsStreaming, getApiModelId, addAssistantMessage, addUserMessage, answerRuntime, useAnswerRuntimePath],
   );
 
-  // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
-  handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
+  // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用。
+  //   react-hooks/refs：不在渲染期写 ref.current，改到 effect 内同步。
+  useEffect(() => {
+    handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
+  });
 
   // 深研右栏报告就绪 → 推送为对话消息（2026-08-30 可找回修复）
   // 右栏 Studio 保留内存态实时展示，同时镜像到对话消息（agent in ConversationMessage），
   // 这样右栏关闭后用户能从未对话历史找回完整报告（含来源）。
-  // 防重复：模块级 reportedSet（跨 DeepResearchCard 实例共享）——若 hasMessages 翻转导致组件
-  // 重挂载，reportedRef 会重置触发第二次 → 产生两份报告；这里用全局 Set 去重。
+  // 防重复（三层防御，2026-08-31）：
+  //   1. 模块级 reportedSet（跨 DeepResearchCard 实例共享）——若 hasMessages 翻转导致组件
+  //      重挂载，reportedRef 会重置触发第二次 → 产生两份报告；这里用全局 Set 去重。
+  //   2. 会话恢复时（research-report-card → restoreFromReport，_restored=true）报告本来
+  //      就已持久化在消息里，再次推送会立刻复制出一条一模一样的报告（历史 bug：每点击
+  //      一次卡片就多存一份 45KB 消息，刷爆上下文 token），恢复链路直接跳过镜像。
+  //   3. 写库前按 fingerprint 查询会话内是否已有相同报告消息（跨页面加载/多标签页兜底，
+  //      因 reportedSet 只活在当前 JS 上下文，刷新后清空）。
   const handleResearchReportReady = useCallback(
-    (report: { synthesis: string }) => {
+    async (report: { synthesis: string; sourceUrls: string[]; topic: string; model?: string }) => {
       if (!report.synthesis.trim()) return;
+      // 防重复第 2 层：从「报告折叠卡片」恢复的会话不镜像推送——报告已经在消息历史里
+      if (useResearchStudioStore.getState().session?._restored === true) return;
       const fingerprint = report.synthesis.slice(0, 120);
       if (researchPushedSet.has(fingerprint)) return;
       researchPushedSet.add(fingerprint);
-      const reportMd = `> 📄 **深度研究报告**\n\n${report.synthesis}`;
+      // 2026-08-30 持久化修复：在报告消息末尾附加「报告折叠卡片」代码块。
+      // 该代码块被 StreamdownRenderer 识别后渲染为可点击卡片，点击即可
+      // restoreFromReport() 重建深研会话并重新打开右栏 HTML 报告（刷新后依然可找回）。
+      // 2026-08-31 模型路由修复：必须把本次使用的模型写进 payload，否则从【最近】恢复会话时
+      // session.model 为 undefined → render-html 无 model → callLlmJson 回退到 MiniMax（超时）。
+      const model = report.model ?? useResearchStudioStore.getState().session?.model;
+      const cardBlock = buildReportCardBlock({
+        topic: report.topic,
+        synthesis: report.synthesis,
+        sourceUrls: Array.isArray(report.sourceUrls) ? report.sourceUrls : [],
+        ...(model ? { model } : {}),
+      });
+      const reportMd = `> 📄 **深度研究报告**\n\n${report.synthesis}\n\n---\n\n${cardBlock}`;
+      // 防重复第 3 层：写库前查询当前会话是否已存在同一报告（同一 synthesis 会产出
+      // 同一 reportMd）。消息级指纹 = reportMd 首段（含 base64 卡片头）。
+      // reportedSet 只活在当前页面 JS 上下文（刷新即清空、多标签页互不可见），
+      // 会话消息里的持久化指纹才是跨页面加载的可靠真相。
+      const convId = useAnswerRuntimePath
+        ? answerRuntime.conversationId
+        : conversationId;
+      if (convId) {
+        try {
+          const res = await fetchWithWorkspace(`/api/conversations/${convId}`);
+          const json = await res.json();
+          const existing = (json?.data?.conversation?.messages ?? json?.conversation?.messages ?? []) as Array<{ role: string; content: string }>;
+          if (existing.some((m) => m.role === "assistant" && m.content === reportMd)) {
+            console.info("[deep-research] 同一报告消息已存在于会话，跳过重复镜像推送");
+            return;
+          }
+        } catch (err) {
+          // 查重失败不阻断推送（宁可推送也不丢报告），仅记录
+          console.warn("[deep-research] 报告查重失败，继续推送:", err);
+        }
+      }
       if (useAnswerRuntimePath) {
         void answerRuntime.addAssistantMessage(reportMd);
       } else {
         void addAssistantMessage(reportMd);
       }
     },
-    [addAssistantMessage, answerRuntime, useAnswerRuntimePath],
+    // 注意：本回调为 async（含写库前查重 fetch），DeepResearchCard 的 fire-and-forget
+    // 调用方式（onReportReady?.(...)）不受影响。
+    [addAssistantMessage, answerRuntime, useAnswerRuntimePath, conversationId],
   );
 
   // L3 确认后重试 dispatch
@@ -1346,11 +1408,11 @@ function NewTopicPageInner() {
               "px-4 md:px-8 w-full",
               hasMessages
                 ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
-                : "flex-1 flex flex-col items-center justify-center min-h-full",
+                : "flex-1 flex flex-col items-center min-h-full",
             )}
           >
             <>
-              <div className="w-full max-w-2xl mx-auto">
+              <div className="w-full max-w-2xl mx-auto my-auto">
                 {!hasMessages && (
                   <h1
                     className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
@@ -1359,8 +1421,12 @@ function NewTopicPageInner() {
                     {username}, 有什么可以帮你的？
                   </h1>
                 )}
-                {/* 空状态也渲染 DeepResearchCard（openWith 后即显示盘问卡，无需先有历史消息） */}
-                <DeepResearchCard onReportReady={handleResearchReportReady} />
+                {/* 空状态也渲染 DeepResearchCard（openWith 后即显示盘问卡，无需先有历史消息）。
+                    仅当无历史消息时在此渲染，避免与对话流顶部（hasMessages 块内）的
+                    DeepResearchCard 重复出现。 */}
+                {!hasMessages && (
+                  <DeepResearchCard onReportReady={handleResearchReportReady} />
+                )}
                 <CommandBox
                   value={input}
                   onChange={setInput}

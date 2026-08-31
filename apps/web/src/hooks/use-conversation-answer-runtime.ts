@@ -66,6 +66,8 @@ export interface UseConversationAnswerRuntimeResult {
   clearMessages: () => void
   /** 从旧 useChat 的 Message[] 加载历史消息 */
   loadLegacyMessages: (messages: LegacyChatMessage[]) => void
+  /** 当前持久化会话 ID（供报告镜像推送前查重） */
+  conversationId: string | null
   /**
    * 直接推送 legacy assistant 消息（绕过 LLM 二次加工）。
    * 用于深度研究报告等需要保留完整章节结构的场景。
@@ -369,6 +371,8 @@ export function useConversationAnswerRuntime(
     error: stream.error,
     activeAnswerId: stream.state.answerId,
     activeRequestId,
+    /** 当前持久化会话 ID（供报告镜像推送前查重） */
+    conversationId,
     sendMessage,
     cancel,
     recover,

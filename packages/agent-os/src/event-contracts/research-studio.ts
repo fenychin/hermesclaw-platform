@@ -26,7 +26,7 @@ import {
 export const RESEARCH_STUDIO_VERSION = "1.0.0"
 export const CLARIFY_RESPONSE_VERSION = "1.0.0"
 export const PLAN_RESPONSE_VERSION = "1.0.0"
-export const RENDER_HTML_VERSION = "1.0.0"
+export const RENDER_HTML_VERSION = "1.1.0"
 export const RESEARCH_STREAM_EVENT_VERSION = "1.0.0"
 
 // ─── Stage 1: Clarify（问题盘问） ────────────────────────────────────
@@ -328,8 +328,15 @@ export const HtmlTableSchema = z.object({
 export type HtmlTable = z.infer<typeof HtmlTableSchema>
 
 /**
+ * 图表类型：bar=横向柱状（对比） / donut=甜甜圈（部分-整体，6 类以内，2026-08-30 增强）
+ */
+export const HtmlChartTypeSchema = z.enum(["bar", "donut"]).default("bar")
+export type HtmlChartType = z.infer<typeof HtmlChartTypeSchema>
+
+/**
  * 单个 Tab 的结构化内容（前端模板组装成 HTML）。
  * 2026-08-30：LLM 只输出结构化数据（避免单次生成超长 HTML 超时），前端用模板渲染。
+ * 2026-08-30 增强：chartType 区分柱状/甜甜圈；statCards 提供 Tab 内迷你指标卡。
  */
 export const HtmlSectionSchema = z.object({
   /** Tab id（前端 CSS :target 切换用） */
@@ -340,6 +347,10 @@ export const HtmlSectionSchema = z.object({
   summary: z.string().min(1).max(280),
   /** 要点列表 */
   bullets: z.array(z.string().min(1).max(280)).default([]),
+  /** 图表类型（默认 bar=柱状对比；donut=甜甜圈部分-整体） */
+  chartType: HtmlChartTypeSchema.optional(),
+  /** Tab 内迷你指标卡（≤4 个，2026-08-30 增强） */
+  statCards: z.array(KpiMetricSchema).max(4).optional(),
   /** 柱状图数据（可选） */
   barChart: z.array(HtmlBarItemSchema).max(12).optional(),
   /** 表格数据（可选） */
@@ -376,6 +387,8 @@ export const RenderHtmlResponseSchema = z.object({
   sections: z.array(HtmlSectionSchema).min(1).max(6),
   /** 警告信息 */
   warnings: z.array(z.string().max(280)).default([]),
+  /** 报告脚注（来源清单 / 免责声明，≤500 字，2026-08-30 增强） */
+  footnote: z.string().max(500).optional(),
   /** 协议版本 */
   version: VersionSchema,
   generatedAt: TimestampSchema,

@@ -90,6 +90,12 @@ export interface ResearchStudioSession {
    * 用下划线前缀避免与契约字段混淆；DeepResearchCard 专用，不写入 API。
    */
   _expanded?: boolean
+
+  /**
+   * 2026-08-30 持久化修复：是否由「报告折叠卡片」恢复而来的会话。
+   * 为 true 时 PreviewStage 会在挂载后自动切换到 HTML 并触发生成，实现"点击卡片→重开报告"。
+   */
+  _restored?: boolean
 }
 
 interface ResearchStudioState {
@@ -149,6 +155,18 @@ interface ResearchStudioState {
   reset: () => void
   /** v3.45 DeepResearchCard：设置浮层展开/折叠 */
   setExpanded: (expanded: boolean) => void
+  /**
+   * 2026-08-30 持久化修复：从对话里的「报告折叠卡片」恢复一个报告会话。
+   * 直接进入 preview 阶段并打开右栏，供 PreviewStage 重新生成/展示 HTML 报告。
+   */
+  restoreFromReport: (input: {
+    topic: string
+    language?: string
+    industryId?: string
+    model?: string
+    synthesis: string
+    sourceUrls: string[]
+  }) => void
 }
 
 // ─── Store 实现 ──────────────────────────────────────────────────────
@@ -399,6 +417,53 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
             htmlLoading: false,
             htmlError: error,
           },
+        },
+      }
+    }),
+
+  restoreFromReport: ({ topic, language, industryId, model, synthesis, sourceUrls }) =>
+    set(() => {
+      const sources = Array.isArray(sourceUrls) ? sourceUrls : []
+      const sourceBlock = sources.length > 0
+        ? "\n\n---\n\n## 参考来源\n\n" +
+          sources.slice(0, 40).map((url: string) => {
+            let display = url
+            try {
+              const p = new URL(url)
+              display = p.hostname + (p.pathname !== "/" ? p.pathname : "")
+            } catch { /* 保持原始 url */ }
+            return `- [${display}](${url})`
+          }).join("\n")
+        : ""
+      // 防重复：报告折叠卡片 payload 里的 synthesis 已带"## 参考来源"（来自 markdownSynthesis），
+      // 若再次拼接会生成两份来源列表。已含该标题时原样保留。
+      const markdownSynthesis = synthesis.includes("## 参考来源") ? synthesis : `${synthesis}${sourceBlock}`
+      return {
+        isOpen: true,
+        stage: "preview",
+        expanded: true,
+        session: {
+          sessionId:
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `studio_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+          topic,
+          language,
+          industryId,
+          model,
+          stream: {
+            subQueries: [],
+            foundSources: [],
+            completedSubQueries: [],
+            synthesis,
+            sources,
+          },
+          preview: {
+            markdownSynthesis,
+            htmlLoading: false,
+            htmlError: undefined,
+          },
+          _restored: true,
         },
       }
     }),

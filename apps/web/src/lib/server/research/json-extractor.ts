@@ -20,6 +20,8 @@
  *   const obj = extractStrictJson(raw)    // unknown（已 safeParse）
  */
 
+import { repairLooseJson } from "../harness-llm"
+
 const JSON_OBJECT_RE = /\{[\s\S]*\}/u
 const JSON_CODE_FENCE_RE = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/gi
 
@@ -52,40 +54,83 @@ export function extractStrictJson(raw: unknown): ExtractResult {
     // 继续后续策略
   }
 
+  const repairedString = repairLooseJson(text)
+  if (repairedString !== text) {
+    try {
+      return { json: JSON.parse(repairedString), strategy: "raw" }
+    } catch {
+      // 继续后续策略
+    }
+  }
+
   // 策略 2：剥离首尾 ```json ... ``` 包裹
   const fenceMatch = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
   if (fenceMatch) {
+    const fenceText = fenceMatch[1].trim()
     try {
-      return { json: JSON.parse(fenceMatch[1].trim()), strategy: "fenced" }
+      return { json: JSON.parse(fenceText), strategy: "fenced" }
     } catch {
-      // 继续
+      const repairedFence = repairLooseJson(fenceText)
+      if (repairedFence !== fenceText) {
+        try {
+          return { json: JSON.parse(repairedFence), strategy: "fenced" }
+        } catch {
+          // 继续
+        }
+      }
     }
   }
 
   // 策略 3：贪婪取第一个完整 JSON object（处理带前缀/后缀文本的情况）
   const firstObjectMatch = text.match(JSON_OBJECT_RE)
   if (firstObjectMatch) {
+    const objText = firstObjectMatch[0]
     try {
-      return { json: JSON.parse(firstObjectMatch[0]), strategy: "first" }
+      return { json: JSON.parse(objText), strategy: "first" }
     } catch {
-      // 继续
+      const repairedObj = repairLooseJson(objText)
+      if (repairedObj !== objText) {
+        try {
+          return { json: JSON.parse(repairedObj), strategy: "first" }
+        } catch {
+          // 继续
+        }
+      }
     }
   }
 
   // 策略 4：寻找内嵌 ```json {block} ```
   const codeBlockMatch = [...text.matchAll(JSON_CODE_FENCE_RE)]
   for (const m of codeBlockMatch) {
+    const blockText = m[1]
     try {
-      return { json: JSON.parse(m[1]), strategy: "fenced" }
+      return { json: JSON.parse(blockText), strategy: "fenced" }
     } catch {
-      continue
+      const repairedBlock = repairLooseJson(blockText)
+      if (repairedBlock !== blockText) {
+        try {
+          return { json: JSON.parse(repairedBlock), strategy: "fenced" }
+        } catch {
+          continue
+        }
+      }
+    }
+  }
+
+  // 策略 5：整体修复（处理裸属性名等松散 JSON）
+  const repairedWhole = repairLooseJson(text)
+  if (repairedWhole !== text) {
+    try {
+      return { json: JSON.parse(repairedWhole), strategy: "raw" }
+    } catch {
+      // 继续
     }
   }
 
   // 全部失败：抛出带原始文本的错误
   const rawPreview = text.slice(0, 500)
   const err = new Error(
-    `LLM 输出无法解析为 JSON（已尝试 raw / fenced / first 三种策略）。原始文本前 500 字符：${rawPreview}`,
+    `LLM 输出无法解析为 JSON（已尝试 raw / fenced / first 三种策略及松散 JSON 修复）。原始文本前 500 字符：${rawPreview}`,
   )
   throw err
 }

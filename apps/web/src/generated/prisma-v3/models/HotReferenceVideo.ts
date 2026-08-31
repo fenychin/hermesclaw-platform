@@ -1153,12 +1153,14 @@ export type $HotReferenceVideoPayload<ExtArgs extends runtime.Types.Extensions.I
     replicaSuccessCount: number
     metadata: runtime.JsonValue | null
     /**
-     * * 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入）
+     * *
+     *    * 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入）
      */
     coverUrl: string | null
     videoUrl: string | null
     /**
-     * * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
+     * *
+     *    * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
      */
     videoArchiveStatus: string
     videoArchiveError: string | null
