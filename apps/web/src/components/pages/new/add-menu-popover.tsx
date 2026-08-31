@@ -44,16 +44,18 @@ import {
   Store,
   Plus,
   AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import type { Connector } from "@/types/connector";
 import { useSmartPosition } from "@/hooks/use-smart-position";
+import { useSubmenuPosition } from "@/hooks/use-submenu-position";
 
-// 一级菜单预估高度：4 项 × ~30px + padding ≈ 140px
+// 一级菜单预估高度：5 项 × ~30px + padding ≈ 170px
 // 留余量避免实际渲染时反向闪烁
-const ESTIMATED_MENU_HEIGHT = 140;
+const ESTIMATED_MENU_HEIGHT = 170;
 
 // ============================================================================
 // 契约类型
@@ -83,6 +85,20 @@ interface BrowserProfileSubmenuItem {
   status: string;
 }
 
+/** 工作空间技能项（/api/skills/list 返回的 active Skill，BUILTIN/EXTERNAL/CUSTOM） */
+interface SkillListItem {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  sourceLabel: string;
+  version?: string;
+  category?: string;
+  automationLevel?: number | null;
+  isValid: boolean;
+  icon: string;
+}
+
 interface AddMenuDropdownProps {
   /** 锚定目标 ref（必填）：+ 按钮的 ref，下拉用 position: fixed 精准对齐 */
   anchorRef: React.RefObject<HTMLElement | null>;
@@ -98,6 +114,10 @@ interface AddMenuDropdownProps {
   selectedPluginIds: string[];
   /** 切换某个插件挂载状态（受控回调，command-box 持有真实 state） */
   onTogglePlugin: (skillId: string) => void;
+  /** 当前对话已挂载的工作空间技能 ID 列表（受控，勾选项 = /api/skills/list 的 id） */
+  selectedSkillIds: string[];
+  /** 切换某个技能挂载状态（受控回调，command-box 持有真实 state） */
+  onToggleSkill: (skillId: string) => void;
   /** 点击"动态浏览器"时回调（由 command-box 透传，调 openLiveSession + openViewer） */
   onOpenLiveBrowser: () => void;
 }
@@ -137,6 +157,8 @@ export function AddMenuDropdown({
   onToggleConnector,
   selectedPluginIds,
   onTogglePlugin,
+  selectedSkillIds,
+  onToggleSkill,
   onOpenLiveBrowser,
 }: AddMenuDropdownProps) {
   const router = useRouter();
@@ -150,6 +172,11 @@ export function AddMenuDropdown({
   const pluginSubmenuRef = useRef<HTMLDivElement | null>(null);
   const pluginSearchInputRef = useRef<HTMLInputElement | null>(null);
   const pluginCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── 技能子菜单 refs（数据源 /api/skills/list，全部 active 技能） ──
+  const skillsItemRef = useRef<HTMLButtonElement | null>(null);
+  const skillSubmenuRef = useRef<HTMLDivElement | null>(null);
+  const skillSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const skillCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // ── 浏览器子菜单 refs（复用连接器/插件子菜单交互模式） ──
   const browserItemRef = useRef<HTMLButtonElement | null>(null);
   const browserSubmenuRef = useRef<HTMLDivElement | null>(null);
@@ -180,6 +207,13 @@ export function AddMenuDropdown({
   const [pluginsLoading, setPluginsLoading] = useState(false);
   const [pluginsError, setPluginsError] = useState<string | null>(null);
 
+  // ── 技能子菜单状态（数据源 /api/skills/list，工作空间全部 active 技能） ──
+  const [skillSubmenuOpen, setSkillSubmenuOpen] = useState(false);
+  const [skillSearchQuery, setSkillSearchQuery] = useState("");
+  const [skills, setSkills] = useState<SkillListItem[] | null>(null);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+
   // ── 浏览器子菜单状态（数据源 /api/browser/profiles，展示 active 画像 + 创建入口） ──
   const [browserSubmenuOpen, setBrowserSubmenuOpen] = useState(false);
   const [browserPos, setBrowserPos] = useState<{ top: number; left: number } | null>(null);
@@ -207,6 +241,15 @@ export function AddMenuDropdown({
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
   }, [plugins, pluginSearchQuery]);
 
+  // ---- 技能子菜单：展示全部 active 技能 + 搜索过滤 ----
+  const visibleSkills = useMemo(() => {
+    if (!skills) return [];
+    const q = skillSearchQuery.trim().toLowerCase();
+    return skills.filter(
+      (s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q),
+    );
+  }, [skills, skillSearchQuery]);
+
   // ---- 插件子菜单展开时自动聚焦搜索框 ----
   useEffect(() => {
     if (!pluginSubmenuOpen) return;
@@ -215,6 +258,15 @@ export function AddMenuDropdown({
     });
     return () => cancelAnimationFrame(raf);
   }, [pluginSubmenuOpen]);
+
+  // ---- 技能子菜单展开时自动聚焦搜索框 ----
+  useEffect(() => {
+    if (!skillSubmenuOpen) return;
+    const raf = requestAnimationFrame(() => {
+      skillSearchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [skillSubmenuOpen]);
 
   // ---- 插件子菜单位置追踪（依赖"插件"项的 ref） ----
   useEffect(() => {
@@ -235,7 +287,15 @@ export function AddMenuDropdown({
     };
   }, [pluginSubmenuOpen]);
 
-  // ---- 浏览器子菜单位置追踪（依赖"动态浏览器"项的 ref） ----
+  // ---- 技能子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡） ----
+  const skillPlacement = useSubmenuPosition({
+    anchorRef: skillsItemRef,
+    submenuRef: skillSubmenuRef,
+    open: skillSubmenuOpen,
+    estimatedHeight: 360,
+  });
+
+  // 浏览器子菜单位置追踪（依赖"动态浏览器"项的 ref）
   useEffect(() => {
     // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
     if (!browserSubmenuOpen) return;
@@ -279,6 +339,32 @@ export function AddMenuDropdown({
       cancelled = true;
     };
   }, [pluginSubmenuOpen, plugins]);
+
+  // ---- 拉取工作空间技能列表（技能子菜单首次展开时触发） ----
+  useEffect(() => {
+    if (!skillSubmenuOpen) return;
+    if (skills !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
+    let cancelled = false;
+    fetchWithWorkspace("/api/skills/list")
+      .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (!ok || j?.success === false) {
+          throw new Error(j?.error?.message || j?.error || "加载技能失败");
+        }
+        const list = (j?.data?.skills ?? []) as SkillListItem[];
+        setSkills(list);
+        setSkillsLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSkillsError(err instanceof Error ? err.message : "加载技能失败");
+        setSkillsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [skillSubmenuOpen, skills]);
 
   // ---- 拉取浏览器画像列表（浏览器子菜单首次展开时触发） ----
   useEffect(() => {
@@ -446,6 +532,37 @@ export function AddMenuDropdown({
     };
   }, []);
 
+  // ---- 技能子菜单 hover 缓冲（同插件/连接器：80ms 延迟关闭） ----
+  const openSkillSubmenu = () => {
+    if (skillCloseTimerRef.current) {
+      clearTimeout(skillCloseTimerRef.current);
+      skillCloseTimerRef.current = null;
+    }
+    setSkillSubmenuOpen(true);
+    if (skills === null) {
+      setSkillsLoading(true);
+      setSkillsError(null);
+    }
+  };
+  const scheduleCloseSkillSubmenu = () => {
+    if (skillCloseTimerRef.current) clearTimeout(skillCloseTimerRef.current);
+    skillCloseTimerRef.current = setTimeout(() => {
+      setSkillSubmenuOpen(false);
+      skillCloseTimerRef.current = null;
+    }, 80);
+  };
+  const cancelCloseSkillSubmenu = () => {
+    if (skillCloseTimerRef.current) {
+      clearTimeout(skillCloseTimerRef.current);
+      skillCloseTimerRef.current = null;
+    }
+  };
+  useEffect(() => {
+    return () => {
+      if (skillCloseTimerRef.current) clearTimeout(skillCloseTimerRef.current);
+    };
+  }, []);
+
   // ---- 浏览器子菜单 hover 缓冲（同连接器：80ms 延迟关闭） ----
   const openBrowserSubmenu = () => {
     if (browserCloseTimerRef.current) {
@@ -515,6 +632,10 @@ export function AddMenuDropdown({
   // 插件挂载切换：不关闭菜单，便于连续多选
   const handleTogglePluginItem = (skillId: string) => {
     onTogglePlugin(skillId);
+  };
+  // 技能挂载切换：不关闭菜单，便于连续多选
+  const handleToggleSkillItem = (skillId: string) => {
+    onToggleSkill(skillId);
   };
   // P3 空态引导 / 管理入口：跳转插件市场
   const handleGoPluginsMarket = () => {
@@ -638,6 +759,33 @@ export function AddMenuDropdown({
           {selectedPluginIds.length > 0 && (
             <span className="text-[10px] font-mono text-primary bg-primary/10 rounded-full px-1.5 py-0.5 shrink-0">
               {selectedPluginIds.length}
+            </span>
+          )}
+          <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
+        </button>
+
+        {/* 5. 技能（hover 展开子菜单：工作空间全部 active 技能多选挂载） */}
+        <button
+          ref={skillsItemRef}
+          type="button"
+          onMouseEnter={openSkillSubmenu}
+          onMouseLeave={scheduleCloseSkillSubmenu}
+          onClick={() => setSkillSubmenuOpen((v) => !v)}
+          className={cn(
+            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+            "text-foreground/80 hover:bg-accent hover:text-foreground",
+            skillSubmenuOpen && "bg-accent text-foreground",
+          )}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={skillSubmenuOpen}
+          data-testid="add-menu-skills"
+        >
+          <Sparkles className="size-3.5 text-foreground/60 shrink-0" />
+          <span className="flex-1 text-left">技能</span>
+          {selectedSkillIds.length > 0 && (
+            <span className="text-[10px] font-mono text-primary bg-primary/10 rounded-full px-1.5 py-0.5 shrink-0">
+              {selectedSkillIds.length}
             </span>
           )}
           <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
@@ -1045,6 +1193,121 @@ export function AddMenuDropdown({
               <span className="flex-1 text-left">创建配置文件</span>
             </button>
           </div>
+        </motion.div>
+      </AnimatePresenceHelper>
+
+      {/* 二级子菜单：技能多选（挂载工作空间 active 技能能力到本轮对话） */}
+      <AnimatePresenceHelper open={skillSubmenuOpen}>
+        <motion.div
+          ref={skillSubmenuRef}
+          initial={{ opacity: 0, y: skillPlacement?.isFlipped ? 8 : -8, x: 0 }}
+          animate={{ opacity: 1, y: 0, x: 0 }}
+          exit={{ opacity: 0, y: skillPlacement?.isFlipped ? 8 : -8, x: 0 }}
+          transition={{ duration: 0.12 }}
+          onMouseEnter={cancelCloseSkillSubmenu}
+          onMouseLeave={scheduleCloseSkillSubmenu}
+          style={{
+            position: "fixed",
+            top: skillPlacement?.top ?? -9999,
+            left: skillPlacement?.left ?? -9999,
+            visibility: skillPlacement ? "visible" : "hidden",
+          }}
+          className={cn(
+            "z-50",
+            "min-w-60 rounded-lg border border-border shadow-xl",
+            "bg-popover text-popover-foreground p-1",
+          )}
+          role="menu"
+          aria-label="技能列表"
+          data-testid="add-menu-skill-submenu"
+        >
+          {/* 顶部搜索框 */}
+          <div className="px-1 pb-1.5">
+            <div className="relative">
+              <SearchIcon className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+              <input
+                ref={skillSearchInputRef}
+                type="text"
+                value={skillSearchQuery}
+                onChange={(e) => setSkillSearchQuery(e.target.value)}
+                placeholder="搜索技能"
+                aria-label="搜索技能"
+                className={cn(
+                  "w-full h-7 pl-7 pr-2 text-[12px]",
+                  "bg-accent/30 border border-border/60 rounded-md",
+                  "outline-none focus:border-primary/50 focus:bg-background",
+                  "placeholder:text-muted-foreground/70",
+                  "transition-colors",
+                )}
+                data-testid="add-menu-skill-search"
+                onMouseDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+            </div>
+          </div>
+
+          {/* 加载 / 错误 / 空态 */}
+          {skillsLoading && (
+            <div className="flex items-center gap-2 px-2.5 py-3 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>正在加载技能…</span>
+            </div>
+          )}
+
+          {skillsError && (
+            <div className="px-2.5 py-2 text-[12px] text-red-500">{skillsError}</div>
+          )}
+
+          {skills && skills.length === 0 && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
+              当前工作空间还没有可挂载的技能
+            </div>
+          )}
+
+          {skills && skills.length > 0 && visibleSkills.length === 0 && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
+              {skillSearchQuery
+                ? `未找到与 "${skillSearchQuery}" 匹配的技能`
+                : "暂无可挂载的技能"}
+            </div>
+          )}
+
+          {/* 技能列表（按来源徽标分组展示，勾选 = 挂载到本轮对话） */}
+          {visibleSkills.length > 0 && (
+            <div className="max-h-52 overflow-y-auto" data-testid="add-menu-skill-list">
+              {visibleSkills.map((s) => {
+                const checked = selectedSkillIds.includes(s.id);
+                const srcBadge =
+                  s.sourceLabel === "内置"
+                    ? "bg-sky-500/10 border-sky-500/20 text-sky-500"
+                    : s.sourceLabel === "外部"
+                      ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600"
+                      : "bg-violet-500/10 border-violet-500/20 text-violet-500";
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleToggleSkillItem(s.id)}
+                    className={cn(
+                      "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors text-left",
+                      "text-foreground/80 hover:bg-accent hover:text-foreground",
+                      checked && "bg-accent/60 text-foreground",
+                    )}
+                    role="menuitemcheckbox"
+                    aria-checked={checked}
+                    title={s.description || s.name}
+                    data-testid={`add-menu-skill-${s.id}`}
+                  >
+                    <CheckMark checked={checked} />
+                    <span className="flex-1 truncate">{s.name}</span>
+                    <span className={cn("inline-flex items-center shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold", srcBadge)}>
+                      {s.sourceLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </motion.div>
       </AnimatePresenceHelper>
     </>

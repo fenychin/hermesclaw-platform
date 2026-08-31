@@ -528,7 +528,7 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[]) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
@@ -542,6 +542,7 @@ function NewTopicPageInner() {
       selectedConnectorIds?.length && "连接器",
       images?.length && "图片",
       pluginSkillIds?.length && "插件",
+      selectedSkillIds?.length && "技能",
       liveBrowserSessionId && "动态浏览器",
       activeAgentId && "智能体绑定",
       deepMode && "深度模式",
@@ -724,7 +725,9 @@ function NewTopicPageInner() {
     const finalSystemPrompt = filesContext
       ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContext}`
       : enhancedSystemPrompt;
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), pluginSkillIds);
+    // 技能挂载：/api/skills/list 的 Skill.id 与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
+    const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片

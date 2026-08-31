@@ -332,11 +332,13 @@ export async function handleChatPost(
     }
   }
 
-  // ═══ 插件挂载注入（P1 显式 + P2 常驻目录） ═══
+  // ═══ 插件/技能挂载注入（P1 显式 + P2 常驻目录） ═══
   // P2：常驻目录 — 每次对话附带已安装外部插件清单（id/名称/一句话能力），
   //      让 LLM 感知可用插件，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
-  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds 时注入完整 SKILL.md（本轮生效）。
-  // 校验：workspace 隔离 + source=EXTERNAL + status=active，失败静默降级不阻断对话。
+  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds（插件+技能合并传递）时注入完整 SKILL.md（本轮生效）。
+  //      注意：pluginSkillIds 既含 EXTERNAL 插件 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
+  //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
+  // 校验：workspace 隔离 + status=active，失败静默降级不阻断对话。
   try {
     const pluginSkills = await prisma.skill.findMany({
       where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
@@ -350,22 +352,28 @@ export async function handleChatPost(
         .map((s) => `- ${s.name}: ${s.description}`)
         .join("\n");
       systemContextAppend += `\n\n[已安装插件目录]\n当前工作空间已安装以下外部插件（技能能力）。当用户消息提及某个插件或其能力关键词时，优先按该插件的能力方式处理；若需完整使用说明，提示用户通过输入框 + 菜单勾选挂载该插件。\n${catalog}`;
+    }
 
-      // P1 显式挂载（完整 SKILL.md，仅勾选项）
-      const selected = pluginSkills.filter((s) => p.pluginSkillIds?.includes(s.id));
-      if (selected.length > 0) {
-        const mounted = selected
+    // P1 显式挂载（完整 SKILL.md，仅勾选项；覆盖插件与技能全部来源）
+    const p1Ids = p.pluginSkillIds?.filter(Boolean) ?? [];
+    if (p1Ids.length > 0) {
+      const mountedSkills = await prisma.skill.findMany({
+        where: { workspaceId: ctx.workspaceId, id: { in: p1Ids }, status: "active" },
+        select: { id: true, name: true, description: true, skillMdContent: true, source: true },
+      });
+      if (mountedSkills.length > 0) {
+        const mounted = mountedSkills
           .map((s) => `### ${s.name}\n${s.skillMdContent?.trim() || `（无 SKILL.md，能力简述：${s.description}）`}`)
           .join("\n\n");
-        systemContextAppend += `\n\n[已挂载插件 — 用户显式勾选，本轮对话生效]\n以下是用户为本轮对话挂载的插件完整能力说明，请按其指引处理相关请求：\n${mounted}`;
-        logger.info("chat.plugin.mounted", {
+        systemContextAppend += `\n\n[已挂载能力 — 用户显式勾选，本轮对话生效]\n以下是用户为本轮对话挂载的技能完整能力说明，请按其指引处理相关请求：\n${mounted}`;
+        logger.info("chat.skill.mounted", {
           workspaceId: ctx.workspaceId, traceId,
-          mountedCount: selected.length, mountedSkills: selected.map((s) => s.name),
+          mountedCount: mountedSkills.length, mountedSkills: mountedSkills.map((s) => s.name),
         });
       }
     }
   } catch (err) {
-    logger.warn("[chat/route] 插件注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
+    logger.warn("[chat/route] 插件/技能注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
   }
 
   writeAuditLog({

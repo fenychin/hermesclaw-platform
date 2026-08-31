@@ -16,8 +16,10 @@ import {
   Plug,
   Brain,
   Store,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
 import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
@@ -80,8 +82,8 @@ async function compressImageDataUri(dataUri: string, maxSide: number): Promise<s
 interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
-  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载插件对应 Skill ID） */
-  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[]) => void;
+  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载插件对应 Skill ID；selectedSkillIds 为挂载的工作空间技能 ID） */
+  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => void;
   /**
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
@@ -212,6 +214,35 @@ export function CommandBox({
     });
   }, []);
 
+  // ── 本轮对话已挂载的工作空间技能（id 列表 = + 菜单技能子菜单勾选项） ──
+  // 发送时以 selectedSkillIds 传给 /api/chat，后端注入完整 SKILL.md（独立于插件的技能挂载通道）
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  // id → 技能名称/来源 映射（chips 回显用）
+  const [skillNameMap, setSkillNameMap] = useState<Record<string, { name: string; sourceLabel?: string }>>({});
+  const handleToggleSkill = useCallback((skillId: string) => {
+    setSelectedSkillIds((prev) =>
+      prev.includes(skillId) ? prev.filter((x) => x !== skillId) : [...prev, skillId],
+    );
+    setSkillNameMap((prev) => {
+      if (prev[skillId]) return prev;
+      fetchWithWorkspace("/api/skills/list")
+        .then((res) => res.json())
+        .then((json) => {
+          const list = json?.data?.skills;
+          if (!Array.isArray(list)) return;
+          const found = list.find((s: { id?: string }) => s.id === skillId);
+          if (found) {
+            setSkillNameMap((sm) => ({
+              ...sm,
+              [skillId]: { name: found.name, sourceLabel: found.sourceLabel },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
+  }, []);
+
   // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
   // 嗅探态（pure derived）：从 value 实时计算 detectSearchIntent(value)
   // 激活态（user intent）：用户点击 Globe 后置 true
@@ -316,10 +347,11 @@ export function CommandBox({
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
       // pluginSkillIds：+ 菜单勾选的挂载插件（后端注入完整 SKILL.md）
-      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts, selectedPluginIds);
+      // selectedSkillIds：+ 菜单勾选的工作空间技能（后端注入完整 SKILL.md）
+      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts, selectedPluginIds, selectedSkillIds);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
-  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds, selectedPluginIds]);
+  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds, selectedPluginIds, selectedSkillIds]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -590,6 +622,40 @@ export function CommandBox({
         </div>
       )}
 
+      {/* 已挂载技能 chips 回馈（对齐插件/连接器 UX） */}
+      {selectedSkillIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-skills-chips">
+          {selectedSkillIds.map((skillId) => {
+            const info = skillNameMap[skillId];
+            return (
+              <div
+                key={`skill-${skillId}`}
+                className="flex items-center gap-1.5 bg-violet-500/10 text-xs px-2.5 py-1 rounded-lg border border-violet-500/25 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Sparkles className="size-3 text-violet-500 shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.name ?? "技能"}
+                </span>
+                {info?.sourceLabel && (
+                  <span className="text-[9px] text-violet-500 bg-violet-500/10 border border-violet-500/20 rounded-full px-1 py-px shrink-0">
+                    {info.sourceLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleToggleSkill(skillId)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="取消挂载技能"
+                  aria-label={`取消挂载技能 ${info?.name ?? skillId}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <textarea
         ref={textareaRef}
         value={value}
@@ -644,6 +710,8 @@ export function CommandBox({
                   onToggleConnector={handleToggleConnector}
                   selectedPluginIds={selectedPluginIds}
                   onTogglePlugin={handleTogglePlugin}
+                  selectedSkillIds={selectedSkillIds}
+                  onToggleSkill={handleToggleSkill}
                   onOpenLiveBrowser={() => {
                     onOpenLiveBrowser?.();
                   }}

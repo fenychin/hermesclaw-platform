@@ -154,7 +154,7 @@ function ProjectChatInner({
   // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
   // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
-  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[]) => {
+  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
     const apiModelId = getApiModelId();
@@ -211,7 +211,9 @@ function ProjectChatInner({
     // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
     // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, undefined, undefined, pluginSkillIds);
+    // 技能挂载：与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
+    const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
     clearNewTopicInput();
   }, [
     input,
