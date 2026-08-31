@@ -274,9 +274,65 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
               }
             }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 4)
           : undefined
-        // chartType：bar / donut，非法值回退 "bar"
+        // chartType：bar / donut / timeline / heatmap / radar，非法值回退 "bar"
         const rawChartType = asString(sec.chartType)
-        const chartType = rawChartType === "donut" ? "donut" : "bar"
+        const chartType = ["donut", "timeline", "heatmap", "radar"].includes(rawChartType)
+          ? rawChartType
+          : "bar"
+        // timeline：时间轴（date/title/description/type）
+        const timeline = Array.isArray(sec.timeline)
+          ? sec.timeline.map((t) => {
+              if (typeof t !== "object" || t === null) return null
+              const tt = t as Record<string, unknown>
+              const evType = asString(tt.type)
+              return {
+                date: asString(tt.date),
+                title: asString(tt.title),
+                description: asString(tt.description),
+                type: ["milestone", "regulation", "risk", "default"].includes(evType)
+                  ? evType
+                  : "default",
+              }
+            }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 14)
+          : undefined
+        // heatmap：热力图（columns/rows/data/higherIsBetter）
+        let heatmap: Record<string, unknown> | undefined
+        if (typeof sec.heatmap === "object" && sec.heatmap !== null) {
+          const hm = sec.heatmap as Record<string, unknown>
+          const data = Array.isArray(hm.data)
+            ? hm.data
+                .map((row) => Array.isArray(row)
+                  ? row.map((c) => {
+                      const n = typeof c === "string" ? Number(c) : typeof c === "number" ? c : NaN
+                      return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0
+                    })
+                  : [])
+                .filter((row) => row.length > 0)
+            : []
+          heatmap = {
+            columns: Array.isArray(hm.columns) ? hm.columns.map((c) => asString(c)).filter(Boolean) : [],
+            rows: Array.isArray(hm.rows) ? hm.rows.map((r) => asString(r)).filter(Boolean) : [],
+            data,
+            higherIsBetter: typeof hm.higherIsBetter === "boolean" ? hm.higherIsBetter : true,
+          }
+        }
+        // radar：五维雷达（name/axes[{axis,value}]）
+        let radar: Record<string, unknown> | undefined
+        if (typeof sec.radar === "object" && sec.radar !== null) {
+          const rd = sec.radar as Record<string, unknown>
+          const axes = Array.isArray(rd.axes)
+            ? rd.axes.map((a) => {
+                if (typeof a !== "object" || a === null) return null
+                const aa = a as Record<string, unknown>
+                const v = typeof aa.value === "string" ? Number(aa.value) : typeof aa.value === "number" ? aa.value : NaN
+                return {
+                  axis: asString(aa.axis),
+                  value: Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0,
+                }
+              }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 8)
+            : []
+          radar = { name: asString(rd.name), axes }
+        }
         return {
           id: asString(sec.id) || `sec_${asString(sec.title).slice(0, 8) || "x"}`,
           title: stitle,
@@ -285,6 +341,9 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
           chartType,
           ...(statCards ? { statCards } : {}),
           ...(barChart ? { barChart } : {}),
+          ...(timeline ? { timeline } : {}),
+          ...(heatmap ? { heatmap } : {}),
+          ...(radar ? { radar } : {}),
           ...(table ? { table } : {}),
         }
       }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 6)

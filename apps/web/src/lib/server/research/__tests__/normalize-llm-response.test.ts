@@ -184,6 +184,100 @@ describe("normalizeJsonToContract · renderHtml", () => {
     const raw2 = { topic: "t", sections: [] }
     expect(normalizeJsonToContract(raw2, "renderHtml").footnote).toBeUndefined()
   })
+
+  it("chartType 识别 timeline/heatmap/radar，非法值回退 bar", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        { id: "s1", title: "A", bullets: ["a"], chartType: "timeline" },
+        { id: "s2", title: "B", bullets: ["b"], chartType: "heatmap" },
+        { id: "s3", title: "C", bullets: ["c"], chartType: "radar" },
+        { id: "s4", title: "D", bullets: ["d"], chartType: "scatter" }, // 非法 → bar
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    expect(out.sections[0].chartType).toBe("timeline")
+    expect(out.sections[1].chartType).toBe("heatmap")
+    expect(out.sections[2].chartType).toBe("radar")
+    expect(out.sections[3].chartType).toBe("bar")
+  })
+
+  it("timeline 归一化 date/title/description/type，type 兜底 default", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          bullets: ["a"],
+          chartType: "timeline",
+          timeline: [
+            { date: "2025-06", title: "法规", description: "出口门槛", type: "regulation" },
+            { date: "2025-10", title: "中试", description: "能量密度提升", type: "bogus" }, // 非法 → default
+          ],
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const tl = out.sections[0].timeline
+    expect(tl).toHaveLength(2)
+    expect(tl[0].type).toBe("regulation")
+    expect(tl[1].type).toBe("default")
+    expect(tl[0].date).toBe("2025-06")
+  })
+
+  it("heatmap 归一化值矩阵 0-100，higherIsBetter 缺省 true", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          bullets: ["a"],
+          chartType: "heatmap",
+          heatmap: {
+            columns: ["成本", "性能"],
+            rows: ["甲", "乙"],
+            data: [[80, 120], ["50", 70]], // 120 钳制 100；"50" 转数字
+          },
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const hm = out.sections[0].heatmap
+    expect(hm.columns).toEqual(["成本", "性能"])
+    expect(hm.rows).toEqual(["甲", "乙"])
+    expect(hm.data[0]).toEqual([80, 100])
+    expect(hm.data[1]).toEqual([50, 70])
+    expect(hm.higherIsBetter).toBe(true)
+  })
+
+  it("radar 归一化 axes 0-100，缺少 axis 名仍保留", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          bullets: ["a"],
+          chartType: "radar",
+          radar: {
+            name: "宁德时代",
+            axes: [
+              { axis: "市占率", value: "95" },
+              { axis: "盈利", value: 120 }, // 钳制 100
+            ],
+          },
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const rd = out.sections[0].radar
+    expect(rd.name).toBe("宁德时代")
+    expect(rd.axes).toHaveLength(2)
+    expect(rd.axes[0]).toEqual({ axis: "市占率", value: 95 })
+    expect(rd.axes[1]).toEqual({ axis: "盈利", value: 100 })
+  })
 })
 
 describe("normalizeJsonToContract · LLM 别名字段兼容（2026-08-30 修复）", () => {

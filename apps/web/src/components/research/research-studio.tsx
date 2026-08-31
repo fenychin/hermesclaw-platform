@@ -77,19 +77,6 @@ export function ResearchStudio() {
         </Button>
       </div>
 
-      {/* 阶段提示条 */}
-      <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-muted/30 shrink-0">
-        <Telescope className="size-3.5 text-primary" />
-        <span className="text-xs font-medium text-foreground">
-          {stage === "stream" ? "流式检索中" : "研究报告"}
-        </span>
-        <span className="text-[11px] text-muted-foreground">
-          {stage === "stream"
-            ? "AI 助手正在多源检索并聚合证据"
-            : "右上角可生成 HTML 交互预览"}
-        </span>
-      </div>
-
       {/* 展示主体 */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <AnimatePresence mode="wait">

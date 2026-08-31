@@ -422,6 +422,85 @@ describe("RenderHtmlResponse", () => {
     expect(r.sections[0].id).toBe("s1")
   })
 
+  it("支持 timeline/heatmap/radar 分析图谱（2026-09-01）", () => {
+    const r = RenderHtmlResponseSchema.parse({
+      topic: "动力电池行业",
+      kpiMetrics: [],
+      sections: [
+        {
+          id: "tl",
+          title: "时间轴",
+          summary: "关键节点",
+          chartType: "timeline",
+          timeline: [
+            { date: "2026年8月18日", title: "欧盟法规落地", description: "碳足迹新规生效", type: "regulation" },
+            { date: "2027年1月1日", title: "产能投产", description: "新产线量产" },
+          ],
+        },
+        {
+          id: "hm",
+          title: "热力图",
+          summary: "能力矩阵",
+          chartType: "heatmap",
+          heatmap: {
+            columns: ["成本", "性能", "安全"],
+            rows: ["宁德时代", "比亚迪"],
+            data: [[80, 70, 90], [60, 88, 75]],
+            higherIsBetter: true,
+          },
+        },
+        {
+          id: "rd",
+          title: "五维雷达",
+          summary: "能力画像",
+          chartType: "radar",
+          radar: {
+            name: "宁德时代",
+            axes: [{ axis: "市占率", value: 90 }, { axis: "研发", value: 82 }, { axis: "全球化", value: 65 }],
+          },
+        },
+      ],
+      warnings: [],
+      version: RESEARCH_STUDIO_VERSION,
+      generatedAt: "2026-09-01T10:00:00Z",
+    })
+    expect(r.sections[0].timeline?.[1].type).toBe("default")
+    expect(r.sections[1].heatmap?.data[0][0]).toBe(80)
+    expect(r.sections[2].radar?.axes).toHaveLength(3)
+  })
+
+  it("chartType 缺省为 bar", () => {
+    const r = RenderHtmlResponseSchema.parse({
+      topic: "x",
+      kpiMetrics: [],
+      sections: [{ id: "s1", title: "T", summary: "s" }],
+      version: RESEARCH_STUDIO_VERSION,
+      generatedAt: "2026-09-01T10:00:00Z",
+    })
+    expect(r.sections[0].chartType).toBe("bar")
+  })
+
+  it("非法 radar（超过 8 维）被拒", () => {
+    const axes = Array.from({ length: 9 }, (_, i) => ({ axis: `d${i}`, value: 50 }))
+    expect(RenderHtmlResponseSchema.safeParse({
+      topic: "x",
+      kpiMetrics: [],
+      sections: [{ id: "s1", title: "T", summary: "s", chartType: "radar", radar: { name: "N", axes } }],
+      version: RESEARCH_STUDIO_VERSION,
+      generatedAt: "2026-09-01T10:00:00Z",
+    }).success).toBe(false)
+  })
+
+  it("非法 heatmap（单元格越界 0-100）被拒", () => {
+    expect(RenderHtmlResponseSchema.safeParse({
+      topic: "x",
+      kpiMetrics: [],
+      sections: [{ id: "s1", title: "T", summary: "s", chartType: "heatmap", heatmap: { columns: ["a"], rows: ["b"], data: [[101]] } }],
+      version: RESEARCH_STUDIO_VERSION,
+      generatedAt: "2026-09-01T10:00:00Z",
+    }).success).toBe(false)
+  })
+
   it("sections 少于 1 被拒", () => {
     expect(RenderHtmlResponseSchema.safeParse({
       topic: "x",

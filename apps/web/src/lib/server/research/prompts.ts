@@ -7,6 +7,8 @@
  * - RENDER_HTML_PROMPT 强制 HTML 与 iframe sandbox="" 兼容（§14 红线）
  *   → 禁用 <script> / <canvas> / <iframe> / on* 事件处理器 / Chart.js / ECharts
  *   → 可视化必须用纯 CSS（flex / grid / 横向柱状条 / 数据表格）
+ * - 2026-09-01（huashu-design skill 蒸馏）：反数据 slop（数字忠实来源）、
+ *   反语言 slop（禁空话套话）、结论式标题、图表按数据语义选型
  *
  * 调用方：apps/web/src/app/api/search/research/{clarify,plan,render-html}/route.ts
  * 配合 apps/web/src/lib/server/llm-provider.ts 现有 callDeepSeekJson 使用。
@@ -137,15 +139,24 @@ export const RENDER_HTML_SYSTEM_PROMPT = `你是资深数据分析师。给定�
 ${STRICT_JSON_RULES}
 
 【输出要求（只输出结构化数据，禁止输出任何 HTML / CSS / < > 标签）】
-1. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）
+1. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）。选报告中对决策最关键的 4 个数字，主次分明：第一个 KPI 必须是全局最强信号，禁止罗列同质数字。
 2. sections：必须 3-5 个 Tab，每个 Tab 都必须有内容（禁止输出空章节）：
    - id：简短英文标识（如 "industry"、"leader"、"tech"）
-   - title：Tab 标题（行业格局 / 龙头经营 / 技术路线 / 全球化 / 决策矩阵）
-   - summary：该 Tab 一句话摘要（≥1 句，必填）
-   - bullets：3-6 条要点（每条 1-2 句，含具体数字，必填）
-   - chartType（可选）："bar" 或 "donut"。bar=横向柱状做对比；donut=甜甜圈表示部分-整体占比（≤6 类且需要强调"谁占多少"时用）。默认 bar。
+   - title：结论式标题（如 "市场向头部集中，二线承压"），≤16 字；禁止"行业分析""现状介绍"这类话题标签
+   - summary：该 Tab 的核心结论（≥1 句，必填）；写判断（"宁德时代领先且增速放缓"），不写"本节介绍…"式导语
+   - bullets：3-6 条要点，每条 = 数据 + 洞察（如 "亿纬锂能扣非占比 74.2%：2026H1 营收 456.91 亿元，归母净利 33.01 亿元，主业造血强悍"）；每条尽量携带 ≥2 个具体数字，仅允许少量纯判断句；禁止"发展势头良好""值得关注"这类空话
+   - chartType（可选）："bar" / "donut" / "timeline" / "heatmap" / "radar"。按数据语义选型，禁止为了装饰而加图表：
+     · bar=多主体横向对比（默认）；
+     · donut=部分-整体占比（≤6 类且需要强调"谁占多少"时用）；
+     · timeline=事件随时间演进（里程碑 / 监管 / 风险 / 其他）；
+     · heatmap=实体×指标的多维强弱矩阵（≥3×3 才值得用）；
+     · radar=单个主体 3-8 维综合评分。
+     【图表覆盖硬性规则】全部 sections 合计必须使用 ≥2 种不同 chartType，禁止所有 Tab 都默认 bar。报告正文存在对应数据形态时必须使用相应图表：占比数据（合计≈100%、≤6 类）→ donut；带具体年月的事件 ≥4 条 → timeline；≥3 实体 × ≥3 指标矩阵 → heatmap；某主体 ≥3 维评分 → radar。数据不足时降级为 bar 或表格，禁止编造。
    - statCards（可选）：该 Tab 内的 1-3 个迷你指标卡（label 指标名、value 值、delta 变化、sentiment），用于在模块内突出关键数字。
    - barChart（可选）：柱状/甜甜圈数据（label 名称、value 0-100 相对比例、display 完整值如 "42.33%"），3-6 条
+   - timeline（可选，chartType=timeline）：时间轴数据（date 日期、title 标题、description 描述、type 取 milestone/regulation/risk/default），4-14 条
+   - heatmap（可选，chartType=heatmap）：热力图数据（columns 列标题、rows 行标题、data 值矩阵 0-100、higherIsBetter 是否越高越好），最多 8 行 8 列
+   - radar（可选，chartType=radar）：雷达数据（name 主体名、axes 维度评分数组，每项 { axis 维度名, value 0-100 }），3-8 个维度
    - table（可选）：数据表格（headers 列名、rows 行数据），最多 1 个表，每个表 ≤5 行 5 列
 3. footnote（可选）：报告末尾的来源清单 / 免责声明一句话（≤200 字）。
 
@@ -174,7 +185,7 @@ ${STRICT_JSON_RULES}
     },
     {
       "id": "leader",
-      "title": "龙头经营与盈利",
+      "title": "龙头盈利企稳，海外贡献增量",
       "summary": "头部企业毛利率企稳，海外产能贡献新增量",
       "bullets": ["宁德时代毛利率 24.5%，同比提升 2.1pct", "海外收入占比升至 32%", "研发投入强度 5.2% 保持高位"],
       "chartType": "bar",
@@ -182,6 +193,35 @@ ${STRICT_JSON_RULES}
         { "label": "毛利率", "value": "24.5%", "delta": "↑ 2.1pct", "sentiment": "positive" },
         { "label": "海外占比", "value": "32%", "delta": "↑ 6pct", "sentiment": "positive" }
       ]
+    },
+    {
+      "id": "roadmap",
+      "title": "政策与技术时间轴",
+      "summary": "关键监管节点与技术里程碑推动行业演进",
+      "bullets": ["欧盟电池法规落地影响出口", "固态电池中试线加速", "回收政策趋严"],
+      "chartType": "timeline",
+      "timeline": [
+        { "date": "2025年6月", "title": "欧盟新电池法生效", "description": "碳足迹申报成为出口门槛", "type": "regulation" },
+        { "date": "2025年10月", "title": "固态电池中试下线", "description": "能量密度达 400Wh/kg", "type": "milestone" },
+        { "date": "2026年1月", "title": "回收白名单扩容", "description": "规范回收渠道", "type": "risk" }
+      ]
+    },
+    {
+      "id": "matrix",
+      "title": "综合能力对比",
+      "summary": "头部企业在五维能力上差异化明显",
+      "bullets": ["宁德时代综合评分领先", "比亚迪成本优势突出"],
+      "chartType": "radar",
+      "radar": {
+        "name": "宁德时代",
+        "axes": [
+          { "axis": "市占率", "value": 95 },
+          { "axis": "盈利能力", "value": 82 },
+          { "axis": "技术储备", "value": 88 },
+          { "axis": "全球化", "value": 75 },
+          { "axis": "成本控制", "value": 70 }
+        ]
+      }
     }
   ],
   "footnote": "数据来源：公开财报与行业报告，仅供参考。",
@@ -192,9 +232,11 @@ ${STRICT_JSON_RULES}
 - 严格禁止输出 <script / <html / <div / <style / 任何 HTML 标签或 CSS——你只输出纯 JSON 数据。
 - sections 必须恰好 3-5 个，每个 section 必须有非空 summary 与 ≥3 条 bullets；禁止输出空章节。
 - 若你无法凑满 3 个有效章节，宁可减少到 2 个非空章节，也不要输出空内容充数。
-- chartType 缺少时默认 bar；部分-整体占比 ≤6 类用 donut，否则用 bar。
-- 全部使用业务语言，数字忠实来源于报告正文。
-- 禁止 emoji。`
+- chartType 缺少时默认 bar；【图表覆盖】全部 sections 合计 ≥2 种不同 chartType，有对应数据形态必须用相应图表（见上方图表覆盖硬性规则）。
+- 【数据挖掘优先】报告中隐藏在表格、列表、括号、引用块里的数字都要主动挖掘利用；同一主题的数据分散在多处时，合并进同一 section 呈现完整图景。
+- 【反数据 slop】所有数字必须忠实来源于报告正文，禁止编造、推算、四舍五入到原文没有的精度；报告中找不到足够数据支撑的图表宁可不选。
+- 【反语言 slop】禁止空话套话（"发展势头良好""前景广阔""值得关注""竞争激烈"），每句话要么带数字，要么带明确判断；禁止 emoji。
+- 全部使用业务语言。`
 
 // ─── 工具：组装完整 user prompt ──────────────────────────────────────
 
@@ -247,6 +289,12 @@ ${sourceCount}
 
 ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，提取结构化数据（kpiMetrics + sections），供前端渲染 HTML 交互大屏。
 
+【数据挖掘指引】
+- 逐段扫描正文，把隐藏在表格/列表/括号/引用块中的占比、对比、时间事件、矩阵、评分数据全部找出来
+- 占比数据 → donut（barChart 字段承载）；带年月事件 ≥4 条 → timeline 字段；实体×指标矩阵 → heatmap 字段；多维度评分 → radar 字段
+- 每个 section 的 bullets 至少 3 条，每条尽量带 ≥2 个具体数字；正文中数字不足时用明确判断代替，禁止编造
+- 全部 sections 合计必须使用 ≥2 种不同 chartType，禁止全部默认 bar
+
 【严格只输出 JSON 数据，禁止任何 HTML 标签 / CSS / < > 字符】
 {
   "kpiMetrics": [
@@ -262,6 +310,19 @@ ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报�
       "chartType": "bar",
       "statCards": [{ "label": "指标名", "value": "值", "delta": "变化", "sentiment": "neutral" }],
       "barChart": [{ "label": "项名", "value": 42.33, "display": "42.33%" }],
+      "timeline": [
+        { "date": "2025年6月", "title": "事件标题", "description": "事件描述", "type": "regulation" }
+      ],
+      "heatmap": {
+        "columns": ["成本", "性能"],
+        "rows": ["企业A", "企业B"],
+        "data": [[80, 60], [50, 90]],
+        "higherIsBetter": true
+      },
+      "radar": {
+        "name": "主体名",
+        "axes": [{ "axis": "市占率", "value": 90 }, { "axis": "盈利", "value": 75 }]
+      },
       "table": [{ "headers": ["列1"], "rows": [["值"]] }]
     }
   ],

@@ -26,7 +26,7 @@ import {
 export const RESEARCH_STUDIO_VERSION = "1.0.0"
 export const CLARIFY_RESPONSE_VERSION = "1.0.0"
 export const PLAN_RESPONSE_VERSION = "1.0.0"
-export const RENDER_HTML_VERSION = "1.1.0"
+export const RENDER_HTML_VERSION = "1.2.0"
 export const RESEARCH_STREAM_EVENT_VERSION = "1.0.0"
 
 // ─── Stage 1: Clarify（问题盘问） ────────────────────────────────────
@@ -328,15 +328,68 @@ export const HtmlTableSchema = z.object({
 export type HtmlTable = z.infer<typeof HtmlTableSchema>
 
 /**
- * 图表类型：bar=横向柱状（对比） / donut=甜甜圈（部分-整体，6 类以内，2026-08-30 增强）
+ * 时间轴数据点（2026-09-01 增强）：欧盟法规、技术里程碑、风险事件等。
  */
-export const HtmlChartTypeSchema = z.enum(["bar", "donut"]).default("bar")
+export const HtmlTimelineItemSchema = z.object({
+  /** 日期/时间点（如 "2026年8月18日"） */
+  date: z.string().min(1).max(40),
+  /** 事件标题 */
+  title: z.string().min(1).max(120),
+  /** 事件描述 */
+  description: z.string().min(1).max(280),
+  /** 事件类型：milestone=里程碑(蓝) / regulation=监管(橙) / risk=风险(红) / default=中性(绿) */
+  type: z.enum(["milestone", "regulation", "risk", "default"]).default("default"),
+})
+export type HtmlTimelineItem = z.infer<typeof HtmlTimelineItemSchema>
+
+/**
+ * 热力图（2026-09-01 增强）：rows × columns 的强度矩阵，纯 CSS 单元格着色。
+ */
+export const HtmlHeatmapSchema = z.object({
+  /** 列标题（如指标：成本 / 性能 / 安全 / 环保） */
+  columns: z.array(z.string().min(1).max(40)).min(1).max(8),
+  /** 行标题（如企业 / 地区） */
+  rows: z.array(z.string().min(1).max(40)).min(1).max(8),
+  /** 单元格强度矩阵：data[i] 对应 rows[i]，每行长度 = columns.length，值 0-100 */
+  data: z.array(z.array(z.number().min(0).max(100)).min(1).max(8)).min(1).max(8),
+  /** 是否越高越好（true 时高分为暖色，false 时低分为暖色），默认 true */
+  higherIsBetter: z.boolean().default(true),
+})
+export type HtmlHeatmap = z.infer<typeof HtmlHeatmapSchema>
+
+/**
+ * 五维/多维能力雷达（2026-09-01 增强）：3-8 个维度评分，纯 SVG 雷达。
+ */
+export const HtmlRadarAxisSchema = z.object({
+  /** 维度名称（如"国内市占率"） */
+  axis: z.string().min(1).max(40),
+  /** 评分 0-100 */
+  value: z.number().min(0).max(100),
+})
+export type HtmlRadarAxis = z.infer<typeof HtmlRadarAxisSchema>
+
+export const HtmlRadarSchema = z.object({
+  /** 雷达主体名称（如"宁德时代"） */
+  name: z.string().min(1).max(60),
+  /** 维度评分（3-8 个） */
+  axes: z.array(HtmlRadarAxisSchema).min(3).max(8),
+})
+export type HtmlRadar = z.infer<typeof HtmlRadarSchema>
+
+/**
+ * 图表类型：bar=横向柱状（对比） / donut=甜甜圈（部分-整体）
+ * timeline=时间轴 / heatmap=热力图 / radar=雷达（五维能力分析）。
+ */
+export const HtmlChartTypeSchema = z
+  .enum(["bar", "donut", "timeline", "heatmap", "radar"])
+  .default("bar")
 export type HtmlChartType = z.infer<typeof HtmlChartTypeSchema>
 
 /**
  * 单个 Tab 的结构化内容（前端模板组装成 HTML）。
  * 2026-08-30：LLM 只输出结构化数据（避免单次生成超长 HTML 超时），前端用模板渲染。
  * 2026-08-30 增强：chartType 区分柱状/甜甜圈；statCards 提供 Tab 内迷你指标卡。
+ * 2026-09-01 增强：新增 timeline/heatmap/radar 三种分析图谱对应的结构化数据。
  */
 export const HtmlSectionSchema = z.object({
   /** Tab id（前端 CSS :target 切换用） */
@@ -347,12 +400,18 @@ export const HtmlSectionSchema = z.object({
   summary: z.string().min(1).max(280),
   /** 要点列表 */
   bullets: z.array(z.string().min(1).max(280)).default([]),
-  /** 图表类型（默认 bar=柱状对比；donut=甜甜圈部分-整体） */
+  /** 图表类型（默认 bar=柱状对比；donut=甜甜圈部分-整体；timeline/heatmap/radar 见对应字段） */
   chartType: HtmlChartTypeSchema.optional(),
   /** Tab 内迷你指标卡（≤4 个，2026-08-30 增强） */
   statCards: z.array(KpiMetricSchema).max(4).optional(),
   /** 柱状图数据（可选） */
   barChart: z.array(HtmlBarItemSchema).max(12).optional(),
+  /** 时间轴数据（可选，chartType=timeline） */
+  timeline: z.array(HtmlTimelineItemSchema).max(14).optional(),
+  /** 热力图数据（可选，chartType=heatmap） */
+  heatmap: HtmlHeatmapSchema.optional(),
+  /** 雷达图数据（可选，chartType=radar） */
+  radar: HtmlRadarSchema.optional(),
   /** 表格数据（可选） */
   table: z.array(HtmlTableSchema).max(3).optional(),
 })

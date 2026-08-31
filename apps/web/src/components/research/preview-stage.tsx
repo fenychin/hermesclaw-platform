@@ -38,6 +38,9 @@ import type {
   HtmlSection,
   KpiMetric,
   HtmlBarItem,
+  HtmlTimelineItem,
+  HtmlHeatmap,
+  HtmlRadar,
 } from "@orrix/agent-os/event-contracts"
 
 // MarkdownRenderer 懒加载（与对话区复用同一份）
@@ -209,48 +212,9 @@ export function PreviewStage() {
     downloadFile(htmlReport, `research-${(session?.topic ?? "report").slice(0, 20)}.html`, "text/html")
   }
 
-  // ─── 渲染：标题区 ──────────────────────────────────────────
-  const ResearchHeader = (
-    <div className="px-5 py-3 border-b border-border/60 bg-card">
-      <div className="flex items-start gap-2 mb-1">
-        <FileText className="size-4 text-primary mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-foreground truncate">
-            {session?.topic ?? "研究报告"}
-          </div>
-          {session?.preview?.kpiMetrics && session.preview.kpiMetrics.length > 0 && (
-            <div className="grid grid-cols-4 gap-1.5 mt-2">
-              {session.preview.kpiMetrics.slice(0, 4).map((kpi, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    "px-2 py-1.5 rounded-md border bg-background",
-                    kpi.sentiment === "positive"
-                      ? "border-success/30 bg-success/5"
-                      : kpi.sentiment === "negative"
-                      ? "border-destructive/30 bg-destructive/5"
-                      : "border-border",
-                  )}
-                >
-                  <div className="text-[9px] text-muted-foreground line-clamp-1">{kpi.label}</div>
-                  <div className="text-sm font-bold text-foreground">{kpi.value}</div>
-                  {kpi.delta && (
-                    <div className="text-[9px] text-muted-foreground truncate">{kpi.delta}</div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-
   // ─── 渲染主体：tab + 工具栏 + 内容 ──────────────────────────
   return (
     <div className="flex flex-col h-full">
-      {ResearchHeader}
-
       <Tabs
         value={tab}
         onValueChange={handleTabChange}
@@ -483,6 +447,10 @@ export function PreviewStage() {
 //   Phase 1 浅色纸感主题 + 4 层视觉层次（Hero 深色带 → KPI 行 → Tab 面板 → 页脚）
 //   Phase 2 动态图表：甜甜圈 SVG 入场动画 + 柱条生长 + hover + reduced-motion
 //   Phase 4 KPI 数字滚动（@property --n + counter；不支持时回退静态）
+// 2026-09-01 暖纸编辑风改版（huashu-design skill）：
+//   Warm Editorial 配色（奶油纸 + 陶土橙 + 暖近黑）、serif×sans 混排、
+//   text-wrap:balance/pretty 排印税、去 AI slop 签名（左 border/顶部色条）、
+//   bullets+图表图文并排两栏
 // ============================================================
 
 /** KPI 值拆成「整数滚动部分 + 静态尾缀」（如 61.26% → 61 / ".26%"）。非数字前缀返回 null 表示不滚动。 */
@@ -565,14 +533,143 @@ function buildStatCards(cards: KpiMetric[]): string {
   </div>`
 }
 
+/** 事件类型 → 配色（flat，无渐变） */
+const TIMELINE_TYPE_COLOR: Record<HtmlTimelineItem["type"], string> = {
+  milestone: "var(--primary)",
+  regulation: "var(--accent)",
+  risk: "var(--red)",
+  default: "var(--green)",
+}
+const TIMELINE_TYPE_LABEL: Record<HtmlTimelineItem["type"], string> = {
+  milestone: "里程碑",
+  regulation: "监管",
+  risk: "风险",
+  default: "事件",
+}
+
+/** 时间轴：垂直线 + 彩色节点 + 日期分栏，入场错峰。 */
+function buildTimeline(items: HtmlTimelineItem[]): string {
+  const nodes = items
+    .map((it, i) => {
+      const color = TIMELINE_TYPE_COLOR[it.type] ?? TIMELINE_TYPE_COLOR.default
+      const label = TIMELINE_TYPE_LABEL[it.type] ?? TIMELINE_TYPE_LABEL.default
+      return `<div class="tl-item" style="--i:${i};--tc:${color}">
+          <div class="tl-marker">
+            <span class="tl-dot"></span>
+            <span class="tl-date">${esc(it.date)}</span>
+          </div>
+          <div class="tl-card">
+            <span class="tl-tag" style="color:${color};border-color:${color}">${esc(label)}</span>
+            <h4 class="tl-title">${esc(it.title)}</h4>
+            <p class="tl-desc">${esc(it.description)}</p>
+          </div>
+        </div>`
+    })
+    .join("")
+  return `<div class="tl" role="list" aria-label="时间轴">${nodes}</div>`
+}
+
+/** 热力图色阶 bucket（flat 5 档，无渐变） */
+const HEAT_SCALE_UP = ["var(--heat-up-0)", "var(--heat-up-1)", "var(--heat-up-2)", "var(--heat-up-3)", "var(--heat-up-4)"]
+const HEAT_SCALE_DOWN = ["var(--heat-down-0)", "var(--heat-down-1)", "var(--heat-down-2)", "var(--heat-down-3)", "var(--heat-down-4)"]
+
+/** 热力图：rows × columns 强度矩阵，单元格按值 flat 着色。 */
+function buildHeatmap(hm: HtmlHeatmap): string {
+  const scale = hm.higherIsBetter ? HEAT_SCALE_UP : HEAT_SCALE_DOWN
+  const level = (v: number) => {
+    const c = Math.max(0, Math.min(100, v))
+    return scale[Math.min(scale.length - 1, Math.floor((c / 100) * scale.length))] ?? scale[0]
+  }
+  const head = `<tr><th class="hm-corner"></th>${hm.columns.map((c) => `<th class="hm-col">${esc(c)}</th>`).join("")}</tr>`
+  const rows = hm.rows
+    .map((r, ri) => {
+      const cells = hm.columns
+        .map((c, ci) => {
+          const v = hm.data?.[ri]?.[ci] ?? 0
+          return `<td class="hm-cell" style="background:${level(v)}" title="${esc(r)} · ${esc(c)}">${v}</td>`
+        })
+        .join("")
+      return `<tr><th class="hm-row">${esc(r)}</th>${cells}</tr>`
+    })
+    .join("")
+  return `<div class="hm">
+    <table class="hm-table"><thead>${head}</thead><tbody>${rows}</tbody></table>
+    <p class="hm-caption">色阶 · ${hm.higherIsBetter ? "数值越高越深" : "数值越低越深"}</p>
+  </div>`
+}
+
+/** 雷达图（SVG）：3-8 维能力评分对比，入场从中心放大。 */
+function buildRadar(rd: HtmlRadar, maxAxes = 8): string {
+  const axes = rd.axes.slice(0, maxAxes)
+  const n = axes.length
+  if (n < 3) return ""
+  const cx = 110
+  const cy = 104
+  const R = 68
+  const angle = (i: number) => ((-90 + (360 / n) * i) * Math.PI) / 180
+  const pt = (i: number, r: number) => `${(cx + r * Math.cos(angle(i))).toFixed(2)},${(cy + r * Math.sin(angle(i))).toFixed(2)}`
+  const poly = (f: number) => axes.map((_, i) => pt(i, R * f)).join(" ")
+  const rings = [0.25, 0.5, 0.75, 1]
+    .map((f) => `<polygon class="radar-ring" points="${poly(f)}" />`)
+    .join("")
+  const axisLines = axes
+    .map((_, i) => `<line class="radar-axis" x1="${cx}" y1="${cy}" x2="${pt(i, R).split(",")[0]}" y2="${pt(i, R).split(",")[1]}" />`)
+    .join("")
+  const dataPoly = `<polygon class="radar-poly" points="${axes.map((a, i) => pt(i, (R * a.value) / 100)).join(" ")}" />`
+  const dots = axes
+    .map((a, i) => {
+      const [x, y] = pt(i, (R * a.value) / 100).split(",")
+      return `<circle class="radar-dot" cx="${x}" cy="${y}" r="2.6" />`
+    })
+    .join("")
+  const labels = axes
+    .map((a, i) => {
+      const [x, y] = pt(i, R + 18).split(",")
+      return `<text class="radar-label" x="${x}" y="${y}" text-anchor="middle">${esc(a.axis)}</text>`
+    })
+    .join("")
+  const valueLabels = axes
+    .map((a, i) => {
+      const [x, y] = pt(i, (R * a.value) / 100).split(",")
+      return `<text class="radar-val" x="${x}" y="${y}" text-anchor="middle">${a.value}</text>`
+    })
+    .join("")
+  return `<div class="radar-wrap">
+    <div class="radar">
+      <svg class="radar-svg" viewBox="0 0 220 208" role="img" aria-label="${esc(rd.name)} 能力雷达">
+        ${rings}
+        ${axisLines}
+        <g class="radar-data">${dataPoly}${dots}${valueLabels}</g>
+        ${labels}
+      </svg>
+    </div>
+    <div class="radar-caption"><span class="radar-name">${esc(rd.name)}</span> · 综合能力评分</div>
+  </div>`
+}
+
+/** 按 chartType 分发图表渲染（bar/donut/timeline/heatmap/radar）。 */
+function buildSectionChart(s: HtmlSection): string {
+  switch (s.chartType) {
+    case "donut":
+      return s.barChart && s.barChart.length > 0 ? buildDonutChart(s.barChart) : ""
+    case "timeline":
+      return s.timeline && s.timeline.length > 0 ? buildTimeline(s.timeline) : ""
+    case "heatmap":
+      return s.heatmap ? buildHeatmap(s.heatmap) : ""
+    case "radar":
+      return s.radar ? buildRadar(s.radar) : ""
+    case "bar":
+    default:
+      return s.barChart && s.barChart.length > 0 ? buildBarChart(s.barChart) : ""
+  }
+}
+
 function buildHtmlFromSections(
   sections: HtmlSection[],
   kpiMetrics: KpiMetric[],
   topic: string,
   footnote?: string,
 ): string {
-  const isDonut = (s: HtmlSection) => s.chartType === "donut"
-
   // Tab 机制（2026-08-31 修复）：radio 纯 CSS Tab 替代原 :target 方案。
   // 原方案依赖 URL fragment 导航 + :has()/:target 选择器，在 sandbox="" iframe
   // （blob URL / about:srcdoc）内点击导航无响应，表现为"除第一节外全部空白"。
@@ -587,7 +684,7 @@ function buildHtmlFromSections(
   const tabActiveCss = sections
     .map(
       (_, i) =>
-        `#tab-${i}:checked ~ .nav .nav-item[for="tab-${i}"] { background:var(--primary); color:#fff; box-shadow:0 4px 14px -6px rgba(37,99,235,.6); }`,
+        `#tab-${i}:checked ~ .nav .nav-item[for="tab-${i}"] { background:var(--primary); color:#FDFBF7; box-shadow:0 4px 14px -6px rgba(154,74,47,.55); }`,
     )
     .join("\n")
   const tabPanelCss = sections
@@ -623,12 +720,7 @@ function buildHtmlFromSections(
   // 各 Tab 面板
   const panels = sections
     .map((s, idx) => {
-      const chartHtml =
-        s.barChart && s.barChart.length > 0
-          ? isDonut(s)
-            ? buildDonutChart(s.barChart)
-            : buildBarChart(s.barChart)
-          : ""
+      const chartHtml = buildSectionChart(s)
       const tableHtml =
         s.table && s.table.length > 0
           ? s.table
@@ -646,17 +738,30 @@ function buildHtmlFromSections(
         s.bullets.length > 0
           ? `<ul class="bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`
           : ""
+      const blocks = []
+      const statHtml = buildStatCards(s.statCards ?? [])
+      if (statHtml) blocks.push(statHtml)
+      // 图文并排（huashu-design 编辑风）：bullets 与图表同现时组成两栏；
+      // timeline 竖向过长不适合并排，保持全宽叙述流。
+      if (bulletsHtml && chartHtml && s.chartType !== "timeline") {
+        blocks.push(`<div class="split"><div>${bulletsHtml}</div><div class="chart-side">${chartHtml}</div></div>`)
+      } else {
+        if (bulletsHtml) blocks.push(bulletsHtml)
+        if (chartHtml) blocks.push(chartHtml)
+      }
+      if (tableHtml) blocks.push(tableHtml)
+      const body =
+        blocks.length > 0
+          ? blocks.join("\n        ")
+          : `<p class="panel-empty">暂无更多数据</p>`
       return `
       <section class="panel" id="${esc(s.id)}">
         <div class="panel-head">
-          <span class="panel-index">${String(idx + 1).padStart(2, "0")}</span>
-          <span class="panel-title">${esc(s.title)}</span>
+          <div class="panel-eyebrow"><span class="panel-index">${String(idx + 1).padStart(2, "0")}</span><span class="panel-rule"></span></div>
+          <h3 class="panel-title">${esc(s.title)}</h3>
         </div>
         <p class="panel-summary">${esc(s.summary)}</p>
-        ${buildStatCards(s.statCards ?? [])}
-        ${bulletsHtml}
-        ${chartHtml}
-        ${tableHtml}
+        ${body}
       </section>`
     })
     .join("\n")
@@ -672,7 +777,9 @@ function buildHtmlFromSections(
         <p class="foot-note">AI 深度研究 · 纯 CSS 渲染 · 生成于 ${new Date().toLocaleString("zh-CN")}</p>
       </footer>`
 
-  // 设计规范（ui-ux-pro-max skill · 浅色纸感 + Financial Dashboard 配色，2026-08-30）
+  // 设计规范（huashu-design skill · Warm Editorial 暖纸编辑风，2026-09-01）
+  // 色彩推导：oklch 低饱和印刷感（chroma≈0.03-0.06），奶油纸底 + 陶土橙主色 + 暖近黑墨色
+  // 反 slop：无左 border accent、无顶部色条、无渐变；serif 标题 × sans 正文混排
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -681,46 +788,48 @@ function buildHtmlFromSections(
 <title>${esc(topic)}</title>
 <style>
 :root {
-  --bg:#EEF2F8; --surface:#FFFFFF; --surface-2:#F8FAFC; --surface-3:#F1F5F9;
-  --ink:#0F172A; --ink-2:#475569; --muted:#94A3B8; --line:#E5EAF2;
-  --primary:#2563EB; --primary-deep:#1E40AF; --primary-soft:#EFF5FF;
-  --accent:#F59E0B; --green:#10B981; --green-soft:#ECFDF5;
-  --red:#EF4444; --red-soft:#FEF2F2; --amber:#F59E0B; --amber-soft:#FFFBEB;
-  --chart-1:#2563EB; --chart-2:#10B981; --chart-3:#F59E0B; --chart-4:#EF4444; --chart-5:#8B5CF6; --chart-6:#06B6D4;
-  --shadow:0 1px 2px rgba(15,23,42,.05), 0 12px 32px -16px rgba(15,23,42,.22);
-  --radius:16px;
+  --bg:#F7F3EC; --surface:#FDFBF7; --surface-2:#F3EDE2; --surface-3:#ECE4D6;
+  --ink:#191919; --ink-2:#52504A; --muted:#8C877C; --line:#E3DBCC;
+  --primary:#C15F3C; --primary-deep:#9A4A2F; --primary-soft:#F4E4DB;
+  --accent:#B45309; --green:#5C7A52; --green-soft:#EAEFE3;
+  --red:#B3402E; --red-soft:#F6E4DF; --amber:#B45309; --amber-soft:#F6EDDC;
+  --chart-1:#C15F3C; --chart-2:#5C7A52; --chart-3:#B99530; --chart-4:#6B7FA3; --chart-5:#9A6B4F; --chart-6:#4E8069;
+  --heat-up-0:#F6EDDC; --heat-up-1:#EFDCBA; --heat-up-2:#E2BD8C; --heat-up-3:#CE9258; --heat-up-4:#A65B2B;
+  --heat-down-0:#ECEFF2; --heat-down-1:#D3DCE4; --heat-down-2:#ABBECC; --heat-down-3:#7C97AF; --heat-down-4:#48697F;
+  --font-display:"Songti SC","Noto Serif SC","Source Han Serif SC",STSong,SimSun,Georgia,"Times New Roman",serif;
+  --font-body:"Fira Sans",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --shadow:0 1px 2px rgba(25,25,25,.04), 0 10px 28px -20px rgba(25,25,25,.18);
+  --radius:10px;
 }
 @property --n { syntax:"<integer>"; initial-value:0; inherits:false; }
 * { box-sizing:border-box; margin:0; padding:0; }
 html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
-body { font-family:"Fira Sans",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); line-height:1.6; padding:0 0 40px; }
+body { font-family:var(--font-body); background:var(--bg); color:var(--ink); line-height:1.75; padding:0 0 40px; }
 a { color:inherit; }
 
-/* ── Layer 1: Hero 深色带 ── */
-.hero { background:linear-gradient(135deg,#0F172A 0%,#1E293B 55%,#1E3A8A 100%); color:#F8FAFC; padding:36px 32px 34px; }
+/* ── Layer 1: Hero 报头（刊头式：奶油纸底 + 陶土顶线，serif 大标题） ── */
+.hero { background:var(--bg); padding:40px 32px 26px; border-bottom:1px solid var(--line); position:relative; }
+.hero::before { content:""; position:absolute; top:0; left:0; right:0; height:5px; background:var(--primary); }
 .hero-inner { max-width:1180px; margin:0 auto; }
-.hero-badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#CBD5E1; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); padding:5px 12px; border-radius:999px; margin-bottom:14px; }
-.hero-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); }
-.hero-title { font-size:30px; font-weight:750; line-height:1.25; letter-spacing:-.02em; max-width:760px; }
+.hero-badge { display:inline-flex; align-items:center; gap:7px; font-size:11.5px; font-weight:650; letter-spacing:.16em; text-transform:uppercase; color:var(--primary-deep); margin-bottom:16px; }
+.hero-badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--primary); }
+.hero-title { font-family:var(--font-display); font-size:34px; font-weight:600; line-height:1.3; letter-spacing:.01em; color:var(--ink); max-width:780px; text-wrap:balance; }
 .hero-meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
-.chip { font-size:12px; color:#E2E8F0; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); padding:5px 11px; border-radius:8px; }
-.chip b { color:#fff; font-weight:650; }
+.chip { font-size:12px; color:var(--ink-2); background:transparent; border:1px solid var(--line); padding:4px 11px; border-radius:6px; }
+.chip b { color:var(--ink); font-weight:650; }
 
 /* ── 通用卡片容器 ── */
 .container { max-width:1180px; margin:0 auto; padding:0 32px; }
 
-/* ── Layer 2: KPI 行 ── */
-.kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin:-22px auto 30px; }
+/* ── Layer 2: KPI 行（hairline 分隔，无顶部色条） ── */
+.kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:-22px auto 30px; }
 .kpi-card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px 16px; box-shadow:var(--shadow); position:relative; overflow:hidden; animation:fadeUp .5s ease both; animation-delay:calc(var(--i) * 70ms); }
-.kpi-card::after { content:""; position:absolute; top:0; left:0; width:100%; height:3px; background:var(--primary); }
-.kpi-card.positive::after { background:var(--green); }
-.kpi-card.negative::after { background:var(--red); }
 .kpi-label { display:block; font-size:12px; color:var(--muted); font-weight:500; margin-bottom:8px; }
-.kpi-value { display:flex; align-items:baseline; font-size:34px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1; min-height:38px; }
+.kpi-value { display:flex; align-items:baseline; font-family:var(--font-display); font-size:32px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1; min-height:36px; }
 .kpi-value .rest { font-size:inherit; }
 .kpi-value .roll { counter-reset:n var(--n); animation:roll 1.3s cubic-bezier(.16,1,.3,1) both; animation-delay:calc(.2s + var(--i) * 90ms); }
 .kpi-value .roll::before { content:counter(n); }
-.kpi-delta { display:inline-block; font-size:11.5px; font-weight:600; margin-top:8px; padding:2px 8px; border-radius:6px; color:var(--ink-2); background:var(--surface-3); }
+.kpi-delta { display:inline-block; font-size:11.5px; font-weight:600; margin-top:8px; padding:2px 8px; border-radius:5px; color:var(--ink-2); background:var(--surface-3); }
 .kpi-card.positive .kpi-delta { color:var(--green); background:var(--green-soft); }
 .kpi-card.negative .kpi-delta { color:var(--red); background:var(--red-soft); }
 
@@ -730,32 +839,41 @@ a { color:inherit; }
 
 /* ── Layer 3: Tab 导航（sticky，radio 纯 CSS Tab） ── */
 .tab-state { display:none; }
-.nav { position:sticky; top:0; z-index:5; display:flex; gap:6px; flex-wrap:wrap; background:rgba(255,255,255,.82); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:14px; padding:8px; margin:0 0 22px; box-shadow:var(--shadow); }
-.nav-item { padding:9px 15px; border-radius:10px; color:var(--ink-2); font-size:13px; font-weight:550; transition:all .18s ease; border:1px solid transparent; cursor:pointer; user-select:none; }
+.nav { position:sticky; top:0; z-index:5; display:flex; gap:6px; flex-wrap:wrap; background:rgba(253,251,247,.88); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:9px; padding:6px; margin:0 0 22px; box-shadow:var(--shadow); }
+.nav-item { padding:9px 15px; border-radius:7px; color:var(--ink-2); font-size:13px; font-weight:550; transition:all .18s ease; border:1px solid transparent; cursor:pointer; user-select:none; }
 .nav-item:hover { background:var(--surface-3); color:var(--ink); }
 ${tabActiveCss}
 
 /* ── Layer 3: Tab 面板 ── */
-.panel { display:none; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:24px 26px; box-shadow:var(--shadow); }
+.panel { display:none; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:26px 28px; box-shadow:var(--shadow); }
 ${tabPanelCss}
-.panel-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
-.panel-index { font-size:12px; font-weight:800; color:var(--primary); background:var(--primary-soft); padding:3px 8px; border-radius:7px; letter-spacing:.04em; }
-.panel-title { font-size:19px; font-weight:750; color:var(--ink); letter-spacing:-.01em; }
-.panel-summary { font-size:14px; color:var(--ink-2); margin-bottom:16px; }
+.panel-head { margin-bottom:12px; }
+.panel-eyebrow { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.panel-index { font-family:var(--font-display); font-size:12.5px; font-weight:600; color:var(--primary-deep); padding:2px 9px; border:1px solid var(--primary-soft); background:var(--primary-soft); border-radius:4px; letter-spacing:.08em; }
+.panel-rule { flex:1; height:1px; background:var(--line); }
+.panel-title { font-family:var(--font-display); font-size:21px; font-weight:600; color:var(--ink); letter-spacing:.01em; line-height:1.4; text-wrap:balance; }
+.panel-summary { font-size:14px; color:var(--ink-2); margin-bottom:18px; max-width:64em; text-wrap:pretty; }
+.panel-empty { font-size:13px; color:var(--muted); }
 
 /* 迷你指标卡（statCards） */
 .mini-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:4px 0 16px; }
-.mini-card { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; animation:fadeUp .5s ease both; animation-delay:calc(var(--i) * 60ms); }
+.mini-card { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; animation:fadeUp .5s ease both; animation-delay:calc(var(--i) * 60ms); }
 .mini-label { font-size:11px; color:var(--muted); font-weight:500; }
-.mini-value { font-size:22px; font-weight:750; color:var(--ink); font-variant-numeric:tabular-nums; }
+.mini-value { font-size:21px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; }
 .mini-delta { font-size:11px; font-weight:600; color:var(--green); }
 .mini-card.negative .mini-delta { color:var(--red); }
 
-/* 要点 */
-.bullets { list-style:none; margin:0 0 16px; }
-.bullets li { font-size:13.5px; color:var(--ink-2); padding:7px 0 7px 24px; position:relative; }
-.bullets li::before { content:""; position:absolute; left:4px; top:14px; width:8px; height:8px; border-radius:3px; background:var(--primary); }
+/* 要点（编辑风：陶土小方块 + 首行数字强调，text-wrap:pretty） */
+.bullets { list-style:none; margin:0 0 18px; }
+.bullets li { font-size:13.5px; color:var(--ink-2); padding:8px 0 8px 22px; position:relative; text-wrap:pretty; }
+.bullets li::before { content:""; position:absolute; left:2px; top:17px; width:7px; height:7px; background:var(--primary); opacity:.85; }
 .bullets li::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:var(--line); }
+
+/* ── 图文并排：要点 + 图表两栏（≥960px 生效，宽屏利用） ── */
+.split { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,6fr); gap:26px; align-items:start; margin:6px 0 4px; }
+.split .bullets { margin-bottom:0; }
+.split .chart-side { min-width:0; }
+@media (max-width:960px) { .split { grid-template-columns:1fr; } }
 
 /* ── 图表：甜甜圈 ── */
 .donut-wrap { display:grid; grid-template-columns:minmax(180px,240px) 1fr; gap:22px; align-items:center; margin:8px 0 16px; }
@@ -778,11 +896,48 @@ ${tabPanelCss}
 .bar-row { display:flex; align-items:center; gap:14px; margin:11px 0; font-size:13px; animation:fadeUp .5s ease both; animation-delay:calc(var(--i) * 55ms); }
 .bar-label { width:110px; color:var(--ink-2); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; font-weight:550; }
 .bar-track { flex:1; background:var(--surface-3); border-radius:8px; height:18px; overflow:hidden; position:relative; }
-.bar-fill { display:block; height:100%; background:linear-gradient(90deg,var(--primary),var(--primary-deep)); border-radius:8px; transform-origin:left; transform:scaleX(0); animation:growBar .9s cubic-bezier(.16,1,.3,1) both; animation-delay:calc(.15s + var(--i) * 60ms); }
+.bar-fill { display:block; height:100%; background:var(--primary); border-radius:8px; transform-origin:left; transform:scaleX(0); animation:growBar .9s cubic-bezier(.16,1,.3,1) both; animation-delay:calc(.15s + var(--i) * 60ms); }
 .bar-value { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:10.5px; font-weight:700; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.35); }
 .bar-row:hover .bar-fill { filter:brightness(1.08); }
 .bar-display { width:74px; color:var(--ink); font-weight:650; font-variant-numeric:tabular-nums; flex:none; }
 @keyframes growBar { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+
+/* ── 图表：时间轴（timeline） ── */
+.tl { position:relative; margin:12px 0 18px; }
+.tl::before { content:""; position:absolute; left:8px; top:10px; bottom:10px; width:2px; background:var(--line); }
+.tl-item { display:grid; grid-template-columns:112px 1fr; gap:16px; position:relative; margin-bottom:18px; animation:fadeUp .5s ease both; animation-delay:calc(var(--i) * 55ms); }
+.tl-marker { display:flex; align-items:center; gap:10px; }
+.tl-dot { width:12px; height:12px; border-radius:50%; background:var(--tc); border:2px solid var(--surface); box-shadow:0 0 0 2px var(--tc); z-index:1; flex:none; }
+.tl-date { font-size:11px; color:var(--ink-2); font-weight:650; white-space:nowrap; }
+.tl-card { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+.tl-tag { display:inline-block; font-size:11px; font-weight:650; padding:2px 8px; border-radius:6px; border:1px solid var(--line); margin-bottom:6px; }
+.tl-title { font-size:14.5px; font-weight:700; color:var(--ink); margin-bottom:4px; }
+.tl-desc { font-size:12.5px; color:var(--ink-2); }
+
+/* ── 图表：热力图（heatmap） ── */
+.hm { margin:12px 0 18px; }
+.hm-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.hm-table th, .hm-table td { border:1px solid var(--line); padding:8px 10px; text-align:center; }
+.hm-col, .hm-row { background:var(--surface-3); color:var(--ink); font-weight:650; }
+.hm-col { min-width:64px; }
+.hm-row { text-align:left; white-space:nowrap; }
+.hm-corner { background:var(--surface-2); }
+.hm-cell { color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; }
+.hm-caption { font-size:11px; color:var(--muted); margin-top:8px; }
+
+/* ── 图表：雷达（radar） ── */
+.radar-wrap { display:flex; flex-direction:column; align-items:center; margin:12px 0 18px; }
+.radar-svg { width:100%; max-width:340px; height:auto; }
+.radar-ring { fill:none; stroke:var(--line); stroke-width:1; }
+.radar-axis { stroke:var(--line); stroke-width:1; }
+.radar-data { animation:fadeUp .6s ease both; }
+.radar-poly { fill:var(--primary); fill-opacity:.18; stroke:var(--primary); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:growRadar .9s cubic-bezier(.16,1,.3,1) both; }
+.radar-dot { fill:var(--primary); }
+.radar-val { font-size:7px; fill:var(--ink); font-weight:700; }
+.radar-label { font-size:10px; fill:var(--ink-2); font-weight:600; }
+.radar-caption { font-size:12px; color:var(--muted); margin-top:8px; }
+.radar-name { color:var(--ink); font-weight:700; }
+@keyframes growRadar { from { transform:scale(.6); opacity:0; } to { transform:scale(1); opacity:1; } }
 
 /* ── 数据表 ── */
 .data-table { width:100%; border-collapse:collapse; margin:12px 0 4px; font-size:13px; }
@@ -801,7 +956,7 @@ ${tabPanelCss}
 /* ── reduced-motion（无障碍） ── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.001s !important; animation-delay:0ms !important; transition-duration:.001s !important; }
-  .kpi-value .roll, .bar-fill, .donut-seg { animation:none !important; }
+  .kpi-value .roll, .bar-fill, .donut-seg, .radar-poly { animation:none !important; }
   /* 修复（2026-08-30）：关闭动画时 --n 停在初始值 0，counter 显示 0，
      与 .rest 拼成 "0.6 GWh" 而非 "336.6 GWh"。低动效用户应直接看到最终整数。 */
   .kpi-value .roll { counter-reset:n var(--target); }
@@ -811,6 +966,7 @@ ${tabPanelCss}
 @media (max-width:820px) {
   .kpi-grid { grid-template-columns:repeat(2,1fr); }
   .donut-wrap { grid-template-columns:1fr; }
+  .tl-item { grid-template-columns:1fr; gap:6px; }
   .hero-title { font-size:24px; }
   .container, .foot { padding:0 20px; }
   .body { padding:0; }
@@ -823,9 +979,9 @@ ${tabPanelCss}
     <span class="hero-badge">AI 深度研究</span>
     <h1 class="hero-title">${esc(topic)}</h1>
     <div class="hero-meta">
-      <span class="chip">📚 <b>${sections.length}</b> 个章节</span>
-      <span class="chip">🗓 ${new Date().toLocaleDateString("zh-CN", { year:"numeric", month:"long", day:"numeric" })}</span>
-      <span class="chip">⚡ 纯 CSS 渲染</span>
+      <span class="chip"><b>${sections.length}</b> 章节</span>
+      <span class="chip">${new Date().toLocaleDateString("zh-CN", { year:"numeric", month:"long", day:"numeric" })}</span>
+      <span class="chip">纯 CSS 渲染</span>
     </div>
   </div>
 </header>
