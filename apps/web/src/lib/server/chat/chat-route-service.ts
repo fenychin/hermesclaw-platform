@@ -101,10 +101,12 @@ function simpleHash(text: string): string {
 /**
  * Chat POST 业务逻辑入口（从 route.ts 下沉）。
  * 调用方已完成：速率限制 → zod 校验 → WorkspaceContext 构建。
+ * options.signal：客户端断开/停止信号（req.signal），贯穿到上游 LLM 流与工具循环。
  */
 export async function handleChatPost(
   p: z.infer<typeof ChatMessageSchema>,
   ctx: WorkspaceContext,
+  options?: { signal?: AbortSignal },
 ): Promise<Response> {
   // P0 度量基线埋点（纯观测，不改产品行为）：记录用户感知端到端起点。
   // firstTokenLatencyMs 在首个流式 delta 到达时回填，随 executionEvent.payload 持久化。
@@ -218,9 +220,35 @@ export async function handleChatPost(
                 })
               },
             })
-            await prisma.workflowRun.update({ where: { runId: workflowRunId }, data: { status: "completed", completedAt: new Date() } })
-              .catch((e) => { logger.error("[chat/route] research 完成 update 失败", { error: e instanceof Error ? e.message : String(e), taskId, workflowRunId, traceId }) })
-            emitEvent({ eventId: `evt-${randomUUID()}`, taskId, workflowRunId, runtimeId: "research-orchestrator", eventType: "run.completed", status: "completed", timestamp: new Date().toISOString(), payload: { workflowRunId, reportId: result.reportId, reportRevision: result.reportRevision, qualityStatus: result.qualityStatus }, version: "1.0.0" })
+            // 方案① 接回链路（2026-09-01）：orchestrator 内部用自生成 run 落库报告，
+            // 与前端持有的占位 run 脱钩，导致前端只显示"任务完成"空卡片。
+            // 1) 按 orchestrator 是否产出 reportId 判定占位 run 终态（产出即成功，否则失败）；
+            // 2) 把 reportId 写占位 run.output 供回溯；
+            // 3) 把 SearchReport 重关联到占位 run，使前端可按 workflowRunId 拉到报告正文。
+            const reportProduced = !!result?.reportId
+            const finalRunStatus = reportProduced ? "completed" : "failed"
+            await prisma.workflowRun.update({
+              where: { runId: workflowRunId },
+              data: {
+                status: finalRunStatus,
+                completedAt: new Date(),
+                output: JSON.stringify({
+                  reportId: result?.reportId ?? null,
+                  reportRevision: result?.reportRevision ?? null,
+                  qualityStatus: result?.qualityStatus ?? null,
+                  producerWorkflowRunId: result?.workflowRunId ?? null,
+                }),
+              },
+            }).catch((e) => { logger.error("[chat/route] research 完成 update 失败", { error: e instanceof Error ? e.message : String(e), taskId, workflowRunId, traceId }) })
+            if (result?.reportId) {
+              prisma.searchReport.updateMany({
+                where: { id: result.reportId, workspaceId: ctx.workspaceId },
+                data: { workflowRunId },
+              }).then((u) => {
+                if (u.count > 0) logger.info("[chat/route] 研究报告已关联到对话 run", { reportId: result.reportId, workflowRunId, taskId })
+              }).catch((e) => { logger.error("[chat/route] 研究报告 run 重关联失败", { error: e instanceof Error ? e.message : String(e), reportId: result.reportId, workflowRunId, taskId }) })
+            }
+            emitEvent({ eventId: `evt-${randomUUID()}`, taskId, workflowRunId, runtimeId: "research-orchestrator", eventType: "run.completed", status: finalRunStatus, timestamp: new Date().toISOString(), payload: { workflowRunId, reportId: result?.reportId ?? null, reportRevision: result?.reportRevision ?? null, qualityStatus: result?.qualityStatus ?? null, finalRunStatus }, version: "1.0.0" })
           } catch (err) {
             const errMsg = err instanceof Error ? err.message : String(err)
             await prisma.workflowRun.update({ where: { runId: workflowRunId }, data: { status: "failed", errorMessage: errMsg.slice(0, 1000), completedAt: new Date() } })
@@ -751,5 +779,7 @@ export async function handleChatPost(
       },
       SSE_DONE: "data: [DONE]\n\n",
     },
+    // 客户端断开/点停止（req.signal）→ createSseResponse 内部中止上游 LLM 流与工具循环
+    { signal: options?.signal },
   );
 }

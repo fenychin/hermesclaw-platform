@@ -475,6 +475,10 @@ async function callLlmForCandidate(
   const userPrompt = buildUserPrompt(input.userQuery)
 
   // ─── 2. 构建带超时的 LLM 调用 ───
+  // 2026-09-01 合规化（AGENTS.md §3.5：应用内超时不得用 Promise.race）：旧实现 race
+  // 输出后底层请求继续跑到 provider 内部 60s/120s 超时，泄漏连接与 token 配额。
+  // 现在 timeoutController.signal 直接传入各 provider 调用（各 callXxxJson 均已支持
+  // signal，abort 即真正中断 fetch），超时语义由 provider 层统一执行。
   const timeoutMs = input.timeoutMs ?? 30_000
   const timeoutController = new AbortController()
   const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs)
@@ -486,26 +490,17 @@ async function callLlmForCandidate(
       clearTimeout(timeoutId)
       throw new DOMException("Aborted", "AbortError")
     }
-    externalSignal.addEventListener("abort", () => timeoutController.abort())
+    externalSignal.addEventListener("abort", () => timeoutController.abort(), { once: true })
   }
 
   try {
-    const llmPromise = executeLlmCall(
+    const raw: unknown = await executeLlmCall(
       provider,
       model,
       systemPrompt,
       userPrompt,
+      timeoutController.signal,
     )
-
-    // 用 Promise.race 实现超时
-    const raw: unknown = await Promise.race([
-      llmPromise,
-      new Promise<never>((_, reject) => {
-        timeoutController.signal.addEventListener("abort", () => {
-          reject(new DOMException("LLM 调用超时或被取消", "AbortError"))
-        })
-      }),
-    ])
 
     // ─── 3. 用 Zod schema 严格校验 ───
     const parsed = AnswerCandidateSchema.safeParse(raw)
@@ -530,12 +525,14 @@ async function callLlmForCandidate(
 
 /**
  * 执行实际的 LLM 调用（分派到 Anthropic、MiniMax 或 DeepSeek）。
+ * signal 贯穿到底层 fetch：调用方超时/取消时真正中断请求（2026-09-01）。
  */
 async function executeLlmCall(
   provider: string,
   model: string,
   systemPrompt: string,
   userPrompt: string,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   if (provider === "anthropic") {
     return await callAnthropicStructured({
@@ -545,6 +542,7 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       thinking: false,
+      signal,
     })
   } else if (provider === "minimax") {
     return await callMiniMaxJson({
@@ -553,6 +551,7 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       temperature: 0.4,
+      signal,
     })
   } else if (provider === "moonshot" || provider === "zai") {
     // 2026-08-28 修复：此前 moonshot/zai 会落进 DeepSeek 分支，把 kimi-k3/glm-* 发到
@@ -567,6 +566,7 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       temperature: isZai ? 0.7 : 1.0,
+      signal,
     })
   } else {
     return await callDeepSeekJson({
@@ -575,6 +575,7 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       temperature: 0.4,
+      signal,
     })
   }
 }

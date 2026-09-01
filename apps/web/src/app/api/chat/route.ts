@@ -15,5 +15,6 @@ export async function POST(req: NextRequest) {
   if (body instanceof Response) return body;
 
   const ctx = await buildWorkspaceContext(req);
-  return handleChatPost(body, ctx);
+  // req.signal：客户端断开/点停止时中止上游 LLM 流与工具循环（停止计费）
+  return handleChatPost(body, ctx, { signal: req.signal });
 }

@@ -136,6 +136,8 @@ export interface DeepSeekJsonOptions {
   temperature?: number
   /** 超时毫秒，默认 60_000；深研 plan/render-html 用 V4 Pro 生成内容大，需放宽 */
   timeoutMs?: number
+  /** 外部中止信号（callLlmJson 总预算 deadline / 调用方取消） */
+  signal?: AbortSignal
 }
 
 /** Anthropic 文本调用参数 */
@@ -146,6 +148,10 @@ export interface AnthropicTextOptions {
   model?: string
   /** 最大 token 数，默认 4096 */
   maxTokens?: number
+  /** 超时毫秒，默认不限制（SDK 默认 10 分钟）。callLlmJson 回退链接入时必传 */
+  timeoutMs?: number
+  /** 外部中止信号（总预算 deadline / 调用方取消） */
+  signal?: AbortSignal
 }
 
 // ---- Provider 选择 ----
@@ -771,6 +777,25 @@ export async function callMiniMaxVision(options: CallMiniMaxVisionOptions): Prom
 // ---- DeepSeek JSON 模式调用 ----
 
 /**
+ * 将外部 signal（callLlmJson 总预算 deadline / 调用方取消）链接到单次请求的
+ * 内部 AbortController：外部中止时同步 abort 内部 controller，使 fetch 立即中断。
+ * 返回清理函数（移除监听器），每次请求尝试结束后必须调用，防监听器泄漏。
+ */
+function linkAbortSignal(
+  external: AbortSignal | undefined,
+  controller: AbortController,
+): () => void {
+  if (!external) return () => {}
+  if (external.aborted) {
+    controller.abort()
+    return () => {}
+  }
+  const onAbort = () => controller.abort()
+  external.addEventListener("abort", onAbort, { once: true })
+  return () => external.removeEventListener("abort", onAbort)
+}
+
+/**
  * 调用 DeepSeek Chat API（JSON 模式），返回解析后的 JSON 对象。
  */
 export async function callDeepSeekJson(
@@ -783,6 +808,7 @@ export async function callDeepSeekJson(
     maxTokens = 4096,
     temperature = 0.4,
     timeoutMs = 60_000,
+    signal,
   } = options
   const apiModel = toDeepSeekApiModel(model)
 
@@ -810,6 +836,7 @@ export async function callDeepSeekJson(
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const controller = new AbortController()
+    const cleanupSignal = linkAbortSignal(signal, controller)
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
     let res: Response
     try {
@@ -824,6 +851,7 @@ export async function callDeepSeekJson(
       })
     } catch (err) {
       clearTimeout(timeoutId)
+      cleanupSignal()
       const isAbort = err instanceof Error && err.name === "AbortError"
       // 2026-09-01 修复：超时是确定性故障——同样输入+同样预算再试一次必然再超时，
       // 同 Provider 重试只会双倍烧时间且把跨 Provider 回退压到几乎不可能成功。
@@ -838,6 +866,7 @@ export async function callDeepSeekJson(
       throw err
     }
     clearTimeout(timeoutId)
+    cleanupSignal()
 
     // 修复（2026-08-31，5xx 漏判）：旧条件 `!res.ok && attempt < MAX_ATTEMPTS - 1`
     // 会把「最后一次尝试的 5xx」漏进正常解析分支——错误体被当响应 JSON 解析，
@@ -895,6 +924,8 @@ export interface MiniMaxJsonOptions {
   temperature?: number
   /** 超时毫秒，默认 60_000；深研 render-html 用大输出模型需放宽 */
   timeoutMs?: number
+  /** 外部中止信号（callLlmJson 总预算 deadline / 调用方取消） */
+  signal?: AbortSignal
 }
 
 /**
@@ -912,6 +943,7 @@ export async function callMiniMaxJson(
     maxTokens = 4096,
     temperature = 0.4,
     timeoutMs = 60_000,
+    signal,
   } = options
 
   const apiKey = process.env.MINIMAX_API_KEY
@@ -937,6 +969,7 @@ export async function callMiniMaxJson(
   let lastErr: unknown
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const controller = new AbortController()
+    const cleanupSignal = linkAbortSignal(signal, controller)
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
     let res: Response
     try {
@@ -951,6 +984,7 @@ export async function callMiniMaxJson(
       })
     } catch (err) {
       clearTimeout(timeoutId)
+      cleanupSignal()
       const isAbort = err instanceof Error && err.name === "AbortError"
       // 2026-09-01 修复：与 callDeepSeekJson 对齐——abort 是确定性故障，不同 Provider
       // 重试，立即抛出中文超时文案，交给跨 Provider 回退链。
@@ -964,6 +998,7 @@ export async function callMiniMaxJson(
       throw err
     }
     clearTimeout(timeoutId)
+    cleanupSignal()
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => "")
@@ -1004,6 +1039,8 @@ export interface CallOpenAICompatJsonOptions {
   temperature?: number
   /** 超时毫秒，默认 60_000 */
   timeoutMs?: number
+  /** 外部中止信号（callLlmJson 总预算 deadline / 调用方取消） */
+  signal?: AbortSignal
 }
 
 /**
@@ -1022,6 +1059,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
     maxTokens = 4096,
     temperature = 0.4,
     timeoutMs = 60_000,
+    signal,
   } = options
 
   if (isPlaceholderKey(apiKey)) {
@@ -1046,6 +1084,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
   let lastErr: unknown
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const controller = new AbortController()
+    const cleanupSignal = linkAbortSignal(signal, controller)
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
     let res: Response
     try {
@@ -1060,6 +1099,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
       })
     } catch (err) {
       clearTimeout(timeoutId)
+      cleanupSignal()
       const isAbort = err instanceof Error && err.name === "AbortError"
       // 2026-09-01 修复（render-html "This operation was aborted" 事故）：与
       // callDeepSeekJson 对齐——abort 是确定性故障，不同 Provider 重试，立即抛出
@@ -1076,6 +1116,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
       throw err
     }
     clearTimeout(timeoutId)
+    cleanupSignal()
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => "")
@@ -1117,8 +1158,19 @@ export interface CallLlmJsonOptions {
   model?: string
   maxTokens?: number
   temperature?: number
-  /** 超时毫秒，默认 120_000 */
+  /** 单次 Provider 调用超时毫秒，默认 60_000（深研 plan/render-html 等大输出调用方需显式放宽） */
   timeoutMs?: number
+  /**
+   * 主调用 + 全部回退候选共享的总预算毫秒（2026-09-01 回退链总预算）：
+   * 默认 timeoutMs × 2。到点后中止在途请求、不再发起新候选，立即抛中文超时。
+   * 防 render-html 这类「150s × 3 候选」最坏 ~600s 的无界串行等待。
+   */
+  totalTimeoutMs?: number
+  /**
+   * 外部中止信号（调用方取消）。中止后立即中断在途请求且不触发回退，
+   * 抛出非瞬时的「请求已中止」。
+   */
+  signal?: AbortSignal
   /**
    * 调用阶段（2026-08-31 阶段感知回退）：
    * - "html"：HTML 渲染等需要结构化长输出的阶段，回退候选排除推理模型
@@ -1179,6 +1231,15 @@ function resolveProviderForModelStrict(modelId: string): LlmProviderSelection | 
   return { provider: rawProvider as LlmProvider, model: match.apiModelId }
 }
 
+/**
+ * 严格匹配前端所选模型 → 对应 Provider（不做环境兜底）的对外包装。
+ * 供 render-html 等调用方在发起请求前校验「硬编码模型 ID 是否仍可解析」，
+ * 防 models.ts 改名后常量未同步导致静默掉进环境兜底（推理模型）。
+ */
+export function resolveModelRouteStrict(modelId: string): LlmProviderSelection | null {
+  return resolveProviderForModelStrict(modelId)
+}
+
 /** 返回 Provider 对应的环境变量名（用于报错提示）。 */
 function envKeyForProvider(provider: LlmProvider): string {
   switch (provider) {
@@ -1210,7 +1271,7 @@ async function dispatchLlmJsonCall(
   resolvedModel: string,
   options: CallLlmJsonOptions,
 ): Promise<unknown> {
-  const { systemPrompt, userPrompt, maxTokens, temperature, timeoutMs } = options
+  const { systemPrompt, userPrompt, maxTokens, temperature, timeoutMs, signal } = options
   switch (provider) {
     case "deepseek":
       return callDeepSeekJson({
@@ -1220,6 +1281,7 @@ async function dispatchLlmJsonCall(
         maxTokens,
         temperature,
         timeoutMs,
+        signal,
       })
     case "minimax":
       return callMiniMaxJson({
@@ -1229,7 +1291,22 @@ async function dispatchLlmJsonCall(
         maxTokens,
         temperature,
         timeoutMs,
+        signal,
       })
+    case "anthropic": {
+      // 2026-09-01 修复 anthropic 死候选：回退链第 2 槽位此前必然抛「暂不支持」，
+      // 仅配 ANTHROPIC key 时 callLlmJson 更是直接不可用。现接入 callAnthropicText +
+      // parseJsonLoose（callLlmJson 为 prompt 型 JSON，无 schema，不能走 callAnthropicStructured）。
+      const text = await callAnthropicText({
+        systemPrompt,
+        userPrompt,
+        model: resolvedModel,
+        maxTokens,
+        timeoutMs,
+        signal,
+      })
+      return parseJsonLoose(text)
+    }
     case "zai":
       return callOpenAICompatJson({
         endpoint: ZHIPU_CHAT_URL,
@@ -1241,6 +1318,7 @@ async function dispatchLlmJsonCall(
         maxTokens,
         temperature,
         timeoutMs,
+        signal,
       })
     case "moonshot":
       // 修复（2026-08-31）：Moonshot 端点在非 1 的 temperature 下会返回 400，
@@ -1255,6 +1333,7 @@ async function dispatchLlmJsonCall(
         maxTokens,
         temperature: 1,
         timeoutMs,
+        signal,
       })
     default:
       throw new Error(`Provider "${provider}" 暂不支持结构化 JSON 调用路径`)
@@ -1315,9 +1394,7 @@ function fallbackProviderCandidates(
  * 并以 [llm-fallback] 日志留痕。4xx 参数/鉴权类错误不回退（换 Provider 无法解决）。
  */
 export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown> {
-  const {
-    model,
-  } = options
+  const { model, signal: externalSignal } = options
 
   // 2026-08-31 模型路由修复：前端显式选择了模型时，必须走该模型对应的 Provider。
   // 之前的逻辑在"选中 Provider 未配置 Key"时静默回退到 resolveLlmProvider()，
@@ -1343,9 +1420,24 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
 
   const { provider, model: resolvedModel } = resolved
 
+  // 2026-09-01 回退链总预算：主调用与全部回退候选共享一个 deadline（默认 timeoutMs × 2，
+  // 可用 totalTimeoutMs 覆盖）。到点后通过 signal 中止在途请求、不再发起新候选，
+  // 防 render-html 这类「150s × N 候选」最坏 ~600s 的无界串行等待。
+  // 外部取消（signal）同样经此闸门传递：中止在途请求且不触发回退。
+  const totalBudget = options.totalTimeoutMs ?? (options.timeoutMs ?? 60_000) * 2
+  const deadlineController = new AbortController()
+  const deadlineId = setTimeout(() => deadlineController.abort(), totalBudget)
+  const onExternalAbort = () => deadlineController.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) deadlineController.abort()
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true })
+  }
+  const dispatchOptions: CallLlmJsonOptions = { ...options, signal: deadlineController.signal }
+
   try {
-    return await dispatchLlmJsonCall(provider, resolvedModel, options)
+    return await dispatchLlmJsonCall(provider, resolvedModel, dispatchOptions)
   } catch (primaryErr) {
+    if (externalSignal?.aborted) throw new Error("请求已中止")
     // 2026-08-31 修复：移除「未显式选模型不回退」的限制。
     // 环境默认 Provider（resolveLlmProvider 的 MiniMax 优先）同样是单点——网络抖动时不会
     // 自动切到下一优先级的 DeepSeek/GLM，导致"AI 助手调用失败"。现统一启用跨 Provider 回退。
@@ -1357,6 +1449,10 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
 
     let lastFallbackErr: unknown
     for (const fallback of candidates) {
+      if (externalSignal?.aborted) throw new Error("请求已中止")
+      // 总预算耗尽：不再发起新候选。在途候选被 deadline 中止时已抛出中文超时文案，
+      // 直接沿用最后一个超时错误（比笼统的"总预算超时"更可定位）。
+      if (deadlineController.signal.aborted) throw lastFallbackErr ?? primaryErr
       logger.warn(
         `[llm-fallback] Provider "${provider}" 瞬时故障，切换到 "${fallback.provider}" 重试`,
         {
@@ -1369,7 +1465,7 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
         },
       )
       try {
-        return await dispatchLlmJsonCall(fallback.provider, fallback.model, options)
+        return await dispatchLlmJsonCall(fallback.provider, fallback.model, dispatchOptions)
       } catch (fallbackErr) {
         lastFallbackErr = fallbackErr
         logger.error("[llm-fallback] 回退 Provider 失败，尝试下一候选", {
@@ -1381,6 +1477,9 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
     // 全部候选失败：保留 lastFallbackErr 便于后续排查扩展，当前与旧行为一致抛主错误
     void lastFallbackErr
     throw primaryErr
+  } finally {
+    clearTimeout(deadlineId)
+    if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort)
   }
 }
 
@@ -1397,14 +1496,46 @@ export async function callAnthropicText(
     userPrompt,
     model = DEFAULT_ANTHROPIC_MODEL,
     maxTokens = 4096,
+    timeoutMs,
+    signal,
   } = options
 
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: maxTokens,
-    system: systemPrompt,
-    messages: [{ role: "user", content: userPrompt }],
-  })
+  const response = await anthropic.messages
+    .create(
+      {
+        model,
+        max_tokens: maxTokens,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      },
+      {
+        // 2026-09-01 回退链接入：SDK RequestOptions 支持 timeout + signal，
+        // 超时/外部中止时立即中断请求，不再无限等待（此前无任何超时保护）。
+        ...(timeoutMs ? { timeout: timeoutMs } : {}),
+        ...(signal ? { signal } : {}),
+      },
+    )
+    .catch((err: unknown) => {
+      // 错误归一化：SDK 错误挂 upstreamStatus（供 isTransientUpstreamError 识别 5xx 触发回退）；
+      // 超时/中止统一翻译为中文超时文案（与各 fetch 型 Provider 对齐）。
+      if (err instanceof Error) {
+        const status = (err as Error & { status?: number }).status
+        if (typeof status === "number") {
+          Object.assign(err, { upstreamStatus: status })
+        }
+        if (
+          err.name === "AbortError" ||
+          err.name === "APIConnectionTimeoutError" ||
+          err.name === "APIUserAbortError" ||
+          /timed? ?out|abort/i.test(err.message)
+        ) {
+          throw new Error(
+            `Anthropic 请求超时（${timeoutMs ? Math.round(timeoutMs / 1000) + " 秒未响应" : "连接超时"}）`,
+          )
+        }
+      }
+      throw err
+    })
 
   const textBlock = response.content.find((b) => b.type === "text")
   if (!textBlock || textBlock.type !== "text") {
@@ -1436,6 +1567,10 @@ export interface AnthropicStructuredOptions {
   maxTokens?: number
   /** 是否启用 adaptive thinking（评估/分析类任务推荐开启） */
   thinking?: boolean
+  /** 超时毫秒，默认不限制（SDK 默认 10 分钟） */
+  timeoutMs?: number
+  /** 外部中止信号（调用方超时 / 取消） */
+  signal?: AbortSignal
 }
 
 /**
@@ -1456,21 +1591,51 @@ export async function callAnthropicStructured(
     model = DEFAULT_ANTHROPIC_MODEL,
     maxTokens = 4096,
     thinking = false,
+    timeoutMs,
+    signal,
   } = options
 
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: maxTokens,
-    ...(thinking ? { thinking: { type: "adaptive" as const } } : {}),
-    output_config: {
-      format: {
-        type: "json_schema" as const,
-        schema,
+  const response = await anthropic.messages
+    .create(
+      {
+        model,
+        max_tokens: maxTokens,
+        ...(thinking ? { thinking: { type: "adaptive" as const } } : {}),
+        output_config: {
+          format: {
+            type: "json_schema" as const,
+            schema,
+          },
+        },
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
       },
-    },
-    system: systemPrompt,
-    messages: [{ role: "user", content: userPrompt }],
-  })
+      {
+        // 2026-09-01：与 callAnthropicText 对齐——支持 timeout + signal，
+        // 调用方超时/取消时真正中断请求（此前无任何超时保护）。
+        ...(timeoutMs ? { timeout: timeoutMs } : {}),
+        ...(signal ? { signal } : {}),
+      },
+    )
+    .catch((err: unknown) => {
+      // 超时/中止翻译为含「超时」的中文文案（isAbortError 类调用方依赖该关键字识别）；
+      // SDK 错误挂 upstreamStatus 供瞬时故障判定。
+      if (err instanceof Error) {
+        const status = (err as Error & { status?: number }).status
+        if (typeof status === "number") {
+          Object.assign(err, { upstreamStatus: status })
+        }
+        if (
+          err.name === "AbortError" ||
+          err.name === "APIConnectionTimeoutError" ||
+          err.name === "APIUserAbortError" ||
+          /timed? ?out|abort/i.test(err.message)
+        ) {
+          throw new Error("Anthropic 请求超时或被中止")
+        }
+      }
+      throw err
+    })
 
   const textBlock = response.content.find((b) => b.type === "text")
   if (!textBlock || textBlock.type !== "text") {
@@ -1590,6 +1755,11 @@ export interface OpenChatStreamOptions {
    * 返回值：调用方返回工具执行结果字符串（用于内部审计/日志），可不返回。
    */
   onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
+  /**
+   * 外部中止信号（2026-09-01）：客户端断开/点停止时中止上游流式请求，
+   * 停止继续生成与计费（此前流式 fetch 无任何 signal/超时，上游挂死则永久悬挂）。
+   */
+  signal?: AbortSignal
 }
 
 /** 文本增量回调：每收到一个 text delta 即调用 */
@@ -1652,7 +1822,7 @@ export async function openChatStream(
   options: OpenChatStreamOptions,
   onDelta: TextDeltaCallback,
 ): Promise<void> {
-  const { provider, model, system, messages, maxTokens = 2048, tools, onToolCall } = options
+  const { provider, model, system, messages, maxTokens = 2048, tools, onToolCall, signal } = options
 
   // 检查对应的 API Key 是否存在，若不可用则进行打字机形式 Mock 回显，防止报错导致 Failed to fetch
   if (!isProviderAvailable(provider)) {
@@ -1662,7 +1832,7 @@ export async function openChatStream(
 
   try {
     if (provider === "anthropic") {
-      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta, tools, onToolCall })
+      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta, tools, onToolCall, signal })
       return
     }
 
@@ -1682,6 +1852,7 @@ export async function openChatStream(
         onDelta,
         tools,
         onToolCall,
+        signal,
       })
       return
     }
@@ -1702,6 +1873,7 @@ export async function openChatStream(
         onDelta,
         tools,
         onToolCall,
+        signal,
       })
       return
     }
@@ -1723,6 +1895,7 @@ export async function openChatStream(
         tools,
         onToolCall,
         temperature: 1.0,
+        signal,
       })
       return
     }
@@ -1743,6 +1916,7 @@ export async function openChatStream(
       onDelta,
       tools,
       onToolCall,
+      signal,
     })
   } catch (err) {
     // 诊断（2026-07-23）：记录真实错误到日志，避免 Mock 降级消息误导调试
@@ -1780,6 +1954,8 @@ interface OpenAICompatStreamArgs {
   onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
   /** 采样温度，moonshot 要求 temperature=1 */
   temperature?: number
+  /** 外部中止信号（客户端断开/停止 → 中止上游流式请求） */
+  signal?: AbortSignal
 }
 
 /**
@@ -1849,6 +2025,7 @@ async function streamOpenAICompatShared({
   tools,
   onToolCall,
   temperature: streamTemperature,
+  signal,
 }: OpenAICompatStreamArgs): Promise<void> {
   // 构造请求体：tools 存在时附加 tools + tool_choice=auto，
   // 并把 messages 中的 tool_calls / tool_call_id / role="tool" 透传（回传给 LLM）
@@ -1918,6 +2095,8 @@ async function streamOpenAICompatShared({
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
+    // 2026-09-01：客户端断开/停止时中止上游流（此前无 signal，上游 stall 时读循环永久悬挂）
+    ...(signal ? { signal } : {}),
   })
 
   if (!res.ok) {
@@ -2073,6 +2252,8 @@ interface AnthropicStreamArgs {
   onDelta: TextDeltaCallback
   tools?: ChatToolDefinition[]
   onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
+  /** 外部中止信号（客户端断开/停止 → 中止上游流式请求） */
+  signal?: AbortSignal
 }
 
 async function streamAnthropicShared({
@@ -2083,6 +2264,7 @@ async function streamAnthropicShared({
   onDelta,
   tools,
   onToolCall,
+  signal,
 }: AnthropicStreamArgs): Promise<void> {
   if (!isProviderAvailable("anthropic")) {
     throw new Error("ANTHROPIC_API_KEY 未配置")
@@ -2138,7 +2320,11 @@ async function streamAnthropicShared({
     }))
   }
 
-  const stream = anthropic.messages.stream(streamParams as Parameters<typeof anthropic.messages.stream>[0])
+  const stream = anthropic.messages.stream(
+    streamParams as Parameters<typeof anthropic.messages.stream>[0],
+    // 2026-09-01：客户端断开/停止时中止上游流（SDK RequestOptions 支持 signal）
+    ...(signal ? [{ signal }] : []),
+  )
 
   // 累积 tool_use blocks（Anthropic 在 content_block_stop 事件给出完整 tool_use）
   const pendingToolCalls: ChatToolCall[] = []

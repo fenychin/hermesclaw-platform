@@ -125,6 +125,8 @@ export interface ChatHandlerDeps {
       }>;
       maxTokens?: number;
       tools?: Array<unknown>;
+      /** 客户端断开/停止信号（2026-09-01）：中止上游 LLM 请求，停止继续生成与计费 */
+      signal?: AbortSignal;
       onToolCall?: (toolCalls: Array<{
         id: string;
         name: string;
@@ -1016,12 +1018,15 @@ export function isPluginToolCall(name: string): boolean {
  * @param deps    依赖注入
  * @param enqueue SSE 帧推送回调
  * @param controller 流控制器（用于 close/error）
+ * @param signal  客户端断开/停止信号（2026-09-01）：中止后贯穿到上游 LLM 流与工具循环，
+ *                停止继续生成与计费（此前用户点停止后后端全链路继续跑完）
  */
 export async function executeChatStream(
   input: ChatInput,
   deps: ChatHandlerDeps,
   enqueue: SseEnqueue,
   controller: ReadableStreamDefaultController<Uint8Array>,
+  signal?: AbortSignal,
 ): Promise<void> {
   const start = Date.now();
   const elapsed = () => `${((Date.now() - start) / 1000).toFixed(1)}s`;
@@ -1264,6 +1269,8 @@ export async function executeChatStream(
             system: effectiveSystem,
             messages: loopMessages,
             maxTokens: 8192,
+            // 客户端断开/停止 → 中止上游 LLM 请求
+            ...(signal ? { signal } : {}),
             // 启用工具时注入 tools 定义和 onToolCall 回调
             ...(enableAnyTools
               ? {
@@ -1450,6 +1457,8 @@ export async function executeChatStream(
           system: effectiveSystem,
           messages: loopMessages,
           maxTokens: 16384, // 报告可能较长，提升输出上限
+          // 客户端断开/停止 → 中止上游 LLM 请求
+          ...(signal ? { signal } : {}),
           // 不注入 tools，强制 LLM 只能输出文本
         } as Parameters<typeof deps.openStream>[0],
         (text, isReasoning) => {
@@ -1545,17 +1554,52 @@ export async function executeChatStream(
  *
  * 一行调用即可在 route handler 中使用：
  *   return createSseResponse(input, deps);
+ *
+ * 2026-09-01 客户端断开传播：options.signal 传入 request.signal（客户端断开时由
+ * runtime 触发 abort），ReadableStream cancel() 兜底（消费方提前取消）。两者都会
+ * 中止内部 controller，把 abort 贯穿到 openChatStream / 工具循环，停止生成与计费。
  */
 export function createSseResponse(
   input: ChatInput,
   deps: ChatHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Response {
   const encoder = new TextEncoder();
+  const upstreamAbort = new AbortController();
+  let cancelled = false;
+  const abortUpstream = () => {
+    cancelled = true;
+    upstreamAbort.abort();
+  };
+  const externalSignal = options?.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) abortUpstream();
+    else externalSignal.addEventListener("abort", abortUpstream, { once: true });
+  }
+
   const stream = new ReadableStream({
     async start(controller: ReadableStreamDefaultController<Uint8Array>) {
-      const enqueue: SseEnqueue = (data: string) =>
-        controller.enqueue(encoder.encode(data));
-      await executeChatStream(input, deps, enqueue, controller);
+      const enqueue: SseEnqueue = (data: string) => {
+        // 客户端已断开：不再写入（对已取消流的 enqueue/close 会抛 TypeError）
+        if (cancelled) return;
+        try {
+          controller.enqueue(encoder.encode(data));
+        } catch {
+          cancelled = true;
+        }
+      };
+      try {
+        await executeChatStream(input, deps, enqueue, controller, upstreamAbort.signal);
+      } catch {
+        // 取消后的收尾错误不再向外传播（流已不可写）
+      } finally {
+        if (externalSignal) {
+          externalSignal.removeEventListener("abort", abortUpstream);
+        }
+      }
+    },
+    cancel() {
+      abortUpstream();
     },
   });
   return new Response(stream, { headers: { ...SSE_HEADERS } });
