@@ -139,7 +139,8 @@ describe("normalizeJsonToContract · renderHtml", () => {
     const raw = {
       topic: "t",
       sections: [
-        { id: "s1", title: "A", bullets: ["a"], chartType: "donut" },
+        // 2026-09-01 数据侧修复后：合法类型须携带对应数据才能保留（donut 数据源 = barChart）
+        { id: "s1", title: "A", bullets: ["a"], chartType: "donut", barChart: [{ label: "x", value: 50 }] },
         { id: "s2", title: "B", bullets: ["b"], chartType: "pie" }, // 非法 → bar
         { id: "s3", title: "C", bullets: ["c"], chartType: "" }, // 空 → bar
       ],
@@ -189,9 +190,10 @@ describe("normalizeJsonToContract · renderHtml", () => {
     const raw = {
       topic: "t",
       sections: [
-        { id: "s1", title: "A", bullets: ["a"], chartType: "timeline" },
-        { id: "s2", title: "B", bullets: ["b"], chartType: "heatmap" },
-        { id: "s3", title: "C", bullets: ["c"], chartType: "radar" },
+        // 2026-09-01 数据侧修复后：合法类型须携带对应数据才能保留
+        { id: "s1", title: "A", bullets: ["a"], chartType: "timeline", timeline: [{ date: "2026-01", title: "事件" }] },
+        { id: "s2", title: "B", bullets: ["b"], chartType: "heatmap", heatmap: { columns: ["c1"], rows: ["r1"], data: [[50]] } },
+        { id: "s3", title: "C", bullets: ["c"], chartType: "radar", radar: { name: "r", axes: [{ axis: "x", value: 10 }, { axis: "y", value: 20 }, { axis: "z", value: 30 }] } },
         { id: "s4", title: "D", bullets: ["d"], chartType: "scatter" }, // 非法 → bar
       ],
     }
@@ -341,5 +343,85 @@ describe("normalizeJsonToContract · LLM 别名字段兼容（2026-08-30 修复�
     const out = normalizeJsonToContract(raw, "clarify")
     // 只剩 1 个有效题 → 补足到 3
     expect(out.questions?.length).toBe(3)
+  })
+})
+
+describe("normalizeJsonToContract · renderHtml 数据侧 chartType 修复（2026-09-01）", () => {
+  it("声明 heatmap 但数据不完整被丢弃 → chartType 重置为有数据的 timeline", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          title: "时间线",
+          chartType: "heatmap",
+          timeline: [{ date: "2026-01", title: "事件A" }, { date: "2026-02", title: "事件B" }],
+          heatmap: { columns: [], rows: [], data: [] }, // 空结构 → 丢弃
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const sec = (out.sections as Array<Record<string, unknown>>)[0]
+    expect(sec.chartType).toBe("timeline")
+    expect(sec.heatmap).toBeUndefined()
+  })
+
+  it("声明 radar 但维度不足被丢弃 → 按优先级回退到 barChart", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        {
+          title: "对比",
+          chartType: "radar",
+          barChart: [{ label: "A", value: 50 }, { label: "B", value: 80 }],
+          radar: { name: "r", axes: [{ axis: "x", value: 10 }] }, // <3 维 → 丢弃
+        },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const sec = (out.sections as Array<Record<string, unknown>>)[0]
+    expect(sec.chartType).toBe("bar")
+    expect(sec.radar).toBeUndefined()
+    expect(sec.barChart).toBeDefined()
+  })
+
+  it("声明 donut 且 barChart 有数据 → 保持 donut 不被错改", () => {
+    const raw = {
+      topic: "t",
+      sections: [
+        { title: "占比", chartType: "donut", barChart: [{ label: "A", value: 60 }, { label: "B", value: 40 }] },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const sec = (out.sections as Array<Record<string, unknown>>)[0]
+    expect(sec.chartType).toBe("donut")
+  })
+
+  it("全部图表数据均缺失 → chartType 兜底为 bar（不抛错）", () => {
+    const raw = {
+      topic: "t",
+      sections: [{ title: "纯文本", chartType: "heatmap", bullets: ["要点"] }],
+    }
+    const out = normalizeJsonToContract(raw, "renderHtml")
+    const sec = (out.sections as Array<Record<string, unknown>>)[0]
+    expect(sec.chartType).toBe("bar")
+  })
+})
+
+describe("normalizeJsonToContract · plan 占位来源显式标注（2026-09-01）", () => {
+  it("candidateSources 不足 3 个时垫占位，且标题/摘要明确标注非真实来源", () => {
+    const raw = {
+      summary: "s",
+      outline: [{ title: "A" }, { title: "B" }, { title: "C" }],
+      candidateSources: [
+        { url: "https://real.example.org/a", title: "真实来源", snippet: "x" },
+      ],
+    }
+    const out = normalizeJsonToContract(raw, "plan")
+    const sources = out.candidateSources as Array<{ url: string; title: string; snippet: string }>
+    expect(sources.length).toBe(3)
+    expect(sources[0].title).toBe("真实来源")
+    expect(sources[1].title).toContain("占位来源")
+    expect(sources[1].snippet).toContain("占位")
+    expect(sources[1].url).toBe("https://example.com")
   })
 })

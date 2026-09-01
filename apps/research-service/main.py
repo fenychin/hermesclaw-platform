@@ -1165,26 +1165,57 @@ async def research_stream(
             yield _format_sse("plan_ready", {"sub_queries": sub_queries, "timestamp": _now_iso()})
 
             logger.info(f"[stream] Execution: {len(sub_queries)} 个子问题流式检索")
-            sub_results: list[dict[str, Any]] = []
-            # 2026-08-30 全局来源上限：超过 GLOBAL_MAX_SOURCES 即停止新子问题，尽快收敛，
+            # 2026-09-01 子问题并发化（最大提速点）：原串行 for 循环逐个 await，
+            # 5 个子问题整链耗时线性累加。改为 asyncio.create_task + 信号量有界并发，
+            # SSE 事件经队列汇入主循环实时透传（source_found 前端来源网格照常实时刷新）；
+            # sub_results 按子问题原顺序归位，aggregator 输入语义不变。
+            SUB_QUERY_CONCURRENCY = 3
+            # 2026-08-30 全局来源上限：超过 GLOBAL_MAX_SOURCES 即不再启动排队中的新子问题，
             # 避免"无上限 → 20×17=340 条 → 检索不停"。
             GLOBAL_MAX_SOURCES = 40
             total_sources = 0
-            for sq in sub_queries:
-                if total_sources >= GLOBAL_MAX_SOURCES:
-                    logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，提前收敛")
-                    break
-                summaries: list[dict[str, str]] = []
-                urls: list[str] = []
-                async for event in _stream_sub_query(sq, search_wrappers, llm, CONFIG.max_results):
-                    if event["event"] == "source_found":
-                        summaries.append({"url": event["url"], "title": event["title"], "summary": event["summary"]})
-                        urls.append(event["url"])
-                        total_sources += 1
-                        yield _format_sse(event["event"], event)
-                    elif event["event"] == "sub_query_done":
-                        yield _format_sse(event["event"], event)
-                sub_results.append({"sub_query": sq, "summaries": summaries, "urls": urls})
+            sub_results: list = [None] * len(sub_queries)
+            sem = asyncio.Semaphore(SUB_QUERY_CONCURRENCY)
+            event_queue: asyncio.Queue = asyncio.Queue()
+
+            async def _run_sub_query(idx: int, sq: str) -> None:
+                nonlocal total_sources
+                try:
+                    # 全局来源上限：达到后不再启动排队中的新子问题，尽快收敛
+                    #（拿到信号量后二次确认，排队期间其他任务可能已触顶）
+                    if total_sources >= GLOBAL_MAX_SOURCES:
+                        logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
+                        return
+                    async with sem:
+                        if total_sources >= GLOBAL_MAX_SOURCES:
+                            logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
+                            return
+                        summaries: list[dict[str, str]] = []
+                        urls: list[str] = []
+                        async for event in _stream_sub_query(sq, search_wrappers, llm, CONFIG.max_results):
+                            if event["event"] == "source_found":
+                                summaries.append({"url": event["url"], "title": event["title"], "summary": event["summary"]})
+                                urls.append(event["url"])
+                                total_sources += 1
+                            await event_queue.put(event)
+                        sub_results[idx] = {"sub_query": sq, "summaries": summaries, "urls": urls}
+                except Exception as e:
+                    # 单个子问题失败不中断整体流（其余子问题结果照常聚合）
+                    logger.warning(f"[stream] 子问题失败（不中断整体）: {sq[:40]}: {e}")
+                    sub_results[idx] = {"sub_query": sq, "summaries": [], "urls": []}
+                finally:
+                    await event_queue.put(None)  # 任务结束哨兵
+
+            tasks = [asyncio.create_task(_run_sub_query(i, sq)) for i, sq in enumerate(sub_queries)]
+            sentinels_remaining = len(tasks)
+            while sentinels_remaining > 0:
+                event = await event_queue.get()
+                if event is None:
+                    sentinels_remaining -= 1
+                    continue
+                yield _format_sse(event["event"], event)
+            await asyncio.gather(*tasks, return_exceptions=True)
+            sub_results = [r for r in sub_results if r is not None]
 
             logger.info("[stream] Aggregator: 综合报告生成")
             report, all_urls = await aggregator_synthesize(topic, sub_results, llm)

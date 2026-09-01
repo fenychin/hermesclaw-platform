@@ -138,16 +138,10 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
 )
 
 /**
- * 剥离 LLM 输出外层可能的 ```json ... ``` 包裹
- * 已迁移到 apps/web/src/lib/server/research/json-extractor.ts
+ * 剥离 LLM 输出外层 ```json 包裹的逻辑已迁移到
+ * apps/web/src/lib/server/research/json-extractor.ts
+ * （2026-09-01 清理：本文件内已无调用方，删除遗留死代码）
  */
-function _legacyExtractStrictJson(raw: unknown): string {
-  if (typeof raw !== "string") return JSON.stringify(raw)
-  const trimmed = raw.trim()
-  const m = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
-  if (m) return m[1].trim()
-  return trimmed
-}
 
 function randomSuffix(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789"

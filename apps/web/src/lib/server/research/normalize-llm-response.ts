@@ -213,9 +213,15 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
           }
         }).filter((x): x is NonNullable<typeof x> => x !== null)
       : []
-    // candidateSources 不足 3 个 → 垫兜底（防 min(3) 失败）
+    // candidateSources 不足 3 个 → 垫兜底（防 min(3) 失败）。
+    // 2026-09-01：占位来源必须显式标注「待真实检索替换」，不得伪装成真实来源展示给用户。
     while (candidateSources.length < 3) {
-      candidateSources.push({ url: "https://example.com", title: "参考来源", snippet: "待补充", category: "industry" as const })
+      candidateSources.push({
+        url: "https://example.com",
+        title: "占位来源（待真实检索替换）",
+        snippet: "系统占位：研究执行阶段将由真实检索结果替换，不作为引用依据",
+        category: "industry" as const,
+      })
     }
     if (candidateSources.length > 12) candidateSources.length = 12
     // summary 兜底（防 min(1) 失败）
@@ -291,7 +297,7 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
           : undefined
         // chartType：bar / donut / timeline / heatmap / radar，非法值回退 "bar"
         const rawChartType = asString(sec.chartType)
-        const chartType = ["donut", "timeline", "heatmap", "radar"].includes(rawChartType)
+        let chartType = ["donut", "timeline", "heatmap", "radar"].includes(rawChartType)
           ? rawChartType
           : "bar"
         // timeline：时间轴（date/title/description/type）
@@ -362,6 +368,30 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
               axes,
             }
           }
+        }
+        // 2026-09-01 数据侧 chartType 修复：声明类型的数据可能已被本函数裁剪丢弃
+        // （heatmap/radar 结构不完整、timeline 项缺 date/title），此时同步把 chartType
+        // 重置为有数据的类型——数据侧修复优于渲染侧猜测，与 preview-stage
+        // buildSectionChart 的回退优先级（timeline > heatmap > radar > barChart）保持一致，
+        // 消除"声明 heatmap 实际渲染 bar"的错标。
+        const hasBar = !!barChart && barChart.length > 0
+        const hasTimeline = !!timeline && timeline.length > 0
+        const hasHeatmap = heatmap !== undefined
+        const hasRadar = radar !== undefined
+        const declaredTypeHasData =
+          chartType === "donut" || chartType === "bar"
+            ? hasBar
+            : chartType === "timeline"
+              ? hasTimeline
+              : chartType === "heatmap"
+                ? hasHeatmap
+                : hasRadar
+        if (!declaredTypeHasData) {
+          if (hasTimeline) chartType = "timeline"
+          else if (hasHeatmap) chartType = "heatmap"
+          else if (hasRadar) chartType = "radar"
+          else if (hasBar) chartType = rawChartType === "donut" ? "donut" : "bar"
+          else chartType = "bar"
         }
         return {
           id: (asString(sec.id) || `sec_${stitle.slice(0, 8) || "x"}`).slice(0, 40),
