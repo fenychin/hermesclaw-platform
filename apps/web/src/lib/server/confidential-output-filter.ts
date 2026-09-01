@@ -375,7 +375,10 @@ export async function filterConfidentialOutput(
  * - 保留最近 WINDOW_SIZE 字符的滑动窗口（跨 chunk 检测模式）
  * - 命中即返回 blocked=true，不等待完整内容
  */
-const STREAM_CHECK_INTERVAL = 200;
+// 2026-09-01 窗口收紧：200 字符检测间隔意味着最多 ~200 字符泄露片段已流出后才会被
+// 拦截。收紧到 80 字符缩小盲区——检测仍是每 N 字符一次的轻量正则扫描，开销可忽略；
+// onComplete 全量检测兜底不变。
+const STREAM_CHECK_INTERVAL = 80;
 const STREAM_WINDOW_SIZE = 500;
 
 export class StreamingContentGuard {

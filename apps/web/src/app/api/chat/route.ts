@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { ChatMessageSchema, validateBody } from "@/lib/server/validators";
 import { buildWorkspaceContext } from "@/lib/workspace";
 import { handleChatPost } from "@/lib/server/chat/chat-route-service";
@@ -7,7 +7,10 @@ import { handleChatPost } from "@/lib/server/chat/chat-route-service";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "unknown";
+  // 2026-09-01 限流防伪造：原始 x-forwarded-for 可被客户端伪造绕过限流。
+  // getClientIp 按 TRUSTED_PROXY_HOPS 从可信代理侧提取真实客户端 IP
+  //（生产拓扑 129 反代 + Nginx router-3000 建议 TRUSTED_PROXY_HOPS=1）。
+  const ip = getClientIp(req);
   if (!rateLimit(ip, 20, 60_000))
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useState, useCallback, type ReactNode } from "react";
+import { Component, memo, useState, useCallback, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, RotateCw } from "lucide-react";
 
@@ -201,7 +201,15 @@ class MarkdownErrorBoundary extends Component<
   }
 }
 
-export function MarkdownRenderer({
+/**
+ * React.memo 边界（2026-09-01 流式渲染性能）：
+ * 流式输出经 RAF 节流后每帧 setState 一次，若无 memo 边界，父组件
+ * （ConversationArea 消息列表）会带动全部历史消息的 MarkdownRenderer
+ * 逐帧重渲染（props 未变但组件函数重执行 + 内部 useMemo 链路重查）。
+ * memo 后 props（content/isStreaming/reasoning）不变的历史消息直接跳过，
+ * CPU 占用与掉帧不再随消息数线性恶化。
+ */
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   isStreaming = false,
   reasoning,
@@ -228,4 +236,4 @@ export function MarkdownRenderer({
       />
     </MarkdownErrorBoundary>
   );
-}
+});

@@ -761,7 +761,13 @@ export async function handleChatPost(
         } catch (err) { console.error("[chat/route] ExecutionEvent 写入失败:", err); }
 
         try {
-          await writeChatMemory({ workspaceId: ctx.workspaceId, userMessage: userMessageExcerpt, assistantResponse: content, taskId: resolvedTaskId, cognitiveSessionId, actor: (await actorFromSession()) ?? "system" });
+          // 2026-09-01 记忆库泄露堵点：机密检查命中（dialog.confidential.leak.blocked）的
+          // 输出不得写入长期记忆库——否则泄露内容会在后续检索中反复回流到对话上下文。
+          if (confidentialCheck.blocked) {
+            logger.warn("[chat/route] 机密检查命中，跳过 writeChatMemory（泄露内容不入记忆库）", { workspaceId: ctx.workspaceId, taskId: resolvedTaskId, reason: confidentialCheck.reason });
+          } else {
+            await writeChatMemory({ workspaceId: ctx.workspaceId, userMessage: userMessageExcerpt, assistantResponse: content, taskId: resolvedTaskId, cognitiveSessionId, actor: (await actorFromSession()) ?? "system" });
+          }
         } catch (err) {
           logger.warn("[chat/route] writeChatMemory 失败（不阻断响应）", { workspaceId: ctx.workspaceId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) });
         }

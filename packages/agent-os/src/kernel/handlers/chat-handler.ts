@@ -916,6 +916,42 @@ export const BROWSER_TOOLS_SYSTEM_PROMPT = `
  */
 const MAX_TOOL_CALL_ROUNDS = 30;
 
+/** 工具结果消息累计字符总预算（2026-09-01 上下文治理）：超限后从最旧结果开始截断 */
+const MAX_TOOL_MESSAGES_TOTAL_CHARS = 60_000;
+/** 截断占位文本 */
+const TOOL_MESSAGE_TRUNCATED_PLACEHOLDER = "[工具结果已截断以控制上下文长度]";
+
+/**
+ * 收敛 role:"tool" 消息的累计长度：当已有工具结果总量 + 即将追加的新结果长度
+ * 超过 MAX_TOOL_MESSAGES_TOTAL_CHARS 时，从最旧的工具消息开始替换为占位文本
+ * （保留最近结果完整，LLM 仍可基于最新页面信息继续推理），防 30 轮工具循环
+ * 中上下文无界增长推高 token 成本与延迟。
+ */
+function trimOldestToolMessages(
+  messages: Array<{ role: string; content: unknown; tool_call_id?: string }>,
+  incomingChars: number,
+): void {
+  let total = incomingChars;
+  for (const m of messages) {
+    if (m.role === "tool" && typeof m.content === "string") {
+      total += m.content.length;
+    }
+  }
+  if (total <= MAX_TOOL_MESSAGES_TOTAL_CHARS) return;
+  for (const m of messages) {
+    if (total <= MAX_TOOL_MESSAGES_TOTAL_CHARS) break;
+    if (
+      m.role === "tool" &&
+      typeof m.content === "string" &&
+      m.content !== TOOL_MESSAGE_TRUNCATED_PLACEHOLDER &&
+      m.content.length > TOOL_MESSAGE_TRUNCATED_PLACEHOLDER.length
+    ) {
+      total -= m.content.length - TOOL_MESSAGE_TRUNCATED_PLACEHOLDER.length;
+      m.content = TOOL_MESSAGE_TRUNCATED_PLACEHOLDER;
+    }
+  }
+}
+
 // ==============================
 // 插件工具（GitHub 链接自动安装）
 // ==============================
@@ -1409,6 +1445,11 @@ export async function executeChatStream(
                 toolName: tc.name,
                 args: tc.arguments,
               });
+          // 工具结果长度上限（2026-09-01 上下文治理）：30 轮循环 × 多工具，
+          // loopMessages 中的 role:"tool" 消息无上限增长。超过总预算时把最旧的工具
+          // 结果替换为截断占位（保留最新结果完整），防上下文无界膨胀推高 token 成本。
+          trimOldestToolMessages(loopMessages, result.length);
+
           loopMessages.push({
             role: "tool",
             content: result,
