@@ -825,9 +825,14 @@ export async function callDeepSeekJson(
     } catch (err) {
       clearTimeout(timeoutId)
       const isAbort = err instanceof Error && err.name === "AbortError"
-      // 超时/网络错误：若还有重试次数则重试，否则抛错
-      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
-        lastErr = new Error(isAbort ? "DeepSeek 请求超时" : "DeepSeek 网络错误")
+      // 2026-09-01 修复：超时是确定性故障——同样输入+同样预算再试一次必然再超时，
+      // 同 Provider 重试只会双倍烧时间且把跨 Provider 回退压到几乎不可能成功。
+      // abort 立即抛出（文案翻译为中文），交给 callLlmJson 回退链换 Provider 接管。
+      if (isAbort) {
+        throw new Error(`DeepSeek 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`)
+      }
+      if (attempt < MAX_ATTEMPTS - 1 && err instanceof TypeError) {
+        lastErr = new Error("DeepSeek 网络错误")
         continue
       }
       throw err
@@ -947,12 +952,13 @@ export async function callMiniMaxJson(
     } catch (err) {
       clearTimeout(timeoutId)
       const isAbort = err instanceof Error && err.name === "AbortError"
-      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
-        lastErr = new Error(
-          isAbort
-            ? `MiniMax 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`
-            : "MiniMax 网络错误",
-        )
+      // 2026-09-01 修复：与 callDeepSeekJson 对齐——abort 是确定性故障，不同 Provider
+      // 重试，立即抛出中文超时文案，交给跨 Provider 回退链。
+      if (isAbort) {
+        throw new Error(`MiniMax 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`)
+      }
+      if (attempt < MAX_ATTEMPTS - 1 && err instanceof TypeError) {
+        lastErr = new Error("MiniMax 网络错误")
         continue
       }
       throw err
@@ -1055,12 +1061,16 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
     } catch (err) {
       clearTimeout(timeoutId)
       const isAbort = err instanceof Error && err.name === "AbortError"
-      if (attempt < MAX_ATTEMPTS - 1 && (isAbort || err instanceof TypeError)) {
-        lastErr = new Error(
-          isAbort
-            ? `${providerName} 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`
-            : `${providerName} 网络错误`,
+      // 2026-09-01 修复（render-html "This operation was aborted" 事故）：与
+      // callDeepSeekJson 对齐——abort 是确定性故障，不同 Provider 重试，立即抛出
+      // 中文超时文案，交给跨 Provider 回退链换 Provider 接管。
+      if (isAbort) {
+        throw new Error(
+          `${providerName} 请求超时（${Math.round(timeoutMs / 1000)} 秒未响应）`,
         )
+      }
+      if (attempt < MAX_ATTEMPTS - 1 && err instanceof TypeError) {
+        lastErr = new Error(`${providerName} 网络错误`)
         continue
       }
       throw err

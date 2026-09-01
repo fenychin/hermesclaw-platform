@@ -91,7 +91,7 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     vi.restoreAllMocks()
   })
 
-  it("render-html：GLM 超时后回退到 moonshot，绝不触碰 MiniMax/DeepSeek 推理模型", async () => {
+  it("render-html：GLM 超时后立即回退到 moonshot，绝不触碰 MiniMax/DeepSeek 推理模型", async () => {
     process.env.ZHIPU_API_KEY = "zhipu-key"
     process.env.MOONSHOT_API_KEY = "moonshot-key"
     // 推理模型 key 已配置且可用 —— 修复前会被选为回退首位
@@ -111,7 +111,9 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     })
 
     expect(result).toEqual({ ok: true })
-    expect(chatCallsOf("open.bigmodel.cn")).toBe(2)
+    // 2026-09-01 语义更新：abort 是确定性故障，同 Provider 不再重试——
+    // 主 Provider 只调 1 次即触发跨 Provider 回退（此前烧 2 倍超时预算）。
+    expect(chatCallsOf("open.bigmodel.cn")).toBe(1)
     expect(chatCallsOf("moonshot")).toBe(1)
     expect(chatCallsOf("api.minimax.chat")).toBe(0)
     expect(chatCallsOf("api.deepseek.com")).toBe(0)
@@ -123,17 +125,20 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     process.env.DEEPSEEK_API_KEY = "deepseek-key"
     stubFetch()
 
-    await expect(
-      callLlmJson({
-        systemPrompt: "s",
-        userPrompt: "u",
-        model: RENDER_HTML_MODEL_ID,
-        maxTokens: 1024,
-        timeoutMs: 40,
-        stage: "html",
-      }),
-    ).rejects.toThrow()
-    expect(chatCallsOf("open.bigmodel.cn")).toBe(2)
+    const err = await callLlmJson({
+      systemPrompt: "s",
+      userPrompt: "u",
+      model: RENDER_HTML_MODEL_ID,
+      maxTokens: 1024,
+      timeoutMs: 40,
+      stage: "html",
+    }).catch((e: unknown) => e as Error)
+
+    expect(err).toBeInstanceOf(Error)
+    // 2026-09-01 语义更新：主 Provider abort 只调 1 次；抛出的是中文超时文案而非英文原文
+    expect(chatCallsOf("open.bigmodel.cn")).toBe(1)
+    expect(err.message).not.toContain("This operation was aborted")
+    expect(err.message).toContain("请求超时")
     expect(chatCallsOf("api.minimax.chat")).toBe(0)
     expect(chatCallsOf("api.deepseek.com")).toBe(0)
   })
