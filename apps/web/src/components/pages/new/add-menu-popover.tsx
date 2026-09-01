@@ -16,7 +16,7 @@
  *     · 复选框：多选，勾选状态由 command-box 持有的 selectedConnectorIds 控制
  *     · 列表区 max-h-48（≈ 6 行），超出滚动
  *     · 底部固定：从云端添加文件 / 管理连接器
- *     · hover 子菜单外区域保留 80ms 关闭缓冲，避免误触
+ *     · hover 子菜单外区域保留 200ms 关闭缓冲，避免误触
  * - 二级子菜单（插件多选 → 挂载已安装插件能力到本轮对话）：
  *     · 数据源 /api/plugins/external（仅 installed=true 且有 skillId 的项）
  *     · 勾选项为 skillId，随消息以 pluginSkillIds 发送，后端注入完整 SKILL.md
@@ -187,8 +187,7 @@ export function AddMenuDropdown({
     anchorRef,
     estimatedHeight: ESTIMATED_MENU_HEIGHT,
   });
-  // 子菜单位置（连接器项右侧外延）
-  const [submenuPos, setSubmenuPos] = useState<{ top: number; left: number } | null>(null);
+  
   // 子菜单 hover/active 状态
   const [submenuOpen, setSubmenuOpen] = useState(false);
   // 子菜单内搜索框 query
@@ -201,7 +200,6 @@ export function AddMenuDropdown({
 
   // ── 插件子菜单状态（数据源 /api/plugins/external，仅已安装项） ──
   const [pluginSubmenuOpen, setPluginSubmenuOpen] = useState(false);
-  const [pluginPos, setPluginPos] = useState<{ top: number; left: number } | null>(null);
   const [pluginSearchQuery, setPluginSearchQuery] = useState("");
   const [plugins, setPlugins] = useState<InstalledPluginItem[] | null>(null);
   const [pluginsLoading, setPluginsLoading] = useState(false);
@@ -216,7 +214,6 @@ export function AddMenuDropdown({
 
   // ── 浏览器子菜单状态（数据源 /api/browser/profiles，展示 active 画像 + 创建入口） ──
   const [browserSubmenuOpen, setBrowserSubmenuOpen] = useState(false);
-  const [browserPos, setBrowserPos] = useState<{ top: number; left: number } | null>(null);
   const [browserProfiles, setBrowserProfiles] = useState<BrowserProfileSubmenuItem[] | null>(null);
   const [browserProfilesLoading, setBrowserProfilesLoading] = useState(false);
   const [browserProfilesError, setBrowserProfilesError] = useState<string | null>(null);
@@ -268,26 +265,15 @@ export function AddMenuDropdown({
     return () => cancelAnimationFrame(raf);
   }, [skillSubmenuOpen]);
 
-  // ---- 插件子菜单位置追踪（依赖"插件"项的 ref） ----
-  useEffect(() => {
-    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
-    if (!pluginSubmenuOpen) return;
-    const update = () => {
-      const el = pluginsItemRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setPluginPos({ top: rect.top - 4, left: rect.right + 4 });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [pluginSubmenuOpen]);
+  // 插件子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡）
+  const pluginPlacement = useSubmenuPosition({
+    anchorRef: pluginsItemRef,
+    submenuRef: pluginSubmenuRef,
+    open: pluginSubmenuOpen,
+    estimatedHeight: 320,
+  });
 
-  // ---- 技能子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡） ----
+  // ---- 技能子菜单方向（useSubmenuPosition：视口底部时向上翻转） ----
   const skillPlacement = useSubmenuPosition({
     anchorRef: skillsItemRef,
     submenuRef: skillSubmenuRef,
@@ -295,24 +281,13 @@ export function AddMenuDropdown({
     estimatedHeight: 360,
   });
 
-  // 浏览器子菜单位置追踪（依赖"动态浏览器"项的 ref）
-  useEffect(() => {
-    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
-    if (!browserSubmenuOpen) return;
-    const update = () => {
-      const el = browserItemRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setBrowserPos({ top: rect.top - 4, left: rect.right + 4 });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [browserSubmenuOpen]);
+  // 浏览器子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡）
+  const browserPlacement = useSubmenuPosition({
+    anchorRef: browserItemRef,
+    submenuRef: browserSubmenuRef,
+    open: browserSubmenuOpen,
+    estimatedHeight: 240,
+  });
 
   // ---- 拉取外部插件列表（插件子菜单首次展开时触发） ----
   useEffect(() => {
@@ -402,25 +377,13 @@ export function AddMenuDropdown({
     return () => cancelAnimationFrame(raf);
   }, [submenuOpen]);
 
-  // ---- 子菜单位置追踪（依赖"连接器"项的 ref） ----
-  useEffect(() => {
-    // 关闭时子菜单已卸载，无需重置位置；重新打开时 update() 立即重算
-    if (!submenuOpen) return;
-    const update = () => {
-      const el = connectorsItemRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      // 子菜单渲染在右侧，水平间距 4px
-      setSubmenuPos({ top: rect.top - 4, left: rect.right + 4 });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [submenuOpen]);
+  // 连接器子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡）
+  const connectorPlacement = useSubmenuPosition({
+    anchorRef: connectorsItemRef,
+    submenuRef,
+    open: submenuOpen,
+    estimatedHeight: 320,
+  });
 
   // ---- 拉取连接器列表（子菜单首次展开时触发，避免冷启动时无谓请求） ----
   useEffect(() => {
@@ -456,6 +419,7 @@ export function AddMenuDropdown({
       if (submenuRef.current && submenuRef.current.contains(target)) return;
       if (pluginSubmenuRef.current && pluginSubmenuRef.current.contains(target)) return;
       if (browserSubmenuRef.current && browserSubmenuRef.current.contains(target)) return;
+      if (skillSubmenuRef.current && skillSubmenuRef.current.contains(target)) return;
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       onClose();
     };
@@ -470,7 +434,7 @@ export function AddMenuDropdown({
     };
   }, [onClose, anchorRef]);
 
-  // ---- 子菜单 hover 缓冲（80ms 延迟关闭，避免鼠标跨子菜单时闪烁） ----
+  // ---- 子菜单 hover 缓冲（200ms 延迟关闭，避免鼠标跨子菜单时闪烁） ----
   const openSubmenu = () => {
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
@@ -487,7 +451,7 @@ export function AddMenuDropdown({
     closeTimerRef.current = setTimeout(() => {
       setSubmenuOpen(false);
       closeTimerRef.current = null;
-    }, 80);
+    }, 200);
   };
   const cancelCloseSubmenu = () => {
     if (closeTimerRef.current) {
@@ -501,7 +465,7 @@ export function AddMenuDropdown({
     };
   }, []);
 
-  // ---- 插件子菜单 hover 缓冲（同连接器：80ms 延迟关闭） ----
+  // ---- 插件子菜单 hover 缓冲（同连接器：200ms 延迟关闭） ----
   const openPluginSubmenu = () => {
     if (pluginCloseTimerRef.current) {
       clearTimeout(pluginCloseTimerRef.current);
@@ -518,7 +482,7 @@ export function AddMenuDropdown({
     pluginCloseTimerRef.current = setTimeout(() => {
       setPluginSubmenuOpen(false);
       pluginCloseTimerRef.current = null;
-    }, 80);
+    }, 200);
   };
   const cancelClosePluginSubmenu = () => {
     if (pluginCloseTimerRef.current) {
@@ -549,7 +513,7 @@ export function AddMenuDropdown({
     skillCloseTimerRef.current = setTimeout(() => {
       setSkillSubmenuOpen(false);
       skillCloseTimerRef.current = null;
-    }, 80);
+    }, 200);
   };
   const cancelCloseSkillSubmenu = () => {
     if (skillCloseTimerRef.current) {
@@ -563,7 +527,7 @@ export function AddMenuDropdown({
     };
   }, []);
 
-  // ---- 浏览器子菜单 hover 缓冲（同连接器：80ms 延迟关闭） ----
+  // ---- 浏览器子菜单 hover 缓冲（同连接器：200ms 延迟关闭） ----
   const openBrowserSubmenu = () => {
     if (browserCloseTimerRef.current) {
       clearTimeout(browserCloseTimerRef.current);
@@ -580,7 +544,7 @@ export function AddMenuDropdown({
     browserCloseTimerRef.current = setTimeout(() => {
       setBrowserSubmenuOpen(false);
       browserCloseTimerRef.current = null;
-    }, 80);
+    }, 200);
   };
   const cancelCloseBrowserSubmenu = () => {
     if (browserCloseTimerRef.current) {
@@ -796,17 +760,18 @@ export function AddMenuDropdown({
       <AnimatePresenceHelper open={submenuOpen}>
         <motion.div
           ref={submenuRef}
-          initial={{ opacity: 0, x: -4 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -4 }}
+          initial={{ opacity: 0, y: connectorPlacement?.isFlipped ? 8 : -8, x: 0 }}
+          animate={{ opacity: 1, y: 0, x: 0 }}
+          exit={{ opacity: 0, y: connectorPlacement?.isFlipped ? 8 : -8, x: 0 }}
           transition={{ duration: 0.12 }}
           onMouseEnter={cancelCloseSubmenu}
           onMouseLeave={scheduleCloseSubmenu}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: "fixed",
-            top: submenuPos?.top ?? -9999,
-            left: submenuPos?.left ?? -9999,
-            visibility: submenuPos ? "visible" : "hidden",
+            top: connectorPlacement?.top ?? -9999,
+            left: connectorPlacement?.left ?? -9999,
+            visibility: connectorPlacement ? "visible" : "hidden",
           }}
           className={cn(
             "z-50",
@@ -945,17 +910,18 @@ export function AddMenuDropdown({
       <AnimatePresenceHelper open={pluginSubmenuOpen}>
         <motion.div
           ref={pluginSubmenuRef}
-          initial={{ opacity: 0, x: -4 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -4 }}
+          initial={{ opacity: 0, y: pluginPlacement?.isFlipped ? 8 : -8, x: 0 }}
+          animate={{ opacity: 1, y: 0, x: 0 }}
+          exit={{ opacity: 0, y: pluginPlacement?.isFlipped ? 8 : -8, x: 0 }}
           transition={{ duration: 0.12 }}
           onMouseEnter={cancelClosePluginSubmenu}
           onMouseLeave={scheduleClosePluginSubmenu}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: "fixed",
-            top: pluginPos?.top ?? -9999,
-            left: pluginPos?.left ?? -9999,
-            visibility: pluginPos ? "visible" : "hidden",
+            top: pluginPlacement?.top ?? -9999,
+            left: pluginPlacement?.left ?? -9999,
+            visibility: pluginPlacement ? "visible" : "hidden",
           }}
           className={cn(
             "z-50",
@@ -1112,17 +1078,18 @@ export function AddMenuDropdown({
       <AnimatePresenceHelper open={browserSubmenuOpen}>
         <motion.div
           ref={browserSubmenuRef}
-          initial={{ opacity: 0, x: -4 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -4 }}
+          initial={{ opacity: 0, y: browserPlacement?.isFlipped ? 8 : -8, x: 0 }}
+          animate={{ opacity: 1, y: 0, x: 0 }}
+          exit={{ opacity: 0, y: browserPlacement?.isFlipped ? 8 : -8, x: 0 }}
           transition={{ duration: 0.12 }}
           onMouseEnter={cancelCloseBrowserSubmenu}
           onMouseLeave={scheduleCloseBrowserSubmenu}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: "fixed",
-            top: browserPos?.top ?? -9999,
-            left: browserPos?.left ?? -9999,
-            visibility: browserPos ? "visible" : "hidden",
+            top: browserPlacement?.top ?? -9999,
+            left: browserPlacement?.left ?? -9999,
+            visibility: browserPlacement ? "visible" : "hidden",
           }}
           className={cn(
             "z-50",
@@ -1206,6 +1173,7 @@ export function AddMenuDropdown({
           transition={{ duration: 0.12 }}
           onMouseEnter={cancelCloseSkillSubmenu}
           onMouseLeave={scheduleCloseSkillSubmenu}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: "fixed",
             top: skillPlacement?.top ?? -9999,
