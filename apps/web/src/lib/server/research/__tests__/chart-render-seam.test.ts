@@ -36,6 +36,15 @@ function assembleCandidate(raw: unknown) {
   }
 }
 
+/** 提取单个 panel 片段（section id 边界内），供 section 作用域 DOM 断言（避免跨 section 假匹配） */
+function panelSlice(html: string, sectionId: string): string {
+  const start = html.indexOf(`id="${sectionId}"`)
+  if (start < 0) return ""
+  const rest = html.slice(start)
+  const nextPanel = rest.slice(1).indexOf('class="panel"')
+  return nextPanel < 0 ? rest : rest.slice(0, nextPanel + 1)
+}
+
 /** 完整的 5 图表 LLM 输出（理想形态） */
 function idealLlmOutput() {
   return {
@@ -122,11 +131,11 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
       validated.data.kpiMetrics,
       validated.data.topic,
     )
-    expect(html).toContain("donut-svg")
+    expect(html).toContain("donut-svg\" viewBox") // donut-svg" viewBox 只出现在 SVG 标签，CSS 是 .donut-svg
     expect(html).toContain('class="tl-item"')
-    expect(html).toContain("hm-cell")
-    expect(html).toContain("radar-svg")
-    expect(html).toContain("bar-chart")
+    expect(html).toContain('class="hm-cell"') // 带 class= 前缀，避开 .hm-cell CSS 规则
+    expect(html).toContain("radar-svg\" viewBox") // 同上，区分 CSS 规则与 DOM
+    expect(html).toContain('class="bar-chart"')
   })
 
   it("H2: timeline 条目 description 超 280 字 → normalize 截断到契约上限，整单保住", () => {
@@ -223,6 +232,93 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
     expect(validated.success).toBe(true)
     if (!validated.success) return
     expect(validated.data.kpiMetrics[0].value).toBe("61.26")
+  })
+
+  // ===========================================================================
+  // 2026-09-01 第二轮：chartType 声明与图表数据不一致（图表数据存在却永不渲染）
+  // ---------------------------------------------------------------------------
+  // 症状：LLM 声明 chartType:"bar"（或漏填 → normalize 回退 "bar"）但只提供了
+  // timeline/heatmap/radar 数据。buildSectionChart 按 chartType 严格分发，
+  // "bar" 分支只认 barChart → 明明存在的图表数据永远不渲染。
+  // 修复策略：渲染层自适应——chartType 指向的图表数据缺失时，按
+  // timeline > heatmap > radar > barChart 优先级回退到首个有数据的图表。
+  // ===========================================================================
+
+  it("M1: chartType=bar 但只有 timeline 数据 → HTML 出现时间轴 DOM（自适应回退）", () => {
+    const raw = idealLlmOutput()
+    const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
+    sections[1].chartType = "bar" // 声明错误：数据是 timeline
+    const candidate = assembleCandidate(raw)
+    const validated = RenderHtmlResponseSchema.safeParse(candidate)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    const html = buildHtmlFromSections(
+      validated.data.sections,
+      validated.data.kpiMetrics,
+      validated.data.topic,
+    )
+    expect(html).toContain('class="tl-item"')
+  })
+
+  it("M2: chartType 缺失（normalize 回退 bar）但只有 heatmap 数据 → HTML 出现热力图 DOM", () => {
+    const raw = idealLlmOutput()
+    const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
+    delete sections[2].chartType // LLM 漏填 → normalize 回退 "bar"
+    const candidate = assembleCandidate(raw)
+    const validated = RenderHtmlResponseSchema.safeParse(candidate)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    expect(validated.data.sections[2].chartType).toBe("bar")
+    const html = buildHtmlFromSections(
+      validated.data.sections,
+      validated.data.kpiMetrics,
+      validated.data.topic,
+    )
+    expect(html).toContain('class="hm-cell"')
+  })
+
+  it("M3: chartType=radar 但 radar 数据被丢弃（axes<3）→ 回退渲染 barChart 数据", () => {
+    const raw = idealLlmOutput()
+    const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
+    ;(sections[3].radar as Record<string, unknown>).axes = [
+      { axis: "市占率", value: 95 },
+      { axis: "盈利", value: 82 },
+    ]
+    sections[3].barChart = [
+      { label: "宁德", value: 40, display: "40%" },
+      { label: "比亚迪", value: 30, display: "30%" },
+    ]
+    const candidate = assembleCandidate(raw)
+    const validated = RenderHtmlResponseSchema.safeParse(candidate)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    expect(validated.data.sections[3].radar).toBeUndefined() // radar 被丢弃
+    const html = buildHtmlFromSections(
+      validated.data.sections,
+      validated.data.kpiMetrics,
+      validated.data.topic,
+    )
+    // section 作用域断言：bar-chart 必须出现在 id="radar" 的 panel 内，
+    // 否则会被 section[4]（id "bar"）的合法柱状图假匹配污染
+    expect(panelSlice(html, "radar")).toContain('class="bar-chart"')
+  })
+
+  it("M4: chartType 与数据匹配时行为不变（回归保护：不引入过度回退）", () => {
+    const raw = idealLlmOutput()
+    const candidate = assembleCandidate(raw)
+    const validated = RenderHtmlResponseSchema.safeParse(candidate)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    // 各 section 的 chartType 与数据匹配时仍按声明渲染，不触发回退
+    const html = buildHtmlFromSections(
+      validated.data.sections,
+      validated.data.kpiMetrics,
+      validated.data.topic,
+    )
+    expect(html).toContain("radar-svg\" viewBox")
+    expect(html).toContain('class="hm-cell"')
+    expect(html).toContain('class="tl-item"')
+    expect(html).toContain("donut-svg\" viewBox")
   })
 })
 

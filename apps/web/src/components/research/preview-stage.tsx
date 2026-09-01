@@ -649,19 +649,35 @@ function buildRadar(rd: HtmlRadar, maxAxes = 8): string {
 
 /** 按 chartType 分发图表渲染（bar/donut/timeline/heatmap/radar）。 */
 function buildSectionChart(s: HtmlSection): string {
-  switch (s.chartType) {
-    case "donut":
-      return s.barChart && s.barChart.length > 0 ? buildDonutChart(s.barChart) : ""
-    case "timeline":
-      return s.timeline && s.timeline.length > 0 ? buildTimeline(s.timeline) : ""
-    case "heatmap":
-      return s.heatmap ? buildHeatmap(s.heatmap) : ""
-    case "radar":
-      return s.radar ? buildRadar(s.radar) : ""
-    case "bar":
-    default:
-      return s.barChart && s.barChart.length > 0 ? buildBarChart(s.barChart) : ""
+  // 2026-09-01 第二轮修复：chartType 声明与实际数据可能不一致
+  // （LLM 声明错位 / 漏填被 normalize 回退成 bar / 声明类型的数据被 normalize 丢弃），
+  // 严格按声明分发会让已存在的图表数据永远不渲染。
+  // 自适应：声明类型命中且有数据则渲染；否则按 timeline > heatmap > radar > barChart
+  // 回退到首个有数据的图表——宁可渲染一张"类型标注不符"的图，也不让数据白拿。
+  const byType = (): string => {
+    switch (s.chartType) {
+      case "donut":
+        return s.barChart && s.barChart.length > 0 ? buildDonutChart(s.barChart) : ""
+      case "timeline":
+        return s.timeline && s.timeline.length > 0 ? buildTimeline(s.timeline) : ""
+      case "heatmap":
+        return s.heatmap ? buildHeatmap(s.heatmap) : ""
+      case "radar":
+        return s.radar ? buildRadar(s.radar) : ""
+      case "bar":
+      default:
+        return s.barChart && s.barChart.length > 0 ? buildBarChart(s.barChart) : ""
+    }
   }
+  const declared = byType()
+  if (declared) return declared
+  if (s.timeline && s.timeline.length > 0) return buildTimeline(s.timeline)
+  if (s.heatmap) return buildHeatmap(s.heatmap)
+  if (s.radar) return buildRadar(s.radar)
+  if (s.barChart && s.barChart.length > 0) {
+    return s.chartType === "donut" ? buildDonutChart(s.barChart) : buildBarChart(s.barChart)
+  }
+  return ""
 }
 
 export function buildHtmlFromSections(
