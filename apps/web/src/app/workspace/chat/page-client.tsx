@@ -1411,11 +1411,15 @@ function NewTopicPageInner() {
               "px-4 md:px-8 w-full",
               hasMessages
                 ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
-                : "flex-1 flex flex-col items-center min-h-full",
+                : "flex-1 flex flex-col items-center justify-center min-h-full",
             )}
           >
             <>
-              <div className="w-full max-w-2xl mx-auto my-auto">
+              {/* 2026-09-01 修复：移除 my-auto。原写法（my-auto + 无 justify-center）下，
+                  flex 空闲空间被 my-auto 的下边距全部吸收，把「快捷入口」作为第二个子元素
+                  推到容器最底边——矮视口下整体折叠在屏幕外，看起来像"四个入口消失了"。
+                  现对齐项目空间空状态的正确模式：justify-center 整组居中，卡片紧跟输入框。 */}
+              <div className="w-full max-w-2xl mx-auto">
                 {!hasMessages && (
                   <h1
                     className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
