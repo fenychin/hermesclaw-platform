@@ -36,6 +36,11 @@ function asNonNegInt(v: unknown, fallback: number): number {
   return fallback
 }
 
+/** 字符串转出后按最大长度截断（防 zod max 校验失败导致整单 502） */
+function clipStr(v: unknown, max: number): string {
+  return asString(v).slice(0, max)
+}
+
 /**
  * 读取字段，兼容 LLM 别名（2026-08-30 修复）：
  * - option: optionId→id, text→label（DeepSeek/GLM 常输出 {optionId,text} 而非 {id,label}）
@@ -228,24 +233,29 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
   }
 
   // renderHtml（结构化 sections，2026-08-30）
+  // 2026-09-01 修复：所有字段按契约 max 截断（clipStr）+ 结构级裁剪（slice），
+  // heatmap/radar 结构不完整时丢弃该字段——任何一处超限都会让 zod 整单报废（502），图表全不渲染。
   const sections = Array.isArray(obj.sections)
     ? obj.sections.map((s) => {
         if (typeof s !== "object" || s === null) return null
         const sec = s as Record<string, unknown>
         let stitle = asString(sec.title) || asString(sec.name) || asString(sec.heading)
         if (!stitle.trim()) stitle = "章节"
+        stitle = stitle.slice(0, 60)
         const bullets = Array.isArray(sec.bullets)
-          ? sec.bullets.map((b) => asString(b)).filter((b) => b.trim().length > 0)
+          ? sec.bullets.map((b) => asString(b).slice(0, 280)).filter((b) => b.trim().length > 0).slice(0, 30)
           : []
         const barChart = Array.isArray(sec.barChart)
           ? sec.barChart.map((b) => {
               if (typeof b !== "object" || b === null) return null
               const bb = b as Record<string, unknown>
               const v = typeof bb.value === "string" ? Number(bb.value) : typeof bb.value === "number" ? bb.value : 0
+              const label = clipStr(bb.label, 60)
+              if (!label.trim()) return null
               return {
-                label: asString(bb.label),
+                label,
                 value: Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0,
-                display: asString(bb.display) || asString(bb.value),
+                display: clipStr(bb.display, 40) || clipStr(bb.value, 40) || "0",
               }
             }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 12)
           : undefined
@@ -254,20 +264,25 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
               if (typeof t !== "object" || t === null) return null
               const tt = t as Record<string, unknown>
               return {
-                headers: Array.isArray(tt.headers) ? tt.headers.map((h) => asString(h)).filter(Boolean) : [],
-                rows: Array.isArray(tt.rows) ? tt.rows.map((r) => Array.isArray(r) ? r.map((c) => asString(c)) : []) : [],
+                headers: Array.isArray(tt.headers) ? tt.headers.map((h) => clipStr(h, 60)).filter(Boolean).slice(0, 8) : [],
+                rows: Array.isArray(tt.rows) ? tt.rows.slice(0, 30).map((r) => Array.isArray(r) ? r.slice(0, 8).map((c) => clipStr(c, 200) || "—") : []) : [],
               }
-            }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 3)
+            }).filter((x): x is NonNullable<typeof x> => x !== null)
+              .filter((t) => t.headers.length > 0 && t.rows.length > 0)
+              .slice(0, 3)
           : undefined
         // 2026-08-30 增强：statCards 迷你指标卡（label/value/delta/sentiment）
         const statCards = Array.isArray(sec.statCards)
           ? sec.statCards.map((k) => {
               if (typeof k !== "object" || k === null) return null
               const kk = k as Record<string, unknown>
+              const label = clipStr(kk.label, 60)
+              const value = clipStr(kk.value, 40)
+              if (!label.trim() || !value.trim()) return null
               return {
-                label: asString(kk.label),
-                value: asString(kk.value),
-                ...(asString(kk.delta) ? { delta: asString(kk.delta) } : {}),
+                label,
+                value,
+                ...(clipStr(kk.delta, 80) ? { delta: clipStr(kk.delta, 80) } : {}),
                 sentiment: ["positive", "negative", "neutral"].includes(asString(kk.sentiment))
                   ? asString(kk.sentiment)
                   : "neutral",
@@ -286,37 +301,45 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
               const tt = t as Record<string, unknown>
               const evType = asString(tt.type)
               return {
-                date: asString(tt.date),
-                title: asString(tt.title),
-                description: asString(tt.description),
+                date: clipStr(tt.date, 40),
+                title: clipStr(tt.title, 120),
+                description: clipStr(tt.description, 280),
                 type: ["milestone", "regulation", "risk", "default"].includes(evType)
                   ? evType
                   : "default",
               }
-            }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 14)
+            }).filter((x): x is NonNullable<typeof x> => x !== null)
+              .filter((t) => t.date.trim() && t.title.trim())
+              .slice(0, 14)
           : undefined
         // heatmap：热力图（columns/rows/data/higherIsBetter）
+        // 契约 columns/rows/data 各 min(1)max(8) 且 data 行数须与 rows 对齐，空结构 → 丢弃
         let heatmap: Record<string, unknown> | undefined
         if (typeof sec.heatmap === "object" && sec.heatmap !== null) {
           const hm = sec.heatmap as Record<string, unknown>
+          const columns = Array.isArray(hm.columns) ? hm.columns.map((c) => clipStr(c, 40)).filter(Boolean).slice(0, 8) : []
+          const rows = Array.isArray(hm.rows) ? hm.rows.map((r) => clipStr(r, 40)).filter(Boolean).slice(0, 8) : []
           const data = Array.isArray(hm.data)
-            ? hm.data
+            ? hm.data.slice(0, rows.length)
                 .map((row) => Array.isArray(row)
-                  ? row.map((c) => {
+                  ? row.slice(0, columns.length).map((c) => {
                       const n = typeof c === "string" ? Number(c) : typeof c === "number" ? c : NaN
                       return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0
                     })
                   : [])
                 .filter((row) => row.length > 0)
             : []
-          heatmap = {
-            columns: Array.isArray(hm.columns) ? hm.columns.map((c) => asString(c)).filter(Boolean) : [],
-            rows: Array.isArray(hm.rows) ? hm.rows.map((r) => asString(r)).filter(Boolean) : [],
-            data,
-            higherIsBetter: typeof hm.higherIsBetter === "boolean" ? hm.higherIsBetter : true,
+          if (columns.length > 0 && rows.length > 0 && data.length > 0) {
+            heatmap = {
+              columns,
+              rows,
+              data,
+              higherIsBetter: typeof hm.higherIsBetter === "boolean" ? hm.higherIsBetter : true,
+            }
           }
         }
         // radar：五维雷达（name/axes[{axis,value}]）
+        // 契约 axes min(3)，维度不足 3 个的雷达无法成图 → 丢弃
         let radar: Record<string, unknown> | undefined
         if (typeof sec.radar === "object" && sec.radar !== null) {
           const rd = sec.radar as Record<string, unknown>
@@ -326,17 +349,24 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
                 const aa = a as Record<string, unknown>
                 const v = typeof aa.value === "string" ? Number(aa.value) : typeof aa.value === "number" ? aa.value : NaN
                 return {
-                  axis: asString(aa.axis),
+                  axis: clipStr(aa.axis, 40),
                   value: Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0,
                 }
-              }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 8)
+              }).filter((x): x is NonNullable<typeof x> => x !== null)
+                .filter((a) => a.axis.trim().length > 0)
+                .slice(0, 8)
             : []
-          radar = { name: asString(rd.name), axes }
+          if (axes.length >= 3) {
+            radar = {
+              name: clipStr(rd.name, 60) || "综合能力对比",
+              axes,
+            }
+          }
         }
         return {
-          id: asString(sec.id) || `sec_${asString(sec.title).slice(0, 8) || "x"}`,
+          id: (asString(sec.id) || `sec_${stitle.slice(0, 8) || "x"}`).slice(0, 40),
           title: stitle,
-          summary: asString(sec.summary) || bullets[0] || "",
+          summary: (asString(sec.summary) || bullets[0] || "本章要点").slice(0, 280),
           bullets,
           chartType,
           ...(statCards ? { statCards } : {}),
@@ -349,24 +379,26 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
       }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 6)
     : []
   return {
-    topic: asString(obj.topic),
+    topic: clipStr(obj.topic, 280),
     kpiMetrics: Array.isArray(obj.kpiMetrics)
-      ? obj.kpiMetrics.map((k) => ({
-          label: asString((k as Record<string, unknown>)?.label),
-          value: asString((k as Record<string, unknown>)?.value),
-          ...(asString((k as Record<string, unknown>)?.delta)
-            ? { delta: asString((k as Record<string, unknown>)?.delta) }
-            : {}),
-          sentiment: ["positive", "negative", "neutral"].includes(
-            asString((k as Record<string, unknown>)?.sentiment),
-          )
-            ? asString((k as Record<string, unknown>)?.sentiment)
-            : "neutral",
-        }))
+      ? obj.kpiMetrics.slice(0, 8).map((k) => {
+          const kk = (k ?? {}) as Record<string, unknown>
+          const label = clipStr(kk.label, 60)
+          const value = clipStr(kk.value, 40)
+          if (!label.trim() || !value.trim()) return null
+          return {
+            label,
+            value,
+            ...(clipStr(kk.delta, 80) ? { delta: clipStr(kk.delta, 80) } : {}),
+            sentiment: ["positive", "negative", "neutral"].includes(asString(kk.sentiment))
+              ? asString(kk.sentiment)
+              : "neutral",
+          }
+        }).filter((x): x is NonNullable<typeof x> => x !== null)
       : [],
     sections,
-    warnings: Array.isArray(obj.warnings) ? obj.warnings.map((w) => asString(w)) : [],
-    ...(asString(obj.footnote) ? { footnote: asString(obj.footnote) } : {}),
+    warnings: Array.isArray(obj.warnings) ? obj.warnings.map((w) => clipStr(w, 280)).filter(Boolean).slice(0, 10) : [],
+    ...(clipStr(obj.footnote, 500) ? { footnote: clipStr(obj.footnote, 500) } : {}),
     ...(obj.version ? { version: asString(obj.version) } : {}),
     ...(obj.generatedAt ? { generatedAt: asString(obj.generatedAt) } : {}),
   }

@@ -252,7 +252,7 @@ describe("normalizeJsonToContract · renderHtml", () => {
     expect(hm.higherIsBetter).toBe(true)
   })
 
-  it("radar 归一化 axes 0-100，缺少 axis 名仍保留", () => {
+  it("radar 归一化 axes 0-100；维度 <3 无法成图 → 丢弃该字段（防整单 502）", () => {
     const raw = {
       topic: "t",
       sections: [
@@ -269,14 +269,31 @@ describe("normalizeJsonToContract · renderHtml", () => {
             ],
           },
         },
+        {
+          id: "s2",
+          title: "B",
+          bullets: ["b"],
+          chartType: "radar",
+          radar: {
+            name: "比亚迪",
+            axes: [
+              { axis: "市占率", value: "80" },
+              { axis: "盈利", value: 60 },
+              { axis: "研发", value: 150 }, // 钳制 100
+            ],
+          },
+        },
       ],
     }
     const out = normalizeJsonToContract(raw, "renderHtml")
-    const rd = out.sections[0].radar
-    expect(rd.name).toBe("宁德时代")
-    expect(rd.axes).toHaveLength(2)
-    expect(rd.axes[0]).toEqual({ axis: "市占率", value: 95 })
-    expect(rd.axes[1]).toEqual({ axis: "盈利", value: 100 })
+    // s1：仅 2 轴 → 丢弃（HtmlRadarSchema axes.min(3)）
+    expect(out.sections[0].radar).toBeUndefined()
+    // s2：3 轴 → 保留，值钳制 0-100
+    const rd = out.sections[1].radar
+    expect(rd.name).toBe("比亚迪")
+    expect(rd.axes).toHaveLength(3)
+    expect(rd.axes[0]).toEqual({ axis: "市占率", value: 80 })
+    expect(rd.axes[2]).toEqual({ axis: "研发", value: 100 })
   })
 })
 

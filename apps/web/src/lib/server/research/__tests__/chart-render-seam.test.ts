@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import { normalizeJsonToContract } from "../normalize-llm-response"
 import {
   RenderHtmlResponseSchema,
-  RENDER_HTML_VERSION,
   type HtmlSection,
 } from "@orrix/agent-os/event-contracts"
 import { buildHtmlFromSections } from "@/components/research/preview-stage"
@@ -130,17 +129,25 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
     expect(html).toContain("bar-chart")
   })
 
-  it("H2: timeline 条目 description 超 280 字 → zod 报废整单（复现 502 路径）", () => {
+  it("H2: timeline 条目 description 超 280 字 → normalize 截断到契约上限，整单保住", () => {
     const raw = idealLlmOutput()
     const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
     ;(sections[1].timeline as Array<Record<string, unknown>>)[0].description =
       "长".repeat(300)
     const candidate = assembleCandidate(raw)
     const validated = RenderHtmlResponseSchema.safeParse(candidate)
-    expect(validated.success).toBe(false)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    expect(validated.data.sections[1].timeline?.[0].description).toHaveLength(280)
+    const html = buildHtmlFromSections(
+      validated.data.sections,
+      validated.data.kpiMetrics,
+      validated.data.topic,
+    )
+    expect(html).toContain('class="tl-item"')
   })
 
-  it("H3: radar axes 少于 3 个维度 → zod 报废整单（复现 502 路径）", () => {
+  it("H3: radar axes 少于 3 个维度 → normalize 丢弃 radar 字段，整单保住不 502", () => {
     const raw = idealLlmOutput()
     const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
     ;(sections[3].radar as Record<string, unknown>).axes = [
@@ -149,16 +156,20 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
     ]
     const candidate = assembleCandidate(raw)
     const validated = RenderHtmlResponseSchema.safeParse(candidate)
-    expect(validated.success).toBe(false)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    expect(validated.data.sections[3].radar).toBeUndefined()
   })
 
-  it("H1: heatmap 空矩阵（LLM 输出 {} 形态）→ normalize 透传 → zod 报废整单", () => {
+  it("H1: heatmap 空矩阵（LLM 输出 {} 形态）→ normalize 丢弃 heatmap 字段，整单保住", () => {
     const raw = idealLlmOutput()
     const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
     sections[2].heatmap = {}
     const candidate = assembleCandidate(raw)
     const validated = RenderHtmlResponseSchema.safeParse(candidate)
-    expect(validated.success).toBe(false)
+    expect(validated.success).toBe(true)
+    if (!validated.success) return
+    expect(validated.data.sections[2].heatmap).toBeUndefined()
   })
 
   it("H4: heatmap data 全部是 NaN 字符串 → normalize 清成 [[0,...]] 保留", () => {
