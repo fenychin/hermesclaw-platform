@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "turbo dev",
-    "dev:sandbox": "cd apps/web && tsx --tsconfig tsconfig.json src/lib/server/sandbox/server.ts",
+    "dev:sandbox": "cd apps/web && tsx --tsconfig tsconfig.sandbox.json src/lib/server/sandbox/server.ts",
     "dev:all": "concurrently -n web,sandbox -c cyan,green \"pnpm dev\" \"pnpm dev:sandbox\"",
     "build": "turbo build",
     "lint": "turbo lint",
