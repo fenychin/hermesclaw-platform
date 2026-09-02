@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "turbo dev",
     "dev:sandbox": "cd apps/web && tsx --tsconfig tsconfig.sandbox.json src/lib/server/sandbox/server.ts",
-    "dev:all": "concurrently -n web,sandbox -c cyan,green \"pnpm dev\" \"pnpm dev:sandbox\"",
+    "dev:research": "pwsh -NoProfile -ExecutionPolicy Bypass -File apps/research-service/run.ps1",
+    "dev:all": "concurrently -n web,sandbox,research -c cyan,green,yellow \"pnpm dev\" \"pnpm dev:sandbox\" \"pnpm dev:research\"",
     "build": "turbo build",
     "lint": "turbo lint",
     "test": "turbo run test",
