@@ -32,8 +32,8 @@ import {
 import { toast } from "sonner"
 import { useResearchStudioStore } from "@/stores/research-studio-store"
 import { fetchWithWorkspace } from "@/lib/api-client"
+import { startAndPollRenderHtml } from "@/lib/research/render-html-poll"
 import type {
-  RenderHtmlResponse,
   SourceFoundEvent,
   HtmlSection,
   KpiMetric,
@@ -53,6 +53,14 @@ const MarkdownRenderer = dynamic(
 )
 
 // ─── 主组件 ──────────────────────────────────────────────────────
+
+/** HTML 生成滚动过程展示的阶段序列（模块级常量，稳定引用） */
+const HTML_GEN_STAGES = [
+  "提取报告核心指标（KPI 卡片）…",
+  "构建 5 个数据 Tab 结构…",
+  "生成纯 CSS 图表与可视化…",
+  "组装来源列表与样式…",
+]
 
 export function PreviewStage() {
   const session = useResearchStudioStore((s) => s.session)
@@ -74,14 +82,10 @@ export function PreviewStage() {
   // HTML 生成滚动过程展示（模拟阶段序列，让用户看到"正在生成"而非静态 spinner）
   const [htmlGenStageIdx, setHtmlGenStageIdx] = useState(0)
   const htmlGenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // 2026-09-01 异步轮询：组件卸载时中止在途轮询，防孤儿定时器与卸载后 setState
+  const htmlRequestAbortRef = useRef<AbortController | null>(null)
   // 用 blob URL 渲染 HTML 报告（规避 srcDoc 拒绝连接 edge case），卸载时 revoke
   const [htmlBlobUrl, setHtmlBlobUrl] = useState<string | null>(null)
-  const HTML_GEN_STAGES = [
-    "提取报告核心指标（KPI 卡片）…",
-    "构建 5 个数据 Tab 结构…",
-    "生成纯 CSS 图表与可视化…",
-    "组装来源列表与样式…",
-  ]
 
   // HTML 渲染时需要聚合所有 found_sources 的 URL 列表（stage 3 累计）。
   // 2026-08-30 持久化修复：restoreFromReport 恢复的会话没有 foundSources，
@@ -94,7 +98,12 @@ export function PreviewStage() {
     [session?.stream?.foundSources, session?.stream?.sources],
   )
 
-  // ─── HTML 自动渲染触发 ──────────────────────────────────────
+  // ─── HTML 自动渲染触发（2026-09-01 改为异步 Job + 短轮询） ─────────────────
+  // 根因：原实现单次 fetch 挂起 150~300s 等 LLM 生成，中间代理读超时掐连接 →
+  // "Failed to fetch"。现 POST 立即返回，后台生成 + 每 3s 轮询，滚动阶段展示保持不变。
+  // （topic/model 先解构为局部常量：React Compiler 要求推断依赖与手动依赖严格一致）
+  const sessionTopic = session?.topic ?? ""
+  const sessionModel = session?.model
   const requestHtml = useCallback(async () => {
     if (!synthesis.trim()) {
       toast.error("暂无报告内容")
@@ -108,32 +117,31 @@ export function PreviewStage() {
     htmlGenTimerRef.current = setInterval(() => {
       setHtmlGenStageIdx((idx) => Math.min(idx + 1, HTML_GEN_STAGES.length - 1))
     }, 4000)
-    try {
-      const res = await fetchWithWorkspace("/api/search/research/render-html", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          synthesis,
-          topic: session?.topic ?? "",
-          sourceUrls,
-          ...(session?.model ? { model: session.model } : {}),
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok || !json.success || !json.data) {
-        const err = json.error || `HTTP ${res.status}`
-        setHtmlError(err)
-        toast.error("HTML 报告生成失败", { description: err })
-        return
-      }
-      const data = json.data as RenderHtmlResponse
-      // 成功：停止滚动生成展示
+    const stopStageTimer = () => {
       if (htmlGenTimerRef.current) { clearInterval(htmlGenTimerRef.current); htmlGenTimerRef.current = null }
+    }
+    htmlRequestAbortRef.current = new AbortController()
+    const abortController = htmlRequestAbortRef.current
+    try {
+      const data = await startAndPollRenderHtml(
+        {
+          synthesis,
+          topic: sessionTopic,
+          sourceUrls,
+          ...(sessionModel ? { model: sessionModel } : {}),
+        },
+        {
+          // 注入 fetchWithWorkspace 保留 x-workspace-id header（多租户上下文）
+          fetcher: fetchWithWorkspace as typeof fetch,
+          signal: abortController.signal,
+        },
+      )
+      stopStageTimer()
       // 结构化 sections → 前端模板组装成漂亮 HTML（ui-ux-pro-max 设计规范）
       const htmlStr = buildHtmlFromSections(
         data.sections,
         data.kpiMetrics ?? [],
-        data.topic ?? session?.topic ?? "",
+        data.topic ?? sessionTopic,
         data.footnote,
       )
       setHtmlReport({
@@ -152,12 +160,13 @@ export function PreviewStage() {
         })
       }
     } catch (err) {
+      stopStageTimer()
       const msg = err instanceof Error ? err.message : String(err)
-      if (htmlGenTimerRef.current) { clearInterval(htmlGenTimerRef.current); htmlGenTimerRef.current = null }
+      if (msg === "已取消") return // 组件卸载触发的中止：静默
       setHtmlError(msg)
-      toast.error("网络错误", { description: msg })
+      toast.error("HTML 报告生成失败", { description: msg })
     }
-  }, [synthesis, sourceUrls, htmlReport, htmlLoading, setHtmlLoading, setHtmlReport, setHtmlError, session?.topic])
+  }, [synthesis, sourceUrls, htmlReport, htmlLoading, setHtmlLoading, setHtmlReport, setHtmlError, sessionTopic, sessionModel])
 
   // 切到 HTML tab 时若未生成则自动触发（在 tab 变更处理器内触发，避免 effect 内同步 setState）
   const handleTabChange = (value: string) => {
@@ -178,10 +187,11 @@ export function PreviewStage() {
     }
   }, [restored, htmlReport, htmlLoading, htmlError, requestHtml])
 
-  // 卸载时 revoke blob URL（防内存泄漏）
+  // 卸载时 revoke blob URL（防内存泄漏）+ 中止在途 HTML 轮询
   useEffect(() => {
     return () => {
       if (htmlBlobUrl) URL.revokeObjectURL(htmlBlobUrl)
+      htmlRequestAbortRef.current?.abort()
     }
   }, [htmlBlobUrl])
 
@@ -680,38 +690,113 @@ function buildSectionChart(s: HtmlSection): string {
   return ""
 }
 
+// ─── 信息来源分层（2026-09-02 信息源扩展） ─────────────────────────────────
+// 分类按域名判定，与检索层 [论文]/[监管一手]/[社区] 前缀的站点集合一致；
+// 编号沿用 sourceUrls 原始顺序 = render-html user prompt 来源清单编号，正文 [n] 引用可对齐。
+type SourceTier = "paper" | "regulatory" | "community" | "web"
+
+const SOURCE_TIER_META: Record<SourceTier, { label: string; badgeCls: string }> = {
+  paper: { label: "论文", badgeCls: "src-badge-paper" },
+  regulatory: { label: "监管一手", badgeCls: "src-badge-reg" },
+  community: { label: "社区", badgeCls: "src-badge-comm" },
+  web: { label: "网络", badgeCls: "src-badge-web" },
+}
+
+const SOURCE_TIER_ORDER: SourceTier[] = ["paper", "regulatory", "community", "web"]
+
+function classifySourceByUrl(url: string): SourceTier {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    if (/(^|\.)(arxiv\.org|semanticscholar\.org|openalex\.org|doi\.org)$/.test(host)) return "paper"
+    if (/(^|\.)(sec\.gov|federalregister\.gov)$/.test(host)) return "regulatory"
+    if (/(^|\.)news\.ycombinator\.com$/.test(host)) return "community"
+  } catch {
+    // 非法 URL 归入 web 层
+  }
+  return "web"
+}
+
+function buildSourceDisplay(url: string): string {
+  try {
+    const u = new URL(url)
+    const text = `${u.hostname}${u.pathname === "/" ? "" : u.pathname}`
+    return text.length > 72 ? `${text.slice(0, 69)}…` : text
+  } catch {
+    return url.length > 72 ? `${url.slice(0, 69)}…` : url
+  }
+}
+
+function buildSourcesGroupsHtml(sourceList: string[]): string {
+  const grouped = new Map<SourceTier, Array<{ n: number; url: string }>>()
+  sourceList.forEach((url, idx) => {
+    const tier = classifySourceByUrl(url)
+    const bucket = grouped.get(tier) ?? []
+    bucket.push({ n: idx + 1, url })
+    grouped.set(tier, bucket)
+  })
+  return SOURCE_TIER_ORDER.filter((t) => (grouped.get(t)?.length ?? 0) > 0)
+    .map((t) => {
+      const meta = SOURCE_TIER_META[t]
+      const items = grouped.get(t) ?? []
+      const itemsHtml = items
+        .map(
+          (it) => `<li class="src-item">
+              <span class="src-num">[${it.n}]</span>
+              <span class="src-badge ${meta.badgeCls}">${meta.label}</span>
+              <a class="src-link" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(it.url)}">${esc(buildSourceDisplay(it.url))}</a>
+            </li>`,
+        )
+        .join("")
+      return `<div class="src-group">
+            <div class="src-head"><span class="src-badge ${meta.badgeCls}">${meta.label}</span><span class="src-count">${items.length} 条</span></div>
+            <ul class="src-list">${itemsHtml}</ul>
+          </div>`
+    })
+    .join("")
+}
+
 export function buildHtmlFromSections(
-  sections: HtmlSection[],
-  kpiMetrics: KpiMetric[],
+  rawSections: HtmlSection[],
+  rawKpiMetrics: KpiMetric[],
   topic: string,
   footnote?: string,
+  sourceUrls?: string[],
 ): string {
+  // 2026-09-01 'map' 崩溃防御：输入形状兜底——任何一跳的载荷异常（旧缓存行/新旧模块错位）
+  // 都降级为空面板渲染，绝不抛 "Cannot read properties of undefined (reading 'map')"。
+  const sections: HtmlSection[] = Array.isArray(rawSections) ? rawSections : []
+  const kpiMetrics: KpiMetric[] = Array.isArray(rawKpiMetrics) ? rawKpiMetrics : []
+  // 2026-09-02 信息源扩展：信息来源章节由前端基于真实检索记录确定性渲染（零 LLM 参与），
+  // 编号沿用 sourceUrls 原始顺序 = render-html user prompt 来源清单编号 → 正文 [n] 引用可对齐。
+  const sourceList: string[] = Array.isArray(sourceUrls) ? sourceUrls : []
+  const hasSourcesTab = sourceList.length > 0
   // Tab 机制（2026-08-31 修复）：radio 纯 CSS Tab 替代原 :target 方案。
   // 原方案依赖 URL fragment 导航 + :has()/:target 选择器，在 sandbox="" iframe
   // （blob URL / about:srcdoc）内点击导航无响应，表现为"除第一节外全部空白"。
   // radio 方案不依赖 fragment 与 JS，沙箱 iframe、srcDoc、下载后本地打开均可用，
   // 且每次切换面板 display:none→block 会重放入场动画，恢复交互动态效果。
-  const tabInputs = sections
-    .map(
+  // 信息来源 Tab 追加为最后一个 Tab（radio Tab 机制天然支持任意面板数）
+  const sourcesTabIndex = sections.length
+  const tabTotal = sections.length + (hasSourcesTab ? 1 : 0)
+  const tabInputs = [
+    ...sections.map(
       (_, i) =>
         `<input class="tab-state" type="radio" name="report-tabs" id="tab-${i}"${i === 0 ? " checked" : ""}>`,
-    )
-    .join("\n")
-  const tabActiveCss = sections
-    .map(
-      (_, i) =>
-        `#tab-${i}:checked ~ .nav .nav-item[for="tab-${i}"] { background:var(--primary); color:#FDFBF7; box-shadow:0 4px 14px -6px rgba(154,74,47,.55); }`,
-    )
-    .join("\n")
-  const tabPanelCss = sections
-    .map(
-      (_, i) =>
-        `#tab-${i}:checked ~ .panels .panel:nth-of-type(${i + 1}) { display:block; animation:fadeUp .35s ease both; }`,
-    )
-    .join("\n")
-  const navItems = sections
-    .map((s, i) => `<label class="nav-item" for="tab-${i}">${esc(s.title)}</label>`)
-    .join("\n")
+    ),
+    ...(hasSourcesTab
+      ? [`<input class="tab-state" type="radio" name="report-tabs" id="tab-${sourcesTabIndex}">`]
+      : []),
+  ].join("\n")
+  const tabActiveCss = Array.from({ length: tabTotal }, (_, i) =>
+    `#tab-${i}:checked ~ .nav .nav-item[for="tab-${i}"] { background:var(--primary); color:#FDFBF7; box-shadow:0 4px 14px -6px rgba(154,74,47,.55); }`,
+  ).join("\n")
+  const tabPanelCss = Array.from({ length: tabTotal }, (_, i) =>
+    `#tab-${i}:checked ~ .panels .panel:nth-of-type(${i + 1}) { display:block; animation:fadeUp .35s ease both; }`,
+  ).join("\n")
+  const navItems = [
+    ...sections.map((s, i) => `<label class="nav-item" for="tab-${i}">${esc(s.title)}</label>`),
+    ...(hasSourcesTab ? [`<label class="nav-item" for="tab-${sourcesTabIndex}">信息来源</label>`] : []),
+  ].join("\n")
 
   // KPI 卡（grid 4 列 + 数字滚动）
   const kpiCards =
@@ -734,25 +819,28 @@ export function buildHtmlFromSections(
       : ""
 
   // 各 Tab 面板
-  const panels = sections
+  const sectionPanels = sections
     .map((s, idx) => {
       const chartHtml = buildSectionChart(s)
+      // 2026-09-01 防御：内层数组形状兜底（同输入兜底注释）
+      const safeTable = Array.isArray(s.table) ? s.table : []
+      const safeBullets = Array.isArray(s.bullets) ? s.bullets : []
       const tableHtml =
-        s.table && s.table.length > 0
-          ? s.table
+        safeTable.length > 0
+          ? safeTable
               .map(
                 (t) => `<table class="data-table">
-              <thead><tr>${t.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
-              <tbody>${t.rows
-                .map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`)
+              <thead><tr>${(Array.isArray(t?.headers) ? t.headers : []).map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+              <tbody>${(Array.isArray(t?.rows) ? t.rows : [])
+                .map((r) => `<tr>${(Array.isArray(r) ? r : []).map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`)
                 .join("")}</tbody>
             </table>`,
               )
               .join("")
           : ""
       const bulletsHtml =
-        s.bullets.length > 0
-          ? `<ul class="bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`
+        safeBullets.length > 0
+          ? `<ul class="bullets">${safeBullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`
           : ""
       const blocks = []
       const statHtml = buildStatCards(s.statCards ?? [])
@@ -781,6 +869,20 @@ export function buildHtmlFromSections(
       </section>`
     })
     .join("\n")
+
+  // 信息来源面板（确定性渲染：真实 sourceUrls 按类型分组 + 全局编号与正文 [n] 引用对齐）
+  const sourcesPanelHtml = hasSourcesTab
+    ? `
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-eyebrow"><span class="panel-index">SRC</span><span class="panel-rule"></span></div>
+          <h3 class="panel-title">信息来源</h3>
+        </div>
+        <p class="panel-summary">共 ${sourceList.length} 条真实检索来源，按类型分层；编号与正文 [n] 引用标记对应。沙箱预览内链接不可点击，下载 HTML 后可打开原文。</p>
+        ${buildSourcesGroupsHtml(sourceList)}
+      </section>`
+    : ""
+  const panels = hasSourcesTab ? `${sectionPanels}\n    ${sourcesPanelHtml}` : sectionPanels
 
   const footHtml = footnote
     ? `<footer class="foot">
@@ -976,7 +1078,28 @@ ${tabPanelCss}
   /* 修复（2026-08-30）：关闭动画时 --n 停在初始值 0，counter 显示 0，
      与 .rest 拼成 "0.6 GWh" 而非 "336.6 GWh"。低动效用户应直接看到最终整数。 */
   .kpi-value .roll { counter-reset:n var(--target); }
+  /* 修复（2026-09-01 第三轮）：.bar-fill 基础态 scaleX(0)、.donut-seg 基础态
+     dasharray 0 100 均为"不可见初始态"，动画被禁用后若不覆盖终态，
+     柱状图/甜甜圈对低动效用户永久空白（与上面 KPI roll 同类问题）。 */
+  .bar-fill { transform:scaleX(1); }
+  .donut-seg { stroke-dasharray:var(--dash) var(--gap); stroke-dashoffset:calc(25 - var(--cum)); }
 }
+
+/* ── 信息来源章节（分层：论文 / 监管一手 / 社区 / 网络） ── */
+.src-group { margin:6px 0 22px; }
+.src-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.src-count { font-size:11.5px; color:var(--muted); }
+.src-list { list-style:none; margin:0; }
+.src-item { display:flex; align-items:baseline; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:12.5px; }
+.src-item:last-child { border-bottom:none; }
+.src-num { font-family:var(--font-display); color:var(--primary-deep); font-weight:600; flex:none; min-width:36px; font-variant-numeric:tabular-nums; }
+.src-badge { flex:none; font-size:10.5px; font-weight:650; padding:2px 8px; border-radius:5px; letter-spacing:.04em; }
+.src-badge-paper { color:#4E5FA3; background:#E9ECF6; }
+.src-badge-reg { color:#9A4A2F; background:var(--primary-soft); }
+.src-badge-comm { color:#4E8069; background:#E5EEE8; }
+.src-badge-web { color:var(--ink-2); background:var(--surface-3); }
+.src-link { color:var(--ink-2); text-decoration:none; border-bottom:1px dotted var(--muted); word-break:break-all; }
+.src-link:hover { color:var(--primary-deep); border-bottom-color:var(--primary-deep); }
 
 /* ── 响应式 ── */
 @media (max-width:820px) {
@@ -996,6 +1119,7 @@ ${tabPanelCss}
     <h1 class="hero-title">${esc(topic)}</h1>
     <div class="hero-meta">
       <span class="chip"><b>${sections.length}</b> 章节</span>
+      ${sourceList.length > 0 ? `<span class="chip"><b>${sourceList.length}</b> 信息来源</span>` : ""}
       <span class="chip">${new Date().toLocaleDateString("zh-CN", { year:"numeric", month:"long", day:"numeric" })}</span>
       <span class="chip">纯 CSS 渲染</span>
     </div>

@@ -90,7 +90,7 @@ export const PATCH = withRBAC(
       if (notifyChannels !== undefined) {
         // 通道必须是字符串数组,过滤未知通道
         if (Array.isArray(notifyChannels)) {
-          const known = ["email", "webhook", "feishu", "wecom"];
+          const known = ["email", "webhook", "feishu", "wecom", "openclaw"];
           updateData.notifyChannels = notifyChannels.filter((c: unknown) =>
             typeof c === "string" && known.includes(c as string)
           );

@@ -123,6 +123,7 @@
       "automation": "Automation Level",
       "connectors": "Connector Auth",
       "channels": "Channels",
+      "imChannels": "IM Channels",
       "mcp": "MCP Servers",
       "capabilities": "Capability Registry",
       "industryPacks": "Industry Packs",

@@ -25,6 +25,7 @@
 import { fetchWithCurl } from "@/lib/server/connectors/github-connector"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { browserFetchText, extractJsonFromBrowserHtml, isBrowserFetchAvailable } from "./browser-fetch"
 
 // ─── 类型定义 ───────────────────────────────────────────────────────────
 
@@ -82,18 +83,13 @@ const DEFAULT_MAX_SNIPPET = 500
 // ─── 各平台抓取器 ───────────────────────────────────────────────────────
 
 /**
- * Reddit JSON API 抓取器（无需认证，公开端点）。
- * 端点：https://www.reddit.com/search.json?q={query}&limit={max}&sort=relevance
+ * Reddit JSON 响应解析（curl 与动态浏览器通道共用）。
  */
-async function fetchReddit(
-  query: string,
+function parseRedditJson(
+  raw: string,
   maxResults: number,
   maxSnippetChars: number,
-): Promise<SocialMediaEvidence[]> {
-  const url = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=${Math.min(maxResults, 25)}&sort=relevance`
-  const raw = await fetchWithCurl(url)
-
-  // Reddit 返回 JSON
+): SocialMediaEvidence[] {
   let data: { data?: { children?: Array<{ data?: Record<string, unknown> }> } }
   try {
     data = JSON.parse(raw)
@@ -129,6 +125,66 @@ async function fetchReddit(
     if (evidence.length >= maxResults) break
   }
   return evidence
+}
+
+/**
+ * Reddit 抓取器：双通道（curl → 动态浏览器兜底）。
+ * 端点：https://www.reddit.com/search.json?q={query}&limit={max}&sort=relevance
+ *
+ * 2026-09-02 实测：Reddit 对数据中心出口 IP 做 /search.json 端点级封锁（真实
+ * Chromium + Chrome UA + 预热 Cookie 仍 403，同一 IP 首页却 200），curl 通道
+ * 叠加 TLS 指纹封锁必死。
+ * 因此 curl 通道失败时降级 browser-fetch 通道：真实 Chromium 网络栈 + 代理候选链
+ * （OUTBOUND_PROXY → 系统代理 → 直连），由 browser-fetch.ts 统一实现。
+ */
+async function fetchReddit(
+  query: string,
+  maxResults: number,
+  maxSnippetChars: number,
+): Promise<SocialMediaEvidence[]> {
+  const url = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=${Math.min(maxResults, 25)}&sort=relevance`
+  const channelErrors: string[] = []
+
+  // 通道 1：curl（继承 OUTBOUND_PROXY/系统代理，成本最低，命中即返回）
+  try {
+    // 200 + 解析成功（含空结果）= 合法响应，直接返回，不触发浏览器兜底
+    return parseRedditJson(await fetchWithCurl(url), maxResults, maxSnippetChars)
+  } catch (err) {
+    channelErrors.push(`curl: ${err instanceof Error ? err.message : String(err)}`.slice(0, 200))
+  }
+
+  // 通道 2：动态浏览器兜底（真实 Chromium 指纹，绕过 Reddit 对 curl 的 403 指纹封锁）
+  if (isBrowserFetchAvailable()) {
+    logger.warn("[SocialFetcher] Reddit curl 通道失败，降级动态浏览器通道", {
+      query: query.slice(0, 50),
+    })
+    const res = await browserFetchText(url)
+    if (res.ok) {
+      const json = extractJsonFromBrowserHtml(res.text)
+      if (json) {
+        try {
+          const evidence = parseRedditJson(json, maxResults, maxSnippetChars)
+          logger.info("[SocialFetcher] Reddit 动态浏览器通道命中", {
+            count: evidence.length,
+            via: res.via,
+          })
+          return evidence
+        } catch (err) {
+          channelErrors.push(
+            `browser(${res.via}): ${err instanceof Error ? err.message : String(err)}`.slice(0, 200),
+          )
+        }
+      } else {
+        channelErrors.push(`browser(${res.via}): status=${res.status} 非 JSON 响应`)
+      }
+    } else {
+      channelErrors.push(`browser(${res.via}): ${res.error ?? `status=${res.status}`}`.slice(0, 300))
+    }
+  } else {
+    channelErrors.push("browser: 通道未启用")
+  }
+
+  throw new Error(`Reddit 双通道抓取失败 → ${channelErrors.join(" | ")}`.slice(0, 500))
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { normalizeJsonToContract } from "../normalize-llm-response"
+import { sanitizeLlmWarnings } from "../sanitize-llm-warnings"
 import {
   RenderHtmlResponseSchema,
   type HtmlSection,
@@ -260,15 +261,16 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
     expect(html).toContain('class="tl-item"')
   })
 
-  it("M2: chartType 缺失（normalize 回退 bar）但只有 heatmap 数据 → HTML 出现热力图 DOM", () => {
+  it("M2: chartType 缺失但只有 heatmap 数据 → normalize 数据侧修复为 heatmap，HTML 出现热力图 DOM", () => {
     const raw = idealLlmOutput()
     const sections = (raw as { sections: Array<Record<string, unknown>> }).sections
-    delete sections[2].chartType // LLM 漏填 → normalize 回退 "bar"
+    delete sections[2].chartType // LLM 漏填 → 2026-09-01 数据侧修复：normalize 直接重置为有数据的类型
     const candidate = assembleCandidate(raw)
     const validated = RenderHtmlResponseSchema.safeParse(candidate)
     expect(validated.success).toBe(true)
     if (!validated.success) return
-    expect(validated.data.sections[2].chartType).toBe("bar")
+    // 数据侧修复优于渲染侧猜测：有 heatmap 数据 → chartType 归位为 "heatmap"（不再错标 bar）
+    expect(validated.data.sections[2].chartType).toBe("heatmap")
     const html = buildHtmlFromSections(
       validated.data.sections,
       validated.data.kpiMetrics,
@@ -319,6 +321,58 @@ describe("图表渲染端到端接缝：normalize → zod → buildHtmlFromSecti
     expect(html).toContain('class="hm-cell"')
     expect(html).toContain('class="tl-item"')
     expect(html).toContain("donut-svg\" viewBox")
+  })
+
+  // ===========================================================================
+  // 2026-09-01 第四轮：warnings 装配缺口——job 层从「原始 extracted.json.warnings」
+  // 直拼（render-html-job.ts），未经 normalize 清洗。LLM 返回 [123, null, 超长串]
+  // 这类元素时，契约 z.array(z.string().max(280)) 直接 fail → 整份报告判
+  // 「不符合规范」而渲染失败。normalize 已在数据侧 clip 自己的 warnings，
+  // 但 job 装配路径绕过了它，必须在装配侧设防。
+  // ===========================================================================
+
+  it("N1: normalize 输出的 warnings 必然合法（元素全为字符串且 ≤280）", () => {
+    const raw = idealLlmOutput()
+    ;(raw as { warnings: unknown[] }).warnings = [
+      "部分数据为估算值",
+      123, // 数字元素：契约 z.array(z.string()) 会 fail
+      null,
+      "x".repeat(999), // 超长元素：契约 max(280) 会 fail
+    ]
+    const normalized = normalizeJsonToContract(raw, "renderHtml")
+    const warnings = (normalized as { warnings?: unknown[] }).warnings ?? []
+    expect(warnings.length).toBeGreaterThan(0)
+    expect(warnings.every((w) => typeof w === "string" && (w as string).length <= 280)).toBe(true)
+  })
+
+  it("N2: job 装配路径（sanitizeLlmWarnings 清洗原始 json.warnings）→ 契约不再 fail", () => {
+    // 复刻 render-html-job.ts 的装配方式：warnings 取自原始 extracted.json（未经 normalize 清洗），
+    // 但必须经过 job 模块导出的 sanitizeLlmWarnings 清洗
+    const raw = idealLlmOutput()
+    ;(raw as { warnings: unknown[] }).warnings = [
+      "部分数据为估算值",
+      123,
+      null,
+      "x".repeat(999),
+    ]
+    const sanitized = sanitizeLlmWarnings((raw as { warnings?: unknown }).warnings)
+    expect(sanitized).toEqual(["部分数据为估算值", "x".repeat(280)]) // 过滤非字符串 + 截断超长
+    const normalized = normalizeJsonToContract(raw, "renderHtml")
+    const candidate = {
+      topic: "t",
+      kpiMetrics: Array.isArray((normalized as { kpiMetrics?: unknown }).kpiMetrics)
+        ? (normalized as { kpiMetrics: unknown[] }).kpiMetrics
+        : [],
+      sections: Array.isArray((normalized as { sections?: unknown }).sections)
+        ? (normalized as { sections?: unknown[] }).sections
+        : [],
+      warnings: sanitized, // ← 装配层清洗后的结果
+      version: "1.0.0",
+      generatedAt: new Date().toISOString(),
+    }
+    const validated = RenderHtmlResponseSchema.safeParse(candidate)
+    // 修复后：装配层必须清洗 warnings，契约校验通过
+    expect(validated.success).toBe(true)
   })
 })
 

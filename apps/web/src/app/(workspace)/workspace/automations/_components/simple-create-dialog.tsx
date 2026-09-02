@@ -42,6 +42,7 @@ import {
   Mail,
   MessageSquare,
   Webhook,
+  Globe,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -280,6 +281,7 @@ export function SimpleCreateDialog({
       { type: "webhook", name: "Webhook", icon: Webhook, connected: false },
       { type: "feishu", name: "飞书", icon: MessageSquare, connected: false },
       { type: "wecom", name: "微信", icon: MessageSquare, connected: false },
+      { type: "openclaw", name: "海外 IM", icon: Globe, connected: false },
     ];
     const map = new Map(channelData?.channels?.map((c) => [c.type, c.status]) ?? []);
     for (const chip of all) {

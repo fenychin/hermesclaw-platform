@@ -7,8 +7,9 @@
  * - 非 skill 任务 → HTTP /tasks/execute（版本路由 + Mock 降级 + 超时控制）
  * - 构造 ActionReceipt 返回
  *
- * packages 的 OpenClawHttpClient 是纯 HTTP 客户端，不含 skill 路由，
- * 故不能直接替换。详见 MIGRATION.md §3.2。
+ * packages 的 OpenClaw HTTP 传输层已拆除（2026-09，真实 Gateway 无 REST API），
+ * 本文件的内联 HTTP 路径仅为历史兼容保留，skill 任务走 executeTaskLocally。
+ * 详见 MIGRATION.md §3.2。
  *
  * v3.44.08-dev 修正：原标注"DEPRECATED 旧版 HTTP 客户端"错误。经 UIRR 审查（决策 #009），
  * OpenClawClient 是 Hermes Kernel 编排层，保留在 apps/web。

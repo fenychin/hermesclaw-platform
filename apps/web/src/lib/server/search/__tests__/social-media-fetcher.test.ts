@@ -402,7 +402,7 @@ describe("[Phase 1] 多平台并行抓取主入口", () => {
     mockFetchWithCurl.mockReset()
   })
 
-  it("并行调用所有 7 个平台并返回合并结果", async () => {
+  it("并行调用所有 8 个平台并返回合并结果", async () => {
     mockFetchWithCurl.mockImplementation((url: string) => {
       if (url.includes("reddit.com")) return Promise.resolve(REDDIT_JSON)
       if (url.includes("nitter.net")) return Promise.resolve(NITTER_HTML)
@@ -416,7 +416,7 @@ describe("[Phase 1] 多平台并行抓取主入口", () => {
 
     const result = await fetchSocialMediaEvidence("比亚迪 销量")
 
-    expect(result.stats).toHaveLength(7)
+    expect(result.stats).toHaveLength(8)
     expect(result.evidence.length).toBeGreaterThan(0)
 
     // 验证所有平台都被调用
@@ -428,6 +428,7 @@ describe("[Phase 1] 多平台并行抓取主入口", () => {
     expect(platforms).toContain("wechat")
     expect(platforms).toContain("bilibili")
     expect(platforms).toContain("xiaohongshu")
+    expect(platforms).toContain("youtube")
   })
 
   it("单平台失败不阻断整体流程", async () => {
@@ -440,7 +441,7 @@ describe("[Phase 1] 多平台并行抓取主入口", () => {
 
     const result = await fetchSocialMediaEvidence("test")
 
-    expect(result.stats).toHaveLength(7)
+    expect(result.stats).toHaveLength(8)
     const redditStat = result.stats.find((s) => s.platform === "reddit")
     expect(redditStat?.success).toBe(false)
     expect(redditStat?.error).toContain("network error")

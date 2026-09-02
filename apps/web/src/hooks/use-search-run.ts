@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { safeParseJsonResponse } from "@/lib/api-client"
 
 export type SearchRunPhase =
   | "idle"
@@ -138,7 +139,11 @@ export function useSearchRun(): {
             idempotencyKey: input.idempotencyKey,
           }),
         })
-        const json = await res.json()
+        const json = (await safeParseJsonResponse(res, "search/runs")) as {
+          success: boolean
+          data?: DispatchResponse
+          error?: string
+        } & Record<string, unknown>
         if (!res.ok || !json.success || !json.data) {
           setSnapshot((prev) => ({
             ...prev,
@@ -203,7 +208,11 @@ export function useSearchRun(): {
           `/api/search/runs/${encodeURIComponent(taskId)}`,
         )
         if (!res.ok || cancelled) return
-        const json = await res.json()
+        const json = (await safeParseJsonResponse(res, "search/runs/status")) as {
+          success: boolean
+          data?: Record<string, unknown>
+          error?: string
+        } & Record<string, unknown>
         if (!json.success || !json.data) return
         const d = json.data as {
           executionStatus: string
@@ -254,8 +263,20 @@ export function useSearchRun(): {
         if (!cancelled) {
           setTimeout(tick, POLL_INTERVAL_MS)
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
+          // 轮询端点返回非 JSON（如生产平台超时 HTML 错误页/500）时，视为最终失败，
+          // 避免一直重试到 60s 上限；瞬时网络错误仍按原逻辑继续轮询。
+          const meta = err as { isNonJson?: boolean; isParseError?: boolean }
+          if (meta?.isNonJson || meta?.isParseError) {
+            setSnapshot((prev) => ({
+              ...prev,
+              phase: "failed",
+              errorMessage: err instanceof Error ? err.message : String(err),
+              durationMs: Date.now() - (startedAtRef.current ?? Date.now()),
+            }))
+            return
+          }
           setTimeout(tick, POLL_INTERVAL_MS)
         }
       }

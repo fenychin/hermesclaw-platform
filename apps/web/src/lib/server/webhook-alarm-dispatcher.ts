@@ -21,6 +21,23 @@
 import { prisma } from "../prisma"
 import type { AlarmDispatcherPort, AlarmChannel } from "@orrix/agent-os/runtime-pool"
 import { logger } from "../logger"
+import type { ChannelType } from "./adapters/openclaw/channel-config"
+import type { MobileDigest } from "./notification-channels/mobile-digest"
+
+/** OpenClaw 支持的渠道字面量白名单(与 channel-config.ts ChannelType 对齐)。 */
+const OPENCLAW_CHANNEL_TYPES = [
+  "telegram", "whatsapp", "discord", "slack", "signal",
+  "imessage", "googlechat", "irc", "msteams", "matrix",
+  "line", "zalo", "sms", "email", "webhook", "feishu", "wecom",
+] as const
+
+/**
+ * 运行时校验 + 类型谓词收窄:string 通过白名单检查后收窄为 ChannelType,
+ * 使 binding.externalId(string)可直接传给 adapter.sendMessage。
+ */
+export function isChannelType(value: string): value is ChannelType {
+  return (OPENCLAW_CHANNEL_TYPES as readonly string[]).includes(value)
+}
 
 interface WebhookAlarmOptions {
   /** HTTP fetch 的超时时间（毫秒）。默认 5000。 */
@@ -35,7 +52,7 @@ interface WebhookAlarmOptions {
  * 注意:与 AlarmChannel 枚举对齐,但只包含实际可分发的子集。
  * "none" 与 "schedule_notification" 是元类型,不作为分发目标。
  */
-export type ScheduleNotifyChannel = "email" | "webhook" | "feishu" | "wecom"
+export type ScheduleNotifyChannel = "email" | "webhook" | "feishu" | "wecom" | "openclaw"
 
 /**
  * 解析 UserSchedule.notifyChannels JSON 字段为通道数组。
@@ -50,7 +67,7 @@ export function parseNotifyChannels(raw: unknown): ScheduleNotifyChannel[] {
   if (raw == null) return ["email"]
   if (!Array.isArray(raw)) return ["email"]
   if (raw.length === 0) return []
-  const known: ScheduleNotifyChannel[] = ["email", "webhook", "feishu", "wecom"]
+  const known: ScheduleNotifyChannel[] = ["email", "webhook", "feishu", "wecom", "openclaw"]
   return raw.filter((c): c is ScheduleNotifyChannel =>
     typeof c === "string" && (known as string[]).includes(c)
   )
@@ -80,6 +97,7 @@ export function createWebhookAlarmDispatcher(
       body: string
       incidentId: string
       html?: string
+      digest?: MobileDigest | null
     },
     channels: ScheduleNotifyChannel[],
   ) => Promise<{ channel: ScheduleNotifyChannel; delivered: boolean; error?: string }[]>
@@ -230,19 +248,34 @@ export function createWebhookAlarmDispatcher(
     title: string
     body: string
     incidentId: string
+    digest?: MobileDigest | null
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
-      const text = `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+      const text = input.digest
+        ? input.digest.plainText
+        : `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
       // 优先走应用机器人私聊(tenant_access_token 以应用身份触达授权用户本人)。
       // 说明：旧实现用 user_access_token"代用户发消息"，receive_id 为用户本人时
       // 飞书 App 不展示(自己发给自己)；机器人身份发送才是真正的私聊触达。
       try {
         const { getBinding, ensureLoaded } = await import("./notification-channels/store")
-        const { sendFeishuBotMessage } = await import("./notification-channels/feishu-oauth")
+        const { sendFeishuBotMessage, sendFeishuBotCard } = await import("./notification-channels/feishu-oauth")
         await ensureLoaded(input.workspaceId)
         const binding = getBinding(input.workspaceId, "feishu")
         if (binding.status === "connected" && binding.openId) {
+          if (input.digest) {
+            try {
+              await sendFeishuBotCard({ openId: binding.openId, card: input.digest.feishuCard })
+              return { delivered: true }
+            } catch (cardErr) {
+              logger.warn("[alarm-dispatcher] 飞书卡片消息失败，降级纯文本", {
+                workspaceId: input.workspaceId,
+                incidentId: input.incidentId,
+                error: cardErr instanceof Error ? cardErr.message : String(cardErr),
+              })
+            }
+          }
           await sendFeishuBotMessage({ openId: binding.openId, text })
           return { delivered: true }
         }
@@ -265,31 +298,33 @@ export function createWebhookAlarmDispatcher(
         return { delivered: false, error: "workspace 未配置 feishuWebhookUrl/webhookUrl" }
       }
 
-      // 飞书机器人消息格式(text 类型,简单稳定)
-      const payload = {
-        msg_type: "text",
-        content: { text },
-      }
+      const payloads: Record<string, unknown>[] = input.digest
+        ? [
+            { msg_type: "interactive", card: input.digest.feishuCard },
+            { msg_type: "text", content: { text } },
+          ]
+        : [{ msg_type: "text", content: { text } }]
 
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), timeoutMs)
-      try {
-        const resp = await fetch(feishuUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        })
-        if (!resp.ok) {
-          return {
-            delivered: false,
-            error: `feishu 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
+      let lastError = ""
+      for (const payload of payloads) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        try {
+          const resp = await fetch(feishuUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          })
+          if (resp.ok) {
+            return { delivered: true }
           }
+          lastError = `feishu 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`
+        } finally {
+          clearTimeout(timer)
         }
-        return { delivered: true }
-      } finally {
-        clearTimeout(timer)
       }
+      return { delivered: false, error: lastError }
     } catch (err) {
       return {
         delivered: false,
@@ -312,18 +347,37 @@ export function createWebhookAlarmDispatcher(
     title: string
     body: string
     incidentId: string
+    digest?: MobileDigest | null
   }): Promise<{ delivered: boolean; error?: string }> {
     try {
-      const text = `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+      const text = input.digest
+        ? input.digest.plainText
+        : `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
       // 优先走企微自建应用消息（全局 access_token + touser=userid 触达授权用户本人）。
+      // digest 存在时优先发 markdown 应用消息（企微原生渲染，移动端阅读体验最好），
+      // 失败再降级为纯文本应用消息。
       try {
         const { getBinding, ensureLoaded } = await import("./notification-channels/store")
-        const { sendWecomAppMessage } = await import("./notification-channels/wecom-oauth")
+        const { sendWecomAppMessage, sendWecomAppMarkdown } = await import(
+          "./notification-channels/wecom-oauth"
+        )
         await ensureLoaded(input.workspaceId)
         const binding = getBinding(input.workspaceId, "wecom")
         // 企微 OAuth 的 openId 字段存的就是成员 userid
         if (binding.status === "connected" && binding.openId) {
+          if (input.digest) {
+            try {
+              await sendWecomAppMarkdown({ userId: binding.openId, markdown: input.digest.wecomMarkdown })
+              return { delivered: true }
+            } catch (mdErr) {
+              logger.warn("[alarm-dispatcher] 企微 markdown 应用消息失败，降级纯文本", {
+                workspaceId: input.workspaceId,
+                incidentId: input.incidentId,
+                error: mdErr instanceof Error ? mdErr.message : String(mdErr),
+              })
+            }
+          }
           await sendWecomAppMessage({ userId: binding.openId, text })
           return { delivered: true }
         }
@@ -346,33 +400,93 @@ export function createWebhookAlarmDispatcher(
         return { delivered: false, error: "workspace 未配置 wecomWebhookUrl/webhookUrl" }
       }
 
-      // 企微机器人消息格式(markdown 类型)
-      const payload = {
-        msgtype: "markdown",
-        markdown: {
-          content: `### ORRIX 报警\n**${input.title}**\n\n${input.body}\n\n> incidentId: \`${input.incidentId}\``,
-        },
+      // 企微机器人消息格式:digest 存在时优先 markdown（社交排版），失败再降级纯文本
+      const payloads: Record<string, unknown>[] = input.digest
+        ? [
+            { msgtype: "markdown", markdown: { content: input.digest.wecomMarkdown } },
+            { msgtype: "text", text: { content: text } },
+          ]
+        : [
+            {
+              msgtype: "markdown",
+              markdown: {
+                content: `### ORRIX 报警\n**${input.title}**\n\n${input.body}\n\n> incidentId: \`${input.incidentId}\``,
+              },
+            },
+          ]
+
+      let lastError = ""
+      for (const payload of payloads) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        try {
+          const resp = await fetch(wecomUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          })
+          if (resp.ok) {
+            return { delivered: true }
+          }
+          lastError = `wecom 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+      return { delivered: false, error: lastError }
+    } catch (err) {
+      return {
+        delivered: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  /**
+   * 内部:OpenClaw 渠道分发（海外 IM：telegram/whatsapp/discord/slack 等）。
+   *
+   * 读取通知渠道 store 中用户保存的 openclaw 投递配置（externalId=渠道类型、
+   * channelTarget=该渠道接收方），透传给 ChannelConfigAdapter.sendMessage 走
+   * Gateway（CLI 桥接 vs 私有 IM API）落地。未保存配置时报 delivered=false。
+   *
+   * 失败不抛出：定时任务通知与报警分发均不应因 IM 投递失败阻塞主流程。
+   */
+  async function dispatchOpenClaw(input: {
+    workspaceId: string
+    title: string
+    body: string
+    incidentId: string
+    digest?: MobileDigest | null
+  }): Promise<{ delivered: boolean; error?: string }> {
+    try {
+      const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+      await ensureLoaded(input.workspaceId)
+      const binding = getBinding(input.workspaceId, "openclaw")
+      if (binding.status !== "connected" || !binding.externalId || !binding.channelTarget) {
+        return { delivered: false, error: "workspace 未连接 OpenClaw 渠道（未配置渠道类型/投递目标）" }
       }
 
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), timeoutMs)
-      try {
-        const resp = await fetch(wecomUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        })
-        if (!resp.ok) {
-          return {
-            delivered: false,
-            error: `wecom 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
-          }
-        }
-        return { delivered: true }
-      } finally {
-        clearTimeout(timer)
+      const text = input.digest
+        ? input.digest.plainText
+        : `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
+
+      if (!isChannelType(binding.externalId)) {
+        return { delivered: false, error: `不支持的 OpenClaw 渠道类型: ${binding.externalId}` }
       }
+      const { createGatewayClient } = await import("./adapters/openclaw/gateway-client")
+      const { createChannelConfigAdapter } = await import("./adapters/openclaw/channel-config")
+      const gateway = createGatewayClient()
+      const adapter = createChannelConfigAdapter(gateway)
+      const result = await adapter.sendMessage({
+        channel: binding.externalId,
+        target: binding.channelTarget,
+        body: text,
+      })
+      if (!result.ok) {
+        return { delivered: false, error: result.error ?? `openclaw(${binding.externalId}) 发送失败` }
+      }
+      return { delivered: true }
     } catch (err) {
       return {
         delivered: false,
@@ -411,6 +525,14 @@ export function createWebhookAlarmDispatcher(
       }
       if (input.channel === "wecom" as AlarmChannel) {
         return dispatchWecom({
+          workspaceId: input.workspaceId,
+          title: input.title,
+          body: input.body,
+          incidentId: input.incidentId,
+        })
+      }
+      if (input.channel === "openclaw" as AlarmChannel) {
+        return dispatchOpenClaw({
           workspaceId: input.workspaceId,
           title: input.title,
           body: input.body,
@@ -487,6 +609,16 @@ export function createWebhookAlarmDispatcher(
               return {
                 channel,
                 ...(await dispatchWecom({
+                  workspaceId: input.workspaceId,
+                  title: input.title,
+                  body: input.body,
+                  incidentId: input.incidentId,
+                })),
+              }
+            case "openclaw":
+              return {
+                channel,
+                ...(await dispatchOpenClaw({
                   workspaceId: input.workspaceId,
                   title: input.title,
                   body: input.body,

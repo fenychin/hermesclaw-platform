@@ -1117,6 +1117,9 @@ export {
   HtmlSectionSchema,
   RenderHtmlRequestSchema,
   RenderHtmlResponseSchema,
+  RenderHtmlCacheKeySchema,
+  RenderHtmlStartResponseSchema,
+  RenderHtmlPollResponseSchema,
   // HTML 安全校验（CLAUDE.md §14 红线）
   detectUnsafeHtml,
 } from "./research-studio"
@@ -1147,6 +1150,9 @@ export type {
   HtmlSection,
   RenderHtmlRequest,
   RenderHtmlResponse,
+  RenderHtmlCacheKey,
+  RenderHtmlStartResponse,
+  RenderHtmlPollResponse,
 } from "./research-studio"
 
 

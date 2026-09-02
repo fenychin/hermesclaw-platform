@@ -536,7 +536,12 @@ export const ModelName = {
   PerformanceSnapshot: 'PerformanceSnapshot',
   CuratedPlugin: 'CuratedPlugin',
   PluginPromotionApplication: 'PluginPromotionApplication',
-  ResearchRenderCache: 'ResearchRenderCache'
+  ResearchRenderCache: 'ResearchRenderCache',
+  McpHealthCheck: 'McpHealthCheck',
+  ImChannelAccount: 'ImChannelAccount',
+  ImUserBinding: 'ImUserBinding',
+  ImChatMapping: 'ImChatMapping',
+  ImInboundMessage: 'ImInboundMessage'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -552,7 +557,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -11878,6 +11883,376 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    McpHealthCheck: {
+      payload: Prisma.$McpHealthCheckPayload<ExtArgs>
+      fields: Prisma.McpHealthCheckFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.McpHealthCheckFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.McpHealthCheckFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        findFirst: {
+          args: Prisma.McpHealthCheckFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.McpHealthCheckFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        findMany: {
+          args: Prisma.McpHealthCheckFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>[]
+        }
+        create: {
+          args: Prisma.McpHealthCheckCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        createMany: {
+          args: Prisma.McpHealthCheckCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.McpHealthCheckCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>[]
+        }
+        delete: {
+          args: Prisma.McpHealthCheckDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        update: {
+          args: Prisma.McpHealthCheckUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        deleteMany: {
+          args: Prisma.McpHealthCheckDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.McpHealthCheckUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.McpHealthCheckUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>[]
+        }
+        upsert: {
+          args: Prisma.McpHealthCheckUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpHealthCheckPayload>
+        }
+        aggregate: {
+          args: Prisma.McpHealthCheckAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMcpHealthCheck>
+        }
+        groupBy: {
+          args: Prisma.McpHealthCheckGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpHealthCheckGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.McpHealthCheckCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpHealthCheckCountAggregateOutputType> | number
+        }
+      }
+    }
+    ImChannelAccount: {
+      payload: Prisma.$ImChannelAccountPayload<ExtArgs>
+      fields: Prisma.ImChannelAccountFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ImChannelAccountFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ImChannelAccountFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        findFirst: {
+          args: Prisma.ImChannelAccountFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ImChannelAccountFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        findMany: {
+          args: Prisma.ImChannelAccountFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>[]
+        }
+        create: {
+          args: Prisma.ImChannelAccountCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        createMany: {
+          args: Prisma.ImChannelAccountCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ImChannelAccountCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>[]
+        }
+        delete: {
+          args: Prisma.ImChannelAccountDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        update: {
+          args: Prisma.ImChannelAccountUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        deleteMany: {
+          args: Prisma.ImChannelAccountDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ImChannelAccountUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ImChannelAccountUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>[]
+        }
+        upsert: {
+          args: Prisma.ImChannelAccountUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChannelAccountPayload>
+        }
+        aggregate: {
+          args: Prisma.ImChannelAccountAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateImChannelAccount>
+        }
+        groupBy: {
+          args: Prisma.ImChannelAccountGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImChannelAccountGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ImChannelAccountCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImChannelAccountCountAggregateOutputType> | number
+        }
+      }
+    }
+    ImUserBinding: {
+      payload: Prisma.$ImUserBindingPayload<ExtArgs>
+      fields: Prisma.ImUserBindingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ImUserBindingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ImUserBindingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        findFirst: {
+          args: Prisma.ImUserBindingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ImUserBindingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        findMany: {
+          args: Prisma.ImUserBindingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>[]
+        }
+        create: {
+          args: Prisma.ImUserBindingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        createMany: {
+          args: Prisma.ImUserBindingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ImUserBindingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>[]
+        }
+        delete: {
+          args: Prisma.ImUserBindingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        update: {
+          args: Prisma.ImUserBindingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        deleteMany: {
+          args: Prisma.ImUserBindingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ImUserBindingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ImUserBindingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>[]
+        }
+        upsert: {
+          args: Prisma.ImUserBindingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImUserBindingPayload>
+        }
+        aggregate: {
+          args: Prisma.ImUserBindingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateImUserBinding>
+        }
+        groupBy: {
+          args: Prisma.ImUserBindingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImUserBindingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ImUserBindingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImUserBindingCountAggregateOutputType> | number
+        }
+      }
+    }
+    ImChatMapping: {
+      payload: Prisma.$ImChatMappingPayload<ExtArgs>
+      fields: Prisma.ImChatMappingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ImChatMappingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ImChatMappingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        findFirst: {
+          args: Prisma.ImChatMappingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ImChatMappingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        findMany: {
+          args: Prisma.ImChatMappingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>[]
+        }
+        create: {
+          args: Prisma.ImChatMappingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        createMany: {
+          args: Prisma.ImChatMappingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ImChatMappingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>[]
+        }
+        delete: {
+          args: Prisma.ImChatMappingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        update: {
+          args: Prisma.ImChatMappingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        deleteMany: {
+          args: Prisma.ImChatMappingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ImChatMappingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ImChatMappingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>[]
+        }
+        upsert: {
+          args: Prisma.ImChatMappingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImChatMappingPayload>
+        }
+        aggregate: {
+          args: Prisma.ImChatMappingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateImChatMapping>
+        }
+        groupBy: {
+          args: Prisma.ImChatMappingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImChatMappingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ImChatMappingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImChatMappingCountAggregateOutputType> | number
+        }
+      }
+    }
+    ImInboundMessage: {
+      payload: Prisma.$ImInboundMessagePayload<ExtArgs>
+      fields: Prisma.ImInboundMessageFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ImInboundMessageFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ImInboundMessageFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        findFirst: {
+          args: Prisma.ImInboundMessageFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ImInboundMessageFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        findMany: {
+          args: Prisma.ImInboundMessageFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>[]
+        }
+        create: {
+          args: Prisma.ImInboundMessageCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        createMany: {
+          args: Prisma.ImInboundMessageCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ImInboundMessageCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>[]
+        }
+        delete: {
+          args: Prisma.ImInboundMessageDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        update: {
+          args: Prisma.ImInboundMessageUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        deleteMany: {
+          args: Prisma.ImInboundMessageDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ImInboundMessageUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ImInboundMessageUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>[]
+        }
+        upsert: {
+          args: Prisma.ImInboundMessageUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ImInboundMessagePayload>
+        }
+        aggregate: {
+          args: Prisma.ImInboundMessageAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateImInboundMessage>
+        }
+        groupBy: {
+          args: Prisma.ImInboundMessageGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImInboundMessageGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ImInboundMessageCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ImInboundMessageCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -14928,6 +15303,97 @@ export const ResearchRenderCacheScalarFieldEnum = {
 export type ResearchRenderCacheScalarFieldEnum = (typeof ResearchRenderCacheScalarFieldEnum)[keyof typeof ResearchRenderCacheScalarFieldEnum]
 
 
+export const McpHealthCheckScalarFieldEnum = {
+  id: 'id',
+  checkId: 'checkId',
+  serverName: 'serverName',
+  transport: 'transport',
+  ok: 'ok',
+  connected: 'connected',
+  toolsCount: 'toolsCount',
+  resourcesCount: 'resourcesCount',
+  latencyMs: 'latencyMs',
+  error: 'error',
+  source: 'source',
+  workspaceId: 'workspaceId',
+  createdAt: 'createdAt'
+} as const
+
+export type McpHealthCheckScalarFieldEnum = (typeof McpHealthCheckScalarFieldEnum)[keyof typeof McpHealthCheckScalarFieldEnum]
+
+
+export const ImChannelAccountScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  displayName: 'displayName',
+  ingressMode: 'ingressMode',
+  enabled: 'enabled',
+  encryptedCredentials: 'encryptedCredentials',
+  credentialHint: 'credentialHint',
+  lastEventAt: 'lastEventAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChannelAccountScalarFieldEnum = (typeof ImChannelAccountScalarFieldEnum)[keyof typeof ImChannelAccountScalarFieldEnum]
+
+
+export const ImUserBindingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  platformUserId: 'platformUserId',
+  platformName: 'platformName',
+  userId: 'userId',
+  workspaceRole: 'workspaceRole',
+  status: 'status',
+  bindCode: 'bindCode',
+  bindCodeExpireAt: 'bindCodeExpireAt',
+  boundAt: 'boundAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImUserBindingScalarFieldEnum = (typeof ImUserBindingScalarFieldEnum)[keyof typeof ImUserBindingScalarFieldEnum]
+
+
+export const ImChatMappingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  bindingId: 'bindingId',
+  channel: 'channel',
+  chatId: 'chatId',
+  conversationId: 'conversationId',
+  projectId: 'projectId',
+  lastActiveAt: 'lastActiveAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChatMappingScalarFieldEnum = (typeof ImChatMappingScalarFieldEnum)[keyof typeof ImChatMappingScalarFieldEnum]
+
+
+export const ImInboundMessageScalarFieldEnum = {
+  id: 'id',
+  channel: 'channel',
+  messageId: 'messageId',
+  chatId: 'chatId',
+  senderId: 'senderId',
+  msgType: 'msgType',
+  text: 'text',
+  status: 'status',
+  retryCount: 'retryCount',
+  lastError: 'lastError',
+  traceId: 'traceId',
+  accountId: 'accountId',
+  processedAt: 'processedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -15447,6 +15913,11 @@ export type GlobalOmitConfig = {
   curatedPlugin?: Prisma.CuratedPluginOmit
   pluginPromotionApplication?: Prisma.PluginPromotionApplicationOmit
   researchRenderCache?: Prisma.ResearchRenderCacheOmit
+  mcpHealthCheck?: Prisma.McpHealthCheckOmit
+  imChannelAccount?: Prisma.ImChannelAccountOmit
+  imUserBinding?: Prisma.ImUserBindingOmit
+  imChatMapping?: Prisma.ImChatMappingOmit
+  imInboundMessage?: Prisma.ImInboundMessageOmit
 }
 
 /* Types for Logging */

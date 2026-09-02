@@ -91,11 +91,30 @@ vi.mock("@/lib/server/receipt-store", () => ({
   storeReceipt: vi.fn(() => Promise.resolve(undefined)),
 }))
 
+// Mock IM 异步派发服务（webhook 中均为 fire-and-forget）：其 import 链会拖入
+// run-chat-turn → llm-provider → Anthropic SDK，jsdom 下 SDK 拒绝初始化，
+// 导致整个 suite 在模块加载阶段就崩溃
+vi.mock("@/lib/server/im/chat-turn-consumer", () => ({
+  dispatchChatTurnAsync: vi.fn(),
+}))
+vi.mock("@/lib/server/im/task-dispatch-im", () => ({
+  handleTaskDispatch: vi.fn(),
+}))
+vi.mock("@/lib/server/im/approval-im", () => ({
+  handleApprovalDecision: vi.fn(),
+}))
+
 // Mock prisma（send 路由 ExecutionEvent 写入 + webhook 路由审计写入）
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     executionEvent: { create: vi.fn(() => Promise.resolve({})) },
     auditLog: { create: vi.fn(() => Promise.resolve({})) },
+    // webhook 路由 P0 改为 DB 优先取凭据：findAccountForIngress 会查询 ImChannelAccount，
+    // 返回空 → kind=not_found → 走 x-channel-credentials 请求头回退路径（与原测试预期一致）
+    imChannelAccount: {
+      findUnique: vi.fn(() => Promise.resolve(null)),
+      findMany: vi.fn(() => Promise.resolve([])),
+    },
   },
 }))
 
@@ -289,9 +308,8 @@ describe("POST /api/openclaw/channels/webhook/[channel]", () => {
     const res = await webhookPost(req as unknown as never, ctx)
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.ok).toBe(true)
-    expect(json.data.message.messageType).toBe("url_verification")
-    expect(json.data.message.text).toBe("challenge-abc")
+    // 飞书 url_verification 协议要求响应体为裸 { challenge }（不得包 ok/data 壳，否则平台无法保存回调地址）
+    expect(json).toEqual({ challenge: "challenge-abc" })
   })
 
   it("wecom 普通事件 happy path", async () => {

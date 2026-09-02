@@ -67,7 +67,7 @@ export interface ChannelConfig {
  *
  * - http: HTTP 出站连接器（http-connector.ts）
  * - email: SMTP 出站连接器（email-connector.ts）
- * - openclaw-gateway: OpenClaw Gateway 桥接连接器（openclaw-gateway-connector.ts）
+ * - openclaw-gateway: OpenClaw Gateway 桥接执行器（channel-bridge.ts 经 CLI gateway-client 路由）
  */
 export type ConnectorChannelType = "http" | "email" | "openclaw-gateway"
 

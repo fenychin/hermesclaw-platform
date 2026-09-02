@@ -222,11 +222,19 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
 export const DEFAULT_MODEL_ID = "deepseek-v4-flash";
 
 /**
- * HTML 报告生成（render-html）专用模型 —— 固定使用非推理模型 GLM-5.3-Flash（zai）。
+ * HTML 报告生成（render-html）专用模型 —— 固定使用 deepseek-v4-flash（apiModelId 经
+ * toDeepSeekApiModel 自动映射到官方正式版 deepseek-v4-flash-vision-exp）。
  *
- * 背景（2026-08-31）：DeepSeek 为推理模型，render-html 需要输出 3-5 Tab + 柱状图 + 表格的长 JSON，
- * reasoning_content 会抢占 max_tokens 导致 finish_reason=length、输出被截断（表现为"只出一个页面、
- * 其余 4 个为空"）。zai/GLM 走 OpenAI 兼容路径（callOpenAICompatJson），无 reasoning_content 抢占。
- * 因此 HTML 渲染这一步统一切到非推理模型，研究主体（synthesis/deep-research）仍用前端所选模型。
+ * 历史（2026-08-31 → 2026-09-02 切换）：
+ * - 2026-08-31 曾因 DeepSeek reasoning_content 抢占 max_tokens 导致 finish_reason=length
+ *   截断（"只出一个页面、其余 4 个为空"）而切到 glm-5-3-flash。
+ * - 但实测 GLM-5.3-FLASH 为「强制思考」模型（智谱官方文档：thinking.type 默认 enabled，
+ *   且 GLM-5.3/GLM-5.3-FLASH 传 disabled 直接报错、不可关闭），render-html 的长 JSON
+ *   输出前必先消耗大量 reasoning tokens，延迟显著且思考内容被完全丢弃。
+ * - 当初的截断前提已变化：render-html 调用预算已提升至 maxTokens 16384，且
+ *   callDeepSeekJson 已有空 content / finish_reason=length 防护（2026-08-30），
+ *   截断风险可控，故切回 DeepSeek 正式版以换取生成速度。
+ * 回退链注意：stage="html" 的跨 Provider 回退仍排除推理模型（REASONING_PROVIDERS），
+ * 该排除仅作用于回退候选，不影响本常量作为主调用（callLlmJson 严格路由直接分发）。
  */
-export const RENDER_HTML_MODEL_ID = "glm-5-3-flash";
+export const RENDER_HTML_MODEL_ID = "deepseek-v4-flash";

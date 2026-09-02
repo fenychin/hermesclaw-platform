@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useResearchStudioStore } from "@/stores/research-studio-store"
-import { fetchWithWorkspace } from "@/lib/api-client"
+import { fetchWithWorkspace, safeParseJsonResponse } from "@/lib/api-client"
 import type { PlanResponse, ClarifyAnswer } from "@orrix/agent-os/event-contracts"
 
 const CATEGORY_LABEL: Record<string, { label: string; color: string }> = {
@@ -74,7 +74,10 @@ export function PlanStage() {
             ...(model ? { model } : {}),
           }),
         })
-        const json = await res.json()
+        const json = (await safeParseJsonResponse(
+          res,
+          "research/plan",
+        )) as { success: boolean; data?: PlanResponse; error?: string } & Record<string, unknown>
         if (!res.ok || !json.success || !json.data) {
           const err = json.error || `HTTP ${res.status}`
           setErrorMsg(err)

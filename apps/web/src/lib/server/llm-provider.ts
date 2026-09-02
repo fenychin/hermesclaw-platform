@@ -1366,6 +1366,8 @@ function isTransientUpstreamError(err: unknown): boolean {
  * stage="html" 时额外排除推理模型（minimax / deepseek）——其 reasoning_content
  * 抢占 max_tokens 会导致结构化长输出必然截断（2026-08-31 生产 bug：Z.AI 超时切 MiniMax 后
  * JSON 解析失败）。宁可无候选可回退，也不切到注定失败的推理模型。
+ * 注意（2026-09-02）：render-html 主模型已切回 deepseek 正式版（RENDER_HTML_MODEL_ID），
+ * 主调用经严格路由直接分发、不受本排除限制；本排除仅约束 HTML 阶段的回退候选。
  */
 function fallbackProviderCandidates(
   excludeProvider: LlmProvider,

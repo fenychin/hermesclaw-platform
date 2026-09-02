@@ -5,9 +5,6 @@ describe('openclaw-adapter smoke', () => {
   it('can be imported and exports expected symbols', () => {
     expect(openclawAdapter).toBeDefined()
     expect(typeof openclawAdapter.createOpenClawAdapter).toBe('function')
-    expect(typeof openclawAdapter.createGatewayClient).toBe('function')
-    expect(typeof openclawAdapter.getConnectors).toBe('function')
-    expect(typeof openclawAdapter.updateConnector).toBe('function')
   })
 
   it('createOpenClawAdapter returns ExecutionAdapter with all 3 methods', () => {

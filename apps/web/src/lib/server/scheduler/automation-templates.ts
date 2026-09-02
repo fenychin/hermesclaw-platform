@@ -32,7 +32,7 @@ export type AutomationLevel = "L1" | "L2" | "L3" | "L4";
 /**
  * v3.00.18.04-beta: 通知通道默认值,与 webhook-alarm-dispatcher.ScheduleNotifyChannel 对齐
  */
-export type NotifyChannelDefault = "email" | "webhook" | "feishu" | "wecom";
+export type NotifyChannelDefault = "email" | "webhook" | "feishu" | "wecom" | "openclaw";
 
 export interface AutomationTemplate {
   /** 模板唯一 ID */

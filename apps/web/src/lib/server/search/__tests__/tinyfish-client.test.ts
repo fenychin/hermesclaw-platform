@@ -35,6 +35,8 @@ describe("tinyfishSearch · TinyFish 首选源客户端", () => {
   })
 
   it("未配置 TINYFISH_API_KEY → 返回空数组，不调用 fetch", async () => {
+    // vitest.config.ts 会加载 .env.local，本机若配置了 Key 会污染此用例，显式置空
+    vi.stubEnv("TINYFISH_API_KEY", "")
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
     const result = await tinyfishSearch("任何查询")

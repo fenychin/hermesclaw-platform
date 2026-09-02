@@ -213,6 +213,17 @@ export async function notifyTaskResult(params: {
     </div>
   `;
 
+  // 移动端摘要 digest(飞书卡片/企微 markdown/通用纯文本),供 IM 渠道社交化排版
+  const { buildMobileDigest } = await import("@/lib/server/notification-channels/mobile-digest");
+  const digest = buildMobileDigest({
+    taskName,
+    status,
+    output: status === "success" ? output : null,
+    errorMessage: status === "failed" ? (errorMessage ?? null) : null,
+    timestamp: new Date(),
+    detailUrl: `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/workspace/automations`,
+  });
+
   // 多通道并行分发
   const dispatcher = createWebhookAlarmDispatcher();
   const results = await dispatcher.dispatchToChannels(
@@ -223,6 +234,7 @@ export async function notifyTaskResult(params: {
       body: reportBody,
       incidentId: `schedule-${scheduleId}-${executionId}`,
       html,
+      digest,
     },
     channels,
   );

@@ -44,14 +44,17 @@ export function detectSearchIntent(text: string): SearchDetectResult {
   }
 
   // 2. 深度研究关键词嗅探（优先级高于普通搜索）
+  // 2026-09-02 UX 修复：命中即刻返回，不再要求剥离后剩余主题 ≥2 字。
+  // 旧门槛缺陷：只输入「深度研究」四字（或仅后跟标点）时 cleaned.length ≤ 1 不返回，
+  // 落入普通关键词分支——而 KEYWORD_REGEX 同样含「深度研究」且其剥离列表没有它，
+  // 被误判为 kind:"keyword" 普通搜索，图标只亮成普通搜索态，发送后走普通搜索路径。
+  // query 允许为空：command-box 仅消费 kind 派生模式与图标，主题词以完整输入文本发送。
   const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
   if (DEEP_RESEARCH_RE.test(text)) {
     const cleaned = text
       .replace(/深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/g, "")
       .trim();
-    if (cleaned.length > 1) {
-      return { kind: "deep_research", query: cleaned };
-    }
+    return { kind: "deep_research", query: cleaned };
   }
 
   // 3. 普通关键词嗅探

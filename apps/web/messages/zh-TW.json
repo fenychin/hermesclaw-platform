@@ -123,6 +123,7 @@
       "automation": "自動化等級",
       "connectors": "連接器授權",
       "channels": "管道",
+      "imChannels": "IM 管道",
       "mcp": "MCP Servers",
       "capabilities": "能力註冊表",
       "industryPacks": "行業包管理",

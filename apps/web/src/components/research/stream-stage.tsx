@@ -18,7 +18,7 @@
  * - 2) 用 ref 单例避免 React StrictMode 双调用导致两个连接
  */
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import {
   Loader2,
   CheckCircle2,
@@ -39,6 +39,12 @@ import type {
   ClarifyAnswer,
 } from "@orrix/agent-os/event-contracts"
 
+// 看门狗阈值：Python 心跳 20s，90s 无任何帧 = 管道死亡（连续 3+ 次心跳未达）
+const WATCHDOG_SILENT_MS = 90_000
+const WATCHDOG_TICK_MS = 10_000
+// EventSource 自动重连连续失败上限（成功收到任意帧即清零）
+const MAX_RECONNECT_ERRORS = 10
+
 export function StreamStage() {
   const session = useResearchStudioStore((s) => s.session)
   const setStage = useResearchStudioStore((s) => s.setStage)
@@ -48,10 +54,12 @@ export function StreamStage() {
 
   // EventSource 单例 ref（避免 React StrictMode 双调用导致两连接）
   const eventSourceRef = useRef<EventSource | null>(null)
-  // 心跳超时（防止无活动连接长时间挂着）
-  const lastEventAtRef = useRef(Date.now())
+  // 心跳超时基准（连接建立/收帧时写入；0 = 未连接。避免渲染期调用非纯函数 Date.now）
+  const lastEventAtRef = useRef(0)
   // 用户手动停止标志
   const manuallyClosedRef = useRef(false)
+  // 2026-09-01 连续重连失败计数（onmessage 成功收到任意帧即清零）
+  const consecutiveErrorsRef = useRef(0)
 
   // ─── SSE 连接生命周期 ─────────────────────────────────────────
 
@@ -79,6 +87,9 @@ export function StreamStage() {
     if (session.industryId) params.set("industry_id", session.industryId)
     // 2026-08-31 Phase 1 模型透传：openWith 已写入前端选中模型，SSE 代理层透传到 Python
     if (session.model) params.set("model", session.model)
+    // 2026-09-01 断线续传：run_key = 会话 ID（StrictMode 重挂载也稳定），
+    // 重连时 Python 运行注册表按 Last-Event-ID 续传事件，研究不重跑
+    if (session.sessionId) params.set("run_key", session.sessionId)
 
     const es = new EventSource(
       `/api/search/research/stream?${params.toString()}`,
@@ -91,9 +102,18 @@ export function StreamStage() {
     // 通用 onmessage（Python service 输出 `data: {"event": "...", ...}`，无独立 event 字段）
     es.onmessage = (msgEvent) => {
       lastEventAtRef.current = Date.now()
+      consecutiveErrorsRef.current = 0
       try {
         const parsed = JSON.parse(msgEvent.data) as ResearchStreamEvent
         dispatchStreamEvent(parsed)
+        // 2026-09-01 终态主动 close：done/error 后服务端不再发帧，
+        // 不关闭会让 EventSource 对终态流继续挂着甚至触发无意义重连
+        if (parsed.event === "done" || parsed.event === "error") {
+          manuallyClosedRef.current = true
+          es.close()
+          eventSourceRef.current = null
+          return
+        }
         // aggregator_done 自动切到 preview（store.setSynthesis 内已 setStage("preview")）
       } catch (parseErr) {
         console.warn("[research/stream] 事件解析失败", { data: msgEvent.data.slice(0, 200), parseErr })
@@ -102,15 +122,75 @@ export function StreamStage() {
 
     es.onerror = () => {
       // 区分"用户主动关闭"与"真实连接错误"
-      if (manuallyClosedRef.current || es.readyState === EventSource.CLOSED) {
+      if (manuallyClosedRef.current) return
+      // readyState=CLOSED = 永久失败（HTTP 非 200/错误 MIME，典型：研究服务未启动时代理
+      // 返回 502）。按 EventSource 规范此时浏览器【不会】自动重连，必须立即落错误态，
+      // 否则 UI 假转圈直到 90s 看门狗兜底（2026-09-02 修复「看门狗超时」误报根因）
+      if (es.readyState === EventSource.CLOSED) {
+        manuallyClosedRef.current = true
+        eventSourceRef.current = null
+        console.error("[research/stream] 连接永久失败（服务未启动或网络错误），立即落错误态")
+        dispatchStreamEvent({
+          event: "error",
+          code: "CONNECT",
+          message: "无法建立研究流连接，请确认研究服务已启动",
+          nextStep: "启动研究服务后点击「返回方案调整」重试",
+          timestamp: new Date().toISOString(),
+        })
         return
       }
-      // EventSource 默认会自动重连；这里只记录状态，不主动干预
-      console.warn("[research/stream] SSE 连接异常，浏览器将自动重连", { readyState: es.readyState })
+      // readyState=CONNECTING = 浏览器自动重连中（携带 Last-Event-ID，Python 注册表续传），
+      // onmessage 收到任意帧即清零计数；连续失败超上限则熔断关闭，
+      // 防止对已死管道无限重连导致「转圈」假活
+      consecutiveErrorsRef.current += 1
+      if (consecutiveErrorsRef.current > MAX_RECONNECT_ERRORS) {
+        console.error("[research/stream] 连续重连失败超上限，熔断关闭", {
+          count: consecutiveErrorsRef.current,
+        })
+        manuallyClosedRef.current = true
+        es.close()
+        eventSourceRef.current = null
+        dispatchStreamEvent({
+          event: "error",
+          code: "INTERNAL",
+          message: "连接多次中断且未能自动恢复",
+          nextStep: "请点击「返回方案调整」重新开始研究",
+          timestamp: new Date().toISOString(),
+        })
+        return
+      }
+      console.warn("[research/stream] SSE 连接异常，浏览器将自动重连", {
+        readyState: es.readyState,
+        count: consecutiveErrorsRef.current,
+      })
     }
+
+    // 2026-09-01 看门狗：90s 无任何帧（心跳 20s）= 管道死亡（含代理空闲超时后
+    // 未恢复的僵尸连接），强制关闭并落错误态，替代「无限转圈」
+    const watchdog = setInterval(() => {
+      const es2 = eventSourceRef.current
+      if (!es2 || manuallyClosedRef.current) return
+      const silentMs = Date.now() - lastEventAtRef.current
+      if (silentMs <= WATCHDOG_SILENT_MS) return
+      console.error("[research/stream] 看门狗超时：长时间无任何 SSE 帧，强制关闭", {
+        silentMs,
+        readyState: es2.readyState,
+      })
+      manuallyClosedRef.current = true
+      es2.close()
+      eventSourceRef.current = null
+      dispatchStreamEvent({
+        event: "error",
+        code: "TIMEOUT",
+        message: "研究流长时间无响应，已自动中断",
+        nextStep: "请点击「返回方案调整」重试",
+        timestamp: new Date().toISOString(),
+      })
+    }, WATCHDOG_TICK_MS)
 
     return () => {
       // 卸载时清理
+      clearInterval(watchdog)
       manuallyClosedRef.current = true
       if (eventSourceRef.current) {
         eventSourceRef.current.close()

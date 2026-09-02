@@ -96,8 +96,31 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
 
     const evidence = await getWorkflowRunEvidence(ctx.workspaceId, id)
 
+    // 方案① 接回链路（2026-09-01）：占位 run 完成时，将关联的 SearchReport（reportId + 正文）
+    // 一并返回，供前端 useChat 轮询把真实研究报告接回对话。
+    let report: { id: string; bodyJson: string } | null = null
+    let reportId: string | null = null
+    try {
+      const linked = await prisma.searchReport.findFirst({
+        where: { workspaceId: ctx.workspaceId, workflowRunId: id },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { id: true, bodyJson: true, title: true, presentationStatus: true },
+      })
+      if (linked) {
+        report = { id: linked.id, bodyJson: linked.bodyJson, title: linked.title, presentationStatus: linked.presentationStatus } as never
+        reportId = linked.id
+      }
+    } catch (e) {
+      report = null
+      reportId = null
+      void e
+    }
+
     return ApiResponse.ok({
       status: run.status,
+      reportId,
+      report,
       policySnapshotVersion: evidence.policySnapshotVersion,
       auditTraceId: evidence.auditTraceId,
       leaseStatus: evidence.leaseStatus,

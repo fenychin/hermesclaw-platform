@@ -363,6 +363,8 @@ export async function handleChatPost(
   // ═══ 插件/技能挂载注入（P1 显式 + P2 常驻目录） ═══
   // P2：常驻目录 — 每次对话附带已安装外部插件清单（id/名称/一句话能力），
   //      让 LLM 感知可用插件，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
+  //      v3.45.x：clawhub 同步技能落库为 source=EXTERNAL，同样进目录（name+description
+  //      一条一句，50 条以内 token 可控），take 上限与 EXTERNAL 池扩容对齐。
   // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds（插件+技能合并传递）时注入完整 SKILL.md（本轮生效）。
   //      注意：pluginSkillIds 既含 EXTERNAL 插件 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
   //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
@@ -371,7 +373,7 @@ export async function handleChatPost(
     const pluginSkills = await prisma.skill.findMany({
       where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
       select: { id: true, name: true, description: true, skillMdContent: true },
-      take: 20,
+      take: 50,
     });
 
     if (pluginSkills.length > 0) {

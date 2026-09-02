@@ -7,7 +7,7 @@
  *   - Receipt 未到不显成功（sendTestEmail 必须返回 ActionReceipt）
  *   - 受控重试不扩大收件范围（同 idempotencyKey 幂等，不换收件人）
  *
- * 域：apps/web 集成层。邮件发送经 DI 注入（生产走 executeOpenClawGateway，测试 mock）。
+ * 域：apps/web 集成层。邮件发送经 DI 注入（生产走自研 SMTP email-connector，测试 mock）。
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"

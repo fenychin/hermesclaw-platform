@@ -25,7 +25,7 @@ import {
   getWecomRedirectUri,
 } from "./wecom-oauth";
 
-export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
+export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom" | "openclaw";
 
 export type ChannelStatus = "disconnected" | "pending" | "connected";
 
@@ -38,6 +38,8 @@ export interface ChannelBinding {
   email?: string;
   /** Webhook URL（webhook 类型） */
   webhookUrl?: string;
+  /** OpenClaw 渠道投递目标（chat id / 手机号 / 邮箱等，openclaw 类型） */
+  channelTarget?: string;
   /** 绑定的 IM 群/账号 ID（feishu/wecom 类型） */
   externalId?: string;
   /** 飞书 OAuth：授权用户 open_id（IM v1 发私聊消息用 receive_id） */
@@ -99,7 +101,7 @@ const pending = ncStore.pending;
 
 const TTL_MS = 5 * 60 * 1000; // 5 分钟过期
 
-const CHANNEL_TYPES = ["email", "webhook", "feishu", "wecom"] as const;
+const CHANNEL_TYPES = ["email", "webhook", "feishu", "wecom", "openclaw"] as const;
 
 function key(workspaceId: string, type: NotificationChannelType): string {
   return `${workspaceId}::${type}`;
@@ -121,7 +123,7 @@ export function getBinding(workspaceId: string, type: NotificationChannelType): 
 
 /** 列出当前 workspace 所有渠道 */
 export function listBindings(workspaceId: string): ChannelBinding[] {
-  return (["email", "webhook", "feishu", "wecom"] as NotificationChannelType[]).map((t) =>
+  return (["email", "webhook", "feishu", "wecom", "openclaw"] as NotificationChannelType[]).map((t) =>
     getBinding(workspaceId, t),
   );
 }
@@ -306,6 +308,31 @@ export function saveWebhook(workspaceId: string, url: string): ChannelBinding {
     connectedAt: new Date().toISOString(),
   };
   bindings.set(key(workspaceId, "webhook"), binding);
+  persist(workspaceId);
+  return binding;
+}
+
+/**
+ * OpenClaw：保存渠道投递配置（渠道类型 + 投递目标）。
+ *
+ * 与 webhook 同款「直接保存即连接」模式：配置存在 Gateway 侧凭据经 SecretRef 管理，
+ * workspace 侧只记投递目标。channel 取 OpenClaw ChannelType（telegram/whatsapp/discord 等），
+ * target 为该渠道下的接收方（chat id / 手机号 / 邮箱地址等），发送时透传给 sendMessage。
+ */
+export function saveOpenClaw(
+  workspaceId: string,
+  channel: string,
+  target: string,
+): ChannelBinding {
+  const binding: ChannelBinding = {
+    type: "openclaw",
+    status: "connected",
+    externalId: channel,
+    channelTarget: target,
+    displayName: `${channel} → ${target}`,
+    connectedAt: new Date().toISOString(),
+  };
+  bindings.set(key(workspaceId, "openclaw"), binding);
   persist(workspaceId);
   return binding;
 }

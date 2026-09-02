@@ -94,14 +94,13 @@ export interface ResearchOrchestratorDeps {
   saveSearchReportV2Fn?: typeof saveSearchReportV2
 }
 
-// Fix-2 (B2):DEFAULT_OPENCLAW 现在是真实 mock-mode OpenClaw adapter(仍经 createOpenClawAdapter 工厂,
-// 不直接 mock 替换 ExecutionAdapter),保证 evidence.acquire 一定走 OpenClaw dispatch。
-// 真实生产可注入 input.openclaw 覆盖;若显式注入失败,记录日志并继续走 mock 路径。
+// Fix-2 (B2):DEFAULT_OPENCLAW 是纯本地 mock-mode OpenClaw adapter(经 createOpenClawAdapter 工厂,
+// 不直接 mock 替换 ExecutionAdapter),保证 evidence.acquire 一定走本地 dispatch 闭环。
+// 真实生产可注入 input.openclaw 覆盖(如对接 apps/web 的 CLI 桥接器);若显式注入失败,记录日志并继续走 mock 路径。
 //
-// G3 显式 useMock 开关:
-//   - OPENCLAW_USE_MOCK=false → useMock: false(真实 dispatch 到 OPENCLAW_GATEWAY_BASE_URL)
-//   - OPENCLAW_USE_MOCK=true(默认) → useMock: true(mock 模式,gateway 不可达时降级)
-//   - 该开关可在 CI / staging 显式覆盖,用于 G3 真实 OpenClaw 闭环验收
+// A 套 HTTP 传输层已拆除(2026-09):真实 Gateway 无 REST API,原 OPENCLAW_USE_MOCK=false 的
+// "真实 dispatch 到 OPENCLAW_GATEWAY_BASE_URL" 路径在服务器上恒为 404,故移除。
+// 该环境变量现在仅作兼容保留,不再影响行为;真实外部执行统一由 apps/web 的 openclaw CLI 桥接器承接。
 const OPENCLAW_USE_MOCK: boolean = process.env.OPENCLAW_USE_MOCK !== "false"
 
 const DEFAULT_OPENCLAW: ExecutionAdapter | undefined = (() => {
@@ -191,6 +190,7 @@ export async function runResearchOrchestrator(
   }
 
   const env: TaskEnvelope = createTaskEnvelope({
+    workflowRunId, // P0-修复：envelope 必填 workflowRunId，缺失会导致 OpenClaw dispatch 校验
     workspaceId,
     industryId,
     agentId,

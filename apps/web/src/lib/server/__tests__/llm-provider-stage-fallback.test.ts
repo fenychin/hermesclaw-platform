@@ -6,6 +6,10 @@
  * 推理模型在 JSON 模式下 reasoning_content 抢占 max_tokens，输出必然截断，
  * 回退等于注定失败 —— HTML 阶段回退必须跳过推理模型（minimax / deepseek）。
  *
+ * 2026-09-02 更新：render-html 主模型切回 deepseek-v4-flash（正式版 vision-exp；
+ * GLM-5.3-FLASH 为强制思考模型不可关闭，延迟过高）。主调用经严格路由直接分发、
+ * 不受 REASONING_PROVIDERS 限制；本套测试继续锁定「回退候选必须跳过推理模型」。
+ *
  * 同时覆盖：
  * - callLlmJson 只试 candidates[0] 的单点问题 → 应遍历全部候选直到成功
  * - callDeepSeekJson 最终一次 5xx 会漏进正常解析分支（抛"未返回内容"而非 5xx），
@@ -91,14 +95,13 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     vi.restoreAllMocks()
   })
 
-  it("render-html：GLM 超时后立即回退到 moonshot，绝不触碰 MiniMax/DeepSeek 推理模型", async () => {
-    process.env.ZHIPU_API_KEY = "zhipu-key"
-    process.env.MOONSHOT_API_KEY = "moonshot-key"
-    // 推理模型 key 已配置且可用 —— 修复前会被选为回退首位
-    process.env.MINIMAX_API_KEY = "minimax-key"
+  it("render-html：DeepSeek 主模型超时后立即回退到 moonshot，绝不触碰 MiniMax 推理模型", async () => {
     process.env.DEEPSEEK_API_KEY = "deepseek-key"
+    process.env.MOONSHOT_API_KEY = "moonshot-key"
+    // 推理模型 key 已配置且可用 —— stage=html 回退候选中被排除（主调用不受此限）
+    process.env.MINIMAX_API_KEY = "minimax-key"
     stubFetch()
-    behaviorByUrl = (url) => (url.includes("open.bigmodel.cn") ? "abort" : "ok")
+    behaviorByUrl = (url) => (url.includes("api.deepseek.com") ? "abort" : "ok")
 
     const result = await callLlmJson({
       systemPrompt: "s",
@@ -113,16 +116,15 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     expect(result).toEqual({ ok: true })
     // 2026-09-01 语义更新：abort 是确定性故障，同 Provider 不再重试——
     // 主 Provider 只调 1 次即触发跨 Provider 回退（此前烧 2 倍超时预算）。
-    expect(chatCallsOf("open.bigmodel.cn")).toBe(1)
+    expect(chatCallsOf("api.deepseek.com")).toBe(1)
     expect(chatCallsOf("moonshot")).toBe(1)
     expect(chatCallsOf("api.minimax.chat")).toBe(0)
-    expect(chatCallsOf("api.deepseek.com")).toBe(0)
+    expect(chatCallsOf("open.bigmodel.cn")).toBe(0)
   })
 
   it("render-html：当唯一可用回退全是推理模型时，宁可失败也不回退到推理模型", async () => {
-    process.env.ZHIPU_API_KEY = "zhipu-key"
-    process.env.MINIMAX_API_KEY = "minimax-key"
     process.env.DEEPSEEK_API_KEY = "deepseek-key"
+    process.env.MINIMAX_API_KEY = "minimax-key"
     stubFetch()
 
     const err = await callLlmJson({
@@ -136,11 +138,12 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
 
     expect(err).toBeInstanceOf(Error)
     // 2026-09-01 语义更新：主 Provider abort 只调 1 次；抛出的是中文超时文案而非英文原文
-    expect(chatCallsOf("open.bigmodel.cn")).toBe(1)
+    expect(chatCallsOf("api.deepseek.com")).toBe(1)
     expect(err.message).not.toContain("This operation was aborted")
     expect(err.message).toContain("请求超时")
+    // minimax 可用但属推理模型 → 被排除；zai/moonshot/anthropic 未配置 → 无候选，直接抛主错误
     expect(chatCallsOf("api.minimax.chat")).toBe(0)
-    expect(chatCallsOf("api.deepseek.com")).toBe(0)
+    expect(chatCallsOf("open.bigmodel.cn")).toBe(0)
   })
 
   it("回退候选逐一遍历：DeepSeek 超时 → MiniMax 500 → ZAI 500 → Moonshot 成功", async () => {
@@ -186,10 +189,10 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
   })
 
   it("守护：4xx 参数/鉴权类错误不触发回退", async () => {
-    process.env.ZHIPU_API_KEY = "zhipu-key"
+    process.env.DEEPSEEK_API_KEY = "deepseek-key"
     process.env.MOONSHOT_API_KEY = "moonshot-key"
     stubFetch()
-    behaviorByUrl = (url) => (url.includes("open.bigmodel.cn") ? { status: 400 } : "ok")
+    behaviorByUrl = (url) => (url.includes("api.deepseek.com") ? { status: 400 } : "ok")
 
     await expect(
       callLlmJson({
@@ -200,7 +203,7 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
         timeoutMs: 40,
       }),
     ).rejects.toThrow(/请求失败 \(400\)/)
-    expect(chatCallsOf("open.bigmodel.cn")).toBe(1)
+    expect(chatCallsOf("api.deepseek.com")).toBe(1)
     expect(chatCallsOf("moonshot")).toBe(0)
   })
 })

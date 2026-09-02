@@ -333,12 +333,15 @@ export const ChatMessageSchema = z.object({
    */
   agentId: z.string().max(100).nullish(),
   /**
-   * 插件挂载（P1 显式通道）：用户在对话框 `+` 菜单勾选的已安装外部插件对应 Skill ID 列表。
+   * 插件/技能挂载（P1 显式通道）：用户在对话框 `+` 菜单勾选的技能 ID 列表。
    *
-   * 后端 chat-route-service 校验（workspace 隔离 + source=EXTERNAL + status=active）后，
-   * 将完整 SKILL.md 注入 system prompt；缺失时仅注入常驻插件目录（P2 自然语言通道）。
+   * v3.45.x：前端把「插件子菜单」（EXTERNAL 插件）与「技能子菜单」（全部来源 active 技能，
+   * 含 clawhub 同步的 EXTERNAL）合并传本字段；后端 chat-route-service 校验
+   * （workspace 隔离 + status=active，覆盖全部来源）后注入完整 SKILL.md。
+   * 上限 20：单轮 SKILL.md 注入数量防御（每份可达数十 KB），兼顾 clawhub 同步后
+   * EXTERNAL 池扩容（精选插件 + clawhub 技能）的勾选空间。
    */
-  pluginSkillIds: z.array(z.string().max(100)).max(10).optional(),
+  pluginSkillIds: z.array(z.string().max(100)).max(20).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

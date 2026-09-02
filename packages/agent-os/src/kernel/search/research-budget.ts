@@ -116,6 +116,8 @@ const BUDGET_PRESETS: Record<BudgetTier, Omit<ResearchBudget, "deadlineMs" | "ca
 }
 
 export interface CreateResearchBudgetOptions {
+  /** 覆盖默认档位判定（调用方已显式指定档位时使用，如引擎透传 options.budgetTier） */
+  tier?: BudgetTier
   /** 覆盖默认 deadlineMs（毫秒） */
   deadlineMs?: number
   /** 覆盖默认 cacheMode */
@@ -133,7 +135,7 @@ export function createResearchBudget(
   input: ResearchBudgetInput,
   options: CreateResearchBudgetOptions = {},
 ): ResearchBudget {
-  const tier = resolveBudgetTier(input)
+  const tier = options.tier ?? resolveBudgetTier(input)
   const preset = BUDGET_PRESETS[tier]
 
   const defaultDeadlineMs: Record<BudgetTier, number> = {
@@ -223,5 +225,10 @@ export class BudgetTracker {
     }
   }
 
-  private readonly startTime = Date.now()
+  private startTime = Date.now()
+
+  /** 重新锚定 deadline 起点：轮前数据采集阶段（初始搜索/社交/一手源/新闻）不应预支迭代期 deadline。 */
+  restartDeadline(): void {
+    this.startTime = Date.now()
+  }
 }

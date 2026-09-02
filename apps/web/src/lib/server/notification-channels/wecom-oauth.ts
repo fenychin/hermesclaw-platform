@@ -212,6 +212,32 @@ export async function sendWecomAppMessage(params: { userId: string; text: string
   }
 }
 
+export async function sendWecomAppMarkdown(params: { userId: string; markdown: string }): Promise<void> {
+  const cfg = getWecomOAuthConfig();
+  if (!cfg) throw new Error("企业微信 OAuth 未配置 WECOM_CORP_ID/WECOM_AGENT_ID/WECOM_SECRET");
+  const token = await getWecomAccessToken();
+  const resp = await fetch(`${WECOM_MESSAGE_SEND_URL}?access_token=${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      touser: params.userId,
+      msgtype: "markdown",
+      agentid: Number(cfg.agentId),
+      markdown: { content: params.markdown },
+    }),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    errcode?: number;
+    errmsg?: string;
+    invaliduser?: string;
+  };
+  if (raw.errcode !== 0) {
+    throw new Error(
+      `企业微信发送 markdown 应用消息失败 ${raw.errcode ?? resp.status}: ${raw.errmsg ?? JSON.stringify(raw)}`,
+    );
+  }
+}
+
 // ============================================================
 // access_token 进程内缓存（企微要求缓存，避免高频 gettoken）
 // ============================================================

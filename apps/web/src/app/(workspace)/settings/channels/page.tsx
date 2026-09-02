@@ -39,6 +39,8 @@ import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { Button } from "@/components/ui/button";
+import { MetricCard } from "@/components/ui/metric-card";
+import { StatusPill } from "@/components/ui/status-pill";
 import { PageHeader } from "@/components/common/page-header";
 import { QRPlaceholder } from "../../workspace/automations/_components/qr-placeholder";
 
@@ -615,6 +617,270 @@ function ChannelCard({
   );
 }
 
+// ============================================================
+// 渠道会话洞察面板（对齐设计稿 v1.1 · 黑白灰单色）
+// ============================================================
+
+type InsightsData = {
+  generatedAt: string;
+  gateway: {
+    reachable: boolean;
+    channels: Array<{ channel: string; status: string }>;
+    sessions: { count: number; recent: Array<Record<string, unknown>> };
+  };
+  delivery: {
+    totalSessions: number;
+    activeSessions: number;
+    byChannel: Array<{ channel: string; sessions: number; lastDeliveredAt: string | null }>;
+  };
+  recent7d: Array<{ channel: string; total: number; success: number; failed: number; successRate: number | null }>;
+  dailyTrend: Array<{ date: string; total: number }>;
+};
+
+/** 海外渠道置顶顺序（与 insights API channelRank 对齐） */
+const INSIGHTS_OVERSEAS = ["telegram", "whatsapp", "discord", "slack", "signal", "imessage", "googlechat", "irc", "msteams", "matrix", "line", "zalo", "sms"];
+const INSIGHTS_DOMESTIC = ["feishu", "wecom", "email", "webhook"];
+
+function insightsRank(channel: string): number {
+  const i = INSIGHTS_OVERSEAS.indexOf(channel);
+  if (i >= 0) return i;
+  const j = INSIGHTS_DOMESTIC.indexOf(channel);
+  return j >= 0 ? INSIGHTS_OVERSEAS.length + j : INSIGHTS_OVERSEAS.length + INSIGHTS_DOMESTIC.length;
+}
+
+/** 成功率阈值色（对齐设计稿：≥90 优 / ≥60 警 / <60 危 / 无数据灰） */
+function rateTone(rate: number | null): string {
+  if (rate === null) return "text-hint";
+  if (rate >= 90) return "text-success";
+  if (rate >= 60) return "text-warning";
+  return "text-danger";
+}
+
+function InsightsPanel({ insights }: { insights: InsightsData }) {
+  const connectedCount = insights.gateway.channels.filter((c) => c.status === "connected").length;
+  const eventsTotal = insights.recent7d.reduce((sum, r) => sum + r.total, 0);
+  const eventsSuccess = insights.recent7d.reduce((sum, r) => sum + r.success, 0);
+  const eventsRate = eventsTotal > 0 ? Math.round((eventsSuccess / eventsTotal) * 100) : null;
+  const activePct = insights.delivery.totalSessions > 0
+    ? Math.round((insights.delivery.activeSessions / insights.delivery.totalSessions) * 100)
+    : 0;
+  const maxTrend = Math.max(...insights.dailyTrend.map((d) => d.total), 1);
+  const today = new Date().toISOString().slice(0, 10);
+
+  // 海外渠道矩阵：delivery.byChannel（有会话画像）∪ recent7d（有执行数据）
+  const matrixChannels = [...new Set([...insights.delivery.byChannel.map((b) => b.channel), ...insights.recent7d.map((r) => r.channel)])]
+    .sort((a, b) => insightsRank(a) - insightsRank(b));
+  const overseasMatrix = matrixChannels.filter((c) => insightsRank(c) < INSIGHTS_OVERSEAS.length).slice(0, 5);
+  const healthRows = [...insights.recent7d].sort((a, b) => b.total - a.total).slice(0, 9);
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
+      {/* 头部：网关状态 + 生成时间 */}
+      <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 border-b border-border">
+        <Activity className="size-4 text-foreground shrink-0" />
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">渠道会话洞察</h3>
+          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            Channel Session Insights · OpenClaw Gateway
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {insights.gateway.reachable ? (
+            <StatusPill variant="muted"><span className="size-1.5 rounded-full bg-success" />网关在线</StatusPill>
+          ) : (
+            <StatusPill variant="warning">网关不可达（以下为本地数据）</StatusPill>
+          )}
+          <span className="hidden sm:inline font-mono text-[10px] text-muted-foreground">
+            生成于 {new Date(insights.generatedAt).toLocaleTimeString("zh-CN", { hour12: false })}
+          </span>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-5">
+        {/* KPI 四卡（MetricCard 规范组件） */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <MetricCard
+            eyebrow="TOTAL SESSIONS"
+            title="投递会话总数"
+            value={<span className="font-mono tabular-nums">{insights.delivery.totalSessions}</span>}
+            support={<span className="text-xs">workspace 内累计投递会话</span>}
+            className="py-3"
+          />
+          <MetricCard
+            eyebrow="ACTIVE"
+            title="活跃会话"
+            value={<span className="font-mono tabular-nums">{insights.delivery.activeSessions}</span>}
+            support={<span className="text-xs">占比 {activePct}% 保持活跃</span>}
+            className="py-3"
+          />
+          <MetricCard
+            eyebrow="CONNECTED"
+            title="在线渠道"
+            value={<span className="font-mono tabular-nums">{connectedCount} <span className="text-sm font-normal text-muted-foreground">/ {insights.gateway.channels.length}</span></span>}
+            support={
+              <div className="flex flex-wrap gap-0.5">
+                {insights.gateway.channels.slice(0, 10).map((c) => (
+                  <span
+                    key={c.channel}
+                    title={`${c.channel}: ${c.status}`}
+                    className={cn("size-2 rounded-sm", c.status === "connected" ? "bg-foreground/70" : "bg-destructive")}
+                  />
+                ))}
+              </div>
+            }
+            className="py-3"
+          />
+          <MetricCard
+            eyebrow="EVENTS · 7D"
+            title="7 日执行事件"
+            value={<span className="font-mono tabular-nums">{eventsTotal}</span>}
+            support={
+              <span className={cn("text-xs font-mono", rateTone(eventsRate))}>
+                成功率 {eventsRate === null ? "—" : `${eventsRate}%`}
+              </span>
+            }
+            className="py-3"
+          />
+        </div>
+
+        {/* 海外渠道 IM 矩阵（置顶优先） */}
+        {overseasMatrix.length > 0 && (
+          <section>
+            <div className="flex items-baseline gap-2 mb-2.5">
+              <h4 className="text-xs font-semibold text-foreground">海外渠道 IM</h4>
+              <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Overseas</span>
+              <span className="flex-1 h-px bg-border" />
+              <span className="text-[10px] text-muted-foreground">按优先级置顶 · 会话 / 最近投递 / 7 日成功率</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+              {overseasMatrix.map((channel) => {
+                const label = CHANNEL_LABELS[channel as ChannelType] ?? channel;
+                const sessions = insights.delivery.byChannel.find((b) => b.channel === channel);
+                const ev = insights.recent7d.find((r) => r.channel === channel);
+                const gw = insights.gateway.channels.find((c) => c.channel === channel);
+                const online = gw ? gw.status === "connected" : false;
+                const rate = ev?.successRate ?? null;
+                const successW = ev && ev.total > 0 ? (ev.success / ev.total) * 100 : 0;
+                return (
+                  <div
+                    key={channel}
+                    className={cn(
+                      "rounded-lg border border-border bg-background p-3.5 grid gap-2 transition-colors hover:border-input",
+                      !online && ev && "opacity-60",
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="flex size-5.5 items-center justify-center rounded-md border border-input bg-muted font-mono text-[11px] font-medium text-foreground">
+                        {label.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="text-xs font-medium text-foreground truncate">{label}</span>
+                      <span className="ml-auto">
+                        {online ? (
+                          <StatusPill variant="muted" className="h-4.5 text-[10px]"><span className="size-1 rounded-full bg-success" />在线</StatusPill>
+                        ) : (
+                          <StatusPill variant="destructive" className="h-4.5 text-[10px]">离线</StatusPill>
+                        )}
+                      </span>
+                    </div>
+                    <div className="font-mono text-xl font-semibold tabular-nums text-foreground">
+                      {sessions?.sessions ?? 0}
+                      <span className="ml-1.5 font-sans text-[10px] font-normal text-muted-foreground">会话</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <Clock className="size-2.5 shrink-0" />
+                      {sessions?.lastDeliveredAt ? `${formatRelativeTime(sessions.lastDeliveredAt)}投递` : "暂无投递记录"}
+                    </div>
+                    {ev && ev.total > 0 ? (
+                      <>
+                        <div className="flex h-1 overflow-hidden rounded-full bg-muted" title={`成功 ${ev.success} / 失败 ${ev.failed}`}>
+                          <span className="bg-foreground/50" style={{ width: `${successW}%` }} />
+                          <span className="bg-destructive" style={{ width: `${100 - successW}%` }} />
+                        </div>
+                        <div className="flex items-baseline gap-1.5 font-mono text-[11px]">
+                          <span className={cn("font-medium", rateTone(rate))}>{rate}%</span>
+                          <span className="text-[10px] text-muted-foreground">{ev.total} 次 / 失败 {ev.failed}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="font-mono text-[11px] text-hint">7 日内无执行</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 7 日健康度 + 每日趋势 */}
+        {healthRows.length > 0 && (
+          <section className="grid grid-cols-1 lg:grid-cols-1.5 gap-3">
+            <div className="rounded-lg border border-border bg-background p-4">
+              <div className="flex items-baseline gap-2 mb-2">
+                <h4 className="text-xs font-semibold text-foreground">近 7 天执行健康度</h4>
+                <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">All Channels</span>
+                <span className="flex-1 h-px bg-border" />
+                <span className="text-[10px] text-muted-foreground">≥90 优 · ≥60 警 · &lt;60 危</span>
+              </div>
+              <div>
+                {healthRows.map((r) => {
+                  const label = CHANNEL_LABELS[r.channel as ChannelType] ?? r.channel;
+                  const successW = r.total > 0 ? (r.success / r.total) * 100 : 0;
+                  return (
+                    <div key={r.channel} className="grid grid-cols-[92px_44px_1fr_52px] items-center gap-2.5 py-1.5 text-xs">
+                      <span className="flex items-center gap-1.5 font-medium text-foreground truncate">
+                        <i className={cn("size-2 shrink-0 rounded-sm", insightsRank(r.channel) < INSIGHTS_OVERSEAS.length ? "bg-foreground/60" : "bg-muted-foreground/50")} />
+                        {label}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{r.total}</span>
+                      <div className="flex h-1 overflow-hidden rounded-full bg-muted">
+                        <span className="bg-foreground/50" style={{ width: `${successW}%` }} />
+                        <span className="bg-destructive" style={{ width: `${100 - successW}%` }} />
+                      </div>
+                      <span className={cn("text-right font-mono text-[11px] tabular-nums", rateTone(r.successRate))}>
+                        {r.successRate === null ? "—" : `${r.successRate}%`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-4 flex flex-col">
+              <div className="flex items-baseline gap-2">
+                <h4 className="text-xs font-semibold text-foreground">每日执行量</h4>
+                <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Daily · 7D</span>
+              </div>
+              <div className="flex-1 flex items-end gap-2 mt-3 min-h-28">
+                {insights.dailyTrend.map((d) => {
+                  const isToday = d.date === today;
+                  return (
+                    <div key={d.date} className="flex-1 flex flex-col items-center gap-1" title={`${d.date}：${d.total} 次执行`}>
+                      <span className="font-mono text-[10px] text-muted-foreground">{d.total}</span>
+                      <div
+                        className={cn(
+                          "w-full rounded-t-sm transition-colors",
+                          isToday ? "bg-foreground" : "bg-muted-foreground/40 hover:bg-muted-foreground/60",
+                        )}
+                        style={{ height: `${Math.max(3, (d.total / maxTrend) * 100)}%`, minWidth: 4 }}
+                      />
+                      <span className={cn("font-mono text-[9px]", isToday ? "text-foreground" : "text-hint")}>
+                        {d.date.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-center text-[10px] text-muted-foreground">
+                共 {eventsTotal} 次渠道执行（近 7 天）
+              </p>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** 相对时间格式化 */
 function formatRelativeTime(dateStr?: string): string {
   if (!dateStr) return "—";
@@ -674,6 +940,27 @@ export default function ChannelsPage() {
       return {
         totalSessions: json.data?.totalSessions ?? 0,
         recentSessions: json.data?.recentSessions ?? [],
+      };
+    },
+    retry: 0,
+    enabled: canAccess,
+  });
+
+  // 渠道会话洞察（Q4）：Gateway 状态 + 投递会话画像 + 近 7 天执行量 + 每日趋势（失败静默降级）
+  const { data: insightsData } = useQuery({
+    queryKey: ["openclaw-channels-insights"],
+    queryFn: async (): Promise<InsightsData> => {
+      const res = await fetchWithWorkspace("/api/openclaw/channels/insights");
+      if (!res.ok) throw new Error("获取渠道洞察失败");
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error?.message ?? "获取渠道洞察失败");
+      const d = json.data as Partial<InsightsData>;
+      return {
+        generatedAt: d.generatedAt ?? new Date().toISOString(),
+        gateway: d.gateway ?? { reachable: false, channels: [], sessions: { count: 0, recent: [] } },
+        delivery: d.delivery ?? { totalSessions: 0, activeSessions: 0, byChannel: [] },
+        recent7d: d.recent7d ?? [],
+        dailyTrend: d.dailyTrend ?? [],
       };
     },
     retry: 0,
@@ -838,6 +1125,9 @@ export default function ChannelsPage() {
           )}
         </div>
       )}
+
+      {/* 渠道会话洞察（Q4 · 对齐设计稿 v1.1）：海外渠道置顶 + 健康度 + 每日趋势 */}
+      {insightsData && !isGatewayDown && <InsightsPanel insights={insightsData} />}
 
       {/* 渠道类型卡片网格（常驻） */}
       <div>

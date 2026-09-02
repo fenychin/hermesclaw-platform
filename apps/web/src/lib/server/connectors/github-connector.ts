@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { exec, spawn } from "child_process";
-import { promisify } from "util";
+import { spawn } from "child_process";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
@@ -10,8 +9,6 @@ import { decryptCredential } from "@/lib/server/crypto";
 import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@orrix/agent-os/event-contracts";
 import { checkSsrf } from "@orrix/agent-os/adapter/browser";
-
-const execAsync = promisify(exec);
 
 /** spawn 包装 — 参数数组执行，杜绝 shell 命令注入 */
 function spawnAsync(
@@ -387,55 +384,20 @@ async function fetchWithNodeFetch(url: string): Promise<string> {
  *
  * 代理优先级：
  * 1. OUTBOUND_PROXY 环境变量（显式配置，最高优先级，Linux/Windows 通用）
- * 2. Windows 注册表系统代理（仅 Windows）
- * 3. 直连（最后降级）
+ * 2. 直连（最后降级）
+ * 注：不读取 Windows 注册表系统代理（本机 VPN 泄漏源），出站代理统一走 OUTBOUND_PROXY。
  */
 async function fetchWithCurlExe(url: string): Promise<string> {
 
   // 0. 检查 OUTBOUND_PROXY 环境变量（最高优先级，用于阿里云服务器访问被墙网站）
   const outboundProxy = process.env.OUTBOUND_PROXY?.trim();
 
-  // 1. 自动从注册表读取系统代理设置（Windows only）
-  let proxyServer = "";
-  try {
-    const { stdout: regOut } = await execAsync(
-      'reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" /v ProxyServer',
-      { timeout: 3000 }
-    );
-    const proxyMatch = regOut.match(/ProxyServer\s+REG_SZ\s+(.+)/);
-    if (proxyMatch) {
-      proxyServer = proxyMatch[1].trim();
-    }
-  } catch {
-    // 忽略注册表读取失败（Linux 上必然失败，正常）
-  }
-
-  // 解析并构建代理列表：优先使用 socks5h (远程 DNS 解析防 DNS 污染)，其次使用 http 代理，最后直连
+  // 构建代理列表：OUTBOUND_PROXY（阿里云宿主机 VPN）→ 直连。
+  // 不读取 Windows 注册表系统代理（本机 VPN 泄漏源）。
   const proxyAttempts: string[] = [];
 
-  // OUTBOUND_PROXY 优先（显式配置的代理，用于服务器环境）
   if (outboundProxy) {
     proxyAttempts.push(outboundProxy);
-  }
-
-  if (proxyServer) {
-    if (proxyServer.includes(";")) {
-      const parts = proxyServer.split(";");
-      const socksPart = parts.find(p => p.startsWith("socks="));
-      const httpPart = parts.find(p => p.startsWith("http=") || p.startsWith("https="));
-      if (socksPart) {
-        const addr = socksPart.replace("socks=", "");
-        proxyAttempts.push(`socks5h://${addr}`);
-      }
-      if (httpPart) {
-        const addr = httpPart.replace(/^(http|https)=/, "");
-        proxyAttempts.push(`http://${addr}`);
-      }
-    } else {
-      // 默认尝试 socks5h 和 http 两种协议
-      proxyAttempts.push(`socks5h://${proxyServer}`);
-      proxyAttempts.push(`http://${proxyServer}`);
-    }
   }
 
   // 始终尝试直连作为最后的降级方案

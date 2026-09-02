@@ -12,6 +12,7 @@ LLM: DeepSeek via OpenAI-compatible LangChain Adapter
 """
 
 import asyncio
+import hashlib
 import os
 import re
 import time
@@ -22,7 +23,7 @@ from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, Field
@@ -628,12 +629,14 @@ def _build_search_wrappers(
     优先级规则：
       1. InternalSearchAdapter（TS multiSearch）—— 首选，统一数据源
       2. 用户配置的 SEARCH_PROVIDER（primary）若可达 → 第 2 位
-      3. 其余已被探测为可达的引擎 → 按预置顺序（tavily > bing > duckduckgo）
+      3. 其余已被探测为可达的引擎 → 按预置顺序（bing > duckduckgo > tavily）
       4. 不可达引擎仍然追加到末尾（万一某次突然可用，不至于完全跳过）
     """
-    # 预置顺序：authority（权威媒体RSS，全球/即时）→ tavily → bing → duckduckgo
+    # 预置顺序：authority（权威媒体RSS，全球/即时）→ bing → duckduckgo → tavily
     # 2026-08-30 信息源扩展：authority 放最前，即使 deep(主流经降级链)也优先获得国际权威源
-    PREF_ORDER = ["authority", "tavily", "bing", "duckduckgo"]
+    # 2026-09-02 额度保护（用户要求）：Tavily 免费额度仅 1000 次/月，不能首选，
+    #   降级链中也殿后——先消耗免费引擎（Bing HTML / DuckDuckGo），Tavily 仅作最后保底
+    PREF_ORDER = ["authority", "bing", "duckduckgo", "tavily"]
 
     def _make(name: str) -> dict[str, Any] | None:
         if name == "internal" and CONFIG.internal_search_url and CONFIG.internal_search_token:
@@ -913,6 +916,8 @@ AGGREGATOR_PROMPT = """你是一位资深研究分析师。请基于以下多轮
 4. 引用具体数据时，在句末用 [来源N] 标注，对应来源列表的编号
 5. 用与用户主题相同的语言输出
 6. 不要编造未在资料中出现的数据，如数据缺失，明确标注"数据缺失"
+7. 直接输出 Markdown 正文：第一行必须是章节标题（如 "## 一、研究概要"），不要输出"以下是报告"之类的开场白或结尾客套话
+8. 严禁用 ``` 代码围栏（code fence）包裹报告整体或任何章节。你的输出会被直接渲染为 Markdown，一旦套上围栏，整份报告会显示成一个代码块，用户将无法阅读
 
 用户研究主题：{query}
 
@@ -922,6 +927,37 @@ AGGREGATOR_PROMPT = """你是一位资深研究分析师。请基于以下多轮
 来源列表：
 {sources}
 """
+
+_FENCE_DECL_RE = re.compile(r"^\s*(`{3,}|~{3,})[ \t]*(?:markdown|md)?[ \t]*$", re.IGNORECASE)
+
+
+def _strip_outer_code_fence(text: str) -> str:
+    """剥掉 LLM 在报告外层误加的代码围栏，恢复可直接渲染的 Markdown 正文。"""
+    lines = text.splitlines()
+    first_idx = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first_idx is None:
+        return text
+    match = _FENCE_DECL_RE.match(lines[first_idx])
+    if not match:
+        return text
+    fence = match.group(1)
+    close_re = re.compile(rf"^\s*{re.escape(fence[0])}{{{len(fence)},}}\s*$")
+    close_idx = next(
+        (i for i in range(first_idx + 1, len(lines)) if close_re.match(lines[i])),
+        None,
+    )
+    if close_idx is None:
+        del lines[first_idx]
+        return _strip_outer_code_fence("\n".join(lines))
+    last_idx = max(i for i, line in enumerate(lines) if line.strip())
+    if close_idx != last_idx:
+        trailing = [line for line in lines[close_idx + 1 : last_idx] if line.strip()]
+        if close_re.match(lines[last_idx]) and not trailing:
+            del lines[last_idx]
+            return _strip_outer_code_fence("\n".join(lines))
+        return text
+    inner = "\n".join(lines[first_idx + 1 : close_idx]).strip()
+    return _strip_outer_code_fence(inner) if inner else inner
 
 
 async def aggregator_synthesize(
@@ -971,7 +1007,7 @@ async def aggregator_synthesize(
 
     response = await llm.ainvoke(prompt)
     text = response.content if hasattr(response, "content") else str(response)
-    report = text.strip()
+    report = _strip_outer_code_fence(text.strip())
 
     # ── 后处理：把 [来源N] 替换为可点击的 Markdown 链接 [来源N](url) ──
     # LLM 输出纯文本 [来源N] 标注，不可点击溯源。
@@ -1011,16 +1047,73 @@ def _now_iso() -> str:
     return _datetime.now(_datetime.now().astimezone().tzinfo).isoformat(timespec="seconds")
 
 
-def _format_sse(event: str, data: dict) -> str:
+def _format_sse(event: str, data: dict, seq: int | None = None) -> str:
     """
-    SSE 帧格式化：data: <json>\n\n（仅 data 行，且 data 内嵌 event 字段）
+    SSE 帧格式化：[id: <seq>\n]data: <json>\n\n（仅 data 行，且 data 内嵌 event 字段）
     与前端 EventSource.onmessage + dispatchStreamEvent(event.event) 对齐：
     - 前端 es.onmessage 只对「无 event: 命名头」的帧触发，因此这里不发 event: 头
     - 前端 switch(event.event) 分发，因此 data 内必须携带 event 字段
+    - id: 头供浏览器 EventSource 断线自动重连时携带 Last-Event-ID（2026-09-01 续传基础）
     """
     payload = dict(data)
     payload.setdefault("event", event)
-    return f"data: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+    if seq is not None:
+        payload["seq"] = seq
+    body = f"data: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+    return f"id: {seq}\n{body}" if seq is not None else body
+
+
+# ─── 流式运行注册表：研究独立于连接生命周期，断线续传不重跑 ─────────────
+# 2026-09-01 根治「10 分钟转圈」：原实现研究协程寄生在 SSE 生成器内，代理/网络
+# 抖动断连即取消研究；浏览器 EventSource 自动重连又整个重跑 → 反复烧搜索配额，
+# 永远到不了 done。现改为「运行注册表 + 事件缓冲 + Last-Event-ID 续传」。
+STREAM_HEARTBEAT_SECONDS = 20        # 空闲期心跳间隔（防代理/网关掐断静默连接）
+STREAM_RUN_RETENTION_SECONDS = 900   # 终态后保留 15 分钟供重连回放
+
+
+class _StreamRun:
+    """一次流式研究的运行态：事件缓冲 + 订阅者队列扇出。"""
+
+    def __init__(self, run_key: str) -> None:
+        self.run_key = run_key
+        self.buffer: list[dict] = []  # [{"seq", "event", "data"}]，seq 从 1 自增且等于下标+1
+        self.seq = 0
+        self.finished = False
+        self.finished_at: float | None = None
+        self.created_at = time.time()
+        self.task: asyncio.Task | None = None
+        self.subscribers: list[asyncio.Queue] = []
+
+    def append(self, event: str, data: dict) -> dict:
+        self.seq += 1
+        entry = {"seq": self.seq, "event": event, "data": data}
+        self.buffer.append(entry)
+        for q in list(self.subscribers):
+            q.put_nowait(entry)
+        return entry
+
+
+_stream_runs: dict[str, _StreamRun] = {}
+
+
+def _stream_run_key(
+    topic: str, answers: str, plan_id: str | None,
+    industry_id: str | None, language: str | None, model: str | None,
+) -> str:
+    raw = "|".join([topic, answers or "", plan_id or "", industry_id or "", language or "", model or ""])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+
+
+def _gc_stream_runs() -> None:
+    now = time.time()
+    for key in list(_stream_runs.keys()):
+        run = _stream_runs[key]
+        if run.finished:
+            if run.finished_at and now - run.finished_at > STREAM_RUN_RETENTION_SECONDS:
+                _stream_runs.pop(key, None)
+        elif now - run.created_at > CONFIG.timeout_seconds + 120:
+            # 超过 deadline 仍未终态的运行属异常残留（正常必在 deadline 内结束），清出注册表
+            _stream_runs.pop(key, None)
 
 
 async def _stream_sub_query(
@@ -1115,136 +1208,218 @@ async def _stream_sub_query(
     }
 
 
+async def _research_producer(run: _StreamRun, topic: str, answers: str, model: str | None) -> None:
+    """研究执行体：独立于 SSE 连接生命周期，事件写入 run 缓冲区供任意订阅者续传。
+
+    2026-09-01 全局 deadline 强制生效：planner / 检索汇聚 / aggregator 三阶段逐一
+    wait_for 超时（原 CONFIG.timeout_seconds 从未生效，except TimeoutError 是死分支）。
+    """
+    t_start = time.time()
+    total_deadline = CONFIG.timeout_seconds
+    sub_tasks: list[asyncio.Task] = []
+
+    def _remaining() -> float:
+        return max(1.0, total_deadline - (time.time() - t_start))
+
+    try:
+        try:
+            _parsed_answers = _json.loads(answers) if answers else []
+            logger.info(f"[stream run={run.run_key[:8]}] 开始: {topic[:50]}... (answers={len(_parsed_answers)})")
+        except Exception:
+            logger.warning(f"answers 参数 JSON 解析失败，使用空列表: {answers[:50]}")
+
+        llm = _resolve_research_llm(model)
+        search_wrappers = _build_search_wrappers(
+            primary=CONFIG.search_provider, max_results=CONFIG.max_results,
+        )
+        logger.info(f"流式搜索引擎降级链: {[w['name'] for w in search_wrappers]}")
+
+        logger.info("[stream] Planner: 拆解子问题")
+        sub_queries = await asyncio.wait_for(planner_decompose(topic, llm), timeout=_remaining())
+        run.append("plan_ready", {"sub_queries": sub_queries, "timestamp": _now_iso()})
+
+        logger.info(f"[stream] Execution: {len(sub_queries)} 个子问题流式检索")
+        # 2026-09-01 子问题并发化 + 全局来源上限（沿用既有语义）
+        SUB_QUERY_CONCURRENCY = 3
+        GLOBAL_MAX_SOURCES = 40
+        total_sources = 0
+        sub_results: list = [None] * len(sub_queries)
+        sem = asyncio.Semaphore(SUB_QUERY_CONCURRENCY)
+        event_queue: asyncio.Queue = asyncio.Queue()
+
+        async def _run_sub_query(idx: int, sq: str) -> None:
+            nonlocal total_sources
+            try:
+                # 全局来源上限：达到后不再启动排队中的新子问题，尽快收敛
+                #（拿到信号量后二次确认，排队期间其他任务可能已触顶）
+                if total_sources >= GLOBAL_MAX_SOURCES:
+                    logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
+                    return
+                async with sem:
+                    if total_sources >= GLOBAL_MAX_SOURCES:
+                        logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
+                        return
+                    summaries: list[dict[str, str]] = []
+                    urls: list[str] = []
+                    async for event in _stream_sub_query(sq, search_wrappers, llm, CONFIG.max_results):
+                        if event["event"] == "source_found":
+                            summaries.append({"url": event["url"], "title": event["title"], "summary": event["summary"]})
+                            urls.append(event["url"])
+                            total_sources += 1
+                        await event_queue.put(event)
+                    sub_results[idx] = {"sub_query": sq, "summaries": summaries, "urls": urls}
+            except Exception as e:
+                # 单个子问题失败不中断整体流（其余子问题结果照常聚合）
+                logger.warning(f"[stream] 子问题失败（不中断整体）: {sq[:40]}: {e}")
+                sub_results[idx] = {"sub_query": sq, "summaries": [], "urls": []}
+            finally:
+                await event_queue.put(None)  # 任务结束哨兵
+
+        sub_tasks = [asyncio.create_task(_run_sub_query(i, sq)) for i, sq in enumerate(sub_queries)]
+        sentinels_remaining = len(sub_tasks)
+        # 每个 event_queue.get() 都以剩余 deadline 为超时 → 全局 deadline 贯穿整个检索阶段
+        while sentinels_remaining > 0:
+            event = await asyncio.wait_for(event_queue.get(), timeout=_remaining())
+            if event is None:
+                sentinels_remaining -= 1
+                continue
+            run.append(event["event"], event)
+        await asyncio.gather(*sub_tasks, return_exceptions=True)
+        sub_results = [r for r in sub_results if r is not None]
+
+        logger.info("[stream] Aggregator: 综合报告生成")
+        report, all_urls = await asyncio.wait_for(
+            aggregator_synthesize(topic, sub_results, llm), timeout=_remaining(),
+        )
+        duration_ms = int((time.time() - t_start) * 1000)
+
+        run.append("aggregator_done", {
+            "synthesis": report or "（综合报告生成失败）",
+            "source_urls": all_urls,
+            "total_duration_ms": duration_ms,
+            "mode": "langchain-planner-execution-aggregator-stream",
+            "degraded": False,
+            "timestamp": _now_iso(),
+        })
+        run.append("done", {"status": "ok", "timestamp": _now_iso()})
+        logger.info(
+            f"[stream run={run.run_key[:8]}] 完成: {topic[:50]}...",
+            extra={"duration_ms": duration_ms, "source_count": len(all_urls)},
+        )
+
+    except asyncio.TimeoutError:
+        logger.warning(f"[stream run={run.run_key[:8]}] 全局超时（{total_deadline}s），发终态 error")
+        run.append("error", {
+            "code": "TIMEOUT", "message": f"流式研究超时（{total_deadline}s）",
+            "next_step": "请缩小研究范围或增加 RESEARCH_TIMEOUT_SECONDS", "timestamp": _now_iso(),
+        })
+    except asyncio.CancelledError:
+        run.append("error", {"code": "CANCELLED", "message": "研究任务被取消（服务关闭）", "timestamp": _now_iso()})
+        raise
+    except Exception as e:
+        logger.error(f"[stream] 流式研究失败: {e}\n{traceback.format_exc()}")
+        run.append("error", {
+            "code": "INTERNAL", "message": f"流式研究执行失败: {str(e)[:200]}", "timestamp": _now_iso(),
+        })
+    finally:
+        # 兜底回收子问题任务（超时/取消路径下不能遗留后台任务持续烧搜索配额）
+        for t in sub_tasks:
+            if not t.done():
+                t.cancel()
+        run.finished = True
+        run.finished_at = time.time()
+
+
+async def _stream_subscriber(run: _StreamRun, cursor: int):
+    """SSE 订阅生成器：先回放缓冲区 cursor 之后的事件，再续流直至终态。
+
+    - 空闲超过 STREAM_HEARTBEAT_SECONDS 发 ping 保活帧（不写入缓冲、不推进 Last-Event-ID）
+    - 队列事件 seq <= cursor 直接丢弃（注册订阅与回放窗口竞争产生的重复）
+    - 客户端断开：本生成器被关闭，仅摘除自己的订阅队列，研究协程照常跑完
+    """
+    q: asyncio.Queue = asyncio.Queue()
+    run.subscribers.append(q)
+    try:
+        while True:
+            while cursor < run.seq:
+                entry = run.buffer[cursor]
+                cursor = entry["seq"]
+                yield _format_sse(entry["event"], entry["data"], seq=entry["seq"])
+            if run.finished:
+                return
+            try:
+                entry = await asyncio.wait_for(q.get(), timeout=STREAM_HEARTBEAT_SECONDS)
+            except asyncio.TimeoutError:
+                yield "data: " + _json.dumps(
+                    {"event": "ping", "timestamp": _now_iso()}, ensure_ascii=False,
+                ) + "\n\n"
+                continue
+            if entry["seq"] <= cursor:
+                continue
+            cursor = entry["seq"]
+            yield _format_sse(entry["event"], entry["data"], seq=entry["seq"])
+    finally:
+        try:
+            run.subscribers.remove(q)
+        except ValueError:
+            pass
+
+
 async def research_stream(
+    request: Request,
     topic: str,
     answers: str = "[]",
     plan_id: str | None = None,
     industry_id: str | None = None,
     language: str | None = None,
     model: str | None = None,
+    run_key: str | None = None,
 ) -> StreamingResponse:
     """
     SSE 流式深度研究端点（路由在 app 定义后挂载）。
 
     事件流：plan_ready → source_found (×N) → sub_query_done → aggregator_done → done / error
+    断线续传：EventSource 自动重连携带 Last-Event-ID → 从运行注册表回放缓冲事件后续流，
+    研究绝不重跑（2026-09-01 根治「重连→重跑→墙钟超时→无限循环」的 10 分钟转圈）。
     """
-    if not _langchain_available:
-        async def _error_gen():
-            yield _format_sse("error", {
-                "code": "INTERNAL", "message": "LangChain 组件未安装，无法执行流式深度研究",
-                "next_step": "请检查 Python service 依赖", "timestamp": _now_iso(),
-            })
-        return StreamingResponse(_error_gen(), media_type="text/event-stream")
+    _gc_stream_runs()
+    key = (run_key or "").strip() or _stream_run_key(
+        topic, answers, plan_id, industry_id, language, model,
+    )
+    try:
+        cursor = max(0, int(request.headers.get("last-event-id") or ""))
+    except ValueError:
+        cursor = 0
 
-    if not CONFIG.llm_api_key:
-        async def _no_key_gen():
-            yield _format_sse("error", {
-                "code": "LLM_UNAVAILABLE", "message": "DEEPSEEK_API_KEY 未配置，无法调用 LLM",
-                "next_step": "请联系管理员配置 LLM 服务", "timestamp": _now_iso(),
-            })
-        return StreamingResponse(_no_key_gen(), media_type="text/event-stream")
+    if key not in _stream_runs:
+        if not _langchain_available:
+            async def _error_gen():
+                yield _format_sse("error", {
+                    "code": "INTERNAL", "message": "LangChain 组件未安装，无法执行流式深度研究",
+                    "next_step": "请检查 Python service 依赖", "timestamp": _now_iso(),
+                })
+            return StreamingResponse(_error_gen(), media_type="text/event-stream")
 
-    async def _event_generator():
-        t_start = time.time()
-        try:
-            try:
-                _parsed_answers = _json.loads(answers) if answers else []
-                logger.info(f"流式研究开始: {topic[:50]}... (answers={len(_parsed_answers)})")
-            except Exception:
-                _parsed_answers = []
-                logger.warning(f"answers 参数 JSON 解析失败，使用空列表: {answers[:50]}")
+        if not CONFIG.llm_api_key:
+            async def _no_key_gen():
+                yield _format_sse("error", {
+                    "code": "LLM_UNAVAILABLE", "message": "DEEPSEEK_API_KEY 未配置，无法调用 LLM",
+                    "next_step": "请联系管理员配置 LLM 服务", "timestamp": _now_iso(),
+                })
+            return StreamingResponse(_no_key_gen(), media_type="text/event-stream")
 
-            llm = _resolve_research_llm(model)
-            search_wrappers = _build_search_wrappers(
-                primary=CONFIG.search_provider, max_results=CONFIG.max_results,
-            )
-            logger.info(f"流式搜索引擎降级链: {[w['name'] for w in search_wrappers]}")
-
-            logger.info("[stream] Planner: 拆解子问题")
-            sub_queries = await planner_decompose(topic, llm)
-            yield _format_sse("plan_ready", {"sub_queries": sub_queries, "timestamp": _now_iso()})
-
-            logger.info(f"[stream] Execution: {len(sub_queries)} 个子问题流式检索")
-            # 2026-09-01 子问题并发化（最大提速点）：原串行 for 循环逐个 await，
-            # 5 个子问题整链耗时线性累加。改为 asyncio.create_task + 信号量有界并发，
-            # SSE 事件经队列汇入主循环实时透传（source_found 前端来源网格照常实时刷新）；
-            # sub_results 按子问题原顺序归位，aggregator 输入语义不变。
-            SUB_QUERY_CONCURRENCY = 3
-            # 2026-08-30 全局来源上限：超过 GLOBAL_MAX_SOURCES 即不再启动排队中的新子问题，
-            # 避免"无上限 → 20×17=340 条 → 检索不停"。
-            GLOBAL_MAX_SOURCES = 40
-            total_sources = 0
-            sub_results: list = [None] * len(sub_queries)
-            sem = asyncio.Semaphore(SUB_QUERY_CONCURRENCY)
-            event_queue: asyncio.Queue = asyncio.Queue()
-
-            async def _run_sub_query(idx: int, sq: str) -> None:
-                nonlocal total_sources
-                try:
-                    # 全局来源上限：达到后不再启动排队中的新子问题，尽快收敛
-                    #（拿到信号量后二次确认，排队期间其他任务可能已触顶）
-                    if total_sources >= GLOBAL_MAX_SOURCES:
-                        logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
-                        return
-                    async with sem:
-                        if total_sources >= GLOBAL_MAX_SOURCES:
-                            logger.info(f"[stream] 达全局来源上限 {GLOBAL_MAX_SOURCES}，跳过子问题: {sq[:40]}")
-                            return
-                        summaries: list[dict[str, str]] = []
-                        urls: list[str] = []
-                        async for event in _stream_sub_query(sq, search_wrappers, llm, CONFIG.max_results):
-                            if event["event"] == "source_found":
-                                summaries.append({"url": event["url"], "title": event["title"], "summary": event["summary"]})
-                                urls.append(event["url"])
-                                total_sources += 1
-                            await event_queue.put(event)
-                        sub_results[idx] = {"sub_query": sq, "summaries": summaries, "urls": urls}
-                except Exception as e:
-                    # 单个子问题失败不中断整体流（其余子问题结果照常聚合）
-                    logger.warning(f"[stream] 子问题失败（不中断整体）: {sq[:40]}: {e}")
-                    sub_results[idx] = {"sub_query": sq, "summaries": [], "urls": []}
-                finally:
-                    await event_queue.put(None)  # 任务结束哨兵
-
-            tasks = [asyncio.create_task(_run_sub_query(i, sq)) for i, sq in enumerate(sub_queries)]
-            sentinels_remaining = len(tasks)
-            while sentinels_remaining > 0:
-                event = await event_queue.get()
-                if event is None:
-                    sentinels_remaining -= 1
-                    continue
-                yield _format_sse(event["event"], event)
-            await asyncio.gather(*tasks, return_exceptions=True)
-            sub_results = [r for r in sub_results if r is not None]
-
-            logger.info("[stream] Aggregator: 综合报告生成")
-            report, all_urls = await aggregator_synthesize(topic, sub_results, llm)
-            duration_ms = int((time.time() - t_start) * 1000)
-
-            yield _format_sse("aggregator_done", {
-                "synthesis": report or "（综合报告生成失败）",
-                "source_urls": all_urls,
-                "total_duration_ms": duration_ms,
-                "mode": "langchain-planner-execution-aggregator-stream",
-                "degraded": False,
-                "timestamp": _now_iso(),
-            })
-            yield _format_sse("done", {"status": "ok", "timestamp": _now_iso()})
-            logger.info(f"[stream] 流式研究完成: {topic[:50]}...", extra={"duration_ms": duration_ms, "source_count": len(all_urls)})
-
-        except asyncio.TimeoutError:
-            yield _format_sse("error", {
-                "code": "TIMEOUT", "message": f"流式研究超时（{CONFIG.timeout_seconds}s）",
-                "next_step": "请缩小研究范围或增加 RESEARCH_TIMEOUT_SECONDS", "timestamp": _now_iso(),
-            })
-        except Exception as e:
-            logger.error(f"[stream] 流式研究失败: {e}\n{traceback.format_exc()}")
-            yield _format_sse("error", {
-                "code": "INTERNAL", "message": f"流式研究执行失败: {str(e)[:200]}", "timestamp": _now_iso(),
-            })
+        run = _StreamRun(key)
+        _stream_runs[key] = run
+        run.task = asyncio.create_task(_research_producer(run, topic, answers, model))
+        logger.info(f"[stream run={key[:8]}] 新建研究运行")
+    else:
+        run = _stream_runs[key]
+        logger.info(
+            f"[stream run={key[:8]}] 复用运行: finished={run.finished}, cursor={cursor}（断线续传）"
+        )
 
     return StreamingResponse(
-        _event_generator(),
+        _stream_subscriber(run, cursor),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

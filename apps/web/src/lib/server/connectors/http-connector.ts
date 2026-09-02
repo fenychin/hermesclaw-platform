@@ -110,10 +110,7 @@ export async function executeHttpConnector(
         ? (input as { url?: unknown }).url
         : undefined;
     if (typeof fallbackUrl !== "string" || fallbackUrl.length === 0) {
-      throw new Error(
-        "[http-connector] input.url is required. " +
-          "For IM/messaging channels, use executeOpenClawGateway() instead of executeHttpConnector()."
-      );
+      throw new Error("[http-connector] input.url is required.");
     }
     resolvedInput = {
       category: "http",
@@ -130,7 +127,7 @@ export async function executeHttpConnector(
   }
 
   // 2. 提取输入参数
-  // TD-SPRINT-C-001: 移除 httpbin 兜底；IM/消息类通道请改用 executeOpenClawGateway()
+  // TD-SPRINT-C-001: 移除 httpbin 兜底
   const url = resolvedInput.url;
   const body = (resolvedInput.body as Record<string, unknown>) || {};
 

@@ -7,6 +7,8 @@
  * 2. env 注入：env 通过 options.env（OPENCLAW_MCP_SERVER_ENV）传递，
  *    不出现在 argv 中
  * 3. 命令拼接：参数正确拼接为 `openclaw mcp <subcmd>` 形式
+ *    （对齐 OpenClaw CLI 2026.6+ 实测格式：name 为位置参数、--arg 单数可重复、
+ *    --include/--exclude CSV、add 末尾固定 --no-probe、list/probe 带 --json）
  * 4. probeServer per-call timeout：通过 options.timeoutMs 覆盖默认 timeout
  *
  * 不真 spawn openclaw CLI：把 execOpenClaw 替换为 vi.fn（保留真实 GatewayClient
@@ -68,7 +70,7 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
       expect(calls[0].args).toEqual(["mcp", "show", "--name", "github"])
     })
 
-    it("addMCPServer stdio 完整参数拼接", async () => {
+    it("addMCPServer stdio 完整参数拼接（2026.6+ 格式：位置参数 + --arg 可重复 + CSV + --no-probe）", async () => {
       await client.addMCPServer(
         "github",
         "stdio",
@@ -82,17 +84,17 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
       )
       expect(calls[0].args).toEqual([
         "mcp", "add",
-        "--name", "github",
+        "github",
         "--transport", "stdio",
         "--command", "gh-mcp",
-        "--args", "--port", "8080",
-        "--include-tools", "repo", "issue",
-        "--exclude-tools", "secret",
-        "--auto-start",
+        "--arg", "--port", "--arg", "8080",
+        "--include", "repo,issue",
+        "--exclude", "secret",
+        "--no-probe",
       ])
     })
 
-    it("addMCPServer sse + url → 仅添加 --url", async () => {
+    it("addMCPServer sse + url → 仅添加 --url（末尾固定 --no-probe）", async () => {
       await client.addMCPServer(
         "beta",
         "sse",
@@ -102,13 +104,14 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
       )
       expect(calls[0].args).toEqual([
         "mcp", "add",
-        "--name", "beta",
+        "beta",
         "--transport", "sse",
         "--url", "https://example.com/sse",
+        "--no-probe",
       ])
     })
 
-    it("addMCPServer streamableHttp → transport 正确", async () => {
+    it("addMCPServer streamableHttp → name 为位置参数、transport 正确", async () => {
       await client.addMCPServer(
         "gamma",
         "streamableHttp",
@@ -116,8 +119,8 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
         undefined,
         "https://example.com/mcp"
       )
-      expect(calls[0].args[3]).toBe("gamma")
-      expect(calls[0].args[5]).toBe("streamableHttp")
+      expect(calls[0].args[2]).toBe("gamma")
+      expect(calls[0].args[4]).toBe("streamableHttp")
     })
 
     it("addMCPServer autoStart=false → 不加 --auto-start", async () => {
@@ -134,20 +137,21 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
       await client.addMCPServer("x", "stdio", "bin", [], undefined, undefined, [], [], undefined)
       expect(calls[0].args).toEqual([
         "mcp", "add",
-        "--name", "x",
+        "x",
         "--transport", "stdio",
         "--command", "bin",
+        "--no-probe",
       ])
     })
 
-    it("removeMCPServer 拼接为 `mcp unset --name <name>`", async () => {
+    it("removeMCPServer 拼接为 `mcp unset <name>`（位置参数）", async () => {
       await client.removeMCPServer("alpha")
-      expect(calls[0].args).toEqual(["mcp", "unset", "--name", "alpha"])
+      expect(calls[0].args).toEqual(["mcp", "unset", "alpha"])
     })
 
-    it("probeMCPServer 拼接为 `mcp probe --name <name>`", async () => {
+    it("probeMCPServer 拼接为 `mcp probe <name> --json`（位置参数）", async () => {
       await client.probeMCPServer("alpha")
-      expect(calls[0].args).toEqual(["mcp", "probe", "--name", "alpha"])
+      expect(calls[0].args).toEqual(["mcp", "probe", "alpha", "--json"])
     })
   })
 
@@ -264,9 +268,9 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
   // ============================================================
 
   describe("现有 listMCPServers / mcpStatus 兼容：不被 M11.2 #7 改动破坏", () => {
-    it("listMCPServers 仍调用 `mcp list`", async () => {
+    it("listMCPServers 仍调用 `mcp list --json`", async () => {
       const result = await client.listMCPServers()
-      expect(calls[0].args).toEqual(["mcp", "list"])
+      expect(calls[0].args).toEqual(["mcp", "list", "--json"])
       expect(result).toBe("ok")
     })
 

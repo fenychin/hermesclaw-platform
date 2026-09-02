@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useResearchStudioStore } from "@/stores/research-studio-store"
-import { fetchWithWorkspace } from "@/lib/api-client"
+import { fetchWithWorkspace, safeParseJsonResponse } from "@/lib/api-client"
 import type { ClarifyQuestion, ClarifyResponse, ClarifyAnswer } from "@orrix/agent-os/event-contracts"
 
 // ─── 主组件 ──────────────────────────────────────────────────────
@@ -46,7 +46,10 @@ export function ClarifyStage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ topic, ...(model ? { model } : {}) }),
         })
-        const json = await res.json()
+        const json = (await safeParseJsonResponse(
+          res,
+          "research/clarify",
+        )) as { success: boolean; data?: ClarifyResponse; error?: string } & Record<string, unknown>
         if (!res.ok || !json.success || !json.data) {
           const err = json.error || `HTTP ${res.status}`
           setErrorMsg(err)

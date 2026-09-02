@@ -5,11 +5,11 @@
  *
  * 此模块的职责：
  * 1. 接收来自 Hermes Kernel 的 TaskEnvelope
- * 2. 通过 OpenClaw API / Mock 调度执行
+ * 2. 通过本地 Mock 任务执行器调度执行（真实外部调用由 apps/web 的 CLI 桥接器负责）
  * 3. 将结果包装为 ExecutionEvent 回传给 Kernel
  * 4. 禁止直接修改 TaskEnvelope 的 intent 字段（属于 Hermes 权限）
  *
- * 注意：此模块是纯执行传输层，不含：
+ * 注意：此模块是纯本地执行传输层，不含：
  * - system-prompts 拼装（→ Hermes Kernel）
  * - 记忆读写（→ Hermes Kernel）
  * - workflow planning（→ Hermes Kernel）
@@ -20,7 +20,6 @@ import type { TaskEnvelope, ExecutionEvent } from '../../event-contracts'
 import { ActionReceiptSchema, ACTION_RECEIPT_VERSION } from '../../event-contracts'
 import type { ActionReceipt } from '../../event-contracts'
 import type { OpenClawAdapterConfig, OpenClawExecuteTaskRequest, OpenClawTaskResult } from '../types'
-import { OpenClawHttpClient } from '../gateway/client'
 import { openclawMock, setMockEventEmitter, setMockTaskExecutor, type MockTaskExecutor } from '../mock'
 import { emitEvent, subscribeEvents, unsubscribeEvents, sendHeartbeat, registerEventPublisher } from '../event-stream'
 import type { EventPublisher } from '../event-stream'
@@ -55,8 +54,8 @@ export interface ExecutionAdapter {
 /**
  * 运行时执行器回调类型
  *
- * 当 OpenClaw 外部 API 不可达时（非 Mock 模式），
- * 调用方可通过此回调注入本地执行逻辑（如 LLM 技能执行）。
+ * 调用方可通过此回调注入本地执行逻辑（如 LLM 技能执行），
+ * 使 dispatch 走真实执行而非随机模拟。
  *
  * 注意：此回调仅负责"执行"，不做 system prompt 拼装等控制面工作 ——
  * 那些由 Hermes Kernel 在编排层完成，执行结果通过 TaskEnvelope.input 传入。
@@ -69,18 +68,17 @@ export type LocalExecutor = (envelope: TaskEnvelope) => Promise<OpenClawTaskResu
 const taskEvents = new Map<string, ExecutionEvent[]>()
 
 /**
- * 创建 OpenClaw Execution Adapter
+ * 创建 OpenClaw Execution Adapter（纯本地 Mock 版）
  *
- * @param config - 适配器配置
- * @param localExecutor - 可选的本地执行回调（外部 API 不可达时的降级方案）
+ * @param config - 适配器配置（兼容保留：签名与历史调用方一致，内部不再发起 HTTP）
+ * @param localExecutor - 可选的本地执行回调（注入实际执行逻辑，如 LLM 技能执行）
  * @returns ExecutionAdapter 实例
  */
 export function createOpenClawAdapter(
   config: OpenClawAdapterConfig,
   localExecutor?: LocalExecutor,
 ): ExecutionAdapter {
-  // 创建 HTTP 客户端（注入 mock handler）
-  const httpClient = new OpenClawHttpClient(config, (path, body) => openclawMock.handle(path, body))
+  void config // 纯本地模式：baseUrl/apiKey 仅作兼容签名保留
 
   // 将 event-emitter 注入 mock（使 mock 执行时可广播事件）
   setMockEventEmitter((event) => {
@@ -92,10 +90,8 @@ export function createOpenClawAdapter(
     emitEvent(event)
   })
 
-  // 注入 mock 任务执行器（使用 HTTP executor 或 local executor）
+  // 注入 mock 任务执行器（优先 local executor，否则随机模拟）
   const mockExecutor: MockTaskExecutor = async (req) => {
-    // Mock 模式下也尝试通过 HTTP client 调用（如果配置了真实 baseUrl 且非强制 mock）
-    // 否则使用 local executor
     if (localExecutor) {
       // 构造最小 TaskEnvelope
       const envelope: TaskEnvelope = {
@@ -177,9 +173,10 @@ export function createOpenClawAdapter(
 
       let rawResult: OpenClawTaskResult
       try {
-        rawResult = await httpClient.executeTask(req)
+        // 纯本地模式：直连 Mock 路由（内部会调用注入的 mockTaskExecutor/localExecutor）
+        rawResult = (await openclawMock.handle('/tasks/execute', req)) as OpenClawTaskResult
       } catch (error) {
-        // 外部服务不可达，降级至 localExecutor
+        // Mock 路由异常时兜底：优先降级至 localExecutor
         if (localExecutor) {
           const errMsg = error instanceof Error ? error.message : String(error)
           console.warn(`[OpenClawAdapter] 外部服务不可达，降级至本地执行器: ${errMsg}`)

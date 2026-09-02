@@ -17,6 +17,7 @@ import {
   getWecomAccessToken,
   getWecomUserByCode,
   sendWecomAppMessage,
+  sendWecomAppMarkdown,
 } from "../wecom-oauth"
 
 const CORP_ID = "N4aD1L7zQmJwacpP"

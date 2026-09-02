@@ -24,13 +24,14 @@ import {
   type BudgetTier,
   type ResearchBudgetInput,
 } from "@orrix/agent-os/kernel"
-import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
+import { callDeepSeekJson, callDeepSeekText, isProviderAvailable } from "../llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
 import { tinyfishSearch, isTinyfishAvailable } from "./tinyfish-client"
 import { fetchAuthoritativeNews } from "./authoritative-news-fetcher"
+import { fanOutPrimarySources } from "./primary-sources"
 
 // 权威全球信息源 + 即时社交媒体域名（2026-08-30 信息源扩展）
 // 用于 TinyFish include_domains 定向：中文 query 也能捞到国际权威媒体与全球社媒官方内容
@@ -239,7 +240,7 @@ export async function executeDeepResearch(
     depth: "deep",
   }
   const resolvedTier: BudgetTier = options.budgetTier ?? resolveBudgetTier(budgetInput)
-  const budget = options.budget ?? createResearchBudget(budgetInput)
+  const budget = options.budget ?? createResearchBudget(budgetInput, { tier: resolvedTier })
   const tracker = new BudgetTracker(budget)
   const totalStart = Date.now()
 
@@ -407,6 +408,9 @@ export async function executeDeepResearch(
   }
 
   // ─── 迭代循环 ───────────────────────────────────────────────
+  // 轮前数据采集（初始搜索/社交/一手源/新闻）在慢网络下可能耗尽整个 deadline，
+  // 而 deadline 的语义是约束"迭代阶段"而非"采集阶段"，故在此重新锚定起点。
+  tracker.restartDeadline()
   for (let round = 1; round <= budget.maxRounds; round++) {
     const roundStart = Date.now()
 
@@ -519,7 +523,9 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
   "confidenceScore": number
 }`,
         userPrompt: `# 研究主题\n${sanitizedTopic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n基于上述搜索结果，分析维度覆盖度，判断是否需要更多研究，并提取关键发现。`,
-        maxTokens: budget.maxDecisionTokens,
+        // 推理 token 先于正文消耗 max_tokens：1200/1500 档在推理较长时会截断 JSON 中段，
+        // 抬高天花板至 4000（max_tokens 仅为上限，按实际用量计费）。
+        maxTokens: Math.max(budget.maxDecisionTokens, 4000),
         temperature: 0.3,
       })) as {
         needsMoreResearch: boolean
@@ -622,13 +628,18 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
           .join("\n")
       : "（未启用社交媒体抓取）"
 
-    const result = (await callDeepSeekJson({
+    // 纯文本综合调用（2026-09-02）：JSON 契约对巨型 Markdown（表格/Mermaid）转义脆弱，
+    // 且推理 token 先行消耗 max_tokens 会让 content 截断在 JSON 字符串中段导致解析失败；
+    // 纯文本输出天生容忍截断，引用来源改为从正文 [n] 标注中确定性提取。
+    // 8000 下限：flash 推理 token 波动大，6000 档会被长推理吃满导致 content 空返回（run 4 实测）
+    const synthesisTokenCap = Math.max(budget.maxSynthesisTokens, 8000)
+    const callSynthesis = (maxTokens: number) => callDeepSeekText({
       systemPrompt: `你是一位${topicProfile.role}。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、图文并茂、逻辑严密的中文深度研究报告。
 
 ## 质量门槛检查（首先执行）
 在撰写报告前，请先评估搜索结果质量：
 - 若搜索结果与主题严重偏离（如返回无关网站、计算器、料理节目等），或证据数量 < 3 条，或大部分证据为低质量（仅标题无实质内容）：
-  - 必须在 report 字段开头标注：\`> ⚠️ 搜索结果质量不足，以下报告基于有限证据生成，请审慎参考。\`
+  - 必须在报告开头标注：\`> ⚠️ 搜索结果质量不足，以下报告基于有限证据生成，请审慎参考。\`
   - 不要强行编造数据或引用无关来源
 - 若搜索结果质量达标（≥ 5 条与主题相关的实质证据），按正常规范撰写完整报告
 
@@ -661,9 +672,8 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
 ${topicProfile.reportStructure}
 
 ### 4. 文献交叉引用（Citation）
-- 报告正文每一处事实引用处使用 \`[n]\` 格式标注参考来源
-- 所有被引用的 URL 必须完全包含在下方的"可用来源"中，严禁捏造任何不存在的 URL
-- 被引用的 URL 必须原封不动地返回在 \`sourceUrls\` JSON 字段中
+- 报告正文每一处事实引用处使用 \`[n]\` 格式标注参考来源，n 为文末"可用来源列表"中的条目编号
+- 只能使用列表中真实存在的编号，严禁虚构编号或引用列表之外的来源
 
 ### 5. Mermaid 图表示例
 \`\`\`mermaid
@@ -683,6 +693,7 @@ ${connectorSummaryText}
 ### 7. 方法论透明度（新增）
 - 报告开头必须包含"## 研究方法"章节，说明：
   - 使用了哪些搜索引擎（multiSearch 10 引擎 / Tavily / DuckDuckGo 降级）
+  - 扇出了哪些一手专业源（学术论文 / 监管一手文件 / 技术社区，及各类实际命中条数）
   - 抓取了哪些社交媒体平台（Reddit / Twitter / 微博 / 知乎 / 微信公众号 / B站 / 小红书）
   - 共进行多少轮迭代搜索
   - 证据分级分布（A 级官方/B 级权威媒体/C 级社交 各多少条）
@@ -710,27 +721,54 @@ ${connectorSummaryText}
   > - **采纳理由**：来源 A 为官方财报（A 级），可信度高于来源 B 的媒体报道（B 级）
 - 所有冲突必须在"## 研究局限性"章节汇总列出
 
-必须返回 JSON 对象，格式如下：
-{
-  "report": "Markdown 格式的综合研究报告（包含上述结构，正文中需带 [n] 交叉引用 + ≥2 表格 + ≥1 Mermaid 图表 + 数据来源说明 + 研究方法 + 研究局限性章节）",
-  "sourceUrls": ["引用的来源 URL 数组"]
-}
+### 10. 信源多样化与一手来源硬性要求（2026-09-02 信息源扩展）
+- 可用来源中带 **[论文]**（arXiv/Semantic Scholar/OpenAlex）、**[监管一手]**（SEC EDGAR/Federal Register）、**[社区]**（Hacker News）前缀的条目是本轮专门扇出的一手专业源，必须区别对待：
+  - 涉及技术原理/科学依据的论断，优先引用 [论文] 来源
+  - 涉及政策/监管/财务披露的论断，优先引用 [监管一手] 来源
+  - [社区] 来源仅用于行业情绪与一线从业者视角；仅凭社区来源支撑的论断必须降级表述（如"据社区讨论"），不得作为关键结论的唯一依据
+- 若某类一手源在可用来源中缺失，说明该主题本轮未检索到相关一手信息，禁止虚构一手来源
+- **研究缺口**：在"## 研究局限性"章节末尾增加"### 信息源缺口"小节，逐条列出：哪些维度缺一手证据（如"缺少该主题近 12 个月同行评审论文"）、建议的后续检索方向（如"建议定向检索 XX 领域预印本/官方年报全文"）
+
+## 输出格式（严格遵守）
+直接输出 Markdown 报告正文本身：
+- 第一行即报告标题（# 开头），禁止输出 JSON、禁止用代码块包裹全文、禁止任何解释性文字
+- 报告必须完整收尾，以"## 研究局限性"（含"### 信息源缺口"小节）作为最后章节
 
 可用来源列表：
 ${sourceList}`,
-      userPrompt: `# 研究主题\n${sanitizedTopic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。仅引用上述"可用来源"中的 URL。`,
-      maxTokens: budget.maxSynthesisTokens,
-      temperature: 0.4,
-    })) as { report: string; sourceUrls: string[] }
+      userPrompt: `# 研究主题\n${sanitizedTopic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。引用时仅使用下方"可用来源列表"中的 [n] 编号。`,
+      maxTokens,
+    })
 
-    synthesis = result.report
-    synthesisTokens = budget.maxSynthesisTokens
+    // 空返回韧性（run 4/5 实测）：flash 推理 token 随证据量波动，偶发 200 但 content 为空
+    // （finish_reason=length 时推理吃满 max_tokens）；重试一次并抬高天花板至 12000 对抗截断。
+    try {
+      synthesis = await callSynthesis(synthesisTokenCap)
+    } catch (firstErr) {
+      logger.warn("[DeepResearch] 综合调用首次失败，抬高 token 天花板重试", {
+        error: firstErr instanceof Error ? firstErr.message : String(firstErr),
+      })
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      synthesis = await callSynthesis(Math.max(synthesisTokenCap, 12000))
+    }
+
+    synthesisTokens = synthesisTokenCap
     tracker.trackSynthesis(synthesisTokens)
 
-    // 只保留 LLM 引用的、且在 allSourceUrls 中的 URL（防止虚构）
-    const citedUrls = (result.sourceUrls ?? []).filter((url) => allSourceUrls.has(url))
-    // 如果 LLM 没有引用任何 URL，保留全部来源
-    if (citedUrls.length > 0) {
+    // 从正文 [n] 标注确定性提取引用编号 → 映射回来源 URL（sourceList 与 allSourceUrls 同序）
+    const allUrls = [...allSourceUrls]
+    const citedNums = new Set<number>()
+    for (const match of synthesis.matchAll(/\[(\d{1,3})\]/g)) {
+      const raw = match[1]
+      const n = raw ? Number.parseInt(raw, 10) : Number.NaN
+      if (n >= 1 && n <= allUrls.length) citedNums.add(n)
+    }
+    // 只保留被引用的 URL（防止虚构）；零引用时保留全部来源
+    if (citedNums.size > 0) {
+      const citedUrls = [...citedNums]
+        .sort((a, b) => a - b)
+        .map((n) => allUrls[n - 1])
+        .filter((url): url is string => Boolean(url))
       allSourceUrls.clear()
       citedUrls.forEach((url) => allSourceUrls.add(url))
     }
@@ -830,6 +868,19 @@ async function executeSearchRound(
           error: err instanceof Error ? err.message : String(err),
         })
       }
+    }
+
+    // 0.6 一手专业源扇出（2026-09-02 信息源扩展）：学术论文（arXiv/Semantic Scholar/OpenAlex）
+    //     + 监管一手文件（SEC EDGAR/Federal Register）+ 技术社区讨论（HN Algolia）。
+    //     三类源并行、失败静默；title 带 [论文]/[监管一手]/[社区] 前缀供综合 prompt 识别。
+    try {
+      const primaryResults = await fanOutPrimarySources(query)
+      results.push(...primaryResults)
+    } catch (err) {
+      logger.warn("[DeepResearch] 一手专业源扇出失败（忽略）", {
+        query: query.slice(0, 50),
+        error: err instanceof Error ? err.message : String(err),
+      })
     }
 
     // 1. 优先使用 multiSearch（6 引擎免费聚合 + 内部 TinyFish/Exa 门控）

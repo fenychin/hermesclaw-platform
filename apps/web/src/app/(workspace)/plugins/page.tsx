@@ -66,6 +66,25 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 // ============================================================
+// Clawhub 技能市场（Phase 6 市场化：Runtime 清单 join Skill 表安装状态）
+// ============================================================
+
+/** Clawhub 市场技能视图（GET /api/plugins/clawhub 返回项） */
+interface ClawhubSkillView {
+  name: string;
+  description: string;
+  emoji: string | null;
+  eligible: boolean;
+  source: string | null;
+  homepage: string | null;
+  blockedByAllowlist: boolean;
+  missing: string | null;
+  installed: boolean;
+  installStatus: string | null;
+  skillId: string | null;
+}
+
+// ============================================================
 // 外部插件卡片（名称进入详情页，详情页内安装；已安装显示徽章）
 // ============================================================
 
@@ -199,6 +218,16 @@ export default function PluginsPage() {
     message: string;
   } | null>(null);
 
+  // ============================================================
+  // Clawhub 技能市场（页内 fetch 模式：进入页面拉一次，支持手动刷新）
+  // ============================================================
+  const [clawhubSkills, setClawhubSkills] = useState<ClawhubSkillView[]>([]);
+  const [clawhubLoading, setClawhubLoading] = useState(true);
+  // D4 降级：Runtime 不可用时 API 返回 degraded，前端展示黄条并回退 DB 已同步清单
+  const [clawhubDegraded, setClawhubDegraded] = useState(false);
+  // 正在安装/卸载中的技能名（busy 时对应卡片按钮禁用）
+  const [clawhubBusy, setClawhubBusy] = useState<string | null>(null);
+
   // 二次确认弹窗状态
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
@@ -243,6 +272,31 @@ export default function PluginsPage() {
   }, [fetchExternalStatus]);
 
   // ============================================================
+  // 数据拉取：Clawhub 技能市场清单（GET /api/plugins/clawhub）
+  // ============================================================
+
+  const fetchClawhubSkills = useCallback(async () => {
+    setClawhubLoading(true);
+    try {
+      const res = await fetchWithWorkspace("/api/plugins/clawhub");
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "清单获取失败");
+      setClawhubSkills(data?.data?.skills ?? []);
+      setClawhubDegraded(Boolean(data?.data?.degraded));
+    } catch {
+      // 静默失败：市场分区展示空态，不阻断外部插件市场浏览
+      setClawhubSkills([]);
+      setClawhubDegraded(false);
+    } finally {
+      setClawhubLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchClawhubSkills();
+  }, [fetchClawhubSkills]);
+
+  // ============================================================
   // 外部插件卸载（DELETE /api/plugins/external/[id]）
   // ============================================================
 
@@ -267,6 +321,62 @@ export default function PluginsPage() {
             "error",
             `卸载失败：${err instanceof Error ? err.message : "未知错误"}`
           );
+        }
+      },
+    });
+  };
+
+  // ============================================================
+  // Clawhub 技能安装 / 卸载
+  // ============================================================
+
+  const handleClawhubInstall = async (skill: ClawhubSkillView) => {
+    setClawhubBusy(skill.name);
+    try {
+      const res = await fetchWithWorkspace("/api/plugins/clawhub/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: skill.name, confirm: true }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "安装失败");
+      showToast("success", `技能「${skill.name}」已安装`);
+      await fetchClawhubSkills();
+    } catch (err: unknown) {
+      showToast(
+        "error",
+        `安装失败：${err instanceof Error ? err.message : "未知错误"}`
+      );
+    } finally {
+      setClawhubBusy(null);
+    }
+  };
+
+  const handleClawhubUninstall = (skill: ClawhubSkillView) => {
+    setConfirmModal({
+      title: "确认卸载",
+      message: `确认卸载 Clawhub 技能「${skill.name}」？将从技能库软下线（不会物理删除数据），且后续技能同步不会重新安装该技能。若技能正被智能体绑定，需先解除绑定。`,
+      confirmLabel: "确认卸载",
+      danger: true,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        setClawhubBusy(skill.name);
+        try {
+          const res = await fetchWithWorkspace(
+            `/api/plugins/clawhub/${encodeURIComponent(skill.name)}`,
+            { method: "DELETE" }
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "卸载失败");
+          showToast("success", `技能「${skill.name}」已卸载`);
+          await fetchClawhubSkills();
+        } catch (err: unknown) {
+          showToast(
+            "error",
+            `卸载失败：${err instanceof Error ? err.message : "未知错误"}`
+          );
+        } finally {
+          setClawhubBusy(null);
         }
       },
     });
@@ -327,8 +437,11 @@ export default function PluginsPage() {
               )}
               <button
                 type="button"
-                onClick={fetchExternalStatus}
-                disabled={loading}
+                onClick={() => {
+                  fetchExternalStatus();
+                  fetchClawhubSkills();
+                }}
+                disabled={loading || clawhubLoading}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
@@ -469,6 +582,130 @@ export default function PluginsPage() {
               <ExternalLink className="size-3.5" />
               查看 GitHub agent-plugins 市场的更多插件
             </a>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* Clawhub 技能市场分区（搜索时隐藏，与外部插件搜索语义一致） */}
+        {/* ============================================================ */}
+        {!q && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
+              <ChevronRight className="size-3" />
+              Clawhub 技能市场
+              <span className="text-hint ml-auto">{clawhubSkills.length}</span>
+            </div>
+
+            {/* D4 降级提示：Runtime 暂不可用，回退 DB 已同步清单 */}
+            {clawhubDegraded && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-600 dark:text-amber-500">
+                <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
+                <span>
+                  技能运行时暂不可用（可能正在冷启动），以下为本地已同步清单，可能不完整；稍后可点击顶部刷新恢复完整市场。
+                </span>
+              </div>
+            )}
+
+            {clawhubLoading ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="bg-card border-border animate-pulse rounded-2xl border p-5 h-28"
+                  />
+                ))}
+              </div>
+            ) : clawhubSkills.length === 0 ? (
+              <div className="flex items-center justify-center rounded-xl border border-dashed border-border py-8 text-xs text-muted-foreground">
+                <Store className="size-4 mr-2" />
+                暂无可用技能
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {clawhubSkills.map((skill) => {
+                  const busy = clawhubBusy === skill.name;
+                  const blocked = !skill.eligible || skill.blockedByAllowlist;
+                  return (
+                    <div
+                      key={skill.name}
+                      className="bg-card border-border rounded-2xl border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="text-2xl shrink-0 leading-none">
+                            {skill.emoji || "🧩"}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {skill.homepage ? (
+                                <a
+                                  href={skill.homepage}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-foreground font-semibold text-sm leading-tight hover:text-brand transition-colors"
+                                >
+                                  {skill.name}
+                                </a>
+                              ) : (
+                                <span className="text-foreground font-semibold text-sm leading-tight truncate">
+                                  {skill.name}
+                                </span>
+                              )}
+                              {skill.installed && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500 shrink-0">
+                                  <CheckCircle2 className="size-2.5" />
+                                  已安装
+                                </span>
+                              )}
+                              {blocked && (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shrink-0"
+                                  title="该技能当前不可安装（未满足运行条件或不在允许清单内）"
+                                >
+                                  <AlertTriangle className="size-2.5" />
+                                  不可用
+                                </span>
+                              )}
+                            </div>
+                            {skill.source && (
+                              <span className="inline-flex items-center text-[10px] text-muted-foreground mt-0.5 font-mono">
+                                {skill.source}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          {skill.installed ? (
+                            <button
+                              type="button"
+                              onClick={() => handleClawhubUninstall(skill)}
+                              disabled={busy}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                            >
+                              <RefreshCw className={cn("size-3", busy && "animate-spin")} />
+                              卸载
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleClawhubInstall(skill)}
+                              disabled={busy || blocked}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-brand text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+                            >
+                              <RefreshCw className={cn("size-3", busy && "animate-spin")} />
+                              安装
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-muted-foreground text-xs leading-relaxed line-clamp-2">
+                        {skill.description || "（暂无描述）"}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

@@ -14,6 +14,9 @@ import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine"
 
+// 2026-09-01 harness 补齐：multiSearch 最多 5 引擎聚合，长尾可达分钟级，防止默认时长被平台掐断
+export const maxDuration = 330
+
 const QuickSearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
   maxEngines: z.number().int().min(1).max(5).optional(),

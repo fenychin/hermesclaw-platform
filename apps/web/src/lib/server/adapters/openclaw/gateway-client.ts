@@ -107,6 +107,55 @@ export interface GatewayStatus {
   eventLoop: { degraded: boolean; utilization: number }
 }
 
+// ============================================================
+// Skills（OpenClaw skills CLI 桥接类型，Phase 0 实测契约）
+// ============================================================
+
+/** `openclaw skills list --json` 单条技能元数据 */
+export interface ClawhubSkillMeta {
+  name: string
+  description: string
+  emoji?: string
+  /** 依赖是否齐备（缺 bin/env/config/os 时为 false） */
+  eligible: boolean
+  disabled: boolean
+  blockedByAllowlist?: boolean
+  blockedByAgentFilter?: boolean
+  modelVisible?: boolean
+  userInvocable?: boolean
+  commandVisible?: boolean
+  /** 上游来源标识（agents-skills-personal / openclaw-bundled / openclaw-workspace 等） */
+  source?: string
+  bundled?: boolean
+  homepage?: string
+  missing?: {
+    bins?: string[]
+    anyBins?: string[]
+    env?: string[]
+    config?: string[]
+    os?: string[]
+  }
+}
+
+/** `openclaw skills list --json` 顶层结构 */
+export interface OpenClawSkillsListResult {
+  workspaceDir?: string
+  managedSkillsDir?: string
+  skills: ClawhubSkillMeta[]
+}
+
+/** `openclaw skills info <name> --json` 返回结构（含 SKILL.md 物理路径） */
+export interface OpenClawSkillInfo {
+  name: string
+  description?: string
+  /** SKILL.md 绝对路径（由同步服务读取全文） */
+  filePath?: string
+  /** 技能目录绝对路径 */
+  baseDir?: string
+  source?: string
+  [key: string]: unknown
+}
+
 /**
  * Gateway 客户端状态。
  *
@@ -137,6 +186,14 @@ export class GatewayClient {
   private readonly timeoutMs: number
   private state: GatewayClientState = "disconnected"
   private lastError: string | null = null
+
+  // dev mock 注册表：addMCPServer 的 mock 分支写入，listMCPServers 的
+  // mock 分支读回——修复「mock 添加成功但 mock 列表永远为空」的不对称。
+  // 模块级共享（多个 GatewayClient 实例间可见），仅 dev mock 模式使用。
+  private static mockServers = new Map<
+    string,
+    { transport: string; command?: string; args?: string[]; url?: string }
+  >()
 
   constructor(config: GatewayClientConfig = {}) {
     // 优先级：显式配置 > 环境变量 OPENCLAW_CLI_PATH > 默认 "openclaw"
@@ -198,6 +255,19 @@ export class GatewayClient {
   /** 断开连接（CLI bridge 模式下为空操作，无长连接需要关闭）。 */
   disconnect(): void {
     this.state = "disconnected"
+  }
+
+  /**
+   * dev mock 模式判定（与 connect()/addMCPServer 的 P1 MVP 条件一致）：
+   * development 且 OPENCLAW_GATEWAY_BASE_URL 含 localhost/mock 时，
+   * CLI 不真实 spawn——用于 CLI 未安装的本地开发环境。
+   */
+  private isDevMockMode(): boolean {
+    const baseUrl = process.env.OPENCLAW_GATEWAY_BASE_URL ?? ""
+    return (
+      process.env.NODE_ENV === "development" &&
+      (baseUrl.includes("localhost") || baseUrl.includes("mock"))
+    )
   }
 
   /** 获取当前状态。 */
@@ -360,10 +430,18 @@ export class GatewayClient {
   /**
    * 列出已配置的 MCP Server。
    *
-   * 对应命令: openclaw mcp list
+   * 对应命令: openclaw mcp list --json
+   * dev mock 模式下返回内存注册表（与 addMCPServer mock 写入对称）。
    */
   async listMCPServers(): Promise<string> {
-    return this.execOpenClaw(["mcp", "list"], { ignoreError: true })
+    if (this.isDevMockMode()) {
+      const servers = [...GatewayClient.mockServers.entries()].map(([name, cfg]) => ({
+        name,
+        ...cfg,
+      }))
+      return JSON.stringify({ servers })
+    }
+    return this.execOpenClaw(["mcp", "list", "--json"], { ignoreError: true })
   }
 
   /**
@@ -393,10 +471,14 @@ export class GatewayClient {
    * `JSON.stringify(env)` 字符串形式传递（避免 `--env key=value` 形式 argv 暴露）。
    * `args` 数组走 spawn 子进程参数数组，不走 shell。
    *
-   * 对应命令: openclaw mcp add --name {name} --transport {transport}
-   *          [--command {command}] [--args <a> <b> ...] [--url {url}]
-   *          [--include-tools <t1> <t2> ...] [--exclude-tools <t1> ...]
-   *          [--auto-start]
+   * 对应命令（OpenClaw CLI 2026.6+ 实测格式，name 为位置参数）:
+   * openclaw mcp add <name> --transport {transport}
+   *          [--command {command}] [--arg <a> --arg <b> ...] [--url {url}]
+   *          [--include <csv>] [--exclude <csv>] [--no-probe] [--auto-start 由 CLI 状态管理]
+   *
+   * 注意：CLI 原生不支持 --auto-start；autoStart 语义由上层（mcp-registry）
+   * 通过注册 RuntimeInstance 实现。--no-probe 避免 add 时同步拉起子进程探测
+   * （npx 冷启动下载包会触发 30s 超时）。
    */
   async addMCPServer(
     name: string,
@@ -407,30 +489,32 @@ export class GatewayClient {
     env?: Record<string, string>,
     includeTools?: string[],
     excludeTools?: string[],
-    autoStart?: boolean
+    _autoStart?: boolean
   ): Promise<string> {
-    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装时跳过真实 CLI 调用）
-    if (
-      process.env.NODE_ENV === "development" &&
-      (process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("localhost") ||
-        process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("mock"))
-    ) {
+    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装时跳过真实 CLI 调用），
+    // 写入内存注册表，保证 listMCPServers mock 分支能读回
+    if (this.isDevMockMode()) {
+      GatewayClient.mockServers.set(name, { transport, command, args, url })
       return JSON.stringify({ ok: true, name, transport, url: url ?? "", mock: true })
     }
 
-    const cliArgs: string[] = ["mcp", "add", "--name", name, "--transport", transport]
+    // OpenClaw CLI 2026.6+：name 为位置参数，stdio 参数为 --arg（单数、可重复），
+    // 工具过滤为 --include/--exclude（逗号分隔 CSV）
+    const cliArgs: string[] = ["mcp", "add", name, "--transport", transport]
     if (command) cliArgs.push("--command", command)
     if (args && args.length > 0) {
-      cliArgs.push("--args", ...args)
+      for (const a of args) cliArgs.push("--arg", a)
     }
     if (url) cliArgs.push("--url", url)
     if (includeTools && includeTools.length > 0) {
-      cliArgs.push("--include-tools", ...includeTools)
+      cliArgs.push("--include", includeTools.join(","))
     }
     if (excludeTools && excludeTools.length > 0) {
-      cliArgs.push("--exclude-tools", ...excludeTools)
+      cliArgs.push("--exclude", excludeTools.join(","))
     }
-    if (autoStart === true) cliArgs.push("--auto-start")
+    // 保存时跳过连接探测：探测交给页面上的「探测」按钮（mcp probe），
+    // 避免市场添加被 npx 冷启动卡到超时
+    cliArgs.push("--no-probe")
 
     const envVars: Record<string, string> = {}
     if (env && Object.keys(env).length > 0) {
@@ -443,10 +527,14 @@ export class GatewayClient {
   /**
    * 删除一个 MCP Server 配置。
    *
-   * 对应命令: openclaw mcp unset --name {name}
+   * 对应命令: openclaw mcp unset {name}（name 为位置参数）
    */
   async removeMCPServer(name: string): Promise<string> {
-    return this.execOpenClaw(["mcp", "unset", "--name", name], { trim: true })
+    if (this.isDevMockMode()) {
+      GatewayClient.mockServers.delete(name)
+      return JSON.stringify({ ok: true, name, mock: true })
+    }
+    return this.execOpenClaw(["mcp", "unset", name], { trim: true })
   }
 
   /**
@@ -454,10 +542,10 @@ export class GatewayClient {
    *
    * 探测是耗时操作，默认 30000ms。调用方可传入更长的 timeout。
    *
-   * 对应命令: openclaw mcp probe --name {name}
+   * 对应命令: openclaw mcp probe {name} --json（name 为位置参数）
    */
   async probeMCPServer(name: string, probeTimeoutMs: number = 30000): Promise<string> {
-    return this.execOpenClaw(["mcp", "probe", "--name", name], {
+    return this.execOpenClaw(["mcp", "probe", name, "--json"], {
       trim: true,
       timeoutMs: probeTimeoutMs,
     })
@@ -581,6 +669,73 @@ export class GatewayClient {
     const resolvedRole = role ?? "mobile"
     args.push("--role", resolvedRole)
     return this.execOpenClaw(args, { trim: true })
+  }
+
+  // ============================================================
+  // Skill 管理（通过独立 CLI 命令）
+  // ============================================================
+
+  /**
+   * 列出 OpenClaw Runtime 已登记的全部技能（含 clawhub 安装与内置）。
+   *
+   * 对应命令: openclaw skills list --json
+   *
+   * ⚠️ 刻意不做 isDevMockMode 短路：skills CLI 是纯本地文件/状态库操作，
+   * 不经过 Gateway 网络（dev mock 模式下同样可用）。若短路会导致
+   * dev 环境永远拿不到真实技能清单。
+   *
+   * 冷启动需初始化 SQLite 状态库（约 30-40s），超时默认 60s（与 listChannels 对齐）。
+   */
+  async listSkills(options: { timeoutMs?: number } = {}): Promise<OpenClawSkillsListResult> {
+    const output = await this.execOpenClaw(["skills", "list", "--json"], {
+      trim: true,
+      timeoutMs: options.timeoutMs ?? 60000,
+    })
+
+    // 从 CLI 输出中提取 JSON（openclaw 输出可能混有 ANSI 颜色码和日志行）
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 skills list 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as OpenClawSkillsListResult
+      return { ...parsed, skills: Array.isArray(parsed.skills) ? parsed.skills : [] }
+    } catch {
+      throw new GatewayUnreachableError(`skills list 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
+  }
+
+  /**
+   * 查看单个技能详情（含 SKILL.md 物理路径，供同步服务读取全文）。
+   *
+   * 对应命令: openclaw skills info <name> --json
+   */
+  async showSkill(name: string, options: { timeoutMs?: number } = {}): Promise<OpenClawSkillInfo> {
+    // 防御：技能名作为 CLI 位置参数传入，禁止以 "-" 开头（避免被解析为 flag）
+    if (name.startsWith("-")) {
+      throw new Error(`[GatewayClient] 非法技能名: ${name}`)
+    }
+
+    const output = await this.execOpenClaw(["skills", "info", name, "--json"], {
+      trim: true,
+      timeoutMs: options.timeoutMs ?? 30000,
+    })
+
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 skills info 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      return JSON.parse(jsonMatch[0]) as OpenClawSkillInfo
+    } catch {
+      throw new GatewayUnreachableError(`skills info 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
   }
 
   // ============================================================

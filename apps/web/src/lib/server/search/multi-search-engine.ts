@@ -16,6 +16,7 @@
 import { fetchWithCurl } from "@/lib/server/connectors/github-connector";
 import { sanitizeOutboundQuery } from "./outbound-query-sanitizer";
 import { resolveExternalSearchPolicy, isClassificationAllowed } from "./external-search-policy";
+import { browserFetchText, isBrowserFetchAvailable } from "./browser-fetch";
 
 // ─── 搜索引擎配置 ───────────────────────────────────────────────────────────
 
@@ -382,14 +383,44 @@ async function fetchPageContent(url: string): Promise<string | null> {
   }
 
   // 2. 降级：curl + HTML 解析（原有逻辑，保持不变）
+  const channelErrors: string[] = [];
   try {
     const html = await fetchWithCurl(url);
     const text = extractTextFromHtml(html);
-    // 只返回前 3000 字符，避免 token 爆炸
-    return text.length > 3000 ? text.substring(0, 3000) + "..." : text;
-  } catch {
-    return null;
+    if (text.length > 0) {
+      // 只返回前 3000 字符，避免 token 爆炸
+      return text.length > 3000 ? text.substring(0, 3000) + "..." : text;
+    }
+    channelErrors.push("curl: 正文为空");
+  } catch (err) {
+    channelErrors.push(`curl: ${(err as Error).message ?? String(err)}`.slice(0, 150));
   }
+
+  // 3. 终极降级：动态浏览器抓取（Chromium 指纹，绕过 curl 被反爬拦截的站点）
+  if (isBrowserFetchAvailable()) {
+    try {
+      const res = await browserFetchText(url);
+      if (res.ok) {
+        const text = extractTextFromHtml(res.text);
+        if (text.length > 0) {
+          console.log(`[MultiSearch] 页面正文动态浏览器通道命中 (${res.via}): ${url.slice(0, 100)}`);
+          return text.length > 3000 ? text.substring(0, 3000) + "..." : text;
+        }
+        channelErrors.push(`browser(${res.via}): 正文为空`);
+      } else {
+        channelErrors.push(`browser: ${res.error ?? "未知错误"}`.slice(0, 150));
+      }
+    } catch (err) {
+      channelErrors.push(`browser: ${(err as Error).message ?? String(err)}`.slice(0, 150));
+    }
+  }
+
+  if (channelErrors.length > 0) {
+    console.warn(
+      `[MultiSearch] 页面正文抓取全通道失败 ${url.slice(0, 100)} → ${channelErrors.join(" | ")}`,
+    );
+  }
+  return null;
 }
 
 /**

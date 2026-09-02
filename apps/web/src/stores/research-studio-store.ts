@@ -26,6 +26,47 @@ import type {
   SourceFoundEvent,
 } from "@orrix/agent-os/event-contracts"
 
+function stripOuterCodeFence(text: string): string {
+  if (!text) return text
+  const lines = text.split("\n")
+  const firstIdx = lines.findIndex((line) => line.trim().length > 0)
+  if (firstIdx < 0) return text
+  const decl = lines[firstIdx].trim().match(/^(`{3,}|~{3,})[ \t]*(?:markdown|md)?[ \t]*$/i)
+  if (!decl) return text
+  const fence = decl[1]
+  const closeRe = new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`)
+  let closeIdx = -1
+  for (let i = firstIdx + 1; i < lines.length; i += 1) {
+    if (closeRe.test(lines[i])) {
+      closeIdx = i
+      break
+    }
+  }
+  if (closeIdx < 0) {
+    lines.splice(firstIdx, 1)
+    return stripOuterCodeFence(lines.join("\n"))
+  }
+  let lastIdx = -1
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (lines[i].trim().length > 0) {
+      lastIdx = i
+      break
+    }
+  }
+  if (closeIdx !== lastIdx) {
+    const trailing = lines
+      .slice(closeIdx + 1, lastIdx)
+      .some((line) => line.trim().length > 0)
+    if (closeRe.test(lines[lastIdx]) && !trailing) {
+      lines.splice(lastIdx, 1)
+      return stripOuterCodeFence(lines.join("\n"))
+    }
+    return text
+  }
+  const inner = lines.slice(firstIdx + 1, closeIdx).join("\n").trim()
+  return inner ? stripOuterCodeFence(inner) : inner
+}
+
 // ─── 类型定义 ────────────────────────────────────────────────────────
 
 export type StudioStage = "idle" | "clarify" | "plan" | "stream" | "preview"
@@ -315,6 +356,7 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
     set((s) => {
       if (!s.session) return s
       void degraded
+      const cleanSynthesis = stripOuterCodeFence(synthesis)
       // 修复（2026-08-30）：不再丢弃 sourceUrls。保存到 stream.sources（供引用/渲染），
       // 并在 markdownSynthesis 末尾拼接"## 参考来源"列表——深研报告必须有溯源。
       const sources = Array.isArray(sourceUrls) ? sourceUrls : []
@@ -329,7 +371,7 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
             return `- [${display}](${url})`
           }).join("\n")
         : ""
-      const synthesisWithSources = `${synthesis}${sourceBlock}`
+      const synthesisWithSources = `${cleanSynthesis}${sourceBlock}`
       return {
         session: {
           ...s.session,
@@ -338,7 +380,7 @@ export const useResearchStudioStore = create<ResearchStudioState>((set) => ({
             subQueries: s.session.stream?.subQueries ?? [],
             foundSources: s.session.stream?.foundSources ?? [],
             completedSubQueries: s.session.stream?.completedSubQueries ?? [],
-            synthesis,
+            synthesis: cleanSynthesis,
             sources,
             totalDurationMs,
             mode,

@@ -8,15 +8,18 @@
  *
  * 接入状态：
  * - ✅ Phase 2 已接入（真实数据 + LLM 推理）：
- *     - skill-radar-score-compute      → Tavily 8 维度新闻搜索 + DeepSeek 评分
- *     - skill-policy-nlp-scan          → Tavily 政策热词搜索 + DeepSeek 分类
- *     - skill-market-flow-tick         → Tavily 资金流基线 + 高频 tick 随机游走
- *     - skill-entity-graph-update      → Tavily 实体关系搜索 + DeepSeek 图谱构建
- *     - skill-scenario-tree-build      → Tavily 场景推演搜索 + DeepSeek 决策树
+ *     - skill-radar-score-compute      → 8 维度新闻搜索 + DeepSeek 评分
+ *     - skill-policy-nlp-scan          → 政策热词搜索 + DeepSeek 分类
+ *     - skill-market-flow-tick         → 资金流基线 + 高频 tick 随机游走
+ *     - skill-entity-graph-update      → 实体关系搜索 + DeepSeek 图谱构建
+ *     - skill-scenario-tree-build      → 场景推演搜索 + DeepSeek 决策树
  *     - skill-harness-eval-report-read → LLM 评估报告生成
  *     - skill-proposal-draft-generate  → LLM 提案草稿生成
- *     - skill-event-signal-classify    → Tavily 3 维度信号搜索 + DeepSeek 分类
+ *     - skill-event-signal-classify    → 3 维度信号搜索 + DeepSeek 分类
  *     - skill-hypothesis-parse         → DeepSeek 结构化假设解析（纯内部，无 SSE）
+ * - ✅ 2026-09-02 搜索引擎优先级（用户要求）：技能新闻搜索统一走
+ *     searchNewsTinyfishFirst —— TinyFish 首选（无硬额度限制），
+ *     Tavily 仅降级使用（免费额度 1000 次/月，不能首选）。
  */
 import {
   IntelFlowTickSchema,
@@ -40,6 +43,7 @@ import {
   isTavilyAvailable,
   type TavilySearchResultItem,
 } from "@orrix/agent-os/adapter"
+import { isTinyfishAvailable } from "@/lib/server/search/tinyfish-client"
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { logger } from "../../logger"
 import type { PrismaClient } from "@/generated/prisma-v3/client"
@@ -64,6 +68,54 @@ function randInt(min: number, max: number) { return Math.floor(Math.random() * (
 function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)] }
 
 function nowISO(): string { return new Date().toISOString() }
+
+/**
+ * 技能新闻搜索统一入口：TinyFish 首选 + Tavily 降级（2026-09-02 额度保护）。
+ *
+ * 背景（用户要求）：Tavily 免费额度仅 1000 次/月，不能作为技能首选源；
+ * TinyFish（TINYFISH_API_KEY）无此类硬额度限制，且 deep-research / chat /
+ * multiSearch 链路均已以 TinyFish 为首选源。
+ *
+ * 行为：
+ * 1. TinyFish 可用 → 并行搜全部 query，映射为 TavilySearchResultItem 形状
+ *    （content=snippet、score 按位次递减），任一 query 有结果即返回 engine="TinyFish"
+ * 2. TinyFish 未配置 / 全零结果 / 客户端异常 → fallback()（原 searchWebBatch 链路）engine="Tavily"
+ * 3. 返回按 query 对位结构（与 searchWebBatch 相同），下游"维度对位"与
+ *    "合并去重"两种消费形态均无需改动
+ */
+async function searchNewsTinyfishFirst(
+  skillTag: string,
+  queries: string[],
+  fallback: () => Promise<Array<{ results: TavilySearchResultItem[] } | null>>,
+): Promise<{ perQuery: Array<{ results: TavilySearchResultItem[] } | null>; engine: string }> {
+  try {
+    const { tinyfishSearch } = await import("@/lib/server/search/tinyfish-client")
+    if (isTinyfishAvailable()) {
+      const lists = await Promise.all(
+        queries.map((q) => tinyfishSearch(q, { maxResults: 6 }).catch(() => [])),
+      )
+      const perQuery = lists.map((list) => ({
+        results: list.map((r, i) => ({
+          title: r.title,
+          url: r.url,
+          content: r.snippet,
+          score: Math.max(0, 1 - i * 0.1),
+          publishedDate: r.publishedDate,
+        })),
+      }))
+      const total = perQuery.reduce((n, pq) => n + pq.results.length, 0)
+      if (total > 0) {
+        logger.info(`[${skillTag}] 新闻搜索引擎: TinyFish（首选源）`, { resultCount: total })
+        return { perQuery, engine: "TinyFish" }
+      }
+    }
+  } catch {
+    // TinyFish 客户端加载/调用异常 → 静默走 Tavily 降级
+  }
+  const perQuery = await fallback()
+  logger.info(`[${skillTag}] 新闻搜索引擎: Tavily（TinyFish 未配置或零结果，降级）`)
+  return { perQuery, engine: "Tavily" }
+}
 
 /**
  * v3.44.13-dev：buildSkillSystemPrompt(base, ctx)
@@ -221,16 +273,20 @@ export async function execRadarScoreCompute(
   const searchQueries = RADAR_DIMENSIONS.map((d) => d.queries[0])
   const t0 = Date.now()
   // P1-001 修复：搜索溯源日志（AGENTS.md §3.4/§3.5）
-  logger.info("[RadarScore] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
-  const searchResults = await searchWebBatch(searchQueries, {
-    searchDepth: "basic",
-    topic: "news",
-    days: 7,
-    maxResults: 5,
-    includeAnswer: false,
-  })
+  logger.info("[RadarScore] 新闻搜索调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
+  const { perQuery: searchResults, engine: radarEngine } = await searchNewsTinyfishFirst(
+    "RadarScore",
+    searchQueries,
+    () => searchWebBatch(searchQueries, {
+      searchDepth: "basic",
+      topic: "news",
+      days: 7,
+      maxResults: 5,
+      includeAnswer: false,
+    }),
+  )
   const searchMs = Date.now() - t0
-  logger.info("[RadarScore] Tavily 8 维度搜索完成", { searchMs })
+  logger.info("[RadarScore] 8 维度搜索完成", { searchMs, engine: radarEngine })
 
   // ─── Step 4: 拼接 LLM prompt ──────────────────────────────────
   const searchSummary = RADAR_DIMENSIONS.map((dim, i) => {
@@ -462,10 +518,11 @@ export async function execPolicyNlpScan(
 ): Promise<SkillExecResult> {
   // ─── 决定路径 ─────────────────────────────────────────────────
   const tavilyOk = isTavilyAvailable()
+  const tinyfishOk = isTinyfishAvailable()
   const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
 
-  if (!tavilyOk || !llmOk) {
-    logger.warn("[PolicyNlpScan] Tavily/LLM Key 未配置，降级到字典模式", { tavilyOk, llmOk })
+  if ((!tinyfishOk && !tavilyOk) || !llmOk) {
+    logger.warn("[PolicyNlpScan] TinyFish/Tavily 或 LLM Key 未配置，降级到字典模式", { tinyfishOk, tavilyOk, llmOk })
     return execPolicyNlpFallback(ctx)
   }
 
@@ -477,14 +534,19 @@ export async function execPolicyNlpScan(
   ]
   const t0 = Date.now()
   // P1-001 修复：搜索溯源日志
-  logger.info("[PolicyNlpScan] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: policyQueries.length })
-  const searchResults = await searchWebBatch(policyQueries, {
-    searchDepth: "basic",
-    topic: "news",
-    days: 7,
-    maxResults: 6,
-  })
+  logger.info("[PolicyNlpScan] 新闻搜索调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: policyQueries.length })
+  const { perQuery: searchResults, engine: policyEngine } = await searchNewsTinyfishFirst(
+    "PolicyNlpScan",
+    policyQueries,
+    () => searchWebBatch(policyQueries, {
+      searchDepth: "basic",
+      topic: "news",
+      days: 7,
+      maxResults: 6,
+    }),
+  )
   const searchMs = Date.now() - t0
+  logger.info("[PolicyNlpScan] 政策新闻搜索完成", { searchMs, engine: policyEngine })
 
   // 收集所有真实新闻条目（去重）
   const seenUrls = new Set<string>()
@@ -694,15 +756,20 @@ export async function execEventSignalClassify(
   ]
   const t0 = Date.now()
   // P1-001 修复：搜索溯源日志
-  logger.info("[EventSignalClassify] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
-  const searchResults = await searchWebBatch(searchQueries, {
-    searchDepth: "basic",
-    topic: "news",
-    days: 3,
-    maxResults: 5,
-    includeAnswer: false,
-  })
+  logger.info("[EventSignalClassify] 新闻搜索调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
+  const { perQuery: searchResults, engine: signalEngine } = await searchNewsTinyfishFirst(
+    "EventSignalClassify",
+    searchQueries,
+    () => searchWebBatch(searchQueries, {
+      searchDepth: "basic",
+      topic: "news",
+      days: 3,
+      maxResults: 5,
+      includeAnswer: false,
+    }),
+  )
   const searchMs = Date.now() - t0
+  logger.info("[EventSignalClassify] 信号搜索完成", { searchMs, engine: signalEngine })
 
   // Step 2: 拼接 LLM prompt
   const searchSummary = searchResults
@@ -1093,14 +1160,19 @@ export async function execEntityGraphUpdate(
   ]
   const t0 = Date.now()
   // P1-001 修复：搜索溯源日志
-  logger.info("[EntityGraph] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
-  const searchResults = await searchWebBatch(queries, {
-    searchDepth: "basic",
-    topic: "news",
-    days: 7,
-    maxResults: 6,
-  })
+  logger.info("[EntityGraph] 新闻搜索调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
+  const { perQuery: searchResults, engine: entityEngine } = await searchNewsTinyfishFirst(
+    "EntityGraph",
+    queries,
+    () => searchWebBatch(queries, {
+      searchDepth: "basic",
+      topic: "news",
+      days: 7,
+      maxResults: 6,
+    }),
+  )
   const searchMs = Date.now() - t0
+  logger.info("[EntityGraph] 实体新闻搜索完成", { searchMs, engine: entityEngine })
 
   const seenUrls = new Set<string>()
   const newsItems: TavilySearchResultItem[] = []
@@ -1559,14 +1631,19 @@ export async function execScenarioTreeBuild(
   const t0 = Date.now()
   const backgroundQuery = `${scenario} ${hypothesis}`.slice(0, 200)
   // P1-001 修复：搜索溯源日志
-  logger.info("[ScenarioTree] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, query: backgroundQuery })
-  const searchResults = await searchWebBatch([backgroundQuery], {
-    searchDepth: "advanced",
-    topic: "news",
-    days: 14,
-    maxResults: 8,
-  })
+  logger.info("[ScenarioTree] 新闻搜索调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, query: backgroundQuery })
+  const { perQuery: searchResults, engine: scenarioEngine } = await searchNewsTinyfishFirst(
+    "ScenarioTree",
+    [backgroundQuery],
+    () => searchWebBatch([backgroundQuery], {
+      searchDepth: "advanced",
+      topic: "news",
+      days: 14,
+      maxResults: 8,
+    }),
+  )
   const searchMs = Date.now() - t0
+  logger.info("[ScenarioTree] 背景新闻搜索完成", { searchMs, engine: scenarioEngine })
   const newsItems = searchResults[0]?.results ?? []
 
   // ─── Step 2: LLM 生成路径 ─────────────────────────────────

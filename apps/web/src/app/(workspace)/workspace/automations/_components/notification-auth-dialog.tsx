@@ -26,6 +26,7 @@ import {
   Check,
   AlertCircle,
   ExternalLink,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,9 +38,10 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { QRPlaceholder } from "./qr-placeholder";
 
-export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
+export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom" | "openclaw";
 
 export type ChannelStatus = "disconnected" | "pending" | "connected";
 
@@ -74,6 +76,12 @@ const META: Record<NotificationChannelType, ChannelMeta> = {
     name: "企业微信",
     icon: MessageSquare,
     hint: "用企业微信扫一扫，授权后把任务结果推送给你本人",
+  },
+  openclaw: {
+    type: "openclaw",
+    name: "海外 IM",
+    icon: Globe,
+    hint: "通过 OpenClaw 网关把任务结果推送到 Telegram / WhatsApp / Discord 等海外渠道",
   },
 };
 
@@ -142,6 +150,8 @@ export function NotificationAuthDialog({
                 )
               ) : channel === "email" ? (
                 <EmailAuthBody onConnected={onConnected} />
+              ) : channel === "openclaw" ? (
+                <OpenClawAuthBody onConnected={onConnected} />
               ) : (
                 <WebhookAuthBody onConnected={onConnected} />
               )}
@@ -369,6 +379,110 @@ function IMAuthBody({
         <span className="inline-block size-1.5 rounded-full bg-primary animate-pulse" />
         等待手机确认…（每 3 秒自动检测）
       </div>
+    </div>
+  );
+}
+
+// ============================================================
+// OpenClaw 模式：选渠道类型 + 填投递目标 → 保存即连接
+// ============================================================
+
+const OPENCLAW_CHANNELS: Array<{ value: string; label: string; placeholder: string }> = [
+  { value: "telegram", label: "Telegram", placeholder: "chat_id（如 123456789）" },
+  { value: "whatsapp", label: "WhatsApp", placeholder: "手机号（如 +14155238886）" },
+  { value: "discord", label: "Discord", placeholder: "频道 ID / webhook 目标" },
+  { value: "slack", label: "Slack", placeholder: "channel ID（如 C0123456789）" },
+];
+
+function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
+  const [channel, setChannel] = useState(OPENCLAW_CHANNELS[0].value);
+  const [target, setTarget] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const active = OPENCLAW_CHANNELS.find((c) => c.value === channel) ?? OPENCLAW_CHANNELS[0];
+
+  const handleSave = async () => {
+    if (!target.trim()) {
+      setError("请填写投递目标");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    try {
+      const r = await fetchWithWorkspace("/api/notification-channels/openclaw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel, target: target.trim() }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || body?.ok === false) {
+        throw new Error(body?.error?.message ?? `HTTP ${r.status}`);
+      }
+      onConnected?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-foreground">渠道类型</label>
+        <div className="flex flex-wrap gap-1.5">
+          {OPENCLAW_CHANNELS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              onClick={() => setChannel(c.value)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                channel === c.value
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] text-muted-foreground">
+          渠道凭据已在「设置 → 渠道」通过 OpenClaw 网关配置（SecretRef 管理），这里只需填投递目标。
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-foreground">投递目标</label>
+        <Input
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          placeholder={active.placeholder}
+          autoFocus
+        />
+      </div>
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">
+          <AlertCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+          <p className="text-xs text-danger">{error}</p>
+        </div>
+      )}
+      <Button
+        variant="default"
+        size="sm"
+        className="w-full"
+        disabled={isLoading}
+        onClick={handleSave}
+      >
+        {isLoading ? (
+          <>
+            <Loader2 className="size-3 animate-spin" />
+            保存中…
+          </>
+        ) : (
+          "保存"
+        )}
+      </Button>
     </div>
   );
 }

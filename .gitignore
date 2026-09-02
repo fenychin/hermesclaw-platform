@@ -106,6 +106,9 @@ apps/web/test-results/
 .tmp-pw/
 apps/web/.tmp-pw/
 
+# 本地临时调试与度量产物（.tmp-* 目录，不入仓）
+apps/web/.tmp-*/
+
 # 临时 lint/tsc 调试输出（本地诊断用，不入仓）
 apps/web/lint_*.txt
 apps/web/tsc_*.txt

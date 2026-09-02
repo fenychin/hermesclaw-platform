@@ -93,7 +93,7 @@ export const POST = withRBAC(async (req, ctx) => {
     // v3.00.18.04-beta: 用户传入的 notifyChannels 优先于模板默认
     if (notifyChannels !== undefined) {
       if (Array.isArray(notifyChannels)) {
-        const known = ["email", "webhook", "feishu", "wecom"];
+        const known = ["email", "webhook", "feishu", "wecom", "openclaw"];
         resolvedNotifyChannels = notifyChannels.filter((c: unknown) =>
           typeof c === "string" && known.includes(c as string)
         );

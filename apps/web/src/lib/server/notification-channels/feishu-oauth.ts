@@ -232,3 +232,29 @@ export async function sendFeishuBotMessage(params: { openId: string; text: strin
     throw new Error(`飞书机器人发消息失败 ${raw.code ?? resp.status}: ${raw.msg ?? JSON.stringify(raw)}`);
   }
 }
+
+export async function sendFeishuBotCard(params: {
+  openId: string;
+  card: Record<string, unknown>;
+}): Promise<void> {
+  const token = await getTenantAccessToken();
+  const resp = await fetch(`${FEISHU_MESSAGE_URL}?receive_id_type=open_id`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({
+      receive_id: params.openId,
+      msg_type: "interactive",
+      content: JSON.stringify(params.card),
+    }),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+  };
+  if (!resp.ok || (raw.code !== undefined && raw.code !== 0)) {
+    throw new Error(`飞书机器人发卡片失败 ${raw.code ?? resp.status}: ${raw.msg ?? JSON.stringify(raw)}`);
+  }
+}

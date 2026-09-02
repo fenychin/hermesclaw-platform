@@ -287,6 +287,27 @@ export class MCPRegistryAdapter {
   // 查询
   // ============================================================
 
+  /**
+   * 解析 `openclaw mcp list --json` 输出。
+   *
+   * CLI 2026.6+ 实测格式为「以 server 名为键的映射对象」：
+   *   { "test-probe": { "command": "npx", "args": ["-y", "@x/y"], ... } }
+   * 同时向后兼容 { "servers": [ { name, ... }, ... ] } 包装数组形态。
+   * 注意 stdout 前可能混有 [channels] 等日志行，调用方需先 extractJson。
+   */
+  private parseMCPListPayload(parsed: unknown): Array<Record<string, unknown>> {
+    if (!parsed || typeof parsed !== "object") return []
+    // 形态 ①：{ servers: [...] }（含 status 输出的富字段数组）
+    if (Array.isArray((parsed as Record<string, unknown>).servers)) {
+      return (parsed as { servers: Array<Record<string, unknown>> }).servers
+    }
+    // 形态 ②：{ "<name>": {command, args, url, ...} } 映射对象
+    const entries = Object.entries(parsed as Record<string, unknown>).filter(
+      ([, v]) => v && typeof v === "object" && !Array.isArray(v)
+    )
+    return entries.map(([name, cfg]) => ({ name, ...(cfg as Record<string, unknown>) }))
+  }
+
   async listServers(): Promise<MCPServerConfig[]> {
     // P0-2：TTL 缓存命中直接返回，刷新页面不重复 spawn CLI
     if (isCacheEnabled()) {
@@ -296,12 +317,12 @@ export class MCPRegistryAdapter {
 
     try {
       const stdout = await this.gateway.listMCPServers()
-      const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
-      const servers = parsed?.servers ?? []
+      const parsed = this.parseMCPJsonResponse(stdout)
+      const servers = this.parseMCPListPayload(parsed)
 
       const result = servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
-        transport: (s.transport as MCPTransport) ?? "stdio",
+        transport: (s.transport as MCPTransport) ?? (s.url ? "sse" : "stdio"),
         command: s.command as string | undefined,
         args: s.args as string[] | undefined,
         url: s.url as string | undefined,
@@ -324,11 +345,13 @@ export class MCPRegistryAdapter {
     try {
       const stdout = await this.gateway.showMCPServer(name)
       const result = this.parseMCPJsonResponse(stdout) as Record<string, unknown> | null
-      if (!result || !result.name) return null
+      // CLI `mcp show <name> --json` 输出不含 name 字段（仅 command/args/url 等），
+      // 用入参回填；空对象（server 不存在时 CLI 可能输出 {}）仍视为未找到
+      if (!result || Object.keys(result).length === 0) return null
 
       return {
-        name: result.name as string,
-        transport: (result.transport as MCPTransport) ?? "stdio",
+        name,
+        transport: (result.transport as MCPTransport) ?? (result.url ? "sse" : "stdio"),
         command: result.command as string | undefined,
         args: result.args as string[] | undefined,
         url: result.url as string | undefined,
@@ -352,8 +375,8 @@ export class MCPRegistryAdapter {
 
     try {
       const stdout = await this.gateway.mcpStatus()
-      const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
-      const servers = parsed?.servers ?? []
+      const parsed = this.parseMCPJsonResponse(stdout)
+      const servers = this.parseMCPListPayload(parsed)
 
       const result = servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
@@ -1271,4 +1294,145 @@ function handleProcessError(
       },
     }).catch(() => {})
   })().catch(() => {})
+}
+
+// ============================================================
+// MCP 健康巡检（2026-09-01）
+// ============================================================
+
+/** 单个 Server 巡检结果。 */
+export interface McpProbeResult {
+  name: string
+  transport: MCPTransport
+  /** true = probe 成功且工具/资源清单可解析 */
+  ok: boolean
+  /** Gateway 层连接状态（来自 listServerStatus） */
+  connected: boolean
+  toolsCount: number
+  resourcesCount: number
+  latencyMs: number | null
+  error?: string
+}
+
+/** 全量巡检汇总。 */
+export interface McpHealthSummary {
+  total: number
+  healthy: number
+  degraded: number
+  results: McpProbeResult[]
+  /** 服务器时间戳（ISO-8601） */
+  checkedAt: string
+}
+
+/** 全量巡检有界并发度（probe 每次独立 spawn CLI，并发过高会拖垮宿主机）。 */
+const MCP_PROBE_CONCURRENCY = 3
+
+/**
+ * 对全部已注册 MCP Server 执行健康巡检（probe 能力清单 + 连接状态合并）。
+ *
+ * - 有界并发 MCP_PROBE_CONCURRENCY（probe 每次独立 spawn CLI 子进程）
+ * - 单 Server 超时 45s（probeServer 内部 30s + CLI 冷启动余量）
+ * - status 缓存 30s TTL 内复用（与「刷新」按钮一致，不重复全量探测）
+ *
+ * @param opts.scheduled true 表示由 cron 触发（仅影响返回摘要语义，不改变行为）
+ */
+export async function probeAllMcpServers(
+  opts: { scheduled?: boolean } = {},
+): Promise<McpHealthSummary> {
+  const gateway = createGatewayClientInstance()
+  const adapter = new MCPRegistryAdapter(gateway)
+
+  const [servers, statuses] = await Promise.all([
+    adapter.listServers(),
+    adapter.listServerStatus(),
+  ])
+
+  const statusMap = new Map(statuses.map((s) => [s.name, s]))
+
+  // 有界并发：分批 probe（每批 MCP_PROBE_CONCURRENCY 个）
+  const results: McpProbeResult[] = []
+  for (let i = 0; i < servers.length; i += MCP_PROBE_CONCURRENCY) {
+    const batch = servers.slice(i, i + MCP_PROBE_CONCURRENCY)
+    const batchResults = await Promise.all(
+      batch.map(async (srv): Promise<McpProbeResult> => {
+        const st = statusMap.get(srv.name)
+        const startedAt = Date.now()
+        try {
+          const capabilities = await withTimeout(
+            adapter.probeServer(srv.name),
+            45_000,
+            `probe ${srv.name} 超时（45s）`,
+          )
+          const latencyMs = Date.now() - startedAt
+          if (!capabilities) {
+            return {
+              name: srv.name,
+              transport: srv.transport,
+              ok: false,
+              connected: st?.connected ?? false,
+              toolsCount: 0,
+              resourcesCount: 0,
+              latencyMs,
+              error: st?.error ?? "Server 未连接或探测超时",
+            }
+          }
+          return {
+            name: srv.name,
+            transport: srv.transport,
+            ok: true,
+            connected: st?.connected ?? false,
+            toolsCount: capabilities.tools.length,
+            resourcesCount: capabilities.resources.length,
+            latencyMs,
+          }
+        } catch (err) {
+          return {
+            name: srv.name,
+            transport: srv.transport,
+            ok: false,
+            connected: st?.connected ?? false,
+            toolsCount: 0,
+            resourcesCount: 0,
+            latencyMs: null,
+            error: err instanceof Error ? err.message : String(err),
+          }
+        }
+      }),
+    )
+    results.push(...batchResults)
+  }
+
+  const healthy = results.filter((r) => r.ok).length
+  return {
+    total: results.length,
+    healthy,
+    degraded: results.length - healthy,
+    results,
+    checkedAt: new Date().toISOString(),
+  }
+}
+
+/** 带超时的 Promise 包装（超时抛 Error，原 promise 结果被丢弃）。 */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+    promise.then(
+      (v) => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      (e) => {
+        clearTimeout(timer)
+        reject(e)
+      },
+    )
+  })
+}
+
+/** mcp-registry 模块内复用的 Gateway 客户端工厂（避免路由层反向依赖）。 */
+function createGatewayClientInstance(): GatewayClient {
+  // gateway-client 仅被类型引用，运行时惰性 require 避免测试环境 CLI 依赖
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mod = require("./gateway-client") as typeof import("./gateway-client")
+  return mod.createGatewayClient()
 }

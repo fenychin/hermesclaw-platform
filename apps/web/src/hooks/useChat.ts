@@ -38,6 +38,29 @@ const SSE_POLLING_MAX_ATTEMPTS = 36;
 // export 用于单元测试，运行时不影响行为
 export const genMessageId = (): string => `msg-${crypto.randomUUID()}`;
 
+/**
+ * 方案① 接回链路（2026-09-01）：把研究报告 bodyJson/对象序列化为
+ * `<!-- RESEARCH_REPORT_V2:{...} -->` marker 文本，供 conversation-area 的
+ * parseResearchReportV2 识别并渲染 ResearchReportCardV2。
+ * - 输入为合法 JSON 字符串时原样解析再序列化，确保 marker 内是单行 JSON；
+ * - 已经是对象则直接序列化。
+ */
+function serializeResearchReportV2(bodyJson: string | object): string {
+  let obj: unknown = bodyJson
+  if (typeof bodyJson === "string") {
+    try {
+      obj = JSON.parse(bodyJson)
+    } catch {
+      // 非 JSON 字符串：原样包裹，由下游 V2 schema 校验决定是否降级
+      return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson)} -->`
+    }
+  }
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(obj)} -->`
+  }
+  return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson)} -->`
+}
+
 export type MessageContentType = "default" | "delivery-report";
 
 /**
@@ -964,6 +987,106 @@ export function useChat() {
         clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
+
+        // ── 方案① 接回链路（2026-09-01）：deliverable 异步执行完成后，把真实研究报告接回对话 ──
+        // orchestrator 完成并持久化 SearchReport 后，由后端把占位 run 置 completed 并将
+        // reportId 写入 run.output；此处轮询该占位 run，拿到 reportId 后拉取报告正文，
+        // 用 marker 文本替换 assistant 消息的占位 content，触发 ResearchReportCardV2 渲染。
+        // 失败/超时则把占位消息替换为明确的失败提示（不再伪装"任务完成"空卡片）。
+        const pendingRunId = derivedWorkflowRunId;
+        if (pendingRunId && typeof window !== "undefined") {
+          const targetMessageId = assistantMessage.id;
+          const DELIVERABLE_POLL_MAX_MS = 15 * 60 * 1000; // 与 orchestrator 会话超时对齐
+          const DELIVERABLE_POLL_INTERVAL_MS = 5_000;
+          const startTime = Date.now();
+
+          const pollForReport = async (): Promise<string | null> => {
+            try {
+              const res = await fetch(`/api/workflow-runs/${encodeURIComponent(pendingRunId)}/status`, {
+                headers: { Accept: "application/json" },
+              });
+              if (!res.ok) {
+                console.warn(`[useChat] 交付任务轮询 status=${res.status}`, pendingRunId);
+                return null;
+              }
+              const json = (await res.json()) as {
+                success?: boolean;
+                data?: {
+                  status?: string;
+                  reportId?: string;
+                  report?: { id?: string; bodyJson?: string };
+                  errorMessage?: string;
+                };
+                error?: string;
+              };
+              const data = (json?.data ?? json ?? {}) as {
+                status?: string;
+                reportId?: string;
+                report?: { id?: string; bodyJson?: string };
+                errorMessage?: string;
+              };
+              // 失败终态：返回明确失败提示
+              if (data.status === "failed" || data.status === "cancelled") {
+                const reason = data.errorMessage ? `（${data.errorMessage.slice(0, 200)}）` : "";
+                return `研究交付任务已失败${reason}。`;
+              }
+              // 成功终态：优先报告正文，其次 reportId
+              if (data.status === "completed") {
+                const bodyJson = data.report?.bodyJson;
+                if (bodyJson) {
+                  return serializeResearchReportV2(bodyJson);
+                }
+                const rid = data.reportId ?? data.report?.id;
+                if (rid) {
+                  try {
+                    const r = await fetch(`/api/search/reports/${encodeURIComponent(rid)}`, {
+                      headers: { Accept: "application/json" },
+                    });
+                    if (r.ok) {
+                      const j = (await r.json()) as {
+                        success?: boolean;
+                        data?: { body?: unknown; bodyJson?: string };
+                        body?: unknown;
+                        bodyJson?: string;
+                      };
+                      const payload = j?.data ?? j;
+                      const bodyJson2 = payload?.bodyJson ?? payload?.body;
+                      if (typeof bodyJson2 === "string") {
+                        return serializeResearchReportV2(bodyJson2);
+                      }
+                      if (bodyJson2 && typeof bodyJson2 === "object") {
+                        return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson2)} -->`;
+                      }
+                    }
+                  } catch (e) {
+                    console.warn("[useChat] 拉取研究报告失败", e);
+                  }
+                }
+                return "研究交付任务已完成，但未取到报告正文。";
+              }
+              return null; // running / 中间态：继续轮询
+            } catch (e) {
+              console.warn("[useChat] 交付任务轮询请求异常", e);
+              return null;
+            }
+          };
+
+          const pollLoop = async () => {
+            while (Date.now() - startTime < DELIVERABLE_POLL_MAX_MS) {
+              // 若消息已被用户清空/组件卸载，停止轮询
+              if (!document.getElementById(`msg-${targetMessageId}`)) break;
+              const content = await pollForReport();
+              if (content !== null) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === targetMessageId ? { ...m, content } : m)),
+                );
+                break;
+              }
+              await new Promise((r) => setTimeout(r, DELIVERABLE_POLL_INTERVAL_MS));
+            }
+          };
+          void pollLoop();
+        }
 
         // 持久化（关联 taskId/workflowRunId/traceId，便于回放）
         void persistConversation(

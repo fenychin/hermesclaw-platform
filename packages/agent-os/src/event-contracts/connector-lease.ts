@@ -162,7 +162,7 @@ export type CodeExecutorInput = z.infer<typeof CodeExecutorInputSchema>
  *
  * 最小集（不强制 email-connector/github-connector 同步改造）：
  * - http —— executeHttpConnector
- * - im —— executeOpenClawGateway
+ * - im —— IM 连接器（如 email-connector，经各渠道自研实现）
  * - scraper —— fetchExternalUrl 系列
  * - code-executor —— CodeExecutorConnector
  *

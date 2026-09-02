@@ -101,6 +101,24 @@ interface ProbeResult {
   probedAt: string;
 }
 
+/** POST /api/openclaw/mcp/health 响应体（一键巡检汇总） */
+interface HealthSummary {
+  total: number;
+  healthy: number;
+  degraded: number;
+  results: Array<{
+    name: string;
+    transport: string;
+    ok: boolean;
+    connected: boolean;
+    toolsCount: number;
+    resourcesCount: number;
+    latencyMs: number | null;
+    error?: string;
+  }>;
+  checkedAt: string;
+}
+
 /** GET /api/openclaw/mcp 响应体（用于写入组件状态） */
 interface McpListPayload {
   ok?: boolean;
@@ -441,6 +459,9 @@ export default function BrainMcpPage() {
   const [showMarketDialog, setShowMarketDialog] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addMenuRef = useRef<HTMLDivElement>(null);
+  // 一键巡检（Q2 打通 MCP 健康巡检）
+  const [healthChecking, setHealthChecking] = useState(false);
+  const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
 
   // 点击「添加」下拉外部时关闭菜单
   useEffect(() => {
@@ -538,6 +559,33 @@ export default function BrainMcpPage() {
     }
   };
 
+  // 一键巡检：全量探测 + 落库（POST /api/openclaw/mcp/health）
+  const handleHealthCheck = async () => {
+    setHealthChecking(true);
+    try {
+      const res = await fetchWithWorkspace("/api/openclaw/mcp/health", {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? "MCP 健康巡检失败");
+        return;
+      }
+      setHealthSummary(json.data);
+      if (json.data.degraded === 0) {
+        toast.success(`巡检完成：${json.data.healthy}/${json.data.total} 个 Server 全部健康`);
+      } else {
+        toast.warning(
+          `巡检完成：${json.data.healthy}/${json.data.total} 健康，${json.data.degraded} 个异常`,
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "巡检请求失败");
+    } finally {
+      setHealthChecking(false);
+    }
+  };
+
   const handleDelete = async (name: string) => {
     if (!confirm(`确定删除 MCP Server「${name}」？关联的进程实例也将停止。此操作不可撤销。`)) return;
     setDeleting(name);
@@ -615,17 +663,77 @@ export default function BrainMcpPage() {
           title="MCP"
           description="接入与管理 MCP Servers，为智能体提供工具能力；本地 stdio 或云端 SSE / Streamable HTTP 均可添加。"
           actions={
-            <button
-              type="button"
-              onClick={() => router.push("/brain/connectors")}
-              className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-              title="返回连接器"
-            >
-              <ArrowLeft className="size-3.5" />
-              返回连接器
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleHealthCheck}
+                disabled={healthChecking}
+                className="border-border text-foreground hover:bg-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                title="对全部 MCP Server 执行健康巡检（探测能力清单并记录历史）"
+              >
+                {healthChecking ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Activity className="size-3.5 text-brand" />
+                )}
+                一键巡检
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/brain/connectors")}
+                className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+                title="返回连接器"
+              >
+                <ArrowLeft className="size-3.5" />
+                返回连接器
+              </button>
+            </div>
           }
         />
+
+        {/* 健康巡检汇总条（一键巡检后显示） */}
+        {healthSummary && (
+          <div className="rounded-2xl border border-border/60 bg-card/40 px-5 py-4">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <div className="flex items-center gap-2">
+                {healthSummary.degraded === 0 ? (
+                  <CheckCircle2 className="size-4 text-emerald-500" />
+                ) : (
+                  <AlertTriangle className="size-4 text-amber-500" />
+                )}
+                <span className="text-sm font-medium text-foreground">
+                  健康巡检：{healthSummary.healthy}/{healthSummary.total} 健康
+                  {healthSummary.degraded > 0 && `，${healthSummary.degraded} 异常`}
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                巡检时间 {new Date(healthSummary.checkedAt).toLocaleString()}
+              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {healthSummary.results.map((r) => (
+                  <span
+                    key={r.name}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
+                      r.ok
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                    )}
+                    title={r.error ?? `${r.toolsCount} 工具 / ${r.resourcesCount} 资源 / ${r.latencyMs ?? "-"}ms`}
+                  >
+                    <span
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        r.ok ? "bg-emerald-500" : "bg-amber-500",
+                      )}
+                    />
+                    {r.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 本地 / 云端 Tab */}
         <div className="inline-flex items-center gap-1 rounded-lg bg-accent/40 p-1">
@@ -1266,7 +1374,12 @@ function McpMarketplaceDialog({
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        toast.error(json.error?.message ?? `添加「${item.name}」失败`);
+        const errMsg =
+          json.error?.message ??
+          (typeof json.message === "string" && json.message ? json.message : undefined) ??
+          (typeof json.error === "string" ? json.error : undefined) ??
+          `添加「${item.name}」失败`;
+        toast.error(errMsg);
         return;
       }
       toast.success(`已添加 MCP Server「${item.name}」`);

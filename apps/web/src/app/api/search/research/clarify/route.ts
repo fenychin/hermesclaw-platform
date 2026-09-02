@@ -33,6 +33,11 @@ import { extractStrictJson } from "@/lib/server/research/json-extractor"
 import { normalizeJsonToContract } from "@/lib/server/research/normalize-llm-response"
 import type { WorkspaceContext } from "@/lib/workspace"
 
+// 路由最大执行时长（秒）。clarify 需调用 LLM 生成题面，可能触发 Provider fallback 链
+// （总预算为 timeoutMs*2）。若不声明，生产平台默认超时会提前返回 HTML 错误页，
+// 前端 res.json() 因此报 `Unexpected token '<'`。330s 与 deep-research 路由一致。
+export const maxDuration = 330;
+
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
   async (request: Request, ctx: WorkspaceContext) => {
     const rawBody = await request.json().catch(() => null)

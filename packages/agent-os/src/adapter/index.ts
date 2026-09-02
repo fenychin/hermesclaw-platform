@@ -10,11 +10,8 @@
  * - 含 React/Next/前端 UI 依赖
  *
  * 导出：
- * - createOpenClawAdapter() — 主要的执行适配器工厂函数
+ * - createOpenClawAdapter() — 主要的执行适配器工厂函数（纯本地 Mock 模式）
  * - ExecutionAdapter 接口 — dispatch / subscribe / getStatus
- * - createGatewayClient() — 轻量级 gateway 客户端（通道消息发送）
- * - OpenClawHttpClient — 完整 HTTP 客户端类（高级用法）
- * - getConnectors / updateConnector — 连接器管理（从主应用 API 路由调用）
  */
 
 // 主执行适配器
@@ -34,20 +31,25 @@ export type {
 export { createExecutionEvent } from './executor/event-factory'
 export type { CreateExecutionEventParams } from './executor/event-factory'
 
-// Channel — 多渠道消息适配器（飞书/企业微信，纯逻辑实现）
+// Channel — 多渠道消息适配器（飞书/企业微信/Telegram/Discord，纯逻辑实现）
 // v3.44.11-dev：从 apps/web/src/lib/server/adapters/openclaw/channels/ 下沉
-export { FeishuChannelAdapter, WecomChannelAdapter } from './channel'
+// P4：Telegram 渠道接入（直连 Bot API webhook 模式）
+// P4：Discord 渠道接入（Interactions Endpoint webhook 模式）
+export {
+  FeishuChannelAdapter,
+  WecomChannelAdapter,
+  TelegramChannelAdapter,
+  DiscordChannelAdapter,
+} from './channel'
 export type {
   MessageChannel,
   IncomingMessage,
   SendOpts,
   FeishuCredentials,
   WecomCredentials,
+  TelegramCredentials,
+  DiscordCredentials,
 } from './channel'
-
-// Gateway HTTP 客户端
-export { OpenClawHttpClient } from './gateway/client'
-export { createGatewayClient } from './gateway'
 
 // Event Stream — 事件发射器 + 执行总线 + Intel SSE 流 + Mock 发生器
 // v3.44.11-dev：从 4 个顶层文件重组为 event-stream/ 子目录
@@ -84,9 +86,6 @@ export type {
   ExecutorCallback,
   IntelStreamFilter,
 } from './event-stream'
-
-// 连接器管理
-export { getConnectors, updateConnector } from './client/openclaw-client'
 
 // Tavily Web Search 适配器（全网真实搜索数据采集）
 export {

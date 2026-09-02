@@ -31,6 +31,11 @@ import { extractStrictJson } from "@/lib/server/research/json-extractor"
 import { normalizeJsonToContract } from "@/lib/server/research/normalize-llm-response"
 import type { WorkspaceContext } from "@/lib/workspace"
 
+// 路由最大执行时长（秒）。plan 用 callLlmJson(timeoutMs=120s)，fallback 链总预算约 240s。
+// 若不声明，生产平台默认超时会返回 HTML 错误页，前端 res.json() 报 `Unexpected token '<'`。
+// 330s 与 deep-research 路由一致，容纳 fallback 链最坏场景。
+export const maxDuration = 330;
+
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
   async (request: Request, ctx: WorkspaceContext) => {
     const rawBody = await request.json().catch(() => null)

@@ -145,6 +145,68 @@ export async function fetchWithWorkspace(
   return fetch(input, { ...init, headers })
 }
 
+/**
+ * 安全解析 JSON 响应（防御性）。
+ *
+ * 用于 fetchWithWorkspace 等自定义场景：当服务端返回 HTML 错误页（如平台超时 504/502、
+ * Turbopack 编译错误）而非 JSON 时，直接 res.json() 会抛出难以定位的
+ * `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`。
+ *
+ * 本函数：
+ * - 先读 text，再按 Content-Type 判断是否 JSON
+ * - 非 JSON → 抛带 HTTP status / content-type / 前 200 字符快照的友好错误
+ * - JSON 解析失败 → 抛带解析错误细节的友好错误
+ * - 成功 → 返回解析后的 unknown，调用方自行断言具体结构
+ */
+export async function safeParseJsonResponse(
+  res: Response,
+  logLabel = "safeParseJsonResponse",
+): Promise<unknown> {
+  const text = await res.text()
+  const contentType = res.headers.get("content-type") || ""
+
+  if (!contentType.includes("application/json")) {
+    const snippet = text.slice(0, 200).replace(/\s+/g, " ").trim()
+    const summary = [
+      `label=${logLabel}`,
+      `status=${res.status} ${res.statusText}`.trim(),
+      `content-type=${contentType.split(";")[0] || "(empty)"}`,
+      `snippet=${JSON.stringify(snippet)}`,
+    ].join(" | ")
+    console.error(`[${logLabel}] 非 JSON 响应: ${summary}`)
+    const error = new Error(
+      `服务端返回非 JSON 响应 (HTTP ${res.status})，可能是请求超时或服务异常`,
+    )
+    const errMeta = error as Error & {
+      status?: number
+      isNonJson?: boolean
+      responseSnippet?: string
+    }
+    errMeta.status = res.status
+    errMeta.isNonJson = true
+    errMeta.responseSnippet = snippet
+    throw error
+  }
+
+  try {
+    return JSON.parse(text)
+  } catch (err) {
+    const parseSummary = [
+      `label=${logLabel}`,
+      `status=${res.status} ${res.statusText}`.trim(),
+      `content-type=${contentType.split(";")[0] || "(empty)"}`,
+      `error=${err instanceof Error ? err.message : String(err)}`,
+      `text=${JSON.stringify(text.slice(0, 500))}`,
+    ].join(" | ")
+    console.error(`[${logLabel}] JSON 解析失败: ${parseSummary}`)
+    const error = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
+    const errMeta = error as Error & { status?: number; isParseError?: boolean }
+    errMeta.status = res.status
+    errMeta.isParseError = true
+    throw error
+  }
+}
+
 // ============================================================
 // API 方法
 // ============================================================
@@ -395,6 +457,23 @@ export const apiClient = {
     apiFetch<{ skill: unknown }>("/api/brain/skills/install", {
       method: "POST",
       body: formData,
+    }),
+
+  // v3.45.x：从 OpenClaw Runtime（clawhub 技能目录）同步技能到 Skill 表
+  //   幂等 upsert：新建 / 更新 / 冲突跳过 / 上游删除软下线（clawhub-sync.ts）
+  syncSkills: (options: { includeBundled?: boolean; includeDisabled?: boolean } = {}) =>
+    apiFetch<{
+      total: number
+      created: number
+      updated: number
+      conflict: number
+      skipped: number
+      deactivated: number
+      failures: Array<{ name: string; error: string }>
+      durationMs: number
+    }>("/api/brain/skills/sync", {
+      method: "POST",
+      body: JSON.stringify(options),
     }),
 
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表

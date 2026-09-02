@@ -878,3 +878,30 @@ export type PluginPromotionApplication = Prisma.PluginPromotionApplicationModel
  * 
  */
 export type ResearchRenderCache = Prisma.ResearchRenderCacheModel
+/**
+ * Model McpHealthCheck
+ * 
+ */
+export type McpHealthCheck = Prisma.McpHealthCheckModel
+/**
+ * Model ImChannelAccount
+ * 渠道账号：一个 workspace 在一个渠道上的接入凭据（飞书自建应用/企微自建应用/Bot Token）
+ */
+export type ImChannelAccount = Prisma.ImChannelAccountModel
+/**
+ * Model ImUserBinding
+ * IM 用户 ↔ 平台用户绑定（Web 端生成绑定码 → IM 内 /bind 消费 → status: pending → active）
+ */
+export type ImUserBinding = Prisma.ImUserBindingModel
+/**
+ * Model ImChatMapping
+ * IM 会话 ↔ 平台对话/项目映射：一个 IM 聊天（单聊/群聊）对应一个 Conversation，
+ * 可选挂载 Project 上下文（/new 换绑 Conversation，/project 切换 Project）
+ */
+export type ImChatMapping = Prisma.ImChatMappingModel
+/**
+ * Model ImInboundMessage
+ * 入站消息队列：webhook/Gateway 事件先入队，消费器异步处理；
+ * channel+messageId 唯一约束做幂等去重
+ */
+export type ImInboundMessage = Prisma.ImInboundMessageModel

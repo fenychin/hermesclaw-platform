@@ -262,6 +262,7 @@ export const ErrorEventSchema = z.object({
     "TIMEOUT",
     "LLM_UNAVAILABLE",
     "SEARCH_UNAVAILABLE",
+    "CONNECT",
     "INTERNAL",
   ]),
   /** 业务语言描述的错误（CLAUDE.md §14.4） */
@@ -453,6 +454,34 @@ export const RenderHtmlResponseSchema = z.object({
   generatedAt: TimestampSchema,
 })
 export type RenderHtmlResponse = z.infer<typeof RenderHtmlResponseSchema>
+
+// ─── 异步渲染 Job 协议（2026-09-01「Failed to fetch / Z.AI 超时」根因修复） ──────────────────────
+//
+// 根因：render-html 原为同步 HTTP 长请求（LLM 生成最长 150~300s），任何中间代理
+// （宝塔反代 / Nginx router-3000 proxy_read_timeout 默认 60s）都会掐断空闲连接 →
+// 浏览器 "Failed to fetch"；Z.AI 偶发超 150s 预算则整体硬失败。
+// 修复：POST 启动后台 Job 立即返回（缓存命中直接 done），GET 短轮询查状态。
+// 结果仍持久化在 ResearchRenderCache，Job 注册表为进程内存（去重 + 状态）。
+
+/** sha256 十六进制缓存键（64 字符） */
+export const RenderHtmlCacheKeySchema = z.string().regex(/^[a-f0-9]{64}$/, "cacheKey 必须是 sha256 十六进制")
+export type RenderHtmlCacheKey = z.infer<typeof RenderHtmlCacheKeySchema>
+
+/** POST /api/search/research/render-html 响应：缓存命中 done，否则已启动后台 Job */
+export const RenderHtmlStartResponseSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("done"), data: RenderHtmlResponseSchema }),
+  z.object({ status: z.literal("running"), cacheKey: RenderHtmlCacheKeySchema }),
+])
+export type RenderHtmlStartResponse = z.infer<typeof RenderHtmlStartResponseSchema>
+
+/** GET 轮询响应：running（生成中）/ done（含结果）/ failed（含错误）/ not_found（进程重启等，客户端应重新 POST） */
+export const RenderHtmlPollResponseSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("running") }),
+  z.object({ status: z.literal("done"), data: RenderHtmlResponseSchema }),
+  z.object({ status: z.literal("failed"), error: z.string().min(1).max(300) }),
+  z.object({ status: z.literal("not_found") }),
+])
+export type RenderHtmlPollResponse = z.infer<typeof RenderHtmlPollResponseSchema>
 
 // ─── 校验工具：HTML 安全（CLAUDE.md §14 红线） ──────────────────────
 

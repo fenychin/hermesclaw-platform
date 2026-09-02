@@ -203,7 +203,12 @@ export const ModelName = {
   PerformanceSnapshot: 'PerformanceSnapshot',
   CuratedPlugin: 'CuratedPlugin',
   PluginPromotionApplication: 'PluginPromotionApplication',
-  ResearchRenderCache: 'ResearchRenderCache'
+  ResearchRenderCache: 'ResearchRenderCache',
+  McpHealthCheck: 'McpHealthCheck',
+  ImChannelAccount: 'ImChannelAccount',
+  ImUserBinding: 'ImUserBinding',
+  ImChatMapping: 'ImChatMapping',
+  ImInboundMessage: 'ImInboundMessage'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -3231,6 +3236,97 @@ export const ResearchRenderCacheScalarFieldEnum = {
 } as const
 
 export type ResearchRenderCacheScalarFieldEnum = (typeof ResearchRenderCacheScalarFieldEnum)[keyof typeof ResearchRenderCacheScalarFieldEnum]
+
+
+export const McpHealthCheckScalarFieldEnum = {
+  id: 'id',
+  checkId: 'checkId',
+  serverName: 'serverName',
+  transport: 'transport',
+  ok: 'ok',
+  connected: 'connected',
+  toolsCount: 'toolsCount',
+  resourcesCount: 'resourcesCount',
+  latencyMs: 'latencyMs',
+  error: 'error',
+  source: 'source',
+  workspaceId: 'workspaceId',
+  createdAt: 'createdAt'
+} as const
+
+export type McpHealthCheckScalarFieldEnum = (typeof McpHealthCheckScalarFieldEnum)[keyof typeof McpHealthCheckScalarFieldEnum]
+
+
+export const ImChannelAccountScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  displayName: 'displayName',
+  ingressMode: 'ingressMode',
+  enabled: 'enabled',
+  encryptedCredentials: 'encryptedCredentials',
+  credentialHint: 'credentialHint',
+  lastEventAt: 'lastEventAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChannelAccountScalarFieldEnum = (typeof ImChannelAccountScalarFieldEnum)[keyof typeof ImChannelAccountScalarFieldEnum]
+
+
+export const ImUserBindingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  platformUserId: 'platformUserId',
+  platformName: 'platformName',
+  userId: 'userId',
+  workspaceRole: 'workspaceRole',
+  status: 'status',
+  bindCode: 'bindCode',
+  bindCodeExpireAt: 'bindCodeExpireAt',
+  boundAt: 'boundAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImUserBindingScalarFieldEnum = (typeof ImUserBindingScalarFieldEnum)[keyof typeof ImUserBindingScalarFieldEnum]
+
+
+export const ImChatMappingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  bindingId: 'bindingId',
+  channel: 'channel',
+  chatId: 'chatId',
+  conversationId: 'conversationId',
+  projectId: 'projectId',
+  lastActiveAt: 'lastActiveAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChatMappingScalarFieldEnum = (typeof ImChatMappingScalarFieldEnum)[keyof typeof ImChatMappingScalarFieldEnum]
+
+
+export const ImInboundMessageScalarFieldEnum = {
+  id: 'id',
+  channel: 'channel',
+  messageId: 'messageId',
+  chatId: 'chatId',
+  senderId: 'senderId',
+  msgType: 'msgType',
+  text: 'text',
+  status: 'status',
+  retryCount: 'retryCount',
+  lastError: 'lastError',
+  traceId: 'traceId',
+  accountId: 'accountId',
+  processedAt: 'processedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { ADAPTER_CONFIG } from '@/lib/server/config/adapter-config'
 import { prisma } from '@/lib/prisma'
+// P5 可观测性：IM 渠道状态视图（WhatsApp gateway WS 连接态 + 入站队列积压）
+import {
+  getGatewayWsClient,
+  isGatewayWsEnabled,
+} from '@/lib/server/adapters/openclaw/gateway-ws-client'
 
 /**
  * GET /api/health
@@ -88,12 +93,51 @@ export async function GET(request: Request) {
       return NextResponse.json(basic)
     }
 
+    // ── P5 可观测性：IM 渠道状态（仅 ADMIN 视图）──
+    // IM 是附属链路：查询失败不升级为 503（不影响 Docker healthcheck 语义），
+    // 仅在 checks 中标记 im 错误供运维定位
+    let imCheck: Record<string, unknown>
+    try {
+      const [queued, processing, failedRecent] = await Promise.all([
+        prisma.imInboundMessage.count({ where: { status: 'queued' } }),
+        prisma.imInboundMessage.count({ where: { status: 'processing' } }),
+        prisma.imInboundMessage.count({
+          where: { status: 'failed', createdAt: { gte: new Date(Date.now() - 3_600_000) } },
+        }),
+      ])
+      const wsEnabled = isGatewayWsEnabled()
+      const ws = wsEnabled ? getGatewayWsClient() : null
+      const helloOk = ws?.getHelloOk() ?? null
+      imCheck = {
+        ok: true,
+        queue: { queued, processing, failedRecent },
+        whatsappGateway: {
+          enabled: wsEnabled,
+          state: ws?.getState() ?? 'stopped',
+          connected: ws?.isConnected() ?? false,
+          reconnectAttempts: ws?.getReconnectAttempts() ?? 0,
+          ...(helloOk
+            ? {
+                serverVersion: helloOk.server?.version,
+                connId: helloOk.server?.connId,
+              }
+            : {}),
+        },
+      }
+    } catch (imErr) {
+      imCheck = {
+        ok: false,
+        error: imErr instanceof Error ? imErr.message : String(imErr),
+      }
+    }
+
     // ADMIN/OWNER 完整视图：含 adapter 模式 + Gateway 状态
     return NextResponse.json({
       ...basic,
       checks: {
         db: { ok: dbOk },
         gateway: { ok: gatewayOk, error: gatewayError },
+        im: imCheck,
       },
       adapters: {
         hermes: { version: ADAPTER_CONFIG.hermes.version, mode: ADAPTER_CONFIG.hermes.useMock ? 'mock' : 'live' },

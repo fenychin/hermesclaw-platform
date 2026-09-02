@@ -4622,3 +4622,145 @@ model ResearchRenderCache {
   @@index([expiresAt])
   @@map("research_render_cache")
 }
+
+// ============================================================
+// McpHealthCheck — MCP Server 健康巡检历史（2026-09-01）
+//
+// 用途：记录每次 MCP Server 巡检（手动「一键巡检」/ 定时 cron 扫描）的单 Server 结果，
+//       支持 /brain/mcp 健康汇总条 + 趋势回溯。
+//
+// 设计约束：
+//   - Gateway 为全局单实例（非 workspace 维度），巡检结果天然全局；
+//     workspaceId 可空（定时扫描无 workspace 上下文，写入 null）
+//   - 不建 Workspace 反向 relation（巡检是运维情报，不做租户级级联删除）
+//   - append-only：只写不改，历史查询按 createdAt 倒序
+// ============================================================
+model McpHealthCheck {
+  id             String   @id @default(cuid())
+  checkId        String   @unique
+  serverName     String
+  transport      String?
+  /// 本 Server 巡检是否通过（probeServer 非 null 且未返回 error）
+  ok             Boolean
+  /// Gateway 层连接状态（来自 listServerStatus，与 ok 互补：连接≠能力可探测）
+  connected      Boolean  @default(false)
+  toolsCount     Int      @default(0)
+  resourcesCount Int      @default(0)
+  /// probe 耗时（ms）；probe 抛错未计时时为 null
+  latencyMs      Int?
+  error          String?
+  /// manual = 页面「一键巡检」；scheduled = user-cron-tick 定时扫描
+  source         String   @default("manual")
+  workspaceId    String?
+  createdAt      DateTime @default(now())
+
+  @@index([serverName, createdAt])
+  @@index([createdAt])
+  @@index([workspaceId])
+  @@map("mcp_health_checks")
+}
+
+// ============================================================
+// IM 通道接入（P0）—— 飞书/企微/Telegram/WhatsApp/Discord 入站打通
+//
+// 设计原则：
+//   - 渠道凭据仅存 AES-256-GCM 密文（lib/server/crypto.ts encryptCredential），
+//     禁止明文落库；管理页仅回显 credentialHint 掩码
+//   - 入站消息先进 ImInboundMessage 队列，channel+messageId 幂等去重（防重放/重推）
+//   - IM 用户必须经绑定码流程映射到平台 User（ImUserBinding）后才能触发业务
+//   - IM 会话 ↔ 平台对话/项目 通过 ImChatMapping 一对一映射
+//   - workspaceId 均为普通外键字符串（同 Secret/ApiKey 模式，不建 Prisma relation）
+// ============================================================
+
+/// 渠道账号：一个 workspace 在一个渠道上的接入凭据（飞书自建应用/企微自建应用/Bot Token）
+model ImChannelAccount {
+  id          String   @id @default(cuid())
+  workspaceId String
+  channel     String // feishu | wecom | telegram | whatsapp | discord
+  displayName String? // 管理页展示名（如 "飞书外贸主应用"）
+  /// 入站接入模式：webhook = 平台回调 Hermes 原生适配器（飞书/企微）；
+  /// gateway_ws = 经 OpenClaw Gateway WebSocket 事件桥（telegram/whatsapp/discord）；
+  /// gateway_cli = Gateway CLI 轮询（降级模式）
+  ingressMode String   @default("webhook")
+  enabled     Boolean  @default(true)
+  /// AES-256-GCM 加密的凭据 JSON（飞书: appId/appSecret/verificationToken；
+  /// 企微: corpId/corpSecret/agentId；telegram: botToken；discord: botToken；whatsapp: phone）
+  encryptedCredentials String
+  /// 凭据掩码（如 appId 尾 4 位），仅供管理页识别，不含敏感信息
+  credentialHint       String?
+  lastEventAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@unique([workspaceId, channel])
+  @@index([channel, enabled])
+}
+
+/// IM 用户 ↔ 平台用户绑定（Web 端生成绑定码 → IM 内 /bind 消费 → status: pending → active）
+model ImUserBinding {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  /// 绑定完成前为 null（pending 行由 Web 端预创建，渠道在 /bind 时回填）
+  channel          String?
+  platformUserId   String? // 飞书 open_id / 企微 userid / TG chat_id / Discord user_id
+  platformName     String? // IM 侧昵称（仅展示）
+  userId           String // 平台 User.id
+  /// 绑定时角色快照；实际权限以 WorkspaceMember 现值为准
+  workspaceRole    String
+  status           String    @default("pending") // pending | active | revoked
+  bindCode         String? // 6 位时效绑定码
+  bindCodeExpireAt DateTime?
+  boundAt          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([channel, platformUserId])
+  @@index([workspaceId, userId])
+  @@index([userId])
+  @@index([workspaceId, status])
+  @@index([bindCode, status])
+}
+
+/// IM 会话 ↔ 平台对话/项目映射：一个 IM 聊天（单聊/群聊）对应一个 Conversation，
+/// 可选挂载 Project 上下文（/new 换绑 Conversation，/project 切换 Project）
+model ImChatMapping {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  bindingId      String // → ImUserBinding.id
+  channel        String
+  chatId         String
+  conversationId String // → Conversation.id（即"新对话"）
+  projectId      String? // → Project.id（即"空间项目"上下文，空 = 无项目上下文）
+  lastActiveAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([channel, chatId])
+  @@index([workspaceId])
+  @@index([bindingId])
+  @@index([conversationId])
+}
+
+/// 入站消息队列：webhook/Gateway 事件先入队，消费器异步处理；
+/// channel+messageId 唯一约束做幂等去重
+model ImInboundMessage {
+  id          String    @id @default(cuid())
+  channel     String
+  messageId   String // 平台消息 ID
+  chatId      String
+  senderId    String
+  msgType     String    @default("text") // text | post | image | interactive | ...
+  text        String?
+  status      String    @default("queued") // queued | processing | done | failed | skipped
+  retryCount  Int       @default(0)
+  lastError   String?
+  traceId     String?
+  accountId   String? // → ImChannelAccount.id
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([channel, messageId])
+  @@index([status, createdAt])
+  @@index([chatId, createdAt])
+  @@index([accountId])
+}

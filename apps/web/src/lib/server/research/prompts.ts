@@ -277,7 +277,12 @@ export function buildRenderHtmlUserPrompt(
   synthesisExcerpt: string,
   sourceCount: number,
   language?: string,
+  sourceList?: string[],
 ): string {
+  const sourceListBlock =
+    Array.isArray(sourceList) && sourceList.length > 0
+      ? `\n【来源清单（编号 = 正文引用编号 [n]）】\n${sourceList.map((u, i) => `${i + 1}. ${u}`).join("\n")}\n`
+      : ""
   return `【研究主题】
 ${topic}
 
@@ -286,12 +291,13 @@ ${synthesisExcerpt}
 
 【来源 URL 数量】
 ${sourceCount}
-
+${sourceListBlock}
 ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，提取结构化数据（kpiMetrics + sections），供前端渲染 HTML 交互大屏。
 
 【数据挖掘指引】
 - 逐段扫描正文，把隐藏在表格/列表/括号/引用块中的占比、对比、时间事件、矩阵、评分数据全部找出来
 - 占比数据 → donut（barChart 字段承载）；带年月事件 ≥4 条 → timeline 字段；实体×指标矩阵 → heatmap 字段；多维度评分 → radar 字段
+- 上方提供「来源清单」时，summary/bullets/statCards.delta 句末可追加 [n] 引用标记（n 仅限清单编号）；禁止在输出中罗列来源 URL 或来源章节
 - 每个 section 的 bullets 至少 3 条，每条尽量带 ≥2 个具体数字；正文中数字不足时用明确判断代替，禁止编造
 - 全部 sections 合计必须使用 ≥2 种不同 chartType，禁止全部默认 bar
 

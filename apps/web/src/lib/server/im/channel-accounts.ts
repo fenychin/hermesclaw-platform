@@ -1,0 +1,348 @@
+import { z } from "zod"
+import { prisma } from "@/lib/prisma"
+import { encryptCredential, decryptCredential } from "@/lib/server/crypto"
+import { logger } from "@/lib/logger"
+// IM 入站凭据复用自动化（notification-channels）已配置的应用凭据（OAuth env）
+import { getFeishuOAuthConfig } from "@/lib/server/notification-channels/feishu-oauth"
+import { getWecomOAuthConfig } from "@/lib/server/notification-channels/wecom-oauth"
+
+export const IM_CHANNELS = ["feishu", "wecom", "telegram", "whatsapp", "discord"] as const
+
+export type ImChannel = (typeof IM_CHANNELS)[number]
+
+export const ImChannelSchema = z.enum(IM_CHANNELS)
+
+export type ImChannelCredentials = Record<string, unknown>
+
+export class ChannelCredentialsError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "ChannelCredentialsError"
+  }
+}
+
+export interface ChannelAccountSummary {
+  id: string
+  workspaceId: string
+  channel: ImChannel
+  displayName: string | null
+  ingressMode: string
+  enabled: boolean
+  credentialHint: string | null
+  lastEventAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+interface ImChannelAccountRow {
+  id: string
+  workspaceId: string
+  channel: string
+  displayName: string | null
+  ingressMode: string
+  enabled: boolean
+  encryptedCredentials: string
+  credentialHint: string | null
+  lastEventAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+const FeishuCredentialsSchema = z.object({
+  appId: z.string().min(1),
+  appSecret: z.string().min(1),
+  verificationToken: z.string().min(1),
+})
+
+const WecomCredentialsSchema = z.object({
+  corpId: z.string().min(1),
+  corpSecret: z.string().min(1),
+  agentId: z.string().min(1),
+  token: z.string().optional(),
+  encodingAESKey: z.string().optional(),
+})
+
+const TelegramCredentialsSchema = z.object({
+  botToken: z.string().min(1),
+})
+
+const DiscordCredentialsSchema = z.object({
+  botToken: z.string().min(1),
+  // P4：Interactions Endpoint 验签公钥（Developer Portal 的 Ed25519 Public Key）
+  publicKey: z.string().min(1),
+})
+
+const WhatsappCredentialsSchema = z.object({
+  sessionName: z.string().min(1).optional(),
+  phone: z.string().min(1).optional(),
+})
+
+const CREDENTIAL_SCHEMAS: Record<ImChannel, z.ZodType<ImChannelCredentials>> = {
+  feishu: FeishuCredentialsSchema,
+  wecom: WecomCredentialsSchema,
+  telegram: TelegramCredentialsSchema,
+  whatsapp: WhatsappCredentialsSchema,
+  discord: DiscordCredentialsSchema,
+}
+
+export type CredentialValidationResult =
+  | { ok: true; data: ImChannelCredentials }
+  | { ok: false; message: string }
+
+export function validateChannelCredentials(
+  channel: ImChannel,
+  credentials: unknown
+): CredentialValidationResult {
+  const schema = CREDENTIAL_SCHEMAS[channel]
+  const result = schema.safeParse(credentials)
+  if (!result.success) {
+    const issue = result.error.issues[0]
+    return {
+      ok: false,
+      message: issue
+        ? `${issue.path.join(".") || "credentials"}: ${issue.message}`
+        : "凭据校验失败",
+    }
+  }
+  return { ok: true, data: result.data as ImChannelCredentials }
+}
+
+function maskSecret(value: string): string {
+  if (value.length <= 6) return "****"
+  return `${value.slice(0, 3)}****${value.slice(-2)}`
+}
+
+export function buildCredentialHint(credentials: ImChannelCredentials): string {
+  return Object.entries(credentials)
+    .filter(([, value]) => typeof value === "string" && value.length > 0)
+    .map(([key, value]) => `${key}=${maskSecret(value as string)}`)
+    .join(", ")
+}
+
+function toSummary(row: ImChannelAccountRow): ChannelAccountSummary {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    channel: row.channel as ImChannel,
+    displayName: row.displayName,
+    ingressMode: row.ingressMode,
+    enabled: row.enabled,
+    credentialHint: row.credentialHint,
+    lastEventAt: row.lastEventAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function listChannelAccounts(workspaceId: string): Promise<ChannelAccountSummary[]> {
+  const rows = await prisma.imChannelAccount.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "asc" },
+  })
+  return rows.map(toSummary)
+}
+
+export async function getChannelAccount(
+  workspaceId: string,
+  channel: ImChannel
+): Promise<ChannelAccountSummary | null> {
+  const row = await prisma.imChannelAccount.findUnique({
+    where: { workspaceId_channel: { workspaceId, channel } },
+  })
+  return row ? toSummary(row) : null
+}
+
+export interface UpsertChannelAccountInput {
+  workspaceId: string
+  channel: ImChannel
+  displayName?: string | null
+  credentials: ImChannelCredentials
+  enabled?: boolean
+}
+
+export async function upsertChannelAccount(
+  input: UpsertChannelAccountInput
+): Promise<ChannelAccountSummary> {
+  const validated = validateChannelCredentials(input.channel, input.credentials)
+  if (!validated.ok) {
+    throw new ChannelCredentialsError(`渠道凭据不合法: ${validated.message}`)
+  }
+  const encrypted = await encryptCredential(JSON.stringify(validated.data))
+  const hint = buildCredentialHint(validated.data)
+  const row = await prisma.imChannelAccount.upsert({
+    where: {
+      workspaceId_channel: { workspaceId: input.workspaceId, channel: input.channel },
+    },
+    create: {
+      workspaceId: input.workspaceId,
+      channel: input.channel,
+      displayName: input.displayName ?? null,
+      encryptedCredentials: encrypted,
+      credentialHint: hint,
+      enabled: input.enabled ?? true,
+    },
+    update: {
+      displayName: input.displayName !== undefined ? input.displayName : undefined,
+      encryptedCredentials: encrypted,
+      credentialHint: hint,
+      enabled: input.enabled,
+    },
+  })
+  return toSummary(row)
+}
+
+export interface UpdateChannelAccountInput {
+  displayName?: string | null
+  enabled?: boolean
+}
+
+export async function updateChannelAccount(
+  workspaceId: string,
+  channel: ImChannel,
+  data: UpdateChannelAccountInput
+): Promise<ChannelAccountSummary | null> {
+  const row = await prisma.imChannelAccount
+    .update({
+      where: { workspaceId_channel: { workspaceId, channel } },
+      data: {
+        displayName: data.displayName !== undefined ? data.displayName : undefined,
+        enabled: data.enabled,
+      },
+    })
+    .catch(() => null)
+  return row ? toSummary(row) : null
+}
+
+export async function deleteChannelAccount(
+  workspaceId: string,
+  channel: ImChannel
+): Promise<boolean> {
+  const row = await prisma.imChannelAccount
+    .delete({ where: { workspaceId_channel: { workspaceId, channel } } })
+    .catch(() => null)
+  return row !== null
+}
+
+export async function decryptChannelCredentials(account: {
+  encryptedCredentials: string
+}): Promise<ImChannelCredentials | null> {
+  try {
+    const plain = await decryptCredential(account.encryptedCredentials)
+    const parsed: unknown = JSON.parse(plain)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null
+    }
+    return parsed as ImChannelCredentials
+  } catch (err) {
+    logger.warn("[im/channel-accounts] 渠道凭据解密失败", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  }
+}
+
+export async function resolveChannelCredentials(
+  workspaceId: string,
+  channel: ImChannel
+): Promise<ImChannelCredentials | null> {
+  const row = await prisma.imChannelAccount.findUnique({
+    where: { workspaceId_channel: { workspaceId, channel } },
+  })
+  if (!row || !row.enabled) return null
+  return decryptChannelCredentials(row)
+}
+
+export type IngressAccountResolution =
+  | { kind: "account"; account: ImChannelAccountRow }
+  | { kind: "ambiguous"; enabledCount: number }
+  | { kind: "not_found" }
+
+export async function findAccountForIngress(
+  channel: ImChannel,
+  workspaceIdHint?: string | null
+): Promise<IngressAccountResolution> {
+  if (workspaceIdHint) {
+    const row = await prisma.imChannelAccount.findUnique({
+      where: { workspaceId_channel: { workspaceId: workspaceIdHint, channel } },
+    })
+    if (!row || !row.enabled) return { kind: "not_found" }
+    return { kind: "account", account: row }
+  }
+  const rows = await prisma.imChannelAccount.findMany({
+    where: { channel, enabled: true },
+    take: 2,
+  })
+  if (rows.length === 0) return { kind: "not_found" }
+  if (rows.length > 1) return { kind: "ambiguous", enabledCount: rows.length }
+  return { kind: "account", account: rows[0] }
+}
+
+export async function touchChannelAccount(accountId: string): Promise<void> {
+  await prisma.imChannelAccount
+    .update({ where: { id: accountId }, data: { lastEventAt: new Date() } })
+    .catch(() => undefined)
+}
+
+// ============================================================
+// 复用自动化 OAuth 应用凭据（飞书 / 企微）
+// ============================================================
+// 自动化（notification-channels）扫码推送依赖 env 应用凭据：飞书 FEISHU_APP_ID/
+// FEISHU_APP_SECRET、企微 WECOM_CORP_ID/WECOM_AGENT_ID/WECOM_SECRET。IM webhook 入站
+// 需要的应用级凭据与之高度重合，故实现「一键沿用」：后端从 env 补齐，用户只补
+// 飞书 verificationToken（webhook 验签用），避免同一套应用密钥配置两遍。
+
+export interface ImOAuthMeta {
+  feishu: { oauthConfigured: boolean; appId: string | null }
+  wecom: { oauthConfigured: boolean; corpId: string | null; agentId: string | null }
+}
+
+/** 读取自动化 OAuth env 元信息（仅返回非密钥字段，供前端提示"可一键沿用"） */
+export function getImOAuthMeta(): ImOAuthMeta {
+  const fe = getFeishuOAuthConfig()
+  const we = getWecomOAuthConfig()
+  return {
+    feishu: { oauthConfigured: fe !== null, appId: fe?.appId ?? null },
+    wecom: {
+      oauthConfigured: we !== null,
+      corpId: we?.corpId ?? null,
+      agentId: we?.agentId ?? null,
+    },
+  }
+}
+
+/**
+ * 若自动化 OAuth 已配置且凭据缺少应用级字段，从 env 补齐。
+ * - 飞书：补齐 appId/appSecret（保留用户提供的 verificationToken）
+ * - 企微：补齐 corpId/corpSecret/agentId（corpSecret←WECOM_SECRET；保留用户 token/encodingAESKey）
+ * - 其它渠道原样返回
+ */
+export function mergeOAuthCredentials(
+  channel: ImChannel,
+  credentials: ImChannelCredentials,
+): ImChannelCredentials {
+  if (channel === "feishu") {
+    const cfg = getFeishuOAuthConfig()
+    if (cfg && (!credentials.appId || !credentials.appSecret)) {
+      return {
+        appId: cfg.appId,
+        appSecret: cfg.appSecret,
+        verificationToken: typeof credentials.verificationToken === "string" ? credentials.verificationToken : "",
+      }
+    }
+    return credentials
+  }
+  if (channel === "wecom") {
+    const cfg = getWecomOAuthConfig()
+    if (cfg && (!credentials.corpId || !credentials.corpSecret || !credentials.agentId)) {
+      return {
+        corpId: cfg.corpId,
+        corpSecret: cfg.secret,
+        agentId: cfg.agentId,
+        token: typeof credentials.token === "string" ? credentials.token : undefined,
+        encodingAESKey: typeof credentials.encodingAESKey === "string" ? credentials.encodingAESKey : undefined,
+      }
+    }
+    return credentials
+  }
+  return credentials
+}

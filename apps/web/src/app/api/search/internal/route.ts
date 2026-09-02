@@ -46,6 +46,10 @@ const InternalSearchSchema = z.object({
 
 export const dynamic = "force-dynamic"
 
+// 2026-09-01 harness 补齐：此端点被 Python 流式执行的每个子问题同步等待，
+// 被默认时长掐断 = 子查询假死 → 连带触发全局 deadline。放宽到与 stream 对齐。
+export const maxDuration = 330
+
 export async function POST(request: Request) {
   // 内部 API 认证：CRON_SECRET（与 cron 任务一致）
   const authError = verifyCronSecret(request)

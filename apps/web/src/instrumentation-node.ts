@@ -55,4 +55,21 @@ export async function registerNode(): Promise<void> {
   } catch (err) {
     console.error("[instrumentation] Screencast WS 服务器启动失败（不阻塞主流程）", err);
   }
+
+  // P4-6：启动 OpenClaw Gateway WS 客户端 + WhatsApp 入站监听
+  // Telegram/Discord 为 webhook 模式无需常驻连接；WhatsApp 个人号协议经 gateway WS
+  // 订阅会话消息流，是唯一需要常驻 WS 消费的渠道。ensureWhatsappGatewayStarted
+  // 内部自判环境开关（OPENCLAW_GATEWAY_TOKEN / OPENCLAW_WS_CLIENT_ENABLED），
+  // 未启用时返回 false 静默跳过；启动失败不阻塞主流程（出站回执会给出未连接提示）
+  try {
+    const { ensureWhatsappGatewayStarted } = await import(
+      "@/lib/server/im/whatsapp-gateway"
+    );
+    const started = ensureWhatsappGatewayStarted();
+    console.log(
+      `[instrumentation] WhatsApp gateway 入站监听: ${started ? "已启动" : "未启用（缺少 OPENCLAW_GATEWAY_TOKEN 或显式关闭）"}`
+    );
+  } catch (err) {
+    console.error("[instrumentation] WhatsApp gateway 启动失败（不阻塞主流程）", err);
+  }
 }

@@ -42,6 +42,7 @@ export async function executeLocalTask(
   let skill: {
     id: string; name: string; description: string; version: string
     category: string; automationLevel: string; status: string
+    skillMdContent: string | null
   } | null = skillIdFromInput
     ? await prisma.skill.findFirst({ where: { OR: [{ id: skillIdFromInput }, { id: { contains: skillIdFromInput } }] } })
     : null
@@ -67,33 +68,40 @@ export async function executeLocalTask(
     throw new Error(`[OpenClaw Local Executor] 技能不存在或工作区不匹配: ${skillName}`)
   }
 
-  // 2. 读取 SKILL.md
-  const skillMdPath = join(process.cwd(), '.claude', 'skills', skill.name, 'SKILL.md')
+  // 2. 读取 SKILL.md —— v3.45.x 真源统一：Skill 表 skillMdContent 优先（单一真源：
+  //    clawhub 同步 / 技能创建 / 详情面板编辑保存均落库，DB 不会落后于磁盘），
+  //    磁盘 .claude/skills/<name>/SKILL.md 仅作历史技能兜底（v3.45 前的技能可能只有文件）；
+  //    两者皆缺时回退描述+通用约束并写知识缺口警告。
   let skillMdContent: string
-  try {
-    skillMdContent = await readFile(skillMdPath, 'utf8')
-  } catch {
-    // 知识缺口警告
-    void writeAgentLog({
-      workspaceId,
-      source: 'knowledge-gap',
-      taskName: `Skill「${skill.name}」缺少 SKILL.md`,
-      status: 'warning',
-      duration: '0s',
-      detail: `SKILL.md 文件缺失：${skillMdPath}，已使用描述+通用约束作为回退`,
-      riskLevel: 'high',
-    })
-    skillMdContent = [
-      `# ${skill.name}`,
-      ``,
-      skill.description,
-      ``,
-      `版本：${skill.version}`,
-      `分类：${skill.category}`,
-      ``,
-      `## 约束条件（cannot_do — 运行时回退通用约束）`,
-      `- ${FALLBACK_SKILL_CONSTRAINTS}`,
-    ].join('\n')
+  if (skill.skillMdContent && skill.skillMdContent.trim()) {
+    skillMdContent = skill.skillMdContent
+  } else {
+    const skillMdPath = join(process.cwd(), '.claude', 'skills', skill.name, 'SKILL.md')
+    try {
+      skillMdContent = await readFile(skillMdPath, 'utf8')
+    } catch {
+      // 知识缺口警告（DB skillMdContent 为空且磁盘无文件）
+      void writeAgentLog({
+        workspaceId,
+        source: 'knowledge-gap',
+        taskName: `Skill「${skill.name}」缺少 SKILL.md`,
+        status: 'warning',
+        duration: '0s',
+        detail: `SKILL.md 缺失（DB skillMdContent 为空且磁盘无文件：${skillMdPath}），已使用描述+通用约束作为回退`,
+        riskLevel: 'high',
+      })
+      skillMdContent = [
+        `# ${skill.name}`,
+        ``,
+        skill.description,
+        ``,
+        `版本：${skill.version}`,
+        `分类：${skill.category}`,
+        ``,
+        `## 约束条件（cannot_do — 运行时回退通用约束）`,
+        `- ${FALLBACK_SKILL_CONSTRAINTS}`,
+      ].join('\n')
+    }
   }
 
   // 3. 加载治理规则

@@ -10,7 +10,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Check, Loader2, Mail, Webhook, MessageSquare } from "lucide-react";
+import { Plus, Check, Loader2, Mail, Webhook, MessageSquare, Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import {
@@ -35,9 +35,10 @@ const TYPE_META: Record<
   webhook: { name: "Webhook", icon: Webhook },
   feishu: { name: "飞书", icon: MessageSquare },
   wecom: { name: "微信", icon: MessageSquare },
+  openclaw: { name: "海外 IM", icon: Globe },
 };
 
-const ORDER: NotificationChannelType[] = ["email", "webhook", "feishu", "wecom"];
+const ORDER: NotificationChannelType[] = ["email", "webhook", "feishu", "wecom", "openclaw"];
 
 interface NotificationChannelsBarProps {
   /** 紧凑模式：仅显示状态文案，hover/click 展开操作 */
