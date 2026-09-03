@@ -208,7 +208,7 @@ export async function sendPasswordResetEmail(
         <hr style="border: none; border-top: 1px solid #262626; margin: 24px 0;" />
         <p style="color: #666; font-size: 11px;">
           ORRIX — AI 外贸智能体平台<br/>
-          <a href="https://hermesclaw.ai" style="color: #6D5EF9;">hermesclaw.ai</a>
+          <a href="https://orrix.ai" style="color: #6D5EF9;">orrix.ai</a>
         </p>
       </div>
     `,

@@ -551,7 +551,7 @@ function PackCard({
                   <span className="text-hint">·</span>
                   <span className="inline-flex items-center gap-1 text-[9px] bg-blue-500/5 border border-blue-500/10 rounded px-1.5 py-0.5 font-mono text-blue-500">
                     <Shield className="size-2.5" />
-                    Hermes API {compatibleHermesApi}
+                    ORRIX API {compatibleHermesApi}
                   </span>
                 </>
               )}

@@ -56,6 +56,14 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron/memory-distill",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron/cron-continuity",
+      "schedule": "45 2 * * *"
+    },
+    {
       "path": "/api/cron/invite-email-outbox",
       "schedule": "* * * * *"
     },

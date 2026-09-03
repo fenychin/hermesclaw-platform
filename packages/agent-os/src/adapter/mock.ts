@@ -248,7 +248,7 @@ export const openclawMock = {
     const handler = mockHandlers[path]
     if (!handler) {
       throw new Error(
-        `[OpenClaw Mock] 未注册的 Mock 路由: ${path}，请在 mock.ts 中添加对应处理器`,
+        `[ORRIX Edge Mock] 未注册的 Mock 路由: ${path}，请在 mock.ts 中添加对应处理器`,
       )
     }
     return handler(body)

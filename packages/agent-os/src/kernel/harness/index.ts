@@ -421,7 +421,7 @@ function normalizeLlmItem(
 // ==============================
 
 const SYSTEM_PROMPT = [
-  "你是 HermesClaw 的 Harness 自演化评估器。",
+  "你是 ORRIX 的 Harness 自演化评估器。",
   "输入是过去若干小时内系统的运行信号摘要，",
   "你需要识别需要优化的模式并对每个问题给出具体的中文改进建议。",
   "严格输出 JSON 数组，不要包含解释性文字。",
@@ -455,7 +455,7 @@ export async function runHarnessEvaluation(
 
   // 2. 拼接 LLM userPrompt
   const userPrompt = [
-    `分析以下过去 ${windowHours} 小时的 HermesClaw 系统运行信号，`,
+    `分析以下过去 ${windowHours} 小时的 ORRIX 系统运行信号，`,
     "识别需要优化的模式，对每个问题给出具体的改进建议。",
     `信号数据：${JSON.stringify(signals)}`,
     "",

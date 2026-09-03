@@ -521,6 +521,7 @@ export {
   SUPERMEMORY_VERSION,
   SupermemoryIngestStatusSchema,
   SupermemoryTierSchema,
+  SupermemoryModeSchema,
   SupermemoryIngestInputSchema,
   SupermemoryIngestResultSchema,
   SupermemoryRetrieveInputSchema,
@@ -531,6 +532,7 @@ export {
 export type {
   SupermemoryIngestStatus,
   SupermemoryTier,
+  SupermemoryMode,
   SupermemoryIngestInput,
   SupermemoryIngestResult,
   SupermemoryRetrieveInput,
@@ -538,6 +540,73 @@ export type {
   SupermemoryRetrieveResult,
   SupermemoryAdapterStatus,
 } from "./supermemory"
+
+// M11 Phase 2 B1: 记忆域五契约（HERMES_ADAPTER_CONTRACT 1.0.0 → 1.1.0）
+export {
+  MEMORY_CAPTURE_VERSION,
+  MemoryCaptureSourceSchema,
+  SensitivitySchema,
+  MemoryCaptureInputSchema,
+  MemoryCaptureResultSchema,
+} from "./memory-capture"
+export type {
+  MemoryCaptureSource,
+  Sensitivity,
+  MemoryCaptureInput,
+  MemoryCaptureResult,
+} from "./memory-capture"
+
+export {
+  MEMORY_SEARCH_VERSION,
+  MemorySearchInputSchema,
+  MemorySearchHitSchema,
+  MemorySearchResultSchema,
+} from "./memory-search"
+export type {
+  MemorySearchInput,
+  MemorySearchHit,
+  MemorySearchResult,
+} from "./memory-search"
+
+export {
+  MEMORY_DISTILL_VERSION,
+  MemoryDistillTriggerSchema,
+  MemoryDistillKindSchema,
+  MemoryDistillJobSchema,
+  MemoryDistillFindingSchema,
+  MemoryDistillResultSchema,
+} from "./memory-distill"
+export type {
+  MemoryDistillTrigger,
+  MemoryDistillKind,
+  MemoryDistillJob,
+  MemoryDistillFinding,
+  MemoryDistillResult,
+} from "./memory-distill"
+
+export {
+  SKILL_FORGE_VERSION,
+  SkillForgeSignalSchema,
+  SkillForgeInputSchema,
+  SkillForgeResultSchema,
+} from "./skill-forge"
+export type {
+  SkillForgeSignal,
+  SkillForgeInput,
+  SkillForgeResult,
+} from "./skill-forge"
+
+export {
+  CRON_CONTINUITY_VERSION,
+  CronContinuityStateSchema,
+  CronContinuitySnapshotSchema,
+  CronHandoffRecordSchema,
+} from "./cron-continuity"
+export type {
+  CronContinuityState,
+  CronContinuitySnapshot,
+  CronHandoffRecord,
+} from "./cron-continuity"
 
 // Runtime Pool
 export {

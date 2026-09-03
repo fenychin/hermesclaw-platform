@@ -72,7 +72,13 @@ export const CONTRACT_VERSIONS = {
   // 记忆与技能
   SKILL_DRAFT: "0.1.0",
   MEMORY_REVISION: "0.1.0",
-  SUPERMEMORY: "0.1.0-draft",
+  SUPERMEMORY: "0.1.0",
+  // M11 Phase 1 记忆域五契约（HERMES_ADAPTER_CONTRACT 1.0.0 → 1.1.0）
+  MEMORY_CAPTURE: "1.0.0",
+  MEMORY_SEARCH: "1.0.0",
+  MEMORY_DISTILL: "0.1.0",
+  SKILL_FORGE: "0.1.0",
+  CRON_CONTINUITY: "0.1.0",
 
   // Artifact
   // ARTIFACT_*_EVENT_VERSION 保持 "1.0"（作为 z.literal 数据字段值使用，不改以兼容历史数据）

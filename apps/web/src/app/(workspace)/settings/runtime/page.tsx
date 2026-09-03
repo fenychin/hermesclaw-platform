@@ -55,6 +55,7 @@ import {
   Info,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { DOMAIN_LABEL, CAPABILITY_LABEL } from "@/lib/branding"
 import { toast } from "sonner"
 import { fetchWithWorkspace } from "@/lib/api-client"
 
@@ -419,7 +420,7 @@ export default function RuntimePage() {
                         : "bg-brand-blue/15 text-brand-blue border-brand-blue/30",
                     )}
                   >
-                    {instance.executionDomain}
+                    {instance.executionDomain ? (DOMAIN_LABEL[instance.executionDomain] ?? instance.executionDomain) : "—"}
                   </div>
                 </div>
 
@@ -439,7 +440,7 @@ export default function RuntimePage() {
                   </span>
                   {instance.capabilityKey && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono">
-                      {instance.capabilityKey}
+                      {CAPABILITY_LABEL[instance.capabilityKey] ?? instance.capabilityKey}
                     </span>
                   )}
                 </div>

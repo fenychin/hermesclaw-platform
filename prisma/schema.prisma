@@ -99,6 +99,7 @@ model Workspace {
   learnedSkillDrafts   LearnedSkillDraft[]
   answerSnapshots      AnswerSnapshot[]
   researchRenderCache  ResearchRenderCache[]
+  cronContinuitySnapshots CronContinuitySnapshot[]
 
   @@index([kind])
 }
@@ -4763,4 +4764,66 @@ model ImInboundMessage {
   @@index([status, createdAt])
   @@index([chatId, createdAt])
   @@index([accountId])
+}
+
+// ─── M11 Phase 2 B4：CronContinuity 连续性快照与交接记录 ──────────────────
+// Cron 曾是事实错误重灾区（设计 §2.5）：实例重启/超时后任务状态依赖隐式内存态
+// 传递，导致漏跑/重跑。CRON_CONTINUITY 契约（packages/agent-os/src/event-contracts/
+// cron-continuity.ts v0.1.0）将快照与交接显式落库，禁止隐式传递。
+// ============================================================
+
+/// CronContinuity 快照：CRON_CONTINUITY 契约 CronContinuitySnapshot 的持久化承载
+/// （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，
+/// zod 契约为唯一校验权威，DB 值与契约字面量严格一致）
+model CronContinuitySnapshot {
+  id           String              @id @default(cuid())
+  /// 业务唯一 ID，前缀 ccs-（cron continuity snapshot），便于审计日志追溯
+  snapshotId   String              @unique
+  workspaceId  String
+  /// 关联排程 ID（UserSchedule.id 或平台级 cron 标识；契约 IdSchema 宽松引用，不做 FK）
+  scheduleId   String
+  /// 关联任务 ID（契约 taskId；同 scheduleId 宽松引用）
+  taskId       String
+  /// 连续性状态机当前态（契约六态：scheduled | running | paused | completed | failed | handed-off）
+  state        String              @default("scheduled")
+  /// cron 表达式（契约上限 100 字符）
+  cronExpression String?
+  /// 下次触发时间（快照时点）
+  nextRunAt    DateTime?
+  /// 关联审批点/检查点 ID（acp- 前缀，契约正则约束）
+  checkpointId String?
+  /// 快照上下文载荷（契约 PayloadSchema 自由 record；写入前必经隐私 precheck 消毒）
+  contextPayload Json              @default(dbgenerated("'{}'"))
+  /// 交接链指针：接管快照指向前驱快照的 snapshotId（空 = 链头）
+  lastReceiptId String?
+  /// 连续性备注（契约上限 1000 字符）
+  continuityNotes String?          @db.Text
+  /// 快照时点（契约 capturedAt）
+  capturedAt   DateTime            @default(now())
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, state])
+  @@index([scheduleId, capturedAt])
+  @@index([taskId])
+  @@index([lastReceiptId])
+}
+
+/// Cron 交接记录：CRON_CONTINUITY 契约 CronHandoffRecord 的持久化承载
+/// （交接 = 跨实例数据出口，隐私 precheck 强制关卡；交接后原快照置 handed-off 终态）
+model CronHandoffRecord {
+  id             String   @id @default(cuid())
+  /// 被交接快照的业务 ID（→ CronContinuitySnapshot.snapshotId）
+  snapshotId     String
+  fromInstanceId String
+  toInstanceId   String
+  handoffAt      DateTime
+  /// 交接原因：restart | timeout | migration | manual（契约 enum，写入前经 parse 校验）
+  reason         String
+  createdAt      DateTime @default(now())
+
+  @@index([snapshotId])
+  @@index([toInstanceId, handoffAt])
 }

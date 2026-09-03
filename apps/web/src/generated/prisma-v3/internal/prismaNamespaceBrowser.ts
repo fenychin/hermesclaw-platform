@@ -208,7 +208,9 @@ export const ModelName = {
   ImChannelAccount: 'ImChannelAccount',
   ImUserBinding: 'ImUserBinding',
   ImChatMapping: 'ImChatMapping',
-  ImInboundMessage: 'ImInboundMessage'
+  ImInboundMessage: 'ImInboundMessage',
+  CronContinuitySnapshot: 'CronContinuitySnapshot',
+  CronHandoffRecord: 'CronHandoffRecord'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -3327,6 +3329,40 @@ export const ImInboundMessageScalarFieldEnum = {
 } as const
 
 export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
+
+
+export const CronContinuitySnapshotScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  workspaceId: 'workspaceId',
+  scheduleId: 'scheduleId',
+  taskId: 'taskId',
+  state: 'state',
+  cronExpression: 'cronExpression',
+  nextRunAt: 'nextRunAt',
+  checkpointId: 'checkpointId',
+  contextPayload: 'contextPayload',
+  lastReceiptId: 'lastReceiptId',
+  continuityNotes: 'continuityNotes',
+  capturedAt: 'capturedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CronContinuitySnapshotScalarFieldEnum = (typeof CronContinuitySnapshotScalarFieldEnum)[keyof typeof CronContinuitySnapshotScalarFieldEnum]
+
+
+export const CronHandoffRecordScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  fromInstanceId: 'fromInstanceId',
+  toInstanceId: 'toInstanceId',
+  handoffAt: 'handoffAt',
+  reason: 'reason',
+  createdAt: 'createdAt'
+} as const
+
+export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
 
 
 export const SortOrder = {

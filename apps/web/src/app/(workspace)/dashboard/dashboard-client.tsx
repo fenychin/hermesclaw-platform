@@ -26,6 +26,7 @@ import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { DOMAIN_LABEL, CAPABILITY_LABEL } from "@/lib/branding";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
 import { TodoPanel } from "./_components/todo-panel";
@@ -604,12 +605,12 @@ function RuntimeHealthSection() {
                         {inst.runtimeId}
                       </span>
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-accent/40 text-muted-foreground font-mono uppercase">
-                        {inst.executionDomain ?? "—"}
+                        {inst.executionDomain ? (DOMAIN_LABEL[inst.executionDomain] ?? inst.executionDomain) : "—"}
                       </span>
                     </div>
                     {inst.capabilityKey && (
                       <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
-                        {inst.capabilityKey}
+                        {CAPABILITY_LABEL[inst.capabilityKey] ?? inst.capabilityKey}
                       </div>
                     )}
                   </div>

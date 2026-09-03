@@ -292,7 +292,7 @@ export async function handleChatPost(
       const errMsg = err instanceof Error ? err.message : String(err);
       await writeAuditLog({
         actor: await actorFromSession(), action: "chat.dispatch.failed", targetType: "task", targetId: resolvedTaskId,
-        detail: `Hermes 任务派发失败: ${errMsg}`, riskLevel: "high", workspaceId: ctx.workspaceId,
+        detail: `ORRIX 任务派发失败: ${errMsg}`, riskLevel: "high", workspaceId: ctx.workspaceId,
         workflowRunId: resolvedWorkflowRunId, traceId,
         contextSnapshot: { error: errMsg, inputLength: dispatchInputText.length, inputHash: simpleHash(dispatchInputText) },
       }).catch(() => {});

@@ -228,8 +228,8 @@ async function defaultExecutor(
 ): Promise<RuntimeApprovalExecutorResult> {
   const note =
     request.domain === "openclaw"
-      ? "OpenClaw 默认占位执行"
-      : "Hermes 默认占位执行"
+      ? "ORRIX Edge 默认占位执行"
+      : "ORRIX Core 默认占位执行"
   return {
     success: true,
     result: {

@@ -59,7 +59,7 @@ export default function SkillsPage() {
                 onClick={handleSync}
                 disabled={syncing}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
-                title="从 OpenClaw Runtime 同步 clawhub 技能到技能库"
+                title="从 ORRIX Edge Runtime 同步技能目录到技能库"
               >
                 {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
                 {syncing ? "同步中…" : "从 Runtime 同步"}

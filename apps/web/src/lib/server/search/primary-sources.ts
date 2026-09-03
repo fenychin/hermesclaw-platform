@@ -29,7 +29,7 @@ type RoundResult = { title: string; url: string; snippet: string }
 
 async function fetchJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
   const res = await fetch(url, {
-    headers: { "User-Agent": "HermesClaw-DeepResearch/1.0 (research-agent)", ...headers },
+    headers: { "User-Agent": "ORRIX-DeepResearch/1.0 (research-agent)", ...headers },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -61,7 +61,7 @@ async function searchArxiv(query: string, limit: number): Promise<PrimarySourceR
     `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(`"${query}"`)}` +
     `&start=0&max_results=${limit}&sortBy=relevance&sortOrder=descending`
   const res = await fetch(url, {
-    headers: { "User-Agent": "HermesClaw-DeepResearch/1.0 (research-agent)" },
+    headers: { "User-Agent": "ORRIX-DeepResearch/1.0 (research-agent)" },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`arXiv HTTP ${res.status}`)

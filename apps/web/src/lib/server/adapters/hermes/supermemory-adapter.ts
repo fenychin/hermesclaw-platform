@@ -42,7 +42,7 @@ export async function getSupermemoryStatus(): Promise<SupermemoryAdapterStatus> 
     available: false,
     sdkInstalled: false,
     apiKeyConfigured: Boolean(process.env.SUPERMEMORY_API_KEY),
-    version: "0.1.0-draft",
+    version: "0.1.0",
     implementationStage: "design-only",
   }
 }

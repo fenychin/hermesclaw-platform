@@ -33,3 +33,23 @@ export const BRAND = {
 } as const;
 
 export type Brand = typeof BRAND;
+
+/**
+ * executionDomain → 对外域标签映射（UI Projection 专用）
+ *
+ * 键为后端契约中的内部 legacy 值（hermes / openclaw），
+ * 仅用于显示层投影，后端契约值不得改动。
+ */
+export const DOMAIN_LABEL: Record<string, string> = {
+  hermes: BRAND.controlPlane,
+  openclaw: BRAND.executionPlane,
+};
+
+/**
+ * capabilityKey → 对外能力标签映射（UI Projection 专用）
+ *
+ * 未命中的键由调用方回退显示原始 capabilityKey。
+ */
+export const CAPABILITY_LABEL: Record<string, string> = {
+  "default-hermes": "ORRIX Core 默认能力",
+};

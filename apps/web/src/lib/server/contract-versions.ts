@@ -11,6 +11,8 @@
  *   - v0.1.0：初始草稿
  *   - v0.2.0：ConnectorLease 新增 traceId / approvalSnapshotId / policySnapshotVersion
  *   - v1.0.0：MVP 发布版本
+ *   - v1.1.0：M11 Phase 1 记忆域五契约新增（MEMORY_CAPTURE / MEMORY_SEARCH /
+ *     MEMORY_DISTILL / SKILL_FORGE / CRON_CONTINUITY，MINOR 纯新增零破坏）
  */
 
 /** ConnectorLease 契约版本（含 traceId/approvalSnapshotId/policySnapshotVersion） */
@@ -28,8 +30,8 @@ export const EMAIL_CONNECTOR_CONTRACT_VERSION = "1.0.0"
 /** OpenClaw Adapter 契约版本 */
 export const OPENCLAW_ADAPTER_CONTRACT_VERSION = "1.0.0"
 
-/** Hermes Adapter 契约版本 */
-export const HERMES_ADAPTER_CONTRACT_VERSION = "1.0.0"
+/** Hermes Adapter 契约版本（M11 Phase 1：记忆域五契约新增，MINOR 纯新增零破坏） */
+export const HERMES_ADAPTER_CONTRACT_VERSION = "1.1.0"
 
 /** Industry Pack Loader 契约版本 */
 export const PACK_LOADER_CONTRACT_VERSION = "2.0.0"

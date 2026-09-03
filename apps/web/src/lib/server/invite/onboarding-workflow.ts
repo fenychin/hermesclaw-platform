@@ -84,7 +84,7 @@ export async function ensureOnboardingWorkflow(
       workspaceId,
       name: INVITE_ONBOARDING_WORKFLOW_NAME,
       description:
-        "通用邀约 onboarding workflow（Hermes 通用，不挂 Industry Pack；单步只读）",
+        "通用邀约 onboarding workflow（ORRIX 通用，不挂 Industry Pack；单步只读）",
       status: "active",
       nodes: "[]",
       edges: "[]",

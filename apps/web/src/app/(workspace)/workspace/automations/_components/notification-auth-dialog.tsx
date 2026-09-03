@@ -449,7 +449,7 @@ function OpenClawAuthBody({ onConnected }: { onConnected?: () => void }) {
           ))}
         </div>
         <p className="text-[10px] text-muted-foreground">
-          渠道凭据已在「设置 → 渠道」通过 OpenClaw 网关配置（SecretRef 管理），这里只需填投递目标。
+          渠道凭据已在「设置 → 渠道」通过 ORRIX Edge 网关配置（SecretRef 管理），这里只需填投递目标。
         </p>
       </div>
       <div className="space-y-1.5">

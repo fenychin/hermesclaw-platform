@@ -1,5 +1,5 @@
 # HermesClaw Docker cron — alpine crond crontab
-# D-P0-7 修复：镜像 vercel.json 中定义的 16 个 cron（schedule 与 vercel.json 完全一致）。
+# D-P0-7 修复：镜像 vercel.json 中定义的 19 个 cron（schedule 与 vercel.json 完全一致）。
 # 调用 app 容器的 HTTP 端点，使用 CRON_SECRET 鉴权
 # alpine + busybox wget 替代 supercronic + curl（避免 apk add 网络依赖）
 # 用 Authorization: Bearer 头传递密钥（cron-auth.ts L-1 修复后仅接受 Bearer 头）
@@ -36,6 +36,14 @@
 # /api/cron/memory-consolidation — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
 # P0-1 修复:激活记忆体自我进化,mid → long 升格 + long 去重融合
 0 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/memory-consolidation" || true
+
+# /api/cron/memory-distill — 每天 02:30 UTC（北京 10:30）（vercel: "30 2 * * *"）
+# M11 B3:梦境提炼,启发式 findings + skill-candidate 锻造入审批链 + short→mid 晋升
+30 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/memory-distill" || true
+
+# /api/cron/cron-continuity — 每天 02:45 UTC（北京 10:45）（vercel: "45 2 * * *"）
+# M11 B4:连续性对账,快照捕获/恢复/刷新/暂停四向对账(交接/接管为实例层显式事件)
+45 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/cron-continuity" || true
 
 # ── D-P0-7 修复：补全邀约闭环 + 监控类 cron（6 个）──
 

@@ -20,7 +20,7 @@ const HELP_TEXT = [
 ].join("\n")
 
 const BIND_PROMPT_TEXT = [
-  "你的 IM 账号尚未绑定 HermesClaw 用户：",
+  "你的 IM 账号尚未绑定 ORRIX 用户：",
   "1. 登录 Web 端，在「IM 绑定」页生成 6 位绑定码；",
   "2. 10 分钟内在本会话回复：/bind <绑定码>。",
   "发送 /help 查看可用命令。",

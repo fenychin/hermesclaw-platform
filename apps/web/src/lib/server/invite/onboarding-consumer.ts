@@ -265,7 +265,7 @@ async function processOne(
           externalEffects: "NONE",
           reason:
             "P0 onboarding 是单步只读 WorkflowRun，nodes=[]；" +
-            "无 connector.execute / 无 LLM 调用，按 Hermes-Claw §6.2 ActionReceipt 治理约定，receipt 在本场景不适用。",
+            "无 connector.execute / 无 LLM 调用，按 ORRIX §6.2 ActionReceipt 治理约定，receipt 在本场景不适用。",
         },
       })
       return {

@@ -27,6 +27,7 @@ import type {
 } from './types'
 import { hermesMock } from './mock'
 import { assembleHermesPrompt } from './prompt-assembler'
+import { reportHermesUnreachable } from './degradation-audit'
 
 /**
  * Hermes 统一 HTTP 客户端
@@ -64,20 +65,28 @@ class HermesClient {
 
     const url = `${this.config.baseUrl}/v${this.config.version}${path}`
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Hermes-Version': this.config.version,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.config.timeout),
-    })
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Hermes-Version': this.config.version,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.config.timeout),
+      })
+    } catch (err) {
+      // P3-3：fetch 级失败（连接拒绝/DNS/超时）= 服务不可达，写审计后按原语义抛出，
+      // 由上层 adapter 降级协议转为 error + degradedTo
+      reportHermesUnreachable(path, err)
+      throw err
+    }
 
     if (!res.ok) {
       const errorBody = await res.text().catch(() => '无法读取错误响应体')
       throw new Error(
-        `[Hermes API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
+        `[ORRIX Core API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
       )
     }
 

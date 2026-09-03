@@ -1052,7 +1052,7 @@ export default function ChannelsPage() {
       <div className="space-y-6">
         <PageHeader
           title="渠道"
-          description="管理 OpenClaw 投递渠道配置与连接健康状态。"
+          description="管理 ORRIX Edge 投递渠道配置与连接健康状态。"
         />
         <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
           <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
@@ -1256,7 +1256,7 @@ export default function ChannelsPage() {
                 确认删除渠道「{CHANNEL_LABELS[pendingDelete.channel as ChannelType] ?? pendingDelete.channel}」？
               </p>
               <div className="text-xs text-hint space-y-1.5 leading-relaxed">
-                <p>• 该操作将调用 OpenClaw Gateway 移除渠道配置</p>
+                <p>• 该操作将调用 ORRIX Edge Gateway 移除渠道配置</p>
                 {pendingDelete.secretId ? (
                   <p>• 关联的 SecretRef（加密凭据）将同步删除，避免凭据残留</p>
                 ) : (

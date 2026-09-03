@@ -13,6 +13,11 @@ export const DOMAIN_OWNERSHIP = {
     'IndustryIntelSnapshot', // 行业情报总快照（Hermes 缓存层）
     'SandboxScenarioRequest', // 沙盘推演请求（Hermes 任务编排）
     'ScenarioResult',    // 沙盘推演结果（Hermes WorkflowRun 汇总裁定）
+    'MemoryCapture',     // 记忆捕获（M11 Phase 1 记忆域五契约）
+    'MemorySearch',      // 记忆检索（M11 Phase 1 记忆域五契约）
+    'MemoryDistill',     // 梦境提炼（M11 Phase 1 记忆域五契约）
+    'SkillForge',        // 技能锻造（M11 Phase 1 记忆域五契约）
+    'CronContinuity',    // Cron 记忆连续性（M11 Phase 1 记忆域五契约）
   ],
   // OpenClaw Execution Runtime 拥有的契约（仅 openclaw-adapter 包可写入）
   OPENCLAW_OWNED: [

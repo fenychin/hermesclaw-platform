@@ -108,7 +108,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">联系邮箱</label>
           <input
             type="email"
-            defaultValue="admin@hermesclaw.com"
+            defaultValue="admin@orrix.ai"
             className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业联系邮箱"
           />

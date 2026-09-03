@@ -732,10 +732,10 @@ function isPartialCapability(capabilityKey: string): boolean {
 /** 返回指定 partial capability 的原因说明。 */
 function getPartialCapabilityReason(capabilityKey: string): string {
   if (capabilityKey === "hermes.memory") {
-    return `当前 hermes mcp serve 版本未暴露 memory 读写 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+    return `Phase 3 D1-a 桥接器已承载精确 key 记忆读写（经 hermes.memory remote-call 可 success），pattern 检索上游暂不支持，整体维持 partial；调用方按降级协议回退 hermes.kernel.memory（Prisma MemoryService 兜底）`
   }
   if (capabilityKey === "hermes.skill") {
-    return `当前 hermes mcp serve 版本未暴露通用 skill 执行 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+    return `当前 Runtime MCP 服务未暴露通用 skill 执行 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
   }
   return `capability ${capabilityKey} 当前不可用，原因待确认`
 }

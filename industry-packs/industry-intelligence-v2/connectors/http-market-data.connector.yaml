@@ -17,7 +17,7 @@ config:
   retryBackoffMs: 1000
   headers:
     Accept: application/json
-    User-Agent: HermesClaw-IndustryIntel/2.0
+    User-Agent: ORRIX-IndustryIntel/2.0
   endpoints:
     capitalFlow: /api/v2/market/capital-flow
     marketTrend: /api/v2/market/trends

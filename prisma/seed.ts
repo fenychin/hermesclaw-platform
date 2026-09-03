@@ -105,8 +105,8 @@ async function main() {
     console.error('   请在 .env 或环境中设置 ADMIN_PASSWORD 后重试。')
     process.exit(1)
   }
-  // P0-004: admin 邮箱也可配置，默认仍为 admin@hermesclaw.ai 但可通过 ADMIN_EMAIL 覆盖
-  const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@hermesclaw.ai'
+  // P0-004: admin 邮箱也可配置，默认仍为 admin@orrix.ai 但可通过 ADMIN_EMAIL 覆盖
+  const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@orrix.ai'
   const hashedPassword = await bcrypt.hash(rawAdminPassword, 12)
   await prisma.user.upsert({
     where: { email: adminEmail },

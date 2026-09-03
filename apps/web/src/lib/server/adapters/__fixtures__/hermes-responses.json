@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "responses": {
     "/workflows/run": {
       "executionId": "mock-exec-001",
@@ -49,7 +49,7 @@
     },
     "/health": {
       "ok": true,
-      "version": "mock-0.3.2",
+      "version": "mock-0.21.0",
       "latencyMs": 0
     }
   }

@@ -108,7 +108,7 @@ export function buildResearchComposePrompt(
     ? "本任务 chartPolicy=disabled,charts 字段必须是空数组 []"
     : "本任务 chartPolicy=evidence-only,每个 chart 必须 sourceRefs.length >= 1 且 series.values 全部为有限数(不含 Infinity / NaN)"
 
-  return `你是 Hermes 研究报告撰写员。严格按 ResearchReportV2 JSON Schema 输出,不得输出 Markdown 包裹、不得使用 code fence、不得在 JSON 之外追加任何解释。
+  return `你是 ORRIX 研究报告撰写员。严格按 ResearchReportV2 JSON Schema 输出,不得输出 Markdown 包裹、不得使用 code fence、不得在 JSON 之外追加任何解释。
 
 ## JSON Schema
 ${COMPOSE_JSON_SCHEMA_HINT}

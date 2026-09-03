@@ -97,7 +97,7 @@ const mockHandlers: Record<string, (body: unknown) => unknown> = {
   },
 
   '/health': (): HermesHealthCheckResponse => {
-    return { ok: true, version: 'mock-0.3.2', latencyMs: 0 }
+    return { ok: true, version: 'mock-0.21.0', latencyMs: 0 }
   },
 }
 
@@ -119,17 +119,17 @@ export const hermesMock = {
     // 放在 handle 入口而非模块顶层，避免 Next.js 构建时模块加载失败
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
-        '[Hermes Mock] 生产环境禁止调用 mock handle。' +
+        '[ORRIX Core Mock] 生产环境禁止调用 mock handle。' +
         '请检查 ADAPTER_CONFIG.hermes.useMock 配置或 client.ts 的 useMock getter 是否失效。',
       )
     }
     const handler = mockHandlers[path]
     if (!handler) {
       throw new Error(
-        `[Hermes Mock] 未注册的 Mock 路由: ${path}，请在 mock.ts 中添加对应处理器`
+        `[ORRIX Core Mock] 未注册的 Mock 路由: ${path}，请在 mock.ts 中添加对应处理器`
       )
     }
-    console.info(`[Hermes Mock] ${path} →`, JSON.stringify(body).slice(0, 200))
+    console.info(`[ORRIX Core Mock] ${path} →`, JSON.stringify(body).slice(0, 200))
     return handler(body)
   },
 }

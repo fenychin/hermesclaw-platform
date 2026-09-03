@@ -430,7 +430,7 @@ async function processEmailOne(
           : AuditAction.INVITE_EMAIL_OUTBOX_RETRY_SCHEDULED,
         targetType: "InviteEmailOutbox",
         targetId: row.outboxId,
-        detail: `邀约邮件投递失败 (OpenClaw dispatchTask): ${errorMsg}`,
+        detail: `邀约邮件投递失败 (ORRIX Edge dispatchTask): ${errorMsg}`,
         riskLevel: "medium",
         triggeredBy: "system",
         workflowRunId,

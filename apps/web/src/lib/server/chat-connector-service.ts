@@ -665,7 +665,7 @@ async function runConnectorCall(input: RunConnectorCallInput): Promise<string> {
 
     if (!execResult.success) {
       // OpenClaw 执行器内部已捕获错误并记录事件/回执
-      throw new Error(execResult.failureReason ?? "OpenClaw 执行失败");
+      throw new Error(execResult.failureReason ?? "ORRIX Edge 执行失败");
     }
 
     // ── 持久化 ExecutionSummary ────────────────────────────────────

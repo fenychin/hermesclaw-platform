@@ -494,7 +494,7 @@ export default function ForeignTradePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           connectorId: emailConnector.id,
-          from: { address: "sales@hermesclaw.ai", name: "外贸销售主管" },
+          from: { address: "sales@orrix.ai", name: "外贸销售主管" },
           to: [{ address: recipientAddress, name: selectedInquiry.customerName }],
           subject: emailSubject,
           bodyHtml: `<p>${emailBody.replace(/\n/g, "<br/>")}</p>`,

@@ -79,7 +79,7 @@ export class HermesWorkflowError extends Error {
     public readonly reason: string,
     public readonly cause?: unknown,
   ) {
-    super(`Hermes research workflow [${nodeId}] 失败: ${reason}`)
+    super(`ORRIX research workflow [${nodeId}] 失败: ${reason}`)
     this.name = "HermesWorkflowError"
   }
 }
@@ -358,7 +358,7 @@ async function nodeEvidenceAcquire(
     if (!validated.success) {
       throw new HermesWorkflowError(
         "research.evidence.acquire",
-        `OpenClaw 返的 EvidencePack 不符合 schema: ${validated.error.issues
+        `ORRIX Edge 返的 EvidencePack 不符合 schema: ${validated.error.issues
           .map((i) => i.path.join(".") + ": " + i.message)
           .join("; ")}`,
       )
@@ -388,7 +388,7 @@ async function nodeEvidenceAcquire(
         traceId: auditAudit.traceId,
         taskId: auditAudit.taskId,
         workflowRunId: auditAudit.workflowRunId,
-        detail: `OpenClaw evidence 全部失败(failureCount=${validated.data.failureCount});evidence-insufficient`,
+        detail: `ORRIX Edge evidence 全部失败(failureCount=${validated.data.failureCount});evidence-insufficient`,
         contextSnapshot: {
           failureCount: validated.data.failureCount,
         },
@@ -775,7 +775,7 @@ export async function startResearchWorkflow(
       input,
       deps,
       profile: resolvedProfile,
-      reason: "evidence-insufficient:OpenClaw evidence 全部失败",
+      reason: "evidence-insufficient:ORRIX Edge evidence 全部失败",
       policyHints,
       evidence,
       evaluation: {
@@ -796,7 +796,7 @@ export async function startResearchWorkflow(
         trigger: { triggered: true },
         analysis: { provider: null, model: null, durationSeconds: 0 },
         proposal: null,
-        reportMd: "evidence-insufficient: OpenClaw evidence 全部失败",
+        reportMd: "evidence-insufficient: ORRIX Edge evidence 全部失败",
         logSample: [],
         version: "1.0.0",
         reportType: "harness",
@@ -805,7 +805,7 @@ export async function startResearchWorkflow(
         {
           code: "EVIDENCE_FABRICATION",
           severity: "high",
-          detail: "evidence-insufficient:OpenClaw evidence 全部失败",
+          detail: "evidence-insufficient:ORRIX Edge evidence 全部失败",
         },
       ],
     })

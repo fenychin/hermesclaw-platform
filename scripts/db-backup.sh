@@ -215,6 +215,61 @@ verify_restore() {
   return 0
 }
 
+# ─── 步骤 3.5: Hermes 记忆卷备份（P3-2，M11 Phase 3）──────────────
+# 备份 hermes_memory_data named volume（容器内挂载于 /opt/data/memories，
+# 即 hermes-agent 文件式记忆 MEMORY.md 所在目录）。
+# docker/卷缺失时仅告警跳过；备份本身失败则整体失败（与 verify_restore 一致）。
+backup_memory_volume() {
+  if ! command -v docker &>/dev/null; then
+    warn "docker 未安装，跳过 Hermes 记忆卷备份"
+    return 0
+  fi
+
+  local volume_name="${HERMES_MEMORY_VOLUME:-}"
+  if [ -z "$volume_name" ]; then
+    volume_name=$(docker volume ls --format '{{.Name}}' | grep 'hermes_memory_data$' | head -n1 || true)
+  fi
+  if [ -z "$volume_name" ]; then
+    warn "未找到 hermes_memory_data 卷（可设 HERMES_MEMORY_VOLUME 显式指定），跳过记忆卷备份"
+    return 0
+  fi
+
+  local timestamp
+  timestamp=$(date '+%Y%m%d-%H%M%S')
+  local mem_backup_file="${BACKUP_DIR}/hermes-memory-${timestamp}.tar.gz"
+  local mem_backup_meta="${mem_backup_file}.meta"
+
+  log "开始备份 Hermes 记忆卷: ${volume_name}"
+  if ! docker run --rm \
+      -v "${volume_name}:/data:ro" \
+      -v "${BACKUP_DIR}:/backup" \
+      alpine tar czf "/backup/$(basename "$mem_backup_file")" -C /data .; then
+    err "Hermes 记忆卷备份失败 (${volume_name})"
+    return 1
+  fi
+
+  {
+    echo "backup_file: $(basename "$mem_backup_file")"
+    echo "timestamp: $timestamp"
+    echo "volume: ${volume_name}"
+    echo "file_size: $(stat -c%s "$mem_backup_file" 2>/dev/null || echo 'unknown')"
+    echo "checksum: $(sha256sum "$mem_backup_file" | cut -d' ' -f1)"
+  } > "$mem_backup_meta"
+
+  local size
+  size=$(du -h "$mem_backup_file" | cut -f1)
+  log "记忆卷备份完成: ${mem_backup_file} (${size})"
+
+  # 月初归档（对齐数据库月归档策略）
+  if [ "$(date '+%d')" = "01" ]; then
+    cp "$mem_backup_file" "${MONTHLY_DIR}/hermes-memory-$(date '+%Y%m').tar.gz"
+    cp "$mem_backup_meta" "${MONTHLY_DIR}/hermes-memory-$(date '+%Y%m').tar.gz.meta"
+    log "记忆卷月度归档已保存"
+  fi
+
+  upload_to_oss "$mem_backup_file"
+}
+
 # ─── 主流程 ───────────────────────────────────────
 main() {
   echo "============================================="
@@ -232,6 +287,9 @@ main() {
 
   upload_to_oss "$backup_file"
   cleanup_old
+
+  # P3-2：Hermes 记忆卷备份（hermes_memory_data → tar.gz + meta → OSS）
+  backup_memory_volume
 
   # 恢复验证：每周日执行一次
   if [ "$(date '+%u')" = "7" ]; then

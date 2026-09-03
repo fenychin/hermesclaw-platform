@@ -42,7 +42,7 @@ export class HermesEvaluatorParseError extends Error {
     public readonly cause: unknown,
   ) {
     super(
-      `Hermes Semantic Evaluator 解析失败: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `ORRIX Semantic Evaluator 解析失败: ${cause instanceof Error ? cause.message : String(cause)}`,
     )
     this.name = "HermesEvaluatorParseError"
   }

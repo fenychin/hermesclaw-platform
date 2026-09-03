@@ -17,7 +17,7 @@ import { hermesClient } from "@/lib/server/adapters/hermes"
 import { startWorkflowRun, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { TypedTaskInputSchema } from "@orrix/agent-os/event-contracts"
 import { isCriticalActionType, getCriticalActionTypes } from "@/lib/server/check-automation-gate"
-import { TaskInputValidationError, HermesApiError } from "@/lib/server/exceptions"
+import { TaskInputValidationError, UpstreamApiError } from "@/lib/server/exceptions"
 import { randomUUID } from "crypto"
 
 /**
@@ -249,7 +249,7 @@ export class WorkflowSchedulerService {
           },
         })
 
-        throw new HermesApiError(`ORRIX Core 执行工作流失败：${message}`)
+        throw new UpstreamApiError(`ORRIX Core 执行工作流失败：${message}`)
       }
     } else {
       // 本地新引擎异步执行

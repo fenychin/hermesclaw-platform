@@ -54,7 +54,7 @@ function formatEvidenceWhiteList(
 export function buildResearchRewritePrompt(
   input: ResearchRewritePromptInput,
 ): string {
-  return `你是 Hermes 研究报告修正员。基于已收集的 EvidencePack 修正原报告,严格按 ResearchReportV2 JSON 输出。
+  return `你是 ORRIX 研究报告修正员。基于已收集的 EvidencePack 修正原报告,严格按 ResearchReportV2 JSON 输出。
 
 ## 严禁（违反任一 → 整个 rewrite 视为 fabrication,quality 走 blocked）
 1. **不得** 引入任何新 evidenceId / sourceId（只能引用下方白名单）

@@ -43,8 +43,8 @@ export const INDUSTRY_OPTIONS = [
 
 /** action → 来源描述 */
 const ACTION_INFER_MAP: Record<string, string> = {
-  "conversation.create": "Hermes 对话 · 新建",
-  "conversation.message": "Hermes 对话 · 新消息",
+  "conversation.create": "ORRIX 对话 · 新建",
+  "conversation.message": "ORRIX 对话 · 新消息",
   "task.create": "任务 · 新建",
   "task.dispatch": "任务 · 已派发",
   "task.cancel": "任务 · 已取消",
@@ -77,7 +77,7 @@ function inferSource(record: RecentRecordItem): string {
   // fallback：旧版兼容
   switch (record.type) {
     case "conversation":
-      return "Hermes 对话";
+      return "ORRIX 对话";
     case "task": {
       const status = record.meta?.status as string | undefined;
       const statusLabel =

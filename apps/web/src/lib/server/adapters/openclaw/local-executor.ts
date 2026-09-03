@@ -217,7 +217,7 @@ export async function executeLocalTask(
         `Looking forward to your reply and the opportunity to work together.`,
         '',
         `Best regards,`,
-        `Hermes Foreign Trade Team`
+        `ORRIX Foreign Trade Team`
       ].join('\n')
       llmOutput = {
         result: {

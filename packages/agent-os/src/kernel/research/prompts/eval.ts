@@ -58,7 +58,7 @@ export function buildResearchQualityEvalPrompt(
         .join("\n")
     : "  (无)"
 
-  return `你是 Hermes 研究报告质量评估师。严格按 EvaluationReport JSON Schema 输出,不得输出 Markdown 包裹、不得使用 code fence。
+  return `你是 ORRIX 研究报告质量评估师。严格按 EvaluationReport JSON Schema 输出,不得输出 Markdown 包裹、不得使用 code fence。
 
 ## JSON Schema
 ${EVAL_JSON_SCHEMA_HINT}

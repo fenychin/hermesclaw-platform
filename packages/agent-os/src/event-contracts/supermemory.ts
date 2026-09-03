@@ -29,7 +29,8 @@ import { z } from "zod"
  * @module event-contracts
  */
 
-export const SUPERMEMORY_VERSION = "0.1.0-draft"
+// M11 Phase 1 定面：去 -draft 后缀，schema 冻结承诺（docs/m11-phase1-contract-1.1.0-design.md §3.2）
+export const SUPERMEMORY_VERSION = "0.1.0"
 
 /**
  * Supermemory Ingest 状态
@@ -52,6 +53,12 @@ export const SupermemoryTierSchema = z.enum([
   "org",      // org-level SOP
 ])
 export type SupermemoryTier = z.infer<typeof SupermemoryTierSchema>
+
+/**
+ * Supermemory 运行模式（单源枚举：memory-search.ts 等下游契约跨文件复用）
+ */
+export const SupermemoryModeSchema = z.enum(["remote", "local-fallback", "unavailable"])
+export type SupermemoryMode = z.infer<typeof SupermemoryModeSchema>
 
 /**
  * Supermemory 摄入请求
@@ -143,7 +150,7 @@ export type SupermemoryMemoryEntry = z.infer<typeof SupermemoryMemoryEntrySchema
 export const SupermemoryRetrieveResultSchema = z.object({
   status: z.enum(["success", "degraded", "error"]),
   entries: z.array(SupermemoryMemoryEntrySchema).default([]),
-  mode: z.enum(["remote", "local-fallback", "unavailable"]),
+  mode: SupermemoryModeSchema,
   reason: z.string().optional(),
   nextStep: z.string().optional(),
 })

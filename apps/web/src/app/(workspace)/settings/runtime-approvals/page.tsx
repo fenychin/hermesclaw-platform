@@ -269,7 +269,7 @@ export default function RuntimeApprovalsPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {/* 域标识（区分 Hermes / OpenClaw） */}
+                    {/* 域标识（区分 ORRIX Core / ORRIX Edge） */}
                     <span
                       className={cn(
                         "text-[10px] px-2 py-0.5 rounded-full font-bold border",
@@ -281,12 +281,12 @@ export default function RuntimeApprovalsPage() {
                       {isOpenclaw ? (
                         <span className="flex items-center gap-1">
                           <Cloud className="size-3" />
-                          OpenClaw
+                          ORRIX Edge
                         </span>
                       ) : (
                         <span className="flex items-center gap-1">
                           <Server className="size-3" />
-                          Hermes
+                          ORRIX Core
                         </span>
                       )}
                     </span>
@@ -482,7 +482,7 @@ export default function RuntimeApprovalsPage() {
             </p>
             <p className="mt-1">
               M8 演示期间，Runtime 处理由真实 CLI 子进程（或 DB 记录）驱动，
-              部分 OpenClaw 操作（如设备配对）需要真实硬件扫码，演示期间可能显示"无记录"。
+              部分 ORRIX Edge 操作（如设备配对）需要真实硬件扫码，演示期间可能显示"无记录"。
             </p>
           </div>
         </div>

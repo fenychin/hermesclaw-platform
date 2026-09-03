@@ -68,7 +68,7 @@ export function buildResearchPlanPrompt(input: ResearchPlanPromptInput): string 
         .join("\n")
     : "  (无)"
 
-  return `你是 Hermes 研究规划师。按以下 ResearchPlan JSON Schema 严格输出,不得输出 Markdown 包裹、不得使用 code fence、不得附加任何解释。
+  return `你是 ORRIX 研究规划师。按以下 ResearchPlan JSON Schema 严格输出,不得输出 Markdown 包裹、不得使用 code fence、不得附加任何解释。
 
 ## JSON Schema（必须严格遵守）
 ${PLAN_JSON_SCHEMA_HINT}

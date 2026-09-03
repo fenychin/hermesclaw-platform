@@ -89,6 +89,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # R3：hermes 不进 app 启动阻塞路径——仅排序不等待健康，hermes 故障不得拖累 chat 主链路启动
+      hermes:
+        condition: service_started
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
@@ -188,6 +191,10 @@ services:
       # 同主机 docker-compose 内走服务名；不启用可留空（TS adapter 自动降级）
       VISION_OCR_URL: ${VISION_OCR_URL:-http://vision-ocr-service:8101}
       VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+
+      # ── Hermes 记忆桥接（P3-2 / M11 Phase 3）──
+      # 同主机 compose 内走 hermes 服务名；桥接器为薄 sidecar（D1-a），仅容器内网络可达
+      HERMES_API_URL: ${HERMES_API_URL:-http://hermes:8000}
 
       # ── 反向代理 IP 透传（P1-1 修复）──
       # Nginx 反代场景：信任 1 跳 X-Forwarded-For；Cloudflare+Nginx 双层设为 2
@@ -541,6 +548,45 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # ── Hermes 记忆桥接服务（P3-2 / M11 Phase 3，D1-a 薄 sidecar）──
+  # 基座 nousresearch/hermes-agent:v2026.8.31（D4 血统纪律，启动时校验镜像血统）
+  # 零记忆逻辑纯协议翻译：契约 1.1.0 HTTP 面 → 上游文件式 MemoryStore
+  hermes:
+    build:
+      context: ../apps/hermes-bridge
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # 仅容器内网络可达，不映射宿主机端口
+    expose:
+      - "8000"
+    environment:
+      # 记忆存储根目录（桥接器在该目录下维护 hermes-memory/ 工作区）
+      HERMES_HOME: /opt/data
+    volumes:
+      # 记忆数据持久化：named volume，容器内 UID 10000 属主由镜像预置
+      - hermes_memory_data:/opt/data/memories
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   pgdata:
     labels:
@@ -561,6 +607,10 @@ volumes:
   vision_ocr_models:
     labels:
       - "hermesclaw.volume=vision_ocr_models"
+      - "hermesclaw.environment=production"
+  hermes_memory_data:
+    labels:
+      - "hermesclaw.volume=hermes_memory_data"
       - "hermesclaw.environment=production"
 
 networks:

@@ -375,7 +375,7 @@ export async function executeSkillNode(
   try {
     receipt = await openclawClient.executeTask(envelope)
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : 'OpenClaw 执行异常'
+    const errorMsg = err instanceof Error ? err.message : 'ORRIX Edge 执行异常'
     logger.error(`[skill-executor] 技能 ${skill.name} 执行失败`, {
       skillId,
       error: errorMsg

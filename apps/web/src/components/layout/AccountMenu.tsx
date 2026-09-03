@@ -275,7 +275,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
           {/* 文档 */}
           <a
-            href="https://hermesclaw.ai/docs"
+            href="https://orrix.ai/docs"
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeMenu}

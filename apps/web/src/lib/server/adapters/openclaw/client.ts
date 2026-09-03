@@ -78,7 +78,7 @@ class OpenClawClient {
     if (!res.ok) {
       const errorBody = await res.text().catch(() => '无法读取错误响应体')
       throw new Error(
-        `[OpenClaw API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
+        `[ORRIX Edge API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
       )
     }
 

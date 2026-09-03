@@ -274,7 +274,7 @@ export default function SupermemoryPage() {
                 M12 升级路径
               </h3>
               <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal pl-4">
-                <li>实现 <code className="text-foreground">packages/openclaw-adapter/src/supermemory-client.ts</code>（OpenClaw 层 HTTP 调用）</li>
+                <li>实现 <code className="text-foreground">packages/openclaw-adapter/src/supermemory-client.ts</code>（ORRIX Edge 层 HTTP 调用）</li>
                 <li>配置 <code className="text-foreground">SUPERMEMORY_API_KEY</code> 环境变量</li>
                 <li>在 <code className="text-foreground">SupermemoryAdapter</code> 中替换 stub 为真实调用</li>
                 <li>在 <code className="text-foreground">MemoryService.createMemory</code> 钩子中触发 ingest</li>
@@ -287,7 +287,7 @@ export default function SupermemoryPage() {
         {/* 契约版本 */}
         <div className="flex items-center justify-center gap-2 text-[10px] text-hint">
           <Database className="size-3" />
-          <span>SUPERMEMORY_VERSION = "0.1.0-draft"</span>
+          <span>SUPERMEMORY_VERSION = "0.1.0"</span>
           <span>·</span>
           <span>event-contracts/src/supermemory.ts</span>
         </div>

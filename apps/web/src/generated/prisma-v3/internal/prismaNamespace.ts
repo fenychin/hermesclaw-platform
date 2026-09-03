@@ -541,7 +541,9 @@ export const ModelName = {
   ImChannelAccount: 'ImChannelAccount',
   ImUserBinding: 'ImUserBinding',
   ImChatMapping: 'ImChatMapping',
-  ImInboundMessage: 'ImInboundMessage'
+  ImInboundMessage: 'ImInboundMessage',
+  CronContinuitySnapshot: 'CronContinuitySnapshot',
+  CronHandoffRecord: 'CronHandoffRecord'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -557,7 +559,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -12253,6 +12255,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    CronContinuitySnapshot: {
+      payload: Prisma.$CronContinuitySnapshotPayload<ExtArgs>
+      fields: Prisma.CronContinuitySnapshotFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.CronContinuitySnapshotFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.CronContinuitySnapshotFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        findFirst: {
+          args: Prisma.CronContinuitySnapshotFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.CronContinuitySnapshotFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        findMany: {
+          args: Prisma.CronContinuitySnapshotFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>[]
+        }
+        create: {
+          args: Prisma.CronContinuitySnapshotCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        createMany: {
+          args: Prisma.CronContinuitySnapshotCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.CronContinuitySnapshotCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>[]
+        }
+        delete: {
+          args: Prisma.CronContinuitySnapshotDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        update: {
+          args: Prisma.CronContinuitySnapshotUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        deleteMany: {
+          args: Prisma.CronContinuitySnapshotDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.CronContinuitySnapshotUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.CronContinuitySnapshotUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>[]
+        }
+        upsert: {
+          args: Prisma.CronContinuitySnapshotUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronContinuitySnapshotPayload>
+        }
+        aggregate: {
+          args: Prisma.CronContinuitySnapshotAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateCronContinuitySnapshot>
+        }
+        groupBy: {
+          args: Prisma.CronContinuitySnapshotGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CronContinuitySnapshotGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.CronContinuitySnapshotCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CronContinuitySnapshotCountAggregateOutputType> | number
+        }
+      }
+    }
+    CronHandoffRecord: {
+      payload: Prisma.$CronHandoffRecordPayload<ExtArgs>
+      fields: Prisma.CronHandoffRecordFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.CronHandoffRecordFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.CronHandoffRecordFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        findFirst: {
+          args: Prisma.CronHandoffRecordFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.CronHandoffRecordFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        findMany: {
+          args: Prisma.CronHandoffRecordFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>[]
+        }
+        create: {
+          args: Prisma.CronHandoffRecordCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        createMany: {
+          args: Prisma.CronHandoffRecordCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.CronHandoffRecordCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>[]
+        }
+        delete: {
+          args: Prisma.CronHandoffRecordDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        update: {
+          args: Prisma.CronHandoffRecordUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        deleteMany: {
+          args: Prisma.CronHandoffRecordDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.CronHandoffRecordUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.CronHandoffRecordUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>[]
+        }
+        upsert: {
+          args: Prisma.CronHandoffRecordUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CronHandoffRecordPayload>
+        }
+        aggregate: {
+          args: Prisma.CronHandoffRecordAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateCronHandoffRecord>
+        }
+        groupBy: {
+          args: Prisma.CronHandoffRecordGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CronHandoffRecordGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.CronHandoffRecordCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CronHandoffRecordCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -15394,6 +15544,40 @@ export const ImInboundMessageScalarFieldEnum = {
 export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
 
 
+export const CronContinuitySnapshotScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  workspaceId: 'workspaceId',
+  scheduleId: 'scheduleId',
+  taskId: 'taskId',
+  state: 'state',
+  cronExpression: 'cronExpression',
+  nextRunAt: 'nextRunAt',
+  checkpointId: 'checkpointId',
+  contextPayload: 'contextPayload',
+  lastReceiptId: 'lastReceiptId',
+  continuityNotes: 'continuityNotes',
+  capturedAt: 'capturedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CronContinuitySnapshotScalarFieldEnum = (typeof CronContinuitySnapshotScalarFieldEnum)[keyof typeof CronContinuitySnapshotScalarFieldEnum]
+
+
+export const CronHandoffRecordScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  fromInstanceId: 'fromInstanceId',
+  toInstanceId: 'toInstanceId',
+  handoffAt: 'handoffAt',
+  reason: 'reason',
+  createdAt: 'createdAt'
+} as const
+
+export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -15918,6 +16102,8 @@ export type GlobalOmitConfig = {
   imUserBinding?: Prisma.ImUserBindingOmit
   imChatMapping?: Prisma.ImChatMappingOmit
   imInboundMessage?: Prisma.ImInboundMessageOmit
+  cronContinuitySnapshot?: Prisma.CronContinuitySnapshotOmit
+  cronHandoffRecord?: Prisma.CronHandoffRecordOmit
 }
 
 /* Types for Logging */

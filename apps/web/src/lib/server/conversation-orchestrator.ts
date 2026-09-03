@@ -271,7 +271,7 @@ function buildBlockedAnswer(
     status: "blocked",
     executiveSummary: [
       `当前请求被识别为"${intentLabels[intent]}"意图，本批回答通道暂不支持此类操作。`,
-      "该请求需要后续受控工作流（Hermes + OpenClaw）支持，已阻断以避免未授权执行。",
+      "该请求需要后续受控工作流（ORRIX Core + ORRIX Edge）支持，已阻断以避免未授权执行。",
     ],
     sections: [
       {

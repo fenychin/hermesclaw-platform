@@ -261,7 +261,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
           <Settings className="size-3.5 text-primary" />
           项目配置与上下文
         </span>
-        <span className="text-hint text-[10px]">Hermes 实时生效</span>
+        <span className="text-hint text-[10px]">ORRIX 实时生效</span>
       </div>
 
       {error && (

@@ -121,6 +121,9 @@ x-app-common: &app-common
     VISION_OCR_URL: ${VISION_OCR_URL:-http://vision-ocr-service:8101}
     VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
 
+    # ── Hermes 记忆桥接（P3-2，hermes 服务定义于 docker-compose.prod.yml）──
+    HERMES_API_URL: ${HERMES_API_URL:-http://hermes:8000}
+
     # ── 反向代理 IP 透传（P1-1：信任 1 跳 XFF）──
     TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
 

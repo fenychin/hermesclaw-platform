@@ -682,7 +682,7 @@ export class GatewayWsClient {
         mode: "backend",
       },
       auth: { token },
-      userAgent: `HermesClaw/${this.clientVersion} gateway-ws-client`,
+      userAgent: `ORRIX/${this.clientVersion} gateway-ws-client`,
     }
 
     return this.request<GatewayHelloOk>("connect", params, {

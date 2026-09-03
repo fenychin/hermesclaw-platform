@@ -289,7 +289,7 @@ function ChannelUpsertDialog({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={100}
-              placeholder="如：Hermes 飞书机器人"
+              placeholder="如：ORRIX 飞书机器人"
               className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
             />
           </div>

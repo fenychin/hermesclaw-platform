@@ -120,3 +120,13 @@ artifacts/verification/lint-full-output.json
 # Agent 工作区配置与内部日志（不入库，防凭据/隐私泄露）
 .claude/settings.json
 .workbuddy/
+
+# Python 测试缓存（pytest 本地运行产物，不入仓）
+.pytest_cache/
+**/.pytest_cache/
+
+# TRAE HTML 分享包（本地预览产物，源文档在 docs/，不入仓）
+.trae-html-share-packages/
+
+# 品牌迁移验收报告 HTML 渲染包（源文档在 docs/brand-migration，不入仓）
+/orrix-brand-migration-acceptance-report/

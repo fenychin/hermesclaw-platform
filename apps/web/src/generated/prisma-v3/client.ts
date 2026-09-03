@@ -905,3 +905,16 @@ export type ImChatMapping = Prisma.ImChatMappingModel
  * channel+messageId 唯一约束做幂等去重
  */
 export type ImInboundMessage = Prisma.ImInboundMessageModel
+/**
+ * Model CronContinuitySnapshot
+ * CronContinuity 快照：CRON_CONTINUITY 契约 CronContinuitySnapshot 的持久化承载
+ * （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，
+ * zod 契约为唯一校验权威，DB 值与契约字面量严格一致）
+ */
+export type CronContinuitySnapshot = Prisma.CronContinuitySnapshotModel
+/**
+ * Model CronHandoffRecord
+ * Cron 交接记录：CRON_CONTINUITY 契约 CronHandoffRecord 的持久化承载
+ * （交接 = 跨实例数据出口，隐私 precheck 强制关卡；交接后原快照置 handed-off 终态）
+ */
+export type CronHandoffRecord = Prisma.CronHandoffRecordModel
