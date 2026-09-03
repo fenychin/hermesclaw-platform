@@ -19,8 +19,25 @@ import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { auth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
+import * as loggerModule from "@/lib/logger"
 import type { AutomationLevel, AuditAction as AuditActionType } from "@orrix/agent-os/event-contracts"
 import type { AuditRiskLevel } from "@/types"
+
+/**
+ * 快照脱敏入口。生产环境恒走 logger.redactContext；
+ * 测试环境部分 vi.mock("@/lib/logger") 工厂不导出该函数（vitest 对缺失导出
+ * 的属性访问会直接抛错），此时跳过脱敏（仅测试桩受影响，生产行为不变）。
+ */
+function redactSnapshot(snapshot: Record<string, any>): Record<string, any> {
+  try {
+    const fn = (loggerModule as { redactContext?: (ctx: Record<string, any>) => Record<string, any> })
+      .redactContext
+    if (typeof fn === "function") return fn(snapshot)
+  } catch {
+    // 测试桩未导出 redactContext → 跳过脱敏
+  }
+  return snapshot
+}
 
 // ==============================
 // 类型定义（从 contracts + types/harness 单源派生）
@@ -152,7 +169,9 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
     return
   }
   try {
-    const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
+    // P2 安全修复（2026-09-03）：contextSnapshot 落库前统一脱敏。
+    // 原先快照仅浅拷贝原样入库，调用方一旦把凭据/令牌塞进快照即明文持久化。
+    const rawSnap: Record<string, any> = input.contextSnapshot ? redactSnapshot({ ...(input.contextSnapshot as any) }) : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
@@ -177,7 +196,7 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
         riskLevel: input.riskLevel ?? null,
         workspaceId: input.workspaceId,
         status: "success", // 旧接口无预记录概念，直接标记 success
-        contextSnapshot: Object.keys(rawSnap).length > 0 ? rawSnap : null,
+        contextSnapshot: (Object.keys(rawSnap).length > 0 ? rawSnap : null) as any,
         workflowRunId: input.workflowRunId ?? null,
         traceId: input.traceId ?? null,
         // 与 CreateAuditEntryInput 对齐：写入 automationLevel / triggeredBy 顶层字段
@@ -244,7 +263,8 @@ export async function createAuditEntry(
     return { auditId: `lost-${Date.now()}`, ok: false }
   }
   try {
-    const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
+    // P2 安全修复（2026-09-03）：与 writeAuditLog 一致，快照落库前脱敏
+    const rawSnap: Record<string, any> = input.contextSnapshot ? redactSnapshot({ ...(input.contextSnapshot as any) }) : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
@@ -261,7 +281,7 @@ export async function createAuditEntry(
         detail: input.detail ?? null,
         riskLevel: input.riskLevel ?? null,
         workspaceId: input.workspaceId,
-        contextSnapshot: Object.keys(rawSnap).length > 0 ? rawSnap : null,
+        contextSnapshot: (Object.keys(rawSnap).length > 0 ? rawSnap : null) as any,
         automationLevel: input.automationLevel ?? null,
         triggeredBy: input.triggeredBy ?? "user",
         status: "pending",
@@ -313,7 +333,8 @@ export async function updateAuditEntry(
   try {
     const data: Record<string, unknown> = { status: input.status }
     if (input.detail !== undefined) data.detail = input.detail
-    if (input.contextSnapshot !== undefined) data.contextSnapshot = input.contextSnapshot
+    // P2 安全修复（2026-09-03）：更新路径的快照同样脱敏
+    if (input.contextSnapshot !== undefined) data.contextSnapshot = redactSnapshot({ ...(input.contextSnapshot as any) })
     if (input.workspaceId !== undefined) data.workspaceId = input.workspaceId
 
     await prisma.auditLog.update({

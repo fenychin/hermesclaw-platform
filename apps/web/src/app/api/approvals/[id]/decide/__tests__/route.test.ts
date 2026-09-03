@@ -82,6 +82,8 @@ function makeReq(body: Record<string, unknown>) {
 function baseCheckpoint(overrides: Record<string, unknown> = {}) {
   return {
     checkpointId: "acp-1",
+    // P1 租户隔离修复（2026-09-03）后路由强制校验 checkpoint.workspaceId 与调用方一致
+    workspaceId: "ws-1",
     proposalId: null,
     workflowRunId: null,
     taskId: null,

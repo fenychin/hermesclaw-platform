@@ -59,9 +59,9 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     console.error("Failed to create secret:", error);
     return NextResponse.json({ error: "创建密钥失败" }, { status: 500 });
   }
-}, "MEMBER");
+}, "ADMIN");
 
-// P0-10 修复：DELETE 加 RBAC（MEMBER 可删除自己的密钥）
+// P0-10 修复：DELETE 加 RBAC；P1 安全修复（2026-09-03）：密钥属治理资产，写入/删除提权为 ADMIN
 // P0 修复：deleteSecret 校验 workspaceId 隔离
 export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
@@ -89,4 +89,4 @@ export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     console.error("Failed to delete secret:", error);
     return NextResponse.json({ error: "删除失败" }, { status: 500 });
   }
-}, "MEMBER");
+}, "ADMIN");

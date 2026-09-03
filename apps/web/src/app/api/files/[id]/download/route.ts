@@ -9,7 +9,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext , UnauthorizedError } from "@/lib/workspace"
 import { logger } from "@/lib/logger"
 import { createReadStream, existsSync } from "fs"
 import { basename, resolve, relative } from "path"
@@ -75,6 +75,7 @@ export async function GET(
       },
     })
   } catch (err) {
+    if (err instanceof UnauthorizedError) return errorResponse("未登录或会话已过期", 401)
     logger.error("GET /api/files/[id]/download: 失败", { error: err instanceof Error ? err.message : "未知" })
     return errorResponse("下载失败")
   }

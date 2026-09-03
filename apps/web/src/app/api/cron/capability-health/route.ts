@@ -150,28 +150,36 @@ async function listBoundCapabilitiesWithWorkspaces(): Promise<
 > {
   const { prisma } = await import('@/lib/prisma')
 
-  const bindings = await prisma.runtimeBinding.findMany()
+  // 性能修复（2026-09-03）：原先无界 findMany + 循环内逐条 findFirst（N+1），
+  // 随租户×能力数量线性增长。现改为：绑定表设扫描上限 + 存在性校验合并为单条 OR 批量查询。
+  const MAX_BINDINGS_SCAN = 1000
+  const bindings = await prisma.runtimeBinding.findMany({ take: MAX_BINDINGS_SCAN })
 
-  // 对每个绑定验证其 capability 是否仍存在
+  const existingCaps = bindings.length
+    ? await prisma.capabilityVersion.findMany({
+        where: {
+          OR: bindings.map((b) => ({
+            capabilityId: b.capabilityKey,
+            workspaceId: b.workspaceId,
+            status: { in: ['active', 'deprecated'] },
+          })),
+        },
+        select: { capabilityId: true, workspaceId: true },
+      })
+    : []
+  const existingKeys = new Set(existingCaps.map((c) => `${c.workspaceId}::${c.capabilityId}`))
+
   const results: Array<{ capabilityKey: string; workspaceId: string; bindingId: string; runtimeId: string | null }> = []
 
   for (const b of bindings) {
-    const cap = await prisma.capabilityVersion.findFirst({
-      where: {
-        capabilityId: b.capabilityKey,
-        workspaceId: b.workspaceId,
-        status: { in: ['active', 'deprecated'] }
-      }
+    if (!existingKeys.has(`${b.workspaceId}::${b.capabilityKey}`)) continue
+    const policy = b.routingPolicy as Record<string, unknown> | null
+    results.push({
+      capabilityKey: b.capabilityKey,
+      workspaceId: b.workspaceId,
+      bindingId: b.bindingId,
+      runtimeId: (policy?.runtimeId as string) ?? null,
     })
-    if (cap) {
-      const policy = b.routingPolicy as Record<string, unknown> | null
-      results.push({
-        capabilityKey: b.capabilityKey,
-        workspaceId: b.workspaceId,
-        bindingId: b.bindingId,
-        runtimeId: (policy?.runtimeId as string) ?? null,
-      })
-    }
   }
 
   return results

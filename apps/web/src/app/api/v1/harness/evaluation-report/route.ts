@@ -12,7 +12,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext , UnauthorizedError } from "@/lib/workspace"
 import { EvaluationReportSchema, AuditAction } from "@orrix/agent-os/event-contracts"
 
 export const runtime = "nodejs"
@@ -147,6 +147,7 @@ export async function GET(request: Request) {
         : null,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("GET /api/v1/harness/evaluation-report 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })

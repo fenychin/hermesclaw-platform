@@ -30,6 +30,7 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
           workflowRunId: { not: null },
         },
         select: { workflowRunId: true },
+        take: 500,
       })
       const runIds = outboxes.map((o) => o.workflowRunId).filter((v): v is string => v !== null)
       if (runIds.length === 0) {
@@ -38,6 +39,7 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
       const runs = await prisma.workflowRun.findMany({
         where: { runId: { in: runIds } },
         orderBy: { createdAt: "desc" },
+        take: 200,
         select: {
           runId: true,
           workflowId: true,
@@ -60,7 +62,8 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
     const where: Prisma.WorkflowWhereInput = { workspaceId: ctx.workspaceId, status }
     const keywords = industry ? INDUSTRY_KEYWORDS[industry] : null
     if (keywords) where.OR = keywords.map(kw => ({ name: { contains: kw } }))
-    const workflows = await prisma.workflow.findMany({ where, orderBy: { updatedAt: "desc" }, select: { id: true, name: true, description: true, status: true, nodes: true, edges: true, createdAt: true, updatedAt: true } })
+    // 性能修复（2026-09-03）：nodes/edges 为大 JSON 字段，无 take 会拖慢大工作区列表
+    const workflows = await prisma.workflow.findMany({ where, orderBy: { updatedAt: "desc" }, take: 200, select: { id: true, name: true, description: true, status: true, nodes: true, edges: true, createdAt: true, updatedAt: true } })
     return successResponse({ workflows: workflows.map(wf => serializeWorkflow(wf)) })
   } catch (error) { logger.error("GET /api/workflows: 失败"); return errorResponse("服务器内部错误") }
 }, "VIEWER")

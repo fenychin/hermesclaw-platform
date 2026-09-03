@@ -347,8 +347,13 @@ export async function renderEmailTemplate(
   const replaceAll = (text: string) => {
     let result = text
     for (const [key, value] of Object.entries(variables)) {
+      // P2 安全修复（2026-09-03）：变量 key 未转义直接拼入 RegExp，
+      // 形如 `(a+)+$` 的 key 会触发灾难性回溯（同步渲染路径挂死事件循环）。
+      // 现对 key 做 RegExp 元字符转义，并跳过命名不合法的 key。
+      if (!/^[A-Za-z0-9_.-]+$/.test(key)) continue
       const escaped = escapeHtml(value)
-      result = result.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), escaped)
+      const pattern = new RegExp(`\\{\\{\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\}\\}`, 'g')
+      result = result.replace(pattern, escaped)
     }
     return result
   }

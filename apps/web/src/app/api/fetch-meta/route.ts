@@ -14,9 +14,12 @@
 import { logger } from "@/lib/logger"
 import { rateLimitDistributed } from "@/lib/rate-limit"
 import { withRBAC } from "@/lib/server/api-handler"
-import { checkSsrf, assertDnsResolvedSafe, checkRedirectSsrf } from "@orrix/agent-os/adapter/browser"
+import { checkSsrf, assertDnsResolvedSafe } from "@orrix/agent-os/adapter/browser"
 
 export const runtime = "nodejs"
+
+/** 重定向逐跳手动跟随的最大跳数（每跳均重新执行 SSRF 静态 + DNS 校验） */
+const MAX_REDIRECT_HOPS = 3
 
 /**
  * 抓取 URL 的 title 与 description 元数据。
@@ -26,40 +29,49 @@ async function fetchMetaInner(url: string): Promise<{ title?: string; descriptio
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 5000)
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { "User-Agent": "ORRIX/1.0", Accept: "text/html" },
-      // 显式禁用自动重定向：手动校验重定向目标，防止 SSRF 通过重定向绕过
-      redirect: "manual",
-    })
-    // 处理 3xx 重定向：校验 Location 头后才跟随一次
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location")
-      if (location) {
-        const absoluteRedirect = new URL(location, url).toString()
-        const redirectCheck = checkRedirectSsrf(absoluteRedirect, url)
+    let currentUrl = url
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      const res = await fetch(currentUrl, {
+        signal: controller.signal,
+        headers: { "User-Agent": "ORRIX/1.0", Accept: "text/html" },
+        // 显式禁用自动重定向：每一跳手动校验目标，防止 SSRF 通过重定向绕过
+        redirect: "manual",
+      })
+      // 处理 3xx 重定向：每一跳都重新校验 Location 目标（静态 + DNS）
+      if (res.status >= 300 && res.status < 400) {
+        // 手动重定向模式下应排空响应体，避免连接泄漏
+        try { await res.arrayBuffer() } catch { /* ignore */ }
+        const location = res.headers.get("location")
+        if (!location) return { title: currentUrl }
+        const absoluteRedirect = new URL(location, currentUrl).toString()
+        const redirectCheck = checkSsrf(absoluteRedirect)
         if (!redirectCheck.ok) {
           logger.warn("[fetch-meta] 重定向目标被 SSRF 拦截", {
             originalUrl: url,
             redirectUrl: absoluteRedirect,
             reason: redirectCheck.reason,
           })
-          return { title: url }
+          return { title: currentUrl }
         }
-        // 跟随一次重定向（递归交给 fetch，但已校验目标安全）
-        const followedRes = await fetch(absoluteRedirect, {
-          signal: controller.signal,
-          headers: { "User-Agent": "ORRIX/1.0", Accept: "text/html" },
-        })
-        if (!followedRes.ok) return { title: url }
-        const html = await followedRes.text()
-        return extractMeta(html, url)
+        const dnsCheck = await assertDnsResolvedSafe(new URL(absoluteRedirect).hostname)
+        if (!dnsCheck.ok) {
+          logger.warn("[fetch-meta] 重定向目标 DNS 解析被 SSRF 拦截", {
+            originalUrl: url,
+            redirectUrl: absoluteRedirect,
+            reason: dnsCheck.reason,
+          })
+          return { title: currentUrl }
+        }
+        currentUrl = absoluteRedirect
+        continue
       }
-      return { title: url }
+      if (!res.ok) return { title: currentUrl }
+      const html = await res.text()
+      return extractMeta(html, currentUrl)
     }
-    if (!res.ok) return { title: url }
-    const html = await res.text()
-    return extractMeta(html, url)
+    // 超出重定向跟随上限，放弃抓取
+    logger.warn("[fetch-meta] 重定向次数超限", { originalUrl: url })
+    return { title: url }
   } finally {
     clearTimeout(timeout)
   }

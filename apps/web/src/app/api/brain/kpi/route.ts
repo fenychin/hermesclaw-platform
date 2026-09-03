@@ -22,6 +22,7 @@
 import { successResponse, errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { buildWorkspaceContext, UnauthorizedError } from "@/lib/workspace";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -29,9 +30,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const traceId = `kpi-${crypto.randomUUID().slice(0, 8)}`;
   try {
-    const url = new URL(request.url);
-    // workspaceId 可选:不传时聚合全系统,传时聚焦该 workspace
-    const workspaceId = url.searchParams.get("workspaceId") || undefined;
+    // P1 安全修复（2026-09-03）：原先无任何认证，且 workspaceId 取自查询串，
+    // 匿名请求可枚举任意租户的记忆/审计统计。现在强制会话并锁定为调用方所属 workspace。
+    const ctx = await buildWorkspaceContext(request);
+    const workspaceId = ctx.workspaceId;
 
     // ── 并行采集真实数据 ──────────────────────────────────────
     const [
@@ -278,6 +280,9 @@ export async function GET(request: Request) {
     response.headers.set("X-Trace-Id", traceId);
     return response;
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return errorResponse("未登录或会话已过期", 401);
+    }
     logger.error("GET /api/brain/kpi: 失败", {
       traceId,
       error: error instanceof Error ? error.message : "未知错误",

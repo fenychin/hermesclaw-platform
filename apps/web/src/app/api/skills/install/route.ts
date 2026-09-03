@@ -45,7 +45,7 @@ function copyFolderSync(from: string, to: string) {
   }
 }
 
-/** 简易 frontmatter 解析（无 gray-matter 时的 fallback） */
+/** 简易 frontmatter 解析（无 gray-matter时的 fallback） */
 function parseFrontmatter(raw: string): Record<string, string> | null {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
   if (!match) return null
@@ -55,6 +55,62 @@ function parseFrontmatter(raw: string): Record<string, string> | null {
     if (kv) fm[kv[1]] = kv[2].trim()
   }
   return fm
+}
+
+// P1 安全修复（2026-09-03）：zip 条目必须在解压【前】校验。
+//   原实现先 `unzip -o` 解压、后做落点检查——穿越/符号链接条目在检测前就已落盘。
+//   现在直接从 buffer 解析 ZIP local file header（PK\x03\x04）与 central directory
+//   （PK\x01\x02），拒绝：绝对路径、含 .. 的相对路径、符号链接条目、加密条目、
+//   条目数超限、解压后总体积超限。检测先行 + 解压后落点复查（defense in depth）。
+const MAX_ZIP_BYTES = 50 * 1024 * 1024
+const MAX_ZIP_ENTRIES = 10_000
+const MAX_ZIP_UNCOMPRESSED = 500 * 1024 * 1024
+
+function validateZipEntries(buffer: Buffer): { ok: boolean; reason?: string } {
+  let entryCount = 0
+  let totalUncompressed = 0
+  for (let i = 0; i + 4 <= buffer.length; i++) {
+    if (buffer[i] !== 0x50 || buffer[i + 1] !== 0x4b) continue
+    const sig = buffer.readUInt32LE(i)
+    const isCentral = sig === 0x02014b50
+    if (!isCentral && sig !== 0x04034b50) continue
+    const nameLen = buffer.readUInt16LE(i + (isCentral ? 28 : 26))
+    const extraLen = buffer.readUInt16LE(i + (isCentral ? 30 : 28))
+    const commentLen = isCentral ? buffer.readUInt16LE(i + 32) : 0
+    const nameOff = i + (isCentral ? 46 : 30)
+    if (nameOff + nameLen > buffer.length) return { ok: false, reason: "ZIP 结构损坏（文件名越界）" }
+    const name = buffer.toString("utf8", nameOff, nameOff + nameLen)
+    const normalized = name.replace(/\\/g, "/")
+    if (normalized.startsWith("/") || /^[a-zA-Z]:/.test(normalized)) {
+      return { ok: false, reason: `非法绝对路径条目: ${name}` }
+    }
+    if (normalized.split("/").includes("..")) {
+      return { ok: false, reason: `路径穿越条目: ${name}` }
+    }
+    if (isCentral) {
+      entryCount++
+      if (entryCount > MAX_ZIP_ENTRIES) {
+        return { ok: false, reason: `ZIP 条目数超过上限 ${MAX_ZIP_ENTRIES}` }
+      }
+      const uncompressedSize = buffer.readUInt32LE(i + 24)
+      totalUncompressed += uncompressedSize
+      if (totalUncompressed > MAX_ZIP_UNCOMPRESSED) {
+        return { ok: false, reason: `ZIP 解压后总体积超过上限 ${Math.floor(MAX_ZIP_UNCOMPRESSED / 1024 / 1024)}MB` }
+      }
+      const externalAttrs = buffer.readUInt32LE(i + 38)
+      const mode = (externalAttrs >>> 16) & 0o170000
+      if (mode === 0o120000) {
+        return { ok: false, reason: `符号链接条目: ${name}` }
+      }
+      const flags = buffer.readUInt16LE(i + 8)
+      if (flags & 0x1) {
+        return { ok: false, reason: `加密条目不支持: ${name}` }
+      }
+    }
+    // 跳过本条目剩余字段，减少无效扫描
+    i = nameOff + nameLen + extraLen + commentLen - 1
+  }
+  return { ok: true }
 }
 
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
@@ -92,7 +148,18 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     }
 
     // 写入临时目录
+    // P1 安全修复（2026-09-03）：解压前完成大小上限 + 条目校验（穿越/符号链接/加密/炸弹）
+    if (zipFile.size > MAX_ZIP_BYTES) {
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `ZIP 超过大小上限 ${Math.floor(MAX_ZIP_BYTES / 1024 / 1024)}MB` })
+      return errorResponse(`ZIP 文件过大（上限 ${Math.floor(MAX_ZIP_BYTES / 1024 / 1024)}MB）`, 400)
+    }
     const buffer = Buffer.from(await zipFile.arrayBuffer())
+    const zipValidation = validateZipEntries(buffer)
+    if (!zipValidation.ok) {
+      logger.warn(`[skills/install] ZIP 条目校验失败: ${zipValidation.reason}`)
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `ZIP 条目校验失败: ${zipValidation.reason}` })
+      return errorResponse(`ZIP 文件包含非法条目，已被拒绝（${zipValidation.reason}）`, 400)
+    }
     tmpDir = path.join(os.tmpdir(), `skill-${Date.now()}`)
     fs.mkdirSync(tmpDir, { recursive: true })
     // P0 修复：使用固定安全文件名，杜绝用户原始文件名中的 shell 特殊字符注入
@@ -131,6 +198,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     }
 
     // P0 修复：zip-slip 落点检查 — 确保所有解压文件都在 tmpDir 内
+    // P1 补充（2026-09-03）：lstat 拒绝符号链接条目（防止解压期创建的链接把
+    // copyFolderSync 引向宿主任意文件）
     try {
       const checkDir = (dir: string) => {
         const entries = fs.readdirSync(dir, { withFileTypes: true })
@@ -139,6 +208,9 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
           const resolved = path.resolve(fullPath)
           if (!resolved.startsWith(path.resolve(tmpDir))) {
             throw new Error(`Zip-slip detected: ${entry.name} 解析到 ${resolved}，不在 ${tmpDir} 内`)
+          }
+          if (entry.isSymbolicLink()) {
+            throw new Error(`Symbolic link entry detected: ${entry.name}`)
           }
           if (entry.isDirectory()) checkDir(fullPath)
         }

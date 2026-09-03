@@ -11,7 +11,8 @@ export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
     // 关键修复：按 userId 隔离，每个用户只能看到自己创建的对话（数据主权原则）
-    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) }, orderBy: { updatedAt: "desc" }, include: { _count: { select: { messages: true } } } })
+    // 性能修复（2026-09-03）：列表无分页会随历史增长无限膨胀，按最近更新截取前 100 条
+    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) }, orderBy: { updatedAt: "desc" }, take: 100, include: { _count: { select: { messages: true } } } })
 
     // ETag：基于记录数 + 最新 updatedAt，计算代价极低（无需序列化整个列表）
     const latestUpdatedAt = conversations[0]?.updatedAt?.toISOString() ?? "empty"

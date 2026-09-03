@@ -91,6 +91,8 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
             subject,
             html,
           }),
+          // 稳定性修复（2026-09-03）：外发请求必须有超时，防止上游挂起拖垮分发链路
+          signal: AbortSignal.timeout(30_000),
         });
 
         if (!response.ok) {

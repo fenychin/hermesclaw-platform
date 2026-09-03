@@ -13,8 +13,10 @@ export class ConversationMutationError extends Error {
 export async function getConversation(id: string, userId?: string) {
   const conversation = await prisma.conversation.findUnique({ where: { id }, include: { messages: { orderBy: { createdAt: "asc" } } } })
   if (!conversation) throw new ConversationMutationError(404, "对话不存在")
-  // 关键修复：用户级数据隔离检查（未传 userId 时跳过，用于内部调用）
-  if (userId && conversation.userId !== userId) throw new ConversationMutationError(403, "无权访问此对话")
+  // P0 安全修复（2026-09-03）：fail-closed。原先 `userId &&` 使未传 userId 的调用
+  // （匿名请求）完全跳过归属校验；现在无 userId 一律拒绝，归属不符一律 403。
+  if (!userId) throw new ConversationMutationError(401, "未登录或会话已过期")
+  if (conversation.userId !== userId) throw new ConversationMutationError(403, "无权访问此对话")
   const traces = await prisma.reasoningTrace.findMany({ where: { messageId: { in: conversation.messages.map((m: any) => m.id) } } })
   const traceMap = new Map<string, any>()
   for (const t of traces) if (t.messageId) traceMap.set(t.messageId, { traceId: t.traceId, steps: typeof t.steps === 'string' ? JSON.parse(t.steps) : t.steps, totalDurationMs: t.totalDurationMs })
@@ -24,8 +26,9 @@ export async function getConversation(id: string, userId?: string) {
 export async function deleteConversation(id: string, userId?: string) {
   const existing = await prisma.conversation.findUnique({ where: { id } })
   if (!existing) throw new ConversationMutationError(404, "对话不存在")
-  // 关键修复：用户级数据隔离检查（未传 userId 时跳过，用于内部调用）
-  if (userId && existing.userId !== userId) throw new ConversationMutationError(403, "无权删除此对话")
+  // P0 安全修复（2026-09-03）：fail-closed（与 getConversation 同一修复）。
+  if (!userId) throw new ConversationMutationError(401, "未登录或会话已过期")
+  if (existing.userId !== userId) throw new ConversationMutationError(403, "无权删除此对话")
   await prisma.conversationMessage.deleteMany({ where: { conversationId: id } })
   await prisma.conversation.delete({ where: { id } })
 }

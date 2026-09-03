@@ -32,6 +32,8 @@ export interface SsrfCheckResult {
 const PRIVATE_IP_RANGES: Array<{ name: string; test: (ip: string) => boolean }> = [
   // IPv4 loopback
   { name: "loopback-ipv4", test: (ip) => ip.startsWith("127.") },
+  // IPv4 "this network" 0.0.0.0/8（0.0.0.0 在多数系统上等价 localhost）
+  { name: "zero-network", test: (ip) => ip.startsWith("0.") },
   // IPv4 private 10.x.x.x
   { name: "private-10", test: (ip) => ip.startsWith("10.") },
   // IPv4 private 172.16-31.x.x
@@ -43,10 +45,20 @@ const PRIVATE_IP_RANGES: Array<{ name: string; test: (ip: string) => boolean }> 
   { name: "private-192", test: (ip) => ip.startsWith("192.168.") },
   // IPv4 link-local 169.254.x.x（含 AWS metadata）
   { name: "link-local", test: (ip) => ip.startsWith("169.254.") },
+  // IPv4 CGNAT 100.64.0.0/10（完整段，含 100.64-127.x.x）
+  { name: "cgnat", test: (ip) => {
+    const parts = ip.split(".")
+    return parts.length === 4 && parts[0] === "100" && Number(parts[1]) >= 64 && Number(parts[1]) <= 127
+  }},
   // IPv4 multicast 224-239.x.x.x
   { name: "multicast", test: (ip) => {
     const parts = ip.split(".")
     return parts.length === 4 && Number(parts[0]) >= 224 && Number(parts[0]) <= 239
+  }},
+  // IPv4 reserved 240.0.0.0/4 + broadcast 255.255.255.255
+  { name: "reserved-240", test: (ip) => {
+    const parts = ip.split(".")
+    return parts.length === 4 && Number(parts[0]) >= 240
   }},
   // IPv4 benchmark 198.18.0.0/15
   { name: "benchmark", test: (ip) => {
@@ -54,16 +66,20 @@ const PRIVATE_IP_RANGES: Array<{ name: string; test: (ip: string) => boolean }> 
     return parts.length === 4 && parts[0] === "198" && (Number(parts[1]) === 18 || Number(parts[1]) === 19)
   }},
   // IPv6 loopback
-  { name: "loopback-ipv6", test: (ip) => ip === "::1" },
+  { name: "loopback-ipv6", test: (ip) => ip === "::1" || ip === "::" },
   // IPv6 link-local fe80::/10
-  { name: "link-local-ipv6", test: (ip) => ip.toLowerCase().startsWith("fe80:") },
+  { name: "link-local-ipv6", test: (ip) => ip.toLowerCase().startsWith("fe8") || ip.toLowerCase().startsWith("fe9") || ip.toLowerCase().startsWith("fea") || ip.toLowerCase().startsWith("feb") },
   // IPv6 unique local fc00::/7
   { name: "ula-ipv6", test: (ip) => {
     const lower = ip.toLowerCase()
     return lower.startsWith("fc") || lower.startsWith("fd")
   }},
+  // IPv6 multicast ff00::/8
+  { name: "multicast-ipv6", test: (ip) => ip.toLowerCase().startsWith("ff") },
   // AWS metadata IPv6
   { name: "aws-metadata-ipv6", test: (ip) => ip.toLowerCase() === "fd00:ec2::254" },
+  // NAT64 well-known prefix 64:ff9b::/96（映射任意 IPv4，可绕至内网）
+  { name: "nat64", test: (ip) => ip.toLowerCase().startsWith("64:ff9b:") },
 ]
 
 /** 允许的协议白名单 */
@@ -80,14 +96,63 @@ const BLOCKED_HOSTNAMES = new Set([
  * IPv6 映射的 IPv4 地址（如 ::ffff:127.0.0.1）会被规范化处理。
  */
 export function isPrivateIp(ip: string): { blocked: boolean; reason?: string } {
-  // 处理 IPv4-mapped IPv6 (::ffff:127.0.0.1)
-  const mappedMatch = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)
-  const normalized = mappedMatch ? mappedMatch[1] : ip
+  // 处理 IPv4-mapped IPv6（::ffff:127.0.0.1 点分形式 与 ::ffff:7f00:1 十六进制形式）
+  const mappedDotted = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)
+  let normalized = mappedDotted ? mappedDotted[1] : ip
+  const mappedHex = normalized.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i)
+  if (mappedHex) {
+    // ::ffff:AAAA:BBBB → 高 16 位.低 16 位转点分十进制
+    const hi = parseInt(mappedHex[1], 16)
+    const lo = parseInt(mappedHex[2], 16)
+    normalized = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`
+  }
   const blocked = PRIVATE_IP_RANGES.find((r) => r.test(normalized))
   if (blocked) {
     return { blocked: true, reason: `IP ${normalized} 在保留/私网范围 (${blocked.name})` }
   }
   return { blocked: false }
+}
+
+/**
+ * 识别"以非标准十进制点分形式书写的 IPv4 主机名"并还原为点分十进制。
+ *
+ * 背景：getaddrinfo / inet_aton 兼容多种 IP 简写 ——
+ *   纯整数      `2130706433`      → 127.0.0.1
+ *   十六进制    `0x7f000001`      → 127.0.0.1
+ *   混合进制    `0x7f.1`、`0177.0.0.1`（八进制段）
+ * 这类形式会绕过点分十进制的私网字面检查，但最终连接仍指向内网。
+ *
+ * 返回 null 表示 hostname 不是数值 IP 简写（按普通域名处理）。
+ */
+export function normalizeNumericIpHostname(hostname: string): string | null {
+  const h = hostname.toLowerCase()
+  // 纯十进制整数（IPv4 uint32）
+  if (/^\d+$/.test(h)) {
+    const n = Number(h)
+    if (!Number.isSafeInteger(n) || n < 0 || n > 0xffffffff) return null
+    return `${(n >>> 24) & 0xff}.${(n >>> 16) & 0xff}.${(n >>> 8) & 0xff}.${n & 0xff}`
+  }
+  // 含 0x 前缀的十六进制段（0x7f.0.0.1 / 0x7f000001）
+  if (h.startsWith("0x")) {
+    const n = Number(h)
+    if (!Number.isNaN(n) && Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff) {
+      return `${(n >>> 24) & 0xff}.${(n >>> 16) & 0xff}.${(n >>> 8) & 0xff}.${n & 0xff}`
+    }
+    return null
+  }
+  // 点分形式但任一段为八进制（0177.0.0.1）或十六进制（0x7f.1）
+  const parts = h.split(".")
+  if (parts.length >= 2 && parts.length <= 4 && parts.some((p) => /^0[0-7]+$/.test(p) || p.startsWith("0x"))) {
+    try {
+      const nums = parts.map((p) => (p.startsWith("0x") ? Number(p) : parseInt(p, 8)))
+      if (nums.some((n) => Number.isNaN(n) || n < 0 || n > 0xff)) return null
+      while (nums.length < 4) nums.push(0)
+      return `${nums[0]}.${nums[1]}.${nums[2]}.${nums[3]}`
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 /**
@@ -124,11 +189,14 @@ export function checkSsrf(rawUrl: string): SsrfCheckResult {
     return { ok: false, reason: `hostname ${hostname} 在黑名单中` }
   }
 
-  // 3. 检查 hostname 是否是 IP 地址
-  const ipMatch = hostname.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/) ||
-    hostname.match(/^(\[?[0-9a-f:]+\]?)$/i)
+  // 3. 检查 hostname 是否是 IP 地址（含十进制/十六进制/八进制数值简写）
+  const numericIp = normalizeNumericIpHostname(hostname)
+  const ipMatch = numericIp
+    ? numericIp
+    : hostname.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/) ||
+      hostname.match(/^(\[?[0-9a-f:]+\]?)$/i)
   if (ipMatch) {
-    const ip = hostname.replace(/^\[|\]$/g, "")
+    const ip = (typeof ipMatch === "string" ? ipMatch : ipMatch[1]).replace(/^\[|\]$/g, "")
     const ipCheck = isPrivateIp(ip)
     if (ipCheck.blocked) {
       return { ok: false, reason: ipCheck.reason, resolvedIp: ip }

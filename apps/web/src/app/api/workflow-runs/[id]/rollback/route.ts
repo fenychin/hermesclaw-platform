@@ -66,4 +66,4 @@ export const POST = withRBAC(async (req: Request, ctx: { workspaceId: string; us
     const message = err instanceof Error ? err.message : '回滚操作失败'
     return ApiResponse.apiError(message, 400, 'ROLLBACK_ERROR')
   }
-}, 'MEMBER')
+}, 'ADMIN')

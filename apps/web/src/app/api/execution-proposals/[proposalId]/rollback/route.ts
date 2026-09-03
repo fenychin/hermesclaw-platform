@@ -42,5 +42,5 @@ export const POST = withRBAC<RouteContext<{ proposalId: string }>>(
       { status: 409 },
     )
   },
-  "MEMBER",
+  "ADMIN",
 )

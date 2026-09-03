@@ -44,9 +44,13 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, rout
     // P2 兜底查询收窄（第三波 2026-07-20）：移除 OR 三条件兜底（JSON 路径 + input LIKE）
     //   - 前置条件：用户需运行 backfill-workflow-run-project-id.ts --apply 回填历史数据
     //   - workspaceId SQL 层过滤防跨租户
+    // 性能修复（2026-09-03）：活动页只需近期上下文，runId 集合原先无界增长
+    // （既拖慢本查询，又让下游 in 查询退化），现按时间倒序截取最近 200 条。
     const projectRuns = await prisma.workflowRun.findMany({
       where: { workspaceId: ctx.workspaceId, projectId },
       select: { runId: true },
+      orderBy: { createdAt: "desc" },
+      take: 200,
     })
     const projectRunIds = projectRuns.map((r: { runId: string }) => r.runId)
 

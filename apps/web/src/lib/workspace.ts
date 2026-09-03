@@ -320,7 +320,10 @@ export interface WorkspaceContext {
  *
  * default workspace 存在性校验已移至 prisma.ts 启动时执行，不再每次请求重复校验。
  */
-export async function buildWorkspaceContext(request: Request): Promise<WorkspaceContext> {
+export async function buildWorkspaceContext(
+  request: Request,
+  options: { allowAnonymous?: boolean } = {},
+): Promise<WorkspaceContext> {
   const session = await resolveSession();
   const headerWorkspaceId = request.headers.get("x-workspace-id") ?? undefined;
 
@@ -335,6 +338,23 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
       // dev bypass 不强制改密码
       mustChangePassword: false,
     };
+  }
+
+  // ── P0 安全修复（2026-09-03）：无会话一律 fail-closed ──────────────
+  // 此前匿名请求会落到 workspaceId=header ?? "default" + VIEWER，
+  // x-workspace-id 头成为匿名租户切换器。现在默认抛 401 语义错误；
+  // 显式声明 allowAnonymous 的公共端点才允许匿名继续（role 恒为 VIEWER）。
+  if (!session) {
+    if (options.allowAnonymous) {
+      return {
+        workspaceId: headerWorkspaceId ?? "default",
+        role: "VIEWER",
+        userId: undefined,
+        industryId: undefined,
+        mustChangePassword: false,
+      };
+    }
+    throw new UnauthorizedError();
   }
 
   // ── 缓存命中：完全跳过所有 DB 查询 ──────────────────────────────
@@ -366,6 +386,12 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
         userId: session.userId,
         headerWorkspaceId,
       })
+      // P0 安全修复（2026-09-03）：成员关系未命中时绝不能保留请求方的
+      // x-workspace-id header 值——否则任何已登录用户可通过伪造该头，
+      // 以 VIEWER 角色读取任意 workspace 的数据（跨租户读取）。
+      // 强制回退到共享 "default"（与上方日志语义一致）。
+      workspaceId = "default";
+      role = "VIEWER";
     }
   } else if (headerWorkspaceId) {
     // S-C1 修复：未登录请求不得携带 header 指向任意 workspace。
@@ -432,6 +458,21 @@ export class ForbiddenError extends Error {
   constructor(message = "权限不足") {
     super(message);
     this.name = "ForbiddenError";
+  }
+}
+
+/**
+ * 未认证（无有效会话且非开发 bypass）时抛出。
+ * P0 安全修复：此前 buildWorkspaceContext 对匿名请求静默返回
+ * workspaceId=x-workspace-id header / "default" + VIEWER 角色，
+ * 导致 x-workspace-id 头成为匿名租户切换器（跨租户读取）。
+ * 现在默认 fail-closed 抛出 401 语义错误；确需匿名访问的公共端点
+ * 必须显式传 { allowAnonymous: true } 走白名单路径。
+ */
+export class UnauthorizedError extends Error {
+  constructor(message = "未登录或会话已过期") {
+    super(message);
+    this.name = "UnauthorizedError";
   }
 }
 

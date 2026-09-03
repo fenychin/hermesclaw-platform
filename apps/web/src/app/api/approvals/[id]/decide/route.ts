@@ -11,7 +11,9 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   const { id } = await routeContext.params;
   const body = await request.json();
   const decision = body.decision || "approved";
-  const decidedBy = body.decidedBy || ctx.userId || "system";
+  // P1 安全修复（2026-09-03）：decidedBy 一律取会话身份，禁止请求体伪造
+  // （原 `body.decidedBy || ctx.userId` 允许调用者冒充他人在审计链中署名）。
+  const decidedBy = ctx.userId || "system";
   const comment = body.comment || "";
   const confirmed = body.confirm === true;
 
@@ -24,6 +26,12 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     where: { checkpointId: id }
   });
   if (!record) {
+    return Response.json({ success: false, error: "Checkpoint not found" }, { status: 404 });
+  }
+  // P1 租户隔离修复（2026-09-03）：审批点按 workspaceId 归属校验。
+  // 原先任何 workspace 的 ADMIN/OWNER 都能跨租户决策他人审批点并触发其副作用
+  // （canary 启动、WorkflowRun 恢复、Campaign 激活等）。
+  if (record.workspaceId !== ctx.workspaceId) {
     return Response.json({ success: false, error: "Checkpoint not found" }, { status: 404 });
   }
   const userRole = (ctx.role || "").toUpperCase();

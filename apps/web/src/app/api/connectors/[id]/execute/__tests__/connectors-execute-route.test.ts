@@ -65,6 +65,12 @@ vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
   LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
 }))
 
+// === Mock SSRF DNS 校验（2026-09-03 http-connector 新增 DNS 解析层校验；
+//     测试环境无法解析 api.example.com，此处仅放行静态校验路径，SSRF 单元测试在 openclaw-adapter 包内）===
+vi.mock("@orrix/agent-os/adapter/browser", () => ({
+  assertDnsResolvedSafe: vi.fn().mockResolvedValue({ ok: true }),
+}))
+
 // === Mock withRBAC：直接执行 handler，注入 workspace 上下文 ===
 vi.mock("@/lib/server/api-handler", () => ({
   withRBAC: (handler: (req: Request, ctx: unknown) => Promise<Response>) => {

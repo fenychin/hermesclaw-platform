@@ -246,6 +246,9 @@ export function stopHeartbeatScheduler(): void {
   }
 
   for (const [agentId, state] of agentStates) {
+    // 泄漏修复（2026-09-03）：注册时创建的 placeholder interval 必须随状态一起清理，
+    // 否则每次 start/stop 循环都会遗留一个永不触发的常驻定时器
+    if (state.timer) clearInterval(state.timer)
     logger.info(`[Scheduler] 停止 Agent ${agentId}（已执行 ${state.runCount} 次）`)
   }
   agentStates.clear()

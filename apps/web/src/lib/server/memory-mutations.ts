@@ -13,9 +13,12 @@ export class MemoryMutationError extends Error {
   constructor(public readonly httpStatus: number, message: string, public readonly response?: Response) { super(message); this.name = "MemoryMutationError" }
 }
 
-export async function patchMemory(id: string, body: any, actor: string) {
+export async function patchMemory(id: string, ctxWorkspaceId: string, body: any, actor: string) {
   const existing = await prisma.memory.findUnique({ where: { id } })
   if (!existing) throw new MemoryMutationError(404, "记忆不存在")
+  // P0 安全修复（2026-09-03）：调用方（route 层）必须先解析 workspace 上下文，
+  // 此处强制归属校验，防止跨租户 PATCH。
+  if (existing.workspaceId !== ctxWorkspaceId) throw new MemoryMutationError(403, "无权访问此记忆")
   if (existing.frozen && (body.content !== undefined || body.summary !== undefined || body.confidence !== undefined)) {
     const guard = await checkConfirmValue(body.confirm, "修改已冻结记忆需二次确认")
     if (!guard.ok) throw new MemoryMutationError(409, "需二次确认", guard.response)

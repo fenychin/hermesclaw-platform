@@ -52,9 +52,24 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+// P1 安全修复（2026-09-03）后 scope 由会话解析结果决定，不再信任查询串。
+// 此处显式 mock buildWorkspaceContext，使测试不依赖 dev-bypass 环境差异。
+vi.mock("@/lib/workspace", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/workspace")>();
+  return {
+    ...actual,
+    buildWorkspaceContext: vi.fn(async () => ({
+      workspaceId: "default",
+      role: "ADMIN",
+      userId: "u-test",
+    })),
+  };
+});
+
 // 导入被测对象
 import { GET } from "../route";
 import { prisma } from "@/lib/prisma";
+import { buildWorkspaceContext } from "@/lib/workspace";
 
 // ============================================================
 // 辅助:统一 mock 8 个并行查询的返回
@@ -240,11 +255,20 @@ describe("P0-3: /api/brain/kpi 切换到真实数据源", () => {
     expect(res.headers.get("X-Trace-Id")).toBe(body.data.traceId);
   });
 
-  it("workspaceId 可选:传时 scope 聚焦该 workspace", async () => {
+  it("P1 安全修复后:scope 锁定为调用方 workspace（不信任查询串）", async () => {
     mockAllQueries();
 
+    // 2026-09-03 安全修复：workspaceId 不再信任查询串（匿名租户切换漏洞），
+    // 改为取自会话解析结果。此处覆盖 mock 使调用方 workspace 为 ws-test-123。
+    vi.mocked(buildWorkspaceContext).mockResolvedValueOnce({
+      workspaceId: "ws-test-123",
+      role: "ADMIN",
+      userId: "u-test",
+    });
+
+    // 查询串中的 workspaceId 必须被忽略
     const req = new Request(
-      "http://localhost/api/brain/kpi?workspaceId=ws-test-123",
+      "http://localhost/api/brain/kpi?workspaceId=attacker-ws",
     );
     const res = await GET(req);
     const body = await res.json();
@@ -264,18 +288,20 @@ describe("P0-3: /api/brain/kpi 切换到真实数据源", () => {
     );
   });
 
-  it("不传 workspaceId 时,scope 为 system:all,聚合全系统", async () => {
+  it("P1 安全修复后:无头时聚合锁定 dev bypass 默认 workspace，不再全系统聚合", async () => {
     mockAllQueries();
 
     const req = new Request("http://localhost/api/brain/kpi");
     const res = await GET(req);
     const body = await res.json();
 
-    expect(body.data.scope).toBe("system:all");
+    // 2026-09-03 安全修复：原先不传 workspaceId 会聚合全系统（匿名可枚举），
+    // 现在一律锁定调用方 workspace（dev bypass 下为 "default"）。
+    expect(body.data.scope).toBe("workspace:default");
 
-    // 验证查询不带 workspaceId 过滤
+    // 验证查询带上了默认 workspace 过滤
     expect(prisma.memory.groupBy).toHaveBeenCalledWith(
-      expect.objectContaining({ where: {} }),
+      expect.objectContaining({ where: { workspaceId: "default" } }),
     );
   });
 

@@ -21,7 +21,7 @@
 
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import crypto from "crypto"
+import crypto, { randomInt } from "crypto"
 import { prisma } from "@/lib/prisma"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
@@ -145,7 +145,9 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     const runtimeId = `device-${workspaceId}-${deviceName.replace(/\s+/g, "-").toLowerCase()}-${Date.now()}`
 
     // M3 重构：配对码持久化到 RuntimeLease（不再用 globalThis）
-    const pairCode = Math.floor(100000 + Math.random() * 900000).toString()
+    // P1 安全修复（2026-09-03）：配对码是设备凭据，改用 CSPRNG（crypto.randomInt），
+    // Math.random() 可预测，攻击者可枚举/推测近期生成的配对码。
+    const pairCode = String(randomInt(100000, 1000000))
     const expiresAt = new Date(Date.now() + PAIR_CODE_TTL_MS)
 
     // 1. 确保 RuntimePool 存在

@@ -41,7 +41,7 @@
  *   参考: https://vitest.dev/guide/environment.html#test-environment-via-comment
  */
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest"
 import * as fs from "fs"
 import * as os from "os"
 import * as path from "path"
@@ -318,6 +318,21 @@ describe("POST /api/skills/install", () => {
   //   beforeEach 中读 process.platform 已被前序测试污染
   const TRUTHY_PLATFORM: NodeJS.Platform = REAL_OS_PLATFORM
 
+  // 测试前已存在的 .agents/skills 条目快照。
+  // 事故背景（2026-09-03）：原 afterEach 会清空 .agents/skills 下【所有】目录，
+  // 当 vitest 从仓库根目录运行时把 .agents/skills/ft-* 等行业技能源文件全部删除。
+  // 现改为只清理本轮测试新产生的目录。
+  let preExistingSkillDirs = new Set<string>()
+
+  beforeAll(() => {
+    const agentSkills = path.join(process.cwd(), ".agents", "skills")
+    try {
+      preExistingSkillDirs = new Set(fs.readdirSync(agentSkills))
+    } catch {
+      preExistingSkillDirs = new Set()
+    }
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     skillStore.clear()
@@ -339,11 +354,12 @@ describe("POST /api/skills/install", () => {
       value: TRUTHY_PLATFORM,
       configurable: true,
     })
-    // 清理 .agents/skills 测试残留
+    // 清理 .agents/skills 测试残留（仅本轮新产生的目录，不得触碰既有条目）
     const agentSkills = path.join(process.cwd(), ".agents", "skills")
     if (fs.existsSync(agentSkills)) {
       try {
         for (const name of fs.readdirSync(agentSkills)) {
+          if (preExistingSkillDirs.has(name)) continue
           const p = path.join(agentSkills, name)
           if (fs.statSync(p).isDirectory()) {
             fs.rmSync(p, { recursive: true, force: true })

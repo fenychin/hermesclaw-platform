@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma"
 import {
   buildWorkspaceContext,
   hasMinRole,
+  UnauthorizedError,
   type WorkspaceContext,
   type WorkspaceRole,
 } from "@/lib/workspace"
@@ -265,6 +266,13 @@ export function withRBAC<C = unknown>(
     try {
       ctx = await buildWorkspaceContext(request)
     } catch (error) {
+      // P0 安全修复：无会话（且非 dev bypass）→ 401，而非 500
+      if (error instanceof UnauthorizedError) {
+        return Response.json(
+          { success: false, error: "UNAUTHORIZED", message: "未登录或会话已过期" },
+          { status: 401 },
+        )
+      }
       logger.error("[withRBAC] 构建 workspace 上下文失败", {
         path: new URL(request.url).pathname,
         method: request.method,

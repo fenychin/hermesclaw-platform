@@ -66,11 +66,15 @@ export async function GET(request: Request) {
     })
 
     // 2. 读取心跳记录
+    // 性能修复（2026-09-03）：心跳表只增不减，原先全量拉取后在内存按 runtimeId 去重。
+    // 现改为 orderBy desc + distinct 按 runtimeId 取最新一条，并设 take 上限。
     const runtimeIds = Array.from(new Set(activeLeases.map((l) => l.runtimeId)))
     const heartbeats = runtimeIds.length > 0
       ? await prisma.runtimeHeartbeat.findMany({
           where: { runtimeId: { in: runtimeIds } },
           orderBy: { recordedAt: "desc" },
+          distinct: ["runtimeId"],
+          take: parsed.data.limit,
         })
       : []
     const heartbeatMap = new Map<string, typeof heartbeats[number]>()

@@ -6,6 +6,14 @@ import { handleChatPost } from "@/lib/server/chat/chat-route-service";
 
 export const runtime = "nodejs";
 
+/**
+ * 请求体大小上限（字节）。
+ * 稳定性修复（2026-09-03）：多模态消息以 base64 内嵌图片，validator 仅限制单张
+ * 图片字符数，理论上消息数组可携带 ~GB 级 JSON 直接打满内存。此处按原始
+ * Content-Length / 实际文本长度硬限 25MB（约等于 20 张合法上限图片）。
+ */
+const MAX_CHAT_BODY_BYTES = 25 * 1024 * 1024;
+
 export async function POST(req: NextRequest) {
   // 2026-09-01 限流防伪造：原始 x-forwarded-for 可被客户端伪造绕过限流。
   // getClientIp 按 TRUSTED_PROXY_HOPS 从可信代理侧提取真实客户端 IP
@@ -14,7 +22,24 @@ export async function POST(req: NextRequest) {
   if (!rateLimit(ip, 20, 60_000))
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
 
-  const body = validateBody(await req.json(), ChatMessageSchema);
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_CHAT_BODY_BYTES) {
+    return Response.json({ error: "请求体过大" }, { status: 413 });
+  }
+
+  const rawText = await req.text();
+  if (rawText.length > MAX_CHAT_BODY_BYTES) {
+    return Response.json({ error: "请求体过大" }, { status: 413 });
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    return Response.json({ error: "请求体不是合法 JSON" }, { status: 400 });
+  }
+
+  const body = validateBody(parsedJson, ChatMessageSchema);
   if (body instanceof Response) return body;
 
   const ctx = await buildWorkspaceContext(req);

@@ -1956,7 +1956,11 @@ interface OpenAICompatStreamArgs {
   onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
   /** 采样温度，moonshot 要求 temperature=1 */
   temperature?: number
-  /** 外部中止信号（客户端断开/停止 → 中止上游流式请求） */
+  /**
+   * 外部中止信号（客户端断开/停止 → 中止上游流）。
+   * 稳定性加固（2026-09-03）：未传入时默认 10 分钟整体超时 —— 此前无 signal 时
+   * 上游端点 stall 会无限占用 SSE 连接与 serverless 并发。
+   */
   signal?: AbortSignal
 }
 
@@ -2090,6 +2094,10 @@ async function streamOpenAICompatShared({
     body.tool_choice = "auto"
   }
 
+  // 稳定性修复（2026-09-03）：流式请求兜底 10 分钟整体超时（流式补全可能较长，
+  // 不沿用非流式路径的 120s）；调用方显式 signal（如客户端断连）优先。
+  const streamSignal = signal ?? AbortSignal.timeout(600_000)
+
   const res = await fetch(endpoint, {
     method: "POST",
     headers: {
@@ -2097,8 +2105,7 @@ async function streamOpenAICompatShared({
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
-    // 2026-09-01：客户端断开/停止时中止上游流（此前无 signal，上游 stall 时读循环永久悬挂）
-    ...(signal ? { signal } : {}),
+    signal: streamSignal,
   })
 
   if (!res.ok) {

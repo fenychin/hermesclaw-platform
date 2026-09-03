@@ -835,12 +835,18 @@ export async function executeRollback(
 export async function retryFailedRollback(
   rollbackId: string,
   retriedBy: string,
+  ctxWorkspaceId?: string,
   deps?: RollbackDeps
 ): Promise<HarnessRollback> {
   const record = await prisma.harnessRollback.findUnique({
     where: { rollbackId }
   })
   if (!record) {
+    throw new RollbackNotFoundError(rollbackId)
+  }
+  // P1 租户隔离修复（2026-09-03）：显式传入调用方 workspace 时强制归属校验，
+  // 防止 A 租户 ADMIN 重试 B 租户的回滚（此前 findUnique 仅按 rollbackId 全局查找）。
+  if (ctxWorkspaceId && record.workspaceId !== ctxWorkspaceId) {
     throw new RollbackNotFoundError(rollbackId)
   }
 
