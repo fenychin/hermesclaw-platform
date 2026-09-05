@@ -331,7 +331,8 @@ export default function SettingsLayout({
           {/* 顶部 Logo 与区域标识 */}
           <div className="flex items-center justify-between px-1 select-none pt-2 shrink-0">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-chart-1  shadow-brand/10 shrink-0">
+              {/* 顶部区域图标：单色描边，不带渐变/底色（与 UI 统一规范一致） */}
+              <div className="flex size-7 items-center justify-center shrink-0">
                 <svg
                   className="size-3.5 text-foreground"
                   viewBox="0 0 24 24"
