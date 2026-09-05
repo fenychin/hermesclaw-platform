@@ -40,9 +40,9 @@ function FieldItem({
 }) {
   const toneClass = {
     neutral: "text-muted-foreground",
-    warning: "text-amber-400",
-    danger: "text-red-400",
-    success: "text-emerald-400",
+    warning: "text-warning",
+    danger: "text-destructive",
+    success: "text-success",
   }[tone]
 
   return (
@@ -103,14 +103,14 @@ export function AnswerGovernanceBar({
       {isBlocked && (
         <div
           role="alert"
-          className="flex items-center gap-2 text-xs text-red-400"
+          className="flex items-center gap-2 text-xs text-destructive"
         >
           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
           <span>未执行，已阻断。下一步应通过受控工作流进入审批或执行。</span>
         </div>
       )}
       {isPending && (
-        <div className="flex items-center gap-2 text-xs text-amber-400">
+        <div className="flex items-center gap-2 text-xs text-warning">
           <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>等待人工审批</span>
           {governance.approvalCheckpointId && onOpenApproval && (
@@ -143,7 +143,7 @@ export function AnswerGovernanceBar({
               <button
                 type="button"
                 onClick={() => onOpenTask(governance.taskId!)}
-                className="font-mono text-blue-400 hover:underline"
+                className="font-mono text-info hover:underline"
               >
                 {governance.taskId.slice(0, 12)}…
               </button>
@@ -161,7 +161,7 @@ export function AnswerGovernanceBar({
               <button
                 type="button"
                 onClick={() => onOpenWorkflow(governance.workflowRunId!)}
-                className="font-mono text-blue-400 hover:underline"
+                className="font-mono text-info hover:underline"
               >
                 {governance.workflowRunId.slice(0, 12)}…
               </button>

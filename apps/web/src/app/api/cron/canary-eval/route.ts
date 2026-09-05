@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"; import { evaluateCanaryHealth } from "@/lib/server/canary"; import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"
 import { DEFAULT_CANARY_THRESHOLDS } from "@orrix/agent-os/kernel"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export async function GET(request: Request) {
@@ -28,11 +29,11 @@ export async function GET(request: Request) {
       },
     })
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.completed 审计
-    void writeAuditLog({ actor: 'system', action: 'maintenance.canary-eval.completed', targetType: 'cron', targetId: 'canary-eval', detail: `Canary evaluation completed. Result: ${JSON.stringify(result)}`, riskLevel: 'low', workspaceId: 'default' })
+    void writeAuditLog({ actor: 'system', action: 'maintenance.canary-eval.completed', targetType: 'cron', targetId: 'canary-eval', detail: `Canary evaluation completed. Result: ${JSON.stringify(result)}`, riskLevel: 'low', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json({ success: true, data: result })
   } catch (error: any) {
     logger.error("[cron-canary-eval] Failed")
-    void writeAuditLog({ actor: 'system', action: 'maintenance.canary-eval.failed', targetType: 'cron', targetId: 'canary-eval', detail: `Canary evaluation failed: ${error.message || 'Unknown error'}`, riskLevel: 'medium', workspaceId: 'default' })
+    void writeAuditLog({ actor: 'system', action: 'maintenance.canary-eval.failed', targetType: 'cron', targetId: 'canary-eval', detail: `Canary evaluation failed: ${error.message || 'Unknown error'}`, riskLevel: 'medium', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json({ success: false, error: { code: "CRON_CANARY_EVAL_FAILED", message: error.message || "Internal error" } }, { status: 200 })
   }
 }

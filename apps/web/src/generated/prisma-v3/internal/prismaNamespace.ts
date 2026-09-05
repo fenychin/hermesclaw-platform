@@ -489,6 +489,8 @@ export const ModelName = {
   ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
   LoginAttempt: 'LoginAttempt',
+  VerificationCode: 'VerificationCode',
+  WechatLoginState: 'WechatLoginState',
   BudgetPolicy: 'BudgetPolicy',
   InviteCampaign: 'InviteCampaign',
   WaitlistEntry: 'WaitlistEntry',
@@ -559,7 +561,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -8333,6 +8335,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    VerificationCode: {
+      payload: Prisma.$VerificationCodePayload<ExtArgs>
+      fields: Prisma.VerificationCodeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VerificationCodeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VerificationCodeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        findFirst: {
+          args: Prisma.VerificationCodeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VerificationCodeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        findMany: {
+          args: Prisma.VerificationCodeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>[]
+        }
+        create: {
+          args: Prisma.VerificationCodeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        createMany: {
+          args: Prisma.VerificationCodeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VerificationCodeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>[]
+        }
+        delete: {
+          args: Prisma.VerificationCodeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        update: {
+          args: Prisma.VerificationCodeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        deleteMany: {
+          args: Prisma.VerificationCodeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VerificationCodeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VerificationCodeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>[]
+        }
+        upsert: {
+          args: Prisma.VerificationCodeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VerificationCodePayload>
+        }
+        aggregate: {
+          args: Prisma.VerificationCodeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVerificationCode>
+        }
+        groupBy: {
+          args: Prisma.VerificationCodeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VerificationCodeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VerificationCodeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VerificationCodeCountAggregateOutputType> | number
+        }
+      }
+    }
+    WechatLoginState: {
+      payload: Prisma.$WechatLoginStatePayload<ExtArgs>
+      fields: Prisma.WechatLoginStateFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.WechatLoginStateFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.WechatLoginStateFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        findFirst: {
+          args: Prisma.WechatLoginStateFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.WechatLoginStateFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        findMany: {
+          args: Prisma.WechatLoginStateFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>[]
+        }
+        create: {
+          args: Prisma.WechatLoginStateCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        createMany: {
+          args: Prisma.WechatLoginStateCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.WechatLoginStateCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>[]
+        }
+        delete: {
+          args: Prisma.WechatLoginStateDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        update: {
+          args: Prisma.WechatLoginStateUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        deleteMany: {
+          args: Prisma.WechatLoginStateDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.WechatLoginStateUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.WechatLoginStateUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>[]
+        }
+        upsert: {
+          args: Prisma.WechatLoginStateUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WechatLoginStatePayload>
+        }
+        aggregate: {
+          args: Prisma.WechatLoginStateAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateWechatLoginState>
+        }
+        groupBy: {
+          args: Prisma.WechatLoginStateGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.WechatLoginStateGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.WechatLoginStateCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.WechatLoginStateCountAggregateOutputType> | number
+        }
+      }
+    }
     BudgetPolicy: {
       payload: Prisma.$BudgetPolicyPayload<ExtArgs>
       fields: Prisma.BudgetPolicyFieldRefs
@@ -12496,6 +12646,8 @@ export const UserScalarFieldEnum = {
   role: 'role',
   status: 'status',
   mustChangePassword: 'mustChangePassword',
+  wechatUnionId: 'wechatUnionId',
+  wechatOpenId: 'wechatOpenId',
   createdAt: 'createdAt'
 } as const
 
@@ -14013,7 +14165,9 @@ export const ModelUsageRecordScalarFieldEnum = {
   totalTokens: 'totalTokens',
   creditsUsed: 'creditsUsed',
   latencyMs: 'latencyMs',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  campaignId: 'campaignId',
+  bindingId: 'bindingId'
 } as const
 
 export type ModelUsageRecordScalarFieldEnum = (typeof ModelUsageRecordScalarFieldEnum)[keyof typeof ModelUsageRecordScalarFieldEnum]
@@ -14598,6 +14752,39 @@ export const LoginAttemptScalarFieldEnum = {
 } as const
 
 export type LoginAttemptScalarFieldEnum = (typeof LoginAttemptScalarFieldEnum)[keyof typeof LoginAttemptScalarFieldEnum]
+
+
+export const VerificationCodeScalarFieldEnum = {
+  id: 'id',
+  target: 'target',
+  targetHash: 'targetHash',
+  codeHash: 'codeHash',
+  purpose: 'purpose',
+  expiresAt: 'expiresAt',
+  attemptCount: 'attemptCount',
+  consumedAt: 'consumedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type VerificationCodeScalarFieldEnum = (typeof VerificationCodeScalarFieldEnum)[keyof typeof VerificationCodeScalarFieldEnum]
+
+
+export const WechatLoginStateScalarFieldEnum = {
+  id: 'id',
+  state: 'state',
+  mode: 'mode',
+  status: 'status',
+  unionId: 'unionId',
+  openId: 'openId',
+  nickname: 'nickname',
+  avatar: 'avatar',
+  ip: 'ip',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WechatLoginStateScalarFieldEnum = (typeof WechatLoginStateScalarFieldEnum)[keyof typeof WechatLoginStateScalarFieldEnum]
 
 
 export const BudgetPolicyScalarFieldEnum = {
@@ -16049,6 +16236,8 @@ export type GlobalOmitConfig = {
   scheduleExecution?: Prisma.ScheduleExecutionOmit
   learnedSkillDraft?: Prisma.LearnedSkillDraftOmit
   loginAttempt?: Prisma.LoginAttemptOmit
+  verificationCode?: Prisma.VerificationCodeOmit
+  wechatLoginState?: Prisma.WechatLoginStateOmit
   budgetPolicy?: Prisma.BudgetPolicyOmit
   inviteCampaign?: Prisma.InviteCampaignOmit
   waitlistEntry?: Prisma.WaitlistEntryOmit

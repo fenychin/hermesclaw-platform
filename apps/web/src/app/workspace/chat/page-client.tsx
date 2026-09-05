@@ -104,7 +104,7 @@ function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
         role="tooltip"
         className={cn(
           "pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-2 whitespace-nowrap",
-          "rounded-md border border-border/60 bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm",
+          "rounded-md border border-border/60 bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-lg",
           "transition-all duration-150",
           expanded
             ? "opacity-100 translate-x-0"
@@ -1404,7 +1404,7 @@ function NewTopicPageInner() {
               均报告：sticky 合成层 + backdrop-filter 会导致子元素 hit-test
               区域与视觉位置错位，工具栏底部 8-16px 区域点击穿透）。
               修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉）。
-              视觉分层：CommandBox 自身 bg-card rounded-2xl border 已提供
+              视觉分层：CommandBox 自身 bg-card rounded-lg border 已提供
               足够视觉边界，sticky 外层不再需要 border。 */}
           <div
             className={cn(

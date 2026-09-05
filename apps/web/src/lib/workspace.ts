@@ -99,7 +99,8 @@ function isDevAuthBypassEnabled(): boolean {
  * - 有 headerWorkspaceId：`findUnique` 精确匹配（已知 workspaceId，O(1) 主键查找）
  * - 无 headerWorkspaceId：`findFirst` 按 userId 找第一条成员记录，同时获取 workspaceId
  *
- * 返回 null 表示无有效成员关系，调用方回退 workspaceId="default" / role="VIEWER"。
+ * 返回 null 表示无有效成员关系：主上下文路径 fail-closed 抛 ForbiddenError（2026-09-03
+ * default workspace 退役，绝不回退共享 workspace）；仅角色查询路径降级为 VIEWER。
  */
 async function resolveWorkspaceMembershipFull(
   session: ResolvedSession,
@@ -166,7 +167,9 @@ async function resolveWorkspaceMembershipFull(
         : null;
     }
   } catch (err) {
-    logger.warn("[workspace] 查询 WorkspaceMember 失败，回退默认 workspace", {
+    // P0 沙箱隔离修复（2026-09-03）：DB 异常时返回 null → 调用方 fail-closed 抛 403，
+    // 不再回退共享 "default"（fail-closed：故障时拒绝服务优于静默跨租户暴露）
+    logger.warn("[workspace] 查询 WorkspaceMember 失败，fail-closed 拒绝本次请求", {
       error: err instanceof Error ? err.message : "未知错误",
       userId: session.userId,
     });
@@ -329,11 +332,26 @@ export async function buildWorkspaceContext(
 
   // ── 开发 bypass（无 session 时快速返回，不查 DB）────────────────
   if (!session && isDevAuthBypassEnabled()) {
+    // 2026-09-03 default workspace 退役：dev bypass 无 header 时解析 DB 首个 workspace，
+    // 不再回退共享 "default"（该 Workspace 行已删除）。
+    let devWorkspaceId = headerWorkspaceId;
+    if (!devWorkspaceId) {
+      const firstWs = await prisma.workspace.findFirst({
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+      });
+      devWorkspaceId = firstWs?.id;
+    }
+    if (!devWorkspaceId) {
+      throw new UnauthorizedError(
+        "DEV_BYPASS_AUTH 已启用但数据库无任何 Workspace，请先运行 prisma db seed",
+      );
+    }
     return {
-      workspaceId: headerWorkspaceId ?? "default",
+      workspaceId: devWorkspaceId,
       role: "OWNER",
       userId: "dev-bypass-user",
-      // DEV_BYPASS_AUTH 路径无 DB 查询，使用 MVP 默认行业包（与 seed.ts 中 default workspace 的安装记录一致）
+      // DEV_BYPASS_AUTH 路径无 DB 查询，使用 MVP 默认行业包（与 seed.ts 中沙箱的安装记录一致）
       industryId: "foreign-trade",
       // dev bypass 不强制改密码
       mustChangePassword: false,
@@ -346,8 +364,13 @@ export async function buildWorkspaceContext(
   // 显式声明 allowAnonymous 的公共端点才允许匿名继续（role 恒为 VIEWER）。
   if (!session) {
     if (options.allowAnonymous) {
+      // 2026-09-03 default workspace 退役：匿名请求必须显式携带 x-workspace-id
+      // 声明目标租户；未声明时无法确定租户 → 401，不再回退共享 "default"。
+      if (!headerWorkspaceId) {
+        throw new UnauthorizedError("匿名访问必须通过 x-workspace-id 指定目标工作区");
+      }
       return {
-        workspaceId: headerWorkspaceId ?? "default",
+        workspaceId: headerWorkspaceId,
         role: "VIEWER",
         userId: undefined,
         industryId: undefined,
@@ -369,37 +392,27 @@ export async function buildWorkspaceContext(
 
   // ── 缓存未命中：单次合并 DB 查询 ────────────────────────────────
   // S-C1 修复（2026-08-29）：x-workspace-id 是客户端可控输入，禁止作为信任源。
-  // 初始值一律为 "default"，只有在 DB 中验证过 membership 后才允许指向 header 声明的 workspace。
-  let workspaceId: string = "default";
-  let role: WorkspaceRole = "VIEWER";
-
-  if (session) {
-    const membership = await resolveWorkspaceMembershipFull(session, headerWorkspaceId);
-    if (membership) {
-      workspaceId = membership.workspaceId;
-      role = membership.role;
-    } else {
-      // 安全警告：用户无 workspace 成员关系，回退到 "default"
-      // 正常情况下不应发生（新用户审批时应创建独立 workspace），
-      // 若出现此日志说明存在历史遗留用户或审批流程异常
-      logger.warn("[workspace] 用户无 workspace 成员关系，回退到 default", {
-        userId: session.userId,
-        headerWorkspaceId,
-      })
-      // P0 安全修复（2026-09-03）：成员关系未命中时绝不能保留请求方的
-      // x-workspace-id header 值——否则任何已登录用户可通过伪造该头，
-      // 以 VIEWER 角色读取任意 workspace 的数据（跨租户读取）。
-      // 强制回退到共享 "default"（与上方日志语义一致）。
-      workspaceId = "default";
-      role = "VIEWER";
-    }
-  } else if (headerWorkspaceId) {
-    // S-C1 修复：未登录请求不得携带 header 指向任意 workspace。
-    // 此前 headerWorkspaceId 会直接生效（role=VIEWER），构成跨租户越权读。
-    logger.warn("[workspace] 未认证请求携带 x-workspace-id 头，强制回退 default", {
+  // 2026-09-03 default workspace 退役：移除 `workspaceId="default"` 初始兜底——
+  // membership 必须由 DB 解析成功，无成员关系一律 fail-closed（下方 ForbiddenError）。
+  const membership = await resolveWorkspaceMembershipFull(session, headerWorkspaceId);
+  if (!membership) {
+    // P0 沙箱隔离修复（2026-09-03）：无 membership 一律 fail-closed，绝不回退共享 workspace。
+    // 此前回退到 default + VIEWER，任何丢失成员关系的用户都能读取共享 workspace
+    // 的全部数据（含管理员 seed 的 143 条记忆），构成跨租户读取通道；
+    // 且 resolveWorkspaceMembershipFull 内部 DB 异常时也返回 null，同样落入回退，
+    // 连数据库故障都会把用户路由进管理员数据区。现在改为抛 ForbiddenError（403）。
+    // 正常情况下不会触发（审批/兑换/登录均会供给独立 workspace），
+    // 若出现此日志说明存在历史遗留用户或供给流程异常。
+    logger.warn("[workspace] 用户无 workspace 成员关系，fail-closed 拒绝访问", {
+      userId: session.userId,
       headerWorkspaceId,
     })
+    throw new ForbiddenError(
+      "该账户未绑定任何工作区，无法访问数据，请联系管理员完成开通",
+    );
   }
+  const workspaceId: string = membership.workspaceId;
+  const role: WorkspaceRole = membership.role;
 
   // ── 开发环境 bypass（仅 DEV_BYPASS_AUTH=true 时激活）──────────
   // P0-001: 移除 VIEWER→OWNER 自动提升（安全漏洞：任何环境都不应自动提权）
@@ -431,10 +444,9 @@ export async function buildWorkspaceContext(
   };
 
   // 写入主缓存 + 二级索引
-  // v3.44.x 修复：不缓存 workspaceId="default" 的结果
-  // —— "default" 通常是前端 store 初始值或回退值，不是真实 workspace
-  //   缓存它会导致 10s 内所有请求都返回错误的 workspaceId + VIEWER 角色，放大死亡螺旋
-  if (session && workspaceId !== "default") {
+  // 2026-09-03 default workspace 退役：移除原"不缓存 workspaceId=default"特判——
+  // 此处 workspaceId 必然来自 DB 验证过的 membership，可安全缓存。
+  if (session) {
     putCachedCtx(session.userId, workspaceId, ctx);
   }
 

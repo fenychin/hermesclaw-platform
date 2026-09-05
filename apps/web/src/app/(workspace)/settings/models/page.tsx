@@ -59,8 +59,8 @@ const PROVIDER_ACCENT: Record<LlmProviderMeta["id"], string> = {
   minimax: "from-brand/20 to-brand/5 border-brand/30",
   openai: "from-success/20 to-success/5 border-success/30",
   gemini: "from-info/20 to-info/5 border-info/30",
-  zai: "from-purple-500/20 to-purple-500/5 border-purple-500/30",
-  moonshot: "from-cyan-500/20 to-cyan-500/5 border-cyan-500/30",
+  zai: "from-brand/20 to-brand/5 border-brand/30",
+  moonshot: "from-info/20 to-info/5 border-info/30",
 }
 
 /** Provider 文档/注册链接 */
@@ -336,7 +336,7 @@ function ProviderCard({ provider }: { provider: LlmProviderMeta }) {
     <div
       data-testid={`model-card-${provider.id}`}
       className={cn(
-        "relative overflow-hidden border rounded-2xl bg-card/30 hover:bg-card/60 transition-colors",
+        "relative overflow-hidden border rounded-lg bg-card/30 hover:bg-card/60 transition-colors",
         "p-5 space-y-3",
         "bg-gradient-to-br",
         accent,

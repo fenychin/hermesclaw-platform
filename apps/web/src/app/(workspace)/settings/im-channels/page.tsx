@@ -61,11 +61,11 @@ const CHANNEL_LABELS: Record<ImChannel, string> = {
 };
 
 const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: string }>; accent: string }> = {
-  feishu: { icon: MessageSquare, accent: "bg-blue-500/10 text-blue-500" },
-  wecom: { icon: Building2, accent: "bg-green-500/10 text-green-500" },
-  telegram: { icon: Send, accent: "bg-sky-500/10 text-sky-500" },
-  discord: { icon: Gamepad2, accent: "bg-indigo-500/10 text-indigo-500" },
-  whatsapp: { icon: Smartphone, accent: "bg-green-500/10 text-green-500" },
+  feishu: { icon: MessageSquare, accent: "bg-info/10 text-info" },
+  wecom: { icon: Building2, accent: "bg-success/10 text-success" },
+  telegram: { icon: Send, accent: "bg-info/10 text-info" },
+  discord: { icon: Gamepad2, accent: "bg-info/10 text-info" },
+  whatsapp: { icon: Smartphone, accent: "bg-success/10 text-success" },
 };
 
 /** 各渠道凭据表单字段（必填项） */
@@ -229,7 +229,7 @@ function ChannelUpsertDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+      <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <span className={cn("inline-flex items-center justify-center size-7 rounded-lg", meta.accent)}>
@@ -357,7 +357,7 @@ function ButtonText({ type, variant, disabled, onClick, children }: { type: "but
     variant === "primary"
       ? "bg-primary hover:bg-primary/90 text-primary-foreground"
       : variant === "danger"
-        ? "bg-danger hover:bg-danger/90 text-white"
+        ? "bg-danger hover:bg-danger/90 text-destructive-foreground"
         : "hover:bg-accent text-muted-foreground";
   return (
     <button type={type} disabled={disabled} onClick={onClick} className={cn(btnBase(), cls)}>
@@ -417,7 +417,7 @@ function ChannelEditDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+      <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <span className={cn("inline-flex items-center justify-center size-7 rounded-lg", meta.accent)}>
@@ -576,19 +576,18 @@ export default function ImChannelsPage() {
         <PageHeader
           title="IM 渠道"
           description="接入飞书 / 企微 / Telegram / Discord / WhatsApp 的 webhook 入站凭据。凭据经 AES-256-GCM 加密落库，不保留明文；密码字段不回显。"
-          actions={
-            <div className="flex items-center gap-2">
-              <ButtonText type="button" variant="ghost" disabled={loading} onClick={() => void fetchAccounts()}>
-                <RefreshCw className={cn("size-3.5 mr-1", loading && "animate-spin")} />刷新
-              </ButtonText>
-              {canWrite && (
-                <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetExisting(false); setUpsertOpen(true); }}>
-                  <Plus className="size-3.5 mr-1" />接入渠道
-                </ButtonText>
-              )}
-            </div>
-          }
         />
+        {/* 页头操作区：独立一行（右对齐 + 可换行），避免与长描述同行时被挤压换行 */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <ButtonText type="button" variant="ghost" disabled={loading} onClick={() => void fetchAccounts()}>
+            <RefreshCw className={cn("size-3.5 mr-1", loading && "animate-spin")} />刷新
+          </ButtonText>
+          {canWrite && (
+            <ButtonText type="button" variant="primary" disabled={loading} onClick={() => { setPresetChannel(null); setPresetExisting(false); setUpsertOpen(true); }}>
+              <Plus className="size-3.5 mr-1" />接入渠道
+            </ButtonText>
+          )}
+        </div>
 
         {/* 渠道卡片网格：未配置 → 点击接入；已配置 → 展示 + 重新配置 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
@@ -607,7 +606,7 @@ export default function ImChannelsPage() {
                 }}
                 disabled={!canWrite}
                 className={cn(
-                  "group flex flex-col items-start gap-2.5 rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/50 hover:shadow-sm disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:shadow-none",
+                  "group flex flex-col items-start gap-2.5 rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/50 hover: disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:shadow-none",
                 )}
               >
                 <div className="flex w-full items-center justify-between gap-2">
@@ -725,7 +724,7 @@ export default function ImChannelsPage() {
         {/* 删除确认弹窗 */}
         {deleteTarget && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
-            <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+            <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
               <div className="flex items-center justify-between px-5 py-4 border-b border-border">
                 <h3 className="text-sm font-semibold text-foreground">删除渠道</h3>
                 <button type="button" onClick={() => setDeleteTarget(null)} disabled={mutatingId === deleteTarget.id}

@@ -42,7 +42,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       onPointerEnter={prewarm}
       onFocus={prewarm}
       className={cn(
-        "flex items-center rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
+        "flex items-center rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
         "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
         isActive ? "bg-accent text-foreground" : (isAgents && "text-foreground/90 font-medium"),
         collapsed ? "gap-0 justify-center px-0" : "gap-3",
@@ -64,7 +64,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
         {item.label}
       </span>
       {isAgents && !collapsed && (
-        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none shadow-sm shadow-primary/5 shrink-0 ml-auto">
+        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none  shadow-primary/5 shrink-0 ml-auto">
           CORE
         </span>
       )}

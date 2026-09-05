@@ -38,6 +38,7 @@ import {
   Eye,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { BRAND, DOMAIN_LABEL } from "@/lib/branding"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 import type { RuntimeApprovalItem, RuntimeApprovalStatus } from "@/hooks/use-runtime-approvals"
@@ -67,11 +68,11 @@ const RISK_META: Record<string, { label: string; color: string }> = {
  */
 const OPENCLAW_ROLLBACK_HINT: Record<string, string> = {
   openclaw_change_production_channel_credential:
-    "回退机制：系统在执行前会快照 .openclaw.json，失败时自动从快照恢复；旧 Token 不会保留。",
+    "回退机制：系统在执行前会快照执行运行时配置，失败时自动从快照恢复；旧 Token 不会保留。",
   openclaw_revoke_paired_device:
     "回退机制：设备撤销不可自动恢复——补偿将记录 recovery plan，需人工扫码重新配对。",
   openclaw_modify_trusted_mcp_tools:
-    "回退机制：系统在执行前会快照 .openclaw.json 的 MCP Server 段，失败时自动从快照恢复；MCP 工具白名单恢复至变更前。",
+    "回退机制：系统在执行前会快照执行运行时配置的 MCP Server 段，失败时自动从快照恢复；MCP 工具白名单恢复至变更前。",
 }
 
 function formatCountdown(ms: number): string {
@@ -87,7 +88,8 @@ function formatCountdown(ms: number): string {
 
 export default function RuntimeApprovalsPage() {
   const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作 queryKey 隔离）
+  const workspaceId = workspace?.id ?? ""
 
   const [statusFilter, setStatusFilter] = useState<"pending" | "all">("pending")
   const [domainFilter, setDomainFilter] = useState<"all" | Domain>("all")
@@ -143,7 +145,7 @@ export default function RuntimeApprovalsPage() {
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="Runtime 审批中心"
-          description="Hermes Runtime 与网关服务高风险操作的审批与回滚追踪"
+          description={`${DOMAIN_LABEL.hermes} Runtime 与 ${DOMAIN_LABEL.openclaw} 网关服务高风险操作的审批与回滚追踪`}
         />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div />
@@ -169,7 +171,7 @@ export default function RuntimeApprovalsPage() {
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm font-semibold"
+                  ? "bg-primary text-primary-foreground border-primary  font-semibold"
                   : "border-border text-muted-foreground hover:bg-accent/40",
               )}
             >
@@ -179,8 +181,8 @@ export default function RuntimeApprovalsPage() {
           <div className="ml-3 flex gap-1.5 border-l border-border pl-3">
             {[
               { v: "all", l: "全部域" },
-              { v: "hermes" as const, l: "Hermes" },
-              { v: "openclaw" as const, l: "OpenClaw" },
+              { v: "hermes" as const, l: DOMAIN_LABEL.hermes },
+              { v: "openclaw" as const, l: DOMAIN_LABEL.openclaw },
             ].map((t) => (
               <button
                 key={t.v}
@@ -216,7 +218,7 @@ export default function RuntimeApprovalsPage() {
           ))}
         </div>
       ) : enriched.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <ShieldCheck className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Runtime 审批</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -281,12 +283,12 @@ export default function RuntimeApprovalsPage() {
                       {isOpenclaw ? (
                         <span className="flex items-center gap-1">
                           <Cloud className="size-3" />
-                          ORRIX Edge
+                          {BRAND.executionPlane}
                         </span>
                       ) : (
                         <span className="flex items-center gap-1">
                           <Server className="size-3" />
-                          ORRIX Core
+                          {BRAND.controlPlane}
                         </span>
                       )}
                     </span>
@@ -456,7 +458,7 @@ export default function RuntimeApprovalsPage() {
                       disabled={isSubmitting}
                       onClick={() => handleDecide(a.checkpointId, "approved")}
                       data-testid={`approve-btn-${a.checkpointId}`}
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs px-4 py-1.5 rounded-lg font-semibold shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs px-4 py-1.5 rounded-lg font-semibold  disabled:opacity-50 flex items-center gap-1.5"
                     >
                       <CheckCircle2 className="size-3.5" />
                       批准放行

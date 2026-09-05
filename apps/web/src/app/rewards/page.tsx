@@ -181,7 +181,7 @@ export default function RewardsPage() {
         {/* ==========================================
             积分总览悬浮卡
            ========================================== */}
-        <div className="w-full lg:w-[260px] bg-card border border-border rounded-xl p-4 space-y-4 shrink-0 shadow-lg">
+        <div className="w-full lg:w-[260px] bg-card border border-border rounded-lg p-4 space-y-4 shrink-0">
           <div className="space-y-0.5">
             <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">当前积分余额</span>
             <div className="text-foreground text-2xl font-bold font-mono flex items-center gap-1.5 pt-0.5">
@@ -254,15 +254,15 @@ export default function RewardsPage() {
              ========================================== */
           tasksLoading ? (
             <div className="space-y-6">
-              <Skeleton className="h-44 w-full bg-card rounded-xl border border-border" />
-              <Skeleton className="h-44 w-full bg-card rounded-xl border border-border" />
+              <Skeleton className="h-44 w-full bg-card rounded-lg border border-border" />
+              <Skeleton className="h-44 w-full bg-card rounded-lg border border-border" />
             </div>
           ) : (
             <div className="space-y-10">
               {/* 第1层：社交连接任务 */}
               <div className="space-y-4">
                 {/* 1. X (Twitter) 卡片 */}
-                <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+                <div className="bg-card border border-border rounded-lg overflow-hidden">
                   <div 
                     onClick={() => setXExpanded(!xExpanded)}
                     className="p-5 flex justify-between items-center cursor-pointer hover:bg-accent transition-colors"
@@ -302,7 +302,7 @@ export default function RewardsPage() {
                             <Button
                               onClick={() => handleCompleteTask("task_connect_x", 5)}
                               disabled={task.completed || loadingTaskId === "task_connect_x"}
-                              className={`h-7 px-3 rounded-[10px] text-[10px] font-bold cursor-pointer ${
+                              className={`h-7 px-3 rounded-md text-[10px] font-bold cursor-pointer ${
                                 task.completed
                                   ? "bg-secondary text-muted-foreground/40 border-none cursor-not-allowed"
                                   : "bg-brand hover:bg-brand/90 text-brand-foreground"
@@ -319,7 +319,7 @@ export default function RewardsPage() {
                 </div>
 
                 {/* 2. Discord 卡片 */}
-                <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+                <div className="bg-card border border-border rounded-lg overflow-hidden">
                   <div 
                     onClick={() => setDiscordExpanded(!discordExpanded)}
                     className="p-5 flex justify-between items-center cursor-pointer hover:bg-accent transition-colors"
@@ -359,7 +359,7 @@ export default function RewardsPage() {
                             <Button
                               onClick={() => handleCompleteTask("task_connect_discord", 5)}
                               disabled={task.completed || loadingTaskId === "task_connect_discord"}
-                              className={`h-7 px-3 rounded-[10px] text-[10px] font-bold cursor-pointer ${
+                              className={`h-7 px-3 rounded-md text-[10px] font-bold cursor-pointer ${
                                 task.completed
                                   ? "bg-secondary text-muted-foreground/40 border-none cursor-not-allowed"
                                   : "bg-brand hover:bg-brand/90 text-brand-foreground"
@@ -392,7 +392,7 @@ export default function RewardsPage() {
                             <Button
                               onClick={() => handleCompleteTask("task_join_discord", 10)}
                               disabled={task.completed || !step1Completed || loadingTaskId === "task_join_discord"}
-                              className={`h-7 px-3 rounded-[10px] text-[10px] font-bold cursor-pointer ${
+                              className={`h-7 px-3 rounded-md text-[10px] font-bold cursor-pointer ${
                                 task.completed
                                   ? "bg-secondary text-muted-foreground/40 border-none cursor-not-allowed"
                                   : !step1Completed
@@ -418,7 +418,7 @@ export default function RewardsPage() {
                   新手任务
                 </div>
                 
-                <div className="bg-card border border-border rounded-xl divide-y divide-border/40 overflow-hidden shadow-sm">
+                <div className="bg-card border border-border rounded-lg divide-y divide-border/40 overflow-hidden">
                   {[
                     { id: "task_verify_email", label: "验证邮箱", reward: 5 },
                     { id: "task_create_workspace", label: "创建第一个 Workspace", reward: 20 },
@@ -443,7 +443,7 @@ export default function RewardsPage() {
                         <Button
                           onClick={() => handleCompleteTask(item.id, item.reward)}
                           disabled={task.completed || loadingTaskId === item.id}
-                          className={`h-7 px-3.5 rounded-[10px] text-[10px] font-bold cursor-pointer ${
+                          className={`h-7 px-3.5 rounded-md text-[10px] font-bold cursor-pointer ${
                             task.completed
                               ? "bg-secondary text-muted-foreground/40 border-none cursor-not-allowed"
                               : "bg-muted border border-border hover:bg-accent text-foreground"
@@ -468,7 +468,7 @@ export default function RewardsPage() {
                   <p className="text-[10px] text-muted-foreground/50">每天可重复领取</p>
                 </div>
                 
-                <div className="bg-card border border-border rounded-xl divide-y divide-border/40 overflow-hidden shadow-sm">
+                <div className="bg-card border border-border rounded-lg divide-y divide-border/40 overflow-hidden">
                   {[
                     { id: "task_daily_login", label: "每日登录签到", reward: 2 },
                     { id: "task_run_workflow_daily", label: "完成1个工作流执行", reward: 3 }
@@ -490,7 +490,7 @@ export default function RewardsPage() {
                         <Button
                           onClick={() => handleCompleteTask(item.id, item.reward)}
                           disabled={task.completed || loadingTaskId === item.id}
-                          className={`h-7 px-3.5 rounded-[10px] text-[10px] font-bold cursor-pointer ${
+                          className={`h-7 px-3.5 rounded-md text-[10px] font-bold cursor-pointer ${
                             task.completed
                               ? "bg-secondary text-muted-foreground/40 border-none cursor-not-allowed"
                               : "bg-muted border border-border hover:bg-accent text-foreground"
@@ -513,7 +513,7 @@ export default function RewardsPage() {
           <div className="space-y-6">
             {/* 顶部说明与邀请卡 */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 select-none">
-              <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5 flex flex-col justify-between min-h-[140px] shadow-sm">
+              <div className="lg:col-span-2 bg-card border border-border rounded-lg p-5 flex flex-col justify-between min-h-[140px]">
                 <div className="space-y-1">
                   <span className="text-xs text-foreground font-semibold flex items-center gap-1">
                     <UserPlus className="size-4 text-brand" />
@@ -526,13 +526,13 @@ export default function RewardsPage() {
                 
                 {/* 链接卡片 */}
                 {inviteLinkData ? (
-                  <div className="flex gap-2 items-center bg-card border border-border rounded-xl h-10 px-3 relative group mt-3">
+                  <div className="flex gap-2 items-center bg-card border border-border rounded-lg h-10 px-3 relative group mt-3">
                     <div className="font-mono text-xs text-muted-foreground break-all select-all flex-1 pr-12 truncate">
                       {inviteLinkData.url}
                     </div>
                     <button
                       onClick={handleCopyLink}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 px-3 items-center justify-center gap-1 rounded-lg bg-secondary hover:bg-accent border border-input text-[10px] font-bold text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 px-3 items-center justify-center gap-1 rounded-md bg-secondary hover:bg-accent border border-input text-[10px] font-bold text-muted-foreground hover:text-foreground transition-all cursor-pointer"
                     >
                       {copied ? (
                         <>
@@ -548,12 +548,12 @@ export default function RewardsPage() {
                     </button>
                   </div>
                 ) : (
-                  <Skeleton className="h-10 w-full bg-card border border-border rounded-xl mt-3" />
+                  <Skeleton className="h-10 w-full bg-card border border-border rounded-lg mt-3" />
                 )}
               </div>
 
               {/* 固定说明卡 */}
-              <div className="bg-card border border-border rounded-xl p-5 flex flex-col justify-center space-y-1.5 shadow-sm text-center">
+              <div className="bg-card border border-border rounded-lg p-5 flex flex-col justify-center space-y-1.5 text-center">
                 <div className="text-2xl font-bold font-mono text-brand">+50</div>
                 <div className="text-xs font-semibold text-foreground">每人次注册返现</div>
                 <p className="text-[9px] text-muted-foreground/40 leading-relaxed max-w-[200px] mx-auto">
@@ -563,17 +563,17 @@ export default function RewardsPage() {
             </div>
 
             {/* 邀请记录列表 (带分页) */}
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+            <div className="bg-card border border-border rounded-lg p-5 space-y-4">
               <div className="text-foreground text-sm font-semibold select-none flex items-center gap-1.5">
                 <Gift className="size-4 text-brand" />
                 我的邀请记录
               </div>
 
               {invitesLoading ? (
-                <Skeleton className="h-44 w-full bg-card/40 rounded-xl border border-border/60" />
+                <Skeleton className="h-44 w-full bg-card/40 rounded-lg border border-border/60" />
               ) : !invitesData || invitesData.data.length === 0 ? (
                 /* 空态 */
-                <div className="p-10 border border-border border-dashed rounded-xl text-center flex flex-col items-center justify-center space-y-3 select-none">
+                <div className="p-10 border border-border border-dashed rounded-lg text-center flex flex-col items-center justify-center space-y-3 select-none">
                   <div className="size-10 rounded-full bg-card border border-border flex items-center justify-center text-muted-foreground">
                     <HelpCircle className="size-5" />
                   </div>
@@ -585,7 +585,7 @@ export default function RewardsPage() {
               ) : (
                 /* 邀请表格及分页 */
                 <div className="space-y-4 select-none">
-                  <div className="overflow-x-auto border border-border rounded-xl">
+                  <div className="overflow-x-auto border border-border rounded-lg">
                     <table className="w-full text-left border-collapse text-xs text-muted-foreground">
                       <thead>
                         <tr className="bg-card border-b border-border text-foreground font-semibold">
@@ -602,7 +602,7 @@ export default function RewardsPage() {
                             <td className="p-3.5">{inv.date}</td>
                             <td className="p-3.5">
                               {inv.status === "Registered" ? (
-                                <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 leading-none">
+                                <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-success/10 text-success border border-success/20 leading-none">
                                   已注册
                                 </span>
                               ) : (
@@ -631,7 +631,7 @@ export default function RewardsPage() {
                           variant="outline"
                           disabled={invitePage === 1}
                           onClick={() => setInvitePage((p) => p - 1)}
-                          className="h-8 rounded-lg px-3 text-[10px] border-border bg-transparent text-muted-foreground hover:bg-muted cursor-pointer"
+                          className="h-8 rounded-md px-3 text-[10px] border-border bg-transparent text-muted-foreground hover:bg-muted cursor-pointer"
                         >
                           上一页
                         </Button>
@@ -639,7 +639,7 @@ export default function RewardsPage() {
                           variant="outline"
                           disabled={invitePage === invitesData.pagination.totalPages}
                           onClick={() => setInvitePage((p) => p + 1)}
-                          className="h-8 rounded-lg px-3 text-[10px] border-border bg-transparent text-muted-foreground hover:bg-muted cursor-pointer"
+                          className="h-8 rounded-md px-3 text-[10px] border-border bg-transparent text-muted-foreground hover:bg-muted cursor-pointer"
                         >
                           下一页
                         </Button>

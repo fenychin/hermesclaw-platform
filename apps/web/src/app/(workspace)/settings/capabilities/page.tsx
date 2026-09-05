@@ -247,7 +247,7 @@ export default function CapabilitiesPage() {
             className={cn(
               "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
               statusFilter === t.v
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                ? "bg-primary text-primary-foreground border-primary "
                 : "border-border text-muted-foreground hover:bg-accent/40",
             )}
           >
@@ -276,7 +276,7 @@ export default function CapabilitiesPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Activity className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无能力记录</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -304,7 +304,7 @@ export default function CapabilitiesPage() {
                 key={`${cap.capabilityId}:${cap.version}`}
                 className={cn(
                   "bg-card border border-border rounded-lg p-4 space-y-3",
-                  "hover:border-primary/30 hover:shadow-sm transition-all",
+                  "hover:border-primary/30 hover: transition-all",
                   isDeprecatedOrYanked && "border-warning/20",
                 )}
               >

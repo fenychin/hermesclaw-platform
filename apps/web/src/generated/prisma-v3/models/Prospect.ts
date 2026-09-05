@@ -355,7 +355,7 @@ export type ProspectScalarWhereWithAggregatesInput = {
 
 export type ProspectCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   companyName: string
   country?: string | null
   contactEmail?: string | null
@@ -371,7 +371,7 @@ export type ProspectCreateInput = {
 
 export type ProspectUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   companyName: string
   country?: string | null
   contactEmail?: string | null
@@ -419,7 +419,7 @@ export type ProspectUncheckedUpdateInput = {
 
 export type ProspectCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   companyName: string
   country?: string | null
   contactEmail?: string | null

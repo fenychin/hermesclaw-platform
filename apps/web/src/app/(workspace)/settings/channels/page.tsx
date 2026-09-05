@@ -93,23 +93,23 @@ const CHANNEL_LABELS: Record<ChannelType, string> = {
 
 /** 渠道注册元数据（图标 + 主题 + 凭据提示） */
 const CHANNEL_META: Record<ChannelType, { icon: React.ComponentType<{ className?: string }>; accent: string; hint: string }> = {
-  telegram: { icon: Send, accent: "bg-sky-500/10 text-sky-500", hint: "机器人 Bot Token" },
-  whatsapp: { icon: MessageCircle, accent: "bg-green-500/10 text-green-500", hint: "WhatsApp Cloud API Token" },
-  discord: { icon: Gamepad2, accent: "bg-indigo-500/10 text-indigo-500", hint: "Bot Token" },
-  slack: { icon: Hash, accent: "bg-purple-500/10 text-purple-500", hint: "Bot User OAuth Token" },
-  signal: { icon: Phone, accent: "bg-blue-500/10 text-blue-500", hint: "Signal CLI 凭据" },
-  imessage: { icon: MessageSquare, accent: "bg-green-500/10 text-green-500", hint: "Apple ID / 设备凭据" },
-  googlechat: { icon: Bot, accent: "bg-blue-500/10 text-blue-500", hint: "Google Chat Webhook / Service Account" },
-  irc: { icon: Hash, accent: "bg-slate-500/10 text-slate-500", hint: "IRC 服务器密码" },
-  msteams: { icon: Users, accent: "bg-violet-500/10 text-violet-500", hint: "Teams Bot Token" },
-  matrix: { icon: Boxes, accent: "bg-cyan-500/10 text-cyan-500", hint: "Matrix Access Token" },
-  line: { icon: MessageCircle, accent: "bg-green-500/10 text-green-500", hint: "Channel Access Token" },
-  zalo: { icon: MessageSquare, accent: "bg-blue-500/10 text-blue-500", hint: "Zalo OA Token" },
-  sms: { icon: Smartphone, accent: "bg-amber-500/10 text-amber-500", hint: "Twilio / SMS Provider Token" },
-  email: { icon: Mail, accent: "bg-orange-500/10 text-orange-500", hint: "SMTP / SendGrid API Key" },
-  webhook: { icon: Webhook, accent: "bg-slate-500/10 text-slate-500", hint: "Webhook 目标 URL" },
-  feishu: { icon: MessageSquare, accent: "bg-blue-500/10 text-blue-500", hint: "飞书 App 凭据" },
-  wecom: { icon: Building2, accent: "bg-green-500/10 text-green-500", hint: "企业微信应用凭据" },
+  telegram: { icon: Send, accent: "bg-info/10 text-info", hint: "机器人 Bot Token" },
+  whatsapp: { icon: MessageCircle, accent: "bg-success/10 text-success", hint: "WhatsApp Cloud API Token" },
+  discord: { icon: Gamepad2, accent: "bg-info/10 text-info", hint: "Bot Token" },
+  slack: { icon: Hash, accent: "bg-info/10 text-info", hint: "Bot User OAuth Token" },
+  signal: { icon: Phone, accent: "bg-info/10 text-info", hint: "Signal CLI 凭据" },
+  imessage: { icon: MessageSquare, accent: "bg-success/10 text-success", hint: "Apple ID / 设备凭据" },
+  googlechat: { icon: Bot, accent: "bg-info/10 text-info", hint: "Google Chat Webhook / Service Account" },
+  irc: { icon: Hash, accent: "bg-muted/50 text-muted-foreground", hint: "IRC 服务器密码" },
+  msteams: { icon: Users, accent: "bg-info/10 text-info", hint: "Teams Bot Token" },
+  matrix: { icon: Boxes, accent: "bg-info/10 text-info", hint: "Matrix Access Token" },
+  line: { icon: MessageCircle, accent: "bg-success/10 text-success", hint: "Channel Access Token" },
+  zalo: { icon: MessageSquare, accent: "bg-info/10 text-info", hint: "Zalo OA Token" },
+  sms: { icon: Smartphone, accent: "bg-warning/10 text-warning", hint: "Twilio / SMS Provider Token" },
+  email: { icon: Mail, accent: "bg-warning/10 text-warning", hint: "SMTP / SendGrid API Key" },
+  webhook: { icon: Webhook, accent: "bg-muted/50 text-muted-foreground", hint: "Webhook 目标 URL" },
+  feishu: { icon: MessageSquare, accent: "bg-info/10 text-info", hint: "飞书 App 凭据" },
+  wecom: { icon: Building2, accent: "bg-success/10 text-success", hint: "企业微信应用凭据" },
 };
 
 /** 主流渠道分组 */
@@ -160,7 +160,7 @@ function ChannelTypeCard({
     <button
       type="button"
       onClick={onClick}
-      className="group flex flex-col items-start gap-2.5 rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+      className="group flex flex-col items-start gap-2.5 rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
     >
       <div className="flex w-full items-center justify-between gap-2">
         <div className={cn("flex size-9 items-center justify-center rounded-lg", meta?.accent ?? "bg-primary/10 text-primary")}>
@@ -290,7 +290,7 @@ function QrAuthSection({
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-col items-center gap-3">
-        <div className="rounded-xl bg-[var(--qr-surface)] p-3 shadow-sm ring-1 ring-black/5">
+        <div className="rounded-lg bg-[var(--qr-surface)] p-3 ring-1 ring-black/5">
           {qrPayload && <QRPlaceholder payload={qrPayload} size={200} />}
         </div>
         <p className="text-sm text-muted-foreground text-center">
@@ -381,7 +381,7 @@ function ChannelConfigDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+      <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <span className={cn("inline-flex items-center justify-center size-7 rounded-lg", meta?.accent ?? "bg-primary/10 text-primary")}>
@@ -392,7 +392,7 @@ function ChannelConfigDialog({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent"
+            className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-accent"
           >
             <X className="size-4" />
           </button>
@@ -401,13 +401,13 @@ function ChannelConfigDialog({
         {/* 双模式切换（仅飞书/企业微信支持扫码） */}
         {isIM && (
           <div className="px-5 pt-4">
-            <div className="inline-flex items-center gap-1 rounded-lg bg-muted/50 p-0.5">
+            <div className="inline-flex items-center gap-1 rounded-md bg-muted/50 p-0.5">
               <button
                 type="button"
                 onClick={() => setMode("token")}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                  mode === "token" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  mode === "token" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <KeyRound className="size-3.5" />
@@ -418,7 +418,7 @@ function ChannelConfigDialog({
                 onClick={() => setMode("qr")}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                  mode === "qr" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  mode === "qr" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <QrCode className="size-3.5" />
@@ -441,7 +441,7 @@ function ChannelConfigDialog({
                 onChange={(e) => setName(e.target.value)}
                 maxLength={100}
                 placeholder="如：客服专用 Telegram"
-                className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+                className="w-full h-9 px-3 bg-card border border-border rounded-md text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
 
@@ -456,7 +456,7 @@ function ChannelConfigDialog({
                 onChange={(e) => setToken(e.target.value)}
                 autoComplete="new-password"
                 placeholder="••••••••••••"
-                className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none font-mono"
+                className="w-full h-9 px-3 bg-card border border-border rounded-md text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none font-mono"
               />
               <p className="text-[10px] text-hint mt-1">
                 {meta?.hint ?? "渠道凭据"} · 通过 SecretRef 机制管理，不持久化明文。
@@ -474,7 +474,7 @@ function ChannelConfigDialog({
                 onChange={(e) => setAccountId(e.target.value)}
                 maxLength={100}
                 placeholder="如：bot_001"
-                className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+                className="w-full h-9 px-3 bg-card border border-border rounded-md text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
 
@@ -674,7 +674,7 @@ function InsightsPanel({ insights }: { insights: InsightsData }) {
   const healthRows = [...insights.recent7d].sort((a, b) => b.total - a.total).slice(0, 9);
 
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div className="rounded-lg border border-border bg-card overflow-hidden">
       {/* 头部：网关状态 + 生成时间 */}
       <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 border-b border-border">
         <Activity className="size-4 text-foreground shrink-0" />
@@ -1239,14 +1239,14 @@ export default function ChannelsPage() {
       {/* 删除渠道确认弹窗 */}
       {pendingDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+          <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground">删除渠道</h3>
               <button
                 type="button"
                 onClick={() => setPendingDelete(null)}
                 disabled={deleteMutation.isPending}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent disabled:opacity-50"
+                className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-accent disabled:opacity-50"
               >
                 <X className="size-4" />
               </button>
@@ -1280,7 +1280,7 @@ export default function ChannelsPage() {
                   size="sm"
                   onClick={() => deleteMutation.mutate(pendingDelete)}
                   disabled={deleteMutation.isPending}
-                  className="h-8 text-xs bg-danger hover:bg-danger/90 text-white"
+                  className="h-8 text-xs bg-danger hover:bg-danger/90 text-destructive-foreground"
                 >
                   {deleteMutation.isPending ? (
                     <><Loader2 className="size-3.5 animate-spin mr-1" />删除中</>

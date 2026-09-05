@@ -287,7 +287,7 @@ export type CoverImageScalarWhereWithAggregatesInput = {
 
 export type CoverImageCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   masterVideoId: string
   candidateIndex: number
   assetId: string
@@ -297,7 +297,7 @@ export type CoverImageCreateInput = {
 
 export type CoverImageUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   masterVideoId: string
   candidateIndex: number
   assetId: string
@@ -327,7 +327,7 @@ export type CoverImageUncheckedUpdateInput = {
 
 export type CoverImageCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   masterVideoId: string
   candidateIndex: number
   assetId: string

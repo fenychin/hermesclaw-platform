@@ -115,7 +115,7 @@ function InteractiveCard({ topic, stage }: { topic: string; stage: string }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="rounded-lg border border-border bg-card shadow-sm overflow-hidden"
+      className="rounded-lg border border-border bg-card  overflow-hidden"
       data-testid="deep-research-interactive-card"
     >
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/60 bg-muted/20">
@@ -174,7 +174,7 @@ function ResearchThinkingPanel({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
       className={cn(
-        "rounded-lg border bg-card shadow-sm overflow-hidden flex flex-col",
+        "rounded-lg border bg-card  overflow-hidden flex flex-col",
         error ? "border-destructive/50" : "border-border",
       )}
       data-testid="deep-research-thinking-panel"

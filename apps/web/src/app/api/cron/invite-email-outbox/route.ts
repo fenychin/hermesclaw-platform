@@ -16,6 +16,7 @@ import { emailConsumerTick } from "@/lib/server/invite/email-consumer"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 export async function POST(request: NextRequest) {
   // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-email-outbox",
       detail: `Email outbox tick completed: claimed=${result.claimed}, completed=${result.completed}, failed=${result.failed}`,
       riskLevel: "low",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         workerId,
         claimed: result.claimed,
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-email-outbox",
       detail: `Email outbox tick failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: "medium",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         workerId,
         error: error instanceof Error ? error.message : String(error),

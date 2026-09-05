@@ -61,7 +61,7 @@ export function AgentsRulesView() {
         </span>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl p-6 overflow-auto max-h-[calc(100vh-260px)]">
+      <div className="bg-card border border-border rounded-lg p-6 overflow-auto max-h-[calc(100vh-260px)]">
         {loading && (
           <p className="text-sm text-muted-foreground animate-pulse">
             加载 AGENTS.md 中…
@@ -71,7 +71,7 @@ export function AgentsRulesView() {
         {content && <MarkdownRenderer content={content} />}
         {deprecated && !content && !loading && !error && (
           <div className="flex flex-col items-center justify-center py-12 gap-4 text-center">
-            <div className="size-12 shrink-0 bg-muted/50 flex items-center justify-center rounded-xl">
+            <div className="size-12 shrink-0 bg-muted/50 flex items-center justify-center rounded-lg">
               <FileText className="size-6 text-muted-foreground" />
             </div>
             <div className="space-y-1.5">

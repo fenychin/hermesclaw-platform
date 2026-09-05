@@ -146,14 +146,14 @@ function canaryStatusLabel(status: string): string {
 // ==============================
 
 const PROPOSAL_STATUS_META: Record<string, { label: string; className: string }> = {
-  draft: { label: "草稿", className: "bg-slate-100 text-slate-600" },
-  pending: { label: "待审批", className: "bg-amber-100 text-amber-700" },
-  approved: { label: "已批准", className: "bg-slate-100 text-slate-600" },
-  canary: { label: "灰度中", className: "bg-purple-100 text-purple-700" },
-  active: { label: "生效中", className: "bg-green-100 text-green-700" },
-  rejected: { label: "已拒绝", className: "bg-red-100 text-red-700" },
-  rolled_back: { label: "已回滚", className: "bg-red-100 text-red-700" },
-  deprecated: { label: "已弃用", className: "bg-gray-100 text-gray-500" },
+  draft: { label: "草稿", className: "bg-muted/50 text-muted-foreground" },
+  pending: { label: "待审批", className: "bg-warning/10 text-warning" },
+  approved: { label: "已批准", className: "bg-info/10 text-info" },
+  canary: { label: "灰度中", className: "bg-brand/10 text-brand" },
+  active: { label: "生效中", className: "bg-success/10 text-success" },
+  rejected: { label: "已拒绝", className: "bg-destructive/10 text-destructive" },
+  rolled_back: { label: "已回滚", className: "bg-destructive/10 text-destructive" },
+  deprecated: { label: "已弃用", className: "bg-muted/50 text-muted-foreground" },
 };
 
 // ==============================
@@ -275,7 +275,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
     return (
       <div className="space-y-4">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="bg-card border-border rounded-xl border p-5 animate-pulse">
+          <div key={i} className="bg-card border-border rounded-lg border p-5 animate-pulse">
             <div className="h-4 w-2/3 rounded bg-accent mb-3" />
             <div className="h-3 w-1/2 rounded bg-accent" />
           </div>
@@ -286,7 +286,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
 
   if (isError) {
     return (
-      <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+      <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
         <AlertTriangle className="text-danger size-4 shrink-0" />
         <p className="text-danger text-sm">
           {error instanceof Error ? error.message : "加载治理状态失败"}
@@ -306,7 +306,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
   return (
     <div className="space-y-5">
       {/* ==================== 治理概览卡片 ==================== */}
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <h3 className="text-foreground text-sm font-semibold mb-4 flex items-center gap-2">
           <Shield className="size-4 text-muted-foreground" />
           治理概览
@@ -314,13 +314,13 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {/* Harness 状态 */}
-          <div className="bg-accent/20 rounded-xl p-3">
+          <div className="bg-accent/20 rounded-lg p-3">
             <p className="text-hint text-[11px] mb-1">治理状态</p>
             <HarnessStatusBadge status={harnessStatus} size="md" />
           </div>
 
           {/* 风险等级 */}
-          <div className="bg-accent/20 rounded-xl p-3">
+          <div className="bg-accent/20 rounded-lg p-3">
             <p className="text-hint text-[11px] mb-1">风险等级</p>
             <div className="flex items-center gap-1.5">
               <RiskIcon className={cn("size-3.5", riskMeta.className.replace(/bg-\S+|\s*border-\S+/g, "").trim())} />
@@ -331,13 +331,13 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
           </div>
 
           {/* 自动化等级 */}
-          <div className="bg-accent/20 rounded-xl p-3">
+          <div className="bg-accent/20 rounded-lg p-3">
             <p className="text-hint text-[11px] mb-1">自动化等级</p>
             <AutomationLevelBadge level={gov.agent.automationLevel} />
           </div>
 
           {/* Harness 版本 */}
-          <div className="bg-accent/20 rounded-xl p-3">
+          <div className="bg-accent/20 rounded-lg p-3">
             <p className="text-hint text-[11px] mb-1">Harness 版本</p>
             <span className="text-foreground text-sm font-mono font-semibold">
               v{gov.agent.harnessVersion}
@@ -375,12 +375,12 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
 
       {/* ==================== 活跃 Canary 卡片 ==================== */}
       {gov.activeCanary ? (
-        <div className="bg-card border-purple-300/50 dark:border-purple-700/30 rounded-2xl border p-5">
+        <div className="bg-card border-brand/30 rounded-lg border p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
-              <Activity className="size-4 text-purple-500" />
+              <Activity className="size-4 text-brand" />
               活跃灰度发布
-              <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400">
+              <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
                 {canaryStatusLabel(gov.activeCanary.status)}
               </span>
             </h3>
@@ -391,13 +391,13 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
 
           {/* Canary 指标 */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            <div className="bg-accent/20 rounded-xl p-3">
+            <div className="bg-accent/20 rounded-lg p-3">
               <p className="text-hint text-[11px]">流量占比</p>
               <p className="text-foreground text-lg font-semibold tabular-nums">
                 {gov.activeCanary.trafficPercent}%
               </p>
             </div>
-            <div className="bg-accent/20 rounded-xl p-3">
+            <div className="bg-accent/20 rounded-lg p-3">
               <p className="text-hint text-[11px]">成功率</p>
               <p className={cn(
                 "text-lg font-semibold tabular-nums",
@@ -408,7 +408,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                   : "—"}
               </p>
             </div>
-            <div className="bg-accent/20 rounded-xl p-3">
+            <div className="bg-accent/20 rounded-lg p-3">
               <p className="text-hint text-[11px]">错误率</p>
               <p className={cn(
                 "text-lg font-semibold tabular-nums",
@@ -419,7 +419,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                   : "—"}
               </p>
             </div>
-            <div className="bg-accent/20 rounded-xl p-3">
+            <div className="bg-accent/20 rounded-lg p-3">
               <p className="text-hint text-[11px]">Canary ID</p>
               <p className="text-foreground text-xs font-mono truncate" title={gov.activeCanary.canaryId}>
                 {gov.activeCanary.canaryId.slice(0, 12)}…
@@ -442,7 +442,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                 const pct = total > 0 ? Math.min(100, Math.max(0, (elapsed / total) * 100)) : 100;
                 return (
                   <div
-                    className="bg-purple-500 h-full rounded-full transition-all duration-1000"
+                    className="bg-brand h-full rounded-full transition-all duration-1000"
                     style={{ width: `${pct}%` }}
                   />
                 );
@@ -484,7 +484,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
           </div>
         </div>
       ) : (
-        <div className="bg-card border-border rounded-2xl border p-5">
+        <div className="bg-card border-border rounded-lg border p-5">
           <h3 className="text-foreground text-sm font-semibold flex items-center gap-2 mb-2">
             <Activity className="size-4 text-muted-foreground" />
             活跃灰度发布
@@ -494,7 +494,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
       )}
 
       {/* ==================== 最近提案列表 ==================== */}
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <h3 className="text-foreground text-sm font-semibold flex items-center gap-2 mb-3">
           <GitBranch className="size-4 text-muted-foreground" />
           最近治理提案
@@ -539,7 +539,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
       </div>
 
       {/* ==================== WorkflowRun 执行证据 ==================== */}
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <h3 className="text-foreground text-sm font-semibold flex items-center gap-2 mb-3">
           <Activity className="size-4 text-muted-foreground" />
           最近执行记录（WorkflowRun）
@@ -551,7 +551,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
               const statusMeta: Record<string, { label: string; className: string }> = {
                 completed: { label: "完成", className: "bg-success/10 text-success" },
                 failed: { label: "失败", className: "bg-danger/10 text-danger" },
-                running: { label: "运行中", className: "bg-slate-500/10 text-slate-400" },
+                running: { label: "运行中", className: "bg-info/10 text-info" },
                 cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
                 pending: { label: "等待中", className: "bg-warning/10 text-warning" },
               };
@@ -605,7 +605,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
       </div>
 
       {/* ==================== 操作面板 ==================== */}
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <h3 className="text-foreground text-sm font-semibold flex items-center gap-2 mb-4">
           <Zap className="size-4 text-muted-foreground" />
           治理操作
@@ -646,10 +646,10 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
               className="absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => { setProposeOpen(false); setProposeConfirm(false); }}
             />
-            <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
+            <div className="relative z-10 bg-card border border-border rounded-lg shadow-lg w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
               <div className="flex items-center gap-3 mb-4">
-                <div className="size-10 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
-                  <ArrowUpCircle className="size-5 text-slate-400" />
+                <div className="size-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                  <ArrowUpCircle className="size-5 text-muted-foreground" />
                 </div>
                 <div>
                   <h3 className="text-foreground text-sm font-semibold">触发自动化等级升级提案</h3>
@@ -677,11 +677,11 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                         disabled={disabled}
                         onClick={() => setTargetLevel(l)}
                         className={cn(
-                          "rounded-xl border p-3 text-left transition-all",
+                          "rounded-lg border p-3 text-left transition-all",
                           disabled && "opacity-40 cursor-not-allowed",
                           targetLevel === l
                             ? cn(m.className, "border-2")
-                            : "border-border hover:border-slate-500/40",
+                            : "border-border hover:border-foreground/30",
                         )}
                       >
                         <span className={cn("text-xs font-mono font-bold", m.className.replace(/bg-\S+|dark:\S+/g, "").trim())}>
@@ -705,7 +705,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                   提案原因 <span className="text-danger">*</span>
                 </label>
                 <textarea
-                  className="w-full bg-accent/20 border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-hint resize-none focus:outline-none focus:border-slate-500"
+                  className="w-full bg-accent/20 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint resize-none focus:outline-none focus:border-info"
                   rows={3}
                   placeholder="描述升级原因，如：该智能体已稳定运行 7 天，成功率 >95%…"
                   value={proposeReason}
@@ -727,7 +727,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
               )}
 
               {targetLevel === "L4" && (
-                <div className="border-danger/30 bg-danger/5 flex items-start gap-2 rounded-xl border px-3 py-2 mb-4">
+                <div className="border-danger/30 bg-danger/5 flex items-start gap-2 rounded-lg border px-3 py-2 mb-4">
                   <AlertTriangle className="text-danger size-4 shrink-0 mt-0.5" />
                   <p className="text-danger text-xs">
                     L4 为最高安全级，系统将硬阻止自动审批。此提案需要 ADMIN 角色手动审批。
@@ -763,7 +763,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
       </div>
 
       {/* ==================== 最近审计日志 ==================== */}
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <h3 className="text-foreground text-sm font-semibold flex items-center gap-2 mb-3">
           <History className="size-4 text-muted-foreground" />
           最近审计记录

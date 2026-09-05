@@ -20,6 +20,13 @@ export interface LlmUsageContext {
   product?: string
   /** 使用记录描述（如 智能对话 / 研究编排 / 定时任务） */
   sourceLabel?: string
+  /**
+   * A4 引用键（P1 治理闭环，docs/invite-governance-closure-hardening.md）：
+   * 邀约治理归因 —— 有值即写入 ModelUsageRecord.campaignId/bindingId，
+   * 供管理员端按邀约账户聚合 token 用量；缺失时靠 (userId, workspaceId) 兜底归因。
+   */
+  campaignId?: string
+  bindingId?: string
 }
 
 const storage = new AsyncLocalStorage<LlmUsageContext>()

@@ -14,6 +14,7 @@ import 'dotenv/config'
 import { createSeedPrisma } from './seed-utils'
 import { runWorkflow } from '../apps/web/src/lib/server/workflow/dag-runner'
 import { stringifyJsonField } from '../apps/web/src/lib/api-utils'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const prisma = createSeedPrisma()
 
@@ -48,7 +49,7 @@ async function main() {
     where: { id: inquiryGradingId },
     create: {
       id: inquiryGradingId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'ft-inquiry-priority', // 对应 .claude/skills/ft-inquiry-priority/SKILL.md
       description: '询盘优先级智能评估 — 对入站询盘进行优先级评分（E2E 验证用）',
       version: 'v1.0.0',
@@ -74,7 +75,7 @@ async function main() {
     where: { id: outreachEmailId },
     create: {
       id: outreachEmailId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'ft-customer-profiling', // 对应 .claude/skills/ft-customer-profiling/SKILL.md
       description: '客户画像提取与开发信多语言生成（E2E 验证用）',
       version: 'v1.0.0',
@@ -107,7 +108,7 @@ async function main() {
     where: { id: l2WorkflowId },
     create: {
       id: l2WorkflowId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'E2E-L2-询盘分级验证',
       description: '验证 L2 Skill 节点能正常通过 LLM 执行',
       status: 'active',
@@ -160,7 +161,7 @@ async function main() {
     where: { id: l3NoApprovalWorkflowId },
     create: {
       id: l3NoApprovalWorkflowId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'E2E-L3-开发信生成验证(无审批)',
       description: '验证 L3 Skill 节点在缺少 HarnessProposal 时被拒绝',
       status: 'active',
@@ -216,7 +217,7 @@ async function main() {
     where: { proposalId },
     create: {
       id: `hp-verify-${Date.now()}`,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       proposalId,
       triggeredBy: 'manual',
       triggerReason: 'E2E 验证手动创建',
@@ -244,7 +245,7 @@ async function main() {
     where: { id: l3ApprovedWorkflowId },
     create: {
       id: l3ApprovedWorkflowId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'E2E-L3-开发信生成验证(已审批)',
       description: '验证 L3 Skill 节点在有 HarnessProposal 时能正常执行',
       status: 'active',
@@ -362,7 +363,7 @@ async function main() {
     where: { id: l4SkillId },
     create: {
       id: l4SkillId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'ft-inquiry-priority',
       description: 'L4 绝对禁止自动执行测试',
       version: 'v1.0.0',
@@ -383,7 +384,7 @@ async function main() {
     where: { id: l4WorkflowId },
     create: {
       id: l4WorkflowId,
-      workspaceId: 'default',
+      workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
       name: 'E2E-L4-禁止执行验证',
       description: '验证 L4 Skill 节点被绝对禁止',
       status: 'active',

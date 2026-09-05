@@ -335,6 +335,9 @@ export const AuditAction = {
   BUDGET_EXHAUSTED: "budget.exhausted",
   // Binding 撤销
   TESTER_BINDING_REVOKE: "tester.binding.revoke",
+  // 账户级暂停 / 恢复（P2 治理管控，docs/invite-governance-closure-hardening.md §B）
+  TESTER_ACCOUNT_SUSPEND: "tester.account.suspend",
+  TESTER_ACCOUNT_RESUME: "tester.account.resume",
   // 场景放弃
   SCENARIO_ABANDONED: "scenario.abandoned",
 

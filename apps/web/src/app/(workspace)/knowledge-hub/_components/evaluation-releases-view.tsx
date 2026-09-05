@@ -37,16 +37,16 @@ export function EvaluationReleasesView({
         const candidate = snapshots.find((s) => s.indexSnapshotId === r.candidateIndexSnapshotId);
         const baseline = snapshots.find((s) => s.indexSnapshotId === r.baselineIndexSnapshotId);
         return (
-          <div key={r.evaluationId} className="border rounded-xl p-4">
+          <div key={r.evaluationId} className="border rounded-lg p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="font-medium">评估 {r.evaluationId.slice(0, 8)}</div>
               <span
                 className={
                   r.status === "pass"
-                    ? "text-green-600 font-medium"
+                    ? "text-success font-medium"
                     : r.status === "warning"
-                      ? "text-amber-600 font-medium"
-                      : "text-red-600 font-medium"
+                      ? "text-warning font-medium"
+                      : "text-destructive font-medium"
                 }
               >
                 {STATUS_LABEL[r.status]}
@@ -81,7 +81,7 @@ export function EvaluationReleasesView({
             </div>
 
             {r.status !== "pass" && (
-              <div className="mt-2 text-xs text-amber-600">
+              <div className="mt-2 text-xs text-warning">
                 评估未通过，candidate 快照被阻断发布，已生成治理提案。
               </div>
             )}

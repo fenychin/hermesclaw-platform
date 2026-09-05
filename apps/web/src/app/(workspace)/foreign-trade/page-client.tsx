@@ -69,9 +69,9 @@ function ExchangeRateCard({
   expired: boolean;
 }) {
   return (
-    <div className="bg-card rounded-2xl border border-border p-4 relative">
+    <div className="bg-card rounded-lg border border-border p-4 relative">
       {expired && (
-        <div className="absolute top-4 right-4 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1">
+        <div className="absolute top-4 right-4 bg-warning/15 text-warning border border-warning/30 px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1">
           <AlertTriangle className="size-3" />
           <span>汇率已过期</span>
         </div>
@@ -124,7 +124,7 @@ function ExchangeRateCard({
 // ============================================================
 function RiskItemCard({ item }: { item: MarketIntelligence }) {
   return (
-    <div className="bg-destructive/10 rounded-xl p-3 mb-2 border border-destructive/20">
+    <div className="bg-destructive/10 rounded-lg p-3 mb-2 border border-destructive/20">
       <div className="flex items-start gap-2">
         <AlertTriangle className="text-danger mt-0.5 size-3.5 shrink-0" />
         <div className="min-w-0">
@@ -162,7 +162,7 @@ function IndustryDynamicsCard() {
     <Link
       href="/dashboard"
       className={cn(
-        "bg-card rounded-2xl border border-border p-4 space-y-3 block",
+        "bg-card rounded-lg border border-border p-4 space-y-3 block",
         "hover:border-primary/30 transition-all duration-200 cursor-pointer group"
       )}
     >
@@ -185,19 +185,19 @@ function IndustryDynamicsCard() {
 
       {/* 核心指标微型网格 */}
       <div className="grid grid-cols-3 gap-1.5">
-        <div className="bg-card border border-border/60 rounded-xl p-2 flex flex-col justify-between min-w-0">
+        <div className="bg-card border border-border/60 rounded-lg p-2 flex flex-col justify-between min-w-0">
           <span className="text-[9px] text-muted-foreground font-medium truncate block">任务完成率</span>
           <span className="text-[13px] font-bold text-success mt-1 block truncate">
             {(execution.taskCompletionRate * 100).toFixed(1)}%
           </span>
         </div>
-        <div className="bg-card border border-border/60 rounded-xl p-2 flex flex-col justify-between min-w-0">
+        <div className="bg-card border border-border/60 rounded-lg p-2 flex flex-col justify-between min-w-0">
           <span className="text-[9px] text-muted-foreground font-medium truncate block">连接器成功</span>
           <span className="text-[13px] font-bold text-primary mt-1 block truncate">
             {(execution.connectorSuccessRate * 100).toFixed(1)}%
           </span>
         </div>
-        <div className="bg-card border border-border/60 rounded-xl p-2 flex flex-col justify-between min-w-0">
+        <div className="bg-card border border-border/60 rounded-lg p-2 flex flex-col justify-between min-w-0">
           <span className="text-[9px] text-muted-foreground font-medium truncate block">灰度成功率</span>
           <span className="text-[13px] font-bold text-warning mt-1 block truncate">
             {(evolution.canarySuccessRate * 100).toFixed(1)}%
@@ -231,7 +231,8 @@ export default function ForeignTradePage() {
   } = useForeignTradeCapabilities();
 
   // 2. 加载大盘 stats (用于今日询盘等基础数据)
-  const { stats, isLoading: statsLoading } = useDashboardStats();
+  // default workspace 已退役：显式传 workspaceId（未注入时为空字符串，服务端 fail-closed）
+  const { stats, isLoading: statsLoading } = useDashboardStats(user.workspaceId);
 
   // 3. 市场情报 (行业风险)
   const { items: intelligence, isLoading: intelLoading } = useIntelligence();
@@ -607,7 +608,7 @@ export default function ForeignTradePage() {
       {toast && (
         <div
           className={cn(
-            "fixed top-5 right-5 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-top-4",
+            "fixed top-5 right-5 z-50 flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-top-4",
             toast.type === "success"
               ? "bg-success/15 border-success/30 text-success"
               : "bg-danger/15 border-danger/30 text-danger"
@@ -675,7 +676,7 @@ export default function ForeignTradePage() {
           {/* ================================================ */}
           {/* 核心双栏工作台：询盘列表 + 跟进详情面板 */}
           {/* ================================================ */}
-          <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
+          <section className="bg-card rounded-lg border border-border p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-foreground text-sm font-semibold">外贸询盘与跟进控制台</h3>
@@ -763,13 +764,13 @@ export default function ForeignTradePage() {
                             key={item.id}
                             onClick={() => setSelectedInquiry(item)}
                             className={cn(
-                              "p-3 rounded-xl border cursor-pointer transition-all flex flex-col gap-1.5",
+                              "p-3 rounded-lg border cursor-pointer transition-all flex flex-col gap-1.5",
                               isSelected
-                                ? "bg-primary/5 border-primary/50 shadow-sm"
+                                ? "bg-primary/5 border-primary/50"
                                 : isOverdue14
-                                ? "bg-red-500/5 border-red-500/20 text-red-900 dark:text-red-300 hover:bg-red-500/10"
+                                ? "bg-destructive/5 border-destructive/20 text-destructive hover:bg-destructive/10"
                                 : "bg-background/30 border-border hover:bg-background/60",
-                              "hover:shadow-sm"
+                              ""
                             )}
                           >
                             <div className="flex justify-between items-center">
@@ -796,10 +797,10 @@ export default function ForeignTradePage() {
                                   className={cn(
                                     "text-[9px] px-1.5 py-0.5 rounded font-bold uppercase",
                                     item.priority === "high"
-                                      ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                                      ? "bg-destructive/10 text-destructive"
                                       : item.priority === "medium"
-                                      ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                                      : "bg-gray-500/10 text-gray-500"
+                                      ? "bg-info/10 text-info"
+                                      : "bg-muted text-muted-foreground"
                                   )}
                                 >
                                   {item.priority === "high" ? "高价值" : item.priority === "medium" ? "中价值" : "低价值"}
@@ -810,12 +811,12 @@ export default function ForeignTradePage() {
                               </div>
 
                               {isOverdue14 && (
-                                <span className="bg-red-500/20 text-red-600 text-[9px] px-1.5 py-0.5 rounded font-bold animate-pulse">
+                                <span className="bg-destructive/20 text-destructive text-[9px] px-1.5 py-0.5 rounded font-bold animate-pulse">
                                   严重逾期!
                                 </span>
                               )}
                               {isOverdue7 && (
-                                <span className="bg-amber-500/15 text-amber-600 text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
+                                <span className="bg-warning/15 text-warning text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
                                   <Clock className="size-2.5" /> 待跟进
                                 </span>
                               )}
@@ -866,7 +867,7 @@ export default function ForeignTradePage() {
                 ) : (
                   <div className="space-y-4 max-h-[520px] overflow-y-auto pr-1">
                     {/* 画像头部 */}
-                    <div className="bg-background/25 border border-border p-4 rounded-xl space-y-3">
+                    <div className="bg-background/25 border border-border p-4 rounded-lg space-y-3">
                       <div className="flex justify-between items-start">
                         <div>
                           <div className="flex items-center gap-2">
@@ -905,7 +906,7 @@ export default function ForeignTradePage() {
                     </div>
 
                     {/* AI 开发信生成面板 */}
-                    <div className="bg-background/20 border border-border p-4 rounded-xl space-y-3">
+                    <div className="bg-background/20 border border-border p-4 rounded-lg space-y-3">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-1.5">
                           <Sparkles className="text-primary size-4" />
@@ -997,7 +998,7 @@ export default function ForeignTradePage() {
                     </div>
 
                     {/* 报价单管理与历史 */}
-                    <div className="bg-background/20 border border-border p-4 rounded-xl space-y-3">
+                    <div className="bg-background/20 border border-border p-4 rounded-lg space-y-3">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-1.5">
                           <FileText className="text-primary size-4" />
@@ -1016,7 +1017,7 @@ export default function ForeignTradePage() {
 
                       {/* 新建报价单交互 */}
                       {showNewQuote && (
-                        <div className="bg-card border border-border/80 p-3 rounded-xl space-y-3 mt-2 animate-in fade-in slide-in-from-top-2">
+                        <div className="bg-card border border-border/80 p-3 rounded-lg space-y-3 mt-2 animate-in fade-in slide-in-from-top-2">
                           <p className="text-foreground text-xs font-bold">新报价单录入</p>
 
                           <div className="space-y-2">
@@ -1163,7 +1164,7 @@ export default function ForeignTradePage() {
           </section>
 
           {/* ---- 外贸跟进漏斗与转化率 (Recharts 实数图表) ---- */}
-          <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
+          <section className="bg-card rounded-lg border border-border p-5 space-y-4">
             <div>
               <h3 className="text-foreground text-sm font-semibold">外贸转化漏斗与近30天流转率</h3>
               <p className="text-hint text-xs mt-0.5">
@@ -1199,7 +1200,7 @@ export default function ForeignTradePage() {
                 <WorkflowCard
                   key={wf.id}
                   workflow={wf}
-                  workspaceId={user.workspaceId ?? "default"}
+                  workspaceId={user.workspaceId || ""}
                   industryPackId={user.industryId ?? undefined}
                 />
               ))}
@@ -1235,9 +1236,9 @@ export default function ForeignTradePage() {
           />
 
           {/* 待跟进提醒卡片 */}
-          <div className="bg-card rounded-2xl border border-border p-4 flex items-center justify-between">
+          <div className="bg-card rounded-lg border border-border p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="bg-amber-500/10 rounded-xl p-2 text-amber-500">
+              <div className="bg-warning/10 rounded-lg p-2 text-warning">
                 <Clock className="size-4" />
               </div>
               <div>
@@ -1255,7 +1256,7 @@ export default function ForeignTradePage() {
           </div>
 
           {/* 风险提醒列表 */}
-          <div className="bg-card rounded-2xl border border-border p-4">
+          <div className="bg-card rounded-lg border border-border p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-foreground font-medium text-xs">贸易风险预警</h2>
               <Link
@@ -1268,7 +1269,7 @@ export default function ForeignTradePage() {
             {intelLoading ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-16 bg-accent/40 rounded-xl animate-pulse" />
+                  <div key={i} className="h-16 bg-accent/40 rounded-lg animate-pulse" />
                 ))}
               </div>
             ) : riskItems.length === 0 ? (

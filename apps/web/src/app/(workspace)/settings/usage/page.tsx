@@ -235,7 +235,7 @@ export default function UsageSettingsPage() {
 
       {/* ── 区块1：总可用积分（CreditLedger 真实净额）───────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 select-none">
-        <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5 shadow-sm relative overflow-hidden">
+        <div className="lg:col-span-2 bg-card border border-border rounded-lg p-5  relative overflow-hidden">
           <div className="absolute -top-16 -right-16 size-48 rounded-full bg-brand/5 blur-2xl pointer-events-none" />
           <div className="space-y-4 relative">
             <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">总可用积分</span>
@@ -269,7 +269,7 @@ export default function UsageSettingsPage() {
 
         {/* 通用积分 / 账户额度 —— 两块真实值 */}
         <div className="grid grid-rows-2 gap-4">
-          <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex flex-col justify-between min-h-[92px]">
+          <div className="bg-card border border-border rounded-lg p-4  flex flex-col justify-between min-h-[92px]">
             <div className="flex justify-between items-start">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">当前方案</span>
               <Sparkles className={cn("size-4", plan.planId !== "free" ? "text-brand fill-brand" : "text-muted-foreground")} />
@@ -279,7 +279,7 @@ export default function UsageSettingsPage() {
               <div className="text-[10px] text-muted-foreground/50">每月赠送 {fmtInt.format(plan.monthlyCredits)} 积分</div>
             </div>
           </div>
-          <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex flex-col justify-between min-h-[92px]">
+          <div className="bg-card border border-border rounded-lg p-4  flex flex-col justify-between min-h-[92px]">
             <div className="flex justify-between items-start">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">本期消耗（所选范围）</span>
               <Bot className="size-4 text-chart-1" />
@@ -302,7 +302,7 @@ export default function UsageSettingsPage() {
 
       {/* ── 区块3：按天趋势 + 按模型分布 ─────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 select-none">
-        <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5 shadow-sm space-y-4">
+        <div className="lg:col-span-2 bg-card border border-border rounded-lg p-5  space-y-4">
           <div className="text-foreground text-sm font-semibold flex items-center gap-1.5">
             <CalendarDays className="size-4 text-brand" />
             按天消耗
@@ -322,7 +322,7 @@ export default function UsageSettingsPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-3 bg-card border border-border rounded-xl p-5 shadow-sm space-y-3">
+        <div className="lg:col-span-3 bg-card border border-border rounded-lg p-5  space-y-3">
           <div className="text-foreground text-sm font-semibold flex items-center gap-1.5">
             <Bot className="size-4 text-brand" />
             模型用量分布
@@ -361,7 +361,7 @@ export default function UsageSettingsPage() {
       <LedgerSection ledger={credits.ledger} />
 
       {/* ── 区块5：用量明细（今天 / 7天 / 30天 / 自定义 + 表格）─────── */}
-      <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-4">
+      <div className="bg-card border border-border rounded-lg p-5  space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 select-none">
           <div className="text-foreground text-sm font-semibold flex items-center gap-1.5">
             <Gauge className="size-4 text-brand" />
@@ -470,7 +470,7 @@ function PageHeader({ planLabel }: { planLabel: string | null }) {
 
 function StatCard({ label, value, icon, hint }: { label: string; value: string; icon: React.ReactNode; hint?: string }) {
   return (
-    <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[100px] shadow-sm select-none">
+    <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[100px]  select-none">
       <div className="flex justify-between items-start">
         <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">{label}</span>
         <div className="size-8 rounded-full bg-muted flex items-center justify-center">{icon}</div>
@@ -497,7 +497,7 @@ function EmptyHint({ text }: { text: string }) {
 
 function LedgerSection({ ledger }: { ledger: LedgerRow[] }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-3 select-none">
+    <div className="bg-card border border-border rounded-lg p-5  space-y-3 select-none">
       <div className="text-foreground text-sm font-semibold flex items-center gap-1.5">
         <FileText className="size-4 text-brand" />
         积分记录

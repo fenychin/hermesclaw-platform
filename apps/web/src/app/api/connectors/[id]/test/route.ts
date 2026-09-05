@@ -29,7 +29,7 @@ interface CheckResult {
 }
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
 
   // 解析路径参数（与其他 [id] 路由同模式）
   const url = new URL(req.url);

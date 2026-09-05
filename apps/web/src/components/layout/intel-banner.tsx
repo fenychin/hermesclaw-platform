@@ -13,22 +13,22 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const THREAT_CONFIG = {
   LOW: {
     label: "低",
-    color: "bg-emerald-500/15 text-emerald-600 border-emerald-500/20",
+    color: "bg-success/15 text-success border-success/20",
     icon: Activity,
   },
   MEDIUM: {
     label: "中",
-    color: "bg-amber-500/15 text-amber-600 border-amber-500/20",
+    color: "bg-warning/15 text-warning border-warning/20",
     icon: TrendingUp,
   },
   HIGH: {
     label: "高",
-    color: "bg-orange-500/15 text-orange-600 border-orange-500/20",
+    color: "bg-warning/25 text-warning border-warning/20",
     icon: AlertTriangle,
   },
   CRITICAL: {
     label: "紧急",
-    color: "bg-red-500/15 text-red-600 border-red-500/20 animate-pulse",
+    color: "bg-destructive/15 text-destructive border-destructive/20 animate-pulse",
     icon: AlertTriangle,
   },
 };

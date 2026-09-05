@@ -81,7 +81,7 @@ export const SidebarBrain = memo(function SidebarBrain({
         <Link
           href="/brain/memory"
           className={cn(
-            "w-full h-10 flex items-center justify-center rounded-xl transition-all duration-150",
+            "w-full h-10 flex items-center justify-center rounded-lg transition-all duration-150",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -97,7 +97,7 @@ export const SidebarBrain = memo(function SidebarBrain({
           type="button"
           onClick={toggleExpanded}
           className={cn(
-            "w-full flex items-center gap-3 rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
+            "w-full flex items-center gap-3 rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",

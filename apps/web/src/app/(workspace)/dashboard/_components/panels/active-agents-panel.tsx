@@ -12,10 +12,10 @@ import type { AgentDisplayState } from "./use-dashboard-heartbeat"
 // ============================================================
 
 const STATUS_STYLE: Record<AgentDisplayState["status"], { dot: string; label: string; text: string }> = {
-  online:   { dot: "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]", label: "在线", text: "text-emerald-400" },
-  degraded: { dot: "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.5)]", label: "衰减", text: "text-amber-400" },
-  error:    { dot: "bg-red-400 shadow-[0_0_6px_rgba(248,113,113,0.5)]", label: "异常", text: "text-red-400" },
-  offline:  { dot: "bg-zinc-500", label: "离线", text: "text-zinc-500" },
+  online:   { dot: "bg-success shadow-[0_0_6px_rgba(52,211,153,0.6)]", label: "在线", text: "text-success" },
+  degraded: { dot: "bg-warning shadow-[0_0_6px_rgba(251,191,36,0.5)]", label: "衰减", text: "text-warning" },
+  error:    { dot: "bg-destructive shadow-[0_0_6px_rgba(248,113,113,0.5)]", label: "异常", text: "text-destructive" },
+  offline:  { dot: "bg-muted-foreground", label: "离线", text: "text-muted-foreground" },
 }
 
 // ============================================================
@@ -46,7 +46,7 @@ const AgentRow = memo(function AgentRow({ agent }: { agent: AgentDisplayState })
       {/* 状态点（在线时脉冲动画） */}
       <span className="relative flex size-2 shrink-0">
         {isOnline && (
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
         )}
         <span className={cn("relative inline-flex size-2 rounded-full", style.dot)} />
       </span>
@@ -126,7 +126,7 @@ export function ActiveAgentsPanel() {
     return (
       <PanelContainer
         title="活跃智能体"
-        icon={<WifiOff className="size-4 text-zinc-500" />}
+        icon={<WifiOff className="size-4 text-muted-foreground" />}
       >
         <div className="space-y-2 py-2">
           <p className="text-hint text-xs">所有智能体离线</p>
@@ -149,9 +149,9 @@ export function ActiveAgentsPanel() {
   return (
     <PanelContainer
       title="活跃智能体"
-      icon={<Wifi className="size-4 text-emerald-400" />}
+      icon={<Wifi className="size-4 text-success" />}
       actions={
-        <span className="text-[10px] font-mono text-emerald-400 bg-emerald-400/10 px-1.5 py-0.5 rounded">
+        <span className="text-[10px] font-mono text-success bg-success/10 px-1.5 py-0.5 rounded">
           {onlineCount}/{agents.length}
         </span>
       }

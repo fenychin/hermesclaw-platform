@@ -48,9 +48,9 @@ export function ExecutionProposalCancelDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+        <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-3">
           <AlertTriangle
-            className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+            className="mt-0.5 h-4 w-4 shrink-0 text-warning"
             aria-hidden="true"
           />
           <div className="min-w-0 space-y-1 text-xs">
@@ -59,7 +59,7 @@ export function ExecutionProposalCancelDialog({
                 提案：{proposalTitle}
               </p>
             )}
-            <p className="text-amber-400">
+            <p className="text-warning">
               已取消，不保证已撤销既有副作用
             </p>
             <p className="text-muted-foreground">

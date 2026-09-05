@@ -263,7 +263,7 @@ export type ComplianceProfileScalarWhereWithAggregatesInput = {
 
 export type ComplianceProfileCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   frequencyControl: Prisma.JsonNullValueInput | runtime.InputJsonValue
   regions: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -275,7 +275,7 @@ export type ComplianceProfileCreateInput = {
 
 export type ComplianceProfileUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   frequencyControl: Prisma.JsonNullValueInput | runtime.InputJsonValue
   regions: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -311,7 +311,7 @@ export type ComplianceProfileUncheckedUpdateInput = {
 
 export type ComplianceProfileCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   frequencyControl: Prisma.JsonNullValueInput | runtime.InputJsonValue
   regions: Prisma.JsonNullValueInput | runtime.InputJsonValue

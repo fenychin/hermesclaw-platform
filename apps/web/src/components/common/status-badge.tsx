@@ -79,7 +79,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
         /* 待审批 (草稿)：黄色 */
         status === "draft" && "bg-warning/10 text-warning",
         /* 灰度观察：天蓝色 */
-        status === "canary" && "bg-sky-500/10 text-sky-600",
+        status === "canary" && "bg-info/10 text-info",
         /* 已激活：绿色 */
         status === "active" && "bg-success/10 text-success",
         /* 已废弃：灰色 */

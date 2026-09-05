@@ -1,6 +1,7 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { prisma } from '@/lib/prisma'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { MAX_WORKFLOW_RUN_DURATION_MS, DEFAULT_STEP_TIMEOUT_MS, RUN_HEARTBEAT_STALE_MS } from '@/lib/server/workflow/runtime-engine'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
@@ -108,7 +109,7 @@ export async function GET(req: Request) {
       targetId: 'workflow-timeout',
       detail: `Timeout sweep done. Runs: ${timedOutCount}, Steps: ${timedOutSteps.length}`,
       riskLevel: 'low',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return ApiResponse.ok({ timedOutCount, timedOutStepsCount: timedOutSteps.length })
@@ -121,7 +122,7 @@ export async function GET(req: Request) {
       targetId: 'workflow-timeout',
       detail: `Timeout sweep failed: ${err.message || 'Unknown error'}`,
       riskLevel: 'medium',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
     return NextResponse.json({
       success: false,

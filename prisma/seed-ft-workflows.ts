@@ -7,6 +7,7 @@ import 'dotenv/config'
 import { PrismaClient } from '../apps/web/src/generated/prisma-v2/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const connectionString = process.env['DATABASE_URL']
 if (!connectionString || connectionString.trim() === '') {
@@ -16,7 +17,8 @@ const pool = new Pool({ connectionString, max: 5 })
 const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({ adapter, log: ['error'] })
 
-const WORKSPACE_ID = 'default'
+// default 共享工作区已退役：行业包工作流为 seed 演示资产，落 admin 个人沙箱
+const WORKSPACE_ID = ADMIN_SANDBOX_WORKSPACE_ID
 
 const WORKFLOWS = [
   {

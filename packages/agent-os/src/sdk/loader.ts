@@ -76,7 +76,7 @@ let _loaderOptions: IndustryPackLoaderOptions = {}
  *       targetId: event.packId,
  *       detail: JSON.stringify(event.detail),
  *       riskLevel: "medium",
- *       workspaceId: "default",
+ *       workspaceId: "ws-admin",
  *     })
  *   },
  * })

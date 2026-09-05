@@ -74,9 +74,9 @@ const TYPE_LABEL: Record<TopKMatch["type"], string> = {
 }
 
 const TYPE_COLOR: Record<TopKMatch["type"], string> = {
-  short: "bg-amber-500/10 text-amber-600 border-amber-500/20",
-  mid: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  long: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+  short: "bg-warning/10 text-warning border-warning/20",
+  mid: "bg-info/10 text-info border-info/20",
+  long: "bg-success/10 text-success border-success/20",
 }
 
 export function MemorySearchPanel() {
@@ -130,7 +130,7 @@ export function MemorySearchPanel() {
       </div>
 
       {/* 检索输入区 */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+      <div className="rounded-lg border border-border bg-card p-4 space-y-4">
         <div className="flex gap-2">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -164,7 +164,7 @@ export function MemorySearchPanel() {
                 className={cn(
                   "px-2 h-6 rounded-md border text-[10px] font-medium transition-colors",
                   topK === n
-                    ? "bg-brand text-white border-brand"
+                    ? "bg-brand text-brand-foreground border-brand"
                     : "bg-background border-border hover:bg-accent",
                 )}
               >
@@ -183,7 +183,7 @@ export function MemorySearchPanel() {
                 className={cn(
                   "px-2 h-6 rounded-md border text-[10px] font-medium transition-colors",
                   typeFilter === t
-                    ? "bg-brand text-white border-brand"
+                    ? "bg-brand text-brand-foreground border-brand"
                     : "bg-background border-border hover:bg-accent",
                 )}
               >
@@ -200,7 +200,7 @@ export function MemorySearchPanel() {
 
       {/* 错误状态 */}
       {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
           <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-destructive font-medium">检索失败</p>
@@ -219,7 +219,7 @@ export function MemorySearchPanel() {
 
       {/* 检索结果统计 */}
       {results && !loading && (
-        <div className="flex items-center justify-between rounded-xl border border-border bg-accent/30 px-4 py-2 text-xs">
+        <div className="flex items-center justify-between rounded-lg border border-border bg-accent/30 px-4 py-2 text-xs">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Sparkles className="size-3.5 text-brand" />
             <span>
@@ -249,7 +249,7 @@ export function MemorySearchPanel() {
           {results.matches.map((m) => (
             <div
               key={m.id}
-              className="rounded-xl border border-border bg-card p-4 hover:border-brand/40 transition-colors"
+              className="rounded-lg border border-border bg-card p-4 hover:border-brand/40 transition-colors"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0 space-y-2">

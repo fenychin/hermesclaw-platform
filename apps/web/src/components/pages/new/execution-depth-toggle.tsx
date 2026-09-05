@@ -68,7 +68,7 @@ export function ExecutionDepthToggle({
                 "rounded-full px-3 py-1 text-xs font-medium transition-colors",
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                 active
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-background text-foreground "
                   : "text-muted-foreground hover:text-foreground",
               )}
             >

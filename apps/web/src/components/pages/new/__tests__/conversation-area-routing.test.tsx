@@ -42,6 +42,19 @@ vi.mock("next/dynamic", () => ({
   },
 }))
 
+// streamdown-renderer 冷启动加载较重（react-markdown/katex/highlight.js），
+// jsdom 下首次动态 import 可能超过 MarkdownRenderer 内置的 5s chunk 超时并触发
+// 自动重试，导致纯路由断言在 waitFor 内超时失败。本文件关注消息路由而非
+// Markdown 渲染细节，将 chunk 模块 mock 为同步轻量渲染（next/dynamic 的
+// 异步解析链路仍完整保留，测试依然覆盖懒加载路径）。
+vi.mock("@/components/common/streamdown-renderer", async () => {
+  const { createElement } = await import("react")
+  return {
+    StreamdownRenderer: (props: { content?: string }) =>
+      createElement("div", { "data-streamdown": "root" }, props.content),
+  }
+})
+
 // Mock next/navigation（ConversationArea 内部使用 useRouter）
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -328,7 +341,7 @@ describe("ConversationArea — N3 集成测试", () => {
       },
     ]
 
-    const { container } = render(
+    render(
       <ConversationArea
         {...baseProps}
         messages={[]}
@@ -336,14 +349,13 @@ describe("ConversationArea — N3 集成测试", () => {
       />,
     )
 
-    // 用户消息和 stream card 都应出现
-    expect(screen.getByText("optimistic 用户消息")).toBeInTheDocument()
-    expect(screen.getByText("用户问题摘要")).toBeInTheDocument()
-    expect(screen.getByText("ORRIX 正在思考…")).toBeInTheDocument()
-
     // 验证 DOM 顺序：用户消息在 stream card 之前
-    const allChildren = container.querySelectorAll("[data-answer-id], .rounded-2xl")
-    expect(allChildren.length).toBeGreaterThan(0)
+    // （组件样式重构后旧 .rounded-2xl 选择器已失效；改用文本与 aria 语义定位。
+    //   compareDocumentPosition：userNode 对 streamCard 返回 FOLLOWING 表示
+    //   streamCard 位于 userNode 之后，即用户消息在前）
+    const userNode = screen.getByText("optimistic 用户消息")
+    const streamCard = screen.getByLabelText("ORRIX 正在思考")
+    expect(userNode.compareDocumentPosition(streamCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("final answer 替换 optimistic card，不重复插入", () => {
@@ -414,9 +426,11 @@ describe("ConversationArea — N3 集成测试", () => {
     )
 
     expect(screen.getByText("无 marker 回答")).toBeInTheDocument()
+    // executiveSummary 经 AnswerSummary 渲染为 Markdown 列表（"- item"），
+    // 用正则匹配器对列表前缀鲁棒
     expect(
       await screen.findByText(
-        "通过 AnswerViewModel 渲染，不走 Markdown marker",
+        (content) => content.includes("通过 AnswerViewModel 渲染") && content.includes("不走 Markdown marker"),
         {},
         { timeout: 10000 },
       ),

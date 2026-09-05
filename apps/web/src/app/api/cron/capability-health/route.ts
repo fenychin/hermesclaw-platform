@@ -6,6 +6,7 @@ import {
 } from '@/lib/server/capability-registry'
 import { logger } from '@/lib/logger'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(request: Request) {
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh completed. Stats: ${JSON.stringify(stats)}. Binding health: ${JSON.stringify(bindingHealthStats)}`,
       riskLevel: 'low',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return NextResponse.json({
@@ -128,7 +129,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: 'medium',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
     const msg = error instanceof Error ? error.message : '未知错误'
     return NextResponse.json(

@@ -319,7 +319,7 @@ export type ReferenceAnalysisScalarWhereWithAggregatesInput = {
 
 export type ReferenceAnalysisCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl?: string | null
   licenseNote: string
@@ -336,7 +336,7 @@ export type ReferenceAnalysisCreateInput = {
 
 export type ReferenceAnalysisUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl?: string | null
   licenseNote: string
@@ -387,7 +387,7 @@ export type ReferenceAnalysisUncheckedUpdateInput = {
 
 export type ReferenceAnalysisCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl?: string | null
   licenseNote: string

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, memo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -131,10 +131,10 @@ const DEEP_RESEARCH_STAGES = [
  */
 function EvidenceContextBadge({ projection }: { projection: ResearchContextProjection }) {
   const statusColor: Record<string, string> = {
-    success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-    partial: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-    failed: "bg-red-500/10 text-red-400 border-red-500/20",
-    degraded: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+    success: "bg-success/10 text-success border-success/20",
+    partial: "bg-warning/10 text-warning border-warning/20",
+    failed: "bg-destructive/10 text-destructive border-destructive/20",
+    degraded: "bg-warning/10 text-warning border-warning/20",
   };
   const statusLabel: Record<string, string> = {
     success: "成功",
@@ -160,10 +160,10 @@ function EvidenceContextBadge({ projection }: { projection: ResearchContextProje
   };
 
   const riskColor: Record<string, string> = {
-    low: "text-emerald-400",
-    medium: "text-amber-400",
-    high: "text-orange-400",
-    critical: "text-red-400",
+    low: "text-success",
+    medium: "text-warning",
+    high: "text-warning",
+    critical: "text-destructive",
   };
 
   return (
@@ -181,7 +181,7 @@ function EvidenceContextBadge({ projection }: { projection: ResearchContextProje
         </span>
         {cacheHitCount > 0 && (
           <span className="text-muted-foreground">
-            缓存 <span className="text-emerald-400 font-medium">{cacheHitCount}</span>
+            缓存 <span className="text-success font-medium">{cacheHitCount}</span>
           </span>
         )}
         <span className="text-muted-foreground">
@@ -229,7 +229,7 @@ function EvidenceContextBadge({ projection }: { projection: ResearchContextProje
 
       {/* 降级说明（如有） */}
       {projection.degradationNote && (
-        <div className="text-orange-400/80 text-[10px] leading-relaxed pt-1 border-t border-border/20">
+        <div className="text-warning/80 text-[10px] leading-relaxed pt-1 border-t border-border/20">
           降级说明: {projection.degradationNote}
         </div>
       )}
@@ -257,7 +257,7 @@ function CopyButton({ content }: { content: string }) {
       title="复制消息"
     >
       {copied ? (
-        <Check className="size-3 text-green-500" />
+        <Check className="size-3 text-success" />
       ) : (
         <Copy className="size-3" />
       )}
@@ -350,6 +350,379 @@ function PhaseHint({ phase }: { phase: string }) {
     </div>
   )
 }
+
+/**
+ * 单条旧路径消息行（用户气泡 / delivery-report / AI Markdown + trace + agent-spec + research-report）。
+ *
+ * PERF（流式帧优化）：
+ * - 从 ConversationArea 的内联 map 回调抽取为独立组件，并用 React.memo 包裹，
+ *   使历史行在“仅最新一条消息变化 / streamingContent 每帧变化”时不再整行重建；
+ * - props 内的 message 采用引用稳定的对象，比较器按字段浅比较（content 等字符串为
+ *   不可变引用，字段未变即跳过渲染）；
+ * - 重型解析（parseResearchReportV2 / V1 marker / AGENT_SPEC_JSON）以 content 为键
+ *   用 useMemo 缓存，即便行因 latestUserContent 等低频 props 变化被迫重渲染，
+ *   也不会对未变的历史 content 重新执行 regex / JSON.parse / zod 校验；
+ * - 回调（编辑/激活/升级/打开工作流）由父级 useCallback 稳定化后传入，避免 props 抖动。
+ */
+interface LegacyMessageRowProps {
+  message: Message;
+  isStreaming: boolean;
+  conversationId: string | null;
+  /** 最近一条用户消息内容（AgentSpec 需求背景；父级派生，避免把整个 messages 数组传入行） */
+  latestUserContent: string;
+  onEditMessage?: (content: string) => void;
+  onActivateAgent?: (spec: AgentSpec, requirement: string) => Promise<void>;
+  onUpgradeToDeepResearch?: (query: string, taskId?: string | null) => void;
+  onOpenWorkflowRun: (id: string) => void;
+}
+
+/** 字段级浅比较：渲染输出只依赖下列字段；历史行在这些字段均未变时跳过重渲染。 */
+function legacyMessageRowPropsEqual(prev: LegacyMessageRowProps, next: LegacyMessageRowProps): boolean {
+  return (
+    prev.message.id === next.message.id &&
+    prev.message.role === next.message.role &&
+    prev.message.content === next.message.content &&
+    prev.message.timestamp === next.message.timestamp &&
+    prev.message.trace === next.message.trace &&
+    prev.message.contentType === next.message.contentType &&
+    prev.message.taskId === next.message.taskId &&
+    prev.message.workflowRunId === next.message.workflowRunId &&
+    prev.message.traceId === next.message.traceId &&
+    prev.isStreaming === next.isStreaming &&
+    prev.conversationId === next.conversationId &&
+    prev.latestUserContent === next.latestUserContent &&
+    prev.onEditMessage === next.onEditMessage &&
+    prev.onActivateAgent === next.onActivateAgent &&
+    prev.onUpgradeToDeepResearch === next.onUpgradeToDeepResearch &&
+    prev.onOpenWorkflowRun === next.onOpenWorkflowRun
+  );
+}
+
+const LegacyMessageRow = memo(function LegacyMessageRow({
+  message,
+  isStreaming,
+  conversationId,
+  latestUserContent,
+  onEditMessage,
+  onActivateAgent,
+  onUpgradeToDeepResearch,
+  onOpenWorkflowRun,
+}: LegacyMessageRowProps) {
+  const msg = message;
+  const isUser = msg.role === "user";
+  const msgTrace = msg.trace as ExecutionTrace | undefined;
+  const content = msg.content;
+
+  // ── PERF：以 content 为键缓存重型解析（仅普通 assistant 消息会命中 marker）──
+  const reportV2 = useMemo(() => {
+    if (!content || isStreaming) return null;
+    if (msg.role !== "assistant" || msg.contentType === "delivery-report") return null;
+    return parseResearchReportV2(content);
+  }, [content, isStreaming, msg.role, msg.contentType]);
+
+  const reportV1 = useMemo(() => {
+    if (!content || isStreaming || reportV2) return null;
+    if (msg.role !== "assistant" || msg.contentType === "delivery-report") return null;
+    // V1 marker（SEARCH-P2-#102，兼容历史）
+    const match = content.match(SEARCH_REPORT_MARKER_REGEX);
+    if (!match) return null;
+    try {
+      const raw = JSON.parse(match[1]);
+      return SearchReportBodySchema.parse(raw);
+    } catch {
+      return null;
+    }
+  }, [content, isStreaming, reportV2, msg.role, msg.contentType]);
+
+  const agentSpec = useMemo(() => {
+    if (!content || isStreaming) return null;
+    if (msg.role !== "assistant" || msg.contentType === "delivery-report") return null;
+    // 匹配 <!-- AGENT_SPEC_JSON: { ... } -->
+    const match = content.match(/<!--\s*AGENT_SPEC_JSON:\s*(\{.*?\})\s*-->/);
+    if (!match) return null;
+    try {
+      return JSON.parse(match[1]) as AgentSpec;
+    } catch {
+      return null;
+    }
+  }, [content, isStreaming, msg.role, msg.contentType]);
+
+  /** 升级深度研究按钮数据（原始查询 + 非“已是深度研究”） */
+  const upgradeOriginalQuery = useMemo(() => {
+    if (!content || isStreaming) return null;
+    if (msg.role !== "assistant" || msg.contentType === "delivery-report") return null;
+    // 从 content 中提取原始查询（截断 evidenceBlock 之前的部分）
+    const evidenceMarker = content.indexOf("[系统提示：联网搜索结果]");
+    const originalQuery = evidenceMarker > 0
+      ? content.substring(0, evidenceMarker).trim()
+      : content.trim().split("\n")[0];
+    // 已是深度研究的消息不显示按钮（检查 content 中是否含深度研究标记）
+    if (content.includes("【搜索结果】") && content.includes("多引擎聚合检索")) return null;
+    return originalQuery;
+  }, [content, isStreaming, msg.role, msg.contentType]);
+
+  /** PR-2：V2 命中时把 message metadata 扁平化到 ExistingExecutionTrace */
+  const v2ExistingTrace = useMemo(() => {
+    if (!reportV2 || !reportV2.ok) return null;
+    return mapMessageToTrace(msg as Message);
+  }, [reportV2, msg]);
+
+  /**
+   * V2 marker 命中但 schema 失败时的降级审计负载（由下方 degraded 分支在渲染期发送）。
+   * 以 content/解析结果为键缓存，行被 React.memo 跳过或仅因其它 props 重渲染时不会重复计算。
+   */
+  const degradedAudit = useMemo(() => {
+    if (!reportV2 || reportV2.ok) return null;
+    const msgAny = msg as unknown as Record<string, unknown>;
+    const workspaceId = typeof msgAny.workspaceId === "string" ? (msgAny.workspaceId as string) : "";
+    const traceId = typeof msgAny.traceId === "string" ? (msgAny.traceId as string) : undefined;
+    const workflowRunId = typeof msgAny.workflowRunId === "string" ? (msgAny.workflowRunId as string) : undefined;
+    return {
+      messageId: msg.id,
+      workspaceId,
+      traceId,
+      workflowRunId,
+      reason: reportV2.reason,
+      rawMarkerPreview: reportV2.rawMarkerPreview,
+      issues: reportV2.issues.map((i) => ({ path: i.path, message: i.message })),
+      previewLength: content.length,
+      schemaVersion: "2.0",
+    };
+  }, [reportV2, msg, content]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+      className={cn("flex", isUser ? "justify-end" : "justify-start")}
+    >
+      {isUser ? (
+        // 用户消息：右对齐灰色气泡 + 左侧 hover 操作键
+        <div className="flex items-start gap-2 max-w-[85%] group">
+          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mt-1 shrink-0">
+            {onEditMessage && (
+              <button
+                onClick={() => onEditMessage(msg.content)}
+                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
+                title="编辑消息"
+              >
+                <Pencil className="size-3" />
+              </button>
+            )}
+            <CopyButton content={msg.content} />
+          </div>
+          <div className="rounded-lg bg-accent px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap">
+            {msg.content || "…"}
+          </div>
+        </div>
+      ) : msg.contentType === "delivery-report" ? (
+        // 【交付报告子类型】后端显式打标为 delivery-report 时，使用专用卡片渲染
+        // 不替换四层结构，是并行的消息子类型
+        <div className="w-full min-w-0 relative group/ai">
+          <DeliveryReportCard
+            content={msg.content}
+            references={msgTrace?.steps?.flatMap((s) =>
+              (s.dataSources || []).map((ds) => ({
+                type: ds.type || "source",
+                label: ds.label || "参考",
+                excerpt: ds.excerpt,
+              })),
+            )}
+          />
+          {/* 第四层：技术溯源信息（traceId），hover 才显示 */}
+          {msgTrace?.traceId && (
+            <TooltipProvider delay={200}>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label="查看技术溯源信息"
+                      data-testid="trace-id-trigger"
+                      className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
+                    />
+                  }
+                >
+                  <Info className="size-3" />
+                </TooltipTrigger>
+                <TooltipContent side="left" align="start">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
+                    <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
+                    {msgTrace.agentId && (
+                      <>
+                        <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
+                        <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
+                      </>
+                    )}
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
+        </div>
+      ) : (
+        // AI 消息：全宽、无边框、纯 Markdown
+        // DOM 顺序：答案正文 → traceId Tooltip → ReasoningTracePanel
+        // 先结果后论证：答案必须在最上方，trace 折叠区在答案之下
+        <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words relative group/ai">
+          {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
+          <div data-testid="ai-message-content" data-message-id={msg.id} className="relative">
+            {msg.content ? (
+              <ConversationProjectionRenderer
+                conversationId={conversationId}
+                messageId={msg.id}
+                fallbackContent={msg.content}
+              />
+            ) : (
+              <div className="text-muted-foreground animate-pulse">…</div>
+            )}
+
+            {/* 第四层：技术溯源信息（traceId），hover 才显示，不占视觉空间 */}
+            {msgTrace?.traceId && (
+              <TooltipProvider delay={200}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="查看技术溯源信息"
+                        data-testid="trace-id-trigger"
+                        className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
+                      />
+                    }
+                  >
+                    <Info className="size-3" />
+                  </TooltipTrigger>
+                  <TooltipContent side="left" align="start">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
+                      <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
+                      {msgTrace.agentId && (
+                        <>
+                          <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
+                          <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
+                        </>
+                      )}
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+          </div>
+
+          {/* 升级到深度研究按钮（普通搜索完成后显示） */}
+          {(() => {
+            if (isStreaming || !msg.taskId || !onUpgradeToDeepResearch) return null;
+            if (upgradeOriginalQuery === null) return null;
+            return (
+              <div className="mt-1 flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="upgrade-deep-research-btn"
+                  onClick={() => onUpgradeToDeepResearch(upgradeOriginalQuery, msg.taskId)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+                >
+                  <Sparkles className="size-3" />
+                  <span>升级深度研究</span>
+                </button>
+              </div>
+            );
+          })()}
+
+          {/* P0-M11：任务执行面板（TodoList 风格）— 优先 workflowRunId，否则退化到 msgTrace */}
+          {((msg.workflowRunId || (msgTrace?.steps?.length ?? 0) > 0)) && (
+            <div data-testid="ai-message-task-execution" className="mt-1">
+              <TaskExecutionPanel
+                workflowRunId={msg.workflowRunId || null}
+                trace={msgTrace}
+                streaming={isStreaming}
+                onOpenWorkflowRun={onOpenWorkflowRun}
+              />
+            </div>
+          )}
+
+          {/* P0-M11：推理过程面板（完整链路 + 参考资料溯源） */}
+          {(msgTrace || msg.traceId) && (
+            <div data-testid="ai-message-reasoning" className="mt-1">
+              <ReasoningChainPanel
+                traceId={msg.traceId || msgTrace?.traceId || null}
+                trace={msgTrace}
+                workflowRunId={msg.workflowRunId || null}
+                streaming={isStreaming}
+              />
+            </div>
+          )}
+
+          {/* 智能体自进化配置卡片 (AI-first 拦截) */}
+          {agentSpec && onActivateAgent && (() => {
+            // 取最近一条用户消息作为需求背景传入，并正则洗掉 "[智能体自进化]" 的头部标签
+            const cleanedRequirement = latestUserContent
+              .replace(/🤖\s*\[智能体自进化\]\s*申请创建专属智能体，核心业务需求为：\s*\n?"/g, "")
+              .replace(/"$/g, "");
+            return (
+              <AgentSpecCard
+                spec={agentSpec}
+                requirement={cleanedRequirement}
+                onActivate={onActivateAgent}
+              />
+            );
+          })()}
+
+          {/* PR-1：研究报告 artifact 路由分发（V2 优先 / V2 降级写 audit / V1 兜底 / Markdown 兜底） */}
+          {(() => {
+            if (!msg.content || isStreaming) return null;
+
+            // 1) V2 marker 命中且合法 → 完整卡片
+            if (reportV2?.ok) {
+              return (
+                <ResearchReportCardV2
+                  report={reportV2.report}
+                  trace={v2ExistingTrace ?? undefined}
+                  presentationStatus="ready"
+                />
+              );
+            }
+            // 2) V2 marker 命中但 schema 失败 → 降级:绝不裸露 JSON，原文走 MarkdownRenderer + 写 audit
+            if (reportV2) {
+              // 保持既有语义：本分支被渲染（且行未被 memo 跳过）时写审计；degradedAudit
+              // 以 content 为键缓存，行重渲染而 content 未变时不会重复发送（原实现在渲染期直接触发）。
+              if (degradedAudit && typeof window !== "undefined" && typeof fetch === "function") {
+                void fetch("/api/audit/research-report-degraded", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(degradedAudit),
+                }).catch(() => {
+                  // 网络失败不影响主链路
+                });
+              }
+              return (
+                <div
+                  className="my-2 text-xs text-warning border border-warning/30 bg-warning/10 rounded-md px-3 py-2"
+                  data-testid="research-report-card-v2-degraded"
+                >
+                  检测到 V2 研究报告 marker，但报告内容不合法，已自动降级到 Markdown 渲染并写入审计。
+                </div>
+              );
+            }
+            // 3) V1 marker → 旧 ResearchReportCard（兼容历史）
+            if (reportV1) {
+              return <ResearchReportCard body={reportV1} />;
+            }
+
+            return null;
+          })()}
+
+          {/* SEARCH-V3-#C7：受控证据上下文徽章（展示引擎/证据/预算/降级/审批） */}
+          {msgTrace?.researchProjection && (
+            <EvidenceContextBadge projection={msgTrace.researchProjection} />
+          )}
+        </div>
+      )}
+    </motion.div>
+  );
+}, legacyMessageRowPropsEqual);
 
 /**
  * 对话区域组件
@@ -642,297 +1015,68 @@ export function ConversationArea({
     }
   }, [messages, conversationId, creatingProject, createdProjectId]);
 
+  // PERF：最近一条用户消息内容（AgentSpec 需求背景）。把“整个 messages 数组”降维成单个
+  // 派生字符串传入消息行，避免整表引用抖动破坏 LegacyMessageRow 的 React.memo 命中。
+  const latestUserContent = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") return messages[i].content;
+    }
+    return "";
+  }, [messages]);
+
+  // PERF：稳定化回调。上层页面可能每帧内联重建这些回调；用 latest-ref 转发最新实现 +
+  // useCallback 生成稳定句柄，保证历史行收到的回调引用不随流式帧变化。
+  const latestCallbacksRef = useRef({
+    onEditMessage,
+    onActivateAgent,
+    onUpgradeToDeepResearch,
+    onOpenWorkflow,
+  });
+  latestCallbacksRef.current = { onEditMessage, onActivateAgent, onUpgradeToDeepResearch, onOpenWorkflow };
+
+  const handleEditMessage = useCallback((content: string) => {
+    latestCallbacksRef.current.onEditMessage?.(content);
+  }, []);
+
+  const handleOpenWorkflowRun = useCallback((id: string) => {
+    const openWorkflow = latestCallbacksRef.current.onOpenWorkflow;
+    if (openWorkflow) openWorkflow(id);
+    else router.push(`/workspace/tasks?workflowRunId=${encodeURIComponent(id)}`);
+  }, [router]);
+
+  const handleActivateAgent = useCallback(
+    async (spec: AgentSpec, requirement: string) => {
+      await latestCallbacksRef.current.onActivateAgent?.(spec, requirement);
+    },
+    [],
+  );
+
+  const handleUpgradeToDeepResearch = useCallback((query: string, taskId?: string | null) => {
+    latestCallbacksRef.current.onUpgradeToDeepResearch?.(query, taskId);
+  }, []);
+
   /**
-   * 渲染旧路径消息（用户气泡 / delivery-report / AI Markdown + trace + agent-spec + research-report）。
-   *
-   * 第 3 批：从内联 messages.map 回调提取为独立函数，供 renderableMessages 路由复用。
-   * 新 Answer Runtime 消息不走此函数，由 AnswerMessageCard/AnswerStreamCard 处理。
+   * 统一渲染行（保持 answer-runtime / legacy-chat 的原始顺序）。
+   * legacy-chat 项在此一次性包装为 Message 并随 renderableMessages 引用变化而重建；
+   * LegacyMessageRow 的字段级比较器会跳过“字段未变但包装引用变化”的历史行。
    */
-  const renderLegacyMessage = (msg: Message, key: string) => {
-    const isUser = msg.role === "user";
-    const msgTrace = msg.trace as ExecutionTrace | undefined;
-
-    return (
-      <motion.div
-        key={key}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: "easeOut" }}
-        className={cn("flex", isUser ? "justify-end" : "justify-start")}
-      >
-        {isUser ? (
-          // 用户消息：右对齐灰色气泡 + 左侧 hover 操作键
-          <div className="flex items-start gap-2 max-w-[85%] group">
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mt-1 shrink-0">
-              {onEditMessage && (
-                <button
-                  onClick={() => onEditMessage(msg.content)}
-                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
-                  title="编辑消息"
-                >
-                  <Pencil className="size-3" />
-                </button>
-              )}
-              <CopyButton content={msg.content} />
-            </div>
-            <div className="rounded-2xl bg-accent px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap">
-              {msg.content || "…"}
-            </div>
-          </div>
-        ) : msg.contentType === "delivery-report" ? (
-          // 【交付报告子类型】后端显式打标为 delivery-report 时，使用专用卡片渲染
-          // 不替换四层结构，是并行的消息子类型
-          <div className="w-full min-w-0 relative group/ai">
-            <DeliveryReportCard
-              content={msg.content}
-              references={msgTrace?.steps?.flatMap((s) =>
-                (s.dataSources || []).map((ds) => ({
-                  type: ds.type || "source",
-                  label: ds.label || "参考",
-                  excerpt: ds.excerpt,
-                })),
-              )}
-            />
-            {/* 第四层：技术溯源信息（traceId），hover 才显示 */}
-            {msgTrace?.traceId && (
-              <TooltipProvider delay={200}>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        type="button"
-                        aria-label="查看技术溯源信息"
-                        data-testid="trace-id-trigger"
-                        className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
-                      />
-                    }
-                  >
-                    <Info className="size-3" />
-                  </TooltipTrigger>
-                  <TooltipContent side="left" align="start">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
-                      <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
-                      {msgTrace.agentId && (
-                        <>
-                          <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
-                          <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
-                        </>
-                      )}
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
-          </div>
-        ) : (
-          // AI 消息：全宽、无边框、纯 Markdown
-          // DOM 顺序：答案正文 → traceId Tooltip → ReasoningTracePanel
-          // 先结果后论证：答案必须在最上方，trace 折叠区在答案之下
-          <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words relative group/ai">
-            {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
-            <div data-testid="ai-message-content" data-message-id={msg.id} className="relative">
-              {msg.content ? (
-                <ConversationProjectionRenderer
-                  conversationId={conversationId}
-                  messageId={msg.id}
-                  fallbackContent={msg.content}
-                />
-              ) : (
-                <div className="text-slate-400 animate-pulse">…</div>
-              )}
-
-              {/* 第四层：技术溯源信息（traceId），hover 才显示，不占视觉空间 */}
-              {msgTrace?.traceId && (
-                <TooltipProvider delay={200}>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label="查看技术溯源信息"
-                          data-testid="trace-id-trigger"
-                          className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
-                        />
-                      }
-                    >
-                      <Info className="size-3" />
-                    </TooltipTrigger>
-                    <TooltipContent side="left" align="start">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
-                        <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
-                        {msgTrace.agentId && (
-                          <>
-                            <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
-                            <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
-                          </>
-                        )}
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )}
-            </div>
-
-            {/* 升级到深度研究按钮（普通搜索完成后显示） */}
-            {!isStreaming && msg.taskId && onUpgradeToDeepResearch && (() => {
-              // 从 content 中提取原始查询（截断 evidenceBlock 之前的部分）
-              const evidenceMarker = msg.content.indexOf("[系统提示：联网搜索结果]");
-              const originalQuery = evidenceMarker > 0
-                ? msg.content.substring(0, evidenceMarker).trim()
-                : msg.content.trim().split("\n")[0];
-              // 已是深度研究的消息不显示按钮（检查 content 中是否含深度研究标记）
-              const isAlreadyDeepResearch = msg.content.includes("【搜索结果】") && msg.content.includes("多引擎聚合检索");
-              if (isAlreadyDeepResearch) return null;
-              return (
-                <div className="mt-1 flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="upgrade-deep-research-btn"
-                    onClick={() => onUpgradeToDeepResearch(originalQuery, msg.taskId)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
-                  >
-                    <Sparkles className="size-3" />
-                    <span>升级深度研究</span>
-                  </button>
-                </div>
-              );
-            })()}
-
-            {/* P0-M11：任务执行面板（TodoList 风格）— 优先 workflowRunId，否则退化到 msgTrace */}
-            {((msg.workflowRunId || (msgTrace?.steps?.length ?? 0) > 0)) && (
-              <div data-testid="ai-message-task-execution" className="mt-1">
-                <TaskExecutionPanel
-                  workflowRunId={msg.workflowRunId || null}
-                  trace={msgTrace}
-                  streaming={isStreaming}
-                  onOpenWorkflowRun={(id) => {
-                    if (onOpenWorkflow) onOpenWorkflow(id)
-                    else router.push(`/workspace/tasks?workflowRunId=${encodeURIComponent(id)}`)
-                  }}
-                />
-              </div>
-            )}
-
-            {/* P0-M11：推理过程面板（完整链路 + 参考资料溯源） */}
-            {(msgTrace || msg.traceId) && (
-              <div data-testid="ai-message-reasoning" className="mt-1">
-                <ReasoningChainPanel
-                  traceId={msg.traceId || msgTrace?.traceId || null}
-                  trace={msgTrace}
-                  workflowRunId={msg.workflowRunId || null}
-                  streaming={isStreaming}
-                />
-              </div>
-            )}
-
-            {/* 智能体自进化配置卡片 (AI-first 拦截) */}
-            {(() => {
-              if (!msg.content || isStreaming || !onActivateAgent) return null;
-              // 匹配 <!-- AGENT_SPEC_JSON: { ... } -->
-              const match = msg.content.match(/<!--\s*AGENT_SPEC_JSON:\s*(\{.*?\})\s*-->/);
-              if (!match) return null;
-              try {
-                const spec = JSON.parse(match[1]);
-                // 取最近一条用户消息作为需求背景传入
-                const userMsgs = messages.filter(m => m.role === 'user');
-                const lastUserContent = userMsgs[userMsgs.length - 1]?.content || "";
-                // 正则洗掉 "[智能体自进化]" 的头部标签以净化需求内容
-                const cleanedRequirement = lastUserContent.replace(/🤖\s*\[智能体自进化\]\s*申请创建专属智能体，核心业务需求为：\s*\n?"/g, "").replace(/"$/g, "");
-                return (
-                  <AgentSpecCard
-                    spec={spec}
-                    requirement={cleanedRequirement}
-                    onActivate={onActivateAgent}
-                  />
-                );
-              } catch {
-                return null;
-              }
-            })()}
-
-            {/* PR-1：研究报告 artifact 路由分发（V2 优先 / V2 降级写 audit / V1 兜底 / Markdown 兜底） */}
-            {(() => {
-              if (!msg.content || isStreaming) return null;
-
-              // 1) 优先尝试 V2 解析（marker 文本 RESEARCH_REPORT_V2）
-              const v2Result = parseResearchReportV2(msg.content);
-              if (v2Result && v2Result.ok) {
-                // PR-2：将 message metadata（taskId/workflowRunId/traceId 等）扁平化到 ExistingExecutionTrace
-                // 缺失字段全部显示"未提供"，绝不伪造。
-                const existingTrace = mapMessageToTrace(msg as Message);
-                return (
-                  <ResearchReportCardV2
-                    report={v2Result.report}
-                    trace={existingTrace}
-                    presentationStatus="ready"
-                  />
-                );
-              }
-              if (v2Result && !v2Result.ok) {
-                // V2 marker 命中但 schema 失败 — 降级:绝 不裸露 JSON,原文走 MarkdownRenderer + 写 audit
-                const messageId = msg.id
-                const msgAny = msg as unknown as Record<string, unknown>
-                const msgWorkspaceId = typeof msgAny.workspaceId === "string" ? (msgAny.workspaceId as string) : ""
-                const msgTraceId = typeof msgAny.traceId === "string" ? (msgAny.traceId as string) : undefined
-                const msgWorkflowRunId = typeof msgAny.workflowRunId === "string" ? (msgAny.workflowRunId as string) : undefined
-                if (typeof window !== "undefined" && messageId && typeof fetch === "function") {
-                  const reasonText = v2Result.reason
-                  const previewText = v2Result.rawMarkerPreview
-                  const issuesList = v2Result.issues.map((i) => ({ path: i.path, message: i.message }))
-                  void fetch("/api/audit/research-report-degraded", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      messageId,
-                      workspaceId: msgWorkspaceId,
-                      traceId: msgTraceId,
-                      workflowRunId: msgWorkflowRunId,
-                      reason: reasonText,
-                      rawMarkerPreview: previewText,
-                      issues: issuesList,
-                      previewLength: msg.content.length,
-                      schemaVersion: "2.0",
-                    }),
-                  }).catch(() => {
-                    // 网络失败不影响主链路
-                  })
-                }
-                return (
-                  <div
-                    className="my-2 text-xs text-amber-700 dark:text-amber-300 border border-amber-300/50 bg-amber-50 dark:bg-amber-900/20 rounded-md px-3 py-2"
-                    data-testid="research-report-card-v2-degraded"
-                  >
-                    检测到 V2 研究报告 marker，但报告内容不合法，已自动降级到 Markdown 渲染并写入审计。
-                  </div>
-                )
-              }
-
-              // 2) V1 marker（SEARCH-P2-#102，兼容历史）
-              const match = msg.content.match(SEARCH_REPORT_MARKER_REGEX);
-              if (match) {
-                try {
-                  const raw = JSON.parse(match[1]);
-                  const body = SearchReportBodySchema.parse(raw);
-                  return <ResearchReportCard body={body} />;
-                } catch {
-                  return null;
-                }
-              }
-
-              return null;
-            })()}
-
-            {/* SEARCH-V3-#C7：受控证据上下文徽章（展示引擎/证据/预算/降级/审批） */}
-            {msgTrace?.researchProjection && (
-              <EvidenceContextBadge projection={msgTrace.researchProjection} />
-            )}
-          </div>
-        )}
-      </motion.div>
-    );
-  };
+  const renderableRows = useMemo(() => {
+    if (!renderableMessages || renderableMessages.length === 0) return null;
+    return renderableMessages.map((rMsg) => {
+      if (rMsg.kind === "answer-runtime") {
+        return { kind: "answer-runtime" as const, key: rMsg.answerId, rMsg };
+      }
+      const legacyMsg: Message = {
+        id: rMsg.id,
+        role: rMsg.role,
+        content: rMsg.content,
+        timestamp: rMsg.timestamp,
+        trace: rMsg.trace,
+        contentType: rMsg.contentType === "delivery-report" ? "delivery-report" : undefined,
+      };
+      return { kind: "legacy-chat" as const, key: rMsg.id, msg: legacyMsg };
+    });
+  }, [renderableMessages]);
 
   // 空状态：新路径无 renderableMessages 且旧路径无 messages 且无流式内容
   const hasRenderableContent = !!(renderableMessages && renderableMessages.length > 0);
@@ -940,7 +1084,7 @@ export function ConversationArea({
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center space-y-2">
-          <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center mx-auto">
+          <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center mx-auto">
             <span className="text-primary text-sm font-bold">H</span>
           </div>
           <p className="text-hint text-sm">
@@ -975,10 +1119,11 @@ export function ConversationArea({
       )}
       <div className="space-y-6 py-3">
         <AnimatePresence initial={false}>
-          {/* 第 3 批：新 Answer Runtime 消息路由（优先使用 renderableMessages） */}
-          {renderableMessages && renderableMessages.length > 0
-            ? renderableMessages.map((rMsg) => {
-                if (rMsg.kind === "answer-runtime") {
+          {/* 第 3 批：新 Answer Runtime 消息路由（优先 renderableRows；legacy 行走 memo 化行组件） */}
+          {renderableRows
+            ? renderableRows.map((row) => {
+                if (row.kind === "answer-runtime") {
+                  const rMsg = row.rMsg;
                   // answer-runtime 消息：AnswerMessageCard 或 AnswerStreamCard
                   return (
                     <motion.div
@@ -1026,19 +1171,38 @@ export function ConversationArea({
                   )
                 }
 
-                // legacy-chat 消息：转换为 Message 格式，复用既有渲染逻辑
-                // 注意：research-report 由 MARKER_REGEX 匹配渲染，不走 contentType
-                const msg: Message = {
-                  id: rMsg.id,
-                  role: rMsg.role,
-                  content: rMsg.content,
-                  timestamp: rMsg.timestamp,
-                  trace: rMsg.trace,
-                  contentType: rMsg.contentType === "delivery-report" ? "delivery-report" : undefined,
-                }
-                return renderLegacyMessage(msg, rMsg.id)
+                // legacy-chat 消息：memo 化行组件（research-report 由 MARKER_REGEX 匹配渲染，不走 contentType）
+                return (
+                  <LegacyMessageRow
+                    key={row.key}
+                    message={row.msg}
+                    isStreaming={isStreaming}
+                    conversationId={conversationId}
+                    latestUserContent={latestUserContent}
+                    onEditMessage={onEditMessage ? handleEditMessage : undefined}
+                    onActivateAgent={onActivateAgent ? handleActivateAgent : undefined}
+                    onUpgradeToDeepResearch={
+                      onUpgradeToDeepResearch ? handleUpgradeToDeepResearch : undefined
+                    }
+                    onOpenWorkflowRun={handleOpenWorkflowRun}
+                  />
+                );
               })
-            : messages.map((msg) => renderLegacyMessage(msg, msg.id))}
+            : messages.map((msg) => (
+                <LegacyMessageRow
+                  key={msg.id}
+                  message={msg}
+                  isStreaming={isStreaming}
+                  conversationId={conversationId}
+                  latestUserContent={latestUserContent}
+                  onEditMessage={onEditMessage ? handleEditMessage : undefined}
+                  onActivateAgent={onActivateAgent ? handleActivateAgent : undefined}
+                  onUpgradeToDeepResearch={
+                    onUpgradeToDeepResearch ? handleUpgradeToDeepResearch : undefined
+                  }
+                  onOpenWorkflowRun={handleOpenWorkflowRun}
+                />
+              ))}
 
           {/* 深度研究动态 spinner 气泡 */}
           {deepResearchLoading && (
@@ -1109,8 +1273,8 @@ export function ConversationArea({
                 ) : (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="streaming-thinking-hint">
                     <span className="relative flex h-4 w-4">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
-                      <Sparkles className="relative h-4 w-4 text-blue-400" aria-hidden="true" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-75" aria-hidden="true" />
+                      <Sparkles className="relative h-4 w-4 text-info" aria-hidden="true" />
                     </span>
                     <span>ORRIX 正在思考…</span>
                   </div>
@@ -1232,7 +1396,7 @@ export function ConversationArea({
               type="button"
               variant="outline"
               size="sm"
-              className="pointer-events-auto gap-1.5 rounded-full bg-background/95 shadow-md"
+              className="pointer-events-auto gap-1.5 rounded-full bg-background/95"
               onClick={() => scrollToLatest()}
             >
               回到最新
@@ -1320,7 +1484,7 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
   };
 
   return (
-    <div className="mt-2 bg-card/80 border border-border/80 rounded-2xl p-4 shadow-lg max-w-lg select-none">
+    <div className="mt-2 bg-card/80 border border-border/80 rounded-lg p-4 max-w-lg select-none">
       <div className="flex items-center justify-between border-b border-border/40 pb-2 mb-3">
         <div className="flex items-center gap-1.5 text-xs text-primary font-semibold">
           <Bot className="size-4 animate-pulse" />
@@ -1354,10 +1518,10 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
           主要职责：<span className="text-foreground/90">{spec.description}</span>
         </div>
         <div className="flex flex-wrap gap-2 pt-1 border-t border-border/20 mt-1">
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-info/10 text-info border border-info/20 font-medium">
             自动化等级: {spec.automationLevel || "L2"}
           </span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success border border-success/20 font-medium">
             记忆权限: {spec.memoryPermission || "read"}
           </span>
         </div>
@@ -1368,14 +1532,14 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
         )}
         {spec.cannotDo && spec.cannotDo.length > 0 && (
           <div className="text-[10px] text-muted-foreground leading-relaxed">
-            <span className="text-red-400/80 font-semibold">禁用高危:</span> {spec.cannotDo.join(", ")}
+            <span className="text-destructive/80 font-semibold">禁用高危:</span> {spec.cannotDo.join(", ")}
           </div>
         )}
       </div>
 
       {/* 展开微调面板 */}
       {showConfigure && (
-        <div className="space-y-3 mb-4 bg-accent/15 p-3 rounded-xl border border-border/30 transition-all">
+        <div className="space-y-3 mb-4 bg-accent/15 p-3 rounded-lg border border-border/30 transition-all">
           <div className="space-y-1.5">
             <span className="text-[10px] text-muted-foreground font-semibold">建议绑定的技能</span>
             <div className="grid grid-cols-2 gap-1.5 max-h-[140px] overflow-y-auto pr-1">
@@ -1430,7 +1594,7 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
           onClick={handleSave}
           disabled={loading || success}
           className={cn(
-            "rounded-xl text-xs px-4 h-8 flex items-center gap-1.5 shadow-sm font-semibold transition-all",
+            "rounded-md text-xs px-4 h-8 flex items-center gap-1.5 font-semibold transition-all",
             success 
               ? "bg-success/20 text-success border border-success/30 hover:bg-success/20" 
               : "bg-primary hover:bg-primary/80 text-primary-foreground"

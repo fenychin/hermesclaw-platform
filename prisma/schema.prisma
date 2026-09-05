@@ -157,6 +157,10 @@ model User {
   /// 邀约审批通过后用统一初始密码创建账号；首次登录后必须改密码才能继续使用
   /// true → 登录后强制跳转 /settings/security 改密码；改密码成功后置 false
   mustChangePassword   Boolean           @default(false)
+  /// 微信扫码登录绑定：unionId 跨应用唯一（优先绑定键），openId 应用内唯一
+  /// 仅作为已邀约账户的替代登录凭证，不构成注册入口（邀约注册制约束）
+  wechatUnionId        String?           @unique
+  wechatOpenId         String?           @unique
   createdAt            DateTime          @default(now())
   accounts             Account[]
   sessions             Session[]
@@ -203,7 +207,7 @@ model Session {
 // ============================================================
 model Agent {
   id               String         @id
-  workspaceId      String         @default("default")
+  workspaceId      String
   workspace        Workspace      @relation(fields: [workspaceId], references: [id])
   name             String
   role             String
@@ -310,7 +314,7 @@ model ReasoningTrace {
 // ============================================================
 model Project {
   id            String                @id
-  workspaceId   String                @default("default")
+  workspaceId   String
   workspace     Workspace             @relation(fields: [workspaceId], references: [id])
   name          String
   type          String
@@ -408,7 +412,7 @@ model ProjectInstruction {
   id          String   @id @default(cuid())
   projectId   String   @unique
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  workspaceId String   @default("default")
+  workspaceId String
   content     String   @db.Text
   version     String   @default("1.0.0")
   updatedAt   DateTime @updatedAt
@@ -428,7 +432,7 @@ model ProjectSkillBinding {
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   skillId     String
   skill       Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
-  workspaceId String   @default("default")
+  workspaceId String
   createdAt   DateTime @default(now())
 
   // L4 审批状态机（与 SkillBinding 保持对称）：
@@ -458,7 +462,7 @@ model ProjectPriorityLink {
   id          String   @id @default(cuid())
   projectId   String
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  workspaceId String   @default("default")
+  workspaceId String
   title       String
   url         String
   connectorId String? // 关联真实 Connector 表（可选，未关联时为纯 URL 引用）
@@ -480,7 +484,7 @@ model ProjectPriorityLink {
 // ============================================================
 model Memory {
   id             String            @id
-  workspaceId    String            @default("default")
+  workspaceId    String
   workspace      Workspace         @relation(fields: [workspaceId], references: [id])
   type           String // short | mid | long
   content        String
@@ -515,7 +519,7 @@ model Memory {
 // 记忆修订历史（知识变更日志 KCL 的载体）
 model MemoryRevision {
   id          String    @id @default(cuid())
-  workspaceId String    @default("default")
+  workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
   memoryId    String
   memory      Memory    @relation(fields: [memoryId], references: [id], onDelete: Cascade)
@@ -536,7 +540,7 @@ model MemoryRevision {
 // 记忆访问日志（用于 hit/miss 统计与召回溯源）
 model MemoryAccessLog {
   id            String    @id @default(cuid())
-  workspaceId   String    @default("default")
+  workspaceId   String
   workspace     Workspace @relation(fields: [workspaceId], references: [id])
   memoryId      String?
   memory        Memory?   @relation(fields: [memoryId], references: [id], onDelete: SetNull)
@@ -556,7 +560,7 @@ model MemoryAccessLog {
 // 知识缺口（AI 识别出但尚未填补的知识空白）
 model KnowledgeGap {
   id                String    @id @default(cuid())
-  workspaceId       String    @default("default")
+  workspaceId       String
   workspace         Workspace @relation(fields: [workspaceId], references: [id])
   type              String // 缺口类型：missing_sop | missing_fact | missing_rule | stale_knowledge
   title             String // 缺口标题
@@ -581,7 +585,7 @@ model KnowledgeGap {
 // ============================================================
 model Connector {
   id                      String    @id
-  workspaceId             String    @default("default")
+  workspaceId             String
   workspace               Workspace @relation(fields: [workspaceId], references: [id])
   name                    String
   iconEmoji               String
@@ -621,7 +625,7 @@ enum SkillSource {
 // ============================================================
 model Skill {
   id              String                @id
-  workspaceId     String                @default("default")
+  workspaceId     String
   workspace       Workspace             @relation(fields: [workspaceId], references: [id])
   name            String
   description     String
@@ -656,7 +660,7 @@ model Skill {
 // ============================================================
 model SkillBinding {
   id          String   @id @default(cuid())
-  workspaceId String   @default("default")
+  workspaceId String
   agentId     String
   skillId     String
   createdAt   DateTime @default(now())
@@ -716,7 +720,7 @@ model HarnessProposal {
   severity              String                @default("medium") // low | medium | high | critical
   proposalType          String                @default("eval_rule") // skill_binding | workflow_template | memory_policy | connector_policy | eval_rule
   signalSnapshot        String                @default("") // JSON：EvaluationSignal 快照
-  workspaceId           String                @default("default")
+  workspaceId           String
   workspace             Workspace             @relation(fields: [workspaceId], references: [id])
   triggeredBy           String? // "auto" | "manual" | "cron.evaluation"
   triggerReason         String?
@@ -776,7 +780,7 @@ model HarnessProposal {
 // ============================================================
 model Conversation {
   id          String                @id
-  workspaceId String                @default("default")
+  workspaceId String
   workspace   Workspace             @relation(fields: [workspaceId], references: [id])
   // userId 字段用于用户级数据隔离：每个用户只能看到自己创建的对话（CLAUDE.md 数据主权原则）
   // 迁移阶段：允许 null（需回填历史数据），最终迁移至 NOT NULL
@@ -798,7 +802,7 @@ model Conversation {
 
 model ConversationMessage {
   id             String       @id
-  workspaceId    String       @default("default")
+  workspaceId    String
   workspace      Workspace    @relation(fields: [workspaceId], references: [id])
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id])
@@ -980,7 +984,7 @@ model ExecutionProposalEvidenceLink {
 // ============================================================
 model Inquiry {
   id          String    @id
-  workspaceId String    @default("default")
+  workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
   fromCountry String
   countryFlag String
@@ -1003,7 +1007,7 @@ model Inquiry {
 // ============================================================
 model MarketIntelligence {
   id              String    @id
-  workspaceId     String    @default("default")
+  workspaceId     String
   workspace       Workspace @relation(fields: [workspaceId], references: [id])
   type            String // currency | tariff | competitor | market | logistics
   title           String
@@ -1024,7 +1028,7 @@ model MarketIntelligence {
 // ============================================================
 model ExchangeRate {
   id          String    @id
-  workspaceId String    @default("default")
+  workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
   pair        String // 货币对，如 USD/CNY
   value       Float // 当前汇率
@@ -1041,7 +1045,7 @@ model ExchangeRate {
 // ============================================================
 model Quotation {
   id          String    @id
-  workspaceId String    @default("default")
+  workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
   projectId   String
   version     Int       @default(1)
@@ -1058,7 +1062,7 @@ model Quotation {
 // ============================================================
 model EvolutionLog {
   id                      String    @id @default(cuid())
-  workspaceId             String    @default("default")
+  workspaceId             String
   workspace               Workspace @relation(fields: [workspaceId], references: [id])
   triggeredBy             String // auto | manual
   evaluatedAt             DateTime  @default(now())
@@ -1084,7 +1088,7 @@ model EvolutionLog {
 // ============================================================
 model ToolRegistry {
   id          String      @id @default(cuid())
-  workspaceId String      @default("default")
+  workspaceId String
   workspace   Workspace   @relation(fields: [workspaceId], references: [id])
   name        String      @unique
   description String
@@ -1102,7 +1106,7 @@ model ToolRegistry {
 // 工具授权（短期 Token，≤ 1 小时有效期）
 model ToolGrant {
   id          String       @id @default(cuid())
-  workspaceId String       @default("default")
+  workspaceId String
   workspace   Workspace    @relation(fields: [workspaceId], references: [id])
   toolId      String
   tool        ToolRegistry @relation(fields: [toolId], references: [id], onDelete: Cascade)
@@ -1129,7 +1133,7 @@ model ToolGrant {
 // ============================================================
 model Workflow {
   id          String        @id
-  workspaceId String        @default("default")
+  workspaceId String
   workspace   Workspace     @relation(fields: [workspaceId], references: [id])
   name        String
   description String        @default("")
@@ -1228,6 +1232,9 @@ model WorkflowRun {
   @@index([workspaceId, profileId])
   @@index([workspaceId, packId])
   @@index([projectId])
+  // P1 部署前性能修复（2026-09）：心跳 elapsed 预查 / 项目 run 列表高频条件为
+  // (workspaceId, agentId, status, startedAt desc)，避免逐 (agent, workspace) 扫描
+  @@index([workspaceId, agentId, status, startedAt(sort: Desc)])
   // T-C2: 心跳判死检测索引 — status=running 且 lastHeartbeatAt 过期
   @@index([status, lastHeartbeatAt])
 }
@@ -1235,7 +1242,7 @@ model WorkflowRun {
 // 单节点运行记录（与 AuditLog/AgentLog 互补，承载结构化 IO）
 model WorkflowNodeRun {
   id          String      @id
-  workspaceId String      @default("default")
+  workspaceId String
   workspace   Workspace   @relation(fields: [workspaceId], references: [id])
   runId       String
   run         WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
@@ -2087,7 +2094,7 @@ model ArtifactIntegrityCheck {
 model ConnectorLease {
   id                    String   @id @default(cuid())
   leaseId               String   @unique
-  workspaceId           String   @default("default")
+  workspaceId           String
   connectorId           String
   taskId                String?
   runtimeId             String   @default("openclaw-runtime")
@@ -2389,10 +2396,16 @@ model ModelUsageRecord {
   creditsUsed  Float    @default(0)
   latencyMs    Int?
   createdAt    DateTime @default(now())
+  // A4 引用键（P1，docs/invite-governance-closure-hardening.md）：记录侧有值即写，
+  // 可空 + 渐进回填；历史数据按 binding→(userId, workspaceId) 兜底归因（不回填不阻断）
+  campaignId   String?
+  bindingId    String?
 
   @@index([workspaceId, createdAt])
   @@index([userId, createdAt])
   @@index([model, createdAt])
+  @@index([campaignId])
+  @@index([bindingId])
 }
 
 // ============================================================
@@ -3433,6 +3446,53 @@ model LoginAttempt {
   @@index([ip, createdAt])
 }
 
+// ─── 安全：手机验证码登录（邀约制：仅向已存在账户发送验证码） ─────────────
+// 手机号与 User.email 共用账号体系（emailOrPhoneSchema 已兼容），不新建 phone 字段
+model VerificationCode {
+  id           String    @id @default(cuid())
+  /// 归一化手机号（与 User.email 同一账号标识）
+  target       String
+  /// sha256(target)，审计/防枚举统计用
+  targetHash   String
+  /// sha256(code)，明文验证码不落库
+  codeHash     String
+  /// 用途预留：login
+  purpose      String    @default("login")
+  /// 有效期 5 分钟
+  expiresAt    DateTime
+  /// 校验失败次数上限 5 次，防暴力猜码
+  attemptCount Int       @default(0)
+  /// 单次消费：验证成功后置位，不可复用
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([target, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+// ─── 安全：微信扫码登录轮询状态（mock/真实通道共用同一状态机） ─────────────
+// PENDING → CONFIRMED → CONSUMED；过期由查询时惰性判定 + cron 可选清理
+model WechatLoginState {
+  id        String   @id @default(cuid())
+  /// CSRF 防护随机串，回调/轮询必须匹配
+  state     String   @unique
+  /// login | bind —— 同一扫码机制服务登录与设置页绑定
+  mode      String   @default("login")
+  /// PENDING | CONFIRMED | CONSUMED
+  status    String   @default("PENDING")
+  /// 扫码确认后写入的微信身份
+  unionId   String?
+  openId    String?
+  nickname  String?
+  avatar    String?
+  ip        String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, expiresAt])
+}
+
 // ============================================================
 // 邀约指定用户测试 — Stage 1 P0 新增 5 个 model
 // 三域归属：Hermes Control Kernel
@@ -3557,8 +3617,8 @@ model InviteCampaign {
 model WaitlistEntry {
   id               String  @id @default(cuid())
   /// C-03 修复：workspace 隔离 —— 每个申请归属一个 workspace，跨 workspace 互不可见
-  /// CTA 入口写入 "default"（系统默认 workspace），管理员手动创建写入 ctx.workspaceId
-  workspaceId      String  @default("default")
+  /// CTA 入口写入系统工作区 ws-system（平台级营销数据不进个人沙箱），管理员手动创建写入 ctx.workspaceId
+  workspaceId      String
   /// 规范化邮箱（trim + toLowerCase），workspace 内唯一（见 @@unique([workspaceId, email])）
   email            String
   /// sha256(normalizeEmail(email))，仅用于审计日志/追溯
@@ -4132,7 +4192,7 @@ model KnowledgeEvidence {
 
 model IcpProfile {
   id          String   @id
-  workspaceId String   @default("default")
+  workspaceId String
   name        String
   industry    String
   countries   Json
@@ -4148,7 +4208,7 @@ model IcpProfile {
 
 model ComplianceProfile {
   id               String   @id
-  workspaceId      String   @default("default")
+  workspaceId      String
   name             String
   frequencyControl Json
   regions          Json
@@ -4163,7 +4223,7 @@ model ComplianceProfile {
 
 model SequenceTemplate {
   id          String   @id
-  workspaceId String   @default("default")
+  workspaceId String
   name        String
   steps       Json
   createdAt   DateTime @default(now())
@@ -4177,7 +4237,7 @@ model SequenceTemplate {
 
 model Prospect {
   id             String   @id
-  workspaceId    String   @default("default")
+  workspaceId    String
   companyName    String
   country        String?
   contactEmail   String?
@@ -4197,7 +4257,7 @@ model Prospect {
 
 model ProspectAssessment {
   id           String   @id
-  workspaceId  String   @default("default")
+  workspaceId  String
   prospectId   String
   score        Float
   reasoning    String
@@ -4212,7 +4272,7 @@ model ProspectAssessment {
 
 model OutreachDraft {
   id           String   @id
-  workspaceId  String   @default("default")
+  workspaceId  String
   prospectId   String
   subject      String
   body         String
@@ -4231,7 +4291,7 @@ model OutreachDraft {
 
 model PersonaProfile {
   id          String   @id
-  workspaceId String   @default("default")
+  workspaceId String
   type        String // enterprise | product | founder
   name        String
   avatar      String?
@@ -4245,7 +4305,7 @@ model PersonaProfile {
 
 model VoiceProfile {
   id            String   @id
-  workspaceId   String   @default("default")
+  workspaceId   String
   name          String
   consentRef    String // 必填：本人授权凭证（缺失拒绝合成，ADR-001）
   licenseStatus String   @default("unverified") // verified | unverified
@@ -4261,7 +4321,7 @@ model VoiceProfile {
 
 model BrandKit {
   id            String   @id
-  workspaceId   String   @default("default")
+  workspaceId   String
   name          String
   subtitleStyle Json
   watermark     String?
@@ -4276,7 +4336,7 @@ model BrandKit {
 
 model RenderProfile {
   id            String   @id
-  workspaceId   String   @default("default")
+  workspaceId   String
   name          String
   provider      String
   model         String
@@ -4298,7 +4358,7 @@ model RenderProfile {
 /// 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
 model HotReferenceVideo {
   id                  String    @id
-  workspaceId         String    @default("default")
+  workspaceId         String
   platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
   videoId             String // 平台视频 ID（同平台去重键）
   sourceUrl           String
@@ -4346,7 +4406,7 @@ model HotReferenceVideo {
 
 model ReferenceAnalysis {
   id               String   @id
-  workspaceId      String   @default("default")
+  workspaceId      String
   workflowRunId    String?
   sourceUrl        String?
   licenseNote      String // 必填：用途与授权声明
@@ -4374,7 +4434,7 @@ model ReferenceAnalysis {
 /// （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
 model ProductSnapshot {
   id            String   @id
-  workspaceId   String   @default("default")
+  workspaceId   String
   workflowRunId String?
   sourceUrl     String
   title         String
@@ -4396,7 +4456,7 @@ model ProductSnapshot {
 /// 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
 model GeneratedImage {
   id             String   @id
-  workspaceId    String   @default("default")
+  workspaceId    String
   workflowRunId  String?
   prompt         String
   negativePrompt String   @default("")
@@ -4420,7 +4480,7 @@ model GeneratedImage {
 
 model VideoScript {
   id               String   @id
-  workspaceId      String   @default("default")
+  workspaceId      String
   workflowRunId    String?
   personaProfileId String
   storyboard       Json
@@ -4438,7 +4498,7 @@ model VideoScript {
 
 model ShotCandidate {
   id             String   @id
-  workspaceId    String   @default("default")
+  workspaceId    String
   scriptId       String
   shotId         String
   candidateIndex Int
@@ -4454,7 +4514,7 @@ model ShotCandidate {
 
 model ShotSelection {
   id                  String   @id
-  workspaceId         String   @default("default")
+  workspaceId         String
   scriptId            String
   shotId              String
   selectedCandidateId String
@@ -4469,7 +4529,7 @@ model ShotSelection {
 
 model VoiceTrack {
   id           String   @id
-  workspaceId  String   @default("default")
+  workspaceId  String
   scriptId     String
   shotId       String
   audioAssetId String
@@ -4483,7 +4543,7 @@ model VoiceTrack {
 
 model MasterVideo {
   id            String   @id
-  workspaceId   String   @default("default")
+  workspaceId   String
   workflowRunId String?
   assetId       String
   durationSec   Float
@@ -4499,7 +4559,7 @@ model MasterVideo {
 
 model CoverImage {
   id             String   @id
-  workspaceId    String   @default("default")
+  workspaceId    String
   masterVideoId  String
   candidateIndex Int
   assetId        String
@@ -4512,7 +4572,7 @@ model CoverImage {
 
 model PerformanceSnapshot {
   id             String   @id
-  workspaceId    String   @default("default")
+  workspaceId    String
   workflowRunId  String?
   platform       String // TIKTOK | YOUTUBE_SHORTS | LINKEDIN | X
   snapshotAt     DateTime

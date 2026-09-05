@@ -275,7 +275,7 @@ export type IcpProfileScalarWhereWithAggregatesInput = {
 
 export type IcpProfileCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   industry: string
   countries: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -288,7 +288,7 @@ export type IcpProfileCreateInput = {
 
 export type IcpProfileUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   industry: string
   countries: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -327,7 +327,7 @@ export type IcpProfileUncheckedUpdateInput = {
 
 export type IcpProfileCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   industry: string
   countries: Prisma.JsonNullValueInput | runtime.InputJsonValue

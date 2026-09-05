@@ -21,6 +21,7 @@ import {
   type AlarmDispatcherPort,
 } from "@orrix/agent-os/runtime-pool"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { logger } from "@/lib/logger"
 
 export interface IncidentSchedulerOptions {
@@ -112,7 +113,7 @@ export function startIncidentScheduler(
           targetId: "runtime-incident-scheduler",
           detail: `Incident scan completed: scanned ${snapshots.length} runtimes, generated ${incidentCount} incidents`,
           riskLevel: "low",
-          workspaceId: "default",
+          workspaceId: SYSTEM_WORKSPACE_ID, // 平台级运行时巡检审计
           contextSnapshot: {
             scanned: snapshots.length,
             incidents: incidentCount,
@@ -132,7 +133,7 @@ export function startIncidentScheduler(
         targetId: "runtime-incident-scheduler",
         detail: `Incident scan failed: ${err instanceof Error ? err.message : String(err)}`,
         riskLevel: "medium",
-        workspaceId: "default",
+        workspaceId: SYSTEM_WORKSPACE_ID,
         contextSnapshot: {
           error: err instanceof Error ? err.message : String(err),
         },

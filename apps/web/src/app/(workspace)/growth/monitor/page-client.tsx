@@ -76,7 +76,7 @@ export default function MonitorClient() {
           <Loader2 className="mr-2 size-4 animate-spin" /> 加载监控数据…
         </div>
       ) : error ? (
-        <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
+        <div className="mt-6 rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
       ) : !data || data.kpi.runCount === 0 ? (
         <EmptyState />
       ) : (
@@ -92,7 +92,7 @@ export default function MonitorClient() {
 
           {/* 平台分布 */}
           {data.platforms.length > 0 && (
-            <section className="rounded-xl border border-border bg-card p-4">
+            <section className="rounded-lg border border-border bg-card p-4">
               <div className="mb-3 flex items-center gap-2 text-sm font-medium">
                 <BarChart3 className="size-4 text-brand" /> 平台分布
               </div>
@@ -156,7 +156,7 @@ function EmptyState() {
 
 function KpiCard({ icon: Icon, label, value }: { icon: typeof Eye; label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
+    <div className="rounded-lg border border-border bg-card p-3">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon className="size-3.5" /> {label}
       </div>
@@ -167,7 +167,7 @@ function KpiCard({ icon: Icon, label, value }: { icon: typeof Eye; label: string
 
 function RunCard({ run }: { run: MonitorRunCard }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <div className="rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
           <span className="font-mono text-xs text-muted-foreground">{run.workflowRunId.slice(0, 18)}…</span>

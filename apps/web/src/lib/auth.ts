@@ -66,13 +66,45 @@ const providers: any[] = [
     credentials: {
       email: { label: "邮箱", type: "email" },
       password: { label: "密码", type: "password" },
+      // 手机验证码登录 / 微信扫码登录通道：
+      // /api/auth/sms/login 或微信状态轮询完成身份校验后签发一次性
+      // otpTicket（HMAC 签名 + 60s 有效 + 绑定 userId），凭 ticket 建立会话
+      otpTicket: { label: "OTP Ticket", type: "text" },
     },
     async authorize(credentials) {
-      if (!credentials?.email || !credentials?.password) {
+      if (!credentials?.email) {
         return null;
       }
 
       const email = normalizeAccountId(credentials.email as string);
+
+      // ── 验证码/微信通道：凭服务端签发的一次性 otpTicket 建立会话 ──
+      // 不经过密码；ticket 本身即身份证明（不可伪造 + 短时效 + 绑定用户）
+      const otpTicket = credentials.otpTicket as string | undefined;
+      if (otpTicket) {
+        const { verifyOtpTicket } = await import("@/lib/server/otp-ticket");
+        const user = await prisma.user.findUnique({
+          where: { email },
+        });
+        if (!user || user.status === "DISABLED") {
+          return null;
+        }
+        if (!verifyOtpTicket(user.id, otpTicket)) {
+          return null;
+        }
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          image: user.image,
+          role: user.role,
+        };
+      }
+
+      if (!credentials?.password) {
+        return null;
+      }
+
       const password = credentials.password as string;
 
       const user = await prisma.user.findUnique({
@@ -255,6 +287,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // L-5：登录成功审计
       try {
         const { writeAuditLog } = await import("@/lib/server/audit");
+        // 2026-09-03 default workspace 退役：审计挂载到用户实际 workspace（首个成员关系）；
+        // 无 workspace 的用户跳过审计（不阻断登录）
+        const member = await prisma.workspaceMember.findFirst({
+          where: { userId: user.id ?? "" },
+          select: { workspaceId: true },
+        });
+        if (!member) return;
         await writeAuditLog({
           actor: user.email ?? user.id ?? "unknown",
           action: "auth.signIn",
@@ -262,7 +301,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           targetId: user.id ?? "unknown",
           detail: `用户登录成功（provider: ${account?.provider ?? "credentials"}）`,
           riskLevel: "low",
-          workspaceId: "default",
+          workspaceId: member.workspaceId,
           contextSnapshot: {
             provider: account?.provider ?? "credentials",
             userId: user.id,
@@ -279,6 +318,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       try {
         const { writeAuditLog } = await import("@/lib/server/audit");
         const token = "token" in message ? (message as any).token : null;
+        // 2026-09-03 default workspace 退役：审计挂载到用户实际 workspace（首个成员关系）
+        const member = await prisma.workspaceMember.findFirst({
+          where: { userId: token?.id ?? "" },
+          select: { workspaceId: true },
+        });
+        if (!member) return;
         await writeAuditLog({
           actor: token?.email ?? token?.id ?? "unknown",
           action: "auth.signOut",
@@ -286,7 +331,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           targetId: token?.id ?? "unknown",
           detail: "用户登出",
           riskLevel: "low",
-          workspaceId: "default",
+          workspaceId: member.workspaceId,
         });
       } catch {
         // 审计写入失败不影响登出流程

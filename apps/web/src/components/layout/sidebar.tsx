@@ -173,7 +173,11 @@ export function Sidebar() {
           )}
           onClick={() => isMobile && setMobileSidebarOpen(false)}
         >
-          {siteConfig.name}
+          <img
+            src="/logos/orrix-full-white.svg"
+            alt={siteConfig.name}
+            className="h-4 w-auto"
+          />
         </Link>
         {!isMobile && (
           <button
@@ -243,7 +247,7 @@ export function Sidebar() {
           title={t("sidebar.feedbackHint")}
           aria-label={t("sidebar.feedbackAria")}
           className={cn(
-            "flex items-center rounded-xl h-10 text-sm font-medium transition-all duration-150 relative group/feedback w-full",
+            "flex items-center rounded-lg h-10 text-sm font-medium transition-all duration-150 relative group/feedback w-full",
             "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
             sidebarCollapsed ? "gap-0 justify-center px-0" : "gap-3 px-3",
           )}

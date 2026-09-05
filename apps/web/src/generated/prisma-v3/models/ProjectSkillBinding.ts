@@ -297,7 +297,7 @@ export type ProjectSkillBindingScalarWhereWithAggregatesInput = {
 
 export type ProjectSkillBindingCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -312,7 +312,7 @@ export type ProjectSkillBindingUncheckedCreateInput = {
   id?: string
   projectId: string
   skillId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -351,7 +351,7 @@ export type ProjectSkillBindingCreateManyInput = {
   id?: string
   projectId: string
   skillId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -519,7 +519,7 @@ export type ProjectSkillBindingUncheckedUpdateManyWithoutSkillNestedInput = {
 
 export type ProjectSkillBindingCreateWithoutProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -532,7 +532,7 @@ export type ProjectSkillBindingCreateWithoutProjectInput = {
 export type ProjectSkillBindingUncheckedCreateWithoutProjectInput = {
   id?: string
   skillId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -585,7 +585,7 @@ export type ProjectSkillBindingScalarWhereInput = {
 
 export type ProjectSkillBindingCreateWithoutSkillInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -598,7 +598,7 @@ export type ProjectSkillBindingCreateWithoutSkillInput = {
 export type ProjectSkillBindingUncheckedCreateWithoutSkillInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -636,7 +636,7 @@ export type ProjectSkillBindingUpdateManyWithWhereWithoutSkillInput = {
 export type ProjectSkillBindingCreateManyProjectInput = {
   id?: string
   skillId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null
@@ -684,7 +684,7 @@ export type ProjectSkillBindingUncheckedUpdateManyWithoutProjectInput = {
 export type ProjectSkillBindingCreateManySkillInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   createdAt?: Date | string
   approvalStatus?: string
   approvalCheckpointId?: string | null

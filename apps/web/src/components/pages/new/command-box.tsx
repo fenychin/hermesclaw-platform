@@ -518,14 +518,14 @@ export function CommandBox({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       className={cn(
-        "bg-card rounded-2xl border p-4 transition-all relative",
+        "bg-card rounded-lg border p-4 transition-all relative",
         ringClass,
         isDragOver && "ring-2 ring-primary/50 border-primary/40",
       )}
     >
       {/* 拖拽覆盖提示 */}
       {isDragOver && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/80 text-sm text-hint pointer-events-none">
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-background/80 text-sm text-hint pointer-events-none">
           松开以添加文件（图片将自动识别）
         </div>
       )}
@@ -603,7 +603,7 @@ export function CommandBox({
                   {info?.icon ? `${info.icon} ` : ""}{info?.name ?? "插件"}
                 </span>
                 {info?.trust === "community" && (
-                  <span className="text-[9px] text-slate-500 bg-slate-500/10 border border-slate-500/20 rounded-full px-1 py-px shrink-0">
+                  <span className="text-[9px] text-muted-foreground bg-muted/50 border border-border/60 rounded-full px-1 py-px shrink-0">
                     未验证
                   </span>
                 )}
@@ -630,14 +630,14 @@ export function CommandBox({
             return (
               <div
                 key={`skill-${skillId}`}
-                className="flex items-center gap-1.5 bg-violet-500/10 text-xs px-2.5 py-1 rounded-lg border border-violet-500/25 text-foreground max-w-xs shrink-0 select-none"
+                className="flex items-center gap-1.5 bg-brand/10 text-xs px-2.5 py-1 rounded-lg border border-brand/25 text-foreground max-w-xs shrink-0 select-none"
               >
-                <Sparkles className="size-3 text-violet-500 shrink-0" />
+                <Sparkles className="size-3 text-brand shrink-0" />
                 <span className="truncate max-w-[120px] font-medium">
                   {info?.name ?? "技能"}
                 </span>
                 {info?.sourceLabel && (
-                  <span className="text-[9px] text-violet-500 bg-violet-500/10 border border-violet-500/20 rounded-full px-1 py-px shrink-0">
+                  <span className="text-[9px] text-brand bg-brand/10 border border-brand/20 rounded-full px-1 py-px shrink-0">
                     {info.sourceLabel}
                   </span>
                 )}

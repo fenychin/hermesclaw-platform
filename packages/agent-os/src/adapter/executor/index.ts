@@ -94,10 +94,15 @@ export function createOpenClawAdapter(
   const mockExecutor: MockTaskExecutor = async (req) => {
     if (localExecutor) {
       // 构造最小 TaskEnvelope
+      // fail-closed：default 共享工作区已退役，workspaceId 必须由调用方显式提供
+      const envelopeWorkspaceId = req.inputs.workspaceId as string | undefined
+      if (!envelopeWorkspaceId) {
+        throw new Error('[OpenClawAdapter] inputs.workspaceId 缺失：任务必须显式归属隔离工作区')
+      }
       const envelope: TaskEnvelope = {
         taskId: req.taskId,
         workflowRunId: (req.inputs.workflowRunId as string) ?? `run-${Date.now()}`,
-        workspaceId: (req.inputs.workspaceId as string) ?? 'default',
+        workspaceId: envelopeWorkspaceId,
         industryId: (req.inputs.industryId as string) ?? 'default',
         agentId: (req.inputs.agentId as string) ?? 'default-agent',
         actionType: (req.inputs.actionType as string) ?? 'skill.unknown',

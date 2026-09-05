@@ -147,7 +147,7 @@ export function ConnectorIcon({ name, emoji, className }: { name: string; emoji:
   const logoUrl = BRAND_LOGOS[name];
   if (logoUrl) {
     return (
-      <div className={cn("size-10 rounded-xl bg-white flex items-center justify-center border border-border/80 shadow-sm shrink-0 p-1.5", className)}>
+      <div className={cn("size-10 rounded-lg bg-white flex items-center justify-center border border-border/80  shrink-0 p-1.5", className)}>
         <img
           src={logoUrl}
           alt={name}
@@ -573,7 +573,7 @@ export function ConnectorCard({
       {/* ── 快速配置向导弹窗 Modal ─────────────── */}
       {showSetupWizard && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in" onClick={(e) => e.stopPropagation()}>
-          <div className="bg-background border border-border rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-background border border-border rounded-lg shadow-lg w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -699,7 +699,7 @@ export function ConnectorCard({
       {/* ── 高风险断连二次确认 Modal ─────────────── */}
       {showDisconnectConfirm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in" onClick={(e) => e.stopPropagation()}>
-          <div className="bg-background border border-border rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-background border border-border rounded-lg shadow-lg w-full max-w-md overflow-hidden">
             <div className="px-6 py-5 border-b border-border flex items-center gap-3">
               <div className="size-10 rounded-full bg-danger/10 flex items-center justify-center text-danger">
                 <ShieldAlert size={20} />
@@ -737,7 +737,7 @@ export function ConnectorCard({
                 <button
                   type="button"
                   onClick={handleDisconnectConfirm}
-                  className="px-4 py-2 bg-danger text-white rounded-lg hover:bg-danger/90 transition-colors font-medium flex items-center gap-1.5"
+                  className="px-4 py-2 bg-danger text-destructive-foreground rounded-lg hover:bg-danger/90 transition-colors font-medium flex items-center gap-1.5"
                 >
                   <ShieldOff size={12} />
                   确认安全断开

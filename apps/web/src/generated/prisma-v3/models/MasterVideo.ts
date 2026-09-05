@@ -307,7 +307,7 @@ export type MasterVideoScalarWhereWithAggregatesInput = {
 
 export type MasterVideoCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   assetId: string
   durationSec: number
@@ -319,7 +319,7 @@ export type MasterVideoCreateInput = {
 
 export type MasterVideoUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   assetId: string
   durationSec: number
@@ -355,7 +355,7 @@ export type MasterVideoUncheckedUpdateInput = {
 
 export type MasterVideoCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   assetId: string
   durationSec: number

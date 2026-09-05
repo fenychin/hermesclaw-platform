@@ -7,18 +7,17 @@
  * - corpSecret 用于调用企微 API 拿 access_token（发送方向）
  * - token + encodingAESKey 用于「回调模式」的加密校验与解密
  *
- * ## 加密
+ * ## 验签（fail-closed，正式部署前 2026-09 安全加固）
  *
- * 企微的「回调模式」强制要求对消息加密（XML 体 + AES-256-CBC）。
- * 当前实现仅支持明文 JSON + 简化校验，
- * 加密模式的完整实现在 M12+ 阶段补齐（CLAUDE.md §11.x）。
+ * 企微回调的防伪造完全依赖 msg_signature：
+ *   1. URL 验证（echostr）：msg_signature = SHA1(sort([token, timestamp, nonce, echostr]).join(""))
+ *   2. 普通事件：msg_signature = SHA1(sort([token, timestamp, nonce, msg]).join(""))
+ *      （明文 JSON 协议下 msg 取原始请求体字符串）
+ * 凡无法完成上述验签的请求一律拒绝（401），不再接受「仅头存在性」的宽松放行，
+ * 防止攻击者伪造任意 senderId 冒充已绑定用户执行 /bind、/approve、/task。
  *
- * ## 与飞书适配器的关系
- *
- * 两个适配器实现相同的 `MessageChannel` 接口；区别在于：
- * 1. verifyWebhook 签名头（`msg_signature` vs `X-Lark-Request-*`）
- * 2. parseIncomingMessage 消息体格式（XML/JSON 不同）
- * 3. buildSendPayload API 不同（v1 JSON vs v1 message template）
+ * 加密回调（XML + AES-256-CBC，官方强制形态）暂未实现解密：带 Encrypt 字段的
+ * 载荷直接拒绝。生产接入企业微信需在 M12+ 补齐 AES 解密（CLAUDE.md §11.x）。
  *
  * ## 为什么不 import ChannelConfigAdapter / GatewayClient
  *
@@ -27,6 +26,7 @@
  * @module openclaw-adapter
  */
 
+import { createHash, timingSafeEqual } from "node:crypto"
 import { validateChannelMetadata } from "../../event-contracts"
 import type { IncomingMessage, MessageChannel, SendOpts } from "./types"
 
@@ -37,10 +37,7 @@ export interface WecomCredentials {
   corpSecret: string
   /** 应用 Agent ID。 */
   agentId: string
-  /**
-   * 回调 Token（明文校验模式）。
-   * 在「回调模式」下用于 msg_signature 校验。
-   */
+  /** 回调 Token（验签必需；缺失时 fail-closed 拒绝全部入站）。 */
   token?: string
   /**
    * 回调 EncodingAESKey。
@@ -59,46 +56,46 @@ export class WecomChannelAdapter implements MessageChannel {
   }
 
   /**
-   * 验证企微 webhook 请求。
+   * 验证企微 webhook 请求（fail-closed）。
    *
-   * 企微的「回调模式」要求：
-   * - URL 验证 GET 请求：query 含 msg_signature / timestamp / nonce / echostr
-   *   → 用 token + timestamp + nonce + echostr 计算签名并比对
-   * - 真实事件 POST 请求：body 是加密的 XML（含 Encrypt 字段）
+   * 仅接受「带合法 msg_signature」的请求：
+   * - URL 验证（echostr）：SHA1(sort([token, timestamp, nonce, echostr]))
+   * - 普通事件：SHA1(sort([token, timestamp, nonce, rawBody]))
    *
-   * 当前实现：
-   * - 明文 JSON 模式：检查 header 含 `msg_signature` 即可（严格校验留给生产）
-   * - 加密模式：直接返回 false（暂未实现）
-   *
-   * 注：本方法签名与飞书完全对称以对齐接口；
-   * query-string 场景由 verifyWebhook 的 caller（webhook 路由）解析后传入 headers/body。
+   * token 缺失、timestamp/nonce 缺失、签名不匹配、加密载荷（未实现解密）
+   * 均返回 false → 路由层 401。
    */
   verifyWebhook(headers: Record<string, string>, body: string): boolean {
     let parsed: unknown
     try {
       parsed = JSON.parse(body)
     } catch {
-      // 不是 JSON → 可能是加密的 XML，加密模式暂不支持
+      // 不是 JSON → 可能是加密的 XML，加密模式暂未实现 → fail-closed
       return false
     }
     if (!isObject(parsed)) return false
 
-    // URL 验证场景（企微是 GET，但生产中通过 POST 简化）
-    if ("echostr" in parsed) {
-      // 简化：仅检查 echostr 存在；严格签名校验留给生产
-      return typeof parsed.echostr === "string" && parsed.echostr.length > 0
+    const token = this.creds.token
+    if (!token) return false
+
+    const ts = headers["timestamp"] ?? headers["Timestamp"] ?? ""
+    const nonce = headers["nonce"] ?? headers["Nonce"] ?? ""
+    const sigHeader = headers["msg_signature"] ?? headers["MsgSignature"] ?? ""
+    if (!ts || !nonce || !sigHeader) return false
+    const signature = sigHeader.toLowerCase()
+
+    // URL 验证场景（企微是 GET，本协议中以 POST JSON + echostr 承载）
+    if (typeof parsed.echostr === "string" && parsed.echostr.length > 0) {
+      return safeEqualHex(wecomSignature(token, ts, nonce, parsed.echostr), signature)
     }
 
-    // 加密场景
+    // 加密场景（AES 解密未实现）→ fail-closed
     if ("Encrypt" in parsed || "encrypt" in parsed) {
       return false
     }
 
-    // 普通事件：要求 msg_signature 头存在
-    const signature = headers["msg_signature"] ?? headers["MsgSignature"]
-    if (!signature) return false
-
-    return true
+    // 普通事件：对原始请求体做签名比对
+    return safeEqualHex(wecomSignature(token, ts, nonce, body), signature)
   }
 
   /**
@@ -189,4 +186,18 @@ export class WecomChannelAdapter implements MessageChannel {
 
 function isObject(v: unknown): v is Record<string, any> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
+}
+
+/** 企微签名：token/timestamp/nonce/msg 字典序排序后拼接并做 SHA1 */
+function wecomSignature(token: string, timestamp: string, nonce: string, msg: string): string {
+  const raw = [token, timestamp, nonce, msg].sort().join("")
+  return createHash("sha1").update(raw, "utf8").digest("hex")
+}
+
+/** 十六进制签名常量时间比对（长度不等直接失败） */
+function safeEqualHex(a: string, b: string): boolean {
+  const ba = Buffer.from(a.toLowerCase(), "hex")
+  const bb = Buffer.from(b.toLowerCase(), "hex")
+  if (ba.length === 0 || ba.length !== bb.length) return false
+  return timingSafeEqual(ba, bb)
 }

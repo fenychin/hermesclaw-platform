@@ -157,7 +157,7 @@ export default function DevicesPage() {
       </div>
 
       {/* 配对码生成 */}
-      <div className="border border-border/50 rounded-2xl bg-card p-5 space-y-3">
+      <div className="border border-border/50 rounded-lg bg-card p-5 space-y-3">
         <div className="text-sm font-semibold">生成新配对码</div>
         <div className="flex items-end gap-2 flex-wrap">
           <div className="flex-1 min-w-[200px]">
@@ -248,7 +248,7 @@ export default function DevicesPage() {
           </div>
         </div>
       ) : devices.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Monitor className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无已配对设备</h3>
           <p className="text-xs text-muted-foreground mt-1">点上方"生成配对码"开始</p>

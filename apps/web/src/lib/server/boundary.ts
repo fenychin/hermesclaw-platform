@@ -56,7 +56,7 @@ function toKeywords(rule: string): string[] {
  * 校验某动作是否在智能体边界内。
  * @param agentId     智能体 ID
  * @param action      本次请求的动作描述（自然语言）
- * @param workspaceId 工作空间 ID（AGENTS.md §4.11 多租户隔离），默认 "default"
+ * @param workspaceId 工作空间 ID（AGENTS.md §4.11 多租户隔离），必填，禁止默认值
  */
 export async function assertWithinBoundary(
   agentId: string,

@@ -77,9 +77,10 @@ describe("R5 — MarkdownErrorBoundary 降级行为", () => {
     expect(pre).toBeTruthy()
     expect(pre?.textContent).toContain("# 测试标题")
     expect(pre?.textContent).toContain("**加粗**")
-    // 警告条样式（amber 边框）— amber-500/30 在外层容器 div 上
+    // 警告条样式（warning 主题边框）— border-warning/30 在外层容器 div 上
+    // （v3 主题迁移：amber-500/30 → border-warning/30）
     const warningBar = screen.getByText("Markdown 渲染失败，以下为原始文本").closest("div")?.parentElement
-    expect(warningBar?.className).toContain("amber-500/30")
+    expect(warningBar?.className).toContain("border-warning/30")
   })
 
   it("渲染异常时写审计日志 conversation.render.fallback_used", () => {

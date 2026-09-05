@@ -14,7 +14,7 @@ export default async function PluginsAdminLayout({ children }: { children: React
   if (!isGlobalAdmin) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl border border-border bg-card">
+        <div className="flex size-14 items-center justify-center rounded-lg border border-border bg-card">
           <ShieldX className="size-6 text-muted-foreground" />
         </div>
         <h1 className="text-lg font-semibold">无访问权限</h1>

@@ -320,7 +320,7 @@ export default function HarnessApprovalPage() {
       {/* 右侧面板：审批统计与规则说明 */}
       <aside className="w-80 shrink-0 space-y-4 overflow-y-auto">
         {/* 审批统计卡片 */}
-        <div className="bg-card rounded-2xl border border-border p-5 mb-4">
+        <div className="bg-card rounded-lg border border-border p-5 mb-4">
           <h2 className="text-foreground text-sm font-medium mb-4 flex items-center gap-1.5">
             <ShieldCheck className="size-4" />
             审批概览
@@ -361,7 +361,7 @@ export default function HarnessApprovalPage() {
         </div>
 
         {/* 自动化等级说明卡片 */}
-        <div className="bg-card rounded-2xl border border-border p-5 mb-4">
+        <div className="bg-card rounded-lg border border-border p-5 mb-4">
           <h3 className="text-foreground text-sm font-medium flex items-center gap-1.5 mb-4">
             <BookOpen className="size-4" />
             自动化等级规则
@@ -390,7 +390,7 @@ export default function HarnessApprovalPage() {
         </div>
 
         {/* 最近进化日志卡片 —— v3.44.x 数据链修复：消费真实 EvolutionLog API，移除虚拟入口链接 */}
-        <div className="bg-card rounded-2xl border border-border p-5">
+        <div className="bg-card rounded-lg border border-border p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-foreground text-sm font-medium flex items-center gap-1.5">
               <Clock className="size-4" />

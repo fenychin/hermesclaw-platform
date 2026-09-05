@@ -231,7 +231,7 @@ export default function AutomationSettingsPage() {
         </div>
 
         {/* 顶部安全性提示区域 */}
-        <div className="bg-card border border-border rounded-2xl p-4 flex gap-3">
+        <div className="bg-card border border-border rounded-lg p-4 flex gap-3">
           <div className="bg-primary/10 rounded-lg p-2 shrink-0 h-10 w-10 flex items-center justify-center">
             <ShieldCheck className="text-primary size-5" />
           </div>
@@ -264,10 +264,10 @@ export default function AutomationSettingsPage() {
                   key={level.id}
                   onClick={() => handleLevelSelect(level.id)}
                   className={cn(
-                    "bg-card border rounded-2xl p-5 cursor-pointer transition-all duration-200",
+                    "bg-card border rounded-lg p-5 cursor-pointer transition-all duration-200",
                     "flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden",
                     isCurrent 
-                      ? "border-primary/50 bg-primary/[0.03] shadow-md shadow-primary/5" 
+                      ? "border-primary/50 bg-primary/[0.03]  shadow-primary/5" 
                       : level.borderClass
                   )}
                 >
@@ -326,7 +326,7 @@ export default function AutomationSettingsPage() {
         {showConfirmModal && selectedLevel && (
           <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className={cn(
-              "bg-card border rounded-2xl p-6 max-w-lg w-full space-y-6 shadow-2xl relative",
+              "bg-card border rounded-lg p-6 max-w-lg w-full space-y-6 shadow-lg relative",
               selectedLevel === "L4" ? "border-danger/40" : "border-warning/40"
             )}>
               <div className="flex items-start gap-4">
@@ -406,7 +406,7 @@ export default function AutomationSettingsPage() {
                   disabled={isUpdating || !inputToken.trim()}
                   onClick={handleConfirmSubmit}
                   className={cn(
-                    "text-xs font-semibold rounded-lg px-4 py-2 transition-all shadow-sm text-primary-foreground disabled:opacity-50",
+                    "text-xs font-semibold rounded-lg px-4 py-2 transition-all  text-primary-foreground disabled:opacity-50",
                     selectedLevel === "L4" 
                       ? "bg-danger hover:bg-danger/95" 
                       : "bg-primary hover:bg-primary/95"

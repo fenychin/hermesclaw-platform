@@ -10,7 +10,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
   const segments = url.pathname.split("/");

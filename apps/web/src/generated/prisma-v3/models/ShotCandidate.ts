@@ -327,7 +327,7 @@ export type ShotCandidateScalarWhereWithAggregatesInput = {
 
 export type ShotCandidateCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   candidateIndex: number
@@ -340,7 +340,7 @@ export type ShotCandidateCreateInput = {
 
 export type ShotCandidateUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   candidateIndex: number
@@ -379,7 +379,7 @@ export type ShotCandidateUncheckedUpdateInput = {
 
 export type ShotCandidateCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   candidateIndex: number

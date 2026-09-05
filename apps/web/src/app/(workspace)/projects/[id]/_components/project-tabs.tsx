@@ -204,7 +204,7 @@ function TasksTabContent({
 
         {/* 伸缩式新建表单卡片 (侧边栏优化版) */}
         {showAddForm && (
-          <form onSubmit={handleCreate} className="bg-card border border-border/60 p-3 rounded-xl space-y-2.5 shadow-xs animate-in slide-in-from-top-2 duration-150">
+          <form onSubmit={handleCreate} className="bg-card border border-border/60 p-3 rounded-lg space-y-2.5 shadow-xs animate-in slide-in-from-top-2 duration-150">
             <div className="space-y-1">
               <label className="text-[9px] font-bold text-muted-foreground uppercase">任务标题 *</label>
               <input
@@ -289,7 +289,7 @@ function TasksTabContent({
         {isLoading ? (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 bg-accent/20 rounded-xl animate-pulse border border-border/20" />
+              <div key={i} className="h-16 bg-accent/20 rounded-lg animate-pulse border border-border/20" />
             ))}
           </div>
         ) : error ? (
@@ -297,7 +297,7 @@ function TasksTabContent({
             加载失败: {error instanceof Error ? error.message : "未知错误"}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="border border-dashed border-border/40 rounded-xl p-6 text-center bg-card/10">
+          <div className="border border-dashed border-border/40 rounded-lg p-6 text-center bg-card/10">
             <ListTodoIcon className="size-6 text-hint mx-auto mb-1.5 opacity-40" />
             <p className="text-muted-foreground text-xs">
               {statusFilter ? `暂无 "${STATUS_LABELS[statusFilter] || statusFilter}" 任务` : "空间暂无任务记录"}
@@ -308,7 +308,7 @@ function TasksTabContent({
             {filtered.map((task) => (
               <div
                 key={task.id}
-                className="bg-card border border-border/50 rounded-xl p-3 hover:border-primary/20 transition-all flex flex-col gap-2 relative group"
+                className="bg-card border border-border/50 rounded-lg p-3 hover:border-primary/20 transition-all flex flex-col gap-2 relative group"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-start justify-between gap-1.5">

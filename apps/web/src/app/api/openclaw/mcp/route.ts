@@ -372,7 +372,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       const workflowRunId = parsed.data.workflowRunId || `run-err-${randomUUID()}`
       const actor = await actorFromSession().catch(() => "system")
       await writeMcpObservability({
-        workspaceId: ctx.workspaceId || "default",
+        workspaceId: ctx.workspaceId,
         actor,
         action: "mcp.instance.register.failed",
         targetType: "McpInstance",
@@ -476,10 +476,10 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       // P0-3 修复：失败路径补审计 + 事件
       const actor = await actorFromSession().catch(() => "system")
       await writeMcpObservability({
-        workspaceId: ctx.workspaceId || "default",
-        actor,
-        action: "mcp.server.add.failed",
-        targetType: "McpServer",
+        workspaceId: ctx.workspaceId,
+      actor,
+      action: "mcp.server.add.failed",
+      targetType: "McpServer",
         targetId: parsed.data.name,
         detail: `添加 MCP Server「${parsed.data.name}」失败: ${result.error ?? "未知原因"}`,
         riskLevel: "medium",
@@ -513,7 +513,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     // P0-3 修复：成功路径补审计 + 事件
     const actor = await actorFromSession().catch(() => "system")
     await writeMcpObservability({
-      workspaceId: ctx.workspaceId || "default",
+      workspaceId: ctx.workspaceId,
       actor,
       action: "mcp.server.added",
       targetType: "McpServer",
@@ -545,9 +545,9 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     // P0-3 修复：异常路径补审计 + 事件
     const actor = await actorFromSession().catch(() => "system")
     await writeMcpObservability({
-      workspaceId: ctx.workspaceId || "default",
-      actor,
-      action: "mcp.server.add.failed",
+      workspaceId: ctx.workspaceId,
+        actor,
+        action: "mcp.server.add.failed",
       targetType: "McpServer",
       targetId: parsed.data.name,
       detail: `添加 MCP Server 异常: ${err instanceof Error ? err.message : String(err)}`,

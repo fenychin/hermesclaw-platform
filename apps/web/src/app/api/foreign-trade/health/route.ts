@@ -5,7 +5,7 @@ export const runtime = "nodejs"
 
 export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => {
   try {
-    const data = await getIndustryHealthData("foreign-trade", ctx.workspaceId || "default")
+    const data = await getIndustryHealthData("foreign-trade", ctx.workspaceId)
     return successResponse({
       successRate: data.successRate, errorRate: data.errorRate, avgDurationMs: data.avgDurationMs, totalRuns: data.totalRuns,
       recentRuns: data.recentRuns.map((r: any) => ({ id: r.id, workflowId: r.workflowId, status: r.status, trigger: r.trigger, startedAt: r.startedAt?.toISOString() ?? null, finishedAt: r.finishedAt?.toISOString() ?? null, error: r.error })),

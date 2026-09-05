@@ -58,17 +58,17 @@ const PRIORITY_CONFIG: Record<string, { label: string; className: string }> =
     high: {
       label: "高优先 · A 级",
       className:
-        "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30",
+        "bg-destructive/10 text-destructive border-destructive/30",
     },
     mid: {
       label: "中等 · B 级",
       className:
-        "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30",
+        "bg-warning/10 text-warning border-warning/30",
     },
     low: {
       label: "低优先 · C 级",
       className:
-        "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30",
+        "bg-muted text-muted-foreground border-border",
     },
   };
 
@@ -184,7 +184,7 @@ export function InquirySmartTrigger({
       onClick={handleTrigger}
       disabled={isTriggering}
       className={cn(
-        "w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium transition-all",
+        "w-full flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition-all",
         isTriggering
           ? "bg-primary/40 text-primary/60 cursor-not-allowed"
           : "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.99]",
@@ -214,7 +214,7 @@ export function InquirySmartTrigger({
 
   const emptyPlaceholder = !hasInquiry ? (
     <div className="flex flex-col items-center justify-center text-center py-5 px-4 space-y-2.5 text-hint">
-      <div className="bg-accent/40 rounded-xl p-2.5">
+      <div className="bg-accent/40 rounded-lg p-2.5">
         <Sparkles className="size-5 opacity-50" />
       </div>
       <div>
@@ -255,10 +255,10 @@ export function InquirySmartTrigger({
             }
           }}
           className={cn(
-            "bg-card rounded-2xl border p-4 transition-all duration-200",
+            "bg-card rounded-lg border p-4 transition-all duration-200",
             "group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
             hasInquiry
-              ? "border-primary/20 hover:border-primary/40 hover:shadow-sm cursor-pointer"
+              ? "border-primary/20 hover:border-primary/40  cursor-pointer"
               : "border-dashed border-border/60 cursor-default",
           )}
         >
@@ -266,7 +266,7 @@ export function InquirySmartTrigger({
             /* 有选中询盘：收起态卡片摘要 */
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <div className="bg-primary/20 rounded-xl p-2 shrink-0">
+                <div className="bg-primary/20 rounded-lg p-2 shrink-0">
                   <Sparkles className="size-5 text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -298,7 +298,7 @@ export function InquirySmartTrigger({
 
       {/* 展开态：上下文摘要 + 一键触发 */}
       {showExpanded && (
-        <div className="bg-card rounded-2xl border border-primary/30 p-5">
+        <div className="bg-card rounded-lg border border-primary/30 p-5">
           {/* 头部 */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2.5">
@@ -319,7 +319,7 @@ export function InquirySmartTrigger({
           </div>
 
           {/* 询盘上下文摘要 */}
-          <div className="bg-card rounded-xl border border-border/50 p-4 mb-4">
+          <div className="bg-card rounded-lg border border-border/50 p-4 mb-4">
             {inquirySummary}
           </div>
 

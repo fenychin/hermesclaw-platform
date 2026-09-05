@@ -102,7 +102,7 @@ export function ProjectSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[580px] rounded-2xl border border-border bg-popover p-6 select-none">
+      <DialogContent className="max-w-[580px] rounded-lg border border-border bg-popover p-6 select-none">
         <DialogHeader className="mb-2">
           <DialogTitle className="text-foreground text-base font-semibold flex items-center gap-2">
             <Sliders className="size-4.5 text-primary" />
@@ -114,7 +114,7 @@ export function ProjectSettingsDialog({
         </DialogHeader>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full mt-2">
-          <TabsList className="bg-accent/40 border border-border/80 rounded-xl p-1 shrink-0 flex w-full mb-4">
+          <TabsList className="bg-accent/40 border border-border/80 rounded-lg p-1 shrink-0 flex w-full mb-4">
             <TabsTrigger value="tasks" className="flex-1 text-xs py-1.5 rounded-lg">任务看板</TabsTrigger>
             <TabsTrigger value="members" className="flex-1 text-xs py-1.5 rounded-lg">团队成员</TabsTrigger>
             <TabsTrigger value="settings" className="flex-1 text-xs py-1.5 rounded-lg">空间配置</TabsTrigger>
@@ -130,7 +130,7 @@ export function ProjectSettingsDialog({
                 placeholder="指派新任务，例如：整理海运报关单..."
                 className="h-9 text-xs"
               />
-              <Button type="submit" size="sm" className="bg-primary text-primary-foreground h-9 rounded-xl text-xs flex items-center gap-1 shrink-0">
+              <Button type="submit" size="sm" className="bg-primary text-primary-foreground h-9 rounded-lg text-xs flex items-center gap-1 shrink-0">
                 <Plus className="size-3.5" />
                 指派
               </Button>
@@ -142,7 +142,7 @@ export function ProjectSettingsDialog({
                 <div
                   key={task.id}
                   onClick={() => toggleTaskStatus(task.id)}
-                  className="bg-card hover:bg-accent/30 border border-border rounded-xl p-3 flex items-center justify-between cursor-pointer transition-all"
+                  className="bg-card hover:bg-accent/30 border border-border rounded-lg p-3 flex items-center justify-between cursor-pointer transition-all"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button type="button" className="text-muted-foreground shrink-0">
@@ -181,7 +181,7 @@ export function ProjectSettingsDialog({
               {members.map((member) => (
                 <div
                   key={member.id}
-                  className="bg-card border border-border rounded-xl p-3 flex items-center justify-between"
+                  className="bg-card border border-border rounded-lg p-3 flex items-center justify-between"
                 >
                   <div className="flex items-center gap-2.5">
                     <div className={cn(
@@ -252,7 +252,7 @@ export function ProjectSettingsDialog({
               </div>
 
               <div className="flex justify-end pt-1">
-                <Button type="submit" size="xs" className="bg-primary text-primary-foreground h-8 px-4 rounded-xl text-xs">
+                <Button type="submit" size="xs" className="bg-primary text-primary-foreground h-8 px-4 rounded-lg text-xs">
                   保存配置
                 </Button>
               </div>
@@ -264,7 +264,7 @@ export function ProjectSettingsDialog({
                 <ShieldAlert className="size-3.5" />
                 危险区域
               </h4>
-              <div className="bg-danger/5 border border-danger/10 rounded-xl p-3 flex items-center justify-between">
+              <div className="bg-danger/5 border border-danger/10 rounded-lg p-3 flex items-center justify-between">
                 <div className="min-w-0 flex-1 pr-3">
                   <p className="text-foreground text-xs font-medium">永久删除此空间</p>
                   <p className="text-hint text-[10px] mt-0.5 leading-snug">永久清空空间下的全部聊天、文件与上下文，且不可恢复。</p>
@@ -277,7 +277,7 @@ export function ProjectSettingsDialog({
                     }
                   }}
                   size="xs"
-                  className="bg-danger hover:bg-danger/95 text-white text-[10px] h-7 px-3 rounded-lg"
+                  className="bg-danger hover:bg-danger/95 text-destructive-foreground text-[10px] h-7 px-3 rounded-lg"
                 >
                   <Trash2 className="size-3.5 mr-1" />
                   删除空间

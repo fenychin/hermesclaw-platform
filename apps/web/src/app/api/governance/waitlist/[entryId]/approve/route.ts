@@ -34,6 +34,7 @@ import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { requireDefaultInvitePassword } from "@/lib/server/invite/default-password"
 // M-04 修复：管理员操作速率限制（补全导入，之前调用未导入导致 TS2304）
 import { rateLimitDistributed } from "@/lib/rate-limit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 const DEFAULT_TARGET_SCENARIOS = ["foreign-trade:inquiry-triage-v1"]
 
@@ -79,7 +80,7 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
     // 1. 取出 entry，校验状态（C-03 修复：按 workspaceId 隔离，防止跨 workspace 越权审批）
     // —— 注意：此处的状态校验仅为快速失败，真正的并发控制在事务内通过条件 UPDATE 完成（H-11 修复）
     const entry = await prisma.waitlistEntry.findFirst({
-      where: { id: entryId, workspaceId },
+      where: { id: entryId, workspaceId: { in: [workspaceId, SYSTEM_WORKSPACE_ID] } },
     })
     if (!entry) {
       return NextResponse.json(

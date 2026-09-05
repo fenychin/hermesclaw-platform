@@ -91,7 +91,7 @@ function ThinkingBlockImpl({
         <Brain
           className={cn(
             "h-3.5 w-3.5 shrink-0",
-            isStreaming && "animate-pulse text-blue-400",
+            isStreaming && "animate-pulse text-info",
           )}
           aria-hidden="true"
         />

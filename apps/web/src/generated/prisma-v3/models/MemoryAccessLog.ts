@@ -323,13 +323,13 @@ export type MemoryAccessLogCreateInput = {
   sourceTaskId?: string | null
   sourceStep?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoryAccessLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoryAccessLogsInput
   memory?: Prisma.MemoryCreateNestedOneWithoutAccessLogsInput
 }
 
 export type MemoryAccessLogUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   memoryId?: string | null
   query: string
   hit: boolean
@@ -365,7 +365,7 @@ export type MemoryAccessLogUncheckedUpdateInput = {
 
 export type MemoryAccessLogCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   memoryId?: string | null
   query: string
   hit: boolean
@@ -606,12 +606,12 @@ export type MemoryAccessLogCreateWithoutMemoryInput = {
   sourceTaskId?: string | null
   sourceStep?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoryAccessLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoryAccessLogsInput
 }
 
 export type MemoryAccessLogUncheckedCreateWithoutMemoryInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   query: string
   hit: boolean
   recalledCount?: number
@@ -692,7 +692,7 @@ export type MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type MemoryAccessLogCreateManyMemoryInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   query: string
   hit: boolean
   recalledCount?: number

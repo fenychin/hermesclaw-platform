@@ -353,13 +353,13 @@ export type MemoryRevisionCreateInput = {
   reason?: string | null
   proposalId?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoryRevisionsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoryRevisionsInput
   memory: Prisma.MemoryCreateNestedOneWithoutRevisionsInput
 }
 
 export type MemoryRevisionUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   memoryId: string
   version: number
   content: string
@@ -401,7 +401,7 @@ export type MemoryRevisionUncheckedUpdateInput = {
 
 export type MemoryRevisionCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   memoryId: string
   version: number
   content: string
@@ -664,12 +664,12 @@ export type MemoryRevisionCreateWithoutMemoryInput = {
   reason?: string | null
   proposalId?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoryRevisionsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoryRevisionsInput
 }
 
 export type MemoryRevisionUncheckedCreateWithoutMemoryInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   version: number
   content: string
   summary: string
@@ -760,7 +760,7 @@ export type MemoryRevisionUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type MemoryRevisionCreateManyMemoryInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   version: number
   content: string
   summary: string

@@ -14,8 +14,9 @@ export default async function DashboardPage(props: PageProps) {
   const period = searchParams.period || "7d";
 
   // P2-1A 修复：移除硬编码 workspaceId: "default"，改用 auth() + workspaceMember 解析
+  // default workspace 已退役：无会话/无成员关系时空字符串（findUnique 空查 → 客户端加载兜底）
   const session = await auth();
-  let workspaceId = "default";
+  let workspaceId = "";
   if (session?.user?.id) {
     const member = await prisma.workspaceMember.findFirst({
       where: { userId: session.user.id },

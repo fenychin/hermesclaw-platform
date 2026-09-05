@@ -81,8 +81,9 @@ export async function sweepExpiredInviteAssets(
     })
     if (u.count > 0) {
       result.expiredTokens++
-      const workspaceId =
-        workspaceIdByCampaign.get(row.campaignId) ?? "default"
+      const workspaceId = workspaceIdByCampaign.get(row.campaignId)
+      // campaign 已删除无法归属租户 → 跳过审计（不误挂系统工作区）
+      if (!workspaceId) continue
       // P0-D 修复：经 writeAuditLog 统一入口（status=success 由 writeAuditLog 内部设置）
       await writeAuditLog({
         workspaceId,

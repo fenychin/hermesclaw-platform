@@ -207,18 +207,31 @@ export async function POST(req: NextRequest) {
       where: { userId: user.id },
       select: { workspaceId: true, role: true },
     })
+    // 零成员关系用户的供给：
+    // - 默认（多用户安全模式）：创建个人独立沙箱 workspace（ws-user-{uuid}, OWNER），
+    //   与邀约审批 / 兑换码流程保持同一供给模型，保证每个账户独立数据隔离。
+    //   此前实现把零成员关系用户绑进共享 "default" workspace（MEMBER）——与管理员
+    //   同处一个租户，可直接读写管理员 seed 的全部数据，构成跨账户泄露通道。
+    // 2026-09-03 default workspace 退役：移除 MVP_DEFAULT_WORKSPACE_ROLE=ADMIN 的
+    // 共享 default 绑定 opt-in——default Workspace 行已删除，任何绑定都会违反外键；
+    // 单人 MVP 场景统一走个人沙箱（隔离语义一致，无共享租户）。
+    let provisionedWorkspaceId: string | undefined
     if (existingMemberships.length === 0) {
-      const defaultWorkspaceId = "default"
-      // 显式 env 开关：仅当 MVP_DEFAULT_WORKSPACE_ROLE=ADMIN 时才创建 ADMIN
-      // —— 生产环境默认创建 MEMBER，避免登录即获 ADMIN 的提权路径
-      const defaultRole = process.env.MVP_DEFAULT_WORKSPACE_ROLE === "ADMIN" ? "ADMIN" : "MEMBER"
-      await prisma.workspaceMember.create({
-        data: {
-          workspaceId: defaultWorkspaceId,
-          userId: user.id,
-          role: defaultRole,
-        },
-      })
+      const personalWorkspaceId = `ws-user-${crypto.randomUUID()}`
+      await prisma.$transaction([
+        prisma.workspace.create({
+          data: {
+            id: personalWorkspaceId,
+            name: `${user.email} 的个人工作区`,
+            plan: "free",
+            status: "active",
+          },
+        }),
+        prisma.workspaceMember.create({
+          data: { workspaceId: personalWorkspaceId, userId: user.id, role: "OWNER" },
+        }),
+      ])
+      provisionedWorkspaceId = personalWorkspaceId
     }
     // 已有独立 workspace（或已有 default 成员）的用户：保持不变，登录后由
     // buildWorkspaceContext 从成员表解析真实 workspaceId，不再强制归入 default。
@@ -227,12 +240,16 @@ export async function POST(req: NextRequest) {
     // —— 防止 DB 重播种 / 角色变更后，5 分钟 TTL 内仍持有旧角色导致写操作被拒
     invalidateWorkspaceCache(user.id)
 
-    // 返回当前用户实际解析到的 workspaceId（优先独立 workspace，其次 default）
+    // 返回当前用户实际解析到的 workspaceId（优先非共享 workspace）
     // —— 与 buildWorkspaceContext 的解析一致，供前端会话持久化使用
     const resolvedWorkspaceId =
       existingMemberships.find((m) => m.workspaceId !== "default")?.workspaceId
       ?? existingMemberships[0]?.workspaceId
-      ?? "default"
+      ?? provisionedWorkspaceId
+    if (!resolvedWorkspaceId) {
+      // 理论不可达：零成员用户必已在上方供给个人沙箱
+      throw new Error("登录供给失败：未能解析用户 workspace")
+    }
 
     return NextResponse.json({
       success: true,
@@ -247,7 +264,7 @@ export async function POST(req: NextRequest) {
       mustChangePassword,
       note: existingMemberships.length > 0
         ? `已登录到 workspace ${resolvedWorkspaceId}（角色由 DB 现状决定，不再自动升级）`
-        : "MVP: 已绑定到 default workspace（角色由 DB 现状决定，不再自动升级）",
+        : "已创建个人独立沙箱工作区（数据完全隔离），角色 OWNER",
     });
   } catch (error) {
     console.error("Login API error:", error);

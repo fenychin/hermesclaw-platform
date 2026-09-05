@@ -498,7 +498,7 @@ function ProjectChatInner({
           {setLeftCollapsed && (
             <button
               onClick={() => setLeftCollapsed(!leftCollapsed)}
-              className="p-1.5 rounded-xl border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
+              className="p-1.5 rounded-lg border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
               title={leftCollapsed ? "展开会话列表" : "收起会话列表"}
             >
               {leftCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
@@ -510,7 +510,7 @@ function ProjectChatInner({
         {setRightCollapsed && !isLiveBrowserOwned && (
           <button
             onClick={() => setRightCollapsed(!rightCollapsed)}
-            className="p-1.5 rounded-xl border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
+            className="p-1.5 rounded-lg border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
             title={rightCollapsed ? "展开项目配置" : "收起项目配置"}
           >
             {rightCollapsed ? <PanelRightOpen className="size-4" /> : <PanelRightClose className="size-4" />}
@@ -545,7 +545,7 @@ function ProjectChatInner({
           + backdrop-filter 已知 CSS bug（sticky 合成层 hit-test 错位，
           工具栏底部 8-16px 区域点击穿透）。
           修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉），
-          视觉分层由 CommandBox 自身 bg-card rounded-2xl border 提供。 */}
+          视觉分层由 CommandBox 自身 bg-card rounded-lg border 提供。 */}
       <div
         className={cn(
           "px-4 md:px-8 w-full",

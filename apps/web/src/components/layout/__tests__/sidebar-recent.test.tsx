@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
+import zhCN from "../../../../messages/zh-CN.json";
 import { SidebarRecent } from "@/components/layout/sidebar-recent";
 
 function createTestQueryClient() {
@@ -17,7 +19,9 @@ function createTestQueryClient() {
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={createTestQueryClient()}>
-      {children}
+      <NextIntlClientProvider locale="zh-CN" messages={zhCN}>
+        {children}
+      </NextIntlClientProvider>
     </QueryClientProvider>
   );
 }

@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
   if (isSent) {
     return (
       <div className="space-y-6 text-center select-none">
-        <div className="flex flex-col items-center justify-center p-6 bg-card border border-border rounded-lg space-y-4 shadow-xl">
+        <div className="flex flex-col items-center justify-center p-6 bg-card border border-border rounded-lg space-y-4">
           <div className="flex size-14 items-center justify-center rounded-full bg-brand/10 border border-brand/20 text-brand animate-bounce">
             <CheckCircle2 className="size-8" />
           </div>

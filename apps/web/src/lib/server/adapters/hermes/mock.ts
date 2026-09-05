@@ -78,7 +78,7 @@ const mockHandlers: Record<string, (body: unknown) => unknown> = {
       sessionId,
       agentId: req.agentId ?? 'mock-agent',
       projectId: req.projectId,
-      workspaceId: req.workspaceId ?? 'default',
+      workspaceId: req.workspaceId ?? 'mock-ws',
       createdAt: new Date().toISOString(),
     }
   },

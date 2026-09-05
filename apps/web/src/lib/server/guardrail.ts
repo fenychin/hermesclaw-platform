@@ -200,7 +200,7 @@ export async function validateTaskAutomationLevel(
   const { GuardrailViolationError } = await import("./exceptions")
   const crypto = await import("crypto")
 
-  const workspaceId = envelope.workspaceId || "default"
+  const workspaceId = envelope.workspaceId
   
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },

@@ -262,13 +262,13 @@ export type ConversationCreateInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
   messages?: Prisma.ConversationMessageCreateNestedManyWithoutConversationInput
 }
 
 export type ConversationUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   userId?: string | null
   title: string
   projectId?: string | null
@@ -301,7 +301,7 @@ export type ConversationUncheckedUpdateInput = {
 
 export type ConversationCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   userId?: string | null
   title: string
   projectId?: string | null
@@ -495,12 +495,12 @@ export type ConversationCreateWithoutMessagesInput = {
   projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutConversationsInput
 }
 
 export type ConversationUncheckedCreateWithoutMessagesInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   userId?: string | null
   title: string
   projectId?: string | null

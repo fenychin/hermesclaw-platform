@@ -378,14 +378,14 @@ export type SkillBindingCreateInput = {
   version?: string
   orderId?: number
   automationLevel?: string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   agent: Prisma.AgentCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutBindingsInput
 }
 
 export type SkillBindingUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   skillId: string
   createdAt?: Date | string
@@ -433,7 +433,7 @@ export type SkillBindingUncheckedUpdateInput = {
 
 export type SkillBindingCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   skillId: string
   createdAt?: Date | string
@@ -759,13 +759,13 @@ export type SkillBindingCreateWithoutAgentInput = {
   version?: string
   orderId?: number
   automationLevel?: string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutBindingsInput
 }
 
 export type SkillBindingUncheckedCreateWithoutAgentInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -815,13 +815,13 @@ export type SkillBindingCreateWithoutSkillInput = {
   version?: string
   orderId?: number
   automationLevel?: string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   agent: Prisma.AgentCreateNestedOneWithoutSkillBindingsInput
 }
 
 export type SkillBindingUncheckedCreateWithoutSkillInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -922,7 +922,7 @@ export type SkillBindingUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type SkillBindingCreateManyAgentInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -982,7 +982,7 @@ export type SkillBindingUncheckedUpdateManyWithoutAgentInput = {
 
 export type SkillBindingCreateManySkillInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   createdAt?: Date | string
   updatedAt?: Date | string

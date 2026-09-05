@@ -293,7 +293,7 @@ export type ProductSnapshotScalarWhereWithAggregatesInput = {
 
 export type ProductSnapshotCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl: string
   title: string
@@ -307,7 +307,7 @@ export type ProductSnapshotCreateInput = {
 
 export type ProductSnapshotUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl: string
   title: string
@@ -349,7 +349,7 @@ export type ProductSnapshotUncheckedUpdateInput = {
 
 export type ProductSnapshotCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   sourceUrl: string
   title: string

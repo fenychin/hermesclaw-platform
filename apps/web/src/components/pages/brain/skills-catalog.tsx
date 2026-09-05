@@ -61,10 +61,10 @@ const AUTOMATION_LEVEL_META: Record<
   string,
   { label: string; color: string; bg: string }
 > = {
-  L1: { label: "L1 全自动", color: "text-emerald-700", bg: "bg-emerald-500/10 border-emerald-500/30" },
-  L2: { label: "L2 建议", color: "text-blue-700", bg: "bg-blue-500/10 border-blue-500/30" },
-  L3: { label: "L3 需确认", color: "text-amber-700", bg: "bg-amber-500/10 border-amber-500/30" },
-  L4: { label: "L4 禁止自动", color: "text-red-700", bg: "bg-red-500/10 border-red-500/30" },
+  L1: { label: "L1 全自动", color: "text-success", bg: "bg-success/10 border-success/30" },
+  L2: { label: "L2 建议", color: "text-info", bg: "bg-info/10 border-info/30" },
+  L3: { label: "L3 需确认", color: "text-warning", bg: "bg-warning/10 border-warning/30" },
+  L4: { label: "L4 禁止自动", color: "text-destructive", bg: "bg-destructive/10 border-destructive/30" },
 }
 
 // ==============================
@@ -159,8 +159,8 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
   return (
     <div
       className={cn(
-        "rounded-xl border bg-card p-4 transition-all hover:shadow-md",
-        isL4 ? "border-red-500/30" : "border-border",
+        "rounded-lg border bg-card p-4 transition-all",
+        isL4 ? "border-destructive/30" : "border-border",
       )}
     >
       {/* 头部 */}
@@ -187,7 +187,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
             {isL4 && (
               <Badge
                 variant="outline"
-                className="text-[9px] border-red-500/40 text-red-600 bg-red-500/5"
+                className="text-[9px] border-destructive/40 text-destructive bg-destructive/5"
               >
                 <Shield className="size-2.5 mr-0.5" />
                 需审批
@@ -305,7 +305,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
               </Button>
             </div>
             {isL4 && (
-              <p className="text-[10px] text-red-600 mt-1.5 flex items-center gap-1">
+              <p className="text-[10px] text-destructive mt-1.5 flex items-center gap-1">
                 <AlertCircle className="size-2.5" />
                 此 Skill 为 L4 自动化等级，绑定将触发人工审批
               </p>
@@ -314,10 +314,10 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
 
           {/* 提交后审计信息 */}
           {lastResult && (
-            <div className="flex items-start gap-2 rounded-md bg-emerald-500/5 border border-emerald-500/20 p-2">
-              <CheckCircle2 className="size-3 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-md bg-success/5 border border-success/20 p-2">
+              <CheckCircle2 className="size-3 text-success shrink-0 mt-0.5" />
               <div className="space-y-0.5 min-w-0">
-                <p className="text-[10px] text-emerald-700 font-medium">
+                <p className="text-[10px] text-success font-medium">
                   {lastResult.approvalStatus === "pending_approval"
                     ? "审批检查点已创建"
                     : "绑定成功，审计已记录"}
@@ -326,7 +326,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
                   traceId: {lastResult.auditTraceId}
                 </p>
                 {lastResult.approvalCheckpointId && (
-                  <p className="text-[9px] text-amber-600 font-mono truncate">
+                  <p className="text-[9px] text-warning font-mono truncate">
                     approval: {lastResult.approvalCheckpointId}
                   </p>
                 )}
@@ -538,7 +538,7 @@ export function SkillsCatalog() {
 
   if (error) {
     return (
-      <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+      <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
         <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
         <div>
           <p className="text-sm text-destructive font-medium">加载失败</p>
@@ -569,7 +569,7 @@ export function SkillsCatalog() {
             placeholder="搜索技能名称、描述、分类…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
+            className="w-full bg-accent/50 border border-border rounded-md pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
           />
         </div>
 
@@ -591,7 +591,7 @@ export function SkillsCatalog() {
         </Select>
 
         {/* 来源筛选 */}
-        <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
+        <div className="flex gap-1 bg-accent/30 rounded-md p-0.5">
           {SOURCE_FILTERS.map((tab) => (
             <button
               key={tab.key}
@@ -600,7 +600,7 @@ export function SkillsCatalog() {
               className={cn(
                 "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
                 sourceFilter === tab.key
-                  ? "bg-card text-foreground shadow-sm"
+                  ? "bg-card text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -644,7 +644,7 @@ export function SkillsCatalog() {
           onClick={() => setDetailSkill(null)}
         >
           <div className="mx-auto w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
-            <div className="relative bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
+            <div className="relative bg-card border border-border rounded-lg shadow-lg overflow-hidden">
               <SkillDetailPanel
                 skill={detailSkill}
                 onClose={() => setDetailSkill(null)}

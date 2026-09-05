@@ -693,13 +693,13 @@ export default function BrainMcpPage() {
 
         {/* 健康巡检汇总条（一键巡检后显示） */}
         {healthSummary && (
-          <div className="rounded-2xl border border-border/60 bg-card/40 px-5 py-4">
+          <div className="rounded-lg border border-border/60 bg-card/40 px-5 py-4">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <div className="flex items-center gap-2">
                 {healthSummary.degraded === 0 ? (
-                  <CheckCircle2 className="size-4 text-emerald-500" />
+                  <CheckCircle2 className="size-4 text-success" />
                 ) : (
-                  <AlertTriangle className="size-4 text-amber-500" />
+                  <AlertTriangle className="size-4 text-warning" />
                 )}
                 <span className="text-sm font-medium text-foreground">
                   健康巡检：{healthSummary.healthy}/{healthSummary.total} 健康
@@ -716,15 +716,15 @@ export default function BrainMcpPage() {
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
                       r.ok
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                        ? "border-success/30 bg-success/10 text-success"
+                        : "border-warning/30 bg-warning/10 text-warning",
                     )}
                     title={r.error ?? `${r.toolsCount} 工具 / ${r.resourcesCount} 资源 / ${r.latencyMs ?? "-"}ms`}
                   >
                     <span
                       className={cn(
                         "size-1.5 rounded-full",
-                        r.ok ? "bg-emerald-500" : "bg-amber-500",
+                        r.ok ? "bg-success" : "bg-warning",
                       )}
                     />
                     {r.name}
@@ -743,7 +743,7 @@ export default function BrainMcpPage() {
             className={cn(
               "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
               tab === "local"
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-background text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -759,7 +759,7 @@ export default function BrainMcpPage() {
             className={cn(
               "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
               tab === "cloud"
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-background text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -772,7 +772,7 @@ export default function BrainMcpPage() {
         </div>
 
         {/* MCP Servers 管理 卡片 */}
-        <section className="rounded-2xl border border-border/60 bg-card/40">
+        <section className="rounded-lg border border-border/60 bg-card/40">
           {/* 卡片头部 */}
           <div className="flex items-start justify-between gap-4 border-b border-border/40 px-5 py-4">
             <div className="min-w-0">
@@ -795,7 +795,7 @@ export default function BrainMcpPage() {
               </button>
 
               {addMenuOpen && (
-                <div className="bg-card absolute right-0 top-full z-30 mt-1.5 w-40 overflow-hidden rounded-lg border border-border/60 p-1 shadow-xl">
+                <div className="bg-card absolute right-0 top-full z-30 mt-1.5 w-40 overflow-hidden rounded-lg border border-border/60 p-1 shadow-lg">
                   <button
                     type="button"
                     onClick={() => {
@@ -1247,7 +1247,7 @@ function AddMcpServerDialog({
         disabled={submitting}
         className="absolute inset-0 cursor-default"
       />
-      <div className="bg-card relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-border/60 shadow-2xl">
+      <div className="bg-card relative z-10 w-full max-w-2xl overflow-hidden rounded-lg border border-border/60 shadow-lg">
         {/* 头部 */}
         <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
           <h2 className="text-sm font-semibold text-foreground">手动配置</h2>
@@ -1399,7 +1399,7 @@ function McpMarketplaceDialog({
         onClick={onClose}
         className="absolute inset-0 cursor-default"
       />
-      <div className="bg-card relative z-10 flex h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border/60 shadow-2xl">
+      <div className="bg-card relative z-10 flex h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border/60 shadow-lg">
         {/* 头部 */}
         <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
           <h2 className="text-sm font-semibold text-foreground">MCP Marketplace</h2>

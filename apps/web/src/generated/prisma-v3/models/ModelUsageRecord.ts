@@ -56,6 +56,8 @@ export type ModelUsageRecordMinAggregateOutputType = {
   creditsUsed: number | null
   latencyMs: number | null
   createdAt: Date | null
+  campaignId: string | null
+  bindingId: string | null
 }
 
 export type ModelUsageRecordMaxAggregateOutputType = {
@@ -72,6 +74,8 @@ export type ModelUsageRecordMaxAggregateOutputType = {
   creditsUsed: number | null
   latencyMs: number | null
   createdAt: Date | null
+  campaignId: string | null
+  bindingId: string | null
 }
 
 export type ModelUsageRecordCountAggregateOutputType = {
@@ -88,6 +92,8 @@ export type ModelUsageRecordCountAggregateOutputType = {
   creditsUsed: number
   latencyMs: number
   createdAt: number
+  campaignId: number
+  bindingId: number
   _all: number
 }
 
@@ -122,6 +128,8 @@ export type ModelUsageRecordMinAggregateInputType = {
   creditsUsed?: true
   latencyMs?: true
   createdAt?: true
+  campaignId?: true
+  bindingId?: true
 }
 
 export type ModelUsageRecordMaxAggregateInputType = {
@@ -138,6 +146,8 @@ export type ModelUsageRecordMaxAggregateInputType = {
   creditsUsed?: true
   latencyMs?: true
   createdAt?: true
+  campaignId?: true
+  bindingId?: true
 }
 
 export type ModelUsageRecordCountAggregateInputType = {
@@ -154,6 +164,8 @@ export type ModelUsageRecordCountAggregateInputType = {
   creditsUsed?: true
   latencyMs?: true
   createdAt?: true
+  campaignId?: true
+  bindingId?: true
   _all?: true
 }
 
@@ -257,6 +269,8 @@ export type ModelUsageRecordGroupByOutputType = {
   creditsUsed: number
   latencyMs: number | null
   createdAt: Date
+  campaignId: string | null
+  bindingId: string | null
   _count: ModelUsageRecordCountAggregateOutputType | null
   _avg: ModelUsageRecordAvgAggregateOutputType | null
   _sum: ModelUsageRecordSumAggregateOutputType | null
@@ -296,6 +310,8 @@ export type ModelUsageRecordWhereInput = {
   creditsUsed?: Prisma.FloatFilter<"ModelUsageRecord"> | number
   latencyMs?: Prisma.IntNullableFilter<"ModelUsageRecord"> | number | null
   createdAt?: Prisma.DateTimeFilter<"ModelUsageRecord"> | Date | string
+  campaignId?: Prisma.StringNullableFilter<"ModelUsageRecord"> | string | null
+  bindingId?: Prisma.StringNullableFilter<"ModelUsageRecord"> | string | null
 }
 
 export type ModelUsageRecordOrderByWithRelationInput = {
@@ -312,6 +328,8 @@ export type ModelUsageRecordOrderByWithRelationInput = {
   creditsUsed?: Prisma.SortOrder
   latencyMs?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrderInput | Prisma.SortOrder
+  bindingId?: Prisma.SortOrderInput | Prisma.SortOrder
 }
 
 export type ModelUsageRecordWhereUniqueInput = Prisma.AtLeast<{
@@ -331,6 +349,8 @@ export type ModelUsageRecordWhereUniqueInput = Prisma.AtLeast<{
   creditsUsed?: Prisma.FloatFilter<"ModelUsageRecord"> | number
   latencyMs?: Prisma.IntNullableFilter<"ModelUsageRecord"> | number | null
   createdAt?: Prisma.DateTimeFilter<"ModelUsageRecord"> | Date | string
+  campaignId?: Prisma.StringNullableFilter<"ModelUsageRecord"> | string | null
+  bindingId?: Prisma.StringNullableFilter<"ModelUsageRecord"> | string | null
 }, "id">
 
 export type ModelUsageRecordOrderByWithAggregationInput = {
@@ -347,6 +367,8 @@ export type ModelUsageRecordOrderByWithAggregationInput = {
   creditsUsed?: Prisma.SortOrder
   latencyMs?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrderInput | Prisma.SortOrder
+  bindingId?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ModelUsageRecordCountOrderByAggregateInput
   _avg?: Prisma.ModelUsageRecordAvgOrderByAggregateInput
   _max?: Prisma.ModelUsageRecordMaxOrderByAggregateInput
@@ -371,6 +393,8 @@ export type ModelUsageRecordScalarWhereWithAggregatesInput = {
   creditsUsed?: Prisma.FloatWithAggregatesFilter<"ModelUsageRecord"> | number
   latencyMs?: Prisma.IntNullableWithAggregatesFilter<"ModelUsageRecord"> | number | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ModelUsageRecord"> | Date | string
+  campaignId?: Prisma.StringNullableWithAggregatesFilter<"ModelUsageRecord"> | string | null
+  bindingId?: Prisma.StringNullableWithAggregatesFilter<"ModelUsageRecord"> | string | null
 }
 
 export type ModelUsageRecordCreateInput = {
@@ -387,6 +411,8 @@ export type ModelUsageRecordCreateInput = {
   creditsUsed?: number
   latencyMs?: number | null
   createdAt?: Date | string
+  campaignId?: string | null
+  bindingId?: string | null
 }
 
 export type ModelUsageRecordUncheckedCreateInput = {
@@ -403,6 +429,8 @@ export type ModelUsageRecordUncheckedCreateInput = {
   creditsUsed?: number
   latencyMs?: number | null
   createdAt?: Date | string
+  campaignId?: string | null
+  bindingId?: string | null
 }
 
 export type ModelUsageRecordUpdateInput = {
@@ -419,6 +447,8 @@ export type ModelUsageRecordUpdateInput = {
   creditsUsed?: Prisma.FloatFieldUpdateOperationsInput | number
   latencyMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  bindingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelUsageRecordUncheckedUpdateInput = {
@@ -435,6 +465,8 @@ export type ModelUsageRecordUncheckedUpdateInput = {
   creditsUsed?: Prisma.FloatFieldUpdateOperationsInput | number
   latencyMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  bindingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelUsageRecordCreateManyInput = {
@@ -451,6 +483,8 @@ export type ModelUsageRecordCreateManyInput = {
   creditsUsed?: number
   latencyMs?: number | null
   createdAt?: Date | string
+  campaignId?: string | null
+  bindingId?: string | null
 }
 
 export type ModelUsageRecordUpdateManyMutationInput = {
@@ -467,6 +501,8 @@ export type ModelUsageRecordUpdateManyMutationInput = {
   creditsUsed?: Prisma.FloatFieldUpdateOperationsInput | number
   latencyMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  bindingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelUsageRecordUncheckedUpdateManyInput = {
@@ -483,6 +519,8 @@ export type ModelUsageRecordUncheckedUpdateManyInput = {
   creditsUsed?: Prisma.FloatFieldUpdateOperationsInput | number
   latencyMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  bindingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelUsageRecordCountOrderByAggregateInput = {
@@ -499,6 +537,8 @@ export type ModelUsageRecordCountOrderByAggregateInput = {
   creditsUsed?: Prisma.SortOrder
   latencyMs?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  bindingId?: Prisma.SortOrder
 }
 
 export type ModelUsageRecordAvgOrderByAggregateInput = {
@@ -523,6 +563,8 @@ export type ModelUsageRecordMaxOrderByAggregateInput = {
   creditsUsed?: Prisma.SortOrder
   latencyMs?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  bindingId?: Prisma.SortOrder
 }
 
 export type ModelUsageRecordMinOrderByAggregateInput = {
@@ -539,6 +581,8 @@ export type ModelUsageRecordMinOrderByAggregateInput = {
   creditsUsed?: Prisma.SortOrder
   latencyMs?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  bindingId?: Prisma.SortOrder
 }
 
 export type ModelUsageRecordSumOrderByAggregateInput = {
@@ -565,6 +609,8 @@ export type ModelUsageRecordSelect<ExtArgs extends runtime.Types.Extensions.Inte
   creditsUsed?: boolean
   latencyMs?: boolean
   createdAt?: boolean
+  campaignId?: boolean
+  bindingId?: boolean
 }, ExtArgs["result"]["modelUsageRecord"]>
 
 export type ModelUsageRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -581,6 +627,8 @@ export type ModelUsageRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   creditsUsed?: boolean
   latencyMs?: boolean
   createdAt?: boolean
+  campaignId?: boolean
+  bindingId?: boolean
 }, ExtArgs["result"]["modelUsageRecord"]>
 
 export type ModelUsageRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -597,6 +645,8 @@ export type ModelUsageRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   creditsUsed?: boolean
   latencyMs?: boolean
   createdAt?: boolean
+  campaignId?: boolean
+  bindingId?: boolean
 }, ExtArgs["result"]["modelUsageRecord"]>
 
 export type ModelUsageRecordSelectScalar = {
@@ -613,9 +663,11 @@ export type ModelUsageRecordSelectScalar = {
   creditsUsed?: boolean
   latencyMs?: boolean
   createdAt?: boolean
+  campaignId?: boolean
+  bindingId?: boolean
 }
 
-export type ModelUsageRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "userId" | "provider" | "model" | "product" | "source" | "inputTokens" | "outputTokens" | "totalTokens" | "creditsUsed" | "latencyMs" | "createdAt", ExtArgs["result"]["modelUsageRecord"]>
+export type ModelUsageRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "userId" | "provider" | "model" | "product" | "source" | "inputTokens" | "outputTokens" | "totalTokens" | "creditsUsed" | "latencyMs" | "createdAt" | "campaignId" | "bindingId", ExtArgs["result"]["modelUsageRecord"]>
 
 export type $ModelUsageRecordPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ModelUsageRecord"
@@ -634,6 +686,8 @@ export type $ModelUsageRecordPayload<ExtArgs extends runtime.Types.Extensions.In
     creditsUsed: number
     latencyMs: number | null
     createdAt: Date
+    campaignId: string | null
+    bindingId: string | null
   }, ExtArgs["result"]["modelUsageRecord"]>
   composites: {}
 }
@@ -1070,6 +1124,8 @@ export interface ModelUsageRecordFieldRefs {
   readonly creditsUsed: Prisma.FieldRef<"ModelUsageRecord", 'Float'>
   readonly latencyMs: Prisma.FieldRef<"ModelUsageRecord", 'Int'>
   readonly createdAt: Prisma.FieldRef<"ModelUsageRecord", 'DateTime'>
+  readonly campaignId: Prisma.FieldRef<"ModelUsageRecord", 'String'>
+  readonly bindingId: Prisma.FieldRef<"ModelUsageRecord", 'String'>
 }
     
 

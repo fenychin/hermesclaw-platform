@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="512" height="512" viewBox="0 0 136.46 136.46" style="shape-rendering:geometricPrecision; text-rendering:geometricPrecision; image-rendering:optimizeQuality; fill-rule:evenodd; clip-rule:evenodd">
+  <!-- ORRIX 浏览器图标（图1）：紫色渐变底 + 白色 ORRIX 符号 -->
+  <defs>
+    <linearGradient id="id0" gradientUnits="userSpaceOnUse" x1="56.52" y1="132.42" x2="56.37" y2="8.18">
+      <stop offset="0" style="stop-opacity:1; stop-color:#270075"/>
+      <stop offset="1" style="stop-opacity:1; stop-color:#7C5CFF"/>
+    </linearGradient>
+  </defs>
+  <g id="orrix-favicon">
+    <rect fill="url(#id0)" x="0" width="136.46" height="136.46" rx="17.94" ry="17.94"/>
+    <path fill="#FFFFFF" d="M80.56 48.86c27.85,1.89 48.79,10.03 48.79,19.79 0,8.68 -16.58,16.08 -39.84,18.94 -1.26,-4.38 -10.31,-7.78 -21.29,-7.78 -10.98,0 -20.03,3.4 -21.29,7.78 -23.26,-2.86 -39.84,-10.26 -39.84,-18.94 0,-9.76 20.95,-17.9 48.79,-19.79 -16.01,1.77 -27.59,6.89 -27.59,12.93 0,7.51 17.87,13.59 39.92,13.59 22.05,0 39.92,-6.09 39.92,-13.59 0,-6.04 -11.58,-11.16 -27.59,-12.93zm-12.34 9.06c6.39,0 11.57,1.76 11.57,3.92 0,2.17 -5.18,3.92 -11.57,3.92 -6.39,0 -11.57,-1.76 -11.57,-3.92 0,-2.17 5.18,-3.92 11.57,-3.92z"/>
+  </g>
+</svg>

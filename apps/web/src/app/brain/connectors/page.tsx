@@ -250,7 +250,7 @@ function CollapsibleSection({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="bg-card rounded-xl border border-border">
+    <div className="bg-card rounded-lg border border-border">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -299,7 +299,7 @@ function ConnectorCredentialPanel({
   }
 
   return (
-    <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+    <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
       <div className="flex items-center gap-2">
         <FileCheck className="size-4 text-brand" />
         <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
@@ -321,7 +321,7 @@ function ConnectorCredentialPanel({
         <div className="space-y-2">
           <SafeExternalLink
             url={connector.applyUrl!}
-            className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
+            className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors"
           >
             <ExternalLink className="size-4" />
             前往官网授权 / 获取 API
@@ -364,7 +364,7 @@ function ConnectorCredentialPanel({
       {hasDocsUrl && (
         <SafeExternalLink
           url={connector.docsUrl!}
-          className="border-border text-foreground hover:bg-accent inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-medium transition-colors"
+          className="border-border text-foreground hover:bg-accent inline-flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium transition-colors"
         >
           <Info className="size-3.5" />
           查看集成文档
@@ -683,7 +683,7 @@ function ConnectorDrawer({
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <div className="bg-sidebar border-border fixed right-0 top-0 z-50 flex h-full w-[520px] flex-col border-l shadow-2xl animate-in slide-in-from-right duration-200">
+      <div className="bg-sidebar border-border fixed right-0 top-0 z-50 flex h-full w-[520px] flex-col border-l shadow-lg animate-in slide-in-from-right duration-200">
         {/* Header */}
         <div className="border-border flex items-start justify-between border-b p-5 shrink-0">
           <div className="flex items-center gap-3">
@@ -752,7 +752,7 @@ function ConnectorDrawer({
             <>
               {/* 健康指标网格 */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">状态</p>
                   <span
                     className={cn(
@@ -783,7 +783,7 @@ function ConnectorDrawer({
                           : connector.status}
                   </span>
                 </div>
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">健康</p>
                   <span
                     className={cn(
@@ -808,7 +808,7 @@ function ConnectorDrawer({
                 </div>
 
                 {/* 成功率 */}
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">成功率 · 全部历史</p>
                   <span
                     className={cn(
@@ -827,7 +827,7 @@ function ConnectorDrawer({
                 </div>
 
                 {/* 失败率 */}
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">失败率 · 全部历史</p>
                   <span
                     className={cn(
@@ -845,13 +845,13 @@ function ConnectorDrawer({
                   </span>
                 </div>
 
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">总调用 · 全部历史</p>
                   <p className="text-foreground text-xs font-bold">
                     {connector.totalCalls ?? "—"}
                   </p>
                 </div>
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">上次回执</p>
                   <p className="text-foreground text-xs font-medium">
                     {connector.lastReceiptAt
@@ -860,13 +860,13 @@ function ConnectorDrawer({
                   </p>
                 </div>
 
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">版本</p>
                   <p className="text-foreground text-xs font-medium">
                     {connector.version || "—"}
                   </p>
                 </div>
-                <div className="bg-card rounded-xl border border-border p-3">
+                <div className="bg-card rounded-lg border border-border p-3">
                   <p className="text-hint text-xs mb-1">数据授权</p>
                   <p
                     className={cn(
@@ -892,7 +892,7 @@ function ConnectorDrawer({
               >
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-card rounded-xl border border-border p-3">
+                    <div className="bg-card rounded-lg border border-border p-3">
                       <p className="text-hint text-xs mb-1">自动化等级</p>
                       <span
                         className={cn(
@@ -904,7 +904,7 @@ function ConnectorDrawer({
                         {isHighRisk && " ⚠"}
                       </span>
                     </div>
-                    <div className="bg-card rounded-xl border border-border p-3">
+                    <div className="bg-card rounded-lg border border-border p-3">
                       <p className="text-hint text-xs mb-1">租用状态</p>
                       <span
                         className={cn(
@@ -932,7 +932,7 @@ function ConnectorDrawer({
                         </p>
                       )}
                     </div>
-                    <div className="bg-card rounded-xl border border-border p-3">
+                    <div className="bg-card rounded-lg border border-border p-3">
                       <p className="text-hint text-xs mb-1">当前策略版本</p>
                       {connector.policySnapshotVersion ? (
                         <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
@@ -940,7 +940,7 @@ function ConnectorDrawer({
                         <span className="text-hint text-[10px]">尚未配置策略快照</span>
                       )}
                     </div>
-                    <div className="bg-card rounded-xl border border-border p-3">
+                    <div className="bg-card rounded-lg border border-border p-3">
                       <p className="text-hint text-xs mb-1">最近审计追踪</p>
                       {connector.auditTraceId ? (
                         <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
@@ -951,7 +951,7 @@ function ConnectorDrawer({
                   </div>
 
                   {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
-                  <div className="bg-card rounded-xl border border-border p-4">
+                  <div className="bg-card rounded-lg border border-border p-4">
                     <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
                       治理证据汇总
                     </h3>
@@ -968,7 +968,7 @@ function ConnectorDrawer({
               </CollapsibleSection>
 
               {/* 用量快照（24h） */}
-              <div className="bg-card rounded-xl border border-border p-4">
+              <div className="bg-card rounded-lg border border-border p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
                     用量快照（24h）
@@ -1012,7 +1012,7 @@ function ConnectorDrawer({
 
               {/* 最近回执摘要 */}
               {receipts.length > 0 && (
-                <div className="bg-card rounded-xl border border-border p-4">
+                <div className="bg-card rounded-lg border border-border p-4">
                   <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
                     最近回执（{receipts.length}）
                   </h3>
@@ -1054,7 +1054,7 @@ function ConnectorDrawer({
               )}
 
               {usageData?.lastTestResult && (
-                <div className="bg-card rounded-xl border border-border p-4">
+                <div className="bg-card rounded-lg border border-border p-4">
                   <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
                     最近测试结果
                   </h3>
@@ -1092,7 +1092,7 @@ function ConnectorDrawer({
                 </div>
               )}
               {usageData?.lastError && (
-                <div className="bg-danger/5 rounded-xl border border-danger/20 p-4">
+                <div className="bg-danger/5 rounded-lg border border-danger/20 p-4">
                   <h3 className="text-danger text-xs font-semibold uppercase tracking-wide mb-2">
                     最近错误
                   </h3>
@@ -1131,7 +1131,7 @@ function ConnectorDrawer({
                   <button
                     onClick={runSelfCheck}
                     disabled={checking}
-                    className="bg-brand text-white rounded-lg px-3 py-1 text-xs font-medium hover:bg-brand/80 disabled:opacity-50 transition-colors"
+                    className="bg-brand text-brand-foreground rounded-lg px-3 py-1 text-xs font-medium hover:bg-brand/80 disabled:opacity-50 transition-colors"
                   >
                     {checking
                       ? "检测中…"
@@ -1193,7 +1193,7 @@ function ConnectorDrawer({
                   {receipts.map((r) => (
                     <div
                       key={r.receiptId}
-                      className="bg-card rounded-xl border border-border p-4"
+                      className="bg-card rounded-lg border border-border p-4"
                     >
                       {/* 顶部行：状态 + hash（可复制） */}
                       <div className="flex items-center justify-between mb-2">
@@ -1313,7 +1313,7 @@ function ConnectorDrawer({
             <>
               {/* 第零步（OAuth2 连接器）：一键授权，免手动填 token */}
               {isOAuth2 && (
-                <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+                <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
                   <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
                     一键授权
                   </h3>
@@ -1325,7 +1325,7 @@ function ConnectorDrawer({
                     type="button"
                     onClick={handleOAuthConnect}
                     disabled={oauthLoading}
-                    className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     {oauthLoading ? (
                       <>
@@ -1353,7 +1353,7 @@ function ConnectorDrawer({
 
               {/* 无凭据兜底：既无官网授权入口也无环境变量时，说明可直接连接 */}
               {formEnvVars.length === 0 && !applyUrl && (
-                <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+                <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
                   <p className="text-muted-foreground text-xs leading-relaxed">
                     此连接器为开放接口，无需官网授权、无需填写凭据，
                     点击下方按钮即可直接连接使用。
@@ -1362,7 +1362,7 @@ function ConnectorDrawer({
                     type="button"
                     onClick={handleSaveAndConnect}
                     disabled={setupLoading}
-                    className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     {setupLoading ? (
                       <>
@@ -1384,7 +1384,7 @@ function ConnectorDrawer({
 
               {/* 第二步：直接在此填写凭据（环境变量）并「保存并连接」—— 真实配置，无需绕到设置中心 */}
               {formEnvVars.length > 0 && (
-                <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+                <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
                   <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
                     填写凭据（环境变量）
                   </h3>
@@ -1438,7 +1438,7 @@ function ConnectorDrawer({
                     type="button"
                     onClick={handleSaveAndConnect}
                     disabled={setupLoading}
-                    className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     {setupLoading ? (
                       <>
@@ -1462,7 +1462,7 @@ function ConnectorDrawer({
               )}
 
               {/* 第三步：连接器信息（只读元数据，非关键步骤） */}
-              <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+              <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
                 <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
                   连接器信息
                 </h3>
@@ -1611,7 +1611,7 @@ function ConnectorDrawer({
               <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
                 Harness 治理信息
               </h3>
-              <div className="bg-card rounded-xl border border-border p-4 space-y-3">
+              <div className="bg-card rounded-lg border border-border p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-foreground text-sm">自动化等级</span>
                   <span
@@ -1745,7 +1745,7 @@ function ConnectorDrawer({
                   onClose();
                   router.push(`/settings/audit?targetType=Connector&targetId=${encodeURIComponent(connector.id)}`);
                 }}
-                className="bg-accent hover:bg-accent/80 text-foreground inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-colors"
+                className="bg-accent hover:bg-accent/80 text-foreground inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-medium transition-colors"
               >
                 <ReceiptText className="size-3.5" />
                 查看该连接器的完整审计记录
@@ -1770,7 +1770,7 @@ function ConnectorDrawer({
                       });
                     }}
                     disabled={acquireLeaseMut.isPending}
-                    className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
                   >
                     <ShieldAlert className="size-4" />
                     {acquireLeaseMut.isPending ? "申请中…" : isHighRisk ? "申请租约（需审批）" : "申请租约"}
@@ -1783,7 +1783,7 @@ function ConnectorDrawer({
                       }
                     }}
                     disabled={revokeLeaseMut.isPending}
-                    className="border-danger text-danger hover:bg-danger/10 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
+                    className="border-danger text-danger hover:bg-danger/10 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
                   >
                     <XCircle className="size-4" />
                     {revokeLeaseMut.isPending ? "吊销中…" : "吊销租约"}
@@ -1804,7 +1804,7 @@ function ConnectorDrawer({
           {connector.status === "connected" ? (
             <button
               onClick={() => onToggle(connector.id, "available")}
-              className="border-danger text-danger hover:bg-danger/10 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
+              className="border-danger text-danger hover:bg-danger/10 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors"
             >
               <Link2Off className="size-4" />
               断开连接
@@ -1812,7 +1812,7 @@ function ConnectorDrawer({
           ) : isHighRisk ? (
             <button
               onClick={goToCredentialStep}
-              className="bg-warning/10 text-warning border-warning/30 hover:bg-warning/20 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
+              className="bg-warning/10 text-warning border-warning/30 hover:bg-warning/20 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors"
             >
               <ShieldAlert className="size-4" />
               {applyUrl ? "去官网授权并填写凭据（需审批）" : "去填写凭据并发起审批"}
@@ -1820,7 +1820,7 @@ function ConnectorDrawer({
           ) : (
             <button
               onClick={goToCredentialStep}
-              className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
+              className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors"
             >
               <Link2 className="size-4" />
               {applyUrl ? "去官网授权并填写凭据" : "去填写凭据并连接"}
@@ -1830,7 +1830,7 @@ function ConnectorDrawer({
             <button
               onClick={() => onDelete(connector.id)}
               disabled={isDeleting}
-              className="border-border text-muted-foreground hover:border-danger hover:text-danger hover:bg-danger/5 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
+              className="border-border text-muted-foreground hover:border-danger hover:text-danger hover:bg-danger/5 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
             >
               <Trash2 className="size-4" />
               {isDeleting ? "删除中…" : "删除连接器"}
@@ -1912,7 +1912,7 @@ function CreateConnectorModal({
     <>
       <div className="fixed inset-0 z-50 bg-black/50" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-card border-border w-full max-w-md rounded-2xl border shadow-2xl pointer-events-auto animate-in zoom-in-95 duration-150">
+        <div className="bg-card border-border w-full max-w-md rounded-lg border shadow-lg pointer-events-auto animate-in zoom-in-95 duration-150">
           <div className="border-border flex items-center justify-between border-b px-5 py-4">
             <h2 className="text-foreground text-base font-semibold">
               新建连接器
@@ -1942,7 +1942,7 @@ function CreateConnectorModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="如：企业微信、Salesforce"
-                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
               />
             </div>
             <div>
@@ -1954,7 +1954,7 @@ function CreateConnectorModal({
                 onChange={(e) =>
                   setCategory(e.target.value as ConnectorCategory)
                 }
-                className="bg-sidebar border-border text-foreground w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
               >
                 {(Object.entries(CATEGORY_LABEL) as [string, string][])
                   .filter(([k]) => k !== "all")
@@ -1974,7 +1974,7 @@ function CreateConnectorModal({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="简要描述此连接器的用途…"
                 rows={3}
-                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
+                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
               />
             </div>
             <div>
@@ -1985,7 +1985,7 @@ function CreateConnectorModal({
                 type="text"
                 value={iconEmoji}
                 onChange={(e) => setIconEmoji(e.target.value)}
-                className="bg-sidebar border-border text-foreground w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
               />
             </div>
             {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
@@ -2004,7 +2004,7 @@ function CreateConnectorModal({
                   )
                 }
                 className={cn(
-                  "bg-sidebar border text-foreground w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50",
+                  "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50",
                   isHighRisk
                     ? "border-danger/50"
                     : "border-border",
@@ -2036,7 +2036,7 @@ function CreateConnectorModal({
             <button
               type="button"
               onClick={onClose}
-              className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors"
+              className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-md px-4 py-2 text-sm font-medium transition-colors"
             >
               取消
             </button>
@@ -2044,7 +2044,7 @@ function CreateConnectorModal({
               type="button"
               onClick={handleSubmit}
               disabled={submitting || !name.trim()}
-              className="bg-brand text-white hover:bg-brand/80 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
+              className="bg-brand text-brand-foreground hover:bg-brand/80 rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
             >
               {submitting
                 ? "创建中…"
@@ -2259,7 +2259,7 @@ export default function ConnectorsPage() {
         />
 
         {/* 连接器 vs 插件 一句话引导 —— 消除用户混淆 */}
-        <div className="bg-accent/50 border-border flex items-start gap-2 rounded-xl border px-4 py-3">
+        <div className="bg-accent/50 border-border flex items-start gap-2 rounded-lg border px-4 py-3">
           <Plug className="text-brand mt-0.5 size-4 shrink-0" />
           <p className="text-muted-foreground text-xs leading-relaxed">
             <span className="text-foreground font-semibold">连接器</span>
@@ -2279,7 +2279,7 @@ export default function ConnectorsPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="搜索连接器…"
               autoComplete="off"
-              className="bg-card border-border text-foreground placeholder:text-hint w-full rounded-xl border py-2 pl-9 pr-4 text-sm outline-none transition-colors focus:border-brand/50"
+              className="bg-card border-border text-foreground placeholder:text-hint w-full rounded-md border py-2 pl-9 pr-4 text-sm outline-none transition-colors focus:border-brand/50"
             />
           </div>
 
@@ -2338,7 +2338,7 @@ export default function ConnectorsPage() {
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="bg-brand text-white hover:bg-brand/80 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            className="bg-brand text-brand-foreground hover:bg-brand/80 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
           >
             <Plus className="size-3.5" />
             新建

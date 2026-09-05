@@ -22,20 +22,20 @@ import {
 
 /** 威胁等级配色 */
 const THREAT_COLORS: Record<string, string> = {
-  LOW: "bg-emerald-500",
-  MEDIUM: "bg-amber-500",
-  HIGH: "bg-orange-500",
-  CRITICAL: "bg-red-500 animate-pulse",
+  LOW: "bg-success",
+  MEDIUM: "bg-warning",
+  HIGH: "bg-warning",
+  CRITICAL: "bg-destructive animate-pulse",
 }
 
 /** Agent 心跳状态配色 */
 function heartbeatColor(status: AgentHeartbeatState["status"]): string {
   switch (status) {
-    case "online": return "bg-emerald-500"
-    case "degraded": return "bg-amber-500"
-    case "offline": return "bg-zinc-600"
+    case "online": return "bg-success"
+    case "degraded": return "bg-warning"
+    case "offline": return "bg-muted"
     // 兜底：未知 status 值显示灰色，防止 switch 未命中导致样式丢失
-    default: return "bg-zinc-600"
+    default: return "bg-muted"
   }
 }
 
@@ -50,7 +50,7 @@ function HeartbeatDot({ agent }: { agent: AgentHeartbeatState }) {
         className={`inline-block h-2 w-2 rounded-full ${heartbeatColor(agent.status)}`}
         aria-hidden="true"
       />
-      <span className="text-[11px] text-zinc-500 font-mono">{agent.agentId}</span>
+      <span className="text-[11px] text-muted-foreground font-mono">{agent.agentId}</span>
     </div>
   )
 }
@@ -113,11 +113,11 @@ export function IntelTopBar() {
 
   const statusColor = (() => {
     switch (busStatus) {
-      case "connected": return "bg-emerald-500"
+      case "connected": return "bg-success"
       case "connecting":
-      case "reconnecting": return "bg-amber-500 animate-pulse"
-      case "fallback-polling": return "bg-blue-500"
-      case "disconnected": return "bg-zinc-600"
+      case "reconnecting": return "bg-warning animate-pulse"
+      case "fallback-polling": return "bg-info"
+      case "disconnected": return "bg-muted"
     }
   })()
 
@@ -126,7 +126,7 @@ export function IntelTopBar() {
 
   return (
     <header
-      className="flex items-center justify-between px-6 py-2.5 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur"
+      className="flex items-center justify-between px-6 py-2.5 border-b border-border bg-background/80 backdrop-blur"
       role="banner"
       aria-label="舆情中心顶栏"
     >
@@ -137,39 +137,39 @@ export function IntelTopBar() {
             className={`inline-block h-2.5 w-2.5 rounded-full ${statusColor}`}
             aria-label={`SSE 连接状态: ${busStatus}`}
           />
-          <span className="text-xs text-zinc-400 font-medium">
+          <span className="text-xs text-muted-foreground font-medium">
             {statusLabel}
           </span>
 
           {/* 重连中 badge */}
           {showReconnectingBadge && (
-            <span className="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-0.5 font-mono animate-pulse">
+            <span className="text-[10px] text-warning bg-warning/10 border border-warning/20 rounded px-1.5 py-0.5 font-mono animate-pulse">
               重连中...
             </span>
           )}
 
           {/* MOCK DATA 红色 badge */}
           {showMockBadge && (
-            <span className="text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 rounded px-1.5 py-0.5 font-mono font-bold">
+            <span className="text-[10px] text-destructive bg-destructive/10 border border-destructive/20 rounded px-1.5 py-0.5 font-mono font-bold">
               MOCK DATA
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5" aria-label={`全局威胁等级: ${globalThreatLevel}`}>
-          <span className={`inline-block h-2.5 w-2.5 rounded-full ${THREAT_COLORS[globalThreatLevel] ?? "bg-zinc-600"}`} />
-          <span className="text-xs text-zinc-400 font-medium">
+          <span className={`inline-block h-2.5 w-2.5 rounded-full ${THREAT_COLORS[globalThreatLevel] ?? "bg-muted"}`} />
+          <span className="text-xs text-muted-foreground font-medium">
             威胁 {globalThreatLevel}
           </span>
         </div>
 
         <div className="flex items-center gap-1" aria-label={`在线 Agent: ${onlineCount}/5`}>
-          <span className="text-xs text-zinc-500">AGENT</span>
-          <span className="text-xs text-emerald-400 font-mono">{onlineCount}/5</span>
+          <span className="text-xs text-muted-foreground">AGENT</span>
+          <span className="text-xs text-success font-mono">{onlineCount}/5</span>
         </div>
 
         {/* C.11.2: Runtime 健康度 + 审计追踪 */}
-        <div className="flex items-center gap-2 pl-3 border-l border-zinc-800">
+        <div className="flex items-center gap-2 pl-3 border-l border-border">
           <RuntimeHealthBadge health={runtimeHealth} className="text-[10px]" />
           <AuditTraceId traceId={auditTraceId} className="text-[10px]" />
         </div>
@@ -196,7 +196,7 @@ export function IntelTopBar() {
       <div className="flex items-center gap-4">
         {industryOptions.length > 1 ? (
           <select
-            className="bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1 text-xs text-zinc-300 focus:outline-none focus:border-zinc-500"
+            className="bg-background border border-border rounded px-2.5 py-1 text-xs text-foreground focus:outline-none focus:border-foreground/50"
             value={activeIndustryId ?? ""}
             onChange={(e) => setActiveIndustry(e.target.value)}
             aria-label="切换行业"
@@ -208,14 +208,14 @@ export function IntelTopBar() {
             ))}
           </select>
         ) : (
-          <span className="text-xs text-zinc-400" aria-label="当前行业">
+          <span className="text-xs text-muted-foreground" aria-label="当前行业">
             跨行业舆情
           </span>
         )}
 
         <a
           href="/workspace/research"
-          className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200 transition-colors"
+          className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           aria-label="研究报告资料库"
           title="深度研究报告资料库 —— 市场分析 / 竞品对标 / 行业趋势"
         >

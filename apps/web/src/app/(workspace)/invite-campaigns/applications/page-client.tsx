@@ -312,13 +312,13 @@ export default function WaitlistApplicationsClient() {
 
                     {/* 审批结果 */}
                     {entry.status === "APPROVED" && entry.approvedCampaignId && (
-                      <div className="text-xs text-emerald-600">
+                      <div className="text-xs text-success">
                         ✓ 已通过，关联活动：<Link href={`/invite-campaigns/${entry.approvedCampaignId}`} className="underline">{entry.approvedCampaignId.slice(0, 12)}...</Link>
                         {entry.reviewedAt && ` · ${formatDate(entry.reviewedAt)}`}
                       </div>
                     )}
                     {entry.status === "REJECTED" && (
-                      <div className="text-xs text-rose-600">
+                      <div className="text-xs text-destructive">
                         ✗ 已拒绝{entry.rejectReason ? `：${entry.rejectReason}` : ""}
                         {entry.reviewedAt && ` · ${formatDate(entry.reviewedAt)}`}
                       </div>
@@ -409,7 +409,7 @@ export default function WaitlistApplicationsClient() {
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Check className="size-5 text-emerald-500" />
+              <Check className="size-5 text-success" />
               审批通过 — 账号已创建
             </DialogTitle>
             <DialogDescription>
@@ -451,12 +451,12 @@ export default function WaitlistApplicationsClient() {
                   value={approveResult?.hasDefaultPassword ? "已通过环境变量配置" : "未配置初始密码，请联系系统管理员"}
                   className={`font-mono text-base font-bold tracking-widest ${
                     approveResult?.hasDefaultPassword
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                      : "bg-amber-50 border-amber-200"
+                      ? "bg-success/10 border-success/20 text-success"
+                      : "bg-warning/10 border-warning/20"
                   }`}
                 />
               </div>
-              <p className="text-xs text-amber-700">
+              <p className="text-xs text-warning">
                 {approveResult?.hasDefaultPassword
                   ? "初始密码由系统管理员通过 INVITE_DEFAULT_PASSWORD 环境变量配置，请使用您已知的密码告知用户。所有邀约用户共用此初始密码，用户首次登录后系统会强制要求修改密码。"
                   : "服务端未配置 INVITE_DEFAULT_PASSWORD 环境变量，无法创建账号。请联系系统管理员配置。"}

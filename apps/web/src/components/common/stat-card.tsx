@@ -108,7 +108,7 @@ export function StatCard({
       <div className="flex items-center justify-between gap-4">
         <span className="text-muted-foreground text-sm font-medium">{title}</span>
         {Icon && (
-          <div className="bg-primary/10 text-primary rounded-xl p-2 shrink-0">
+          <div className="bg-primary/10 text-primary rounded-lg p-2 shrink-0">
             <Icon className="size-5" />
           </div>
         )}
@@ -175,7 +175,7 @@ export function StatCard({
     return (
       <Link
         href={drillDownHref}
-        className="bg-card rounded-2xl border border-border p-5 flex flex-col justify-between transition-colors hover:bg-accent/30 hover:border-border/80 cursor-pointer"
+        className="bg-card rounded-lg border border-border p-5 flex flex-col justify-between transition-colors hover:bg-accent/30 hover:border-border/80 cursor-pointer"
       >
         {cardContent}
       </Link>
@@ -183,7 +183,7 @@ export function StatCard({
   }
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-5 flex flex-col justify-between">
+    <div className="bg-card rounded-lg border border-border p-5 flex flex-col justify-between">
       {cardContent}
     </div>
   );

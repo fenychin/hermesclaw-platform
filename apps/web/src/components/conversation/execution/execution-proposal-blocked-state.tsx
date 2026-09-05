@@ -27,17 +27,17 @@ export const ExecutionProposalBlockedState = memo(
       <div
         role="alert"
         className={cn(
-          "flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/5 p-3",
+          "flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3",
           className,
         )}
         aria-label="执行提案已阻断"
       >
         <Ban
-          className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+          className="mt-0.5 h-4 w-4 shrink-0 text-destructive"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-medium text-red-400">
+          <p className="text-sm font-medium text-destructive">
             已阻断，未执行
           </p>
           <p className="text-xs text-muted-foreground">

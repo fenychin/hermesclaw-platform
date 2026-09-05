@@ -19,10 +19,10 @@ function TickerLine({ text, timestamp }: { text: string; timestamp: string }) {
     second: "2-digit",
   })
   return (
-    <span className="inline-flex items-center gap-2 text-[11px] text-zinc-500 font-mono whitespace-nowrap mx-4">
-      <span className="text-zinc-700">{time}</span>
-      <span className="text-zinc-400">{text}</span>
-      <span className="text-zinc-700">|</span>
+    <span className="inline-flex items-center gap-2 text-[11px] text-muted-foreground font-mono whitespace-nowrap mx-4">
+      <span className="text-muted-foreground/60">{time}</span>
+      <span className="text-muted-foreground">{text}</span>
+      <span className="text-muted-foreground/60">|</span>
     </span>
   )
 }
@@ -93,7 +93,7 @@ export function CommandTicker() {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 h-7 bg-zinc-950/90 backdrop-blur border-t border-zinc-800 overflow-hidden z-40"
+      className="fixed bottom-0 left-0 right-0 h-7 bg-background/90 backdrop-blur border-t border-border overflow-hidden z-40"
       aria-label="全局命令滚动条"
       role="marquee"
     >

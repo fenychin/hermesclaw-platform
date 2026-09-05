@@ -92,9 +92,9 @@ const STATUS_LABELS: Record<ApplicationStatus, string> = {
 };
 
 const STATUS_STYLES: Record<ApplicationStatus, string> = {
-  PENDING: "bg-amber-500/10 text-amber-500 border-amber-500/20",
-  APPROVED: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
-  REJECTED: "bg-red-500/10 text-red-500 border-red-500/20",
+  PENDING: "bg-warning/10 text-warning border-warning/20",
+  APPROVED: "bg-success/10 text-success border-success/20",
+  REJECTED: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -144,10 +144,11 @@ function Toast({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
+        "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
         toast.type === "success" &&
-          "border-emerald-500/20 bg-emerald-500/10 text-emerald-500",
-        toast.type === "error" && "border-red-500/20 bg-red-500/5 text-red-500"
+          "border-success/20 bg-success/10 text-success",
+        toast.type === "error" &&
+          "border-destructive/20 bg-destructive/5 text-destructive"
       )}
     >
       {toast.type === "success" ? (
@@ -173,7 +174,7 @@ function Field({
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted-foreground">
         {label}
-        {required && <span className="text-red-500"> *</span>}
+        {required && <span className="text-destructive"> *</span>}
       </span>
       {children}
     </label>
@@ -213,7 +214,7 @@ function ApplicationsPanel({
             className={cn(
               "rounded-full px-3 py-1 text-xs font-medium border transition-colors",
               filter === s
-                ? "bg-brand border-brand text-white"
+                ? "bg-brand border-brand text-brand-foreground"
                 : "border-border text-muted-foreground hover:bg-accent"
             )}
           >
@@ -229,7 +230,7 @@ function ApplicationsPanel({
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="bg-card border-border animate-pulse rounded-2xl border p-5 h-40"
+              className="bg-card border-border animate-pulse rounded-lg border p-5 h-40"
             />
           ))}
         </div>
@@ -250,7 +251,7 @@ function ApplicationsPanel({
             return (
               <div
                 key={app.id}
-                className="bg-card border-border rounded-2xl border p-4 flex flex-col gap-3"
+                className="bg-card border-border rounded-lg border p-4 flex flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -283,7 +284,7 @@ function ApplicationsPanel({
                     <button
                       type="button"
                       onClick={() => onReview(app)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors"
                     >
                       审核
                     </button>
@@ -381,7 +382,7 @@ function CuratedPanel({
         <button
           type="button"
           onClick={onAdd}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand/90 transition-colors"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors"
         >
           <Plus className="size-3.5" />
           新增精选
@@ -393,7 +394,7 @@ function CuratedPanel({
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="bg-card border-border animate-pulse rounded-2xl border p-5 h-28"
+              className="bg-card border-border animate-pulse rounded-lg border p-5 h-28"
             />
           ))}
         </div>
@@ -408,7 +409,7 @@ function CuratedPanel({
           {visible.map((p) => (
             <div
               key={p.id}
-              className="bg-card border-border rounded-2xl border p-4 flex flex-col gap-2"
+              className="bg-card border-border rounded-lg border p-4 flex flex-col gap-2"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -420,10 +421,10 @@ function CuratedPanel({
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
                           p.dbStatus === "seed"
-                            ? "bg-sky-500/10 text-sky-500 border-sky-500/20"
+                            ? "bg-info/10 text-info border-info/20"
                             : p.dbStatus === "active"
-                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                              : "bg-slate-400/10 text-slate-400 border-slate-400/20"
+                              ? "bg-success/10 text-success border-success/20"
+                              : "bg-muted/50 text-muted-foreground border-border/40"
                         )}
                         title={
                           p.dbStatus === "seed"
@@ -452,7 +453,7 @@ function CuratedPanel({
                   <button
                     type="button"
                     onClick={() => onArchive(p)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                     title="从精选剔除（archived 覆盖同名 seed）"
                   >
                     <Archive className="size-3.5" />
@@ -511,7 +512,7 @@ function InstalledPanel({
       </div>
 
       {loading ? (
-        <div className="bg-card border-border animate-pulse rounded-2xl border p-8 h-40" />
+        <div className="bg-card border-border animate-pulse rounded-lg border p-8 h-40" />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={Package}
@@ -519,7 +520,7 @@ function InstalledPanel({
           description="全局范围内尚未安装任何外部插件。"
         />
       ) : (
-        <div className="bg-card border-border overflow-hidden rounded-2xl border">
+        <div className="bg-card border-border overflow-hidden rounded-lg border">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
@@ -632,7 +633,7 @@ function ReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg animate-in fade-in zoom-in-95 duration-200">
         <div className="mb-4 flex items-start justify-between">
           <div>
             <h2 className="text-base font-semibold">
@@ -710,7 +711,7 @@ function ReviewModal({
         </div>
 
         {error && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="size-3.5 shrink-0" />
             {error}
           </div>
@@ -721,7 +722,7 @@ function ReviewModal({
             type="button"
             onClick={() => setButton("reject")}
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/30 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
           >
             <X className="size-3.5" />
             驳回
@@ -730,7 +731,7 @@ function ReviewModal({
             type="button"
             onClick={() => setButton("approve")}
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500/90 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-success px-3 py-2 text-xs font-semibold text-success-foreground hover:bg-success/90 transition-colors disabled:opacity-50"
           >
             <CheckCircle2 className="size-3.5" />
             {submitting ? "处理中…" : "通过并晋升精选"}
@@ -811,7 +812,7 @@ function AddCuratedModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg animate-in fade-in zoom-in-95 duration-200">
         <div className="mb-4 flex items-start justify-between">
           <h2 className="text-base font-semibold">新增精选插件</h2>
           <button
@@ -906,7 +907,7 @@ function AddCuratedModal({
         </div>
 
         {error && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="size-3.5 shrink-0" />
             {error}
           </div>
@@ -925,7 +926,7 @@ function AddCuratedModal({
             type="button"
             onClick={submit}
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
           >
             <Save className="size-3.5" />
             {submitting ? "保存中…" : "保存"}

@@ -326,13 +326,13 @@ export type ToolGrantCreateInput = {
   approvedBy1?: string | null
   approvedBy2?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutToolGrantsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutToolGrantsInput
   tool: Prisma.ToolRegistryCreateNestedOneWithoutGrantsInput
 }
 
 export type ToolGrantUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   toolId: string
   agentId: string
   scopes: string
@@ -377,7 +377,7 @@ export type ToolGrantUncheckedUpdateInput = {
 
 export type ToolGrantCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   toolId: string
   agentId: string
   scopes: string
@@ -640,12 +640,12 @@ export type ToolGrantCreateWithoutToolInput = {
   approvedBy1?: string | null
   approvedBy2?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutToolGrantsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutToolGrantsInput
 }
 
 export type ToolGrantUncheckedCreateWithoutToolInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   scopes: string
   token: string
@@ -741,7 +741,7 @@ export type ToolGrantUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type ToolGrantCreateManyToolInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   agentId: string
   scopes: string
   token: string

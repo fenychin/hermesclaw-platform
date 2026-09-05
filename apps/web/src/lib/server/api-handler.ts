@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma"
 import {
   buildWorkspaceContext,
   hasMinRole,
+  ForbiddenError,
   UnauthorizedError,
   type WorkspaceContext,
   type WorkspaceRole,
@@ -271,6 +272,13 @@ export function withRBAC<C = unknown>(
         return Response.json(
           { success: false, error: "UNAUTHORIZED", message: "未登录或会话已过期" },
           { status: 401 },
+        )
+      }
+      // P0 沙箱隔离修复（2026-09-03）：无 workspace 成员关系 fail-closed → 403（而非 500）
+      if (error instanceof ForbiddenError) {
+        return Response.json(
+          { success: false, error: "FORBIDDEN", message: error.message },
+          { status: 403 },
         )
       }
       logger.error("[withRBAC] 构建 workspace 上下文失败", {

@@ -337,7 +337,7 @@ export default function TeamPage() {
 
       {/* 工作空间信息卡片 */}
       {workspace && (
-        <div className="flex items-center gap-4 mb-6 p-4 bg-card rounded-2xl border border-border">
+        <div className="flex items-center gap-4 mb-6 p-4 bg-card rounded-lg border border-border">
           <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <Shield className="size-5 text-primary" />
           </div>
@@ -365,7 +365,7 @@ export default function TeamPage() {
             <p className="text-sm">暂无成员</p>
           </div>
         ) : (
-          <div className="bg-card rounded-2xl border border-border overflow-hidden">
+          <div className="bg-card rounded-lg border border-border overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow>

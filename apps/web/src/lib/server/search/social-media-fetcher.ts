@@ -23,6 +23,7 @@
  */
 
 import { fetchWithCurl } from "@/lib/server/connectors/github-connector"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { browserFetchText, extractJsonFromBrowserHtml, isBrowserFetchAvailable } from "./browser-fetch"
@@ -717,7 +718,7 @@ export async function fetchSocialMediaEvidence(
     targetId: options.taskId ?? `social-${query.slice(0, 32)}`,
     detail: `多平台社交抓取: platforms=${stats.length}, success=${successCount}, evidence=${totalEvidence}, duration=${totalDuration}ms`,
     riskLevel: "low",
-    workspaceId: "default",
+    workspaceId: SYSTEM_WORKSPACE_ID, // 平台级抓取审计；租户任务可通过 traceId(workflowRunId) 回溯
     traceId: options.workflowRunId,
   }).catch(() => {})
 

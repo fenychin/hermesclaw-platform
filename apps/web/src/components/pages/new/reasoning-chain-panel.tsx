@@ -98,13 +98,13 @@ function groupStepType(type: string): GroupKey {
 function StatusIcon({ status }: { status: string }) {
   const s = (status || "").toLowerCase();
   if (s === "running" || s === "in_progress") {
-    return <Loader2 className="size-3 text-blue-500 animate-spin" />;
+    return <Loader2 className="size-3 text-info animate-spin" />;
   }
   if (s === "passed" || s === "completed" || s === "success") {
-    return <CheckCircle2 className="size-3 text-emerald-500" />;
+    return <CheckCircle2 className="size-3 text-success" />;
   }
   if (s === "error" || s === "failed") return <XCircle className="size-3 text-danger" />;
-  if (s === "blocked" || s === "fallback") return <PauseCircle className="size-3 text-amber-500" />;
+  if (s === "blocked" || s === "fallback") return <PauseCircle className="size-3 text-warning" />;
   return <CircleDashed className="size-3 text-muted-foreground" />;
 }
 
@@ -117,9 +117,9 @@ function badgeClassName(steps: ReasoningStepView[]) {
     hasError
       ? "bg-danger/10 text-danger border-danger/20"
       : hasFallback
-        ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+        ? "bg-warning/10 text-warning border-warning/30"
         : hasRunning
-          ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
+          ? "bg-info/10 text-info border-info/30"
           : "bg-secondary text-secondary-foreground border-border",
   );
 }
@@ -128,12 +128,12 @@ const REF_META: Record<
   ReasoningReferenceView["type"],
   { label: string; Icon: typeof Database; className: string }
 > = {
-  memory: { label: "记忆", Icon: Database, className: "text-blue-600" },
-  skill: { label: "技能", Icon: Sparkles, className: "text-purple-600" },
-  connector: { label: "连接器", Icon: Plug, className: "text-cyan-600" },
-  policy: { label: "策略", Icon: ShieldCheck, className: "text-amber-600" },
-  knowledge: { label: "知识", Icon: BookOpen, className: "text-emerald-600" },
-  document: { label: "文档", Icon: FileText, className: "text-slate-600" },
+  memory: { label: "记忆", Icon: Database, className: "text-info" },
+  skill: { label: "技能", Icon: Sparkles, className: "text-brand" },
+  connector: { label: "连接器", Icon: Plug, className: "text-info" },
+  policy: { label: "策略", Icon: ShieldCheck, className: "text-warning" },
+  knowledge: { label: "知识", Icon: BookOpen, className: "text-success" },
+  document: { label: "文档", Icon: FileText, className: "text-muted-foreground" },
   action_receipt: { label: "执行凭据", Icon: History, className: "text-primary" },
   other: { label: "其他", Icon: Wrench, className: "text-muted-foreground" },
 };

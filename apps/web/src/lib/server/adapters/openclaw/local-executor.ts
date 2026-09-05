@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { logger } from '@/lib/logger'
@@ -51,16 +52,16 @@ export async function executeLocalTask(
       where: { name: skillName, workspaceId }
     })
   }
-  // 跨 workspace 兜底（installPack 写入 default workspace 的技能）
-  if (!skill && workspaceId !== 'default') {
+  // 平台技能库兜底（installPack 写入系统工作区 ws-system 的行业包技能，属平台资产合法共享）
+  if (!skill && workspaceId !== SYSTEM_WORKSPACE_ID) {
     skill = await prisma.skill.findFirst({
-      where: { name: skillName, workspaceId: 'default' }
+      where: { name: skillName, workspaceId: SYSTEM_WORKSPACE_ID }
     })
   }
-  // 最后尝试：按 name 模糊匹配，不限 workspace（开发/测试环境下的自愈）
+  // 最后尝试：按 name 模糊匹配系统技能库（开发/测试环境下的自愈，仍限定平台资产，不触碰其他租户沙箱）
   if (!skill) {
     skill = await prisma.skill.findFirst({
-      where: { name: { contains: skillName }, workspaceId: 'default' },
+      where: { name: { contains: skillName }, workspaceId: SYSTEM_WORKSPACE_ID },
       orderBy: { createdAt: 'desc' }
     })
   }

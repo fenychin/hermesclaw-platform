@@ -36,11 +36,11 @@ export interface ExecutionProposalStepListProps {
 }
 
 const RISK_TONE_CLASS: Record<ProposalStatusTone, string> = {
-  success: "text-emerald-400",
-  warning: "text-amber-400",
-  danger: "text-red-400",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-destructive",
   neutral: "text-muted-foreground",
-  info: "text-blue-400",
+  info: "text-info",
 }
 
 export const ExecutionProposalStepList = memo(
@@ -142,14 +142,14 @@ const StepItem = memo(function StepItem({
         </span>
 
         {step.isExternalAction && (
-          <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-400">
+          <span className="inline-flex items-center gap-0.5 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-xs text-warning">
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
             外部副作用
           </span>
         )}
 
         {step.isIrreversible && (
-          <span className="inline-flex items-center gap-0.5 rounded-md border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-xs text-red-400">
+          <span className="inline-flex items-center gap-0.5 rounded-md border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive">
             <Lock className="h-3 w-3" aria-hidden="true" />
             不可逆
           </span>
@@ -182,7 +182,7 @@ const StepItem = memo(function StepItem({
 
       {/* 不可逆补偿提示 */}
       {step.isIrreversible && (
-        <div className="flex items-center gap-1.5 text-xs text-red-400">
+        <div className="flex items-center gap-1.5 text-xs text-destructive">
           <AlertTriangle className="h-3 w-3" aria-hidden="true" />
           <span>不可逆动作，已要求人工审批</span>
         </div>

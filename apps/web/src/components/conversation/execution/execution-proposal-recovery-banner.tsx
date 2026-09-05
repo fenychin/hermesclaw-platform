@@ -68,23 +68,23 @@ export function ExecutionProposalRecoveryBanner({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3",
+        "flex items-center gap-3 rounded-md border border-warning/30 bg-warning/5 p-3",
         className,
       )}
       role="status"
       aria-live="polite"
     >
       <WifiOff
-        className="h-4 w-4 shrink-0 text-amber-400"
+        className="h-4 w-4 shrink-0 text-warning"
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-amber-400">连接可能中断，可恢复状态</p>
+        <p className="text-sm text-warning">连接可能中断，可恢复状态</p>
         <p className="text-xs text-muted-foreground mt-0.5">
           恢复仅拉取最新快照，不会重新发起执行。
         </p>
         {error && (
-          <p className="text-xs text-red-400 mt-0.5">{error}</p>
+          <p className="text-xs text-destructive mt-0.5">{error}</p>
         )}
       </div>
       <Button

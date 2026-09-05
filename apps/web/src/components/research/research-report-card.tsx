@@ -39,7 +39,7 @@ export function ResearchReportCard({ payload }: { payload: ResearchReportCardPay
 
   return (
     <div
-      className="my-3 rounded-lg border border-border bg-card shadow-sm overflow-hidden"
+      className="my-3 rounded-lg border border-border bg-card  overflow-hidden"
       data-testid="research-report-card"
     >
       {/* 可点击主体：点击即打开报告 */}

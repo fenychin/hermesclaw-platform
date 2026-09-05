@@ -166,7 +166,7 @@ export function CommandPalette() {
         transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: "easeOut" as const }}
         role="dialog"
         aria-label="命令面板"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-card shadow-lg"
       >
         {/* 搜索输入 */}
         <div className="flex items-center gap-3 border-b border-border px-4">

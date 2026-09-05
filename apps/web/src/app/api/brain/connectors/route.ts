@@ -156,7 +156,7 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
 
 export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
 
     // §5.2 P0 修复（2026-07-13）：兜底清理当前 workspace 过期租约
     void expireStaleLeases(workspaceId).catch((err) => {
@@ -241,7 +241,7 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 
 export const PATCH = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const body = await req.json();
     const { id, status, approvalCheckpointId } = body;
 

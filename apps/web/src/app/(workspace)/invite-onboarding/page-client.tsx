@@ -65,10 +65,10 @@ const RISK_LABEL: Record<string, string> = {
 };
 
 const RISK_CLS: Record<string, string> = {
-  low: "text-emerald-600",
-  medium: "text-amber-600",
-  high: "text-rose-600",
-  critical: "text-rose-600",
+  low: "text-success",
+  medium: "text-warning",
+  high: "text-destructive",
+  critical: "text-destructive",
 };
 
 export default function OnboardingIndexClient() {
@@ -92,7 +92,7 @@ export default function OnboardingIndexClient() {
         />
 
         {error && (
-          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
             <AlertTriangle className="text-danger size-4 shrink-0" />
             <p className="text-danger text-sm">加载失败：{(error as Error).message}</p>
           </div>
@@ -103,10 +103,10 @@ export default function OnboardingIndexClient() {
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="border border-border rounded-xl bg-card/30 p-4 h-[160px] animate-pulse"
+                className="border border-border rounded-lg bg-card/30 p-4 h-[160px] animate-pulse"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
+                  <div className="w-10 h-10 rounded-lg bg-accent shrink-0" />
                   <div className="flex-1 space-y-2">
                     <div className="w-32 h-4 rounded bg-accent" />
                     <div className="w-24 h-3 rounded bg-accent" />
@@ -142,10 +142,10 @@ function BindingCard({ binding }: { binding: Binding }) {
   const isExpired = new Date(binding.campaignExpiresAt) < new Date();
 
   return (
-    <Card className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer h-full">
+    <Card className="border border-border rounded-lg bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer h-full">
       <div className="flex flex-col h-full">
         <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <Building className="size-5" />
           </div>
           <div className="flex-1 min-w-0">
@@ -196,7 +196,7 @@ function BindingCard({ binding }: { binding: Binding }) {
             到期：{new Date(binding.campaignExpiresAt).toLocaleDateString("zh-CN")}
           </span>
           {isExpired && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-rose-500">
+            <span className="inline-flex items-center gap-1 text-[10px] text-destructive">
               <AlertTriangle className="size-3" />
               已过期
             </span>
@@ -220,7 +220,7 @@ function ScenarioOption({
 }) {
   if (!scenario.resolved) {
     return (
-      <div className="rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+      <div className="rounded border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
         <XCircle className="mr-1 inline size-3" />
         {scenarioRef}：场景不可解析
       </div>
@@ -250,7 +250,7 @@ function ScenarioOption({
             {RISK_LABEL[scenario.riskLevel ?? ""] ?? scenario.riskLevel}
           </span>
           {scenario.requiresApproval && (
-            <span className="inline-flex items-center gap-0.5 text-amber-600">
+            <span className="inline-flex items-center gap-0.5 text-warning">
               <Lock className="size-2.5" />
               需审批
             </span>

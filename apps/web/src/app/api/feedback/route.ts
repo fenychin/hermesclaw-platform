@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
 
     // 解析 workspaceId（复用 workspace 上下文逻辑，但 POST 不强制 RBAC）
     const ctx = await buildWorkspaceContext(request)
-    const workspaceId = ctx.workspaceId ?? "default"
+    const workspaceId = ctx.workspaceId
 
     const result = await submitFeedback({
       rawContent,

@@ -23,8 +23,8 @@ export function AgentRecommendCard({ agent }: { agent: AgentItem }) {
     <Link
       href={`/brain/agents/${agent.id}`}
       className={cn(
-        "bg-card rounded-xl border border-border p-3.5",
-        "hover:border-primary/40 hover:shadow-sm",
+        "bg-card rounded-lg border border-border p-3.5",
+        "hover:border-primary/40 ",
         "cursor-pointer transition-all duration-200 block",
         "group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
@@ -61,8 +61,8 @@ export function SkillTemplateCard({ skill }: { skill: SkillItem }) {
     <Link
       href="/brain/skills"
       className={cn(
-        "bg-card rounded-xl border border-border p-3.5 block",
-        "hover:border-primary/40 hover:shadow-sm",
+        "bg-card rounded-lg border border-border p-3.5 block",
+        "hover:border-primary/40 ",
         "cursor-pointer transition-all duration-200",
         "group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
@@ -107,8 +107,8 @@ export function ConnectorRecommendCard({ connector }: { connector: ConnectorItem
     <Link
       href="/brain/connectors"
       className={cn(
-        "bg-card rounded-xl border border-border p-3.5 block",
-        "hover:border-primary/40 hover:shadow-sm",
+        "bg-card rounded-lg border border-border p-3.5 block",
+        "hover:border-primary/40 ",
         "cursor-pointer transition-all duration-200",
         "group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
@@ -167,7 +167,7 @@ export function RecommendedResourcesCard({
   }
 
   return (
-    <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
+    <section className="bg-card rounded-lg border border-border p-5 space-y-4">
       {/* 头部：标题与 Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div className="flex items-center gap-2">
@@ -176,14 +176,14 @@ export function RecommendedResourcesCard({
         </div>
 
         {/* Tab 切换栏 */}
-        <div className="flex items-center gap-1 bg-background/50 border border-border/80 rounded-xl p-1 self-start sm:self-auto">
+        <div className="flex items-center gap-1 bg-background/50 border border-border/80 rounded-lg p-1 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setActiveTab("agents")}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer",
               activeTab === "agents"
-                ? "bg-primary/15 text-primary shadow-sm"
+                ? "bg-primary/15 text-primary"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -196,7 +196,7 @@ export function RecommendedResourcesCard({
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer",
               activeTab === "skills"
-                ? "bg-primary/15 text-primary shadow-sm"
+                ? "bg-primary/15 text-primary"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -209,7 +209,7 @@ export function RecommendedResourcesCard({
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer",
               activeTab === "connectors"
-                ? "bg-primary/15 text-primary shadow-sm"
+                ? "bg-primary/15 text-primary"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -224,7 +224,7 @@ export function RecommendedResourcesCard({
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-16 bg-accent/40 rounded-xl animate-pulse" />
+              <div key={i} className="h-16 bg-accent/40 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : (
@@ -232,7 +232,7 @@ export function RecommendedResourcesCard({
             {activeTab === "agents" && (
               <>
                 {agents.length === 0 ? (
-                  <div className="bg-background/20 rounded-xl border border-border border-dashed p-6 text-center text-hint text-xs">
+                  <div className="bg-background/20 rounded-lg border border-border border-dashed p-6 text-center text-hint text-xs">
                     暂无推荐智能体
                   </div>
                 ) : (
@@ -248,7 +248,7 @@ export function RecommendedResourcesCard({
             {activeTab === "skills" && (
               <>
                 {skills.length === 0 ? (
-                  <div className="bg-background/20 rounded-xl border border-border border-dashed p-6 text-center text-hint text-xs">
+                  <div className="bg-background/20 rounded-lg border border-border border-dashed p-6 text-center text-hint text-xs">
                     暂无推荐知识模板
                   </div>
                 ) : (
@@ -264,7 +264,7 @@ export function RecommendedResourcesCard({
             {activeTab === "connectors" && (
               <>
                 {connectors.length === 0 ? (
-                  <div className="bg-background/20 rounded-xl border border-border border-dashed p-6 text-center text-hint text-xs">
+                  <div className="bg-background/20 rounded-lg border border-border border-dashed p-6 text-center text-hint text-xs">
                     暂无推荐连接器
                   </div>
                 ) : (

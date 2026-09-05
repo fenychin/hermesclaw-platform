@@ -133,7 +133,7 @@ async function fetchInquiries(filters?: InquiryFilters): Promise<InquiryItem[]> 
  * —— 聚合询盘数、客户数、待办、活跃项目、周工作流图表数据
  * —— queryKey: ['dashboard-stats', workspaceId]，staleTime: 30s
  */
-export function useDashboardStats(workspaceId = "default") {
+export function useDashboardStats(workspaceId: string) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["dashboard-stats", workspaceId],
     queryFn: fetchDashboardStats,
@@ -171,7 +171,7 @@ export function useQuotations() {
  * —— 提供原始询盘数据供页面自定义筛选与聚合
  * —— staleTime: 60s
  * —— opts.limit: 客户端截断条数（undefined = 全部返回）
- * —— opts.workspaceId: 用于 queryKey 缓存隔离，默认 "default"
+ * —— opts.workspaceId: 用于 queryKey 缓存隔离，默认空字符串（default workspace 已退役）
  * —— opts.fromCountry / opts.stage: 服务端 Prisma where 筛选
  */
 export function useInquiries(opts?: {
@@ -180,7 +180,7 @@ export function useInquiries(opts?: {
   fromCountry?: string
   stage?: string
 }) {
-  const workspaceId = opts?.workspaceId ?? "default"
+  const workspaceId = opts?.workspaceId ?? ""
   const filters: InquiryFilters = {}
   if (opts?.fromCountry) filters.fromCountry = opts.fromCountry
   if (opts?.stage && opts.stage !== "all") filters.stage = opts.stage

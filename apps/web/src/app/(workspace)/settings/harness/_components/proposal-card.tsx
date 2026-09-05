@@ -93,7 +93,7 @@ export function ProposalCard({
   return (
     <div
       className={cn(
-        "bg-card rounded-2xl border border-border p-5 mb-3 transition-colors hover:border-border/80",
+        "bg-card rounded-lg border border-border p-5 mb-3 transition-colors hover:border-border/80",
         /* 待审批卡片：左侧高亮条 */
         isPending && "border-l-2 border-l-warning/60",
       )}

@@ -397,7 +397,7 @@ export type ProjectCreateInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
@@ -409,7 +409,7 @@ export type ProjectCreateInput = {
 
 export type ProjectUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -487,7 +487,7 @@ export type ProjectUncheckedUpdateInput = {
 
 export type ProjectCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -880,7 +880,7 @@ export type ProjectCreateWithoutProjectFilesInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
@@ -891,7 +891,7 @@ export type ProjectCreateWithoutProjectFilesInput = {
 
 export type ProjectUncheckedCreateWithoutProjectFilesInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -996,7 +996,7 @@ export type ProjectCreateWithoutInstructionInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
@@ -1007,7 +1007,7 @@ export type ProjectCreateWithoutInstructionInput = {
 
 export type ProjectUncheckedCreateWithoutInstructionInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -1112,7 +1112,7 @@ export type ProjectCreateWithoutSkillBindingsInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
@@ -1123,7 +1123,7 @@ export type ProjectCreateWithoutSkillBindingsInput = {
 
 export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -1228,7 +1228,7 @@ export type ProjectCreateWithoutPriorityLinksInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
@@ -1239,7 +1239,7 @@ export type ProjectCreateWithoutPriorityLinksInput = {
 
 export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -1344,7 +1344,7 @@ export type ProjectCreateWithoutMemoriesInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
@@ -1355,7 +1355,7 @@ export type ProjectCreateWithoutMemoriesInput = {
 
 export type ProjectUncheckedCreateWithoutMemoriesInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -1460,7 +1460,7 @@ export type ProjectCreateWithoutWorkflowRunsInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
@@ -1471,7 +1471,7 @@ export type ProjectCreateWithoutWorkflowRunsInput = {
 
 export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string
@@ -1576,7 +1576,7 @@ export type ProjectCreateWithoutTasksInput = {
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
@@ -1587,7 +1587,7 @@ export type ProjectCreateWithoutTasksInput = {
 
 export type ProjectUncheckedCreateWithoutTasksInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   type: string
   status?: string

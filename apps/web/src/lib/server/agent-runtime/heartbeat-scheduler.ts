@@ -65,16 +65,80 @@ async function executeAgent(agentId: string): Promise<void> {
 
   const startTime = Date.now()
   try {
-    const result = await runAgent({
-      agentId,
-      packId: activePackId,
-      // FIXME(2026-08-10): 当前仅对 default workspace 执行 Agent，多租户环境需遍历全部活跃 workspace。
-      //   租户隔离后 runAgent 的事件 emit 已携带 workspaceId，仅需扩展调度器按 workspace 循环执行即可。
-      workspaceId: "default",
+    // 2026-09-03 default workspace 退役（多租户落地，移除原 FIXME）：遍历全部活跃
+    // workspace（有成员关系的）执行心跳，替代原硬编码 "default"——runAgent 的事件
+    // emit 已携带 workspaceId，产出数据自然落入各自租户沙箱；审计同样按租户落账。
+    const memberships = await prisma.workspaceMember.findMany({
+      distinct: ["workspaceId"],
+      select: { workspaceId: true },
+      orderBy: { workspaceId: "asc" },
     })
-    const duration = Date.now() - startTime
+    const workspaceIds = memberships.map((m) => m.workspaceId)
 
-    const state = agentStates.get(agentId)
+    if (workspaceIds.length === 0) {
+      logger.warn(`[Scheduler] Agent ${agentId} 无活跃 workspace，跳过本次心跳`)
+      if (state) state.running = false
+      return
+    }
+
+    let successCount = 0
+    let lastStatus = "unknown"
+    let totalNodeCount = 0
+
+    for (const workspaceId of workspaceIds) {
+      try {
+        const result = await runAgent({
+          agentId,
+          packId: activePackId,
+          workspaceId,
+        })
+
+        successCount++
+        lastStatus = result.status
+        totalNodeCount += result.nodeCount
+
+        // P1-002 修复：写入审计日志（AGENTS.md §3.5）——按租户 workspace 落账
+        void writeAuditLog({
+          actor: "system",
+          action: "maintenance.heartbeat-scheduler.completed",
+          targetType: "agent",
+          targetId: agentId,
+          detail: `Agent ${agentId} heartbeat execution completed for workspace ${workspaceId} (status=${result.status}, durationMs=${Date.now() - startTime}, nodeCount=${result.nodeCount})`,
+          riskLevel: "low",
+          workspaceId,
+          contextSnapshot: {
+            agentId,
+            workspaceId,
+            status: result.status,
+            durationMs: Date.now() - startTime,
+            nodeCount: result.nodeCount,
+          },
+        }).catch(() => {})
+      } catch (err) {
+        logger.error(`[Scheduler] Agent ${agentId} 在 workspace ${workspaceId} 执行异常`, {
+          workspaceId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+
+        // 单个 workspace 失败不中断其余 workspace 的心跳，仅记录失败审计
+        void writeAuditLog({
+          actor: "system",
+          action: "maintenance.heartbeat-scheduler.failed",
+          targetType: "agent",
+          targetId: agentId,
+          detail: `Agent ${agentId} heartbeat execution failed for workspace ${workspaceId}: ${err instanceof Error ? err.message : String(err)}`,
+          riskLevel: "medium",
+          workspaceId,
+          contextSnapshot: {
+            agentId,
+            workspaceId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        }).catch(() => {})
+      }
+    }
+
+    const duration = Date.now() - startTime
     if (state) {
       state.lastRunAt = Date.now()
       state.lastDurationMs = duration
@@ -82,30 +146,22 @@ async function executeAgent(agentId: string): Promise<void> {
       state.running = false
     }
 
-    logger.info(`[Scheduler] Agent ${agentId} 执行完成`, {
-      status: result.status,
-      durationMs: duration,
-      nodeCount: result.nodeCount,
-    })
-
-    // P1-002 修复：写入审计日志（AGENTS.md §3.5）
-    void writeAuditLog({
-      actor: "system",
-      action: "maintenance.heartbeat-scheduler.completed",
-      targetType: "agent",
-      targetId: agentId,
-      detail: `Agent ${agentId} heartbeat execution completed (status=${result.status}, durationMs=${duration}, nodeCount=${result.nodeCount})`,
-      riskLevel: "low",
-      workspaceId: "default",
-      contextSnapshot: {
-        agentId,
-        status: result.status,
+    if (successCount === 0) {
+      logger.error(`[Scheduler] Agent ${agentId} 全部 workspace 执行失败`, {
+        workspaceCount: workspaceIds.length,
         durationMs: duration,
-        nodeCount: result.nodeCount,
-        runCount: state?.runCount ?? 0,
-      },
-    }).catch(() => {})
+      })
+    } else {
+      logger.info(`[Scheduler] Agent ${agentId} 执行完成`, {
+        status: lastStatus,
+        workspaceCount: workspaceIds.length,
+        successCount,
+        durationMs: duration,
+        nodeCount: totalNodeCount,
+      })
+    }
   } catch (err) {
+    // 外层兜底：workspace 枚举等结构性异常。无租户上下文可挂审计，仅记录日志。
     logger.error(`[Scheduler] Agent ${agentId} 执行异常`, {
       error: err instanceof Error ? err.message : String(err),
     })
@@ -116,21 +172,6 @@ async function executeAgent(agentId: string): Promise<void> {
       state.lastDurationMs = Date.now() - startTime
       state.running = false
     }
-
-    // P1-002 修复：写入失败审计日志
-    void writeAuditLog({
-      actor: "system",
-      action: "maintenance.heartbeat-scheduler.failed",
-      targetType: "agent",
-      targetId: agentId,
-      detail: `Agent ${agentId} heartbeat execution failed: ${err instanceof Error ? err.message : String(err)}`,
-      riskLevel: "medium",
-      workspaceId: "default",
-      contextSnapshot: {
-        agentId,
-        error: err instanceof Error ? err.message : String(err),
-      },
-    }).catch(() => {})
   }
 }
 

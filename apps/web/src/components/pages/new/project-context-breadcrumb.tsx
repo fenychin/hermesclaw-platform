@@ -121,7 +121,7 @@ export function ProjectContextBreadcrumb({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
               transition={{ duration: 0.12, ease: "easeOut" }}
-              className="absolute left-0 bottom-full mb-2 w-64 max-h-72 overflow-y-auto bg-popover border border-border rounded-xl shadow-2xl z-50"
+              className="absolute left-0 bottom-full mb-2 w-64 max-h-72 overflow-y-auto bg-popover border border-border rounded-lg shadow-lg z-50"
               role="listbox"
             >
               <div className="p-2 border-b border-border bg-muted/20 text-[10px] font-semibold text-foreground uppercase tracking-wider">

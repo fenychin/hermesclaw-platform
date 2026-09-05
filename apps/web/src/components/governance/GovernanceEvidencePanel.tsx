@@ -209,9 +209,9 @@ export function GovernanceEvidencePanel({
                   <div key={i} className="flex gap-2 items-center">
                     <span
                       className={`size-1.5 rounded-full ${
-                        ev.status === "completed" ? "bg-green-500" :
-                        ev.status === "failed" ? "bg-red-500" :
-                        "bg-yellow-500"
+                        ev.status === "completed" ? "bg-success" :
+                        ev.status === "failed" ? "bg-destructive" :
+                        "bg-warning"
                       }`}
                     />
                     <code className="font-mono text-xs">{String(ev.eventType ?? "—")}</code>
@@ -318,7 +318,7 @@ export function GovernanceEvidencePanel({
             )}
 
             {data.humanControl.pendingApprovals > 0 && (
-              <div className="flex items-center gap-1.5 text-yellow-600 dark:text-yellow-500 pt-1">
+              <div className="flex items-center gap-1.5 text-warning pt-1">
                 <AlertTriangle className="size-3" />
                 <span>有待审批请求 — 当前动作不可执行，需等待审批完成</span>
               </div>

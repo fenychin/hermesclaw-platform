@@ -188,11 +188,11 @@ export function Recommendations({ report }: RecommendationsProps) {
               <li
                 key={idx}
                 className={cn(
-                  "rounded-md border border-amber-300/40 bg-amber-50/60 dark:bg-amber-900/15 px-3 py-2 text-[12px] leading-5 text-foreground",
+                  "rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-[12px] leading-5 text-foreground",
                 )}
                 data-testid={`research-report-card-v2-limitation-${idx}`}
               >
-                <span className="mr-2 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                <span className="mr-2 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-warning">
                   <Lightbulb className="size-3" aria-hidden="true" />
                   limit · {idx + 1}
                 </span>

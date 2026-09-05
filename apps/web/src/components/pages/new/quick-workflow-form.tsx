@@ -405,7 +405,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -8, scale: 0.97 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      className="bg-background/80 backdrop-blur-xl border border-border/60 rounded-2xl p-6 shadow-2xl space-y-6 w-full text-left"
+      className="bg-background/80 backdrop-blur-xl border border-border/60 rounded-lg p-6 shadow-lg space-y-6 w-full text-left"
     >
       {/* 头部 Header */}
       <div className="flex items-start justify-between gap-4">
@@ -433,7 +433,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
         {cardKey === "agent-dispatch" && (
           <Link
             href="/brain/agents"
-            className="text-[11px] font-semibold text-primary-foreground bg-primary hover:bg-primary/90 border border-primary/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5 transition-all shadow-md shrink-0"
+            className="text-[11px] font-semibold text-primary-foreground bg-primary hover:bg-primary/90 border border-primary/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5 transition-all  shrink-0"
           >
             <Bot className="size-3.5" />
             <span>智能体库</span>
@@ -456,7 +456,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 onChange={(e) => handleChange(field.key, e.target.value)}
                 placeholder={field.placeholder}
                 rows={field.rows || 4}
-                className="w-full text-xs bg-muted/40 border border-border/60 rounded-xl p-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 resize-y transition-all"
+                className="w-full text-xs bg-muted/40 border border-border/60 rounded-lg p-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 resize-y transition-all"
                 style={{ minHeight: `${(field.rows || 4) * 24}px` }}
               />
             )}
@@ -467,7 +467,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 value={values[field.key] || ""}
                 onChange={(e) => handleChange(field.key, e.target.value)}
                 placeholder={field.placeholder}
-                className="w-full h-10 text-xs bg-muted/40 border border-border/60 rounded-xl px-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 transition-all"
+                className="w-full h-10 text-xs bg-muted/40 border border-border/60 rounded-lg px-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 transition-all"
               />
             )}
 
@@ -476,10 +476,10 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 value={values[field.key] || ""}
                 onValueChange={(val) => handleChange(field.key, val || "")}
               >
-                <SelectTrigger className="w-full h-10 bg-muted/40 border-border/60 rounded-xl px-3 text-xs text-left justify-between flex items-center">
+                <SelectTrigger className="w-full h-10 bg-muted/40 border-border/60 rounded-lg px-3 text-xs text-left justify-between flex items-center">
                   <SelectValue placeholder={field.placeholder || "请选择"} />
                 </SelectTrigger>
-                <SelectContent className="z-50 bg-popover border border-border rounded-lg shadow-md p-1 min-w-[var(--anchor-width)]">
+                <SelectContent className="z-50 bg-popover border border-border rounded-lg  p-1 min-w-[var(--anchor-width)]">
                   <SelectList className="flex flex-col gap-0.5 max-h-60 overflow-auto">
                     {(field.key === "targetAgent" && dynamicAgents.length > 0 ? dynamicAgents : field.options)?.map((opt) => (
                       <SelectItem key={opt} value={opt} className="relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-2 pr-7 text-xs hover:bg-accent outline-none">

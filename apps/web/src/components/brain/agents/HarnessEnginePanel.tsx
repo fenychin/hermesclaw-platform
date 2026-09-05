@@ -123,7 +123,7 @@ export function HarnessEnginePanel({ agentId, agentName, config }: { agentId: st
   const labelCls = "text-hint text-xs w-40 shrink-0";
 
   return (
-    <div className="bg-card border-border rounded-2xl border p-5">
+    <div className="bg-card border-border rounded-lg border p-5">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
           <SlidersHorizontal className="text-muted-foreground size-4" />
@@ -140,7 +140,7 @@ export function HarnessEnginePanel({ agentId, agentName, config }: { agentId: st
             type="button"
             onClick={() => applyProfile(i)}
             className={cn(
-              "rounded-xl border p-3 text-left transition-colors",
+              "rounded-lg border p-3 text-left transition-colors",
               activeProfile === p.key ? "border-primary/50 bg-primary/[0.04]" : "border-border bg-card hover:border-primary/30",
             )}
           >

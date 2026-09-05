@@ -24,13 +24,13 @@ export function AnswerUnverifiedClaims({
   return (
     <div
       className={cn(
-        "rounded-md border border-amber-500/30 bg-amber-500/5 p-3 space-y-2",
+        "rounded-md border border-warning/30 bg-warning/5 p-3 space-y-2",
         className,
       )}
       role="region"
       aria-label="待确认项"
     >
-      <div className="flex items-center gap-2 text-sm font-medium text-amber-400">
+      <div className="flex items-center gap-2 text-sm font-medium text-warning">
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
         待确认项
       </div>
@@ -44,7 +44,7 @@ export function AnswerUnverifiedClaims({
             className="flex items-start gap-2 text-sm text-foreground/90"
           >
             <span
-              className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-400"
+              className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-warning"
               aria-hidden="true"
             />
             <span>{claim}</span>

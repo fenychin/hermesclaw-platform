@@ -124,7 +124,7 @@ export async function executeDataWriteNode(
     targetId: inquiryId,
     detail: `工作流节点「${node.name}」写入 Inquiry.${field}=${String(value).slice(0, 50)}（来自 ${sourceNode}.${sourcePath ?? '(root)'}）`,
     riskLevel: 'low',
-    workspaceId: ctx.workspaceId ?? 'default',
+    workspaceId: ctx.workspaceId,
     automationLevel: 'L2',
     triggeredBy: 'system',
     workflowRunId: ctx.runId,

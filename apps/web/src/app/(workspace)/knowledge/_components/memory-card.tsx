@@ -76,8 +76,8 @@ export const MemoryCard = memo(function MemoryCard({
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-xl border p-4 flex flex-col justify-between min-h-[168px] text-left",
-        memory.frozen && "ring-1 ring-amber-500/30"
+        "bg-card border-border rounded-lg border p-4 flex flex-col justify-between min-h-[168px] text-left",
+        memory.frozen && "ring-1 ring-warning/30"
       )}
     >
       <div>
@@ -114,7 +114,7 @@ export const MemoryCard = memo(function MemoryCard({
             {Math.round(memory.confidence * 100)}%
           </span>
           {memory.frozen && (
-            <Shield className="text-amber-500 size-3.5 shrink-0" />
+            <Shield className="text-warning size-3.5 shrink-0" />
           )}
         </div>
 
@@ -222,7 +222,7 @@ export const MemoryCard = memo(function MemoryCard({
           className={cn(
             "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors",
             memory.frozen
-              ? "text-amber-500 hover:bg-amber-500/10"
+              ? "text-warning hover:bg-warning/10"
               : "text-muted-foreground hover:text-foreground hover:bg-accent"
           )}
           title={memory.frozen ? "解冻此记忆" : "冻结此记忆（需 ADMIN 权限）"}

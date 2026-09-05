@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { getKnowledgePacks } from "@/lib/api/brain";
 import { useBrainFetch } from "@/hooks/use-brain-fetch";
+import { useUser } from "@/hooks/use-user";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonCard } from "@/components/common/skeleton-card";
@@ -21,11 +22,13 @@ interface KnowledgeItem {
 
 export default function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const user = useUser();
 
   // 使用封装好的公共中枢 Hook，完全物理隔离 workspace store
+  // default workspace 已退役：user.workspaceId 未注入时为空字符串（服务端 fail-closed）
   const { data, loading, error } = useBrainFetch<{ knowledge: KnowledgeItem[] }>(
     getKnowledgePacks,
-    "default"
+    user.workspaceId
   );
 
   const knowledgeList = data?.knowledge || [];
@@ -50,13 +53,13 @@ export default function KnowledgePage() {
         />
 
         {/* 顶部检索与分析卡 */}
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card border border-border/60 p-4 rounded-2xl">
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card border border-border/60 p-4 rounded-lg">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
               type="text"
               placeholder="搜索知识条目、SOP、标签..."
-              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-md"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -74,12 +77,12 @@ export default function KnowledgePage() {
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-12 bg-card border border-border rounded-2xl">
+          <div className="text-center py-12 bg-card border border-border rounded-lg">
             <p className="text-destructive text-sm font-medium">数据加载失败</p>
             <p className="text-muted-foreground text-xs mt-1">{error}</p>
           </div>
         ) : filteredKnowledge.length === 0 ? (
-          <div className="text-center py-12 bg-card border border-dashed border-border rounded-2xl">
+          <div className="text-center py-12 bg-card border border-dashed border-border rounded-lg">
             <span className="text-muted-foreground text-xs">未搜索到相关知识条目</span>
           </div>
         ) : (
@@ -87,7 +90,7 @@ export default function KnowledgePage() {
             {filteredKnowledge.map((item) => (
               <div
                 key={item.id}
-                className="bg-card/40 hover:bg-card/60 border border-border/50 hover:border-border/80 rounded-2xl p-6 transition-all duration-200 flex flex-col justify-between relative overflow-hidden group shadow-sm backdrop-blur-sm"
+                className="bg-card/40 hover:bg-card/60 border border-border/50 hover:border-border/80 rounded-lg p-6 transition-all duration-200 flex flex-col justify-between relative overflow-hidden group backdrop-blur-sm"
               >
                 <div className="flex justify-between items-start mb-2.5">
                   <div className="space-y-1">
@@ -123,7 +126,7 @@ export default function KnowledgePage() {
                     </span>
                   </div>
                   <div className="flex gap-1.5 font-medium">
-                    <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <span className="bg-success/10 text-success border border-success/20 text-[9px] px-2 py-0.5 rounded-md flex items-center gap-1">
                       <CheckCircle2 className="size-3" />
                       已映射至 ORRIX Core 控制核
                     </span>

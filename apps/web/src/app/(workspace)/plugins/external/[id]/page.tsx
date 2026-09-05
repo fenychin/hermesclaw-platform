@@ -168,7 +168,7 @@ export default function ExternalPluginDetailPage() {
         <div className="p-6 max-w-3xl mx-auto space-y-4">
           <div className="h-5 w-24 bg-accent animate-pulse rounded" />
           <div className="h-9 w-64 bg-accent animate-pulse rounded" />
-          <div className="h-40 bg-accent animate-pulse rounded-2xl" />
+          <div className="h-40 bg-accent animate-pulse rounded-lg" />
         </div>
       </PageTransition>
     );
@@ -186,7 +186,7 @@ export default function ExternalPluginDetailPage() {
             <ArrowLeft className="size-4" />
             返回插件市场
           </button>
-          <div className="bg-card border border-border rounded-2xl p-10 text-center">
+          <div className="bg-card border border-border rounded-lg p-10 text-center">
             <AlertTriangle className="size-10 text-muted-foreground mx-auto mb-3" />
             <p className="text-foreground font-semibold">外部插件不存在</p>
             <p className="text-sm text-muted-foreground mt-1">未找到 id 为「{id}」的插件</p>
@@ -213,10 +213,10 @@ export default function ExternalPluginDetailPage() {
         {toast && (
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
+              "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
               toast.type === "success"
-                ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-500"
-                : "border-red-500/20 bg-red-500/5 text-red-500"
+                ? "border-success/20 bg-success/10 text-success"
+                : "border-destructive/20 bg-destructive/5 text-destructive"
             )}
           >
             {toast.type === "success" ? (
@@ -229,20 +229,20 @@ export default function ExternalPluginDetailPage() {
         )}
 
         {/* 头部卡片 */}
-        <div className="bg-card border border-border rounded-2xl p-6 flex flex-col gap-4">
+        <div className="bg-card border border-border rounded-lg p-6 flex flex-col gap-4">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4 min-w-0">
               <span className="text-5xl shrink-0">{plugin.icon}</span>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-foreground font-bold text-xl leading-tight">{plugin.name}</h1>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-500">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-2 py-0.5 text-xs font-semibold text-warning">
                     <Star className="size-3 fill-current" />
                     {formatStars(plugin.stars)}
                   </span>
                   {plugin.trust?.trust === "community" ? (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 border border-slate-500/20 px-2 py-0.5 text-xs font-semibold text-slate-500"
+                      className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-2 py-0.5 text-xs font-semibold text-muted-foreground"
                       title={plugin.trust.hint}
                     >
                       <AlertTriangle className="size-3" />
@@ -250,7 +250,7 @@ export default function ExternalPluginDetailPage() {
                     </span>
                   ) : (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 text-xs font-semibold text-sky-500"
+                      className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-2 py-0.5 text-xs font-semibold text-info"
                       title={plugin.trust?.hint}
                     >
                       <BadgeCheck className="size-3" />
@@ -258,7 +258,7 @@ export default function ExternalPluginDetailPage() {
                     </span>
                   )}
                   {plugin.installed && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-xs font-semibold text-emerald-500">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-2 py-0.5 text-xs font-semibold text-success">
                       <CheckCircle2 className="size-3" />
                       已安装
                     </span>
@@ -288,7 +288,7 @@ export default function ExternalPluginDetailPage() {
                   type="button"
                   onClick={handleUninstall}
                   disabled={operating}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/30 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 transition-colors disabled:opacity-50"
                 >
                   {operating ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
                   卸载
@@ -298,7 +298,7 @@ export default function ExternalPluginDetailPage() {
                   type="button"
                   onClick={handleInstall}
                   disabled={operating}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50 shadow-lg shadow-brand/20"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
                 >
                   {operating ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
                   安装
@@ -312,7 +312,7 @@ export default function ExternalPluginDetailPage() {
           </p>
 
           {plugin.trust?.trust === "community" && plugin.trust.hint && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2.5 text-xs text-amber-600 dark:text-amber-400">
+            <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2.5 text-xs text-warning">
               <AlertTriangle className="size-4 shrink-0 mt-0.5" />
               <span className="leading-relaxed">{plugin.trust.hint}</span>
             </div>
@@ -320,7 +320,7 @@ export default function ExternalPluginDetailPage() {
         </div>
 
         {/* 中文介绍 */}
-        <div className="bg-card border border-border rounded-2xl p-6">
+        <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-foreground font-semibold text-sm mb-3 flex items-center gap-1.5">
             <Package className="size-4 text-brand" />
             插件介绍
@@ -329,9 +329,9 @@ export default function ExternalPluginDetailPage() {
         </div>
 
         {/* 能力清单 */}
-        <div className="bg-card border border-border rounded-2xl p-6">
+        <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-foreground font-semibold text-sm mb-3 flex items-center gap-1.5">
-            <Sparkles className="size-4 text-amber-500" />
+            <Sparkles className="size-4 text-warning" />
             核心能力
           </h2>
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -340,7 +340,7 @@ export default function ExternalPluginDetailPage() {
                 key={cap}
                 className="flex items-start gap-2 rounded-lg bg-accent/30 border border-border/20 px-3 py-2 text-sm text-foreground/90"
               >
-                <CheckCircle2 className="size-4 text-emerald-500 shrink-0 mt-0.5" />
+                <CheckCircle2 className="size-4 text-success shrink-0 mt-0.5" />
                 {cap}
               </li>
             ))}
@@ -348,7 +348,7 @@ export default function ExternalPluginDetailPage() {
         </div>
 
         {/* 标签 + 说明 */}
-        <div className="bg-card border border-border rounded-2xl p-6 space-y-3">
+        <div className="bg-card border border-border rounded-lg p-6 space-y-3">
           <div className="flex items-center gap-1.5 flex-wrap">
             {plugin.tags.map((t) => (
               <span

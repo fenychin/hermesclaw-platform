@@ -300,13 +300,13 @@ export type WorkflowNodeRunCreateInput = {
   error?: string | null
   startedAt?: Date | string | null
   finishedAt?: Date | string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutWorkflowNodeRunsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowNodeRunsInput
   run: Prisma.WorkflowRunCreateNestedOneWithoutNodeRunsInput
 }
 
 export type WorkflowNodeRunUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   runId: string
   nodeId: string
   kind: string
@@ -345,7 +345,7 @@ export type WorkflowNodeRunUncheckedUpdateInput = {
 
 export type WorkflowNodeRunCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   runId: string
   nodeId: string
   kind: string
@@ -588,12 +588,12 @@ export type WorkflowNodeRunCreateWithoutRunInput = {
   error?: string | null
   startedAt?: Date | string | null
   finishedAt?: Date | string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutWorkflowNodeRunsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowNodeRunsInput
 }
 
 export type WorkflowNodeRunUncheckedCreateWithoutRunInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   nodeId: string
   kind: string
   status?: string
@@ -679,7 +679,7 @@ export type WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type WorkflowNodeRunCreateManyRunInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   nodeId: string
   kind: string
   status?: string

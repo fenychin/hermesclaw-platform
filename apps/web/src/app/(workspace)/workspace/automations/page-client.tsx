@@ -591,7 +591,7 @@ function MyAutomationsSection({
   const visible = expanded ? schedules : schedules.slice(0, 3);
 
   return (
-    <div className="rounded-xl border border-border/50 bg-card/40 p-3 space-y-2">
+    <div className="rounded-lg border border-border/50 bg-card/40 p-3 space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Timer className="size-3.5 text-muted-foreground" />
@@ -848,7 +848,7 @@ function AiSuggestionSection({
   return (
     <div>
       <div className="flex items-center gap-2 mb-2">
-        <Sparkles className="size-3.5 text-amber-500" />
+        <Sparkles className="size-3.5 text-warning" />
         <span className="text-sm font-semibold">AI 建议</span>
         <span className="text-[10px] text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded">
           对话里生成的 · 确认一下就能用
@@ -865,14 +865,14 @@ function AiSuggestionSection({
         {templates.map((tpl) => (
           <div
             key={tpl.id}
-            className="border border-amber-500/30 rounded-xl bg-amber-500/[0.02] p-3 hover:border-amber-500/50 transition-all"
+            className="border border-warning/30 rounded-lg bg-warning/[0.02] p-3 hover:border-warning/50 transition-all"
           >
             <div className="flex items-start gap-2">
-              <Sparkles className="size-3.5 text-amber-500 shrink-0 mt-0.5" />
+              <Sparkles className="size-3.5 text-warning shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-medium truncate">{tpl.title}</span>
-                  <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                  <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-warning/10 text-warning border border-warning/20">
                     待确认
                   </span>
                 </div>
@@ -887,7 +887,7 @@ function AiSuggestionSection({
                   size="xs"
                   variant="default"
                   onClick={() => onConfirm(tpl)}
-                  className="mt-2 w-full bg-amber-500 hover:bg-amber-600 text-white"
+                  className="mt-2 w-full bg-warning hover:bg-warning/90 text-warning-foreground"
                 >
                   就这样，跑起来
                 </Button>
@@ -999,7 +999,7 @@ function TemplateCard({
   onAdd: (tpl: AutomationTemplate) => void;
 }) {
   return (
-    <div className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group">
+    <div className="border border-border rounded-lg bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group">
       <div className="flex items-start gap-3">
         <div className="bg-primary/10 rounded-lg p-2 shrink-0">
           <TemplateIcon name={tpl.icon} />
@@ -1036,7 +1036,7 @@ function TemplateCard({
 function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 gap-3">
-      <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4 max-w-md">
+      <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4 max-w-md">
         <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
         <div>
           <p className="text-sm text-danger font-medium">模板加载失败</p>
@@ -1110,7 +1110,7 @@ function TemplatePickerDialog({
               onClick={onUseInDialog}
               className="flex items-start gap-2 p-3 rounded-lg border border-border bg-card hover:border-primary/40 hover:bg-primary/[0.02] transition-colors text-left"
             >
-              <Sparkles className="size-4 text-amber-500 mt-0.5 shrink-0" />
+              <Sparkles className="size-4 text-warning mt-0.5 shrink-0" />
               <div>
                 <div className="text-sm font-medium">用对话描述</div>
                 <p className="text-[11px] text-muted-foreground mt-0.5">

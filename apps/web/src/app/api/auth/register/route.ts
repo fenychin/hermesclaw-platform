@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getClientIp } from "@/lib/rate-limit";
 import { createAuditEntry } from "@/lib/server/audit";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 import { fingerprintEmail } from "@/lib/server/invite/token-hash";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
 
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
     // 审计：记录注册尝试（邀约注册制下所有注册请求都是可疑的）
     try {
       await createAuditEntry({
-        workspaceId: "default",
+        workspaceId: SYSTEM_WORKSPACE_ID,
         actor: email,
         action: AuditAction.INVITE_TOKEN_REDEEM,
         targetType: "InviteToken",

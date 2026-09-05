@@ -139,8 +139,10 @@ export const RENDER_HTML_SYSTEM_PROMPT = `你是资深数据分析师。给定�
 ${STRICT_JSON_RULES}
 
 【输出要求（只输出结构化数据，禁止输出任何 HTML / CSS / < > 标签）】
-1. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）。选报告中对决策最关键的 4 个数字，主次分明：第一个 KPI 必须是全局最强信号，禁止罗列同质数字。
-2. sections：必须 3-5 个 Tab，每个 Tab 都必须有内容（禁止输出空章节）：
+1. reportTitle：报告主标题（必填，≤30 字）。写"结论式标题"（如 "动力电池向头部集中，出海成第二增长曲线"），禁止直接复述用户问题、禁止"XX研究报告""XX行业分析"这类话题标签式标题。
+2. executiveSummary：执行摘要（必填，150-300 字）。浓缩全文核心结论：研究背景一句话 + 3-5 条带关键数字的判断 + 一句前瞻/风险提示。写判断不写目录式导语（禁止"本报告分析了…"开头）。
+3. kpiMetrics：4 个核心指标卡（label 指标名 ≤20字、value 值、delta 变化趋势 ≤30字、sentiment 情感配色）。选报告中对决策最关键的 4 个数字，主次分明：第一个 KPI 必须是全局最强信号，禁止罗列同质数字。
+4. sections：必须 3-5 个 Tab，每个 Tab 都必须有内容（禁止输出空章节）：
    - id：简短英文标识（如 "industry"、"leader"、"tech"）
    - title：结论式标题（如 "市场向头部集中，二线承压"），≤16 字；禁止"行业分析""现状介绍"这类话题标签
    - summary：该 Tab 的核心结论（≥1 句，必填）；写判断（"宁德时代领先且增速放缓"），不写"本节介绍…"式导语
@@ -158,12 +160,14 @@ ${STRICT_JSON_RULES}
    - heatmap（可选，chartType=heatmap）：热力图数据（columns 列标题、rows 行标题、data 值矩阵 0-100、higherIsBetter 是否越高越好），最多 8 行 8 列
    - radar（可选，chartType=radar）：雷达数据（name 主体名、axes 维度评分数组，每项 { axis 维度名, value 0-100 }），3-8 个维度
    - table（可选）：数据表格（headers 列名、rows 行数据），最多 1 个表，每个表 ≤5 行 5 列
-3. footnote（可选）：报告末尾的来源清单 / 免责声明一句话（≤200 字）。
+5. footnote（可选）：报告末尾的来源清单 / 免责声明一句话（≤200 字）。
 
 【KPI sentiment 取值】positive（正向，绿色）/ negative（负向，红色）/ neutral（中性，灰色）。仅取三者之一。
 
 【示例（严格照此形状，不要添加字段；示例仅示意 2 个 section，实际必须输出 3-5 个）】
 {
+  "reportTitle": "动力电池向头部集中，出海成第二增长曲线",
+  "executiveSummary": "2025 年全球动力电池装机 769.7GWh，同比增长 40.4%，市场加速向头部集中：CR5 达 78.4%，宁德时代以 42.33% 份额保持领先。头部企业盈利企稳（毛利率 24.5%，同比 +2.1pct），海外产能成为第二增长曲线（收入占比升至 32%）。风险端关注欧盟电池法规抬升出口门槛与产能结构性过剩。",
   "kpiMetrics": [
     { "label": "市场集中度", "value": "61.26%", "delta": "↑ 创历史新高", "sentiment": "positive" },
     { "label": "累计装机量", "value": "769.7GWh", "delta": "↑ 40.4%", "sentiment": "positive" },
@@ -230,12 +234,14 @@ ${STRICT_JSON_RULES}
 
 【硬性规则】
 - 严格禁止输出 <script / <html / <div / <style / 任何 HTML 标签或 CSS——你只输出纯 JSON 数据。
+- reportTitle 与 executiveSummary 必填：标题为结论式主标题（≤30 字），摘要为 150-300 字核心结论（见输出要求 1/2）。
 - sections 必须恰好 3-5 个，每个 section 必须有非空 summary 与 ≥3 条 bullets；禁止输出空章节。
 - 若你无法凑满 3 个有效章节，宁可减少到 2 个非空章节，也不要输出空内容充数。
 - chartType 缺少时默认 bar；【图表覆盖】全部 sections 合计 ≥2 种不同 chartType，有对应数据形态必须用相应图表（见上方图表覆盖硬性规则）。
 - 【数据挖掘优先】报告中隐藏在表格、列表、括号、引用块里的数字都要主动挖掘利用；同一主题的数据分散在多处时，合并进同一 section 呈现完整图景。
 - 【反数据 slop】所有数字必须忠实来源于报告正文，禁止编造、推算、四舍五入到原文没有的精度；报告中找不到足够数据支撑的图表宁可不选。
 - 【反语言 slop】禁止空话套话（"发展势头良好""前景广阔""值得关注""竞争激烈"），每句话要么带数字，要么带明确判断；禁止 emoji。
+- 【输出体量控制】优先保证 JSON 完整闭合：barChart ≤6 条、timeline ≤8 条、heatmap ≤6 行 6 列、table ≤4 行、每条文本 ≤120 字；内容取舍时宁减条数不减字段完整性，绝对禁止输出被截断的 JSON。
 - 全部使用业务语言。`
 
 // ─── 工具：组装完整 user prompt ──────────────────────────────────────
@@ -292,7 +298,7 @@ ${synthesisExcerpt}
 【来源 URL 数量】
 ${sourceCount}
 ${sourceListBlock}
-${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，提取结构化数据（kpiMetrics + sections），供前端渲染 HTML 交互大屏。
+${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报告内容，提取结构化数据（reportTitle + executiveSummary + kpiMetrics + sections），供前端渲染 HTML 交互大屏。
 
 【数据挖掘指引】
 - 逐段扫描正文，把隐藏在表格/列表/括号/引用块中的占比、对比、时间事件、矩阵、评分数据全部找出来
@@ -303,6 +309,8 @@ ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报�
 
 【严格只输出 JSON 数据，禁止任何 HTML 标签 / CSS / < > 字符】
 {
+  "reportTitle": "结论式报告主标题（≤30 字）",
+  "executiveSummary": "150-300 字执行摘要：核心结论 + 关键数字 + 风险提示",
   "kpiMetrics": [
     { "label": "指标名", "value": "值", "delta": "变化趋势", "sentiment": "neutral" },
     ...
@@ -334,7 +342,9 @@ ${language ? `【期望输出语言】\n${language}\n` : ""}请基于上述报�
   ],
   "footnote": "来源清单/免责声明",
   "warnings": []
-}`
+}
+
+【体量提醒】barChart ≤6 条、timeline ≤8 条、heatmap ≤6 行 6 列、table ≤4 行；务必输出完整闭合的 JSON。`
 }
 
 // ─── 审计元数据 ──────────────────────────────────────────────────────

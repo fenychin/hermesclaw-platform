@@ -301,13 +301,13 @@ export type ToolRegistryCreateInput = {
   enabled?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutToolRegistriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutToolRegistriesInput
   grants?: Prisma.ToolGrantCreateNestedManyWithoutToolInput
 }
 
 export type ToolRegistryUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   category: string
@@ -349,7 +349,7 @@ export type ToolRegistryUncheckedUpdateInput = {
 
 export type ToolRegistryCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   category: string
@@ -573,12 +573,12 @@ export type ToolRegistryCreateWithoutGrantsInput = {
   enabled?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutToolRegistriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutToolRegistriesInput
 }
 
 export type ToolRegistryUncheckedCreateWithoutGrantsInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   category: string

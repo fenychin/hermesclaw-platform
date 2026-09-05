@@ -372,7 +372,7 @@ export type ConnectorLeaseScalarWhereWithAggregatesInput = {
 export type ConnectorLeaseCreateInput = {
   id?: string
   leaseId: string
-  workspaceId?: string
+  workspaceId: string
   connectorId: string
   taskId?: string | null
   runtimeId?: string
@@ -392,7 +392,7 @@ export type ConnectorLeaseCreateInput = {
 export type ConnectorLeaseUncheckedCreateInput = {
   id?: string
   leaseId: string
-  workspaceId?: string
+  workspaceId: string
   connectorId: string
   taskId?: string | null
   runtimeId?: string
@@ -452,7 +452,7 @@ export type ConnectorLeaseUncheckedUpdateInput = {
 export type ConnectorLeaseCreateManyInput = {
   id?: string
   leaseId: string
-  workspaceId?: string
+  workspaceId: string
   connectorId: string
   taskId?: string | null
   runtimeId?: string

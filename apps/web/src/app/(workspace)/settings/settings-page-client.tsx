@@ -47,7 +47,7 @@ function CompanySettings() {
         <p className="text-sm text-muted-foreground mt-1">管理你的企业基本资料与品牌信息</p>
       </div>
 
-      <div className="space-y-6 bg-card border border-border rounded-2xl p-6">
+      <div className="space-y-6 bg-card border border-border rounded-lg p-6">
         {/* 企业名称 */}
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">企业名称</label>
@@ -145,7 +145,7 @@ function BrandSettings() {
 
       <div className="space-y-4">
         {/* 品牌色 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌色"
             subtitle="定义主色、辅助色与场景色彩体系"
@@ -165,7 +165,7 @@ function BrandSettings() {
         </div>
 
         {/* 品牌声音 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌声音"
             subtitle="设定品牌语调、风格与文案模板"
@@ -185,7 +185,7 @@ function BrandSettings() {
         </div>
 
         {/* 品牌素材 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌素材"
             subtitle="管理品牌 Logo、字体、图像与视频模板"
@@ -227,7 +227,7 @@ function BillingSettings() {
       </div>
 
       {/* 当前套餐卡片 */}
-      <div className="bg-card border border-brand/20 rounded-2xl p-5 mb-5">
+      <div className="bg-card border border-brand/20 rounded-lg p-5 mb-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
             <div className="size-10 rounded-lg bg-brand/10 flex items-center justify-center">
@@ -246,7 +246,7 @@ function BillingSettings() {
       </div>
 
       {/* 用量明细 */}
-      <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
+      <div className="bg-card border border-border rounded-lg p-5 space-y-5">
         <div className="flex items-center justify-between">
           <h3 className="text-foreground text-sm font-semibold">用量明细</h3>
           <span className="text-muted-foreground text-xs">
@@ -739,7 +739,7 @@ function BrowserProfilesSettings() {
       </div>
 
       {/* 创建表单 */}
-      <div className="bg-card border border-border rounded-2xl p-5 mb-6 space-y-3">
+      <div className="bg-card border border-border rounded-lg p-5 mb-6 space-y-3">
         <h3 className="text-sm font-semibold text-foreground">创建新画像</h3>
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
@@ -767,7 +767,7 @@ function BrowserProfilesSettings() {
       </div>
 
       {/* 列表 */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="bg-card border border-border rounded-lg overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground">
             已创建画像（{profiles.length}）

@@ -138,7 +138,7 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
               // 暴露给内部 maxHeight 计算，物理避免「最底分组被裁」
               ["--menu-top" as string]: `${position?.top ?? 0}px`,
             }}
-            className="z-50 w-52 max-h-[85vh] bg-popover border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
+            className="z-50 w-52 max-h-[85vh] bg-popover border border-border rounded-lg shadow-lg overflow-hidden flex flex-col"
           >
             {/* 标题栏 */}
             <div className="px-3 pt-2.5 pb-1.5">

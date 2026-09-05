@@ -66,14 +66,14 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
           <Loader2 className="mr-2 size-4 animate-spin" /> 加载运行详情…
         </div>
       ) : error ? (
-        <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
+        <div className="mt-6 rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
           {error}
           <button onClick={() => router.push("/growth/projects")} className="ml-3 underline underline-offset-2">返回列表</button>
         </div>
       ) : data ? (
         <div className="mt-5 space-y-5 overflow-y-auto pb-6">
           {/* 头部：run 概览 */}
-          <section className="rounded-xl border border-border bg-card px-4 py-3">
+          <section className="rounded-lg border border-border bg-card px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]", status.cls)}>
                 <status.icon className="size-3" /> {status.label}
@@ -93,7 +93,7 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
 
           {/* 脚本分镜 */}
           {data.script && (
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <section className="overflow-hidden rounded-lg border border-border bg-card">
               <header className="flex items-center justify-between border-b border-border px-4 py-3 text-sm font-medium">
                 <span>脚本分镜（{data.script.shots.length} 镜）</span>
                 <span className="max-w-[45%] truncate text-xs font-normal text-muted-foreground" title={data.script.cta}>
@@ -141,7 +141,7 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
 
           {/* 成片 + 封面 */}
           {data.master && (
-            <section className="rounded-xl border border-border bg-card">
+            <section className="rounded-lg border border-border bg-card">
               <header className="flex items-center justify-between border-b border-border px-4 py-3 text-sm font-medium">
                 <span>成片</span>
                 <span className="text-xs font-normal text-muted-foreground">{Math.round(data.master.durationSec)}s · {fmtDate(data.master.createdAt)}</span>
@@ -201,7 +201,7 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
 
           {/* 生成图片（image-gen 轮次） */}
           {data.images.length > 0 && (
-            <section className="rounded-xl border border-border bg-card">
+            <section className="rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 生成图片（{data.images.length} 张 · 已入库 {data.images.filter((i) => i.selected).length}）
               </header>
@@ -233,7 +233,7 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
 
           {/* 执行回执（证据链） */}
           {data.receipts.length > 0 && (
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <section className="overflow-hidden rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 <span className="inline-flex items-center gap-1.5"><Receipt className="size-4" /> 执行回执（{data.receipts.length}）</span>
               </header>
@@ -268,7 +268,7 @@ export default function ProjectDetailClient({ runId }: { runId: string }) {
 
           {/* 表现快照 */}
           {data.snapshots.length > 0 && (
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <section className="overflow-hidden rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 <span className="inline-flex items-center gap-1.5"><TrendingUp className="size-4" /> 表现快照（{data.snapshots.length}）</span>
               </header>

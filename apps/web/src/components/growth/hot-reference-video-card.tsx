@@ -84,7 +84,7 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
       }}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      className="group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {/* 9:16 视频区 */}
       <div className="relative aspect-[9/16] w-full overflow-hidden bg-muted">

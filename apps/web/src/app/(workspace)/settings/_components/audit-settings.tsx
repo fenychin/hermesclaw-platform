@@ -115,7 +115,7 @@ export function AuditSettings() {
   if (!isGlobalAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <div className="bg-muted mb-4 flex size-14 items-center justify-center rounded-2xl">
+        <div className="bg-muted mb-4 flex size-14 items-center justify-center rounded-lg">
           <ShieldCheck className="text-muted-foreground size-7" />
         </div>
         <p className="text-foreground text-lg font-semibold">仅管理员可访问</p>
@@ -129,7 +129,7 @@ export function AuditSettings() {
   if (isError && logs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
-        <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-2xl">
+        <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-lg">
           <AlertCircle className="text-danger size-7" />
         </div>
         <p className="text-foreground text-lg font-semibold">加载失败</p>

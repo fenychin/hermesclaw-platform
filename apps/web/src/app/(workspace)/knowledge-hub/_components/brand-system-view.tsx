@@ -25,7 +25,7 @@ export function BrandSystemView({ assets, loading }: { assets: BrandAssetView[];
         const components = a.derivatives.filter((d) => d.kind === "component");
         const rules = a.derivatives.filter((d) => d.kind === "brand_rule");
         return (
-          <div key={a.assetId} className="border rounded-xl p-4">
+          <div key={a.assetId} className="border rounded-lg p-4">
             <div className="flex items-center justify-between mb-2">
               <div>
                 <div className="font-medium">{a.title}</div>
@@ -37,8 +37,8 @@ export function BrandSystemView({ assets, loading }: { assets: BrandAssetView[];
                 <span
                   className={
                     a.isOfficial
-                      ? "text-green-600 font-medium"
-                      : "text-amber-600 font-medium"
+                      ? "text-success font-medium"
+                      : "text-warning font-medium"
                   }
                 >
                   {a.isOfficial ? "官方版本" : "草稿（未发布）"}

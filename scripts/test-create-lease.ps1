@@ -1,4 +1,4 @@
-$body = '{"workspaceId":"default","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}'
+$body = '{"workspaceId":"ws-admin","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}'
 try {
   $r = Invoke-WebRequest -Uri 'http://localhost:3000/api/runtime/leases' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 20
   Write-Host ("[" + $r.StatusCode + "]")

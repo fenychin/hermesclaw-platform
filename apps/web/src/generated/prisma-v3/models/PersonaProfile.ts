@@ -259,7 +259,7 @@ export type PersonaProfileScalarWhereWithAggregatesInput = {
 
 export type PersonaProfileCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   name: string
   avatar?: string | null
@@ -270,7 +270,7 @@ export type PersonaProfileCreateInput = {
 
 export type PersonaProfileUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   name: string
   avatar?: string | null
@@ -303,7 +303,7 @@ export type PersonaProfileUncheckedUpdateInput = {
 
 export type PersonaProfileCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   name: string
   avatar?: string | null

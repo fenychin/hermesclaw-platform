@@ -118,7 +118,7 @@ export function ProposalDetailSheet({
         <ScrollArea className="flex-1 px-6 py-5">
           <div className="space-y-5 pb-6">
             {/* 2. 问题陈述卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>📋</span> 问题陈述
               </h3>
@@ -138,7 +138,7 @@ export function ProposalDetailSheet({
             </div>
 
             {/* 3. 变更方案卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🔧</span> 变更方案
               </h3>
@@ -157,7 +157,7 @@ export function ProposalDetailSheet({
             </div>
 
             {/* 4. 影响范围卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🌐</span> 影响范围
               </h3>
@@ -183,7 +183,7 @@ export function ProposalDetailSheet({
             </div>
 
             {/* 5. 回滚方案卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🔄</span> 回滚方案
               </h3>

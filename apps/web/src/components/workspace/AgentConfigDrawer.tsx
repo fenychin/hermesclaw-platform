@@ -38,7 +38,7 @@ export function AgentConfigDrawer({ onClose }: AgentConfigDrawerProps) {
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* 抽屉面板 */}
-      <div className="w-[400px] h-full bg-card/95 border-l border-border relative z-10 flex flex-col backdrop-blur-md shadow-2xl overflow-hidden animate-in slide-in-from-right duration-200">
+      <div className="w-[400px] h-full bg-card/95 border-l border-border relative z-10 flex flex-col backdrop-blur-md shadow-lg overflow-hidden animate-in slide-in-from-right duration-200">
         {/* 头部 */}
         <div className="flex h-14 items-center justify-between px-4 border-b border-border shrink-0">
           <span className="text-foreground font-semibold text-xs uppercase tracking-wider flex items-center gap-2">
@@ -118,9 +118,9 @@ function AgentTemplateSelector({ agents, selectedId, onSelect }: SelectorProps) 
             key={agent.id}
             onClick={() => onSelect(agent.id)}
             className={cn(
-              "border rounded-xl p-3 cursor-pointer transition-all duration-200 flex justify-between items-center",
+              "border rounded-lg p-3 cursor-pointer transition-all duration-200 flex justify-between items-center",
               isSelected
-                ? "border-brand/40 bg-brand/5 shadow-sm"
+                ? "border-brand/40 bg-brand/5 "
                 : "border-border hover:border-border/80 bg-background/40 hover:bg-background/60"
             )}
           >
@@ -159,7 +159,7 @@ interface PolicyCardProps {
 /** 只读策略摘要卡片 */
 function PolicySummaryCard({ agentName, automationLevelLabel, skillCount }: PolicyCardProps) {
   return (
-    <div className="bg-background/50 border border-border rounded-xl p-4 space-y-3 relative overflow-hidden">
+    <div className="bg-background/50 border border-border rounded-lg p-4 space-y-3 relative overflow-hidden">
       <div className="absolute -right-6 -bottom-6 w-16 h-16 bg-brand/5 rounded-full blur-lg" />
       <h3 className="text-foreground font-semibold text-[11px] uppercase tracking-wider flex items-center gap-1.5 border-b border-border/40 pb-2">
         <ShieldAlert className="size-4 text-brand" />
@@ -278,7 +278,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
               key={skill.id}
               onClick={() => toggleSkill(skill.id)}
               className={cn(
-                "border rounded-xl p-3 cursor-pointer flex justify-between items-center transition-all",
+                "border rounded-lg p-3 cursor-pointer flex justify-between items-center transition-all",
                 isChecked ? "border-brand/20 bg-brand/5" : "border-border bg-background/20"
               )}
             >
@@ -303,7 +303,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
         <Button
           onClick={handleApply}
           disabled={submitting}
-          className="w-full bg-brand hover:bg-brand-muted text-brand-foreground h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm shadow-brand/10"
+          className="w-full bg-brand hover:bg-brand-muted text-brand-foreground h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5  shadow-brand/10"
         >
           {submitting ? (
             <Loader2 className="size-3.5 animate-spin" />

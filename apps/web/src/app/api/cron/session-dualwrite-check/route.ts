@@ -12,6 +12,7 @@
 
 import { ApiResponse } from '@/lib/server/api-response'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import {
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
         `涉及 workspace 数: ${workspaceIds.length}，` +
         `明细: ${JSON.stringify(stats)}`,
       riskLevel: totalFailures > 0 ? 'high' : 'low',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     // 清空计数器（防止内存无限增长，已落审计日志可追溯）
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
       targetId: 'session-dualwrite-check',
       detail: `Session 双写失败计数器检查失败: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json(

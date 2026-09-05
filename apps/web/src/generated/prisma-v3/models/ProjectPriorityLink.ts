@@ -279,7 +279,7 @@ export type ProjectPriorityLinkScalarWhereWithAggregatesInput = {
 
 export type ProjectPriorityLinkCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null
@@ -292,7 +292,7 @@ export type ProjectPriorityLinkCreateInput = {
 export type ProjectPriorityLinkUncheckedCreateInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null
@@ -328,7 +328,7 @@ export type ProjectPriorityLinkUncheckedUpdateInput = {
 export type ProjectPriorityLinkCreateManyInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null
@@ -450,7 +450,7 @@ export type ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput = {
 
 export type ProjectPriorityLinkCreateWithoutProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null
@@ -461,7 +461,7 @@ export type ProjectPriorityLinkCreateWithoutProjectInput = {
 
 export type ProjectPriorityLinkUncheckedCreateWithoutProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null
@@ -513,7 +513,7 @@ export type ProjectPriorityLinkScalarWhereInput = {
 
 export type ProjectPriorityLinkCreateManyProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   title: string
   url: string
   connectorId?: string | null

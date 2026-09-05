@@ -42,19 +42,19 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
   }
 
   return (
-    <div className="backdrop-blur-md bg-card/65 border border-amber-500/20 rounded-2xl p-5 shadow-lg relative overflow-hidden transition-all duration-200 hover:border-amber-500/30">
+    <div className="backdrop-blur-md bg-card/65 border border-warning/20 rounded-lg p-5 shadow-lg relative overflow-hidden transition-all duration-200 hover:border-warning/30">
       {/* 背景光晕装饰 */}
-      <div className="absolute -right-10 -top-10 w-24 h-24 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
+      <div className="absolute -right-10 -top-10 w-24 h-24 bg-warning/5 rounded-full blur-xl pointer-events-none" />
       
       <div className="flex items-start gap-4">
         {/* 琥珀色警告盾牌 */}
-        <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-500 shrink-0">
+        <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg text-warning shrink-0">
           <Shield className="size-5" />
         </div>
 
         <div className="space-y-1.5 flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] bg-amber-500/10 text-amber-500 border border-amber-500/20 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+            <span className="text-[10px] bg-warning/10 text-warning border border-warning/20 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
               <AlertTriangle className="size-3" />
               需要审批 checkpoint
             </span>
@@ -69,7 +69,7 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
 
           <p className="text-muted-foreground text-[10px] flex items-center gap-1">
             <span>风险等级: </span>
-            <strong className="text-amber-500 font-semibold">{checkpoint.riskLevel}</strong>
+            <strong className="text-warning font-semibold">{checkpoint.riskLevel}</strong>
             <span className="text-muted-foreground/60">(由 ORRIX Core 后端判定策略等级)</span>
           </p>
         </div>
@@ -81,7 +81,7 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
           variant="outline"
           size="sm"
           onClick={handleReject}
-          className="border-red-500/20 hover:border-red-500/40 hover:bg-red-500/5 text-red-400 h-9 rounded-xl px-4 text-xs font-semibold flex items-center gap-1"
+          className="border-destructive/20 hover:border-destructive/40 hover:bg-destructive/5 text-destructive h-9 rounded-lg px-4 text-xs font-semibold flex items-center gap-1"
         >
           <X className="size-3.5" />
           <span>拒绝</span>
@@ -89,7 +89,7 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
         <Button
           size="sm"
           onClick={handleApprove}
-          className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white h-9 rounded-xl px-4 text-xs font-semibold border border-emerald-500/30 flex items-center gap-1 shadow-sm"
+          className="bg-success text-success-foreground hover:bg-success/90 h-9 rounded-md px-4 text-xs font-semibold border border-success/30 flex items-center gap-1"
         >
           <Check className="size-3.5" />
           <span>批准</span>

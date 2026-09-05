@@ -6,6 +6,7 @@
  *       证明门禁判定器在数据不足时正确拒绝而非凑数放行。
  */
 import { buildScorecard, toEvaluationReport, buildScorecardMd } from "../src/lib/server/capability-registry/scorecard/scorecard-builder"
+import { ADMIN_SANDBOX_WORKSPACE_ID } from "../src/lib/server/system-workspace"
 
 const thresholds = {
   minSchemaPassRate: 0.9,
@@ -23,7 +24,7 @@ async function main() {
     getHistoricalEpochs: async () => [],       // 无历史 Epoch
   }
   const result = await buildScorecard(deps, { minSampleSize: 100, thresholds }, {
-    workspaceId: "default",
+    workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
     capabilityId: "trade.quote.generate",
     implementationId: "pack.foreign-trade.quote.generate.v1",
     from: "canary",

@@ -14,6 +14,7 @@ import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import { hashToken } from "@/lib/server/invite/token-hash";
 import { passwordSchema } from "@/lib/password-policy";
 import { writeAuditLog } from "@/lib/server/audit";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest) {
         targetType: "user",
         targetId: user.id,
         detail: "通过重置链接修改密码",
-        workspaceId: "default",
+        workspaceId: SYSTEM_WORKSPACE_ID, // 公开端点无 workspace 上下文，审计落系统工作区
         riskLevel: "high",
         contextSnapshot: {
           userId: user.id,

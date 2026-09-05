@@ -23,10 +23,26 @@ export function MarketingFooter() {
         >
           {/* 品牌描述 */}
           <div>
-            <div className="text-foreground" style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: 10 }}>
-              <span className="text-brand">⚡</span> {BRAND.product}
+            <div className="text-foreground" style={{ display: "block", fontSize: "1.1rem", fontWeight: 800, marginBottom: 32 }}>
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <img
+                  src="/logos/orrix-full.svg"
+                  alt={BRAND.product}
+                  className="dark:hidden"
+                  style={{ height: 20 }}
+                />
+                <img
+                  src="/logos/orrix-full-white.svg"
+                  alt={BRAND.product}
+                  className="hidden dark:block"
+                  style={{ height: 20 }}
+                />
+              </div>
             </div>
-            <p className="text-muted-foreground" style={{ fontSize: "0.875rem", lineHeight: 1.6 }}>
+            <p
+              className="text-muted-foreground"
+              style={{ fontSize: "0.875rem", lineHeight: 1.8 }}
+            >
               面向中小企业的 AI 数字员工操作系统。<br />
               三域架构，真实闭环，可治理可回滚。
             </p>

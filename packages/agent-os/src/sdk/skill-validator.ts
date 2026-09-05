@@ -1,4 +1,4 @@
-import matter from "gray-matter"
+import { parse as parseYaml } from "yaml"
 
 const NAME_REGEX = /^[a-z0-9-]+$/
 
@@ -10,18 +10,35 @@ export interface SkillMdValidationResult {
 }
 
 /**
- * 用 gray-matter 简易解析前言
+ * 提取并解析 Markdown frontmatter（--- 围栏内的 YAML）。
+ *
+ * 历史说明：曾用 gray-matter（内部依赖 js-yaml v3 的 safeLoad API）。
+ * pnpm override 将 js-yaml 强升至 >=4.3.1（安全审计批次）后 safeLoad 不存在，
+ * gray-matter 全量崩溃，故改为直接使用仓库统一的 `yaml` 包自解析围栏，
+ * 行为对齐 gray-matter：无围栏 / 空 data 返回 null，YAML 语法错误抛出。
  */
 export function parseFrontmatter(content: string): Record<string, any> | null {
-  try {
-    const parsed = matter(content)
-    if (!parsed.data || Object.keys(parsed.data).length === 0) {
-      return null
-    }
-    return parsed.data
-  } catch {
+  if (!content || !content.trim()) return null
+  const fenced = extractFrontmatterBlock(content)
+  if (!fenced) return null
+  const parsed = parseYaml(fenced)
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
     return null
   }
+  return parsed as Record<string, any>
+}
+
+/** 提取 --- 围栏内的 YAML 文本；无围栏或空块返回 null */
+function extractFrontmatterBlock(content: string): string | null {
+  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")
+  if (!normalized.startsWith("---")) return null
+  // 首行必须是纯 ---（排除 ---yaml 之类）；寻找下一行闭合 --- 或 ...（gray-matter 兼容）
+  const lines = normalized.split("\n")
+  if (lines[0].trim() !== "---") return null
+  const closeIdx = lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line))
+  if (closeIdx === -1) return null
+  const block = lines.slice(1, closeIdx).join("\n").trim()
+  return block.length > 0 ? block : null
 }
 
 /**
@@ -46,8 +63,7 @@ export function validateSkillMd(content: string): SkillMdValidationResult {
   }
 
   try {
-    const parsed = matter(content)
-    const { data } = parsed
+    const data = parseFrontmatter(content)
 
     if (!data || typeof data !== "object" || Object.keys(data).length === 0) {
       errors.push("SKILL.md 缺少有效的前言定义（Frontmatter）。前言应以 '---' 包裹。")

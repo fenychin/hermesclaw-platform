@@ -6,22 +6,22 @@
  */
 export default function Loading() {
   return (
-    <div className="flex flex-col h-screen bg-zinc-950">
+    <div className="flex flex-col h-screen bg-background">
       {/* 顶栏骨架 */}
-      <div className="flex items-center justify-between px-6 py-2.5 border-b border-zinc-800">
+      <div className="flex items-center justify-between px-6 py-2.5 border-b border-border">
         <div className="flex items-center gap-4">
-          <div className="h-2.5 w-2.5 rounded-full bg-zinc-800 animate-pulse" />
-          <div className="h-3 w-12 bg-zinc-800 rounded animate-pulse" />
+          <div className="h-2.5 w-2.5 rounded-full bg-muted animate-pulse" />
+          <div className="h-3 w-12 bg-muted rounded animate-pulse" />
         </div>
         <div className="flex items-center gap-4">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="flex items-center gap-1.5">
-              <div className="h-2 w-2 rounded-full bg-zinc-800 animate-pulse" />
-              <div className="h-3 w-5 bg-zinc-800 rounded animate-pulse" />
+              <div className="h-2 w-2 rounded-full bg-muted animate-pulse" />
+              <div className="h-3 w-5 bg-muted rounded animate-pulse" />
             </div>
           ))}
         </div>
-        <div className="h-6 w-24 bg-zinc-800 rounded animate-pulse" />
+        <div className="h-6 w-24 bg-muted rounded animate-pulse" />
       </div>
 
       {/* 五板块骨架 */}
@@ -29,13 +29,13 @@ export default function Loading() {
         {[16, 20, 28, 20, 16].map((flex, i) => (
           <div
             key={i}
-            className={`flex-[${flex}] min-w-0 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3`}
+            className={`flex-[${flex}] min-w-0 rounded-lg border border-border bg-background/60 p-3`}
           >
-            <div className="h-4 w-20 bg-zinc-800 rounded animate-pulse mb-3" />
+            <div className="h-4 w-20 bg-muted rounded animate-pulse mb-3" />
             <div className="space-y-2">
-              <div className="h-3 w-full bg-zinc-800 rounded animate-pulse" />
-              <div className="h-3 w-3/4 bg-zinc-800 rounded animate-pulse" />
-              <div className="h-3 w-5/6 bg-zinc-800 rounded animate-pulse" />
+              <div className="h-3 w-full bg-muted rounded animate-pulse" />
+              <div className="h-3 w-3/4 bg-muted rounded animate-pulse" />
+              <div className="h-3 w-5/6 bg-muted rounded animate-pulse" />
             </div>
           </div>
         ))}

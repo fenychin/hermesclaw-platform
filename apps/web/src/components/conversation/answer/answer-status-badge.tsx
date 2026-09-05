@@ -18,11 +18,11 @@ export interface AnswerStatusBadgeProps {
 
 /** tone → Tailwind class 映射 */
 const TONE_STYLES: Record<StatusDisplay["tone"], string> = {
-  success: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  warning: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  danger: "bg-red-500/15 text-red-400 border-red-500/30",
-  neutral: "bg-muted text-muted-foreground border-border",
-  info: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+  success: "bg-success/10 text-success border-success/20",
+  warning: "bg-warning/10 text-warning border-warning/20",
+  danger: "bg-destructive/10 text-destructive border-destructive/20",
+  neutral: "bg-muted/50 text-muted-foreground border-border/40",
+  info: "bg-info/10 text-info border-info/20",
 }
 
 export function AnswerStatusBadge({
@@ -45,11 +45,11 @@ export function AnswerStatusBadge({
       <span
         className={cn(
           "h-1.5 w-1.5 rounded-full",
-          display.tone === "success" && "bg-emerald-400",
-          display.tone === "warning" && "bg-amber-400",
-          display.tone === "danger" && "bg-red-400",
+          display.tone === "success" && "bg-success",
+          display.tone === "warning" && "bg-warning",
+          display.tone === "danger" && "bg-destructive",
           display.tone === "neutral" && "bg-muted-foreground",
-          display.tone === "info" && "bg-blue-400",
+          display.tone === "info" && "bg-info",
         )}
         aria-hidden="true"
       />

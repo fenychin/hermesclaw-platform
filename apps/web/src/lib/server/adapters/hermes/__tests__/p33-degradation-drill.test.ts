@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { queryMemory, writeMemory } from "../memory-adapter"
 import { resetUnreachableAuditThrottleForTest } from "../degradation-audit"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 vi.mock("@/lib/server/audit", () => ({
   writeAuditLog: vi.fn().mockResolvedValue(undefined),
@@ -70,7 +71,7 @@ describe("P3-3 降级/回归双向演练", () => {
     expect(arg.targetId).toBe("hermes")
     expect(arg.actor).toBe("system")
     expect(arg.triggeredBy).toBe("system")
-    expect(arg.workspaceId).toBe("default")
+    expect(arg.workspaceId).toBe(SYSTEM_WORKSPACE_ID)
     expect(arg.riskLevel).toBe("medium")
     expect(arg.detail).toContain("/memory/read")
     expect(arg.detail).toContain("ECONNREFUSED")

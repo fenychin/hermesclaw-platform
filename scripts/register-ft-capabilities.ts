@@ -20,6 +20,7 @@ import {
   type CapabilityContractV1,
   type CapabilityImplementationV1,
 } from "@orrix/agent-os/event-contracts"
+import { SYSTEM_WORKSPACE_ID } from "../apps/web/src/lib/server/system-workspace"
 
 const APPLY = process.argv.includes("--apply")
 
@@ -74,7 +75,8 @@ async function main() {
     }
 
     const CTX = {
-      workspaceId: "default",
+      // 能力注册表为平台级资产：default 共享工作区已退役，落系统工作区
+      workspaceId: SYSTEM_WORKSPACE_ID,
       actorId: "n1-register-script",
       role: "OWNER",
       policySnapshotVersion: "n1-register",

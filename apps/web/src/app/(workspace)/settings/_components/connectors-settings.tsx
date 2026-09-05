@@ -157,7 +157,7 @@ export function ConnectorsSettings() {
           {[...Array(6)].map((_, i) => (
             <div
               key={i}
-              className="bg-card rounded-2xl border border-border p-5 flex flex-col justify-between min-h-[140px] animate-pulse"
+              className="bg-card rounded-lg border border-border p-5 flex flex-col justify-between min-h-[140px] animate-pulse"
             >
               <div className="flex gap-3">
                 <Skeleton className="size-10 rounded-lg" />
@@ -219,7 +219,7 @@ export function ConnectorsSettings() {
 
       {connectors.length === 0 ? (
         /* P1-2 修复：补充 empty 状态（审查报告中断点 #4） */
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Plug className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无已配置的连接器</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -246,7 +246,7 @@ export function ConnectorsSettings() {
             return (
               <div
                 key={c.id}
-                className="bg-card rounded-2xl border border-border p-5 flex flex-col justify-between min-h-[140px]"
+                className="bg-card rounded-lg border border-border p-5 flex flex-col justify-between min-h-[140px]"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex gap-3">

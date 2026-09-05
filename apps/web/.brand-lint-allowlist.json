@@ -1,0 +1,7 @@
+[
+  {
+    "file": "contexts/openclaw-stream-context.tsx",
+    "pattern": "OpenClawStreamProvider",
+    "reason": "浏览器 console 日志的 Provider 标识符，仅开发者可见，非用户可见文案"
+  }
+]

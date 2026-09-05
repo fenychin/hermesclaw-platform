@@ -19,9 +19,9 @@ import {
 } from "./answer-card-utils"
 
 const VERIFICATION_TONE: Record<string, string> = {
-  success: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  warning: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  info: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+  success: "bg-success/15 text-success border-success/30",
+  warning: "bg-warning/15 text-warning border-warning/30",
+  info: "bg-info/15 text-info border-info/30",
   neutral: "bg-muted text-muted-foreground border-border",
 }
 
@@ -70,14 +70,14 @@ export function AnswerEvidenceItem({
       {safeUri && (
         <SafeExternalLink
           url={evidence.uri!}
-          className="inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
+          className="inline-flex items-center gap-1 text-xs text-info hover:underline"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
           {evidence.uri!.length > 60
             ? truncateId(evidence.uri!, 30, 10)
             : evidence.uri}
           {isHttp && (
-            <span className="inline-flex items-center gap-0.5 text-amber-400">
+            <span className="inline-flex items-center gap-0.5 text-warning">
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               <span className="sr-only">非加密连接</span>
             </span>

@@ -71,6 +71,8 @@ export function recordLlmUsage(
     outputTokens,
     product: usageContext.product,
     source: usageContext.sourceLabel,
+    ...(usageContext.campaignId ? { campaignId: usageContext.campaignId } : {}),
+    ...(usageContext.bindingId ? { bindingId: usageContext.bindingId } : {}),
     ...(typeof latencyMs === "number" ? { latencyMs } : {}),
   })
 }
@@ -1382,6 +1384,21 @@ function fallbackProviderCandidates(
 }
 
 /**
+ * 「输出形态缺陷」类错误：JSON 解析失败 / 空返回 / 输出超长。
+ * 这类错误与 Provider 健康度无关（换 Provider 无意义，stage="html" 回退链还会排除
+ * 推理模型），但同配置重新生成一次往往可解——LLM 输出具有随机性，推理 token 波动
+ * 是截断/解析失败的主要来源（2026-09-04 render-html 高频失败根因）。
+ */
+function isOutputShapeError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  return (
+    err.message.includes("无法从模型输出中解析出 JSON") ||
+    err.message.includes("未返回内容") ||
+    err.message.includes("输出超长")
+  )
+}
+
+/**
  * 统一结构化 JSON 调用 —— 按所选模型的 Provider 分发到 callDeepSeekJson /
  * callMiniMaxJson / callOpenAICompatJson（zai / moonshot）。
  *
@@ -1394,6 +1411,10 @@ function fallbackProviderCandidates(
  * 2026-08-31 跨 Provider 回退保护：显式模型 Provider 命中瞬时故障
  * （HTTP 5xx / 超时 / 网络错误）时，按环境可用优先级自动换 Provider 重试一次，
  * 并以 [llm-fallback] 日志留痕。4xx 参数/鉴权类错误不回退（换 Provider 无法解决）。
+ *
+ * 2026-09-04 输出形态缺陷同配置重试：JSON 解析失败/空返回/输出超长时同配置
+ * 重新生成一次（换 Provider 无意义）。仅当总预算剩余过半（首次尝试耗时 < 一半）
+ * 才重试，避免与外层 Job 级重试叠加成无界等待。
  */
 export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown> {
   const { model, signal: externalSignal } = options
@@ -1427,6 +1448,7 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
   // 防 render-html 这类「150s × N 候选」最坏 ~600s 的无界串行等待。
   // 外部取消（signal）同样经此闸门传递：中止在途请求且不触发回退。
   const totalBudget = options.totalTimeoutMs ?? (options.timeoutMs ?? 60_000) * 2
+  const callStartedAt = Date.now()
   const deadlineController = new AbortController()
   const deadlineId = setTimeout(() => deadlineController.abort(), totalBudget)
   const onExternalAbort = () => deadlineController.abort()
@@ -1437,7 +1459,26 @@ export async function callLlmJson(options: CallLlmJsonOptions): Promise<unknown>
   const dispatchOptions: CallLlmJsonOptions = { ...options, signal: deadlineController.signal }
 
   try {
-    return await dispatchLlmJsonCall(provider, resolvedModel, dispatchOptions)
+    try {
+      return await dispatchLlmJsonCall(provider, resolvedModel, dispatchOptions)
+    } catch (primaryErr) {
+      if (externalSignal?.aborted) throw new Error("请求已中止")
+      // 输出形态缺陷：同配置重试一次（预算剩余过半才重试，防与 Job 级重试叠加）
+      if (
+        isOutputShapeError(primaryErr) &&
+        !deadlineController.signal.aborted &&
+        Date.now() - callStartedAt < totalBudget / 2
+      ) {
+        logger.warn("[llm-json] 输出形态缺陷（解析失败/空返回/超长），同配置重试一次", {
+          provider,
+          model: resolvedModel,
+          stage: options.stage ?? "general",
+          error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+        })
+        return await dispatchLlmJsonCall(provider, resolvedModel, dispatchOptions)
+      }
+      throw primaryErr
+    }
   } catch (primaryErr) {
     if (externalSignal?.aborted) throw new Error("请求已中止")
     // 2026-08-31 修复：移除「未显式选模型不回退」的限制。

@@ -32,22 +32,16 @@ async function main() {
     },
   });
 
-  // default workspace 存在性兜底
-  const ws = await prisma.workspace.upsert({
-    where: { id: 'default' },
-    update: {},
-    create: { id: 'default', name: 'Default Workspace' },
-  }).catch(() => null);
+  // 每账户独立沙箱（与 auth/login 派生逻辑一致）：default 共享工作区已退役
+  const personalWorkspaceId = `ws-user-${crypto.randomUUID()}`;
+  await prisma.workspace.create({
+    data: { id: personalWorkspaceId, name: `${EMAIL} 的个人工作区` },
+  });
+  await prisma.workspaceMember.create({
+    data: { workspaceId: personalWorkspaceId, userId: user.id, role: 'OWNER' },
+  });
 
-  if (ws) {
-    await prisma.workspaceMember.upsert({
-      where: { workspaceId_userId: { workspaceId: 'default', userId: user.id } },
-      update: { role: 'OWNER' },
-      create: { workspaceId: 'default', userId: user.id, role: 'OWNER' },
-    });
-  }
-
-  console.log('created user:', user.email, user.role, 'membership: OWNER @ default');
+  console.log('created user:', user.email, user.role, `membership: OWNER @ ${personalWorkspaceId}`);
   await prisma.$disconnect();
   await pool.end();
 }

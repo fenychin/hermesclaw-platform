@@ -59,11 +59,11 @@ export interface ExecutionProposalGovernanceProps {
 }
 
 const TONE_TEXT: Record<ProposalStatusTone, string> = {
-  success: "text-emerald-400",
-  warning: "text-amber-400",
-  danger: "text-red-400",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-destructive",
   neutral: "text-muted-foreground",
-  info: "text-blue-400",
+  info: "text-info",
 }
 
 /** 字段显示项 */
@@ -128,7 +128,7 @@ function CopyableIdItem({
         <button
           type="button"
           onClick={() => onOpen(id)}
-          className="inline-flex items-center p-0.5 text-blue-400 hover:underline"
+          className="inline-flex items-center p-0.5 text-info hover:underline"
           aria-label={`查看${label}详情`}
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -193,14 +193,14 @@ export const ExecutionProposalGovernance = memo(
         {isBlocked && (
           <div
             role="alert"
-            className="flex items-center gap-2 text-xs text-red-400"
+            className="flex items-center gap-2 text-xs text-destructive"
           >
             <Ban className="h-3.5 w-3.5" aria-hidden="true" />
             <span>未执行，已阻断。需通过受控工作流进入审批或执行。</span>
           </div>
         )}
         {isPending && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-amber-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-warning">
             <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
             <span>等待人工审批</span>
             {approvalCheckpointId && onOpenApproval && (
@@ -220,7 +220,7 @@ export const ExecutionProposalGovernance = memo(
           </div>
         )}
         {isHighRisk && !isBlocked && (
-          <div className="flex items-center gap-2 text-xs text-red-400">
+          <div className="flex items-center gap-2 text-xs text-destructive">
             <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
             <span>高风险执行，需受控审批与可追踪回执。</span>
           </div>

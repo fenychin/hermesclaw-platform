@@ -609,7 +609,7 @@ export type HotReferenceVideoScalarWhereWithAggregatesInput = {
 
 export type HotReferenceVideoCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   platform: string
   videoId: string
   sourceUrl: string
@@ -643,7 +643,7 @@ export type HotReferenceVideoCreateInput = {
 
 export type HotReferenceVideoUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   platform: string
   videoId: string
   sourceUrl: string
@@ -745,7 +745,7 @@ export type HotReferenceVideoUncheckedUpdateInput = {
 
 export type HotReferenceVideoCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   platform: string
   videoId: string
   sourceUrl: string

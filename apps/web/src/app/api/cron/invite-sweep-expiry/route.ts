@@ -17,6 +17,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sweepExpiredInviteAssets } from "@/lib/server/invite/sweep-expiry"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { logger } from "@/lib/logger"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-sweep-expiry",
       detail: `Sweep completed: expiredTokens=${result.expiredTokens}, expiredCampaigns=${result.expiredCampaigns}`,
       riskLevel: "low",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         expiredTokens: result.expiredTokens,
         expiredCampaigns: result.expiredCampaigns,
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-sweep-expiry",
       detail: `Sweep failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: "medium",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         error: error instanceof Error ? error.message : String(error),
       },

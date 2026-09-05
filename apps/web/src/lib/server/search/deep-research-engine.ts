@@ -26,6 +26,7 @@ import {
 } from "@orrix/agent-os/kernel"
 import { callDeepSeekJson, callDeepSeekText, isProviderAvailable } from "../llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
@@ -352,7 +353,7 @@ export async function executeDeepResearch(
       targetId: `dr-${topic.slice(0, 32)}`,
       detail: `所有搜索引擎（multiSearch + Tavily + DuckDuckGo）均无结果，返回 degraded evidence`,
       riskLevel: "medium",
-      workspaceId: "default",
+      workspaceId: options.workspaceId ?? SYSTEM_WORKSPACE_ID,
     }).catch(() => {})
     return {
       topic,
@@ -386,7 +387,7 @@ export async function executeDeepResearch(
       targetId: `dr-${topic.slice(0, 32)}`,
       detail: `LLM 未配置，降级到 degraded evidence 模式（budget tier: ${resolvedTier}）`,
       riskLevel: "low",
-      workspaceId: "default",
+      workspaceId: options.workspaceId ?? SYSTEM_WORKSPACE_ID,
     }).catch(() => {})
     return {
       ...deepResearchFallback(topic, initialSearchResults),

@@ -215,7 +215,7 @@ export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
 
   if (error) {
     return (
-      <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+      <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
         <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
         <div>
           <p className="text-sm text-destructive font-medium">加载失败</p>
@@ -239,7 +239,7 @@ export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
   return (
     <div className="space-y-4">
       {/* 策略配置面板 */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+      <div className="rounded-lg border border-border bg-card p-4 space-y-4">
         <div className="flex items-center gap-2">
           <Settings2 className="size-4 text-brand" />
           <h3 className="text-sm font-semibold">MemoryPolicy 策略配置</h3>
@@ -256,13 +256,13 @@ export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
               <span
                 className={cn(
                   "text-sm font-mono font-bold",
-                  needsApproval ? "text-amber-600" : "text-brand",
+                  needsApproval ? "text-warning" : "text-brand",
                 )}
               >
                 {topK}
               </span>
               {needsApproval && (
-                <Badge variant="outline" className="text-[9px] border-amber-500/40 text-amber-600 bg-amber-500/5">
+                <Badge variant="outline" className="text-[9px] border-warning/40 text-warning bg-warning/5">
                   <Shield className="size-2.5 mr-0.5" />
                   需审批
                 </Badge>
@@ -279,7 +279,7 @@ export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
           />
           <div className="flex justify-between text-[9px] text-hint">
             <span>{TOPK_MIN}</span>
-            <span className="text-amber-500">{TOPK_APPROVAL_THRESHOLD}（审批阈值）</span>
+            <span className="text-warning">{TOPK_APPROVAL_THRESHOLD}（审批阈值）</span>
             <span>{TOPK_MAX}</span>
           </div>
         </div>
@@ -337,17 +337,17 @@ export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
 
         {/* 提交后审计信息 */}
         {lastAuditTraceId && (
-          <div className="flex items-start gap-2 rounded-md bg-emerald-500/5 border border-emerald-500/20 p-2.5">
-            <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 rounded-md bg-success/5 border border-success/20 p-2.5">
+            <CheckCircle2 className="size-3.5 text-success shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <p className="text-[10px] text-emerald-700 font-medium">
+              <p className="text-[10px] text-success font-medium">
                 审计已记录
               </p>
               <p className="text-[9px] text-muted-foreground font-mono">
                 traceId: {lastAuditTraceId}
               </p>
               {lastApprovalId && (
-                <p className="text-[9px] text-amber-600 font-mono">
+                <p className="text-[9px] text-warning font-mono">
                   approval: {lastApprovalId}
                 </p>
               )}

@@ -15,6 +15,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { getTavilyUsageStats, getTavilyCacheStats, isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { logger } from "@/lib/logger"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
         targetId: "tavily-monitor",
         detail: alert,
         riskLevel: "medium",
-        workspaceId: "default",
+        workspaceId: SYSTEM_WORKSPACE_ID,
       }).catch(() => {})
     }
 
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
         targetId: "tavily-monitor",
         detail: alert,
         riskLevel: "low",
-        workspaceId: "default",
+        workspaceId: SYSTEM_WORKSPACE_ID,
       }).catch(() => {})
     }
 

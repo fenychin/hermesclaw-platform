@@ -104,6 +104,11 @@ describe("EvolutionProposal（AGENTS §3.3 演化提案）", () => {
     expect(() => EvolutionProposalSchema.parse(minimal)).not.toThrow()
   })
 
+  it("workspaceId 缺失被拒（fail-closed，禁止静默归属共享 workspace）", () => {
+    const { workspaceId, ...rest } = valid
+    expect(() => EvolutionProposalSchema.parse(rest)).toThrow()
+  })
+
   it("harnessProposalId 可选", () => {
     const { harnessProposalId, ...rest } = valid
     expect(() => EvolutionProposalSchema.parse(rest)).not.toThrow()

@@ -1,8 +1,8 @@
 # L.14 修复：实例状态面板新建连接 - 端到端验证
 
 $tests = @(
-  @{ name = "POST /api/runtime/leases (新建连接)"; method = "POST"; url = "http://localhost:3000/api/runtime/leases"; body = '{"workspaceId":"default","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}' }
-  @{ name = "GET /api/runtime/instances?workspaceId=default (列表)"; method = "GET"; url = "http://localhost:3000/api/runtime/instances?workspaceId=default"; body = $null }
+  @{ name = "POST /api/runtime/leases (新建连接)"; method = "POST"; url = "http://localhost:3000/api/runtime/leases"; body = '{"workspaceId":"ws-admin","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}' }
+  @{ name = "GET /api/runtime/instances?workspaceId=ws-admin (列表)"; method = "GET"; url = "http://localhost:3000/api/runtime/instances?workspaceId=ws-admin"; body = $null }
   @{ name = "GET /settings/runtime (页面)"; method = "GET"; url = "http://localhost:3000/settings/runtime"; body = $null }
 )
 

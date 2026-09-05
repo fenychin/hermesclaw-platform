@@ -21,17 +21,17 @@ interface TaskDispatchBannerProps {
 }
 
 const automationBadge: Record<string, { label: string; color: string }> = {
-  L1: { label: "L1 全自动", color: "bg-muted text-muted-foreground" },
-  L2: { label: "L2 建议执行", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
-  L3: { label: "L3 需确认", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
-  L4: { label: "L4 禁止自动", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+  L1: { label: "L1 全自动", color: "bg-muted/50 text-muted-foreground border-border" },
+  L2: { label: "L2 建议执行", color: "bg-info/10 text-info border-info/20" },
+  L3: { label: "L3 需确认", color: "bg-warning/10 text-warning border-warning/20" },
+  L4: { label: "L4 禁止自动", color: "bg-danger/10 text-danger border-danger/20" },
 };
 
 const riskBadge: Record<string, { label: string; color: string }> = {
-  low: { label: "低风险", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
-  medium: { label: "中风险", color: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" },
-  high: { label: "高风险", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400" },
-  critical: { label: "严重风险", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+  low: { label: "低风险", color: "bg-success/10 text-success border-success/20" },
+  medium: { label: "中风险", color: "bg-warning/10 text-warning border-warning/20" },
+  high: { label: "高风险", color: "bg-warning/10 text-warning border-warning/20" },
+  critical: { label: "严重风险", color: "bg-danger/10 text-danger border-danger/20" },
 };
 
 function formatDuration(ms: number): string {
@@ -59,7 +59,7 @@ export function TaskDispatchBanner({
   const rMeta = riskBadge[riskLevel] ?? riskBadge.low;
 
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm shadow-sm">
+    <div className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm ">
       {/* 左侧图标 */}
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
         <FileCode className="size-4 text-primary" />
@@ -79,7 +79,7 @@ export function TaskDispatchBanner({
             {rMeta.label}
           </span>
           {fallback && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning border border-warning/20">
               <AlertTriangle className="size-2.5" />
               意图降级
             </span>

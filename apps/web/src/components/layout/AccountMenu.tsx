@@ -248,17 +248,19 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             <span className="flex-1 text-left">{ta("settings")}</span>
           </button>
 
-          {/* 推荐奖励 */}
-          <button
-            onClick={() => {
-              closeMenu();
-              router.push("/rewards");
-            }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            <Gift className="size-4 text-muted-foreground" />
-            <span className="flex-1 text-left">{ta("rewards")}</span>
-          </button>
+          {/* 推荐奖励（仅全局管理员可见）—— 功能未完成开发，普通用户暂不展示 */}
+          {isGlobalAdmin && (
+            <button
+              onClick={() => {
+                closeMenu();
+                router.push("/rewards");
+              }}
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
+            >
+              <Gift className="size-4 text-muted-foreground" />
+              <span className="flex-1 text-left">{ta("rewards")}</span>
+            </button>
+          )}
 
           {/* 语言 */}
           <button
@@ -332,7 +334,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         {...props}
         title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || ta("fallbackUser")) : undefined}
         className={cn(
-          "flex items-center rounded-xl bg-card hover:bg-accent transition-all duration-150 outline-none select-none cursor-pointer",
+          "flex items-center rounded-lg bg-card hover:bg-accent transition-all duration-150 outline-none select-none cursor-pointer",
           collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "h-9 gap-2 pl-1.5 pr-2"
         )}
       >
@@ -392,7 +394,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         side={side}
         align={align}
         sideOffset={6}
-        className="w-[240px] bg-card border border-border rounded-lg p-4 shadow-xl z-50 transition-transform"
+        className="w-[240px] bg-card border border-border rounded-lg p-4 shadow-lg z-50 transition-transform"
       >
         {renderMenuContent(() => setMenuOpen(false))}
       </PopoverContent>

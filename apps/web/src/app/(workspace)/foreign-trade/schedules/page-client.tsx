@@ -196,7 +196,7 @@ export function SchedulesPageClient() {
   if (isError) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-12 gap-3">
-        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4 max-w-md">
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4 max-w-md">
           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-danger font-medium">定时任务加载失败</p>
@@ -224,7 +224,7 @@ export function SchedulesPageClient() {
       {/* 页面标题 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-brand/10 flex items-center justify-center">
+          <div className="size-9 rounded-lg bg-brand/10 flex items-center justify-center">
             <Timer className="size-5 text-brand" />
           </div>
           <div>
@@ -237,7 +237,7 @@ export function SchedulesPageClient() {
         <button
           type="button"
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand/90 transition-colors"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand text-brand-foreground text-sm font-medium hover:bg-brand/90 transition-colors"
         >
           <Plus className="size-4" />
           新建任务
@@ -246,7 +246,7 @@ export function SchedulesPageClient() {
 
       {/* 创建表单 */}
       {showCreate && (
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+        <div className="bg-card border border-border rounded-lg p-5 space-y-4">
           <h3 className="text-sm font-semibold text-foreground">新建定时任务</h3>
 
           <div className="space-y-3">
@@ -309,7 +309,7 @@ export function SchedulesPageClient() {
               type="button"
               onClick={handleSubmit}
               disabled={createMutation.isPending}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand text-brand-foreground text-sm font-medium hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               {createMutation.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -345,7 +345,7 @@ export function SchedulesPageClient() {
             <div
               key={s.id}
               className={cn(
-                "bg-card border border-border rounded-xl p-4 space-y-3 transition-colors",
+                "bg-card border border-border rounded-lg p-4 space-y-3 transition-colors",
                 !s.enabled && "opacity-60",
               )}
             >
@@ -408,7 +408,7 @@ export function SchedulesPageClient() {
       {/* 二次确认弹窗 */}
       {toggleConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-card border border-border rounded-xl p-6 max-w-sm w-full mx-4 shadow-2xl space-y-4">
+          <div className="bg-card border border-border rounded-lg p-6 max-w-sm w-full mx-4 shadow-lg space-y-4">
             <div className="flex items-start gap-3">
               <AlertCircle className="size-5 text-warning shrink-0 mt-0.5" />
               <div>
@@ -435,10 +435,10 @@ export function SchedulesPageClient() {
                 onClick={confirmToggle}
                 disabled={toggleMutation.isPending}
                 className={cn(
-                  "px-4 py-2 rounded-lg text-sm font-medium text-white transition-colors disabled:opacity-50",
+                  "px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50",
                   toggleConfirm.newEnabled
-                    ? "bg-brand hover:bg-brand/90"
-                    : "bg-danger hover:bg-danger/90",
+                    ? "bg-brand text-brand-foreground hover:bg-brand/90"
+                    : "bg-danger text-destructive-foreground hover:bg-danger/90",
                 )}
               >
                 {toggleMutation.isPending ? (

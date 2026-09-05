@@ -137,7 +137,7 @@ export default function ProjectsPage() {
           actions={
             <Button
               onClick={() => setDialogOpen(true)}
-              className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-xl px-4 py-2 flex items-center gap-1.5 h-10 shadow-sm"
+              className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-md px-4 py-2 flex items-center gap-1.5 h-10 "
             >
               <Plus className="size-4" />
               新建空间
@@ -202,7 +202,7 @@ export default function ProjectsPage() {
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-40 bg-accent/20 border border-border/30 rounded-2xl animate-pulse" />
+                <div key={i} className="h-40 bg-accent/20 border border-border/30 rounded-lg animate-pulse" />
               ))}
             </div>
           ) : filteredProjects.length === 0 ? (
@@ -246,7 +246,7 @@ export default function ProjectsPage() {
                 return (
                   <div
                     key={col.key}
-                    className="flex flex-col gap-2 bg-accent/10 border border-border/40 rounded-xl p-2.5 min-h-[200px]"
+                    className="flex flex-col gap-2 bg-accent/10 border border-border/40 rounded-lg p-2.5 min-h-[200px]"
                   >
                     <div className="flex items-center justify-between px-1 py-1">
                       <span className="text-xs font-semibold text-foreground">{col.label}</span>
@@ -319,7 +319,7 @@ function adaptProject(project: any): ProjectListItem {
       const activeAgents = project.activeAgents
         ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
         : ["Quincy", "Leon"];
-      const colors = ["bg-primary text-primary-foreground", "bg-brand-blue text-white", "bg-success text-success-foreground"];
+      const colors = ["bg-primary text-primary-foreground", "bg-brand-blue text-brand-foreground", "bg-success text-success-foreground"];
       return activeAgents.map((name: string, index: number) => ({
         id: `agent-${index}`,
         name,

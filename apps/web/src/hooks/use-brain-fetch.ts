@@ -10,7 +10,7 @@ interface FetchResponse<T> {
 
 export function useBrainFetch<T>(
   fetchFn: (workspaceId: string) => Promise<FetchResponse<T>>,
-  workspaceId: string = "default"
+  workspaceId: string
 ) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);

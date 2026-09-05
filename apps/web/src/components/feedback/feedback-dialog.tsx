@@ -111,11 +111,11 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
   }, []);
 
   const intentColorMap: Record<string, string> = {
-    bug: "bg-red-500/10 text-red-600 border-red-500/20",
-    feature: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-    question: "bg-amber-500/10 text-amber-600 border-amber-500/20",
-    complaint: "bg-orange-500/10 text-orange-600 border-orange-500/20",
-    other: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+    bug: "bg-destructive/10 text-destructive border-destructive/20",
+    feature: "bg-info/10 text-info border-info/20",
+    question: "bg-warning/10 text-warning border-warning/20",
+    complaint: "bg-warning/10 text-warning border-warning/20",
+    other: "bg-muted/50 text-muted-foreground border-border/40",
   };
 
   return (
@@ -177,7 +177,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                 {analysis.intentLabel}
               </span>
               {!analysis.isClear && (
-                <span className="inline-flex items-center gap-1 text-xs text-amber-600">
+                <span className="inline-flex items-center gap-1 text-xs text-warning">
                   <AlertCircle className="size-3" />
                   描述需补充
                 </span>
@@ -186,14 +186,14 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
 
             {/* 待补充问题 */}
             {analysis.clarifyingQuestions.length > 0 && (
-              <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
-                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
+              <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
+                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-warning">
                   <Lightbulb className="size-3.5" />
                   建议补充以下信息：
                 </div>
                 <ul className="space-y-1">
                   {analysis.clarifyingQuestions.map((q, i) => (
-                    <li key={i} className="text-xs text-amber-700/90">
+                    <li key={i} className="text-xs text-warning/90">
                       {i + 1}. {q}
                     </li>
                   ))}
@@ -227,7 +227,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
         {/* Step: 完成 */}
         {step === "done" && (
           <div className="flex flex-col items-center justify-center py-6 space-y-2">
-            <CheckCircle2 className="size-10 text-green-500" />
+            <CheckCircle2 className="size-10 text-success" />
             <p className="text-sm text-muted-foreground">反馈已记录，管理员将跟进处理。</p>
           </div>
         )}
@@ -235,8 +235,8 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
         {/* Step: 错误 */}
         {step === "error" && (
           <div className="flex flex-col items-center justify-center py-6 space-y-2">
-            <AlertCircle className="size-10 text-red-500" />
-            <p className="text-sm text-red-600">{errorMsg}</p>
+            <AlertCircle className="size-10 text-destructive" />
+            <p className="text-sm text-destructive">{errorMsg}</p>
           </div>
         )}
 

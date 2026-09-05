@@ -65,7 +65,7 @@ export function NewProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[480px] sm:max-w-[480px] rounded-2xl border border-border bg-popover p-6">
+      <DialogContent className="max-w-[480px] sm:max-w-[480px] rounded-lg border border-border bg-popover p-6">
         <DialogHeader className="mb-4">
           <DialogTitle className="text-foreground text-lg font-semibold">
             新建项目空间
@@ -128,11 +128,11 @@ export function NewProjectDialog({
               type="button"
               variant="outline"
               onClick={handleCancel}
-              className="rounded-xl"
+              className="rounded-lg"
             >
               取消
             </Button>
-            <Button type="submit" className="bg-primary text-primary-foreground rounded-xl">
+            <Button type="submit" className="bg-primary text-primary-foreground rounded-lg">
               创建
             </Button>
           </DialogFooter>

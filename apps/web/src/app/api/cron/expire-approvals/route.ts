@@ -1,5 +1,6 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import { expireStaleCheckpoints } from '@/lib/server/approval'
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
       targetId: 'expire-approvals',
       detail: `Stale approvals sweep completed. Expired count: ${result.expired}`,
       riskLevel: 'low',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return ApiResponse.ok({ expired: result.expired })
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
       targetId: 'expire-approvals',
       detail: `Stale approvals sweep failed: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'default'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return NextResponse.json({

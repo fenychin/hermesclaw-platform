@@ -42,6 +42,7 @@ import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 import {
   CronContinuityService,
@@ -205,7 +206,7 @@ export async function GET(request: Request) {
         `刷新 ${summary.snapshotsRefreshed},暂停 ${summary.snapshotsPaused},` +
         `恢复 ${summary.snapshotsResumed},错误 ${summary.errors.length} 个,耗时 ${summary.durationMs}ms`,
       riskLevel: auditRiskLevel,
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         ...summary,
         // traceId 显式置后,避免被 summary 展开覆盖
@@ -244,7 +245,7 @@ export async function GET(request: Request) {
       targetId: traceId,
       detail: `连续性对账 cron 失败: ${msg}`,
       riskLevel: "high",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: { traceId, error: msg, partialSummary: summary },
     }).catch(() => {})
 

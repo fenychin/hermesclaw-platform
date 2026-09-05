@@ -93,14 +93,14 @@ export interface ChatCreatorDialogProps {
 }
 
 const MODEL_ICON: Record<string, React.ReactNode> = {
-  "Seedance 2.5": <Sparkles className="size-4 text-cyan-400" />,
-  "Seedance 2.0": <Sparkles className="size-4 text-cyan-400" />,
-  "MinMax H3": <Zap className="size-4 text-emerald-400" />,
-  "Kling V3": <Zap className="size-4 text-amber-400" />,
-  "Veo 3.1": <Layers className="size-4 text-blue-400" />,
-  "GPT Image 2": <ImageIcon className="size-4 text-emerald-400" />,
-  "Nano Banana 2": <ImageIcon className="size-4 text-amber-400" />,
-  "Seedream-5.0-pro": <ImageIcon className="size-4 text-purple-400" />,
+  "Seedance 2.5": <Sparkles className="size-4 text-info" />,
+  "Seedance 2.0": <Sparkles className="size-4 text-info" />,
+  "MinMax H3": <Zap className="size-4 text-success" />,
+  "Kling V3": <Zap className="size-4 text-warning" />,
+  "Veo 3.1": <Layers className="size-4 text-info" />,
+  "GPT Image 2": <ImageIcon className="size-4 text-success" />,
+  "Nano Banana 2": <ImageIcon className="size-4 text-warning" />,
+  "Seedream-5.0-pro": <ImageIcon className="size-4 text-info" />,
 };
 
 const REFERENCE_MODES = [
@@ -238,15 +238,15 @@ export function ChatCreatorDialog({
   const disabled = !intent.trim() || busy;
 
   return (
-    <div className="w-full rounded-2xl bg-card/90 p-1.5 shadow-sm backdrop-blur-sm">
-      <div className="relative rounded-xl bg-background/80 px-5 pb-3.5 pt-4">
+    <div className="w-full rounded-lg bg-card/90 p-1.5  backdrop-blur-sm">
+      <div className="relative rounded-lg bg-background/80 px-5 pb-3.5 pt-4">
         {/* 输入区：左 + 参考内容 / 中 输入 / 右 AI 优化 */}
         <div className="flex items-start gap-3.5">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             title="点击本地上传视频 / 参考图 / 声音样本"
-            className="flex size-14 shrink-0 rotate-[15deg] flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-border/70 bg-card/80 text-[10px] text-muted-foreground transition-transform duration-300 ease-out hover:rotate-0 hover:border-brand/50 hover:text-foreground"
+            className="flex size-14 shrink-0 rotate-[15deg] flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border/70 bg-card/80 text-[10px] text-muted-foreground transition-transform duration-300 ease-out hover:rotate-0 hover:border-brand/50 hover:text-foreground"
           >
             <Plus className="size-4" />
             参考内容
@@ -271,7 +271,7 @@ export function ChatCreatorDialog({
 
             {/* planned Agent 内联提示（对话即交付） */}
             {plannedNotice && (
-              <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning">
                 <Clock className="size-3.5 shrink-0" />
                 「{agent.name}」即将上线，当前能力：{agent.capabilities.join(" · ")}。可先用「爆款复刻」开始创作。
                 <button type="button" onClick={() => setPlannedNotice(false)} className="ml-auto hover:text-foreground"><X className="size-3.5" /></button>
@@ -349,7 +349,7 @@ export function ChatCreatorDialog({
         {authOpen && (
           isPromo ? (
             /* 促销视频：商品链接必填（自有商品，无授权声明要求） */
-            <div className="mt-3 rounded-xl border border-border/60 bg-card p-3">
+            <div className="mt-3 rounded-lg border border-border/60 bg-card p-3">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-medium">
                 <Link2 className="size-3.5 text-brand" />
                 确认商品链接（仅解析自有/授权推广的商品页）
@@ -372,7 +372,7 @@ export function ChatCreatorDialog({
             </div>
           ) : (
             /* 爆款复刻 / 数字人：授权声明确认 */
-            <div className="mt-3 rounded-xl border border-border/60 bg-card p-3">
+            <div className="mt-3 rounded-lg border border-border/60 bg-card p-3">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-medium">
                 <FileCheck className="size-3.5 text-brand" />
                 {isAvatar ? "生成前请确认授权声明（数字人形象与口播内容原创）" : "生成前请确认授权声明（反拆仅复用结构节奏，台词与画面原创）"}
@@ -405,12 +405,12 @@ export function ChatCreatorDialog({
       </div>
 
       {/* 底边栏 */}
-      <div className="mt-1 flex items-center gap-2 rounded-xl bg-card/60 px-2 py-2">
+      <div className="mt-1 flex items-center gap-2 rounded-lg bg-card/60 px-2 py-2">
         {/* 模型选择（按类别过滤） */}
         <DropdownMenu>
           <DropdownMenuTrigger>
-            <div className="flex cursor-default items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
-              {MODEL_ICON[effModel] ?? <Sparkles className="size-4 text-cyan-400" />}
+            <div className="flex cursor-default items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
+              {MODEL_ICON[effModel] ?? <Sparkles className="size-4 text-info" />}
               <span className="hidden font-medium sm:inline">{modelOption.label}</span>
               <span className="text-muted-foreground sm:hidden">{modelOption.label.split(" ")[0]}</span>
             </div>
@@ -419,7 +419,7 @@ export function ChatCreatorDialog({
             {modelList.map((m) => (
               <DropdownMenuItem key={m.value} onClick={() => setCurrentModel(m.value)}>
                 <div className="flex w-full items-center gap-2.5">
-                  {MODEL_ICON[m.value] ?? <Sparkles className="size-4 text-cyan-400" />}
+                  {MODEL_ICON[m.value] ?? <Sparkles className="size-4 text-info" />}
                   <div className="flex-1">
                     <div className="flex items-center justify-between text-sm">
                       <span>{m.label}</span>
@@ -437,7 +437,7 @@ export function ChatCreatorDialog({
         {isVideo && (
           <DropdownMenu>
             <DropdownMenuTrigger>
-              <div className="flex cursor-default items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
+              <div className="flex cursor-default items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
                 <span className="font-medium">{REFERENCE_MODES.find((r) => r.value === referenceMode)?.label}</span>
               </div>
             </DropdownMenuTrigger>
@@ -460,7 +460,7 @@ export function ChatCreatorDialog({
         {/* 聚合设置：视频 = 清晰度|时长|比例；图像 = 清晰度|张数|比例 */}
         <DropdownMenu>
           <DropdownMenuTrigger>
-            <div className="flex cursor-default items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
+            <div className="flex cursor-default items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2 text-xs transition-colors hover:bg-accent">
               <span className="text-muted-foreground">{resolutionOption.label}</span>
               {isVideo ? (
                 <>
@@ -561,7 +561,7 @@ export function ChatCreatorDialog({
             type="button"
             onClick={onOpenWizard}
             title="3 步向导 + 批量生产"
-            className="hidden items-center gap-1 rounded-xl border border-border/60 bg-background px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:flex"
+            className="hidden items-center gap-1 rounded-md border border-border/60 bg-background px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:flex"
           >
             <Layers className="size-3.5" />
             深度模式

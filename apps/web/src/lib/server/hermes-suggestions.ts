@@ -22,6 +22,7 @@ import {
   isProviderAvailable,
   DEFAULT_ANTHROPIC_MODEL,
 } from "@/lib/server/llm-provider"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import type {
   HermesSuggestion,
   HermesSuggestionsResult,
@@ -326,7 +327,7 @@ export async function generateHermesSuggestions(): Promise<HermesSuggestionsResu
     taskType: "analysis",
     riskLevel: "low",
     estimatedTokens: Math.ceil((SYSTEM_PROMPT.length + prompt.length) / 4),
-    workspaceId: "default",
+    workspaceId: SYSTEM_WORKSPACE_ID, // Hermes 平台级建议生成，模型路由审计落系统工作区
   })
 
   let generated: { suggestions: HermesSuggestion[]; model: string }

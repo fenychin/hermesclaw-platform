@@ -27,6 +27,7 @@ import {
 import { writeAuditLog } from "@/lib/server/audit"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { rateLimitDistributed } from "@/lib/rate-limit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 // P3 N-11 修复：reason 字段长度限制
 const rejectBodySchema = z.object({
@@ -67,7 +68,7 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
 
     // 1. 取出 entry，校验状态（C-03 修复：按 workspaceId 隔离，防止跨 workspace 越权拒绝）
     const entry = await prisma.waitlistEntry.findFirst({
-      where: { id: entryId, workspaceId },
+      where: { id: entryId, workspaceId: { in: [workspaceId, SYSTEM_WORKSPACE_ID] } },
       select: { id: true, status: true, email: true, emailFingerprint: true },
     })
     if (!entry) {

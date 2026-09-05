@@ -204,7 +204,7 @@ export default function MobileApprovalsPage() {
                 key={proposal.id}
                 type="button"
                 className={cn(
-                  "bg-card rounded-2xl p-4 text-left w-full",
+                  "bg-card rounded-lg p-4 text-left w-full",
                   "border border-border/50 transition-colors",
                   "active:bg-accent touch-manipulation",
                 )}
@@ -213,7 +213,7 @@ export default function MobileApprovalsPage() {
                 <div className="flex items-start gap-3 mb-3">
                   <div
                     className={cn(
-                      "shrink-0 rounded-xl p-2",
+                      "shrink-0 rounded-md p-2",
                       proposal.riskLevel === "high"
                         ? "bg-danger/10"
                         : proposal.riskLevel === "medium"
@@ -258,7 +258,7 @@ export default function MobileApprovalsPage() {
                 </div>
 
                 {/* 变更清单 */}
-                <div className="bg-accent/50 rounded-xl p-3 mb-3">
+                <div className="bg-accent/50 rounded-lg p-3 mb-3">
                   <p className="text-muted-foreground text-[10px] font-medium mb-1.5 uppercase tracking-wider">
                     变更内容
                   </p>
@@ -307,7 +307,7 @@ export default function MobileApprovalsPage() {
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
-                      className="flex-1 bg-danger/10 text-danger/50 rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
+                      className="flex-1 bg-danger/10 text-danger/50 rounded-md py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
                       驳回（暂未开放）
                     </button>
@@ -317,7 +317,7 @@ export default function MobileApprovalsPage() {
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
-                      className="flex-1 bg-success/10 text-success/50 rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
+                      className="flex-1 bg-success/10 text-success/50 rounded-md py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
                       批准（暂未开放）
                     </button>

@@ -91,8 +91,8 @@ const HEALTH_META: Record<
 
 export default function RuntimePage() {
   const { workspace } = useWorkspaceData()
-  // 兜底链：undefined / null / 空字符串都降级到 "default"（dev 环境无登录时硬编码空 id）
-  const workspaceId = workspace?.id?.trim() || "default"
+  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作订阅标识）
+  const workspaceId = workspace?.id?.trim() || ""
 
   // M11 升级：改用 SSE 订阅（§L.3.3 真实推送 + §L.3.5 状态解耦）
   const { instances, isLoading, error, connectionStatus, refresh } =
@@ -276,8 +276,8 @@ export default function RuntimePage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { key: "total", label: "实例总数", color: "text-foreground" },
-          { key: "hermes", label: "Hermes 侧", color: "text-brand-blue" },
-          { key: "openclaw", label: "OpenClaw 侧", color: "text-brand" },
+          { key: "hermes", label: `${DOMAIN_LABEL.hermes} 侧`, color: "text-brand-blue" },
+          { key: "openclaw", label: `${DOMAIN_LABEL.openclaw} 侧`, color: "text-brand" },
           { key: "healthy", label: "健康实例", color: "text-success" },
         ].map((s) => (
           <div
@@ -326,8 +326,8 @@ export default function RuntimePage() {
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
         {([
           { v: "all", l: "全部" },
-          { v: "hermes", l: "Hermes 侧" },
-          { v: "openclaw", l: "OpenClaw 侧" },
+          { v: "hermes", l: `${DOMAIN_LABEL.hermes} 侧` },
+          { v: "openclaw", l: `${DOMAIN_LABEL.openclaw} 侧` },
         ] as const).map((t) => (
           <button
             key={t.v}
@@ -335,7 +335,7 @@ export default function RuntimePage() {
             className={cn(
               "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
               domainFilter === t.v
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                ? "bg-primary text-primary-foreground border-primary "
                 : "border-border text-muted-foreground hover:bg-accent/40",
             )}
           >
@@ -368,7 +368,7 @@ export default function RuntimePage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <TerminalIcon className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无活跃 Runtime 实例</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -401,7 +401,7 @@ export default function RuntimePage() {
                 data-testid={`runtime-card-${instance.runtimeId}`}
                 className={cn(
                   "bg-card border border-border rounded-lg p-4 space-y-3",
-                  "hover:border-primary/30 hover:shadow-sm transition-all",
+                  "hover:border-primary/30 hover: transition-all",
                 )}
               >
                 {/* 顶部 */}

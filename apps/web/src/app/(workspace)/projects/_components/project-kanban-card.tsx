@@ -45,7 +45,7 @@ export function ProjectKanbanCard({
     <div
       onClick={() => onOpenDetail?.(project)}
       className={cn(
-        "relative bg-card rounded-xl border border-border p-3.5 hover:border-primary/40 transition-all cursor-pointer flex flex-col gap-2 group",
+        "relative bg-card rounded-lg border border-border p-3.5 hover:border-primary/40 transition-all cursor-pointer flex flex-col gap-2 group",
         className,
       )}
     >
@@ -55,7 +55,7 @@ export function ProjectKanbanCard({
           type="button"
           onClick={handleBadgeClick}
           title="存在高风险未审批任务，点击查看"
-          className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-danger text-white px-1.5 py-0.5 text-[9px] font-semibold shadow-sm hover:bg-danger/90"
+          className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-danger text-destructive-foreground px-1.5 py-0.5 text-[9px] font-semibold  hover:bg-danger/90"
         >
           <AlertCircle className="size-2.5" />
           待审批

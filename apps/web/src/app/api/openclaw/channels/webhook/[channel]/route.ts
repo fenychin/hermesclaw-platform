@@ -82,6 +82,8 @@ const FeishuCredsSchema = z.object({
   appId: z.string().min(1),
   appSecret: z.string().min(1),
   verificationToken: z.string().min(1),
+  // 加密模式事件验签（可选）：缺失时普通事件 fail-closed（路由层 401）
+  encryptKey: z.string().optional(),
 })
 
 const WecomCredsSchema = z.object({

@@ -299,7 +299,7 @@ export type VoiceTrackScalarWhereWithAggregatesInput = {
 
 export type VoiceTrackCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   audioAssetId: string
@@ -310,7 +310,7 @@ export type VoiceTrackCreateInput = {
 
 export type VoiceTrackUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   audioAssetId: string
@@ -343,7 +343,7 @@ export type VoiceTrackUncheckedUpdateInput = {
 
 export type VoiceTrackCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   audioAssetId: string

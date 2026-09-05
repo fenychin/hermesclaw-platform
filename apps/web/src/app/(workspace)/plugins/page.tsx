@@ -101,7 +101,7 @@ function ExternalPluginCard({
 }) {
   const isCommunity = trust?.trust === "community";
   return (
-    <div className="bg-card border-border rounded-2xl border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
+    <div className="bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="text-2xl shrink-0">{plugin.icon}</span>
@@ -115,7 +115,7 @@ function ExternalPluginCard({
               </Link>
               {trust && (isCommunity ? (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shrink-0"
+                  className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
                   title={trust.hint}
                 >
                   <AlertTriangle className="size-2.5" />
@@ -123,19 +123,19 @@ function ExternalPluginCard({
                 </span>
               ) : (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-500 shrink-0"
+                  className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-1.5 py-0.5 text-[10px] font-semibold text-info shrink-0"
                   title={trust.hint}
                 >
                   <BadgeCheck className="size-2.5" />
                   {trust.label}
                 </span>
               ))}
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500 shrink-0">
+              <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0">
                 <Star className="size-2.5 fill-current" />
                 {formatStars(plugin.stars)}
               </span>
               {installed && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500 shrink-0">
+                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
                   <CheckCircle2 className="size-2.5" />
                   已安装
                 </span>
@@ -157,7 +157,7 @@ function ExternalPluginCard({
             <button
               type="button"
               onClick={() => onUninstall(plugin)}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
             >
               <Trash2 className="size-3" />
               卸载
@@ -169,7 +169,7 @@ function ExternalPluginCard({
               "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-colors",
               installed
                 ? "border border-border text-muted-foreground hover:bg-accent"
-                : "bg-brand text-white hover:bg-brand/90"
+                : "bg-brand text-brand-foreground hover:bg-brand/90"
             )}
           >
             {installed ? "管理" : "安装"}
@@ -460,7 +460,7 @@ export default function PluginsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="搜索插件"
             aria-label="搜索插件"
-            className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
+            className="w-full rounded-md border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
           />
         </div>
 
@@ -468,11 +468,11 @@ export default function PluginsPage() {
         {toast && (
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
+              "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
               toast.type === "success" &&
-                "border-emerald-500/20 bg-emerald-500/10 text-emerald-500",
+                "border-success/20 bg-success/10 text-success",
               toast.type === "error" &&
-                "border-red-500/20 bg-red-500/5 text-red-500"
+                "border-destructive/20 bg-destructive/5 text-destructive"
             )}
           >
             {toast.type === "success" ? (
@@ -490,7 +490,7 @@ export default function PluginsPage() {
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="bg-card border-border animate-pulse rounded-2xl border p-5 h-36"
+                className="bg-card border-border animate-pulse rounded-lg border p-5 h-36"
               />
             ))}
           </div>
@@ -567,7 +567,7 @@ export default function PluginsPage() {
             ))}
 
             {/* 对话框安装提示 */}
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-brand/20 bg-brand/5 py-3 text-xs text-muted-foreground">
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-3 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-brand animate-pulse" />
               没找到想要的插件？在对话框中直接发送 GitHub 仓库链接，AI 将读取安装说明并自动完成安装
             </div>
@@ -577,7 +577,7 @@ export default function PluginsPage() {
               href="https://github.com/topics/agent-plugins"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-xs text-muted-foreground hover:text-brand hover:border-brand/40 transition-colors"
+              className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border py-3 text-xs text-muted-foreground hover:text-brand hover:border-brand/40 transition-colors"
             >
               <ExternalLink className="size-3.5" />
               查看 GitHub agent-plugins 市场的更多插件
@@ -598,7 +598,7 @@ export default function PluginsPage() {
 
             {/* D4 降级提示：Runtime 暂不可用，回退 DB 已同步清单 */}
             {clawhubDegraded && (
-              <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-600 dark:text-amber-500">
+              <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-4 py-3 text-xs text-warning">
                 <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
                 <span>
                   技能运行时暂不可用（可能正在冷启动），以下为本地已同步清单，可能不完整；稍后可点击顶部刷新恢复完整市场。
@@ -611,12 +611,12 @@ export default function PluginsPage() {
                 {[1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className="bg-card border-border animate-pulse rounded-2xl border p-5 h-28"
+                    className="bg-card border-border animate-pulse rounded-lg border p-5 h-28"
                   />
                 ))}
               </div>
             ) : clawhubSkills.length === 0 ? (
-              <div className="flex items-center justify-center rounded-xl border border-dashed border-border py-8 text-xs text-muted-foreground">
+              <div className="flex items-center justify-center rounded-lg border border-dashed border-border py-8 text-xs text-muted-foreground">
                 <Store className="size-4 mr-2" />
                 暂无可用技能
               </div>
@@ -628,7 +628,7 @@ export default function PluginsPage() {
                   return (
                     <div
                       key={skill.name}
-                      className="bg-card border-border rounded-2xl border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80"
+                      className="bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
@@ -652,14 +652,14 @@ export default function PluginsPage() {
                                 </span>
                               )}
                               {skill.installed && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500 shrink-0">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
                                   <CheckCircle2 className="size-2.5" />
                                   已安装
                                 </span>
                               )}
                               {blocked && (
                                 <span
-                                  className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shrink-0"
+                                  className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
                                   title="该技能当前不可安装（未满足运行条件或不在允许清单内）"
                                 >
                                   <AlertTriangle className="size-2.5" />
@@ -680,7 +680,7 @@ export default function PluginsPage() {
                               type="button"
                               onClick={() => handleClawhubUninstall(skill)}
                               disabled={busy}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
                             >
                               <RefreshCw className={cn("size-3", busy && "animate-spin")} />
                               卸载
@@ -690,7 +690,7 @@ export default function PluginsPage() {
                               type="button"
                               onClick={() => handleClawhubInstall(skill)}
                               disabled={busy || blocked}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-brand text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-brand text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
                             >
                               <RefreshCw className={cn("size-3", busy && "animate-spin")} />
                               安装

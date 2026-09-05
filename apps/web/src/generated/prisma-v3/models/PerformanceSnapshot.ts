@@ -363,7 +363,7 @@ export type PerformanceSnapshotScalarWhereWithAggregatesInput = {
 
 export type PerformanceSnapshotCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   platform: string
   snapshotAt: Date | string
@@ -378,7 +378,7 @@ export type PerformanceSnapshotCreateInput = {
 
 export type PerformanceSnapshotUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   platform: string
   snapshotAt: Date | string
@@ -423,7 +423,7 @@ export type PerformanceSnapshotUncheckedUpdateInput = {
 
 export type PerformanceSnapshotCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   platform: string
   snapshotAt: Date | string

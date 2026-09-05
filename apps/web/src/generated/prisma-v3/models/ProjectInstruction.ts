@@ -254,7 +254,7 @@ export type ProjectInstructionScalarWhereWithAggregatesInput = {
 
 export type ProjectInstructionCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   content: string
   version?: string
   updatedAt?: Date | string
@@ -265,7 +265,7 @@ export type ProjectInstructionCreateInput = {
 export type ProjectInstructionUncheckedCreateInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   content: string
   version?: string
   updatedAt?: Date | string
@@ -295,7 +295,7 @@ export type ProjectInstructionUncheckedUpdateInput = {
 export type ProjectInstructionCreateManyInput = {
   id?: string
   projectId: string
-  workspaceId?: string
+  workspaceId: string
   content: string
   version?: string
   updatedAt?: Date | string
@@ -390,7 +390,7 @@ export type ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput = {
 
 export type ProjectInstructionCreateWithoutProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   content: string
   version?: string
   updatedAt?: Date | string
@@ -399,7 +399,7 @@ export type ProjectInstructionCreateWithoutProjectInput = {
 
 export type ProjectInstructionUncheckedCreateWithoutProjectInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   content: string
   version?: string
   updatedAt?: Date | string

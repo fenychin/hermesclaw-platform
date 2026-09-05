@@ -95,7 +95,7 @@ export async function executeSkillNode(
 ): Promise<NodeExecutionResult> {
   const config = node.config ?? {}
   const skillId = typeof config.skillId === 'string' ? config.skillId : null
-  const workspaceId = ctx.workspaceId ?? 'default'
+  const workspaceId = ctx.workspaceId
 
   // 1. 校验 skillId
   if (!skillId) {

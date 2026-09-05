@@ -67,6 +67,9 @@ function randomFloat(min: number, max: number): number {
 
 // ─── 事件生成器 ────────────────────────────────────────────────────────
 
+// default 共享工作区已退役：mock 演示事件统一落 admin 个人沙箱，避免污染真实租户事件流
+const MOCK_WORKSPACE_ID = "ws-admin"
+
 function generateFlowTick(): IntelFlowTick {
   return {
     eventType: "intel.flow.tick",
@@ -75,8 +78,7 @@ function generateFlowTick(): IntelFlowTick {
     volumeIndex: randomFloat(20, 95),
     region: pick(REGIONS),
     version: "1.0.0",
-    // 2026-08-10 租户隔离修复：mock 数据属默认演示租户，避免污染真实租户事件流
-    workspaceId: "default",
+    workspaceId: MOCK_WORKSPACE_ID,
   }
 }
 
@@ -91,7 +93,7 @@ function generateSignal(): IntelSignalDetected {
     source: template.source,
     detectedAt: new Date().toISOString(),
     version: "1.0.0",
-    workspaceId: "default",
+    workspaceId: MOCK_WORKSPACE_ID,
   }
 }
 
@@ -111,7 +113,7 @@ function generateAlert(): IntelAlertTactical {
     triggeredAt: new Date().toISOString(),
     linkedSignalIds: [],
     version: "1.0.0",
-    workspaceId: "default",
+    workspaceId: MOCK_WORKSPACE_ID,
   }
 }
 
@@ -125,7 +127,7 @@ function generateHeartbeat(): IntelAgentHeartbeat {
     nextRunAt: new Date(Date.now() + 30_000).toISOString(),
     heartbeatAt: new Date().toISOString(),
     version: "1.0.0",
-    workspaceId: "default",
+    workspaceId: MOCK_WORKSPACE_ID,
   }
 }
 

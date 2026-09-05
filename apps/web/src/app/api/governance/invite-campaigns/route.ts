@@ -15,7 +15,6 @@
  */
 
 import { NextRequest, NextResponse } from "next/server"
-import { z } from "zod"
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
 // P6-3：默认运营行业包收敛为运行时配置（环境变量 DEFAULT_INDUSTRY_PACK_ID）
@@ -26,7 +25,6 @@ import {
 } from "@/lib/server/api-handler"
 import {
   CreateInviteCampaignRequestSchema,
-  InviteCampaignStatus,
   type CreateInviteCampaignResponse,
   AuditAction,
   normalizeEmail,
@@ -44,6 +42,48 @@ import {
 import { encryptRecipientBatch, encryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
+// P3-S1/S6：email 掩码化 + 治理读访问审计
+import { writeAuditLog } from "@/lib/server/audit"
+
+/**
+ * P3-S1：email 掩码显示（管理界面用途）。
+ * 保留域名与 local 前 2 字符 + 首字符，便于管理员辨认账户，
+ * 中段以 *** 掩码，杜绝完整明文经 API 响应暴露。
+ */
+function maskEmailForDisplay(_fingerprint: string, email: string): string {
+  const at = email.indexOf("@")
+  if (at <= 0) return "***"
+  const local = email.slice(0, at)
+  const domain = email.slice(at)
+  const head = local.slice(0, 2)
+  return `${head}***${domain}`
+}
+
+/**
+ * P3-S6：治理读访问审计。读操作失败不阻断主流程，但需留痕。
+ */
+async function writeGovernanceReadAudit(args: {
+  actor: string
+  workspaceId: string
+  targetId: string
+  detail: string
+}): Promise<void> {
+  try {
+    await writeAuditLog({
+      workspaceId: args.workspaceId,
+      actor: args.actor,
+      action: "governance.read.invite_campaigns",
+      targetType: "InviteCampaign",
+      targetId: args.targetId,
+      detail: args.detail,
+      riskLevel: "low",
+      triggeredBy: "user",
+      contextSnapshot: { op: "governance_read" },
+    })
+  } catch (err) {
+    console.error("[invite-campaigns] read audit failed", err)
+  }
+}
 
 function getBaseUrl(req: NextRequest): string {
   // 优先环境变量
@@ -451,6 +491,25 @@ export const GET = withRBAC(
       const url = new URL(request.url)
       const includeArchived =
         url.searchParams.get("includeArchived") === "true"
+      // P3-S1：明文邮箱默认不返回（maskedEmail 化）。
+      // 仅显式 revealEmail=true 且写访问审计后才返回明文（详情页单 campaign 查询场景）。
+      const revealEmail = url.searchParams.get("revealEmail") === "true"
+      // P3-S1：分页（默认 50，上限 200）
+      const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)
+      const pageSize = Math.min(
+        200,
+        Math.max(1, parseInt(url.searchParams.get("pageSize") ?? "50", 10) || 50),
+      )
+
+      // P3-S6：批量含明文读必须落访问审计（masked 列表读不落，避免刷屏）
+      if (revealEmail) {
+        await writeGovernanceReadAudit({
+          actor: ctx.userId ?? "system",
+          workspaceId: ctx.workspaceId,
+          targetId: "*",
+          detail: `治理列表读（含明文邮箱）: page=${page}, pageSize=${pageSize}, includeArchived=${includeArchived}`,
+        })
+      }
 
       // 修复 workspace 隔离过度：审批通过后创建的 InviteCampaign 存在于
       // 用户独立 workspace（ws-user-{uuid}）下，不在管理员 workspace 下。
@@ -469,47 +528,63 @@ export const GET = withRBAC(
         .map((w) => w.approvedCampaignId!)
         .filter(Boolean)
 
-      const campaigns = await prisma.inviteCampaign.findMany({
-        where: {
-          OR: [
-            {
-              workspaceId: ctx.workspaceId,
-              // 默认隐藏已归档（archivedAt IS NOT NULL 即视为已归档）；
-              // includeArchived=true 时不过滤，列表 UI 提供 toggle 切换
-              ...(includeArchived ? {} : { archivedAt: null }),
-            },
-            // 跨 workspace 邀约：通过 WaitlistEntry 关联的被审批通过的 campaign
-            // —— 这些 campaign 在用户独立 workspace 下，但管理员需要管理
-            ...(crossWorkspaceCampaignIds.length > 0
-              ? [{ campaignId: { in: crossWorkspaceCampaignIds } }]
-              : []),
-          ],
-        },
-        orderBy: { createdAt: "desc" },
-        include: {
-          tokens: {
-            select: {
-              tokenId: true,
-              email: true,
-              emailFingerprint: true,
-              status: true,
-              expiresAt: true,
-              redeemedAt: true,
-              redeemedByUserId: true,
-              revokedAt: true,
-              // P2 修复断点 E：关联 TesterWorkspaceBinding 以取 bindingId
-              // 原前端链接用 tokenId 跳转 /invite-onboarding/[bindingId] 导致 404
-              bindings: {
-                select: { bindingId: true },
-                take: 1,
+      // P3-S1：分页总数（与 findMany 同 where）
+      const listWhere = {
+        OR: [
+          {
+            workspaceId: ctx.workspaceId,
+            // 默认隐藏已归档（archivedAt IS NOT NULL 即视为已归档）；
+            // includeArchived=true 时不过滤，列表 UI 提供 toggle 切换
+            ...(includeArchived ? {} : { archivedAt: null }),
+          },
+          // 跨 workspace 邀约：通过 WaitlistEntry 关联的被审批通过的 campaign
+          // —— 这些 campaign 在用户独立 workspace 下，但管理员需要管理
+          ...(crossWorkspaceCampaignIds.length > 0
+            ? [{ campaignId: { in: crossWorkspaceCampaignIds } }]
+            : []),
+        ],
+      }
+      const [total, campaigns] = await prisma.$transaction([
+        prisma.inviteCampaign.count({ where: listWhere }),
+        prisma.inviteCampaign.findMany({
+          where: listWhere,
+          orderBy: { createdAt: "desc" },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          include: {
+            tokens: {
+              select: {
+                tokenId: true,
+                // P3-S1：email 始终查出（掩码计算需要），但仅在
+                // revealEmail=true 时进入 API 响应（见下方 map）
+                email: true,
+                emailFingerprint: true,
+                status: true,
+                expiresAt: true,
+                redeemedAt: true,
+                redeemedByUserId: true,
+                revokedAt: true,
+                // P2 修复断点 E：关联 TesterWorkspaceBinding 以取 bindingId
+                // 原前端链接用 tokenId 跳转 /invite-onboarding/[bindingId] 导致 404
+                bindings: {
+                  select: { bindingId: true },
+                  take: 1,
+                },
               },
             },
           },
-        },
-      })
+        }),
+      ])
       return NextResponse.json(
         {
           success: true,
+          // P3-S1：分页元数据
+          pagination: {
+            page,
+            pageSize,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / pageSize)),
+          },
           campaigns: campaigns.map((c) => ({
             campaignId: c.campaignId,
             workspaceId: c.workspaceId,
@@ -529,15 +604,17 @@ export const GET = withRBAC(
             archivedAt: c.archivedAt?.toISOString() ?? null,
             archivedBy: c.archivedBy ?? null,
             archivedPrevStatus: c.archivedPrevStatus ?? null,
-            // 修复 M-05 过度：恢复 token.email 返回。
-            // —— 原修复意图：防止 ADMIN session 被劫持后批量导出邮箱。
-            // —— 但本接口本身就是 ADMIN 权限，且详情页也复用此接口，
-            //    剥光 email 后详情页 TokenRow 无法显示用户账号，管理员无法管理。
-            // —— 兼顾管理便利与安全：保留 email 用于管理界面展示，
-            //    批量导出场景由前端 UI 控制（不提供批量导出按钮）。
+            // P3-S1 修复：email 默认掩码化（M-05 的"保留明文"妥协撤销）。
+            // —— 旧逻辑：列表无条件返回全量 token.email 明文，
+            //    ADMIN session 被劫持后可一次批量导出全部邮箱（§4 S1 风险）。
+            // —— 新逻辑：默认 maskedEmail（ab***@domain.com），
+            //    仅详情页单 campaign + revealEmail=true（带访问审计）时返回明文。
             tokens: c.tokens.map((t) => ({
               tokenId: t.tokenId,
-              email: t.email,
+              // P3-S1：响应层二选一——明文（带审计）或掩码（默认）
+              ...(revealEmail
+                ? { email: t.email }
+                : { maskedEmail: maskEmailForDisplay(t.emailFingerprint, t.email) }),
               emailFingerprint: t.emailFingerprint,
               status: t.status,
               expiresAt: t.expiresAt.toISOString(),

@@ -251,6 +251,7 @@ export async function openHermesSession(
 
   // 3. 创建 MCP 客户端并握手
   const mcpClient = new HermesMCPClient(child, {
+    workspaceId,
     defaultTimeoutMs: 60_000,
     debug: process.env.HERMES_MCP_DEBUG === "true",
   })

@@ -748,7 +748,7 @@ export type HarnessProposalCreateInput = {
   newHarnessVersion?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutHarnessProposalsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutHarnessProposalsInput
 }
 
 export type HarnessProposalUncheckedCreateInput = {
@@ -758,7 +758,7 @@ export type HarnessProposalUncheckedCreateInput = {
   severity?: string
   proposalType?: string
   signalSnapshot?: string
-  workspaceId?: string
+  workspaceId: string
   triggeredBy?: string | null
   triggerReason?: string | null
   problemStatement?: string | null
@@ -899,7 +899,7 @@ export type HarnessProposalCreateManyInput = {
   severity?: string
   proposalType?: string
   signalSnapshot?: string
-  workspaceId?: string
+  workspaceId: string
   triggeredBy?: string | null
   triggerReason?: string | null
   problemStatement?: string | null

@@ -29,12 +29,12 @@ export function ConfirmModal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card border border-border/80 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4">
+      <div className="bg-card border border-border/80 rounded-lg p-6 max-w-md w-full mx-4 shadow-lg flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <div
             className={cn(
               "size-10 rounded-full flex items-center justify-center shrink-0",
-              danger ? "bg-red-500/10 text-red-500" : "bg-brand/10 text-brand"
+              danger ? "bg-destructive/10 text-destructive" : "bg-brand/10 text-brand"
             )}
           >
             {danger ? (
@@ -50,7 +50,7 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:bg-accent transition-colors border border-border"
+            className="flex-1 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent transition-colors border border-border"
           >
             取消
           </button>
@@ -58,10 +58,10 @@ export function ConfirmModal({
             type="button"
             onClick={onConfirm}
             className={cn(
-              "flex-1 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors",
+              "flex-1 py-2.5 rounded-md text-sm font-semibold transition-colors",
               danger
-                ? "bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20"
-                : "bg-brand hover:bg-brand/90 shadow-lg shadow-brand/20"
+                ? "bg-destructive hover:bg-destructive text-destructive-foreground shadow-lg shadow-destructive/20"
+                : "bg-brand hover:bg-brand/90 text-brand-foreground shadow-lg shadow-brand/20"
             )}
           >
             {confirmLabel}

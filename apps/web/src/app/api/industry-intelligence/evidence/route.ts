@@ -11,7 +11,7 @@ import { getIndustryIntelEvidence } from "@/lib/server/evidence-helpers";
 
 export const GET = withRBAC(async (_req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const evidence = await getIndustryIntelEvidence(workspaceId);
 
     return ApiResponse.ok({

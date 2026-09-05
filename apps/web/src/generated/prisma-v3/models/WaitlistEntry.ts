@@ -339,7 +339,7 @@ export type WaitlistEntryScalarWhereWithAggregatesInput = {
 
 export type WaitlistEntryCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -355,7 +355,7 @@ export type WaitlistEntryCreateInput = {
 
 export type WaitlistEntryUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -403,7 +403,7 @@ export type WaitlistEntryUncheckedUpdateInput = {
 
 export type WaitlistEntryCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -555,7 +555,7 @@ export type WaitlistEntryUncheckedUpdateManyWithoutApprovedCampaignNestedInput =
 
 export type WaitlistEntryCreateWithoutApprovedCampaignInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -570,7 +570,7 @@ export type WaitlistEntryCreateWithoutApprovedCampaignInput = {
 
 export type WaitlistEntryUncheckedCreateWithoutApprovedCampaignInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -630,7 +630,7 @@ export type WaitlistEntryScalarWhereInput = {
 
 export type WaitlistEntryCreateManyApprovedCampaignInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   email: string
   emailFingerprint: string
   company?: string | null
@@ -777,7 +777,7 @@ export type $WaitlistEntryPayload<ExtArgs extends runtime.Types.Extensions.Inter
     id: string
     /**
      * C-03 修复：workspace 隔离 —— 每个申请归属一个 workspace，跨 workspace 互不可见
-     * CTA 入口写入 "default"（系统默认 workspace），管理员手动创建写入 ctx.workspaceId
+     * CTA 入口写入系统工作区 ws-system（平台级营销数据不进个人沙箱），管理员手动创建写入 ctx.workspaceId
      */
     workspaceId: string
     /**

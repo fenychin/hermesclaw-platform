@@ -14,6 +14,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
+import { resolvePolicyUsageReadScope } from "@/lib/server/governance-scope";
 
 export interface BudgetUsageResult {
   policy: {
@@ -38,24 +39,42 @@ export interface BudgetUsageResult {
   degraded: boolean;
 }
 
+export interface BudgetUsageQueryOptions {
+  /**
+   * 治理模式（P0 修复 2026-09-05）：调用方为全局管理员时允许读取
+   * 跨租户 TESTER workspace 下的邀约策略用量（见 governance-scope.ts）。
+   */
+  governance?: boolean;
+}
+
 /**
  * 查询指定 BudgetPolicy 的配额与当日用量。
  *
  * @param policyId - BudgetPolicy.policyId
- * @param workspaceId - 调用方 workspaceId（用于租户隔离校验）
- * @returns BudgetUsageResult；策略不存在或不属于该 workspace 时返回 null
+ * @param viewerWorkspaceId - 调用方 workspaceId
+ * @param options.governance - 是否启用治理跨租户只读（调用方为全局管理员时传 true）
+ * @returns BudgetUsageResult；策略不存在或调用方无权限时返回 null
  */
 export async function getBudgetUsage(
   policyId: string,
-  workspaceId: string,
+  viewerWorkspaceId: string,
+  options: BudgetUsageQueryOptions = {},
 ): Promise<BudgetUsageResult | null> {
+  const scope = await resolvePolicyUsageReadScope({
+    policyId,
+    callerWorkspaceId: viewerWorkspaceId,
+    callerGlobalAdmin: options.governance === true,
+  });
+  if (!scope.authorized) return null;
+  // 用量统计基于策略实际所在 workspace（同一 ws 内多邀约共享计数是既有口径，
+  // 治理跨租户场景下目标 ws 即被邀人自己的 ws）
+  const workspaceId = scope.value.countWorkspaceId;
+
   const policy = await prisma.budgetPolicy.findUnique({
     where: { policyId },
   });
 
-  if (!policy || policy.workspaceId !== workspaceId) {
-    return null;
-  }
+  if (!policy) return null;
 
   let llmNodeWhitelist: string[] = [];
   try {

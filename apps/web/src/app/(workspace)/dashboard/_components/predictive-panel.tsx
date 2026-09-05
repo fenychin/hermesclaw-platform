@@ -63,7 +63,7 @@ export default function PredictivePanel({
     return (
       <div
         className={cn(
-          "bg-card rounded-2xl border border-dashed border-brand-blue/30 p-4 flex flex-col items-center justify-center gap-2",
+          "bg-card rounded-lg border border-dashed border-brand-blue/30 p-4 flex flex-col items-center justify-center gap-2",
           className,
         )}
         style={{ minHeight: 140 }}
@@ -81,7 +81,7 @@ export default function PredictivePanel({
   return (
     <div
       className={cn(
-        "bg-card rounded-2xl border border-dashed border-brand-blue/30 p-4",
+        "bg-card rounded-lg border border-dashed border-brand-blue/30 p-4",
         className,
       )}
     >

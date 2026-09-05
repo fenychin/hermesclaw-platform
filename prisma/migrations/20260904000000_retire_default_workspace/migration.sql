@@ -1,0 +1,51 @@
+-- 退役 default 共享工作区（m4b）：移除 47 张表 workspaceId 列的 @default("default") DB 默认值
+-- 此后 DB 层拒绝任何未显式指定 workspaceId 的写入（fail-closed）
+-- 与 AgentLog（P2-5 / 20260821120000）、AuditLog（20260708120000）同源同策
+-- 工作区拓扑收敛为：ws-system（平台级资产）+ 各账户个人沙箱 ws-{accountId}
+ALTER TABLE "Agent" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Project" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ProjectInstruction" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ProjectSkillBinding" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ProjectPriorityLink" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Memory" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "MemoryRevision" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "MemoryAccessLog" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "KnowledgeGap" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Connector" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Skill" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "SkillBinding" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "HarnessProposal" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Conversation" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ConversationMessage" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Inquiry" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "MarketIntelligence" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ExchangeRate" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Quotation" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "EvolutionLog" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ToolRegistry" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ToolGrant" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "Workflow" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "WorkflowNodeRun" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "ConnectorLease" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "WaitlistEntry" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "icp_profiles" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "compliance_profiles" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "sequence_templates" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "prospects" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "prospect_assessments" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "outreach_drafts" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "persona_profiles" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "voice_profiles" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "brand_kits" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "render_profiles" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "hot_reference_videos" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "reference_analyses" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "product_snapshots" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "generated_images" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "video_scripts" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "shot_candidates" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "shot_selections" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "voice_tracks" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "master_videos" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "cover_images" ALTER COLUMN "workspaceId" DROP DEFAULT;
+ALTER TABLE "performance_snapshots" ALTER COLUMN "workspaceId" DROP DEFAULT;

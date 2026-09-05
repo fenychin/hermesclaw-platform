@@ -89,7 +89,7 @@ function PluginCard({
 }) {
   const isCommunity = plugin.trust?.trust === "community";
   return (
-    <div className="bg-card border-border rounded-2xl border p-4 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
+    <div className="bg-card border-border rounded-lg border p-4 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="text-3xl shrink-0">{plugin.icon}</span>
@@ -101,7 +101,7 @@ function PluginCard({
               {plugin.trust &&
                 (isCommunity ? (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
                     title={plugin.trust.hint}
                   >
                     <AlertTriangle className="size-2.5" />
@@ -109,7 +109,7 @@ function PluginCard({
                   </span>
                 ) : (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-500 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-1.5 py-0.5 text-[10px] font-semibold text-info shrink-0"
                     title={plugin.trust.hint}
                   >
                     <BadgeCheck className="size-2.5" />
@@ -117,7 +117,7 @@ function PluginCard({
                   </span>
                 ))}
               {plugin.stars > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500 shrink-0">
+                <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0">
                   <Star className="size-2.5 fill-current" />
                   {formatStars(plugin.stars)}
                 </span>
@@ -165,7 +165,7 @@ function PluginCard({
                 "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
                 pending
                   ? "bg-warning/10 border border-warning/20 text-warning"
-                  : "bg-emerald-500/10 border border-emerald-500/20 text-emerald-500",
+                  : "bg-success/10 border border-success/20 text-success",
               )}
             >
               {pending ? (
@@ -180,7 +180,7 @@ function PluginCard({
                 type="button"
                 onClick={() => onUnbind(plugin)}
                 disabled={busy}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
               >
                 {busy ? <Loader2 className="size-3 animate-spin" /> : <Plug className="size-3" />}
                 解除挂载
@@ -197,7 +197,7 @@ function PluginCard({
                 type="button"
                 onClick={() => onUninstall(plugin)}
                 disabled={busy}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
               >
                 <Trash2 className="size-3" />
                 卸载
@@ -376,7 +376,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-card border-border rounded-2xl border p-5">
+      <div className="bg-card border-border rounded-lg border p-5">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
             <Puzzle className="text-muted-foreground size-4" />
@@ -409,7 +409,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
           </div>
         </div>
 
-        <div className="mb-5 rounded-xl border border-brand/20 bg-brand/5 p-3">
+        <div className="mb-5 rounded-lg border border-brand/20 bg-brand/5 p-3">
           <p className="text-foreground text-xs font-semibold mb-2 flex items-center gap-1.5">
             <Sparkles className="size-3.5 text-brand" />
             三步上手 · 挂载后如何确定与使用
@@ -454,7 +454,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
                   key={h.id}
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-accent/30 px-3 py-1.5"
                 >
-                  <Sparkles className="size-3.5 text-amber-500" />
+                  <Sparkles className="size-3.5 text-warning" />
                   <span className="text-foreground text-xs font-medium">{h.name}</span>
                   <span
                     className={cn(
@@ -469,7 +469,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
                     {AUTONOMY_LABELS[h.autonomyLevel]}
                   </span>
                   {hookBound(h.id) && (
-                    <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-500">
+                    <span className="inline-flex items-center gap-0.5 text-[10px] text-success">
                       <CheckCircle2 className="size-3" />
                       已挂载
                     </span>
@@ -489,7 +489,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索插件"
               aria-label="搜索插件"
-              className="w-full rounded-xl border border-border bg-card pl-9 pr-4 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
+              className="w-full rounded-md border border-border bg-card pl-9 pr-4 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
             />
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -522,7 +522,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
         {loading ? (
           <div className="grid gap-4 md:grid-cols-2">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="bg-card border-border animate-pulse rounded-2xl border p-4 h-44" />
+              <div key={i} className="bg-card border-border animate-pulse rounded-lg border p-4 h-44" />
             ))}
           </div>
         ) : filteredPlugins.length === 0 ? (
@@ -554,7 +554,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-brand/20 bg-brand/5 py-2.5 text-xs text-muted-foreground mt-4">
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-2.5 text-xs text-muted-foreground mt-4">
           <ShieldCheck className="size-3.5" />
           未找到合适的？可前往完整插件市场挑选，或直接在对话框中发送 GitHub 仓库链接安装
         </div>

@@ -21,6 +21,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
   DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
+  DEFAULT_ZAI_MODEL: "glm-5.3-flash",
   isProviderAvailable: vi.fn(() => true),
   callAnthropicStructured: vi.fn(),
   callDeepSeekJson: vi.fn(async () => ({

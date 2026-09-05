@@ -68,19 +68,19 @@ export const ExecutionProposalConfirmDialog = memo(
     const approvalTone = getApprovalStatusTone(proposal.approvalStatus)
 
     const riskToneClass = {
-      success: "text-emerald-400",
-      warning: "text-amber-400",
-      danger: "text-red-400",
+      success: "text-success",
+      warning: "text-warning",
+      danger: "text-destructive",
       neutral: "text-muted-foreground",
-      info: "text-blue-400",
+      info: "text-info",
     }[riskTone]
 
     const approvalToneClass = {
-      success: "text-emerald-400",
-      warning: "text-amber-400",
-      danger: "text-red-400",
+      success: "text-success",
+      warning: "text-warning",
+      danger: "text-destructive",
       neutral: "text-muted-foreground",
-      info: "text-blue-400",
+      info: "text-info",
     }[approvalTone]
 
     return (
@@ -126,27 +126,27 @@ export const ExecutionProposalConfirmDialog = memo(
                 label="外部动作"
                 value={`${stats.externalCount} 个`}
                 valueClassName={
-                  stats.externalCount > 0 ? "text-amber-400" : undefined
+                  stats.externalCount > 0 ? "text-warning" : undefined
                 }
               />
               <StatItem
                 label="不可逆动作"
                 value={`${stats.irreversibleCount} 个`}
                 valueClassName={
-                  stats.irreversibleCount > 0 ? "text-red-400" : undefined
+                  stats.irreversibleCount > 0 ? "text-destructive" : undefined
                 }
               />
             </div>
 
             {/* 外部/不可逆提示 */}
             {stats.externalCount > 0 && (
-              <div className="flex items-center gap-1.5 text-xs text-amber-400">
+              <div className="flex items-center gap-1.5 text-xs text-warning">
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 <span>包含产生外部副作用的动作</span>
               </div>
             )}
             {stats.irreversibleCount > 0 && (
-              <div className="flex items-center gap-1.5 text-xs text-red-400">
+              <div className="flex items-center gap-1.5 text-xs text-destructive">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 <span>包含不可逆动作，已要求人工审批</span>
               </div>
@@ -155,7 +155,7 @@ export const ExecutionProposalConfirmDialog = memo(
             {/* 回执提示 */}
             <div className="flex items-start gap-1.5 rounded-md border border-border bg-muted/20 p-2 text-xs text-muted-foreground">
               <ShieldCheck
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info"
                 aria-hidden="true"
               />
               <span>执行过程中将产生可追踪回执，可用于审计与对账。</span>

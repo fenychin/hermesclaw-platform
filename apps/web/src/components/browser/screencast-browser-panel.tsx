@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { ArrowLeft, ArrowRight, Loader2, RefreshCw, X } from "lucide-react"
 import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel"
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store"
 
@@ -607,49 +608,49 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
   }, [getModifiers, sendMessage])
 
   const stateColor =
-    state === "connected" ? "bg-emerald-500" :
-    state === "connecting" ? "bg-amber-500" :
-    state === "error" ? "bg-red-500" :
-    state === "disconnected" ? "bg-gray-500" :
-    "bg-gray-400"
+    state === "connected" ? "bg-success" :
+    state === "connecting" ? "bg-warning" :
+    state === "error" ? "bg-destructive" :
+    state === "disconnected" ? "bg-muted-foreground" :
+    "bg-muted-foreground/50"
 
   return (
     <div
       data-testid="screencast-browser-panel"
       ref={containerRef}
-      className={`flex h-full flex-col bg-neutral-900 text-neutral-300 ${className ?? ""}`}
+      className={`flex h-full flex-col bg-background text-muted-foreground ${className ?? ""}`}
     >
       {/* 顶部状态栏 + URL 导航栏 */}
-      <div className="flex items-center gap-1 border-b border-neutral-700 bg-neutral-800 px-2 py-1.5 shrink-0">
+      <div className="flex items-center gap-1 border-b border-border bg-card px-2 py-1.5 shrink-0">
         <span className={`h-2 w-2 rounded-full shrink-0 ${stateColor} ${state === "connecting" ? "animate-pulse" : ""}`} />
         <button
           type="button"
           onClick={handleBack}
           disabled={urlHistoryCursor <= 0}
           aria-label="后退"
-          className="size-6 rounded flex items-center justify-center text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+          className="size-6 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
         >
-          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6"/></svg>
+          <ArrowLeft className="size-3.5" />
         </button>
         <button
           type="button"
           onClick={handleForward}
           disabled={urlHistoryCursor >= urlHistory.length - 1}
           aria-label="前进"
-          className="size-6 rounded flex items-center justify-center text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+          className="size-6 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
         >
-          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+          <ArrowRight className="size-3.5" />
         </button>
         <button
           type="button"
           onClick={() => { if (currentUrl) { setNavigating(true); sendMessage({ type: "navigate", url: currentUrl }) } }}
           aria-label="刷新"
-          className="size-6 rounded flex items-center justify-center text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 transition-colors shrink-0"
+          className="size-6 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors shrink-0"
         >
           {navigating ? (
-            <svg className="size-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+            <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <RefreshCw className="size-3.5" />
           )}
         </button>
         <form onSubmit={handleUrlSubmit} className="flex-1 min-w-0">
@@ -668,16 +669,16 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
               }
             }}
             placeholder="输入 URL 导航..."
-            className="w-full h-6 px-2 text-xs rounded border border-neutral-600 bg-neutral-900 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-500 focus:border-neutral-500"
+            className="w-full h-6 px-2 text-xs rounded-md border border-input bg-background text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring"
           />
         </form>
         <button
           type="button"
           onClick={handleToggleControlMode}
-          className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] transition-colors shrink-0 ${
+          className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] transition-colors shrink-0 ${
             controlMode === "ai"
-              ? "text-amber-400 hover:bg-amber-500/10"
-              : "text-emerald-400 hover:bg-emerald-500/10"
+              ? "text-warning hover:bg-warning/10"
+              : "text-success hover:bg-success/10"
           }`}
         >
           {controlMode === "ai" ? "手动操作" : "交还 AI"}
@@ -686,30 +687,30 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
           type="button"
           onClick={handleClose}
           aria-label="关闭面板"
-          className="size-6 rounded flex items-center justify-center text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 transition-colors shrink-0"
+          className="size-6 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors shrink-0"
         >
-          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <X className="size-3.5" />
         </button>
       </div>
 
       {/* 主区域：canvas 渲染 Chrome 画面 */}
       <div
-        className={`relative flex-1 overflow-hidden bg-neutral-950 ${
+        className={`relative flex-1 overflow-hidden bg-background ${
           aiControlling && controlMode === "ai"
-            ? "ring-2 ring-emerald-500/60 animate-pulse"
+            ? "ring-2 ring-success/60 animate-pulse"
             : controlMode === "human"
-              ? "ring-1 ring-amber-500/40"
+              ? "ring-1 ring-warning/40"
               : ""
         }`}
       >
         {state === "error" || state === "disconnected" ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center px-6">
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-muted-foreground">
               {state === "error" ? `连接错误: ${errorMsg}` : "连接已断开"}
             </p>
             <button
               onClick={connect}
-              className="rounded bg-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-600 transition-colors"
+              className="rounded-md bg-secondary text-secondary-foreground border-border px-3 py-1.5 text-xs font-medium hover:bg-accent hover:text-accent-foreground transition-colors"
             >
               重新连接
             </button>
@@ -731,12 +732,12 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
             />
             {/* 控制状态标签 */}
             {aiControlling && controlMode === "ai" && (
-              <div className="pointer-events-none absolute left-2 top-2 rounded bg-neutral-800/90 px-2 py-1 text-[10px] text-emerald-400 border border-emerald-500/30">
+              <div className="pointer-events-none absolute left-2 top-2 rounded-md bg-card/90 px-2 py-1 text-[10px] text-success border border-success/30">
                 AI 控制中
               </div>
             )}
             {controlMode === "human" && (
-              <div className="pointer-events-none absolute left-2 top-2 rounded bg-amber-500/20 px-2 py-1 text-[10px] text-amber-400 border border-amber-500/30">
+              <div className="pointer-events-none absolute left-2 top-2 rounded-md bg-warning/20 px-2 py-1 text-[10px] text-warning border border-warning/30">
                 手动操作模式（直接在画面上点击/输入）
               </div>
             )}

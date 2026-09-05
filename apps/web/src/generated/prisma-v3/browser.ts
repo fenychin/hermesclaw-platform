@@ -548,6 +548,16 @@ export type LearnedSkillDraft = Prisma.LearnedSkillDraftModel
  */
 export type LoginAttempt = Prisma.LoginAttemptModel
 /**
+ * Model VerificationCode
+ * 
+ */
+export type VerificationCode = Prisma.VerificationCodeModel
+/**
+ * Model WechatLoginState
+ * 
+ */
+export type WechatLoginState = Prisma.WechatLoginStateModel
+/**
  * Model BudgetPolicy
  * 预算策略（Stage 1 P0）
  * 约束：

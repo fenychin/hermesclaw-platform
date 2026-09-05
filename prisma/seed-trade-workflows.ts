@@ -18,6 +18,7 @@ import { createSeedPrisma } from './seed-utils'
 import { loadForeignTradeSkills, toSkillDbRecord } from './seed-skills'
 import { stringifyJsonField } from '../apps/web/src/lib/api-utils'
 import { loadIndustryWorkflowDag } from '../apps/web/src/lib/industry-pack-sdk'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const prisma = createSeedPrisma()
 
@@ -78,7 +79,7 @@ async function main() {
     if (existing) {
       await prisma.skill.update({ where: { id: skillId }, data })
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, ...data } })
     }
     console.log(`  ✅ Skill ${cmdName} → ${skillId}`)
   }
@@ -105,7 +106,7 @@ async function main() {
       await prisma.workflow.create({
         data: {
           id: w.dbWorkflowId,
-          workspaceId: 'default',
+          workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
           ...data,
         },
       })

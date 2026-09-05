@@ -16,13 +16,14 @@ try {
   );
   console.log("Tables:", tables.map((t) => t.tablename).join(", "));
 
+  // default 共享工作区已退役：初始化平台级系统工作区（id 与 apps/web/src/lib/server/system-workspace.ts 一致）
   const exists = await pool.query('SELECT id FROM "Workspace" WHERE id=$1', [
-    "default",
+    "ws-system",
   ]);
   if (exists.rows.length === 0) {
     await pool.query(
       'INSERT INTO "Workspace" (id, name, plan, "automationLevel", status, "createdAt") VALUES ($1,$2,$3,$4,$5,NOW())',
-      ["default", "Default", "pro", "L1", "active"]
+      ["ws-system", "系统工作区（平台级）", "free", "L1", "active"]
     );
     console.log("✅ Workspace created!");
   } else {

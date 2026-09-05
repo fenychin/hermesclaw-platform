@@ -278,7 +278,161 @@ export function repairLooseJson(text: string): string {
   return result
 }
 
-/** 从可能含 ```json 包裹的文本中提取 JSON 并解析（含松散 JSON 修复兜底） */
+/**
+ * 修复被 max_tokens 截断的 JSON（推理 token 挤占输出预算的典型产物：字符串/容器未闭合）。
+ * 策略：回退到最后一个"结构安全点"（完整元素末尾 / 逗号 / 字符串收尾 / 完整字面量），
+ * 丢弃悬挂 token，再按栈补齐闭合括号与悬挂字符串；辅以悬挂 "key" / "key": 清理。
+ * 返回可 JSON.parse 的完整文本；输入无截断（括号已平衡）或无法修复时返回 null。
+ */
+export function repairTruncatedJson(text: string): string | null {
+  const src = text.trim()
+  if (!src) return null
+  // 截断的 ```json fence 可能缺少闭合 ```，先剥头
+  const stripped = src.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+  if (!stripped.startsWith("{") && !stripped.startsWith("[")) return null
+
+  // 首扫：收集结构安全点（切片终点，均位于字符串之外）与字符串开点
+  const safePoints: number[] = []
+  const stringOpens: number[] = []
+  let stackDepth = 0
+  let inString = false
+  let escaped = false
+  let tokenStart = -1
+  const pushSafe = (idx: number) => {
+    if (safePoints[safePoints.length - 1] !== idx) safePoints.push(idx)
+  }
+  const isLiteral = (t: string) =>
+    /^(\d+(\.\d+)?([eE][+-]?\d+)?|true|false|null)$/.test(t)
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === "\\") escaped = true
+      else if (ch === '"') {
+        inString = false
+        pushSafe(i + 1)
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      stringOpens.push(i)
+      tokenStart = -1
+      continue
+    }
+    if (ch === "{" || ch === "[") {
+      stackDepth += 1
+      tokenStart = -1
+      continue
+    }
+    if (ch === "}" || ch === "]") {
+      stackDepth -= 1
+      pushSafe(i + 1)
+      tokenStart = -1
+      continue
+    }
+    if (ch === ",") {
+      pushSafe(i) // 逗号本身不进切片（尾部逗号非法）
+      tokenStart = -1
+      continue
+    }
+    if (/[0-9a-z]/i.test(ch)) {
+      if (tokenStart < 0) tokenStart = i
+      continue
+    }
+    if (tokenStart >= 0) {
+      if (isLiteral(stripped.slice(tokenStart, i).trim())) pushSafe(i)
+      tokenStart = -1
+    }
+  }
+  if (tokenStart >= 0 && isLiteral(stripped.slice(tokenStart).trim())) {
+    pushSafe(stripped.length)
+  }
+
+  // 括号已平衡且不在字符串内 → 无截断
+  if (!inString && stackDepth === 0) return null
+
+  /** 扫描 base 得未闭合容器栈（切点均在字符串外，但保险起见仍处理字符串态） */
+  const closeOpen = (base: string): string => {
+    const st: string[] = []
+    let inStr = false
+    let esc = false
+    for (let i = 0; i < base.length; i++) {
+      const ch = base[i]
+      if (inStr) {
+        if (esc) esc = false
+        else if (ch === "\\") esc = true
+        else if (ch === '"') inStr = false
+        continue
+      }
+      if (ch === '"') inStr = true
+      else if (ch === "{") st.push("}")
+      else if (ch === "[") st.push("]")
+      else if (ch === "}" || ch === "]") st.pop()
+    }
+    let out = base
+    if (inStr) {
+      // 悬挂字符串：去掉可能的悬挂反斜杠转义后闭合
+      out = out.replace(/\\$/, "") + '"'
+    }
+    return out + st.reverse().join("")
+  }
+
+  /** 悬挂 token 清理：`"key":` → 补 null；`,"key"` / `{"key"`（有键无值）→ 丢弃该键 */
+  const stripDangling = (base: string): string => {
+    if (/:\s*$/.test(base)) return base.replace(/:\s*$/, ": null")
+    const afterComma = base.match(/,\s*"(?:[^"\\]|\\.)*"\s*$/)
+    if (afterComma && afterComma.index !== undefined) return base.slice(0, afterComma.index)
+    const afterOpen = base.match(/^([\s\S]*[{\[])\s*"(?:[^"\\]|\\.)*"\s*$/)
+    if (afterOpen) return afterOpen[1]
+    return base
+  }
+
+  const tryParse = (s: string): string | null => {
+    try {
+      JSON.parse(s)
+      return s
+    } catch {
+      return null
+    }
+  }
+
+  /** 单个候选切点：切片 → 清理悬挂 token（≤3 轮）→ 闭合 → 验证 */
+  const attempt = (cut: number): string | null => {
+    let base = stripped.slice(0, cut).replace(/[\s,]+$/, "")
+    for (let round = 0; round < 3; round++) {
+      const candidate = closeOpen(base)
+      const ok = tryParse(candidate)
+      if (ok) return ok
+      const cleaned = stripDangling(base).replace(/[\s,]+$/, "")
+      if (cleaned === base) break
+      base = cleaned
+    }
+    return null
+  }
+
+  // 候选切点（优→劣）：EOF 直接闭合悬挂字符串 → 各安全点（新→旧，最多回退 8 个）→ 首个悬挂字符串开点
+  const candidates: number[] = []
+  if (inString) candidates.push(stripped.length)
+  for (
+    let k = safePoints.length - 1;
+    k >= 0 && k >= safePoints.length - 8;
+    k--
+  ) {
+    candidates.push(safePoints[k])
+  }
+  if (inString && stringOpens.length > 0) {
+    candidates.push(stringOpens[stringOpens.length - 1])
+  }
+
+  for (const cut of candidates) {
+    const fixed = attempt(cut)
+    if (fixed) return fixed
+  }
+  return null
+}
+
+/** 从可能含 ```json 包裹的文本中提取 JSON 并解析（含松散/截断 JSON 修复兜底） */
 export function parseJsonLoose(text: string): unknown {
   const trimmed = text.trim()
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -310,6 +464,19 @@ export function parseJsonLoose(text: string): unknown {
   // 3. 兜底：整体修复
   const repairedWhole = tryParse(repairLooseJson(candidate))
   if (repairedWhole !== undefined) return repairedWhole
+
+  // 4. 兜底（2026-09-04）：截断 JSON 修复——max_tokens 截断产生的未闭合字符串/容器，
+  //    repairLooseJson 无法补齐闭合括号，此处按栈补齐后解析（可先过一遍 loose 修复叠加两种缺陷）
+  const truncatedDirect = repairTruncatedJson(candidate)
+  if (truncatedDirect !== null) {
+    const parsedTruncated = tryParse(truncatedDirect)
+    if (parsedTruncated !== undefined) return parsedTruncated
+  }
+  const truncatedAfterLoose = repairTruncatedJson(repairLooseJson(candidate))
+  if (truncatedAfterLoose !== null) {
+    const parsedTruncatedLoose = tryParse(truncatedAfterLoose)
+    if (parsedTruncatedLoose !== undefined) return parsedTruncatedLoose
+  }
 
   throw new Error("无法从模型输出中解析出 JSON")
 }

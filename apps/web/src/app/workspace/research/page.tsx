@@ -84,7 +84,7 @@ export default function ResearchPage() {
           {/* 头部 */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-xl">
+              <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-lg">
                 <BookMarked className="size-5 text-primary" />
               </div>
               <div>
@@ -126,7 +126,7 @@ export default function ResearchPage() {
               {reports.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-start justify-between gap-4 bg-card border border-border rounded-xl px-4 py-3 hover:border-input transition-colors cursor-pointer"
+                  className="flex items-start justify-between gap-4 bg-card border border-border rounded-lg px-4 py-3 hover:border-input transition-colors cursor-pointer"
                   onClick={() => router.push(`/workspace/research/${r.id}`)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") router.push(`/workspace/research/${r.id}`);

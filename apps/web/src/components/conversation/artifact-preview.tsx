@@ -137,7 +137,7 @@ export function ArtifactPreview({ block, grantId, onClose }: ArtifactPreviewProp
       )}
 
       {state.status === "error" && (
-        <div data-testid="artifact-preview-error" className="flex items-center gap-2 py-4 text-sm text-red-500">
+        <div data-testid="artifact-preview-error" className="flex items-center gap-2 py-4 text-sm text-destructive">
           <AlertTriangle className="size-4" aria-hidden="true" />
           <span>预览失败：{state.message}</span>
           {state.code && (
@@ -248,7 +248,7 @@ function CsvTableView({
   try {
     payload = JSON.parse(json)
   } catch {
-    return <div className="py-4 text-sm text-red-500">CSV 解析失败</div>
+    return <div className="py-4 text-sm text-destructive">CSV 解析失败</div>
   }
 
   return (
@@ -256,7 +256,7 @@ function CsvTableView({
       <div className="mb-2 text-xs text-muted-foreground">
         <Table className="inline size-3 mr-1" aria-hidden="true" />
         表格预览：{payload.headers.length} 列 × {payload.rows.length} 行
-        {truncated && <span className="ml-2 text-amber-500">⚠ 已截断（最大 {payload.limits.maxRows} 行 × {payload.limits.maxColumns} 列）</span>}
+        {truncated && <span className="ml-2 text-warning">⚠ 已截断（最大 {payload.limits.maxRows} 行 × {payload.limits.maxColumns} 列）</span>}
       </div>
       <div className="max-h-96 overflow-auto rounded border border-border">
         <table className="w-full text-xs">
@@ -327,10 +327,10 @@ function HtmlSandboxView({
   return (
     <div data-testid="artifact-html-sandbox-preview">
       <div className="mb-2 text-xs text-muted-foreground">
-        <AlertTriangle className="inline size-3 mr-1 text-amber-500" aria-hidden="true" />
+        <AlertTriangle className="inline size-3 mr-1 text-warning" aria-hidden="true" />
         HTML 预览：沙盒模式（禁止 JS / 网络 / 下载 / 顶层导航）
         {truncated && (
-          <span className="ml-2 text-amber-500">⚠ 内容超大已截断（最大 2 MB），完整内容请下载查看</span>
+          <span className="ml-2 text-warning">⚠ 内容超大已截断（最大 2 MB），完整内容请下载查看</span>
         )}
       </div>
       <iframe

@@ -30,11 +30,11 @@ const TONE_META: Record<
   ProposalStatusTone,
   { icon: typeof FileCheck2; className: string }
 > = {
-  success: { icon: FileCheck2, className: "text-emerald-400" },
-  warning: { icon: FileWarning, className: "text-amber-400" },
-  danger: { icon: FileX, className: "text-red-400" },
+  success: { icon: FileCheck2, className: "text-success" },
+  warning: { icon: FileWarning, className: "text-warning" },
+  danger: { icon: FileX, className: "text-destructive" },
   neutral: { icon: FileCheck2, className: "text-muted-foreground" },
-  info: { icon: FileWarning, className: "text-blue-400" },
+  info: { icon: FileWarning, className: "text-info" },
 }
 
 export const ExecutionProposalReceiptSummary = memo(

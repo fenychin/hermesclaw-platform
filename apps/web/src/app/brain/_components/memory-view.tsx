@@ -94,7 +94,7 @@ function MemoryCard({ memory, onEdit, onViewRevisions, onDelete, onUpgrade, onFr
   }, [memory]);
 
   return (
-    <div className="bg-card border-border rounded-xl border p-4 flex flex-col justify-between min-h-[160px] text-left">
+    <div className="bg-card border-border rounded-lg border p-4 flex flex-col justify-between min-h-[160px] text-left">
       <div>
         <div className="mb-2 flex items-center gap-2">
           <span className="text-muted-foreground shrink-0 text-xs">
@@ -421,7 +421,7 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
             description="短/中/长期三级记忆体系：实时会话 → 项目沉淀 → 企业知识"
           />
           <div className="flex flex-col items-center justify-center py-20">
-            <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-2xl">
+            <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-lg">
               <AlertCircle className="text-danger size-7" />
             </div>
             <p className="text-foreground text-lg font-semibold">加载失败</p>
@@ -429,7 +429,7 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
             <button
               type="button"
               onClick={() => loadMemories()}
-              className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium text-white transition-colors"
+              className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium text-brand-foreground transition-colors"
             >
               <RefreshCw className="size-4" />
               重新加载
@@ -481,13 +481,13 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
         ) : (
           <>
           {/* 统一搜索过滤工具栏 */}
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-lg backdrop-blur-md">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
               type="text"
               placeholder={`搜索${TIER_LABEL[activeTab]}、标签或内容...`}
-              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-md"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -591,7 +591,7 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
                 <div className="space-y-1 text-left">
                   <label className="text-xs font-semibold text-muted-foreground">具体内容 (Content)</label>
                   <textarea
-                    className="w-full bg-background border border-border rounded-xl p-2 text-xs h-24 outline-none focus:border-brand"
+                    className="w-full bg-background border border-border rounded-md p-2 text-xs h-24 outline-none focus:border-brand"
                     value={editContent}
                     onChange={(e) => setEditContent(e.target.value)}
                     placeholder="请输入详细内容"

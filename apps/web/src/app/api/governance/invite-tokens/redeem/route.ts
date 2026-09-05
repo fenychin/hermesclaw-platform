@@ -16,25 +16,89 @@
  */
 
 import { NextRequest, NextResponse } from "next/server"
-import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import {
   RedeemInviteTokenRequestSchema,
   AuditAction,
   normalizeEmail,
-  type RedeemInviteTokenResponse,
 } from "@orrix/agent-os/event-contracts"
 import { hashToken, fingerprintEmail } from "@/lib/server/invite/token-hash"
 // P0-E.7 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 // H-04 修复：复用 withRBAC 的 CSRF Origin 校验
 import { checkOriginForCsrf } from "@/lib/server/api-handler"
+// P3-S4：IP/账号限流（复用分布式限流，Redis 不可用自动降级内存）
+import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit"
+
+// ============================================================
+// P3-S4 安全加固（docs/invite-governance-closure-hardening.md §4）：
+// redeem 原先仅 CSRF 校验，可被批量探测/审计刷屏。本路由新增：
+//   1. IP 限流：10 次/分钟（正常兑换单请求可完成，留冗余）
+//   2. 账号限流：10 次/15 分钟（防锁定 DoS 对齐 sms/login H-10 语义）
+//   3. 失败锁定：同一账号最近 5 次兑换尝试全失败 → 15 分钟锁定
+//      （复用 LoginAttempt 模型，与密码/验证码登录锁定链路一致）
+//   4. 拒绝日志降噪：同 (ip, reason) 5 分钟窗口内只落首条审计，
+//      防批量探测刷屏 AuditLog（后续拒绝仅计数）
+// ============================================================
+
+const REDEEM_IP_RATE_LIMIT = 10
+const REDEEM_IP_WINDOW_MS = 60_000
+const REDEEM_ACCOUNT_RATE_LIMIT = 10
+const REDEEM_ACCOUNT_WINDOW_MS = 15 * 60_000
+const MAX_FAILED_ATTEMPTS = 5
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000
+const REJECT_AUDIT_DEDUPE_WINDOW_MS = 5 * 60_000
+
+/** 拒绝审计窗口内去重：key → 首条落审计时间戳（进程内即可，Redis 不可用场景兜底） */
+const rejectAuditSeen = new Map<string, number>()
+
+/**
+ * P3-S4：拒绝审计降噪。同一 (scope, reason) 窗口内仅首条返回 true（需落审计）。
+ * scope 传 sessionId 更利于匿名探测场景区分攻击源（ip）与受害者（session）。
+ */
+function shouldWriteRejectAudit(scope: string, reason: string): boolean {
+  const key = `${scope}:${reason}`
+  const now = Date.now()
+  const first = rejectAuditSeen.get(key)
+  if (first !== undefined && now - first < REJECT_AUDIT_DEDUPE_WINDOW_MS) {
+    return false
+  }
+  rejectAuditSeen.set(key, now)
+  // 防 Map 无限增长：超过阈值时清理过期项
+  if (rejectAuditSeen.size > 1000) {
+    for (const [k, ts] of rejectAuditSeen) {
+      if (now - ts >= REJECT_AUDIT_DEDUPE_WINDOW_MS) rejectAuditSeen.delete(k)
+    }
+  }
+  return true
+}
+
+/** P3-S4：兑换失败锁定检查（与 sms/login P3 N-02 同语义：最近 5 次全失败 → 锁） */
+async function isRedeemLocked(sessionUserId: string): Promise<boolean> {
+  const windowStart = new Date(Date.now() - LOCKOUT_WINDOW_MS)
+  const recent = await prisma.loginAttempt.findMany({
+    where: { email: sessionUserId, createdAt: { gte: windowStart } },
+    orderBy: { createdAt: "desc" },
+    take: MAX_FAILED_ATTEMPTS,
+  })
+  if (recent.length < MAX_FAILED_ATTEMPTS) return false
+  return recent.every((a) => a.success === false)
+}
 
 export async function POST(request: NextRequest) {
   // H-04 修复：CSRF Origin 校验（redeem 路由不走 withRBAC，需手动调用）
   const csrfError = checkOriginForCsrf(request)
   if (csrfError) return csrfError
+
+  // P3-S4：IP 维度限流（批量探测首选防线，置于最前）
+  const clientIp = getClientIp(request)
+  if (!(await rateLimitDistributed(`redeem:ip:${clientIp}`, REDEEM_IP_RATE_LIMIT, REDEEM_IP_WINDOW_MS))) {
+    return NextResponse.json(
+      { success: false, error: "RATE_LIMITED", message: "操作过于频繁，请稍后再试" },
+      { status: 429 },
+    )
+  }
 
   // 1. 解析 body
   const body = await request.json().catch(() => null)
@@ -77,6 +141,20 @@ export async function POST(request: NextRequest) {
     )
   }
   const normalizedSessionEmail = normalizeEmail(sessionEmail)
+
+  // P3-S4：账号维度限流 + 失败锁定检查（在会话解析之后，需 sessionUserId）
+  if (!(await rateLimitDistributed(`redeem:account:${sessionUserId}`, REDEEM_ACCOUNT_RATE_LIMIT, REDEEM_ACCOUNT_WINDOW_MS))) {
+    return NextResponse.json(
+      { success: false, error: "RATE_LIMITED", message: "兑换尝试过于频繁，请 15 分钟后再试" },
+      { status: 429 },
+    )
+  }
+  if (await isRedeemLocked(sessionUserId)) {
+    return NextResponse.json(
+      { success: false, error: "ACCOUNT_LOCKED", message: "兑换失败次数过多，请 15 分钟后再试" },
+      { status: 429 },
+    )
+  }
 
   // 3. 查 User.emailVerified（必须显式查 DB，session 不承诺包含）
   // 新邀约闭环：审批通过即创建账号 + 统一初始密码，用户用密码登录即视为已验证身份
@@ -127,6 +205,7 @@ export async function POST(request: NextRequest) {
       emailFingerprint: null,
       reason: "token_not_found",
       tokenId: null,
+      dedupeScope: clientIp,
     })
     return NextResponse.json(
       {
@@ -140,12 +219,14 @@ export async function POST(request: NextRequest) {
 
   // 6. 校验 token.email 与 session.email 一致
   if (normalizeEmail(tokenRow.email) !== normalizedSessionEmail) {
+    await recordRedeemAttempt(sessionUserId, false, clientIp, request.headers.get("user-agent") ?? undefined)
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
       emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "email_mismatch",
       tokenId: tokenRow.tokenId,
+      dedupeScope: sessionUserId,
     })
     return NextResponse.json(
       {
@@ -159,12 +240,14 @@ export async function POST(request: NextRequest) {
 
   // 7. 校验 token 状态
   if (tokenRow.status !== "ISSUED") {
+    await recordRedeemAttempt(sessionUserId, false, clientIp, request.headers.get("user-agent") ?? undefined)
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
       emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: `token_status_${tokenRow.status.toLowerCase()}`,
       tokenId: tokenRow.tokenId,
+      dedupeScope: sessionUserId,
     })
     return NextResponse.json(
       {
@@ -186,12 +269,14 @@ export async function POST(request: NextRequest) {
         expiredAt: new Date(),
       },
     })
+    await recordRedeemAttempt(sessionUserId, false, clientIp, request.headers.get("user-agent") ?? undefined)
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
       emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "token_expired",
       tokenId: tokenRow.tokenId,
+      dedupeScope: sessionUserId,
     })
     return NextResponse.json(
       {
@@ -205,12 +290,14 @@ export async function POST(request: NextRequest) {
 
   // 9. 校验 Campaign 状态
   if (tokenRow.campaign.status !== "ACTIVE") {
+    await recordRedeemAttempt(sessionUserId, false, clientIp, request.headers.get("user-agent") ?? undefined)
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
       emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "campaign_not_active",
       tokenId: tokenRow.tokenId,
+      dedupeScope: sessionUserId,
     })
     return NextResponse.json(
       {
@@ -232,6 +319,8 @@ export async function POST(request: NextRequest) {
     })
 
     if (result.kind === "success") {
+      // P3-S4：成功兑换写一条 success 到 LoginAttempt，打破「最近 5 次全失败」锁定条件
+      await recordRedeemAttempt(sessionUserId, true, clientIp, request.headers.get("user-agent") ?? undefined)
       return NextResponse.json(
         {
           success: true,
@@ -331,7 +420,13 @@ async function writeRedeemRejectAudit(args: {
   emailFingerprint: string | null
   reason: string
   tokenId: string | null
+  /** P3-S4：降噪 scope——登录态拒绝用 sessionUserId，未登录拒绝用 ip */
+  dedupeScope?: string
 }) {
+  // P3-S4：拒绝日志按窗口聚合降噪——同 (scope, reason) 窗口内仅落首条
+  if (args.dedupeScope && !shouldWriteRejectAudit(args.dedupeScope, args.reason)) {
+    return
+  }
   // 不阻断主流程；写入失败静默
   // P0-E.7 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
   // H-09 修复：workspaceId 缺失时降级到 "system"，不跳过审计写入
@@ -359,5 +454,24 @@ async function writeRedeemRejectAudit(args: {
     })
   } catch (err) {
     console.error("[redeem] audit write failed", err)
+  }
+}
+
+/**
+ * P3-S4：记录兑换尝试结果到 LoginAttempt 锁定链路（复用 recordLoginAttempt，
+ * email 字段存 sessionUserId 以与登录失败锁定共享模型但互不干扰）。
+ * 成功兑换清除失败计数（写一条 success 使「最近 5 次全失败」条件不成立）。
+ */
+async function recordRedeemAttempt(
+  sessionUserId: string,
+  success: boolean,
+  ip: string,
+  userAgent?: string,
+): Promise<void> {
+  try {
+    const { recordLoginAttempt } = await import("@/lib/server/auth-provision")
+    await recordLoginAttempt(sessionUserId, success, ip, userAgent)
+  } catch (err) {
+    console.error("[redeem] recordRedeemAttempt failed", err)
   }
 }

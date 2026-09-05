@@ -55,7 +55,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
         <Link
           href="/growth"
           className={cn(
-            "flex h-10 w-full items-center justify-center rounded-xl transition-all duration-150",
+            "flex h-10 w-full items-center justify-center rounded-lg transition-all duration-150",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -71,7 +71,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
           type="button"
           onClick={toggleExpanded}
           className={cn(
-            "flex h-10 w-full cursor-pointer select-none items-center gap-3 rounded-xl px-3 text-sm font-medium transition-all duration-150",
+            "flex h-10 w-full cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-sm font-medium transition-all duration-150",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",

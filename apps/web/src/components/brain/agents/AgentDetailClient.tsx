@@ -79,7 +79,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
-          className="bg-card border-border rounded-xl border p-4 animate-pulse"
+          className="bg-card border-border rounded-lg border p-4 animate-pulse"
         >
           <div className="h-4 w-3/4 rounded bg-accent" />
           <div className="mt-2 h-3 w-1/2 rounded bg-accent" />
@@ -96,7 +96,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
 const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
   completed: { label: "完成", className: "bg-success/10 text-success" },
   failed: { label: "失败", className: "bg-danger/10 text-danger" },
-  running: { label: "运行中", className: "bg-slate-500/10 text-slate-400" },
+  running: { label: "运行中", className: "bg-muted text-muted-foreground" },
   cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
   pending: { label: "等待中", className: "bg-warning/10 text-warning" },
 };
@@ -552,11 +552,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         </div>
 
         {/* ---- 顶部信息卡 ---- */}
-        <div className="bg-card border-border rounded-2xl border p-5">
+        <div className="bg-card border-border rounded-lg border p-5">
           <div className="flex items-start gap-4">
             <div
               className={cn(
-                "flex size-14 shrink-0 items-center justify-center rounded-2xl text-xl font-bold",
+                "flex size-14 shrink-0 items-center justify-center rounded-lg text-xl font-bold",
                 "bg-accent text-accent-foreground",
               )}
             >
@@ -661,7 +661,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
           {/* ======================== 概览 ======================== */}
           <TabsContent value="overview" className="space-y-6">
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 能力范围（canDo）
               </h3>
@@ -682,7 +682,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               )}
             </div>
 
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 能力边界（cannotDo）
               </h3>
@@ -703,7 +703,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               )}
             </div>
 
-            <div className={cn("bg-card border rounded-2xl p-5", levelMeta.className)}>
+            <div className={cn("bg-card border rounded-lg p-5", levelMeta.className)}>
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 自动化授权等级
               </h3>
@@ -715,7 +715,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                     <div
                       key={l}
                       className={cn(
-                        "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                        "flex items-start gap-3 rounded-lg border p-3 transition-colors",
                         isCurrent
                           ? cn(m.className, "border-2")
                           : "border-border bg-card",
@@ -735,7 +735,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
                               当前等级
                             </span>
                           )}
@@ -749,7 +749,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </div>
 
             {/* B4 修复：概览页 — 记忆权限编辑卡片 */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-foreground text-sm font-semibold">记忆权限</h3>
                 {memPermSubmitting && (
@@ -777,16 +777,16 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       disabled={memPermSubmitting || isActive}
                       onClick={() => handleMemoryPermChange(opt.value)}
                       className={cn(
-                        "flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors",
+                        "flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors",
                         isActive
-                          ? "border-slate-500 bg-slate-500/10 cursor-default"
-                          : "border-border bg-card hover:border-slate-400/50 hover:bg-accent/30",
+                          ? "border-info bg-info/10 cursor-default"
+                          : "border-border bg-card hover:border-info/50 hover:bg-accent/30",
                         !isActive && !memPermSubmitting && "cursor-pointer",
                         memPermSubmitting && !isActive && "opacity-50 cursor-not-allowed",
                       )}
                     >
                       <div className="flex items-center gap-1.5">
-                        <Icon className={cn("size-4", isActive ? "text-slate-500" : "text-muted-foreground")} />
+                        <Icon className={cn("size-4", isActive ? "text-info" : "text-muted-foreground")} />
                         <span className="text-foreground text-sm font-medium">{opt.label}</span>
                       </div>
                       <span className="text-hint text-[11px]">{opt.desc}</span>
@@ -797,7 +797,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </div>
 
             {/* B18 修复：快速执行入口（P0 修复：对接 /api/brain/agents/[id]/execute §8.2 三域隔离） */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
@@ -821,7 +821,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   value={executeAction}
                   onChange={(e) => setExecuteAction(e.target.value)}
                   placeholder="例如：总结今日客户跟进进展"
-                  className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-1 focus:ring-slate-500"
+                  className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-1 focus:ring-info"
                   disabled={executing}
                   maxLength={2000}
                   onKeyDown={(e) => {
@@ -886,11 +886,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 {boundSkills.map((skill) => (
                   <div
                     key={skill.id}
-                    className="bg-card border-border hover:border-slate-500/30 rounded-xl border p-4 transition-colors group"
+                    className="bg-card border-border hover:border-foreground/20 rounded-lg border p-4 transition-colors group"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0">
-                        <Puzzle className="size-4 text-slate-400" />
+                      <div className="size-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                        <Puzzle className="size-4 text-muted-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-foreground text-sm font-medium truncate">
@@ -903,10 +903,10 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           <span className={cn(
                             "rounded text-[10px] px-1.5 py-px",
                             skill.source === "BUILTIN"
-                              ? "bg-slate-500/10 text-slate-400"
+                              ? "bg-muted/50 text-muted-foreground"
                               : skill.source === "CUSTOM"
-                                ? "bg-green-500/10 text-green-400"
-                                : "bg-purple-500/10 text-purple-400",
+                                ? "bg-info/10 text-info"
+                                : "bg-brand/10 text-brand",
                           )}>
                             {skill.source === "BUILTIN" ? "内置" : skill.source === "CUSTOM" ? "自定义" : "外部"}
                           </span>
@@ -935,7 +935,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
             {/* 技能选择器 */}
             {availableSkills.length > 0 && (
-              <div className="bg-accent/10 border-border rounded-xl border p-4 space-y-3">
+              <div className="bg-accent/10 border-border rounded-lg border p-4 space-y-3">
                 <h4 className="text-foreground text-xs font-semibold">
                   可用技能 ({availableSkills.length})
                 </h4>
@@ -988,11 +988,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   return (
                     <div
                       key={connId}
-                      className="bg-card border-border rounded-xl border p-4 hover:border-slate-500/30 transition-colors group"
+                      className="bg-card border-border rounded-lg border p-4 hover:border-foreground/20 transition-colors group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0 text-sm">
-                          {conn?.iconEmoji ?? <Plug className="size-4 text-slate-400" />}
+                        <div className="size-8 rounded-lg bg-muted flex items-center justify-center shrink-0 text-sm">
+                          {conn?.iconEmoji ?? <Plug className="size-4 text-muted-foreground" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-foreground text-sm font-medium truncate">
@@ -1026,7 +1026,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
             {/* 连接器选择器 */}
             {allConnectors && allConnectors.length > 0 && (
-              <div className="bg-accent/10 border-border rounded-xl border p-4 space-y-3">
+              <div className="bg-accent/10 border-border rounded-lg border p-4 space-y-3">
                 <h4 className="text-foreground text-xs font-semibold">
                   已安装连接器
                 </h4>
@@ -1071,14 +1071,14 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
           {/* ======================== 记忆权限（B4 修复：只读展示，编辑入口在概览页） ======================== */}
           <TabsContent value="memory" className="space-y-6">
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-foreground text-sm font-semibold">
                   当前记忆权限:{" "}
                   <span className={cn(
                     "font-mono px-2 py-0.5 rounded text-xs",
                     memoryPerm === "read-write" && "bg-success/10 text-success",
-                    memoryPerm === "read" && "bg-slate-500/10 text-slate-400",
+                    memoryPerm === "read" && "bg-muted/50 text-muted-foreground",
                     memoryPerm === "none" && "bg-muted/50 text-muted-foreground",
                   )}>
                     {memoryPerm === "read-write" ? "读写" : memoryPerm === "read" ? "只读" : "无权限"}
@@ -1122,7 +1122,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   return (
                     <div
                       key={item.key}
-                      className="bg-accent/20 border-border flex items-center justify-between rounded-xl border p-4"
+                      className="bg-accent/20 border-border flex items-center justify-between rounded-lg border p-4"
                     >
                       <div className="flex items-start gap-3">
                         <div className="size-8 rounded-lg bg-muted/50 flex items-center justify-center shrink-0">
@@ -1140,7 +1140,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             className={cn(
                               "relative inline-flex h-5 w-9 shrink-0 cursor-not-allowed items-center rounded-full border-2 transition-colors opacity-80",
                               checked
-                                ? "border-slate-500 bg-slate-500"
+                                ? "border-transparent bg-primary"
                                 : "border-muted-foreground/30 bg-muted",
                               memoryPerm === "none" && item.key !== "short" && "opacity-40",
                             )}
@@ -1148,7 +1148,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           >
                             <span
                               className={cn(
-                                "size-3.5 rounded-full bg-white shadow-sm transition-transform",
+                                "size-3.5 rounded-full bg-background transition-transform",
                                 checked ? "translate-x-4" : "translate-x-0.5",
                               )}
                             />
@@ -1176,12 +1176,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             {logsLoading ? (
               <TabSkeleton rows={5} />
             ) : logsError ? (
-              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
                 <AlertTriangle className="text-danger size-4 shrink-0" />
                 <p className="text-danger text-sm">运行日志加载失败，请稍后重试</p>
               </div>
             ) : logs && logs.length > 0 ? (
-              <div className="border-border overflow-hidden rounded-xl border">
+              <div className="border-border overflow-hidden rounded-lg border">
                 {logs.map((log, i) => {
                   const statusMeta =
                     LOG_STATUS_META[log.status] ?? {
@@ -1231,7 +1231,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       {log.workflowRunId && (
                         <Link
                           href={`/workspace/runs/${log.workflowRunId}`}
-                          className="text-slate-400 hover:underline shrink-0 text-[10px]"
+                          className="text-muted-foreground hover:underline shrink-0 text-[10px]"
                           title="查看工作流运行详情"
                         >
                           <ExternalLink className="size-3 inline mr-0.5" />
@@ -1241,7 +1241,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       {/* A3 修复：显示 traceId（§3.5 四层日志链顶层关联） */}
                       {log.traceId && (
                         <span
-                          className="text-slate-500/70 shrink-0 text-[10px] font-mono"
+                          className="text-muted-foreground/70 shrink-0 text-[10px] font-mono"
                           title={`traceId: ${log.traceId}`}
                         >
                           #{log.traceId.slice(0, 8)}
@@ -1266,7 +1266,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           {/* ======================== Harness 版本 ======================== */}
           <TabsContent value="harness" className="space-y-5">
             <HarnessEnginePanel agentId={currentAgent.id} agentName={currentAgent.name} config={currentAgent.harnessConfig} />
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-foreground text-sm font-semibold">
@@ -1279,7 +1279,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 </div>
                 <div className="flex items-center gap-3">
                   <AutomationLevelBadge level={level} />
-                  <span className="bg-slate-500/10 text-slate-400 rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
+                  <span className="bg-muted text-muted-foreground rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
                     v{currentAgent.harnessVersion}
                   </span>
                 </div>
@@ -1287,7 +1287,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </div>
 
             {/* Harness 六大组件 */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-4">
                 自动化授权等级（AGENTS.md §5.2）
               </h3>
@@ -1299,7 +1299,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                     <div
                       key={l}
                       className={cn(
-                        "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                        "flex items-start gap-3 rounded-lg border p-3 transition-colors",
                         isCurrent
                           ? cn(m.className, "border-2")
                           : "border-border bg-card",
@@ -1319,7 +1319,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
                               当前等级
                             </span>
                           )}
@@ -1332,7 +1332,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </div>
             </div>
 
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 Harness 六大组件
               </h3>
@@ -1376,7 +1376,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </div>
 
             {/* ---- 快照时间线 ---- */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
                   <History className="size-4 text-muted-foreground" />
@@ -1423,12 +1423,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
                         <div
                           className={cn(
-                            "bg-card rounded-xl border p-4 transition-colors",
+                            "bg-card rounded-lg border p-4 transition-colors",
                             isActive
                               ? "border-success/40 bg-success/5"
                               : snap.status === "rolled-back-to"
                                 ? "border-warning/30 bg-warning/5"
-                                : "border-border hover:border-slate-500/30",
+                                : "border-border hover:border-foreground/20",
                           )}
                         >
                           {/* 头部 */}
@@ -1570,9 +1570,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   onClick={handleRollbackCancel}
                 />
                 {/* 弹窗 */}
-                <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
+                <div className="relative z-10 bg-card border border-border rounded-lg shadow-lg w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="size-10 rounded-xl bg-warning/10 flex items-center justify-center shrink-0">
+                    <div className="size-10 rounded-lg bg-warning/10 flex items-center justify-center shrink-0">
                       <RotateCcw className="size-5 text-warning" />
                     </div>
                     <div>
@@ -1586,7 +1586,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   </div>
 
                   {/* Diff 摘要 */}
-                  <div className="bg-accent/20 border border-border rounded-xl p-4 space-y-2 mb-4">
+                  <div className="bg-accent/20 border border-border rounded-lg p-4 space-y-2 mb-4">
                     <h4 className="text-foreground text-xs font-semibold flex items-center gap-1.5">
                       <GitBranch className="size-3.5" />
                       目标快照 v{confirmTarget.policySnapshotVersion}

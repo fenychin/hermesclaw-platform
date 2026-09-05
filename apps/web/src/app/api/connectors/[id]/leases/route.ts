@@ -31,7 +31,7 @@ const HIGH_RISK_LEVELS = new Set(["high", "critical"]);
 
 /** GET — 获取租约（?history=true 获取历史列表，默认返回当前活跃租约） */
 export const GET = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
   const segments = url.pathname.split("/");
@@ -62,7 +62,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 
 /** POST — 申请租约（需 ADMIN 权限，高风险连接器需 confirm=true） */
 export const POST = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 
   const url = new URL(req.url);
@@ -214,7 +214,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
 
 /** DELETE — 吊销所有活跃租约（需 ADMIN 权限 + confirm=true） */
 export const DELETE = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 
   const url = new URL(req.url);

@@ -123,23 +123,6 @@ if (!isBuildPhase && process.env["NODE_ENV"] !== "test") {
   }
 }
 
-// 启动时一次性校验默认 Workspace 存在性（从 buildWorkspaceContext 移出，避免每次请求重复查询）
-// 测试环境跳过（避免干扰测试用 DB 初始化顺序）
-// 构建阶段跳过（无数据库连接）
-if (process.env["NODE_ENV"] !== "test" && !isBuildPhase) {
-  prisma.workspace
-    .findUnique({ where: { id: "default" } })
-    .then((ws) => {
-      if (!ws) {
-        console.error(
-          "[workspace] 启动检查：默认 Workspace 不存在，数据库可能未初始化（运行 prisma db seed）",
-        );
-      }
-    })
-    .catch((err: unknown) => {
-      console.warn(
-        "[workspace] 启动检查：默认 Workspace 查询失败",
-        err instanceof Error ? err.message : err,
-      );
-    });
-}
+// 2026-09-03 default workspace 退役：移除原"启动时校验 default Workspace 存在性"检查。
+// Workspace 供给已完全个人化（登录/审批/兑换均创建 ws-user-* 个人沙箱），
+// 共享 default 不复存在，无需也不应再校验其存在性。

@@ -15,43 +15,35 @@ export const HARNESS_STATUS_META: Record<
 > = {
   draft: {
     label: "草稿",
-    className:
-      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+    className: "bg-muted/50 text-muted-foreground border-border/40",
   },
   pending: {
     label: "待审批",
-    className:
-      "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/40 dark:text-amber-400 dark:border-amber-700",
+    className: "bg-warning/10 text-warning border-warning/20",
   },
   approved: {
     label: "已批准",
-    className:
-      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-600",
+    className: "bg-info/10 text-info border-info/20",
   },
   canary: {
     label: "灰度中",
-    className:
-      "bg-purple-100 text-purple-700 border-purple-300 dark:bg-purple-900/40 dark:text-purple-400 dark:border-purple-700",
+    className: "bg-brand/10 text-brand border-brand/20",
   },
   active: {
     label: "生效中",
-    className:
-      "bg-green-100 text-green-700 border-green-300 dark:bg-green-900/40 dark:text-green-400 dark:border-green-700",
+    className: "bg-success/10 text-success border-success/20",
   },
   deprecated: {
     label: "已弃用",
-    className:
-      "bg-gray-100 text-gray-500 border-gray-300 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700",
+    className: "bg-muted/50 text-muted-foreground border-border/40",
   },
   rolled_back: {
     label: "已回滚",
-    className:
-      "bg-red-100 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-400 dark:border-red-700",
+    className: "bg-destructive/10 text-destructive border-destructive/20",
   },
   none: {
     label: "无治理",
-    className:
-      "bg-muted/50 text-muted-foreground border-border dark:bg-muted/30",
+    className: "bg-muted/50 text-muted-foreground border-border/40",
   },
 };
 

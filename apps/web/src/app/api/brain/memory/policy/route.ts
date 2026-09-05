@@ -15,7 +15,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     const { searchParams } = new URL(req.url)
     const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 100)
     const data = await MemoryPolicyService.getPolicyWithRevisions(
-      ctx.workspaceId || "default",
+      ctx.workspaceId,
       limit,
     )
     return ApiResponse.ok(data)
@@ -32,7 +32,7 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     const body = await req.json()
     const actor = ctx.userId || "system"
     const result = await MemoryPolicyService.updatePolicy(
-      ctx.workspaceId || "default",
+      ctx.workspaceId,
       {
         topK: body.topK,
         retrievalStrategy: body.retrievalStrategy,

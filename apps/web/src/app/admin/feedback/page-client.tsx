@@ -27,17 +27,17 @@ interface FeedbackListResponse {
 }
 
 const INTENT_LABELS: Record<string, { label: string; color: string }> = {
-  bug: { label: "问题报告", color: "bg-red-500/10 text-red-600 border-red-500/20" },
-  feature: { label: "功能建议", color: "bg-blue-500/10 text-blue-600 border-blue-500/20" },
-  question: { label: "使用疑问", color: "bg-amber-500/10 text-amber-600 border-amber-500/20" },
-  complaint: { label: "体验反馈", color: "bg-orange-500/10 text-orange-600 border-orange-500/20" },
-  other: { label: "待分类", color: "bg-gray-500/10 text-gray-600 border-gray-500/20" },
+  bug: { label: "问题报告", color: "bg-destructive/10 text-destructive border-destructive/20" },
+  feature: { label: "功能建议", color: "bg-info/10 text-info border-info/20" },
+  question: { label: "使用疑问", color: "bg-warning/10 text-warning border-warning/20" },
+  complaint: { label: "体验反馈", color: "bg-warning/10 text-warning border-warning/20" },
+  other: { label: "待分类", color: "bg-muted/50 text-muted-foreground border-border/40" },
 };
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  new: { label: "待处理", color: "bg-blue-500/10 text-blue-600" },
-  reviewed: { label: "已查看", color: "bg-gray-500/10 text-gray-600" },
-  resolved: { label: "已处理", color: "bg-green-500/10 text-green-600" },
+  new: { label: "待处理", color: "bg-info/10 text-info" },
+  reviewed: { label: "已查看", color: "bg-muted/50 text-muted-foreground" },
+  resolved: { label: "已处理", color: "bg-success/10 text-success" },
 };
 
 const PAGE_SIZE = 20;
@@ -191,7 +191,7 @@ export default function FeedbackAdminClient() {
         {/* 错误态 */}
         {!loading && error && (
           <div className="flex flex-col items-center justify-center py-16 space-y-2">
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-destructive">{error}</p>
             <Button variant="outline" size="sm" onClick={fetchData}>
               重试
             </Button>
@@ -215,7 +215,7 @@ export default function FeedbackAdminClient() {
               return (
                 <div
                   key={item.feedbackId}
-                  className="rounded-xl border border-border bg-card p-4 space-y-3"
+                  className="rounded-lg border border-border bg-card p-4 space-y-3"
                 >
                   {/* 头部：用户 + 意图 + 状态 + 时间 */}
                   <div className="flex items-center gap-2 flex-wrap">

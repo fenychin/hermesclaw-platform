@@ -13,6 +13,7 @@
  * 输出：控制台验证报告 + .tmp-deep-research-e2e/result.json（完整结构化结果，供人工核验）
  */
 import { config } from "dotenv"
+import { ADMIN_SANDBOX_WORKSPACE_ID } from "../src/lib/server/system-workspace"
 import { mkdir, writeFile } from "node:fs/promises"
 import Module from "node:module"
 import path from "node:path"
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
   const t0 = Date.now()
   const result = await executeDeepResearch(TOPIC, {
     budgetTier: TIER as BudgetTier,
-    workspaceId: "default",
+    workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
     actor: "e2e-script",
     enableSocialMedia: true,
   })

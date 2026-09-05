@@ -16,10 +16,12 @@ import {
   buildConnectorInputSchema,
   buildConnectorOutputSchema,
 } from '../apps/web/src/lib/server/connectors/connector-schema'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const prisma = createSeedPrisma()
 
-const WORKSPACE_ID = 'default'
+// 连接器为演示资产：与 seed.ts 一致落 admin 个人沙箱（default 共享工作区已退役）
+const WORKSPACE_ID = ADMIN_SANDBOX_WORKSPACE_ID
 
 function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): any {
   return {

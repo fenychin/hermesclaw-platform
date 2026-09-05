@@ -441,6 +441,10 @@ export type RenderHtmlRequest = z.infer<typeof RenderHtmlRequestSchema>
 export const RenderHtmlResponseSchema = z.object({
   /** 研究主题 */
   topic: z.string().min(1).max(280),
+  /** 报告主标题（2026-09-04 增强：结论式标题，区别于 topic 搜索词；缺失时前端回退 topic） */
+  reportTitle: z.string().max(120).optional(),
+  /** 执行摘要（2026-09-04 增强：150~300 字核心结论 + 关键数字，Hero 区展示） */
+  executiveSummary: z.string().max(600).optional(),
   /** 顶部 KPI 卡 */
   kpiMetrics: z.array(KpiMetricSchema).max(8),
   /** 结构化 Tab 内容（前端用模板组装成 HTML 交互大屏） */

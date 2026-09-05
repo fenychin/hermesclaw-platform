@@ -79,7 +79,8 @@ function extractTitle(detail: string | null, action: string): string {
 const TYPE_ACTION_MAP: Record<string, string[]> = {
   conversation: ["conversation.create", "conversation.message"],
   task: ["task.create", "task.dispatch", "task.cancel"],
-  project: ["project.create", "project.update", "project.archive"],
+  // 实际写入方为 "project.created"（api/projects/route.ts），保留旧值兼容历史数据
+  project: ["project.created", "project.create", "project.update", "project.archive"],
   file: ["file.upload", "file.delete"],
   upgrade: ["proposal.create", "proposal.approve", "proposal.reject"],
   workflow: ["workflow.generate", "workflow.run"],
@@ -267,7 +268,6 @@ export async function getRecentRecords(
         const href = buildResourceLink(
           log.targetType,
           log.targetId,
-          log.action,
           log.workflowRunId,
           associatedProjectId,
         )
@@ -338,11 +338,10 @@ function inferUiTypeFromAction(action: string): RecentRecordItem["type"] {
   return map[prefix] ?? "system"
 }
 
-/** targetType + action → 跳转链接 */
+/** targetType + workflowRunId → 跳转链接 */
 function buildResourceLink(
   targetType: string,
   targetId: string,
-  action: string,
   workflowRunId: string | null | undefined,
   projectId?: string | null,
 ): string {
@@ -350,17 +349,17 @@ function buildResourceLink(
     conversation: projectId
       ? `/projects/${projectId}?load=${targetId}`
       : `/workspace/chat?load=${targetId}`,
-    task: `/workspace/tasks`,
+    task: `/dashboard`,
     project: `/projects/${targetId}`,
-    proposal: `/workspace/settings?tab=harness`,
+    proposal: `/settings/harness`,
     workflow: workflowRunId
-      ? `/workspace/workflows/runs/${workflowRunId}`
-      : `/workspace/workflows`,
+      ? `/workspace/runs/${workflowRunId}`
+      : `/dashboard`,
     agent: `/brain/agents/${targetId}`,
-    connector: `/workspace/brain/connectors`,
-    approval: `/workspace/approvals`,
+    connector: `/brain/connectors`,
+    approval: `/approvals`,
     file: `/files`,
-    memory: `/workspace/brain/memory`,
+    memory: `/brain/memory`,
   }
   return linkMap[targetType] ?? `/workspace/chat`
 }

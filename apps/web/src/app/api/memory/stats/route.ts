@@ -12,7 +12,7 @@ import { ApiResponse } from "@/lib/server/api-response";
 
 export const GET = withRBAC(async (_req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const stats = await MemoryService.getMemoryStats(workspaceId);
 
     // PERF(L2): 4 次 count 合并为 1 次 groupBy(by type) + 1 次 count(frozen)

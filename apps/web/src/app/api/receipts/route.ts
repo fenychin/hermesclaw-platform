@@ -15,7 +15,7 @@ import { listRecentReceipts } from "@/lib/server/receipt-store";
 export const dynamic = "force-dynamic";
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+  const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
   const limit = Math.min(

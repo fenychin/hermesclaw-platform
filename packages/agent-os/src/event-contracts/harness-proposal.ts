@@ -97,8 +97,8 @@ export const ProposalTriggerReasonSchema = z.enum([
 export const HarnessProposalSchema = z.object({
   /** 提案唯一 ID (UUID/cuid) */
   id: IdSchema,
-  /** 租户 / 工作区 ID（RBAC 隔离，§4.11） */
-  workspaceId: IdSchema.default("default"),
+  /** 租户 / 工作区 ID（RBAC 隔离，§4.11；必填，缺失即拒，禁止静默归属共享 workspace） */
+  workspaceId: IdSchema,
   /** 人类可读提案编号（HEP-{timestamp}） */
   proposalId: IdSchema,
   /**

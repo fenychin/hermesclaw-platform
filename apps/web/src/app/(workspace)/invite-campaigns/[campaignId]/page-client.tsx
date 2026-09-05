@@ -10,13 +10,14 @@
  *   4. 人工控制点（审批状态、审批链）
  */
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -45,19 +47,16 @@ import {
   Clock,
   Send,
   Package,
-  FileText,
   RefreshCw,
   Eye,
-  Lock,
-  Database,
   Zap,
   Cpu,
-  ExternalLink,
-  ArrowLeft,
   Trash2,
   CalendarPlus,
   Gauge,
   KeyRound,
+  PauseCircle,
+  PlayCircle,
 } from "lucide-react";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -118,7 +117,72 @@ interface CampaignDetail {
   }>;
 }
 
+// ─── A1 账户用量（P1 治理闭环，对应 GET /accounts 返回契约）───
+
+interface AccountUsageByModel {
+  model: string;
+  provider: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  creditsUsed: number;
+}
+
+interface AccountBudgetSnapshot {
+  policyId: string | null;
+  quota: { task: number; realLlmCall: number; connectorCall: number } | null;
+  used: { task: number; realLlmCall: number; connectorCall: number } | null;
+  remaining: { task: number; realLlmCall: number; connectorCall: number } | null;
+  degraded: boolean;
+}
+
+interface CampaignAccountUsage {
+  bindingId: string;
+  userId: string;
+  workspaceId: string;
+  tokenId: string | null;
+  role: string;
+  bindingStatus: string;
+  userStatus: string;
+  emailFingerprint: string | null;
+  boundAt: string;
+  usage: {
+    todayByModel: AccountUsageByModel[];
+    totalByModel: AccountUsageByModel[];
+    todayTotals: { calls: number; totalTokens: number; creditsUsed: number };
+    totalTotals: { calls: number; totalTokens: number; creditsUsed: number };
+    lastUsedAt: string | null;
+  };
+  budget: AccountBudgetSnapshot;
+  alerts: {
+    exhaustedToday: number;
+    degradedToday: number;
+    lastEventAt: string | null;
+  };
+}
+
+// ─── 审计记录（对应 GET /audit-logs 返回契约）───
+
+interface GovernanceAuditLog {
+  id: string;
+  actor: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  detail: string | null;
+  riskLevel: string | null;
+  status: string;
+  workflowRunId: string | null;
+  traceId: string | null;
+  createdAt: string;
+  campaignId: string | null;
+}
+
 // ─── 常量 ──────────────────────────────────────────────────────
+
+/** B2 降级提醒阈值（docs/invite-governance-closure-hardening.md §B2，默认 N=5） */
+const DEGRADED_ALERT_THRESHOLD = 5;
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "草稿",
@@ -134,10 +198,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const RISK_LABEL: Record<string, { label: string; cls: string }> = {
-  low: { label: "低风险", cls: "bg-emerald-100 text-emerald-700" },
-  medium: { label: "中风险", cls: "bg-amber-100 text-amber-700" },
-  high: { label: "高风险", cls: "bg-orange-100 text-orange-700" },
-  critical: { label: "严重风险", cls: "bg-rose-100 text-rose-700" },
+  low: { label: "低风险", cls: "bg-success/10 text-success" },
+  medium: { label: "中风险", cls: "bg-warning/10 text-warning" },
+  high: { label: "高风险", cls: "bg-warning/10 text-warning" },
+  critical: { label: "严重风险", cls: "bg-destructive/10 text-destructive" },
 };
 
 const EMAIL_STATUS_LABEL: Record<string, string> = {
@@ -150,12 +214,12 @@ const EMAIL_STATUS_LABEL: Record<string, string> = {
 };
 
 const EMAIL_STATUS_CLS: Record<string, string> = {
-  PENDING: "bg-zinc-100 text-zinc-700",
-  DISPATCHING: "bg-blue-100 text-blue-700",
-  DISPATCHED: "bg-blue-200 text-blue-800",
-  COMPLETED: "bg-emerald-100 text-emerald-700",
-  FAILED: "bg-rose-100 text-rose-700",
-  CANCELLED: "bg-zinc-300 text-zinc-800",
+  PENDING: "bg-muted/60 text-muted-foreground",
+  DISPATCHING: "bg-info/10 text-info",
+  DISPATCHED: "bg-info/20 text-info",
+  COMPLETED: "bg-success/10 text-success",
+  FAILED: "bg-destructive/10 text-destructive",
+  CANCELLED: "bg-muted text-muted-foreground",
 };
 
 export default function CampaignDetailClient({
@@ -176,7 +240,11 @@ export default function CampaignDetailClient({
   } = useQuery<CampaignDetail>({
     queryKey: ["invite-campaign", campaignId, "detail"],
     queryFn: async () => {
-      const res = await fetchWithWorkspace("/api/governance/invite-campaigns");
+      // P3-S1：详情页单 campaign 查询显式 revealEmail=true（后端对该批量明文读落访问审计）。
+      // TokenRow 的「重置密码」急救通道需要明文 email 作为请求参数。
+      const res = await fetchWithWorkspace(
+        "/api/governance/invite-campaigns?revealEmail=true",
+      );
       if (!res.ok) throw new Error("加载邀约详情失败");
       const json = await res.json();
       const found = json.campaigns?.find(
@@ -327,7 +395,7 @@ export default function CampaignDetailClient({
                   size="sm"
                   onClick={handleRevoke}
                   disabled={revoking}
-                  className="bg-card border-border h-9 text-xs flex items-center gap-1.5 text-rose-500 hover:text-rose-600"
+                  className="bg-card border-border h-9 text-xs flex items-center gap-1.5 text-destructive hover:text-destructive"
                 >
                   <Trash2 className="size-3.5" />
                   {revoking ? "关闭中…" : "关闭邀约"}
@@ -390,6 +458,7 @@ export default function CampaignDetailClient({
             <TabsTrigger value="emails">邮件投递</TabsTrigger>
             <TabsTrigger value="onboarding">引导进度</TabsTrigger>
             <TabsTrigger value="budget">预算用量</TabsTrigger>
+            <TabsTrigger value="accounts">账户用量</TabsTrigger>
             <TabsTrigger value="audit">审计记录</TabsTrigger>
           </TabsList>
 
@@ -413,6 +482,14 @@ export default function CampaignDetailClient({
             <BudgetTab budgetPolicyId={campaign.budgetPolicyId} />
           </TabsContent>
 
+          <TabsContent value="accounts" className="space-y-4 mt-4">
+            <AccountsTab
+              campaignId={campaignId}
+              budgetPolicyId={campaign.budgetPolicyId}
+              onOpenQuota={() => setQuotaOpen(true)}
+            />
+          </TabsContent>
+
           <TabsContent value="audit" className="space-y-4 mt-4">
             <AuditTab campaignId={campaignId} />
           </TabsContent>
@@ -431,8 +508,12 @@ export default function CampaignDetailClient({
         <QuotaDialog
           open={quotaOpen}
           onOpenChange={setQuotaOpen}
+          campaignId={campaignId}
           budgetPolicyId={campaign.budgetPolicyId}
-          onDone={() => refetchDetail()}
+          onDone={() => {
+            refetchDetail();
+            queryClient.invalidateQueries({ queryKey: ["budget-usage"] });
+          }}
         />
       </div>
     </PageTransition>
@@ -550,8 +631,11 @@ function TokenRow({
 }) {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  // 渲染期禁止直接调 Date.now（react-hooks/purity）：挂载时快照一次即可，
+  // 过期状态随下次数据 refetch 重渲染时自然更新
+  const [now] = useState(() => Date.now());
 
-  const isExpired = new Date(token.expiresAt).getTime() <= Date.now();
+  const isExpired = new Date(token.expiresAt).getTime() <= now;
   const isRedeemed = token.status === "REDEEMED";
   const isIssued = token.status === "ISSUED" && !isExpired;
   const expiredLabel = isExpired
@@ -608,14 +692,14 @@ function TokenRow({
         </Button>
       </div>
       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-        <span className={isExpired ? "text-rose-500" : ""}>{expiredLabel}</span>
+        <span className={isExpired ? "text-destructive" : ""}>{expiredLabel}</span>
         {isRedeemed && token.redeemedAt && (
-          <span className="text-emerald-600 dark:text-emerald-400">
+          <span className="text-success">
             已激活：{new Date(token.redeemedAt).toLocaleString("zh-CN")}
           </span>
         )}
         {isIssued && (
-          <span className="text-amber-600 dark:text-amber-400">
+          <span className="text-warning">
             等待用户登录并改密码
           </span>
         )}
@@ -627,14 +711,14 @@ function TokenRow({
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-amber-500" />
+              <AlertTriangle className="size-4 text-warning" />
               确认发送密码重置邮件？
             </DialogTitle>
             <DialogDescription>
               即将向账号 <span className="font-medium text-foreground">{token.email}</span> 的邮箱发送一封密码重置邮件。
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1.5">
+          <div className="rounded border border-warning/20 bg-warning/10 p-3 text-xs text-warning space-y-1.5">
             <div className="flex items-start gap-1.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span>该账号此前申请的未使用重置链接将全部失效，用户需使用本次新邮件中的链接（1 小时内有效）。</span>
@@ -651,7 +735,7 @@ function TokenRow({
             <Button
               onClick={handleAdminResetPassword}
               disabled={resetting}
-              className="bg-amber-600 hover:bg-amber-700 text-white"
+              className="bg-warning hover:bg-warning text-warning-foreground"
             >
               {resetting ? <Loader2 className="mr-1 size-4 animate-spin" /> : <KeyRound className="mr-1 size-4" />}
               确认发送
@@ -685,9 +769,9 @@ function ScenariosTab({ statuses }: { statuses: ScenarioStatus[] }) {
                   <div>
                     <div className="flex items-center gap-2">
                       {s.resolved ? (
-                        <CheckCircle2 className="size-4 text-emerald-600" />
+                        <CheckCircle2 className="size-4 text-success" />
                       ) : (
-                        <XCircle className="size-4 text-rose-600" />
+                        <XCircle className="size-4 text-destructive" />
                       )}
                       <span className="font-medium">
                         {s.displayName ?? s.scenarioRef}
@@ -701,7 +785,7 @@ function ScenariosTab({ statuses }: { statuses: ScenarioStatus[] }) {
                   </div>
                   <div className="flex flex-col items-end gap-1 text-xs">
                     {s.riskLevel && (
-                      <span className={`rounded px-2 py-0.5 ${RISK_LABEL[s.riskLevel]?.cls ?? "bg-zinc-100"}`}>
+                      <span className={`rounded px-2 py-0.5 ${RISK_LABEL[s.riskLevel]?.cls ?? "bg-muted/60"}`}>
                         {RISK_LABEL[s.riskLevel]?.label ?? s.riskLevel}
                       </span>
                     )}
@@ -718,7 +802,7 @@ function ScenariosTab({ statuses }: { statuses: ScenarioStatus[] }) {
                   </div>
                 )}
                 {s.errors.length > 0 && (
-                  <div className="mt-2 rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+                  <div className="mt-2 rounded border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
                     <div className="font-medium">解析错误：</div>
                     <ul className="ml-4 mt-1 list-disc">
                       {s.errors.map((e, i) => (
@@ -792,7 +876,7 @@ function EmailsTab({
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span className={`rounded px-2 py-0.5 text-xs ${EMAIL_STATUS_CLS[d.status] ?? "bg-zinc-100"}`}>
+                        <span className={`rounded px-2 py-0.5 text-xs ${EMAIL_STATUS_CLS[d.status] ?? "bg-muted/60"}`}>
                           {EMAIL_STATUS_LABEL[d.status] ?? d.status}
                         </span>
                         <span className="font-mono text-xs text-muted-foreground">
@@ -814,7 +898,7 @@ function EmailsTab({
                     )}
                   </div>
                   {d.failureReason && (
-                    <div className="mt-1 rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+                    <div className="mt-1 rounded border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
                       <AlertTriangle className="mr-1 inline size-3" />
                       {d.failureReason}
                     </div>
@@ -908,30 +992,542 @@ function OnboardingTab({
 }
 
 function AuditTab({ campaignId }: { campaignId: string }) {
+  const { data, isLoading, refetch, isFetching } = useQuery<{
+    success: boolean;
+    logs: GovernanceAuditLog[];
+    nextCursor: string | null;
+  }>({
+    queryKey: ["invite-campaign", campaignId, "audit-logs"],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${campaignId}/audit-logs?limit=50`,
+      );
+      if (!res.ok) throw new Error("加载审计记录失败");
+      return res.json();
+    },
+    enabled: !!campaignId,
+    refetchInterval: 10000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const logs = data?.logs ?? [];
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">审计追溯</CardTitle>
-        <CardDescription>
-          该邀约的所有治理动作记录
-        </CardDescription>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-base">审计追溯</CardTitle>
+            <CardDescription>
+              该邀约治理链路上的事件：调度 / 模型路由 / 连接器 / 预算判定 / 治理动作
+            </CardDescription>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1 text-xs"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw className={`size-3 ${isFetching ? "animate-spin" : ""}`} />
+            刷新
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
-        <div className="text-sm text-muted-foreground">
-          <Lock className="mr-1 inline size-3" />
-          完整审计面板由独立审计中心提供：
-          <Link
-            href="/settings"
-            className="ml-1 text-blue-600 hover:underline inline-flex items-center gap-1"
-          >
-            打开审计中心
-            <ExternalLink className="size-3" />
-          </Link>
-          <div className="mt-2 font-mono text-xs">
-            筛选条件: 动作 ⊃ 邀约·{campaignId.slice(0, 8)}*
+        {logs.length === 0 ? (
+          <div className="text-sm text-muted-foreground">暂无治理审计记录</div>
+        ) : (
+          <div className="space-y-2">
+            {logs.map((log) => {
+              const blocked =
+                log.action.includes("blocked") ||
+                log.action.includes("exhausted") ||
+                log.status === "failed";
+              const degraded = log.action.includes("degraded");
+              return (
+                <div
+                  key={log.id}
+                  className="rounded border border-border/40 bg-muted/30 px-3 py-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={
+                        blocked
+                          ? "bg-destructive/10 text-destructive"
+                          : degraded
+                            ? "bg-warning/10 text-warning"
+                            : "bg-success/10 text-success"
+                      }
+                    >
+                      {blocked ? "拦截/失败" : degraded ? "降级" : "放行"}
+                    </Badge>
+                    <span className="font-mono">{log.action}</span>
+                    <span className="text-muted-foreground">
+                      {new Date(log.createdAt).toLocaleString("zh-CN")}
+                    </span>
+                    <span className="text-muted-foreground">by {log.actor}</span>
+                    {log.status && log.status !== "success" && (
+                      <Badge variant="outline">{log.status}</Badge>
+                    )}
+                  </div>
+                  {log.detail && (
+                    <div className="mt-1 break-all text-muted-foreground">{log.detail}</div>
+                  )}
+                  <div className="mt-1 flex flex-wrap gap-3 font-mono text-[11px] text-muted-foreground">
+                    <span>{log.targetType}:{log.targetId.slice(0, 12)}</span>
+                    {log.workflowRunId && <span>runId={log.workflowRunId.slice(0, 12)}</span>}
+                    {log.traceId && <span>traceId={log.traceId.slice(0, 12)}</span>}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        )}
       </CardContent>
+    </Card>
+  );
+}
+
+function AccountsTab({
+  campaignId,
+  budgetPolicyId,
+  onOpenQuota,
+}: {
+  campaignId: string;
+  budgetPolicyId: string | null;
+  onOpenQuota: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const { data, isLoading, refetch, isFetching } = useQuery<{
+    success: boolean;
+    accounts: CampaignAccountUsage[];
+  }>({
+    queryKey: ["invite-campaign", campaignId, "accounts"],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${campaignId}/accounts`,
+      );
+      if (!res.ok) throw new Error("加载账户用量失败");
+      return res.json();
+    },
+    enabled: !!campaignId,
+    refetchInterval: 10000,
+  });
+
+  /** 暂停/恢复后刷新：账户用量 + 预算快照（调度置停/恢复影响预算口径） */
+  function handleMutated() {
+    refetch();
+    queryClient.invalidateQueries({ queryKey: ["invite-campaign", campaignId, "accounts"] });
+    queryClient.invalidateQueries({ queryKey: ["budget-usage", budgetPolicyId] });
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-center text-sm text-muted-foreground">
+          <AlertTriangle className="mx-auto mb-3 size-8 text-warning" />
+          账户用量数据不可用
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const accounts = data.accounts;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="text-sm text-muted-foreground">
+          每账户按模型的 token 去向与预算/告警快照（10s 自动刷新）
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 gap-1 text-xs"
+          onClick={() => refetch()}
+          disabled={isFetching}
+        >
+          <RefreshCw className={`size-3 ${isFetching ? "animate-spin" : ""}`} />
+          刷新
+        </Button>
+      </div>
+
+      {accounts.length === 0 ? (
+        <Card>
+          <CardContent className="pt-6 text-center text-sm text-muted-foreground">
+            暂无已绑定账户
+          </CardContent>
+        </Card>
+      ) : (
+        accounts.map((account) => (
+          <AccountUsageCard
+            key={account.bindingId}
+            account={account}
+            campaignId={campaignId}
+            onMutated={handleMutated}
+            onOpenQuota={onOpenQuota}
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+function AccountUsageCard({
+  account,
+  campaignId,
+  onMutated,
+  onOpenQuota,
+}: {
+  account: CampaignAccountUsage;
+  campaignId: string;
+  onMutated: () => void;
+  onOpenQuota: () => void;
+}) {
+  const { usage, budget, alerts } = account;
+  // B2 降级提醒：连续拦截/降级达到阈值时出动作条（默认 N=5，可配置常量）
+  const hasBudgetAlert =
+    alerts.exhaustedToday > 0 || alerts.degradedToday >= DEGRADED_ALERT_THRESHOLD;
+  const hasAlert = hasBudgetAlert || budget.degraded;
+  const accountLabel = account.emailFingerprint
+    ? `${account.emailFingerprint.slice(0, 20)}…`
+    : account.userId.slice(0, 16);
+
+  const isActive = account.bindingStatus === "ACTIVE" && account.userStatus === "ACTIVE";
+  // binding REVOKED + User DISABLED = 治理性暂停（可恢复）；仅 REVOKED = 普通撤销
+  const isSuspended = account.bindingStatus !== "ACTIVE" && account.userStatus === "DISABLED";
+
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [acting, setActing] = useState(false);
+
+  async function handleSuspend() {
+    setActing(true);
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/governance/invite-campaigns/${campaignId}/accounts/${account.bindingId}/suspend`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: reason.trim() || undefined, confirm: true }),
+        },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || `请求失败 (${res.status})`);
+      }
+      toast.success("账户已暂停", {
+        description: `绑定已撤销、账户已禁用，进行中的任务已取消（run ${json.cancelledRunCount ?? 0} 个）`,
+      });
+      setSuspendOpen(false);
+      setReason("");
+      onMutated();
+    } catch (e) {
+      toast.error("账户暂停失败", { description: (e as Error).message });
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function handleResume() {
+    setActing(true);
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/governance/invite-campaigns/${campaignId}/accounts/${account.bindingId}/resume`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: reason.trim() || undefined }),
+        },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || `请求失败 (${res.status})`);
+      }
+      toast.success("账户已恢复", {
+        description: `绑定与账户已重新激活，调度已恢复（${json.restoredScheduleCount ?? 0} 个）`,
+      });
+      setResumeOpen(false);
+      setReason("");
+      onMutated();
+    } catch (e) {
+      toast.error("账户恢复失败", { description: (e as Error).message });
+    } finally {
+      setActing(false);
+    }
+  }
+
+  return (
+    <Card className={hasAlert ? "border-destructive/30" : undefined}>
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-sm font-medium font-mono">{accountLabel}</CardTitle>
+          <Badge
+            variant="outline"
+            className={
+              isActive
+                ? "bg-success/10 text-success"
+                : isSuspended
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-muted text-muted-foreground"
+            }
+          >
+            {isActive ? "使用中" : isSuspended ? "已暂停" : "已撤销"}
+          </Badge>
+          {budget.degraded && (
+            <Badge variant="outline" className="bg-destructive/10 text-destructive gap-1">
+              <AlertTriangle className="size-3" />
+              预算降级中
+            </Badge>
+          )}
+          {alerts.exhaustedToday > 0 && (
+            <Badge variant="outline" className="bg-destructive/10 text-destructive">
+              今日拦截 {alerts.exhaustedToday} 次
+            </Badge>
+          )}
+          {alerts.degradedToday > 0 && (
+            <Badge variant="outline" className="bg-warning/10 text-warning">
+              今日降级 {alerts.degradedToday} 次
+            </Badge>
+          )}
+        </div>
+        <CardDescription>
+          绑定于 {new Date(account.boundAt).toLocaleDateString("zh-CN")}
+          {usage.lastUsedAt
+            ? ` · 最近调用 ${new Date(usage.lastUsedAt).toLocaleString("zh-CN")}`
+            : " · 从未调用"}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* B2 降级提醒动作条：预算耗尽 / 连续 N 次被拦截 → 暂停 / 加额度 / 忽略 */}
+        {hasBudgetAlert && (
+          <div className="flex flex-wrap items-center gap-2 rounded border border-warning/20 bg-warning/10 p-3 text-xs">
+            <AlertTriangle className="size-3.5 shrink-0 text-warning" />
+            <span className="flex-1 text-warning">
+              {alerts.exhaustedToday > 0
+                ? `该账户今日已被预算拦截 ${alerts.exhaustedToday} 次，任务持续失败`
+                : `该账户今日连续 ${alerts.degradedToday} 次被降级拦截，可能持续触发`}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs gap-1"
+              onClick={() => setSuspendOpen(true)}
+              disabled={!isActive}
+              title={isActive ? "暂停该账户（高风险，需二次确认）" : "账户非活跃状态，无法暂停"}
+            >
+              <PauseCircle className="size-3" />
+              暂停
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs gap-1"
+              onClick={onOpenQuota}
+              title="调整该邀约的预算配额"
+            >
+              <Gauge className="size-3" />
+              加额度
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => onMutated()}
+              title="忽略本次提醒（刷新后如指标恢复将不再显示）"
+            >
+              忽略
+            </Button>
+          </div>
+        )}
+
+        {/* token 去向：按模型 */}
+        {usage.totalByModel.length === 0 ? (
+          <div className="text-sm text-muted-foreground">暂无模型调用记录</div>
+        ) : (
+          <div className="space-y-1">
+            {usage.totalByModel.slice(0, 8).map((m) => (
+              <div
+                key={`${m.provider}:${m.model}`}
+                className="flex items-center justify-between rounded bg-muted/40 px-3 py-1.5 text-xs"
+              >
+                <div className="flex items-center gap-2">
+                  <Zap className="size-3 text-muted-foreground" />
+                  <span className="font-mono">{m.model}</span>
+                </div>
+                <div className="flex items-center gap-3 text-muted-foreground">
+                  <span>{m.calls} 次</span>
+                  <span className="font-mono">
+                    {m.totalTokens.toLocaleString()} tok
+                  </span>
+                  <span>{m.creditsUsed} 积分</span>
+                </div>
+              </div>
+            ))}
+            <div className="flex items-center justify-between px-3 pt-1 text-xs text-muted-foreground">
+              <span>今日 {usage.todayTotals.calls} 次 / {usage.todayTotals.totalTokens.toLocaleString()} tok</span>
+              <span>累计 {usage.totalTotals.totalTokens.toLocaleString()} tok / {usage.totalTotals.creditsUsed} 积分</span>
+            </div>
+          </div>
+        )}
+
+        {/* 预算快照（ws 级口径，与预算用量 Tab 一致） */}
+        {budget.quota && budget.used && budget.remaining && (
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded bg-muted/40 px-2 py-1.5">
+              <div className="text-muted-foreground">任务</div>
+              <div className="font-mono">{budget.used.task} / {budget.quota.task}</div>
+            </div>
+            <div className="rounded bg-muted/40 px-2 py-1.5">
+              <div className="text-muted-foreground">模型调用</div>
+              <div className="font-mono">{budget.used.realLlmCall} / {budget.quota.realLlmCall}</div>
+            </div>
+            <div className="rounded bg-muted/40 px-2 py-1.5">
+              <div className="text-muted-foreground">连接器</div>
+              <div className="font-mono">{budget.used.connectorCall} / {budget.quota.connectorCall}</div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+      <CardFooter className="gap-2 justify-end border-t border-border/40">
+        {isActive && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 text-xs text-destructive hover:text-destructive"
+            onClick={() => setSuspendOpen(true)}
+          >
+            <PauseCircle className="size-3" />
+            暂停使用
+          </Button>
+        )}
+        {isSuspended && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            onClick={() => setResumeOpen(true)}
+          >
+            <PlayCircle className="size-3" />
+            恢复使用
+          </Button>
+        )}
+        {!isActive && !isSuspended && (
+          <span className="text-xs text-muted-foreground">已撤销的绑定仅存档，可通过恢复通道处理</span>
+        )}
+      </CardFooter>
+
+      {/* 暂停二次确认弹窗（高风险：禁用账户 + 停调度 + 取消进行中 run） */}
+      <Dialog open={suspendOpen} onOpenChange={(open) => !acting && setSuspendOpen(open)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-4 text-destructive" />
+              确认暂停该账户？
+            </DialogTitle>
+            <DialogDescription>
+              即将暂停账户 <span className="font-mono">{accountLabel}</span> 在本邀约下的全部能力。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive space-y-1.5">
+            <div className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>账户将被禁用并强制登出，绑定立即失效。</span>
+            </div>
+            <div className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>该账户工作区内的定时调度将全部置停，进行中的任务会被取消。</span>
+            </div>
+            <div className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>此为全局管理员高风险操作，将记入审计日志。</span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`suspend-reason-${account.bindingId}`} className="text-xs">
+              暂停原因（可选，计入审计）
+            </Label>
+            <Textarea
+              id={`suspend-reason-${account.bindingId}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="例如：预算连续耗尽，疑似异常调用"
+              rows={2}
+              maxLength={500}
+              disabled={acting}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSuspendOpen(false)} disabled={acting}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleSuspend} disabled={acting}>
+              {acting ? <Loader2 className="mr-1 size-4 animate-spin" /> : <PauseCircle className="mr-1 size-4" />}
+              确认暂停
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 恢复确认弹窗（低风险；需邮箱指纹一致，令牌被改绑时将拒绝） */}
+      <Dialog open={resumeOpen} onOpenChange={(open) => !acting && setResumeOpen(open)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PlayCircle className="size-4 text-success" />
+              恢复该账户？
+            </DialogTitle>
+            <DialogDescription>
+              账户 <span className="font-mono">{accountLabel}</span> 将重新激活并回到本邀约。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded border border-border/40 bg-muted/30 p-3 text-xs text-muted-foreground space-y-1.5">
+            <div>绑定将恢复为「使用中」，账户重新启用，置停的调度将一并恢复。</div>
+            <div>若绑定令牌已被改绑至其他邮箱，恢复将被拒绝并提示不一致。</div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`resume-reason-${account.bindingId}`} className="text-xs">
+              恢复原因（可选，计入审计）
+            </Label>
+            <Textarea
+              id={`resume-reason-${account.bindingId}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="例如：预算已调增，恢复测试"
+              rows={2}
+              maxLength={500}
+              disabled={acting}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setResumeOpen(false)} disabled={acting}>
+              取消
+            </Button>
+            <Button onClick={handleResume} disabled={acting}>
+              {acting ? <Loader2 className="mr-1 size-4 animate-spin" /> : <PlayCircle className="mr-1 size-4" />}
+              确认恢复
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -982,7 +1578,7 @@ function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
     return (
       <Card>
         <CardContent className="pt-6 text-center text-sm text-muted-foreground">
-          <AlertTriangle className="mx-auto mb-3 size-8 text-amber-500" />
+          <AlertTriangle className="mx-auto mb-3 size-8 text-warning" />
           预算策略用量数据不可用
         </CardContent>
       </Card>
@@ -994,7 +1590,7 @@ function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
   return (
     <div className="space-y-4">
       {degraded && (
-        <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+        <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
           <AlertTriangle className="mr-2 inline size-4" />
           预算降级中：至少一项配额已耗尽，新请求将被拦截。
         </div>
@@ -1098,14 +1694,14 @@ function BudgetQuotaCard({
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded bg-muted">
           <div
-            className={`h-full ${exhausted ? "bg-rose-500" : percent > 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+            className={`h-full ${exhausted ? "bg-destructive" : percent > 80 ? "bg-warning" : "bg-success"}`}
             style={{ width: `${percent}%` }}
           />
         </div>
         <div className="mt-1 text-xs text-muted-foreground">
           剩余 {remaining}
           {exhausted && (
-            <span className="ml-1 text-rose-600">（已耗尽）</span>
+            <span className="ml-1 text-destructive">（已耗尽）</span>
           )}
         </div>
       </CardContent>
@@ -1123,10 +1719,10 @@ function StatBox({
   tone?: "zinc" | "blue" | "emerald" | "rose";
 }) {
   const toneClasses: Record<string, string> = {
-    zinc: "text-zinc-600",
-    blue: "text-blue-600",
-    emerald: "text-emerald-600",
-    rose: "text-rose-600",
+    zinc: "text-muted-foreground",
+    blue: "text-info",
+    emerald: "text-success",
+    rose: "text-destructive",
   };
   return (
     <div className="rounded border border-border/40 bg-muted/30 px-3 py-2">
@@ -1222,7 +1818,7 @@ function ExtendDialog({
             新过期时间：{newExpiry.toLocaleDateString("zh-CN")}
           </p>
           {error && (
-            <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
               <AlertTriangle className="mr-2 inline size-4" />
               {error}
             </div>
@@ -1245,11 +1841,13 @@ function ExtendDialog({
 function QuotaDialog({
   open,
   onOpenChange,
+  campaignId,
   budgetPolicyId,
   onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  campaignId: string;
   budgetPolicyId: string;
   onDone: () => void;
 }) {
@@ -1273,18 +1871,16 @@ function QuotaDialog({
     enabled: open,
   });
 
-  // 弹窗打开 + 数据加载后初始化默认值（仅一次）
-  useEffect(() => {
-    if (open && policyData && !quotaInitialized) {
-      setDailyTaskQuota(String(policyData.policy.dailyTaskQuota));
-      setDailyLlmQuota(String(policyData.policy.dailyRealLlmCallQuota));
-      setConnectorQuota(String(policyData.policy.connectorCallQuota));
-      setQuotaInitialized(true);
-    }
-    if (!open) {
-      setQuotaInitialized(false);
-    }
-  }, [open, policyData, quotaInitialized]);
+  // 弹窗打开 + 数据加载后初始化默认值（仅一次）；关闭后重置标记
+  if (open && policyData && !quotaInitialized) {
+    setDailyTaskQuota(String(policyData.policy.dailyTaskQuota));
+    setDailyLlmQuota(String(policyData.policy.dailyRealLlmCallQuota));
+    setConnectorQuota(String(policyData.policy.connectorCallQuota));
+    setQuotaInitialized(true);
+  }
+  if (!open && quotaInitialized) {
+    setQuotaInitialized(false);
+  }
 
   async function handleSubmit() {
     setSubmitting(true);
@@ -1299,6 +1895,8 @@ function QuotaDialog({
           connectorCallQuota: parseInt(connectorQuota, 10),
           llmNodeWhitelist: ["llm_summarize", "llm_classify", "llm_generate"],
           isDefault: true,
+          // P0 修复：携带 campaignId → 服务端在该邀约所在 workspace 建新策略并原子重绑
+          campaignId,
         }),
       });
       if (!res.ok) {
@@ -1320,7 +1918,8 @@ function QuotaDialog({
         <DialogHeader>
           <DialogTitle>调整预算配额</DialogTitle>
           <DialogDescription>
-            修改后将创建新的预算策略并设为默认，旧策略保留供审计追溯。
+            修改后将为该邀约所在工作空间创建新的预算策略并重新绑定本邀约（旧策略保留供审计追溯），
+            生效对象为该邀约下的全部账户。
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
@@ -1352,7 +1951,7 @@ function QuotaDialog({
             />
           </div>
           {error && (
-            <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
               <AlertTriangle className="mr-2 inline size-4" />
               {error}
             </div>

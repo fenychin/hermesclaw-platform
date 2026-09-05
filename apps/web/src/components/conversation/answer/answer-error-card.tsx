@@ -32,17 +32,17 @@ export function AnswerErrorCard({
     <div
       role="alert"
       className={cn(
-        "rounded-lg border border-red-500/30 bg-red-500/5 p-4",
+        "rounded-lg border border-destructive/30 bg-destructive/5 p-4",
         className,
       )}
     >
       <div className="flex items-start gap-3">
         <AlertTriangle
-          className="mt-0.5 h-5 w-5 shrink-0 text-red-400"
+          className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-medium text-red-400">
+          <p className="text-sm font-medium text-destructive">
             回答生成失败
           </p>
           <p className="text-xs text-muted-foreground">

@@ -408,8 +408,30 @@ export function normalizeJsonToContract(raw: unknown, kind: NormalizeKind): Reco
         }
       }).filter((x): x is NonNullable<typeof x> => x !== null).slice(0, 6)
     : []
+  // 2026-09-04 空 sections 垫兜底：LLM 偶发输出 sections:[] 或全部章节不可解析，
+  // 契约 min(1) 会整单报废——此处垫 1 个兜底章节（对齐 plan 分支的垫兜底策略），
+  // 保证降级报告可渲染而非直接失败。
+  if (sections.length === 0) {
+    sections.push({
+      id: "fallback",
+      title: "报告内容",
+      summary: "结构化数据提取不完整，请查看 Markdown 预览获取完整报告内容。",
+      bullets: [] as string[],
+      chartType: "bar",
+    })
+  }
+  // 2026-09-04 reportTitle / executiveSummary：报告级标题与执行摘要（契约可选字段）。
+  // 缺失时渲染层回退 topic，此处仅做提取 + 截断 + 别名容错。
+  const reportTitle =
+    clipStr(obj.reportTitle, 120) || clipStr(obj.report_title, 120) || clipStr(obj.title, 120)
+  const executiveSummary =
+    clipStr(obj.executiveSummary, 600) ||
+    clipStr(obj.executive_summary, 600) ||
+    clipStr(obj.abstract, 600)
   return {
     topic: clipStr(obj.topic, 280),
+    ...(reportTitle.trim() ? { reportTitle: reportTitle.trim() } : {}),
+    ...(executiveSummary.trim() ? { executiveSummary: executiveSummary.trim() } : {}),
     kpiMetrics: Array.isArray(obj.kpiMetrics)
       ? obj.kpiMetrics.slice(0, 8).map((k) => {
           const kk = (k ?? {}) as Record<string, unknown>

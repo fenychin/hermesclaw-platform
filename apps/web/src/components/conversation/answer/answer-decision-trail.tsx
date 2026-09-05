@@ -33,11 +33,11 @@ interface Phase {
 }
 
 const PHASE_TONE: Record<PhaseStatus, { icon: typeof Check; className: string }> = {
-  done: { icon: Check, className: "text-emerald-400" },
-  active: { icon: Loader2, className: "text-blue-400 animate-spin" },
-  blocked: { icon: Ban, className: "text-red-400" },
-  pending: { icon: AlertTriangle, className: "text-amber-400" },
-  failed: { icon: X, className: "text-red-400" },
+  done: { icon: Check, className: "text-success" },
+  active: { icon: Loader2, className: "text-info animate-spin" },
+  blocked: { icon: Ban, className: "text-destructive" },
+  pending: { icon: AlertTriangle, className: "text-warning" },
+  failed: { icon: X, className: "text-destructive" },
 }
 
 export function AnswerDecisionTrail({
@@ -169,7 +169,7 @@ export function AnswerDecisionTrail({
             <button
               type="button"
               onClick={() => onOpenTrace(traceId)}
-              className="text-xs text-blue-400 hover:underline"
+              className="text-xs text-info hover:underline"
             >
               查看审计追踪
             </button>

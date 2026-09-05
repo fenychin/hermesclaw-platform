@@ -85,7 +85,7 @@ export function ResearchReportCardV2({
 
   return (
     <article
-      className="my-3 overflow-hidden rounded-xl border border-border bg-card"
+      className="my-3 overflow-hidden rounded-lg border border-border bg-card"
       data-testid="research-report-card-v2"
       aria-label={`研究報告:${report.title}`}
     >

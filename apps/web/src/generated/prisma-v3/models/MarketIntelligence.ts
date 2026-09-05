@@ -347,12 +347,12 @@ export type MarketIntelligenceCreateInput = {
   suggestedAction: string
   publishedAt: Date | string
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMarketIntelligencesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMarketIntelligencesInput
 }
 
 export type MarketIntelligenceUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   title: string
   summary: string
@@ -394,7 +394,7 @@ export type MarketIntelligenceUncheckedUpdateInput = {
 
 export type MarketIntelligenceCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   title: string
   summary: string

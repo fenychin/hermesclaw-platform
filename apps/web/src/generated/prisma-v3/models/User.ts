@@ -34,6 +34,8 @@ export type UserMinAggregateOutputType = {
   role: string | null
   status: string | null
   mustChangePassword: boolean | null
+  wechatUnionId: string | null
+  wechatOpenId: string | null
   createdAt: Date | null
 }
 
@@ -47,6 +49,8 @@ export type UserMaxAggregateOutputType = {
   role: string | null
   status: string | null
   mustChangePassword: boolean | null
+  wechatUnionId: string | null
+  wechatOpenId: string | null
   createdAt: Date | null
 }
 
@@ -60,6 +64,8 @@ export type UserCountAggregateOutputType = {
   role: number
   status: number
   mustChangePassword: number
+  wechatUnionId: number
+  wechatOpenId: number
   createdAt: number
   _all: number
 }
@@ -75,6 +81,8 @@ export type UserMinAggregateInputType = {
   role?: true
   status?: true
   mustChangePassword?: true
+  wechatUnionId?: true
+  wechatOpenId?: true
   createdAt?: true
 }
 
@@ -88,6 +96,8 @@ export type UserMaxAggregateInputType = {
   role?: true
   status?: true
   mustChangePassword?: true
+  wechatUnionId?: true
+  wechatOpenId?: true
   createdAt?: true
 }
 
@@ -101,6 +111,8 @@ export type UserCountAggregateInputType = {
   role?: true
   status?: true
   mustChangePassword?: true
+  wechatUnionId?: true
+  wechatOpenId?: true
   createdAt?: true
   _all?: true
 }
@@ -187,6 +199,8 @@ export type UserGroupByOutputType = {
   role: string
   status: string
   mustChangePassword: boolean
+  wechatUnionId: string | null
+  wechatOpenId: string | null
   createdAt: Date
   _count: UserCountAggregateOutputType | null
   _min: UserMinAggregateOutputType | null
@@ -221,6 +235,8 @@ export type UserWhereInput = {
   role?: Prisma.StringFilter<"User"> | string
   status?: Prisma.StringFilter<"User"> | string
   mustChangePassword?: Prisma.BoolFilter<"User"> | boolean
+  wechatUnionId?: Prisma.StringNullableFilter<"User"> | string | null
+  wechatOpenId?: Prisma.StringNullableFilter<"User"> | string | null
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
   accounts?: Prisma.AccountListRelationFilter
   sessions?: Prisma.SessionListRelationFilter
@@ -237,6 +253,8 @@ export type UserOrderByWithRelationInput = {
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
   mustChangePassword?: Prisma.SortOrder
+  wechatUnionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  wechatOpenId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   accounts?: Prisma.AccountOrderByRelationAggregateInput
   sessions?: Prisma.SessionOrderByRelationAggregateInput
@@ -246,6 +264,8 @@ export type UserOrderByWithRelationInput = {
 export type UserWhereUniqueInput = Prisma.AtLeast<{
   id?: string
   email?: string
+  wechatUnionId?: string
+  wechatOpenId?: string
   AND?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
@@ -260,7 +280,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   accounts?: Prisma.AccountListRelationFilter
   sessions?: Prisma.SessionListRelationFilter
   workspaceMemberships?: Prisma.WorkspaceMemberListRelationFilter
-}, "id" | "email">
+}, "id" | "email" | "wechatUnionId" | "wechatOpenId">
 
 export type UserOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -272,6 +292,8 @@ export type UserOrderByWithAggregationInput = {
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
   mustChangePassword?: Prisma.SortOrder
+  wechatUnionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  wechatOpenId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.UserCountOrderByAggregateInput
   _max?: Prisma.UserMaxOrderByAggregateInput
@@ -291,6 +313,8 @@ export type UserScalarWhereWithAggregatesInput = {
   role?: Prisma.StringWithAggregatesFilter<"User"> | string
   status?: Prisma.StringWithAggregatesFilter<"User"> | string
   mustChangePassword?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
+  wechatUnionId?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
+  wechatOpenId?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
 }
 
@@ -304,6 +328,8 @@ export type UserCreateInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
@@ -320,6 +346,8 @@ export type UserUncheckedCreateInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
@@ -336,6 +364,8 @@ export type UserUpdateInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
@@ -352,6 +382,8 @@ export type UserUncheckedUpdateInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
@@ -368,6 +400,8 @@ export type UserCreateManyInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
 }
 
@@ -381,6 +415,8 @@ export type UserUpdateManyMutationInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -394,6 +430,8 @@ export type UserUncheckedUpdateManyInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -412,6 +450,8 @@ export type UserCountOrderByAggregateInput = {
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
   mustChangePassword?: Prisma.SortOrder
+  wechatUnionId?: Prisma.SortOrder
+  wechatOpenId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -425,6 +465,8 @@ export type UserMaxOrderByAggregateInput = {
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
   mustChangePassword?: Prisma.SortOrder
+  wechatUnionId?: Prisma.SortOrder
+  wechatOpenId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -438,6 +480,8 @@ export type UserMinOrderByAggregateInput = {
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
   mustChangePassword?: Prisma.SortOrder
+  wechatUnionId?: Prisma.SortOrder
+  wechatOpenId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -497,6 +541,8 @@ export type UserCreateWithoutWorkspaceMembershipsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
@@ -512,6 +558,8 @@ export type UserUncheckedCreateWithoutWorkspaceMembershipsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
@@ -543,6 +591,8 @@ export type UserUpdateWithoutWorkspaceMembershipsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
@@ -558,6 +608,8 @@ export type UserUncheckedUpdateWithoutWorkspaceMembershipsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
@@ -573,6 +625,8 @@ export type UserCreateWithoutAccountsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   workspaceMemberships?: Prisma.WorkspaceMemberCreateNestedManyWithoutUserInput
@@ -588,6 +642,8 @@ export type UserUncheckedCreateWithoutAccountsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   workspaceMemberships?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutUserInput
@@ -619,6 +675,8 @@ export type UserUpdateWithoutAccountsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   workspaceMemberships?: Prisma.WorkspaceMemberUpdateManyWithoutUserNestedInput
@@ -634,6 +692,8 @@ export type UserUncheckedUpdateWithoutAccountsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   workspaceMemberships?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutUserNestedInput
@@ -649,6 +709,8 @@ export type UserCreateWithoutSessionsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
   workspaceMemberships?: Prisma.WorkspaceMemberCreateNestedManyWithoutUserInput
@@ -664,6 +726,8 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   role?: string
   status?: string
   mustChangePassword?: boolean
+  wechatUnionId?: string | null
+  wechatOpenId?: string | null
   createdAt?: Date | string
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   workspaceMemberships?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutUserInput
@@ -695,6 +759,8 @@ export type UserUpdateWithoutSessionsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
   workspaceMemberships?: Prisma.WorkspaceMemberUpdateManyWithoutUserNestedInput
@@ -710,6 +776,8 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   mustChangePassword?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  wechatUnionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wechatOpenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   workspaceMemberships?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutUserNestedInput
@@ -774,6 +842,8 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   role?: boolean
   status?: boolean
   mustChangePassword?: boolean
+  wechatUnionId?: boolean
+  wechatOpenId?: boolean
   createdAt?: boolean
   accounts?: boolean | Prisma.User$accountsArgs<ExtArgs>
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
@@ -791,6 +861,8 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   role?: boolean
   status?: boolean
   mustChangePassword?: boolean
+  wechatUnionId?: boolean
+  wechatOpenId?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["user"]>
 
@@ -804,6 +876,8 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   role?: boolean
   status?: boolean
   mustChangePassword?: boolean
+  wechatUnionId?: boolean
+  wechatOpenId?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["user"]>
 
@@ -817,10 +891,12 @@ export type UserSelectScalar = {
   role?: boolean
   status?: boolean
   mustChangePassword?: boolean
+  wechatUnionId?: boolean
+  wechatOpenId?: boolean
   createdAt?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "email" | "emailVerified" | "password" | "image" | "role" | "status" | "mustChangePassword" | "createdAt", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "email" | "emailVerified" | "password" | "image" | "role" | "status" | "mustChangePassword" | "wechatUnionId" | "wechatOpenId" | "createdAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   accounts?: boolean | Prisma.User$accountsArgs<ExtArgs>
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
@@ -854,6 +930,12 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
      * true → 登录后强制跳转 /settings/security 改密码；改密码成功后置 false
      */
     mustChangePassword: boolean
+    /**
+     * 微信扫码登录绑定：unionId 跨应用唯一（优先绑定键），openId 应用内唯一
+     * 仅作为已邀约账户的替代登录凭证，不构成注册入口（邀约注册制约束）
+     */
+    wechatUnionId: string | null
+    wechatOpenId: string | null
     createdAt: Date
   }, ExtArgs["result"]["user"]>
   composites: {}
@@ -1290,6 +1372,8 @@ export interface UserFieldRefs {
   readonly role: Prisma.FieldRef<"User", 'String'>
   readonly status: Prisma.FieldRef<"User", 'String'>
   readonly mustChangePassword: Prisma.FieldRef<"User", 'Boolean'>
+  readonly wechatUnionId: Prisma.FieldRef<"User", 'String'>
+  readonly wechatOpenId: Prisma.FieldRef<"User", 'String'>
   readonly createdAt: Prisma.FieldRef<"User", 'DateTime'>
 }
     

@@ -287,7 +287,7 @@ async function performExternalIO(
 
     case "web.deep_research": {
       if (!input.topic) throw new Error("web.deep_research 需要 topic 参数");
-      const result = await executeDeepResearch(input.topic);
+      const result = await executeDeepResearch(input.topic, { workspaceId: lease.workspaceId });
       const modeLabel = result.mode === "llm+tavily" ? "Tavily + LLM" : "DuckDuckGo + LLM（降级模式）";
       const roundsSummary = result.rounds.length > 0
         ? `\n\n研究过程：共 ${result.totalRounds} 轮迭代` +

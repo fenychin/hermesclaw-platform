@@ -51,7 +51,7 @@ export function EvidenceView({ queries, loading }: { queries: KnowledgeQueryView
       {queries.map((q) => {
         const expanded = expandedQuery === q.queryId;
         return (
-          <div key={q.queryId} className="border rounded-xl p-4">
+          <div key={q.queryId} className="border rounded-lg p-4">
             <button
               type="button"
               onClick={() => setExpandedQuery(expanded ? null : q.queryId)}

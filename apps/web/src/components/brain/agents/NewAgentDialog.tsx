@@ -443,7 +443,7 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
             placeholder="描述该智能体的主要职责与工作意图，越详细越有助于系统精确理解...&#10;&#10;例如：我需要一个能帮我分析竞品价格、在买家压价时提供谈判策略的智能体，主要服务欧美工业配件买家..."
             rows={5}
             maxLength={500}
-            className="w-full bg-background border border-border rounded-xl px-4 py-3 text-foreground/80 placeholder-muted-foreground/60 resize-none focus:outline-none focus:border-brand/60 transition-colors text-sm leading-relaxed"
+            className="w-full bg-background border border-border rounded-md px-4 py-3 text-foreground/80 placeholder-muted-foreground/60 resize-none focus:outline-none focus:border-brand/60 transition-colors text-sm leading-relaxed"
           />
 
           {/* 字符计数 + AI 状态 */}
@@ -479,7 +479,7 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
 
       {/* AI 深度预判结果面板（1.5s后出现）*/}
       {prediction && description.length > 15 && (
-        <div className="mt-3 p-3.5 bg-gradient-to-br from-brand/10 to-brand/5 border border-brand/20 rounded-xl space-y-3">
+        <div className="mt-3 p-3.5 bg-gradient-to-br from-brand/10 to-brand/5 border border-brand/20 rounded-lg space-y-3">
           {/* 置信度头部 */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -834,7 +834,7 @@ export function NewAgentDialog({
                       }
                     }}
                     className={cn(
-                      "border rounded-xl p-4 text-left transition-all",
+                      "border rounded-lg p-4 text-left transition-all",
                       isSelected
                         ? "border-primary bg-primary/5 ring-1 ring-primary/30"
                         : isBlank
@@ -1150,7 +1150,7 @@ export function NewAgentDialog({
           <div className="p-6 space-y-5">
             {/* 成功标题 */}
             <div className="text-center">
-              <div className="w-16 h-16 rounded-2xl bg-success/20 flex items-center justify-center text-3xl mx-auto mb-3">
+              <div className="w-16 h-16 rounded-lg bg-success/20 flex items-center justify-center text-3xl mx-auto mb-3">
                 {createdAgent.avatar}
               </div>
               <div className="flex items-center justify-center gap-2 mb-1">
@@ -1166,7 +1166,7 @@ export function NewAgentDialog({
             {/* 4维验收矩阵 */}
             <div className="grid grid-cols-2 gap-2.5">
               {/* 当前输入 */}
-              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+              <div className="p-3 bg-muted/20 border border-border rounded-lg">
                 <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   📥 创建意图
                 </div>
@@ -1176,7 +1176,7 @@ export function NewAgentDialog({
               </div>
 
               {/* AI 决策 */}
-              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+              <div className="p-3 bg-muted/20 border border-border rounded-lg">
                 <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   🧠 AI 配置决策
                 </div>
@@ -1205,7 +1205,7 @@ export function NewAgentDialog({
               </div>
 
               {/* 执行证据 */}
-              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+              <div className="p-3 bg-muted/20 border border-border rounded-lg">
                 <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   ✅ 验收状态
                 </div>
@@ -1226,7 +1226,7 @@ export function NewAgentDialog({
               </div>
 
               {/* 人工控制点 */}
-              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+              <div className="p-3 bg-muted/20 border border-border rounded-lg">
                 <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   🛡️ 审批门禁
                 </div>
@@ -1246,7 +1246,7 @@ export function NewAgentDialog({
 
             {/* 对话引导预览 */}
             {createdAgent.conversationStarters?.length > 0 && (
-              <div className="p-3.5 bg-muted/20 border border-border rounded-xl">
+              <div className="p-3.5 bg-muted/20 border border-border rounded-lg">
                 <div className="text-xs text-muted-foreground/60 mb-2.5 flex items-center gap-1.5">
                   <Sparkles className="size-3 text-brand" />
                   对话框将显示以下案例引导按钮：
@@ -1269,7 +1269,7 @@ export function NewAgentDialog({
 
             {/* 升级建议（及时提出）*/}
             {createdAgent.upgradeHints?.length > 0 && (
-              <div className="p-3.5 bg-warning/10 border border-warning/20 rounded-xl">
+              <div className="p-3.5 bg-warning/10 border border-warning/20 rounded-lg">
                 <div className="flex items-center gap-1.5 text-warning text-xs font-medium mb-2">
                   <TrendingUp className="size-3" />
                   用了一段时间后，AI 建议你这样升级：
@@ -1295,7 +1295,7 @@ export function NewAgentDialog({
                   resetAndClose();
                   router.push(`/industry-packs?tab=agents&highlight=${createdAgent.id}`);
                 }}
-                className="flex-1 flex items-center justify-center gap-2 bg-brand hover:bg-brand-muted text-foreground py-2.5 rounded-xl text-sm font-medium transition-all"
+                className="flex-1 flex items-center justify-center gap-2 bg-brand hover:bg-brand-muted text-foreground py-2.5 rounded-md text-sm font-medium transition-all"
               >
                 <Sparkles className="size-3.5" />
                 开始与 {createdAgent.name} 对话
@@ -1306,7 +1306,7 @@ export function NewAgentDialog({
                   resetAndClose();
                   router.push(`/industry-packs?tab=agents`);
                 }}
-                className="px-4 flex items-center justify-center bg-muted/20 hover:bg-muted/40 text-muted-foreground rounded-xl text-sm transition-all"
+                className="px-4 flex items-center justify-center bg-muted/20 hover:bg-muted/40 text-muted-foreground rounded-md text-sm transition-all"
               >
                 返回列表
               </button>

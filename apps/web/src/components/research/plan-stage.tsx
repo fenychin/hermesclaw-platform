@@ -29,11 +29,11 @@ import { fetchWithWorkspace, safeParseJsonResponse } from "@/lib/api-client"
 import type { PlanResponse, ClarifyAnswer } from "@orrix/agent-os/event-contracts"
 
 const CATEGORY_LABEL: Record<string, { label: string; color: string }> = {
-  official: { label: "官方", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300" },
-  research: { label: "研究", color: "bg-purple-500/10 text-purple-700 dark:text-purple-300" },
-  news: { label: "媒体", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  industry: { label: "行业", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
-  market_data: { label: "数据", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300" },
+  official: { label: "官方", color: "bg-info/10 text-info" },
+  research: { label: "研究", color: "bg-brand/10 text-brand" },
+  news: { label: "媒体", color: "bg-warning/10 text-warning" },
+  industry: { label: "行业", color: "bg-success/10 text-success" },
+  market_data: { label: "数据", color: "bg-destructive/10 text-destructive" },
 }
 
 export function PlanStage() {

@@ -34,7 +34,6 @@ import {
   type RecentRecordEnriched,
   type TimeFilter,
 } from "@/hooks/use-recent-records";
-import { ScheduleStatusGroup } from "@/components/layout/schedule-status-group";
 import type { RecentRecordItem } from "@/lib/api-client";
 
 // ============================================================
@@ -300,20 +299,12 @@ export function RecentPageClient() {
   }, [allRecords]);
 
   return (
-    <div className="flex flex-col h-full p-6">
+    <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
       {/* 页头 */}
       <PageHeader title="最近" description="继续你的工作" />
 
-      {/* 定时任务状态卡片（⏰ 分组） */}
-      <div className="mb-4">
-        <ScheduleStatusGroup
-          href="/foreign-trade/schedules"
-          label="定时任务"
-        />
-      </div>
-
       {/* v0.2 — 搜索输入框（带防抖 300ms + 清空按钮） */}
-      <div className="mb-3">
+      <div>
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <input
@@ -351,7 +342,7 @@ export function RecentPageClient() {
       </div>
 
       {/* 第一行：类型筛选 Tabs */}
-      <div className="flex items-center gap-1 mb-3 overflow-x-auto">
+      <div className="flex items-center gap-1 overflow-x-auto">
         {FILTER_TABS.map((tab) => (
           <button
             key={tab.key}
@@ -370,14 +361,14 @@ export function RecentPageClient() {
       </div>
 
       {/* 第二行：时间 + 行业筛选器 */}
-      <div className="flex items-center gap-3 mb-5 flex-wrap">
+      <div className="flex items-center gap-3 flex-wrap">
         {/* 时间筛选 */}
         <div className="flex items-center gap-1">
           <Filter className="size-3.5 text-muted-foreground shrink-0" />
           <select
             value={timeFilter}
             onChange={(e) => setTimeFilter(e.target.value as TimeFilter)}
-            className="text-xs bg-transparent border border-border rounded-lg px-2 py-1.5 text-muted-foreground hover:text-foreground focus:outline-none focus:border-primary cursor-pointer appearance-none"
+            className="text-xs bg-background border border-border rounded-lg px-2 py-1.5 text-foreground focus:outline-none focus:border-primary cursor-pointer appearance-none"
           >
             {TIME_FILTERS.map((tf) => (
               <option key={tf.key} value={tf.key}>
@@ -397,7 +388,7 @@ export function RecentPageClient() {
       </div>
 
       {/* 记录列表 */}
-      <div className="flex-1 overflow-y-auto space-y-6">
+      <div className="space-y-6">
         {isLoading && apiRecords.length === 0 ? (
           /* 首次加载中 */
           <div className="flex items-center justify-center py-20">
@@ -447,7 +438,7 @@ export function RecentPageClient() {
                         ease: "easeOut",
                       }}
                       className={cn(
-                        "relative flex items-center gap-3 p-3 rounded-xl hover:bg-accent transition-colors group",
+                        "relative flex items-center gap-3 p-3 rounded-lg hover:bg-accent transition-colors group",
                         isUpgrade && "border-l-2 border-l-warning pl-[10px]",
                       )}
                     >
@@ -476,7 +467,7 @@ export function RecentPageClient() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                router.push(`/workspace/workflows/runs/${record.workflowRunId}`);
+                                router.push(`/workspace/runs/${record.workflowRunId}`);
                               }}
                             >
                               run:{(record.workflowRunId as string).slice(-8)}
@@ -489,7 +480,7 @@ export function RecentPageClient() {
                             onClick={(e) => {
                               e.stopPropagation();
                               e.preventDefault();
-                              router.push(`/workspace/settings?section=audit`);
+                              router.push(`/settings/system?section=audit`);
                             }}
                           >
                             trace:{record.traceId.slice(-8)}
@@ -548,7 +539,7 @@ export function RecentPageClient() {
                         </span>
 
                         {/* 操作栏：固定宽度，右对齐 */}
-                        <div className="w-24 flex justify-end shrink-0">
+                        <div className="w-28 flex justify-end shrink-0">
                           {record.type === "conversation" ? (
                             <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                               {/* 转存项目选择 */}
@@ -586,10 +577,10 @@ export function RecentPageClient() {
                                     e.preventDefault();
                                     setEditingConvId(record.targetId);
                                   }}
-                                  className="px-2 py-1 rounded-lg bg-card border border-border hover:bg-accent text-[10px] font-medium flex items-center gap-1 transition-colors cursor-pointer select-none"
+                                  className="px-2 py-1 rounded-lg bg-card border border-border hover:bg-accent text-foreground text-[10px] font-medium whitespace-nowrap flex items-center gap-1 transition-colors cursor-pointer select-none"
                                   title="转存至指定项目空间"
                                 >
-                                  <FolderKanban className="size-3 text-muted-foreground" />
+                                  <FolderKanban className="size-3" />
                                   {record.projectId ? "重新关联" : "转存项目"}
                                 </button>
                               )}
@@ -602,7 +593,7 @@ export function RecentPageClient() {
                                   e.preventDefault();
                                   handleDeleteConversation(record.targetId);
                                 }}
-                                className="p-1.5 rounded-lg text-hint hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer select-none"
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer select-none"
                                 title="删除此历史对话"
                               >
                                 <Trash2 className="size-3.5" />

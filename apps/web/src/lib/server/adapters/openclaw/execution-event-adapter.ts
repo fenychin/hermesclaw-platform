@@ -23,6 +23,7 @@ import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { EXECUTION_EVENT_VERSION } from "@orrix/agent-os/event-contracts"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import type { GatewayClient } from "./gateway-client"
 
 export class ExecutionEventAdapter {
@@ -133,7 +134,7 @@ export class ExecutionEventAdapter {
         executedAt: evt.timestamp,
         response: evt.payload,
         errorCode: evt.status === "failed" ? (payload?.error as string) : undefined,
-        workspaceId: (payload?.workspaceId as string) ?? "default",
+        workspaceId: (payload?.workspaceId as string) ?? SYSTEM_WORKSPACE_ID,
         traceId,
         version: EXECUTION_EVENT_VERSION,
       })
@@ -144,7 +145,7 @@ export class ExecutionEventAdapter {
         targetId: `rcpt-${evt.eventId}`,
         detail: `ExecutionEvent ${evt.eventType}/${evt.status} → ActionReceipt 已生成`,
         riskLevel: "low",
-        workspaceId: (payload?.workspaceId as string) ?? "default",
+        workspaceId: (payload?.workspaceId as string) ?? SYSTEM_WORKSPACE_ID,
       })
     } catch (err) {
       console.error("[ExecutionEventAdapter] Receipt persist failed:", err)

@@ -225,8 +225,8 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           <div className="h-4 w-72 bg-muted animate-pulse rounded" />
           <div className="h-2 w-full bg-muted animate-pulse rounded" />
           <div className="grid grid-cols-2 gap-4 mt-6">
-            <div className="h-60 bg-muted/40 animate-pulse rounded-xl" />
-            <div className="h-60 bg-muted/40 animate-pulse rounded-xl" />
+            <div className="h-60 bg-muted/40 animate-pulse rounded-lg" />
+            <div className="h-60 bg-muted/40 animate-pulse rounded-lg" />
           </div>
         </div>
       </div>
@@ -264,7 +264,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       </div>
 
       {/* 状态看板栏 */}
-      <div className="bg-card border border-border/50 rounded-xl p-5 space-y-4 relative overflow-hidden">
+      <div className="bg-card border border-border/50 rounded-lg p-5 space-y-4 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -331,7 +331,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="p-4 bg-warning/10 border border-warning/30 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4"
+            className="p-4 bg-warning/10 border border-warning/30 rounded-lg flex flex-col md:flex-row md:items-center justify-between gap-4"
           >
             <div className="flex gap-2.5 items-start">
               <ShieldAlert className="size-5 text-warning shrink-0 mt-0.5" />
@@ -357,7 +357,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                 size="sm"
                 disabled={deciding}
                 onClick={() => handleDecide("approved")}
-                className="h-8 text-xs bg-warning hover:bg-warning/90 text-black font-semibold rounded-lg shadow-md"
+                className="h-8 text-xs bg-warning hover:bg-warning/90 text-warning-foreground font-semibold rounded-md"
               >
                 <Check className="size-3.5 mr-1" />
                 批准运行
@@ -377,7 +377,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
             </h2>
           </div>
 
-          <div className="bg-card/20 border border-border/40 rounded-xl p-5 space-y-6">
+          <div className="bg-card/20 border border-border/40 rounded-lg p-5 space-y-6">
             {reasoningSteps.length === 0 ? (
               <div className="text-center py-12 text-xs text-muted-foreground">
                 {tracesLoading ? "正在拉取推理轨迹..." : "暂无 AI 推理轨迹数据。"}
@@ -441,7 +441,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               </h2>
             </div>
 
-            <div className="bg-card/20 border border-border/40 rounded-xl p-4 space-y-3">
+            <div className="bg-card/20 border border-border/40 rounded-lg p-4 space-y-3">
               {runStatus?.steps.map((step) => (
                 <div
                   key={step.nodeId}
@@ -480,7 +480,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               </h2>
             </div>
 
-            <div className="bg-card/20 border border-border/40 rounded-xl p-4 space-y-3">
+            <div className="bg-card/20 border border-border/40 rounded-lg p-4 space-y-3">
               {runStatus?.actionReceipts && runStatus.actionReceipts.length > 0 ? (
                 runStatus.actionReceipts.map((receipt) => (
                   <div
@@ -553,7 +553,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               </h2>
             </div>
 
-            <div className="bg-card/20 border border-border/40 rounded-xl p-4 space-y-3">
+            <div className="bg-card/20 border border-border/40 rounded-lg p-4 space-y-3">
               {runStatus?.auditLogs && runStatus.auditLogs.length > 0 ? (
                 runStatus.auditLogs.map((log) => (
                   <div key={log.auditId} className="space-y-1 text-xs border-b border-border/20 last:border-0 pb-2 last:pb-0">

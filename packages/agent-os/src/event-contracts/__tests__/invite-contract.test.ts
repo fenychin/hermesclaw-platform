@@ -131,7 +131,7 @@ describe("emailFingerprintPrefix", () => {
 describe("BudgetPolicySchema", () => {
   const valid = {
     policyId: "bp-1",
-    workspaceId: "default",
+    workspaceId: "ws-admin",
     dailyTaskQuota: 50,
     dailyRealLlmCallQuota: 10,
     connectorCallQuota: 20,
@@ -158,7 +158,7 @@ describe("BudgetPolicySchema", () => {
 describe("InviteCampaignSchema", () => {
   const valid = {
     campaignId: "ic-1",
-    workspaceId: "default",
+    workspaceId: "ws-admin",
     name: "v3.44-p0",
     targetScenarioIds: ["onboarding-greeting"],
     budgetPolicyId: "bp-1",

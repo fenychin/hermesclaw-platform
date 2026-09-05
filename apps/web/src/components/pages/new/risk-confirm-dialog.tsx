@@ -46,8 +46,8 @@ export function RiskConfirmDialog({
       <AlertDialogContent className="sm:max-w-md">
         <AlertDialogHeader>
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
-              <ShieldAlert className="size-5 text-amber-600 dark:text-amber-400" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning/10">
+              <ShieldAlert className="size-5 text-warning" />
             </div>
             <div className="min-w-0 flex-1">
               <AlertDialogTitle className="text-base">
@@ -55,12 +55,12 @@ export function RiskConfirmDialog({
               </AlertDialogTitle>
               <AlertDialogDescription className="mt-0.5">
                 自动化等级:{" "}
-                <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400">
+                <span className="inline-flex items-center rounded-md border border-warning/20 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning">
                   {automationLevel}
                 </span>
                 {" · "}
                 风险等级:{" "}
-                <span className="inline-flex items-center rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+                <span className="inline-flex items-center rounded-md border border-destructive/20 bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">
                   {riskLevel}
                 </span>
               </AlertDialogDescription>
@@ -68,10 +68,10 @@ export function RiskConfirmDialog({
           </div>
         </AlertDialogHeader>
 
-        <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2.5 dark:border-amber-800 dark:bg-amber-900/10">
+        <div className="rounded-lg border border-warning/20 bg-warning/10 px-3 py-2.5">
           <div className="flex gap-2">
-            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-px" />
-            <p className="text-sm text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="size-4 shrink-0 text-warning mt-px" />
+            <p className="text-sm text-warning">
               {message}
             </p>
           </div>

@@ -53,12 +53,12 @@ export const ExecutionProposalRollbackPanel = memo(
     return (
       <div
         className={cn(
-          "rounded-md border border-amber-500/30 bg-amber-500/5 p-3 space-y-3",
+          "rounded-md border border-warning/30 bg-warning/5 p-3 space-y-3",
           className,
         )}
         aria-label="受控回滚面板"
       >
-        <div className="flex items-center gap-1.5 text-sm font-medium text-amber-400">
+        <div className="flex items-center gap-1.5 text-sm font-medium text-warning">
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           请求受控回滚
         </div>
@@ -72,7 +72,7 @@ export const ExecutionProposalRollbackPanel = memo(
         {/* 回滚提示 */}
         <div className="flex items-start gap-1.5 rounded-md border border-border bg-muted/20 p-2 text-xs text-muted-foreground">
           <ShieldAlert
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning"
             aria-hidden="true"
           />
           <span>回滚本身需要受控审批和执行，不保证完全撤销既有副作用。</span>

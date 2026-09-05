@@ -157,7 +157,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* 弹窗 */}
-      <div className="bg-card border-border relative z-10 w-full max-w-lg rounded-2xl border shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="bg-card border-border relative z-10 w-full max-w-lg rounded-lg border shadow-lg animate-in zoom-in-95 duration-200">
         {/* 头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>
@@ -188,7 +188,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               onChange={(e) => setName(e.target.value)}
               placeholder="inquiry-sorter"
               className={cn(
-                "w-full bg-accent/50 border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors",
+                "w-full bg-accent/50 border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors",
                 nameError ? "border-danger/50 focus:border-danger" : "border-border focus:border-brand/50",
               )}
               disabled={submitting}
@@ -219,7 +219,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="描述该技能的用途、输入与输出…"
-              className="w-full bg-accent/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors resize-none h-24"
+              className="w-full bg-accent/50 border border-border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors resize-none h-24"
               disabled={submitting}
               maxLength={2000}
             />
@@ -239,7 +239,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               onDrop={handleDrop}
               onClick={() => inputRef.current?.click()}
               className={cn(
-                "border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors",
+                "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
                 isDragOver
                   ? "border-brand bg-brand/5"
                   : zipFile
@@ -284,7 +284,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
           </div>
 
           {/* 期望目录结构预览 */}
-          <div className="bg-accent/20 border border-border rounded-xl p-3 space-y-1.5">
+          <div className="bg-accent/20 border border-border rounded-lg p-3 space-y-1.5">
             <div className="flex items-center gap-1.5 text-foreground text-xs font-medium mb-1">
               <FolderTree className="size-3.5" />
               期望目录结构
@@ -317,7 +317,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
             </button>
 
             {showTemplate && generatedSkillMd && (
-              <div className="border border-border rounded-xl overflow-hidden bg-black/30">
+              <div className="border border-border rounded-lg overflow-hidden bg-black/30">
                 <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-accent/20">
                   <span className="text-xs font-medium text-foreground flex items-center gap-1.5">
                     <FileText className="size-3.5 text-brand" />
@@ -367,7 +367,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
             className={cn(
               "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors",
               canSubmit
-                ? "bg-brand text-white hover:bg-brand/90"
+                ? "bg-brand text-brand-foreground hover:bg-brand/90"
                 : "bg-muted text-hint cursor-not-allowed",
             )}
           >

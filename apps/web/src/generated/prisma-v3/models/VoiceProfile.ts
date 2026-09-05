@@ -287,7 +287,7 @@ export type VoiceProfileScalarWhereWithAggregatesInput = {
 
 export type VoiceProfileCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   consentRef: string
   licenseStatus?: string
@@ -300,7 +300,7 @@ export type VoiceProfileCreateInput = {
 
 export type VoiceProfileUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   consentRef: string
   licenseStatus?: string
@@ -339,7 +339,7 @@ export type VoiceProfileUncheckedUpdateInput = {
 
 export type VoiceProfileCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   consentRef: string
   licenseStatus?: string

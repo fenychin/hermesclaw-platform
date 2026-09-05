@@ -271,7 +271,7 @@ export type BrandKitScalarWhereWithAggregatesInput = {
 
 export type BrandKitCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null
@@ -283,7 +283,7 @@ export type BrandKitCreateInput = {
 
 export type BrandKitUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null
@@ -319,7 +319,7 @@ export type BrandKitUncheckedUpdateInput = {
 
 export type BrandKitCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null

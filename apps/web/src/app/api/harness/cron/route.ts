@@ -22,6 +22,7 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { promoteCanaryToActive } from "@orrix/agent-os/kernel"
 // P0-7 修复：补 route 层 AuditLog
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 // P1-11 修复：接入集中鉴权（时序安全比较）
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest) {
     targetId: traceId,
     detail: `Harness Canary cron 调度启动`,
     riskLevel: "medium",
-    workspaceId: "default",
+    workspaceId: SYSTEM_WORKSPACE_ID,
     traceId,
     contextSnapshot: { startedAt, trigger: "vercel-cron" },
   }).catch((err) => {
@@ -158,7 +159,7 @@ export async function GET(request: NextRequest) {
       targetId: traceId,
       detail: `Harness Canary cron 调度完成: checked=${canaryProposals.length}, promoted=${promoted}, rolledBack=${rolledBack}, pending=${pending}`,
       riskLevel: "low",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       traceId,
       contextSnapshot: {
         startedAt,
@@ -190,7 +191,7 @@ export async function GET(request: NextRequest) {
       targetId: traceId,
       detail: `Harness Canary cron 调度失败: ${error instanceof Error ? error.message : "未知错误"}`,
       riskLevel: "high",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       traceId,
       contextSnapshot: {
         startedAt,

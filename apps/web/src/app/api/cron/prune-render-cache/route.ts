@@ -16,6 +16,7 @@
  */
 import { ApiResponse } from '@/lib/server/api-response'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -45,7 +46,7 @@ export async function GET(req: Request) {
       detail: `Expired research render cache sweep completed. Deleted: ${deleted.count}` +
         (workspaceId ? ` (workspace=${workspaceId})` : ' (all workspaces)'),
       riskLevel: 'low',
-      workspaceId: workspaceId ?? 'default',
+      workspaceId: workspaceId ?? SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         deleted: deleted.count,
         scope: workspaceId ? 'single-workspace' : 'all-workspaces',
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
       targetId: 'prune-render-cache',
       detail: `Expired research render cache sweep failed: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json({

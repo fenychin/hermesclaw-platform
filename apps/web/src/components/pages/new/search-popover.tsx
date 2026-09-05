@@ -137,7 +137,7 @@ export function SearchModeDropdown({
       }}
       className={cn(
         "z-50",
-        "min-w-50 rounded-lg border border-border shadow-xl",
+        "min-w-50 rounded-lg border border-border shadow-lg",
         "bg-popover text-popover-foreground p-1",
       )}
       role="listbox"
@@ -165,7 +165,7 @@ export function SearchModeDropdown({
             <span className="flex-1 text-left">{m.label}</span>
             {active && <span className="text-primary text-[11px]">✓</span>}
             {m.premium && (
-              <span className="text-[9px] font-semibold px-1 py-0.5 rounded bg-linear-to-r from-amber-500 to-pink-500 text-white">
+              <span className="text-[9px] font-semibold px-1 py-0.5 rounded bg-linear-to-r from-brand to-brand/80 text-brand-foreground">
                 Max
               </span>
             )}

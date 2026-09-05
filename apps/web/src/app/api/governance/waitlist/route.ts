@@ -18,6 +18,7 @@ import { fingerprintEmail } from "@/lib/server/invite/token-hash"
 import { normalizeEmail } from "@orrix/agent-os/event-contracts"
 import { emailOrPhoneSchema } from "@/lib/account-id"
 import { rateLimitDistributed } from "@/lib/rate-limit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 export const GET = withRBAC(
   async (request, ctx) => {
@@ -32,10 +33,11 @@ export const GET = withRBAC(
       )
     }
 
-    // C-03 修复：严格按 workspaceId 隔离，跨 workspace 申请互不可见
+    // C-03 修复：严格按 workspaceId 隔离；公开 CTA 申请（无 workspace 上下文）
+    // 归属系统工作区 ws-system，此处联合返回供管理员审批
     const where = statusFilter === "ALL"
-      ? { workspaceId }
-      : { workspaceId, status: statusFilter }
+      ? { workspaceId: { in: [workspaceId, SYSTEM_WORKSPACE_ID] } }
+      : { workspaceId: { in: [workspaceId, SYSTEM_WORKSPACE_ID] }, status: statusFilter }
 
     const entries = await prisma.waitlistEntry.findMany({
       where,

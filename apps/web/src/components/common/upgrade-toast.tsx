@@ -96,7 +96,7 @@ export function UpgradeToast() {
           className={cn(
             "fixed bottom-6 right-6 z-50 w-72",
             "rounded-card border border-brand-primary/30 bg-card p-5",
-            "shadow-xl",
+            "shadow-lg",
           )}
         >
           {/* 左侧紫色竖线 */}

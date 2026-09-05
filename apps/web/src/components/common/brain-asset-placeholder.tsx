@@ -67,10 +67,10 @@ export function BrainAssetPlaceholderPage({
       />
 
       {/* 功能说明卡片 */}
-      <div className="bg-card border border-border rounded-2xl p-5">
+      <div className="bg-card border border-border rounded-lg p-5">
         <div className="flex items-start gap-3">
           <div
-            className={`size-10 rounded-xl ${featureIconBg} flex items-center justify-center shrink-0`}
+            className={`size-10 rounded-lg ${featureIconBg} flex items-center justify-center shrink-0`}
           >
             <FeatureIcon className={`size-5 ${featureIconColor}`} />
           </div>
@@ -86,7 +86,7 @@ export function BrainAssetPlaceholderPage({
       {/* 三个功能分区 */}
       <div className="grid gap-4 md:grid-cols-1 lg:grid-cols-3">
         {columns.map((col) => (
-          <div key={col.title} className="bg-card border border-border rounded-2xl p-5">
+          <div key={col.title} className="bg-card border border-border rounded-lg p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-foreground text-sm font-semibold">{col.title}</h3>
               <Badge variant="outline" className="text-hint text-[10px]">
@@ -105,7 +105,7 @@ export function BrainAssetPlaceholderPage({
       </div>
 
       {/* 底部提示 */}
-      <div className="bg-accent/50 border border-dashed border-border rounded-xl p-4 flex items-center gap-3">
+      <div className="bg-accent/50 border border-dashed border-border rounded-lg p-4 flex items-center gap-3">
         <div
           className={`size-9 rounded-lg ${phase2IconBg} flex items-center justify-center shrink-0`}
         >

@@ -61,7 +61,7 @@ export default function ProjectsClient() {
           <Loader2 className="mr-2 size-4 animate-spin" /> 加载项目列表…
         </div>
       ) : error ? (
-        <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
+        <div className="mt-6 rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
       ) : !data || data.total === 0 ? (
         <EmptyState />
       ) : (
@@ -77,7 +77,7 @@ export default function ProjectsClient() {
           </div>
 
           {/* 项目表格 */}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
@@ -171,7 +171,7 @@ function statusMeta(status: string): { label: string; cls: string; icon: typeof 
 
 function KpiCard({ label, value, tone = "muted" }: { label: string; value: string; tone?: "muted" | "success" | "warning" | "danger" }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
+    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={cn(
         "mt-1 text-lg font-semibold tabular-nums",

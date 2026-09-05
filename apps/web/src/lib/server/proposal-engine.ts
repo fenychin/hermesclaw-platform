@@ -14,7 +14,8 @@ import crypto from "crypto"
  * @returns 组装好的且已写入数据库的 HarnessProposal
  */
 export async function generateProposal(evaluationReport: EvaluationReport): Promise<HarnessProposal> {
-  const workspaceId = evaluationReport.workspaceId || "default"
+  // EvaluationReportSchema.workspaceId 为必填（契约层已移除 default("default")），fail-closed
+  const workspaceId = evaluationReport.workspaceId
   const errorRate = evaluationReport.metrics.errorRate
   
   // 智能决策分流

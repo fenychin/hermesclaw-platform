@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { callLlmText } from '@/lib/server/llm-provider'
 import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@orrix/agent-os/kernel'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 function makeCallLlmAdapter() {
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
 
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.completed 审计
     const { writeAuditLog: wAudit } = await import('@/lib/server/audit')
-    void wAudit({ actor: 'system', action: 'maintenance.evaluation.completed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation completed. Workspaces: ${workspaces.length}, Proposals: ${totalProposals}, Anomalies: ${totalAnomalies}`, riskLevel: 'low', workspaceId: 'default' })
+    void wAudit({ actor: 'system', action: 'maintenance.evaluation.completed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation completed. Workspaces: ${workspaces.length}, Proposals: ${totalProposals}, Anomalies: ${totalAnomalies}`, riskLevel: 'low', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json({
       success: true,
       workspacesProcessed: workspaces.length,
@@ -113,7 +114,7 @@ export async function GET(request: Request) {
     const msg = error instanceof Error ? error.message : '未知错误'
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.failed 审计
     const { writeAuditLog: wAuditFail } = await import('@/lib/server/audit')
-    void wAuditFail({ actor: 'system', action: 'maintenance.evaluation.failed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation failed: ${msg}`, riskLevel: 'medium', workspaceId: 'default' })
+    void wAuditFail({ actor: 'system', action: 'maintenance.evaluation.failed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation failed: ${msg}`, riskLevel: 'medium', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json(
       { success: false, error: { code: 'CRON_EVALUATION_FAILED', message: msg } },
       { status: 200 },

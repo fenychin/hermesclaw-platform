@@ -490,12 +490,12 @@ export type ConnectorCreateInput = {
   lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutConnectorsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutConnectorsInput
 }
 
 export type ConnectorUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   iconEmoji: string
   description: string
@@ -570,7 +570,7 @@ export type ConnectorUncheckedUpdateInput = {
 
 export type ConnectorCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   iconEmoji: string
   description: string

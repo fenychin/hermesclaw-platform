@@ -142,16 +142,16 @@ export function Panel3NebulaCoreMap() {
 
   return (
     <Card
-      className="h-full border-zinc-800 bg-zinc-950/60 flex flex-col relative overflow-hidden"
+      className="h-full border-border bg-background/60 flex flex-col relative overflow-hidden"
       aria-label="行业生态全景星云面板"
     >
       <CardHeader className="pb-2 shrink-0">
-        <CardTitle className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between">
           <span>行业生态全景星云</span>
           <div className="flex items-center gap-2">
             <span
               className={`text-[10px] font-mono ${
-                perf.fps < 30 ? "text-amber-400" : "text-zinc-500"
+                perf.fps < 30 ? "text-warning" : "text-muted-foreground"
               }`}
               title={`节点:${perf.nodeCount} 边:${perf.edgeCount} 帧时间:${perf.frameTimeMs}ms`}
             >
@@ -160,7 +160,7 @@ export function Panel3NebulaCoreMap() {
             {renderMode === "three-3d" && perf.fps < 45 && (
               <button
                 onClick={forceDegrade}
-                className="text-[10px] text-amber-400 hover:text-amber-300 underline"
+                className="text-[10px] text-warning hover:text-foreground underline"
                 title="手动降级到 2D 渲染"
               >
                 降级
@@ -191,7 +191,7 @@ export function Panel3NebulaCoreMap() {
         {/* 空态 */}
         {!isLoading && !error && nodes.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <p className="text-xs text-zinc-600">暂无图谱数据</p>
+            <p className="text-xs text-muted-foreground">暂无图谱数据</p>
           </div>
         )}
 
@@ -211,7 +211,7 @@ export function Panel3NebulaCoreMap() {
 
         {/* 已联动指示 */}
         {sandboxLinked && (
-          <div className="absolute bottom-2 left-2 text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-1">
+          <div className="absolute bottom-2 left-2 text-[10px] text-success bg-success/10 border border-success/20 rounded px-2 py-1">
             ← 已联动沙盘推演
           </div>
         )}

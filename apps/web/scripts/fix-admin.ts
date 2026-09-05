@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import * as bcrypt from 'bcryptjs';
 import * as dotenv from 'dotenv';
 import * as path from 'node:path';
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../src/lib/server/system-workspace';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -42,20 +43,19 @@ async function main() {
   const verify = await bcrypt.compare(adminPassword, hashed);
   console.log('Self-verify bcrypt:', verify);
 
-  // Ensure workspace exists
-  let ws = await prisma.workspace.findUnique({ where: { id: 'default' } });
-  if (!ws) {
-    ws = await prisma.workspace.create({ data: { id: 'default', name: 'Default Workspace' } });
-    console.log('Created default workspace');
-  } else {
-    console.log('Default workspace exists');
-  }
+  // Ensure admin sandbox workspace exists（default 共享工作区已退役，admin 数据落个人沙箱）
+  const ws = await prisma.workspace.upsert({
+    where: { id: ADMIN_SANDBOX_WORKSPACE_ID },
+    update: {},
+    create: { id: ADMIN_SANDBOX_WORKSPACE_ID, name: '管理员个人沙箱', plan: 'free' },
+  });
+  console.log('Admin sandbox workspace:', ws.id);
 
   // Ensure WorkspaceMember binding (OWNER)
   const member = await prisma.workspaceMember.upsert({
-    where: { workspaceId_userId: { workspaceId: 'default', userId: user.id } },
+    where: { workspaceId_userId: { workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, userId: user.id } },
     update: { role: 'OWNER' },
-    create: { workspaceId: 'default', userId: user.id, role: 'OWNER' },
+    create: { workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, userId: user.id, role: 'OWNER' },
   });
   console.log('WorkspaceMember:', { workspaceId: member.workspaceId, userId: member.userId, role: member.role });
 

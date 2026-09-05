@@ -44,7 +44,7 @@ export const SOURCE_META: Record<
   builtin: { label: "内置", className: "bg-brand-blue/10 text-brand-blue" },
   custom: { label: "自定义", className: "bg-brand/10 text-brand" },
   industry: { label: "行业", className: "bg-success/10 text-success" },
-  pack: { label: "行业包", className: "bg-purple-500/10 text-purple-500" },
+  pack: { label: "行业包", className: "bg-brand/10 text-brand" },
 };
 
 // ============================================================

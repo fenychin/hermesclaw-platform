@@ -101,7 +101,7 @@ function NodeResultCard({ nodeResult }: { nodeResult: NodeResult }) {
 
   if (nodeResult.status === "skipped") {
     return (
-      <div className="bg-card rounded-xl border border-border/60 p-3 mb-2 opacity-60">
+      <div className="bg-card rounded-lg border border-border/60 p-3 mb-2 opacity-60">
         <span className="text-hint text-xs">{nodeResult.nodeName} — 已跳过</span>
       </div>
     )
@@ -109,7 +109,7 @@ function NodeResultCard({ nodeResult }: { nodeResult: NodeResult }) {
 
   if (nodeResult.status === "failed") {
     return (
-      <div className="bg-card rounded-xl border border-danger/30 p-3 mb-2">
+      <div className="bg-card rounded-lg border border-danger/30 p-3 mb-2">
         <div className="flex items-center gap-2">
           <AlertCircle className="size-3.5 text-danger shrink-0" />
           <span className="text-foreground text-xs font-medium">{nodeResult.nodeName}</span>
@@ -131,7 +131,7 @@ function NodeResultCard({ nodeResult }: { nodeResult: NodeResult }) {
   const meta = output?._meta as Record<string, unknown> | undefined
 
   return (
-    <div className="bg-card rounded-xl border border-border p-3 mb-2">
+    <div className="bg-card rounded-lg border border-border p-3 mb-2">
       <div className="flex items-center gap-2 mb-2">
         <CheckCircle2 className="size-3.5 text-success shrink-0" />
         <span className="text-foreground text-xs font-medium">{nodeResult.nodeName}</span>
@@ -442,7 +442,7 @@ export function WorkflowExecutor({
             onClick={handleExecute}
             disabled={!requiredFilled || isExecuting}
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all",
+              "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
               requiredFilled && !isExecuting
                 ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97]"
                 : "bg-border/40 text-hint cursor-not-allowed",
@@ -464,7 +464,7 @@ export function WorkflowExecutor({
           <button
             type="button"
             onClick={handleReset}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
           >
             <RefreshCw className="size-3" />
             重新执行
@@ -479,7 +479,7 @@ export function WorkflowExecutor({
           <>
             {/* 工作流描述 */}
             {workflow.description && (
-              <div className="bg-accent/20 rounded-xl p-3 mb-2">
+              <div className="bg-accent/20 rounded-lg p-3 mb-2">
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {workflow.description}
                 </p>
@@ -491,7 +491,7 @@ export function WorkflowExecutor({
               const step = workflow.steps.find((s) => s.id === stepId)
               const stepIdx = workflow.steps.findIndex((s) => s.id === stepId)
               return (
-                <div key={stepId} className="bg-card rounded-2xl border border-border p-4">
+                <div key={stepId} className="bg-card rounded-lg border border-border p-4">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="text-hint text-[10px] font-semibold uppercase tracking-wider bg-accent/50 rounded-md px-1.5 py-0.5">
                       步骤 {stepIdx + 1}
@@ -522,7 +522,7 @@ export function WorkflowExecutor({
         {/* 运行中态 */}
         {isExecuting && (
           <div className="flex flex-col items-center justify-center py-12">
-            <div className="bg-primary/10 rounded-2xl p-4 mb-4">
+            <div className="bg-primary/10 rounded-lg p-4 mb-4">
               <Loader2 className="size-8 text-primary animate-spin" />
             </div>
             <p className="text-foreground text-sm font-medium">AI 正在执行工作流</p>
@@ -533,7 +533,7 @@ export function WorkflowExecutor({
 
         {/* 等待人工审批态 (human-in-loop) */}
         {currentStatus === "waiting" && checkpointId && (
-          <div className="bg-warning/10 border border-warning/30 rounded-2xl p-5 flex flex-col items-center justify-center text-center space-y-4 shadow-sm">
+          <div className="bg-warning/10 border border-warning/30 rounded-lg p-5 flex flex-col items-center justify-center text-center space-y-4">
             <div className="bg-warning/20 border border-warning/35 rounded-full p-3 animate-pulse">
               <Clock className="size-6 text-warning" />
             </div>
@@ -560,7 +560,7 @@ export function WorkflowExecutor({
                     toast.error(`拒绝失败: ${err.message}`, { id: toastId })
                   }
                 }}
-                className="bg-danger/10 hover:bg-danger/20 text-danger border border-danger/25 font-semibold px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                className="bg-danger/10 hover:bg-danger/20 text-danger border border-danger/25 font-semibold px-4 py-2 rounded-lg text-xs transition-colors cursor-pointer"
               >
                 拒绝
               </button>
@@ -582,7 +582,7 @@ export function WorkflowExecutor({
                     toast.error(`审批失败: ${err.message}`, { id: toastId })
                   }
                 }}
-                className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold px-4 py-2 rounded-lg text-xs transition-colors cursor-pointer"
               >
                 批准并继续
               </button>
@@ -593,7 +593,7 @@ export function WorkflowExecutor({
         {/* 错误态 */}
         {error && (
           <div className="flex flex-col items-center justify-center py-12">
-            <div className="bg-danger/10 rounded-2xl p-4 mb-4">
+            <div className="bg-danger/10 rounded-lg p-4 mb-4">
               <AlertCircle className="size-8 text-danger" />
             </div>
             <p className="text-foreground text-sm font-medium">执行失败</p>
@@ -601,7 +601,7 @@ export function WorkflowExecutor({
             <button
               type="button"
               onClick={handleReset}
-              className="mt-4 bg-primary/10 text-primary px-4 py-2 rounded-xl text-xs font-medium hover:bg-primary/20 transition-colors"
+              className="mt-4 bg-primary/10 text-primary px-4 py-2 rounded-lg text-xs font-medium hover:bg-primary/20 transition-colors"
             >
               重置
             </button>
@@ -624,7 +624,7 @@ export function WorkflowExecutor({
         {/* 完成但无节点输出（后端只返回了空 output） */}
         {isCompleted && nodeResults.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12">
-            <div className="bg-success/10 rounded-2xl p-4 mb-4">
+            <div className="bg-success/10 rounded-lg p-4 mb-4">
               <CheckCircle2 className="size-8 text-success" />
             </div>
             <p className="text-foreground text-sm font-medium">执行完成</p>
@@ -636,13 +636,13 @@ export function WorkflowExecutor({
       {/* 临时授权 Dialog 弹窗 */}
       {missingGrant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md transition-opacity duration-300">
-          <div className="bg-card/95 border border-border w-full max-w-md rounded-3xl p-6 shadow-2xl relative overflow-hidden backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-card/95 border border-border w-full max-w-md rounded-lg p-6 shadow-lg relative overflow-hidden backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
             {/* 渐变流光背景 */}
             <div className="absolute inset-0 bg-gradient-to-tr from-primary/5 via-brand-blue/5 to-transparent pointer-events-none" />
             
             {/* 警告图标 */}
             <div className="flex items-center gap-3.5 mb-4 relative z-10">
-              <div className="bg-warning/20 border border-warning/30 rounded-2xl p-2.5 shadow-inner">
+              <div className="bg-warning/20 border border-warning/30 rounded-lg p-2.5 shadow-inner">
                 <AlertCircle className="text-warning size-6 animate-pulse" />
               </div>
               <div>
@@ -652,7 +652,7 @@ export function WorkflowExecutor({
             </div>
 
             {/* 参数卡片 */}
-            <div className="bg-background/80 border border-border/60 rounded-2xl p-4 space-y-2.5 text-xs mb-4 shadow-sm relative z-10">
+            <div className="bg-background/80 border border-border/60 rounded-lg p-4 space-y-2.5 text-xs mb-4 relative z-10">
               <div className="flex justify-between items-center">
                 <span className="text-hint font-medium">智能体 (Agent):</span>
                 <span className="text-foreground font-semibold font-mono bg-accent/40 rounded px-1.5 py-0.5 text-[11px]">{missingGrant.agentId}</span>
@@ -672,7 +672,7 @@ export function WorkflowExecutor({
               <div className="flex justify-between items-center pt-1.5 border-t border-border/50">
                 <span className="text-hint font-medium">工具风险级别:</span>
                 <span className={cn(
-                  "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shadow-sm",
+                  "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider",
                   missingGrant.riskLevel === "high" ? "bg-danger/15 text-danger border border-danger/30" : "bg-warning/15 text-warning border border-warning/30"
                 )}>
                   {missingGrant.riskLevel === "high" ? "特高危 (需双签)" : "高危 (需单签)"}
@@ -682,7 +682,7 @@ export function WorkflowExecutor({
 
             {/* 错误提示 */}
             {grantError && (
-              <div className="bg-danger/10 border border-danger/25 text-danger rounded-xl p-3 text-xs mb-4 relative z-10">
+              <div className="bg-danger/10 border border-danger/25 text-danger rounded-lg p-3 text-xs mb-4 relative z-10">
                 {grantError}
               </div>
             )}
@@ -699,7 +699,7 @@ export function WorkflowExecutor({
                   value={approver1}
                   onChange={(e) => setApprover1(e.target.value)}
                   disabled={grantSubmitting}
-                  className="w-full bg-background border border-border/80 focus:border-primary focus:ring-1 focus:ring-primary rounded-xl px-3.5 py-2 text-xs text-foreground placeholder:text-hint outline-none transition-all"
+                  className="w-full bg-background border border-border/80 focus:border-primary focus:ring-1 focus:ring-primary rounded-lg px-3.5 py-2 text-xs text-foreground placeholder:text-hint outline-none transition-all"
                 />
               </div>
 
@@ -714,7 +714,7 @@ export function WorkflowExecutor({
                     value={approver2}
                     onChange={(e) => setApprover2(e.target.value)}
                     disabled={grantSubmitting}
-                    className="w-full bg-background border border-border/80 focus:border-primary focus:ring-1 focus:ring-primary rounded-xl px-3.5 py-2 text-xs text-foreground placeholder:text-hint outline-none transition-all"
+                    className="w-full bg-background border border-border/80 focus:border-primary focus:ring-1 focus:ring-primary rounded-lg px-3.5 py-2 text-xs text-foreground placeholder:text-hint outline-none transition-all"
                   />
                 </div>
               )}
@@ -731,7 +731,7 @@ export function WorkflowExecutor({
                   setApprover2("")
                 }}
                 disabled={grantSubmitting}
-                className="bg-accent hover:bg-accent/80 text-foreground font-medium px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                className="bg-accent hover:bg-accent/80 text-foreground font-medium px-4 py-2 rounded-lg text-xs transition-colors cursor-pointer"
               >
                 取消
               </button>
@@ -787,7 +787,7 @@ export function WorkflowExecutor({
                 }}
                 disabled={grantSubmitting || !approver1.trim() || (missingGrant.riskLevel === "high" && !approver2.trim())}
                 className={cn(
-                  "bg-primary text-primary-foreground font-medium px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
+                  "bg-primary text-primary-foreground font-medium px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                   "disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/95"
                 )}
               >

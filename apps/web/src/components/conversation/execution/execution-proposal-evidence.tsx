@@ -52,11 +52,11 @@ export interface ExecutionProposalEvidenceProps {
 }
 
 const TONE_TEXT: Record<ProposalStatusTone, string> = {
-  success: "text-emerald-400",
-  warning: "text-amber-400",
-  danger: "text-red-400",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-destructive",
   neutral: "text-muted-foreground",
-  info: "text-blue-400",
+  info: "text-info",
 }
 
 export const ExecutionProposalEvidence = memo(
@@ -165,7 +165,7 @@ export const ExecutionProposalEvidence = memo(
                     </span>
                   </p>
                   {executionSummary.error && (
-                    <p className="text-red-400 break-words">
+                    <p className="text-destructive break-words">
                       错误摘要：{executionSummary.error}
                     </p>
                   )}

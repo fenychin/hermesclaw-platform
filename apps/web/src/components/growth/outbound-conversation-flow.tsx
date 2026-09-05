@@ -142,10 +142,10 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
       {/* 消息流 */}
       {messages.map((m, i) => (
         <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-          {m.role === "user" && <div className="max-w-[75%] rounded-xl bg-brand/10 px-3 py-2 text-sm">{m.text}</div>}
+          {m.role === "user" && <div className="max-w-[75%] rounded-lg bg-brand/10 px-3 py-2 text-sm">{m.text}</div>}
 
           {m.kind === "confirm" && (
-            <div className="max-w-[85%] space-y-3 rounded-xl border border-border bg-card p-4">
+            <div className="max-w-[85%] space-y-3 rounded-lg border border-border bg-card p-4">
               <div className="flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4 text-brand" /> 获客任务确认（可改一处）</div>
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
                 <div><label className="text-xs text-muted-foreground">ICP 画像</label><Input value={task.icpId} onChange={(e) => setTask({ ...task, icpId: e.target.value })} className="h-8" /></div>
@@ -158,7 +158,7 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
           )}
 
           {m.kind === "approval" && (
-            <div className="max-w-[85%] space-y-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
+            <div className="max-w-[85%] space-y-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
               <div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck className="size-4 text-warning" /> 审批线索清单（决策 2/2）</div>
               <p className="text-sm text-muted-foreground">{m.text}</p>
               <div className="flex gap-2">
@@ -169,7 +169,7 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
           )}
 
           {m.kind === "delivery" && (
-            <div className="max-w-[85%] space-y-3 rounded-xl border border-border bg-card p-4">
+            <div className="max-w-[85%] space-y-3 rounded-lg border border-border bg-card p-4">
               <div className="text-sm font-medium">获客任务已交付</div>
               <GrowthRunStatusBar projection={projection} simulated />
               {deliveryDraft && (
@@ -184,7 +184,7 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
             </div>
           )}
 
-          {m.kind === "rejected" && <div className="max-w-[85%] rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm">{m.text}</div>}
+          {m.kind === "rejected" && <div className="max-w-[85%] rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm">{m.text}</div>}
         </div>
       ))}
     </div>

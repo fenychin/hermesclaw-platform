@@ -284,7 +284,7 @@ export function TodoPanel() {
   const totalCount = approvals.length + runs.length + schedules.length;
 
   return (
-    <div className="bg-card border border-border rounded-2xl overflow-hidden">
+    <div className="bg-card border border-border rounded-lg overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
@@ -292,7 +292,7 @@ export function TodoPanel() {
         className="w-full flex items-center justify-between p-4 text-left hover:bg-accent/30 transition-colors"
       >
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+          <div className="size-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
             <CheckCircle2 className="size-4 text-primary" />
           </div>
           <div>

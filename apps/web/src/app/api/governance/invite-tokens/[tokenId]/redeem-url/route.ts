@@ -1,5 +1,5 @@
 /**
- * GET /api/governance/invite-tokens/[tokenId]/redeem-url
+ * POST /api/governance/invite-tokens/[tokenId]/redeem-url
  *
  * 三域归属：Hermes / Governance
  *
@@ -10,20 +10,27 @@
  *   "邀请链接找不到，不符合分享需要"。授权人可随时通过本接口
  *   重新取回用于分享/补发。
  *
+ * P3-S5 安全加固（docs/invite-governance-closure-hardening.md §4）：
+ *   GET → POST。GET 请求易被浏览器缓存 / 代理日志 / 浏览器历史记录
+ *   留下含 rawToken 的完整 URL 引用痕迹；POST 无此问题，且语义上
+ *   resurface 本就是「有副作用的取回」（限流计数 + 审计留痕）。
+ *   前端当前无调用方（勘察确认），迁移零破坏。
+ *
  * 安全约束：
  *   - RBAC：ADMIN+ （与创建邀约对齐）
  *   - 跨 workspace 隔离：token 所属 campaign.workspaceId 必须 === ctx.workspaceId
  *   - 状态门禁：token.status 必须 === 'ISSUED'（REDEEMED/EXPIRED/REVOKED 一律拒绝）
  *   - 时间门禁：token.expiresAt > now 且 campaign.status === 'ACTIVE'
  *   - 加密门禁：rawTokenEncrypted 必须存在（null → 创建时尚未启用加密存储的旧记录）
- *   - 每次取回必写 AuditLog（action=INVITE_TOKEN_REDEEM，targetType=InviteToken，
- *     detail 包含 tokenId+campaignId+reason=resurface）
+ *   - 限流：管理员 10 次/小时 + 单 token 3 次/小时（M-03）
+ *   - 每次取回必写 AuditLog（action=INVITE_TOKEN_RESURFACE，
+ *     detail 包含 tokenId+campaignId+reason）
  *   - 仅返回 redeemUrl + 关键元数据，不返回 email 明文 / rawToken
  *
  * 失败码：
  *   401 AUTH_REQUIRED / 403 RBAC_DENIED / 404 TOKEN_NOT_FOUND
  *   410 TOKEN_NOT_RESURFACABLE（旧记录 / 已失效 / 加密字段缺失）
- *   409 CAMPAIGN_NOT_ACTIVE / 410 TOKEN_EXPIRED
+ *   409 CAMPAIGN_NOT_ACTIVE / 410 TOKEN_EXPIRED / 429 RATE_LIMITED
  */
 
 import { NextRequest, NextResponse } from "next/server"
@@ -53,7 +60,8 @@ function buildRedeemUrl(baseUrl: string, rawToken: string): string {
   return `${baseUrl}/invite/redeem?token=${encodeURIComponent(rawToken)}`
 }
 
-export const GET = withRBAC(
+// P3-S5：GET → POST（详见文件头注释）
+export const POST = withRBAC(
   async (
     request,
     ctx,

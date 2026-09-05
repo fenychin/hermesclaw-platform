@@ -166,7 +166,7 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
             <span className="text-xs text-muted-foreground truncate">文件变更统计</span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-mono text-green-500 dark:text-green-400">
+            <span className="text-xs font-mono text-success">
               +{diffStats.additions}
             </span>
             <span className="text-xs font-mono text-destructive">
@@ -181,7 +181,7 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
       <Separator className="my-1" />
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CheckCircle2 className="size-3.5 text-green-500 dark:text-green-400" />
+          <CheckCircle2 className="size-3.5 text-success" />
           <span>任务完成</span>
         </div>
         <div className="flex items-center gap-1">
@@ -191,7 +191,7 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
             aria-label="复制报告"
             className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors cursor-pointer"
           >
-            {copied ? <Check className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
           </button>
           <button
             type="button"
@@ -200,7 +200,7 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
             className={cn(
               "p-1.5 rounded-md transition-colors cursor-pointer",
               feedback === 'up'
-                ? "text-green-500 bg-green-500/10"
+                ? "text-success bg-success/10"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
             )}
           >

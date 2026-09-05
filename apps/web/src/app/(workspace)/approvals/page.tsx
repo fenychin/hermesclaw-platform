@@ -36,7 +36,8 @@ export default async function ApprovalsPage() {
     role: (session?.user as any)?.workspaceRole || session?.user?.role || "VIEWER",
   };
 
-  let workspaceId = "default";
+  // default workspace 已退役：无会话/无成员关系时空字符串（服务端 fail-closed）
+  let workspaceId = "";
   let workspaceRole = "VIEWER";
   if (session?.user?.id) {
     const member = await prisma.workspaceMember.findFirst({

@@ -311,12 +311,12 @@ export type InquiryCreateInput = {
   receivedAt: Date | string
   replied?: boolean
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutInquiriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutInquiriesInput
 }
 
 export type InquiryUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   fromCountry: string
   countryFlag: string
   companyName: string
@@ -358,7 +358,7 @@ export type InquiryUncheckedUpdateInput = {
 
 export type InquiryCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   fromCountry: string
   countryFlag: string
   companyName: string

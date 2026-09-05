@@ -108,7 +108,7 @@ export function WorkflowHealthMonitor() {
   // 1. 加载中状态骨架屏
   if (isLoading) {
     return (
-      <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+      <div className="bg-card rounded-lg border border-border p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="text-primary size-4 animate-pulse" />
@@ -117,8 +117,8 @@ export function WorkflowHealthMonitor() {
           <Loader2 className="size-4 text-muted-foreground animate-spin" />
         </div>
         <div className="space-y-3 pt-2">
-          <div className="h-20 bg-accent/30 rounded-xl animate-pulse" />
-          <div className="h-32 bg-accent/30 rounded-xl animate-pulse" />
+          <div className="h-20 bg-accent/30 rounded-lg animate-pulse" />
+          <div className="h-32 bg-accent/30 rounded-lg animate-pulse" />
         </div>
       </div>
     );
@@ -127,7 +127,7 @@ export function WorkflowHealthMonitor() {
   // 2. 异常报错状态容错卡片（带有一键重试连接功能）
   if (isError) {
     return (
-      <div className="bg-card rounded-2xl border border-destructive/20 p-5 space-y-3">
+      <div className="bg-card rounded-lg border border-destructive/20 p-5 space-y-3">
         <div className="flex items-center gap-2 text-danger">
           <AlertTriangle className="size-4 shrink-0" />
           <span className="text-xs font-semibold">监控数据连接中断</span>
@@ -137,7 +137,7 @@ export function WorkflowHealthMonitor() {
         </p>
         <button
           onClick={() => refetch()}
-          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-destructive/10 text-danger hover:bg-destructive/15 active:scale-[0.98] transition-all text-xs font-medium border border-destructive/20"
+          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-destructive/10 text-danger hover:bg-destructive/15 active:scale-[0.98] transition-all text-xs font-medium border border-destructive/20"
         >
           <RefreshCw className="size-3.5" />
           重试连接
@@ -167,7 +167,7 @@ export function WorkflowHealthMonitor() {
   const hasDowngrade = downgradeLogs.length > 0;
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
+    <div className="bg-card rounded-lg border border-border p-4 space-y-4">
       {/* 标题栏 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export function WorkflowHealthMonitor() {
 
       {/* 核心指标微型网格 */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="bg-card border border-border/60 rounded-xl p-3 flex flex-col justify-between">
+        <div className="bg-card border border-border/60 rounded-lg p-3 flex flex-col justify-between">
           <span className="text-[10px] text-muted-foreground font-medium">执行成功率</span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-lg font-bold text-foreground tabular-nums">
@@ -198,7 +198,7 @@ export function WorkflowHealthMonitor() {
             )}
           </div>
         </div>
-        <div className="bg-card border border-border/60 rounded-xl p-3 flex flex-col justify-between">
+        <div className="bg-card border border-border/60 rounded-lg p-3 flex flex-col justify-between">
           <span className="text-[10px] text-muted-foreground font-medium">平均执行时效</span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-lg font-bold text-foreground tabular-nums">
@@ -211,7 +211,7 @@ export function WorkflowHealthMonitor() {
 
       {/* 自演化降级警示 Banner */}
       {hasDowngrade && (
-        <div className="bg-warning/10 border border-warning/30 rounded-xl p-3 text-xs space-y-1.5 animate-in fade-in slide-in-from-top-1">
+        <div className="bg-warning/10 border border-warning/30 rounded-lg p-3 text-xs space-y-1.5 animate-in fade-in slide-in-from-top-1">
           <div className="flex items-center gap-1.5 text-warning font-semibold">
             <AlertTriangle className="size-3.5 shrink-0" />
             <span>自演化引擎干预警告</span>

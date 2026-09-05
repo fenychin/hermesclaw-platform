@@ -17,6 +17,7 @@ import { randomUUID } from "crypto";
 import { normalizeConnectorHealth } from "@/lib/server/connector-automation";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { CONNECTOR_LEASE_CONTRACT_VERSION } from "@/lib/server/contract-versions";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 
 export interface ConnectorsDeps {
   prisma: typeof prisma;
@@ -498,7 +499,7 @@ export async function expireStaleLeases(
       targetId: "batch",
       detail: `批量过期租约: expired=${result.count}, scanned=${staleLeases.length}`,
       riskLevel: "low",
-      workspaceId: workspaceId ?? "default",
+      workspaceId: workspaceId ?? SYSTEM_WORKSPACE_ID,
     }).catch(() => {})
   }
 

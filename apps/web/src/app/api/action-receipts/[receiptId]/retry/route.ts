@@ -34,7 +34,7 @@ export const POST = withRBAC<RouteCtx>(async (
     const actor = await actorFromSession()
     const result = await ActionReceiptService.retryReceipt({
       receiptId,
-      workspaceId: ctx.workspaceId || "default",
+      workspaceId: ctx.workspaceId,
       actor,
     })
 

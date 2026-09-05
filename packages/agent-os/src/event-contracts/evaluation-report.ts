@@ -148,7 +148,7 @@ export const EvaluationReportSchema = z.object({
   /** 报告唯一 ID。 */
   reportId: IdSchema,
   /** 所属工作区 ID。 */
-  workspaceId: IdSchema.default("default"),
+  workspaceId: IdSchema,
   /** 触发方式。 */
   triggeredBy: z.enum(["auto", "manual"]),
   /** 评估时刻（ISO-8601）。 */

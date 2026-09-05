@@ -300,12 +300,12 @@ export type ExchangeRateCreateInput = {
   change24h?: number
   updatedAt?: Date | string
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutExchangeRatesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutExchangeRatesInput
 }
 
 export type ExchangeRateUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   pair: string
   value: number
   change24h?: number
@@ -335,7 +335,7 @@ export type ExchangeRateUncheckedUpdateInput = {
 
 export type ExchangeRateCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   pair: string
   value: number
   change24h?: number

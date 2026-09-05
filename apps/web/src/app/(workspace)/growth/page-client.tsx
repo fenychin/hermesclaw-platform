@@ -380,7 +380,7 @@ export default function ContentFactoryClient() {
       {/* 创作类别切换：移到整个工作台页面左上角（图2 箭头所示位置） */}
       {showInput && mode === "chat" && !hasRun && (
         <div className="absolute left-6 top-6 z-10">
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-card/90 p-1 text-xs shadow-sm backdrop-blur-sm">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card/90 p-1 text-xs shadow-lg backdrop-blur-sm">
             <button
               type="button"
               onClick={() => switchCategory("image")}
@@ -685,7 +685,7 @@ export default function ContentFactoryClient() {
 
         {/* ============ 对话模式（工作台总入口，v2 核心） ============ */}
         {showInput && mode === "chat" && (
-          <div className="w-full rounded-2xl border border-border bg-card shadow-lg">
+          <div className="w-full rounded-lg border border-border bg-card shadow-lg">
             <ChatCreatorDialog
               intent={intent}
               setIntent={setIntent}

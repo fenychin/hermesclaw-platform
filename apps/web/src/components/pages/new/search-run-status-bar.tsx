@@ -124,7 +124,7 @@ export function SearchRunStatusBar({
       role="status"
       aria-live="polite"
       className={cn(
-        "flex items-center gap-3 rounded-xl border px-3 py-2 text-sm",
+        "flex items-center gap-3 rounded-lg border px-3 py-2 text-sm",
         TONE_CLASSES[display.tone],
       )}
     >

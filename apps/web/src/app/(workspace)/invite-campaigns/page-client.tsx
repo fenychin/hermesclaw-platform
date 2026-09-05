@@ -58,13 +58,20 @@ interface CampaignSummary {
   archivedPrevStatus: string | null;
   tokens: Array<{
     tokenId: string;
-    // 修复 M-05 过度：恢复 email 字段，让管理员能在卡片上看到被邀用户账号
-    email: string;
+    // P3-S1：列表页默认仅拿掩码 email（maskedEmail），杜绝批量明文导出面。
+    // 明文仅在详情页（单 campaign + revealEmail=true + 读审计）返回。
+    maskedEmail?: string;
+    email?: string;
     emailFingerprint: string;
     status: string;
     expiresAt: string;
     redeemedAt: string | null;
   }>;
+}
+
+/** P3-S1：兼容后端 revealEmail 两种形态，列表页恒显示掩码 */
+function tokenDisplayEmail(t: { email?: string; maskedEmail?: string }): string {
+  return t.maskedEmail ?? t.email ?? "***";
 }
 
 /** 业务终态：可被 admin 归档 */
@@ -233,7 +240,7 @@ export default function InviteCampaignsClient() {
 
         {/* 错误提示 */}
         {isError && (
-          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
             <AlertTriangle className="text-danger size-4 shrink-0" />
             <p className="text-danger text-sm">无法加载邀约列表，请检查网络或刷新重试。</p>
           </div>
@@ -284,10 +291,10 @@ export default function InviteCampaignsClient() {
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="border border-border rounded-xl bg-card/30 p-4 h-[140px] animate-pulse"
+                className="border border-border rounded-lg bg-card/30 p-4 h-[140px] animate-pulse"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
+                  <div className="w-10 h-10 rounded-lg bg-accent shrink-0" />
                   <div className="flex-1 space-y-2">
                     <div className="w-24 h-4 rounded bg-accent" />
                     <div className="w-16 h-3 rounded bg-accent" />
@@ -398,7 +405,7 @@ function CampaignCard({
     >
       <div
         className={cn(
-          "border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/2 transition-all group cursor-pointer h-full",
+          "border rounded-lg bg-card p-4 hover:border-primary/40 hover:bg-primary/2 transition-all group cursor-pointer h-full",
           isArchived
             ? "border-dashed border-muted-foreground/30 opacity-70"
             : "border-border"
@@ -406,7 +413,7 @@ function CampaignCard({
       >
         <div className="flex flex-col h-full">
           <div className="flex items-start gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
               <Icon
                 className={cn(
                   "size-5",
@@ -440,23 +447,23 @@ function CampaignCard({
                     <div
                       key={t.tokenId}
                       className="flex items-center gap-1.5 text-[11px]"
-                      title={`账号：${t.email} · 状态：${t.status}`}
+                      title={`账号：${tokenDisplayEmail(t)} · 状态：${t.status}`}
                     >
                       <span
                         className={cn(
                           "size-1.5 shrink-0 rounded-full",
                           t.status === "REDEEMED"
-                            ? "bg-emerald-500"
+                            ? "bg-success"
                             : t.status === "ISSUED"
-                              ? "bg-amber-500"
+                              ? "bg-warning"
                               : t.status === "EXPIRED" || t.status === "REVOKED"
-                                ? "bg-zinc-400"
-                                : "bg-blue-500",
+                                ? "bg-muted-foreground"
+                                : "bg-info",
                         )}
                       />
                       <Mail className="size-3 shrink-0 text-muted-foreground" />
                       <span className="font-mono text-foreground truncate">
-                        {t.email}
+                        {tokenDisplayEmail(t)}
                       </span>
                       <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
                         {t.status === "REDEEMED"
@@ -501,7 +508,7 @@ function CampaignCard({
             </span>
             <div className="flex items-center gap-1.5">
               {campaign.status === "ACTIVE" && !isArchived && (
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500">
+                <span className="inline-flex items-center gap-1 text-[10px] text-success">
                   <CheckCircle2 className="size-3" />
                   运行中
                 </span>
@@ -571,7 +578,7 @@ function ConfirmArchiveDialog({
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mr-2 inline size-4" />
             {error}
           </div>
@@ -621,7 +628,7 @@ function ConfirmRestoreDialog({
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mr-2 inline size-4" />
             {error}
           </div>

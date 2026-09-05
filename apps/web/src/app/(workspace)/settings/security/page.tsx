@@ -20,6 +20,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { WechatBindCard } from "./wechat-bind-card";
 
 // 密码表单验证规则
 const passwordSchema = z.object({
@@ -49,6 +50,8 @@ export default function SecuritySettingsPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      // force=1 由 URL 决定，属 hydration 边界一次性同步
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForceChange(params.get("force") === "1");
     }
   }, []);
@@ -133,8 +136,8 @@ export default function SecuritySettingsPage() {
         const errData = await res.json();
         throw new Error(errData.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "更新密码失败，请核对当前密码");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "更新密码失败，请核对当前密码");
     } finally {
       setUpdatingPassword(false);
     }
@@ -300,8 +303,8 @@ export default function SecuritySettingsPage() {
 
         {/* 邀约闭环：force=1 强制改密码提示 */}
         {forceChange && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <div className="flex items-start gap-2 rounded-md border border-warning/20 bg-warning/10 p-3 text-xs text-foreground">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-warning" />
             <div className="space-y-1">
               <p className="font-semibold">请立即修改初始密码</p>
               <p className="leading-relaxed">
@@ -435,6 +438,9 @@ export default function SecuritySettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* 区块 2.5: 微信扫码登录绑定 */}
+      <WechatBindCard />
 
       {/* 区块 3: 活跃登录设备 */}
       <div className="bg-card border border-border rounded-lg p-5 space-y-4">

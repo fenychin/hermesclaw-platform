@@ -165,9 +165,9 @@ export const defaultDeps: RuntimeEngineDeps = {
   callCapability: async (capabilityId, input, opts) => {
     // 兼容 scoped / unscoped ID：依次尝试多种匹配模式
     let isSkill = await prisma.skill.findUnique({ where: { id: capabilityId } })
-    if (!isSkill && !capabilityId.includes(':')) {
-      // 尝试 scoped 版本：workspaceId:capabilityId
-      const scopedId = `${opts?.workspaceId || 'default'}:${capabilityId}`
+    if (!isSkill && !capabilityId.includes(':') && opts?.workspaceId) {
+      // 尝试 scoped 版本：workspaceId:capabilityId（无 workspaceId 时 fail-closed，不猜默认值）
+      const scopedId = `${opts.workspaceId}:${capabilityId}`
       isSkill = await prisma.skill.findUnique({ where: { id: scopedId } })
     }
     if (!isSkill && capabilityId.includes(':')) {
@@ -188,7 +188,7 @@ export const defaultDeps: RuntimeEngineDeps = {
       // 构建完整的 WorkflowRunContext，确保 executeSkillNode 需要的所有字段都有值
       // 修复 "Cannot read properties of undefined (reading 'agentId')" 错误
       const ctx = {
-        workspaceId: opts?.workspaceId || 'default',
+        workspaceId: opts?.workspaceId || '',
         industryId: resolvedIndustryId,
         runId: (input.workflowRunId as string) || `run-temp-${capabilityId}`,
         workflowId: (input.workflowId as string) || capabilityId,
@@ -217,7 +217,7 @@ export const defaultDeps: RuntimeEngineDeps = {
     const { sendEmail } = await import('../connectors/email-connector')
     const emailInput = {
       connectorId: capabilityId,
-      workspaceId: opts?.workspaceId || 'default',
+      workspaceId: opts?.workspaceId || '',
       from: (input.from as any),
       to: (input.to as any),
       cc: (input.cc as any),

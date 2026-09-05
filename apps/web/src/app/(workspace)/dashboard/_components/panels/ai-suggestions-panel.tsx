@@ -47,10 +47,10 @@ interface ProposalsApiResponse {
 // ============================================================
 
 const RISK_STYLE: Record<string, { badge: string; text: string }> = {
-  low:      { badge: "bg-emerald-400/10 text-emerald-400 border-emerald-400/20", text: "低风险" },
-  medium:   { badge: "bg-amber-400/10 text-amber-400 border-amber-400/20", text: "中风险" },
-  high:     { badge: "bg-orange-400/10 text-orange-400 border-orange-400/20", text: "高风险" },
-  critical: { badge: "bg-red-400/10 text-red-400 border-red-400/20", text: "严重" },
+  low:      { badge: "bg-success/10 text-success border-success/20", text: "低风险" },
+  medium:   { badge: "bg-warning/10 text-warning border-warning/20", text: "中风险" },
+  high:     { badge: "bg-warning/10 text-warning border-warning/20", text: "高风险" },
+  critical: { badge: "bg-destructive/10 text-destructive border-destructive/20", text: "严重" },
 }
 
 // ============================================================
@@ -74,7 +74,7 @@ const ProposalCard = memo(function ProposalCard({
   const actionDesc = proposal.proposedChange?.description ?? proposal.problemStatement
 
   return (
-    <div className="bg-card border border-border/50 rounded-xl p-3 space-y-2">
+    <div className="bg-card border border-border/50 rounded-lg p-3 space-y-2">
       {/* 头部：提案 ID + 风险等级 */}
       <div className="flex items-center gap-2 justify-between">
         <span className="text-[10px] font-mono text-hint">
@@ -108,8 +108,8 @@ const ProposalCard = memo(function ProposalCard({
           onClick={() => onApprove(proposal.id)}
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-1.5 h-7 text-[11px] font-medium rounded-lg transition-all",
-            "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
-            "hover:bg-emerald-500/20 hover:border-emerald-500/30",
+            "bg-success/10 text-success border border-success/20",
+            "hover:bg-success/20 hover:border-success/30",
             "disabled:opacity-40 disabled:cursor-not-allowed",
           )}
         >
@@ -230,7 +230,7 @@ export function AiSuggestionsPanel() {
       >
         <div className="space-y-3">
           {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2 animate-pulse">
+            <div key={i} className="bg-background/40 border border-border/50 rounded-lg p-3 space-y-2 animate-pulse">
               <div className="flex justify-between">
                 <div className="h-3 w-20 bg-accent rounded" />
                 <div className="h-4 w-12 bg-accent rounded-full" />
@@ -277,7 +277,7 @@ export function AiSuggestionsPanel() {
       >
         <div className="space-y-3 py-2">
           <p className="text-hint text-xs">暂无待审批的 Harness 提案</p>
-          <p className="text-[10px] text-zinc-600 leading-relaxed">
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
             当系统评估引擎检测到优化机会时，会自动在此生成提案。
           </p>
           <button

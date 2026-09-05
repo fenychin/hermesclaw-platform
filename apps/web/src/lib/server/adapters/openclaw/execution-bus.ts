@@ -49,7 +49,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
       targetId: envelope.taskId,
       detail: `任务被派发至执行总线，ActionType: ${envelope.actionType}`,
       riskLevel: envelope.riskLevel === 'critical' ? 'high' : envelope.riskLevel,
-      workspaceId: envelope.workspaceId || 'default',
+      workspaceId: envelope.workspaceId,
     })
   } catch (error) {
     console.error('Failed to write task.dispatch audit log:', error)

@@ -80,15 +80,15 @@ export default function KnowledgeHubPageClient() {
 
       {/* 概览：真实计数，不展示营销式指标 */}
       <div className="grid grid-cols-3 gap-3 mb-6">
-        <div className="border rounded-xl p-4">
+        <div className="border rounded-lg p-4">
           <div className="text-xs text-muted-foreground">知识资产</div>
           <div className="text-2xl font-semibold mt-1">{assets.length}</div>
         </div>
-        <div className="border rounded-xl p-4">
+        <div className="border rounded-lg p-4">
           <div className="text-xs text-muted-foreground">检索查询</div>
           <div className="text-2xl font-semibold mt-1">{queries.length}</div>
         </div>
-        <div className="border rounded-xl p-4">
+        <div className="border rounded-lg p-4">
           <div className="text-xs text-muted-foreground">生效中资产</div>
           <div className="text-2xl font-semibold mt-1">
             {assets.filter((a) => a.status === "active").length}

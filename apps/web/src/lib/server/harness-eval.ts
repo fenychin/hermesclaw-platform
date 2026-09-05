@@ -123,7 +123,7 @@ const defaultDeps: EvaluationEngineDeps = {
  */
 export async function evaluateHarnessRun(
   input: EvalInput,
-  workspaceId: string = "default",
+  workspaceId: string,
   deps: EvaluationEngineDeps = defaultDeps
 ): Promise<EvalReport> {
   const runId = input.workflowRunId || `eval-run-${Date.now()}`;

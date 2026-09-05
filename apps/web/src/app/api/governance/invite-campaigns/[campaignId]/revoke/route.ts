@@ -20,10 +20,12 @@ import {
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { writeAuditLog } from "@/lib/server/audit"
+import { sanitizeAuditReason } from "@/lib/server/audit-text"
+import { fingerprintEmail } from "@/lib/server/invite/token-hash"
 import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
 const RevokeRequestSchema = z.object({
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional(),
   confirm: z.boolean().optional(),
 }).optional()
 
@@ -38,7 +40,8 @@ export const POST = withRBAC(
 
     const body = await request.json().catch(() => null)
     const parsed = RevokeRequestSchema.safeParse(body)
-    const reason = parsed.success ? parsed.data?.reason : undefined
+    // P3-S7：reason 统一清洗（trim + 控制符剔除 + 截断）
+    const reason = parsed.success ? sanitizeAuditReason(parsed.data?.reason) : undefined
     const confirmed = parsed.success ? parsed.data?.confirm === true : false
 
     // 1. 校验 Campaign 存在并拥有访问权（支持 ADMIN 跨 workspace 管理审批邀约）
@@ -115,7 +118,8 @@ export const POST = withRBAC(
             action: AuditAction.INVITE_CAMPAIGN_CLOSE,
             targetType: "InviteCampaign",
             targetId: campaignId,
-            detail: `关闭 InviteCampaign${reason ? `: ${reason}` : ""}`,
+            // P3-S7：detail 落 reason 指纹而非明文
+            detail: `关闭 InviteCampaign${reason ? `: reasonFingerprint=${fingerprintEmail(reason)}` : ""}`,
             riskLevel: "medium",
             status: "success",
             contextSnapshot: {

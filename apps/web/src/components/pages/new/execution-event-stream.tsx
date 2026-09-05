@@ -36,15 +36,15 @@ import { toast } from "sonner"
 // ==============================
 
 const EVENT_TYPE_META: Record<string, { color: string; bg: string; icon?: string }> = {
-  "workflow.started": { color: "text-blue-700", bg: "bg-blue-500/10 border-blue-500/30" },
-  "workflow.completed": { color: "text-emerald-700", bg: "bg-emerald-500/10 border-emerald-500/30" },
-  "workflow.failed": { color: "text-red-700", bg: "bg-red-500/10 border-red-500/30" },
-  "step.started": { color: "text-blue-700", bg: "bg-blue-500/10 border-blue-500/20" },
-  "step.completed": { color: "text-emerald-700", bg: "bg-emerald-500/10 border-emerald-500/20" },
-  "step.failed": { color: "text-red-700", bg: "bg-red-500/10 border-red-500/20" },
-  "connector.called": { color: "text-purple-700", bg: "bg-purple-500/10 border-purple-500/20" },
-  "connector.responded": { color: "text-purple-700", bg: "bg-purple-500/10 border-purple-500/20" },
-  "human.required": { color: "text-amber-700", bg: "bg-amber-500/10 border-amber-500/30" },
+  "workflow.started": { color: "text-info", bg: "bg-info/10 border-info/30" },
+  "workflow.completed": { color: "text-success", bg: "bg-success/10 border-success/30" },
+  "workflow.failed": { color: "text-destructive", bg: "bg-destructive/10 border-destructive/30" },
+  "step.started": { color: "text-info", bg: "bg-info/10 border-info/20" },
+  "step.completed": { color: "text-success", bg: "bg-success/10 border-success/20" },
+  "step.failed": { color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
+  "connector.called": { color: "text-info", bg: "bg-info/10 border-info/20" },
+  "connector.responded": { color: "text-info", bg: "bg-info/10 border-info/20" },
+  "human.required": { color: "text-warning", bg: "bg-warning/10 border-warning/30" },
 }
 
 const STATUS_META: Record<
@@ -52,23 +52,23 @@ const STATUS_META: Record<
   { color: string; bg: string; label: string; spinning?: boolean }
 > = {
   pending: { color: "text-hint", bg: "bg-hint/10", label: "等待" },
-  running: { color: "text-blue-700", bg: "bg-blue-500/10", label: "运行中", spinning: true },
-  completed: { color: "text-emerald-700", bg: "bg-emerald-500/10", label: "完成" },
-  failed: { color: "text-red-700", bg: "bg-red-500/10", label: "失败" },
+  running: { color: "text-info", bg: "bg-info/10", label: "运行中", spinning: true },
+  completed: { color: "text-success", bg: "bg-success/10", label: "完成" },
+  failed: { color: "text-destructive", bg: "bg-destructive/10", label: "失败" },
   cancelled: { color: "text-hint", bg: "bg-hint/10", label: "已取消" },
-  retrying: { color: "text-amber-700", bg: "bg-amber-500/10", label: "重试中", spinning: true },
-  progress: { color: "text-blue-700", bg: "bg-blue-500/10", label: "进行中", spinning: true },
+  retrying: { color: "text-warning", bg: "bg-warning/10", label: "重试中", spinning: true },
+  progress: { color: "text-info", bg: "bg-info/10", label: "进行中", spinning: true },
 }
 
 const CONNECTION_META: Record<
   EventStreamStatus,
   { color: string; label: string; pulse?: boolean }
 > = {
-  connected: { color: "text-emerald-600", label: "已连接", pulse: true },
-  connecting: { color: "text-blue-600", label: "连接中" },
-  reconnecting: { color: "text-amber-600", label: "重连中" },
-  "fallback-polling": { color: "text-amber-600", label: "轮询模式" },
-  disconnected: { color: "text-red-600", label: "已断开" },
+  connected: { color: "text-success", label: "已连接", pulse: true },
+  connecting: { color: "text-info", label: "连接中" },
+  reconnecting: { color: "text-warning", label: "重连中" },
+  "fallback-polling": { color: "text-warning", label: "轮询模式" },
+  disconnected: { color: "text-destructive", label: "已断开" },
   idle: { color: "text-hint", label: "空闲" },
 }
 
@@ -155,9 +155,9 @@ function EventCard({ event }: { event: ExecutionEvent }) {
         {statusMeta.spinning ? (
           <Loader2 className={cn("size-3.5 animate-spin", statusMeta.color)} />
         ) : event.status === "completed" ? (
-          <CheckCircle2 className="size-3.5 text-emerald-600" />
+          <CheckCircle2 className="size-3.5 text-success" />
         ) : event.status === "failed" ? (
-          <XCircle className="size-3.5 text-red-600" />
+          <XCircle className="size-3.5 text-destructive" />
         ) : (
           <div className={cn("size-2 rounded-full", statusMeta.bg)} />
         )}
@@ -187,7 +187,7 @@ function EventCard({ event }: { event: ExecutionEvent }) {
         </div>
         <p className="text-foreground mt-1 truncate">{summary}</p>
         {errorMessage && (
-          <p className="text-[10px] text-red-600 mt-0.5 truncate">
+          <p className="text-[10px] text-destructive mt-0.5 truncate">
             {errorMessage}
           </p>
         )}
@@ -241,7 +241,7 @@ export function ExecutionEventStream({
   const connMeta = CONNECTION_META[streamStatus]
 
   return (
-    <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+    <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
       {/* 头部 */}
       <div className="flex items-center gap-2 flex-wrap">
         <Activity className="size-4 text-brand" />
@@ -274,9 +274,9 @@ export function ExecutionEventStream({
             className={cn(
               "text-[9px]",
               governance.riskLevel === "high" || governance.riskLevel === "critical"
-                ? "border-red-500/40 text-red-600 bg-red-500/5"
+                ? "border-destructive/40 text-destructive bg-destructive/5"
                 : governance.riskLevel === "medium"
-                  ? "border-amber-500/40 text-amber-600 bg-amber-500/5"
+                  ? "border-warning/40 text-warning bg-warning/5"
                   : "",
             )}
           >
@@ -289,9 +289,9 @@ export function ExecutionEventStream({
             className={cn(
               "text-[9px]",
               governance.approvalStatus === "pending"
-                ? "border-amber-500/40 text-amber-600 bg-amber-500/5"
+                ? "border-warning/40 text-warning bg-warning/5"
                 : governance.approvalStatus === "approved"
-                  ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/5"
+                  ? "border-success/40 text-success bg-success/5"
                   : "",
             )}
           >

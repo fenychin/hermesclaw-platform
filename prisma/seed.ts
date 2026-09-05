@@ -15,6 +15,7 @@ import {
 const sharedProposals: any[] = []
 import { createSeedPrisma } from './seed-utils'
 import { foreignTradeSkillTemplates, toSkillDbRecord } from './seed-skills'
+import { SYSTEM_WORKSPACE_ID, ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const L4_DEMO_PROPOSAL = {
   id: "hep-l4-demo",
@@ -44,7 +45,7 @@ const L4_DEMO_PROPOSAL = {
   //    修复后 status="rejected" 明确表示已被系统自动拦截,符合架构「L4 不应进入 pending 审批通道」原则。
   status: "rejected" as const,
   createdAt: "2026-06-09T10:00:00Z",
-  workspaceId: "default",
+  workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
   reviewedBy: "system" as string | null,
   reviewedAt: "2026-06-09T10:00:01Z" as string | null,
 }
@@ -70,14 +71,23 @@ async function main() {
   await prisma.harnessProposal.deleteMany().catch(() => {})
   await prisma.industryPackInstallation.deleteMany().catch(() => {})
 
-  // ---- 默认工作空间 ----
-  console.log('→ 创建默认工作空间...')
+  // ---- 系统工作区 + admin 个人沙箱（default 共享工作区已退役）----
+  console.log('→ 创建系统工作区与 admin 个人沙箱...')
   await prisma.workspace.upsert({
-    where: { id: 'default' },
+    where: { id: SYSTEM_WORKSPACE_ID },
     update: {},
     create: {
-      id: 'default',
-      name: '默认工作空间',
+      id: SYSTEM_WORKSPACE_ID,
+      name: '系统工作区（平台级）',
+      plan: 'free',
+    },
+  })
+  await prisma.workspace.upsert({
+    where: { id: ADMIN_SANDBOX_WORKSPACE_ID },
+    update: {},
+    create: {
+      id: ADMIN_SANDBOX_WORKSPACE_ID,
+      name: '管理员个人沙箱',
       plan: 'free',
     },
   })
@@ -89,7 +99,8 @@ async function main() {
     update: { name: 'Chat Direct', status: 'active', nodes: '[]', edges: '[]' },
     create: {
       id: 'chat-direct',
-      workspaceId: 'default',
+      // 平台级兜底工作流：新对话入口 TaskEnvelope 外键依赖，落系统工作区
+      workspaceId: SYSTEM_WORKSPACE_ID,
       name: 'Chat Direct',
       status: 'active',
       nodes: '[]',
@@ -123,21 +134,21 @@ async function main() {
   const adminUser = await prisma.user.findUnique({ where: { email: adminEmail } })
   if (adminUser) {
     await prisma.workspaceMember.upsert({
-      where: { workspaceId_userId: { workspaceId: 'default', userId: adminUser.id } },
+      where: { workspaceId_userId: { workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, userId: adminUser.id } },
       update: { role: 'OWNER' },
-      create: { workspaceId: 'default', userId: adminUser.id, role: 'OWNER' },
+      create: { workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, userId: adminUser.id, role: 'OWNER' },
     })
-    console.log('→ 已将管理员添加至默认工作空间 (OWNER)')
+    console.log('→ 已将管理员添加至个人沙箱 (OWNER)')
   }
 
   // ---- 默认预算策略（Stage 1 P0）----
   const existingDefaultPolicy = await prisma.budgetPolicy.findFirst({
-    where: { workspaceId: 'default', isDefault: true },
+    where: { workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, isDefault: true },
   })
   if (!existingDefaultPolicy) {
     await prisma.budgetPolicy.create({
       data: {
-        workspaceId: 'default',
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         dailyTaskQuota: 100,
         dailyRealLlmCallQuota: 50,
         connectorCallQuota: 200,
@@ -156,6 +167,7 @@ async function main() {
     await prisma.skill.create({
       data: {
         id: s.id,
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         name: s.name,
         description: s.description,
         version: s.version,
@@ -178,7 +190,8 @@ async function main() {
     await prisma.skill.upsert({
       where: { id: skillId },
       update: data,
-      create: { id: skillId, ...data },
+      // toSkillDbRecord 不含 workspaceId，create 分支须显式指定（schema 已移除 @default）
+      create: { id: skillId, workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, ...data },
     })
   }
 
@@ -202,6 +215,7 @@ async function main() {
       },
       create: {
         id: c.id,
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         name: c.name,
         iconEmoji: c.iconEmoji,
         description: c.description,
@@ -222,6 +236,7 @@ async function main() {
     await prisma.agent.create({
       data: {
         id: a.id,
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         name: a.name,
         role: a.role,
         description: a.description,
@@ -249,6 +264,7 @@ async function main() {
     await prisma.project.create({
       data: {
         id: p.id,
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         name: p.name,
         type: p.type,
         status: p.status,
@@ -272,6 +288,7 @@ async function main() {
     await prisma.memory.create({
       data: {
         id: m.id,
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         type: m.type,
         content: m.content,
         summary: m.summary,
@@ -294,7 +311,7 @@ async function main() {
       data: {
         id: h.id,
         proposalId: h.proposalId,
-        workspaceId: h.workspaceId ?? 'default',
+        workspaceId: h.workspaceId ?? ADMIN_SANDBOX_WORKSPACE_ID,
         triggeredBy: h.triggeredBy,
         triggerReason: h.triggerReason ?? '',
         problemStatement: h.problemStatement,
@@ -322,7 +339,7 @@ async function main() {
     const { compilePackManifest } = await import('../packages/agent-os/src/sdk/manifest-compiler')
     const { installPack, PackAlreadyInstalledError } = await import('../apps/web/src/lib/server/industry-pack-loader')
     const ftManifest = compilePackManifest('foreign-trade')
-    await installPack(ftManifest, 'default', 'seed-script', { prisma })
+    await installPack(ftManifest, ADMIN_SANDBOX_WORKSPACE_ID, 'seed-script', { prisma })
     console.log(`   ✓ 外贸行业包安装完成：${ftManifest.capabilities.length} 项能力 / ${ftManifest.agents?.length || 0} 个 agent`)
   } catch (err: any) {
     // PackAlreadyInstalledError 视为成功（幂等场景）
@@ -341,8 +358,8 @@ async function main() {
   console.log('→ 注册 13 个 connector 到 CapabilityRegistry...')
   try {
     const { registerAllConnectors } = await import('../apps/web/src/lib/server/connectors/connector-registry')
-    // 与 seed.ts L72 一致：默认 workspace id = 'default'
-    const targetWsId = 'default'
+    // 与上方 connector 行写入一致：演示资产落 admin 个人沙箱
+    const targetWsId = ADMIN_SANDBOX_WORKSPACE_ID
     const results = await registerAllConnectors(targetWsId, 'seed-script')
     const registered = results.filter((r) => r.registered).length
     const skipped = results.length - registered
@@ -355,7 +372,7 @@ async function main() {
   console.log('→ 写入 Growth Pack 配置实体（ICP/合规/序列/IP/声音/品牌/渲染）...')
   try {
     const { seedGrowth } = await import('./seed-growth')
-    await seedGrowth(prisma)
+    await seedGrowth(prisma, ADMIN_SANDBOX_WORKSPACE_ID)
     console.log('   ✓ Growth Pack 配置实体写入完成（7 个）')
   } catch (err: any) {
     console.warn(`   ⚠ Growth Pack 配置实体写入失败（不阻断 seed）: ${err?.message || err}`)

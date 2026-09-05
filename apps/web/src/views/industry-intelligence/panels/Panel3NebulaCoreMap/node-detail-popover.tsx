@@ -69,15 +69,15 @@ function EventRow({
 }) {
   const levelColor =
     threatLevel === "HIGH" || threatLevel === "CRITICAL"
-      ? "text-red-400"
+      ? "text-destructive"
       : threatLevel === "MEDIUM"
-        ? "text-amber-400"
-        : "text-zinc-500"
+        ? "text-warning"
+        : "text-muted-foreground"
 
   return (
     <div className="flex items-center justify-between text-[10px] py-0.5">
       <span className={`truncate flex-1 ${levelColor}`}>{title}</span>
-      <span className="text-zinc-600 ml-2 shrink-0">
+      <span className="text-muted-foreground/70 ml-2 shrink-0">
         {new Date(timestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
       </span>
     </div>
@@ -118,16 +118,16 @@ export function NodeDetailPopover({
 
   return (
     <div
-      className="absolute z-50 w-[260px] max-h-[320px] overflow-auto rounded-lg border border-zinc-700 bg-zinc-900/95 backdrop-blur shadow-xl"
+      className="absolute z-50 w-[260px] max-h-[320px] overflow-auto rounded-lg border border-border bg-background/95 backdrop-blur shadow-lg"
       style={{ left: x, top: Math.max(y, 8) }}
       role="dialog"
       aria-label={`节点详情: ${node.label}`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* 头部 */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-medium text-zinc-200 truncate">
+          <span className="text-sm font-medium text-foreground truncate">
             {node.label}
           </span>
           <Badge variant="secondary" className="text-[9px] h-4 px-1 shrink-0">
@@ -136,7 +136,7 @@ export function NodeDetailPopover({
         </div>
         <button
           onClick={onClose}
-          className="text-zinc-500 hover:text-zinc-300 shrink-0 ml-2"
+          className="text-muted-foreground hover:text-foreground shrink-0 ml-2"
           aria-label="关闭详情"
         >
           ✕
@@ -149,12 +149,12 @@ export function NodeDetailPopover({
         <section aria-label="节点基本信息">
           <div className="grid grid-cols-2 gap-1 text-[10px]">
             <div>
-              <span className="text-zinc-500">ID</span>
-              <p className="text-zinc-300 font-mono truncate">{node.id}</p>
+              <span className="text-muted-foreground">ID</span>
+              <p className="text-foreground font-mono truncate">{node.id}</p>
             </div>
             <div>
-              <span className="text-zinc-500">权重</span>
-              <p className="text-zinc-300">
+              <span className="text-muted-foreground">权重</span>
+              <p className="text-foreground">
                 {node.weight !== undefined ? Math.round(node.weight * 100) : "-"}%
               </p>
             </div>
@@ -164,12 +164,12 @@ export function NodeDetailPopover({
         {/* 关联关系 */}
         {detail && detail.relatedEdges.length > 0 && (
           <section aria-label="关联关系">
-            <h5 className="text-[10px] text-zinc-500 mb-1">关联关系</h5>
+            <h5 className="text-[10px] text-muted-foreground mb-1">关联关系</h5>
             <div className="space-y-0.5 max-h-24 overflow-auto">
               {detail.relatedEdges.slice(0, 6).map((r, i) => (
                 <div key={i} className="flex items-center gap-1 text-[10px]">
-                  <span className="text-zinc-300 truncate">{r.otherNode.label}</span>
-                  <span className="text-zinc-600">— {r.edge.relation}</span>
+                  <span className="text-foreground truncate">{r.otherNode.label}</span>
+                  <span className="text-muted-foreground/70">— {r.edge.relation}</span>
                 </div>
               ))}
             </div>
@@ -179,7 +179,7 @@ export function NodeDetailPopover({
         {/* 最近事件 */}
         {detail && detail.recentEvents.length > 0 && (
           <section aria-label="最近事件">
-            <h5 className="text-[10px] text-zinc-500 mb-1">
+            <h5 className="text-[10px] text-muted-foreground mb-1">
               最近事件 ({detail.recentEvents.length})
             </h5>
             <div className="space-y-0.5 max-h-20 overflow-auto">
@@ -197,14 +197,14 @@ export function NodeDetailPopover({
 
         {/* 无详情数据 */}
         {(!detail || (detail.relatedEdges.length === 0 && detail.recentEvents.length === 0)) && (
-          <p className="text-[10px] text-zinc-600 italic">暂无详细数据</p>
+          <p className="text-[10px] text-muted-foreground/70 italic">暂无详细数据</p>
         )}
 
         {/* 升级到沙盘推演 */}
         <Button
           variant="outline"
           size="sm"
-          className="w-full h-7 text-[10px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+          className="w-full h-7 text-[10px] border-success/30 text-success hover:bg-success/10"
           onClick={() => onUpgradeToSandbox(sandboxContext)}
           aria-label={`将 ${node.label} 升级到沙盘推演`}
         >

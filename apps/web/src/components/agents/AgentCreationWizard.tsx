@@ -770,7 +770,7 @@ function AgentCreatedSummary({
           {result.harnessStatus === "draft" ? (
             <Badge
               variant="outline"
-              className="bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-900"
+              className="bg-warning text-warning-foreground border-warning/20"
             >
               {harnessBadgeText}
             </Badge>

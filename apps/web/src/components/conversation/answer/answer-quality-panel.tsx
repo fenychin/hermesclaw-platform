@@ -59,17 +59,17 @@ export function AnswerQualityPanel({
         <span>结构 {formatScore(quality.structureScore)}</span>
         <span>可读性 {formatScore(quality.readabilityScore)}</span>
         <span>证据覆盖 {formatScore(quality.evidenceCoverageScore)}</span>
-        <span className={quality.formatValid ? "text-emerald-400" : "text-amber-400"}>
+        <span className={quality.formatValid ? "text-success" : "text-warning"}>
           格式：{quality.formatValid ? "通过" : "有问题"}
         </span>
-        <span className={quality.fallbackApplied ? "text-amber-400" : "text-muted-foreground"}>
+        <span className={quality.fallbackApplied ? "text-warning" : "text-muted-foreground"}>
           降级：{quality.fallbackApplied ? "是" : "否"}
         </span>
       </div>
 
       {/* 降级提示 */}
       {quality.fallbackApplied && (
-        <div className="flex items-center gap-2 text-xs text-amber-400">
+        <div className="flex items-center gap-2 text-xs text-warning">
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>本回答为降级输出，质量可能受限。</span>
         </div>
@@ -121,13 +121,13 @@ export function AnswerQualityPanel({
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">格式校验</span>
-              <span className={quality.formatValid ? "text-emerald-400" : "text-amber-400"}>
+              <span className={quality.formatValid ? "text-success" : "text-warning"}>
                 {quality.formatValid ? "通过" : "有问题"}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">降级输出</span>
-              <span className={quality.fallbackApplied ? "text-amber-400" : "text-emerald-400"}>
+              <span className={quality.fallbackApplied ? "text-warning" : "text-success"}>
                 {quality.fallbackApplied ? "是" : "否"}
               </span>
             </div>
@@ -142,7 +142,7 @@ export function AnswerQualityPanel({
             ) : (
               <ul className="space-y-1">
                 {quality.issues.map((issue, idx) => (
-                  <li key={idx} className="text-xs text-amber-400/90 flex items-start gap-1">
+                  <li key={idx} className="text-xs text-warning/90 flex items-start gap-1">
                     <span className="mt-0.5">•</span>
                     <span>{issue}</span>
                   </li>

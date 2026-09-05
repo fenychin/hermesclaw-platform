@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 import { installPack } from "@/lib/server/industry-pack-loader";
 import { compilePackManifest } from "@orrix/agent-os/sdk";
 import { z } from "zod";
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
       targetType: "user",
       targetId: userId,
       detail: `用户完成新手引导，正在初始化首个工作空间: "${workspaceName}"，选择行业: ${industry}`,
-      workspaceId: "default", // 临时使用 default，稍后修改
+      workspaceId: SYSTEM_WORKSPACE_ID, // 平台级引导审计：此时用户个人沙箱尚未创建
       riskLevel: "low",
     });
 

@@ -50,8 +50,18 @@ export function MarketingNav() {
             textDecoration: "none",
           }}
         >
-          <span className="text-brand" style={{ fontSize: "1.4rem" }}>⚡</span>
-          {" "}{BRAND.product}
+          <img
+            src="/logos/orrix-full.svg"
+            alt="ORRIX"
+            className="dark:hidden"
+            style={{ height: 22 }}
+          />
+          <img
+            src="/logos/orrix-full-white.svg"
+            alt="ORRIX"
+            className="hidden dark:block"
+            style={{ height: 22 }}
+          />
         </a>
 
         {/* Desktop nav links */}

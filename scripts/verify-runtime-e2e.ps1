@@ -6,7 +6,7 @@ $tests = @(
     name = "1. 新建连接 (POST /api/runtime/leases)"
     method = "POST"
     url = "http://localhost:3000/api/runtime/leases"
-    body = '{"workspaceId":"default","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}'
+    body = '{"workspaceId":"ws-admin","capabilityKey":"default-hermes","leaseMode":"sticky","ttlSec":3600}'
   }
 )
 
@@ -22,7 +22,7 @@ Write-Host "[2] Page: $($r2.StatusCode)"
 
 # 断开 (POST)
 if ($leaseId) {
-  $body = '{"workspaceId":"default","reason":"L.14 e2e test"}'
+  $body = '{"workspaceId":"ws-admin","reason":"L.14 e2e test"}'
   $encoded = [uri]::EscapeDataString($leaseId)
   $r3 = Invoke-WebRequest -Uri "http://localhost:3000/api/runtime/leases/$encoded/disconnect" -Method POST -ContentType "application/json" -Body $body -UseBasicParsing -TimeoutSec 20
   Write-Host "[3] Disconnect: $($r3.StatusCode) | $($r3.Content.Substring(0, [Math]::Min(150, $r3.Content.Length)))"

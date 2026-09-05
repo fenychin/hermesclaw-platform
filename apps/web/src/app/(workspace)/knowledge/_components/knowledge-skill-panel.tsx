@@ -44,7 +44,7 @@ function SkillSummaryRow({ skill }: { skill: Skill }) {
   const isActive = skill.status === "active";
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/60 px-3.5 py-2.5 transition-all hover:border-border hover:bg-card/80">
+    <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-card/60 px-3.5 py-2.5 transition-all hover:border-border hover:bg-card/80">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Puzzle
           className={cn(
@@ -142,8 +142,8 @@ export function KnowledgeSkillPanel() {
 
   if (error && skills.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/50 bg-accent/10 py-12">
-        <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-danger/10">
+      <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/50 bg-accent/10 py-12">
+        <div className="mb-3 flex size-12 items-center justify-center rounded-lg bg-danger/10">
           <AlertCircle className="text-danger size-6" />
         </div>
         <p className="text-foreground text-sm font-semibold">技能加载失败</p>
@@ -165,7 +165,7 @@ export function KnowledgeSkillPanel() {
     <div className="space-y-4">
       {/* 摘要行 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border/50 bg-accent/20 p-3">
+        <div className="rounded-lg border border-border/50 bg-accent/20 p-3">
           <div className="text-muted-foreground text-[10px] font-bold uppercase tracking-wider">
             技能总数
           </div>
@@ -173,7 +173,7 @@ export function KnowledgeSkillPanel() {
             {summary.total}
           </div>
         </div>
-        <div className="rounded-xl border border-border/50 bg-accent/20 p-3">
+        <div className="rounded-lg border border-border/50 bg-accent/20 p-3">
           <div className="text-muted-foreground text-[10px] font-bold uppercase tracking-wider">
             已启用
           </div>
@@ -181,7 +181,7 @@ export function KnowledgeSkillPanel() {
             {summary.active}
           </div>
         </div>
-        <div className="rounded-xl border border-border/50 bg-accent/20 p-3">
+        <div className="rounded-lg border border-border/50 bg-accent/20 p-3">
           <div className="text-muted-foreground text-[10px] font-bold uppercase tracking-wider">
             累计调用
           </div>
@@ -189,7 +189,7 @@ export function KnowledgeSkillPanel() {
             {summary.totalCalls}
           </div>
         </div>
-        <div className="rounded-xl border border-border/50 bg-accent/20 p-3">
+        <div className="rounded-lg border border-border/50 bg-accent/20 p-3">
           <div className="text-muted-foreground text-[10px] font-bold uppercase tracking-wider">
             来源分布
           </div>
@@ -211,7 +211,7 @@ export function KnowledgeSkillPanel() {
       </div>
 
       {/* 提示行：跳到完整技能库 */}
-      <div className="flex items-center justify-between rounded-xl border border-brand/20 bg-brand/5 px-4 py-2.5 text-xs text-muted-foreground">
+      <div className="flex items-center justify-between rounded-lg border border-brand/20 bg-brand/5 px-4 py-2.5 text-xs text-muted-foreground">
         <span>
           记忆体与技能是 AI 大脑的左膀右臂，技能决定 AI
           能做哪些动作，记忆决定它知道哪些事。

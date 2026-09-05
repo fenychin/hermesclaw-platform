@@ -87,6 +87,8 @@
   --brand-subtle: color-mix(in srgb, var(--brand) 14%, var(--background));
   --hint: #6b7280;
   --brand-blue: #3a81f6;
+  --info: #3a81f6;
+  --info-foreground: #ffffff;
   --success: #16a34a;
   --success-foreground: #ffffff;
   --warning: #d97706;
@@ -171,6 +173,8 @@
   --brand-subtle: color-mix(in srgb, var(--brand) 14%, var(--background)); /* 品牌色 14% 底 */
   --hint: #a1a1a1;                 /* 弱提示文字（对齐 muted-foreground） */
   --brand-blue: #3a81f6;           /* 品牌辅助蓝（对齐 chart-2） */
+  --info: #3a81f6;                 /* 信息色 — 与品牌辅助蓝对齐 */
+  --info-foreground: #0a0a0a;
   --success: #62d178;              /* 成功色 — Vercel */
   --success-foreground: #0a0a0a;
   --warning: #f5a623;              /* 警告色 — 琥珀 */
@@ -250,6 +254,8 @@
   --color-brand-subtle: var(--brand-subtle);
   --color-hint: var(--hint);
   --color-brand-blue: var(--brand-blue);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);

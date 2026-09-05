@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
-import { successResponse, errorResponse } from "@/lib/api-utils"; import { buildWorkspaceContext } from "@/lib/workspace"
+import { successResponse, errorResponse } from "@/lib/api-utils"; import { buildWorkspaceContext, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,5 +9,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (existing.workspaceId !== ctx.workspaceId) return errorResponse("无权访问此记忆", 403)
     const revisions = await prisma.memoryRevision.findMany({ where: { memoryId: id }, orderBy: { version: "desc" }, select: { id: true, version: true, content: true, summary: true, editedBy: true, reason: true, createdAt: true } })
     return successResponse({ revisions })
-  } catch (error) { logger.error('GET /api/memory/[id]/revisions: 失败'); return errorResponse("服务器内部错误") }
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return errorResponse("未登录或会话已过期", 401)
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    logger.error('GET /api/memory/[id]/revisions: 失败'); return errorResponse("服务器内部错误")
+  }
 }

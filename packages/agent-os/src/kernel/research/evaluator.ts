@@ -70,6 +70,8 @@ export interface EvaluateDeps {
 export interface EvaluateInput {
   report: ResearchReportBodyV2
   evidence: ResearchEvidenceItem[]
+  /** 评估归属工作区：由调用方注入，LLM 输出不可决定数据归属 */
+  workspaceId: string
 }
 
 const DEFAULT_EXTRACT_JSON = (raw: string): unknown => {
@@ -132,7 +134,10 @@ export async function evaluateResearchReport(
   // 1) 先将 LLM 输出做 safeParse
   // 2) 失败抛 HermesEvaluatorParseError
   // 3) 成功 → merge deterministic issues
-  const parsedResult = EvaluationReportSchema.safeParse(parsed)
+  const parsedResult = EvaluationReportSchema.safeParse({
+    workspaceId: input.workspaceId,
+    ...(typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {}),
+  })
   if (!parsedResult.success) {
     throw new HermesEvaluatorParseError(raw, parsedResult.error)
   }

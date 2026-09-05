@@ -89,7 +89,7 @@ export function MobileShell({ children }: { children: ReactNode }) {
               key={tab.href}
               href={tab.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 min-w-0 px-3 py-2 rounded-xl min-h-11",
+                "flex flex-col items-center justify-center gap-0.5 min-w-0 px-3 py-2 rounded-lg min-h-11",
                 "transition-colors duration-200 select-none touch-manipulation",
                 active
                   ? "text-primary"

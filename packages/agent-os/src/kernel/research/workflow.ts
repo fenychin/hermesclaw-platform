@@ -516,13 +516,14 @@ async function nodeReportEvaluate(
   evidence: ResearchEvidenceItem[],
   profile: ResearchReportProfile,
   deps: ResearchWorkflowDeps,
+  workspaceId: string,
 ): Promise<{
   evaluation: EvaluationReport
   mergedIssues: QualityIssue[]
 }> {
   try {
     const evaluation = await evaluateResearchReport(
-      { report, evidence },
+      { report, evidence, workspaceId },
       {
         complete: deps.complete,
         extractJson: deps.extractJson,
@@ -850,7 +851,7 @@ export async function startResearchWorkflow(
   const { evaluation, mergedIssues } = await step(deps, {
     nodeId: "research.report.evaluate",
     nodeType: "evaluate",
-    run: () => nodeReportEvaluate(firstCompose, evidence, resolvedProfile, deps),
+    run: () => nodeReportEvaluate(firstCompose, evidence, resolvedProfile, deps, workspaceId),
   })
 
   await deps.writeAudit({
@@ -926,7 +927,7 @@ export async function startResearchWorkflow(
   const secondEval = await step(deps, {
     nodeId: "research.report.evaluate",
     nodeType: "evaluate",
-    run: () => nodeReportEvaluate(rewritten, evidence, resolvedProfile, deps),
+    run: () => nodeReportEvaluate(rewritten, evidence, resolvedProfile, deps, workspaceId),
   })
 
   // === 不论 status,rewrite 后 persist(原始 reportId 作 previousRevisionId) ===

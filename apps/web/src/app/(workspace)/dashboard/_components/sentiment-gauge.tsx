@@ -94,7 +94,7 @@ export default function SentimentGauge({
   return (
     <div
       className={cn(
-        "flex flex-col items-center bg-card rounded-xl border border-border p-3 min-w-[100px]",
+        "flex flex-col items-center bg-card rounded-lg border border-border p-3 min-w-[100px]",
         className,
       )}
     >

@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Smartphone, MessageCircle } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { emailOrPhoneSchema } from "@/lib/account-id";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // PERF: Turnstile 懒加载 (12MB main-app.js 的显著贡献者)
 // Cloudflare Turnstile 脚本在浏览器端加载，SSR 时不需要
@@ -28,13 +29,22 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+// 微信回调回跳错误码（/api/auth/wechat/callback 302 产出）
+const WECHAT_ERROR_TEXT: Record<string, string> = {
+  "wechat-callback": "微信登录回调校验失败，请重新扫码",
+  "wechat-expired": "微信登录会话已过期，请重新扫码",
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState("password");
 
   useEffect(() => {
+    // Turnstile 仅客户端渲染；SSR 时挂载态置位属同步外部系统（hydration 边界）
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
 
     if (typeof window !== "undefined") {
@@ -47,6 +57,10 @@ export default function LoginPage() {
           setSubmitError("测试阶段暂未开放 Google 注册，请通过邀约链接注册或使用邮箱密码登录。");
         } else if (errorParam === "oauth-no-email") {
           setSubmitError("Google 账户未返回邮箱，无法登录。");
+        } else if (WECHAT_ERROR_TEXT[errorParam]) {
+          // 微信回调错误：自动切到扫码 Tab 并透传提示
+          setActiveTab("wechat");
+          setSubmitError(WECHAT_ERROR_TEXT[errorParam]);
         } else {
           setSubmitError("同步登录会话失败，请重试");
         }
@@ -137,19 +151,25 @@ export default function LoginPage() {
       //   - 默认 → /workspace/chat
       const params = new URLSearchParams(window.location.search);
       const callbackUrl = params.get("callbackUrl");
+      // 开放重定向防护：仅允许站内相对路径回跳（禁止外部 URL 与协议相对 //evil.com）
+      const isSafeCallback =
+        !!callbackUrl &&
+        callbackUrl.startsWith("/") &&
+        !callbackUrl.startsWith("//") &&
+        !callbackUrl.startsWith("/\\");
       let targetUrl: string;
       if (result.mustChangePassword) {
         // 强制改密码：忽略 callbackUrl，改密码后会跳重新登录
         targetUrl = "/settings/security?force=1";
-      } else if (callbackUrl) {
+      } else if (isSafeCallback && callbackUrl) {
         targetUrl = callbackUrl;
       } else {
         targetUrl = "/workspace/chat";
       }
       router.push(targetUrl);
       router.refresh();
-    } catch (err: any) {
-      setSubmitError(err.message || "登录失败，请稍后重试");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "登录失败，请稍后重试");
     }
   };
 
@@ -209,15 +229,23 @@ export default function LoginPage() {
       </button>
       )}
 
-      {/* 分割线 */}
-      <div className="flex items-center gap-2 select-none">
-        <div className="flex-1 h-px bg-border" />
-        <span className="text-muted-foreground text-[11px] uppercase tracking-wider">或</span>
-        <div className="flex-1 h-px bg-border" />
-      </div>
+      {/* 三种登录方式 Tab：账号密码 / 手机验证码 / 微信扫码 */}
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v || "password")}>
+        <TabsList variant="line" className="w-full border-b border-border pb-1">
+          <TabsTrigger value="password" className="flex-1 text-xs">
+            账号密码
+          </TabsTrigger>
+          <TabsTrigger value="sms" className="flex-1 text-xs">
+            手机登录
+          </TabsTrigger>
+          <TabsTrigger value="wechat" className="flex-1 text-xs">
+            微信登录
+          </TabsTrigger>
+        </TabsList>
 
-      {/* 登录表单 */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <TabsContent value="password" className="pt-5">
+          {/* 登录表单（错误提示复用顶部全局区，避免同屏重复） */}
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {/* 邮箱或手机号 */}
         <div className="flex flex-col gap-1.5">
           <label className="text-foreground text-xs font-semibold select-none">
@@ -313,6 +341,44 @@ export default function LoginPage() {
           )}
         </button>
       </form>
+        </TabsContent>
+
+        <TabsContent value="sms" className="pt-5">
+          {/* 手机登录暂未开放（2026-09-04 起入口关闭，组件保留待后续开放） */}
+          <div className="flex flex-col items-center gap-3 py-8 text-center select-none">
+            <Smartphone className="size-6 text-muted-foreground" />
+            <div className="text-foreground text-sm font-semibold">邀请测试中</div>
+            <div className="text-muted-foreground text-xs leading-relaxed max-w-[240px]">
+              暂不开放个人注册登录，敬请期待！
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("password")}
+              className="mt-1 px-4 h-9 text-xs font-medium text-brand border border-brand/40 hover:bg-brand/5 rounded-md transition-colors select-none cursor-pointer"
+            >
+              使用账号密码登录
+            </button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="wechat" className="pt-5">
+          {/* 微信登录暂未开放（2026-09-04 起入口关闭，组件保留待后续开放） */}
+          <div className="flex flex-col items-center gap-3 py-8 text-center select-none">
+            <MessageCircle className="size-6 text-muted-foreground" />
+            <div className="text-foreground text-sm font-semibold">邀请测试中</div>
+            <div className="text-muted-foreground text-xs leading-relaxed max-w-[240px]">
+              暂不开放个人注册登录，敬请期待！
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("password")}
+              className="mt-1 px-4 h-9 text-xs font-medium text-brand border border-brand/40 hover:bg-brand/5 rounded-md transition-colors select-none cursor-pointer"
+            >
+              使用账号密码登录
+            </button>
+          </div>
+        </TabsContent>
+      </Tabs>
 
       {/* 底部提示：邀约注册制 */}
       <div

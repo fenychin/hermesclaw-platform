@@ -20,12 +20,19 @@
 
 import { prisma } from "@/lib/prisma"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
+import { fingerprintEmail } from "@/lib/server/invite/token-hash"
+import { sanitizeAuditReason } from "@/lib/server/audit-text"
 
 export interface RevokeBindingInput {
   bindingId: string
   /** userId of admin/owner；Campaign 联动撤销时传 "system" */
   revokedBy: string
   reason?: string
+  /**
+   * P3-S2：调用方预检得到的 campaignId。传入时事务内二次校验 binding 归属，
+   * 防预检与执行之间 binding 被改挂到其他 campaign（并发归属漂移）。
+   */
+  expectedCampaignId?: string
 }
 
 export type RevokeBindingResult =
@@ -44,7 +51,7 @@ export type RevokeBindingResult =
 export async function revokeTesterBinding(
   input: RevokeBindingInput,
 ): Promise<RevokeBindingResult> {
-  const { bindingId, revokedBy, reason } = input
+  const { bindingId, revokedBy, reason, expectedCampaignId } = input
 
   // 先取 binding 基本信息（用于审计 contextSnapshot + 判定 not-found / already-revoked）
   const binding = await prisma.testerWorkspaceBinding.findUnique({
@@ -66,6 +73,11 @@ export async function revokeTesterBinding(
     return { kind: "already-revoked", bindingId }
   }
 
+  // P3-S2：归属防御性校验（预检与执行间 binding 被改挂时的兜底）
+  if (expectedCampaignId && binding.campaignId !== expectedCampaignId) {
+    return { kind: "not-found" }
+  }
+
   await prisma.$transaction(async (tx) => {
     // 1. 条件 UPDATE: ACTIVE → REVOKED（防并发）
     const update = await tx.testerWorkspaceBinding.updateMany({
@@ -84,6 +96,9 @@ export async function revokeTesterBinding(
     }
 
     // 2. 写审计 tester.binding.revoke
+    // P3-S7：reason 经 sanitizeAuditReason 清洗（trim + 截断），
+    // detail 只落 reason 指纹，不落明文（§4 S7「detail 一律用 fingerprint」）
+    const safeReason = sanitizeAuditReason(reason)
     await tx.auditLog.create({
       data: {
         workspaceId: binding.workspaceId,
@@ -92,12 +107,12 @@ export async function revokeTesterBinding(
         targetType: "TesterWorkspaceBinding",
         targetId: bindingId,
         detail: `撤销 TesterWorkspaceBinding: userId=${binding.userId}` +
-          (reason ? `, reason=${reason}` : ""),
+          (safeReason ? `, reasonFingerprint=${fingerprintEmail(safeReason)}` : ""),
         riskLevel: "medium",
         status: "success",
         contextSnapshot: {
           previousStatus: "ACTIVE",
-          reason,
+          reason: safeReason,
           revokedBy,
           campaignId: binding.campaignId,
           userId: binding.userId,

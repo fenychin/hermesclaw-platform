@@ -20,7 +20,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     }
 
     const receipts = await ActionReceiptService.listReceipts({
-      workspaceId: ctx.workspaceId || "default",
+      workspaceId: ctx.workspaceId,
       workflowRunId: workflowRunId || undefined,
       taskId: taskId || undefined,
     })

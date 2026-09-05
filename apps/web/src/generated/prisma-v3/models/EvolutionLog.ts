@@ -437,12 +437,12 @@ export type EvolutionLogCreateInput = {
   logSample?: string | null
   analysisDurationSeconds?: number | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutEvolutionLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutEvolutionLogsInput
 }
 
 export type EvolutionLogUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   triggeredBy: string
   evaluatedAt?: Date | string
   triggered?: boolean
@@ -502,7 +502,7 @@ export type EvolutionLogUncheckedUpdateInput = {
 
 export type EvolutionLogCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   triggeredBy: string
   evaluatedAt?: Date | string
   triggered?: boolean

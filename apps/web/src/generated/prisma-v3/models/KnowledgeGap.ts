@@ -337,12 +337,12 @@ export type KnowledgeGapCreateInput = {
   priority?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutKnowledgeGapsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutKnowledgeGapsInput
 }
 
 export type KnowledgeGapUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   title: string
   description: string
@@ -390,7 +390,7 @@ export type KnowledgeGapUncheckedUpdateInput = {
 
 export type KnowledgeGapCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   title: string
   description: string

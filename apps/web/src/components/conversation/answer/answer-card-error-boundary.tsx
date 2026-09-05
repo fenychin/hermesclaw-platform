@@ -42,15 +42,15 @@ export class AnswerCardErrorBoundary extends React.Component<
       return (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/5 p-4"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-4"
         >
           <div className="flex items-start gap-3">
             <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-red-400"
+              className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
               aria-hidden="true"
             />
             <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium text-red-400">
+              <p className="text-sm font-medium text-destructive">
                 回答渲染异常
               </p>
               <p className="text-xs text-muted-foreground">

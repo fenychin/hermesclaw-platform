@@ -180,12 +180,12 @@ function AgentCard({ agent }: { agent: Agent }) {
   return (
     <div
       onClick={() => router.push(`/brain/agents/${agent.id}`)}
-      className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer flex flex-col"
+      className="border border-border rounded-lg bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer flex flex-col"
     >
       <div className="flex items-start gap-3">
         <div
           className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
+            "flex size-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold",
             "bg-accent text-accent-foreground",
           )}
         >
@@ -257,7 +257,7 @@ function AgentCard({ agent }: { agent: Agent }) {
             // P2 修复（2026-07-26）：改用 router.push 客户端路由，避免整页刷新导致的跳转卡顿
             router.push(`/workspace/chat?agent=${agent.id}`);
           }}
-          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border bg-primary text-primary-foreground"
+          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 border border-border bg-primary text-primary-foreground"
         >
           <Play className="size-3 fill-current" />
           运行智能体
@@ -320,10 +320,10 @@ function AgentGridSkeleton() {
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="border border-border rounded-xl bg-card/30 p-4 h-[176px] animate-pulse"
+                className="border border-border rounded-lg bg-card/30 p-4 h-[176px] animate-pulse"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
+                  <div className="w-10 h-10 rounded-lg bg-accent shrink-0" />
                   <div className="flex-1 space-y-2">
                     <div className="w-24 h-4 rounded bg-accent" />
                     <div className="w-16 h-3 rounded bg-accent" />
@@ -409,7 +409,7 @@ export function AgentListClient() {
         />
 
         {isError && (
-          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+          <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
             <AlertTriangle className="text-danger size-4 shrink-0" />
             <p className="text-danger text-sm">无法加载智能体列表，请检查网络或刷新重试。</p>
           </div>

@@ -48,10 +48,10 @@ const STAGE_LABEL: Record<SupermemoryStatus["implementationStage"], string> = {
 }
 
 const STAGE_COLOR: Record<SupermemoryStatus["implementationStage"], string> = {
-  "design-only": "bg-amber-500/10 text-amber-600 border-amber-500/20",
-  "sdk-stub": "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  "remote-call": "bg-violet-500/10 text-violet-600 border-violet-500/20",
-  "production": "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+  "design-only": "bg-warning/10 text-warning border-warning/20",
+  "sdk-stub": "bg-info/10 text-info border-info/20",
+  "remote-call": "bg-info/10 text-info border-info/20",
+  "production": "bg-success/10 text-success border-success/20",
 }
 
 export default function SupermemoryPage() {
@@ -90,7 +90,7 @@ export default function SupermemoryPage() {
         />
 
         {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
             <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
             <div>
               <p className="text-sm text-destructive font-medium">加载失败</p>
@@ -111,23 +111,23 @@ export default function SupermemoryPage() {
             {/* 主状态卡 */}
             <div
               className={cn(
-                "rounded-xl border p-5",
+                "rounded-lg border p-5",
                 status.available
-                  ? "border-emerald-500/30 bg-emerald-500/5"
-                  : "border-amber-500/30 bg-amber-500/5",
+                  ? "border-success/30 bg-success/5"
+                  : "border-warning/30 bg-warning/5",
               )}
             >
               <div className="flex items-start gap-4">
                 <div
                   className={cn(
-                    "size-12 rounded-xl flex items-center justify-center",
-                    status.available ? "bg-emerald-500/10" : "bg-amber-500/10",
+                    "size-12 rounded-lg flex items-center justify-center",
+                    status.available ? "bg-success/10" : "bg-warning/10",
                   )}
                 >
                   {status.available ? (
-                    <CheckCircle2 className="size-6 text-emerald-500" />
+                    <CheckCircle2 className="size-6 text-success" />
                   ) : (
-                    <XCircle className="size-6 text-amber-500" />
+                    <XCircle className="size-6 text-warning" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -175,7 +175,7 @@ export default function SupermemoryPage() {
             </div>
 
             {/* 4 阶段演进图 */}
-            <div className="rounded-xl border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card p-5">
               <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
                 <Sparkles className="size-4 text-brand" />
                 实现阶段演进
@@ -194,9 +194,9 @@ export default function SupermemoryPage() {
                       className={cn(
                         "size-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5",
                         s.current
-                          ? "bg-brand text-white"
+                          ? "bg-brand text-brand-foreground"
                           : i < arr.findIndex((x) => x.current)
-                            ? "bg-emerald-500 text-white"
+                            ? "bg-success text-success-foreground"
                             : "bg-muted text-muted-foreground",
                       )}
                     >
@@ -226,7 +226,7 @@ export default function SupermemoryPage() {
             </div>
 
             {/* 4 层 tier 说明 */}
-            <div className="rounded-xl border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card p-5">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <Layers className="size-4 text-brand" />
                 记忆层级 (SupermemoryTier)
@@ -254,8 +254,8 @@ export default function SupermemoryPage() {
             </div>
 
             {/* 降级路径 */}
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-              <h3 className="text-sm font-semibold text-amber-700 dark:text-amber-400 mb-2 flex items-center gap-2">
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-4">
+              <h3 className="text-sm font-semibold text-warning mb-2 flex items-center gap-2">
                 <AlertCircle className="size-4" />
                 降级路径说明（M11.2 当前行为）
               </h3>
@@ -268,13 +268,13 @@ export default function SupermemoryPage() {
             </div>
 
             {/* M12 升级路径 */}
-            <div className="rounded-xl border border-border/50 bg-accent/20 p-4">
+            <div className="rounded-lg border border-border/50 bg-accent/20 p-4">
               <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
                 <ArrowRight className="size-4 text-brand" />
                 M12 升级路径
               </h3>
               <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal pl-4">
-                <li>实现 <code className="text-foreground">packages/openclaw-adapter/src/supermemory-client.ts</code>（ORRIX Edge 层 HTTP 调用）</li>
+                <li>实现 <code className="text-foreground">supermemory-client</code>（ORRIX Edge 层 HTTP 调用）</li>
                 <li>配置 <code className="text-foreground">SUPERMEMORY_API_KEY</code> 环境变量</li>
                 <li>在 <code className="text-foreground">SupermemoryAdapter</code> 中替换 stub 为真实调用</li>
                 <li>在 <code className="text-foreground">MemoryService.createMemory</code> 钩子中触发 ingest</li>
@@ -308,16 +308,16 @@ function StatusItem({
   detail: string
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
+    <div className="rounded-lg border border-border bg-card p-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <Icon className={cn("size-3.5", ok ? "text-emerald-500" : "text-amber-500")} />
+          <Icon className={cn("size-3.5", ok ? "text-success" : "text-warning")} />
           <span className="text-xs font-medium">{label}</span>
         </div>
         {ok ? (
-          <CheckCircle2 className="size-3.5 text-emerald-500" />
+          <CheckCircle2 className="size-3.5 text-success" />
         ) : (
-          <XCircle className="size-3.5 text-amber-500" />
+          <XCircle className="size-3.5 text-warning" />
         )}
       </div>
       <p className="text-[10px] text-muted-foreground mt-1.5">{detail}</p>

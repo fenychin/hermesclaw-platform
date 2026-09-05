@@ -56,7 +56,7 @@ export function AnswerTraceLink({
         <button
           type="button"
           onClick={() => onOpenTrace(traceId)}
-          className="inline-flex items-center gap-0.5 text-blue-400 hover:underline"
+          className="inline-flex items-center gap-0.5 text-info hover:underline"
           aria-label="查看审计追踪详情"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />

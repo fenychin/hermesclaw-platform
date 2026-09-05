@@ -27,8 +27,8 @@ export const EvolutionProposalSchema = z.object({
   proposalId: IdSchema,
   /** 关联的 HarnessProposal ID（审批流转后建立关联）。 */
   harnessProposalId: z.string().optional(),
-  /** 所属工作区 ID。 */
-  workspaceId: IdSchema.default("default"),
+  /** 所属工作区 ID（必填，缺失即拒，禁止静默归属共享 workspace）。 */
+  workspaceId: IdSchema,
   /** 触发方式：auto（评估引擎）/ manual（人工触发）。 */
   triggeredBy: z.enum(["auto", "manual"]),
   /** 触发原因（如 "failureRate exceeded 0.1"）。 */

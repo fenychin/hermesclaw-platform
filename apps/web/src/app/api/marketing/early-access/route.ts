@@ -23,6 +23,7 @@ import { rateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { fingerprintEmail } from '@/lib/server/invite/token-hash'
 import { normalizeEmail } from '@orrix/agent-os/event-contracts'
 import { emailOrPhoneSchema, isPhone, accountIdLabel } from '@/lib/account-id'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 
 const BodySchema = z.object({
   // 兼容邮箱或手机号
@@ -69,9 +70,9 @@ export async function POST(req: NextRequest) {
   const emailFingerprint = fingerprintEmail(normalizedEmail)
 
   try {
-    // C-03 修复：CTA 入口申请绑定到 "default" workspace（公开 API 无 workspace 上下文）
-    // —— 管理员在 default workspace 的审批页面会看到这些申请
-    const ctaWorkspaceId = 'default'
+    // CTA 入口申请（公开 API 无 workspace 上下文）统一归属系统工作区 ws-system
+    // —— 平台级营销数据不进任何个人沙箱；管理员审批页联合查询 ws-system
+    const ctaWorkspaceId = SYSTEM_WORKSPACE_ID
 
     // Upsert：同 workspace 同邮箱已申请 → 返回 ALREADY_APPLIED（不更新原申请内容，避免覆盖审批状态）
     const existing = await prisma.waitlistEntry.findUnique({

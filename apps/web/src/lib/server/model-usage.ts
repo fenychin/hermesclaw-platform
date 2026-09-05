@@ -84,6 +84,9 @@ export interface RecordModelUsageInput {
   product?: string
   source?: string
   latencyMs?: number
+  /** A4 引用键（P1 治理闭环）：邀约归因，有值即写（docs/invite-governance-closure-hardening.md） */
+  campaignId?: string
+  bindingId?: string
 }
 
 /** 单次 LLM 调用落库（非阻塞，失败仅告警） */
@@ -117,6 +120,8 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
           totalTokens,
           creditsUsed,
           ...(typeof entry.latencyMs === "number" ? { latencyMs: entry.latencyMs } : {}),
+          ...(entry.campaignId ? { campaignId: entry.campaignId } : {}),
+          ...(entry.bindingId ? { bindingId: entry.bindingId } : {}),
         },
       })
 

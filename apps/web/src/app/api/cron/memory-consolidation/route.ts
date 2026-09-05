@@ -26,6 +26,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import { MemoryService } from "@/lib/server/memory-service"
 import { verifyCronSecret } from "@/lib/server/cron-auth"
 import crypto from "crypto"
@@ -167,7 +168,7 @@ export async function GET(request: Request) {
         `去重融合 ${summary.mergeSuccesses}/${summary.mergeAttempts} 次,` +
         `错误 ${summary.errors.length} 个,耗时 ${summary.durationMs}ms`,
       riskLevel: auditRiskLevel,
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         ...summary,
         // traceId 显式置后,避免被 summary 展开覆盖
@@ -203,7 +204,7 @@ export async function GET(request: Request) {
       targetId: traceId,
       detail: `记忆体自我进化 cron 失败: ${msg}`,
       riskLevel: "high",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
       contextSnapshot: { traceId, error: msg, partialSummary: summary },
     }).catch(() => {})
 

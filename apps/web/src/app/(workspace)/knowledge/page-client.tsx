@@ -283,7 +283,7 @@ export default function KnowledgePageClient() {
             description="短/中/长期三级记忆体系：知识版本化 · 来源溯源 · 命中统计 · 缺口管理"
           />
           <div className="flex flex-col items-center justify-center py-20">
-            <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-2xl">
+            <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-lg">
               <AlertCircle className="text-danger size-7" />
             </div>
             <p className="text-foreground text-lg font-semibold">加载失败</p>
@@ -349,13 +349,13 @@ export default function KnowledgePageClient() {
 
         {/* 搜索工具栏 — 仅记忆 Tab 显示 */}
         {activeTab !== "skill" && (
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-lg backdrop-blur-md">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
               type="text"
               placeholder={`搜索${TIER_LABEL[activeTab]}、标签或内容...`}
-              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-lg"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

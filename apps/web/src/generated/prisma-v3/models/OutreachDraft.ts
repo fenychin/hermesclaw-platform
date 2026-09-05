@@ -295,7 +295,7 @@ export type OutreachDraftScalarWhereWithAggregatesInput = {
 
 export type OutreachDraftCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   subject: string
   body: string
@@ -309,7 +309,7 @@ export type OutreachDraftCreateInput = {
 
 export type OutreachDraftUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   subject: string
   body: string
@@ -351,7 +351,7 @@ export type OutreachDraftUncheckedUpdateInput = {
 
 export type OutreachDraftCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   subject: string
   body: string

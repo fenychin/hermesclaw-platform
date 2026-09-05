@@ -24,7 +24,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
-import { startRenderHtmlJob, pollRenderHtmlJob } from "@/lib/server/research/render-html-job"
+import { startRenderHtmlJob, pollRenderHtmlJob, SYNTHESIS_TOTAL_LIMIT } from "@/lib/server/research/render-html-job"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 // 2026-09-01 harness 补齐：异步 Job 在本进程内后台生成（LLM 最长 150~300s），
@@ -57,7 +57,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       contextSnapshot: {
         stage: "render_html",
         topic,
-        truncated: synthesis.length > 12_000,
+        truncated: synthesis.length > SYNTHESIS_TOTAL_LIMIT,
         sourceCount: sourceUrls.length,
       },
     }).catch((err) => logger.warn("[research/render-html] 审计写入失败", { err }))

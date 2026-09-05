@@ -40,7 +40,7 @@ export default function IndustryIntelligencePage() {
   useAgentHeartbeat()
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-3rem)] bg-zinc-950 text-zinc-300" role="main" aria-label="行业舆情">
+    <div className="flex flex-col h-[calc(100dvh-3rem)] bg-background text-foreground" role="main" aria-label="行业舆情">
       <IntelTopBar />
 
       <div className="flex-1 min-h-0 flex gap-2 px-4 py-3 overflow-hidden pb-8">

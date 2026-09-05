@@ -55,21 +55,19 @@ export class TelegramChannelAdapter implements MessageChannel {
    * - 未配置 secretToken：降级为结构校验（body 必须是含 update_id 的对象），
    *   与 feishu 适配器"宽松验签 + 生产增强"的节奏一致
    */
-  verifyWebhook(headers: Record<string, string>, body: string): boolean {
-    if (this.creds.secretToken) {
-      const received =
-        headers["x-telegram-bot-api-secret-token"] ??
-        headers["X-Telegram-Bot-Api-Secret-Token"] ??
-        ""
-      return received.length > 0 && received === this.creds.secretToken
-    }
+  verifyWebhook(headers: Record<string, string>, _body: string): boolean {
+    // 安全加固（正式部署前 2026-09）：secretToken 缺失时 fail-closed。
+    // Telegram 官方防伪造机制 = setWebhook(secret_token) + 请求头全等比对；
+    // 未配置 secretToken 时无法与真实 Bot 投递区分，禁止仅靠结构校验放行，
+    // 否则攻击者可伪造 update 冒充任意 senderId（/bind、/approve、/task 等）。
+    const secretToken = this.creds.secretToken
+    if (!secretToken) return false
 
-    try {
-      const parsed: unknown = JSON.parse(body)
-      return isObject(parsed) && typeof parsed.update_id === "number"
-    } catch {
-      return false
-    }
+    const received =
+      headers["x-telegram-bot-api-secret-token"] ??
+      headers["X-Telegram-Bot-Api-Secret-Token"] ??
+      ""
+    return received.length > 0 && received === secretToken
   }
 
   /**

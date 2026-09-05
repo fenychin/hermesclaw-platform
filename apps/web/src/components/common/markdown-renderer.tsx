@@ -168,9 +168,9 @@ class MarkdownErrorBoundary extends Component<
       // —— 项目 memory 规则：MarkdownRenderer 失败时降级为 <pre> + 黄色警告条 + 审计日志
       // v3.00.18.04-beta: 增加"重新渲染"按钮, 允许用户手动触发 chunk 重载
       return (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+        <div className="rounded-md border border-warning/30 bg-warning/5 p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-xs text-amber-400">
+            <p className="flex items-center gap-1.5 text-xs text-warning">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               Markdown 渲染失败，以下为原始文本
             </p>
@@ -178,7 +178,7 @@ class MarkdownErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={this.props.onRetry}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600 hover:bg-amber-500/20 transition-colors"
+                className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-[11px] text-warning hover:bg-warning/20 transition-colors"
                 title="重新加载渲染器组件"
               >
                 <RotateCw className="h-3 w-3" aria-hidden="true" />
@@ -187,7 +187,7 @@ class MarkdownErrorBoundary extends Component<
             )}
           </div>
           {this.props.reasoning && (
-            <pre className="mb-2 text-xs leading-6 text-muted-foreground/80 whitespace-pre-wrap break-words border-l-2 border-amber-500/30 pl-2">
+            <pre className="mb-2 text-xs leading-6 text-muted-foreground/80 whitespace-pre-wrap break-words border-l-2 border-warning/30 pl-2">
               {this.props.reasoning}
             </pre>
           )}

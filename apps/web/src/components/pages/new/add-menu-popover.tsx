@@ -624,7 +624,7 @@ export function AddMenuDropdown({
         }}
         className={cn(
           "z-50",
-          "min-w-50 rounded-lg border border-border shadow-xl",
+          "min-w-50 rounded-lg border border-border shadow-lg",
           "bg-popover text-popover-foreground p-1",
         )}
         role="menu"
@@ -775,7 +775,7 @@ export function AddMenuDropdown({
           }}
           className={cn(
             "z-50",
-            "min-w-64 rounded-lg border border-border shadow-xl",
+            "min-w-64 rounded-lg border border-border shadow-lg",
             "bg-popover text-popover-foreground p-1",
           )}
           role="menu"
@@ -818,7 +818,7 @@ export function AddMenuDropdown({
           )}
 
           {connectorsError && (
-            <div className="px-2.5 py-2 text-[12px] text-red-500">
+            <div className="px-2.5 py-2 text-[12px] text-destructive">
               {connectorsError}
             </div>
           )}
@@ -925,7 +925,7 @@ export function AddMenuDropdown({
           }}
           className={cn(
             "z-50",
-            "min-w-64 rounded-lg border border-border shadow-xl",
+            "min-w-64 rounded-lg border border-border shadow-lg",
             "bg-popover text-popover-foreground p-1",
           )}
           role="menu"
@@ -966,7 +966,7 @@ export function AddMenuDropdown({
           )}
 
           {pluginsError && (
-            <div className="px-2.5 py-2 text-[12px] text-red-500">
+            <div className="px-2.5 py-2 text-[12px] text-destructive">
               {pluginsError}
             </div>
           )}
@@ -1019,11 +1019,11 @@ export function AddMenuDropdown({
                       <span className="text-[15px] shrink-0 leading-none">{p.icon || "🧩"}</span>
                       <span className="flex-1 truncate">{p.name}</span>
                       {cm ? (
-                        <span className="inline-flex items-center shrink-0 rounded-full bg-slate-500/10 border border-slate-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">
+                        <span className="inline-flex items-center shrink-0 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
                           未验证
                         </span>
                       ) : (
-                        <span className="inline-flex items-center shrink-0 rounded-full bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-sky-500">
+                        <span className="inline-flex items-center shrink-0 rounded-full bg-info/10 border border-info/20 px-1.5 py-0.5 text-[9px] font-semibold text-info">
                           已验证
                         </span>
                       )}
@@ -1035,7 +1035,7 @@ export function AddMenuDropdown({
                   <>
                     {community.length > 0 && (
                       <div className="px-1 pt-0.5 pb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/80">
-                        <AlertTriangle className="size-2.5 text-slate-500" />
+                        <AlertTriangle className="size-2.5 text-muted-foreground" />
                         社区插件 · 未经验证
                         <span className="text-hint ml-auto">{community.length}</span>
                       </div>
@@ -1093,7 +1093,7 @@ export function AddMenuDropdown({
           }}
           className={cn(
             "z-50",
-            "min-w-56 rounded-lg border border-border shadow-xl",
+            "min-w-56 rounded-lg border border-border shadow-lg",
             "bg-popover text-popover-foreground p-1",
           )}
           role="menu"
@@ -1109,7 +1109,7 @@ export function AddMenuDropdown({
           )}
 
           {browserProfilesError && (
-            <div className="px-2.5 py-2 text-[12px] text-red-500">{browserProfilesError}</div>
+            <div className="px-2.5 py-2 text-[12px] text-destructive">{browserProfilesError}</div>
           )}
 
           {browserProfiles &&
@@ -1182,7 +1182,7 @@ export function AddMenuDropdown({
           }}
           className={cn(
             "z-50",
-            "min-w-60 rounded-lg border border-border shadow-xl",
+            "min-w-60 rounded-lg border border-border shadow-lg",
             "bg-popover text-popover-foreground p-1",
           )}
           role="menu"
@@ -1223,7 +1223,7 @@ export function AddMenuDropdown({
           )}
 
           {skillsError && (
-            <div className="px-2.5 py-2 text-[12px] text-red-500">{skillsError}</div>
+            <div className="px-2.5 py-2 text-[12px] text-destructive">{skillsError}</div>
           )}
 
           {skills && skills.length === 0 && (
@@ -1247,10 +1247,10 @@ export function AddMenuDropdown({
                 const checked = selectedSkillIds.includes(s.id);
                 const srcBadge =
                   s.sourceLabel === "内置"
-                    ? "bg-sky-500/10 border-sky-500/20 text-sky-500"
+                    ? "bg-info/10 border-info/20 text-info"
                     : s.sourceLabel === "外部"
-                      ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600"
-                      : "bg-violet-500/10 border-violet-500/20 text-violet-500";
+                      ? "bg-success/10 border-success/20 text-success"
+                      : "bg-info/10 border-info/20 text-info";
                 return (
                   <button
                     key={s.id}

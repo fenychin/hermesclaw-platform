@@ -11,8 +11,8 @@
  */
 import type { PrismaClient } from '../apps/web/src/generated/prisma-v3/client'
 
-export async function seedGrowth(prisma: PrismaClient): Promise<void> {
-  const ws = 'default'
+export async function seedGrowth(prisma: PrismaClient, workspaceId: string): Promise<void> {
+  const ws = workspaceId
 
   // ─── 获客配置 ──────────────────────────────────────────────
   await prisma.icpProfile.upsert({

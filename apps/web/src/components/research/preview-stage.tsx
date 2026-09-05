@@ -138,11 +138,14 @@ export function PreviewStage() {
       )
       stopStageTimer()
       // 结构化 sections → 前端模板组装成漂亮 HTML（ui-ux-pro-max 设计规范）
+      // 2026-09-04 修复：补传第 5 参 sourceUrls——原先漏传导致「信息来源」Tab 永不渲染
       const htmlStr = buildHtmlFromSections(
         data.sections,
         data.kpiMetrics ?? [],
         data.topic ?? sessionTopic,
         data.footnote,
+        sourceUrls,
+        { reportTitle: data.reportTitle, executiveSummary: data.executiveSummary },
       )
       setHtmlReport({
         html: htmlStr,
@@ -368,7 +371,7 @@ export function PreviewStage() {
               />
             ) : (
               // 代码视图：纯文本 / 准备让 Streamdown Shiki 高亮（轻量 fallback 是 plain <pre>）
-              <div className="h-full overflow-auto bg-zinc-950 text-zinc-100">
+              <div className="h-full overflow-auto bg-background text-foreground">
                 <pre className="p-4 text-xs leading-relaxed font-mono whitespace-pre-wrap break-words">
                   <code>{htmlReport}</code>
                 </pre>
@@ -761,11 +764,15 @@ export function buildHtmlFromSections(
   topic: string,
   footnote?: string,
   sourceUrls?: string[],
+  meta?: { reportTitle?: string; executiveSummary?: string },
 ): string {
   // 2026-09-01 'map' 崩溃防御：输入形状兜底——任何一跳的载荷异常（旧缓存行/新旧模块错位）
   // 都降级为空面板渲染，绝不抛 "Cannot read properties of undefined (reading 'map')"。
   const sections: HtmlSection[] = Array.isArray(rawSections) ? rawSections : []
   const kpiMetrics: KpiMetric[] = Array.isArray(rawKpiMetrics) ? rawKpiMetrics : []
+  // 2026-09-04 报告级标题与执行摘要：标题缺失/为空时回退 topic（旧行为），保证向后兼容
+  const reportTitleText = (meta?.reportTitle ?? "").trim() || topic
+  const execSummaryText = (meta?.executiveSummary ?? "").trim()
   // 2026-09-02 信息源扩展：信息来源章节由前端基于真实检索记录确定性渲染（零 LLM 参与），
   // 编号沿用 sourceUrls 原始顺序 = render-html user prompt 来源清单编号 → 正文 [n] 引用可对齐。
   const sourceList: string[] = Array.isArray(sourceUrls) ? sourceUrls : []
@@ -932,6 +939,7 @@ a { color:inherit; }
 .hero-badge { display:inline-flex; align-items:center; gap:7px; font-size:11.5px; font-weight:650; letter-spacing:.16em; text-transform:uppercase; color:var(--primary-deep); margin-bottom:16px; }
 .hero-badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--primary); }
 .hero-title { font-family:var(--font-display); font-size:34px; font-weight:600; line-height:1.3; letter-spacing:.01em; color:var(--ink); max-width:780px; text-wrap:balance; }
+.hero-summary { font-size:14.5px; line-height:1.9; color:var(--ink-2); max-width:820px; margin-top:14px; padding:14px 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); text-align:justify; }
 .hero-meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
 .chip { font-size:12px; color:var(--ink-2); background:transparent; border:1px solid var(--line); padding:4px 11px; border-radius:6px; }
 .chip b { color:var(--ink); font-weight:650; }
@@ -1116,7 +1124,8 @@ ${tabPanelCss}
 <header class="hero">
   <div class="hero-inner">
     <span class="hero-badge">AI 深度研究</span>
-    <h1 class="hero-title">${esc(topic)}</h1>
+    <h1 class="hero-title">${esc(reportTitleText)}</h1>
+    ${execSummaryText ? `<p class="hero-summary">${esc(execSummaryText)}</p>` : ""}
     <div class="hero-meta">
       <span class="chip"><b>${sections.length}</b> 章节</span>
       ${sourceList.length > 0 ? `<span class="chip"><b>${sourceList.length}</b> 信息来源</span>` : ""}

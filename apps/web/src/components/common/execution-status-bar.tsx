@@ -421,12 +421,12 @@ export function ExecutionStatusBar({
                 mono
               />
               {evidenceEntries.manualControlPoints.guardrailTriggered && (
-                <div className="text-[10px] text-amber-600 font-medium">
+                <div className="text-[10px] text-warning font-medium">
                   ⚠ 护栏已触发
                 </div>
               )}
               {evidenceEntries.manualControlPoints.humanInLoopRequired && (
-                <div className="text-[10px] text-blue-600 font-medium">
+                <div className="text-[10px] text-info font-medium">
                   ⓘ 需人工介入
                 </div>
               )}

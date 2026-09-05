@@ -151,7 +151,7 @@ function QrImage({ text }: { text: string }) {
   if (!svg) {
     return <p className="text-sm text-muted-foreground">二维码生成失败</p>;
   }
-  return <div className="rounded-lg bg-white p-2 shadow-sm" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div className="rounded-lg bg-white p-2 " dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 // ─── 页面 ────────────────────────────────────────────────────────────
@@ -330,7 +330,7 @@ export default function BillingPage() {
           <Skeleton className="h-8 w-32" />
           <Skeleton className="h-4 w-64" />
         </div>
-        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-40 w-full rounded-lg" />
       </div>
     );
   }
@@ -364,15 +364,15 @@ export default function BillingPage() {
         <div className="mt-10 space-y-8">
           <div>
             <Skeleton className="h-4 w-20" />
-            <Skeleton className="mt-3 h-28 w-full rounded-xl" />
+            <Skeleton className="mt-3 h-28 w-full rounded-lg" />
           </div>
           <div>
             <Skeleton className="h-4 w-20" />
-            <Skeleton className="mt-3 h-64 w-full rounded-xl" />
+            <Skeleton className="mt-3 h-64 w-full rounded-lg" />
           </div>
         </div>
       ) : !data ? (
-        <div className="mt-10 rounded-xl border border-dashed px-6 py-16 text-center">
+        <div className="mt-10 rounded-lg border border-dashed px-6 py-16 text-center">
           <p className="text-sm text-muted-foreground">订阅数据加载失败</p>
           <Button variant="outline" size="sm" className="mt-4" onClick={() => void refresh()}>
             重试
@@ -382,7 +382,7 @@ export default function BillingPage() {
         <div className="mt-10 space-y-10">
           {/* 当前方案概览 */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border bg-card px-5 py-4">
+            <div className="rounded-lg border bg-card px-5 py-4">
               <div className="text-xs text-muted-foreground">当前方案</div>
               <div className="mt-1.5 flex items-center gap-2 text-lg font-semibold">
                 {plan?.label}
@@ -393,13 +393,13 @@ export default function BillingPage() {
                 ) : null}
               </div>
             </div>
-            <div className="rounded-xl border bg-card px-5 py-4">
+            <div className="rounded-lg border bg-card px-5 py-4">
               <div className="text-xs text-muted-foreground">到期时间</div>
               <div className="mt-1.5 text-lg font-semibold tabular-nums">
                 {formatDateTime(plan?.expiresAt ?? null)}
               </div>
             </div>
-            <div className="rounded-xl border bg-card px-5 py-4">
+            <div className="rounded-lg border bg-card px-5 py-4">
               <div className="text-xs text-muted-foreground">可用积分</div>
               <div
                 className="mt-1.5 text-lg font-semibold tabular-nums"
@@ -427,7 +427,7 @@ export default function BillingPage() {
                   <div
                     key={p.planId}
                     className={cn(
-                      "flex flex-col rounded-2xl border p-5 transition-colors",
+                      "flex flex-col rounded-lg border p-5 transition-colors",
                       isCurrent
                         ? "border-brand bg-brand/5"
                         : isEnterprise
@@ -510,7 +510,7 @@ export default function BillingPage() {
               {(data.packs ?? []).map((pack) => (
                 <div
                   key={pack.id}
-                  className="flex items-center justify-between rounded-xl border bg-card px-4 py-3"
+                  className="flex items-center justify-between rounded-lg border bg-card px-4 py-3"
                 >
                   <div>
                     <div className="text-sm font-medium">{pack.label}</div>
@@ -549,7 +549,7 @@ export default function BillingPage() {
                 开票管理
               </Button>
             </div>
-            <div className="mt-3 overflow-hidden rounded-xl border bg-card">
+            <div className="mt-3 overflow-hidden rounded-lg border bg-card">
               {data.purchases.length === 0 ? (
                 <div className="px-5 py-12 text-center">
                   <p className="text-sm text-muted-foreground">暂无购买记录</p>
@@ -617,8 +617,8 @@ export default function BillingPage() {
                     "flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors",
                     isActive
                       ? ch === "wechat"
-                        ? "border-green-500/60 bg-green-500/10 text-green-600"
-                        : "border-blue-500/60 bg-blue-500/10 text-blue-600"
+                        ? "border-success/60 bg-success/10 text-success"
+                        : "border-info/60 bg-info/10 text-info"
                       : "hover:bg-muted/50",
                   )}
                 >

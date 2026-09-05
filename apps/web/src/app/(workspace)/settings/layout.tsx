@@ -331,7 +331,7 @@ export default function SettingsLayout({
           {/* 顶部 Logo 与区域标识 */}
           <div className="flex items-center justify-between px-1 select-none pt-2 shrink-0">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-chart-1 shadow-md shadow-brand/10 shrink-0">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-chart-1  shadow-brand/10 shrink-0">
                 <svg
                   className="size-3.5 text-foreground"
                   viewBox="0 0 24 24"
@@ -351,7 +351,7 @@ export default function SettingsLayout({
             {/* 关闭按钮 (X，右上角) */}
             <button
               onClick={() => router.push("/workspace/chat")}
-              className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:border-border transition-all duration-200 shadow-sm cursor-pointer group"
+              className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:border-border transition-all duration-200  cursor-pointer group"
               title={t("close")}
             >
               <X className="size-3 group-hover:rotate-90 transition-transform duration-300" />

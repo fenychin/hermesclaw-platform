@@ -47,19 +47,19 @@ interface DeliveryCardProps {
 }
 
 const statusConfig: Record<string, { label: string; color: string; icon: typeof CheckCircle2 }> = {
-  completed: { label: "已完成", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400", icon: CheckCircle2 },
-  partial: { label: "部分完成", color: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400", icon: AlertTriangle },
-  failed: { label: "失败", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400", icon: XCircle },
-  waiting_approval: { label: "待审批", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400", icon: Clock },
+  completed: { label: "已完成", color: "bg-success/15 text-success dark:bg-success/20 dark:text-success", icon: CheckCircle2 },
+  partial: { label: "部分完成", color: "bg-warning/15 text-warning dark:bg-warning/20 dark:text-warning", icon: AlertTriangle },
+  failed: { label: "失败", color: "bg-destructive/15 text-destructive dark:bg-destructive/20 dark:text-destructive", icon: XCircle },
+  waiting_approval: { label: "待审批", color: "bg-warning/15 text-warning dark:bg-warning/20 dark:text-warning", icon: Clock },
 };
 
 const rollbackStatusConfig: Record<string, { label: string; color: string }> = {
   unavailable: { label: "不可回滚", color: "bg-muted text-muted-foreground" },
-  available: { label: "可回滚", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
-  requested: { label: "回滚已请求", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
-  "in-progress": { label: "回滚中", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
-  completed: { label: "已回滚", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
-  failed: { label: "回滚失败", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+  available: { label: "可回滚", color: "bg-info/15 text-info dark:bg-info/20 dark:text-info" },
+  requested: { label: "回滚已请求", color: "bg-warning/15 text-warning dark:bg-warning/20 dark:text-warning" },
+  "in-progress": { label: "回滚中", color: "bg-info/15 text-info dark:bg-info/20 dark:text-info" },
+  completed: { label: "已回滚", color: "bg-success/15 text-success dark:bg-success/20 dark:text-success" },
+  failed: { label: "回滚失败", color: "bg-destructive/15 text-destructive dark:bg-destructive/20 dark:text-destructive" },
 };
 
 export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
@@ -164,7 +164,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
   // ---- 加载态：显示 skeleton，不显示假数据（契约 §1）----
   if (loading) {
     return (
-      <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <div className="rounded-lg border border-border bg-card p-4 ">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           <span>加载交付状态...</span>
@@ -176,8 +176,8 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
   // ---- 错误态：显示错误，不回退到假数据（契约 §1）----
   if (error || !data) {
     return (
-      <div className="rounded-xl border border-red-500/30 bg-red-500/[0.04] p-4 shadow-sm">
-        <div className="flex items-center gap-2 text-sm text-red-600">
+      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 ">
+        <div className="flex items-center gap-2 text-sm text-destructive">
           <XCircle className="size-4" />
           <span>{error || "无法加载交付状态"}</span>
         </div>
@@ -201,7 +201,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
   const criteria = data.deliveryRecord?.summary?.criteriaResults || [];
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="rounded-lg border border-border bg-card  overflow-hidden">
       {/* ---- 顶部：交付状态 + 固定 ID 字段 ---- */}
       <div className="border-b border-border px-4 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -232,7 +232,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
           <span>risk: <span className="text-foreground">{data.riskLevel || "—"}</span></span>
           <span>approval: <span className="text-foreground">{data.approvalStatus || "—"}</span></span>
           <span>stream: <span className="text-foreground">{data.eventStreamStatus}</span></span>
-          <span>receipt: <span className={data.deliveryRecord?.receiptCompleteness ? "text-green-600" : "text-red-600"}>{data.deliveryRecord?.receiptCompleteness ? "完整" : "缺失"}</span></span>
+          <span>receipt: <span className={data.deliveryRecord?.receiptCompleteness ? "text-success" : "text-destructive"}>{data.deliveryRecord?.receiptCompleteness ? "完整" : "缺失"}</span></span>
           <span>trace: <span className="text-foreground">{data.auditTraceId?.slice(0, 12) || "—"}</span></span>
         </div>
       </div>
@@ -260,9 +260,9 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
               <div className="flex flex-wrap gap-1">
                 {data.plan.steps.map((s) => {
                   const stepRun = data.steps.find((sr) => sr.nodeId === s.id);
-                  const stepColor = stepRun?.status === "completed" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                    : stepRun?.status === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                    : stepRun?.status === "running" ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                  const stepColor = stepRun?.status === "completed" ? "bg-success/15 text-success dark:bg-success/20 dark:text-success"
+                    : stepRun?.status === "failed" ? "bg-destructive/15 text-destructive dark:bg-destructive/20 dark:text-destructive"
+                    : stepRun?.status === "running" ? "bg-info/15 text-info dark:bg-info/20 dark:text-info"
                     : "bg-muted text-muted-foreground";
                   return (
                     <span key={s.id} className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] ${stepColor}`}>
@@ -277,11 +277,11 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
               <div className="space-y-0.5">
                 {criteria.length > 0 ? criteria.map((c) => (
                   <div key={c.criterionId} className="flex items-center gap-1">
-                    {c.status === "passed" ? <CheckCircle2 className="size-3 text-green-500" />
-                      : c.status === "failed" ? <XCircle className="size-3 text-red-500" />
-                      : <Clock className="size-3 text-amber-500" />}
+                    {c.status === "passed" ? <CheckCircle2 className="size-3 text-success" />
+                      : c.status === "failed" ? <XCircle className="size-3 text-destructive" />
+                      : <Clock className="size-3 text-warning" />}
                     <span>{c.description}</span>
-                    {c.failureReason && <span className="text-red-500">— {c.failureReason}</span>}
+                    {c.failureReason && <span className="text-destructive">— {c.failureReason}</span>}
                   </div>
                 )) : (
                   <div className="flex flex-wrap gap-1">
@@ -327,7 +327,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
               ) : (
                 data.actionReceipts.slice(0, 5).map((r) => (
                   <div key={r.receiptId} className="flex items-center gap-2 pl-4 font-mono">
-                    <span className={r.outcome === "success" ? "text-green-600" : "text-red-600"}>{r.outcome}</span>
+                    <span className={r.outcome === "success" ? "text-success" : "text-destructive"}>{r.outcome}</span>
                     <span className="text-muted-foreground">{r.connectorId || "—"}</span>
                     <span className="text-muted-foreground/50">{r.receiptHash.slice(0, 12)}…</span>
                   </div>
@@ -343,7 +343,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
                 </div>
                 <div className="pl-4 space-y-0.5">
                   <div>状态: <span className="text-foreground">{data.deliveryRecord.status}</span></div>
-                  <div>receiptIntegrity: <span className={data.deliveryRecord.receiptIntegrity ? "text-green-600" : "text-red-600"}>{String(data.deliveryRecord.receiptIntegrity)}</span></div>
+                  <div>receiptIntegrity: <span className={data.deliveryRecord.receiptIntegrity ? "text-success" : "text-destructive"}>{String(data.deliveryRecord.receiptIntegrity)}</span></div>
                   <div>receiptCount: <span className="text-foreground">{data.deliveryRecord.summary.receiptCount}</span></div>
                   <div>evaluatedBy: <span className="text-foreground">{data.deliveryRecord.summary.evaluatedBy}</span></div>
                   <div>evaluatedAt: <span className="text-foreground">{new Date(data.deliveryRecord.evaluatedAt).toLocaleString()}</span></div>
@@ -359,7 +359,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
                 </div>
                 {data.executionSummaries.map((s) => (
                   <div key={s.summaryId} className="pl-4 flex items-center gap-2">
-                    <span className={s.finalStatus === "completed" ? "text-green-600" : "text-red-600"}>{s.finalStatus}</span>
+                    <span className={s.finalStatus === "completed" ? "text-success" : "text-destructive"}>{s.finalStatus}</span>
                     <span className="text-muted-foreground">events: {s.eventCount}</span>
                   </div>
                 ))}
@@ -394,7 +394,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
                 type="button"
                 onClick={handleApprove}
                 disabled={actionLoading}
-                className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg bg-success px-3 py-1.5 text-xs font-medium text-success-foreground hover:bg-success/90 disabled:opacity-50"
               >
                 <ShieldCheck className="size-3" />
                 批准
@@ -403,7 +403,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
                 type="button"
                 onClick={handleReject}
                 disabled={actionLoading}
-                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
               >
                 <ShieldAlert className="size-3" />
                 拒绝
@@ -426,7 +426,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
               type="button"
               onClick={handleRollback}
               disabled={actionLoading}
-              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-warning px-3 py-1.5 text-xs font-medium text-warning-foreground hover:bg-warning/90 disabled:opacity-50"
             >
               <RotateCcw className="size-3" />
               请求回滚
@@ -444,7 +444,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
             </div>
             <div className="mt-0.5 text-foreground">{data.rollback.rollbackPlan}</div>
             {data.rollback.reason && (
-              <div className="mt-0.5 text-red-600">原因: {data.rollback.reason}</div>
+              <div className="mt-0.5 text-destructive">原因: {data.rollback.reason}</div>
             )}
             {data.rollback.evidence.length > 0 && (
               <div className="mt-1 space-y-0.5">

@@ -10,7 +10,7 @@ import { ApiResponse } from "@/lib/server/api-response";
 
 export const GET = withRBAC(async (_req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
 
     const sessions = await prisma.orchestrationSession.findMany({
       where: { workspaceId },

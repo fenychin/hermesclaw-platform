@@ -132,7 +132,7 @@ export interface McpClientOptions {
   /** 是否在 stdout 上输出调试日志。 */
   debug?: boolean
   /** v3.44 工作空间 ID（用于 AuditLog + ActionReceipt 租户隔离）。 */
-  workspaceId?: string
+  workspaceId: string
   /** v3.44 关联任务 ID（§3.4 所有执行操作必须绑定 taskId）。 */
   taskId?: string
   /** v3.44 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
@@ -151,7 +151,7 @@ export class HermesMCPClient {
   private readonly child: ChildProcess
   private readonly defaultTimeoutMs: number
   private readonly debug: boolean
-  private readonly workspaceId?: string
+  private readonly workspaceId: string
   private readonly taskId?: string
   private readonly workflowRunId?: string
   private readonly traceId?: string
@@ -164,7 +164,7 @@ export class HermesMCPClient {
   /** stdout 可读流（用于直接 pipe 到 SSE 等场景）。 */
   readonly stdout: ReadableStream<Uint8Array> | null
 
-  constructor(child: ChildProcess, options: McpClientOptions = {}) {
+  constructor(child: ChildProcess, options: McpClientOptions) {
     this.child = child
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000
     this.debug = options.debug ?? false
@@ -269,7 +269,7 @@ export class HermesMCPClient {
   ): Promise<unknown> {
     const startMs = Date.now()
     const callTraceId = this.traceId ?? crypto.randomUUID()
-    const wsId = this.workspaceId ?? "default"
+    const wsId = this.workspaceId
     const tId = this.taskId ?? "mcp-standalone"
     const wfRunId = this.workflowRunId ?? "mcp-standalone"
     const connId = this.connectorId ?? `mcp:${toolName}`
@@ -401,7 +401,7 @@ export class HermesMCPClient {
    *
    * 默认声明：automationLevel=L2（半自动，与连接器 email/api/crm/erp 类一致）、
    * riskLevel=medium（外部工具调用）。workspace 允许等级 ≥ L2 时零行为变化；
-   * 无 workspaceId 的调用（wsId="default"）在 guardrail 中亦回退 L2 放行。
+   * wsId 由调用方显式提供（TaskEnvelope 契约必填），guardrail 不再回退共享 workspace。
    */
   private async enforceCallToolGate(args: {
     toolName: string

@@ -88,7 +88,8 @@ const TYPE_LABEL: Record<string, string> = {
 
 export default function IncidentsPage() {
   const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作 queryKey 隔离）
+  const workspaceId = workspace?.id ?? ""
 
   const [severityFilter, setSeverityFilter] = useState<"all" | "low" | "medium" | "high" | "critical">(
     "all",
@@ -169,7 +170,7 @@ export default function IncidentsPage() {
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm font-semibold"
+                  ? "bg-primary text-primary-foreground border-primary  font-semibold"
                   : "border-border text-muted-foreground hover:bg-accent/40",
               )}
             >
@@ -217,7 +218,7 @@ export default function IncidentsPage() {
           ))}
         </div>
       ) : incidents.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Activity className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Incident</h3>
           <p className="text-xs text-muted-foreground mt-1">

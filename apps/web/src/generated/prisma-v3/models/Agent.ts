@@ -577,14 +577,14 @@ export type AgentCreateInput = {
   leaseStatus?: string | null
   runtimeHealth?: string | null
   harnessConfigJson?: string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
 }
 
 export type AgentUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   role: string
   description: string
@@ -692,7 +692,7 @@ export type AgentUncheckedUpdateInput = {
 
 export type AgentCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   role: string
   description: string
@@ -1149,13 +1149,13 @@ export type AgentCreateWithoutRunLogsInput = {
   leaseStatus?: string | null
   runtimeHealth?: string | null
   harnessConfigJson?: string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
 }
 
 export type AgentUncheckedCreateWithoutRunLogsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   role: string
   description: string
@@ -1305,13 +1305,13 @@ export type AgentCreateWithoutSkillBindingsInput = {
   leaseStatus?: string | null
   runtimeHealth?: string | null
   harnessConfigJson?: string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
 }
 
 export type AgentUncheckedCreateWithoutSkillBindingsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   role: string
   description: string

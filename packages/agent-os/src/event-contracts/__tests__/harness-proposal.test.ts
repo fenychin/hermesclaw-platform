@@ -100,10 +100,9 @@ describe("HarnessProposal（AGENTS §3.3 升级提案）", () => {
     expect(parsed.evidence).toEqual([])
   })
 
-  it("workspaceId 缺省为 default", () => {
+  it("workspaceId 缺失被拒（fail-closed，禁止静默归属共享 workspace）", () => {
     const { workspaceId, ...rest } = valid
-    const parsed = HarnessProposalSchema.parse(rest)
-    expect(parsed.workspaceId).toBe("default")
+    expect(() => HarnessProposalSchema.parse(rest)).toThrow()
   })
 })
 

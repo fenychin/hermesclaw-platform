@@ -275,7 +275,7 @@ export type ShotSelectionScalarWhereWithAggregatesInput = {
 
 export type ShotSelectionCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   selectedCandidateId: string
@@ -287,7 +287,7 @@ export type ShotSelectionCreateInput = {
 
 export type ShotSelectionUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   selectedCandidateId: string
@@ -323,7 +323,7 @@ export type ShotSelectionUncheckedUpdateInput = {
 
 export type ShotSelectionCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   scriptId: string
   shotId: string
   selectedCandidateId: string

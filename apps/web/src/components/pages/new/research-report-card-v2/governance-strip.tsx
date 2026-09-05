@@ -53,9 +53,9 @@ interface FieldRow {
 
 const TONE_CLASSES: Record<FieldRow["tone"], string> = {
   neutral: "bg-muted/40 text-muted-foreground border-border/60",
-  warn: "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border-amber-300/50",
-  info: "bg-sky-50 dark:bg-sky-900/20 text-sky-700 dark:text-sky-300 border-sky-300/40",
-  danger: "bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border-red-300/50",
+  warn: "bg-warning/10 text-warning border-warning/20",
+  info: "bg-info/10 text-info border-info/20",
+  danger: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
 export interface GovernanceStripProps {

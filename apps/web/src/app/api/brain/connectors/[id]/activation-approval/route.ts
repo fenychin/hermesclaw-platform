@@ -22,7 +22,7 @@ import {
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const actor = ctx.userId || "system";
 
     // 路径参数从 route 路径中提取（与其他 [id] 路由同模式）

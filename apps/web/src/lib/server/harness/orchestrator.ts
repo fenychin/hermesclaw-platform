@@ -66,7 +66,7 @@ const defaultDeps: HarnessEvalDeps = {
  * 执行一次 Harness 评估。
  *
  * @param triggeredBy 触发来源：auto（定时/cron）| manual（人工触发）
- * @param workspaceId 工作空间 ID（默认 "default"）
+ * @param workspaceId 工作空间 ID（必填，调用方显式提供，禁止默认值）
  * @param deps 可注入依赖（默认使用真实 Prisma / selectModel / analyzeHarnessLogs），供测试 mock
  */
 export async function runHarnessEvaluation(

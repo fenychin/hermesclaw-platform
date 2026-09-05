@@ -123,27 +123,27 @@ function extractApiVersion(raw: any): string {
 }
 
 function getActionLabel(action: string): { label: string; color: string } {
-  if (action.includes("install.started")) return { label: "安装开始", color: "text-blue-400" };
-  if (action.includes("install.warning")) return { label: "安装警告", color: "text-yellow-400" };
+  if (action.includes("install.started")) return { label: "安装开始", color: "text-info" };
+  if (action.includes("install.warning")) return { label: "安装警告", color: "text-warning" };
   if (action.includes("install.failed") || action.includes("installation failed"))
-    return { label: "安装失败", color: "text-red-400" };
+    return { label: "安装失败", color: "text-destructive" };
   if (action.includes("installed") || action.includes("pack.installed"))
-    return { label: "安装完成", color: "text-green-400" };
-  if (action.includes("activate.started")) return { label: "激活开始", color: "text-blue-400" };
+    return { label: "安装完成", color: "text-success" };
+  if (action.includes("activate.started")) return { label: "激活开始", color: "text-info" };
   if (action.includes("activated") || action.includes("pack.activate"))
-    return { label: "激活完成", color: "text-green-400" };
-  if (action.includes("deactivate.started")) return { label: "停用开始", color: "text-orange-400" };
+    return { label: "激活完成", color: "text-success" };
+  if (action.includes("deactivate.started")) return { label: "停用开始", color: "text-warning" };
   if (action.includes("deactivated") || action.includes("pack.deactivate"))
-    return { label: "停用完成", color: "text-yellow-400" };
-  if (action.includes("rollback.started")) return { label: "回滚开始", color: "text-purple-400" };
-  if (action.includes("rollback.completed")) return { label: "回滚完成", color: "text-green-400" };
+    return { label: "停用完成", color: "text-warning" };
+  if (action.includes("rollback.started")) return { label: "回滚开始", color: "text-brand" };
+  if (action.includes("rollback.completed")) return { label: "回滚完成", color: "text-success" };
   if (action.includes("rollback.failed") || action.includes("回滚失败"))
-    return { label: "回滚失败", color: "text-red-400" };
-  if (action.includes("uninstall.started")) return { label: "卸载开始", color: "text-orange-400" };
+    return { label: "回滚失败", color: "text-destructive" };
+  if (action.includes("uninstall.started")) return { label: "卸载开始", color: "text-warning" };
   if (action.includes("uninstalled")) return { label: "卸载完成", color: "text-muted-foreground" };
-  if (action.includes("capability.registered")) return { label: "能力注册", color: "text-blue-300" };
+  if (action.includes("capability.registered")) return { label: "能力注册", color: "text-info" };
   if (action.includes("capability.deprecated")) return { label: "能力废弃", color: "text-muted-foreground" };
-  if (action.includes("capability.reactivated")) return { label: "能力恢复", color: "text-green-300" };
+  if (action.includes("capability.reactivated")) return { label: "能力恢复", color: "text-success" };
   return { label: action, color: "text-muted-foreground" };
 }
 
@@ -159,17 +159,17 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
   > = {
     installing: {
       label: "安装中",
-      className: "bg-blue-500/10 text-blue-500 border-blue-500/20",
+      className: "bg-info/10 text-info border-info/20",
       icon: <Loader2 className="size-3 animate-spin" />,
     },
     installed: {
       label: "已安装",
-      className: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+      className: "bg-success/10 text-success border-success/20",
       icon: <CheckCircle2 className="size-3" />,
     },
     uninstalling: {
       label: "卸载中",
-      className: "bg-orange-500/10 text-orange-500 border-orange-500/20",
+      className: "bg-warning/10 text-warning border-warning/20",
       icon: <Loader2 className="size-3 animate-spin" />,
     },
     uninstalled: {
@@ -179,7 +179,7 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
     },
     failed: {
       label: "失败",
-      className: "bg-red-500/10 text-red-500 border-red-500/20",
+      className: "bg-destructive/10 text-destructive border-destructive/20",
       icon: <AlertTriangle className="size-3" />,
     },
     deprecated: {
@@ -189,7 +189,7 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
     },
     paused: {
       label: "已停用",
-      className: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
+      className: "bg-warning/10 text-warning border-warning/20",
       icon: <XCircle className="size-3" />,
     },
   };
@@ -266,10 +266,10 @@ function PackTimeline({ packId }: { packId: string }) {
               className={cn(
                 "mt-0.5 size-1.5 rounded-full shrink-0",
                 log.status === "success"
-                  ? "bg-emerald-400"
+                  ? "bg-success"
                   : log.status === "failed"
-                    ? "bg-red-400"
-                    : "bg-yellow-400"
+                    ? "bg-destructive"
+                    : "bg-warning"
               )}
             />
             <span className={cn("font-medium shrink-0 min-w-[64px]", color)}>
@@ -330,11 +330,11 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
   return (
     <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
       {/* 数字员工模板 */}
-      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Sparkles className="size-3.5 text-purple-500" />
+          <Sparkles className="size-3.5 text-brand" />
           <span>数字员工模板</span>
-          <span className="ml-auto text-[10px] bg-purple-500/10 text-purple-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-brand/10 text-brand px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayAgents.length}
           </span>
         </div>
@@ -363,11 +363,11 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 技能组件 */}
-      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Zap className="size-3.5 text-amber-500" />
+          <Zap className="size-3.5 text-warning" />
           <span>技能组件</span>
-          <span className="ml-auto text-[10px] bg-amber-500/10 text-amber-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displaySkills.length}
           </span>
         </div>
@@ -377,10 +377,10 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/5 border border-amber-500/10 text-[10px] text-amber-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-warning/5 border border-warning/10 text-[10px] text-warning font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-amber-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-warning/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
@@ -390,11 +390,11 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 工作流模板 */}
-      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Boxes className="size-3.5 text-emerald-500" />
+          <Boxes className="size-3.5 text-success" />
           <span>工作流模板</span>
-          <span className="ml-auto text-[10px] bg-emerald-500/10 text-emerald-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayWorkflows.length}
           </span>
         </div>
@@ -404,10 +404,10 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/5 border border-emerald-500/10 text-[10px] text-emerald-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-success/5 border border-success/10 text-[10px] text-success font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-emerald-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-success/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
@@ -417,11 +417,11 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 系统连接器 */}
-      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Package className="size-3.5 text-blue-500" />
+          <Package className="size-3.5 text-info" />
           <span>系统连接器</span>
-          <span className="ml-auto text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-info/10 text-info px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayConnectors.length}
           </span>
         </div>
@@ -431,10 +431,10 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-blue-500/5 border border-blue-500/10 text-[10px] text-blue-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-info/5 border border-info/10 text-[10px] text-info font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-blue-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-info/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
@@ -510,8 +510,8 @@ function PackCard({
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-2xl border p-5 flex flex-col gap-4 transition-all duration-200",
-        isInstalled && "border-emerald-500/20 ring-1 ring-emerald-500/10"
+        "bg-card border-border rounded-lg border p-5 flex flex-col gap-4 transition-all duration-200",
+        isInstalled && "border-success/20 ring-1 ring-success/10"
       )}
     >
       {/* 顶部：名称 + 版本 + 状态 + 兼容性 */}
@@ -549,7 +549,7 @@ function PackCard({
               {isInstalled && compatibleHermesApi && (
                 <>
                   <span className="text-hint">·</span>
-                  <span className="inline-flex items-center gap-1 text-[9px] bg-blue-500/5 border border-blue-500/10 rounded px-1.5 py-0.5 font-mono text-blue-500">
+                  <span className="inline-flex items-center gap-1 text-[9px] bg-info/5 border border-info/10 rounded px-1.5 py-0.5 font-mono text-info">
                     <Shield className="size-2.5" />
                     ORRIX API {compatibleHermesApi}
                   </span>
@@ -573,7 +573,7 @@ function PackCard({
               type="button"
               onClick={() => onInstall(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Sparkles className="size-3" />
               升级
@@ -586,7 +586,7 @@ function PackCard({
               type="button"
               onClick={() => onActivate(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Zap className="size-3" />
               启用
@@ -599,7 +599,7 @@ function PackCard({
               type="button"
               onClick={() => onDeactivate(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-yellow-500 hover:bg-yellow-500/10 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-warning hover:bg-warning/10 transition-colors disabled:opacity-50"
             >
               <XCircle className="size-3" />
               停用
@@ -612,7 +612,7 @@ function PackCard({
               type="button"
               onClick={() => onRollback(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-purple-500 hover:bg-purple-500/10 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/10 transition-colors disabled:opacity-50"
             >
               <ArrowLeftRight className="size-3" />
               回滚
@@ -625,7 +625,7 @@ function PackCard({
               type="button"
               onClick={() => onUninstall(available.packId, installation!.packVersion)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
             >
               <Trash2 className="size-3" />
               卸载
@@ -641,7 +641,7 @@ function PackCard({
               type="button"
               onClick={() => onInstall(available.packId)}
               disabled={operating}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               {operating ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -653,7 +653,7 @@ function PackCard({
           )}
 
           {isTransitioning && (
-            <Loader2 className="size-4 animate-spin text-blue-500" />
+            <Loader2 className="size-4 animate-spin text-info" />
           )}
         </div>
       </div>
@@ -668,7 +668,7 @@ function PackCard({
         <div className="flex items-center gap-4">
           {/* 智能体数 */}
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Sparkles className="size-3 text-purple-500" />
+            <Sparkles className="size-3 text-brand" />
             <span>{available.agentCount} 智能体</span>
           </div>
           {/* 能力数 */}
@@ -695,7 +695,7 @@ function PackCard({
             <button
               type="button"
               onClick={() => setTimelineExpanded(!timelineExpanded)}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-purple-500 transition-colors"
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-brand transition-colors"
             >
               <History className="size-3.5" />
               <span>事件时间线</span>
@@ -731,7 +731,7 @@ function PackCard({
       {timelineExpanded && (
         <div className="border-t border-border/30 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 mb-2">
-            <History className="size-3.5 text-purple-500" />
+            <History className="size-3.5 text-brand" />
             <span>安装 / 激活 / 回滚事件</span>
           </div>
           <PackTimeline packId={available.packId} />
@@ -745,7 +745,7 @@ function PackCard({
 
       {/* 错误消息 */}
       {isFailed && installation?.errorMessage && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <div>
             <span className="font-semibold">安装失败：</span>
@@ -1136,21 +1136,21 @@ export default function IndustryPacksPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="搜索行业包"
             aria-label="搜索行业包"
-            className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
+            className="w-full rounded-lg border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
           />
         </div>
 
         {/* P3-2：初始加载错误反馈（原实现仅 console.error，用户无可见反馈） */}
         {fetchError && (
-          <div className="w-full p-4 border border-red-500/20 bg-red-500/5 rounded-2xl flex items-start gap-2.5 text-sm text-red-500">
+          <div className="w-full p-4 border border-destructive/20 bg-destructive/5 rounded-lg flex items-start gap-2.5 text-sm text-destructive">
             <AlertTriangle className="size-5 shrink-0 mt-0.5" />
             <div className="flex-1">
               <span className="font-semibold">数据加载失败：</span>
-              <span className="text-red-500/80 ml-1">{fetchError}</span>
+              <span className="text-destructive/80 ml-1">{fetchError}</span>
               <button
                 type="button"
                 onClick={() => fetchAll()}
-                className="ml-3 underline text-xs text-red-500 hover:text-red-600"
+                className="ml-3 underline text-xs text-destructive hover:text-destructive"
               >
                 重试
               </button>
@@ -1160,7 +1160,7 @@ export default function IndustryPacksPage() {
 
         {/* 多 pack 同时激活警告 */}
         {activeIndustryPacks.length > 1 && (
-          <div className="w-full p-4 border border-red-500/20 bg-red-500/5 rounded-2xl flex items-center gap-2.5 text-sm text-red-500">
+          <div className="w-full p-4 border border-destructive/20 bg-destructive/5 rounded-lg flex items-center gap-2.5 text-sm text-destructive">
             <AlertTriangle className="size-5 shrink-0" />
             <div>
               <span className="font-semibold">系统警告：</span>
@@ -1175,13 +1175,13 @@ export default function IndustryPacksPage() {
         {toast && (
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
+              "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
               toast.type === "success" &&
-                "border-emerald-500/20 bg-emerald-500/10 text-emerald-500",
+                "border-success/20 bg-success/10 text-success",
               toast.type === "error" &&
-                "border-red-500/20 bg-red-500/5 text-red-500",
+                "border-destructive/20 bg-destructive/5 text-destructive",
               toast.type === "info" &&
-                "border-blue-500/20 bg-blue-500/5 text-blue-500"
+                "border-info/20 bg-info/5 text-info"
             )}
           >
             {toast.type === "success" ? (
@@ -1201,7 +1201,7 @@ export default function IndustryPacksPage() {
             {[1, 2].map((i) => (
               <div
                 key={i}
-                className="bg-card border-border animate-pulse rounded-2xl border p-5 h-40"
+                className="bg-card border-border animate-pulse rounded-lg border p-5 h-40"
               />
             ))}
           </div>

@@ -65,7 +65,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
         x={x} y={y}
         textAnchor="middle"
         dominantBaseline="middle"
-        className="fill-zinc-400 text-[6px]"
+        className="fill-muted-foreground text-[6px]"
         fontSize="6"
       >
         {dim.label.length > 4 ? dim.label.slice(0, 4) : dim.label}
@@ -101,7 +101,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
         x={x + offsetX} y={y + offsetY}
         textAnchor="middle"
         dominantBaseline="middle"
-        className="fill-zinc-300 text-[5px]"
+        className="fill-muted-foreground text-[5px]"
         fontSize="5"
       >
         {dim.value}
@@ -131,18 +131,18 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
 function SignalItem({ signal }: { signal: IntelSignalDetected }) {
   const levelColor =
     signal.threatLevel === "L3"
-      ? "border-red-500/50 bg-red-500/10"
+      ? "border-destructive/50 bg-destructive/10"
       : signal.threatLevel === "L2"
-        ? "border-orange-500/50 bg-orange-500/10"
-        : "border-zinc-700 bg-zinc-900/50"
+        ? "border-warning/50 bg-warning/10"
+        : "border-border bg-muted/50"
 
   return (
     <div className={`border rounded px-2.5 py-1.5 text-xs ${levelColor}`} role="listitem">
       <div className="flex items-center justify-between">
-        <span className="text-zinc-300 truncate">{signal.title}</span>
-        <span className="text-zinc-600 font-mono text-[10px]">{signal.threatLevel}</span>
+        <span className="text-foreground truncate">{signal.title}</span>
+        <span className="text-muted-foreground/70 font-mono text-[10px]">{signal.threatLevel}</span>
       </div>
-      <div className="flex items-center gap-2 mt-0.5 text-zinc-500">
+      <div className="flex items-center gap-2 mt-0.5 text-muted-foreground">
         <span>{signal.source ?? "—"}</span>
         <span>{(signal.confidence * 100).toFixed(0)}%</span>
       </div>
@@ -195,12 +195,12 @@ export function Panel1StrategicAwareness() {
     : null
 
   return (
-    <Card className="h-full border-zinc-800 bg-zinc-950/60 flex flex-col" aria-label="战略态势感知面板">
+    <Card className="h-full border-border bg-background flex flex-col" aria-label="战略态势感知面板">
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between">
           <span>战略态势感知</span>
           {snapshotTime && (
-            <span className="text-[10px] text-zinc-600 font-normal">
+            <span className="text-[10px] text-muted-foreground/70 font-normal">
               更新于 {snapshotTime}
             </span>
           )}
@@ -210,7 +210,7 @@ export function Panel1StrategicAwareness() {
         {/* 8 维极坐标雷达 */}
         <section aria-label="8维雷达得分">
           <div className="flex items-center justify-between mb-1.5">
-            <h4 className="text-[11px] text-zinc-500">雷达得分</h4>
+            <h4 className="text-[11px] text-muted-foreground">雷达得分</h4>
             {/* P1-14: 展示 skill 输出的 db-fallback 降级状态徽章（AGENTS.md §9.4） */}
             {isDbFallback && (
               <Badge
@@ -224,7 +224,7 @@ export function Panel1StrategicAwareness() {
             {radarMode === "llm+tavily" && (
               <Badge
                 variant="outline"
-                className="h-4 px-1.5 text-[9px] font-medium border-emerald-500/40 text-emerald-400 bg-emerald-500/5"
+                className="h-4 px-1.5 text-[9px] font-medium border-success/40 text-success bg-success/5"
                 title="雷达评分由 Tavily + LLM 实时生成，数据可信度高"
               >
                 LLM·实时
@@ -233,7 +233,7 @@ export function Panel1StrategicAwareness() {
             {isNoData && !isLoading && (
               <Badge
                 variant="outline"
-                className="h-4 px-1.5 text-[9px] font-medium border-zinc-700 text-zinc-500"
+                className="h-4 px-1.5 text-[9px] font-medium border-border text-muted-foreground"
                 title="等待 A1 Agent 产出雷达评分"
               >
                 等待数据
@@ -243,13 +243,13 @@ export function Panel1StrategicAwareness() {
           {isLoading ? (
             <div className="space-y-1.5">
               {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-4 w-full bg-zinc-800" />
+                <Skeleton key={i} className="h-4 w-full bg-muted" />
               ))}
             </div>
           ) : hasRadarData ? (
             <PolarRadar dimensions={radar} />
           ) : (
-            <div className="h-40 flex items-center justify-center text-[10px] text-zinc-600 italic">
+            <div className="h-40 flex items-center justify-center text-[10px] text-muted-foreground/70 italic">
               等待 A1 Agent 产出
             </div>
           )}
@@ -257,20 +257,20 @@ export function Panel1StrategicAwareness() {
 
         {/* 政策热词矩阵 */}
         <section aria-label="政策热词矩阵">
-          <h4 className="text-[11px] text-zinc-500 mb-1.5">政策热词</h4>
+          <h4 className="text-[11px] text-muted-foreground mb-1.5">政策热词</h4>
           <div className="flex flex-wrap gap-1.5" role="list">
             {hotWords.length === 0 ? (
-              <p className="text-[10px] text-zinc-600 italic">等待信号事件…</p>
+              <p className="text-[10px] text-muted-foreground/70 italic">等待信号事件…</p>
             ) : (
               hotWords.map((hw) => (
                 <span
                   key={hw.word}
-                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-zinc-800 text-zinc-300"
+                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-muted text-muted-foreground"
                   role="listitem"
                   aria-label={`${hw.word} 热度${hw.heat}`}
                 >
                   {hw.word}
-                  <span className="ml-1 text-zinc-600">{hw.heat}</span>
+                  <span className="ml-1 text-muted-foreground/70">{hw.heat}</span>
                 </span>
               ))
             )}
@@ -279,11 +279,11 @@ export function Panel1StrategicAwareness() {
 
         {/* 战术信号流 */}
         <section aria-label="战术信号流">
-          <h4 className="text-[11px] text-zinc-500 mb-1.5">
+          <h4 className="text-[11px] text-muted-foreground mb-1.5">
             战术信号 {displaySignals.length > 0 && `(${displaySignals.length})`}
           </h4>
           {displaySignals.length === 0 ? (
-            <p className="text-xs text-zinc-600 italic">等待信号事件…</p>
+            <p className="text-xs text-muted-foreground/70 italic">等待信号事件…</p>
           ) : (
             <div className="space-y-1 max-h-48 overflow-auto" role="list">
               {displaySignals.map((s, i) => (

@@ -353,7 +353,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           />
           <div className="self-start md:self-auto flex items-center gap-2.5">
             {workspace && (
-              <div className="flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-xl px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm shadow-sm">
+              <div className="flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-lg px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm ">
                 <Shield className="size-4 text-primary animate-pulse" />
                 <span>自动授权最高等级：</span>
                 <span className="bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded text-[10px] font-bold">
@@ -413,7 +413,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
                   proposalFilter === "all"
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-primary text-primary-foreground "
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
@@ -479,11 +479,11 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             {isProposalsLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-44 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+                  <div key={i} className="h-44 bg-accent/30 rounded-lg animate-pulse border border-border/40" />
                 ))}
               </div>
             ) : filteredProposals.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-2xl bg-card/10 text-center">
+              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-lg bg-card/10 text-center">
                 <ClipboardCheck className="size-10 text-muted-foreground opacity-50 mb-3" />
                 <h3 className="text-sm font-semibold text-foreground">
                   {proposalFilter === "all" ? "暂无任何提案" :
@@ -518,8 +518,8 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div
                       key={proposal.id}
                       className={cn(
-                        "bg-card border border-border rounded-xl p-5 overflow-hidden",
-                        "hover:border-primary/30 hover:shadow-md transition-all duration-200",
+                        "bg-card border border-border rounded-lg p-5 overflow-hidden",
+                        "hover:border-primary/30 hover: transition-all duration-200",
                         "flex flex-col justify-between space-y-4"
                       )}
                     >
@@ -622,7 +622,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     className={cn(
                       "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border border-transparent",
                       checkpointFilter === t.value
-                        ? "bg-primary text-primary-foreground shadow-sm font-semibold"
+                        ? "bg-primary text-primary-foreground  font-semibold"
                         : "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
                     )}
                   >
@@ -648,23 +648,23 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             {isCheckpointsLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[1, 2].map((i) => (
-                  <div key={i} className="h-44 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+                  <div key={i} className="h-44 bg-accent/30 rounded-lg animate-pulse border border-border/40" />
                 ))}
               </div>
             ) : hasFetchError ? (
-              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-2xl bg-card/10 text-center">
+              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-lg bg-card/10 text-center">
                 <AlertCircle className="size-10 text-danger opacity-80 mb-3" />
                 <h3 className="text-sm font-semibold text-foreground">数据加载失败</h3>
                 <p className="text-xs text-muted-foreground mt-1 mb-4">网络请求或接口调用时遇到异常，请重试</p>
                 <button
                   onClick={() => fetchCheckpoints(checkpointFilter)}
-                  className="bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
+                  className="bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-semibold px-4 py-2 rounded-md transition-all  flex items-center gap-1.5"
                 >
                   <RefreshCw className="size-3.5" /> 点击重试
                 </button>
               </div>
             ) : checkpoints.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-2xl bg-card/10 text-center">
+              <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-lg bg-card/10 text-center">
                 <ClipboardCheck className="size-10 text-muted-foreground opacity-50 mb-3" />
                 <h3 className="text-sm font-semibold text-foreground">
                   {checkpointFilter === "pending" ? "暂无待审批项目" : 
@@ -695,7 +695,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div 
                       key={cp.id}
                       className={cn(
-                        "bg-card border border-border rounded-2xl p-5 overflow-hidden",
+                        "bg-card border border-border rounded-lg p-5 overflow-hidden",
                         "hover:border-primary/20 transition-all flex flex-col justify-between space-y-4",
                         isPending && isUrgent && "border-danger/30 hover:border-danger/50"
                       )}
@@ -715,7 +715,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                   : "bg-accent/40 text-muted-foreground border-border"
                               )}>
                                 <Clock className="size-3" />
-                                <span className={cn(isUrgent && "text-red-500")}>{formatCountdown(cp.remainingMs)}</span>
+                                <span className={cn(isUrgent && "text-destructive")}>{formatCountdown(cp.remainingMs)}</span>
                               </div>
                             )}
                           </div>
@@ -761,7 +761,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2 text-xs bg-accent/20 px-3 py-1.5 rounded-xl border border-border/40 select-all shrink-0">
+                          <div className="flex items-center gap-2 text-xs bg-accent/20 px-3 py-1.5 rounded-lg border border-border/40 select-all shrink-0">
                             <User className="size-3.5 text-hint" />
                             <span className="text-foreground font-medium font-mono text-[11px] break-all">
                               {cp.requestedBy}
@@ -801,7 +801,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                       setRejectComment("");
                                     }}
                                     className={cn(
-                                      "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
+                                      "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
                                       activeRejectId === cp.id && "border-danger text-danger bg-danger/5"
                                     )}
                                   >
@@ -811,7 +811,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                     type="button"
                                     disabled={isDeciding !== null}
                                     onClick={() => handleDecideCheckpoint(cp.id, "approved")}
-                                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50 min-h-[32px]"
+                                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors  disabled:opacity-50 min-h-[32px]"
                                   >
                                     {isDeciding === cp.id ? (
                                       <Loader2 className="size-3.5 animate-spin" />
@@ -835,7 +835,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                       setRejectComment("");
                                     }}
                                     className={cn(
-                                      "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
+                                      "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
                                       activeRejectId === cp.id && "border-danger text-danger bg-danger/5"
                                     )}
                                   >
@@ -845,7 +845,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                     type="button"
                                     disabled={isDeciding !== null}
                                     onClick={() => handleDecideCheckpoint(cp.id, "approved")}
-                                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50 min-h-[32px]"
+                                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors  disabled:opacity-50 min-h-[32px]"
                                   >
                                     {isDeciding === cp.id ? (
                                       <Loader2 className="size-3.5 animate-spin" />
@@ -866,7 +866,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
                         {/* 拒绝理由输入 */}
                         {activeRejectId === cp.id && (
-                          <div className="mt-4 bg-danger/5 border border-danger/20 rounded-xl p-4 space-y-3">
+                          <div className="mt-4 bg-danger/5 border border-danger/20 rounded-lg p-4 space-y-3">
                             <div className="flex justify-between items-center">
                               <span className="text-xs font-bold text-danger">拒绝动作备注 (必填)</span>
                               <span className="text-[10px] text-hint">提供该高危操作被拒绝的中止缘由</span>
@@ -876,7 +876,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               value={rejectComment}
                               onChange={(e) => setRejectComment(e.target.value)}
                               placeholder="请输入拒绝理由，例如：'检测到异常参数投放，取消该批量邮件发送。'..."
-                              className="w-full bg-card border border-border focus:border-danger rounded-xl p-3 text-xs text-foreground placeholder:text-muted-foreground outline-none resize-none"
+                              className="w-full bg-card border border-border focus:border-danger rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground outline-none resize-none"
                             />
                             <div className="flex justify-end gap-2 text-xs">
                               <button
@@ -891,7 +891,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               <button
                                 disabled={!rejectComment.trim() || isDeciding !== null}
                                 onClick={() => handleDecideCheckpoint(cp.id, "rejected", rejectComment)}
-                                className="bg-danger hover:bg-danger/90 text-white px-4 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50"
+                                className="bg-danger hover:bg-danger/90 text-destructive-foreground px-4 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50"
                               >
                                 确认拒绝
                               </button>
@@ -901,7 +901,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
                         {/* 详情 */}
                         {isExpanded && (
-                          <div className="mt-4 bg-accent/10 border border-border/50 rounded-xl p-4 space-y-3.5 text-xs text-muted-foreground">
+                          <div className="mt-4 bg-accent/10 border border-border/50 rounded-lg p-4 space-y-3.5 text-xs text-muted-foreground">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               <div className="space-y-1.5 min-w-0">
                                 <span className="text-hint">关联子任务 ID：</span>

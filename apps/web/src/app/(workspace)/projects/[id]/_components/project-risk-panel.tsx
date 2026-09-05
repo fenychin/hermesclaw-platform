@@ -70,7 +70,7 @@ export function ProjectRiskPanel({
 
   if (!hasContent) {
     return (
-      <div className={cn("bg-card border border-border rounded-xl p-4", className)}>
+      <div className={cn("bg-card border border-border rounded-lg p-4", className)}>
         <p className="text-hint text-xs text-center py-4">
           暂无风险分析数据。启动智能分析后将自动生成风险点与下一步建议。
         </p>
@@ -79,7 +79,7 @@ export function ProjectRiskPanel({
   }
 
   return (
-    <div className={cn("bg-card border border-border rounded-xl overflow-hidden", className)}>
+    <div className={cn("bg-card border border-border rounded-lg overflow-hidden", className)}>
       {/* 折叠头 */}
       <button
         type="button"

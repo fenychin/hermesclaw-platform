@@ -124,7 +124,7 @@ function ChartBlock({ chart, idx, onOpenSources }: ChartBlockProps) {
   if (!validation.ok) {
     return (
       <article
-        className="rounded-md border border-amber-300/60 bg-amber-50 dark:bg-amber-900/20 px-3 py-3 text-foreground"
+        className="rounded-md border border-warning/20 bg-warning/10 px-3 py-3 text-foreground"
         data-testid={`research-report-card-v2-chart-${idx}-degraded`}
         aria-label={`图表数据不完整:${chart.title}`}
       >
@@ -136,7 +136,7 @@ function ChartBlock({ chart, idx, onOpenSources }: ChartBlockProps) {
               {chart.questionAnswered}
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300/40 bg-amber-100/70 dark:bg-amber-900/40 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-warning/20 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning">
             <AlertCircle className="size-3" aria-hidden="true" />
             图表已降级为文本
           </span>

@@ -95,10 +95,10 @@ interface ExecutionSummary {
 }
 
 const riskLevelColors: Record<string, string> = {
-  low: "bg-emerald-100 text-emerald-700",
-  medium: "bg-amber-100 text-amber-700",
-  high: "bg-orange-100 text-orange-700",
-  critical: "bg-rose-100 text-rose-700",
+  low: "bg-success/10 text-success",
+  medium: "bg-warning/10 text-warning",
+  high: "bg-warning/25 text-warning",
+  critical: "bg-destructive/10 text-destructive",
 };
 
 export default function ScenarioEvidenceClient({
@@ -357,7 +357,7 @@ export default function ScenarioEvidenceClient({
           value={
             resolution?.riskLevel ? (
               <span
-                className={`rounded px-2 py-0.5 text-xs ${riskLevelColors[resolution.riskLevel] ?? "bg-zinc-100 text-zinc-700"}`}
+                className={`rounded px-2 py-0.5 text-xs ${riskLevelColors[resolution.riskLevel] ?? "bg-muted/60 text-muted-foreground"}`}
               >
                 {resolution.riskLevel}
               </span>
@@ -425,11 +425,11 @@ export default function ScenarioEvidenceClient({
                 >
                   <div className="mt-0.5">
                     {e.status === "completed" ? (
-                      <CheckCircle2 className="size-3 text-emerald-600" />
+                      <CheckCircle2 className="size-3 text-success" />
                     ) : e.status === "failed" ? (
-                      <XCircle className="size-3 text-rose-600" />
+                      <XCircle className="size-3 text-destructive" />
                     ) : (
-                      <Clock className="size-3 text-blue-600" />
+                      <Clock className="size-3 text-info" />
                     )}
                   </div>
                   <div className="flex-1">
@@ -527,11 +527,11 @@ function StatusCard({
 function WorkflowRunSummary({ run }: { run: WorkflowRun }) {
   const statusIcon =
     run.status === "completed" ? (
-      <CheckCircle2 className="size-4 text-emerald-600" />
+      <CheckCircle2 className="size-4 text-success" />
     ) : run.status === "failed" ? (
-      <XCircle className="size-4 text-rose-600" />
+      <XCircle className="size-4 text-destructive" />
     ) : (
-      <Clock className="size-4 text-blue-600" />
+      <Clock className="size-4 text-info" />
     );
 
   return (
@@ -550,7 +550,7 @@ function WorkflowRunSummary({ run }: { run: WorkflowRun }) {
         )}
       </div>
       {run.errorSummary && (
-        <div className="mt-2 rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+        <div className="mt-2 rounded border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
           {run.errorSummary}
         </div>
       )}
@@ -563,9 +563,9 @@ function SummaryView({ summary }: { summary: ExecutionSummary }) {
     <div className="space-y-2 text-sm">
       <div className="flex items-center gap-2">
         {summary.finalStatus === "completed" ? (
-          <CheckCircle2 className="size-4 text-emerald-600" />
+          <CheckCircle2 className="size-4 text-success" />
         ) : (
-          <XCircle className="size-4 text-rose-600" />
+          <XCircle className="size-4 text-destructive" />
         )}
         <span>最终状态：{summary.finalStatus}</span>
       </div>
@@ -581,7 +581,7 @@ function SummaryView({ summary }: { summary: ExecutionSummary }) {
         </div>
       )}
       {summary.error && (
-        <div className="rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+        <div className="rounded border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
           {summary.error}
         </div>
       )}

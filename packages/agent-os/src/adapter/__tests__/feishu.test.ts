@@ -2,8 +2,8 @@
  * FeishuChannelAdapter 单元测试
  *
  * 覆盖：
- * 1. URL verification challenge（明文 JSON 模式）
- * 2. 普通事件 webhook 验签
+ * 1. URL verification challenge（明文 JSON 模式，token 比对）
+ * 2. 普通事件验签（fail-closed：无 encryptKey / 缺头 / 时间窗过期 / 签名不符 → false）
  * 3. 加密模式直接拒绝（暂未实现）
  * 4. parseIncomingMessage 文本消息
  * 5. parseIncomingMessage URL verification 占位返回
@@ -12,12 +12,19 @@
  */
 
 import { describe, it, expect } from "vitest"
+import { createHmac } from "node:crypto"
 import { FeishuChannelAdapter } from "../channel"
 
 const CREDS = {
   appId: "cli_test123",
   appSecret: "secret_test",
   verificationToken: "verify-token-abc",
+  encryptKey: "encrypt-key-xyz",
+}
+
+/** 飞书普通事件签名：base64(HMAC-SHA256(encryptKey, `${ts}${nonce}${rawBody}`)) */
+function feishuSignature(encryptKey: string, ts: string, nonce: string, rawBody: string): string {
+  return createHmac("sha256", encryptKey).update(`${ts}${nonce}${rawBody}`, "utf8").digest("base64")
 }
 
 describe("FeishuChannelAdapter", () => {
@@ -29,8 +36,7 @@ describe("FeishuChannelAdapter", () => {
         challenge: "abc123",
         token: CREDS.verificationToken,
       })
-      const headers = { "x-lark-request-timestamp": "1700000000", "x-lark-request-nonce": "n1" }
-      expect(adapter.verifyWebhook(headers, body)).toBe(true)
+      expect(adapter.verifyWebhook({}, body)).toBe(true)
     })
 
     it("url_verification 但 token 不匹配 → false", () => {
@@ -43,31 +49,82 @@ describe("FeishuChannelAdapter", () => {
       expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 
-    it("加密模式 (含 encrypt) → false", () => {
+    it("加密模式 (含 encrypt) → false（AES 解密未实现）", () => {
       const adapter = new FeishuChannelAdapter(CREDS)
       const body = JSON.stringify({ encrypt: "..." })
       expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 
-    it("普通事件但缺请求头 → false", () => {
-      const adapter = new FeishuChannelAdapter(CREDS)
-      const body = JSON.stringify({
-        schema: "2.0",
-        header: { event_type: "im.message.receive_v1" },
-        event: { sender: {}, message: {} },
-      })
-      expect(adapter.verifyWebhook({}, body)).toBe(false)
-    })
-
-    it("普通事件，请求头齐全 → true", () => {
-      const adapter = new FeishuChannelAdapter(CREDS)
+    it("未配置 encryptKey 时普通事件 → false（fail-closed）", () => {
+      const adapter = new FeishuChannelAdapter({ appId: "a", appSecret: "s", verificationToken: "t" })
       const body = JSON.stringify({
         schema: "2.0",
         header: { event_type: "im.message.receive_v1" },
         event: { sender: {}, message: {} },
       })
       const headers = { "x-lark-request-timestamp": "1700000000", "x-lark-request-nonce": "n1" }
-      expect(adapter.verifyWebhook(headers, body)).toBe(true)
+      expect(adapter.verifyWebhook(headers, body)).toBe(false)
+    })
+
+    it("普通事件缺请求头 → false", () => {
+      const adapter = new FeishuChannelAdapter(CREDS)
+      const body = JSON.stringify({
+        schema: "2.0",
+        header: { event_type: "im.message.receive_v1" },
+        event: { sender: {}, message: {} },
+      })
+      expect(adapter.verifyWebhook({}, body)).toBe(false)
+    })
+
+    it("普通事件签名正确（encryptKey 派生）→ true", () => {
+      const adapter = new FeishuChannelAdapter(CREDS)
+      const rawBody = JSON.stringify({
+        schema: "2.0",
+        header: { event_type: "im.message.receive_v1" },
+        event: { sender: {}, message: {} },
+      })
+      const ts = String(Math.floor(Date.now() / 1000))
+      const nonce = "n-abc"
+      const sig = feishuSignature(CREDS.encryptKey, ts, nonce, rawBody)
+      const headers = {
+        "x-lark-request-timestamp": ts,
+        "x-lark-request-nonce": nonce,
+        "x-lark-signature": sig,
+      }
+      expect(adapter.verifyWebhook(headers, rawBody)).toBe(true)
+    })
+
+    it("普通事件签名不符 → false", () => {
+      const adapter = new FeishuChannelAdapter(CREDS)
+      const rawBody = JSON.stringify({
+        schema: "2.0",
+        header: { event_type: "im.message.receive_v1" },
+        event: { sender: {}, message: {} },
+      })
+      const ts = String(Math.floor(Date.now() / 1000))
+      const headers = {
+        "x-lark-request-timestamp": ts,
+        "x-lark-request-nonce": "n-abc",
+        "x-lark-signature": "AAAAAA",
+      }
+      expect(adapter.verifyWebhook(headers, rawBody)).toBe(false)
+    })
+
+    it("普通事件时间窗过期（±5 分钟外）→ false", () => {
+      const adapter = new FeishuChannelAdapter(CREDS)
+      const rawBody = JSON.stringify({
+        schema: "2.0",
+        header: { event_type: "im.message.receive_v1" },
+        event: { sender: {}, message: {} },
+      })
+      const ts = String(Math.floor(Date.now() / 1000) - 600) // 10 分钟前
+      const sig = feishuSignature(CREDS.encryptKey, ts, "n-abc", rawBody)
+      const headers = {
+        "x-lark-request-timestamp": ts,
+        "x-lark-request-nonce": "n-abc",
+        "x-lark-signature": sig,
+      }
+      expect(adapter.verifyWebhook(headers, rawBody)).toBe(false)
     })
 
     it("body 非 JSON → false", () => {

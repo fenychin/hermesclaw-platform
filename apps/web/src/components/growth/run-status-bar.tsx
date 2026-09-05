@@ -69,7 +69,7 @@ export function GrowthRunStatusBar({ projection, simulated = false }: {
   const approvalPending = projection.approvalStatus === "pending";
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
       <Badge variant="outline" className={cn("text-[11px]", tone(projection.riskLevel))}>
         <AlertTriangle className="size-3 mr-1" />
         风险 {projection.riskLevel}

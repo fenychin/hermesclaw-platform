@@ -126,7 +126,7 @@ function TestResultModal({ isOpen, onClose, result, skillName }: TestResultModal
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="bg-card border border-border w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-card border border-border w-full max-w-2xl rounded-lg shadow-lg overflow-hidden flex flex-col max-h-[85vh]">
         {/* Modal 头部 */}
         <div className="px-6 py-4 border-b border-border/60 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -170,7 +170,7 @@ function TestResultModal({ isOpen, onClose, result, skillName }: TestResultModal
                 {copied ? "已复制" : "复制完整 JSON"}
               </button>
             </div>
-            <pre className="bg-black/40 text-foreground font-mono text-xs p-4 rounded-xl overflow-auto max-h-[50vh] border border-white/5 leading-relaxed whitespace-pre-wrap">
+            <pre className="bg-black/40 text-foreground font-mono text-xs p-4 rounded-lg overflow-auto max-h-[50vh] border border-white/5 leading-relaxed whitespace-pre-wrap">
               {JSON.stringify(result, null, 2)}
             </pre>
           </div>
@@ -181,7 +181,7 @@ function TestResultModal({ isOpen, onClose, result, skillName }: TestResultModal
           <button
             type="button"
             onClick={onClose}
-            className="bg-brand text-white text-xs font-semibold rounded-lg px-4 py-2 hover:bg-brand/90 transition-colors"
+            className="bg-brand text-brand-foreground text-xs font-semibold rounded-lg px-4 py-2 hover:bg-brand/90 transition-colors"
           >
             确定
           </button>
@@ -631,7 +631,7 @@ export function SkillDetailPanel({
 
         {/* ----「管理」折叠区：schema / 编辑 / 删除 / 校验 / 连接器 / 绑定 ---- */}
         {canManage && (
-          <section className="border border-border/60 rounded-xl overflow-hidden">
+          <section className="border border-border/60 rounded-lg overflow-hidden">
             <button
               type="button"
               onClick={() => setManageOpen((v) => !v)}
@@ -677,7 +677,7 @@ export function SkillDetailPanel({
                         type="button"
                         onClick={handleSave}
                         disabled={saving || nameValidation?.valid === false}
-                        className="inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-2.5 py-1.5 text-xs transition-colors font-medium disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 bg-brand text-brand-foreground rounded-lg px-2.5 py-1.5 text-xs transition-colors font-medium disabled:opacity-50"
                       >
                         {saving ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
                         保存
@@ -708,7 +708,7 @@ export function SkillDetailPanel({
                     >
                       <span
                         className={cn(
-                          "pointer-events-none inline-block size-5 rounded-full bg-white shadow transition-transform",
+                          "pointer-events-none inline-block size-5 rounded-full bg-white transition-transform",
                           skill.status === "active" ? "translate-x-5" : "translate-x-0",
                         )}
                       />
@@ -792,7 +792,7 @@ export function SkillDetailPanel({
 
                 {/* SDK warnings 提示横幅 */}
                 {mode === "view" && sdkWarnings.length > 0 && (
-                  <div className="space-y-1.5 rounded-xl border border-warning/30 bg-warning/5 p-3">
+                  <div className="space-y-1.5 rounded-lg border border-warning/30 bg-warning/5 p-3">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-warning">
                       <AlertTriangle className="size-3.5" />
                       SKILL.md 规范提示
@@ -848,31 +848,31 @@ export function SkillDetailPanel({
                           ))}
                         </div>
                         {pendingProposalCount > 0 && (
-                          <p className="text-amber-500 dark:text-amber-400 text-[11px] flex items-center gap-1">
+                          <p className="text-warning text-[11px] flex items-center gap-1">
                             <Clock className="size-3" />
                             {pendingProposalCount} 个智能体待审批绑定
                           </p>
                         )}
                         {unapprovedAgentCount > 0 && (
-                          <p className="text-orange-500 dark:text-orange-400 text-[11px] flex items-center gap-1">
+                          <p className="text-warning text-[11px] flex items-center gap-1">
                             <AlertCircle className="size-3" />
                             {unapprovedAgentCount} 个智能体已挂载（未走审批，建议补审批或解绑）
                           </p>
                         )}
                       </div>
                     ) : pendingProposalCount > 0 ? (
-                      <p className="text-amber-500 dark:text-amber-400 text-xs italic flex items-center gap-1.5">
+                      <p className="text-warning text-xs italic flex items-center gap-1.5">
                         <Clock className="size-3.5" />
                         {pendingProposalCount} 个智能体待审批绑定
                         {unapprovedAgentCount > 0 && (
-                          <span className="text-orange-500 dark:text-orange-400 ml-2 flex items-center gap-1">
+                          <span className="text-warning ml-2 flex items-center gap-1">
                             <AlertCircle className="size-3" />
                             另有 {unapprovedAgentCount} 个已挂载未走审批
                           </span>
                         )}
                       </p>
                     ) : unapprovedAgentCount > 0 ? (
-                      <p className="text-orange-500 dark:text-orange-400 text-xs italic flex items-center gap-1.5">
+                      <p className="text-warning text-xs italic flex items-center gap-1.5">
                         <AlertCircle className="size-3.5" />
                         {unapprovedAgentCount} 个智能体已挂载（未走审批，建议补审批或解绑）
                       </p>
@@ -916,7 +916,7 @@ export function SkillDetailPanel({
                                   className={cn(
                                     "shrink-0",
                                     isOk && "text-success",
-                                    isWarn && "text-amber-500 dark:text-amber-400",
+                                    isWarn && "text-warning",
                                     isErr && "text-danger"
                                   )}
                                 >
@@ -939,7 +939,7 @@ export function SkillDetailPanel({
                                 className={cn(
                                   "shrink-0 text-[11px] font-medium",
                                   isOk && "text-success",
-                                  isWarn && "text-amber-500 dark:text-amber-400",
+                                  isWarn && "text-warning",
                                   isErr && "text-danger"
                                 )}
                               >
@@ -960,7 +960,7 @@ export function SkillDetailPanel({
                 {/* 统计指标 */}
                 {mode === "view" && skill.stats && (
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-accent/30 border border-border/50 rounded-xl p-3 flex flex-col">
+                    <div className="bg-accent/30 border border-border/50 rounded-lg p-3 flex flex-col">
                       <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wide">
                         最近执行统计
                       </span>
@@ -968,7 +968,7 @@ export function SkillDetailPanel({
                         {skill.stats.callCount} 次调用
                       </span>
                     </div>
-                    <div className="bg-accent/30 border border-border/50 rounded-xl p-3 flex flex-col">
+                    <div className="bg-accent/30 border border-border/50 rounded-lg p-3 flex flex-col">
                       <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wide">
                         执行成功率
                       </span>
@@ -1068,7 +1068,7 @@ export function SkillDetailPanel({
                     type="button"
                     onClick={handleSaveFile}
                     disabled={savingFile}
-                    className="inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 bg-brand text-brand-foreground rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
                   >
                     {savingFile ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
                     保存
@@ -1116,7 +1116,7 @@ export function SkillDetailPanel({
                       className={cn(
                         "px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1",
                         fileMode === "preview"
-                          ? "bg-card text-foreground shadow-sm"
+                          ? "bg-card text-foreground ring-1 ring-border/60"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -1129,7 +1129,7 @@ export function SkillDetailPanel({
                       className={cn(
                         "px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1",
                         fileMode === "source"
-                          ? "bg-card text-foreground shadow-sm"
+                          ? "bg-card text-foreground ring-1 ring-border/60"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -1148,25 +1148,25 @@ export function SkillDetailPanel({
               onChange={(e) => setEditorContent(e.target.value)}
               disabled={savingFile}
               spellCheck={false}
-              className="w-full min-h-[320px] resize-y bg-black/40 text-foreground font-mono text-xs p-4 rounded-xl border border-white/5 leading-relaxed outline-none focus:border-brand/50"
+              className="w-full min-h-[320px] resize-y bg-black/40 text-foreground font-mono text-xs p-4 rounded-lg border border-white/5 leading-relaxed outline-none focus:border-brand/50"
             />
           ) : loadingFile ? (
-            <div className="min-h-[200px] flex flex-col items-center justify-center gap-2 text-muted-foreground border border-dashed border-border/50 rounded-2xl">
+            <div className="min-h-[200px] flex flex-col items-center justify-center gap-2 text-muted-foreground border border-dashed border-border/50 rounded-lg">
               <Loader2 className="size-6 animate-spin text-brand" />
               <span className="text-xs">加载文档…</span>
             </div>
           ) : fileContent ? (
             fileMode === "preview" ? (
-              <div className="prose prose-sm dark:prose-invert border border-border/40 rounded-2xl p-6 bg-accent/5 leading-relaxed whitespace-normal">
+              <div className="prose prose-sm dark:prose-invert border border-border/40 rounded-lg p-6 bg-accent/5 leading-relaxed whitespace-normal">
                 <MarkdownRenderer content={displayContent} />
               </div>
             ) : (
-              <pre className="font-mono text-xs overflow-auto bg-black/40 border border-white/5 p-4 rounded-xl leading-relaxed whitespace-pre-wrap">
+              <pre className="font-mono text-xs overflow-auto bg-black/40 border border-white/5 p-4 rounded-lg leading-relaxed whitespace-pre-wrap">
                 {fileContent}
               </pre>
             )
           ) : (
-            <p className="text-hint text-xs italic border border-dashed border-border/50 rounded-2xl p-6 text-center">
+            <p className="text-hint text-xs italic border border-dashed border-border/50 rounded-lg p-6 text-center">
               该技能暂无 SKILL.md 说明文档
             </p>
           )}

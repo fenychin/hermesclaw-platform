@@ -212,14 +212,14 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                   <button
                     disabled={isSubmitting}
                     onClick={() => handleAction("reject")}
-                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     <XCircle className="size-4" /> 拒绝提案
                   </button>
                   <button
                     disabled={isSubmitting}
                     onClick={handleApproveClick}
-                    className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
+                    className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors  disabled:opacity-50"
                   >
                     <CheckCircle2 className="size-4" /> 批准并加入灰度
                   </button>
@@ -257,7 +257,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                         setIsSubmitting(false);
                       }
                     }}
-                    className="bg-info hover:bg-info/95 text-info-foreground rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
+                    className="bg-info hover:bg-info/95 text-info-foreground rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors  disabled:opacity-50"
                     title="启动 Canary 灰度观察期（必填）"
                   >
                     <Activity className="size-4" /> 启动 Canary 灰度观察
@@ -265,7 +265,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                   <button
                     disabled={isSubmitting}
                     onClick={() => handleAction("reject")}
-                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     <XCircle className="size-4" /> 拒绝提案
                   </button>
@@ -277,14 +277,14 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                   <button
                     disabled={isSubmitting}
                     onClick={() => handleAction("reject")}
-                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     <XCircle className="size-4" /> 终止并拒绝
                   </button>
                   <button
                     disabled={isSubmitting}
                     onClick={() => handleAction("rollback")}
-                    className="bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger rounded-md px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     <RotateCcw className="size-4 animate-spin-hover" /> 撤销回滚 (Rollback)
                   </button>
@@ -295,19 +295,19 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
 
           {/* 看板基本字段网格 */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-card border border-border rounded-xl p-4 space-y-1">
+            <div className="bg-card border border-border rounded-lg p-4 space-y-1">
               <span className="text-[10px] text-hint flex items-center gap-1">
                 <Layers className="size-3.5" /> 升级组件类型
               </span>
               <p className="text-foreground text-sm font-semibold">{proposal.proposedChange?.targetComponent}</p>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 space-y-1">
+            <div className="bg-card border border-border rounded-lg p-4 space-y-1">
               <span className="text-[10px] text-hint flex items-center gap-1">
                 <Activity className="size-3.5" /> 预期降低指标影响
               </span>
               <p className="text-foreground text-sm font-semibold">{proposal.estimatedImpact}</p>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 space-y-1">
+            <div className="bg-card border border-border rounded-lg p-4 space-y-1">
               <span className="text-[10px] text-hint flex items-center gap-1">
                 <UserCheck className="size-3.5" /> 需要人类审批审核
               </span>
@@ -317,7 +317,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
 
           {/* Canary 灰度指标实时监控卡片 */}
           {proposal.status === "canary" && metrics && (
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+            <div className="bg-card border border-border rounded-lg p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Activity className="size-4 text-info animate-pulse" />
@@ -360,7 +360,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
               </div>
 
               {metrics.totalLogs >= 5 && metrics.errorRate > abortThreshold && (
-                <div className="bg-danger/10 border border-danger/20 rounded-xl p-3 flex gap-2">
+                <div className="bg-danger/10 border border-danger/20 rounded-lg p-3 flex gap-2">
                   <ShieldAlert className="text-danger size-4 shrink-0 mt-0.5" />
                   <div>
                     <p className="text-danger text-xs font-bold">灰度期失败率超标报警</p>
@@ -399,7 +399,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col">
+              <div className="bg-card border border-border rounded-lg overflow-hidden flex flex-col">
                 <div className="bg-accent/40 border-b border-border px-4 py-3 flex items-center justify-between">
                   <span className="text-foreground text-xs font-bold flex items-center gap-1">
                     <Terminal className="size-3.5 text-muted-foreground" />
@@ -463,7 +463,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                 </div>
               </div>
 
-              <div className="bg-primary/5 border border-primary/20 rounded-xl overflow-hidden flex flex-col">
+              <div className="bg-primary/5 border border-primary/20 rounded-lg overflow-hidden flex flex-col">
                 <div className="bg-primary/10 border-b border-primary/20 px-4 py-3 flex items-center justify-between">
                   <span className="text-primary text-xs font-bold flex items-center gap-1">
                     <Sparkles className="size-3.5 text-primary" />
@@ -477,7 +477,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                   <div className="space-y-4">
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-primary/80 font-medium">调整变更方案</h5>
-                      <div className="bg-background border border-primary/20 rounded-xl p-3">
+                      <div className="bg-background border border-primary/20 rounded-lg p-3">
                         <p className="text-foreground text-xs leading-relaxed font-semibold break-words">
                           {proposal.proposedChange?.description}
                         </p>
@@ -486,14 +486,14 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
 
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-primary/80 font-medium">回滚补偿方案 (Rollback Plan)</h5>
-                      <div className="bg-background border border-border rounded-xl p-3">
+                      <div className="bg-background border border-border rounded-lg p-3">
                         <p className="text-muted-foreground text-xs leading-relaxed break-words">
                           {proposal.rollbackPlan || "如遇不可控运行失败，触发一键回撤快照版本机制。"}
                         </p>
                       </div>
                     </div>
 
-                    <div className="bg-warning/10 border border-warning/20 rounded-xl p-3 flex gap-2">
+                    <div className="bg-warning/10 border border-warning/20 rounded-lg p-3 flex gap-2">
                       <ShieldAlert className="text-warning size-4 shrink-0 mt-0.5" />
                       <div>
                         <p className="text-warning text-xs font-bold">自演化安全提示</p>
@@ -514,7 +514,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
       {/* L3 高风险二次确认弹窗 */}
       {pendingL3Confirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
+          <div className="bg-card border border-border rounded-lg shadow-lg p-6 max-w-md w-full mx-4 space-y-4">
             <div className="flex items-center gap-3">
               <AlertCircle className="text-warning size-6 shrink-0" />
               <div>

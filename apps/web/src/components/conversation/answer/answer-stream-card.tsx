@@ -89,8 +89,8 @@ export function AnswerStreamCard({
           <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         ) : (
           <span className="relative flex h-4 w-4">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
-            <Sparkles className="relative h-4 w-4 text-blue-400" aria-hidden="true" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-75" aria-hidden="true" />
+            <Sparkles className="relative h-4 w-4 text-info" aria-hidden="true" />
           </span>
         )}
         <span className="text-sm font-medium text-foreground">
@@ -116,13 +116,13 @@ export function AnswerStreamCard({
           "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm",
           isTerminal
             ? "bg-muted text-muted-foreground"
-            : "bg-blue-500/10 text-blue-400",
+            : "bg-info/10 text-info",
         )}
       >
         {!isTerminal && (
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-400" aria-hidden="true" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-75" aria-hidden="true" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-info" aria-hidden="true" />
           </span>
         )}
         {state.label ?? getPhaseLabel(state.phase)}
@@ -183,7 +183,7 @@ export function AnswerStreamCard({
 
       {/* 不可恢复提示 */}
       {showStaleWarning && !showRecovery && (
-        <p className="text-xs text-amber-400">
+        <p className="text-xs text-warning">
           连接可能已中断，但无法自动恢复（缺少 requestId）。
         </p>
       )}

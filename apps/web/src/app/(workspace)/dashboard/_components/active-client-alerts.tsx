@@ -23,7 +23,7 @@ export function ActiveClientAlerts({
     return (
       <div className="space-y-2">
         {Array.from({ length: 2 }).map((_, i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-xl" />
+          <Skeleton key={i} className="h-14 w-full rounded-lg" />
         ))}
       </div>
     );
@@ -78,7 +78,7 @@ export function ActiveClientSection({
   isLoading,
 }: ActiveClientAlertsProps) {
   return (
-    <div className="bg-card rounded-2xl border border-border p-5">
+    <div className="bg-card rounded-lg border border-border p-5">
       <div className="flex items-center gap-2 mb-3">
         <Users className="size-4 text-warning" />
         <h3 className="text-foreground font-semibold text-sm">

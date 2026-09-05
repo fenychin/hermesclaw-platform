@@ -50,7 +50,7 @@ const RENDER_HTML_CACHE_TTL_MS = RENDER_HTML_CACHE_TTL_DAYS * 86_400_000
  * 命中「跳过 LLM」，用户看到的永远是旧 prompt 生成的报告
  * （2026-09-02 第五轮「四轮优化零改善」第一根因，测试已锁定该缺陷不得回潮）。
  */
-const RENDER_HTML_PROMPT_VERSION = "r5-20260902-headtail"
+const RENDER_HTML_PROMPT_VERSION = "r6-20260904-title-summary"
 
 /**
  * 单次 callLlmJson 预算：单 Provider 180s + 全回退链共享 240s deadline。
@@ -74,7 +74,8 @@ const FAILED_JOB_RETENTION_MS = 10 * 60_000
  */
 const SYNTHESIS_HEAD_LIMIT = 18_000
 const SYNTHESIS_TAIL_LIMIT = 6_000
-const SYNTHESIS_TOTAL_LIMIT = SYNTHESIS_HEAD_LIMIT + SYNTHESIS_TAIL_LIMIT
+/** 导出供 route.ts 审计日志使用（原 12k 硬编码与实际预算脱节的修复，2026-09-04） */
+export const SYNTHESIS_TOTAL_LIMIT = SYNTHESIS_HEAD_LIMIT + SYNTHESIS_TAIL_LIMIT
 
 /**
  * 进 user prompt 的来源清单条数上限：只用于 LLM 输出 [n] 引用标记对齐编号，
@@ -217,6 +218,36 @@ async function renderHtmlCacheSet(
   }
 }
 
+/**
+ * 契约校验失败时的最小合法报告（2026-09-04）：结构化数据提取不完整不再等价于整单失败——
+ * 用 topic 垫 1 个兜底章节，保证用户总能拿到可打开的 HTML（KPI/图表可能缺失，但报告不丢）。
+ */
+function buildMinimalResponse(topic: string, warnings: string[]): RenderHtmlResponse {
+  const minimal = {
+    topic: topic.slice(0, 280) || "深度研究报告",
+    reportTitle: topic.slice(0, 120) || "深度研究报告",
+    kpiMetrics: [],
+    sections: [
+      {
+        id: "fallback",
+        title: "报告内容",
+        summary: "结构化数据提取不完整，请查看 Markdown 预览获取完整报告内容。",
+        bullets: [] as string[],
+      },
+    ],
+    warnings,
+    version: RENDER_HTML_VERSION,
+    generatedAt: new Date().toISOString(),
+  }
+  const parsed = RenderHtmlResponseSchema.safeParse(minimal)
+  if (!parsed.success) {
+    throw new Error(
+      `最小合法报告构造失败：${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+    )
+  }
+  return parsed.data
+}
+
 /** LLM 生成 + 校验 + 写缓存。成功返回 null，失败返回面向用户的错误消息。 */
 async function generateAndCache(params: RenderHtmlJobParams, cacheKey: string): Promise<string | null> {
   const { workspaceId, synthesis, topic, sourceUrls, language } = params
@@ -228,8 +259,8 @@ async function generateAndCache(params: RenderHtmlJobParams, cacheKey: string): 
     : synthesis
 
   const jobStart = Date.now()
-  // Job 级重试：瞬时故障（超时/5xx/网络）再给一次机会。后台执行下 2×240s 预算可接受，
-  // 修复同步版「abort 立即抛出、无第二次机会」的缺陷。
+  // Job 级重试：瞬时故障（超时/5xx/网络/解析失败/输出超长）再给一次机会。
+  // 后台执行下 2×240s 预算可接受，修复同步版「abort 立即抛出、无第二次机会」的缺陷。
   let lastErr: unknown
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
@@ -270,6 +301,13 @@ async function generateAndCache(params: RenderHtmlJobParams, cacheKey: string): 
 
       const candidate = {
         topic,
+        // 2026-09-04 报告级标题与执行摘要（normalize 层提取 + 别名回退，缺失则不带此字段）
+        ...((normalized as { reportTitle?: string }).reportTitle
+          ? { reportTitle: (normalized as { reportTitle: string }).reportTitle }
+          : {}),
+        ...((normalized as { executiveSummary?: string }).executiveSummary
+          ? { executiveSummary: (normalized as { executiveSummary: string }).executiveSummary }
+          : {}),
         kpiMetrics: Array.isArray((normalized as { kpiMetrics?: unknown }).kpiMetrics)
           ? (normalized as { kpiMetrics: unknown[] }).kpiMetrics
           : [],
@@ -287,8 +325,15 @@ async function generateAndCache(params: RenderHtmlJobParams, cacheKey: string): 
 
       const validated = RenderHtmlResponseSchema.safeParse(candidate)
       if (!validated.success) {
-        logger.error("[research/render-html] 响应不符合契约", { issues: validated.error.issues })
-        return "AI 助手返回内容不符合规范，请稍后重试"
+        // 2026-09-04 降级兜底：结构化提取不完整 ≠ 报告失败。垫最小合法报告而非直接 failed，
+        // 「AI 助手返回内容不符合规范」从用户可见错误降为服务端告警。
+        logger.error("[research/render-html] 响应不符合契约，降级为最小合法报告", {
+          issues: validated.error.issues,
+        })
+        warnings.push("AI 结构化提取不完整，本报告为降级版本，完整内容请查看 Markdown 预览")
+        const minimal = buildMinimalResponse(topic, warnings)
+        await renderHtmlCacheSet(workspaceId, cacheKey, topic, minimal)
+        return null
       }
 
       await renderHtmlCacheSet(workspaceId, cacheKey, topic, validated.data)
@@ -302,7 +347,11 @@ async function generateAndCache(params: RenderHtmlJobParams, cacheKey: string): 
         errMsg.includes("请求失败 (5") ||
         errMsg.includes("fetch failed") ||
         errMsg.includes("ECONNREFUSED") ||
-        errMsg.includes("ENOTFOUND")
+        errMsg.includes("ENOTFOUND") ||
+        // 2026-09-04：解析失败/输出超长多由推理 token 波动导致，同配置再生成一次常可解
+        errMsg.includes("无法从模型输出中解析出 JSON") ||
+        errMsg.includes("输出超长") ||
+        errMsg.includes("未返回内容")
       if (!transient) break
       if (Date.now() - jobStart > JOB_RETRY_ELAPSED_THRESHOLD_MS) break
     }

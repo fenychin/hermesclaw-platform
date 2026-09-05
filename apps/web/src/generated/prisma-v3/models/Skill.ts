@@ -409,14 +409,14 @@ export type SkillCreateInput = {
   automationLevel?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
   bindings?: Prisma.SkillBindingCreateNestedManyWithoutSkillInput
   projectBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   version?: string
@@ -485,7 +485,7 @@ export type SkillUncheckedUpdateInput = {
 
 export type SkillCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   version?: string
@@ -814,13 +814,13 @@ export type SkillCreateWithoutProjectBindingsInput = {
   automationLevel?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
   bindings?: Prisma.SkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateWithoutProjectBindingsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   version?: string
@@ -918,13 +918,13 @@ export type SkillCreateWithoutBindingsInput = {
   automationLevel?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
   projectBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateWithoutBindingsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   description: string
   version?: string

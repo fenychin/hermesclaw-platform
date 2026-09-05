@@ -155,7 +155,7 @@ export default function MobileTasksPage() {
                 key={task.id}
                 type="button"
                 className={cn(
-                  "bg-card rounded-2xl p-4 text-left w-full",
+                  "bg-card rounded-lg p-4 text-left w-full",
                   "border border-border/50 transition-colors",
                   "active:bg-accent touch-manipulation",
                   "flex items-start gap-3",

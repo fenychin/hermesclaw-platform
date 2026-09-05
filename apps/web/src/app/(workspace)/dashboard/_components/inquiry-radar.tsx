@@ -66,7 +66,7 @@ export function InquiryRadar({ inquiries, isLoading }: InquiryRadarProps) {
   })).filter((g) => g.items.length > 0);
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-5">
+    <div className="bg-card rounded-lg border border-border p-5">
       {/* 卡片标题行 */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
@@ -135,7 +135,7 @@ export function InquiryRadar({ inquiries, isLoading }: InquiryRadarProps) {
                     <Link
                       key={inquiry.id}
                       href={`/foreign-trade?inquiryId=${inquiry.id}`}
-                      className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-xl hover:bg-accent/40 transition-colors group"
+                      className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-md hover:bg-accent/40 transition-colors group"
                     >
                       {/* 国旗 emoji */}
                       <span

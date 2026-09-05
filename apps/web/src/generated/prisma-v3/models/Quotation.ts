@@ -308,12 +308,12 @@ export type QuotationCreateInput = {
   currency: string
   status?: string
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutQuotationsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutQuotationsInput
 }
 
 export type QuotationUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   projectId: string
   version?: number
   totalAmount: string
@@ -346,7 +346,7 @@ export type QuotationUncheckedUpdateInput = {
 
 export type QuotationCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   projectId: string
   version?: number
   totalAmount: string

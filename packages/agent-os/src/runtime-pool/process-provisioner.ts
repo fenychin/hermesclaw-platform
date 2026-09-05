@@ -259,7 +259,11 @@ export class ProcessProvisioner implements RuntimeProvisionerPort {
     const effectiveHermesBin = resolvedBin
 
     const runtimeId = generateRuntimeId()
-    const workspaceId = spec.workspaceId ?? "default"
+    // fail-closed：default 共享工作区已退役，workspaceId 必须由调用方显式指定
+    if (!spec.workspaceId) {
+      throw new Error("[ProcessProvisioner] spec.workspaceId 缺失：须由调用方显式指定隔离工作区")
+    }
+    const workspaceId = spec.workspaceId
     const profile = `${workspaceId}-${runtimeId}`
 
     // 0. 创建 Hermes profile（若不存在）。Hermes 要求 profile 必须先通过

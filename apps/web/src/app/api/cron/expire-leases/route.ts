@@ -13,6 +13,7 @@
  */
 import { ApiResponse } from '@/lib/server/api-response'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import { expireStaleLeases } from '@/lib/server/connectors'
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
       detail: `Stale connector leases sweep completed. Scanned: ${result.scanned}, expired: ${result.expired}` +
         (workspaceId ? ` (workspace=${workspaceId})` : ' (all workspaces)'),
       riskLevel: 'low',
-      workspaceId: workspaceId ?? 'default',
+      workspaceId: workspaceId ?? SYSTEM_WORKSPACE_ID,
       contextSnapshot: {
         scanned: result.scanned,
         expired: result.expired,
@@ -59,7 +60,7 @@ export async function GET(req: Request) {
       targetId: 'expire-leases',
       detail: `Stale connector leases sweep failed: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json({

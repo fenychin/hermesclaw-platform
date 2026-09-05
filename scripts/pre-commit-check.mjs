@@ -83,6 +83,17 @@ if (untracked) {
 
 if (warnings.length) console.warn("\n" + warnings.join("\n"));
 
+// ── 4. 品牌泄漏红线（2026-09-03 事故：用户可见文案残留 legacy 品牌词）────
+try {
+  execSync("node scripts/brand-leak-check.mjs", { encoding: "utf8", stdio: "pipe" });
+  console.log("✅ 品牌泄漏扫描通过（pnpm check:brand）");
+} catch (e) {
+  errors.push(
+    `❌ 品牌泄漏扫描未通过（用户可见面残留 legacy 品牌词，改从 branding.ts 读取）:\n` +
+      String(e.stdout || e.message),
+  );
+}
+
 // ── 汇总 ──────────────────────────────────────────────────────────────────
 if (errors.length) {
   console.error("\n🚫 提交被阻断，先解决红线问题：\n" + errors.join("\n"));

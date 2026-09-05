@@ -103,8 +103,8 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
       className={cn(
         "rounded-lg border bg-card p-3 transition-all",
         isFailure
-          ? "border-red-500/30 bg-red-500/5"
-          : "border-border hover:border-emerald-500/30",
+          ? "border-destructive/30 bg-destructive/5"
+          : "border-border hover:border-success/30",
       )}
     >
       {/* 头部行 */}
@@ -112,9 +112,9 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
         {/* outcome 图标 */}
         <div className="shrink-0 mt-0.5">
           {isFailure ? (
-            <XCircle className="size-4 text-red-600" />
+            <XCircle className="size-4 text-destructive" />
           ) : (
-            <CheckCircle2 className="size-4 text-emerald-600" />
+            <CheckCircle2 className="size-4 text-success" />
           )}
         </div>
 
@@ -125,8 +125,8 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
               className={cn(
                 "text-[9px]",
                 isFailure
-                  ? "border-red-500/40 text-red-600 bg-red-500/5"
-                  : "border-emerald-500/40 text-emerald-600 bg-emerald-500/5",
+                  ? "border-destructive/40 text-destructive bg-destructive/5"
+                  : "border-success/40 text-success bg-success/5",
               )}
             >
               {isFailure ? "失败" : "成功"}
@@ -137,7 +137,7 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
             {receipt.errorCode && (
               <Badge
                 variant="outline"
-                className="text-[9px] border-red-500/40 text-red-600 bg-red-500/5 font-mono"
+                className="text-[9px] border-destructive/40 text-destructive bg-destructive/5 font-mono"
               >
                 {receipt.errorCode}
               </Badge>
@@ -146,7 +146,7 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
 
           {/* failureReason */}
           {isFailure && receipt.failureReason && (
-            <p className="text-[10px] text-red-700 mt-1 line-clamp-2">
+            <p className="text-[10px] text-destructive mt-1 line-clamp-2">
               {receipt.failureReason}
             </p>
           )}
@@ -171,10 +171,10 @@ function ReceiptCard({ receipt, onRetry, retrying }: ReceiptCardProps) {
 
           {/* 补偿策略 */}
           {isFailure && receipt.compensationStrategy && (
-            <div className="mt-1.5 flex items-start gap-1 rounded bg-amber-500/5 border border-amber-500/20 p-1.5">
-              <Shield className="size-2.5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="mt-1.5 flex items-start gap-1 rounded bg-warning/5 border border-warning/20 p-1.5">
+              <Shield className="size-2.5 text-warning shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="text-[9px] text-amber-700 font-medium">
+                <p className="text-[9px] text-warning font-medium">
                   补偿策略
                 </p>
                 <p className="text-[9px] text-hint font-mono break-all">
@@ -268,7 +268,7 @@ export function ActionReceiptList({
 
   if (error) {
     return (
-      <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+      <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
         <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
         <div>
           <p className="text-sm text-destructive font-medium">加载回执失败</p>
@@ -294,7 +294,7 @@ export function ActionReceiptList({
   const failureCount = list.filter((r) => r.outcome === "failure").length
 
   return (
-    <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+    <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
       {/* 头部 */}
       <div className="flex items-center gap-2 flex-wrap">
         <Receipt className="size-4 text-brand" />
@@ -305,7 +305,7 @@ export function ActionReceiptList({
         {successCount > 0 && (
           <Badge
             variant="outline"
-            className="text-[9px] border-emerald-500/40 text-emerald-600 bg-emerald-500/5"
+            className="text-[9px] border-success/40 text-success bg-success/5"
           >
             <CheckCircle2 className="size-2.5 mr-0.5" />
             {successCount} 成功
@@ -314,7 +314,7 @@ export function ActionReceiptList({
         {failureCount > 0 && (
           <Badge
             variant="outline"
-            className="text-[9px] border-red-500/40 text-red-600 bg-red-500/5"
+            className="text-[9px] border-destructive/40 text-destructive bg-destructive/5"
           >
             <XCircle className="size-2.5 mr-0.5" />
             {failureCount} 失败
@@ -354,23 +354,23 @@ export function ActionReceiptList({
           className={cn(
             "rounded-md border p-2.5 space-y-1.5",
             lastRetryResult.status === "pending_approval"
-              ? "bg-amber-500/5 border-amber-500/30"
-              : "bg-emerald-500/5 border-emerald-500/20",
+              ? "bg-warning/5 border-warning/30"
+              : "bg-success/5 border-success/20",
           )}
         >
           <div className="flex items-start gap-2">
             {lastRetryResult.status === "pending_approval" ? (
-              <Shield className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
+              <Shield className="size-3.5 text-warning shrink-0 mt-0.5" />
             ) : (
-              <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <CheckCircle2 className="size-3.5 text-success shrink-0 mt-0.5" />
             )}
             <div className="space-y-0.5 min-w-0 flex-1">
               <p
                 className={cn(
                   "text-[10px] font-medium",
                   lastRetryResult.status === "pending_approval"
-                    ? "text-amber-700"
-                    : "text-emerald-700",
+                    ? "text-warning"
+                    : "text-success",
                 )}
               >
                 {lastRetryResult.status === "pending_approval"
@@ -399,7 +399,7 @@ export function ActionReceiptList({
               {/* 审批检查点 */}
               {lastRetryResult.status === "pending_approval" &&
                 lastRetryResult.approvalCheckpointId && (
-                  <div className="flex items-center gap-1 text-[9px] text-amber-700 font-mono">
+                  <div className="flex items-center gap-1 text-[9px] text-warning font-mono">
                     <Shield className="size-2.5" />
                     <span className="truncate max-w-[200px]" title={lastRetryResult.approvalCheckpointId}>
                       checkpoint: {lastRetryResult.approvalCheckpointId}

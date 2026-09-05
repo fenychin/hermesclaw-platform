@@ -81,7 +81,7 @@ export default function FunnelChart({
       </div>
 
       {/* 漏斗转化率数值指标面板 */}
-      <div className="md:col-span-4 bg-background/20 border border-border p-4 rounded-xl space-y-3 h-full flex flex-col justify-center">
+      <div className="md:col-span-4 bg-background/20 border border-border p-4 rounded-lg space-y-3 h-full flex flex-col justify-center">
         <span className="text-xs font-bold text-foreground block">阶段转化率分析</span>
         {funnelRates ? (
           <div className="space-y-2.5 text-xs">

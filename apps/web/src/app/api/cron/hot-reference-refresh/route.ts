@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { logger } from '@/lib/logger'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { verifyCronSecret } from '@/lib/server/cron-auth'
 import { refreshHotReferenceMetrics } from '@/lib/server/growth/hot-reference-service'
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       targetId: 'hot-reference-refresh',
       detail: `爆款库热度刷新完成：scanned=${result.scanned}, refreshed=${result.refreshed}`,
       riskLevel: 'low',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
     return NextResponse.json({ success: true, ...result })
   } catch (error: any) {
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
       targetId: 'hot-reference-refresh',
       detail: `爆款库热度刷新失败：${msg}`,
       riskLevel: 'medium',
-      workspaceId: 'default',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
     return NextResponse.json(
       { success: false, error: { code: 'CRON_HOT_REFERENCE_REFRESH_FAILED', message: msg } },

@@ -21,9 +21,12 @@ async function main() {
   })
   console.log(JSON.stringify(members, null, 2))
 
-  console.log('\n=== 检查 id="default" 的 workspace 是否存在 ===')
-  const defaultWs = await prisma.workspace.findUnique({ where: { id: 'default' } })
-  console.log(defaultWs ? '✅ 存在' : '❌ 不存在')
+  // default 共享工作区已退役（id 常量见 apps/web/src/lib/server/system-workspace.ts）
+  console.log('\n=== 检查系统工作区（ws-system）与 admin 沙箱（ws-admin）是否存在 ===')
+  const systemWs = await prisma.workspace.findUnique({ where: { id: 'ws-system' } })
+  console.log(systemWs ? '✅ ws-system 存在' : '❌ ws-system 不存在')
+  const adminWs = await prisma.workspace.findUnique({ where: { id: 'ws-admin' } })
+  console.log(adminWs ? '✅ ws-admin 存在' : '❌ ws-admin 不存在')
 }
 
 main()

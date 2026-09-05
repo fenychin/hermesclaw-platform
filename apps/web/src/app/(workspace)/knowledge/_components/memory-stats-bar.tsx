@@ -67,8 +67,8 @@ export const MemoryStatsBar = memo(function MemoryStatsBar({
       value: `${stats.frozenCount ?? 0}`,
       sub: "条受保护记忆",
       icon: Shield,
-      color: "text-amber-500",
-      bg: "bg-amber-500/10",
+      color: "text-warning",
+      bg: "bg-warning/10",
     },
   ];
 
@@ -77,9 +77,9 @@ export const MemoryStatsBar = memo(function MemoryStatsBar({
       {items.map((item) => (
         <div
           key={item.label}
-          className="bg-card border border-border rounded-xl p-4 flex items-center gap-3"
+          className="bg-card border border-border rounded-lg p-4 flex items-center gap-3"
         >
-          <div className={cn("flex size-10 items-center justify-center rounded-xl shrink-0", item.bg)}>
+          <div className={cn("flex size-10 items-center justify-center rounded-lg shrink-0", item.bg)}>
             <item.icon className={cn("size-5", item.color)} />
           </div>
           <div className="min-w-0">

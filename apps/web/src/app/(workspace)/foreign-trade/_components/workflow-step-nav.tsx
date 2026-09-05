@@ -173,7 +173,7 @@ export function WorkflowStepNav({ workflow, onRestart }: WorkflowStepNavProps) {
           onClick={onRestart}
           className={cn(
             "w-full flex items-center justify-center gap-2",
-            "bg-card border border-border rounded-xl px-3 py-2",
+            "bg-card border border-border rounded-lg px-3 py-2",
             "text-muted-foreground text-xs hover:text-foreground",
             "hover:border-border/80 transition-all duration-150",
           )}

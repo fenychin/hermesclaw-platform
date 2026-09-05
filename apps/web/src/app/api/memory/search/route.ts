@@ -20,7 +20,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -147,6 +147,8 @@ export async function GET(request: Request) {
       upgradeHint: "M12 升级为向量检索 (pgvector / qdrant)",
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError) return errorResponse("未登录或会话已过期", 401)
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
     logger.error("GET /api/memory/search: 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })

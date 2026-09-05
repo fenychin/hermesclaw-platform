@@ -156,6 +156,8 @@ export const ModelName = {
   ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
   LoginAttempt: 'LoginAttempt',
+  VerificationCode: 'VerificationCode',
+  WechatLoginState: 'WechatLoginState',
   BudgetPolicy: 'BudgetPolicy',
   InviteCampaign: 'InviteCampaign',
   WaitlistEntry: 'WaitlistEntry',
@@ -283,6 +285,8 @@ export const UserScalarFieldEnum = {
   role: 'role',
   status: 'status',
   mustChangePassword: 'mustChangePassword',
+  wechatUnionId: 'wechatUnionId',
+  wechatOpenId: 'wechatOpenId',
   createdAt: 'createdAt'
 } as const
 
@@ -1800,7 +1804,9 @@ export const ModelUsageRecordScalarFieldEnum = {
   totalTokens: 'totalTokens',
   creditsUsed: 'creditsUsed',
   latencyMs: 'latencyMs',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  campaignId: 'campaignId',
+  bindingId: 'bindingId'
 } as const
 
 export type ModelUsageRecordScalarFieldEnum = (typeof ModelUsageRecordScalarFieldEnum)[keyof typeof ModelUsageRecordScalarFieldEnum]
@@ -2385,6 +2391,39 @@ export const LoginAttemptScalarFieldEnum = {
 } as const
 
 export type LoginAttemptScalarFieldEnum = (typeof LoginAttemptScalarFieldEnum)[keyof typeof LoginAttemptScalarFieldEnum]
+
+
+export const VerificationCodeScalarFieldEnum = {
+  id: 'id',
+  target: 'target',
+  targetHash: 'targetHash',
+  codeHash: 'codeHash',
+  purpose: 'purpose',
+  expiresAt: 'expiresAt',
+  attemptCount: 'attemptCount',
+  consumedAt: 'consumedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type VerificationCodeScalarFieldEnum = (typeof VerificationCodeScalarFieldEnum)[keyof typeof VerificationCodeScalarFieldEnum]
+
+
+export const WechatLoginStateScalarFieldEnum = {
+  id: 'id',
+  state: 'state',
+  mode: 'mode',
+  status: 'status',
+  unionId: 'unionId',
+  openId: 'openId',
+  nickname: 'nickname',
+  avatar: 'avatar',
+  ip: 'ip',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WechatLoginStateScalarFieldEnum = (typeof WechatLoginStateScalarFieldEnum)[keyof typeof WechatLoginStateScalarFieldEnum]
 
 
 export const BudgetPolicyScalarFieldEnum = {

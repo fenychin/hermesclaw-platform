@@ -3,18 +3,23 @@
  *
  * ## 凭据
  *
- * 构造函数注入 { appId, appSecret, verificationToken }：
+ * 构造函数注入 { appId, appSecret, verificationToken, encryptKey? }：
  * - appSecret 用于调用飞书 Open API 拿 tenant_access_token（发送方向）
- * - verificationToken 用于 webhook 回调 URL 校验
+ * - verificationToken 用于 webhook 回调 URL 校验（url_verification）
+ * - encryptKey 用于加密模式下事件回调的 X-Lark-Signature 验签
  *
- * 本适配器**不持有**真实 token/appSecret，所有凭据来自调用方注入
- * （通常来自 Prisma secrets 表解密后的值）。
+ * ## 验签（fail-closed，正式部署前 2026-09 安全加固）
  *
- * ## 加密
+ * 飞书事件订阅存在两种模式：
+ *   1. url_verification（URL 保存握手）：比对 body.token == verificationToken（原有）
+ *   2. 普通事件：
+ *      - 加密模式：请求头带 X-Lark-Request-Timestamp / Nonce / Signature，
+ *        Signature = base64(HMAC-SHA256(encryptKey, `${timestamp}${nonce}${rawBody}`))
+ *      - 明文模式：飞书**不提供**事件签名，无法与伪造请求区分
  *
- * 生产环境应启用飞书的「加密回调」机制（Encrypt Key + 消息加密）。
- * 当前实现仅支持明文 JSON + URL verification challenge。
- * 加密模式的 AES 解密将在 M12+ 阶段补齐（CLAUDE.md §11.x 离线节奏）。
+ * 加固后明文普通事件一律拒绝（fail-closed）——入站只接受「可验证加密签名」的载荷；
+ * 加密载荷的 AES-256-CBC 解密仍未实现，命中 encrypt 字段直接拒绝，避免半吊子处理。
+ * 生产接入飞书实时入站需在 M12+ 补齐加密回调解密（CLAUDE.md §11.x）。
  *
  * ## 为什么不 import ChannelConfigAdapter / GatewayClient
  *
@@ -24,6 +29,7 @@
  * @module openclaw-adapter
  */
 
+import { createHmac, timingSafeEqual } from "node:crypto"
 import { validateChannelMetadata } from "../../event-contracts"
 import type { IncomingMessage, MessageChannel, SendOpts } from "./types"
 
@@ -34,6 +40,8 @@ export interface FeishuCredentials {
   appSecret: string
   /** 事件订阅的 Verification Token（用于明文 JSON 模式）。 */
   verificationToken: string
+  /** 事件订阅的 Encrypt Key（加密模式验签；未配置时普通事件 fail-closed）。 */
+  encryptKey?: string
 }
 
 export class FeishuChannelAdapter implements MessageChannel {
@@ -45,23 +53,13 @@ export class FeishuChannelAdapter implements MessageChannel {
   }
 
   /**
-   * 验证飞书 webhook 请求。
+   * 验证飞书 webhook 请求（fail-closed）。
    *
-   * 飞书在「事件订阅」配置 URL 时会主动 POST 一个
-   * `{challenge: "..."}` 的请求，要求 5 秒内原样返回 challenge。
-   * 这种「URL 验证」请求的特征：
-   * - body 形如 `{type:"url_verification", challenge:"...", token:"..."}`
-   * - 不带加密
-   *
-   * 真实事件回调（非 URL 验证）：
-   * - body 含 `event` 字段
-   * - 若开启加密，含 `encrypt` 字段（本实现不支持，返回 false）
-   *
-   * 验证逻辑：
-   * 1. 尝试 JSON.parse(body)
-   * 2. 如果是 url_verification → 比对 token 是否等于 creds.verificationToken
-   * 3. 如果是普通事件 → 比对 header X-Lark-Request-Timestamp / X-Lark-Request-Nonce
-   *    与 creds 派生签名（生产环境才用；当前实现仅校验 timestamp 存在）
+   * - url_verification：比对 body.token == verificationToken（URL 保存握手）
+   * - 普通事件：必须带 X-Lark-Request-Timestamp/Nonce/Signature 且
+   *   Signature == base64(HMAC-SHA256(encryptKey, `${ts}${nonce}${rawBody}`))，
+   *   且时间窗 ±5 分钟内（防重放）；encryptKey 缺失或签名不符 → 拒绝。
+   * - 加密载荷（encrypt 字段，AES 解密未实现）→ 拒绝。
    */
   verifyWebhook(headers: Record<string, string>, body: string): boolean {
     let parsed: unknown
@@ -72,22 +70,35 @@ export class FeishuChannelAdapter implements MessageChannel {
     }
     if (!isObject(parsed)) return false
 
-    // URL 验证场景
+    // URL 验证场景（保存回调地址时的握手）
     if (parsed.type === "url_verification") {
       return parsed.token === this.creds.verificationToken
     }
 
-    // 加密场景（暂不支持）
+    // 加密场景（AES 解密未实现）→ fail-closed
     if ("encrypt" in parsed) {
       return false
     }
 
-    // 普通事件场景：要求请求头存在即可（严格签名校验留给生产）
-    const ts = headers["x-lark-request-timestamp"] ?? headers["X-Lark-Request-Timestamp"]
-    const nonce = headers["x-lark-request-nonce"] ?? headers["X-Lark-Request-Nonce"]
-    if (!ts || !nonce) return false
+    // 普通事件：必须可验证签名
+    const encryptKey = this.creds.encryptKey
+    if (!encryptKey) return false
 
-    return true
+    const ts = headers["x-lark-request-timestamp"] ?? headers["X-Lark-Request-Timestamp"] ?? ""
+    const nonce = headers["x-lark-request-nonce"] ?? headers["X-Lark-Request-Nonce"] ?? ""
+    const sig = headers["x-lark-signature"] ?? headers["X-Lark-Signature"] ?? ""
+    if (!ts || !nonce || !sig) return false
+
+    // 时间窗防重放（±5 分钟，ts 为秒级）
+    const tsNum = Number(ts)
+    if (!Number.isFinite(tsNum)) return false
+    const nowSec = Math.floor(Date.now() / 1000)
+    if (Math.abs(nowSec - tsNum) > 300) return false
+
+    const expected = createHmac("sha256", encryptKey)
+      .update(`${ts}${nonce}${body}`, "utf8")
+      .digest("base64")
+    return safeEqualBase64(expected, sig)
   }
 
   /**
@@ -226,4 +237,12 @@ export class FeishuChannelAdapter implements MessageChannel {
 
 function isObject(v: unknown): v is Record<string, any> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
+}
+
+/** base64 签名常量时间比对（长度不等直接失败） */
+function safeEqualBase64(a: string, b: string): boolean {
+  const ba = Buffer.from(a, "base64")
+  const bb = Buffer.from(b, "base64")
+  if (ba.length === 0 || ba.length !== bb.length) return false
+  return timingSafeEqual(ba, bb)
 }

@@ -13,6 +13,7 @@
  */
 
 import { ADAPTER_CONFIG } from '../../config/adapter-config'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 
 /** 审计 action（dotted lowercase，与 capability.health.degraded 等先例对齐） */
 const HERMES_UNREACHABLE_AUDIT_ACTION = "hermes.remote.unreachable"
@@ -51,9 +52,8 @@ export function reportHermesUnreachable(path: string, err: unknown): void {
       targetType: "service",
       targetId: "hermes",
       riskLevel: "medium",
-      // workspaceId 为必填 FK 字段：系统级基础设施事件统一落在平台工作区
-      // （prisma/seed-workspace.ts 幂等保证 id "default" 存在）
-      workspaceId: "default",
+      // workspaceId 为必填 FK 字段：系统级基础设施事件统一落在平台工作区（ws-system）
+      workspaceId: SYSTEM_WORKSPACE_ID,
       triggeredBy: "system",
       detail:
         `Hermes API 不可达，本次调用已按降级协议返回 error + degradedTo（hermes.kernel.memory）：` +

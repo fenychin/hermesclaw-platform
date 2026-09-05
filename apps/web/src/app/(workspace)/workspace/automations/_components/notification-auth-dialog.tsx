@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dialog";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { BRAND } from "@/lib/branding";
 import { QRPlaceholder } from "./qr-placeholder";
 
 export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom" | "openclaw";
@@ -81,7 +82,7 @@ const META: Record<NotificationChannelType, ChannelMeta> = {
     type: "openclaw",
     name: "海外 IM",
     icon: Globe,
-    hint: "通过 OpenClaw 网关把任务结果推送到 Telegram / WhatsApp / Discord 等海外渠道",
+    hint: `通过 ${BRAND.executionPlane} 网关把任务结果推送到 Telegram / WhatsApp / Discord 等海外渠道`,
   },
 };
 
@@ -342,7 +343,7 @@ function IMAuthBody({
     <div className="min-w-0 space-y-4">
       {/* QR + 提示语：整体居中（微信/飞书 OAuth 弹窗惯例） */}
       <div className="flex flex-col items-center gap-3">
-        <div className="rounded-xl bg-[var(--qr-surface)] p-3 shadow-sm ring-1 ring-black/5">
+        <div className="rounded-lg bg-[var(--qr-surface)] p-3 ring-1 ring-black/5">
           {qrPayload && <QRPlaceholder payload={qrPayload} size={220} />}
         </div>
         <p className="text-sm text-muted-foreground text-center">

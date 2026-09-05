@@ -20,7 +20,8 @@
  *   - 30 分钟节流（全量 probe 每 Server spawn CLI，频扫会拖垮宿主机）
  */
 import { NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/server/audit";
+import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 import { logger } from "@/lib/logger";
 import { tickUserCronSchedules } from "@/lib/server/scheduler/user-cron-runner";
 import { scanCaseTimeouts } from "@/lib/server/case-runtime/case-timeout-scanner";
@@ -100,7 +101,7 @@ async function scanMcpServerHealth(): Promise<{
         .map((r) => r.name)
         .join(", ")}）`,
       riskLevel: "medium",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
     });
   }
 
@@ -141,7 +142,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       targetId: "user-cron-tick",
       detail: `Tick 完成：扫描 ${result.scanned} / 触发 ${result.triggered} / 成功 ${result.succeeded} / 失败 ${result.failed} / 跳过 ${result.skipped}`,
       riskLevel: "low",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
     });
 
     return NextResponse.json({
@@ -159,7 +160,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       targetId: "user-cron-tick",
       detail: `Tick 失败：${err?.message ?? "未知错误"}`,
       riskLevel: "medium",
-      workspaceId: "default",
+      workspaceId: SYSTEM_WORKSPACE_ID,
     });
     return NextResponse.json(
       {

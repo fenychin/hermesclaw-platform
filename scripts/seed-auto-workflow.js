@@ -46,17 +46,18 @@ async function main() {
   const client = new Client({ connectionString: DATABASE_URL });
   await client.connect();
 
-  // 1. 确保 default workspace 存在（Workflow.workspaceId 外键依赖）
+  // 1. 确保系统工作区存在（平台级兜底工作流的 workspaceId 外键依赖）
+  //    default 共享工作区已退役：id 硬编码与 apps/web/src/lib/server/system-workspace.ts 保持一致
   await client.query(
     `INSERT INTO "Workspace" (id, name, "createdAt")
-     VALUES ('default', 'Default Workspace', NOW())
+     VALUES ('ws-system', '系统工作区（平台级）', NOW())
      ON CONFLICT (id) DO NOTHING`
   );
 
   // 2. 确保 auto-schedule-default Workflow 存在并处于 active 状态
   const r = await client.query(
     `INSERT INTO "Workflow" (id, "workspaceId", name, description, status, nodes, edges, "industryId", "createdAt", "updatedAt")
-     VALUES ('auto-schedule-default', 'default', '自动化调度执行', '自动化定时任务的默认Workflow：接收调度上下文并执行标准流程', 'active', $1, $2, NULL, NOW(), NOW())
+     VALUES ('auto-schedule-default', 'ws-system', '自动化调度执行', '自动化定时任务的默认Workflow：接收调度上下文并执行标准流程', 'active', $1, $2, NULL, NOW(), NOW())
      ON CONFLICT (id) DO UPDATE SET status = 'active', "updatedAt" = NOW()
      RETURNING id, name`,
     [NODES, EDGES]

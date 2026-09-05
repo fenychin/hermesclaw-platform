@@ -235,7 +235,7 @@ export type SequenceTemplateScalarWhereWithAggregatesInput = {
 
 export type SequenceTemplateCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   steps: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
@@ -244,7 +244,7 @@ export type SequenceTemplateCreateInput = {
 
 export type SequenceTemplateUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   steps: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
@@ -271,7 +271,7 @@ export type SequenceTemplateUncheckedUpdateInput = {
 
 export type SequenceTemplateCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   steps: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string

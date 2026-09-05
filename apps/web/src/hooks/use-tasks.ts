@@ -126,7 +126,7 @@ const TASKS_KEY = ["tasks"] as const
  * 任务列表 Hook
  * —— queryKey: ['tasks', workspaceId, filters]，staleTime: 30s
  */
-export function useTasks(filters?: TaskFilters, workspaceId = "default") {
+export function useTasks(workspaceId: string, filters?: TaskFilters) {
   const { data, isLoading, error } = useQuery({
     queryKey: [...TASKS_KEY, workspaceId, filters ?? {}],
     queryFn: () => fetchTasks(filters),
@@ -144,7 +144,7 @@ export function useTasks(filters?: TaskFilters, workspaceId = "default") {
  * 创建任务 Mutation Hook
  * —— 成功后自动刷新任务列表缓存
  */
-export function useCreateTask(workspaceId = "default") {
+export function useCreateTask(workspaceId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
@@ -159,7 +159,7 @@ export function useCreateTask(workspaceId = "default") {
  * 更新任务 Mutation Hook
  * —— 乐观更新：立即更新缓存中的任务状态
  */
-export function useUpdateTask(workspaceId = "default") {
+export function useUpdateTask(workspaceId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
@@ -174,7 +174,7 @@ export function useUpdateTask(workspaceId = "default") {
  * 取消任务 Mutation Hook
  * —— 成功后自动刷新任务列表
  */
-export function useCancelTask(workspaceId = "default") {
+export function useCancelTask(workspaceId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({

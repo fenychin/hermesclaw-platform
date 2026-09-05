@@ -174,7 +174,7 @@ function PackCard({
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-2xl border p-5 flex flex-col gap-4 transition-all duration-200",
+        "bg-card border-border rounded-lg border p-5 flex flex-col gap-4 transition-all duration-200",
         isInstalled && "border-brand/20 ring-1 ring-brand/10"
       )}
     >
@@ -732,7 +732,7 @@ export default function IndustryPacksPage() {
           const targetInd = (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry;
           return targetInd && targetInd !== "general";
         }).length > 1 && (
-          <div className="w-full p-4 border border-danger/20 bg-danger/5 rounded-2xl flex items-center gap-2.5 text-sm text-danger animate-pulse select-none">
+          <div className="w-full p-4 border border-danger/20 bg-danger/5 rounded-lg flex items-center gap-2.5 text-sm text-danger animate-pulse select-none">
             <span>⚠️</span>
             <span className="font-semibold">
               系统警告：检测到您同时启用了多个行业包（如：外贸包等），这可能会导致智能员工的职责和执行决策产生混乱。请暂停停用无关的行业包以防止数据交叉污染！
@@ -765,7 +765,7 @@ export default function IndustryPacksPage() {
             {[1, 2].map((i) => (
               <div
                 key={i}
-                className="bg-card border-border animate-pulse rounded-2xl border p-5 h-36"
+                className="bg-card border-border animate-pulse rounded-lg border p-5 h-36"
               />
             ))}
           </div>
@@ -831,7 +831,7 @@ export default function IndustryPacksPage() {
       {/* 玻璃拟态停用强制刷新缓存引导弹窗 */}
       {showReloadModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-card border border-border/80 rounded-2xl p-6 max-w-sm w-full mx-4 shadow-2xl flex flex-col gap-4 text-center">
+          <div className="bg-card border border-border/80 rounded-lg p-6 max-w-sm w-full mx-4 shadow-lg flex flex-col gap-4 text-center">
             <div className="size-12 rounded-full bg-warning/10 text-warning flex items-center justify-center mx-auto text-xl animate-bounce">
               ✨
             </div>
@@ -876,7 +876,7 @@ export default function IndustryPacksPage() {
       {/* 卸载二次确认弹窗 —— Graceful Deprecation 影响面 */}
       {uninstallConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
+          <div className="bg-card border border-border rounded-lg shadow-lg p-6 max-w-md w-full mx-4 space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertTriangle className="size-5" />
               <h3 className="font-bold text-sm">确认卸载行业包</h3>

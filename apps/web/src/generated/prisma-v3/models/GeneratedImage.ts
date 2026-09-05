@@ -372,7 +372,7 @@ export type GeneratedImageScalarWhereWithAggregatesInput = {
 
 export type GeneratedImageCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   prompt: string
   negativePrompt?: string
@@ -389,7 +389,7 @@ export type GeneratedImageCreateInput = {
 
 export type GeneratedImageUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   prompt: string
   negativePrompt?: string
@@ -440,7 +440,7 @@ export type GeneratedImageUncheckedUpdateInput = {
 
 export type GeneratedImageCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   prompt: string
   negativePrompt?: string

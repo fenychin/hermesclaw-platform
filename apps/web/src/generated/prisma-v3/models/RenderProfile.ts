@@ -347,7 +347,7 @@ export type RenderProfileScalarWhereWithAggregatesInput = {
 
 export type RenderProfileCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   provider: string
   model: string
@@ -362,7 +362,7 @@ export type RenderProfileCreateInput = {
 
 export type RenderProfileUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   provider: string
   model: string
@@ -407,7 +407,7 @@ export type RenderProfileUncheckedUpdateInput = {
 
 export type RenderProfileCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   name: string
   provider: string
   model: string

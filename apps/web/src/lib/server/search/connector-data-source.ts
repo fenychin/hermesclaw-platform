@@ -27,6 +27,7 @@ import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import {
   parseGitHubUrl,
   fetchGitHubRepoContents,
@@ -235,7 +236,7 @@ async function fetchFromGitHub(
     return evidence
   }
 
-  const workspaceId = options.workspaceId ?? "default"
+  const workspaceId = options.workspaceId ?? SYSTEM_WORKSPACE_ID
 
   // 注意：不调用 acquireLease，因为 fetchGitHubRepoContents 内部已实现完整的
   // ActionReceipt + AuditLog 链路（storeReceipt + writeAuditLog），
@@ -321,7 +322,7 @@ async function fetchFromHttp(
     return evidence
   }
 
-  const workspaceId = options.workspaceId ?? "default"
+  const workspaceId = options.workspaceId ?? SYSTEM_WORKSPACE_ID
 
   for (const url of httpUrls.slice(0, options.maxResults)) {
     try {
@@ -393,7 +394,7 @@ async function fetchFromOAuth(
   //   - slack → search.messages（query=topic）
   //   - notion → search（query=topic）
   //   - stripe → charges.list（按时间窗口）
-  const workspaceId = options.workspaceId ?? "default"
+  const workspaceId = options.workspaceId ?? SYSTEM_WORKSPACE_ID
   let hasCredentials = false
   try {
     const connector = await prisma.connector.findFirst({
@@ -440,7 +441,7 @@ async function writeConnectorDataSourceAudit(
     targetId: `cds-${topic.slice(0, 32)}`,
     detail: `连接器数据源抓取完成：共 ${result.sources.length} 个连接器，返回 ${result.evidence.length} 条证据。${summary}`,
     riskLevel: "low",
-    workspaceId: options.workspaceId ?? "default",
+    workspaceId: options.workspaceId ?? SYSTEM_WORKSPACE_ID,
     ...(options.taskId ? { taskId: options.taskId } : {}),
     ...(options.workflowRunId ? { workflowRunId: options.workflowRunId } : {}),
   })

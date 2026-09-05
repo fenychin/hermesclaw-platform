@@ -220,7 +220,7 @@ export function UploadsConnectorsView() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* 知识资产上传 */}
-      <div className="border rounded-xl p-4 bg-card">
+      <div className="border rounded-lg p-4 bg-card">
         <div className="flex items-center gap-2 mb-3">
           <Upload className="size-4 text-muted-foreground" />
           <div className="font-medium text-sm text-foreground">知识资产上传</div>
@@ -406,7 +406,7 @@ export function UploadsConnectorsView() {
       </div>
 
       {/* 连接器注册与同步 */}
-      <div className="border rounded-xl p-4 bg-card mt-4 lg:mt-0">
+      <div className="border rounded-lg p-4 bg-card mt-4 lg:mt-0">
         <div className="flex items-center gap-2 mb-3">
           <Plug className="size-4 text-muted-foreground" />
           <div className="font-medium text-sm text-foreground">连接器注册与同步</div>

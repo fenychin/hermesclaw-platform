@@ -287,7 +287,7 @@ export type VideoScriptScalarWhereWithAggregatesInput = {
 
 export type VideoScriptCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   personaProfileId: string
   storyboard: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -301,7 +301,7 @@ export type VideoScriptCreateInput = {
 
 export type VideoScriptUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   personaProfileId: string
   storyboard: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -343,7 +343,7 @@ export type VideoScriptUncheckedUpdateInput = {
 
 export type VideoScriptCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   workflowRunId?: string | null
   personaProfileId: string
   storyboard: Prisma.JsonNullValueInput | runtime.InputJsonValue

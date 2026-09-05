@@ -250,7 +250,7 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-xs text-rose-500 hover:text-rose-600"
+                          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
                           data-testid="asset-revoke-btn"
                           onClick={() => setRevoking(a)}
                           aria-label={`撤销 ${a.title}`}
@@ -327,7 +327,7 @@ export function AssetsView({ assets, loading }: { assets: KnowledgeAssetView[]; 
             <AlertDialogAction
               data-testid="confirm-revoke"
               onClick={() => revoking && deleteMutation.mutate(revoking.assetId)}
-              className="bg-rose-600 hover:bg-rose-700 text-white"
+              className="bg-destructive hover:bg-destructive text-destructive-foreground"
             >
               <RotateCcw className="size-3 mr-1" />
               确认撤销
@@ -442,7 +442,7 @@ function EditAssetDialog({
               onChange={(e) => setMetadataText(e.target.value)}
               className="font-mono text-xs min-h-32"
             />
-            {!metaValid && <div className="text-xs text-rose-500 mt-1">metadata 不是合法 JSON 对象</div>}
+            {!metaValid && <div className="text-xs text-destructive mt-1">metadata 不是合法 JSON 对象</div>}
           </div>
         </div>
         <DialogFooter>

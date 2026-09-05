@@ -56,7 +56,7 @@ const WorkflowCard = memo(function WorkflowCard({
   isRunning: boolean
 }) {
   return (
-    <div className="bg-card border border-border/50 rounded-xl p-3 space-y-2">
+    <div className="bg-card border border-border/50 rounded-lg p-3 space-y-2">
       {/* 标题 */}
       <p className="text-foreground text-xs font-medium leading-tight">
         {wf.name}
@@ -212,7 +212,7 @@ export function RecommendedWorkflowsPanel({
       >
         <div className="space-y-3">
           {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2 animate-pulse">
+            <div key={i} className="bg-background/40 border border-border/50 rounded-lg p-3 space-y-2 animate-pulse">
               <div className="h-3 w-24 bg-accent rounded" />
               <div className="h-3 w-full bg-accent rounded" />
               <div className="flex gap-2">

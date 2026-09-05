@@ -193,7 +193,7 @@ export default function SkillDraftsPage() {
       {/* 权限守卫：治理审批面仅全局管理员可访问（与 channels/models 同款惯例） */}
       {!canAccess ? (
         isAdminUser === false && !!session ? (
-          <div className="p-10 bg-card border border-border rounded-xl text-center space-y-3">
+          <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
             <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
             <div className="text-sm font-semibold">仅管理员可访问</div>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
@@ -203,7 +203,7 @@ export default function SkillDraftsPage() {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+              <div key={i} className="border border-border rounded-lg p-4 bg-card animate-pulse">
                 <div className="h-3 w-12 bg-accent/40 rounded mb-2" />
                 <div className="h-6 w-8 bg-accent/50 rounded" />
               </div>
@@ -239,7 +239,7 @@ export default function SkillDraftsPage() {
         /* P3-1：状态概览骨架屏 */
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+            <div key={i} className="border border-border rounded-lg p-4 bg-card animate-pulse">
               <div className="h-3 w-12 bg-accent/40 rounded mb-2" />
               <div className="h-6 w-8 bg-accent/50 rounded" />
             </div>
@@ -268,7 +268,7 @@ export default function SkillDraftsPage() {
 
       {/* 列表 */}
       {error ? (
-        <div className="border border-danger/20 bg-danger/5 rounded-xl p-4 text-xs text-danger flex items-start gap-2">
+        <div className="border border-danger/20 bg-danger/5 rounded-lg p-4 text-xs text-danger flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 mt-0.5" />
           <div>
             <div className="font-semibold">加载失败</div>
@@ -282,7 +282,7 @@ export default function SkillDraftsPage() {
         /* P3-1：loading 骨架屏（原实现 loading 时列表区域直接空白） */
         <div className="space-y-2">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+            <div key={i} className="border border-border rounded-lg p-4 bg-card animate-pulse">
               <div className="flex items-center gap-2 mb-2">
                 <div className="h-5 w-16 bg-accent/50 rounded" />
                 <div className="h-4 w-32 bg-accent/40 rounded" />
@@ -293,7 +293,7 @@ export default function SkillDraftsPage() {
           ))}
         </div>
       ) : data && data.data.drafts.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Sparkles className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无{activeTab === "all" ? "" : STATUS_TABS.find((t) => t.value === activeTab)?.label}草稿</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -358,7 +358,7 @@ function StatCard({
   return (
     <div
       className={cn(
-        "border rounded-xl p-3 bg-card transition-colors",
+        "border rounded-lg p-3 bg-card transition-colors",
         highlight ? "border-primary/50 bg-primary/5" : "border-border/50",
       )}
     >
@@ -392,7 +392,7 @@ function DraftCard({
   return (
     <div
       data-testid={`skill-draft-card-${draft.skillDraftId}`}
-      className="border border-border/50 rounded-xl bg-card/30 hover:bg-card/60 transition-colors overflow-hidden"
+      className="border border-border/50 rounded-lg bg-card/30 hover:bg-card/60 transition-colors overflow-hidden"
     >
       <button
         onClick={onToggle}

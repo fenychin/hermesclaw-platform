@@ -11,6 +11,9 @@
  *
  * 免 RBAC：state（5 分钟 TTL、单次有效）即凭证，IM 平台回调不携带本应用会话。
  * 成功后桌面端轮询 /poll 自动检测到 connected 并关闭弹窗。
+ *
+ * 安全（2026-09 部署前加固）：昵称/异常消息等一切动态字段在拼入 HTML 前统一转义，
+ * 防止反射型 HTML 注入（OAuth 提供方返回内容与异常信息均视为不可信输入）。
  */
 import {
   completeImOAuth,
@@ -34,13 +37,23 @@ const CHANNEL_NAME: Record<(typeof SUPPORTED)[number], string> = {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** HTML 转义（回调页所有动态字段出库前必经） */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function pageHtml(title: string, bodyHtml: string): Response {
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
          background: #0a0a0a; color: #fafafa; display: flex; min-height: 100vh;
@@ -97,12 +110,14 @@ export async function GET(
         accessToken: "",
         name: userInfo.name,
       });
+      const displayName = escapeHtml(binding.displayName ?? name);
+      const greet = userInfo.name ? `你好，${escapeHtml(userInfo.name)}！` : "";
       return pageHtml(
         "授权成功",
         `<div class="icon">✅</div>
-         <h1>已连接${binding.displayName ?? name}</h1>
-         <p>${userInfo.name ? `你好，${userInfo.name}！` : ""}回到电脑端继续，弹窗会自动关闭</p>
-         <p class="muted">将把自动化任务结果推送到你的${name}</p>`,
+         <h1>已连接${displayName}</h1>
+         <p>${greet}回到电脑端继续，弹窗会自动关闭</p>
+         <p class="muted">将把自动化任务结果推送到你的${escapeHtml(name)}</p>`,
       );
     }
     // 飞书：code 换 user_access_token → 获取用户信息
@@ -118,19 +133,22 @@ export async function GET(
       refreshToken: tokenInfo.refreshToken,
       name: tokenInfo.name || userInfo.name,
     });
+    const displayName = escapeHtml(binding.displayName ?? name);
+    const greet = userInfo.name ? `你好，${escapeHtml(userInfo.name)}！` : "";
     return pageHtml(
       "授权成功",
       `<div class="icon">✅</div>
-       <h1>已连接${binding.displayName ?? name}</h1>
-       <p>${userInfo.name ? `你好，${userInfo.name}！` : ""}回到电脑端继续，弹窗会自动关闭</p>
-       <p class="muted">将把自动化任务结果推送到你的${name}</p>`,
+       <h1>已连接${displayName}</h1>
+       <p>${greet}回到电脑端继续，弹窗会自动关闭</p>
+       <p class="muted">将把自动化任务结果推送到你的${escapeHtml(name)}</p>`,
     );
   } catch (err) {
+    const message = err instanceof Error ? err.message : "未知错误";
     return pageHtml(
       "授权失败",
       `<div class="icon">⚠️</div>
        <h1>授权失败</h1>
-       <p>${err instanceof Error ? err.message : "未知错误"}</p>
+       <p>${escapeHtml(message)}</p>
        <p class="muted">请回到电脑端重新生成二维码</p>`,
     );
   }

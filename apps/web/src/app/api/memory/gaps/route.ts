@@ -14,7 +14,7 @@ import { writeAuditLog } from "@/lib/server/audit";
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
     const { searchParams } = new URL(req.url);
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const status = searchParams.get("status") as any;
     const type = searchParams.get("type") || undefined;
 
@@ -42,7 +42,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const body = await req.json();
     const actor = ctx.userId || "system";
 

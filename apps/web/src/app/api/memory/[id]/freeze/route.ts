@@ -9,7 +9,7 @@ import { ApiResponse } from "@/lib/server/api-response";
 
 export const PATCH = withRBAC(async (req: Request, ctx: any, routeCtx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const { id } = routeCtx.params as { id: string };
     const body = await req.json();
     const actor = ctx.userId || "system";

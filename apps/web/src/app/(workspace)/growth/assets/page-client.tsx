@@ -61,7 +61,7 @@ export default function AssetsClient() {
           <Loader2 className="mr-2 size-4 animate-spin" /> 加载素材库…
         </div>
       ) : error ? (
-        <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
+        <div className="mt-6 rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</div>
       ) : !data || data.stats.masterCount === 0 && data.stats.shotCandidates === 0 && data.stats.generatedImages === 0 ? (
         <EmptyState />
       ) : (
@@ -77,7 +77,7 @@ export default function AssetsClient() {
 
           {/* 图像生成素材（image-gen Agent 产出；selected=已入素材库） */}
           {data.images.length > 0 && (
-            <section className="rounded-xl border border-border bg-card">
+            <section className="rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 生成图片（已入库 {data.stats.selectedImages} / 生成 {data.stats.generatedImages}）
               </header>
@@ -117,7 +117,7 @@ export default function AssetsClient() {
           )}
 
           {/* 成片列表 */}
-          <section className="rounded-xl border border-border bg-card">
+          <section className="rounded-lg border border-border bg-card">
             <header className="border-b border-border px-4 py-3 text-sm font-medium">
               成片（{data.stats.masterCount}）
             </header>
@@ -176,7 +176,7 @@ export default function AssetsClient() {
 
           {/* 封面候选 */}
           {data.covers.length > 0 && (
-            <section className="rounded-xl border border-border bg-card">
+            <section className="rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 封面候选（{data.stats.coverCount}）
               </header>
@@ -211,7 +211,7 @@ export default function AssetsClient() {
 
           {/* 分镜候选统计 */}
           {data.shots.total > 0 && (
-            <section className="rounded-xl border border-border bg-card">
+            <section className="rounded-lg border border-border bg-card">
               <header className="border-b border-border px-4 py-3 text-sm font-medium">
                 分镜候选统计（{data.shots.total}）
               </header>
@@ -254,7 +254,7 @@ export default function AssetsClient() {
 
 function StatCard({ icon: Icon, label, value, hint }: { icon: typeof Film; label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
+    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
         <Icon className="size-3.5" /> {label}
       </div>

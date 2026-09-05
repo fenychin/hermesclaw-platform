@@ -103,10 +103,10 @@ interface ScenarioStatus {
 }
 
 const riskLevelColors: Record<string, string> = {
-  low: "bg-emerald-100 text-emerald-700",
-  medium: "bg-amber-100 text-amber-700",
-  high: "bg-orange-100 text-orange-700",
-  critical: "bg-rose-100 text-rose-700",
+  low: "bg-success/10 text-success",
+  medium: "bg-warning/10 text-warning",
+  high: "bg-warning/25 text-warning",
+  critical: "bg-destructive/10 text-destructive",
 };
 
 export default function ScenarioStartClient({
@@ -183,7 +183,7 @@ export default function ScenarioStartClient({
       <div className="flex h-full items-center justify-center p-6">
         <Card className="max-w-md">
           <CardContent className="pt-6 text-center text-sm text-muted-foreground">
-            <AlertTriangle className="mx-auto mb-3 size-8 text-rose-500" />
+            <AlertTriangle className="mx-auto mb-3 size-8 text-destructive" />
             Scenario 不可解析
             {resolution?.errors && (
               <ul className="ml-4 mt-2 list-disc text-left text-xs">
@@ -327,7 +327,7 @@ export default function ScenarioStartClient({
 
       {/* 错误展示 */}
       {submitError && (
-        <div className="rounded border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <div className="rounded border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
           <AlertTriangle className="mr-2 inline size-4" />
           {submitError}
         </div>
@@ -487,7 +487,7 @@ function SchemaDrivenForm({
           <div key={key}>
             <Label className="mb-1 flex items-center gap-1">
               {label}
-              {required && <span className="text-rose-500">*</span>}
+              {required && <span className="text-destructive">*</span>}
             </Label>
             {description && (
               <p className="mb-1 text-xs text-muted-foreground">{description}</p>

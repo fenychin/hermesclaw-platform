@@ -13,6 +13,7 @@
  *       NextRequest 用全局 fetch mock（setup.ts）即可。
  */
 
+import { createHash } from "node:crypto"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // Mock gateway-client 让 createGatewayClient 返回可控实例
@@ -284,7 +285,13 @@ describe("DELETE /api/openclaw/channels/[channel]", () => {
 
 describe("POST /api/openclaw/channels/webhook/[channel]", () => {
   const feishuCreds = { appId: "cli_a", appSecret: "secret", verificationToken: "tok" }
-  const wecomCreds = { corpId: "ww_c", corpSecret: "sec", agentId: "1000002" }
+  // 2026-09 wecom 验签 fail-closed 加固：token 为验签必需字段
+  const wecomCreds = { corpId: "ww_c", corpSecret: "sec", agentId: "1000002", token: "wecom-token" }
+
+  // 企微普通事件签名协议：SHA1(sort([token, timestamp, nonce, rawBody]).join(""))
+  function wecomSign(token: string, timestamp: string, nonce: string, msg: string): string {
+    return createHash("sha1").update([token, timestamp, nonce, msg].sort().join(""), "utf8").digest("hex")
+  }
 
   beforeEach(() => {
     // 清除 between-test 的 mock 计数器（vi.mock 在 describe 顶层自动隔离）
@@ -321,10 +328,15 @@ describe("POST /api/openclaw/channels/webhook/[channel]", () => {
       Content: "hello",
       CreateTime: 1700000000,
     })
+    // fail-closed 验签：timestamp/nonce/msg_signature 必须按企微协议真实计算
+    const timestamp = "1700000000"
+    const nonce = "n1"
     const headers: Record<string, string> = {
       "content-type": "application/json",
       "x-channel-credentials": JSON.stringify(wecomCreds),
-      "msg_signature": "fake-signature",
+      timestamp,
+      nonce,
+      msg_signature: wecomSign(wecomCreds.token, timestamp, nonce, body),
     }
     const req = makePathRequest("http://localhost/api/openclaw/channels/webhook/wecom", headers)
     Object.defineProperty(req, "text", { value: async () => body })

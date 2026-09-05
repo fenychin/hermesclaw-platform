@@ -73,7 +73,7 @@ const EXEC_HISTORY: ExecRecord[] = [
 
 function ParamsCard() {
   return (
-    <div className="bg-card rounded-2xl border border-border p-4">
+    <div className="bg-card rounded-lg border border-border p-4">
       {/* 卡片标题 */}
       <div className="flex items-center gap-2 mb-3">
         <Settings2 className="size-3.5 text-muted-foreground" />
@@ -126,7 +126,7 @@ function FilesCard() {
   };
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-4">
+    <div className="bg-card rounded-lg border border-border p-4">
       {/* 卡片标题 + 上传按钮 */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
@@ -160,7 +160,7 @@ function FilesCard() {
           {files.map((f) => (
             <div
               key={f.id}
-              className="flex items-center gap-2 group bg-background rounded-xl px-2.5 py-1.5"
+              className="flex items-center gap-2 group bg-background rounded-lg px-2.5 py-1.5"
             >
               <Paperclip className="size-3 text-hint shrink-0" />
               <span className="text-foreground text-xs flex-1 truncate">{f.name}</span>
@@ -202,7 +202,7 @@ function ExecStatusIcon({ status }: { status: ExecStatus }) {
 
 function HistoryCard() {
   return (
-    <div className="bg-card rounded-2xl border border-border p-4">
+    <div className="bg-card rounded-lg border border-border p-4">
       {/* 卡片标题 */}
       <div className="flex items-center gap-2 mb-3">
         <History className="size-3.5 text-muted-foreground" />

@@ -452,7 +452,7 @@ export type MemoryCreateInput = {
   taskId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
   project?: Prisma.ProjectCreateNestedOneWithoutMemoriesInput
   workflowRun?: Prisma.WorkflowRunCreateNestedOneWithoutMemoriesInput
   revisions?: Prisma.MemoryRevisionCreateNestedManyWithoutMemoryInput
@@ -461,7 +461,7 @@ export type MemoryCreateInput = {
 
 export type MemoryUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -530,7 +530,7 @@ export type MemoryUncheckedUpdateInput = {
 
 export type MemoryCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -955,7 +955,7 @@ export type MemoryCreateWithoutProjectInput = {
   taskId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
   workflowRun?: Prisma.WorkflowRunCreateNestedOneWithoutMemoriesInput
   revisions?: Prisma.MemoryRevisionCreateNestedManyWithoutMemoryInput
   accessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutMemoryInput
@@ -963,7 +963,7 @@ export type MemoryCreateWithoutProjectInput = {
 
 export type MemoryUncheckedCreateWithoutProjectInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -1025,7 +1025,7 @@ export type MemoryCreateWithoutRevisionsInput = {
   taskId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
   project?: Prisma.ProjectCreateNestedOneWithoutMemoriesInput
   workflowRun?: Prisma.WorkflowRunCreateNestedOneWithoutMemoriesInput
   accessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutMemoryInput
@@ -1033,7 +1033,7 @@ export type MemoryCreateWithoutRevisionsInput = {
 
 export type MemoryUncheckedCreateWithoutRevisionsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -1129,7 +1129,7 @@ export type MemoryCreateWithoutAccessLogsInput = {
   taskId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
   project?: Prisma.ProjectCreateNestedOneWithoutMemoriesInput
   workflowRun?: Prisma.WorkflowRunCreateNestedOneWithoutMemoriesInput
   revisions?: Prisma.MemoryRevisionCreateNestedManyWithoutMemoryInput
@@ -1137,7 +1137,7 @@ export type MemoryCreateWithoutAccessLogsInput = {
 
 export type MemoryUncheckedCreateWithoutAccessLogsInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -1233,7 +1233,7 @@ export type MemoryCreateWithoutWorkflowRunInput = {
   taskId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutMemoriesInput
   project?: Prisma.ProjectCreateNestedOneWithoutMemoriesInput
   revisions?: Prisma.MemoryRevisionCreateNestedManyWithoutMemoryInput
   accessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutMemoryInput
@@ -1241,7 +1241,7 @@ export type MemoryCreateWithoutWorkflowRunInput = {
 
 export type MemoryUncheckedCreateWithoutWorkflowRunInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -1373,7 +1373,7 @@ export type MemoryUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type MemoryCreateManyProjectInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string
@@ -1457,7 +1457,7 @@ export type MemoryUncheckedUpdateManyWithoutProjectInput = {
 
 export type MemoryCreateManyWorkflowRunInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   type: string
   content: string
   summary: string

@@ -91,10 +91,10 @@ function ProjectionMetaBar({ meta }: { meta?: ProjectionMeta }) {
   }
   if (meta.riskLevel) {
     const riskColor = {
-      low: "text-emerald-400",
-      medium: "text-amber-400",
-      high: "text-orange-400",
-      critical: "text-red-400",
+      low: "text-success",
+      medium: "text-warning",
+      high: "text-destructive",
+      critical: "text-destructive",
     }[meta.riskLevel];
     items.push({ label: "风险", value: meta.riskLevel, color: riskColor });
   }
@@ -194,9 +194,9 @@ function ExecutionEvidenceCard({
   return (
     <div
       data-testid="execution-evidence-card"
-      className="my-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3"
+      className="my-2 rounded-lg border border-success/20 bg-success/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-emerald-400">
+      <div className="flex items-center gap-2 text-sm text-success">
         <FileCheck2 className="size-4" aria-hidden="true" />
         <span className="font-medium">执行摘要</span>
         {streamStatus && (
@@ -225,12 +225,12 @@ const SKILL_STATUS_CONFIG: Record<
   SkillActivityBlockType["status"],
   { label: string; color: string; icon: string }
 > = {
-  queued: { label: "已排队", color: "text-slate-400", icon: "⏳" },
-  running: { label: "执行中", color: "text-blue-400", icon: "⚡" },
-  completed: { label: "已完成", color: "text-emerald-400", icon: "✓" },
-  failed: { label: "执行失败", color: "text-red-400", icon: "✕" },
-  blocked: { label: "已阻断", color: "text-amber-400", icon: "⊘" },
-  degraded: { label: "降级执行", color: "text-amber-400", icon: "⚠" },
+  queued: { label: "已排队", color: "text-muted-foreground", icon: "⏳" },
+  running: { label: "执行中", color: "text-info", icon: "⚡" },
+  completed: { label: "已完成", color: "text-success", icon: "✓" },
+  failed: { label: "执行失败", color: "text-destructive", icon: "✕" },
+  blocked: { label: "已阻断", color: "text-warning", icon: "⊘" },
+  degraded: { label: "降级执行", color: "text-warning", icon: "⚠" },
 };
 
 const RECEIPT_COMPLETENESS_LABELS: Record<string, string> = {
@@ -248,9 +248,9 @@ function SkillActivityCard({ block }: { block: SkillActivityBlockType }) {
   return (
     <div
       data-testid="skill-activity-card"
-      className="my-2 rounded-lg border border-blue-500/20 bg-blue-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-blue-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <Zap className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
@@ -286,12 +286,12 @@ const AGENT_STATUS_CONFIG: Record<
   AgentActivityBlockType["status"],
   { label: string; color: string; icon: string }
 > = {
-  queued: { label: "已排队", color: "text-slate-400", icon: "⏳" },
-  running: { label: "执行中", color: "text-blue-400", icon: "⚡" },
-  completed: { label: "已完成", color: "text-emerald-400", icon: "✓" },
-  failed: { label: "执行失败", color: "text-red-400", icon: "✕" },
-  blocked: { label: "已阻断", color: "text-amber-400", icon: "⊘" },
-  degraded: { label: "降级执行", color: "text-amber-400", icon: "⚠" },
+  queued: { label: "已排队", color: "text-muted-foreground", icon: "⏳" },
+  running: { label: "执行中", color: "text-info", icon: "⚡" },
+  completed: { label: "已完成", color: "text-success", icon: "✓" },
+  failed: { label: "执行失败", color: "text-destructive", icon: "✕" },
+  blocked: { label: "已阻断", color: "text-warning", icon: "⊘" },
+  degraded: { label: "降级执行", color: "text-warning", icon: "⚠" },
 };
 
 const HANDOFF_MODE_LABELS: Record<string, string> = {
@@ -316,9 +316,9 @@ function AgentActivityCard({ block }: { block: AgentActivityBlockType }) {
   return (
     <div
       data-testid="agent-activity-card"
-      className="my-2 rounded-lg border border-purple-500/20 bg-purple-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-purple-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <Users className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className="text-[11px] text-muted-foreground">{block.role}</span>
@@ -370,22 +370,22 @@ const EVAL_SUMMARY_STATUS_CONFIG: Record<
   EvaluationSummaryBlockType["status"],
   { label: string; color: string; icon: string }
 > = {
-  pending: { label: "评估中", color: "text-slate-400", icon: "⏳" },
-  passed: { label: "评估通过", color: "text-emerald-400", icon: "✓" },
-  failed: { label: "评估失败", color: "text-red-400", icon: "✕" },
-  needs_review: { label: "需人工复核", color: "text-amber-400", icon: "⚠" },
-  unavailable: { label: "评估不可用", color: "text-slate-500", icon: "—" },
+  pending: { label: "评估中", color: "text-muted-foreground", icon: "⏳" },
+  passed: { label: "评估通过", color: "text-success", icon: "✓" },
+  failed: { label: "评估失败", color: "text-destructive", icon: "✕" },
+  needs_review: { label: "需人工复核", color: "text-warning", icon: "⚠" },
+  unavailable: { label: "评估不可用", color: "text-muted-foreground", icon: "—" },
 };
 
 const RECOMMENDED_ACTION_LABELS: Record<
   EvaluationSummaryBlockType["recommendedAction"],
   { label: string; color: string }
 > = {
-  none: { label: "无需额外动作", color: "text-emerald-400" },
-  review: { label: "需人工复核", color: "text-amber-400" },
-  propose: { label: "需提出修正提案", color: "text-orange-400" },
-  approve: { label: "需审批（高风险）", color: "text-red-400" },
-  rollback: { label: "建议回滚", color: "text-red-400" },
+  none: { label: "无需额外动作", color: "text-success" },
+  review: { label: "需人工复核", color: "text-warning" },
+  propose: { label: "需提出修正提案", color: "text-warning" },
+  approve: { label: "需审批（高风险）", color: "text-destructive" },
+  rollback: { label: "建议回滚", color: "text-destructive" },
 };
 
 const EVIDENCE_COMPLETENESS_LABELS: Record<string, string> = {
@@ -407,9 +407,9 @@ function EvaluationSummaryCard({ block }: { block: EvaluationSummaryBlockType })
   return (
     <div
       data-testid="evaluation-summary-card"
-      className="my-2 rounded-lg border border-teal-500/20 bg-teal-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-teal-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <ClipboardCheck className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
@@ -457,12 +457,12 @@ const PROPOSAL_STATUS_CONFIG: Record<
   ProposalActivityBlockType["status"],
   { label: string; color: string; icon: string }
 > = {
-  pending: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
-  approved: { label: "已批准", color: "text-emerald-400", icon: "✓" },
-  rejected: { label: "已拒绝", color: "text-red-400", icon: "✕" },
-  expired: { label: "已过期", color: "text-slate-500", icon: "⌛" },
-  rolled_back: { label: "已回滚", color: "text-orange-400", icon: "↩" },
-  unavailable: { label: "提案不可用", color: "text-slate-500", icon: "—" },
+  pending: { label: "等待审批", color: "text-warning", icon: "⏳" },
+  approved: { label: "已批准", color: "text-success", icon: "✓" },
+  rejected: { label: "已拒绝", color: "text-destructive", icon: "✕" },
+  expired: { label: "已过期", color: "text-muted-foreground", icon: "⌛" },
+  rolled_back: { label: "已回滚", color: "text-warning", icon: "↩" },
+  unavailable: { label: "提案不可用", color: "text-muted-foreground", icon: "—" },
 };
 
 const PROPOSAL_TYPE_LABELS: Record<ProposalActivityBlockType["proposalType"], string> = {
@@ -478,11 +478,11 @@ const PROPOSAL_ACTION_LABELS: Record<
   ProposalActivityBlockType["recommendedAction"],
   { label: string; color: string }
 > = {
-  none: { label: "无需额外动作", color: "text-emerald-400" },
-  review: { label: "需人工复核", color: "text-amber-400" },
-  approve: { label: "需审批", color: "text-red-400" },
-  reject: { label: "建议拒绝", color: "text-red-400" },
-  rollback: { label: "建议回滚", color: "text-red-400" },
+  none: { label: "无需额外动作", color: "text-success" },
+  review: { label: "需人工复核", color: "text-warning" },
+  approve: { label: "需审批", color: "text-destructive" },
+  reject: { label: "建议拒绝", color: "text-destructive" },
+  rollback: { label: "建议回滚", color: "text-destructive" },
 };
 
 function ProposalActivityCard({ block }: { block: ProposalActivityBlockType }) {
@@ -496,9 +496,9 @@ function ProposalActivityCard({ block }: { block: ProposalActivityBlockType }) {
   return (
     <div
       data-testid="proposal-activity-card"
-      className="my-2 rounded-lg border border-violet-500/20 bg-violet-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-violet-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <Gavel className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
@@ -533,7 +533,7 @@ function ProposalActivityCard({ block }: { block: ProposalActivityBlockType }) {
           </span>
         </div>
         {block.status === "pending" && (
-          <div className="mt-1 text-[11px] text-amber-400/80">
+          <div className="mt-1 text-[11px] text-warning/80">
             ⓘ 审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
         )}
@@ -555,12 +555,12 @@ const APPROVAL_DECISION_CONFIG: Record<
   ApprovalActivityBlockType["decision"],
   { label: string; color: string; icon: string }
 > = {
-  pending: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
-  approved: { label: "已批准", color: "text-emerald-400", icon: "✓" },
-  rejected: { label: "已拒绝", color: "text-red-400", icon: "✕" },
-  expired: { label: "已过期", color: "text-slate-500", icon: "⌛" },
-  auto_approved: { label: "自动批准", color: "text-emerald-400", icon: "⚡" },
-  unavailable: { label: "审批不可用", color: "text-slate-500", icon: "—" },
+  pending: { label: "等待审批", color: "text-warning", icon: "⏳" },
+  approved: { label: "已批准", color: "text-success", icon: "✓" },
+  rejected: { label: "已拒绝", color: "text-destructive", icon: "✕" },
+  expired: { label: "已过期", color: "text-muted-foreground", icon: "⌛" },
+  auto_approved: { label: "自动批准", color: "text-success", icon: "⚡" },
+  unavailable: { label: "审批不可用", color: "text-muted-foreground", icon: "—" },
 };
 
 const APPROVAL_REASON_CODE_LABELS: Record<string, string> = {
@@ -578,9 +578,9 @@ function ApprovalActivityCard({ block }: { block: ApprovalActivityBlockType }) {
   return (
     <div
       data-testid="approval-activity-card"
-      className="my-2 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-indigo-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <ScrollText className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className={`text-[11px] ml-1 ${decisionConfig.color}`}>
@@ -623,7 +623,7 @@ function ApprovalActivityCard({ block }: { block: ApprovalActivityBlockType }) {
           </div>
         )}
         {block.decision === "pending" && (
-          <div className="mt-1 text-[11px] text-amber-400/80">
+          <div className="mt-1 text-[11px] text-warning/80">
             ⓘ 审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
         )}
@@ -639,12 +639,12 @@ const ROLLBACK_STATUS_CONFIG: Record<
   RollbackActivityBlockType["status"],
   { label: string; color: string; icon: string }
 > = {
-  requested: { label: "回滚请求已创建", color: "text-amber-400", icon: "📝" },
-  pending_approval: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
-  in_progress: { label: "回滚进行中", color: "text-blue-400", icon: "🔄" },
-  completed: { label: "回滚已完成", color: "text-emerald-400", icon: "✓" },
-  failed: { label: "回滚失败", color: "text-red-400", icon: "✕" },
-  unavailable: { label: "回滚不可用", color: "text-slate-500", icon: "—" },
+  requested: { label: "回滚请求已创建", color: "text-warning", icon: "📝" },
+  pending_approval: { label: "等待审批", color: "text-warning", icon: "⏳" },
+  in_progress: { label: "回滚进行中", color: "text-info", icon: "🔄" },
+  completed: { label: "回滚已完成", color: "text-success", icon: "✓" },
+  failed: { label: "回滚失败", color: "text-destructive", icon: "✕" },
+  unavailable: { label: "回滚不可用", color: "text-muted-foreground", icon: "—" },
 };
 
 const ROLLBACK_TYPE_LABELS: Record<RollbackActivityBlockType["rollbackType"], string> = {
@@ -668,9 +668,9 @@ function RollbackActivityCard({ block }: { block: RollbackActivityBlockType }) {
   return (
     <div
       data-testid="rollback-activity-card"
-      className="my-2 rounded-lg border border-rose-500/20 bg-rose-500/5 p-3"
+      className="my-2 rounded-lg border border-info/20 bg-info/5 p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-rose-400">
+      <div className="flex items-center gap-2 text-sm text-info">
         <Undo2 className="size-4" aria-hidden="true" />
         <span className="font-medium">{block.label}</span>
         <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
@@ -707,7 +707,7 @@ function RollbackActivityCard({ block }: { block: RollbackActivityBlockType }) {
           </div>
         )}
         {(block.status === "requested" || block.status === "pending_approval") && (
-          <div className="mt-1 text-[11px] text-amber-400/80">
+          <div className="mt-1 text-[11px] text-warning/80">
             ⓘ 回滚需通过 ORRIX Core 治理 API 由具备权限的人确认，不能一键自动执行
           </div>
         )}
@@ -748,13 +748,13 @@ function RedactedNoticeCard({
       data-testid={isApproval ? "approval-notice-card" : "security-notice-card"}
       className={`my-2 rounded-lg border p-3 ${
         isApproval
-          ? "border-amber-500/30 bg-amber-500/5"
-          : "border-blue-500/20 bg-blue-500/5"
+          ? "border-warning/30 bg-warning/5"
+          : "border-info/20 bg-info/5"
       }`}
     >
       <div
         className={`flex items-center gap-2 text-sm ${
-          isApproval ? "text-amber-400" : "text-blue-400"
+          isApproval ? "text-warning" : "text-info"
         }`}
       >
         <ShieldAlert className="size-4" aria-hidden="true" />
@@ -817,7 +817,7 @@ function FallbackNotice({ messageId }: { messageId: string }) {
   return (
     <div
       data-testid="projection-fallback-notice"
-      className="my-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-xs text-amber-400/80"
+      className="my-2 rounded-lg border border-warning/20 bg-warning/5 p-2 text-xs text-warning/80"
     >
       <Info className="inline size-3 mr-1" aria-hidden="true" />
       执行详情暂不可用
@@ -844,11 +844,11 @@ interface ArtifactStatusMeta {
 }
 
 const ARTIFACT_STATUS_META: Record<ArtifactBlockType["status"], ArtifactStatusMeta> = {
-  pending: { label: "生成中", icon: "⏳", borderClass: "border-sky-500/20", bgClass: "bg-sky-500/5", textClass: "text-sky-400" },
-  ready: { label: "可用", icon: "✅", borderClass: "border-emerald-500/20", bgClass: "bg-emerald-500/5", textClass: "text-emerald-400" },
-  failed: { label: "失败", icon: "❌", borderClass: "border-red-500/20", bgClass: "bg-red-500/5", textClass: "text-red-400" },
-  expired: { label: "已过期", icon: "⌛", borderClass: "border-zinc-500/20", bgClass: "bg-zinc-500/5", textClass: "text-zinc-400" },
-  quarantined: { label: "已隔离", icon: "🔒", borderClass: "border-orange-500/20", bgClass: "bg-orange-500/5", textClass: "text-orange-400" },
+  pending: { label: "生成中", icon: "⏳", borderClass: "border-info/20", bgClass: "bg-info/5", textClass: "text-info" },
+  ready: { label: "可用", icon: "✅", borderClass: "border-success/20", bgClass: "bg-success/5", textClass: "text-success" },
+  failed: { label: "失败", icon: "❌", borderClass: "border-destructive/20", bgClass: "bg-destructive/5", textClass: "text-destructive" },
+  expired: { label: "已过期", icon: "⌛", borderClass: "border-border/20", bgClass: "bg-muted/5", textClass: "text-muted-foreground" },
+  quarantined: { label: "已隔离", icon: "🔒", borderClass: "border-warning/20", bgClass: "bg-warning/5", textClass: "text-warning" },
 };
 
 /** Approval status → 中文标签 */
@@ -1005,20 +1005,20 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
             预览: {PREVIEW_KIND_LABELS[block.preview.kind]}
           </span>
           {block.preview.available && (
-            <span className="text-emerald-400">可预览</span>
+            <span className="text-success">可预览</span>
           )}
         </div>
 
         {/* 操作能力（纯展示，不执行——用户需通过 Hermes API 请求 grant） */}
         <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground">
-          <span className={block.actions.canPreview ? "text-emerald-400" : ""}>
+          <span className={block.actions.canPreview ? "text-success" : ""}>
             {block.actions.canPreview ? "✓" : "✗"} 预览
           </span>
-          <span className={block.actions.canDownload ? "text-emerald-400" : ""}>
+          <span className={block.actions.canDownload ? "text-success" : ""}>
             {block.actions.canDownload ? "✓" : "✗"} 下载
           </span>
           {block.actions.requiresApproval && (
-            <span className="text-amber-400">⚠ 需审批</span>
+            <span className="text-warning">⚠ 需审批</span>
           )}
         </div>
 
@@ -1035,7 +1035,7 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
               {previewLoading ? "请求预览中…" : "🔍 请求预览"}
             </button>
             {previewError && (
-              <div className="mt-1 text-[11px] text-red-400">
+              <div className="mt-1 text-[11px] text-destructive">
                 <Info className="inline size-3 mr-1" aria-hidden="true" />
                 {previewError}
               </div>
@@ -1054,7 +1054,7 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
 
         {/* 审批提示 */}
         {block.actions.requiresApproval && (
-          <div className="mt-1 text-[11px] text-amber-400/80">
+          <div className="mt-1 text-[11px] text-warning/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
             审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
@@ -1062,25 +1062,25 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
 
         {/* 状态提示 */}
         {block.status === "failed" && (
-          <div className="mt-1 text-[11px] text-red-400/80">
+          <div className="mt-1 text-[11px] text-destructive/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
             产物生成失败，请通过任务详情查看受控错误码
           </div>
         )}
         {block.status === "quarantined" && (
-          <div className="mt-1 text-[11px] text-orange-400/80">
+          <div className="mt-1 text-[11px] text-warning/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
             产物已隔离，预览和下载均被禁止
           </div>
         )}
         {block.status === "expired" && (
-          <div className="mt-1 text-[11px] text-zinc-400/80">
+          <div className="mt-1 text-[11px] text-muted-foreground/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
             产物已过期，存储字节已删除
           </div>
         )}
         {block.status === "pending" && (
-          <div className="mt-1 text-[11px] text-sky-400/80">
+          <div className="mt-1 text-[11px] text-info/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
             产物生成中，请稍后刷新
           </div>

@@ -251,7 +251,7 @@ export default function HarnessGovernancePage() {
           ))}
         </div>
       ) : proposals.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <GitBranch className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Harness 提案</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -377,7 +377,7 @@ export default function HarnessGovernancePage() {
       {/* 回滚二次确认弹窗 */}
       {rollbackConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
+          <div className="bg-card border border-border rounded-lg shadow-lg p-6 max-w-md w-full mx-4 space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertTriangleIcon className="size-5" />
               <h3 className="font-bold text-sm">确认回滚 Harness Bundle</h3>

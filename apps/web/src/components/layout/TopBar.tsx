@@ -193,7 +193,7 @@ const StatusDot = memo(function StatusDot() {
                 // 或其他中等 z-index 元素（如 AccountMenu Popover z-50）遮挡
                 zIndex: 100,
               }}
-              className="bg-popover border-border w-72 rounded-xl border shadow-xl overflow-hidden"
+              className="bg-popover border-border w-72 rounded-lg border shadow-lg overflow-hidden"
             >
               {/* Header：状态摘要 */}
               <div className="border-border flex items-start gap-3 border-b px-4 py-3">
@@ -279,7 +279,7 @@ const NotificationBell = memo(function NotificationBell() {
     >
       <Bell className="size-4" />
       {pendingCount > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-background">
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-destructive-foreground ring-2 ring-background">
           {pendingCount > 99 ? "99+" : pendingCount}
         </span>
       )}

@@ -15,6 +15,7 @@ import { evaluateCanaryHealth } from "@/lib/server/canary"
 import { expireStaleCheckpoints } from "@/lib/server/approval"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 const CANARY_EVAL_INTERVAL_MS = 60_000   // 每 60s 评估一次
 const STALE_CHECKPOINT_INTERVAL_MS = 120_000 // 每 2 分钟清理一次
@@ -54,7 +55,7 @@ export function startGovernanceTimers(): void {
           targetId: "canary-eval",
           detail: `Canary eval completed: promoted=${result.promoted}, rolledBack=${result.rolledBack}, ambiguous=${result.ambiguous}, earlyAborted=${result.earlyAborted}`,
           riskLevel: "low",
-          workspaceId: "default",
+          workspaceId: SYSTEM_WORKSPACE_ID, // 平台级定时器审计，不进任何个人沙箱
           contextSnapshot: result,
         }).catch(() => {})
       } catch (err) {
@@ -70,7 +71,7 @@ export function startGovernanceTimers(): void {
           targetId: "canary-eval",
           detail: `Canary eval failed: ${err instanceof Error ? err.message : String(err)}`,
           riskLevel: "medium",
-          workspaceId: "default",
+          workspaceId: SYSTEM_WORKSPACE_ID,
           contextSnapshot: {
             error: err instanceof Error ? err.message : String(err),
           },
@@ -100,7 +101,7 @@ export function startGovernanceTimers(): void {
           targetId: "expire-checkpoints",
           detail: `Expired stale checkpoints: ${expired}`,
           riskLevel: "low",
-          workspaceId: "default",
+          workspaceId: SYSTEM_WORKSPACE_ID,
           contextSnapshot: { expired },
         }).catch(() => {})
       } catch (err) {
@@ -116,7 +117,7 @@ export function startGovernanceTimers(): void {
           targetId: "expire-checkpoints",
           detail: `Expire stale checkpoints failed: ${err instanceof Error ? err.message : String(err)}`,
           riskLevel: "medium",
-          workspaceId: "default",
+          workspaceId: SYSTEM_WORKSPACE_ID,
           contextSnapshot: {
             error: err instanceof Error ? err.message : String(err),
           },

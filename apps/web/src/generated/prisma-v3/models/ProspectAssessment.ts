@@ -303,7 +303,7 @@ export type ProspectAssessmentScalarWhereWithAggregatesInput = {
 
 export type ProspectAssessmentCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   score: number
   reasoning: string
@@ -315,7 +315,7 @@ export type ProspectAssessmentCreateInput = {
 
 export type ProspectAssessmentUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   score: number
   reasoning: string
@@ -351,7 +351,7 @@ export type ProspectAssessmentUncheckedUpdateInput = {
 
 export type ProspectAssessmentCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   prospectId: string
   score: number
   reasoning: string

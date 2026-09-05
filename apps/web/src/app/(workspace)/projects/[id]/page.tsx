@@ -90,7 +90,7 @@ export default function ProjectDetailPage() {
   if (error || !project) {
     return (
       <div className="flex h-[80vh] items-center justify-center p-6">
-        <div className="border border-danger/20 bg-danger/5 rounded-2xl p-8 max-w-md text-center space-y-3">
+        <div className="border border-danger/20 bg-danger/5 rounded-lg p-8 max-w-md text-center space-y-3">
           <XCircle className="size-10 text-danger mx-auto" />
           <h4 className="text-foreground text-sm font-semibold">项目加载失败</h4>
           <p className="text-muted-foreground text-xs leading-relaxed">
@@ -124,7 +124,7 @@ export default function ProjectDetailPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.push("/projects")}
-              className="text-hint hover:text-foreground text-xs flex items-center gap-1 transition-colors border border-border/20 rounded-xl px-2.5 py-1.5 bg-background shadow-2xs"
+              className="text-hint hover:text-foreground text-xs flex items-center gap-1 transition-colors border border-border/20 rounded-md px-2.5 py-1.5 bg-background shadow-2xs"
             >
               <ArrowLeft className="size-3.5" />
               返回项目大盘
@@ -150,7 +150,7 @@ export default function ProjectDetailPage() {
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              className="h-8 text-xs gap-1 rounded-xl"
+              className="h-8 text-xs gap-1 rounded-lg"
             >
               <RotateCw className="size-3" /> 刷新
             </Button>
