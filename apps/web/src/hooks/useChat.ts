@@ -1419,6 +1419,36 @@ export function useChat() {
         } catch (err) {
           console.error("[useChat] addAssistantMessage 追加持久化失败", err);
         }
+      } else if (content?.trim()) {
+        // 根治（深度研究报告丢失 bug）：无 userContent 且当前尚无任何会话时，
+        // 也必须自建会话后再落库，绝不能静默丢弃。
+        // 此前当深度研究报告到达时 conversationIdRef 为 null（例如长研究中
+        // 会话被清空/重置，或研究起始的用户消息未被持久化到同一活跃会话），
+        // 报告只写入 React state、不写库；随后用户"继续沟通"创建新会话，
+        // 只保存了最后对话，完整报告永久消失。
+        // 这里用原子 importConversation 单条 assistant 消息自建会话，保证报告必达。
+        const safeContent = content || "（空）";
+        try {
+          const result = await apiClient.importConversation(
+            truncateTitle(content),
+            [
+              {
+                role: "assistant",
+                content: safeContent,
+                taskId: null,
+                workflowRunId: null,
+                traceId: null,
+              },
+            ],
+            projectIdRef.current || undefined,
+          );
+          conversationIdRef.current = result.conversation.id;
+          setConversationId(result.conversation.id);
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] addAssistantMessage 新建会话持久化失败", err);
+        }
       }
       return assistantMessage;
     },
