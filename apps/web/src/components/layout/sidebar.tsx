@@ -173,10 +173,16 @@ export function Sidebar() {
           )}
           onClick={() => isMobile && setMobileSidebarOpen(false)}
         >
+          {/* 主题自适应字标：浅色用深色字（黑），.dark 深色模式用纯白字 */}
+          <img
+            src="/logos/orrix-full.svg"
+            alt={siteConfig.name}
+            className="h-4 w-auto dark:hidden"
+          />
           <img
             src="/logos/orrix-full-white.svg"
             alt={siteConfig.name}
-            className="h-4 w-auto"
+            className="hidden h-4 w-auto dark:block"
           />
         </Link>
         {!isMobile && (
