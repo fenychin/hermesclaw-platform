@@ -10,7 +10,7 @@
  *   - 无 session（且未显式 allowAnonymous）→ throw UnauthorizedError（401）
  *   - 有 session 但无任何 membership → throw ForbiddenError（403，fail-closed）
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { buildWorkspaceContext, ForbiddenError, UnauthorizedError } from "@/lib/workspace";
 
 vi.mock("@/lib/auth", () => ({
@@ -22,6 +22,10 @@ vi.mock("@/lib/prisma", () => ({
     workspaceMember: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
+    },
+    workspace: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     industryPackInstallation: {
       findFirst: vi.fn().mockResolvedValue(null),
@@ -133,5 +137,65 @@ describe("S-C1: buildWorkspaceContext 不信任 x-workspace-id 头", () => {
 
     expect(ctx.workspaceId).toBe("own-ws");
     expect(ctx.role).toBe("OWNER");
+  });
+});
+
+describe("DEV_BYPASS: header workspaceId 不存在时回退 DB 首个 workspace（guest 500 修复）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.industryPackInstallation.findFirst).mockResolvedValue(null as any);
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("DEV_BYPASS_AUTH", "true");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("header 指向不存在的 workspace（如遗留 __dev_bypass__ 字面量）→ 回退 DB 首个 workspace", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findUnique).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findFirst).mockResolvedValue({ id: "seed-ws-1" } as any);
+
+    const ctx = await buildWorkspaceContext(makeRequest("__dev_bypass__"));
+
+    expect(ctx.workspaceId).toBe("seed-ws-1");
+    expect(ctx.role).toBe("OWNER");
+    expect(prisma.workspace.findFirst).toHaveBeenCalledWith({
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+    });
+  });
+
+  it("header 指向存在的 workspace → 原样透传，不触发 findFirst 回退", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findUnique).mockResolvedValue({ id: "header-ws" } as any);
+
+    const ctx = await buildWorkspaceContext(makeRequest("header-ws"));
+
+    expect(ctx.workspaceId).toBe("header-ws");
+    expect(ctx.role).toBe("OWNER");
+    expect(prisma.workspace.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("无 header → 直接解析 DB 首个 workspace（既有行为回归）", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findFirst).mockResolvedValue({ id: "seed-ws-1" } as any);
+
+    const ctx = await buildWorkspaceContext(makeRequest());
+
+    expect(ctx.workspaceId).toBe("seed-ws-1");
+    expect(ctx.role).toBe("OWNER");
+    expect(prisma.workspace.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("DB 无任何 workspace → throw UnauthorizedError（提示先运行 seed）", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findUnique).mockResolvedValue(null as any);
+    vi.mocked(prisma.workspace.findFirst).mockResolvedValue(null as any);
+
+    await expect(buildWorkspaceContext(makeRequest("__dev_bypass__"))).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
   });
 });

@@ -23,7 +23,21 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   // 开发 bypass：跳过 session/用户/工作空间检查，直接渲染 children
   // workspaceId 由 buildWorkspaceContext 从 x-workspace-id header 解析
   if (isDevAuthBypassEnabled()) {
-    return <WorkspaceProvider workspaceId="__dev_bypass__">{children}</WorkspaceProvider>;
+    // 2026-09-05 guest 500 修复：注入 DB 中真实存在的 workspaceId。
+    // 此前注入字面量 "__dev_bypass__" 会被前端 store 原样写入 x-workspace-id，
+    // 导致 conversation.create 等写操作因外键违反抛 500（Workspace 表无此行）。
+    // DB 不可用时保持占位符渲染页面，错误在 API 层以 UnauthorizedError 明确暴露。
+    let devWorkspaceId = "__dev_bypass__";
+    try {
+      const firstWs = await prisma.workspace.findFirst({
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+      });
+      if (firstWs?.id) devWorkspaceId = firstWs.id;
+    } catch {
+      // 忽略 DB 异常，保底渲染（与原行为一致）
+    }
+    return <WorkspaceProvider workspaceId={devWorkspaceId}>{children}</WorkspaceProvider>;
   }
 
   // 1. 检查 Session

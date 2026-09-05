@@ -330,11 +330,22 @@ export async function buildWorkspaceContext(
   const session = await resolveSession();
   const headerWorkspaceId = request.headers.get("x-workspace-id") ?? undefined;
 
-  // ── 开发 bypass（无 session 时快速返回，不查 DB）────────────────
+  // ── 开发 bypass（无 session 时快速返回）────────────────────────
   if (!session && isDevAuthBypassEnabled()) {
-    // 2026-09-03 default workspace 退役：dev bypass 无 header 时解析 DB 首个 workspace，
+    // 2026-09-05 guest 500 修复：header workspaceId 必须在 DB 中存在。
+    // 2026-09-03 default workspace 退役：无 header 时解析 DB 首个 workspace，
     // 不再回退共享 "default"（该 Workspace 行已删除）。
-    let devWorkspaceId = headerWorkspaceId;
+    // 此前 header 值被直接透传（如历史遗留的字面量 "__dev_bypass__"），
+    // conversation.create 等写操作会因外键违反抛 500；现校验不存在则回退
+    // DB 首个 workspace（与无 header 行为对齐），仍保持 OWNER 语义。
+    let devWorkspaceId: string | undefined;
+    if (headerWorkspaceId) {
+      const headerWs = await prisma.workspace.findUnique({
+        where: { id: headerWorkspaceId },
+        select: { id: true },
+      });
+      devWorkspaceId = headerWs?.id;
+    }
     if (!devWorkspaceId) {
       const firstWs = await prisma.workspace.findFirst({
         select: { id: true },

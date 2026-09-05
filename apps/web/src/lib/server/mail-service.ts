@@ -47,31 +47,68 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
       port: Number(process.env.SMTP_PORT || 465),
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASSWORD,
-      tls: process.env.SMTP_TLS === "true",
-      ssl: process.env.SMTP_SSL === "true",
+      tls: process.env.SMTP_TLS === "true", // STARTTLS 显式开关（非 465 端口时）
+      ssl: process.env.SMTP_SSL === "true", // SSL/TLS 直连
       fromName: process.env.EMAILS_FROM_NAME || "ORRIX",
     };
 
     // ── SMTP 路径（163/QQ 等国内邮箱，走授权码）──
     if (smtp.host && smtp.user && smtp.pass) {
       try {
+        // SMTP_PORT 解析为 NaN 时 nodemailer 会 throw，这里提前兜底为明确错误，
+        // 避免在「已配置 SMTP」的假象下静默失败，让运维无从排查。
+        if (Number.isNaN(smtp.port)) {
+          throw new Error(
+            `SMTP_PORT 配置无效（当前 ${process.env.SMTP_PORT ?? "未设置"}），无法建立 SMTP 连接`,
+          )
+        }
         const { createTransport } = await import("nodemailer");
+        // 修复：SMTP_TLS（STARTTLS）此前被读取却从未传给 transporter，配置完全失效。
+        // 465 端口走 secure 直连；其余端口按 SMTP_TLS 显式开启 STARTTLS（tls 交给
+        // nodemailer 协商），避免 SMTP_TLS=true 配了却仍是明文导致部分服务器拒收。
         const transporter = createTransport({
           host: smtp.host,
           port: smtp.port,
           secure: smtp.ssl || smtp.port === 465,
           auth: { user: smtp.user, pass: smtp.pass },
+          ...(smtp.tls && smtp.port !== 465
+            ? { requireTLS: true, tls: { rejectUnauthorized: false } }
+            : {}),
         });
         const { fromName } = smtp;
-        await transporter.sendMail({
+        const info = await transporter.sendMail({
           from: `"${fromName}" <${smtp.user}>`,
           to,
           subject,
           html,
         });
+        logger.info("[mail-service] SMTP 邮件投递成功", {
+          to,
+          subject: subject.slice(0, 80),
+          host: smtp.host,
+          port: smtp.port,
+          messageId: info?.messageId ?? "N/A",
+        });
         return { success: true, mode: "live" as const };
       } catch (error) {
-        logger.error("SMTP 发送失败", { error: error instanceof Error ? error.message : String(error) });
+        // 修复：不再把所有失败都模糊记成 "SMTP 发送失败"。
+        // 明确区分「配置不完整 / 连接与认证失败」，并落到结构化日志，
+        // 供运维在前端「已配置但仍收不到」时快速定位（authCode/端口/域名校验）。
+        const errMsg = error instanceof Error ? error.message : String(error)
+        logger.error(
+          "[mail-service] SMTP 投递失败（登录/重置邮件未送达的排查点）",
+          {
+            to,
+            subject: subject.slice(0, 80),
+            host: smtp.host,
+            port: smtp.port,
+            tls: smtp.tls,
+            ssl: smtp.ssl,
+            error: errMsg,
+            // 提示常见原因：默认端口、授权码与登录密码混用、发件域名需与 SMTP_USER 一致
+            hint: "check AXUTH CODE / port / sender domain",
+          },
+        );
         return { success: false, mode: "live" as const };
       }
     }
@@ -169,8 +206,14 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
       }
     }
 
-    // 暂无邮件服务
-    logger.error("[MAIL] Production mode but no email provider configured");
+    // 暂无邮件服务 —— 生产环境必须显式配置 SMTP 或 Resend，否则所有邮件（含
+    // 忘记密码重置）都会静默失败且用户只会看到「已发送」。此处升级为高亮告警，
+    // 便于部署即发现，而非等用户反馈「收不到邮件」。
+    logger.error(
+      "[MAIL] 生产环境既未配置 SMTP（SMTP_HOST/USER/PASSWORD），也未配置 RESEND_API_KEY，" +
+        "重置密码等邮件将无法发送。请配置任一投递通道后重启。",
+      { to },
+    );
     return { success: false, mode: "live" as const };
   }
 

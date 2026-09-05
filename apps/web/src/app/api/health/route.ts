@@ -131,13 +131,51 @@ export async function GET(request: Request) {
       }
     }
 
-    // ADMIN/OWNER 完整视图：含 adapter 模式 + Gateway 状态
+    // ADMIN/OWNER 完整视图：含 adapter 模式 + Gateway 状态 + 邮件通道配置态
+    // 邮件是登录/重置闭环的关键投递通道；生产环境若既无 SMTP 也无 Resend，
+    // 忘记密码邮件会静默失败。此处暴露配置态，供运维一眼确认「是否真的配好了」，
+    // 避免「已配置但仍收不到」的排查盲区。
+    let mailCheck: Record<string, unknown>
+    try {
+      const hasSmtp = Boolean(
+        process.env.SMTP_HOST &&
+          process.env.SMTP_USER &&
+          process.env.SMTP_PASSWORD,
+      )
+      const hasResend = Boolean(process.env.RESEND_API_KEY)
+      const smtpPort = Number(process.env.SMTP_PORT || 465)
+      const configOk = process.env.NODE_ENV !== "production" || hasSmtp || hasResend
+      mailCheck = {
+        ok: configOk,
+        configured: hasSmtp ? "smtp" : hasResend ? "resend" : "none",
+        smtp: hasSmtp
+          ? {
+              host: process.env.SMTP_HOST,
+              port: Number.isNaN(smtpPort) ? "INVALID" : smtpPort,
+              tls: process.env.SMTP_TLS === "true",
+              ssl: process.env.SMTP_SSL === "true",
+            }
+          : null,
+        resend: hasResend,
+        // 生产未配置投递通道 → ok=false + message，供立即定位
+        ...(!configOk
+          ? { error: "生产环境未配置 SMTP 或 Resend，重置密码邮件将静默失败" }
+          : {}),
+      }
+    } catch (mailErr) {
+      mailCheck = {
+        ok: false,
+        error: mailErr instanceof Error ? mailErr.message : String(mailErr),
+      }
+    }
+
     return NextResponse.json({
       ...basic,
       checks: {
         db: { ok: dbOk },
         gateway: { ok: gatewayOk, error: gatewayError },
         im: imCheck,
+        mail: mailCheck,
       },
       adapters: {
         hermes: { version: ADAPTER_CONFIG.hermes.version, mode: ADAPTER_CONFIG.hermes.useMock ? 'mock' : 'live' },

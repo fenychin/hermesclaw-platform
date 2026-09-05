@@ -95,6 +95,13 @@ export const AnswerStreamEventSchema = z.discriminatedUnion("type", [
     traceId: z.string().min(1),
     reason: z.string().min(1).max(500),
   }),
+  // 思考过程增量（P2 新增 — 非终事件，供前端折叠卡流式展示）
+  // 设计约束： Orchestrator 保证 reasoning 事件只出现在 planning/composing 阶段，
+  // 不参与持久化快照（deltaBySection 同级别的临时状态）
+  z.object({
+    type: z.literal("answer.reasoning"),
+    delta: z.string().max(8_000),
+  }),
 ])
 export type AnswerStreamEvent = z.infer<typeof AnswerStreamEventSchema>
 
@@ -111,6 +118,10 @@ export type AnswerStatusEvent = Extract<
 export type AnswerDeltaEvent = Extract<
   AnswerStreamEvent,
   { type: "answer.delta" }
+>
+export type AnswerReasoningEvent = Extract<
+  AnswerStreamEvent,
+  { type: "answer.reasoning" }
 >
 export type AnswerCompletedEvent = Extract<
   AnswerStreamEvent,

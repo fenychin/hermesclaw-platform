@@ -475,6 +475,60 @@
 }
 
 /* ============================================================
+   流式分段渲染（P1③ + P3⑩）
+   .streamdown-streaming 是分段容器；.streamdown-segment 是每段
+   的包裹层。display:contents 让包裹层在布局上「透明」——各段的
+   首尾块元素与单文档渲染时一样直接参与 margin 相邻合并与列表
+   间距计算，避免分段后段间 margin 翻倍/丢失导致的视觉漂移。
+   ============================================================ */
+.streamdown-streaming {
+  display: block;
+}
+.streamdown-segment {
+  display: contents;
+}
+
+/* ============================================================
+   流式输出光标（内联化）
+   P1 流式丝滑优化：光标不再用独立 <span> 挂在渲染器外层
+   （外置光标随 markdown DOM 重建产生行高跳动），改为挂在尾段
+   最后一个块级元素内部的 ::after 伪元素上，随文本增长自然移动。
+   选择器按「ReactMarkdown 直接子元素 → 内层块元素 → 行级元素」
+   逐层下探（P3⑩ 补强：纯文本/标题等无内层包装的结构也能命中）。
+   ============================================================ */
+.streaming-tail > *:last-child::after,
+.streaming-tail > *:last-child > *:last-child::after,
+.streaming-tail > *:last-child > *:last-child > *:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--color-primary, currentColor);
+  border-radius: 1px;
+  animation: streaming-cursor-pulse 1s ease-in-out infinite;
+}
+
+@keyframes streaming-cursor-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streaming-tail > *:last-child::after,
+  .streaming-tail > *:last-child > *:last-child::after,
+  .streaming-tail > *:last-child > *:last-child > *:last-child::after {
+    animation: none;
+  }
+}
+
+/* ============================================================
    行业情报中心 — CommandTicker 滚动动画
    ============================================================ */
 @keyframes marquee {

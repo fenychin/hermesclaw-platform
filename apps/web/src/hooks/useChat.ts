@@ -655,11 +655,15 @@ export function useChat() {
               scheduleStreamingFlush();
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
-                // 深拷贝确保触发 React 渲染
-                const newTrace = JSON.parse(JSON.stringify(traceObj)) as Trace;
-                // 将推理过程追加到最后一个步骤（模型推理与生成步骤）
-                const lastStep = newTrace.steps![newTrace.steps!.length - 1];
-                lastStep.reasoning = (lastStep.reasoning || "") + parsed.reasoning;
+                // 结构共享替代 JSON 深拷贝：reasoning 只追加到最后一步，
+                // 其余 steps/字段直接复用原引用（不可变更新，每帧 O(1) 而非 O(n)）。
+                // 新对象引用足以触发 React 渲染。
+                const lastStep = currentTraceObj.steps[currentTraceObj.steps.length - 1];
+                const newLastStep = { ...lastStep, reasoning: (lastStep.reasoning || "") + parsed.reasoning };
+                const newTrace: Trace = {
+                  ...currentTraceObj,
+                  steps: [...currentTraceObj.steps.slice(0, -1), newLastStep],
+                };
                 traceObj = newTrace;
                 // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
                 // 触发 "Maximum update depth exceeded"

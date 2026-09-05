@@ -1,14 +1,14 @@
 "use client";
 
-import { memo, useMemo, useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode, type ComponentType } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { stripInternalReasoningHeaders } from "@/lib/normalize-markdown";
 import { extractThinkingBlocks } from "@/lib/extract-thinking-blocks";
-import { repairStreamingMarkdown } from "@/lib/streaming-markdown";
+import { repairStreamingMarkdown, neutralizeStrayTildes, splitStableSegments } from "@/lib/streaming-markdown";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download } from "lucide-react";
@@ -20,6 +20,107 @@ import "highlight.js/styles/github-dark.css";
 
 // KaTeX 样式
 import "katex/dist/katex.min.css";
+
+// 流式优化：插件数组提升为模块级常量，保证引用稳定（ReactMarkdown 每帧重建
+// props 中的内联数组会使 memo 化的稳定段缓存失效，分段优化将完全失效）
+const REMARK_PLUGINS = [remarkGfm, remarkMath] as const;
+const REHYPE_PLUGINS = [rehypeKatex, rehypeHighlight] as const;
+
+/**
+ * 流式分段渲染的核心：
+ * - 稳定段（除最后一段外的所有段落）内容不再变化，memo 使其跳过重解析/重渲染，
+ *   每帧成本从 O(全文) 降为 O(尾段)
+ * - 尾段（活跃段）每帧全量解析，附加 streaming-tail 类供光标伪元素挂载
+ * - 完成态（isStreaming=false）单块渲染，无分段开销
+ */
+const StreamdownSegment = memo(function StreamdownSegment({
+  content,
+  isTail,
+  components,
+}: {
+  content: string;
+  isTail?: boolean;
+  components: Components;
+}) {
+  return (
+    <div className={isTail ? "streamdown-segment streaming-tail" : "streamdown-segment"}>
+      <ReactMarkdown remarkPlugins={[...REMARK_PLUGINS]} rehypePlugins={[...REHYPE_PLUGINS]} components={components}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+});
+
+function renderMarkdownComponents(
+  handleLinkClick: (url: string, e: React.MouseEvent) => void,
+): Components {
+  return {
+    pre: ({ className, children, ...props }) => (
+      <CodeBlock className={className} {...props}>
+        {children}
+      </CodeBlock>
+    ),
+    a: ({ href, children, ...props }) => {
+      const url = href || "";
+      const isExternal = url.startsWith("http://") || url.startsWith("https://");
+      // 检测是否为来源标注链接（如 [来源1]、[来源59]）
+      // 这类链接在深度研究报告中密集出现，若用主题色（紫色）渲染会过于刺眼影响阅读
+      // 改用柔和的 muted-foreground 灰色，保持可点击但不干扰正文阅读
+      const childText = typeof children === "string"
+        ? children
+        : Array.isArray(children)
+          ? children.map((c) => (typeof c === "string" ? c : "")).join("")
+          : "";
+      const isSourceRef = /^\[来源\d+\]$/.test(childText.trim());
+      const linkClassName = isSourceRef
+        ? "text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        : "text-brand-primary underline underline-offset-2 hover:text-brand-primary/80";
+      if (isExternal) {
+        return (
+          <a
+            href={url}
+            onClick={(e) => handleLinkClick(url, e)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={linkClassName}
+            {...props}
+          >
+            {children}
+          </a>
+        );
+      }
+      return (
+        <a
+          href={url}
+          className={linkClassName}
+          {...props}
+        >
+          {children}
+        </a>
+      );
+    },
+    table: ({ children }) => <MarkdownTableBlock>{children}</MarkdownTableBlock>,
+    thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
+    th: ({ children }) => (
+      <th className="border border-border px-3 py-2 text-left align-top font-medium break-words">
+        {children}
+      </th>
+    ),
+    td: ({ children }) => (
+      <td className="border border-border px-3 py-2 align-top break-words">{children}</td>
+    ),
+    img: ({ src, alt, ...imgProps }) => (
+      <img
+        src={typeof src === "string" ? src : undefined}
+        alt={alt || ""}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="my-2 max-w-full rounded-md border border-border"
+        {...imgProps}
+      />
+    ),
+  };
+}
 
 /**
  * StreamdownRenderer —— 基于 react-markdown + remark-gfm + rehype-highlight 的 Markdown 渲染器
@@ -207,9 +308,11 @@ function StreamdownRendererImpl({
   const thinking = reasoning || extractedThinking;
   // 尾部/中部内部推理标题仍由 stripInternalReasoningHeaders 处理（职责不重叠）
   const safeContent = useMemo(() => stripInternalReasoningHeaders(withoutThinking), [withoutThinking]);
-  // 流式期间闭合暂态语法，避免半截表格/代码块被解析成和终态不同的 DOM。
+  // 孤立 ~ 转义：流式/完成两条路径都要执行，否则 remark-gfm 会把
+  // "7~10°C"、"1~12 小时" 这类正文中的成对 ~ 误判为删除线；
+  // 流式路径再叠加 repairStreamingMarkdown 闭合暂态语法（其内部已含转义，幂等）
   const renderContent = useMemo(
-    () => (isStreaming ? repairStreamingMarkdown(safeContent) : safeContent),
+    () => (isStreaming ? repairStreamingMarkdown(safeContent) : neutralizeStrayTildes(safeContent)),
     [isStreaming, safeContent],
   );
 
@@ -222,83 +325,34 @@ function StreamdownRendererImpl({
 
   const handleLinkClose = useCallback(() => setLinkCheck(null), []);
 
+  // components 引用稳定化：流式期间每帧重建内联对象会使所有 StreamdownSegment
+  // 的 memo 失效，导致分段优化完全失效
+  const markdownComponents = useMemo(
+    () => renderMarkdownComponents(handleLinkClick),
+    [handleLinkClick],
+  );
+
+  // 分段切分：流式期间按稳定段+尾段渲染；完成态单段渲染（切分无收益）
+  const segments = useMemo(
+    () => (isStreaming ? splitStableSegments(renderContent) : [renderContent]),
+    [isStreaming, renderContent],
+  );
+
   return (
     <div className="markdown-renderer text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
       {thinking && (
         <ThinkingBlock thinking={thinking} isStreaming={isStreaming} />
       )}
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex, rehypeHighlight]}
-        components={{
-          pre: ({ className, children, ...props }) => (
-            <CodeBlock className={className} {...props}>
-              {children}
-            </CodeBlock>
-          ),
-          a: ({ href, children, ...props }) => {
-            const url = href || "";
-            const isExternal = url.startsWith("http://") || url.startsWith("https://");
-            // 检测是否为来源标注链接（如 [来源1]、[来源59]）
-            // 这类链接在深度研究报告中密集出现，若用主题色（紫色）渲染会过于刺眼影响阅读
-            // 改用柔和的 muted-foreground 灰色，保持可点击但不干扰正文阅读
-            const childText = typeof children === "string"
-              ? children
-              : Array.isArray(children)
-                ? children.map((c) => (typeof c === "string" ? c : "")).join("")
-                : "";
-            const isSourceRef = /^\[来源\d+\]$/.test(childText.trim());
-            const linkClassName = isSourceRef
-              ? "text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              : "text-brand-primary underline underline-offset-2 hover:text-brand-primary/80";
-            if (isExternal) {
-              return (
-                <a
-                  href={url}
-                  onClick={(e) => handleLinkClick(url, e)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={linkClassName}
-                  {...props}
-                >
-                  {children}
-                </a>
-              );
-            }
-            return (
-              <a
-                href={url}
-                className={linkClassName}
-                {...props}
-              >
-                {children}
-              </a>
-            );
-          },
-          table: ({ children }) => <MarkdownTableBlock>{children}</MarkdownTableBlock>,
-          thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
-          th: ({ children }) => (
-            <th className="border border-border px-3 py-2 text-left align-top font-medium break-words">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="border border-border px-3 py-2 align-top break-words">{children}</td>
-          ),
-          img: ({ src, alt, ...imgProps }) => (
-            <img
-              src={typeof src === "string" ? src : undefined}
-              alt={alt || ""}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="my-2 max-w-full rounded-md border border-border"
-              {...imgProps}
-            />
-          ),
-        }}
-      >
-        {renderContent}
-      </ReactMarkdown>
+      <div className={isStreaming ? "streamdown-streaming" : undefined}>
+        {segments.map((segment, index) => (
+          <StreamdownSegment
+            key={segments.length === 1 ? "single" : `seg-${index}`}
+            content={segment}
+            isTail={isStreaming && index === segments.length - 1 && segments.length > 1}
+            components={markdownComponents}
+          />
+        ))}
+      </div>
       {linkCheck?.open && (
         <ExternalLinkGuardModal
           isOpen={linkCheck.open}

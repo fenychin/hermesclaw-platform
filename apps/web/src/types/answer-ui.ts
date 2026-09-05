@@ -92,6 +92,11 @@ export type AnswerStreamUiState = {
   deltaBySection: Record<string, string>
   /** 最近一次收到 delta 的 section，仅用于临时预览聚焦 */
   activeSectionId?: string | null
+  /**
+   * 思考过程临时累积（P2 新增，answer.reasoning 事件）。
+   * 与 deltaBySection 同级别：仅流式期间存在，终事件时清空，不写入持久化。
+   */
+  reasoning: string
   error: {
     code: string
     message: string
@@ -132,6 +137,7 @@ export function createInitialStreamState(): AnswerStreamUiState {
     traceId: null,
     deltaBySection: {},
     activeSectionId: null,
+    reasoning: "",
     error: null,
     startedAt: null,
     lastEventAt: null,
@@ -151,6 +157,7 @@ export function createPlanningStreamState(): AnswerStreamUiState {
     traceId: null,
     deltaBySection: {},
     activeSectionId: null,
+    reasoning: "",
     error: null,
     startedAt: now,
     lastEventAt: now,

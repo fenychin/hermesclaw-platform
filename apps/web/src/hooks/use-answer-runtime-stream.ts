@@ -17,7 +17,7 @@
  */
 "use client"
 
-import { useState, useCallback, useRef, useReducer } from "react"
+import { useState, useCallback, useRef, useReducer, useEffect } from "react"
 import {
   consumeAnswerStream,
   fetchAnswerSnapshot,
@@ -37,6 +37,7 @@ type StreamAction =
   | { type: "STARTED"; answerId: string; traceId: string; governance: AnswerStreamUiState["traceId"] extends string ? never : Record<string, unknown> }
   | { type: "STATUS"; phase: string; label: string }
   | { type: "DELTA"; sectionId: string; delta: string }
+  | { type: "REASONING"; delta: string }
   | { type: "COMPLETED"; answer: AnswerViewModel }
   | { type: "PARTIAL"; answer: AnswerViewModel }
   | { type: "FAILED"; error: { code: string; message: string; retryable: boolean } }
@@ -97,6 +98,14 @@ function streamReducer(state: AnswerStreamUiState, action: StreamAction): Answer
         lastEventAt: now,
       }
     }
+
+    case "REASONING":
+      // 思考过程累积：仅追加临时 reasoning，不改变 phase/label
+      return {
+        ...state,
+        reasoning: state.reasoning + action.delta,
+        lastEventAt: now,
+      }
 
     case "COMPLETED":
       return {
@@ -200,6 +209,54 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
 
   const abortControllerRef = useRef<AbortController | null>(null)
 
+  // P3⑪：reasoning 高频事件 RAF 节流（对齐 legacy useChat 的合并模式）。
+  // reasoning 帧可能比正文 delta 密集得多；每帧直接 dispatch 会造成
+  // reducer 空转 + AnswerStreamCard 连锁重渲染。缓冲后同帧合并为一次更新。
+  const reasoningBufferRef = useRef("")
+  const reasoningRafIdRef = useRef<number | null>(null)
+
+  const flushReasoningBuffer = useCallback(() => {
+    reasoningRafIdRef.current = null
+    const buffered = reasoningBufferRef.current
+    if (!buffered) return
+    reasoningBufferRef.current = ""
+    dispatch({ type: "REASONING", delta: buffered })
+  }, [])
+
+  const queueReasoningDelta = useCallback(
+    (delta: string) => {
+      reasoningBufferRef.current += delta
+      if (reasoningRafIdRef.current !== null) return
+      if (typeof window === "undefined") {
+        flushReasoningBuffer()
+        return
+      }
+      reasoningRafIdRef.current = window.requestAnimationFrame(flushReasoningBuffer)
+    },
+    [flushReasoningBuffer],
+  )
+
+  // 终事件（completed/partial/failed/cancelled）同步 flush，保证最终状态
+  // 不残留 buffer；新请求开始（RESET）也清空，避免上一轮内容串扰。
+  const flushReasoningBefore = useCallback(() => {
+    if (reasoningRafIdRef.current !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(reasoningRafIdRef.current)
+    }
+    flushReasoningBuffer()
+  }, [flushReasoningBuffer])
+
+  // 卸载清理：防止卸载后 RAF 仍触发 dispatch（React 18 对卸载组件 dispatch 静默
+  // 忽略，但 RAF 句柄本身应当释放）
+  useEffect(() => {
+    return () => {
+      if (reasoningRafIdRef.current !== null && typeof window !== "undefined") {
+        window.cancelAnimationFrame(reasoningRafIdRef.current)
+        reasoningRafIdRef.current = null
+      }
+      reasoningBufferRef.current = ""
+    }
+  }, [])
+
   const respond = useCallback(
     async (params: {
       conversationId: string
@@ -211,6 +268,9 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
       // 创建 AbortController
       const controller = new AbortController()
       abortControllerRef.current = controller
+
+      // 新请求：清掉上一轮残留的 reasoning 缓冲，避免内容串扰
+      reasoningBufferRef.current = ""
 
       dispatch({ type: "RESET" })
       setAnswer(null)
@@ -275,21 +335,28 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
                 delta: e.delta,
               })
             },
+            onReasoning: (e) => {
+              queueReasoningDelta(e.delta)
+            },
             onCompleted: (e) => {
+              flushReasoningBefore()
               finalAnswer = e.answer
               setAnswer(e.answer)
               dispatch({ type: "COMPLETED", answer: e.answer })
             },
             onPartial: (e) => {
+              flushReasoningBefore()
               finalAnswer = e.answer
               setAnswer(e.answer)
               dispatch({ type: "PARTIAL", answer: e.answer })
             },
             onFailed: (e) => {
+              flushReasoningBefore()
               setError(e.error)
               dispatch({ type: "FAILED", error: e.error })
             },
             onCancelled: (e) => {
+              flushReasoningBefore()
               dispatch({
                 type: "CANCELLED",
                 answerId: e.answerId,
@@ -336,7 +403,7 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
         abortControllerRef.current = null
       }
     },
-    [state.answerId],
+    [state.answerId, queueReasoningDelta, flushReasoningBefore],
   )
 
   const cancel = useCallback(() => {

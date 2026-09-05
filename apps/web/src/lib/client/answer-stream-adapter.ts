@@ -34,6 +34,7 @@ import {
   type AnswerStartedEvent,
   type AnswerStatusEvent,
   type AnswerDeltaEvent,
+  type AnswerReasoningEvent,
   type AnswerCompletedEvent,
   type AnswerPartialEvent,
   type AnswerFailedEvent,
@@ -53,6 +54,8 @@ export interface AnswerStreamCallbacks {
   onStatus?: (event: AnswerStatusEvent) => void
   /** answer.delta：增量内容（按 sectionId 分块） */
   onDelta?: (event: AnswerDeltaEvent) => void
+  /** answer.reasoning：思考过程增量（P2 新增，供前端思考折叠卡流式展示） */
+  onReasoning?: (event: AnswerReasoningEvent) => void
   /** answer.completed：成功完成 */
   onCompleted?: (event: AnswerCompletedEvent) => void
   /** answer.partial：降级完成 */
@@ -158,6 +161,9 @@ export async function consumeAnswerStream(
             break
           case "answer.delta":
             callbacks.onDelta?.(event)
+            break
+          case "answer.reasoning":
+            callbacks.onReasoning?.(event)
             break
           case "answer.completed":
             callbacks.onCompleted?.(event)

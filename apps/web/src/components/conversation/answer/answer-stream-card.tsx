@@ -16,6 +16,7 @@ import type { AnswerStreamUiState } from "@/types/answer-ui"
 import { getPhaseLabel } from "./answer-card-utils"
 import { AnswerRecoveryBanner } from "./answer-recovery-banner"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
+import { ThinkingBlock } from "@/components/common/thinking-block"
 import { truncateStreamingPreview } from "@/lib/streaming-markdown"
 
 export interface AnswerStreamCardProps {
@@ -135,6 +136,10 @@ export function AnswerStreamCard({
           已用时 {elapsed} 秒
         </div>
       )}
+
+      {/* P2⑧ 思考过程折叠卡：与 legacy 路径的 ThinkingBlock 视觉统一。
+          reasoning 为空时 ThinkingBlock 内部返回 null，无需在此守卫 */}
+      <ThinkingBlock thinking={state.reasoning} isStreaming={!isTerminal} />
 
       {/* Temporary preview follows the active section only; do not splice
           unrelated sections into one transient Markdown document. */}

@@ -22,6 +22,7 @@ import {
   Sparkles,
   Info,
   Telescope,
+  Brain,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ConversationProjectionRenderer } from "@/components/conversation/conversation-blocks-renderer";
@@ -1026,13 +1027,16 @@ export function ConversationArea({
 
   // PERF：稳定化回调。上层页面可能每帧内联重建这些回调；用 latest-ref 转发最新实现 +
   // useCallback 生成稳定句柄，保证历史行收到的回调引用不随流式帧变化。
+  // （ref 写入必须在 effect 中进行，render 期间写 ref 违反 React 渲染纯性规则）
   const latestCallbacksRef = useRef({
     onEditMessage,
     onActivateAgent,
     onUpgradeToDeepResearch,
     onOpenWorkflow,
   });
-  latestCallbacksRef.current = { onEditMessage, onActivateAgent, onUpgradeToDeepResearch, onOpenWorkflow };
+  useEffect(() => {
+    latestCallbacksRef.current = { onEditMessage, onActivateAgent, onUpgradeToDeepResearch, onOpenWorkflow };
+  });
 
   const handleEditMessage = useCallback((content: string) => {
     latestCallbacksRef.current.onEditMessage?.(content);
@@ -1125,10 +1129,13 @@ export function ConversationArea({
                 if (row.kind === "answer-runtime") {
                   const rMsg = row.rMsg;
                   // answer-runtime 消息：AnswerMessageCard 或 AnswerStreamCard
+                  // P1 流式丝滑：流式进行中（answer 未落盘）禁用 layout 动画——
+                  // 内容高度每帧变化会触发 framer-motion 持续位置补偿，产生二次位移抖动；
+                  // 完成后保留 layout 供兄弟行入场时平滑让位
                   return (
                     <motion.div
                       key={rMsg.answerId}
-                      layout
+                      layout={Boolean(rMsg.answer)}
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.2, ease: "easeOut", layout: { duration: 0.22, ease: "easeOut" } }}
@@ -1267,8 +1274,9 @@ export function ConversationArea({
                 {streamingContent ? (
                   <div data-testid="streaming-content" className="relative">
                     <MarkdownRenderer content={streamingContent} isStreaming={true} reasoning={streamingReasoning} />
-                    {/* 光标动画放在 MarkdownRenderer 之外，避免被 markdown 解析干扰 */}
-                    <span className="inline-block w-0.5 h-4 bg-primary animate-pulse ml-0.5 align-text-bottom" />
+                    {/* 光标已内联化：由 StreamdownRenderer 尾段 .streaming-tail 的
+                        CSS ::after 伪元素渲染，随文本增长自然移动，不再有外置
+                        span 随 markdown DOM 重建产生的行高跳动 */}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="streaming-thinking-hint">
@@ -1281,7 +1289,7 @@ export function ConversationArea({
                 )}
 
                 {/* 第二/三层：trace 骨架态 —— 流式过程中不渲染分组徽章，避免半截数据闪烁 */}
-                {Boolean(currentTrace) && (
+                {Boolean(currentTrace) ? (
                   <div className="space-y-1">
                     <div data-testid="streaming-task-execution">
                       <TaskExecutionPanel
@@ -1292,6 +1300,16 @@ export function ConversationArea({
                     <div data-testid="streaming-trace-skeleton">
                       <ReasoningChainPanel trace={currentTrace as ExecutionTrace} streaming />
                     </div>
+                  </div>
+                ) : (
+                  /* P2⑦ 空态：trace 帧未到达时也展示「思考链加载中」骨架，
+                     让用户明确感知信息流/思考链功能存在，而非什么都不渲染 */
+                  <div
+                    data-testid="streaming-trace-placeholder"
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border/60 bg-muted/20 text-xs text-muted-foreground"
+                  >
+                    <Brain className="size-3.5 animate-pulse text-info" aria-hidden="true" />
+                    <span>思考链与执行轨迹加载中…</span>
                   </div>
                 )}
               </div>

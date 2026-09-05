@@ -705,6 +705,7 @@ export type {
   AnswerStartedEvent,
   AnswerStatusEvent,
   AnswerDeltaEvent,
+  AnswerReasoningEvent,
   AnswerCompletedEvent,
   AnswerPartialEvent,
   AnswerFailedEvent,

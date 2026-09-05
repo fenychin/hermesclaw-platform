@@ -72,7 +72,34 @@ export async function POST(req: NextRequest) {
     if (!sent) {
       // P3 N-07 修复：邮件发送失败也返回统一成功响应，防邮箱枚举
       // —— 内部记录失败日志，不向前端暴露差异
-      console.error("[forgot-password] 邮件发送失败（不暴露给前端）:", { userId: user.id });
+      // 2026-09 修复：不再仅 console.error 一行，补充「失败原因」结构化日志 + 审计留痕，
+      //   否则用户在「邮件已发送」提示下永远收不到重置邮件，运维也无从得知 SMTP 实际不可用
+      console.error("[forgot-password] 邮件发送失败（不暴露给前端）:", {
+        userId: user.id,
+        smtpHost: process.env.SMTP_HOST ? "configured" : "not-configured",
+        resend: process.env.RESEND_API_KEY ? "configured" : "not-configured",
+      });
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit");
+        const { SYSTEM_WORKSPACE_ID } = await import("@/lib/server/system-workspace");
+        await writeAuditLog({
+          actor: user.email || user.id,
+          action: "password.reset_email_send_failed",
+          targetType: "user",
+          targetId: user.id,
+          detail: "密码重置邮件投递失败（SMTP/Resend 通道异常），用户侧不可见",
+          workspaceId: SYSTEM_WORKSPACE_ID,
+          riskLevel: "high",
+          contextSnapshot: {
+            userId: user.id,
+            ip,
+            hasSmtp: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD),
+            hasResend: Boolean(process.env.RESEND_API_KEY),
+          },
+        });
+      } catch (auditErr) {
+        console.error("[forgot-password] 失败审计写入异常（不阻断响应）:", auditErr);
+      }
       return NextResponse.json({
         success: true,
         message: "如果该邮箱已注册，您将收到重置密码邮件",
