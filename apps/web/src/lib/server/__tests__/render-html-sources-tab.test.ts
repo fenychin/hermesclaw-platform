@@ -8,7 +8,7 @@
  * 4. 非法 URL 不崩溃，降级归入「网络」层。
  */
 import { describe, it, expect } from "vitest"
-import { buildHtmlFromSections } from "@/components/research/preview-stage"
+import { buildHtmlFromSections } from "@/lib/server/research/build-html-from-sections"
 
 const SECTIONS = [
   { id: "s1", title: "行业格局", summary: "摘要一 [1]", bullets: ["要点 [2]"] },

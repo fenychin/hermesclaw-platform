@@ -6,7 +6,7 @@
  * 红线：渲染函数对任何畸形输入都不得抛异常，只允许降级为空面板。
  */
 import { describe, it, expect } from "vitest"
-import { buildHtmlFromSections } from "@/components/research/preview-stage"
+import { buildHtmlFromSections } from "@/lib/server/research/build-html-from-sections"
 
 const GOOD_SECTION = {
   id: "s1",

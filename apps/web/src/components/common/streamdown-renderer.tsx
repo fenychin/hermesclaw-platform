@@ -23,8 +23,6 @@ import { repairStreamingMarkdown, neutralizeStrayTildes, splitStableSegments } f
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download, Eye, ChevronDown, ChevronUp } from "lucide-react";
-import { ResearchReportCard } from "@/components/research/research-report-card";
-import { REPORT_CARD_LANG, decodeReportPayload } from "@/lib/research-report-card-block";
 import { useHtmlPreviewStore } from "@/stores/html-preview-store";
 
 // highlight.js 样式（深色主题）
@@ -278,13 +276,8 @@ function CodeBlock({
     setUserCollapsed((c) => (c === null ? !(isLongCode && !isStreaming) : !c));
   }, [isLongCode, isStreaming]);
 
-  // 2026-08-30 持久化修复：识别「报告折叠卡片」代码块，渲染为可交互卡片而非代码。
-  // 放在所有 hook 之后，避免条件提前 return 违反 Rules of Hooks。
-  if (language === REPORT_CARD_LANG) {
-    const payload = decodeReportPayload(codeContent);
-    if (payload) return <ResearchReportCard payload={payload} />;
-  }
-
+  // 2026-09-06 退役说明：V1「报告折叠卡片」（research-report-card 代码块）随
+  // Gemini 双栏 studio 一并下线（镜像推送链路已删除），此处不再识别该语言。
   return (
     <div className="relative my-4 w-full overflow-hidden rounded-lg border border-border bg-background">
       <div className="flex h-9 items-center justify-between border-b border-border/60 px-3">

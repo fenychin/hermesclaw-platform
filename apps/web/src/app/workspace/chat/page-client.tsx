@@ -37,7 +37,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 // Phase 5.8：查询浏览器面板 isOpen 状态（用于决定是否渲染 ResizablePanelGroup）
 import { useChat } from "@/hooks/useChat";
-import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -47,18 +46,8 @@ import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dia
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
-// Deep Research（Gemini 双栏版式 · 2026-08-30）
-// - DeepResearchCard：左栏对话流交互卡（承载 盘问/方案，可作答）
-// - ResearchStudio：右栏 ResizablePanel（仅展示 检索/报告，无输入）
-import { DeepResearchCard } from "@/components/research/deep-research-card";
-import { ResearchStudio } from "@/components/research/research-studio";
-import { useResearchStudioStore } from "@/stores/research-studio-store";
-import { buildReportCardBlock } from "@/lib/research-report-card-block";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
-
-// 已推送的深研报告指纹（模块级，跨 DeepResearchCard 实例共享，防止 hasMessages 翻转导致重复推送"两份报告"）
-const researchPushedSet = new Set<string>();
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -176,11 +165,6 @@ function NewTopicPageInner() {
   //   杜绝主对话框打开的浏览器在项目空间被同时显示（owner 由 openViewer 写入）
   const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner, closeViewer } = useLiveBrowserPanel();
   const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "chat";
-  // Deep Research Gemini 双栏（2026-08-30）
-  // - isResearchStudioOpen：Studio 已启动（DeepResearchCard 显示在左栏）
-  // - isResearchStudioExpanded：右栏是否打开（= 已进入 stream/preview 阶段）
-  const isResearchStudioOpen = useResearchStudioStore((s) => s.isOpen);
-  const isResearchStudioExpanded = useResearchStudioStore((s) => s.expanded);
   const isMobileViewport = useMediaQuery("(max-width: 767px)");
   // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
   // 修复（2026-08-05）：支持相对路径 /api/browser/screencast/ws?sessionId=xxx
@@ -205,20 +189,9 @@ function NewTopicPageInner() {
     <LiveBrowserPanel className="w-full" />
   );
 
-  // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
-  // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
-  // 否则回退到 legacy useChat（/api/chat），两者永不同时调用
-  const answerRuntime = useConversationAnswerRuntime(conversationId);
-  const useAnswerRuntimePath = answerRuntime.isEnabled && !!conversationId;
-
-  // 修复 v2：当 gate 关闭导致走 legacy 路径时，开发环境显示一行小字提示。
-  // 生产环境永远不显示（避免污染用户视觉）。
-  const isLegacyFallback = !answerRuntime.isEnabled && !!conversationId;
-  const showLegacyBanner =
-    isLegacyFallback && process.env.NODE_ENV !== "production";
-
-  // 合并 isStreaming：任一路径活跃时为 true
-  const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
+  // 2026-09-06 退役说明：Answer Runtime（/api/conversations/respond）双路径已移除，
+  // 统一走 legacy useChat（/api/chat）——生产环境门控本就关闭，此为当前实际运行路径。
+  const combinedIsStreaming = isStreaming;
 
   // 发布「当前对话是否正在生成」到全局 store，供版本横幅等全局组件无打扰判定
   // （通过 getState 写副作用，不订阅 → 不触发本组件重渲染循环）
@@ -241,54 +214,9 @@ function NewTopicPageInner() {
     };
   }, []);
 
-  // 合并 hasMessages：新路径使用 renderableMessages
-  const hasMessages = useAnswerRuntimePath
-    ? answerRuntime.renderableMessages.length > 0
-    : messages.length > 0;
+  const hasMessages = messages.length > 0;
 
-  // 合并 error：优先新路径错误
-  const combinedError = useAnswerRuntimePath && answerRuntime.error
-    ? answerRuntime.error.message
-    : error;
-
-  // ─── 第 3 批：历史消息同步 ───
-  // 当新路径启用但 renderableMessages 为空、legacy messages 不为空时，
-  // 将 legacy messages 转换为 LegacyChatMessage[] 加载到新路径
-  // 场景：用户打开历史对话时 feature flag 已开启
-  // 修复：answerRuntime 是 hook 返回的新对象（每次渲染引用都不同），
-  //   把它放进 useEffect 依赖数组会导致 "Maximum update depth exceeded"。
-  //   用 ref 持有稳定方法引用（loadLegacyMessages 内部已 useCallback），
-  //   renderableMessages.length 也只读不写，单独提取。
-  const legacySyncedRef = useRef(false);
-  const loadLegacyMessagesRef = useRef(answerRuntime.loadLegacyMessages);
-  const renderableMessagesLength = answerRuntime.renderableMessages.length;
-  // P1 修复：answerRuntime 每次渲染都是新对象、不能进依赖数组，而 loadLegacyMessages 内部已 useCallback 稳定。
-  //   渲染期写 ref.current 会触发 react-hooks/refs，改到 effect 内同步（随每次渲染刷新稳定引用）。
-  useEffect(() => {
-    loadLegacyMessagesRef.current = answerRuntime.loadLegacyMessages;
-  });
-  useEffect(() => {
-    if (!useAnswerRuntimePath || legacySyncedRef.current) return;
-    if (renderableMessagesLength > 0) return;
-    if (messages.length === 0) return;
-
-    const legacyMessages = messages.map((m) => ({
-      kind: "legacy-chat" as const,
-      id: m.id,
-      role: m.role as "user" | "assistant",
-      content: m.content,
-      contentType: (m.contentType === "delivery-report" ? "delivery-report" : null) as "delivery-report" | null,
-      trace: m.trace,
-      timestamp: m.timestamp,
-    }));
-    loadLegacyMessagesRef.current(legacyMessages);
-    legacySyncedRef.current = true;
-  }, [useAnswerRuntimePath, renderableMessagesLength, messages]);
-
-  // 切换对话时重置同步标记
-  useEffect(() => {
-    legacySyncedRef.current = false;
-  }, [conversationId]);
+  const combinedError = error;
 
   const workflowAutoTriggeredRef = useRef(false);
 
@@ -539,45 +467,6 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    const legacyOnlyCapabilities = [
-      filesContext?.trim() && "文件上下文",
-      selectedConnectorIds?.length && "连接器",
-      images?.length && "图片",
-      pluginSkillIds?.length && "插件",
-      selectedSkillIds?.length && "技能",
-      liveBrowserSessionId && "动态浏览器",
-      activeAgentId && "智能体绑定",
-      deepMode && "深度模式",
-    ].filter((item): item is string => Boolean(item));
-    const requiresLegacyRuntime = legacyOnlyCapabilities.length > 0;
-
-    // ═══ 第 3 批：新 Answer Runtime 路径（feature flag 受控） ═══
-    // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
-    // conversation-orchestrator 内部完成 intent 判定和阻断
-    if (useAnswerRuntimePath && !requiresLegacyRuntime) {
-      // 修复（2026-08-04）：临时上传文件内容注入 LLM 上下文
-      // answerRuntime.sendMessage 无 systemPrompt 参数，将文件内容拼到 userQuery
-      // 之前 P1-9 清理时错误丢弃了 filesContext，导致 LLM 看不到上传文件内容
-      const userQueryWithFiles = filesContext
-        ? `${trimmedInput}\n\n[用户上传的文件内容]\n${filesContext}`
-        : trimmedInput;
-      answerRuntime.sendMessage({
-        conversationId: conversationId!,
-        userQuery: userQueryWithFiles,
-        selectedModelId: getApiModelId() || undefined,
-      });
-      clearNewTopicInput();
-      setWorkflowContextCard(null);
-      return;
-    }
-
-    // Answer Runtime V1 尚未覆盖执行上下文。显式走旧通道，避免插件、浏览器、
-    // 图片、文件或智能体绑定被静默丢弃。
-    if (useAnswerRuntimePath && requiresLegacyRuntime) {
-      toast.info("已使用兼容通道处理本轮消息", {
-        description: `包含：${legacyOnlyCapabilities.join("、")}`,
-      });
-    }
 
     // ═══ 旧路径：/api/tasks/dispatch → /api/chat ═══
     const apiModelId = getApiModelId();
@@ -734,7 +623,7 @@ function NewTopicPageInner() {
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode]);
+  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -748,24 +637,13 @@ function NewTopicPageInner() {
     async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
 
-      // Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
-      // 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
-      // Gemini 双栏（2026-08-30）：触发前先结束进行中的对话流（防 combinedIsStreaming 卡死），
-      // 再调 openWith 启动左栏盘问 + 右栏展示。
+      // 2026-09-06 退役说明：Gemini 双栏 studio（openWith）已下线，
+      // 深度研究搜索模式直接委托旧深研路径（/api/search/deep-research + spinner + 报告推送）。
       if (searchMode.primary === "deep_research") {
         stopStreaming();
-        if (useAnswerRuntimePath) answerRuntime.cancel();
         // 互斥：右栏同时只能开一个面板，深度研究优先时关闭动态浏览器右栏
         useLiveBrowserViewerStore.getState().closeViewer();
-        useResearchStudioStore.getState().openWith({ topic: finalPrompt, model: getApiModelId() });
-        // 持久化用户消息（创建会话）：确保后续报告能追加到会话并出现在【最近】历史。
-        // 否则仅 openWith 不落库，handleResearchReportReady 里 addAssistantMessage(report)
-        // 会因 conversationIdRef 为空只改 React state，报告刷新/回【最近】即丢失。
-        if (useAnswerRuntimePath) {
-          await answerRuntime.addUserMessage(finalPrompt);
-        } else {
-          await addUserMessage(finalPrompt);
-        }
+        handleUpgradeToDeepResearchRef.current(finalPrompt);
         clearNewTopicInput();
         setWorkflowContextCard(null);
         return;
@@ -840,11 +718,7 @@ function NewTopicPageInner() {
       // below; the final report or error is appended when the terminal state
       // is known. This prevents a static Markdown preamble from remaining.
       // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
-      if (useAnswerRuntimePath) {
-        await answerRuntime.addUserMessage(query);
-      } else {
-        await addUserMessage(query);
-      }
+      await addUserMessage(query);
 
       // 启动动态 spinner + 定时器更新阶段
       const stages = [
@@ -903,11 +777,7 @@ function NewTopicPageInner() {
             "",
             "请稍后重试，或检查深度研究服务是否正常运行。",
           ].join("\n");
-          if (useAnswerRuntimePath) {
-            await answerRuntime.addAssistantMessage(errorReport);
-          } else {
-            await addAssistantMessage(errorReport);
-          }
+          await addAssistantMessage(errorReport);
           return;
         }
 
@@ -968,13 +838,8 @@ function NewTopicPageInner() {
 
         const fullReport = `${truncatedBody}${sourceList}`;
 
-        // Phase UX-8：根据 useAnswerRuntimePath 分流推送完整报告
         // 注意：不传 userContent（user 气泡已在进度消息时推送过）
-        if (useAnswerRuntimePath) {
-          await answerRuntime.addAssistantMessage(fullReport);
-        } else {
-          await addAssistantMessage(fullReport);
-        }
+        await addAssistantMessage(fullReport);
       } catch (err) {
         clearTimeout(timeoutId);
         // 停止 spinner
@@ -1016,14 +881,10 @@ function NewTopicPageInner() {
               "",
               "请稍后重试。",
             ].join("\n");
-        if (useAnswerRuntimePath) {
-          await answerRuntime.addAssistantMessage(errorReport);
-        } else {
-          await addAssistantMessage(errorReport);
-        }
+        await addAssistantMessage(errorReport);
       }
     },
-    [combinedIsStreaming, getApiModelId, addAssistantMessage, addUserMessage, answerRuntime, useAnswerRuntimePath],
+    [combinedIsStreaming, getApiModelId, addAssistantMessage, addUserMessage],
   );
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用。
@@ -1031,70 +892,6 @@ function NewTopicPageInner() {
   useEffect(() => {
     handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
   });
-
-  // 深研右栏报告就绪 → 推送为对话消息（2026-08-30 可找回修复）
-  // 右栏 Studio 保留内存态实时展示，同时镜像到对话消息（agent in ConversationMessage），
-  // 这样右栏关闭后用户能从未对话历史找回完整报告（含来源）。
-  // 防重复（三层防御，2026-08-31）：
-  //   1. 模块级 reportedSet（跨 DeepResearchCard 实例共享）——若 hasMessages 翻转导致组件
-  //      重挂载，reportedRef 会重置触发第二次 → 产生两份报告；这里用全局 Set 去重。
-  //   2. 会话恢复时（research-report-card → restoreFromReport，_restored=true）报告本来
-  //      就已持久化在消息里，再次推送会立刻复制出一条一模一样的报告（历史 bug：每点击
-  //      一次卡片就多存一份 45KB 消息，刷爆上下文 token），恢复链路直接跳过镜像。
-  //   3. 写库前按 fingerprint 查询会话内是否已有相同报告消息（跨页面加载/多标签页兜底，
-  //      因 reportedSet 只活在当前 JS 上下文，刷新后清空）。
-  const handleResearchReportReady = useCallback(
-    async (report: { synthesis: string; sourceUrls: string[]; topic: string; model?: string }) => {
-      if (!report.synthesis.trim()) return;
-      // 防重复第 2 层：从「报告折叠卡片」恢复的会话不镜像推送——报告已经在消息历史里
-      if (useResearchStudioStore.getState().session?._restored === true) return;
-      const fingerprint = report.synthesis.slice(0, 120);
-      if (researchPushedSet.has(fingerprint)) return;
-      researchPushedSet.add(fingerprint);
-      // 2026-08-30 持久化修复：在报告消息末尾附加「报告折叠卡片」代码块。
-      // 该代码块被 StreamdownRenderer 识别后渲染为可点击卡片，点击即可
-      // restoreFromReport() 重建深研会话并重新打开右栏 HTML 报告（刷新后依然可找回）。
-      // 2026-08-31 模型路由修复：必须把本次使用的模型写进 payload，否则从【最近】恢复会话时
-      // session.model 为 undefined → render-html 无 model → callLlmJson 回退到 MiniMax（超时）。
-      const model = report.model ?? useResearchStudioStore.getState().session?.model;
-      const cardBlock = buildReportCardBlock({
-        topic: report.topic,
-        synthesis: report.synthesis,
-        sourceUrls: Array.isArray(report.sourceUrls) ? report.sourceUrls : [],
-        ...(model ? { model } : {}),
-      });
-      const reportMd = `> 📄 **深度研究报告**\n\n${report.synthesis}\n\n---\n\n${cardBlock}`;
-      // 防重复第 3 层：写库前查询当前会话是否已存在同一报告（同一 synthesis 会产出
-      // 同一 reportMd）。消息级指纹 = reportMd 首段（含 base64 卡片头）。
-      // reportedSet 只活在当前页面 JS 上下文（刷新即清空、多标签页互不可见），
-      // 会话消息里的持久化指纹才是跨页面加载的可靠真相。
-      const convId = useAnswerRuntimePath
-        ? answerRuntime.conversationId
-        : conversationId;
-      if (convId) {
-        try {
-          const res = await fetchWithWorkspace(`/api/conversations/${convId}`);
-          const json = await res.json();
-          const existing = (json?.data?.conversation?.messages ?? json?.conversation?.messages ?? []) as Array<{ role: string; content: string }>;
-          if (existing.some((m) => m.role === "assistant" && m.content === reportMd)) {
-            console.info("[deep-research] 同一报告消息已存在于会话，跳过重复镜像推送");
-            return;
-          }
-        } catch (err) {
-          // 查重失败不阻断推送（宁可推送也不丢报告），仅记录
-          console.warn("[deep-research] 报告查重失败，继续推送:", err);
-        }
-      }
-      if (useAnswerRuntimePath) {
-        void answerRuntime.addAssistantMessage(reportMd);
-      } else {
-        void addAssistantMessage(reportMd);
-      }
-    },
-    // 注意：本回调为 async（含写库前查重 fetch），DeepResearchCard 的 fire-and-forget
-    // 调用方式（onReportReady?.(...)）不受影响。
-    [addAssistantMessage, answerRuntime, useAnswerRuntimePath, conversationId],
-  );
 
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
@@ -1268,26 +1065,12 @@ function NewTopicPageInner() {
           - key 随 isLiveBrowserOpen 变化 → PanelGroup 重新挂载，重新计算布局
           - 宽度比例持久化到 localStorage（autoSaveId） */}
       <ResizablePanelGroup
-        // Gemini 双栏（2026-08-30）：
-        // - 深度研究展开右栏时用独立 key "research-dual" + 不传 storageKey（不持久化布局），
-        //   避免浏览器遗留的单栏 layout 覆盖右栏 defaultSize 导致右栏被拦为 0 宽度。
-        // - 浏览器右栏用 "browser-dual" + 持久化 key（可拖动记住比例）。
-        key={
-          (isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned)
-            ? "research-dual"
-            : isLiveBrowserOwned && !isMobileViewport
-            ? "browser-dual"
-            : "single"
-        }
+        key={isLiveBrowserOwned && !isMobileViewport ? "browser-dual" : "single"}
         direction="horizontal"
         className="h-full bg-background"
-        storageKey={
-          isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned
-            ? undefined
-            : "live-browser-panel-size"
-        }
+        storageKey="live-browser-panel-size"
       >
-        <ResizablePanel defaultSize={(isLiveBrowserOwned || (isResearchStudioOpen && isResearchStudioExpanded)) && !isMobileViewport ? "60" : "100"} minSize="30" className="min-w-0">
+        <ResizablePanel defaultSize={isLiveBrowserOwned && !isMobileViewport ? "60" : "100"} minSize="30" className="min-w-0">
           {/* 左栏：整个中栏设为可滚动 */}
           <div className="h-full min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
               {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
@@ -1299,25 +1082,12 @@ function NewTopicPageInner() {
             {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
             <div className="flex items-center gap-2">
               <StatusHint automationLevel={automationLevel} />
-              {/* 修复 v2：dev 环境兼容模式一行小字提示。
-                  仅 process.env.NODE_ENV !== "production" 时出现。
-                  提示用户当前走 legacy /api/chat，便于排查 gate flag 配置。 */}
-              {showLegacyBanner && (
-                <span
-                  data-testid="legacy-fallback-hint"
-                  className="text-[10px] text-muted-foreground/70 hidden md:inline"
-                  title="回答运行时未启用，当前走 /api/chat 兼容通道"
-                >
-                  兼容模式
-                </span>
-              )}
             </div>
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
               <Button onClick={() => {
                 clearMessages();
-                if (useAnswerRuntimePath) answerRuntime.clearMessages();
               }} variant="outline" size="sm" className="gap-1.5 rounded-full">
                 <Plus className="size-3.5" />
                 新对话
@@ -1349,11 +1119,6 @@ function NewTopicPageInner() {
           {hasMessages && (
             <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
               <div className="max-w-2xl mx-auto">
-                {/* Deep Research Gemini 双栏（2026-08-30）：
-                    左栏对话流顶部常驻 DeepResearchCard —— 承载 盘问/方案 交互（可作答）。
-                    右栏 ResearchStudio 仅展示 检索/报告，由 expanded 控制开关。 */}
-                <DeepResearchCard onReportReady={handleResearchReportReady} />
-
                 {/* 修复 v2：移除 TaskDispatchBanner 与 DeliveryCard 在 chat 内的渲染调用。
                     所有派发动作的 taskId / workflowRunId / ExecutionEvent / ActionReceipt
                     仍写入 AuditLog（AGENTS.md §6.2 必备），
@@ -1362,23 +1127,17 @@ function NewTopicPageInner() {
                     完全保留，仅 UI 投影层隐藏。 */}
                 <ConversationArea
                   messages={messages}
-                  renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
                   isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
                   streamingReasoning={streamingReasoning}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
-                  onClearMessages={() => {
-                    clearMessages();
-                    if (useAnswerRuntimePath) answerRuntime.clearMessages();
-                  }}
+                  onClearMessages={clearMessages}
                   onEditMessage={setInput}
                   onActivateAgent={handleDirectActivateAgent}
                   onRetryAnswer={() => {
-                    // 重试：重新发送上一条用户消息（answerRuntime 内部会处理）
-                    // 本批最简实现：由用户手动重新发送
+                    // 重试：重新发送上一条用户消息（本批最简实现：由用户手动重新发送）
                   }}
-                  onCancelAnswer={useAnswerRuntimePath ? answerRuntime.cancel : undefined}
                   onOpenTrace={(traceId) => {
                     router.push(`/workspace/traces/${encodeURIComponent(traceId)}`);
                   }}
@@ -1430,24 +1189,13 @@ function NewTopicPageInner() {
                     {username}, 有什么可以帮你的？
                   </h1>
                 )}
-                {/* 空状态也渲染 DeepResearchCard（openWith 后即显示盘问卡，无需先有历史消息）。
-                    仅当无历史消息时在此渲染，避免与对话流顶部（hasMessages 块内）的
-                    DeepResearchCard 重复出现。 */}
-                {!hasMessages && (
-                  <DeepResearchCard onReportReady={handleResearchReportReady} />
-                )}
+                {/* 2026-09-06 退役说明：Gemini 双栏 DeepResearchCard 已下线，空状态不再渲染。 */}
                 <CommandBox
                   value={input}
                   onChange={setInput}
                   onSubmit={handleSend}
                   onSearchSubmit={handleSearchSend}
-                  onStop={() => {
-                    if (useAnswerRuntimePath) {
-                      answerRuntime.cancel();
-                    } else {
-                      stopStreaming();
-                    }
-                  }}
+                  onStop={stopStreaming}
                   isStreaming={combinedIsStreaming}
                   error={combinedError}
                   selectedModelId={selectedModelId}
@@ -1498,21 +1246,16 @@ function NewTopicPageInner() {
         </div>
           </ResizablePanel>
 
-          {/* 可拖动手柄 + 右栏：桌面端仅本页归属的浏览器面板或深度研究面板打开时渲染
-               （深度研究 vs 浏览器互斥：右栏同一时刻只渲染一个，避免宽度争抢） */}
-          {(isLiveBrowserOwned || (isResearchStudioOpen && isResearchStudioExpanded)) && !isMobileViewport && (
+          {/* 可拖动手柄 + 右栏：桌面端仅本页归属的浏览器面板打开时渲染 */}
+          {isLiveBrowserOwned && !isMobileViewport && (
             <>
               <ResizableHandle withHandle />
               <ResizablePanel
-                defaultSize={isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned ? "40" : "35"}
+                defaultSize="35"
                 minSize="20"
                 className="min-w-0"
               >
-                {isResearchStudioOpen && isResearchStudioExpanded && !isLiveBrowserOwned ? (
-                  <ResearchStudio />
-                ) : (
-                  browserViewport
-                )}
+                {browserViewport}
               </ResizablePanel>
             </>
           )}

@@ -5,7 +5,7 @@ import {
   RenderHtmlResponseSchema,
   type HtmlSection,
 } from "@orrix/agent-os/event-contracts"
-import { buildHtmlFromSections } from "@/components/research/preview-stage"
+import { buildHtmlFromSections } from "@/lib/server/research/build-html-from-sections"
 
 /**
  * 端到端接缝测试（2026-09-01 图表渲染问题诊断）：

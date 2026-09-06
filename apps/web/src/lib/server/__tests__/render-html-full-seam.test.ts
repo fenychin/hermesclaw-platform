@@ -32,7 +32,7 @@ import { prisma } from "@/lib/prisma"
 import { callLlmJson } from "@/lib/server/llm-provider"
 import { POST, GET } from "@/app/api/search/research/render-html/route"
 import { startAndPollRenderHtml } from "@/lib/research/render-html-poll"
-import { buildHtmlFromSections } from "@/components/research/preview-stage"
+import { buildHtmlFromSections } from "@/lib/server/research/build-html-from-sections"
 
 const findFirst = vi.mocked(prisma.researchRenderCache.findFirst)
 const upsert = vi.mocked(prisma.researchRenderCache.upsert)
