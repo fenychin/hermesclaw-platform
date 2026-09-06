@@ -45,6 +45,10 @@ import type { ResearchContextProjection } from "@orrix/agent-os/event-contracts"
 import { ResearchReportCard } from "./research-report-card";
 // PR-2：V2 完整研究报告卡（PR-1 placeholder 已被本卡替代）
 import { ResearchReportCardV2 } from "./research-report-card-v2";
+// 深度研究报告底部「生成演示 PPT」指引卡片（支持旧版 Markdown 报告路径）
+import { PptGenerationCard } from "./research-report-card-v2/ppt-generation-card";
+// 深度研究实时过程卡片（SSE 消费 · 真实搜索/思考过程透明化）
+import { DeepResearchLiveCard } from "./deep-research-live-card";
 // PR-2：把 message metadata 扁平化到 ExistingExecutionTrace（no-op when undefined）
 import { mapMessageToTrace } from "@/types/research-report-v2-ui";
 import type { Message } from "@/hooks/useChat";
@@ -319,6 +323,12 @@ interface ConversationAreaProps {
   deepResearchLoading?: boolean;
   /** 深度研究当前阶段描述（与 deepResearchLoading 配合使用） */
   deepResearchStage?: string;
+  /** 确认生成演示 PPT 的回调（透传给研究报告卡片的 PPT 指引卡片） */
+  onGeneratePpt?: (req: import("@/lib/ppt-generation").PptGenerationRequest) => void;
+  /** 深度研究实时过程状态（SSE）；提供时渲染实时过程卡片替代旧转圈气泡 */
+  deepResearchLive?: import("@/hooks/use-deep-research-stream").DeepResearchLiveState;
+  /** 停止深度研究（实时过程卡片上的取消按钮） */
+  onCancelDeepResearch?: () => void;
 }
 
 /**
@@ -375,6 +385,8 @@ interface LegacyMessageRowProps {
   onActivateAgent?: (spec: AgentSpec, requirement: string) => Promise<void>;
   onUpgradeToDeepResearch?: (query: string, taskId?: string | null) => void;
   onOpenWorkflowRun: (id: string) => void;
+  /** 确认生成演示 PPT 的回调（透传给研究报告卡片底部的 PPT 指引卡片） */
+  onGeneratePpt?: (req: import("@/lib/ppt-generation").PptGenerationRequest) => void;
 }
 
 /** 字段级浅比较：渲染输出只依赖下列字段；历史行在这些字段均未变时跳过重渲染。 */
@@ -395,7 +407,8 @@ function legacyMessageRowPropsEqual(prev: LegacyMessageRowProps, next: LegacyMes
     prev.onEditMessage === next.onEditMessage &&
     prev.onActivateAgent === next.onActivateAgent &&
     prev.onUpgradeToDeepResearch === next.onUpgradeToDeepResearch &&
-    prev.onOpenWorkflowRun === next.onOpenWorkflowRun
+    prev.onOpenWorkflowRun === next.onOpenWorkflowRun &&
+    prev.onGeneratePpt === next.onGeneratePpt
   );
 }
 
@@ -408,6 +421,7 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
   onActivateAgent,
   onUpgradeToDeepResearch,
   onOpenWorkflowRun,
+  onGeneratePpt,
 }: LegacyMessageRowProps) {
   const msg = message;
   const isUser = msg.role === "user";
@@ -682,6 +696,7 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
                   report={reportV2.report}
                   trace={v2ExistingTrace ?? undefined}
                   presentationStatus="ready"
+                  onGeneratePpt={onGeneratePpt}
                 />
               );
             }
@@ -713,6 +728,24 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
             }
 
             return null;
+          })()}
+
+          {/* 旧版 Markdown 深度研究报告末尾：「生成演示 PPT」指引卡片（V1/V2 分支已各自内嵌，此处仅兜底纯 Markdown 报告） */}
+          {(() => {
+            if (!msg.content || isStreaming || reportV2 || reportV1 || !onGeneratePpt) return null;
+            if (msg.role !== "assistant") return null;
+            // 严格判定：仅真实的深度研究报告（首行为 `# 深度研究报告`，或含 `## 参考来源` 段）
+            // 才渲染本指引卡，避免因普通回复偶提「深度研究/完成」字样而误挂第二张卡造成重复。
+            const trimmed = msg.content.trimStart();
+            const isLegacyDeepReport =
+              trimmed.startsWith("# 深度研究报告") ||
+              /(^|\n)##\s*参考来源/.test(trimmed);
+            if (!isLegacyDeepReport) return null;
+            return (
+              <div className="mt-1" data-testid="ppt-generation-card-legacy-wrap">
+                <PptGenerationCard sourceContent={msg.content} onGeneratePpt={onGeneratePpt} />
+              </div>
+            );
           })()}
 
           {/* SEARCH-V3-#C7：受控证据上下文徽章（展示引擎/证据/预算/降级/审批） */}
@@ -755,6 +788,9 @@ export function ConversationArea({
   onUpgradeToDeepResearch,
   deepResearchLoading,
   deepResearchStage,
+  onGeneratePpt,
+  deepResearchLive,
+  onCancelDeepResearch,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
@@ -1033,9 +1069,10 @@ export function ConversationArea({
     onActivateAgent,
     onUpgradeToDeepResearch,
     onOpenWorkflow,
+    onGeneratePpt,
   });
   useEffect(() => {
-    latestCallbacksRef.current = { onEditMessage, onActivateAgent, onUpgradeToDeepResearch, onOpenWorkflow };
+    latestCallbacksRef.current = { onEditMessage, onActivateAgent, onUpgradeToDeepResearch, onOpenWorkflow, onGeneratePpt };
   });
 
   const handleEditMessage = useCallback((content: string) => {
@@ -1058,6 +1095,13 @@ export function ConversationArea({
   const handleUpgradeToDeepResearch = useCallback((query: string, taskId?: string | null) => {
     latestCallbacksRef.current.onUpgradeToDeepResearch?.(query, taskId);
   }, []);
+
+  const handleGeneratePpt = useCallback(
+    (req: import("@/lib/ppt-generation").PptGenerationRequest) => {
+      latestCallbacksRef.current.onGeneratePpt?.(req);
+    },
+    [],
+  );
 
   /**
    * 统一渲染行（保持 answer-runtime / legacy-chat 的原始顺序）。
@@ -1192,6 +1236,7 @@ export function ConversationArea({
                       onUpgradeToDeepResearch ? handleUpgradeToDeepResearch : undefined
                     }
                     onOpenWorkflowRun={handleOpenWorkflowRun}
+                    onGeneratePpt={onGeneratePpt ? handleGeneratePpt : undefined}
                   />
                 );
               })
@@ -1208,11 +1253,28 @@ export function ConversationArea({
                     onUpgradeToDeepResearch ? handleUpgradeToDeepResearch : undefined
                   }
                   onOpenWorkflowRun={handleOpenWorkflowRun}
+                  onGeneratePpt={onGeneratePpt ? handleGeneratePpt : undefined}
                 />
               ))}
 
-          {/* 深度研究动态 spinner 气泡 */}
-          {deepResearchLoading && (
+          {/* 深度研究实时过程卡片（SSE 消费 · 替代旧假阶段轮播） */}
+          {deepResearchLive &&
+            deepResearchLive.status !== "idle" &&
+            deepResearchLive.status !== "done" && (
+              <motion.div
+                key="deep-research-live"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className="flex justify-start"
+              >
+                <DeepResearchLiveCard live={deepResearchLive} onCancel={onCancelDeepResearch} />
+              </motion.div>
+            )}
+
+          {/* 深度研究动态 spinner 气泡（仅未接入实时过程时的兼容回退） */}
+          {!deepResearchLive && deepResearchLoading && (
             <motion.div
               key="deep-research-loading"
               initial={{ opacity: 0, y: 8 }}

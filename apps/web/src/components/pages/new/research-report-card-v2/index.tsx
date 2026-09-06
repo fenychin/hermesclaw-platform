@@ -45,8 +45,10 @@ import { CompareTables } from "./compare-table";
 import { ChartsSection } from "./charts-section";
 import { CollapsibleSections } from "./sections";
 import { Recommendations } from "./recommendations";
+import { PptGenerationCard } from "./ppt-generation-card";
 import { SourcesDrawer } from "./sources-drawer";
 import { GovernanceDrawer } from "./governance-drawer";
+import type { PptGenerationRequest } from "@/lib/ppt-generation";
 
 export interface ResearchReportCardV2Props {
   /**
@@ -67,6 +69,11 @@ export interface ResearchReportCardV2Props {
    * (不影响内容渲染,但能告诉用户"渲染降级但仍可读")
    */
   presentationStatus?: "ready" | "degraded";
+  /**
+   * 确认生成演示 PPT 的回调。传值后组件会在报告底部渲染「生成演示 PPT」指引卡片
+   * (风格 + 页数内联选择)；未传则不渲染该卡片(兼容旧调用方/测试)。
+   */
+  onGeneratePpt?: (req: PptGenerationRequest) => void;
 }
 
 export function ResearchReportCardV2({
@@ -74,6 +81,7 @@ export function ResearchReportCardV2({
   trace,
   metadata,
   presentationStatus,
+  onGeneratePpt,
 }: ResearchReportCardV2Props) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [governanceOpen, setGovernanceOpen] = useState(false);
@@ -104,6 +112,11 @@ export function ResearchReportCardV2({
       <ChartsSection report={report} onOpenSources={openSources} />
       <CollapsibleSections report={report} onOpenSources={openSources} />
       <Recommendations report={report} />
+
+      {/* 「生成演示 PPT」指引卡片 — 仅当上层传入 onGeneratePpt 时渲染 */}
+      {onGeneratePpt ? (
+        <PptGenerationCard report={report} onGeneratePpt={onGeneratePpt} />
+      ) : null}
 
       <SourcesDrawer
         open={sourcesOpen}

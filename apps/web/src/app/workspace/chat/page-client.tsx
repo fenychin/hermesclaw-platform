@@ -48,6 +48,12 @@ import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
+// 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
+import { resolvePptSkillId } from "@/lib/ppt-generation";
+import type { PptGenerationRequest } from "@/lib/ppt-generation";
+// 深度研究实时过程（SSE）消费
+import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
+import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -234,14 +240,14 @@ function NewTopicPageInner() {
     workflowRunId: string;
   } | null>(null);
 
-  // Phase UX-10：深度研究动态 spinner 状态
-  // deepResearchLoading=true 时在对话区显示旋转的 spinner 气泡
-  // deepResearchStage 显示当前阶段（定时器更新，模拟流式信息流）
-  const [deepResearchLoading, setDeepResearchLoading] = useState(false);
-  const [deepResearchStage, setDeepResearchStage] = useState("");
   // B 阶段双速路由：知识增强开关（L1 显式触发，默认关闭）
   const [deepMode, setDeepMode] = useState(false);
-  const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // 深度研究实时过程（SSE 消费）：取代旧的假阶段 spinner
+  const {
+    live: deepResearchLive,
+    start: startResearchStream,
+    cancel: cancelResearchStream,
+  } = useDeepResearchStream();
   const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!workflowContextCard) return;
@@ -697,194 +703,27 @@ function NewTopicPageInner() {
   );
 
   /**
-   * 升级到深度研究：普通搜索完成后，用户点击"升级深度研究"按钮触发。
-   * 调用 /api/search/deep-research 执行多轮迭代搜索，把综合报告注入对话。
+   * 升级到深度研究：接入 GPT Researcher SSE 实时过程流。
    *
-   * Phase A：透传 selectedConnectorIds 到 API，引擎内并行调用连接器数据源。
-   * Phase E：搜索模式下拉选"深度研究"时也走此路径（双路径修复）。
+   * 替代旧「阻塞 POST + 假阶段轮播转圈」：start 后通过 /api/search/research/stream
+   * 流式推送真实搜索过程（plan_ready / source_found / sub_query_done / aggregator_done），
+   * ConversationArea 的 DeepResearchLiveCard 据此实时展示阶段、计时、命中的参考来源。
+   * aggregator_done 到达后把完整报告 Markdown 推入对话。
+   *
+   * 断线自愈：EventSource 自动重连携带 Last-Event-ID，Python 注册表续传不重跑。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    async (query: string, _taskId?: string | null, selectedConnectorIds?: string[]) => {
+    (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
       if (!query.trim() || combinedIsStreaming) return;
-      // Phase R: 连接器暂不启用（用户要求"先用其中一个，连接器暂不启用"）
-      // selectedConnectorIds 仍接收但不透传到 Python 服务
-      const hasConnectors = (selectedConnectorIds?.length ?? 0) > 0;
-      const toastHint = hasConnectors
-        ? `正在执行深度研究，连接器暂未启用，仅使用 URL 数据源…`
-        : `正在执行深度研究，多轮搜索 + 综合分析中…`;
-      const toastId = toast.loading(toastHint);
-
-      // Persist only the user turn. Progress is owned by the temporary card
-      // below; the final report or error is appended when the terminal state
-      // is known. This prevents a static Markdown preamble from remaining.
-      // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
-      await addUserMessage(query);
-
-      // 启动动态 spinner + 定时器更新阶段
-      const stages = [
-        "正在拆解研究问题…",
-        "正在并行搜索多个来源…",
-        "正在对每个来源做摘要与相关性评估…",
-        "正在过滤聚合高质量证据…",
-        "正在综合分析生成完整报告…",
-      ];
-      let stageIndex = 0;
-      setDeepResearchStage(stages[0]);
-      setDeepResearchLoading(true);
-      deepResearchTimerRef.current = setInterval(() => {
-        stageIndex = Math.min(stageIndex + 1, stages.length - 1);
-        setDeepResearchStage(stages[stageIndex]);
-      }, 5000);
-
-      // 前端超时控制：与后端 maxDuration=330s + Python AbortSignal 330s 对齐
-      // 浏览器 fetch 默认无超时，长时间等待会让用户以为卡死
-      const FRONTEND_TIMEOUT_MS = 340_000; // 340s，略大于后端 330s 留出响应传输时间
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), FRONTEND_TIMEOUT_MS);
-
-      try {
-        const res = await fetchWithWorkspace("/api/search/deep-research", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query,
-            maxIterations: 3,
-            // 2026-08-31 Phase 1 模型透传：前端选中模型作为研究模型（Python 端 DeepSeek 兜底）
-            model: getApiModelId(),
-            // Phase A：透传对话框勾选的连接器 ID 列表（Phase R: Python 服务暂不消费）
-            ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        const json = await res.json();
-
-        if (!res.ok || !json.success || !json.data) {
-          // 停止 spinner
-          if (deepResearchTimerRef.current) {
-            clearInterval(deepResearchTimerRef.current);
-            deepResearchTimerRef.current = null;
-          }
-          setDeepResearchLoading(false);
-          toast.dismiss(toastId);
-          const errMsg = json.error || `HTTP ${res.status}`;
-          toast.error("深度研究执行失败", { description: errMsg });
-          // 在对话中推送错误消息（替代进度消息），让用户明确看到失败原因
-          // —— 之前只显示 toast，用户可能误以为"还在研究中"
-          const errorReport = [
-            `> ⚠️ **深度研究执行失败**`,
-            `> ${errMsg}`,
-            "",
-            "请稍后重试，或检查深度研究服务是否正常运行。",
-          ].join("\n");
-          await addAssistantMessage(errorReport);
-          return;
-        }
-
-        // 停止 spinner
-        if (deepResearchTimerRef.current) {
-          clearInterval(deepResearchTimerRef.current);
-          deepResearchTimerRef.current = null;
-        }
-        setDeepResearchLoading(false);
-        toast.dismiss(toastId);
-        toast.success("深度研究完成，报告已推送");
-
-        const { synthesis, sourceUrls, totalDurationMs } = json.data;
-
-        // Phase R 简化：synthesis 已经是完整的 Markdown 长篇报告
-        // 报告头部只保留用户关心的元信息（主题/来源数/耗时），不泄露底层技术栈
-        const reportHeader = [
-          `# 深度研究报告：${query}`,
-          "",
-          `> **研究主题**：${query}  `,
-          `> **参考来源**：${sourceUrls?.length > 0 ? `${sourceUrls.length} 个来源` : "（无）"}  `,
-          `> **耗时**：${totalDurationMs ? `${Math.round(totalDurationMs / 1000)}s` : "未知"}`,
-          "",
-          "---",
-          "",
-        ].join("\n");
-
-        // 参考来源列表：使用 Markdown 标准链接格式 [文本](URL)，渲染为可点击超链接
-        // 之前用反引号包 URL 会渲染成代码块，无法点击溯源，不符合深度研究的数据溯源验证本质
-        const sourceList = Array.isArray(sourceUrls) && sourceUrls.length > 0
-          ? [
-              "",
-              "## 参考来源",
-              "",
-              ...sourceUrls.slice(0, 30).map((url: string, i: number) => {
-                // 提取域名作为显示文本，完整 URL 作为链接目标
-                let displayText = url;
-                try {
-                  const parsed = new URL(url);
-                  displayText = parsed.hostname + (parsed.pathname !== "/" ? parsed.pathname : "");
-                } catch {
-                  // URL 解析失败时用原始 URL 作为显示文本
-                }
-                return `${i + 1}. [${displayText}](${url})`;
-              }),
-              ...(sourceUrls.length > 30 ? [`…（共 ${sourceUrls.length} 个来源，已截断显示前 30 个）`] : []),
-              "",
-            ].join("\n")
-          : "";
-
-        // 修复（2026-08-30）：截断只作用于「报告头 + 正文」，参考来源列表无条件保留到末尾，
-        // 否则超长报告 substring 会把"## 参考来源"整段切掉，来源溯源丢失。
-        const body = `${reportHeader}${synthesis}`;
-        const truncatedBody =
-          body.length > 15000
-            ? body.substring(0, 15000) + "\n\n…（报告正文已截断，完整内容请查看深度研究结果）"
-            : body;
-
-        const fullReport = `${truncatedBody}${sourceList}`;
-
-        // 注意：不传 userContent（user 气泡已在进度消息时推送过）
-        await addAssistantMessage(fullReport);
-      } catch (err) {
-        clearTimeout(timeoutId);
-        // 停止 spinner
-        if (deepResearchTimerRef.current) {
-          clearInterval(deepResearchTimerRef.current);
-          deepResearchTimerRef.current = null;
-        }
-        setDeepResearchLoading(false);
-        toast.dismiss(toastId);
-        const errMsg = err instanceof Error ? err.message : String(err);
-        toast.error("深度研究失败", { description: errMsg });
-        // 在对话中推送错误消息（替代进度消息），让用户明确看到失败原因
-        // —— 网络错误/服务不可达/超时时，用户仍能在对话中看到失败原因
-        const isAbortError =
-          err instanceof Error && (err.name === "AbortError" || errMsg.includes("aborted"));
-        const isNetworkError =
-          err instanceof TypeError &&
-          (err.message.includes("Failed to fetch") ||
-            err.message.includes("NetworkError") ||
-            err.message.includes("Load failed"));
-        const errorReport = isAbortError
-          ? [
-              "> ⚠️ **深度研究超时**",
-              `> 研究在 ${Math.round(FRONTEND_TIMEOUT_MS / 1000)}s 内未完成。`,
-              "",
-              "可能原因：研究主题过于复杂，或深度研究服务响应过慢。",
-              "请缩小研究范围后重试，或稍后再试。",
-            ].join("\n")
-          : isNetworkError
-          ? [
-              "> ⚠️ **深度研究服务不可达**",
-              `> ${errMsg || "无法连接到深度研究服务"}`,
-              "",
-              "请稍后重试，或联系管理员检查深度研究服务状态。",
-            ].join("\n")
-          : [
-              "> ⚠️ **深度研究失败**",
-              `> ${errMsg}`,
-              "",
-              "请稍后重试。",
-            ].join("\n");
-        await addAssistantMessage(errorReport);
-      }
+      // 仅持久化用户输入；实时过程由 DeepResearchLiveCard 呈现，报告在 aggregator_done 时推入
+      void addUserMessage(query);
+      startResearchStream(query, getApiModelId(), (result) => {
+        const fullReport = buildDeepResearchReportMarkdown(query, result);
+        // 不传 userContent（user 气泡已在进度消息时推送过）
+        void addAssistantMessage(fullReport);
+      });
     },
-    [combinedIsStreaming, getApiModelId, addAssistantMessage, addUserMessage],
+    [combinedIsStreaming, getApiModelId, addUserMessage, addAssistantMessage, startResearchStream],
   );
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用。
@@ -892,6 +731,43 @@ function NewTopicPageInner() {
   useEffect(() => {
     handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
   });
+
+  /**
+   * 深度研究报告底部 PPT 指引卡片确认后的生成处理。
+   *
+   * 关键设计：直接走 sendMessage（普通对话通道，绕开 dispatch/研究路由），
+   * 传入的 userContent 已内嵌报告摘录 + systemPrompt 明确"演示文稿生成"，
+   * 从根本上避免"把『生成 PPT』误判为研究主题/丢失上下文"的问题。
+   * 若解析到 guizang-ppt-skill 的 id，则合并挂载其完整 SKILL.md 注入风格约定。
+   */
+  const handleGeneratePpt = useCallback(
+    async (req: PptGenerationRequest) => {
+      if (combinedIsStreaming || !req?.userContent || !req?.systemPrompt) return;
+      const apiModelId = getApiModelId();
+      const pptSkillId = await resolvePptSkillId();
+      // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+      const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+      const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+        ? (liveBrowserSessionIdState.sessionId ?? undefined)
+        : undefined;
+      sendMessage(
+        req.userContent,
+        req.systemPrompt,
+        apiModelId,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        liveBrowserSessionId,
+        activeAgentId ?? undefined,
+        undefined,
+        pptSkillId ? [pptSkillId] : undefined,
+      );
+      setWorkflowContextCard(null);
+    },
+    [combinedIsStreaming, getApiModelId, sendMessage, activeAgentId],
+  );
 
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
@@ -1148,8 +1024,10 @@ function NewTopicPageInner() {
                     router.push(`/workspace/tasks/${encodeURIComponent(taskId)}`);
                   }}
                   onUpgradeToDeepResearch={handleUpgradeToDeepResearch}
-                  deepResearchLoading={deepResearchLoading}
-                  deepResearchStage={deepResearchStage}
+                  deepResearchLoading={deepResearchLive.status === "running" || deepResearchLive.status === "synth"}
+                  deepResearchLive={deepResearchLive}
+                  onCancelDeepResearch={cancelResearchStream}
+                  onGeneratePpt={handleGeneratePpt}
                 />
 
                 {/* 修复 v2：定时任务创建浮动栏在 chat 视图不再出现。

@@ -234,6 +234,102 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("旧版 Markdown 深度研究报告末尾渲染「生成演示 PPT」指引卡片", async () => {
+    const { ConversationArea } = await import("../conversation-area")
+
+    const messages = [
+      {
+        id: "msg-legacy-deep-report",
+        role: "assistant" as const,
+        content: `# 深度研究报告：外贸电商生存法则\n\n> **研究主题**：外贸电商\n> **参考来源**：3 个来源\n\n正文内容片段\n\n## 参考来源\n\n1. [来源一](https://example.com/a)`,
+        timestamp: new Date(),
+        traceId: "trace-legacy-001",
+      },
+    ]
+
+    render(
+      <ConversationArea
+        isStreaming={false}
+        streamingContent=""
+        conversationId="conv-001"
+        messages={messages as any}
+        renderableMessages={undefined}
+        onGeneratePpt={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("ppt-generation-card"),
+      ).toBeInTheDocument()
+    })
+    // 取材副标题应解析出报告标题
+    expect(screen.getByTestId("ppt-generation-subtitle").textContent).toContain(
+      "外贸电商生存法则",
+    )
+  })
+
+  it("普通纯 Markdown 消息（非深度报告）不渲染指引卡片", async () => {
+    const { ConversationArea } = await import("../conversation-area")
+
+    const messages = [
+      {
+        id: "msg-plain",
+        role: "assistant" as const,
+        content: "这是一段普通回复，不含报告标记。",
+        timestamp: new Date(),
+        traceId: "trace-plain-001",
+      },
+    ]
+
+    render(
+      <ConversationArea
+        isStreaming={false}
+        streamingContent=""
+        conversationId="conv-001"
+        messages={messages as any}
+        renderableMessages={undefined}
+        onGeneratePpt={vi.fn()}
+      />,
+    )
+
+    // 卡片为普通静态组件同步渲染；非深度报告不应出现
+    expect(
+      screen.queryByTestId("ppt-generation-card"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("普通回复提到「深度研究完成」但非报告，不误挂指引卡（防重复）", async () => {
+    const { ConversationArea } = await import("../conversation-area")
+
+    const messages = [
+      {
+        id: "msg-mention-only",
+        role: "assistant" as const,
+        content:
+          "好的，深度研究已完成，以下是我的补充说明：\n\n正文内容…",
+        timestamp: new Date(),
+        traceId: "trace-mention-001",
+      },
+    ]
+
+    render(
+      <ConversationArea
+        isStreaming={false}
+        streamingContent=""
+        conversationId="conv-001"
+        messages={messages as any}
+        renderableMessages={undefined}
+        onGeneratePpt={vi.fn()}
+      />,
+    )
+
+    // 首行非 `# 深度研究报告`，且无 `## 参考来源` 段 → 不渲染指引卡
+    expect(
+      screen.queryByTestId("ppt-generation-card"),
+    ).not.toBeInTheDocument()
+  })
+
   it("V2 marker 命中但 schema 失败 → 降级条 + audit POST + 不裸露 JSON", async () => {
     const { ConversationArea } = await import("../conversation-area")
 

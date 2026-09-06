@@ -25,11 +25,11 @@ import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download, Eye, ChevronDown, ChevronUp } from "lucide-react";
 import { useHtmlPreviewStore } from "@/stores/html-preview-store";
 
-// highlight.js 样式（深色主题）
-import "highlight.js/styles/github-dark.css";
-
-// KaTeX 样式
-import "katex/dist/katex.min.css";
+// 注意：katex.min.css 与 github-dark.css 已在 app/layout.tsx 全局引入。
+// 不应在本懒加载（next/dynamic）模块内重复副作用 import CSS——
+// 动态 chunk 内的 CSS 子块会在 Turbopack dev 下使 import() 挂起，
+// 触发 MarkdownRenderer 的"Loading chunk timeout → 降级纯文本"（chunk 加载失败）。
+// 全局 CSS 已覆盖 KaTeX 公式类名与 rehype-highlight 输出的高亮类，去掉后样式不受影响。
 
 // 流式优化：插件数组提升为模块级常量，保证引用稳定（ReactMarkdown 每帧重建
 // props 中的内联数组会使 memo 化的稳定段缓存失效，分段优化将完全失效）
