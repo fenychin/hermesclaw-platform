@@ -47,6 +47,8 @@ import { ResearchReportCard } from "./research-report-card";
 import { ResearchReportCardV2 } from "./research-report-card-v2";
 // 深度研究报告底部「生成演示 PPT」指引卡片（支持旧版 Markdown 报告路径）
 import { PptGenerationCard } from "./research-report-card-v2/ppt-generation-card";
+// 旧版 Markdown 深度报告命中判定（无 V1/V2 marker 的兜底）
+import { isLegacyDeepResearchReport } from "@/lib/ppt-generation";
 // 深度研究实时过程卡片（SSE 消费 · 真实搜索/思考过程透明化）
 import { DeepResearchLiveCard } from "./deep-research-live-card";
 // PR-2：把 message metadata 扁平化到 ExistingExecutionTrace（no-op when undefined）
@@ -734,13 +736,10 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
           {(() => {
             if (!msg.content || isStreaming || reportV2 || reportV1 || !onGeneratePpt) return null;
             if (msg.role !== "assistant") return null;
-            // 严格判定：仅真实的深度研究报告（首行为 `# 深度研究报告`，或含 `## 参考来源` 段）
-            // 才渲染本指引卡，避免因普通回复偶提「深度研究/完成」字样而误挂第二张卡造成重复。
-            const trimmed = msg.content.trimStart();
-            const isLegacyDeepReport =
-              trimmed.startsWith("# 深度研究报告") ||
-              /(^|\n)##\s*参考来源/.test(trimmed);
-            if (!isLegacyDeepReport) return null;
+            // 严格判定：仅真实的深度研究报告才渲染本指引卡，
+            // 避免因普通回复偶提「深度研究/完成」字样而误挂第二张卡造成重复。
+            // 命中逻辑集中在 isLegacyDeepResearchReport（抽离自原内联魔法字符串）。
+            if (!isLegacyDeepResearchReport(msg.content)) return null;
             return (
               <div className="mt-1" data-testid="ppt-generation-card-legacy-wrap">
                 <PptGenerationCard sourceContent={msg.content} onGeneratePpt={onGeneratePpt} />

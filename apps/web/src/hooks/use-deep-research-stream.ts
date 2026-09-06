@@ -63,6 +63,27 @@ const IDLE: DeepResearchLiveState = {
 /** 来源展示/存储上限（防流式过程中无限增长） */
 const SOURCE_CAP = 50;
 
+/**
+ * 由实时状态推导子问题进度（标签 + 百分比）。
+ * 派生逻辑收敛于领域层：消费组件只取「结果」，无需了解 subQueryTotal/subQueryDone
+ * 语义（避免消费端 Feature Envy）。
+ */
+export function subQueryProgressOf(live: DeepResearchLiveState): {
+  label: string | null;
+  pct: number;
+} {
+  const { subQueryTotal, subQueryDone } = live;
+  const label =
+    subQueryTotal !== null
+      ? `${Math.min(subQueryDone, subQueryTotal)}/${subQueryTotal} 个子问题`
+      : null;
+  const pct =
+    subQueryTotal && subQueryTotal > 0
+      ? Math.min(100, Math.round((subQueryDone / subQueryTotal) * 100))
+      : 0;
+  return { label, pct };
+}
+
 export function useDeepResearchStream() {
   const esRef = useRef<EventSource | null>(null);
   const timerRef = useRef<number | null>(null);

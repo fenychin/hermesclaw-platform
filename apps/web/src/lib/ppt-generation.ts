@@ -90,6 +90,20 @@ function truncateExcerpt(content: string): string {
     : content;
 }
 
+/**
+ * 判定一段纯 Markdown 文本是否为「旧版深度研究报告」。
+ * 仅用于无 V1/V2 marker 的兜底场景：首行为 `# 深度研究报告`，或含
+ * `## 参考来源` 段即视为深度研究报告，据此在报告末尾渲染「生成演示 PPT」指引卡。
+ * 集中管理标题命中逻辑，避免调用方各自硬编码判定词造成散弹式修改。
+ */
+export function isLegacyDeepResearchReport(content: string): boolean {
+  const trimmed = (content || "").trimStart();
+  return (
+    trimmed.startsWith("# 深度研究报告") ||
+    /(^|\n)##\s*参考来源/.test(trimmed)
+  );
+}
+
 /** 把检查过的 V2 报告转成紧凑 Markdown 摘录（供 PPT 内容取材） */
 export function buildReportExcerpt(report: ResearchReportBodyV2): string {
   const lines: string[] = [];

@@ -19,7 +19,11 @@
 import { Loader2, Telescope, X, ExternalLink, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import type { DeepResearchLiveState } from "@/hooks/use-deep-research-stream";
+import { Progress } from "@/components/ui/progress";
+import {
+  subQueryProgressOf,
+  type DeepResearchLiveState,
+} from "@/hooks/use-deep-research-stream";
 
 export interface DeepResearchLiveCardProps {
   live: DeepResearchLiveState;
@@ -53,15 +57,7 @@ export function DeepResearchLiveCard({ live, onCancel }: DeepResearchLiveCardPro
   const isCancelled = live.status === "cancelled";
   const isDone = live.status === "done";
 
-  const subQueryTotal = live.subQueryTotal;
-  const subQueryProgress =
-    subQueryTotal !== null
-      ? `${Math.min(live.subQueryDone, subQueryTotal)}/${subQueryTotal} 个子问题`
-      : null;
-  const subQueryPct =
-    subQueryTotal && subQueryTotal > 0
-      ? Math.min(100, Math.round((live.subQueryDone / subQueryTotal) * 100))
-      : 0;
+  const { label: subQueryProgress, pct: subQueryPct } = subQueryProgressOf(live);
 
   return (
     <div
@@ -152,12 +148,7 @@ export function DeepResearchLiveCard({ live, onCancel }: DeepResearchLiveCardPro
                 <span>{subQueryProgress}</span>
                 <span>{subQueryPct}%</span>
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-primary transition-[width] duration-300"
-                  style={{ width: `${subQueryPct}%` }}
-                />
-              </div>
+              <Progress value={subQueryPct} className="mt-1 h-1" />
             </div>
           )}
 
