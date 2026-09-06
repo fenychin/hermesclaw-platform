@@ -170,7 +170,7 @@ export function HtmlPreviewSidebar() {
             transition={{ type: "spring", damping: 28, stiffness: 260 }}
             className={cn(
               "fixed inset-y-0 right-0 z-40 flex flex-col border-l border-border",
-              "w-[min(520px,100vw)] bg-background shadow-2xl",
+              "w-[33.333vw] bg-background shadow-2xl",
             )}
             role="dialog"
             aria-label="HTML 预览"
