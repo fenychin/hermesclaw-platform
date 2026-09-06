@@ -83,6 +83,13 @@ export function getPptStylePreset(id?: string): PptStylePreset {
   );
 }
 
+/** 把一段文本截断至硬上限（超长时追加截断标记；内容保持一致） */
+function truncateExcerpt(content: string): string {
+  return content.length > REPORT_EXCERPT_LIMIT
+    ? `${content.slice(0, REPORT_EXCERPT_LIMIT)}\n\n…（报告摘录已截断）`
+    : content;
+}
+
 /** 把检查过的 V2 报告转成紧凑 Markdown 摘录（供 PPT 内容取材） */
 export function buildReportExcerpt(report: ResearchReportBodyV2): string {
   const lines: string[] = [];
@@ -131,10 +138,7 @@ export function buildReportExcerpt(report: ResearchReportBodyV2): string {
     lines.push(`## 局限\n${report.limitations.join("\n")}`);
   }
 
-  const joined = lines.join("\n\n");
-  return joined.length > REPORT_EXCERPT_LIMIT
-    ? `${joined.slice(0, REPORT_EXCERPT_LIMIT)}\n\n…（报告摘录已截断）`
-    : joined;
+  return truncateExcerpt(lines.join("\n\n"));
 }
 
 /**
@@ -153,7 +157,7 @@ function assemblePptGeneration(
 ): { userContent: string; systemPrompt: string } {
   const userContent = [
     `将上面的深度研究报告《${title}》生成为 ${pages} 页 HTML 演示文稿 PPT（视觉风格：${style.label}）。`,
-    `请直接输出单个横向翻页的 \`\`\`html 代码块，内容取材自该报告；详细要求与报告内容以 systemPrompt 为准。`,
+    `请直接输出单个横向翻页的 \`\`\`html 代码块，内容取材自该报告；详细的风格约定、页数要求与取材范围以随行的生成要求为准。`,
   ].join("\n");
 
   const systemPrompt = [
@@ -181,9 +185,7 @@ function assemblePptGeneration(
 function excerptFromText(content: string): string {
   const trimmed = (content || "").trim();
   if (!trimmed) return "（无可用内容）";
-  return trimmed.length > REPORT_EXCERPT_LIMIT
-    ? `${trimmed.slice(0, REPORT_EXCERPT_LIMIT)}\n\n…（报告摘录已截断）`
-    : trimmed;
+  return truncateExcerpt(trimmed);
 }
 
 /**
@@ -257,4 +259,65 @@ export async function resolvePptSkillId(): Promise<string | null> {
     pptSkillIdCache = null;
     return null;
   }
+}
+
+/**
+ * `sendMessage` 的可调用类型（与 useChat 的签名对齐，仅取 PPT 生成需要的参数位）。
+ * 双方（/new 主页 & 项目详情页）各自持有 sendMessage 闭包，这里只声明其形状。
+ */
+export type PptSendMessage = (
+  content: string,
+  systemPrompt?: string,
+  modelId?: string,
+  taskId?: string,
+  workflowRunId?: string,
+  projectId?: string,
+  frontendPrimary?: "search" | "deep_research" | "deep_mode",
+  traceId?: string,
+  liveBrowserSessionId?: string,
+  agentId?: string,
+  images?: string[],
+  pluginSkillIds?: string[],
+) => void;
+
+/**
+ * 统一生成「PPT 指引卡片确认后的生成处理」回调，避免在多个页面重复实现。
+ *
+ * 关键设计：直接走 sendMessage（普通对话通道，绕开 dispatch/研究路由），
+ * 传入的 userContent 已内嵌报告摘录 + systemPrompt 明确"演示文稿生成"，
+ * 从根本上避免"把『生成 PPT』误判为研究主题/丢失上下文"的问题。
+ * 若解析到 guizang-ppt-skill 的 id，则合并挂载其完整 SKILL.md 注入风格约定。
+ *
+ * 各页面差异（projectId / agentId / liveBrowserSessionId / onSuccess）以 getter 注入，
+ * 保持调用方闭包最新值，避免固定在创建时刻。isStreaming 由调用方传入最新值。
+ */
+export function createPptGenerateHandler(options: {
+  isStreaming: boolean;
+  getModelId: () => string | undefined;
+  sendMessage: PptSendMessage;
+  getProjectId?: () => string | undefined;
+  getAgentId?: () => string | undefined;
+  getLiveBrowserSessionId?: () => string | undefined;
+  onSuccess?: () => void;
+}): (req: PptGenerationRequest) => Promise<void> {
+  return async (req: PptGenerationRequest) => {
+    if (options.isStreaming || !req?.userContent || !req?.systemPrompt) return;
+    const apiModelId = options.getModelId();
+    const pptSkillId = await resolvePptSkillId();
+    options.sendMessage(
+      req.userContent,
+      req.systemPrompt,
+      apiModelId,
+      undefined,
+      undefined,
+      options.getProjectId?.(),
+      undefined,
+      undefined,
+      options.getLiveBrowserSessionId?.(),
+      options.getAgentId?.(),
+      undefined,
+      pptSkillId ? [pptSkillId] : undefined,
+    );
+    options.onSuccess?.();
+  };
 }

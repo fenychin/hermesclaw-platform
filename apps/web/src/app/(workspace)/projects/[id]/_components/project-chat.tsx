@@ -19,8 +19,10 @@ import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 // 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
-import { resolvePptSkillId } from "@/lib/ppt-generation";
-import type { PptGenerationRequest } from "@/lib/ppt-generation";
+import {
+  createPptGenerateHandler,
+  type PptGenerationRequest,
+} from "@/lib/ppt-generation";
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
@@ -340,24 +342,13 @@ function ProjectChatInner({
    */
   const handleGeneratePpt = useCallback(
     async (req: PptGenerationRequest) => {
-      if (isStreaming || !req?.userContent || !req?.systemPrompt) return;
-      const apiModelId = getApiModelId();
-      const pptSkillId = await resolvePptSkillId();
-      const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
-      sendMessage(
-        req.userContent,
-        req.systemPrompt,
-        apiModelId,
-        undefined,
-        undefined,
-        projectId,
-        undefined,
-        undefined,
-        liveBrowserSessionId,
-        undefined,
-        undefined,
-        pptSkillId ? [pptSkillId] : undefined,
-      );
+      await createPptGenerateHandler({
+        isStreaming,
+        getModelId: getApiModelId,
+        sendMessage,
+        getProjectId: () => projectId,
+        getLiveBrowserSessionId: () => useLiveBrowserSessionStore.getState().sessionId ?? undefined,
+      })(req);
     },
     [isStreaming, getApiModelId, sendMessage, projectId],
   );

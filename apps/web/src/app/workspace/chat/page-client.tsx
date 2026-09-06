@@ -49,8 +49,10 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
 // 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
-import { resolvePptSkillId } from "@/lib/ppt-generation";
-import type { PptGenerationRequest } from "@/lib/ppt-generation";
+import {
+  createPptGenerateHandler,
+  type PptGenerationRequest,
+} from "@/lib/ppt-generation";
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
@@ -734,39 +736,26 @@ function NewTopicPageInner() {
 
   /**
    * 深度研究报告底部 PPT 指引卡片确认后的生成处理。
-   *
-   * 关键设计：直接走 sendMessage（普通对话通道，绕开 dispatch/研究路由），
+   * 直接走 sendMessage（普通对话通道，绕开 dispatch/研究路由），
    * 传入的 userContent 已内嵌报告摘录 + systemPrompt 明确"演示文稿生成"，
    * 从根本上避免"把『生成 PPT』误判为研究主题/丢失上下文"的问题。
-   * 若解析到 guizang-ppt-skill 的 id，则合并挂载其完整 SKILL.md 注入风格约定。
    */
   const handleGeneratePpt = useCallback(
     async (req: PptGenerationRequest) => {
-      if (combinedIsStreaming || !req?.userContent || !req?.systemPrompt) return;
-      const apiModelId = getApiModelId();
-      const pptSkillId = await resolvePptSkillId();
-      // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
-      const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
-      const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
-        ? (liveBrowserSessionIdState.sessionId ?? undefined)
-        : undefined;
-      sendMessage(
-        req.userContent,
-        req.systemPrompt,
-        apiModelId,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        liveBrowserSessionId,
-        activeAgentId ?? undefined,
-        undefined,
-        pptSkillId ? [pptSkillId] : undefined,
-      );
-      setWorkflowContextCard(null);
+      await createPptGenerateHandler({
+        isStreaming: combinedIsStreaming,
+        getModelId: getApiModelId,
+        sendMessage,
+        getAgentId: () => activeAgentId ?? undefined,
+        // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+        getLiveBrowserSessionId: () => {
+          const state = useLiveBrowserSessionStore.getState();
+          return state.controlMode === "ai" ? (state.sessionId ?? undefined) : undefined;
+        },
+        onSuccess: () => setWorkflowContextCard(null),
+      })(req);
     },
-    [combinedIsStreaming, getApiModelId, sendMessage, activeAgentId],
+    [combinedIsStreaming, getApiModelId, sendMessage, activeAgentId, setWorkflowContextCard],
   );
 
   // L3 确认后重试 dispatch

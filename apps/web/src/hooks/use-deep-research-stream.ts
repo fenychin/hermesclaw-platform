@@ -20,6 +20,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { DeepResearchResult } from "@/lib/deep-research-report";
+
 export type DeepResearchStatus =
   | "idle"
   | "running"
@@ -45,12 +47,6 @@ export interface DeepResearchLiveState {
   elapsedMs: number;
   error: string | null;
   startedAt: number | null;
-}
-
-export interface DeepResearchResult {
-  synthesis: string;
-  sourceUrls: string[];
-  totalDurationMs?: number;
 }
 
 const IDLE: DeepResearchLiveState = {
