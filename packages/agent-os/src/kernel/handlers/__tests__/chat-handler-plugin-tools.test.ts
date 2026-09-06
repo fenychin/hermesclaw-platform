@@ -15,6 +15,7 @@ import {
   createSseResponse,
   PLUGIN_TOOLS_DEFINITION,
   PLUGIN_TOOLS_SYSTEM_PROMPT,
+  HTML_GENERATION_SYSTEM_PROMPT,
   isPluginToolCall,
   type ChatInput,
   type ChatHandlerDeps,
@@ -260,5 +261,32 @@ describe("插件工具（install_github_plugin）工具循环", () => {
     expect(PLUGIN_TOOLS_SYSTEM_PROMPT).toContain("两段式");
     expect(isPluginToolCall("install_github_plugin")).toBe(true);
     expect(isPluginToolCall("navigate")).toBe(false);
+  });
+
+  // HTML 生成质量约束契约（与前端代码块眼睛预览沙箱配套）
+  it("HTML_GENERATION_SYSTEM_PROMPT 包含单块交付/自检清单/无脚本可用性/自动修复闭环四要素", () => {
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("单块交付规则");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("```html");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("文档完整性自检清单");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("无脚本可用性");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("自动修复闭环");
+    // 修复闭环要求重出完整文档而非 diff/片段
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("禁止只给 diff 或代码片段");
+  });
+
+  // 默认视觉风格契约：未指定技能/插件/风格时默认 guizang-ppt-skill Style A 电子杂志风
+  it("HTML_GENERATION_SYSTEM_PROMPT 包含 Style A 电子杂志风默认风格约束", () => {
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("默认风格：电子杂志 × 电子墨水");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("guizang-ppt-skill");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("Noto Serif SC");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("墨水经典");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("#0a0a0b");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("#f1efea");
+    // 优先级铁律：显式指定的技能/插件/风格 > 预装默认风格（完全让位、禁止叠加）
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("优先级铁律");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("用户显式指定的技能/插件/风格 > 本默认风格");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("一律让位");
+    // 默认规则不覆盖用户的显式风格选择
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("禁止叠加或覆盖");
   });
 });

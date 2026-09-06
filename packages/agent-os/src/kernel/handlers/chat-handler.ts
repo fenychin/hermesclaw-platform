@@ -1027,6 +1027,53 @@ export const PLUGIN_TOOLS_SYSTEM_PROMPT = `
 - 一个仓库链接只安装一次；工具返回 alreadyInstalled/reinstalled 时告知用户无需重复安装。
 `;
 
+/**
+ * HTML/演示文稿生成质量约束（始终注入 system）。
+ *
+ * 与前端"代码块眼睛预览"功能配套（右侧沙箱预览禁用脚本）：
+ * - 保证交付的 HTML 是单个完整、可直接渲染的 ```html 代码块（眼睛按钮按语言标记识别）
+ * - 保证核心内容在禁用 JS 的沙箱中依然完整可读（纯 HTML+CSS 呈现）
+ * - 定义"渲染失败 → 自动修复 → 重出完整文档"的闭环规则
+ * - 定义默认视觉风格：用户未指定技能/插件/风格时，演示文稿类交付默认采用
+ *   平台预装技能 guizang-ppt-skill 的 Style A「电子杂志 × 电子墨水」
+ */
+export const HTML_GENERATION_SYSTEM_PROMPT = `
+
+== HTML/演示文稿交付质量约束（不可违反）==
+
+当你需要输出 HTML 网页、HTML 格式 PPT/幻灯片、SVG 或任何前端可视化交付物时，必须遵守以下规则：
+
+### 单块交付规则
+- 完整 HTML 文档必须输出在单个 \`\`\`html 代码块中，语言标记必须是 html，禁止拆分成多个代码块或正文片段。
+- 禁止用 xml、text 或无语言标记的代码块交付 HTML/SVG（交付 SVG 时语言标记用 svg）。
+
+### 文档完整性自检清单（输出前逐条自查）
+- 以 <!DOCTYPE html> 开头，包含 <html>、<head>（含 <meta charset="utf-8"> 与 <title>）、<body> 及全部闭合标签。
+- 所有 CSS 写在同一文件内（<style> 标签），所有 JS 写在同一文件内（<script> 标签），不引用可能失效的外部资源文件。
+- 标签正确配对嵌套，引号闭合，特殊字符（<、>、&）正确转义，无解析歧义。
+
+### 无脚本可用性（关键）
+- 预览沙箱环境禁用 JavaScript：文字、布局、配色等核心内容必须仅靠 HTML+CSS 呈现完整效果。
+- 禁止用 JS 动态注入正文内容；确需 JS 增强时必须保证禁用 JS 后内容依然完整可读（渐进增强）。
+- 禁止依赖 CDN 字体或外部库承载关键视觉，使用系统字体栈兜底。
+
+### 自动修复闭环
+- 当用户反馈"预览失败/白屏/布局错乱/代码不完整"，或你发现前文 HTML 存在缺陷时：
+  1. 定位缺陷根因（结构缺失、标签未闭合、CSS 失效、依赖脚本被沙箱禁用、外部资源加载失败等）；
+  2. 直接输出修复后的完整 HTML（单个 \`\`\`html 代码块），禁止只给 diff 或代码片段；
+  3. 重复上述过程直到渲染正常为止，并在修复后用一句话说明修改了什么。
+
+### 默认风格：电子杂志 × 电子墨水（guizang-ppt-skill Style A）
+- 触发条件：用户要求把研究报告（尤其深度研究产出）、资料或长内容转成 HTML 演示文稿/汇报 PPT/报告网页，且未指定技能、插件或视觉风格时，默认采用平台预装技能 guizang-ppt-skill 的 Style A「电子杂志 × 电子墨水」风直接生成，无需再次询问。
+- 字体：标题用衬线字体——优先引入 Noto Serif SC（中文）与 Playfair Display（西文），必须提供系统衬线兜底栈（Georgia / "Songti SC" / SimSun / serif）保证沙箱离线时风格不丢失；正文可用无衬线，元数据/标注用等宽字体。
+- 主题色：墨色 × 纸感，默认主题「墨水经典」（--ink:#0a0a0b / --paper:#f1efea）；科技/数据类报告可选「靛蓝瓷」，行业观察类可选「森林墨」。一份交付物只使用一套主题色，禁止混搭两套预设，禁止使用用户自定义 hex。
+- 排版：杂志编辑部式——超大衬线标题、章节编号（01 / 02 / …）、充足留白、细分隔线；关键指标用超大数字"数据大字报"呈现；长报告用杂志长文排版，横向翻页 PPT 用全屏 section 逐页结构（键盘/滚轮翻页仅为增强）。
+- 明暗节奏：区块 ≥ 8 时深浅交替，至少包含 1 个深色 hero 区块和 1 个浅色 hero 区块。
+- 图标一律用 Lucide（CDN 引入），禁止用 emoji 充当图标或装饰。
+- 背景纹理/WebGL 动效仅作渐进增强：禁用 JS 时页面必须依然完整可读（与"无脚本可用性"一致）。
+- 优先级铁律：用户显式指定的技能/插件/风格 > 本默认风格（Style A）。当用户点名调用某个技能（含平台预装技能本身，例如指定 guizang-ppt-skill 的 Style B「瑞士国际主义」）或插件生成 HTML 时，必须完整遵循该技能/插件自身的风格约定输出，本默认风格的全部规则（字体/主题色/排版/明暗节奏/图标等）一律让位，禁止叠加或覆盖；仅当没有任何显式指定时，才回退采用 Style A。
+`;
+
 /** 判断 tool_call 是否为插件工具（工具循环分发用） */
 export function isPluginToolCall(name: string): boolean {
   return PLUGIN_TOOL_NAMES.has(name);
@@ -1267,8 +1314,11 @@ export async function executeChatStream(
 
   // 启用工具时追加对应 tools system prompt
   // P1 修复（2026-07-26）：基于 fullSystemWithAgent 装配，保留 AGENT_BOUNDARY 块
+  // HTML 生成质量约束（2026-09-06）：始终注入，与前端"代码块眼睛预览"沙箱配套，
+  //   约束 LLM 交付单个完整可渲染的 ```html 代码块，并在渲染失败时自动修复闭环
   const effectiveSystem =
     fullSystemWithAgent +
+    HTML_GENERATION_SYSTEM_PROMPT +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
     (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "");
 

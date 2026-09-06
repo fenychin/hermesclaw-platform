@@ -1,0 +1,223 @@
+/**
+ * 平台预装（vendored）技能 → Skill 表 物化服务
+ *
+ * 职责：把随仓库分发的内置第三方技能（.agents/skills/<name>/，含完整 SKILL.md
+ * 与模板资产）物化为当前工作空间的 Skill 表记录，使三条既有链路无需任何前端
+ * 改动即可见/可用：
+ *   - 对话技能选择器（/api/skills，按 status!=inactive 查询，+ 菜单可勾选挂载）
+ *   - chat-route-service 注入（P2 常驻目录：EXTERNAL 技能名称+描述常驻；
+ *     P1 显式挂载：按 skillMdContent 注入 SKILL.md 全文）
+ *   - 技能详情面板文件树（GET /api/skills/[id]/file-content 从磁盘读 SKILL.md
+ *     与 references/assets 等附属文件）
+ *
+ * 设计要点（语义与 clawhub-sync.ts 对齐）：
+ * 1. 幂等 upsert：以 (workspaceId, name) 复合唯一键为主键，重跑即重试。
+ * 2. 来源标记：source=EXTERNAL（进入 P2 常驻插件目录并可在 + 菜单挂载），
+ *    category 前缀固定 `vendored:` —— 特意不带 clawhub: 前缀，避免被
+ *    clawhub 全量同步的下线清扫（deactivateMissingSkills 只清扫 clawhub: 类别）误伤。
+ * 3. 不覆盖用户资产：同名记录若 category 不带 vendored: 前缀（用户自建 CUSTOM /
+ *    平台 BUILTIN / clawhub 同步记录）一律跳过，交由用户自行处理。
+ * 4. 不复活软删除：用户手动删除（status=inactive）的记录不再同步（删除意图优先）。
+ * 5. 进程内缓存：同一工作空间只物化一次（首个对话请求触发），缓存命中后零开销；
+ *    仅全部技能物化成功才记入缓存，失败时下次对话自动重试。
+ * 6. 永不抛错：单技能失败仅 warn 收集，静默降级，绝不阻断对话主链路。
+ */
+import * as fs from "node:fs/promises"
+import * as fss from "node:fs"
+import * as path from "node:path"
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { createSkillRecord, updateSkillRecord } from "@/lib/server/skills"
+
+/** vendored 同步记录的类别前缀（所有权标记） */
+export const VENDORED_CATEGORY_PREFIX = "vendored:"
+
+export interface VendoredSkillDefinition {
+  /** 技能名（= 磁盘目录名 = SKILL.md frontmatter.name，frontmatter 可覆盖） */
+  name: string
+  /** frontmatter 解析失败时的兜底描述（P2 常驻目录展示用） */
+  fallbackDescription: string
+}
+
+/**
+ * 平台预装技能清单。
+ *
+ * guizang-ppt-skill：https://github.com/op7418/guizang-ppt-skill （歸藏），
+ * 完整副本随仓库分发在 .agents/skills/guizang-ppt-skill/（SKILL.md +
+ * assets/template.html + references/themes.md 等）。
+ *
+ * 对话侧默认风格约定：用户要求把（深度研究）报告转成 HTML 演示文稿/PPT 且
+ * 未指定技能/插件/风格时，默认采用其 Style A「电子杂志 × 电子墨水」——
+ * 该约束落在 agent-os chat-handler 的 HTML_GENERATION_SYSTEM_PROMPT（始终注入）。
+ */
+export const VENDORED_SKILLS: VendoredSkillDefinition[] = [
+  {
+    name: "guizang-ppt-skill",
+    fallbackDescription:
+      "生成横向翻页网页 PPT（单 HTML 文件），含 WebGL 背景、章节幕封、数据大字报、图片网格等模板；提供 Style A「电子杂志 × 电子墨水」（默认）与 Style B「瑞士国际主义」两种视觉基调。",
+  },
+]
+
+/**
+ * 解析 vendored 技能目录。
+ * 候选策略与 [id]/file-content 路由的 getSkillDirectory 对齐（cwd 与 cwd/.. 双候选，
+ * 兼容不同启动目录），可选 SKILLS_ROOT 环境变量注入。
+ */
+export function resolveVendoredSkillDir(name: string): string | null {
+  const candidates = [
+    path.join(process.cwd(), ".agents", "skills", name),
+    path.join(process.cwd(), "..", ".agents", "skills", name),
+  ]
+  const skillsRoot = process.env.SKILLS_ROOT
+  if (skillsRoot) {
+    candidates.push(path.join(skillsRoot, name))
+  }
+  for (const candidate of candidates) {
+    try {
+      if (fss.existsSync(candidate) && fss.statSync(candidate).isDirectory()) {
+        return candidate
+      }
+    } catch {
+      // 单个候选探测异常（权限等）不致命，继续下一个
+    }
+  }
+  return null
+}
+
+/**
+ * 极简 frontmatter 解析：仅取 name/description 单行标量值（覆盖 guizang 等
+ * vendored 技能的实际 frontmatter 形态）；无围栏或解析失败返回空对象。
+ */
+export function parseSkillMdFrontmatter(content: string): {
+  name?: string
+  description?: string
+} {
+  if (!content) return {}
+  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")
+  if (!normalized.startsWith("---")) return {}
+  const end = normalized.indexOf("\n---", 3)
+  if (end === -1) return {}
+  const block = normalized.slice(3, end)
+  const result: { name?: string; description?: string } = {}
+  for (const rawLine of block.split("\n")) {
+    const match = /^(name|description):\s*(.*)$/.exec(rawLine.trim())
+    if (match) {
+      const value = match[2].trim().replace(/^["']|["']$/g, "")
+      if (match[1] === "name") result.name = value
+      else result.description = value
+    }
+  }
+  return result
+}
+
+/** 进程内缓存：已全部物化成功的工作空间（成功才记入，失败下次对话重试） */
+const ensuredWorkspaces = new Set<string>()
+
+/** 测试辅助：清空进程内缓存 */
+export function resetVendoredSyncCacheForTests(): void {
+  ensuredWorkspaces.clear()
+}
+
+/**
+ * 确保平台预装技能已物化到指定工作空间的 Skill 表。
+ *
+ * 触发时机：chat-route-service 每次对话进入技能注入段前调用（await）。
+ * 首次调用执行磁盘读取 + 幂等 upsert（毫秒级）；之后进程内缓存命中直接返回。
+ * 任何失败仅 warn，不抛错、不阻断对话。
+ */
+export async function ensureVendoredSkillsForWorkspace(
+  workspaceId: string
+): Promise<void> {
+  if (!workspaceId || ensuredWorkspaces.has(workspaceId)) return
+
+  let allOk = true
+  for (const def of VENDORED_SKILLS) {
+    try {
+      const outcome = await materializeVendoredSkill(workspaceId, def)
+      if (outcome === "created" || outcome === "updated") {
+        logger.info(`[vendored-skill-sync] 预装技能已${outcome === "created" ? "创建" : "刷新"}: ${def.name}`, {
+          workspaceId,
+          name: def.name,
+        })
+      }
+    } catch (err) {
+      allOk = false
+      logger.warn("[vendored-skill-sync] 预装技能物化失败（下次对话重试）", {
+        workspaceId,
+        name: def.name,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+  if (allOk) {
+    ensuredWorkspaces.add(workspaceId)
+  }
+}
+
+type MaterializeOutcome = "created" | "updated" | "conflict" | "skipped" | "no_source"
+
+/**
+ * 物化单个 vendored 技能：磁盘读 SKILL.md → 解析 frontmatter → 按
+ * (workspaceId, name) 幂等 upsert。单技能失败由调用方捕获，不中断清单。
+ */
+async function materializeVendoredSkill(
+  workspaceId: string,
+  def: VendoredSkillDefinition
+): Promise<MaterializeOutcome> {
+  const dir = resolveVendoredSkillDir(def.name)
+  if (!dir) {
+    logger.warn(`[vendored-skill-sync] 未找到技能目录: ${def.name}（跳过）`)
+    return "no_source"
+  }
+
+  let skillMdContent: string | undefined
+  try {
+    skillMdContent = await fs.readFile(path.join(dir, "SKILL.md"), "utf-8")
+  } catch (err) {
+    logger.warn(`[vendored-skill-sync] 读取 SKILL.md 失败: ${def.name}`, {
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
+  const meta = skillMdContent ? parseSkillMdFrontmatter(skillMdContent) : {}
+  const name = meta.name || def.name
+  // P2 常驻目录按一行一条展示 description，做防御性截断
+  const description = (meta.description || def.fallbackDescription).slice(0, 300)
+
+  const existing = await prisma.skill.findUnique({
+    where: { workspaceId_name: { workspaceId, name } },
+    select: { id: true, category: true, source: true, status: true },
+  })
+
+  if (!existing) {
+    await createSkillRecord({
+      workspaceId,
+      name,
+      description,
+      category: `${VENDORED_CATEGORY_PREFIX}builtin`,
+      source: "EXTERNAL",
+      skillMdContent,
+      isValid: true,
+    })
+    return "created"
+  }
+
+  // 所有权判定：仅 vendored 类别记录允许被本通道刷新；
+  // 用户自建（CUSTOM）/平台内置（BUILTIN）/clawhub 同步记录不覆盖。
+  const vendoredOwned = (existing.category ?? "").startsWith(VENDORED_CATEGORY_PREFIX)
+  if (!vendoredOwned) {
+    return "conflict"
+  }
+  // 用户手动删除的记录不复活（删除意图优先，与 clawhub 全量同步语义一致）
+  if (existing.status === "inactive") {
+    return "skipped"
+  }
+
+  // 幂等刷新：vendored 副本升级（SKILL.md 更新）后自动传播到已有记录
+  await updateSkillRecord(existing.id, {
+    id: existing.id,
+    description,
+    skillMdContent,
+  })
+  return "updated"
+}

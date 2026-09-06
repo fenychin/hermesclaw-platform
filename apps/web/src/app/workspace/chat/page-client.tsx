@@ -54,6 +54,8 @@ import { DeepResearchCard } from "@/components/research/deep-research-card";
 import { ResearchStudio } from "@/components/research/research-studio";
 import { useResearchStudioStore } from "@/stores/research-studio-store";
 import { buildReportCardBlock } from "@/lib/research-report-card-block";
+// 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
+import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
 
 // 已推送的深研报告指纹（模块级，跨 DeepResearchCard 实例共享，防止 hasMessages 翻转导致重复推送"两份报告"）
 const researchPushedSet = new Set<string>();
@@ -1541,6 +1543,9 @@ function NewTopicPageInner() {
         onOpenChange={setIsWizardOpen}
         defaultDescription={wizardDescription}
       />
+
+      {/* 代码框 HTML「眼睛」预览侧边栏（非模态浮层，负责全屏/下载/关闭） */}
+      <HtmlPreviewSidebar />
     </PageTransition>
   );
 }

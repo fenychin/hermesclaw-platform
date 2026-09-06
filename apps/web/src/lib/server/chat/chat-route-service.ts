@@ -22,6 +22,7 @@ import { createSseResponse } from "@orrix/agent-os/kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
+import { ensureVendoredSkillsForWorkspace } from "@/lib/server/vendored-skill-sync";
 import { checkConfidentialLeak, StreamingContentGuard } from "@/lib/server/confidential-output-filter";
 import { guardOutput } from "@/lib/server/output-guard";
 import { prisma } from "@/lib/prisma";
@@ -370,6 +371,11 @@ export async function handleChatPost(
   //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
   // 校验：workspace 隔离 + status=active，失败静默降级不阻断对话。
   try {
+    // 平台预装（vendored）技能物化：首次对话时把仓库内置技能（guizang-ppt-skill 等）
+    // 幂等落库为 EXTERNAL 技能，使其进入下方 P2 常驻目录与 + 菜单选择器
+    // （进程内缓存命中后零开销；失败静默降级不阻断对话）。
+    await ensureVendoredSkillsForWorkspace(ctx.workspaceId);
+
     const pluginSkills = await prisma.skill.findMany({
       where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
       select: { id: true, name: true, description: true, skillMdContent: true },

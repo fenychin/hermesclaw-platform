@@ -1,6 +1,17 @@
 "use client";
 
-import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode, type ComponentType } from "react";
+import {
+  memo,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useContext,
+  createContext,
+  type ReactNode,
+  type ComponentType,
+} from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -11,9 +22,10 @@ import { extractThinkingBlocks } from "@/lib/extract-thinking-blocks";
 import { repairStreamingMarkdown, neutralizeStrayTildes, splitStableSegments } from "@/lib/streaming-markdown";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 import { ThinkingBlock } from "@/components/common/thinking-block";
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, Eye, ChevronDown, ChevronUp } from "lucide-react";
 import { ResearchReportCard } from "@/components/research/research-report-card";
 import { REPORT_CARD_LANG, decodeReportPayload } from "@/lib/research-report-card-block";
+import { useHtmlPreviewStore } from "@/stores/html-preview-store";
 
 // highlight.js 样式（深色主题）
 import "highlight.js/styles/github-dark.css";
@@ -25,6 +37,15 @@ import "katex/dist/katex.min.css";
 // props 中的内联数组会使 memo 化的稳定段缓存失效，分段优化将完全失效）
 const REMARK_PLUGINS = [remarkGfm, remarkMath] as const;
 const REHYPE_PLUGINS = [rehypeKatex, rehypeHighlight] as const;
+
+// 超长代码折叠：代码块行数超过此阈值时，生成完成后默认折叠，用户点击展开。
+// 解决对话中一次性输出数百行 HTML/PPT 代码导致代码框过高、影响阅读的问题。
+const COLLAPSE_LINE_THRESHOLD = 24;
+
+// 把 isStreaming 下发给 CodeBlock，用于「流式结束瞬间自动折叠超长代码」。
+// renderMarkdownComponents 工厂不接收 isStreaming，用 Context 穿透以避免
+// 改动工厂在所有调用点的公共签名。
+const CodeBlockStreamingContext = createContext(false);
 
 /**
  * 流式分段渲染的核心：
@@ -145,6 +166,9 @@ function CodeBlock({
 }: React.HTMLAttributes<HTMLPreElement> & { className?: string }) {
   const [copied, setCopied] = useState(false);
 
+  // 超长代码折叠状态
+  const isStreaming = useContext(CodeBlockStreamingContext);
+
   const codeContent = useMemo(() => {
     let text = "";
     const extract = (node: React.ReactNode): void => {
@@ -207,6 +231,53 @@ function CodeBlock({
     URL.revokeObjectURL(url);
   }, [codeContent, language]);
 
+  // 2026-09-06 代码框「眼睛」预览：HTML/SVG 等网页代码块，点击后右侧打开沙箱预览。
+  // 代码仍留在对话框，右侧边栏只展示真实 HTML 渲染效果（数据源 = 当前代码块内容）。
+  const isHtmlPreviewable = useMemo(() => {
+    const lang = language.toLowerCase();
+    return ["html", "htm", "xhtml", "html+svg", "svg", "xml"].includes(lang);
+  }, [language]);
+
+  const handlePreview = useCallback(() => {
+    if (!codeContent) return;
+    useHtmlPreviewStore.getState().openPreview(codeContent, {
+      title: language.toLowerCase() === "svg" ? "SVG 效果预览" : "HTML 效果预览",
+      // previewKey 稳定复用：同一代码块重复点击不重载 iframe；内容变化时 key 随之变化
+      key: `${language}:${codeContent.length}:${codeContent.slice(0, 24)}`,
+    });
+  }, [codeContent, language]);
+
+  // 2026-09-06 超长代码折叠：行数超过阈值视为「超长」，生成完成后默认折叠，
+  // 用户点击展开后再阅读，避免对话框被数百行 HTML/PPT 代码拉得过长。
+  const lineCount = useMemo(() => {
+    if (!codeContent) return 0;
+    return codeContent.split("\n").length;
+  }, [codeContent]);
+
+  const isLongCode = lineCount > COLLAPSE_LINE_THRESHOLD;
+
+  // 初始不再流式（如已完成的代码块渲染/历史消息重挂载）且超长时，默认折叠。
+  // 流式期间保持展开以展示生成过程；流式结束瞬间（isStreaming true→false）
+  // 且超长时自动折叠。手动展开/折叠后通过 userCollapsed 覆盖，不再自动干预。
+  const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
+  const wasStreamingRef = useRef(isStreaming);
+
+  useEffect(() => {
+    const autoCollapse = isLongCode && !isStreaming && wasStreamingRef.current;
+    wasStreamingRef.current = isStreaming;
+    // 仅当用户尚未手动干预时，才按「流式结束」自动折叠
+    if (autoCollapse && userCollapsed === null) {
+      setUserCollapsed(true);
+    }
+  }, [isStreaming, isLongCode, userCollapsed]);
+
+  const isCollapsed =
+    userCollapsed !== null ? userCollapsed : isLongCode && !isStreaming;
+
+  const toggleCollapsed = useCallback(() => {
+    setUserCollapsed((c) => (c === null ? !(isLongCode && !isStreaming) : !c));
+  }, [isLongCode, isStreaming]);
+
   // 2026-08-30 持久化修复：识别「报告折叠卡片」代码块，渲染为可交互卡片而非代码。
   // 放在所有 hook 之后，避免条件提前 return 违反 Rules of Hooks。
   if (language === REPORT_CARD_LANG) {
@@ -215,12 +286,39 @@ function CodeBlock({
   }
 
   return (
-    <div className="my-4 w-full overflow-hidden rounded-lg border border-border bg-background">
+    <div className="relative my-4 w-full overflow-hidden rounded-lg border border-border bg-background">
       <div className="flex h-9 items-center justify-between border-b border-border/60 px-3">
         <span className="font-mono lowercase text-xs text-muted-foreground">
           {language || "code"}
         </span>
         <div className="flex items-center gap-1">
+          {isLongCode && (
+            <button
+              onClick={toggleCollapsed}
+              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={isCollapsed ? "展开代码" : "折叠代码"}
+              type="button"
+              data-testid="code-block-collapse-toggle"
+            >
+              {isCollapsed ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" />
+              )}
+              <span>{isCollapsed ? "展开" : "折叠"}</span>
+            </button>
+          )}
+          {isHtmlPreviewable && (
+            <button
+              onClick={handlePreview}
+              className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="预览网页效果"
+              type="button"
+              data-testid="code-block-html-preview"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             onClick={handleDownload}
             className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -239,9 +337,27 @@ function CodeBlock({
           </button>
         </div>
       </div>
-      <div className="markdown-code-pre overflow-x-auto p-4 text-sm">
+      <div
+        className={[
+          "markdown-code-pre overflow-x-auto p-4 text-sm",
+          isCollapsed ? "max-h-[280px] overflow-hidden" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
         {children}
       </div>
+      {isCollapsed && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background to-transparent" />
+          <button
+            onClick={() => setUserCollapsed(false)}
+            className="absolute inset-x-0 bottom-0 top-9 cursor-zoom-in"
+            aria-label="展开代码"
+            data-testid="code-block-collapsed-cover"
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -343,16 +459,18 @@ function StreamdownRendererImpl({
       {thinking && (
         <ThinkingBlock thinking={thinking} isStreaming={isStreaming} />
       )}
-      <div className={isStreaming ? "streamdown-streaming" : undefined}>
-        {segments.map((segment, index) => (
-          <StreamdownSegment
-            key={segments.length === 1 ? "single" : `seg-${index}`}
-            content={segment}
-            isTail={isStreaming && index === segments.length - 1 && segments.length > 1}
-            components={markdownComponents}
-          />
-        ))}
-      </div>
+      <CodeBlockStreamingContext.Provider value={isStreaming}>
+        <div className={isStreaming ? "streamdown-streaming" : undefined}>
+          {segments.map((segment, index) => (
+            <StreamdownSegment
+              key={segments.length === 1 ? "single" : `seg-${index}`}
+              content={segment}
+              isTail={isStreaming && index === segments.length - 1 && segments.length > 1}
+              components={markdownComponents}
+            />
+          ))}
+        </div>
+      </CodeBlockStreamingContext.Provider>
       {linkCheck?.open && (
         <ExternalLinkGuardModal
           isOpen={linkCheck.open}
