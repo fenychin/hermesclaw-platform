@@ -35,7 +35,29 @@ interface PackInstallation {
   installedAt?: string | null;
   uninstalledAt?: string | null;
   createdAt?: string; // 后端 listInstalledPacks 返回（orderBy: createdAt desc）
-  manifest?: any;
+  manifest?: PackManifestData;
+}
+
+interface PackManifestAgent {
+  id: string;
+  name?: string;
+  displayName?: string;
+  role?: string;
+  description?: string;
+}
+
+interface PackManifestCapability {
+  id: string;
+  type: string;
+  displayName?: string;
+  description?: string;
+}
+
+interface PackManifestData {
+  targetIndustry?: string;
+  industry?: string;
+  agents?: PackManifestAgent[];
+  capabilities?: PackManifestCapability[];
 }
 
 /** 可用行业包清单项（对应 GET /api/industry-packs/available 返回的 AvailablePackSummary） */
@@ -336,7 +358,7 @@ function PackCard({
             </div>
             <div className="flex flex-col gap-1.5 max-h-[150px] overflow-y-auto pr-1">
               {installation.manifest.agents && installation.manifest.agents.length > 0 ? (
-                installation.manifest.agents.map((agent: any) => (
+                installation.manifest.agents.map((agent) => (
                   <div key={agent.id} className="flex flex-col gap-0.5 rounded-lg bg-accent/30 px-2.5 py-1.5 border border-border/20">
                     <span className="text-[11px] font-medium text-foreground">{agent.name || agent.displayName}</span>
                     <span className="text-[9px] text-muted-foreground leading-normal line-clamp-1">{agent.role || agent.description}</span>
@@ -354,14 +376,14 @@ function PackCard({
               <Boxes className="size-3.5 text-success" />
               <span>工作流模板</span>
               <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.2 rounded-full font-mono font-semibold">
-                {installation.manifest.capabilities?.filter((c: any) => c.type === 'workflow').length || 0}
+                {installation.manifest.capabilities?.filter((c) => c.type === 'workflow').length || 0}
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1 align-content-start">
-              {installation.manifest.capabilities?.filter((c: any) => c.type === 'workflow').length > 0 ? (
+              {installation.manifest.capabilities && installation.manifest.capabilities.filter((c) => c.type === 'workflow').length > 0 ? (
                 installation.manifest.capabilities
-                  .filter((c: any) => c.type === 'workflow')
-                  .map((cap: any) => (
+                  .filter((c) => c.type === 'workflow')
+                  .map((cap) => (
                     <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-success/5 border border-success/10 text-[10px] text-success font-medium px-2 py-1 select-none">
                       {cap.displayName || cap.id}
                     </span>
@@ -393,14 +415,14 @@ function PackCard({
                   <Zap className="size-3.5 text-warning" />
                   <span>技能组件</span>
                   <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.2 rounded-full font-mono font-semibold">
-                    {installation.manifest.capabilities?.filter((c: any) => c.type === 'skill').length || 0}
+                    {installation.manifest.capabilities?.filter((c) => c.type === 'skill').length || 0}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1 align-content-start">
-                  {installation.manifest.capabilities?.filter((c: any) => c.type === 'skill').length > 0 ? (
+                  {installation.manifest.capabilities && installation.manifest.capabilities.filter((c) => c.type === 'skill').length > 0 ? (
                     installation.manifest.capabilities
-                      .filter((c: any) => c.type === 'skill')
-                      .map((cap: any) => (
+                      .filter((c) => c.type === 'skill')
+                      .map((cap) => (
                         <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-warning/5 border border-warning/10 text-[10px] text-warning font-medium px-2 py-1 select-none">
                           {cap.displayName || cap.id}
                         </span>
@@ -417,14 +439,14 @@ function PackCard({
                   <Package className="size-3.5 text-brand-blue" />
                   <span>系统连接器</span>
                   <span className="ml-auto text-[10px] bg-brand-blue/10 text-brand-blue px-1.5 py-0.2 rounded-full font-mono font-semibold">
-                    {installation.manifest.capabilities?.filter((c: any) => c.type === 'connector').length || 0}
+                    {installation.manifest.capabilities?.filter((c) => c.type === 'connector').length || 0}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1 align-content-start">
-                  {installation.manifest.capabilities?.filter((c: any) => c.type === 'connector').length > 0 ? (
+                  {installation.manifest.capabilities && installation.manifest.capabilities.filter((c) => c.type === 'connector').length > 0 ? (
                     installation.manifest.capabilities
-                      .filter((c: any) => c.type === 'connector')
-                      .map((cap: any) => (
+                      .filter((c) => c.type === 'connector')
+                      .map((cap) => (
                         <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-brand-blue/5 border border-brand-blue/10 text-[10px] text-brand-blue font-medium px-2 py-1 select-none">
                           {cap.displayName || cap.id}
                         </span>
@@ -666,9 +688,9 @@ export default function IndustryPacksPage() {
       packName: pkg?.packName ?? packId,
       version,
       agentCount: agents.length,
-      workflowCount: caps.filter((c: any) => c.type === "workflow").length,
-      skillCount: caps.filter((c: any) => c.type === "skill").length,
-      connectorCount: caps.filter((c: any) => c.type === "connector").length,
+      workflowCount: caps.filter((c) => c.type === "workflow").length,
+      skillCount: caps.filter((c) => c.type === "skill").length,
+      connectorCount: caps.filter((c) => c.type === "connector").length,
     })
   }
 
@@ -729,7 +751,7 @@ export default function IndustryPacksPage() {
         {/* 多个行业包同时激活的警告 Banner */}
         {installations.filter((i) => {
           if (i.status !== "installed") return false;
-          const targetInd = (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry;
+          const targetInd = i.manifest?.targetIndustry || i.manifest?.industry;
           return targetInd && targetInd !== "general";
         }).length > 1 && (
           <div className="w-full p-4 border border-danger/20 bg-danger/5 rounded-lg flex items-center gap-2.5 text-sm text-danger animate-pulse select-none">

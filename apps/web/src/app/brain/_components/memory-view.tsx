@@ -341,7 +341,7 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return memories;
     return memories.filter(
-      (m: any) =>
+      (m: Memory) =>
         m.summary.toLowerCase().includes(query) ||
         (m.content && m.content.toLowerCase().includes(query)) ||
         (m.tags && m.tags.some((t: string) => t.toLowerCase().includes(query)))
@@ -385,9 +385,9 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
 
   const handleBatchClear = async () => {
     if (!confirm(`确认清理全部短期记忆？此操作不可撤销。`)) return;
-    const shortMemories = memories.filter((m: any) => m.type === "short");
+    const shortMemories = memories.filter((m: Memory) => m.type === "short");
     try {
-      await Promise.all(shortMemories.map((m: any) => fetchWithWorkspace(`/api/brain/memory?id=${m.id}`, { method: "DELETE" })));
+      await Promise.all(shortMemories.map((m: Memory) => fetchWithWorkspace(`/api/brain/memory?id=${m.id}`, { method: "DELETE" })));
       queryClient.invalidateQueries({ queryKey: ["brain-memories", "short"] });
     } catch {
       alert("批量清理中存在部分错误");
@@ -623,8 +623,8 @@ export function MemoryView({ initialTab, initialView }: MemoryViewProps) {
                 <DialogDescription>查看本条长期记忆的版本修订历史 (KCL 溯源链)</DialogDescription>
               </DialogHeader>
               <div className="max-h-[300px] overflow-y-auto space-y-4 py-4 pr-1 text-left">
-                {(viewingMemory as any).revisions && (viewingMemory as any).revisions.length > 0 ? (
-                  (viewingMemory as any).revisions.map((rev: any, index: number) => (
+                {viewingMemory.revisions && viewingMemory.revisions.length > 0 ? (
+                  viewingMemory.revisions.map((rev) => (
                     <div key={rev.id} className="border-l-2 border-brand pl-3 py-1 space-y-1.5 relative">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-brand">v{rev.version}</span>

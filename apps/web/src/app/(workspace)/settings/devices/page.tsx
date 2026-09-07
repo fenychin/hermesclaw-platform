@@ -17,7 +17,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Smartphone, Monitor, Tablet, Cpu, Plus, Copy, AlertCircle, RefreshCw, Loader2, X } from "lucide-react"
+import { Smartphone, Monitor, Tablet, Cpu, Plus, Copy, AlertCircle, RefreshCw, Loader2, X, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
@@ -44,7 +44,7 @@ interface PairResponse {
   nextStep: string
 }
 
-const DEVICE_ICON: Record<PairResponse["deviceType"], any> = {
+const DEVICE_ICON: Record<PairResponse["deviceType"], LucideIcon> = {
   mobile: Smartphone,
   desktop: Monitor,
   tablet: Tablet,
@@ -83,8 +83,8 @@ export default function DevicesPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json()
       setDevices(body.data?.devices ?? [])
-    } catch (err: any) {
-      setError(err.message ?? "加载失败")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载失败")
     } finally {
       setLoading(false)
     }
@@ -116,8 +116,8 @@ export default function DevicesPage() {
       setLastPair(body.data)
       setNewDevice({ name: "", type: "desktop" })
       toast.success("配对码已生成（10 分钟内有效）")
-    } catch (err: any) {
-      toast.error(err.message ?? "生成失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "生成失败")
     } finally {
       setPairing(false)
     }
@@ -173,7 +173,7 @@ export default function DevicesPage() {
             <label className="text-[10px] text-muted-foreground uppercase tracking-wider">设备类型</label>
             <select
               value={newDevice.type}
-              onChange={(e) => setNewDevice({ ...newDevice, type: e.target.value as any })}
+              onChange={(e) => setNewDevice({ ...newDevice, type: e.target.value as PairResponse["deviceType"] })}
               className="mt-1 px-3 py-1.5 text-sm bg-background border border-border rounded-lg"
             >
               <option value="desktop">桌面端</option>
@@ -251,7 +251,7 @@ export default function DevicesPage() {
         <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Monitor className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无已配对设备</h3>
-          <p className="text-xs text-muted-foreground mt-1">点上方"生成配对码"开始</p>
+          <p className="text-xs text-muted-foreground mt-1">点上方&quot;生成配对码&quot;开始</p>
         </div>
       ) : (
         <div className="space-y-2">

@@ -198,7 +198,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     //    不调用 API,直接 toast 友好提示,避免后端 403 + 不友好错误链路。
     if (!confirm) {
       const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
-      const autoLevel = (target as any)?.automationLevel;
+      const autoLevel = target?.automationLevel;
       if (autoLevel === "L4") {
         toast.error("L4 操作绝对禁止自动执行，须由人工在源业务系统发起", {
           description: "依据 AGENTS.md §4.7，L4 动作审批通道亦不得放行",
@@ -212,7 +212,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     // 后端 L3 校验仍保留（ConfirmationRequiredError），前端确认仅用于提升 UX
     if (!confirm) {
       const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
-      const riskLevel = (target as any)?.riskLevel;
+      const riskLevel = target?.riskLevel;
       if (riskLevel === "critical") {
         const actionLabel = decision === "approved" ? "批准" : "拒绝";
         const confirmed = window.confirm(
@@ -251,8 +251,8 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       if (decision === "approved" && checkpointParam) {
         // 找到原始 checkpoint，从 inputSnapshot 提取 connectorId
         const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
-        const connectorId = (target as any)?.connectorId
-          || (target as any)?.inputSnapshot?.connectorId
+        const connectorId = target?.connectorId
+          || (typeof target?.inputSnapshot?.connectorId === "string" ? target?.inputSnapshot?.connectorId : null)
           || null;
         if (connectorId) {
           toast.success(`已批准，正在激活「${connectorId}」…`);
@@ -272,7 +272,8 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       }
       // v3.44.x L4_FORBIDDEN 复盘修复 ❸：识别后端 errorCode,显示友好提示(参考 chat/page-client.tsx:617)
       // —— 经 L4 前置拦截后,理论上不会再触发 L4_FORBIDDEN;此处保留作为兜底防御
-      const errorCode = (err as any)?.errorCode;
+      // errorCode 由 apiFetch 挂在抛出的 ApiFetchError 上（结构化断言，非 any）
+      const errorCode = err instanceof Error && "errorCode" in err ? (err as Error & { errorCode?: string }).errorCode : null;
       const message = err instanceof Error ? err.message : "未知错误";
       // L4_FORBIDDEN 兜底:即使前置拦截漏过,后端拒绝时也显示友好提示而非原始错误码
       if (errorCode === "L4_FORBIDDEN") {
@@ -576,8 +577,8 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                   toast.success("Canary 已启动，提案进入灰度观察期", { id: tid });
                                   // 刷新列表，把这条 approved 卡片从「已批准」移到「灰度中」
                                   fetchProposals(true);
-                                } catch (err: any) {
-                                  toast.error(`Canary 启动失败: ${err?.message || "未知错误"}`, { id: tid });
+                                } catch (err) {
+                                  toast.error(`Canary 启动失败: ${err instanceof Error ? err.message : "未知错误"}`, { id: tid });
                                 }
                               }}
                               className="bg-info/10 hover:bg-info/20 border border-info/30 text-info rounded-lg px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 transition-colors"

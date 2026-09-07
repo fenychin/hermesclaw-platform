@@ -162,12 +162,12 @@ export default function RuntimeApprovalsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-wrap gap-1.5">
           {[
-            { v: "pending", l: "待审批" },
-            { v: "all", l: "全部" },
+            { v: "pending" as const, l: "待审批" },
+            { v: "all" as const, l: "全部" },
           ].map((t) => (
             <button
               key={t.v}
-              onClick={() => setStatusFilter(t.v as any)}
+              onClick={() => setStatusFilter(t.v)}
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
@@ -180,13 +180,13 @@ export default function RuntimeApprovalsPage() {
           ))}
           <div className="ml-3 flex gap-1.5 border-l border-border pl-3">
             {[
-              { v: "all", l: "全部域" },
+              { v: "all" as const, l: "全部域" },
               { v: "hermes" as const, l: DOMAIN_LABEL.hermes },
               { v: "openclaw" as const, l: DOMAIN_LABEL.openclaw },
             ].map((t) => (
               <button
                 key={t.v}
-                onClick={() => setDomainFilter(t.v as any)}
+                onClick={() => setDomainFilter(t.v)}
                 className={cn(
                   "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
                   domainFilter === t.v
@@ -484,7 +484,7 @@ export default function RuntimeApprovalsPage() {
             </p>
             <p className="mt-1">
               M8 演示期间，Runtime 处理由真实 CLI 子进程（或 DB 记录）驱动，
-              部分 ORRIX Edge 操作（如设备配对）需要真实硬件扫码，演示期间可能显示"无记录"。
+              部分 ORRIX Edge 操作（如设备配对）需要真实硬件扫码，演示期间可能显示&quot;无记录&quot;。
             </p>
           </div>
         </div>

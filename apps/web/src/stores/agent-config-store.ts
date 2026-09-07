@@ -37,7 +37,8 @@ export const useAgentConfigStore = create<AgentConfigState>((set) => ({
         const json = await res.json();
         if (!json.success) throw new Error(json.error ?? "请求返回失败");
 
-        const list = (json.data?.agents || []) as any[];
+        const rawList = json.data?.agents ?? [];
+        const list: Array<{ id: string; name: string; role?: string | null; description?: string | null; bindSkills?: string | null }> = Array.isArray(rawList) ? rawList : [];
         const mapped: AgentTemplateSummary[] = list.map((a) => {
           let tags: string[] = [];
           try {

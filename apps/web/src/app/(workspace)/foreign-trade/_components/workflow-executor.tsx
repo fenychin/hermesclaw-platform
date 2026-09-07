@@ -34,6 +34,34 @@ interface NodeResult {
   output: unknown
 }
 
+interface WorkflowRunStep {
+  nodeId: string
+  status: string
+  outputData?: unknown
+  errorMessage?: string
+}
+
+interface WorkflowRunStatusData {
+  status: string
+  steps?: WorkflowRunStep[]
+  errorMessage?: string
+  checkpointId?: string
+}
+
+interface WorkflowRunResponse {
+  success?: boolean
+  data?: WorkflowRunStatusData
+}
+
+interface WorkflowExecuteResponse {
+  success?: boolean
+  error?: string
+  code?: string
+  message?: string
+  data?: { runId: string; status: string }
+  details?: { agentId: string; toolId: string; scopes: string[]; riskLevel: string }
+}
+
 // ============================================================
 // 运行状态 Badge
 // ============================================================
@@ -252,10 +280,11 @@ export function WorkflowExecutor({
       try {
         const res = await fetchWithWorkspace(`/api/workflow-runs/${runId}/status`)
         if (!res.ok) throw new Error("获取运行状态失败")
-        const json = await res.json()
+        const json: WorkflowRunResponse = await res.json()
         if (json.success) {
           const statusData = json.data
-          const status = statusData.status
+          const status = statusData?.status
+          if (!status) return
 
           setRunResult({
             runId,
@@ -264,11 +293,11 @@ export function WorkflowExecutor({
           })
 
           // 将 steps 数组映射为 NodeResult
-          if (statusData.steps && Array.isArray(statusData.steps)) {
+          if (statusData?.steps && Array.isArray(statusData.steps)) {
             const mappedNodes: NodeResult[] = dagNodes.map((node) => {
-              const matchedStep = statusData.steps.find((s: any) => s.nodeId === node.id)
+              const matchedStep = statusData.steps?.find((s) => s.nodeId === node.id)
               let nodeStatus: NodeResult["status"] = "skipped"
-              let nodeOutput: any = null
+              let nodeOutput: unknown = null
 
               if (matchedStep) {
                 if (matchedStep.status === "completed") {
@@ -309,7 +338,7 @@ export function WorkflowExecutor({
           } else if (status === "waiting") {
             stopPolling()
             setIsExecuting(false)
-            setCheckpointId(statusData.checkpointId)
+            setCheckpointId(statusData?.checkpointId ?? null)
             toast.info("工作流进入等待审批状态，请在界面处理")
           }
         }
@@ -373,7 +402,7 @@ export function WorkflowExecutor({
         }),
       })
 
-      let json: { success?: boolean; error?: string; code?: string; data?: { runId: string; status: string }; details?: any }
+      let json: WorkflowExecuteResponse
       try {
         json = await res.json()
       } catch {
@@ -383,8 +412,7 @@ export function WorkflowExecutor({
 
       if (!res.ok || !json.success) {
         if (json.code === "TOOL_GRANT_MISSING" && json.details) {
-          const details = json.details as { agentId: string; toolId: string; scopes: string[]; riskLevel: string }
-          setMissingGrant(details)
+          setMissingGrant(json.details)
           throw new Error("工作流执行被拦截：当前智能体缺少所需的高危工具授权。")
         }
         throw new Error(json.error ?? "工作流执行失败")
@@ -556,8 +584,8 @@ export function WorkflowExecutor({
                     if (!res.ok || !resData.success) throw new Error(resData.error || "提交决策失败")
                     toast.success("拒绝成功，工作流已终止", { id: toastId })
                     handleReset()
-                  } catch (err: any) {
-                    toast.error(`拒绝失败: ${err.message}`, { id: toastId })
+                  } catch (err) {
+                    toast.error(`拒绝失败: ${err instanceof Error ? err.message : "未知错误"}`, { id: toastId })
                   }
                 }}
                 className="bg-danger/10 hover:bg-danger/20 text-danger border border-danger/25 font-semibold px-4 py-2 rounded-lg text-xs transition-colors cursor-pointer"
@@ -578,8 +606,8 @@ export function WorkflowExecutor({
                     if (!res.ok || !resData.success) throw new Error(resData.error || "提交决策失败")
                     toast.success("审批通过！工作流将恢复继续执行", { id: toastId })
                     if (runResult) startPolling(runResult.runId)
-                  } catch (err: any) {
-                    toast.error(`审批失败: ${err.message}`, { id: toastId })
+                  } catch (err) {
+                    toast.error(`审批失败: ${err instanceof Error ? err.message : "未知错误"}`, { id: toastId })
                   }
                 }}
                 className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold px-4 py-2 rounded-lg text-xs transition-colors cursor-pointer"
@@ -779,8 +807,8 @@ export function WorkflowExecutor({
                     setTimeout(() => {
                       handleExecute()
                     }, 400)
-                  } catch (err: any) {
-                    setGrantError(err.message || "服务器发生异常")
+                  } catch (err) {
+                    setGrantError(err instanceof Error ? err.message : "服务器发生异常")
                   } finally {
                     setGrantSubmitting(false)
                   }

@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
+import type { ChangeEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   MessageSquare,
@@ -40,11 +41,43 @@ import { useForeignTradeCapabilities } from "@/hooks/use-foreign-trade-capabilit
 import { useDashboardStats, countUrgentInquiries } from "@/hooks/use-dashboard-stats";
 import { useIntelligence, filterRiskItems } from "@/hooks/use-intelligence";
 import { RecommendedResourcesCard } from "./_components/trade-resource-cards";
-import type { MarketIntelligence } from "@/types/trade";
+import type { MarketIntelligence, Quotation } from "@/types/trade";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { useUser } from "@/hooks/use-user";
 import dynamic from "next/dynamic";
+
+interface ExchangeRateItem {
+  pair: string;
+  value: number;
+  change24h?: number;
+  updatedAt: string;
+}
+
+interface InquiryListItem {
+  id: string;
+  customerName: string;
+  countryFlag?: string;
+  country?: string;
+  daysSinceLastContact: number;
+  product: string;
+  priority: string;
+  status: string;
+  tags?: string[];
+  lastFollowUpAt: string;
+}
+
+interface DashboardOverviewSummary {
+  execution?: { taskCompletionRate: number; connectorSuccessRate: number };
+  evolution?: { canarySuccessRate: number };
+}
+
+interface FunnelRates {
+  inquiryToQuotation: number;
+  quotationToSample: number;
+  sampleToOrder: number;
+  overall: number;
+}
 
 // Recharts 漏斗图表懒加载（~500KB gzipped，仅数据就绪后渲染）
 const FunnelChart = dynamic(() => import("./_components/funnel-chart"), {
@@ -64,7 +97,7 @@ function ExchangeRateCard({
   isLoading,
   expired,
 }: {
-  rates: any[];
+  rates: ExchangeRateItem[];
   isLoading: boolean;
   expired: boolean;
 }) {
@@ -143,7 +176,7 @@ function RiskItemCard({ item }: { item: MarketIntelligence }) {
 // ============================================================
 function IndustryDynamicsCard() {
   // TanStack Query 自动拉取大盘指标数据
-  const { data: rawData } = useQuery<any>({
+  const { data: rawData } = useQuery<DashboardOverviewSummary>({
     queryKey: ["dashboard-overview-summary"],
     queryFn: async () => {
       const res = await fetchWithWorkspace("/api/dashboard?period=7d");
@@ -243,7 +276,7 @@ export default function ForeignTradePage() {
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // 询盘列表数据
-  const [inquiries, setInquiries] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<InquiryListItem[]>([]);
   const [totalInquiries, setTotalInquiries] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(6);
@@ -252,10 +285,10 @@ export default function ForeignTradePage() {
   const [inquiriesLoading, setInquiriesLoading] = useState(false);
 
   // 选中的询盘详情
-  const [selectedInquiry, setSelectedInquiry] = useState<any>(null);
+  const [selectedInquiry, setSelectedInquiry] = useState<InquiryListItem | null>(null);
 
   // 报价版本历史
-  const [quotationHistory, setQuotationHistory] = useState<any[]>([]);
+  const [quotationHistory, setQuotationHistory] = useState<Quotation[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   // 新建报价表单
@@ -275,13 +308,13 @@ export default function ForeignTradePage() {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   // 汇率监测数据
-  const [exchangeRates, setExchangeRates] = useState<any[]>([]);
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRateItem[]>([]);
   const [exchangeRatesLoading, setExchangeRatesLoading] = useState(false);
   const [exchangeRatesExpired, setExchangeRatesExpired] = useState(false);
 
   // 漏斗数据与成交总额
-  const [funnelData, setFunnelData] = useState<any[]>([]);
-  const [funnelRates, setFunnelRates] = useState<any>(null);
+  const [funnelData, setFunnelData] = useState<Array<{ name: string; value: number }>>([]);
+  const [funnelRates, setFunnelRates] = useState<FunnelRates | null>(null);
   const [totalAcceptedAmountCNY, setTotalAcceptedAmountCNY] = useState(0);
   const [funnelLoading, setFunnelLoading] = useState(false);
 
@@ -340,7 +373,7 @@ export default function ForeignTradePage() {
 
           // 若当前有选中的询盘，需要同步更新其状态
           if (selectedInquiry) {
-            const updated = json.data.inquiries.find((i: any) => i.id === selectedInquiry.id);
+            const updated = json.data.inquiries.find((i: InquiryListItem) => i.id === selectedInquiry.id);
             if (updated) {
               setSelectedInquiry(updated);
             }
@@ -383,7 +416,7 @@ export default function ForeignTradePage() {
 
           // 1 小时过期检测
           const oneHour = 60 * 60 * 1000;
-          const isExpired = rates.some((r: any) => {
+          const isExpired = rates.some((r: ExchangeRateItem) => {
             const updateTime = new Date(r.updatedAt).getTime();
             return Date.now() - updateTime > oneHour;
           });
@@ -550,7 +583,7 @@ export default function ForeignTradePage() {
     setQuoteItems(quoteItems.filter((_, i) => i !== idx));
   };
 
-  const updateQuoteItem = (idx: number, field: string, val: any) => {
+  const updateQuoteItem = (idx: number, field: string, val: string | number) => {
     const next = [...quoteItems];
     next[idx] = { ...next[idx], [field]: val };
     setQuoteItems(next);
@@ -915,7 +948,8 @@ export default function ForeignTradePage() {
                         <div className="flex gap-1.5">
                           <select
                             value={emailStyle}
-                            onChange={(e: any) => setEmailStyle(e.target.value)}
+                            onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+                              setEmailStyle(e.target.value as typeof emailStyle)}
                             className="bg-background/50 border border-border text-[10px] rounded px-1.5 py-0.5 font-medium text-foreground outline-none"
                           >
                             <option value="formal">正式专业</option>
@@ -923,7 +957,8 @@ export default function ForeignTradePage() {
                           </select>
                           <select
                             value={emailLanguage}
-                            onChange={(e: any) => setEmailLanguage(e.target.value)}
+                            onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+                              setEmailLanguage(e.target.value as typeof emailLanguage)}
                             className="bg-background/50 border border-border text-[10px] rounded px-1.5 py-0.5 font-medium text-foreground outline-none"
                           >
                             <option value="en">英文信</option>

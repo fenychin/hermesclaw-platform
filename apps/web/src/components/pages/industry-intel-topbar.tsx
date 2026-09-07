@@ -8,6 +8,7 @@
  */
 "use client"
 
+import Link from "next/link"
 import React, { useEffect, useState } from "react"
 import { FileText } from "lucide-react"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
@@ -213,7 +214,7 @@ export function IntelTopBar() {
           </span>
         )}
 
-        <a
+        <Link
           href="/workspace/research"
           className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           aria-label="研究报告资料库"
@@ -221,7 +222,7 @@ export function IntelTopBar() {
         >
           <FileText className="h-3.5 w-3.5" />
           研究报告
-        </a>
+        </Link>
       </div>
     </header>
   )

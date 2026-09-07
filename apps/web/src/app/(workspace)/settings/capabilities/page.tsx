@@ -112,7 +112,7 @@ export default function CapabilitiesPage() {
       const caps: CapabilityItem[] = body.data?.capabilities ?? body.capabilities ?? []
       setCapabilities(caps)
       setIsLoading(false)
-    } catch (err: any) {
+    } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setError(msg)
       setIsLoading(false)
@@ -140,7 +140,7 @@ export default function CapabilitiesPage() {
       }
       toast.success(`已废弃能力 ${cap.capabilityId} v${cap.version}`)
       await fetchData(true)
-    } catch (err: any) {
+    } catch (err) {
       toast.error(err instanceof Error ? err.message : "废弃操作失败")
     } finally {
       setActionPending(null)
@@ -172,7 +172,7 @@ export default function CapabilitiesPage() {
       }
       toast.success(`已强制下线能力 ${cap.capabilityId} v${cap.version}`)
       await fetchData(true)
-    } catch (err: any) {
+    } catch (err) {
       toast.error(err instanceof Error ? err.message : "下线操作失败")
     } finally {
       setActionPending(null)

@@ -43,6 +43,13 @@ const MAX_CHUNK_RETRIES = 3;
 //    5s 足够 Turbopack chunk 加载（正常 < 1s），异常时快速降级为纯文本。
 const CHUNK_LOAD_TIMEOUT_MS = 5_000;
 
+/** 从 unknown 错误中读取常用字段（name/message/code），避免显式 any */
+function readErrorField(err: unknown, field: "name" | "message" | "code"): string | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const value = (err as Record<string, unknown>)[field];
+  return typeof value === "string" ? value : undefined;
+}
+
 async function loadStreamdownRendererWithRetry() {
   try {
     // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)
@@ -57,20 +64,23 @@ async function loadStreamdownRendererWithRetry() {
     ]);
     chunkLoadRetryCount = 0; // 成功后重置计数
     return { default: mod.StreamdownRenderer };
-  } catch (err: any) {
-    // 检测 ChunkLoadError 或动态 import 失败
+  } catch (err) {
+    // 检测 ChunkLoadError 或动态 import 失败（err 为 unknown，按字段守卫读取）
+    const errorName = readErrorField(err, "name");
+    const errorMessage = readErrorField(err, "message");
+    const errorCode = readErrorField(err, "code");
     const isChunkError =
-      err?.name === "ChunkLoadError" ||
-      err?.message?.includes("Failed to load chunk") ||
-      err?.message?.includes("Loading chunk") ||
-      err?.message?.includes("Loading chunk timeout") ||
-      err?.code === "MODULE_NOT_FOUND";
+      errorName === "ChunkLoadError" ||
+      errorMessage?.includes("Failed to load chunk") ||
+      errorMessage?.includes("Loading chunk") ||
+      errorMessage?.includes("Loading chunk timeout") ||
+      errorCode === "MODULE_NOT_FOUND";
 
     if (isChunkError && chunkLoadRetryCount < MAX_CHUNK_RETRIES) {
       chunkLoadRetryCount++;
       console.warn(
         `[MarkdownRenderer] ChunkLoadError, 自动重试 ${chunkLoadRetryCount}/${MAX_CHUNK_RETRIES}...`,
-        { error: err?.message },
+        { error: errorMessage },
       );
       // 等待 500ms 后重试, 给 Turbopack 时间完成热更新
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -79,7 +89,7 @@ async function loadStreamdownRendererWithRetry() {
 
     // 重试耗尽或非 chunk 错误, 抛出让 ErrorBoundary 捕获
     console.error("[MarkdownRenderer] chunk 加载失败, 降级为纯文本", {
-      error: err?.message,
+      error: errorMessage,
       retries: chunkLoadRetryCount,
     });
     throw err;

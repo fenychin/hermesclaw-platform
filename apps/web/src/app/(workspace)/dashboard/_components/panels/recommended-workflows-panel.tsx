@@ -161,7 +161,7 @@ export function RecommendedWorkflowsPanel({
       })
       if (!res.ok) {
         const json = await res.json().catch(() => ({ error: "运行请求失败" }))
-        throw new Error((json as any).error ?? `运行失败 (${res.status})`)
+        throw new Error(json.error ?? `运行失败 (${res.status})`)
       }
       return res.json()
     },

@@ -65,11 +65,11 @@ const STATUS_TABS: { value: WaitlistStatus | "ALL"; label: string }[] = [
 ]
 
 function StatusBadge({ status }: { status: WaitlistStatus }) {
-  const variant =
+  const variant: "secondary" | "default" | "destructive" =
     status === "PENDING" ? "secondary" :
     status === "APPROVED" ? "default" :
     "destructive"
-  return <Badge variant={variant as any}>{status}</Badge>
+  return <Badge variant={variant}>{status}</Badge>
 }
 
 function formatDate(iso: string | null): string {

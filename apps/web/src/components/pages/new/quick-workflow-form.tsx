@@ -24,6 +24,13 @@ interface QuickWorkflowFormProps {
 
 type FieldType = 'textarea' | 'text' | 'select';
 
+/** /api/agents 列表项的最小字段（仅本表单下拉所需） */
+interface QuickAgentOption {
+  name: string;
+  role?: string | null;
+  status?: string;
+}
+
 interface WorkflowField {
   key: string;
   label: string;
@@ -356,9 +363,10 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
         .then((res) => res.json())
         .then((json) => {
           if (json.success && Array.isArray(json.data?.agents)) {
-            const list = json.data.agents
-              .filter((a: any) => a.status === "active" || a.status === "running" || a.status === "idle")
-              .map((a: any) => {
+            const agentsList = json.data.agents as QuickAgentOption[];
+            const list = agentsList
+              .filter((a) => a.status === "active" || a.status === "running" || a.status === "idle")
+              .map((a) => {
                 const roleName = a.role || "智能助手";
                 return `@${a.name}（${roleName}）`;
               });

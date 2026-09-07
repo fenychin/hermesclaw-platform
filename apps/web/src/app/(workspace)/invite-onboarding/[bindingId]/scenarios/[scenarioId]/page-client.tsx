@@ -26,6 +26,7 @@
  */
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -335,12 +336,12 @@ export default function ScenarioStartClient({
 
       {/* 启动按钮 */}
       <div className="flex items-center justify-end gap-2">
-        <a
+        <Link
           href="/invite-onboarding"
           className={buttonVariants({ variant: "outline" })}
         >
           取消
-        </a>
+        </Link>
         <Button onClick={handleStart} disabled={submitting}>
           {submitting ? (
             <Loader2 className="size-4 animate-spin" />

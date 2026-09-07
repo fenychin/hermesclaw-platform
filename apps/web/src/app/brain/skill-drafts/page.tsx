@@ -22,7 +22,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown, ShieldCheck } from "lucide-react"
+import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown, ShieldCheck, type LucideIcon } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
@@ -59,13 +59,13 @@ interface SkillDraftsResponse {
   }
 }
 
-const STATUS_META: Record<SkillDraft["status"], { label: string; color: string; icon: any }> = {
+const STATUS_META: Record<SkillDraft["status"], { label: string; color: string; icon: LucideIcon }> = {
   pending_review: { label: "待审批", color: "bg-warning/15 text-warning border-warning/30", icon: Clock },
   approved: { label: "已批准", color: "bg-success/15 text-success border-success/30", icon: CheckCircle2 },
   rejected: { label: "已驳回", color: "bg-muted text-muted-foreground border-border", icon: XCircle },
 }
 
-const PROPOSED_BY_META: Record<SkillDraft["proposedBy"], { label: string; icon: any }> = {
+const PROPOSED_BY_META: Record<SkillDraft["proposedBy"], { label: string; icon: LucideIcon }> = {
   user: { label: "用户主动提议", icon: User },
   agent: { label: "Agent 自动生成", icon: Bot },
   system: { label: "系统触发", icon: Server },
@@ -112,8 +112,8 @@ export default function SkillDraftsPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = (await res.json()) as SkillDraftsResponse
       setData(body)
-    } catch (err: any) {
-      setError(err.message ?? "加载失败")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载失败")
     } finally {
       setLoading(false)
     }
@@ -145,8 +145,8 @@ export default function SkillDraftsPage() {
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
       toast.success(`已批准草稿 ${draft.skillDraftId.slice(0, 20)}…`)
       void fetchDrafts()
-    } catch (err: any) {
-      toast.error(err.message ?? "批准失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "批准失败")
     } finally {
       setActionPending(null)
     }
@@ -173,8 +173,8 @@ export default function SkillDraftsPage() {
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
       toast.success(`已驳回草稿 ${draft.skillDraftId.slice(0, 20)}…`)
       void fetchDrafts()
-    } catch (err: any) {
-      toast.error(err.message ?? "驳回失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "驳回失败")
     } finally {
       setActionPending(null)
     }

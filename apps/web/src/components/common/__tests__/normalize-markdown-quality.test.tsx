@@ -221,9 +221,9 @@ describe("R1/R2 — normalize-markdown.ts 逻辑未重新引入自研修复", ()
   it("stripInternalReasoningHeaders 是 normalize-markdown.ts 唯一导出的函数", async () => {
     // 验证方案 B 止血后，normalize-markdown.ts 只保留内容安全职责
     // 不应重新引入 reconstructCompressedTable / fixHeadingBoldSpacing 等自研逻辑
-    const module = await import("@/lib/normalize-markdown")
+    const markdownModule = await import("@/lib/normalize-markdown")
 
-    const exports = Object.keys(module)
+    const exports = Object.keys(markdownModule)
     expect(exports).toEqual(["stripInternalReasoningHeaders"])
   })
 

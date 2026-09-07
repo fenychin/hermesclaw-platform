@@ -53,6 +53,7 @@ import {
   WifiOff,
   ChevronDown,
   Info,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DOMAIN_LABEL, CAPABILITY_LABEL } from "@/lib/branding"
@@ -61,7 +62,7 @@ import { fetchWithWorkspace } from "@/lib/api-client"
 
 const HEALTH_META: Record<
   "healthy" | "degraded" | "unavailable" | "unknown",
-  { label: string; color: string; icon: any; description: string }
+  { label: string; color: string; icon: LucideIcon; description: string }
 > = {
   healthy: {
     label: "健康",
@@ -138,8 +139,8 @@ export default function RuntimePage() {
         throw new Error(`${body.error ?? `创建租约失败 (${res.status})`}${detail ? ` — ${detail}` : ""}`)
       }
       toast.success(`已创建租约 ${body.data.leaseId.slice(0, 24)}…`)
-    } catch (err: any) {
-      toast.error(err.message ?? "创建租约失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建租约失败")
     } finally {
       setCreatingLease(false)
     }
@@ -177,8 +178,8 @@ export default function RuntimePage() {
       }
       toast.success(`已断开租约 ${instance.leaseId.slice(0, 24)}…`)
       setDisconnectDialog({ open: false, target: null })
-    } catch (err: any) {
-      toast.error(err.message ?? "断开失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "断开失败")
     } finally {
       setDisconnectingId(null)
     }
@@ -218,8 +219,8 @@ export default function RuntimePage() {
       )
       refresh()
       setTerminateDialog({ open: false, target: null })
-    } catch (err: any) {
-      toast.error(err.message ?? "审批请求失败")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "审批请求失败")
     } finally {
       setTerminatingId(null)
     }
@@ -681,7 +682,7 @@ function ConnectionPill({
   status: "connecting" | "connected" | "reconnecting" | "disconnected"
   onRetry: () => void
 }) {
-  const META: Record<typeof status, { label: string; color: string; icon: any; showRetry: boolean }> = {
+  const META: Record<typeof status, { label: string; color: string; icon: LucideIcon; showRetry: boolean }> = {
     connecting: { label: "连接中", color: "bg-info/15 text-info border-info/30", icon: Loader2, showRetry: false },
     connected: { label: "实时", color: "bg-success/15 text-success border-success/30", icon: Wifi, showRetry: false },
     reconnecting: { label: "重连中", color: "bg-warning/15 text-warning border-warning/30", icon: RefreshCw, showRetry: false },

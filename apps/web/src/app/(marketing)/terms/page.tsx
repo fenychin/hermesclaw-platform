@@ -23,7 +23,7 @@ export default function TermsPage() {
         <section style={sectionStyle}>
           <h2 style={h2Style}>一、服务说明</h2>
           <p style={pStyle}>
-            {BRAND.product}（以下简称"本服务"或"我们"）是一款面向中小企业的 AI 数字员工操作系统。
+            {BRAND.product}（以下简称&quot;本服务&quot;或&quot;我们&quot;）是一款面向中小企业的 AI 数字员工操作系统。
             本服务通过 os.acadai.cn 网站提供，功能包括但不限于：AI Agent 工作流编排与执行、
             行业插件（Industry Pack）管理、多模型路由、多层记忆协同、治理审批流程、
             连接器集成以及执行审计追踪。
@@ -172,7 +172,7 @@ export default function TermsPage() {
         <section style={sectionStyle}>
           <h2 style={h2Style}>八、免责声明与责任限制</h2>
           <p style={pStyle}>
-            本服务按"现状"和"可提供"的基础提供，在法律允许的最大范围内，
+            本服务按&quot;现状&quot;和&quot;可提供&quot;的基础提供，在法律允许的最大范围内，
             我们不做出任何明示或默示的保证，包括但不限于对服务不中断、无错误、
             结果准确可靠或满足特定用途需求的保证。
           </p>
@@ -229,7 +229,7 @@ export default function TermsPage() {
           <h2 style={h2Style}>十二、条款更新</h2>
           <p style={pStyle}>
             我们保留不时修订本服务条款的权利。更新后的条款将在本页面发布，
-            并更新页面顶部的"最后更新日期"。重大修订将通过服务内通知或
+            并更新页面顶部的&quot;最后更新日期&quot;。重大修订将通过服务内通知或
             电子邮件提前告知您。
           </p>
           <p style={pStyle}>

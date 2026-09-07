@@ -24,6 +24,22 @@ import { useEffect, useRef, useState, useCallback, startTransition } from "react
 import type { RuntimeEvent } from "@/lib/server/runtime/runtime-events-emitter"
 import type { RuntimeInstanceStatus } from "./use-runtime-approvals"
 
+/** SSE snapshot 帧内单条 runtime lease 的扁平结构（与 /api/runtime/instances 响应一致）。 */
+interface RuntimeSnapshotLease {
+  runtimeId: string
+  workspaceId: string
+  capabilityKey?: string | null
+  runtimeStatus?: string
+  lastHeartbeatAt?: string | null
+  cpuPct?: number | null
+  memoryMb?: number | null
+  queueDepth?: number | null
+  leaseMode?: string
+  grantedAt?: string
+  expiresAt?: string
+  leaseId?: string
+}
+
 // 顶层常量
 const FALLBACK_POLL_INTERVAL_MS = 30_000
 const RECONNECT_DELAY_MS = 3_000
@@ -71,12 +87,13 @@ export function useRuntimeInstancesSSE(
       )
       if (!res.ok) return
       const body = await res.json()
-      const freshInstances: RuntimeInstanceStatus[] = (body.data?.instances ?? []).map(
-        (i: any) => ({
-          ...i,
-          lastHeartbeatAt: i.lastHeartbeatAt ? new Date(i.lastHeartbeatAt) : null,
-        }),
-      )
+      const rawInstances = (body.data?.instances ?? []) as Array<
+        Omit<RuntimeInstanceStatus, "lastHeartbeatAt"> & { lastHeartbeatAt?: string | null }
+      >
+      const freshInstances: RuntimeInstanceStatus[] = rawInstances.map((i) => ({
+        ...i,
+        lastHeartbeatAt: i.lastHeartbeatAt ? new Date(i.lastHeartbeatAt) : null,
+      }))
       setData((prev) => {
         // 首次加载：直接覆盖
         if (prev.instances.length === 0) {
@@ -114,13 +131,13 @@ export function useRuntimeInstancesSSE(
 
       // B3 修复：独立 runtime.snapshot eventType（不再复用 runtime.lease.granted + payload.kind）
       if (event.eventType === "runtime.snapshot") {
-        const payload = event.payload as Record<string, any>
+        const payload = event.payload as { leases?: RuntimeSnapshotLease[] }
         if (Array.isArray(payload.leases)) {
           // Snapshot 事件：全量覆盖
-          next.instances = payload.leases.map((l: any) => ({
+          next.instances = payload.leases.map((l) => ({
             runtimeId: l.runtimeId,
             workspaceId: l.workspaceId,
-            capabilityKey: l.capabilityKey,
+            capabilityKey: l.capabilityKey ?? null,
             runtimeHealthStatus: deriveHealth(l.runtimeStatus, l.lastHeartbeatAt),
             lastHeartbeatAt: l.lastHeartbeatAt ? new Date(l.lastHeartbeatAt) : null,
             isDraining: false,
@@ -130,7 +147,7 @@ export function useRuntimeInstancesSSE(
             memoryMb: l.memoryMb ?? null,
             queueDepth: l.queueDepth ?? null,
             fdCount: null,
-            leaseMode: l.leaseMode,
+            leaseMode: l.leaseMode ?? null,
             openIncidentCount: 0,
             grantedAt: l.grantedAt,
             expiresAt: l.expiresAt,
@@ -143,7 +160,13 @@ export function useRuntimeInstancesSSE(
       }
 
       if (event.eventType === "runtime.lease.granted") {
-        const payload = event.payload as Record<string, any>
+        const payload = event.payload as {
+          capabilityKey?: string | null
+          leaseMode?: string
+          grantedAt?: string
+          expiresAt?: string
+          leaseId?: string
+        }
         // 单条 lease 新增（snapshot 已拆到独立 eventType）
         const existingIdx = next.instances.findIndex(
           (i) => i.runtimeId === event.runtimeId,

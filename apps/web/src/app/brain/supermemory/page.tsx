@@ -287,7 +287,7 @@ export default function SupermemoryPage() {
         {/* 契约版本 */}
         <div className="flex items-center justify-center gap-2 text-[10px] text-hint">
           <Database className="size-3" />
-          <span>SUPERMEMORY_VERSION = "0.1.0"</span>
+          <span>SUPERMEMORY_VERSION = &quot;0.1.0&quot;</span>
           <span>·</span>
           <span>event-contracts/src/supermemory.ts</span>
         </div>

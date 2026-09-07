@@ -571,14 +571,14 @@ export function useNebulaRender({
       renderer.domElement.style.cursor = "grab"
       container.appendChild(renderer.domElement)
 
-      let controls: { update: () => void; dispose: () => void } | null = null
+      let controls: import("three/examples/jsm/controls/OrbitControls.js").OrbitControls | null = null
       if (OrbitControlsCtor) {
         controls = new OrbitControlsCtor(camera, renderer.domElement)
-        ;(controls as any).enableDamping = false
-        ;(controls as any).rotateSpeed = 0.5
-        ;(controls as any).zoomSpeed = 0.8
-        ;(controls as any).minDistance = 10
-        ;(controls as any).maxDistance = 5000
+        controls.enableDamping = false
+        controls.rotateSpeed = 0.5
+        controls.zoomSpeed = 0.8
+        controls.minDistance = 10
+        controls.maxDistance = 5000
         renderer.domElement.style.cursor = "grab"
       }
 

@@ -67,8 +67,8 @@ export default function OnboardingPage() {
       // 成功后，重定向跳转到主工作空间聊天页
       router.push("/workspace/chat");
       router.refresh();
-    } catch (err: any) {
-      setSubmitError(err.message || "初始化失败，请稍后重试");
+    } catch (err) {
+      setSubmitError(err instanceof Error && err.message ? err.message : "初始化失败，请稍后重试");
     }
   };
 

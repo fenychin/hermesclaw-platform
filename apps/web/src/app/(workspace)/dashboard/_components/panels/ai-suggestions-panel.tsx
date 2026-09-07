@@ -178,8 +178,8 @@ export function AiSuggestionsPanel() {
         headers: { "Content-Type": "application/json" },
       })
       if (!res.ok) {
-        const json = await res.json().catch(() => ({ error: "审批请求失败" }))
-        throw new Error((json as any).error ?? `审批失败 (${res.status})`)
+        const json: { error?: string } = await res.json().catch(() => ({ error: "审批请求失败" }))
+        throw new Error(json.error ?? `审批失败 (${res.status})`)
       }
       return res.json()
     },
@@ -196,8 +196,8 @@ export function AiSuggestionsPanel() {
         headers: { "Content-Type": "application/json" },
       })
       if (!res.ok) {
-        const json = await res.json().catch(() => ({ error: "驳回请求失败" }))
-        throw new Error((json as any).error ?? `驳回失败 (${res.status})`)
+        const json: { error?: string } = await res.json().catch(() => ({ error: "驳回请求失败" }))
+        throw new Error(json.error ?? `驳回失败 (${res.status})`)
       }
       return res.json()
     },

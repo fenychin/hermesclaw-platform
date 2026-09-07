@@ -26,15 +26,8 @@ export function MarketingFooter() {
             <div className="text-foreground" style={{ display: "block", fontSize: "1.1rem", fontWeight: 800, marginBottom: 32 }}>
               <div style={{ display: "flex", alignItems: "center" }}>
                 <img
-                  src="/logos/orrix-full.svg"
+                  src="/logos/orrix-full.png"
                   alt={BRAND.product}
-                  className="dark:hidden"
-                  style={{ height: 20 }}
-                />
-                <img
-                  src="/logos/orrix-full-white.svg"
-                  alt={BRAND.product}
-                  className="hidden dark:block"
                   style={{ height: 20 }}
                 />
               </div>

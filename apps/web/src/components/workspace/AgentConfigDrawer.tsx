@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAgentConfigStore } from "@/stores/agent-config-store";
-import { updateSkillBindings } from "@/lib/api/workspace";
+import { updateSkillBindings, type AgentTemplateSummary } from "@/lib/api/workspace";
 import { Bot, X, ShieldAlert, Check, Loader2, Play, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -101,8 +101,15 @@ export function AgentConfigDrawer({ onClose }: AgentConfigDrawerProps) {
   );
 }
 
+/** /api/skills 列表元素（本组件仅消费这三个字段用于绑定展示） */
+interface SkillOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
 interface SelectorProps {
-  agents: any[];
+  agents: AgentTemplateSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
@@ -201,7 +208,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
   // 从 `/api/skills` 拉取全量技能库，用以提供绑定/解绑的选择
   const { data: allSkills, isLoading } = useQuery({
     queryKey: ["all-skills-list"],
-    queryFn: async (): Promise<any[]> => {
+    queryFn: async (): Promise<SkillOption[]> => {
       const res = await fetch("/api/skills");
       if (!res.ok) throw new Error("获取技能库失败");
       const json = await res.json();
@@ -271,7 +278,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
       </div>
 
       <div className="space-y-2">
-        {list.map((skill: any) => {
+        {list.map((skill) => {
           const isChecked = selectedSkills.includes(skill.id);
           return (
             <div

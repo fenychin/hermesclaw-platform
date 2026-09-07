@@ -32,7 +32,7 @@ export default async function DashboardPage(props: PageProps) {
     if (ws) {
       const raw = await getDashboardOverview(
         { workspaceId, period },
-        { prisma } as any,
+        { prisma },
       );
       initialData = raw as DashboardData;
     }

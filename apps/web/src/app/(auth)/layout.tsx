@@ -20,7 +20,7 @@ export default function AuthLayout({
         {/* 在深色底图上合成纯白 ORRIX 字标（左下角） */}
         <div className="absolute left-10 xl:left-12 bottom-8 xl:bottom-10">
           <img
-            src="/logos/orrix-full-white.svg"
+            src="/logos/orrix-full-white.png"
             alt="ORRIX"
             className="h-6 w-auto drop-shadow"
           />

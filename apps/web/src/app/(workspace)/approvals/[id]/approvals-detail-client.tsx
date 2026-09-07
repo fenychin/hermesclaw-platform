@@ -32,6 +32,19 @@ interface SnapshotDetail {
   snapshotAt: string;
 }
 
+interface CanaryMetrics {
+  monitorSince?: string;
+  totalLogs: number;
+  totalErrors: number;
+  errorRate: number;
+  recentErrors?: Array<{ taskName?: string; createdAt: string; detail: string }>;
+}
+
+type CamelProposal = HarnessProposal & {
+  canaryId?: string;
+  canaryMetrics?: CanaryMetrics;
+};
+
 interface ApprovalsDetailClientProps {
   initialProposal: HarnessProposal;
   id: string;
@@ -46,7 +59,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
   const abortThreshold = canaryThresholds?.abortErrorRate ?? 0.20;
   const router = useRouter();
   const [proposal, setProposal] = useState<HarnessProposal>(initialProposal);
-  const [metrics, setMetrics] = useState<any | null>(initialProposal.status === "canary" ? (initialProposal as any).canaryMetrics : null);
+  const [metrics, setMetrics] = useState<CanaryMetrics | null>(initialProposal.status === "canary" ? (initialProposal as CamelProposal).canaryMetrics ?? null : null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // L3 二次确认弹窗状态
   const [pendingL3Confirm, setPendingL3Confirm] = useState(false);
@@ -55,7 +68,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
     try {
       const data = await apiClient.getProposal(proposalId);
       if (data?.proposal) {
-        const p = data.proposal as any;
+        const p = data.proposal as CamelProposal;
         if (p.canaryMetrics) setMetrics(p.canaryMetrics);
       }
     } catch (e) {
@@ -77,7 +90,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
     const toastId = toast.loading("正在处理提案决策...");
     try {
       if (action === "rollback") {
-        const canaryId = (proposal as any).canaryId;
+        const canaryId = (proposal as CamelProposal).canaryId;
         if (!canaryId) {
           throw new Error("未找到关联的 Canary，无法执行回滚");
         }
@@ -94,7 +107,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
         if (!res.ok) throw new Error(data.error || data.message || "请求失败");
       } else {
         const result = await apiClient.reviewProposal(id, action, "Admin", confirmL3);
-        if (!result || !(result as any).proposal) throw new Error("操作失败");
+        if (!result || !result.proposal) throw new Error("操作失败");
       }
       setPendingL3Confirm(false);
 
@@ -121,21 +134,21 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
           }
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       setIsSubmitting(false);
       // L3 二次确认：弹确认框而非直接报错
       if (err instanceof ConfirmationRequiredError) {
         setPendingL3Confirm(true);
         return;
       }
-      toast.error(`决策处理失败: ${err.message}`, { id: toastId });
+      toast.error(`决策处理失败: ${err instanceof Error ? err.message : "未知错误"}`, { id: toastId });
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleApproveClick = () => {
-    const autoLevel = (proposal.proposedChange as any)?.automationLevel || "L2";
+    const autoLevel = proposal.proposedChange?.automationLevel || "L2";
     if (autoLevel === "L4") {
       toast.error("L4 操作绝对禁止自动执行，须由人工在源业务系统发起");
       return;
@@ -251,8 +264,8 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                           setProposal(found);
                           if (found.status === "canary") fetchMetrics(id);
                         }
-                      } catch (err: any) {
-                        toast.error(`Canary 启动失败: ${err?.message || "未知错误"}`, { id: tid });
+                      } catch (err) {
+                        toast.error(`Canary 启动失败: ${err instanceof Error ? err.message : "未知错误"}`, { id: tid });
                       } finally {
                         setIsSubmitting(false);
                       }
@@ -366,7 +379,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                     <p className="text-danger text-xs font-bold">灰度期失败率超标报警</p>
                     <p className="text-muted-foreground text-[10px] mt-0.5 leading-snug">
                       当前灰度运行次数已达 {metrics.totalLogs} 次，且失败率已达 {(metrics.errorRate * 100).toFixed(1)}%（超出 {(abortThreshold * 100).toFixed(1)}% 红线）。
-                      系统将在下一次定时评估时自动触发快照回滚。您也可以手动点击上方"撤销回滚 (Rollback)"按钮立即恢复。
+                      系统将在下一次定时评估时自动触发快照回滚。您也可以手动点击上方&quot;撤销回滚 (Rollback)&quot;按钮立即恢复。
                     </p>
                   </div>
                 </div>
@@ -376,7 +389,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                 <div className="space-y-2 pt-2 border-t border-border/40">
                   <h4 className="text-xs font-semibold text-foreground">最近发生的异常详情</h4>
                   <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                    {metrics.recentErrors.map((err: any, idx: number) => (
+                    {metrics.recentErrors.map((err, idx) => (
                       <div key={idx} className="bg-accent/20 border border-border/40 rounded p-2 text-[10px] space-y-1">
                         <div className="flex items-center justify-between text-hint font-mono">
                           <span>任务: {err.taskName || "未知"}</span>

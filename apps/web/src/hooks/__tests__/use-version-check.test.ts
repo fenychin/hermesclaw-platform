@@ -87,12 +87,11 @@ describe("useVersionCheck", () => {
       json: async () => ({ sha: "build-aaa" }),
     } as Response);
 
-    let useVersionCheckFresh:
-      | typeof import("@/hooks/use-version-check").useVersionCheck
-      | undefined;
     vi.resetModules();
     const freshMod = await import("@/hooks/use-version-check");
-    useVersionCheckFresh = freshMod.useVersionCheck;
+    const useVersionCheckFresh:
+      | typeof import("@/hooks/use-version-check").useVersionCheck
+      | undefined = freshMod.useVersionCheck;
 
     const { result } = renderHook(() => useVersionCheckFresh!());
     await waitFor(() => expect(result.current.runtimeSha).toBe("build-aaa"));

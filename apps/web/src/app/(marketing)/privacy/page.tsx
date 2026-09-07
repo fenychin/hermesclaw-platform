@@ -23,8 +23,8 @@ export default function PrivacyPage() {
         <section style={sectionStyle}>
           <h2 style={h2Style}>引言</h2>
           <p style={pStyle}>
-            本隐私政策适用于 {BRAND.product}（以下简称"我们"或"{BRAND.product}"）通过
-            os.acadai.cn 网站及其相关服务（以下统称"本服务"）处理的个人信息。
+            本隐私政策适用于 {BRAND.product}（以下简称&quot;我们&quot;或&quot;{BRAND.product}&quot;）通过
+            os.acadai.cn 网站及其相关服务（以下统称&quot;本服务&quot;）处理的个人信息。
             {BRAND.product} 是一款面向中小企业的 AI 数字员工操作系统，帮助用户编排
             AI Agent 工作流、管理行业插件、执行自动化任务并追踪执行结果。
           </p>
@@ -184,7 +184,7 @@ export default function PrivacyPage() {
         <section style={sectionStyle}>
           <h2 style={h2Style}>十、政策更新</h2>
           <p style={pStyle}>
-            我们可能不时更新本隐私政策。更新后的版本将在本页面发布，并更新"最后更新日期"。
+            我们可能不时更新本隐私政策。更新后的版本将在本页面发布，并更新&quot;最后更新日期&quot;。
             对于重大变更，我们将通过服务内通知或电子邮件等适当方式提前告知您。
             建议您定期查阅本政策以了解最新内容。
           </p>

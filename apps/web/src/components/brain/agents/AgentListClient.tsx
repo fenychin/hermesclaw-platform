@@ -15,6 +15,7 @@ import {
   Handshake,
   HeartHandshake,
   LayoutGrid,
+  FlaskConical,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -76,6 +77,19 @@ const GENERAL_STAGE_META: StageMeta = {
   description: "未归入售前 / 售中 / 售后的数字员工",
   icon: LayoutGrid,
   iconClass: "bg-accent text-accent-foreground",
+};
+
+/**
+ * seed 演示假数据分组（统一口径 2026-09-07）
+ * —— source='demo' 的智能体由 prisma/seed.ts 写入，非行业包安装产物，
+ *    与个人账户的真实资产不同源。单列展示并明确标注，避免与官方包资产混计。
+ */
+const DEMO_STAGE_META: StageMeta = {
+  key: "demo",
+  title: "演示数据 · 内置预览",
+  description: "系统预置的示例智能体，仅供功能预览，非你的正式数字员工",
+  icon: FlaskConical,
+  iconClass: "bg-warning/10 text-warning",
 };
 
 /** 关键词兜底映射：按 name/role/description/category 命中数计分，最高分胜出 */
@@ -363,6 +377,9 @@ export function AgentListClient() {
   });
 
   // 任务2：按销售阶段分组（售前/售中/售后 + 通用兜底）
+  // 统一口径（2026-09-07）：source='demo' 的 seed 演示数据在进入阶段派生**之前**先行剥离，
+  //   否则 deriveSalesStage 的关键词兜底会按 name/role 语义把它们混进售前/售中/售后，
+  //   与个人账户的真实包资产无法区分。
   const grouped = useMemo(() => {
     const groups: Record<SalesStageKey, Agent[]> = {
       presale: [],
@@ -370,12 +387,17 @@ export function AgentListClient() {
       postsale: [],
     };
     const general: Agent[] = [];
+    const demo: Agent[] = [];
     for (const agent of agents) {
+      if (agent.source === "demo") {
+        demo.push(agent);
+        continue;
+      }
       const stage = deriveSalesStage(agent);
       if (stage) groups[stage].push(agent);
       else general.push(agent);
     }
-    return { groups, general };
+    return { groups, general, demo };
   }, [agents]);
 
   return (
@@ -436,6 +458,9 @@ export function AgentListClient() {
             )}
             {grouped.general.length > 0 && (
               <StageSection meta={GENERAL_STAGE_META} agents={grouped.general} />
+            )}
+            {grouped.demo.length > 0 && (
+              <StageSection meta={DEMO_STAGE_META} agents={grouped.demo} />
             )}
           </div>
         )}

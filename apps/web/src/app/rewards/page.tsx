@@ -127,8 +127,8 @@ export default function RewardsPage() {
         const data = await res.json();
         throw new Error(data.error || "领取奖励失败");
       }
-    } catch (err: any) {
-      toast.error(err.message || "领取奖励失败，请重试");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "领取奖励失败，请重试");
     } finally {
       setLoadingTaskId(null);
     }

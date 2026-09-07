@@ -243,15 +243,30 @@ function matchIntentTemplates(input: string) {
 }
 
 // ── AI 深度预判 hook（输入停止1.5s后触发）────────────────────
+interface IntentPrediction {
+  suggestedName?: string
+  suggestedRole?: string
+  coreNeed?: string
+  conversationStarters?: Array<{ label: string; message: string }>
+  upgradeHints?: Array<{ title: string; impact: string }>
+  confidence?: number
+}
+
+interface CreatedAgentSummary {
+  id: string
+  name: string
+  role: string
+  avatar: string
+  userIntentSnapshot: string
+  bindSkills: string[]
+  bindConnectors: string[]
+  automationLevel: string
+  conversationStarters: Array<{ label: string; message: string }>
+  upgradeHints: Array<{ title: string; description: string; impact: string }>
+}
+
 function useIntentPredict(description: string, name: string) {
-  const [prediction, setPrediction] = useState<{
-    suggestedName?: string
-    suggestedRole?: string
-    coreNeed?: string
-    conversationStarters?: Array<{ label: string; message: string }>
-    upgradeHints?: Array<{ title: string; impact: string }>
-    confidence?: number
-  } | null>(null)
+  const [prediction, setPrediction] = useState<IntentPrediction | null>(null)
   const [isPredicting, setIsPredicting] = useState(false)
   const timerRef = useRef<NodeJS.Timeout | undefined>(undefined)
 
@@ -303,7 +318,7 @@ function useIntentPredict(description: string, name: string) {
 interface Step2RoleAndDescProps {
   formData: AgentFormData;
   update: <K extends keyof AgentFormData>(key: K, value: AgentFormData[K]) => void;
-  onPredictionChange: (prediction: any) => void;
+  onPredictionChange: (prediction: IntentPrediction | null) => void;
 }
 
 function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAndDescProps) {
@@ -705,8 +720,8 @@ export function NewAgentDialog({
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<AgentFormData>(DEFAULT_FORM);
   const [submitting, setSubmitting] = useState(false);
-  const [createdAgent, setCreatedAgent] = useState<any>(null);
-  const [prediction, setPrediction] = useState<any>(null);
+  const [createdAgent, setCreatedAgent] = useState<CreatedAgentSummary | null>(null);
+  const [prediction, setPrediction] = useState<IntentPrediction | null>(null);
   const queryClient = useQueryClient();
 
   /** 更新表单字段 */
@@ -787,7 +802,7 @@ export function NewAgentDialog({
         bindConnectors: form.selectedConnectors,
         automationLevel: form.automationLevel,
         conversationStarters: prediction?.conversationStarters ?? [],
-        upgradeHints: prediction?.upgradeHints?.map((h: any) => ({
+        upgradeHints: prediction?.upgradeHints?.map((h) => ({
           title: h.title,
           description: h.impact,
           impact: h.impact,
@@ -1252,7 +1267,7 @@ export function NewAgentDialog({
                   对话框将显示以下案例引导按钮：
                 </div>
                 <div className="space-y-2">
-                  {createdAgent.conversationStarters.slice(0, 3).map((cs: any, i: number) => (
+                  {createdAgent.conversationStarters.slice(0, 3).map((cs, i) => (
                     <div key={i} className="flex items-center gap-2.5 p-2 bg-brand/10 border border-brand/20 rounded-lg">
                       <div className="text-base">{cs.label?.match(/^\S+/)?.[0] ?? "🎯"}</div>
                       <div>
@@ -1274,7 +1289,7 @@ export function NewAgentDialog({
                   <TrendingUp className="size-3" />
                   用了一段时间后，AI 建议你这样升级：
                 </div>
-                {createdAgent.upgradeHints.map((hint: any, i: number) => (
+                {createdAgent.upgradeHints.map((hint, i) => (
                   <div key={i} className="text-[11px] text-muted-foreground/60 mb-1 flex items-start gap-1.5">
                     <span className="text-warning/50 flex-shrink-0">{i + 1}.</span>
                     <span>

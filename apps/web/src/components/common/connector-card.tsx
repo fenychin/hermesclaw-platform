@@ -187,8 +187,8 @@ export function ConnectorCard({
   const autoLevel = connector.requiredAutomationLevel || "L1";
   const isHighRisk = autoLevel === "L3" || autoLevel === "L4";
 
-  // 用 any 别名绕过未定义的后端映射扩展字段类型报错
-  const conn = connector as any;
+  // 后端富化时注入的扩展字段（未在 Connector 类型中声明的可选字段）
+  const conn: Connector & { requiredEnvVars?: string[]; dataAccess?: string[] } = connector;
 
   // 状态管理
   const [healthStatus, setHealthStatus] = useState<
@@ -297,8 +297,8 @@ export function ConnectorCard({
       // 通知列表页刷新数据
       if (onConnect) onConnect();
       if (onStatusChange) onStatusChange(connector.id, "connected");
-    } catch (err: any) {
-      setWizardError(err.message);
+    } catch (err) {
+      setWizardError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSubmitting(false);
     }

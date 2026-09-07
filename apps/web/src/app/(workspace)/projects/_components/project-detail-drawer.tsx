@@ -46,6 +46,13 @@ interface Receipt {
   executedAt?: string;
 }
 
+/** 后端 serializeProject 透传的扩展字段（不在 ProjectListItem 基类，抽屉按需读取）。 */
+interface ProjectExtraFields {
+  riskLevel?: string;
+  automationLevel?: string;
+  workflowRunCount?: number;
+}
+
 /** 类 ExecutionEvent 结构（对齐 GET /api/projects/[id]/events） */
 interface ProjectEvent {
   eventId: string;
@@ -63,7 +70,7 @@ interface ProjectDetailDrawerProps {
   project: ProjectListItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpdate: (id: string, fields: any) => void;
+  onUpdate: (id: string, fields: Record<string, unknown>) => void;
   onDelete: (id: string) => void;
 }
 
@@ -105,7 +112,7 @@ export function ProjectDetailDrawer({
   // 项目级回执聚合查询：基于 /api/projects/[id]/receipts
   // 后端按 project.id → workflowRuns → ActionReceipt 聚合，天然支持多 connector
   const projectId = project?.id;
-  const workflowRunCount = (project as any)?.workflowRunCount ?? 0;
+  const workflowRunCount = (project as (ProjectListItem & ProjectExtraFields) | null)?.workflowRunCount ?? 0;
 
   const { data: receiptsData, isLoading: receiptsLoading, isError: receiptsError } = useQuery({
     queryKey: ["project-receipts", projectId],
@@ -164,8 +171,8 @@ export function ProjectDetailDrawer({
 
   if (!project) return null;
 
-  const riskLevel = (project as any)?.riskLevel;
-  const automationLevel = (project as any)?.automationLevel;
+  const riskLevel = (project as ProjectListItem & ProjectExtraFields).riskLevel;
+  const automationLevel = (project as ProjectListItem & ProjectExtraFields).automationLevel;
 
   return (
     <>

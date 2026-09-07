@@ -804,7 +804,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
           </form>
           {discoveredInputs.length > 0 && (
             <div className="px-2 pb-1.5 text-[10px] text-muted-foreground">
-              共 {discoveredInputs.length} 个输入框；切换选择或手动修改 selector 后点"输入"
+              共 {discoveredInputs.length} 个输入框；切换选择或手动修改 selector 后点&quot;输入&quot;
             </div>
           )}
         </div>
@@ -860,7 +860,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
           </div>
           {discoveredClickables.length > 0 && (
             <div className="px-2 pb-1.5 text-[10px] text-muted-foreground">
-              共 {discoveredClickables.length} 个可点击元素；切换选择后点"点击"
+              共 {discoveredClickables.length} 个可点击元素；切换选择后点&quot;点击&quot;
             </div>
           )}
         </div>

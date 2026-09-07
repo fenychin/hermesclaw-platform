@@ -20,7 +20,7 @@ export function useForeignTradeCapabilities() {
     agents: AgentItem[]
     skills: SkillItem[]
     connectors: ConnectorItem[]
-    dashboards: any[]
+    dashboards: unknown[]
     isLoading: boolean
   }>({
     workflows: [],
@@ -47,7 +47,7 @@ export function useForeignTradeCapabilities() {
           agents: (resData.agents || []) as AgentItem[],
           skills: (resData.skills || []) as SkillItem[],
           connectors: (resData.connectors || []).flat() as ConnectorItem[],
-          dashboards: (resData.dashboards || []) as any[],
+          dashboards: (resData.dashboards || []) as unknown[],
           isLoading: false,
         })
       })

@@ -46,7 +46,7 @@ export default async function ApprovalDetailPage({ params }: { params: Promise<{
   return (
     <div className="space-y-4">
       <ApprovalsDetailClient
-        initialProposal={serialized as any}
+        initialProposal={serialized}
         id={id}
         canaryThresholds={{
           abortErrorRate: DEFAULT_CANARY_THRESHOLDS.abortErrorRate,

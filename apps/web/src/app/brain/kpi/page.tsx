@@ -6,7 +6,7 @@ import { useUser } from "@/hooks/use-user";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonCard } from "@/components/common/skeleton-card";
-import { Cpu, Zap, ShieldAlert, CheckCircle, BarChart3, TrendingUp, History, CircleDot } from "lucide-react";
+import { Cpu, Zap, ShieldAlert, CheckCircle, BarChart3, TrendingUp, History, CircleDot, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface StatItem {
@@ -55,7 +55,7 @@ export default function KpiPage() {
     user.workspaceId
   );
 
-  const statsIcons: Record<string, any> = {
+  const statsIcons: Record<string, LucideIcon> = {
     "自主演化率 (Self-Evolution Rate)": Cpu,
     "执行可靠性 (Execution Robustness)": Zap,
     "高危拦截率 (Guardrail Interception)": ShieldAlert,

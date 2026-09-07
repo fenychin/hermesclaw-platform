@@ -13,9 +13,21 @@ import {
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-5)"];
 
+interface FunnelDatum {
+  name: string;
+  value: number;
+}
+
+interface FunnelRates {
+  inquiryToQuotation: number;
+  quotationToSample: number;
+  sampleToOrder: number;
+  overall: number;
+}
+
 interface FunnelChartProps {
-  funnelData: any[];
-  funnelRates: any | null;
+  funnelData: FunnelDatum[];
+  funnelRates: FunnelRates | null;
   totalAcceptedAmountCNY: number;
 }
 

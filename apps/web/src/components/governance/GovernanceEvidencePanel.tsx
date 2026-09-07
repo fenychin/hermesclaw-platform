@@ -87,12 +87,10 @@ export function GovernanceEvidencePanel({
   const summary = data.executionEvidence.summary as Record<string, unknown> | null
   const auditLogs = (data.executionEvidence.auditLogs ?? []) as Array<Record<string, unknown>>
   const checkpoints = (data.humanControl.approvalCheckpoints ?? []) as Array<Record<string, unknown>>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const inputAny: any = data.input ?? {}
+  const inputAny = data.input ?? {}
   const taskEnvelope = inputAny?.taskEnvelope as Record<string, unknown> | null
   const inputContext = inputAny?.inputContext
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const aiDecision: any = data.aiDecision ?? {}
+  const aiDecision = data.aiDecision ?? {}
 
   // Per-card visibility: only render cards that carry actual data, never empty placeholders.
   const showInput = !!(taskEnvelope || inputContext)
@@ -102,12 +100,15 @@ export function GovernanceEvidencePanel({
     aiDecision.riskLevel != null ||
     aiDecision.runStatus != null
   )
+  const canary = summary?.canary
+  const snapshots = summary?.snapshots
+  const rollbacks = summary?.rollbacks
   const summaryHasData = summary && (
     summary.finalStatus != null ||
     summary.eventCount != null ||
-    (summary as any).canary != null ||
-    (Array.isArray((summary as any).snapshots) && ((summary as any).snapshots as any[]).length > 0) ||
-    (Array.isArray((summary as any).rollbacks) && ((summary as any).rollbacks as any[]).length > 0)
+    canary != null ||
+    (Array.isArray(snapshots) && snapshots.length > 0) ||
+    (Array.isArray(rollbacks) && rollbacks.length > 0)
   )
   const showExecution = events.length > 0 || receipts.length > 0 || !!summaryHasData || auditLogs.length > 0
   const showHumanControl = checkpoints.length > 0 || data.humanControl.pendingApprovals > 0

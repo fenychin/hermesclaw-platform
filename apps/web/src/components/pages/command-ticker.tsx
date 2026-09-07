@@ -12,6 +12,18 @@ import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 
 const MAX_TICKER_ITEMS = 10
 
+/** flow.tick 事件负载（仅声明 Ticker 用到的可选字段） */
+type FlowTickEvent = {
+  capitalFlowIndex?: number
+  timestamp?: string
+}
+
+/** signal 事件负载（仅声明 Ticker 用到的可选字段） */
+type SignalEvent = {
+  title?: string
+  detectedAt?: string
+}
+
 function TickerLine({ text, timestamp }: { text: string; timestamp: string }) {
   const time = new Date(timestamp).toLocaleTimeString("zh-CN", {
     hour: "2-digit",
@@ -29,17 +41,17 @@ function TickerLine({ text, timestamp }: { text: string; timestamp: string }) {
 
 export function CommandTicker() {
   // PERF(v3.42.05): 独立订阅事件总线——只收 flow.tick + signal
-  const [flowTicks, setFlowTicks] = useState<any[]>([])
-  const [signals, setSignals] = useState<any[]>([])
+  const [flowTicks, setFlowTicks] = useState<FlowTickEvent[]>([])
+  const [signals, setSignals] = useState<SignalEvent[]>([])
   useEffect(() => {
     const u1 = intelEventBus.on("flow.tick", (e) => {
       React.startTransition(() => {
-        setFlowTicks(p => [...p.slice(-299), e])
+        setFlowTicks(p => [...p.slice(-299), e as FlowTickEvent])
       })
     })
     const u2 = intelEventBus.on("signal", (e) => {
       // PERF(L3): startTransition 标记为低优先级，与 flow.tick 保持一致
-      React.startTransition(() => setSignals(p => [e, ...p].slice(0, 50)))
+      React.startTransition(() => setSignals(p => [e as SignalEvent, ...p].slice(0, 50)))
     })
     return () => { u1(); u2() }
   }, [])

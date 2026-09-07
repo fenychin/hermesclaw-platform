@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { BRAND } from "@/lib/branding"
 
@@ -37,7 +38,7 @@ export function MarketingNav() {
         }}
       >
         {/* Logo */}
-        <a
+        <Link
           href="/"
           data-testid="marketing-nav-logo"
           className="text-foreground"
@@ -51,18 +52,11 @@ export function MarketingNav() {
           }}
         >
           <img
-            src="/logos/orrix-full.svg"
+            src="/logos/orrix-full.png"
             alt="ORRIX"
-            className="dark:hidden"
             style={{ height: 22 }}
           />
-          <img
-            src="/logos/orrix-full-white.svg"
-            alt="ORRIX"
-            className="hidden dark:block"
-            style={{ height: 22 }}
-          />
-        </a>
+        </Link>
 
         {/* Desktop nav links */}
         <div

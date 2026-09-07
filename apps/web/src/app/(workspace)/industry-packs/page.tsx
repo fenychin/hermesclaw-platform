@@ -49,7 +49,7 @@ interface PackInstallation {
     | "paused";
   installedCapabilities: string;
   resolvedDependencies: string;
-  manifest?: any;
+  manifest?: PackManifestData;
   installedAt?: string | null;
   uninstalledAt?: string | null;
   errorMessage?: string | null;
@@ -77,8 +77,42 @@ interface AuditLogEntry {
   detail?: string;
   riskLevel?: string;
   status: string;
-  contextSnapshot?: any;
+  contextSnapshot?: Record<string, unknown> | null;
   createdAt: string;
+}
+
+interface PackManifestAgent {
+  id: string;
+  name?: string;
+  displayName?: string;
+  role?: string;
+  description?: string;
+}
+
+interface PackManifestCapability {
+  id: string;
+  type: string;
+  version?: string;
+  displayName?: string;
+  description?: string;
+}
+
+interface PackManifestData {
+  description?: string;
+  targetIndustry?: string;
+  industry?: string;
+  compatibleHermesApi?: string | { min?: string; version?: string };
+  compatibleRuntimeApi?: string | { min?: string; version?: string };
+  agents?: PackManifestAgent[];
+  capabilities?: PackManifestCapability[];
+}
+
+interface SdkEntry {
+  id: string;
+  name?: string;
+  title?: string;
+  version?: string;
+  description?: string;
 }
 
 // ============================================================
@@ -113,7 +147,7 @@ function formatTime(iso: string): string {
 }
 
 /** 从 manifest 原始字段中提取 API 版本字符串（{min, max} 对象 → min 值，字符串 → 原值） */
-function extractApiVersion(raw: any): string {
+function extractApiVersion(raw: string | { min?: string; version?: string } | null | undefined): string {
   if (!raw) return "";
   if (typeof raw === "string") return raw;
   if (typeof raw === "object" && raw !== null) {
@@ -289,19 +323,19 @@ function PackTimeline({ packId }: { packId: string }) {
 }
 
 /** 展开能力明细面板 */
-function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }) {
+function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; packId: string }) {
   const agents = manifest?.agents || [];
   const capabilities = manifest?.capabilities || [];
-  const skills = capabilities.filter((c: any) => c.type === "skill");
-  const workflows = capabilities.filter((c: any) => c.type === "workflow");
-  const connectors = capabilities.filter((c: any) => c.type === "connector");
+  const skills = capabilities.filter((c) => c.type === "skill");
+  const workflows = capabilities.filter((c) => c.type === "workflow");
+  const connectors = capabilities.filter((c) => c.type === "connector");
 
   // 降级策略：如果 manifest 数据为空，从 SDK API 实时拉取
   const [sdkData, setSdkData] = useState<{
-    workflows?: any[]
-    agents?: any[]
-    skills?: any[]
-    connectors?: any[]
+    workflows?: SdkEntry[]
+    agents?: PackManifestAgent[]
+    skills?: SdkEntry[]
+    connectors?: SdkEntry[]
   } | null>(null)
   const needsFallback = capabilities.length === 0 && agents.length === 0
 
@@ -317,15 +351,15 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
 
   // 降级数据优先使用 SDK 实时结果
   const displayAgents = (agents.length > 0 ? agents : sdkData?.agents) || []
-  const displaySkills = skills.length > 0
+  const displaySkills: PackManifestCapability[] = skills.length > 0
     ? skills
-    : (sdkData?.skills || []).map((s: any) => ({ ...s, type: 'skill', displayName: s.name || s.title }))
-  const displayWorkflows = workflows.length > 0
+    : (sdkData?.skills || []).map((s) => ({ ...s, type: 'skill', displayName: s.name || s.title }))
+  const displayWorkflows: PackManifestCapability[] = workflows.length > 0
     ? workflows
-    : (sdkData?.workflows || []).map((w: any) => ({ ...w, type: 'workflow', displayName: w.name || w.title }))
-  const displayConnectors = connectors.length > 0
+    : (sdkData?.workflows || []).map((w) => ({ ...w, type: 'workflow', displayName: w.name || w.title }))
+  const displayConnectors: PackManifestCapability[] = connectors.length > 0
     ? connectors
-    : (sdkData?.connectors || []).flat().map((c: any) => ({ ...c, type: 'connector', displayName: c.name || c.title }))
+    : (sdkData?.connectors || []).flat().map((c) => ({ ...c, type: 'connector', displayName: c.name || c.title }))
 
   return (
     <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
@@ -340,7 +374,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
         </div>
         <div className="flex flex-col gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayAgents.length > 0 ? (
-            displayAgents.map((agent: any) => (
+            displayAgents.map((agent) => (
               <div
                 key={agent.id}
                 className="flex flex-col gap-0.5 rounded-lg bg-accent/30 px-2.5 py-1.5 border border-border/20"
@@ -373,7 +407,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displaySkills.length > 0 ? (
-            displaySkills.map((cap: any) => (
+            displaySkills.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
@@ -400,7 +434,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayWorkflows.length > 0 ? (
-            displayWorkflows.map((cap: any) => (
+            displayWorkflows.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
@@ -427,7 +461,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayConnectors.length > 0 ? (
-            displayConnectors.map((cap: any) => (
+            displayConnectors.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
@@ -1019,7 +1053,7 @@ export default function IndustryPacksPage() {
   const activeIndustryPacks = installations.filter((i) => {
     if (i.status !== "installed") return false;
     const targetInd =
-      (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry;
+      i.manifest?.targetIndustry || i.manifest?.industry;
     return targetInd && targetInd !== "general";
   });
 
@@ -1044,13 +1078,13 @@ export default function IndustryPacksPage() {
             packId: i.packId,
             packName: i.packName || i.packId,
             version: i.packVersion,
-            description: (i.manifest as any)?.description || "",
+            description: i.manifest?.description || "",
             targetIndustry:
-              (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry || "general",
-            compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi),
-            compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi),
+              i.manifest?.targetIndustry || i.manifest?.industry || "general",
+            compatibleHermesApi: extractApiVersion(i.manifest?.compatibleHermesApi),
+            compatibleRuntimeApi: extractApiVersion(i.manifest?.compatibleRuntimeApi),
             capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
-            agentCount: ((i.manifest as any)?.agents || []).length,
+            agentCount: (i.manifest?.agents || []).length,
           })) as AvailablePack[]);
 
   // 内部搜索过滤

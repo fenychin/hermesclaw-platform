@@ -114,7 +114,7 @@ export default function HarnessGovernancePage() {
         rollbacksData.data?.rollbacks ?? rollbacksData.data ?? rollbacksData.rollbacks ?? [],
       )
       setIsLoading(false)
-    } catch (err: any) {
+    } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setIsLoading(false)
     }
@@ -155,10 +155,10 @@ export default function HarnessGovernancePage() {
       }
       setActionResult({ type: "success", message: "harness.rollback.completed — 回滚已成功执行" })
       await fetchData(true)
-    } catch (err: any) {
+    } catch (err) {
       setActionResult({
         type: "error",
-        message: `harness.rollback.failed — ${err.message}`,
+        message: `harness.rollback.failed — ${err instanceof Error ? err.message : String(err)}`,
       })
     } finally {
       setOperatingId(null)
@@ -181,8 +181,11 @@ export default function HarnessGovernancePage() {
       }
       setActionResult({ type: "success", message: "回滚重试已提交" })
       await fetchData(true)
-    } catch (err: any) {
-      setActionResult({ type: "error", message: `重试失败：${err.message}` })
+    } catch (err) {
+      setActionResult({
+        type: "error",
+        message: `重试失败：${err instanceof Error ? err.message : String(err)}`,
+      })
     } finally {
       setOperatingId(null)
     }
@@ -388,7 +391,7 @@ export default function HarnessGovernancePage() {
             </p>
             <div className="bg-warning/5 border border-warning/20 rounded-lg p-3 text-[11px] text-warning">
               <strong>回滚路径：</strong>若回滚操作失败，前端将展示
-              harness.rollback.failed 结果，并可通过"重试"按钮重新提交。
+              harness.rollback.failed 结果，并可通过&quot;重试&quot;按钮重新提交。
             </div>
             <div className="flex items-center gap-2">
               <button

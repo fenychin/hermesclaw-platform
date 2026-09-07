@@ -43,8 +43,8 @@ export default function ForgotPasswordPage() {
       }
 
       setIsSent(true);
-    } catch (err: any) {
-      setSubmitError(err.message || "请求失败，请稍后重试");
+    } catch (err) {
+      setSubmitError(err instanceof Error && err.message ? err.message : "请求失败，请稍后重试");
     }
   };
 

@@ -27,10 +27,16 @@ export function ProjectKanbanCard({
   const router = useRouter();
 
   // 仅当后端在 project 数据中提供 pendingApproval / hasPendingApproval 标记时才视为待审批
+  // 说明：审批字段不属于 ProjectListItem 契约，此处用带可选字段的交叉类型收窄 wire 差异（运行时行为不变）
+  const approvalProject = project as ProjectListItem & {
+    pendingApproval?: boolean;
+    hasPendingApproval?: boolean;
+    pendingTaskId?: string;
+  };
   const pendingApproval =
-    (project as any)?.pendingApproval === true ||
-    (project as any)?.hasPendingApproval === true;
-  const pendingTaskId = (project as any)?.pendingTaskId as string | undefined;
+    approvalProject.pendingApproval === true ||
+    approvalProject.hasPendingApproval === true;
+  const pendingTaskId = approvalProject.pendingTaskId;
 
   const handleBadgeClick = (e: React.MouseEvent) => {
     e.stopPropagation();

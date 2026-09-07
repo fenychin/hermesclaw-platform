@@ -442,7 +442,7 @@ export function UploadsConnectorsView() {
               </Select>
             ) : (
               <div className="text-xs text-muted-foreground bg-accent/40 border border-border/60 rounded-lg px-3 py-2">
-                智慧大脑暂无连接器，可展开下方"手动登记源连接器"。
+                智慧大脑暂无连接器，可展开下方&quot;手动登记源连接器&quot;。
               </div>
             )}
             <button

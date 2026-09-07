@@ -30,6 +30,7 @@ import {
   Clock,
   RotateCcw,
   Webhook,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
@@ -49,7 +50,7 @@ interface IncidentRecord {
   alarmSentAt: string | null
   fallbackStrategy: string | null
   fallbackProviderId: string | null
-  switchResult: any
+  switchResult: unknown
   relatedLeaseId: string | null
   relatedCheckpointId: string | null
   resolvedBy: string | null
@@ -58,7 +59,7 @@ interface IncidentRecord {
   openedAt: string
 }
 
-const SEVERITY_META: Record<string, { label: string; color: string; icon: any }> = {
+const SEVERITY_META: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   low: { label: "LOW", color: "bg-success/10 text-success border-success/20", icon: Activity },
   medium: { label: "MEDIUM", color: "bg-warning/10 text-warning border-warning/20", icon: Activity },
   high: { label: "HIGH", color: "bg-danger/10 text-danger border-danger/20", icon: AlertTriangle },
@@ -159,14 +160,14 @@ export default function IncidentsPage() {
       {/* 筛选 */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-wrap gap-1.5">
-          {[
+          {([
             { v: "all", l: "全部" },
             { v: "open", l: "处理中" },
             { v: "resolved", l: "已解决" },
-          ].map((t) => (
+          ] as const).map((t) => (
             <button
               key={t.v}
-              onClick={() => setStatusFilter(t.v as any)}
+              onClick={() => setStatusFilter(t.v)}
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
@@ -178,15 +179,15 @@ export default function IncidentsPage() {
             </button>
           ))}
           <div className="ml-3 flex gap-1.5 border-l border-border pl-3">
-            {[
+            {([
               { v: "all", l: "全严重度" },
               { v: "critical", l: "Critical" },
               { v: "high", l: "High" },
               { v: "medium", l: "Medium" },
-            ].map((t) => (
+            ] as const).map((t) => (
               <button
                 key={t.v}
-                onClick={() => setSeverityFilter(t.v as any)}
+                onClick={() => setSeverityFilter(t.v)}
                 className={cn(
                   "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
                   severityFilter === t.v
@@ -330,7 +331,7 @@ export default function IncidentsPage() {
                   {isExpanded && (
                     <div className="mt-2 bg-accent/10 border border-border/50 rounded-lg p-3 space-y-3 text-[11px]">
                       {/* Fallback 切换结果 */}
-                      {i.switchResult && (
+                      {!!i.switchResult && (
                         <div>
                           <div className="text-hint mb-1">Fallback 切换结果:</div>
                           <pre className="font-mono text-[10px] bg-card px-2 py-1 rounded border border-border/30 overflow-x-auto">
@@ -413,7 +414,7 @@ function SummaryCard({
 }: {
   label: string
   value: number
-  icon: any
+  icon: LucideIcon
   color: string
 }) {
   return (

@@ -109,7 +109,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
       const json = await res.json();
       if (json.success && json.data?.skills) {
         const boundSkillIds = new Set(skills.map((s) => s.skillId || s.id));
-        const filtered = json.data.skills.filter((s: any) => !boundSkillIds.has(s.id));
+        const filtered = json.data.skills.filter((s: { id: string }) => !boundSkillIds.has(s.id));
         setAvailableSkills(filtered);
       }
     } catch {

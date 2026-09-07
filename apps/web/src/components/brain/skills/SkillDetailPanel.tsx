@@ -51,7 +51,7 @@ interface LocalValidationResult {
 function validateSkillMdLocally(content: string): LocalValidationResult {
   const items: LocalValidationMessage[] = [];
   const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  const fm: Record<string, any> = {};
+  const fm: Record<string, string> = {};
   if (fmMatch) {
     for (const line of fmMatch[1].split(/\r?\n/)) {
       const kv = line.match(/^([\w-]+):\s*(.*)$/);
@@ -103,11 +103,19 @@ const SOURCE_LABEL: Record<SkillSource, string> = {
   EXTERNAL: "外部安装",
 };
 
+/** 校验/测试结果载荷（ok 与 success 两种约定并存，另含任意附加字段） */
+interface TestRunPayload {
+  ok?: boolean;
+  success?: boolean;
+  message?: string;
+  [key: string]: unknown;
+}
+
 /** 测试结果 JSON 展示 Modal */
 interface TestResultModalProps {
   isOpen: boolean;
   onClose: () => void;
-  result: any;
+  result: TestRunPayload | null;
   skillName: string;
 }
 
@@ -283,7 +291,7 @@ export function SkillDetailPanel({
 
   // 配置校验结果 Modal 状态
   const [testModalOpen, setTestModalOpen] = useState(false);
-  const [testResultPayload, setTestResultPayload] = useState<any>(null);
+  const [testResultPayload, setTestResultPayload] = useState<TestRunPayload | null>(null);
 
   // 绑定 Agent 信息
   const [boundAgents, setBoundAgents] = useState<{ id: string; name: string }[] | null>(null);

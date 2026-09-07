@@ -23,6 +23,10 @@ export interface ApprovalCheckpoint {
   remainingMs: number;
   policySnapshotVersion: string | null;
   auditTraceId: string | null;
+  /** connector 激活类审批：从 inputSnapshot 提取的连接器 ID（后端 decide 路由回跳用） */
+  connectorId?: string;
+  /** 审批请求时的输入快照（connectorId 等业务上下文） */
+  inputSnapshot?: Record<string, unknown> | null;
 }
 
 export default async function ApprovalsPage() {
