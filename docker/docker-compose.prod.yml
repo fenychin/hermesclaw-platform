@@ -177,7 +177,17 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_TLS: ${SMTP_TLS:-false}
       SMTP_SSL: ${SMTP_SSL:-true}
+      # FIND-01 逃生门：仅自签名证书 SMTP 服务器场景设为 true（存在 MITM 风险，运维显式接受）
+      SMTP_ALLOW_INSECURE_TLS: ${SMTP_ALLOW_INSECURE_TLS:-false}
       EMAILS_FROM_NAME: ${EMAILS_FROM_NAME:-HermesClaw}
+
+      # ── Agent 行为开关（FIND-05 补齐注入链：此前样例有值但容器收不到）──
+      # 布尔值必须为字面量 true/false（env.ts verifyRequiredEnv 启动期校验严格语义，
+      # "1"/"yes" 等值会启动失败而非静默失效）
+      HTML_PROMPT_ALWAYS_ON: ${HTML_PROMPT_ALWAYS_ON:-false}
+      VENDORED_SKILL_SYNC_ENABLED: ${VENDORED_SKILL_SYNC_ENABLED:-false}
+      # 可选：vendored 技能磁盘目录覆盖；设置时目录必须存在（启动期校验）
+      SKILLS_ROOT: ${SKILLS_ROOT:-}
 
       # ── 管理员密码（prisma/seed.ts 创建 admin 账户必填）──
       # seed 阶段 fail-fast；部署后请立即登录修改
