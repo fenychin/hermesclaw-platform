@@ -231,8 +231,19 @@ async function main() {
   }
 
   // ---- 智能体 ----
-  console.log('→ 写入智能体（10 条）...')
-  for (const a of mockAgents) {
+  // 统一口径（2026-09-07）：以下 mock 是 seed 演示假数据，一律标 source='demo'，
+  //   不再伪装成 builtin/industry 的真实预置资产。行业包预装智能体（source='pack'）
+  //   由下方 installPack 写入，是管理员与个人账户共同的唯一权威来源。
+  // P0 终态固化（2026-09-07）：以下 3 个 mock 与行业包 agent 同名，已被旧版 installPack
+  //   无差别同名去重从线上删除、P0 修复亦未恢复（包内同名 agent 是唯一权威版本），
+  //   seed 不再重建，否则新环境将多出 3 个与包冲突的演示体（终态 22 会漂移为 25）：
+  //   - agent-001 (Leon) / agent-002 (Clara)：与 foreign-trade 包 agent-001/002 同名
+  //   - agent-008 (Victor)：与 foreign-trade 包 agent-005 (Victor) 同名
+  //   剔除后口径：demo 7 + foreign-trade 包 10 + industry-intelligence-v2 包 5 = 22
+  const RETIRED_MOCK_AGENT_IDS = new Set(['agent-001', 'agent-002', 'agent-008'])
+  const demoAgents = mockAgents.filter((a) => !RETIRED_MOCK_AGENT_IDS.has(a.id))
+  console.log(`→ 写入演示智能体（${demoAgents.length}/${mockAgents.length} 条，source=demo，${RETIRED_MOCK_AGENT_IDS.size} 个同名 mock 已按 P0 终态退役）...`)
+  for (const a of demoAgents) {
     await prisma.agent.create({
       data: {
         id: a.id,
@@ -241,7 +252,7 @@ async function main() {
         role: a.role,
         description: a.description,
         status: a.status,
-        source: a.source,
+        source: "demo",
         category: JSON.stringify(a.category),
         bindSkills: JSON.stringify(a.bindSkills),
         bindConnectors: JSON.stringify(a.bindConnectors),
@@ -329,24 +340,29 @@ async function main() {
     })
   }
 
-  // ---- 写入默认的外贸行业包已安装记录 ----
+  // ---- 写入默认的行业包安装记录 ----
   // P0 修复（2026-07-30）：改用 installPack 闭环，确保 CapabilityVersion / Skill / Connector / Workflow / Agent / SkillBinding / AuditLog 同步写入
-  //   - 旧实现直接 prisma.industryPackInstallation.create 裸写，导致能力注册表为空、版本号 1.1.0 与 manifest 1.2.0 不一致、installedCapabilities 与实际 35 项能力不符
+  //   - 旧实现直接 prisma.industryPackInstallation.create 裸写，导致能力注册表为空、版本号与 manifest 不一致、installedCapabilities 与实际能力不符
   //   - 新实现通过 compilePackManifest + installPack 走完整安装路径，与真实用户安装行为一致
   //   - 通过 deps.prisma 注入 seed 实例，避免 industry-pack-loader 内部 @/lib/prisma 单例创建第二个连接池
-  console.log('→ 通过 installPack 闭环安装外贸行业包（同步注册 CapabilityVersion / Skill / Connector / Workflow / Agent）...')
-  try {
-    const { compilePackManifest } = await import('../packages/agent-os/src/sdk/manifest-compiler')
-    const { installPack, PackAlreadyInstalledError } = await import('../apps/web/src/lib/server/industry-pack-loader')
-    const ftManifest = compilePackManifest('foreign-trade')
-    await installPack(ftManifest, ADMIN_SANDBOX_WORKSPACE_ID, 'seed-script', { prisma })
-    console.log(`   ✓ 外贸行业包安装完成：${ftManifest.capabilities.length} 项能力 / ${ftManifest.agents?.length || 0} 个 agent`)
-  } catch (err: any) {
-    // PackAlreadyInstalledError 视为成功（幂等场景）
-    if (err?.name === 'PackAlreadyInstalledError' || err?.constructor?.name === 'PackAlreadyInstalledError') {
-      console.log('   ⚠ 外贸行业包已安装，跳过（幂等）')
-    } else {
-      console.warn(`   ⚠ 外贸行业包 installPack 闭环失败（不阻断 seed）: ${err?.message || err}`)
+  // P0 终态固化（2026-09-07）：双包安装 foreign-trade（10 agents）+ industry-intelligence-v2（5 agents），
+  //   对齐线上 22 智能体终态（demo 7 + 包 15）
+  const SEED_PACK_IDS = ['foreign-trade', 'industry-intelligence-v2'] as const
+  for (const packId of SEED_PACK_IDS) {
+    console.log(`→ 通过 installPack 闭环安装行业包 ${packId}（同步注册 CapabilityVersion / Skill / Connector / Workflow / Agent）...`)
+    try {
+      const { compilePackManifest } = await import('../packages/agent-os/src/sdk/manifest-compiler')
+      const { installPack, PackAlreadyInstalledError } = await import('../apps/web/src/lib/server/industry-pack-loader')
+      const manifest = compilePackManifest(packId)
+      await installPack(manifest, ADMIN_SANDBOX_WORKSPACE_ID, 'seed-script', { prisma })
+      console.log(`   ✓ ${packId} 安装完成：${manifest.capabilities.length} 项能力 / ${manifest.agents?.length || 0} 个 agent`)
+    } catch (err: any) {
+      // PackAlreadyInstalledError 视为成功（幂等场景）
+      if (err?.name === 'PackAlreadyInstalledError' || err?.constructor?.name === 'PackAlreadyInstalledError') {
+        console.log(`   ⚠ ${packId} 已安装，跳过（幂等）`)
+      } else {
+        console.warn(`   ⚠ ${packId} installPack 闭环失败（不阻断 seed）: ${err?.message || err}`)
+      }
     }
   }
 
@@ -381,13 +397,13 @@ async function main() {
   console.log('\n✅ 种子数据填充完成！')
   // P0-004: 不打印密码或任何凭据信息
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)
-  console.log(`   - 智能体：${mockAgents.length} 条`)
+  console.log(`   - 智能体：demo ${demoAgents.length} 条（P0 终态口径，已退役 ${RETIRED_MOCK_AGENT_IDS.size} 个同名 mock）`)
   console.log(`   - 技能：${mockSkills.length} 条通用 + ${foreignTradeSkillTemplates.length} 条外贸模板`)
   console.log(`   - 连接器：${(await import('../apps/web/src/lib/server/connectors/real-connectors')).REAL_CONNECTORS.length} 条（real-connectors.ts）`)
   console.log(`   - 项目：${mockProjects.length} 条`)
   console.log(`   - 记忆：${mockMemories.length} 条`)
   console.log(`   - Harness 提案：${seedProposals.length} 条`)
-  console.log('   - 行业包安装记录：1 条 (foreign-trade)')
+  console.log(`   - 行业包安装记录：${SEED_PACK_IDS.length} 条 (${SEED_PACK_IDS.join(' + ')})`)
 }
 
 main()

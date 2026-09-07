@@ -94,6 +94,10 @@ tmp-*.js
 *.tmp
 scripts/migrate-once/
 
+# 事故应急一次性产物：预修复数据备份快照与下划线前缀临时脚本（复盘治理 2026-09-07，不入库）
+prisma/_backup-*.json
+prisma/_*.ts
+
 # 代码审查导出工具的本地产物（按需生成，不入仓）
 /output/
 output/review-bundle/
