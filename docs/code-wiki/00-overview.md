@@ -1,109 +1,116 @@
-# 00 - 项目概述
+# 00 产品定位与总体概览（Code Wiki）
 
-HermesClaw-v3 是 HermesClaw 平台的第三次主要迭代。该文件是一站式概述：定义、技术堆栈、文档索引和三域架构的快速参考。
+> 本文档基于仓库当前分支 `V3.00.23.00-Beta`（最新提交 632d2934）撰写，信息核对时间 2026-09-07。
+> 所有结论均来自仓库内实际文件，未做臆测。
 
-## 一句话定义
+## 1. 产品定位
 
-HermesClaw-v3是一款面向中小企业的AI数字化员工操作系统。它不是“Hermes Agent 和 OpenClaw 的包装”，而是由以下组成的三域产品：
+HermesClaw-v3 是面向中小企业的 **AI 数字员工基础平台**，对外形态是一个 **Web 工作台**
+（单体 Next.js 应用）。定位描述（见根 [README.md](../../README.md) 与 [AGENTS.md](../../AGENTS.md) 第一章）：
 
-|领域 |名称 |职责|
-|--------|------|----------------|
-|控制内核| Hermes控制内核|意图理解、规划、记忆、编排、策略、治理、演化 |
-|执行运行时 | OpenClaw 执行运行时 |多通道会话、Connector操作、设备协作、现场数据捕获、事件摄取 |
-|行业插件层|Industry Pack层|模板、角色技能、知识包、工作流模板、KPI 模型、Connector映射 |
+- 双端分工：**Hermes（云端控制面）+ OpenClaw（移动端/边缘数据面）**，Web 工作台是两者的管理、
+  对话与治理入口。
+- **首个行业：外贸**。行业能力以「行业包」形式落地在 [industry-packs/](../../industry-packs/)，
+  目前实际存在 `foreign-trade` 与 `industry-intelligence-v2` 两个内容包，底座本体保持行业无关
+  （CI 中有 `check:industry-agnostic` 门禁）。
+- **核心差异化：Harness 自演化引擎**。系统周期性评估自身运行表现（DB 信号采集 + LLM 分析），
+  生成 `HarnessProposal` 治理提案，经人工审批后以「直接生效（active）」或「24h Canary 观察」两种
+  路径落地，可回滚。所有治理动作落 `AuditLog`。自动化等级（L1-L4）与风险等级（low/critical）
+  的裁决矩阵 `checkPolicy()` 是治理门禁的核心（README「Harness Self-Evolution Engine」一节）。
 
-来源：[AGENTS.md sec 1.1](../../AGENTS.md)。
+### 1.1 三域抽象（AGENTS.md 第一章，标题级）
 
-## 技术堆栈
+- **Hermes Control Kernel**：控制内核，拥有意图解释、编排、记忆管理、模型路由、
+  Harness 治理与审计真相源的所有权。
+- **OpenClaw Execution Runtime**：执行运行时，拥有渠道/设备/连接器在线路由、执行上下文、
+  ActionReceipt/ExecutionEvent 事实回传。
+- **Industry Pack Layer**：行业插件层，通过 manifest 注入 Agent/Workflow/Skill/Knowledge/
+  Connector Mapping/Dashboard/Eval Rules/Domain KPI，禁止侵入核心代码。
+- 原则（1.2 三域原则）：Hermes 不常驻执行、OpenClaw 无最终治理权、Pack 不侵入核心、
+  能力可装载/停用/升级/回滚、高风险动作必须过治理门禁。
+- AI-First 再定义（1.3）：AI 完成 规划-执行-反馈-评估-提案；人类负责 边界-审批-复盘-追责；
+  进化优先作用于 Harness Runtime 对象而非源码。
 
-|层|技术 |
-|--------|------------|
-|框架| Next.js 16.2.7（App Router + Turbopack）|
-|UI| React 19.2.4、Tailwind CSS 4、Zustand 5、@base-ui/react、Framer Motion 12 |
-|数据获取| TanStack Query 5，自定义 SSE 解析器 |
-|后端| Next.js API 路由、Prisma 7.8.x ORM、PostgreSQL |
-|授权 | NextAuth.js v5 (JWT + OAuth) + @auth/prisma-adapter |
-|AI / LLM | Anthropic Claude SDK、DeepSeek、Vercel AI SDK、Tavily Web Search |
-|可视化| Three.js (3D)，Recharts 3 |
-|包管理器 | pnpm 11.5.2 + Turborepo |
-|测试| Vitest 4，Testing Library，Supertest，Playwright |
-|部署| Docker Compose、Vercel、阿里云 ECS |
-|浏览器自动化 | playwright-core（必选）、patchright / playwright-extra-stealth（可选 peer 依赖）|
+## 2. 技术栈
 
-事实依据：[apps/web/package.json](../../apps/web/package.json)、[package.json](../../package.json)。
+来源：根 [README.md](../../README.md)「Tech Stack」+ [apps/web/package.json](../../apps/web/package.json)
+（版本号以后者实际声明的范围值为准）：
 
-## 顶级目录骨架
+| 层 | 选型 |
+| --- | --- |
+| 框架 | Next.js `16.2.12`（App Router，Turbopack dev；webpack 模式可用 `dev:webpack`） |
+| UI | React `19.2.4` + Tailwind CSS v4 + Base UI（`@base-ui/react`，shadcn 系）+ Lucide + sonner + react-resizable-panels |
+| 状态/数据 | Zustand `5` + TanStack Query `5` + Framer Motion + Recharts |
+| 认证 | next-auth `5.0.0-beta.32`（`@auth/prisma-adapter`）+ 自有 auth 服务层（`src/lib/server/auth-*.ts`） |
+| i18n | next-intl `4`（`src/i18n/request.ts` 插件化接入） |
+| 数据库 | Prisma `7.8`（`@prisma/client`，generator `prisma-client`，schema 在根 [prisma/schema.prisma](../../prisma/schema.prisma)），生产 PostgreSQL；开发可用 embedded-postgres |
+| 校验 | zod `4`（根与各包通用） |
+| 浏览器自动化 | Playwright / playwright-core（`@orrix/agent-os` 依赖）+ novnc + three |
+| 构建编排 | pnpm `11.5.2` workspaces + Turbo（turbo.json） |
+| 测试 | Vitest 4（项目级配置，见 [vitest.config.ts](../../vitest.config.ts)）+ Playwright（e2e 目录） |
+| Python 子服务 | research-service（FastAPI/langchain，8100）、vision-ocr-service（RapidOCR，8101）、hermes-bridge（记忆桥 sidecar，8000），均 Docker 化，不在 pnpm workspace 内 |
 
-```
-HermesClaw-v3/
-  apps/                      - Applications
-    web/                     - Next.js main app (@hermesclaw/web v3.00.00)
-    research-service/        - Python FastAPI research microservice
-  packages/                  - Shared libraries
-    event-contracts/         - Cross-domain Zod schemas (33 files)
-    hermes-kernel/           - Hermes control kernel + 12 handlers
-    hermes-runtime-pool/     - Runtime pool (v3.43, M2 MVP)
-    industry-pack-sdk/       - Industry pack loader SDK
-    openclaw-adapter/        - OpenClaw adapter (executor + channels + gateway)
-    shared-types/            - Shared TypeScript types
-  industry-packs/            - Industry pack assets (declarative YAML + handler sources)
-    foreign-trade/           - v1.2.0
-    industry-intelligence-v2/ - v2.0.0
-  prisma/                    - Database schema + 13 seed scripts + migrations
-  docker/                    - Docker deployment config
-  docs/                      - Project docs (this wiki lives here)
-  scripts/                   - Operational scripts
-  tests/                     - Cross-package integration tests
-  tools/                     - Tooling (e.g. review-bundle export)
-  AGENTS.md                  - Meta governance (supreme)
-  CLAUDE.md                  - Engineering specification
-  README.md                  - Top-level readme
-  CODE_WIKI.md               - Legacy single-file code wiki (kept for reference)
-  package.json               - Workspace root
-  pnpm-workspace.yaml        - pnpm workspace
-  turbo.json                 - Turborepo config
-```
+## 3. 顶层目录职责表
 
-## 治理文件索引
+| 目录 | 职责 |
+| --- | --- |
+| [apps/web/](../../apps/web/) | 唯一 pnpm 应用：Next.js 单体工作台（`src/app/` 页面与 API、`src/components/`、`src/lib/server/` 集成层、`src/stores/`、`src/hooks/`、`src/types/`、`src/config/`），含 `scripts/`（dev DB 启动等）、e2e/、messages/（i18n） |
+| [apps/research-service/](../../apps/research-service/) | Python 深度研究子服务（FastAPI，端口 8100，GPT-Researcher 类管线），Docker 构建 |
+| [apps/vision-ocr-service/](../../apps/vision-ocr-service/) | Python 图像 OCR 子服务（RapidOCR ONNX，端口 8101），Docker 构建 |
+| [apps/hermes-bridge/](../../apps/hermes-bridge/) | Hermes 记忆桥接薄 sidecar（Python，端口 8000），Docker 构建 |
+| [packages/agent-os/](../../packages/agent-os/) | 可发布伞包 `@orrix/agent-os`：kernel / sdk / adapter / event-contracts / runtime-pool 五子模块合一（详见 02 篇） |
+| [packages/shared-types/](../../packages/shared-types/) | 私有包 `@hermesclaw/shared-types`：跨端共享类型 |
+| [prisma/](../../prisma/) | 数据模型真相源：`schema.prisma`（162 个 model、8 个 enum）+ 迁移链 + seed/backfill 脚本 |
+| [industry-packs/](../../industry-packs/) | 行业包资产（只放包内容，代码逻辑不入 core）：`foreign-trade`、`industry-intelligence-v2` |
+| [docker/](../../docker/) | 本地/生产/蓝绿/Canary compose 与 Dockerfile、browser-vnc 子目录、crontab、production.env.example |
+| [docs/](../../docs/) | 设计/验收/复盘文档（含本 code-wiki 目录） |
+| [scripts/](../../scripts/) | 仓库级运维/校验/种子脚本（部署、冒烟、品牌/边界检查、性能基线等） |
+| [tests/](../../tests/) | 跨应用测试（unit / helpers / fixtures / reports） |
+| [tools/](../../tools/) | 导出 code review bundle 等工具 |
+| [.github/](../../.github/) | CI（ci.yml）+ Docker 镜像构建推送（build-push.yml） |
+| 根文件 | [AGENTS.md](../../AGENTS.md)（最高规则）、[CLAUDE.md](../../CLAUDE.md)（工程规范）、[README.md](../../README.md)、[prd.md](../../prd.md)/prd2.0.md、turbo.json、pnpm-workspace.yaml、vitest.config.ts、vercel.json 等 |
 
-|文件|路径|目的|
-|----------|------|---------|
-|AGENTS.md | [AGENTS.md](../../AGENTS.md) |最高治理：系统边界、三域原则、运行时合约、审计、Canary（灰度） |
-|SOUL.md | [SOUL.md](../../SOUL.md) | Hermes Agent 角色与用户交互规则 |
-|CLAUDE.md | [CLAUDE.md](../../CLAUDE.md) |工程约定：技术栈、目录结构、代码风格、版本演变 |
-|PRD | [prd.md](../../prd.md) / [prd2.0.md](../../prd2.0.md) |产品要求|
-| API 2.0 | [API2.0.md](../../API2.0.md) | API版本控制规范|
-|技术债务| [TECH_DEBT.md](../../TECH_DEBT.md) |技术债务登记册 |
-|路由约定| [apps/web/src/app/api/ROUTE_CONVENTION.md](../../apps/web/src/app/api/ROUTE_CONVENTION.md) | API路由规则（瘦网关，每条路由最多40行）|
-| HermesClaw 能力会话/运行时合约 | [hermesclaw_capability_session_runtime_contract.md](../../hermesclaw_capability_session_runtime_contract.md) |能力和运行时会话契约 (34KB) |
+注意：根 [README.md](../../README.md)「Directory Skeleton」一节仍写着 `packages/hermes-kernel /
+event-contracts / openclaw-adapter / industry-pack-sdk`，这些物理目录**已不存在**——
+当前已合并进 `packages/agent-os` 伞包（[packages/agent-os/README.md](../../packages/agent-os/README.md)
+有迁移对照表），README 该节属于过期内容。
 
-## 三域边界（高层概览）
+## 4. 规模数字（2026-09-07 实测）
 
-1. Hermes Control Kernel：拥有意图解释、工作流生成与编排、记忆管理、模型路由、Harness 评估/提案/审批/回滚、审计真相源，以及 Agent Policy 的最终解释权。
-2. OpenClaw执行运行时：拥有通道/设备/Connector在线状态、现场执行上下文、任务执行过程状态、动作接收/ExecutionEvent事实入口以及本地/移动Agent缓冲。
-3、Industry Pack层：是一个插件层，不是分散的业务代码。每个包必须通过标准清单安装，并通过公共运行时模式仅注入列出的资产。
+| 指标 | 数值 | 统计口径 |
+| --- | --- | --- |
+| API 路由处理器 | 476 个 `route.ts` | 全部位于 `apps/web/src/app/api/**`（`page.tsx` 之外无 `route.ts`） |
+| 页面文件 | 94 个 `page.tsx` | `apps/web/src/app/**`（含 (auth)/(marketing)/(workspace)/brain/mobile 分组路由） |
+| Prisma 模型 | 162 个 `model` | `prisma/schema.prisma`，Grep `^model ` |
+| Prisma 枚举 | 8 个 `enum` | 同上，Grep `^enum `（WorkspaceKind/SkillSource/HarnessProposalStatus/RuntimeExecutionStatus/RuntimeCompensationStatus/LearnedSkillDraftStatus/LearnedSkillDraftProposedBy/PluginPromotionStatus） |
+| schema 体量 | 约 4900 行 | 最后模型 `CronHandoffRecord` 位于第 4876 行 |
+| lib/server 顶层服务文件 | 约 151 个 `.ts` | `apps/web/src/lib/server/*.ts` 直下文件（不含子目录与测试） |
+| 迁移数 | 70+ 条 | `prisma/migrations/` 自 `20260613115916_init` 起的增量链，最新 `20260905120000_model_usage_record_governance_refs` |
+| workspace 包 | 3 个 | `apps/web`、`packages/agent-os`、`packages/shared-types` |
 
-Industry Pack 无法修改 Hermes 核心治理/执行顺序、OpenClaw 核心事件协议/网关配置、RBAC 机制、租户边界或审批门。
+## 5. 主要界面与入口（快速定位）
 
-## 版本状态（截至 2026-07-23）
+- 营销/登录：`src/app/(marketing)/page.tsx`、`src/app/(auth)/login/page.tsx`
+- 工作台（主应用）：`src/app/(workspace)/…`（含 `workspace/chat` 对话工作区，见
+  `workspace/chat/page-client.tsx`）
+- 大脑中枢：`src/app/brain/…`（agents/kpi/mcp/memory/skills 等子页）
+- 移动任务视图：`src/app/mobile/tasks/`；奖励/邀约：`src/app/rewards/`
+- API 总览见 [05-api-server](./05-api-server.md)；规模已如上一节。
 
-- 顶级包：`hermesclaw-v2` Workspace位于 v3.00.00（注意：即使目录是 v3，包名称仍然是 v2）。
-- 底座伞包：`@orrix/agent-os`（Phase 5 合并原 `@hermesclaw/event-contracts`、`hermes-kernel`、`industry-pack-sdk`、`openclaw-adapter`、`hermes-runtime-pool` 五个包，含 event-contracts/kernel/sdk/adapter/runtime-pool 多入口）。
-- Hermes 内核：`@orrix/agent-os/kernel`（原 `@hermesclaw/hermes-kernel` v0.1.0）。
-- 运行时池：`@orrix/agent-os/runtime-pool`（原 `@hermesclaw/hermes-runtime-pool` v0.1.0，M2 MVP 已完成）。
-- Edge 执行层适配器：`@orrix/agent-os/adapter`（原 `@hermesclaw/openclaw-adapter` v0.2.0）。
-- AGENTS.md：V3.44.04-dev。
-- Industry Pack：
-  - `foreign-trade` v1.2.0。
-  - `industry-intelligence-v2` v2.0.0。
+## 相关章节（Code Wiki 导航）
 
-## 常见任务
+本文件是 Code Wiki 十三篇之一。全部文件：
 
-最常见操作的快速参考，请参阅 [17-runtime.md](./17-runtime.md) 了解详细信息。
-
-- 本地开发：`pnpm install`，然后 `pnpm dev`（Next.js + Turbopack）。
-- 类型检查：`pnpm exec tsc --noEmit`。
-- 棉绒：`pnpm lint`。
-- 测试：`pnpm test`。
-- 迁移：`pnpm db:generate`。
-- 评论包：`pnpm review:export`。
+- [README.md](./README.md) - Code Wiki 入口与总索引
+- [00-overview](./00-overview.md) - 产品定位与总体概览（本篇）
+- [01-architecture](./01-architecture.md) - 整体架构与三域
+- [02-monorepo](./02-monorepo.md) - 代码组织与依赖
+- [03-database](./03-database.md) - 数据模型总览
+- [04-frontend](./04-frontend.md) - 前端与渲染
+- [05-api-server](./05-api-server.md) - API 服务层
+- [06-agents-governance](./06-agents-governance.md) - Agent 与治理
+- [07-chat-search-memory](./07-chat-search-memory.md) - 对话/搜索/记忆
+- [08-connectors-channels](./08-connectors-channels.md) - 连接器与渠道
+- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/插件
+- [10-sidecars](./10-sidecars.md) - 运行时池与边车
+- [11-run-deploy](./11-run-deploy.md) - 运行与部署
