@@ -6,17 +6,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# FIND-04 修复（2026-09-07）：全部第三方 Action 按 commit SHA 锁定——tag/分支引用可被
+# 上游仓库覆盖或劫持，SHA 不可变；版本升级改由 dependabot（.github/dependabot.yml）
+# 以 PR 形式提议、经评审合入。服务容器镜像同样按 registry digest 锁定（floating tag
+# 每次拉取内容可变，供应链不可控）。
+
 jobs:
   # ── 三域边界检查 ────────────────────────────────
   domain-boundary:
     name: 三域边界检查
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
           node-version: '22.20'
@@ -39,11 +44,11 @@ jobs:
     name: TypeScript 类型检查
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.20'
           cache: 'pnpm'
@@ -55,11 +60,11 @@ jobs:
     name: ESLint 检查
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.20'
           cache: 'pnpm'
@@ -77,11 +82,11 @@ jobs:
       AUTH_SECRET: "ci-build-secret-not-used-in-runtime"
       NODE_ENV: "production"
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.20'
           cache: 'pnpm'
@@ -92,7 +97,7 @@ jobs:
         run: pnpm build
       - name: 上传构建产物（失败诊断用）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: build-logs
           path: |
@@ -105,11 +110,11 @@ jobs:
     name: 全局测试 (vitest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
           node-version: '22.20'
@@ -125,7 +130,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15-bookworm
+        # FIND-04 修复（2026-09-07）：按 digest 锁定 postgres:15-bookworm（多架构 index），
+        # 防止 floating tag 背后的镜像内容变更
+        image: postgres:15-bookworm@sha256:5d1d70e254e3c5d7d76847a9deebb18478cd518df37abf6b278d4bdb1fe5d96c
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -140,11 +147,11 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
           version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
           node-version: '22.20'
@@ -185,10 +192,29 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # ── FIND-04 修复（2026-09-07）：依赖漏洞审计门禁 ──
+  # 门禁等级：--audit-level=high（critical/high 阻断合并与发布；moderate/low 仅输出不阻断，
+  # 避免噪声疲劳）。审计只需 pnpm-lock.yaml，无需 node_modules 安装，秒级完成。
+  # 显式 --registry=npmjs：CI runner 默认即官方源，此处显式声明以防组织/全局 npmrc
+  # 注入镜像源（部分镜像无 audit 端点，会假失败）。
+  dependency-audit:
+    name: 依赖漏洞审计 (pnpm audit ≥high 阻断)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - name: pnpm audit（critical/high 阻断）
+        run: pnpm --registry=https://registry.npmjs.org audit --audit-level=high

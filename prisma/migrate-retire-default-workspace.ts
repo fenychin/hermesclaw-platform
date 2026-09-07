@@ -129,14 +129,65 @@ async function main() {
     for (const t of tables) {
       if (t === 'WorkspaceMember' || t === 'Workspace') continue
       if (t === 'Agent') {
+        // P0 修复（2026-09-07 审查）：废弃 `id LIKE 'default:%'` = 平台资产 的启发式判据。
+        //   缺陷：installPack 的 toScopedId() 同样生成 `<workspaceId>:<agentId>` 形态，
+        //   当管理员安装在共享 default 工作区时，其行业包智能体主键恰为 `default:agent-00X`，
+        //   被本迁移误判为平台预置资产迁入 ws-system（成员数 0 → 页面永久不可见），
+        //   且仅改写 SkillBinding.workspaceId、未改写 agentId，遗留 53 行悬空绑定。
+        //   新判据：仅当该 `default:` 前缀 Agent 未被任何行业包安装记录声明时，才视为平台资产；
+        //   凡包声明过的，一律归 admin 个人沙箱。
         const n1 = await tx.$executeRawUnsafe(
-          `UPDATE "Agent" SET "workspaceId" = '${SYSTEM_WORKSPACE_ID}' WHERE "workspaceId" = '${LEGACY_WS}' AND "id" LIKE 'default:%'`,
+          `UPDATE "Agent" SET "workspaceId" = '${SYSTEM_WORKSPACE_ID}'
+            WHERE "workspaceId" = '${LEGACY_WS}' AND "id" LIKE 'default:%'
+              AND NOT EXISTS (
+                SELECT 1 FROM "IndustryPackInstallation" i
+                 WHERE i."manifest" -> 'agents' @>
+                       jsonb_build_array(jsonb_build_object('id', substring("Agent"."id" from 9)))
+              )`,
         )
         const n2 = await tx.$executeRawUnsafe(
           `UPDATE "Agent" SET "workspaceId" = '${ADMIN_SANDBOX_WORKSPACE_ID}' WHERE "workspaceId" = '${LEGACY_WS}'`,
         )
-        if (n1 > 0) migrated.push({ table: 'Agent(default:*)', rows: n1, target: SYSTEM_WORKSPACE_ID })
+        if (n1 > 0) migrated.push({ table: 'Agent(平台预置，非包声明)', rows: n1, target: SYSTEM_WORKSPACE_ID })
         if (n2 > 0) migrated.push({ table: 'Agent', rows: n2, target: ADMIN_SANDBOX_WORKSPACE_ID })
+
+        // 包声明过的 default: 前缀 Agent：主键必须同步改为 ws-admin: 形态，否则
+        // installPack / uninstallPack / rollbackPack 按 workspaceId 推导 toScopedId 时
+        // 找不到实体；其 SkillBinding.agentId 亦须同步重指向。
+        // 注意：SkillBinding.agentId 外键为 IMMEDIATE 非延迟约束，直接 UPDATE 父表主键或
+        // 先改子表都会即刻违反外键，必须「INSERT 复制新行 → 重指向子表 → DELETE 旧行」。
+        const renames = await tx.$queryRawUnsafe<Array<{ from_id: string; to_id: string }>>(
+          `SELECT a."id" AS from_id, '${ADMIN_SANDBOX_WORKSPACE_ID}:' || substring(a."id" from 9) AS to_id
+             FROM "Agent" a
+            WHERE a."workspaceId" = '${ADMIN_SANDBOX_WORKSPACE_ID}' AND a."id" LIKE 'default:%'`,
+        )
+        let renamed = 0
+        let rebound = 0
+        if (renames.length > 0) {
+          const colRows = await tx.$queryRawUnsafe<Array<{ column_name: string }>>(
+            `SELECT column_name FROM information_schema.columns
+              WHERE table_name = 'Agent' AND table_schema = 'public' ORDER BY ordinal_position`,
+          )
+          const passthrough = colRows.map((c) => c.column_name).filter((c) => c !== 'id' && c !== 'workspaceId')
+          const insertCols = ['id', 'workspaceId', ...passthrough].map((c) => `"${c}"`).join(', ')
+          const selectCols = passthrough.map((c) => `"${c}"`).join(', ')
+          for (const r of renames) {
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "Agent" (${insertCols}) SELECT '${r.to_id}', '${ADMIN_SANDBOX_WORKSPACE_ID}', ${selectCols} FROM "Agent" WHERE "id" = '${r.from_id}'`,
+            )
+            rebound += await tx.$executeRawUnsafe(
+              `UPDATE "SkillBinding" SET "agentId" = '${r.to_id}' WHERE "agentId" = '${r.from_id}'`,
+            )
+            await tx.$executeRawUnsafe(
+              `UPDATE "AgentLog" SET "agentId" = '${r.to_id}' WHERE "agentId" = '${r.from_id}'`,
+            )
+            renamed += await tx.$executeRawUnsafe(`DELETE FROM "Agent" WHERE "id" = '${r.from_id}'`)
+          }
+        }
+        if (renamed > 0) {
+          migrated.push({ table: 'Agent(包实体主键 scoped 化)', rows: renamed, target: ADMIN_SANDBOX_WORKSPACE_ID })
+          console.log(`  [特判] 包实体主键 scoped 化 ${renamed} 行，SkillBinding 重指向 ${rebound} 行`)
+        }
         continue
       }
       if (t === 'Workflow') {
