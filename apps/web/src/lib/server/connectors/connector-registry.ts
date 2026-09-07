@@ -98,9 +98,14 @@ export async function registerConnectorToCapability(
       version: meta.defaultVersion,
       registered: true,
     }
-  } catch (err: any) {
+  } catch (err) {
+    // err 为 unknown：仅读取 name 判断「已注册 / 未建表」（ErrorLike 最小字段）
+    const errName =
+      typeof err === "object" && err !== null && "name" in err && typeof err.name === "string"
+        ? err.name
+        : undefined
     // 幂等：已注册则跳过
-    if (err?.name === "CapabilityAlreadyRegisteredError") {
+    if (errName === "CapabilityAlreadyRegisteredError") {
       return {
         connectorType,
         capabilityId,
@@ -111,7 +116,7 @@ export async function registerConnectorToCapability(
     }
 
     // CapabilityNotFoundError：需要先在 Connector 表创建记录
-    if (err?.name === "CapabilityNotFoundError") {
+    if (errName === "CapabilityNotFoundError") {
       return {
         connectorType,
         capabilityId,

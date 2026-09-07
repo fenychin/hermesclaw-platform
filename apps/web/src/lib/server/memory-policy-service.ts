@@ -13,6 +13,7 @@ import { writeAuditLog } from "./audit"
 import { logger } from "@/lib/logger"
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import type { MemoryPolicy } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 
 // ==============================
 // 常量
@@ -257,7 +258,7 @@ export class MemoryPolicyService {
           policySnapshotVersion: previousPolicy.version,
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h
           creator: actor,
-        } as any, {
+        }, {
           writeAuditLog: async (auditInput) => {
             await writeAuditLog(auditInput)
           },
@@ -278,7 +279,7 @@ export class MemoryPolicyService {
     try {
       await prisma.workspace.update({
         where: { id: workspaceId },
-        data: { memoryPolicy: newPolicy as any },
+        data: { memoryPolicy: newPolicy as Prisma.InputJsonValue },
       })
     } catch (err) {
       // 失败回滚：写 AuditLog memory.policy.rollback

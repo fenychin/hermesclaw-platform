@@ -8,7 +8,7 @@
  * 迁移依据：ROUTE_CONVENTION.md §4 备选位置 "apps/web/src/lib/server/*"（Next.js 强耦合服务）。
  * 核心三域逻辑（SSE 流式、工具调用闭环）仍在 packages/hermes-kernel/src/handlers/chat-handler.ts。
  */
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import { selectModel } from "@/lib/server/model-router";
 import { openChatStream } from "@/lib/server/llm-provider";
 import { withLlmUsageContext } from "@/lib/server/llm-usage-context";
@@ -95,7 +95,6 @@ async function buildCapsuleForChat(params: {
 }
 
 function simpleHash(text: string): string {
-  const { createHash } = require("crypto");
   return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
@@ -370,11 +369,18 @@ export async function handleChatPost(
   //      注意：pluginSkillIds 既含 EXTERNAL 插件 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
   //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
   // 校验：workspace 隔离 + status=active，失败静默降级不阻断对话。
+  // FIND-02 修复（2026-09-07）：交付型意图信号 deliverableIntent 供 kernel 门控
+  // HTML_GENERATION_SYSTEM_PROMPT 注入（纯问答不再常驻支付 ~1.5-2k tokens）。
+  let deliverableIntent = false;
   try {
-    // 平台预装（vendored）技能物化：首次对话时把仓库内置技能（guizang-ppt-skill 等）
-    // 幂等落库为 EXTERNAL 技能，使其进入下方 P2 常驻目录与 + 菜单选择器
-    // （进程内缓存命中后零开销；失败静默降级不阻断对话）。
-    await ensureVendoredSkillsForWorkspace(ctx.workspaceId);
+    // FIND-03 修复（2026-09-07）：vendored 技能物化移出请求热路径，改为后台 fire-and-forget，
+    // 首聊延迟不再受磁盘读 + DB upsert 影响；失败由后台自动重试，不阻断对话。
+    void ensureVendoredSkillsForWorkspace(ctx.workspaceId).catch((err) => {
+      logger.warn("[chat/route] vendored 技能后台物化失败（下次对话重试）", {
+        workspaceId: ctx.workspaceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 
     const pluginSkills = await prisma.skill.findMany({
       where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
@@ -393,6 +399,7 @@ export async function handleChatPost(
     // P1 显式挂载（完整 SKILL.md，仅勾选项；覆盖插件与技能全部来源）
     const p1Ids = p.pluginSkillIds?.filter(Boolean) ?? [];
     if (p1Ids.length > 0) {
+      deliverableIntent = true;
       const mountedSkills = await prisma.skill.findMany({
         where: { workspaceId: ctx.workspaceId, id: { in: p1Ids }, status: "active" },
         select: { id: true, name: true, description: true, skillMdContent: true, source: true },
@@ -410,6 +417,22 @@ export async function handleChatPost(
     }
   } catch (err) {
     logger.warn("[chat/route] 插件/技能注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
+  }
+
+  // FIND-02 修复（2026-09-07）：交付型意图信号计算（纯规则、零 LLM 延迟）。
+  // 三个来源取或：① 规则分类器命中交付型关键词（含 PPT/HTML/演示文稿/网页等 HTML 交付词）
+  // ② 深度研究模式（deep_research 产出必为交付物）③ 用户显式挂载了技能/插件。
+  // 另有兜底在 kernel 侧：请求自带 ```html/```svg 围栏时同样注入（多轮修图场景）。
+  try {
+    const deliverableKeywords = /HTML|网页|PPT|幻灯片|演示文稿|slides?|presentation|report\s*page/i;
+    if (
+      (userQuery && (classifyChatIntent(userQuery).decision === "deliverable" || deliverableKeywords.test(userQuery))) ||
+      p.frontendPrimary === "deep_research"
+    ) {
+      deliverableIntent = true;
+    }
+  } catch {
+    // 分类失败不阻断对话，仅退化为不注入（kernel 侧 ```html 围栏兜底仍生效）
   }
 
   writeAuditLog({
@@ -503,6 +526,7 @@ export async function handleChatPost(
       systemPrompt: p.systemPrompt || chatPromptKey,
       capsuleId: resolvedCapsuleId, projectId: p.projectId ?? undefined, tenantId: ctx.workspaceId,
       liveBrowserSessionId: p.liveBrowserSessionId, agentId: p.agentId ?? undefined, agentConfig,
+      deliverableIntent,
     },
     {
       openStream: (o: any, od: any) => {

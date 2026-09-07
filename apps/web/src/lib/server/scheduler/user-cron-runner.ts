@@ -46,6 +46,11 @@ import { env } from "@/lib/env";
 /** 单 tick 最多处理的任务数（防雪崩） */
 const MAX_TASKS_PER_TICK = 50;
 
+function extractErrorMessage(err: unknown): string | undefined {
+  const msg = (err as { message?: unknown } | null | undefined)?.message;
+  return typeof msg === "string" ? msg : undefined;
+}
+
 /**
  * Phase R 决议落地（最高指令 — 复用上游能力）：
  * 自动化任务复用会话框【深度研究】同款 Python research-service（planner + execution agents + aggregator 三阶段）。
@@ -101,11 +106,11 @@ async function callResearchService(query: string): Promise<ResearchServiceRespon
     }
 
     return (await res.json()) as ResearchServiceResponse;
-  } catch (err: any) {
+  } catch (err) {
     // Python 服务不可达是常见情况(本地未启动),降级到 multiSearch
     logger.warn("[user-cron-runner] research-service 不可达,降级到 multiSearch 路径", {
       serviceUrl,
-      error: err?.message ?? "未知错误",
+      error: extractErrorMessage(err) ?? "未知错误",
     });
     return null;
   }
@@ -134,10 +139,10 @@ export async function getWorkspaceOwnerEmails(workspaceId: string): Promise<stri
     return owners
       .map((o) => o.user?.email)
       .filter((email): email is string => typeof email === "string" && email.length > 0);
-  } catch (err: any) {
+  } catch (err) {
     logger.warn("[user-cron-runner] 获取 workspace owner 邮箱失败", {
       workspaceId,
-      error: err?.message ?? "未知错误",
+      error: extractErrorMessage(err) ?? "未知错误",
     });
     return [];
   }
@@ -375,10 +380,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             scheduleId: zombie.scheduleId,
             triggeredAt: zombie.triggeredAt,
           });
-        } catch (recoverErr: any) {
+        } catch (recoverErr) {
           logger.warn("[user-cron-runner] 僵尸回收失败", {
             executionId: zombie.id,
-            error: recoverErr?.message ?? "未知错误",
+            error: extractErrorMessage(recoverErr) ?? "未知错误",
           });
         }
       }
@@ -386,10 +391,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
       if (zombies.length > 0) {
         logger.info("[user-cron-runner] 僵尸执行检测完成", { recovered: zombies.length });
       }
-    } catch (zombieScanErr: any) {
+    } catch (zombieScanErr) {
       // 僵尸检测失败不影响主 tick 流程
       logger.warn("[user-cron-runner] 僵尸检测扫描失败", {
-        error: zombieScanErr?.message ?? "未知错误",
+        error: extractErrorMessage(zombieScanErr) ?? "未知错误",
       });
     }
 
@@ -499,10 +504,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             where: { id: execution.id },
             data: { workflowRunId },
           }).catch(() => {});
-        } catch (wfErr: any) {
+        } catch (wfErr) {
           logger.warn("[user-cron-runner] WorkflowRun 启动失败，降级为记录模式", {
             scheduleId: task.id,
-            error: wfErr?.message,
+            error: extractErrorMessage(wfErr),
           });
         }
 
@@ -565,11 +570,11 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
                   const multiResult = await multiSearch(searchQuery, 10, false);
                   searchMode = `multiSearch(${multiResult.enginesUsed.join("+")})`;
                   searchContext = formatMultiSearchResult(multiResult, searchQuery);
-                } catch (multiErr: any) {
+                } catch (multiErr) {
                   // multiSearch 全部引擎失败 → 降级到 Tavily → DuckDuckGo
                   logger.warn("[user-cron-runner] multiSearch 全部引擎失败，降级到 Tavily/DDG", {
                     scheduleId: task.id,
-                    error: multiErr?.message,
+                    error: extractErrorMessage(multiErr),
                   });
 
                   if (isTavilyAvailable()) {
@@ -591,10 +596,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
                       if (tavilyResult.answer) {
                         searchContext = `## AI 摘要\n${tavilyResult.answer}\n\n${searchContext}`;
                       }
-                    } catch (tavilyErr: any) {
+                    } catch (tavilyErr) {
                       logger.warn("[user-cron-runner] Tavily 也失败，最终降级到 DuckDuckGo", {
                         scheduleId: task.id,
-                        error: tavilyErr?.message,
+                        error: extractErrorMessage(tavilyErr),
                       });
                       const ddgRaw = await searchDuckDuckGo(searchQuery);
                       searchMode = "DuckDuckGo";
@@ -622,10 +627,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
                 });
               }
               // 不截断输出，保留完整内容供弹窗查看
-            } catch (llmErr: any) {
+            } catch (llmErr) {
               logger.warn("[user-cron-runner] LLM 调用失败，降级为模板描述", {
                 scheduleId: task.id,
-                error: llmErr?.message,
+                error: extractErrorMessage(llmErr),
               });
               executionOutput = `任务已触发：${tpl.description}`;
             }
@@ -641,10 +646,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
               userPrompt,
               maxTokens: 400,
             });
-          } catch (llmErr: any) {
+          } catch (llmErr) {
             logger.warn("[user-cron-runner] 手动任务 LLM 调用失败", {
               scheduleId: task.id,
-              error: llmErr?.message,
+              error: extractErrorMessage(llmErr),
             });
             executionOutput = `定时任务「${task.name}」已触发。${task.description ? `任务描述：${task.description}` : "建议关联任务模板以获得更丰富的执行结果。"}`;
           }
@@ -691,17 +696,17 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           scheduleId: task.id,
           executionId: execution.id,
           notifyChannels: task.notifyChannels,
-        }).catch((err: any) => {
+        }).catch((err: unknown) => {
           logger.warn("[user-cron-runner] 多通道通知失败(成功路径)", {
             scheduleId: task.id,
-            error: err?.message ?? "未知错误",
+            error: extractErrorMessage(err) ?? "未知错误",
           });
         });
-      } catch (err: any) {
+      } catch (err) {
         result.failed++;
         logger.error("[user-cron-runner] 任务执行失败", {
           scheduleId: task.id,
-          error: err?.message ?? "未知错误",
+          error: extractErrorMessage(err) ?? "未知错误",
         });
 
         // v3.00.18.04-beta: 失败时更新 ScheduleExecution 状态为 failed
@@ -714,14 +719,14 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
                 status: "failed",
                 finishedAt: new Date(),
                 lastHeartbeatAt: new Date(),
-                errorMessage: err?.message ?? "未知错误",
+                errorMessage: extractErrorMessage(err) ?? "未知错误",
               },
             });
-          } catch (updateErr: any) {
+          } catch (updateErr) {
             logger.warn("[user-cron-runner] 失败状态更新失败,可能已被超时检测标记", {
               scheduleId: task.id,
               executionId: execution.id,
-              error: updateErr?.message ?? "未知错误",
+              error: extractErrorMessage(updateErr) ?? "未知错误",
             });
           }
         }
@@ -731,7 +736,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           action: AuditAction.SCHEDULE_EXECUTION_FAILED,
           targetType: "userSchedule",
           targetId: task.id,
-          detail: `定时任务 "${task.name}" 执行失败：${err?.message ?? "未知错误"}`,
+          detail: `定时任务 "${task.name}" 执行失败：${extractErrorMessage(err) ?? "未知错误"}`,
           riskLevel: "medium",
           workspaceId: task.workspaceId,
         });
@@ -742,14 +747,14 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           taskName: task.name,
           taskDescription: task.description,
           status: "failed",
-          errorMessage: err?.message ?? "未知错误",
+          errorMessage: extractErrorMessage(err) ?? "未知错误",
           scheduleId: task.id,
           executionId: execution?.id ?? "unknown",
           notifyChannels: task.notifyChannels,
-        }).catch((mailErr: any) => {
+        }).catch((mailErr: unknown) => {
           logger.warn("[user-cron-runner] 多通道通知失败(失败路径)", {
             scheduleId: task.id,
-            error: mailErr?.message ?? "未知错误",
+            error: extractErrorMessage(mailErr) ?? "未知错误",
           });
         });
       }
@@ -765,9 +770,9 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
         }
       }),
     );
-  } catch (err: any) {
+  } catch (err) {
     logger.error("[user-cron-runner] tick 整体失败", {
-      error: err?.message ?? "未知错误",
+      error: extractErrorMessage(err) ?? "未知错误",
     });
   }
 

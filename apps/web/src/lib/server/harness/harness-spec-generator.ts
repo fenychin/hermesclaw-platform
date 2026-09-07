@@ -12,6 +12,7 @@
  */
 import type { z } from "zod";
 import { HarnessSpecGenerateSchema } from "@orrix/agent-os/event-contracts";
+import type { Prisma, PrismaClient } from "@/generated/prisma-v3/client";
 
 /**
  * 输入类型：在 schema 推导基础上扩展 workspaceId（schema 不含此字段，
@@ -41,9 +42,15 @@ export interface HarnessSpecGenerateResult {
 }
 
 export interface HarnessSpecGenerateDeps {
-  prisma: any;
+  /** 依赖注入的 Prisma 客户端（仅使用 skill / connector / evolutionLog 的 findMany 查询） */
+  prisma: PrismaClient;
   callLlm: (systemPrompt: string, userPrompt: string) => Promise<string>;
 }
+
+/** DB 上下文检索行类型（与下方 select 对齐） */
+type SkillRefRow = { name: string; description: string; automationLevel: string; category: string | null };
+type ConnectorRefRow = { name: string; description: string; category: string | null };
+type EvolutionLogRefRow = { reason: string | null; reportMd: string | null };
 
 // ==============================
 // LLM Prompt 模板
@@ -161,7 +168,7 @@ export async function generateHarnessSpec(
   deps: HarnessSpecGenerateDeps,
 ): Promise<HarnessSpecGenerateResult> {
   // ---- Step 1: DB 上下文检索 ----
-  const skillWhere: Record<string, unknown> = {
+  const skillWhere: Prisma.SkillWhereInput = {
     workspaceId: input.workspaceId,
     status: "active",
   };
@@ -179,18 +186,18 @@ export async function generateHarnessSpec(
         category: true,
       },
       take: 10,
-    }),
+    }) as Promise<SkillRefRow[]>,
     deps.prisma.connector.findMany({
       where: { workspaceId: input.workspaceId, status: "available" },
       select: { name: true, description: true, category: true },
       take: 8,
-    }),
+    }) as Promise<ConnectorRefRow[]>,
     deps.prisma.evolutionLog.findMany({
       where: { workspaceId: input.workspaceId, triggered: true },
       orderBy: { createdAt: "desc" },
       select: { reason: true, reportMd: true },
       take: 3,
-    }),
+    }) as Promise<EvolutionLogRefRow[]>,
   ]);
 
   // ---- Step 2: 构造 user prompt ----
@@ -207,7 +214,7 @@ ${input.businessIntent}
 ${
   relevantSkills.length > 0
     ? relevantSkills
-        .map((s: any) => `- ${s.name}（${s.category}）: ${s.description}`)
+        .map((s) => `- ${s.name}（${s.category}）: ${s.description}`)
         .join("\n")
     : "（暂无已激活 Skill，请生成通用建议）"
 }
@@ -216,7 +223,7 @@ ${
 ${
   activeConnectors.length > 0
     ? activeConnectors
-        .map((c: any) => `- ${c.name}（${c.category}）: ${c.description}`)
+        .map((c) => `- ${c.name}（${c.category}）: ${c.description}`)
         .join("\n")
     : "（暂无已接入 Connector）"
 }
@@ -225,7 +232,7 @@ ${
 ${
   recentEvolutionLogs.length > 0
     ? recentEvolutionLogs
-        .map((l: any) => {
+        .map((l) => {
           const reason = l.reason ?? (l.reportMd ? String(l.reportMd).slice(0, 100) : "");
           return `- ${reason}`;
         })
@@ -264,17 +271,17 @@ ${
       suggestedActions: [
         ...relevantSkills
           .slice(0, 3)
-          .map((s: any) => `调用 ${s.name} 执行相关任务`),
+          .map((s) => `调用 ${s.name} 执行相关任务`),
         "记录操作日志供 Harness 审计",
         "高风险操作前请求人工确认",
       ],
       boundaries: {
-        canDo: relevantSkills.slice(0, 2).map((s: any) => s.name),
+        canDo: relevantSkills.slice(0, 2).map((s) => s.name),
         cannotDo: ["直接发起财务支付", "修改系统级配置", "删除历史数据"],
       },
       recommendedAutomationLevel: "L2",
-      requiredSkills: relevantSkills.slice(0, 3).map((s: any) => s.name),
-      requiredConnectors: activeConnectors.slice(0, 2).map((c: any) => c.name),
+      requiredSkills: relevantSkills.slice(0, 3).map((s) => s.name),
+      requiredConnectors: activeConnectors.slice(0, 2).map((c) => c.name),
     };
   }
 

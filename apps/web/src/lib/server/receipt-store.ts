@@ -17,6 +17,7 @@
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
+import type { ActionReceipt as ActionReceiptRow, Prisma } from "@/generated/prisma-v3/client"
 import type { ActionReceipt as ActionReceiptContract } from "@orrix/agent-os/event-contracts"
 
 // ─── 写入 ────────────────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       idempotencyKey: input.idempotencyKey,
       outcome: input.outcome,
       executedAt: new Date(input.executedAt),
-      response: input.response as any,
+      response: input.response as Prisma.InputJsonValue,
       errorCode: input.errorCode ?? null,
       failureReason: input.failureReason ?? null,
       retryable: input.retryable ?? false,
@@ -321,7 +322,7 @@ export async function findMissingReceipts(
 
 // ─── 映射 ────────────────────────────────────────────────────────────────
 
-function mapRow(row: any): ActionReceiptContract {
+function mapRow(row: ActionReceiptRow): ActionReceiptContract {
   return {
     receiptId: row.receiptId,
     receiptHash: row.receiptHash ?? undefined,
@@ -329,9 +330,9 @@ function mapRow(row: any): ActionReceiptContract {
     workflowRunId: row.workflowRunId,
     connectorId: row.connectorId,
     idempotencyKey: row.idempotencyKey,
-    outcome: row.outcome,
+    outcome: row.outcome as "success" | "failure",
     executedAt: row.executedAt.toISOString(),
-    response: row.response ?? {},
+    response: (row.response ?? {}) as Record<string, unknown>,
     errorCode: row.errorCode ?? undefined,
     failureReason: row.failureReason ?? undefined,
     retryable: row.retryable ?? undefined,
@@ -343,7 +344,7 @@ function mapRow(row: any): ActionReceiptContract {
   }
 }
 
-function mapEnrichedRow(row: any): EnrichedReceipt {
+function mapEnrichedRow(row: ActionReceiptRow): EnrichedReceipt {
   return {
     receiptId: row.receiptId,
     receiptHash: row.receiptHash ?? null,
@@ -351,9 +352,9 @@ function mapEnrichedRow(row: any): EnrichedReceipt {
     workflowRunId: row.workflowRunId,
     connectorId: row.connectorId,
     idempotencyKey: row.idempotencyKey,
-    outcome: row.outcome,
+    outcome: row.outcome as "success" | "failure",
     executedAt: row.executedAt.toISOString(),
-    response: row.response ?? undefined,
+    response: (row.response ?? undefined) as Record<string, unknown> | undefined,
     errorCode: row.errorCode ?? undefined,
     failureReason: row.failureReason ?? undefined,
     retryable: row.retryable ?? false,

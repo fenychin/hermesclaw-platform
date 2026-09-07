@@ -28,8 +28,9 @@
  */
 
 import crypto from "crypto"
-import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { GatewayClient } from "./gateway-client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { createExecutionEvent } from "@orrix/agent-os/adapter"
 
 // ============================================================
@@ -637,7 +638,7 @@ export async function registerChannelConfig(
   const automationLevel = requiresApproval ? "L3" : "L2"
 
   // ─── 1. 构建 TaskEnvelope（§3.3 13 必备字段） ───────────────────────
-  const envelope = {
+  const envelope: TaskEnvelope = {
     taskId,
     workflowRunId,
     workspaceId: input.workspaceId,
@@ -655,7 +656,7 @@ export async function registerChannelConfig(
     callbackTarget: "workflow-callback",
     policySnapshotVersion: "1.0.0",
     version: "1.0",
-  } as any
+  }
 
   // ─── 2. 创建 WorkflowRun 记录 ──────────────────────────────────────
   try {
@@ -685,7 +686,7 @@ export async function registerChannelConfig(
         status: "running",
         mode: "sequential",
         triggeredBy: actor,
-        envelopeSnapshot: envelope as any,
+        envelopeSnapshot: envelope as Prisma.InputJsonValue,
         startedAt: new Date(),
       },
     })
@@ -708,9 +709,12 @@ export async function registerChannelConfig(
   // ─── 3. 执行护栏检查（§5.2 automation gate） ───────────────────────
   try {
     await validateTaskAutomationLevel(envelope, actor)
-  } catch (err: any) {
+  } catch (err) {
     // ─── 4. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
-    if (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截")) {
+    if (
+      err instanceof Error &&
+      (err.name === "GuardrailViolationError" || err.message.includes("安全护栏拦截"))
+    ) {
       const { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } = await import("@/lib/server/approval")
       let checkpointId: string
       try {
@@ -726,7 +730,7 @@ export async function registerChannelConfig(
           policySnapshotVersion: "1.0.0",
           expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
           creator: actor,
-        } as any)
+        })
         checkpointId = checkpoint.checkpointId
       } catch (e) {
         // 审批点创建失败 → 更新 WorkflowRun 为 failed 并返回
@@ -788,7 +792,7 @@ export async function registerChannelConfig(
     taskId,
     workflowRunId,
     runtimeId: "openclaw-channel-adapter",
-    eventType: "run.started" as any,
+    eventType: "run.started",
     status: "started",
     payload: { channelId: input.channelId, channelType: input.channelType },
     connectorId: input.channelId,
@@ -802,7 +806,7 @@ export async function registerChannelConfig(
       eventType: "run.started",
       status: "started",
       timestamp: new Date(),
-      payload: startEvent.payload as any,
+      payload: startEvent.payload as Prisma.InputJsonValue,
       connectorId: input.channelId,
       version: "1.0",
       workspaceId: input.workspaceId,
@@ -856,7 +860,7 @@ export async function registerChannelConfig(
       taskId,
       workflowRunId,
       runtimeId: "openclaw-channel-adapter",
-      eventType: "run.completed" as any,
+      eventType: "run.completed",
       status: "completed",
       payload: { channelId: input.channelId, leaseId },
       connectorId: input.channelId,
@@ -870,7 +874,7 @@ export async function registerChannelConfig(
         eventType: "run.completed",
         status: "completed",
         timestamp: new Date(),
-        payload: completeEvent.payload as any,
+        payload: completeEvent.payload as Prisma.InputJsonValue,
         connectorId: input.channelId,
         version: "1.0",
         workspaceId: input.workspaceId,
@@ -934,7 +938,7 @@ export async function registerChannelConfig(
       taskId,
       workflowRunId,
       runtimeId: "openclaw-channel-adapter",
-      eventType: "run.failed" as any,
+      eventType: "run.failed",
       status: "failed",
       payload: { channelId: input.channelId, error: errorMessage },
       connectorId: input.channelId,
@@ -949,7 +953,7 @@ export async function registerChannelConfig(
         eventType: "run.failed",
         status: "failed",
         timestamp: new Date(),
-        payload: failEvent.payload as any,
+        payload: failEvent.payload as Prisma.InputJsonValue,
         connectorId: input.channelId,
         version: "1.0",
         workspaceId: input.workspaceId,

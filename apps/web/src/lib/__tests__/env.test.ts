@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import os from "node:os";
+import path from "node:path";
 
 vi.mock("server-only", () => ({}));
 
@@ -99,5 +101,83 @@ describe("verifyRequiredEnv", () => {
     process.env.DISABLE_TURNSTILE = "true";
     const errors = verifyRequiredEnv();
     expect(errors).not.toContain("DISABLE_TURNSTILE must not be enabled in production");
+  });
+
+  // ===== FIND-05（2026-09-07）：布尔开关严格语义校验 =====
+
+  it("FIND-05: 布尔开关设为 \"1\" 应报告严格语义错误", () => {
+    process.env.HTML_PROMPT_ALWAYS_ON = "1";
+    const errors = verifyRequiredEnv();
+    expect(
+      errors.some((e) => e.includes('HTML_PROMPT_ALWAYS_ON must be "true" or "false"')),
+    ).toBe(true);
+  });
+
+  it("FIND-05: 布尔开关设为 \"yes\"（大小写变体）应报告错误", () => {
+    process.env.SMTP_TLS = "yes";
+    process.env.VENDORED_SKILL_SYNC_ENABLED = "True";
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes('SMTP_TLS must be "true" or "false"'))).toBe(true);
+    expect(
+      errors.some((e) => e.includes('VENDORED_SKILL_SYNC_ENABLED must be "true" or "false"')),
+    ).toBe(true);
+  });
+
+  it("FIND-05: 全部 5 个布尔开关逐个设置非法值均应报告错误", () => {
+    const flags = [
+      "HTML_PROMPT_ALWAYS_ON",
+      "VENDORED_SKILL_SYNC_ENABLED",
+      "SMTP_TLS",
+      "SMTP_SSL",
+      "SMTP_ALLOW_INSECURE_TLS",
+    ];
+    for (const flag of flags) {
+      process.env[flag] = "on"; // 非法值
+      const errors = verifyRequiredEnv();
+      expect(
+        errors.some((e) => e.includes(`${flag} must be "true" or "false"`)),
+        `${flag} = "on" 应被拒绝`,
+      ).toBe(true);
+      delete process.env[flag];
+    }
+  });
+
+  it("FIND-05: 布尔开关合法值 true/false 及未设置均不应报错", () => {
+    process.env.HTML_PROMPT_ALWAYS_ON = "true";
+    process.env.SMTP_TLS = "false";
+    // SMTP_SSL / SMTP_ALLOW_INSECURE_TLS / VENDORED_SKILL_SYNC_ENABLED 保持未设置
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes('must be "true" or "false"'))).toBe(false);
+  });
+
+  // ===== FIND-05（2026-09-07）：SKILLS_ROOT 存在性校验 =====
+
+  it("FIND-05: SKILLS_ROOT 指向不存在的路径应报告不可访问错误", () => {
+    process.env.SKILLS_ROOT = path.join(os.tmpdir(), "hermesclaw-env-test-not-exist-xyz");
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("SKILLS_ROOT is set but not accessible"))).toBe(true);
+  });
+
+  it("FIND-05: SKILLS_ROOT 指向文件而非目录应报告错误", () => {
+    // process.execPath 为 node 可执行文件本身，保证存在且是文件
+    process.env.SKILLS_ROOT = process.execPath;
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("SKILLS_ROOT is set but is not a directory"))).toBe(true);
+  });
+
+  it("FIND-05: SKILLS_ROOT 指向真实目录不应报错", () => {
+    process.env.SKILLS_ROOT = os.tmpdir();
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("SKILLS_ROOT"))).toBe(false);
+  });
+
+  it("FIND-05: SKILLS_ROOT 未设置或空白字符串不应报错", () => {
+    delete process.env.SKILLS_ROOT;
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("SKILLS_ROOT"))).toBe(false);
+
+    process.env.SKILLS_ROOT = "   ";
+    const errors2 = verifyRequiredEnv();
+    expect(errors2.some((e) => e.includes("SKILLS_ROOT"))).toBe(false);
   });
 });

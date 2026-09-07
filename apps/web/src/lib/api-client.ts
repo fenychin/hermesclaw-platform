@@ -37,24 +37,42 @@ export class ConfirmationRequiredError extends Error {
   }
 }
 
+interface ApiFetchError extends Error {
+  status?: number
+  isNonJson?: boolean
+  isParseError?: boolean
+  errorCode?: string
+  responseMessage?: string | null
+}
+
+interface ProjectDetailRecord {
+  id: string
+  name: string
+  status: string
+  country?: string | null
+  relatedClient?: string | null
+  [key: string]: unknown
+}
+
 async function apiFetch<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
   const isFormData = options?.body instanceof FormData
-  const defaultHeaders = isFormData ? {} : { "Content-Type": "application/json" }
+  const defaultHeaders: Record<string, string> = isFormData ? {} : { "Content-Type": "application/json" }
 
   // P2-1C 修复：自动注入 x-workspace-id header（从 Zustand store 读取，非 hook 调用）
   // workspaceId 由 WorkspaceProvider 在客户端 mount 后同步到 store
   const workspaceId = useUser.getState().workspaceId
 
+  const headers: Record<string, string> = {
+    ...defaultHeaders,
+    "x-workspace-id": workspaceId,
+    ...((options?.headers || {}) as Record<string, string>),
+  }
   const res = await fetch(path, {
     ...options,
-    headers: {
-      ...defaultHeaders,
-      "x-workspace-id": workspaceId,
-      ...(options?.headers || {}),
-    } as any,
+    headers,
   })
 
   // 先读 text，再 parse JSON —— Fetch body 只能读取一次
@@ -76,11 +94,11 @@ async function apiFetch<T>(
     ].join(" | ")
      
     console.error(`[apiFetch] 非 JSON 响应: ${summary}`)
-    const error = new Error(
+    const error: ApiFetchError = new Error(
       `服务端返回非 JSON 响应 (HTTP ${res.status}, content-type=${contentType.split(";")[0]})`,
     )
-    ;(error as any).status = res.status
-    ;(error as any).isNonJson = true
+    error.status = res.status
+    error.isNonJson = true
     throw error
   }
 
@@ -98,9 +116,9 @@ async function apiFetch<T>(
     ].join(" | ")
      
     console.error(`[apiFetch] JSON 解析失败: ${parseSummary}`)
-    const error = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
-    ;(error as any).status = res.status
-    ;(error as any).isParseError = true
+    const error: ApiFetchError = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
+    error.status = res.status
+    error.isParseError = true
     throw error
   }
 
@@ -115,10 +133,10 @@ async function apiFetch<T>(
     // 修复后：message 优先取 json.message（友好说明），errorCode 单独挂在 .errorCode 字段
     const errorCode = json.error || `HTTP_${res.status}`
     const friendlyMessage = json.message || json.error || `HTTP ${res.status}`
-    const error = new Error(friendlyMessage)
-    ;(error as any).status = res.status
-    ;(error as any).errorCode = errorCode
-    ;(error as any).responseMessage = json.message || null
+    const error: ApiFetchError = new Error(friendlyMessage)
+    error.status = res.status
+    error.errorCode = errorCode
+    error.responseMessage = json.message || null
     throw error
   }
 
@@ -267,9 +285,9 @@ export const apiClient = {
 
   getProject: (id: string) =>
     apiFetch<{
-      project: any
-      memories?: any[]
-      workflowRuns?: any[]
+      project: ProjectDetailRecord
+      memories?: Record<string, unknown>[]
+      workflowRuns?: Record<string, unknown>[]
     }>(`/api/projects/${id}`),
 
   createProject: (data: Record<string, unknown>) =>
@@ -390,7 +408,7 @@ export const apiClient = {
     convId: string,
     role: "user" | "assistant",
     content: string,
-    trace?: any,
+    trace?: unknown,
     assoc?: { taskId?: string | null; workflowRunId?: string | null; traceId?: string | null },
   ) =>
     apiFetch<{ message: unknown }>(

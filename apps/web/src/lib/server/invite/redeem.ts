@@ -49,6 +49,7 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { TaskEnvelopeSchema } from "@orrix/agent-os/event-contracts"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { fingerprintEmail } from "@/lib/server/invite/token-hash"
@@ -229,7 +230,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         industryId: envelope.industryId ?? null,
         agentId: envelope.agentId ?? null,
         actionType: envelope.actionType,
-        input: envelope.input as any, // Prisma Json 字段
+        input: envelope.input as Prisma.InputJsonValue, // Prisma Json 字段
         automationLevel: envelope.automationLevel,
         riskLevel: envelope.riskLevel,
         idempotencyKey: envelope.idempotencyKey,

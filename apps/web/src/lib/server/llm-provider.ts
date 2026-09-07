@@ -2152,7 +2152,7 @@ async function streamOpenAICompatShared({
   if (!res.ok) {
     const errBody = await res.text().catch(() => "")
     console.error(`[streamOpenAICompat] ${providerName} API 错误 ${res.status}:`, errBody.slice(0, 1000))
-    console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as any[])?.map((m: any) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
+    console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as Array<{ role?: string; content?: unknown; tool_calls?: unknown; tool_call_id?: unknown }>)?.map((m) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
     const classified = classifyUpstreamError(res.status)
     // 把上游原始错误体拼进消息（如 "model not exist"），便于区分模型名错/模型未开通/额度问题，
     // 避免用户只看到笼统的 "AI 服务请求失败 (404)"。
@@ -2392,8 +2392,11 @@ async function streamAnthropicShared({
     } else if (event.type === "content_block_delta" && event.delta) {
       if (event.delta.type === "text_delta" && event.delta.text) {
         await onDelta(event.delta.text, false)
-      } else if (event.delta.type === "thinking_delta" && (event.delta as any).thinking) {
-        await onDelta((event.delta as any).thinking, true)
+      } else if (event.delta.type === "thinking_delta") {
+        const thinking = (event.delta as { thinking?: string }).thinking
+        if (thinking) {
+          await onDelta(thinking, true)
+        }
       }
     } else if (event.type === "content_block_stop" && onToolCall) {
       // content_block_stop 时 block 已完整，检查是否为 tool_use

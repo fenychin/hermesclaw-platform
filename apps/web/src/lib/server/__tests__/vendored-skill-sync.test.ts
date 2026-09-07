@@ -5,16 +5,22 @@
  * 1. ensureVendoredSkillsForWorkspace：created / updated 幂等刷新 /
  *    非 vendored 类别冲突不覆盖 / inactive 不复活 / 目录缺失 no_source /
  *    进程内缓存命中零开销 / 失败不缓存下次重试 / 永不抛错；
- * 2. parseSkillMdFrontmatter：name/description 提取与围栏缺失兜底。
+ * 2. parseSkillMdFrontmatter：name/description 提取与围栏缺失兜底；
+ * 3. FIND-03 修复验证：特性开关默认关闭 / 开关显式开启才物化 /
+ *    SKILL.md 超体积上限拒绝落库 / 内容哈希版本绑定（unchanged 跳过写库）/
+ *    created/updated 写 AuditLog 留痕。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   VENDORED_CATEGORY_PREFIX,
   VENDORED_SKILLS,
   ensureVendoredSkillsForWorkspace,
+  isVendoredSkillSyncEnabled,
   parseSkillMdFrontmatter,
   resetVendoredSyncCacheForTests,
+  MAX_VENDORED_SKILL_MD_BYTES,
 } from "../vendored-skill-sync";
+import { createHash } from "node:crypto";
 
 const mockSkillFindUnique = vi.fn();
 const mockCreateSkillRecord = vi.fn();
@@ -24,6 +30,7 @@ const mockExistsSync = vi.fn();
 const mockStatSync = vi.fn();
 const mockLoggerInfo = vi.fn();
 const mockLoggerWarn = vi.fn();
+const mockWriteAuditLog = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -54,6 +61,10 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+vi.mock("@/lib/server/audit", () => ({
+  writeAuditLog: (...a: unknown[]) => mockWriteAuditLog(...a),
+}));
+
 const SKILL_MD = `---
 name: guizang-ppt-skill
 description: 生成横向翻页网页 PPT（单 HTML 文件）。
@@ -62,6 +73,11 @@ description: 生成横向翻页网页 PPT（单 HTML 文件）。
 # guizang-ppt-skill
 `;
 
+/** 与实现一致的内容版本哈希（vendored-<sha256 前 12 位>） */
+function expectedVersion(content: string): string {
+  return `vendored-${createHash("sha256").update(content).digest("hex").slice(0, 12)}`;
+}
+
 /** vendored 类别记录（DB 形态，对齐 findUnique 的 select 字段） */
 function vendoredRow(partial: Record<string, unknown> = {}) {
   return {
@@ -69,6 +85,7 @@ function vendoredRow(partial: Record<string, unknown> = {}) {
     category: `${VENDORED_CATEGORY_PREFIX}builtin`,
     source: "EXTERNAL",
     status: "active",
+    version: expectedVersion(SKILL_MD),
     ...partial,
   };
 }
@@ -76,14 +93,42 @@ function vendoredRow(partial: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetVendoredSyncCacheForTests();
-  // 默认：目录存在、SKILL.md 可读
+  // FIND-03：默认开启特性开关跑既有用例；开关本身的行为由专门用例验证
+  process.env.VENDORED_SKILL_SYNC_ENABLED = "true";
+  // 默认：目录存在、SKILL.md 可读（Buffer 形态，与实现的 byteLength 检查对齐）
   mockExistsSync.mockReturnValue(true);
   mockStatSync.mockReturnValue({ isDirectory: () => true });
-  mockReadFile.mockResolvedValue(SKILL_MD);
+  mockReadFile.mockResolvedValue(Buffer.from(SKILL_MD));
+  mockWriteAuditLog.mockResolvedValue(undefined);
+});
+
+describe("特性开关（FIND-03）", () => {
+  it("isVendoredSkillSyncEnabled：仅显式 true 生效", () => {
+    process.env.VENDORED_SKILL_SYNC_ENABLED = "true";
+    expect(isVendoredSkillSyncEnabled()).toBe(true);
+
+    process.env.VENDORED_SKILL_SYNC_ENABLED = "1";
+    expect(isVendoredSkillSyncEnabled()).toBe(false);
+
+    delete process.env.VENDORED_SKILL_SYNC_ENABLED;
+    expect(isVendoredSkillSyncEnabled()).toBe(false);
+  });
+
+  it("开关关闭（默认）时不物化、不触达 prisma", async () => {
+    delete process.env.VENDORED_SKILL_SYNC_ENABLED;
+
+    await expect(
+      ensureVendoredSkillsForWorkspace("ws-1")
+    ).resolves.toBeUndefined();
+
+    expect(mockSkillFindUnique).not.toHaveBeenCalled();
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+    expect(mockReadFile).not.toHaveBeenCalled();
+  });
 });
 
 describe("ensureVendoredSkillsForWorkspace", () => {
-  it("created：首次进入工作空间，vendored 技能落库为 EXTERNAL 记录", async () => {
+  it("created：首次进入工作空间，vendored 技能落库为 EXTERNAL 记录（版本哈希绑定）", async () => {
     mockSkillFindUnique.mockResolvedValueOnce(null);
 
     await expect(
@@ -97,14 +142,15 @@ describe("ensureVendoredSkillsForWorkspace", () => {
       category: `${VENDORED_CATEGORY_PREFIX}builtin`,
       source: "EXTERNAL",
       skillMdContent: SKILL_MD,
+      version: expectedVersion(SKILL_MD),
       isValid: true,
     });
     expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
     expect(mockLoggerInfo).toHaveBeenCalled();
   });
 
-  it("updated：已存在 vendored 记录幂等刷新（副本升级自动传播）", async () => {
-    mockSkillFindUnique.mockResolvedValueOnce(vendoredRow());
+  it("updated：已存在 vendored 记录幂等刷新（副本升级自动传播）+ AuditLog 留痕", async () => {
+    mockSkillFindUnique.mockResolvedValueOnce(vendoredRow({ version: "vendored-oldhash" }));
 
     await ensureVendoredSkillsForWorkspace("ws-1");
 
@@ -115,6 +161,40 @@ describe("ensureVendoredSkillsForWorkspace", () => {
       expect.objectContaining({
         id: "skill-v1",
         skillMdContent: SKILL_MD,
+        version: expectedVersion(SKILL_MD),
+      })
+    );
+    expect(mockWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: "system",
+        action: "skill.vendored.materialized",
+        workspaceId: "ws-1",
+      })
+    );
+  });
+
+  it("unchanged：内容版本哈希一致时跳过写库（幂等零开销）", async () => {
+    mockSkillFindUnique.mockResolvedValueOnce(vendoredRow());
+
+    await ensureVendoredSkillsForWorkspace("ws-1");
+
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+    expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
+    expect(mockWriteAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("created 时同样写 AuditLog 留痕", async () => {
+    mockSkillFindUnique.mockResolvedValueOnce(null);
+
+    await ensureVendoredSkillsForWorkspace("ws-1");
+
+    expect(mockWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: "system",
+        action: "skill.vendored.materialized",
+        targetType: "skill",
+        riskLevel: "low",
+        workspaceId: "ws-1",
       })
     );
   });
@@ -139,6 +219,22 @@ describe("ensureVendoredSkillsForWorkspace", () => {
 
     expect(mockCreateSkillRecord).not.toHaveBeenCalled();
     expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
+  });
+
+  it("too_large：SKILL.md 超过 256KB 体积上限时拒绝落库（FIND-03）", async () => {
+    mockReadFile.mockResolvedValue(Buffer.alloc(MAX_VENDORED_SKILL_MD_BYTES + 1, "a"));
+    mockSkillFindUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      ensureVendoredSkillsForWorkspace("ws-1")
+    ).resolves.toBeUndefined();
+
+    expect(mockSkillFindUnique).not.toHaveBeenCalled();
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      expect.stringContaining("体积上限"),
+      expect.objectContaining({ name: "guizang-ppt-skill" }),
+    );
   });
 
   it("no_source：磁盘目录缺失时跳过且不报错", async () => {
@@ -191,6 +287,7 @@ describe("ensureVendoredSkillsForWorkspace", () => {
     expect(arg.name).toBe("guizang-ppt-skill");
     expect(arg.description).toBe(VENDORED_SKILLS[0].fallbackDescription);
     expect(arg.skillMdContent).toBeUndefined();
+    expect(arg.version).toBe("vendored-nocontent");
   });
 });
 

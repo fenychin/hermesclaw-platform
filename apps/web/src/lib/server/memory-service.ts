@@ -205,7 +205,7 @@ export class MemoryService {
 
         step._pendingUpdate = {
           outputs: { recalledCount: rankedMemories.length, appliedTopK: topK, useRelevanceRank },
-          dataSources: rankedMemories.slice(0, 5).map((m: any) => ({
+          dataSources: rankedMemories.slice(0, 5).map((m: { id: string; summary: string; type: string; content: string }) => ({
             type: 'memory' as const,
             id: m.id,
             label: m.summary ?? m.type,
@@ -264,8 +264,8 @@ ${midMemories.map((m, idx) => `[${idx + 1}] Summary: ${m.summary}\nContent: ${m.
       } else {
         throw new Error("Invalid LLM response structure");
       }
-    } catch (err: any) {
-      logger.warn("[compressMemories] LLM 记忆压缩失败，降级至拼接规则", { error: err.message });
+    } catch (err) {
+      logger.warn("[compressMemories] LLM 记忆压缩失败，降级至拼接规则", { error: err instanceof Error ? err.message : String(err) });
       summary = `项目记忆合并升格 (${projectId})`;
       content = `本条长期记忆是由中期记忆合并提炼生成：\n` + midMemories.map(m => `- [${m.summary}] ${m.content}`).join("\n");
     }
@@ -382,8 +382,8 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
       } else {
         throw new Error("Invalid LLM response structure");
       }
-    } catch (err: any) {
-      logger.warn("[mergeDuplicateMemories] LLM 记忆融合失败，降级至兜底合并", { error: err.message });
+    } catch (err) {
+      logger.warn("[mergeDuplicateMemories] LLM 记忆融合失败，降级至兜底合并", { error: err instanceof Error ? err.message : String(err) });
       // 降级保底：合并最后创建的两条活跃记忆（假定它们为冗余）
       const lastTwo = longMemories.slice(-2);
       mergedItems = [
@@ -687,7 +687,7 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
 
     const where: Record<string, unknown> = {
       workspaceId,
-      status: params.status ?? { not: 'deprecated' } as any,
+      status: params.status ?? { not: 'deprecated' },
     }
     if (params.type) where.type = params.type
     if (params.projectId) where.projectId = params.projectId
@@ -824,7 +824,7 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
         policySnapshotVersion: SKILL_DRAFT_VERSION,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 天有效期
         creator: actor,
-      } as any, {
+      }, {
         writeAuditLog: async (auditInput) => {
           await writeAuditLog(auditInput)
         },

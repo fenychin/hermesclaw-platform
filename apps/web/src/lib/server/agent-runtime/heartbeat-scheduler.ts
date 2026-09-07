@@ -54,12 +54,51 @@ const DISPATCH_INTERVAL_MS = 10_000 // 每 10s 检查一次
 
 // ─── 运行时配置（由 startHeartbeatScheduler 注入） ──────────────────
 
-let activePackId = "industry-intelligence-v2" // 默认值，调用方应主动注入
+// P0-2 修复（2026-09-07）：去除模块级硬编码默认值（AGENTS.md §3.2 红线：禁止
+// 模块级常量的行业包硬编码）。packId 只能由调用方显式注入，未注入前调度器不可用。
+let activePackId: string | null = null
 let dispatchTimer: ReturnType<typeof setInterval> | null = null
+
+// ─── 安装态校验（P0-2 修复） ────────────────────────────────────────
+
+/**
+ * 查询指定行业包当前处于 installed 状态的 workspace 集合。
+ * 心跳调度与 cron 的租户准入依据：未安装（installing/failed/paused/uninstalled）
+ * 的租户一律不得被写入任何运行时数据。
+ */
+export async function getInstalledWorkspaceIds(packId: string): Promise<Set<string>> {
+  const installations = await prisma.industryPackInstallation.findMany({
+    where: { packId, status: "installed" },
+    select: { workspaceId: true },
+  })
+  return new Set(installations.map((i) => i.workspaceId))
+}
+
+/**
+ * 派生当前应调度的行业包：优先取指定租户最近安装的 installed 记录，
+ * 未指定租户时取全局最近一条。无安装记录返回 null（调用方不得启动调度）。
+ */
+export async function resolveInstalledPackId(workspaceId?: string): Promise<string | null> {
+  const installation = await prisma.industryPackInstallation.findFirst({
+    where: {
+      status: "installed",
+      ...(workspaceId ? { workspaceId } : {}),
+    },
+    orderBy: { installedAt: "desc" },
+    select: { packId: true },
+  })
+  return installation?.packId ?? null
+}
 
 // ─── 调度执行 ───────────────────────────────────────────────────────
 
 async function executeAgent(agentId: string): Promise<void> {
+  // P0-2 修复：packId 未注入（调度器未正式启动）时不得执行
+  if (!activePackId) {
+    logger.warn(`[Scheduler] Agent ${agentId} 跳过执行：调度器未绑定行业包`)
+    return
+  }
+
   const state = agentStates.get(agentId)
   if (state) state.running = true
 
@@ -81,11 +120,26 @@ async function executeAgent(agentId: string): Promise<void> {
       return
     }
 
+    // P0-2 修复：按安装记录准入——仅对当前调度 pack 处于 installed 状态的租户执行
+    // 心跳；未安装/已停用(paused)/已卸载(uninstalled)的租户不得被写入任何数据。
+    // 批量查询后内存过滤，避免逐租户 N 次查询；skip 不写审计（审计写入本身也是
+    // 对未安装租户账本的数据写入，违背数据独立原则）。
+    const installedWorkspaceIds = await getInstalledWorkspaceIds(activePackId)
+
     let successCount = 0
+    let skippedCount = 0
     let lastStatus = "unknown"
     let totalNodeCount = 0
 
     for (const workspaceId of workspaceIds) {
+      if (!installedWorkspaceIds.has(workspaceId)) {
+        skippedCount++
+        logger.info(
+          `[Scheduler] Agent ${agentId} 跳过 workspace ${workspaceId}：行业包 ${activePackId} 未安装或已停用`,
+        )
+        continue
+      }
+
       try {
         const result = await runAgent({
           agentId,
@@ -146,19 +200,25 @@ async function executeAgent(agentId: string): Promise<void> {
       state.running = false
     }
 
-    if (successCount === 0) {
+    if (successCount === 0 && skippedCount < workspaceIds.length) {
       logger.error(`[Scheduler] Agent ${agentId} 全部 workspace 执行失败`, {
         workspaceCount: workspaceIds.length,
         durationMs: duration,
       })
-    } else {
+    } else if (successCount > 0) {
       logger.info(`[Scheduler] Agent ${agentId} 执行完成`, {
         status: lastStatus,
         workspaceCount: workspaceIds.length,
         successCount,
+        skippedCount,
         durationMs: duration,
         nodeCount: totalNodeCount,
       })
+    } else {
+      logger.info(
+        `[Scheduler] Agent ${agentId} 全部 workspace 均未安装行业包 ${activePackId}，本次心跳全部跳过`,
+        { workspaceCount: workspaceIds.length, durationMs: duration },
+      )
     }
   } catch (err) {
     // 外层兜底：workspace 枚举等结构性异常。无租户上下文可挂审计，仅记录日志。
@@ -176,6 +236,8 @@ async function executeAgent(agentId: string): Promise<void> {
 }
 
 async function checkAndDispatch(): Promise<void> {
+  // P0-2 修复：packId 未注入（调度器未正式启动）时不做调度检查
+  if (!activePackId) return
   try {
     const manifest = loadIndustryManifest(activePackId)
     const bindings = getAgentBindings(manifest)
@@ -211,9 +273,16 @@ async function checkAndDispatch(): Promise<void> {
  * @param enableMock  是否同时启动 Mock SSE 事件发生器（仅开发/测试环境传入 true）
  */
 export function startHeartbeatScheduler(
-  packId = "industry-intelligence-v2",
+  packId: string,
   enableMock = false,
 ): void {
+  // P0-2 修复（AGENTS.md L1119 红线）：packId 必须由调用方显式注入，禁止模块级
+  // 硬编码默认值；空 packId 直接拒绝启动，防止调度器以未定义的行业包身份执行。
+  if (!packId) {
+    logger.error("[Scheduler] packId 为空，拒绝启动心跳调度器")
+    return
+  }
+
   // PERF(v3.42.05): 调试开关 — 设 DISABLE_INTEL_AGENTS=true 彻底关闭 Agent 执行
   // 用于隔离问题是数据管道还是渲染层导致的卡死
   if (process.env.DISABLE_INTEL_AGENTS === "true") {
@@ -298,6 +367,25 @@ export function stopHeartbeatScheduler(): void {
 }
 
 /**
+ * P0-2 修复：当指定行业包不再被任何租户安装（全部 paused/uninstalled）时，
+ * 停止心跳调度器。供 deactivate / uninstall 生命周期路由在操作成功后调用；
+ * 仍有任一租户处于 installed 状态时保持调度（其余租户可能仍在使用）。
+ *
+ * @returns true 表示调度器已因此调用而停止
+ */
+export async function stopHeartbeatSchedulerForPackIfIdle(packId: string): Promise<boolean> {
+  if (!packId || activePackId !== packId) return false
+  if (!isSchedulerRunning()) return false
+
+  const installedWorkspaceIds = await getInstalledWorkspaceIds(packId)
+  if (installedWorkspaceIds.size > 0) return false
+
+  logger.info("[Scheduler] 行业包已无任何租户处于安装状态，停止心跳调度", { packId })
+  stopHeartbeatScheduler()
+  return true
+}
+
+/**
  * 获取调度器运行状态。
  */
 export function getSchedulerStatus(): Array<{
@@ -309,7 +397,7 @@ export function getSchedulerStatus(): Array<{
 }> {
   return Array.from(agentStates.entries()).map(([agentId, state]) => ({
     agentId,
-    running: true,
+    running: state.running,
     lastRunAt: state.lastRunAt,
     lastDurationMs: state.lastDurationMs,
     runCount: state.runCount,
@@ -337,8 +425,13 @@ export interface HeartbeatDispatchResult {
 }
 
 export async function dispatchHeartbeat(
-  packId = "industry-intelligence-v2",
+  packId: string,
 ): Promise<HeartbeatDispatchResult> {
+  if (!packId) {
+    logger.error("[dispatchHeartbeat] packId 为空，拒绝调度")
+    return { dispatched: [], skipped: [] }
+  }
+
   try {
     const manifest = loadIndustryManifest(packId)
     const bindings = getAgentBindings(manifest)

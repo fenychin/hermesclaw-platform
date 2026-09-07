@@ -128,24 +128,59 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     return { agentId, runId, status: "failed", durationMs: 0, nodeCount: 0, workflowRunId: runId }
   }
 
-  // 2. 查找或创建 Workflow
-  let workflow = await prisma.workflow.findFirst({
-    where: { workspaceId, name: dagFile.name },
+  // 2. 只读查找 Workflow（P0-3 修复：禁止现场创建资产行，防止卸载后复活）
+  // Workflow 行只能由 installPack（loader）写入：优先按 loader 的 scoped 主键
+  // `${workspaceId}:${entry.id}`（dagFile.id === entry.id）精确命中——scoped id 是
+  // 唯一真相源；name 兜底仅为兼容 loader 尚未 scoped 化时代的现网存量行。
+  // 2026-09-07 顺序倒置修复：此前 name 优先 + findFirst 无排序，同名遗留行（如
+  // auto-schedule 时代的 wf-wf-*-default 变体）会与正牌包资产随机竞态，心跳
+  // 持续执行陈旧 DAG（实测变体 24h 内新增 597 行 run）。scoped 优先后兜底只在
+  // 正牌行缺失时生效，且不再可能命中变体。
+  const scopedWorkflowId = `${workspaceId}:${dagFile.id}`
+  let workflow = await prisma.workflow.findUnique({
+    where: { id: scopedWorkflowId },
   })
   if (!workflow) {
-    workflow = await prisma.workflow.create({
-      data: {
-        id: `wf-${dagFile.id}-${workspaceId}`,
-        workspaceId,
-        name: dagFile.name,
-        description: dagFile.description ?? "",
-        status: "active",
-        nodes: JSON.stringify(dagFile.nodes),
-        edges: JSON.stringify(dagFile.edges),
-        templateId: dagFile.templateId,
-        industryId: packId,
-      },
+    workflow = await prisma.workflow.findFirst({
+      where: { workspaceId, name: dagFile.name },
+      orderBy: { updatedAt: "desc" },
     })
+  }
+  if (!workflow) {
+    const detail = `Workflow asset missing for agent ${agentId} in workspace ${workspaceId} (pack=${packId}, templateId=${dagFile.templateId}, expectedId=${scopedWorkflowId}). Refusing to recreate; check pack installation state.`
+    logger.error("[AgentRunner] Workflow 资产行缺失，拒绝现场创建", {
+      agentId,
+      packId,
+      workspaceId,
+      templateId: dagFile.templateId,
+      expectedId: scopedWorkflowId,
+    })
+    void writeAuditLog({
+      actor: "system",
+      action: "pack.runtime.asset-missing",
+      targetType: "workflow",
+      targetId: dagFile.templateId ?? dagFile.id,
+      detail,
+      riskLevel: "high",
+      workspaceId,
+      contextSnapshot: {
+        agentId,
+        packId,
+        workspaceId,
+        templateId: dagFile.templateId,
+        expectedWorkflowId: scopedWorkflowId,
+        runId,
+      },
+    }).catch(() => {})
+
+    return {
+      agentId,
+      runId,
+      status: "failed",
+      durationMs: Date.now() - startTime,
+      nodeCount: 0,
+      workflowRunId: runId,
+    }
   }
 
   // 3. 创建 WorkflowRun

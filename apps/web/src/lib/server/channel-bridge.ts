@@ -156,9 +156,9 @@ export async function bridgeChannelToCapability(
     })
 
     return { bridged: true, capabilityId: channelId }
-  } catch (err: any) {
+  } catch (err) {
     // 幂等：已注册则跳过
-    if (err?.name === "CapabilityAlreadyRegisteredError") {
+    if (err instanceof Error && err.name === "CapabilityAlreadyRegisteredError") {
       return { bridged: false, capabilityId: channelId, reason: "已注册（幂等跳过）" }
     }
 
@@ -215,12 +215,12 @@ export async function resolveChannelCapability(
       endpoint: resolved.endpoint,
       executorType,
     }
-  } catch (err: any) {
+  } catch (err) {
     // 未找到能力：B 套可降级
     return {
       found: false,
       capabilityId: channelId,
-      reason: err?.message || "capability not found",
+      reason: (err instanceof Error ? err.message : undefined) || "capability not found",
     }
   }
 }

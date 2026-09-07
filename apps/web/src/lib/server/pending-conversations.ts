@@ -105,9 +105,10 @@ export async function flushPendingConversations(): Promise<number> {
           { role: "user", content: userContent },
           { role: "assistant", content: safeContent(entry.assistantContent) },
         ]);
-      } catch (err: any) {
+      } catch (err) {
         // 400 参数校验失败，说明数据格式有毒，绝对无法同步，直接丢弃（出队），防止卡死队列
-        if (err?.status === 400 || err?.message === "参数验证失败") {
+        const apiError = err as { status?: number; message?: string }
+        if (apiError?.status === 400 || apiError?.message === "参数验证失败") {
           console.warn("[pending-conversations] 检测到有毒积压数据 (400 校验失败)，执行丢弃以避免阻塞队列：", entry)
           queue = queue.slice(1)
           writeQueue(queue)
@@ -116,7 +117,7 @@ export async function flushPendingConversations(): Promise<number> {
 
         // 403 权限阻断，说明当前操作者或工作区没有写入权限（例如切换为了只读工作区或未登录）
         // 此时我们应该保留队列（break 退出），但不累加网络级别的 consecutiveFailures，避免因为权限切换导致网络错误弹窗疯狂报错
-        if (err?.status === 403) {
+        if (apiError?.status === 403) {
           console.warn("[pending-conversations] 权限不足 (403)，暂停回放待切换权限后重试")
           break
         }

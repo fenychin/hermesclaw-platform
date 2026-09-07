@@ -16,6 +16,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 // P0-F 修复：统一审批入口（替代 3 处 prisma.approvalCheckpoint.create 直写）
 import { createApprovalCheckpoint } from "@/lib/server/approval"
+import type { Prisma, RuntimeCompensationStatus } from "@/generated/prisma-v3/client"
 
 /** 默认每 workspace 最大并发租约数（无 DB 字段时的 fallback） */
 const DEFAULT_MAX_CONCURRENT_LEASES = parseInt(
@@ -130,6 +131,32 @@ export interface RuntimeApprovalRequest {
   checkpoint: Record<string, unknown>
 }
 
+type RuntimeExecutionRecord = {
+  executionStatus: string
+  executionResult: Prisma.JsonValue | Record<string, unknown> | null
+  executionError: string | null
+  compensationStatus: string | null
+  compensationError: string | null
+  executedAt: Date | null
+  completedAt: Date | null
+}
+
+type ApprovalCheckpointRecord = {
+  checkpointId: string
+  workspaceId: string
+  decision: string
+  requestedAt: Date
+  expiresAt: Date
+  riskLevel: string
+  automationLevel: string
+  actionSummary: string
+  inputSnapshot: unknown
+  decidedBy?: string | null
+  decidedAt?: Date | null
+  rejectionReason?: string | null
+  runtimeExecution?: RuntimeExecutionRecord | null
+}
+
 // ============================================================
 // 内存态执行器注册表
 // ============================================================
@@ -172,13 +199,13 @@ function parseInputSnapshot(inputSnapshot: unknown): {
   return { operationType, domain, requestedBy, payload }
 }
 
-function getOperationTypeFromCheckpoint(cp: any): string {
+function getOperationTypeFromCheckpoint(cp: ApprovalCheckpointRecord): string {
   return parseInputSnapshot(cp.inputSnapshot).operationType
 }
 
 function computeRequestStatus(
-  cp: any,
-  exec: any | null
+  cp: ApprovalCheckpointRecord,
+  exec: RuntimeExecutionRecord | null
 ): string {
   const decision = cp.decision
   if (decision === "rejected" || decision === "expired") return decision
@@ -190,8 +217,8 @@ function computeRequestStatus(
 }
 
 function mapToRuntimeApprovalRequest(
-  cp: any,
-  exec: any | null,
+  cp: ApprovalCheckpointRecord,
+  exec: RuntimeExecutionRecord | null,
   source: "db"
 ): RuntimeApprovalRequest {
   const parsed = parseInputSnapshot(cp.inputSnapshot)
@@ -388,8 +415,8 @@ export async function executeApprovedRuntimeAction(
 
   // 优先读取 DB 执行记录；若不存在（如 mock 场景或进程重启后注册表仍保留），
   // 从内存注册表重建合成执行记录。
-  // 显式 any 类型：后续 if (!exec) 分支会保证非空，避免 TS strict-null 误报。
-  let exec: any = await prisma.runtimeApprovalExecution.findUnique({
+  // 显式可空联合类型：后续 if (!exec) 分支会保证非空，避免 TS strict-null 误报。
+  let exec: RuntimeExecutionRecord | null = await prisma.runtimeApprovalExecution.findUnique({
     where: { checkpointId },
   })
   if (!exec) {
@@ -398,14 +425,14 @@ export async function executeApprovedRuntimeAction(
       return { success: false, error: `未找到执行记录: ${checkpointId}` }
     }
     exec = {
-      executionStatus: registered.request.status as any,
-      executionResult: (registered.request.executionResult as any) ?? null,
+      executionStatus: registered.request.status,
+      executionResult: registered.request.executionResult ?? null,
       executionError: registered.request.executionError ?? null,
-      compensationStatus: (registered.request.compensationStatus as any) ?? "not_needed",
+      compensationStatus: registered.request.compensationStatus ?? "not_needed",
       compensationError: registered.request.compensationError ?? null,
       executedAt: registered.request.executedAt ?? null,
       completedAt: registered.request.completedAt ?? null,
-    } as any
+    }
   }
 
   if (exec.executionStatus === "executed") {
@@ -461,7 +488,7 @@ export async function executeApprovedRuntimeAction(
       where: { checkpointId },
       data: {
         executionStatus: "executed",
-        executionResult: (result.result ?? {}) as any,
+        executionResult: (result.result ?? {}) as Prisma.InputJsonValue,
         completedAt,
       },
     })
@@ -477,7 +504,7 @@ export async function executeApprovedRuntimeAction(
     return { success: true, operationType, result: result.result }
   }
 
-  let compensationStatus: string = "not_needed"
+  let compensationStatus: RuntimeCompensationStatus = "not_needed"
   let compensationError: string | null = null
   if (registered) {
     registered.request.status = "failed"
@@ -503,8 +530,8 @@ export async function executeApprovedRuntimeAction(
     data: {
       executionStatus: "failed",
       executionError: result.error ?? "执行失败",
-      compensationStatus: compensationStatus as any,
-      compensationError: compensationError as any,
+      compensationStatus,
+      compensationError,
       completedAt,
     },
   })

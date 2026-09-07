@@ -61,7 +61,8 @@ export async function getConnectorConfig(
   if (!conn) return null
 
   // 4. 解析 config 字段（因为 mapping.yaml 里的完整配置均被打包存于 config 中）
-  const configObj = conn.config as any
+  //    config 为 DB Json 列：先收窄到 Record<string, unknown>，读取时按字段守卫收窄
+  const configObj = conn.config as Record<string, unknown> | null
   if (!configObj) return null
 
   return {
@@ -69,17 +70,19 @@ export async function getConnectorConfig(
     name: conn.name,
     description: conn.description,
     category: conn.category,
-    provider: (configObj.provider as string) || "unknown",
-    channel: configObj.channel as string,
-    authType: (configObj.authType as ConnectorConfig["authType"]) || "none",
-    riskLevel: (configObj.riskLevel as ConnectorConfig["riskLevel"]) || "low",
-    automationLevel: (configObj.automationLevel as string) || "L1",
-    requiresApproval: configObj.requiresApproval ?? false,
-    approvalReason: configObj.approvalReason,
-    healthCheckUrl: configObj.healthCheckUrl ?? null,
-    endpointEnvVar: configObj.endpointEnvVar,
-    requiredEnvVars: configObj.requiredEnvVars ?? [],
-    dataAccess: configObj.dataAccess,
-    auditFields: configObj.auditFields,
+    provider: typeof configObj.provider === "string" ? configObj.provider : "unknown",
+    channel: typeof configObj.channel === "string" ? configObj.channel : undefined,
+    authType: (typeof configObj.authType === "string" ? configObj.authType : "none") as ConnectorConfig["authType"],
+    riskLevel: (typeof configObj.riskLevel === "string" ? configObj.riskLevel : "low") as ConnectorConfig["riskLevel"],
+    automationLevel: typeof configObj.automationLevel === "string" ? configObj.automationLevel : "L1",
+    requiresApproval: configObj.requiresApproval === true,
+    approvalReason: typeof configObj.approvalReason === "string" ? configObj.approvalReason : undefined,
+    healthCheckUrl: typeof configObj.healthCheckUrl === "string" ? configObj.healthCheckUrl : null,
+    endpointEnvVar: typeof configObj.endpointEnvVar === "string" ? configObj.endpointEnvVar : undefined,
+    requiredEnvVars: Array.isArray(configObj.requiredEnvVars) ? (configObj.requiredEnvVars as string[]) : [],
+    dataAccess: typeof configObj.dataAccess === "object" && configObj.dataAccess !== null
+      ? (configObj.dataAccess as { read?: string[]; write?: string[] })
+      : undefined,
+    auditFields: Array.isArray(configObj.auditFields) ? (configObj.auditFields as string[]) : undefined,
   }
 }

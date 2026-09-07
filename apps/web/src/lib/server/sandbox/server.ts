@@ -24,6 +24,7 @@ import {
   startHeartbeatScheduler,
   stopHeartbeatScheduler,
   getSchedulerStatus,
+  resolveInstalledPackId,
 } from "../agent-runtime/heartbeat-scheduler"
 import {
   subscribeIntelStream,
@@ -216,12 +217,23 @@ export function startSandbox(): void {
   // 2. 启动 Agent 心跳调度器（含 Mock 数据发生器，开发环境）
   // P2-6：禁止依赖 NODE_ENV 隐式推断，改为显式环境变量 INTEL_ENABLE_MOCK 控制。
   // 仅当 INTEL_ENABLE_MOCK="true" 时启用 Mock，其余值（含未设置）一律禁用。
+  // P0-2 修复：packId 不再硬编码，从最近一条 installed 安装记录派生；
+  // 数据库无任何已安装行业包时不启动调度，避免对未安装租户写入数据。
   const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
-  startHeartbeatScheduler("industry-intelligence-v2", enableMock)
-  logger.info("[Sandbox] Agent 心跳调度器已启动", {
-    packId: "industry-intelligence-v2",
-    enableMock,
-  })
+  resolveInstalledPackId()
+    .then((packId) => {
+      if (!packId) {
+        logger.warn("[Sandbox] 数据库无处于 installed 状态的行业包，心跳调度器未启动")
+        return
+      }
+      startHeartbeatScheduler(packId, enableMock)
+      logger.info("[Sandbox] Agent 心跳调度器已启动", { packId, enableMock })
+    })
+    .catch((err: unknown) => {
+      logger.error("[Sandbox] 派生 packId 失败，心跳调度器未启动", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
 
   // 3. 启动 HTTP 服务
   const server = createServer((req, res) => {

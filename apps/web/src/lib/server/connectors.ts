@@ -506,11 +506,29 @@ export async function expireStaleLeases(
   return { expired: result.count, scanned: staleLeases.length };
 }
 
+/** ConnectorLease DB 行（mapLeaseRow 所需字段子集，兼容 Prisma 行） */
+interface ConnectorLeaseRow {
+  leaseId: string;
+  connectorId: string;
+  workspaceId: string;
+  taskId: string | null;
+  runtimeId: string;
+  grantedAt: Date | string;
+  expiresAt: Date | string;
+  scope: string | string[];
+  maxRiskLevel: string;
+  status: string;
+  version: string;
+  traceId: string | null;
+  approvalSnapshotId: string | null;
+  policySnapshotVersion: string | null;
+}
+
 /** DB 行 → ConnectorLease 前端类型 */
-function mapLeaseRow(row: any): ConnectorLease {
+function mapLeaseRow(row: ConnectorLeaseRow): ConnectorLease {
   let scope: string[] = [];
   try {
-    scope = typeof row.scope === "string" ? JSON.parse(row.scope) : row.scope ?? [];
+    scope = (typeof row.scope === "string" ? JSON.parse(row.scope) : row.scope) ?? [];
   } catch { /* keep default */ }
 
   return {

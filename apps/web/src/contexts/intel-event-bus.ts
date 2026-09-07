@@ -83,6 +83,7 @@ class IntelEventBus {
   /** 同步连接状态到 Zustand store */
   private syncToStore(status: IntelEventBusStatus): void {
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- 规避与 store 的循环依赖，且 store 运行时可选（不可用时静默降级），必须惰性 require
       const { useIndustryIntelStore } = require("@/stores/industry-intel-store");
       const store = useIndustryIntelStore.getState?.();
       if (store?.setSSEStatus) {

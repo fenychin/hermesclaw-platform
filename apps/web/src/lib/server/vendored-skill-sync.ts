@@ -18,19 +18,41 @@
  * 3. 不覆盖用户资产：同名记录若 category 不带 vendored: 前缀（用户自建 CUSTOM /
  *    平台 BUILTIN / clawhub 同步记录）一律跳过，交由用户自行处理。
  * 4. 不复活软删除：用户手动删除（status=inactive）的记录不再同步（删除意图优先）。
- * 5. 进程内缓存：同一工作空间只物化一次（首个对话请求触发），缓存命中后零开销；
+ * 5. 进程内缓存：同一工作空间只物化一次，缓存命中后零开销；
  *    仅全部技能物化成功才记入缓存，失败时下次对话自动重试。
  * 6. 永不抛错：单技能失败仅 warn 收集，静默降级，绝不阻断对话主链路。
+ *
+ * FIND-03 修复（2026-09-07）：
+ * 7. 特性开关：默认关闭，需显式设置 VENDORED_SKILL_SYNC_ENABLED=true 才启用——
+ *    避免部署机磁盘内容（尤其 SKILLS_ROOT 指向的可写目录）在无开关情况下
+ *    静默成为工具指令注入源。
+ * 8. 体积上限：SKILL.md 超过 MAX_VENDORED_SKILL_MD_BYTES（256KB）拒绝落库，
+ *    防御异常磁盘内容被整段注入提示词/写库。
+ * 9. 版本绑定：skillMdContent 的 SHA-256 前 12 位写入 Skill.version
+ *    （vendored-<hash>），内容未变化时跳过写库（unchanged），内容可追溯。
+ * 10. 审计留痕：created/updated 写 AuditLog（actor=system），物化行为可追溯。
  */
 import * as fs from "node:fs/promises"
 import * as fss from "node:fs"
 import * as path from "node:path"
+import { createHash } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { createSkillRecord, updateSkillRecord } from "@/lib/server/skills"
+import { writeAuditLog } from "@/lib/server/audit"
 
 /** vendored 同步记录的类别前缀（所有权标记） */
 export const VENDORED_CATEGORY_PREFIX = "vendored:"
+
+/** 特性开关 env：默认关闭，显式 "true" 才启用物化（FIND-03） */
+export const VENDORED_SKILL_SYNC_ENV = "VENDORED_SKILL_SYNC_ENABLED"
+
+/** SKILL.md 落库体积上限（256KB）：超限拒绝，防御异常磁盘内容（FIND-03） */
+export const MAX_VENDORED_SKILL_MD_BYTES = 256 * 1024
+
+export function isVendoredSkillSyncEnabled(): boolean {
+  return process.env[VENDORED_SKILL_SYNC_ENV] === "true"
+}
 
 export interface VendoredSkillDefinition {
   /** 技能名（= 磁盘目录名 = SKILL.md frontmatter.name，frontmatter 可覆盖） */
@@ -48,7 +70,8 @@ export interface VendoredSkillDefinition {
  *
  * 对话侧默认风格约定：用户要求把（深度研究）报告转成 HTML 演示文稿/PPT 且
  * 未指定技能/插件/风格时，默认采用其 Style A「电子杂志 × 电子墨水」——
- * 该约束落在 agent-os chat-handler 的 HTML_GENERATION_SYSTEM_PROMPT（始终注入）。
+ * 该约束落在 agent-os chat-handler 的 HTML_GENERATION_SYSTEM_PROMPT
+ * （FIND-02 修复后按交付型意图注入，PPT 请求命中交付词/围栏即注入）。
  */
 export const VENDORED_SKILLS: VendoredSkillDefinition[] = [
   {
@@ -121,14 +144,18 @@ export function resetVendoredSyncCacheForTests(): void {
 /**
  * 确保平台预装技能已物化到指定工作空间的 Skill 表。
  *
- * 触发时机：chat-route-service 每次对话进入技能注入段前调用（await）。
+ * 触发时机：chat-route-service 对话进入技能注入段前调用（FIND-03 修复后为
+ * 后台 fire-and-forget，不在请求热路径 await）。
+ * 前置条件：特性开关 VENDORED_SKILL_SYNC_ENABLED=true（默认关闭，直接返回）。
  * 首次调用执行磁盘读取 + 幂等 upsert（毫秒级）；之后进程内缓存命中直接返回。
  * 任何失败仅 warn，不抛错、不阻断对话。
  */
 export async function ensureVendoredSkillsForWorkspace(
   workspaceId: string
 ): Promise<void> {
+  if (!isVendoredSkillSyncEnabled()) return
   if (!workspaceId || ensuredWorkspaces.has(workspaceId)) return
+  logger.info("[vendored-skill-sync] 特性开关已启用，开始物化预装技能", { workspaceId })
 
   let allOk = true
   for (const def of VENDORED_SKILLS) {
@@ -154,11 +181,21 @@ export async function ensureVendoredSkillsForWorkspace(
   }
 }
 
-type MaterializeOutcome = "created" | "updated" | "conflict" | "skipped" | "no_source"
+type MaterializeOutcome = "created" | "updated" | "conflict" | "skipped" | "no_source" | "too_large" | "unchanged"
+
+/** 计算 vendored 副本内容版本标识：SHA-256 前 12 位（内容绑定，可追溯） */
+function skillContentVersion(content: string | undefined): string {
+  if (!content) return "vendored-nocontent"
+  const hash = createHash("sha256").update(content).digest("hex").slice(0, 12)
+  return `vendored-${hash}`
+}
 
 /**
  * 物化单个 vendored 技能：磁盘读 SKILL.md → 解析 frontmatter → 按
  * (workspaceId, name) 幂等 upsert。单技能失败由调用方捕获，不中断清单。
+ *
+ * FIND-03：SKILL.md 超 256KB 拒绝落库；created/updated 写 AuditLog 留痕；
+ * 内容哈希绑定到 Skill.version，内容未变化时跳过写库。
  */
 async function materializeVendoredSkill(
   workspaceId: string,
@@ -172,7 +209,17 @@ async function materializeVendoredSkill(
 
   let skillMdContent: string | undefined
   try {
-    skillMdContent = await fs.readFile(path.join(dir, "SKILL.md"), "utf-8")
+    const raw = await fs.readFile(path.join(dir, "SKILL.md"))
+    if (raw.byteLength > MAX_VENDORED_SKILL_MD_BYTES) {
+      logger.warn(`[vendored-skill-sync] SKILL.md 超过体积上限，拒绝落库: ${def.name}`, {
+        workspaceId,
+        name: def.name,
+        bytes: raw.byteLength,
+        maxBytes: MAX_VENDORED_SKILL_MD_BYTES,
+      })
+      return "too_large"
+    }
+    skillMdContent = raw.toString("utf-8")
   } catch (err) {
     logger.warn(`[vendored-skill-sync] 读取 SKILL.md 失败: ${def.name}`, {
       error: err instanceof Error ? err.message : String(err),
@@ -183,10 +230,11 @@ async function materializeVendoredSkill(
   const name = meta.name || def.name
   // P2 常驻目录按一行一条展示 description，做防御性截断
   const description = (meta.description || def.fallbackDescription).slice(0, 300)
+  const version = skillContentVersion(skillMdContent)
 
   const existing = await prisma.skill.findUnique({
     where: { workspaceId_name: { workspaceId, name } },
-    select: { id: true, category: true, source: true, status: true },
+    select: { id: true, category: true, source: true, status: true, version: true },
   })
 
   if (!existing) {
@@ -194,11 +242,22 @@ async function materializeVendoredSkill(
       workspaceId,
       name,
       description,
+      version,
       category: `${VENDORED_CATEGORY_PREFIX}builtin`,
       source: "EXTERNAL",
       skillMdContent,
       isValid: true,
     })
+    void writeAuditLog({
+      actor: "system",
+      action: "skill.vendored.materialized",
+      targetType: "skill",
+      targetId: name,
+      detail: `vendored 预装技能物化创建: ${name} (${version})`,
+      riskLevel: "low",
+      workspaceId,
+      contextSnapshot: { name, version, source: "EXTERNAL", category: `${VENDORED_CATEGORY_PREFIX}builtin` },
+    }).catch(() => {})
     return "created"
   }
 
@@ -212,12 +271,27 @@ async function materializeVendoredSkill(
   if (existing.status === "inactive") {
     return "skipped"
   }
+  // 内容未变化：跳过写库（版本哈希相同，幂等零开销）
+  if (existing.version === version) {
+    return "unchanged"
+  }
 
   // 幂等刷新：vendored 副本升级（SKILL.md 更新）后自动传播到已有记录
   await updateSkillRecord(existing.id, {
     id: existing.id,
     description,
+    version,
     skillMdContent,
   })
+  void writeAuditLog({
+    actor: "system",
+    action: "skill.vendored.materialized",
+    targetType: "skill",
+    targetId: existing.id,
+    detail: `vendored 预装技能物化刷新: ${name} ${existing.version} → ${version}`,
+    riskLevel: "low",
+    workspaceId,
+    contextSnapshot: { name, previousVersion: existing.version, version },
+  }).catch(() => {})
   return "updated"
 }

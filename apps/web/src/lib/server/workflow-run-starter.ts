@@ -6,6 +6,8 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { dispatchEnvelope, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
@@ -21,7 +23,7 @@ export class StartWorkflowRunError extends Error {
 }
 export async function startAgentWorkflowRun(opts: {
   agentId: string
-  input: any
+  input: unknown
   idempotencyKey?: string
   workspaceId: string
   userId?: string
@@ -51,13 +53,13 @@ export async function startAgentWorkflowRun(opts: {
     throw new StartWorkflowRunError(500, `策略快照读取失败: ${err instanceof Error ? err.message : String(err)}`, "POLICY_SNAPSHOT_READ_FAILED")
   }
 
-  let envelope: any
+  let envelope: TaskEnvelope
   if (opts.actionType) {
     const taskId = opts.taskId || `task-${crypto.randomUUID()}`
     const workflowRunId = `run-${crypto.randomUUID()}`
     const idempotencyKey = opts.idempotencyKey || `idem-${crypto.randomUUID()}`
-    const automationLevel = (opts.automationLevel || agent.automationLevel || "L1") as any
-    const riskLevel = (opts.riskLevel || "low") as any
+    const automationLevel = (opts.automationLevel || agent.automationLevel || "L1") as 'L1' | 'L2' | 'L3' | 'L4'
+    const riskLevel = (opts.riskLevel || "low") as 'low' | 'medium' | 'high' | 'critical'
 
     envelope = {
       taskId,
@@ -66,7 +68,7 @@ export async function startAgentWorkflowRun(opts: {
       industryId: agent.industryId || "default",
       agentId: agent.id,
       actionType: opts.actionType,
-      input: opts.input,
+      input: opts.input as Record<string, unknown>,
       automationLevel,
       riskLevel,
       idempotencyKey,
@@ -77,16 +79,16 @@ export async function startAgentWorkflowRun(opts: {
     }
   } else {
     const hasHighRisk = typeof opts.input === "string" ? /发送|发信|邮件|email|删除|delete|修改|更新|update|高危|high/i.test(opts.input) : false
-    const riskLevel: any = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
+    const riskLevel: 'low' | 'medium' | 'high' | 'critical' = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
     const automationLevel = (agent.automationLevel || 'L2') as 'L1' | 'L2' | 'L3' | 'L4'
-    envelope = await parseIntentToTaskEnvelope(opts.input, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
+    envelope = await parseIntentToTaskEnvelope(opts.input as string, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
     // P1-6: 确保 intent-service 返回的 envelope 也有真实 policySnapshotVersion
     envelope.policySnapshotVersion = policySnapshotVersion
   }
 
   try { await validateTaskAutomationLevel(envelope, opts.userId || 'system') }
-  catch (err: any) {
-    if (err.name === 'GuardrailViolationError' || err.message?.includes('安全护栏拦截')) {
+  catch (err) {
+    if (err instanceof Error && (err.name === 'GuardrailViolationError' || err.message?.includes('安全护栏拦截'))) {
       const checkpoint = await prisma.approvalCheckpoint.findFirst({ where: { workflowRunId: envelope.workflowRunId, decision: 'pending' }, orderBy: { createdAt: 'desc' } })
       let checkpointId: string
       if (checkpoint) {
@@ -111,7 +113,7 @@ export async function startAgentWorkflowRun(opts: {
   if (!workflow) workflow = await prisma.workflow.findFirst({ where: { workspaceId: opts.workspaceId } })
   if (!workflow) workflow = await prisma.workflow.create({ data: { id: `wf-auto-${crypto.randomUUID()}`, workspaceId: opts.workspaceId, name: agent.name || 'Auto', status: 'active', nodes: '[]', edges: '[]' } })
 
-  if (opts.idempotencyKey) { (envelope as any).input = { ...(envelope as any).input, idempotencyKey: opts.idempotencyKey } }
+  if (opts.idempotencyKey) { envelope.input = { ...envelope.input, idempotencyKey: opts.idempotencyKey } }
 
   const { run } = await dispatchEnvelope(
     {
@@ -133,7 +135,7 @@ export async function startAgentWorkflowRun(opts: {
       industryId: (envelope as Record<string, unknown>).industryId as string | null || null,
       agentId: opts.agentId || null,
       actionType: envelope.actionType || 'workflow',
-      input: envelope.input as any,
+      input: envelope.input as Prisma.InputJsonValue,
       automationLevel: envelope.automationLevel,
       riskLevel: envelope.riskLevel,
       idempotencyKey: opts.idempotencyKey || `task-${envelope.taskId}`,
@@ -153,8 +155,11 @@ export async function startAgentWorkflowRun(opts: {
   // [空间落地] Agent 下发的任务自动创建/关联 Project，
   // 确保【项目空间】板块可见。workspace 下无 project 时自动创建默认空间。
   try {
-    const taskTitle = typeof envelope.input === "string"
-      ? (envelope.input.length > 120 ? `${envelope.input.slice(0, 120)}…` : envelope.input)
+    // TaskEnvelope.input 契约类型为 Record<string, unknown>，但历史调用方可能传入字符串
+    // 文本；先经 unknown 中转再做 typeof 收窄，避免类型直接塌缩为 never。
+    const rawTaskInput: unknown = envelope.input
+    const taskTitle = typeof rawTaskInput === "string"
+      ? (rawTaskInput.length > 120 ? `${rawTaskInput.slice(0, 120)}…` : rawTaskInput)
       : (envelope.actionType || "Agent 任务")
 
     // 查找或创建 project
@@ -219,7 +224,8 @@ export async function startAgentWorkflowRun(opts: {
     targetType: "workflowRun",
     targetId: run.runId,
     detail: `工作流运行启动: ${envelope.actionType || "workflow"}，agentId=${opts.agentId}`,
-    riskLevel: envelope.riskLevel || "low",
+    // 审计 riskLevel 值域不含 'critical'（AuditRiskLevel 上限为 high），按仓库惯例映射
+    riskLevel: envelope.riskLevel === "critical" ? "high" : envelope.riskLevel,
     workspaceId: opts.workspaceId,
     workflowRunId: run.runId,
     contextSnapshot: {

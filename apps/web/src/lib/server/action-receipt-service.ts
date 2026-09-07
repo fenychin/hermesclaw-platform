@@ -12,6 +12,8 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import type { AuditRiskLevel } from "@/types"
 
 // ==============================
@@ -204,7 +206,7 @@ export class ActionReceiptService {
     const auditRiskLevel: AuditRiskLevel = riskLevel === "critical" ? "high" : riskLevel as AuditRiskLevel
     const automationLevel = originalAutomationLevel
 
-    const envelope = {
+    const envelope: TaskEnvelope = {
       taskId: newTaskId,
       workflowRunId: newWorkflowRunId,
       workspaceId: input.workspaceId,
@@ -222,20 +224,20 @@ export class ActionReceiptService {
         originalFailureReason: receipt.failureReason,
         originalCompensationStrategy: receipt.compensationStrategy,
       } as Record<string, unknown>,
-      automationLevel,
-      riskLevel,
+      automationLevel: automationLevel as 'L1' | 'L2' | 'L3' | 'L4',
+      riskLevel: riskLevel as 'low' | 'medium' | 'high' | 'critical',
       idempotencyKey: newIdempotencyKey,
       callbackTarget: "workflow-callback",
       policySnapshotVersion,
       version: "1.0",
-    } as any
+    }
 
     // ─── 4. 执行护栏检查（§5.2 automation gate） ────────────────────
     try {
       await validateTaskAutomationLevel(envelope, input.actor)
-    } catch (err: any) {
+    } catch (err) {
       // ─── 5. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
-      if (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截")) {
+      if (err instanceof Error && (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截"))) {
         const { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } = await import("@/lib/server/approval")
 
         const checkpoint = await createApprovalCheckpoint({
@@ -243,14 +245,14 @@ export class ActionReceiptService {
           taskId: newTaskId,
           workflowRunId: newWorkflowRunId,
           triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
-          riskLevel,
-          automationLevel,
+          riskLevel: riskLevel as 'low' | 'medium' | 'high' | 'critical',
+          automationLevel: automationLevel as 'L1' | 'L2' | 'L3' | 'L4',
           actionSummary: `Retry receipt ${receipt.receiptId} (原失败: ${receipt.failureReason ?? "unknown"})`,
           inputSnapshot: envelope.input,
           policySnapshotVersion,
           expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
           creator: input.actor,
-        } as any)
+        })
 
         await writeAuditLog({
           actor: input.actor,
@@ -305,7 +307,7 @@ export class ActionReceiptService {
         mode: "sequential",
         triggeredBy: input.actor,
         triggerType: "manual",
-        envelopeSnapshot: envelope as any,
+        envelopeSnapshot: envelope as Prisma.InputJsonValue,
         agentId,
         startedAt: new Date(),
       },

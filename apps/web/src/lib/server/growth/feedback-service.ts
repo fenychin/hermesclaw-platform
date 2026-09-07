@@ -85,7 +85,7 @@ export async function requestNextApproval(
 async function ensureContentFactoryWorkflow(workspaceId: string, actor: string) {
   const { compilePackManifest } = await import("@orrix/agent-os/sdk")
   const manifest = compilePackManifest("foreign-trade")
-  const entry = manifest.capabilities.find((c: any) => c.id === "content-factory" && c.type === "workflow")
+  const entry = manifest.capabilities.find((c) => c.id === "content-factory" && c.type === "workflow")
   if (!entry?.workflowDefinition) throw new Error("行业包缺少 content-factory 工作流定义（需更新 industry-packs）")
 
   const id = `${workspaceId}:content-factory`

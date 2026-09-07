@@ -44,8 +44,12 @@ export class ExecutionEventAdapter {
 
     this.started = true
 
-    this.gateway.onGatewayEvent("execution_event", (_e, p) => this.handleExec(p as any))
-    this.gateway.onGatewayEvent("channel_event", (_e, p) => this.handleChannel(p as any))
+    this.gateway.onGatewayEvent("execution_event", (_e, p) => {
+      if (p && typeof p === "object") this.handleExec(p as Record<string, unknown>)
+    })
+    this.gateway.onGatewayEvent("channel_event", (_e, p) => {
+      if (p && typeof p === "object") this.handleChannel(p as Record<string, unknown>)
+    })
     // device_event 暂未实装对应业务路径：不在 ExecutionEvent 链路中伪造 session.created。
     // 设备配对/审批的真实事件流将在 M7+ 与 OpenClaw WebSocket 直连一并提供。
   }

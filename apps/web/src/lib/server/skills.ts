@@ -23,6 +23,7 @@
 import { prisma } from "@/lib/prisma";
 import { serializeSkill } from "@/lib/api-utils";
 import type { Skill } from "@/types";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 export interface SkillsDeps {
   prisma: typeof prisma;
@@ -51,6 +52,13 @@ export interface SkillsQueryParams {
 /** P1-4 修复：默认统计窗口 30 天（与 CLAUDE.md §11.5 性能口径对齐） */
 export const DEFAULT_STATS_WINDOW_DAYS = 30;
 
+/** Skill.source 白名单（值域与 Prisma SkillSource 枚举一致） */
+const SKILL_SOURCE_VALUES = ["BUILTIN", "CUSTOM", "EXTERNAL"] as const;
+type SkillSourceValue = (typeof SKILL_SOURCE_VALUES)[number];
+function isSkillSourceValue(v: string | undefined): v is SkillSourceValue {
+  return typeof v === "string" && (SKILL_SOURCE_VALUES as readonly string[]).includes(v);
+}
+
 /**
  * 获取技能列表（支持分页与 source 过滤）
  */
@@ -78,11 +86,11 @@ export async function querySkills(
 }> {
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20));
-  const where: any = {
+  const where: Prisma.SkillWhereInput = {
     workspaceId: params.workspaceId,
     status: { not: "inactive" },
   };
-  if (params.source && ["BUILTIN", "CUSTOM", "EXTERNAL"].includes(params.source)) {
+  if (isSkillSourceValue(params.source)) {
     where.source = params.source;
   }
 
@@ -109,7 +117,7 @@ export async function querySkills(
       ? new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000)
       : null;
 
-  const stepRunWhere: any = {
+  const stepRunWhere: Prisma.StepRunWhereInput = {
     workspaceId: params.workspaceId,
     nodeType: "skill-call",
     capabilityId: { in: skillIds },

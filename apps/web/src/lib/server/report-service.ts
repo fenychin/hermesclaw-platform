@@ -42,10 +42,10 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
       prisma.workflowRun.findMany({ where: { workspaceId: input.workspaceId, startedAt: { gte: new Date(Date.now() - 7 * 86400_000) } }, select: { status: true } }),
       prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false, priority: "high" } }),
     ])
-    intelTitles = intelItems.map((i: any) => i.title)
+    intelTitles = intelItems.map((i) => i.title)
     inquiryCount = inquiries; pendingTasks = pendingTaskCount; urgentCount = urgentInquiries
-    const completed = workflowRuns.filter((r: any) => r.status === "completed").length
-    const failed = workflowRuns.filter((r: any) => r.status === "failed").length
+    const completed = workflowRuns.filter((r) => r.status === "completed").length
+    const failed = workflowRuns.filter((r) => r.status === "failed").length
     workflowSummary = `本周执行 ${workflowRuns.length} 次，成功 ${completed} 次，失败 ${failed} 次`
   } catch (e) {
     logger.error("[report-service] 数据采集失败", { error: e instanceof Error ? e.message : "未知错误" })

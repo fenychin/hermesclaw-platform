@@ -35,7 +35,8 @@
 
 import { spawn, type ChildProcess } from "child_process"
 import crypto from "crypto"
-import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import type { GatewayClient } from "./gateway-client"
 
 // ============================================================
@@ -568,7 +569,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
   const automationLevel = requiresApproval ? "L3" : "L2"
 
   // ─── 1. 构建 TaskEnvelope ─────────────────────────────────────────
-  const envelope = {
+  const envelope: TaskEnvelope = {
     taskId,
     workflowRunId,
     workspaceId: spec.workspaceId,
@@ -587,7 +588,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
     callbackTarget: "workflow-callback",
     policySnapshotVersion: "1.0.0",
     version: "1.0",
-  } as any
+  }
 
   // ─── 2. 创建 RuntimeInstance + RuntimeLease（Prisma 持久化） ───────
   try {
@@ -658,10 +659,11 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
 
   // ─── 3. 执行护栏检查 ─────────────────────────────────────────────
   try {
-    await validateTaskAutomationLevel(envelope, actor)
-  } catch (err: any) {
+    await validateTaskAutomationLevel(envelope as TaskEnvelope, actor)
+  } catch (err) {
+    const errMeta = err as Error
     // ─── 4. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
-    if (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截")) {
+    if (errMeta.name === "GuardrailViolationError" || errMeta.message?.includes("安全护栏拦截")) {
       const { createApprovalCheckpoint } = await import("@/lib/server/approval")
       let checkpointId: string
       try {
@@ -677,7 +679,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
           policySnapshotVersion: "1.0.0",
           expiresAt: new Date(Date.now() + MCP_APPROVAL_EXPIRY_MS),
           creator: actor,
-        } as any)
+        })
         checkpointId = checkpoint.checkpointId
       } catch (e) {
         // 审批点创建失败 → 更新 RuntimeInstance 为 dead
@@ -762,7 +764,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
       taskId,
       workflowRunId,
       runtimeId: "openclaw-mcp-adapter",
-      eventType: "run.failed" as any,
+      eventType: "run.failed",
       status: "failed",
       payload: { serverId: spec.serverId, error: errorMessage },
       error: errorMessage,
@@ -776,7 +778,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
         eventType: "run.failed",
         status: "failed",
         timestamp: new Date(),
-        payload: failEvent.payload as any,
+        payload: failEvent.payload as Prisma.InputJsonValue,
         version: "1.0",
         workspaceId: spec.workspaceId,
       },
@@ -840,7 +842,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
     taskId,
     workflowRunId,
     runtimeId: "openclaw-mcp-adapter",
-    eventType: "run.started" as any,
+    eventType: "run.started",
     status: "started",
     payload: { serverId: spec.serverId, pid: child.pid, instanceId },
   })
@@ -853,7 +855,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
       eventType: "run.started",
       status: "started",
       timestamp: new Date(),
-      payload: startEvent.payload as any,
+      payload: startEvent.payload as Prisma.InputJsonValue,
       version: "1.0",
       workspaceId: spec.workspaceId,
     },
@@ -1068,7 +1070,7 @@ export async function stopMcpInstance(
       taskId,
       workflowRunId,
       runtimeId: "openclaw-mcp-adapter",
-      eventType: "run.completed" as any,
+      eventType: "run.completed",
       status: "completed",
       payload: { instanceId, serverId },
     })
@@ -1081,7 +1083,7 @@ export async function stopMcpInstance(
         eventType: "run.completed",
         status: "completed",
         timestamp: new Date(),
-        payload: completeEvent.payload as any,
+        payload: completeEvent.payload as Prisma.InputJsonValue,
         version: "1.0",
         workspaceId: instance.workspaceId,
       },
@@ -1184,7 +1186,7 @@ function handleProcessExit(
         taskId: spec.taskId,
         workflowRunId: spec.workflowRunId,
         runtimeId: "openclaw-mcp-adapter",
-        eventType: "run.failed" as any,
+        eventType: "run.failed",
         status: "failed",
         payload: { serverId: spec.serverId, instanceId, exitReason, incidentCount },
         error: `Process failed after ${MAX_RESTART_COUNT} restarts (${exitReason})`,
@@ -1198,7 +1200,7 @@ function handleProcessExit(
           eventType: "run.failed",
           status: "failed",
           timestamp: new Date(),
-          payload: failEvent.payload as any,
+          payload: failEvent.payload as Prisma.InputJsonValue,
           version: "1.0",
           workspaceId: spec.workspaceId,
         },

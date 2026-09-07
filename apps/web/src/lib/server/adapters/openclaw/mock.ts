@@ -23,6 +23,24 @@ import { EXECUTION_EVENT_VERSION } from '@orrix/agent-os/event-contracts'
 import { logger } from '@/lib/logger'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
 
+/** Mock 请求体（/tasks/execute 与 /connectors/status 共用字段最小集，均为可选读取）。 */
+interface MockRequestBody {
+  taskId?: string
+  connectorId?: string
+  inputs?: {
+    taskName?: string
+    agentId?: string
+    workflowRunId?: string
+    parentRunId?: string
+    url?: string
+    workspaceId?: string
+    idempotencyKey?: string
+    riskLevel?: "low" | "medium" | "high" | "critical"
+    mockForceSuccess?: boolean
+    forceSuccess?: boolean
+  }
+}
+
 /** 模拟任务执行延迟范围（毫秒） */
 const MOCK_TASK_DELAY_MIN = 400
 const MOCK_TASK_DELAY_MAX = 1800
@@ -50,7 +68,7 @@ const FAILURE_REASONS = [
  * —— 已重构：移除单纯假数据 outputs 模拟，转为调用真实的 executeHttpConnector
  */
 async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
-  const req = (body || {}) as Record<string, any>
+  const req = (body || {}) as MockRequestBody
   const taskId = req.taskId ?? `mock-task-${Date.now()}`
   const taskName = (req.inputs?.taskName as string) ?? '未命名任务'
   const agentId = (req.inputs?.agentId as string) ?? 'mock-agent'
@@ -91,7 +109,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
       grantedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       scope: ["write"],
-      maxRiskLevel: (req.inputs?.riskLevel || "low") as any,
+      maxRiskLevel: req.inputs?.riskLevel || "low",
       status: "active" as const,
       version: "1.0.0",
     };
@@ -192,7 +210,7 @@ const mockHandlers: Record<string, (body: unknown) => unknown | Promise<unknown>
         logger.error('[OpenClaw Mock] mockExecuteTask 同步异常', {
           error: error instanceof Error ? error.message : String(error)
         })
-        const req = (body || {}) as Record<string, any>
+        const req = (body || {}) as MockRequestBody
         const taskId = req.taskId ?? `mock-task-${Date.now()}`
       return {
         taskId,
@@ -205,7 +223,7 @@ const mockHandlers: Record<string, (body: unknown) => unknown | Promise<unknown>
   },
 
   '/connectors/status': (body): OpenClawConnectorStatus => {
-    const req = (body || {}) as Record<string, any>
+    const req = (body || {}) as MockRequestBody
     return {
       connectorId: req.connectorId ?? 'mock-connector-001',
       name: '模拟数据连接器',

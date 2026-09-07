@@ -5,11 +5,14 @@ import {
   uninstallPack,
   activatePack,
   listInstalledPacks,
+  rollbackPack,
   satisfiesSemver,
   PackManifestInvalidError,
   PackAlreadyInstalledError,
+  PackAssetConflictError,
   PackDependencyNotMetError,
   PackInstallationNotFoundError,
+  PackRollbackTargetInvalidError,
   PackCoreVersionIncompatibleError,
   withInstallGate,
   rehydrateWorkspaceRuntime
@@ -65,6 +68,8 @@ const mockUpsert = vi.fn().mockResolvedValue({ id: "agent-1" })
 const mockSkillBindingUpsert = vi.fn().mockResolvedValue({ id: "binding-1" })
 const mockSkillBindingDeleteMany = vi.fn().mockResolvedValue({ count: 1 })
 const mockSkillBindingCreate = vi.fn().mockResolvedValue({ id: "binding-1" })
+const mockSkillDelete = vi.fn().mockResolvedValue({ id: "ws-1:legacy-skill" })
+const mockAgentDelete = vi.fn().mockResolvedValue({ id: "agent-1" })
 
 vi.mock("@/lib/prisma", () => {
   const mockPrisma = {
@@ -80,6 +85,7 @@ vi.mock("@/lib/prisma", () => {
       findUnique: (...args: any[]) => mockFindUnique(...args),
       create: (...args: any[]) => mockCreate(...args),
       update: (...args: any[]) => mockUpdate(...args),
+      delete: (...args: any[]) => mockSkillDelete(...args),
     },
     connector: {
       findUnique: (...args: any[]) => mockFindUnique(...args),
@@ -100,8 +106,8 @@ vi.mock("@/lib/prisma", () => {
       create: (...args: any[]) => mockCreate(...args),
       update: (...args: any[]) => mockUpdate(...args),
       upsert: (...args: any[]) => mockUpsert(...args),
-      delete: (...args: any[]) => Promise.resolve({ id: "agent-1" }),
-      deleteMany: (...args: any[]) => Promise.resolve({ count: 1 }),
+      delete: (...args: any[]) => mockAgentDelete(...args),
+      deleteMany: () => Promise.resolve({ count: 1 }),
     },
     skillBinding: {
       upsert: (...args: any[]) => mockSkillBindingUpsert(...args),
@@ -647,6 +653,260 @@ describe("Industry Pack Loader Service Tests", () => {
     })
   })
 
+  describe("P0-1: installPack 同名 Skill 冲突保护用户资产", () => {
+    // P0-1 修复（2026-09-07）：Skill 表有 @@unique([workspaceId, name]) 约束，同名冲突无法并存。
+    //   修复前不区分来源一律物理删除，会静默抹掉用户自建（CUSTOM）与内置（BUILTIN）技能及其 SkillBinding。
+    //   修复后：仅允许清理历史包残留（source=EXTERNAL，写审计）；CUSTOM/BUILTIN 冲突 fail-fast。
+    const conflictingSkill = (source: string) => ({
+      id: "ws-1:legacy-skill",
+      workspaceId: "ws-1",
+      name: "Test Skill",
+      source,
+    })
+
+    it.each(["CUSTOM", "BUILTIN"])(
+      "installPack 同名 %s 技能冲突 → fail-fast 抛 PackAssetConflictError，不删除既有资产",
+      async (source) => {
+        mockFindFirst.mockResolvedValueOnce(null) // 无重复安装记录
+        mockCreate.mockResolvedValueOnce({ id: "inst-1" }) // 创建安装记录
+        mockFindUnique
+          .mockResolvedValueOnce(null) // skill.findUnique(by id) → 不存在
+          .mockResolvedValueOnce(conflictingSkill(source)) // workspaceId_name 命中受保护资产
+
+        await expect(installPack(validManifest as any, "ws-1", "admin", testDeps)).rejects.toThrow(
+          PackAssetConflictError
+        )
+
+        // 受保护资产未被删除，能力未注册（冲突发生在 7a 实体写入阶段，早于 7b 注册）
+        expect(mockSkillDelete).not.toHaveBeenCalled()
+        expect(mockRegisterCapability).not.toHaveBeenCalled()
+        // 安装记录落 failed + 审计失败留痕
+        expect(mockUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: "failed" })
+          })
+        )
+        expect(mockUpdateAuditEntry).toHaveBeenCalledWith(
+          expect.objectContaining({ auditId: "audit-1", status: "failed" })
+        )
+      }
+    )
+
+    it("installPack 同名 EXTERNAL 历史残留技能 → 受控清理（删除+审计 warning）后继续安装", async () => {
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindUnique
+        .mockResolvedValueOnce(null) // by id → 不存在
+        .mockResolvedValueOnce(conflictingSkill("EXTERNAL")) // by name → 历史残留
+        .mockResolvedValueOnce(null) // 清理后再次 by id → 走 create
+      mockRegisterCapability.mockResolvedValue({})
+
+      const result = await installPack(validManifest as any, "ws-1", "admin", testDeps)
+
+      expect(result).toBeDefined()
+      expect(mockSkillDelete).toHaveBeenCalledWith({ where: { id: "ws-1:legacy-skill" } })
+      expect(mockWriteAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "pack.install.warning",
+          targetType: "skill",
+          targetId: "ws-1:legacy-skill",
+          riskLevel: "low"
+        })
+      )
+      // 安装最终完成
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: "installed" })
+        })
+      )
+    })
+  })
+
+  describe("P0-4: rollbackPack 目标状态校验与失败补偿", () => {
+    // P0-4 修复（2026-09-07）：回滚目标收紧为仅 deprecated；失败时按进度标记逆序补偿不留脏状态。
+    const agentFixture = {
+      id: "agent-1",
+      name: "Test Agent",
+      role: "assistant",
+      description: "Test Agent",
+      bindSkills: ["skill-1"],
+      automationLevel: "L2"
+    }
+    const currentManifest = { ...validManifest, packVersion: "2.0.0", agents: [agentFixture] }
+    const currentInst = {
+      id: "inst-cur",
+      packId: "test-pack",
+      packVersion: "2.0.0",
+      status: "installed",
+      installedCapabilities: JSON.stringify(["skill-1@2.0.0"]),
+      manifest: currentManifest
+    }
+    const targetInst = {
+      id: "inst-target",
+      packId: "test-pack",
+      packVersion: "1.0.0",
+      status: "deprecated",
+      installedCapabilities: JSON.stringify(["skill-1@1.0.0"]),
+      manifest: { ...currentManifest, packVersion: "1.0.0" }
+    }
+
+    it("rollbackPack 显式 targetVersion 指向 failed 记录 → 抛 PackRollbackTargetInvalidError（fail-fast 不落审计）", async () => {
+      mockFindFirst
+        .mockResolvedValueOnce(currentInst) // 当前 installed 版本
+        .mockResolvedValueOnce({ ...targetInst, status: "failed" }) // 显式目标状态非法
+
+      await expect(
+        rollbackPack("test-pack", "ws-1", "admin", "1.0.0", testDeps)
+      ).rejects.toThrow(PackRollbackTargetInvalidError)
+
+      // fail-fast 发生在审计预记录之前，且无任何状态写入
+      expect(mockCreateAuditEntry).not.toHaveBeenCalled()
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+
+    it("rollbackPack 显式 targetVersion 记录不存在 → 抛 PackInstallationNotFoundError", async () => {
+      mockFindFirst
+        .mockResolvedValueOnce(currentInst)
+        .mockResolvedValueOnce(null)
+
+      await expect(
+        rollbackPack("test-pack", "ws-1", "admin", "9.9.9", testDeps)
+      ).rejects.toThrow(PackInstallationNotFoundError)
+    })
+
+    it("rollbackPack 无 targetVersion → 自动选择仅查询 deprecated，Agent 恢复走 scoped 化 SkillBinding 重建", async () => {
+      mockFindFirst
+        .mockResolvedValueOnce(currentInst)
+        .mockResolvedValueOnce(targetInst)
+      mockFindUnique.mockResolvedValue(null) // 5c 查询当前 Agent 不命中 → 不删除
+      mockRegisterCapability.mockResolvedValue({})
+
+      const result = await rollbackPack("test-pack", "ws-1", "admin", undefined, testDeps)
+
+      expect(result.restoredInstallation).toBeDefined()
+      // 第二次 findFirst 查询条件收紧为 status='deprecated'（修复前为 notIn ['uninstalled','uninstalling']）
+      const autoSelectWhere = mockFindFirst.mock.calls[1][0].where
+      expect(autoSelectWhere).toEqual(
+        expect.objectContaining({ workspaceId: "ws-1", packId: "test-pack", status: "deprecated" })
+      )
+      // 目标 Agent 恢复走 restorePackAgentsFromManifest：upsert（bindSkills scoped 化）+ 绑定重建
+      expect(mockUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "ws-1:agent-1" },
+          update: expect.objectContaining({ bindSkills: JSON.stringify(["ws-1:skill-1"]) })
+        })
+      )
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agentId: "ws-1:agent-1" } })
+      )
+      expect(mockSkillBindingCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ agentId: "ws-1:agent-1", skillId: "ws-1:skill-1" })
+        })
+      )
+      // 能力翻转：当前废弃、目标激活
+      expect(mockDeprecateCapability).toHaveBeenCalledWith(
+        "skill-1", "2.0.0", expect.any(String), "admin", expect.any(Object)
+      )
+      expect(mockReactivateCapability).toHaveBeenCalledWith(
+        "skill-1", "1.0.0", "admin", expect.any(Object)
+      )
+      // 状态翻转：当前→deprecated，目标→installed
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "inst-cur" },
+          data: expect.objectContaining({ status: "deprecated" })
+        })
+      )
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "inst-target" },
+          data: expect.objectContaining({ status: "installed" })
+        })
+      )
+      expect(mockUpdateAuditEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ auditId: "audit-1", status: "success" })
+      )
+    })
+
+    it("rollbackPack 步骤 6 状态写入失败 → 按进度逆序补偿（卸载目标挂载/删目标 Agent/恢复当前 Agent/能力回补/状态复原）", async () => {
+      const targetWithRuntime = {
+        ...targetInst.manifest,
+        runtimeEffects: [
+          {
+            type: "register-skill-executor",
+            skillId: "inquiry-skill",
+            executor: "./src/handlers/inquiry-executor.ts"
+          }
+        ]
+      }
+      const fakeDisposers = [{ effectIndex: 0, disposerId: "disp-0", mountedAt: "2026-08-24T00:00:00.000Z" }]
+      const mockMount = vi.fn().mockResolvedValue({ disposers: fakeDisposers })
+      const mockUnmount = vi.fn().mockResolvedValue(undefined)
+      const deps = {
+        ...testDeps,
+        mountPackEffects: mockMount,
+        unmountPackEffects: mockUnmount,
+        getPackRuntimeContext: vi.fn().mockReturnValue({ skills: {}, prompts: {} })
+      }
+
+      mockFindFirst
+        .mockResolvedValueOnce(currentInst)
+        .mockResolvedValueOnce({ ...targetInst, manifest: targetWithRuntime })
+      mockFindUnique
+        .mockResolvedValueOnce(null) // 主路径：当前 Agent 查询不命中 → 不删除
+        .mockResolvedValueOnce({ id: "ws-1:agent-1" }) // 补偿：目标 Agent 查询命中 → 删除
+      // 步骤 6 第一次 update（当前→deprecated）失败，触发 catch 补偿
+      mockUpdate.mockRejectedValueOnce(new Error("db write exploded"))
+
+      await expect(
+        rollbackPack("test-pack", "ws-1", "admin", "1.0.0", deps)
+      ).rejects.toThrow("db write exploded")
+
+      // 逆序 1：目标版本 Runtime 已挂载 → 补偿卸载
+      expect(mockMount).toHaveBeenCalledTimes(1)
+      expect(mockUnmount).toHaveBeenCalledTimes(1)
+      expect(mockUnmount).toHaveBeenCalledWith("test-pack", fakeDisposers, expect.any(Object))
+
+      // 逆序 2：先删目标 Agent，再从当前 manifest 快照恢复（upsert 两次：主路径目标 + 补偿当前）
+      expect(mockAgentDelete).toHaveBeenCalledWith({ where: { id: "ws-1:agent-1" } })
+      expect(mockUpsert).toHaveBeenCalledTimes(2)
+      const deleteOrder = mockAgentDelete.mock.invocationCallOrder[0]
+      expect(deleteOrder).toBeGreaterThan(mockUpsert.mock.invocationCallOrder[0])
+      expect(deleteOrder).toBeLessThan(mockUpsert.mock.invocationCallOrder[1])
+      // SkillBinding 重建两轮（主恢复 + 补偿恢复）
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledTimes(2)
+
+      // 逆序 3：目标能力（1.0.0）被重新废弃（补偿语义）
+      expect(mockDeprecateCapability).toHaveBeenCalledWith(
+        "skill-1", "1.0.0", expect.stringContaining("compensation"), "admin", expect.any(Object)
+      )
+      // 逆序 4：当前能力（2.0.0）被重新激活
+      expect(mockReactivateCapability).toHaveBeenCalledWith(
+        "skill-1", "2.0.0", "admin", expect.any(Object)
+      )
+
+      // 状态复原：当前→installed、目标→deprecated
+      const curRestore = mockUpdate.mock.calls.find(
+        (c: any[]) => c[0]?.where?.id === "inst-cur" && c[0]?.data?.status === "installed"
+      )
+      const targetRestore = mockUpdate.mock.calls.find(
+        (c: any[]) => c[0]?.where?.id === "inst-target" && c[0]?.data?.status === "deprecated"
+      )
+      expect(curRestore).toBeDefined()
+      expect(targetRestore).toBeDefined()
+
+      // 审计 failed 且携带补偿说明
+      expect(mockUpdateAuditEntry).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          auditId: "audit-1",
+          status: "failed",
+          detail: expect.stringContaining("补偿")
+        })
+      )
+    })
+  })
+
   describe("P6-3: listInstalledPacks 附加 manifest 最新版本（版本 bug 回归）", () => {
     // P6-3 修复（2026-08-24）：pack-upgrade-modal 曾硬编码 LATEST_VERSIONS=1.1.0，
     // 与 manifest 实际版本（1.2.0）脱节，导致已安装 1.1.0 的用户永远收不到升级提示。
@@ -1084,7 +1344,7 @@ describe("Industry Pack Loader Service Tests", () => {
       // 只对 rec-1 执行了 mount，且 workspace scoped 化效果已传入
       const mountCalls = mockMountPackEffects.mock.calls
       expect(mountCalls.length).toBe(1)
-      const [packId, effects, ctx, mountDeps] = mountCalls[0]
+      const [packId, effects, , mountDeps] = mountCalls[0]
       expect(packId).toBe("test-pack")
       expect(effects[0].skillId).toBe("ws-1:inquiry-skill")
       expect(mountDeps).toMatchObject({ writeAuditLog: undefined })

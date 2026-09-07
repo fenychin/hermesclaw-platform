@@ -15,6 +15,13 @@ const VALID_AGENT_STATUS_TRANSITIONS: Record<string, string[]> = {
   error: ["idle", "running"],
 }
 
+/** 自动化授权等级白名单（值域与契约 AutomationLevel L1–L4 对齐） */
+const AUTOMATION_LEVEL_VALUES = ["L1", "L2", "L3", "L4"] as const
+type AutomationLevelValue = (typeof AUTOMATION_LEVEL_VALUES)[number]
+function isAutomationLevelValue(v: string | undefined): v is AutomationLevelValue {
+  return typeof v === "string" && (AUTOMATION_LEVEL_VALUES as readonly string[]).includes(v)
+}
+
 /** 查询 Agent 当前 Harness 治理状态（从最新 HarnessProposal 派生） */
 async function getAgentHarnessStatus(id: string): Promise<string> {
   const proposals = await prisma.harnessProposal.findMany({
@@ -33,7 +40,21 @@ async function getAgentHarnessStatus(id: string): Promise<string> {
   return (latest?.status as string) ?? "none"
 }
 
-export async function patchAgent(id: string, workspaceId: string, body: any) {
+interface PatchAgentBody {
+  name?: string
+  role?: string
+  description?: string
+  status?: string
+  memoryPermission?: string
+  automationLevel?: "L1" | "L2" | "L3" | "L4"
+  category?: string[]
+  bindConnectors?: unknown
+  canDo?: unknown
+  cannotDo?: unknown
+  confirm?: unknown
+}
+
+export async function patchAgent(id: string, workspaceId: string, body: PatchAgentBody) {
   const existing = await prisma.agent.findUnique({ where: { id, workspaceId } })
   if (!existing) throw new AgentMutationError(404, "智能体不存在")
   const isBoundaryChange = body.canDo !== undefined || body.cannotDo !== undefined
@@ -62,6 +83,13 @@ export async function patchAgent(id: string, workspaceId: string, body: any) {
   const isAutomationLevelChange = body.automationLevel !== undefined && body.automationLevel !== existing.automationLevel
   let auditEntry: { auditId: string; ok: boolean } | null = null
   if (isAutomationLevelChange) {
+    // 白名单收窄：审计入参 automationLevel 值域为 L1–L4。
+    // 兜底分支（理论上不可达）回退到现有 DB 等级，保证审计与库内状态一致。
+    const nextAutomationLevel = isAutomationLevelValue(body.automationLevel)
+      ? body.automationLevel
+      : isAutomationLevelValue(existing.automationLevel)
+        ? existing.automationLevel
+        : "L1"
     auditEntry = await createAuditEntry({
       actor: await actorFromSession(),
       action: "automation.level.change",
@@ -70,7 +98,7 @@ export async function patchAgent(id: string, workspaceId: string, body: any) {
       detail: `修改智能体「${existing.name}」自动化等级: ${existing.automationLevel} → ${body.automationLevel}`,
       riskLevel: "high",
       workspaceId,
-      automationLevel: body.automationLevel,
+      automationLevel: nextAutomationLevel,
       contextSnapshot: {
         agentId: id,
         agentName: existing.name,

@@ -9,6 +9,7 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { CreateApprovalCheckpointInput } from "@/lib/server/approval"
 import crypto from "node:crypto"
 
 /** L4 自动化等级：绑定此类 Skill 必须人工审批（AGENTS.md §5.2） */
@@ -281,9 +282,6 @@ export async function addProjectSkillBinding(
       await createApprovalCheckpoint({
         checkpointId: approvalCheckpointId,
         workspaceId,
-        taskId: null,
-        workflowRunId: null,
-        proposalId: null,
         triggerReason: ApprovalTriggerReason.SKILL_BINDING_L4_APPROVAL,
         riskLevel: "high",
         automationLevel: "L2",
@@ -299,7 +297,7 @@ export async function addProjectSkillBinding(
         policySnapshotVersion: "1.0.0",
         expiresAt: new Date(Date.now() + PROJECT_SKILL_BINDING_APPROVAL_EXPIRY_MS),
         creator: actor,
-      } as any, {
+      } as CreateApprovalCheckpointInput, {
         writeAuditLog: async (auditInput) => {
           await writeAuditLog(auditInput)
         },

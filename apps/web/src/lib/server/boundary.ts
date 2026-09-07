@@ -185,7 +185,8 @@ ${HARD_REDLINES.map((red, idx) => `${idx + 1}. ${red}`).join("\n")}
       const violation = allowed ? undefined : (llmResult.violation || "违反任务边界（语义拦截）")
       return { allowed, violation }
     }
-  } catch (error: any) {
+  } catch (error) {
+    const errMessage = error instanceof Error ? error.message : String(error)
     // P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 C）：
     //   Fail-Closed 降级 — LLM 二级判定失败时拒绝执行，不得放行。
     //
@@ -203,11 +204,11 @@ ${HARD_REDLINES.map((red, idx) => `${idx + 1}. ${red}`).join("\n")}
     logger.error(`[Boundary LLM Check Failed] 二级 LLM 语义判定失败，按 Fail-Closed 策略拒绝执行。`, {
       agentId,
       action,
-      error: error.message || error,
+      error: errMessage,
     })
     return {
       allowed: false,
-      violation: `二级语义判定失败（Fail-Closed）：${error.message || "LLM 服务不可用"}`,
+      violation: `二级语义判定失败（Fail-Closed）：${errMessage || "LLM 服务不可用"}`,
     }
   }
 

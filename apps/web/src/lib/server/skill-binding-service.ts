@@ -13,6 +13,8 @@ import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
+import type { Prisma, PrismaClient } from "@/generated/prisma-v3/client"
+import type { CreateApprovalCheckpointInput } from "./approval"
 
 // ==============================
 // 常量
@@ -35,7 +37,7 @@ import { logger } from "@/lib/logger"
  */
 export async function syncSkillUsedByAgents(
   skillId: string,
-  txOrPrisma?: any,
+  txOrPrisma?: PrismaClient | Prisma.TransactionClient,
 ): Promise<void> {
   const client = txOrPrisma || prisma
   const allBindings = await client.skillBinding.findMany({
@@ -43,7 +45,7 @@ export async function syncSkillUsedByAgents(
     select: { agentId: true },
   })
   // 去重 + 排序（保证稳定输出，便于调试）
-  const usedByAgents = Array.from(new Set(allBindings.map((b: any) => b.agentId))).sort()
+  const usedByAgents = Array.from(new Set(allBindings.map((b) => b.agentId))).sort()
   await client.skill.update({
     where: { id: skillId },
     data: { usedByAgents: JSON.stringify(usedByAgents) },
@@ -173,9 +175,7 @@ export class SkillBindingService {
       await createApprovalCheckpoint({
         checkpointId: approvalCheckpointId,
         workspaceId,
-        taskId: null,
-        workflowRunId: workflowRunId ?? null,
-        proposalId: null,
+        workflowRunId,
         triggerReason: ApprovalTriggerReason.SKILL_BINDING_L4_APPROVAL,
         riskLevel: "high",
         automationLevel: "L2",
@@ -191,7 +191,7 @@ export class SkillBindingService {
         policySnapshotVersion: "1.0.0",
         expiresAt: new Date(Date.now() + SKILL_BINDING_APPROVAL_EXPIRY_MS),
         creator: actor,
-      } as any, {
+      } as CreateApprovalCheckpointInput, {
         writeAuditLog: async (auditInput) => {
           await writeAuditLog(auditInput)
         },

@@ -8,6 +8,8 @@
  *   - 非生产环境缺失时打印显著警告并使用临时随机密钥（仅当前进程有效，重启后变更）
  *   - 这样可避免 NODE_ENV 误配导致弱密钥签名 JWT 的风险
  */
+import { randomBytes } from "crypto"
+
 const MIN_AUTH_SECRET_LENGTH = 32
 
 export function resolveAuthSecret(): string {
@@ -32,7 +34,6 @@ export function resolveAuthSecret(): string {
   // P0 安全边界：不再使用硬编码 fallback
   if (process.env.NODE_ENV !== "production") {
     // 非生产环境：生成临时随机密钥并打印显著警告
-    const { randomBytes } = require("crypto") as typeof import("crypto");
     const tempSecret = randomBytes(32).toString("base64");
     console.warn(
       "⚠️  [SECURITY WARNING] AUTH_SECRET not configured in non-production environment.\n" +

@@ -17,10 +17,10 @@ export async function getConversation(id: string, userId?: string) {
   // （匿名请求）完全跳过归属校验；现在无 userId 一律拒绝，归属不符一律 403。
   if (!userId) throw new ConversationMutationError(401, "未登录或会话已过期")
   if (conversation.userId !== userId) throw new ConversationMutationError(403, "无权访问此对话")
-  const traces = await prisma.reasoningTrace.findMany({ where: { messageId: { in: conversation.messages.map((m: any) => m.id) } } })
-  const traceMap = new Map<string, any>()
+  const traces = await prisma.reasoningTrace.findMany({ where: { messageId: { in: conversation.messages.map((m) => m.id) } } })
+  const traceMap = new Map<string, { traceId: string; steps: unknown; totalDurationMs: number | null }>()
   for (const t of traces) if (t.messageId) traceMap.set(t.messageId, { traceId: t.traceId, steps: typeof t.steps === 'string' ? JSON.parse(t.steps) : t.steps, totalDurationMs: t.totalDurationMs })
-  return { ...conversation, messages: conversation.messages.map((m: any) => ({ ...m, trace: traceMap.get(m.id) || null })) }
+  return { ...conversation, messages: conversation.messages.map((m) => ({ ...m, trace: traceMap.get(m.id) || null })) }
 }
 
 export async function deleteConversation(id: string, userId?: string) {

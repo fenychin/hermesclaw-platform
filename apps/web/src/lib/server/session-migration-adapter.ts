@@ -32,6 +32,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import type { AuditRiskLevel } from "@/types"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { emitEvent } from "@orrix/agent-os/adapter"
 import { EXECUTION_EVENT_VERSION } from "@orrix/agent-os/event-contracts"
 import {
@@ -364,24 +365,24 @@ export async function writeCognitiveSessionDual(
           subAgentIds: JSON.stringify(input.subAgentIds ?? []),
           mode: input.mode,
           goal: input.goal,
-          inputContext: (input.inputContext ?? {}) as any,
+          inputContext: (input.inputContext ?? {}) as Prisma.InputJsonValue,
           status: input.status ?? "initializing",
           agentId: input.agentId,
           userId: input.userId,
           runtimeLeaseId: input.runtimeLeaseId,
-          memoryRefs: input.memoryRefs as any,
+          memoryRefs: input.memoryRefs as Prisma.InputJsonValue,
           policySnapshotVersion: input.policySnapshotVersion,
-          contextSnapshot: input.contextSnapshot as any,
+          contextSnapshot: input.contextSnapshot as Prisma.InputJsonValue,
           createdBy: input.createdBy ?? "system",
         },
         update: {
           // 已有记录则更新状态和可覆盖字段
           status: input.status ?? "active",
           goal: input.goal,
-          inputContext: (input.inputContext ?? {}) as any,
-          memoryRefs: input.memoryRefs as any,
+          inputContext: (input.inputContext ?? {}) as Prisma.InputJsonValue,
+          memoryRefs: input.memoryRefs as Prisma.InputJsonValue,
           policySnapshotVersion: input.policySnapshotVersion,
-          contextSnapshot: input.contextSnapshot as any,
+          contextSnapshot: input.contextSnapshot as Prisma.InputJsonValue,
         },
       })
       lastError = null
@@ -419,7 +420,7 @@ export async function writeCognitiveSessionDual(
           data: {
             status: mapCognitiveStatusToOrchStatus(input.status ?? "initializing"),
             goal: input.goal ?? existing.goal,
-            inputContext: (input.inputContext ?? existing.inputContext) as any,
+            inputContext: (input.inputContext ?? existing.inputContext) as Prisma.InputJsonValue,
           },
         })
       } else {
@@ -434,7 +435,7 @@ export async function writeCognitiveSessionDual(
             mode: input.mode ?? "sequential",
             status: mapCognitiveStatusToOrchStatus(input.status ?? "initializing"),
             goal: input.goal ?? "",
-            inputContext: (input.inputContext ?? {}) as any,
+            inputContext: (input.inputContext ?? {}) as Prisma.InputJsonValue,
             createdBy: input.createdBy ?? "system",
           },
         })
@@ -510,13 +511,13 @@ export async function writeDeliverySessionDual(
           leaseId: input.leaseId,
           status: input.status ?? "opening",
           userId: input.userId,
-          channelMetadata: validatedMetadata as any,
+          channelMetadata: validatedMetadata as Prisma.InputJsonValue,
           channelMetadataSchemaVersion: schemaVersion,
           workflowSessionId: input.workflowSessionId,
         },
         update: {
           status: input.status ?? "active",
-          channelMetadata: validatedMetadata as any,
+          channelMetadata: validatedMetadata as Prisma.InputJsonValue,
           channelMetadataSchemaVersion: schemaVersion,
           runtimeId: input.runtimeId,
           leaseId: input.leaseId,

@@ -202,8 +202,16 @@ function mapDbToCheckpoint(dbRecord: DbApprovalCheckpoint): HumanApprovalCheckpo
 // 核心审批函数实现
 // ==============================
 
-export interface CreateApprovalCheckpointInput extends Omit<HumanApprovalCheckpoint, 'checkpointId' | 'requestedAt' | 'decision'> {
+export interface CreateApprovalCheckpointInput extends Omit<HumanApprovalCheckpoint, 'checkpointId' | 'requestedAt' | 'decision' | 'taskId' | 'workflowRunId' | 'proposalId'> {
   creator?: string;
+  /** 可选自定义 checkpointId（幂等查重，如 SkillDraft 关联的 acp- 前缀 ID） */
+  checkpointId?: string;
+  /** 关联任务 ID（与 DB 列一致，允许显式 null） */
+  taskId?: string | null;
+  /** 关联工作流运行 ID（与 DB 列一致，允许显式 null） */
+  workflowRunId?: string | null;
+  /** 关联提案 ID（与 DB 列一致，允许显式 null） */
+  proposalId?: string | null;
 }
 
 /**
@@ -216,7 +224,7 @@ export async function createApprovalCheckpoint(
   const activeDeps = { ...defaultDeps, ...deps };
   
   // 支持在 input 中传递自定义的 checkpointId，方便幂等查重
-  const checkpointId = (input as any).checkpointId || `acp-${crypto.randomUUID()}`;
+  const checkpointId = input.checkpointId || `acp-${crypto.randomUUID()}`;
 
   // 0. 幂等查重：若 checkpointId 已存在且匹配，则直接返回
   const existing = await prisma.approvalCheckpoint.findUnique({
@@ -433,8 +441,9 @@ export async function decideApprovalCheckpoint(
       const { resumeWorkflowRun } = await import('./workflow/runtime-engine')
       try {
         await resumeWorkflowRun(updatedRecord.workflowRunId, checkpoint.workspaceId, false, decidedBy)
-      } catch (err: any) {
-        if (err.name !== 'WorkflowRunNotFoundError' && !err.message?.includes('not found')) {
+      } catch (err) {
+        const e = err as { name?: string; message?: string }
+        if (e.name !== 'WorkflowRunNotFoundError' && !e.message?.includes('not found')) {
           throw err
         }
       }
@@ -485,8 +494,9 @@ export async function decideApprovalCheckpoint(
         const { resumeWorkflowRun } = await import('./workflow/runtime-engine')
         try {
           await resumeWorkflowRun(updatedRecord.workflowRunId, checkpoint.workspaceId, true, decidedBy)
-        } catch (err: any) {
-          if (err.name !== 'WorkflowRunNotFoundError' && !err.message?.includes('not found')) {
+        } catch (err) {
+          const e = err as { name?: string; message?: string }
+          if (e.name !== 'WorkflowRunNotFoundError' && !e.message?.includes('not found')) {
             throw err
           }
         }
@@ -563,8 +573,9 @@ export async function decideApprovalCheckpoint(
       const { resumeWorkflowRun } = await import('./workflow/runtime-engine')
       try {
         await resumeWorkflowRun(updatedRecord.workflowRunId, checkpoint.workspaceId, true, decidedBy)
-      } catch (err: any) {
-        if (err.name !== 'WorkflowRunNotFoundError' && !err.message?.includes('not found')) {
+      } catch (err) {
+        const e = err as { name?: string; message?: string }
+        if (e.name !== 'WorkflowRunNotFoundError' && !e.message?.includes('not found')) {
           throw err
         }
       }
@@ -690,10 +701,10 @@ async function activateSkillBindingByApproval(
     }
 
     await SkillBindingService.approveBindingsByCheckpoint(checkpointId, decidedBy, finalSkillIds)
-  } catch (err: any) {
+  } catch (err) {
     // 未找到匹配的 pending SkillBinding 是合法的（不是所有审批都关联 SkillBinding）
     // 其他错误也不阻断审批主流程（best-effort 联动）
-    if (!err.message?.includes('未找到')) {
+    if (!(err as { message?: string }).message?.includes('未找到')) {
       console.warn('[approval] activateSkillBindingByApproval failed (non-blocking)', {
         checkpointId,
         decidedBy,
@@ -718,8 +729,8 @@ async function rejectSkillBindingByApproval(
   try {
     const { SkillBindingService } = await import('./skill-binding-service')
     await SkillBindingService.rejectBinding(checkpointId, rejectedBy)
-  } catch (err: any) {
-    if (!err.message?.includes('未找到')) {
+  } catch (err) {
+    if (!(err as { message?: string }).message?.includes('未找到')) {
       console.warn('[approval] rejectSkillBindingByApproval failed (non-blocking)', {
         checkpointId,
         rejectedBy,

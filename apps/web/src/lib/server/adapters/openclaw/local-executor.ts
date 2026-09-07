@@ -36,10 +36,11 @@ export async function executeLocalTask(
   const inputs = envelope.input as Record<string, unknown>
   const variables = inputs.variables || {}
   const nodeOutputs = inputs.nodeOutputs || {}
-  const config = inputs.config || {}
+  // inputs.config 为 unknown，|| {} 后会被推导为 {}；显式标注为可索引对象以供 config.skillId 读取
+  const config = (inputs.config || {}) as Record<string, unknown>
 
   // 1. 查询数据库 Skill（多重尝试：按 ID + 按名称 + 跨 workspace 兜底）
-  const skillIdFromInput = (config as any).skillId as string | undefined
+  const skillIdFromInput = config.skillId as string | undefined
   let skill: {
     id: string; name: string; description: string; version: string
     category: string; automationLevel: string; status: string

@@ -80,7 +80,12 @@ async function safeImportPrismaDeps() {
 }
 
 /** 安全 logger：在 Next.js 环境中使用 @/lib/logger，裸 tsx 中降级为 console。 */
-let _safeLogger: { info: (msg: string, ctx?: any) => void; warn: (msg: string, ctx?: any) => void; error: (msg: string, ctx?: any) => void } | null = null
+type SafeLogger = {
+  info: (msg: string, ctx?: Record<string, unknown>) => void
+  warn: (msg: string, ctx?: Record<string, unknown>) => void
+  error: (msg: string, ctx?: Record<string, unknown>) => void
+}
+let _safeLogger: SafeLogger | null = null
 async function safeLogger() {
   if (_safeLogger) return _safeLogger
   try {

@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import type { ReasoningTrace, TraceStep } from '@orrix/agent-os/event-contracts'
+import type { Prisma } from '@/generated/prisma-v3/client'
 
 // 敏感字段黑名单（在 inputs/outputs 中自动脱敏）
 const SENSITIVE_KEYS = [
@@ -13,7 +14,7 @@ function redactSensitive(obj: Record<string, unknown>): Record<string, unknown> 
     Object.entries(obj).map(([k, v]) => {
       const isSecret = SENSITIVE_KEYS.some(s => k.toLowerCase().includes(s.toLowerCase()))
       if (isSecret) return [k, '[REDACTED]']
-      if (typeof v === 'object' && v !== null) return [k, redactSensitive(v as any)]
+      if (typeof v === 'object' && v !== null) return [k, redactSensitive(v as Record<string, unknown>)]
       return [k, v]
     })
   )
@@ -139,7 +140,7 @@ export async function withTraceStep<T>(
   fn: (step: TraceStep & { _pendingUpdate?: Partial<Parameters<typeof completeTraceStep>[1]> }) => Promise<T>
 ): Promise<T> {
   // 没有 trace 时，直接执行业务逻辑，零开销
-  if (!trace) return fn({ id: '', startedAt: '', type: config.type, status: 'running', label: config.label } as any)
+  if (!trace) return fn({ id: '', startedAt: '', type: config.type, status: 'running', label: config.label })
 
   let step: TraceStep & { _pendingUpdate?: Partial<Parameters<typeof completeTraceStep>[1]> }
 
@@ -148,11 +149,11 @@ export async function withTraceStep<T>(
     step = addTraceStep(trace, {
       ...config,
       status: 'running',
-    }) as any
+    })
   } catch (traceErr) {
     // trace 创建失败，静默降级，直接执行业务
     console.warn('[ReasoningTrace] addTraceStep failed (ignored):', traceErr)
-    return fn({ id: '', startedAt: '', type: config.type, status: 'running', label: config.label } as any)
+    return fn({ id: '', startedAt: '', type: config.type, status: 'running', label: config.label })
   }
 
   // ── 执行业务逻辑（核心：try/finally 保证状态闭环）───────────
@@ -226,6 +227,9 @@ export async function getReasoningTrace(traceId: string, workspaceId: string): P
  */
 export async function saveReasoningTrace(trace: ReasoningTrace): Promise<void> {
   const { prisma } = await import('@/lib/prisma')
+  // TraceStep[] 含 Record<string, unknown> 可选字段，无法直接通过 Prisma.InputJsonValue
+  // 的结构化重叠检查；经 JSON 序列化桥接为纯数据后类型化（落库语义一致）。
+  const stepsJson = JSON.parse(JSON.stringify(trace.steps)) as Prisma.InputJsonValue
   await prisma.reasoningTrace.upsert({
     where: { traceId: trace.traceId },
     create: {
@@ -234,11 +238,11 @@ export async function saveReasoningTrace(trace: ReasoningTrace): Promise<void> {
       messageId: trace.messageId ?? null,
       workspaceId: trace.workspaceId,
       agentId: trace.agentId ?? null,
-      steps: trace.steps as any,
+      steps: stepsJson,
       totalDurationMs: trace.totalDurationMs ?? null,
     },
     update: {
-      steps: trace.steps as any,
+      steps: stepsJson,
       totalDurationMs: trace.totalDurationMs ?? null,
     },
   })

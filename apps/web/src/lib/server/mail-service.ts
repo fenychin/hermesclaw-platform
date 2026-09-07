@@ -71,10 +71,23 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
           port: smtp.port,
           secure: smtp.ssl || smtp.port === 465,
           auth: { user: smtp.user, pass: smtp.pass },
+          // FIND-01 修复（2026-09-07）：STARTTLS 路径默认校验服务器证书（rejectUnauthorized: true），
+          // 防止网络路径上的中间人截获/篡改认证类邮件（含重置密码链接）。
+          // 仅当运维显式设置 SMTP_ALLOW_INSECURE_TLS=true 才允许关闭证书校验（自签名内网服务器逃生门），
+          // 禁止隐式魔法关闭——显式 env 意味着显式接受风险。
           ...(smtp.tls && smtp.port !== 465
-            ? { requireTLS: true, tls: { rejectUnauthorized: false } }
+            ? {
+                requireTLS: true,
+                tls: { rejectUnauthorized: process.env.SMTP_ALLOW_INSECURE_TLS !== "true" },
+              }
             : {}),
         });
+        if (smtp.tls && smtp.port !== 465 && process.env.SMTP_ALLOW_INSECURE_TLS === "true") {
+          logger.warn(
+            "[mail-service] SMTP_ALLOW_INSECURE_TLS=true：STARTTLS 证书校验已关闭（自签名服务器场景，存在 MITM 风险）",
+            { host: smtp.host, port: smtp.port },
+          );
+        }
         const { fromName } = smtp;
         const info = await transporter.sendMail({
           from: `"${fromName}" <${smtp.user}>`,

@@ -11,6 +11,8 @@
  */
 import "server-only";
 
+import { statSync } from "node:fs";
+
 import { isTurnstileTestSecret } from "@/lib/turnstile";
 
 
@@ -52,6 +54,40 @@ export function verifyRequiredEnv(): string[] {
   for (const key of required) {
     if (!process.env[key] || process.env[key]!.trim() === "") {
       errors.push(`${key} is required`);
+    }
+  }
+
+  // FIND-05 修复（2026-09-07）：布尔开关语义校验。
+  // 消费方全部采用严格 `=== "true"` 语义（mail-service / chat-handler /
+  // vendored-skill-sync），"1"/"yes"/"True" 等字面量会静默失效为 false
+  // （部署机以为开关已开，实际未生效），故启动期 fail-fast 非法值。
+  const booleanFlags = [
+    "HTML_PROMPT_ALWAYS_ON",       // chat-handler：HTML 交付约束全量回滚开关
+    "VENDORED_SKILL_SYNC_ENABLED", // vendored-skill-sync：预装技能物化特性开关
+    "SMTP_TLS",                    // mail-service：STARTTLS 显式开关
+    "SMTP_SSL",                    // mail-service：SSL 直连开关
+    "SMTP_ALLOW_INSECURE_TLS",     // mail-service：证书校验逃生门
+  ];
+  for (const key of booleanFlags) {
+    const value = process.env[key];
+    if (value !== undefined && value !== "true" && value !== "false") {
+      errors.push(
+        `${key} must be "true" or "false" (consumers use strict === "true" semantics; got "${value}")`,
+      );
+    }
+  }
+
+  // FIND-05 修复（2026-09-07）：SKILLS_ROOT 存在性校验。
+  // 可选注入 vendored 技能根目录；设置但目录不存在时 resolveVendoredSkillDir
+  // 会静默降级（技能注入失败且无告警），故启动期校验目录有效性。
+  const skillsRoot = process.env.SKILLS_ROOT;
+  if (skillsRoot && skillsRoot.trim() !== "") {
+    try {
+      if (!statSync(skillsRoot).isDirectory()) {
+        errors.push(`SKILLS_ROOT is set but is not a directory: ${skillsRoot}`);
+      }
+    } catch {
+      errors.push(`SKILLS_ROOT is set but not accessible: ${skillsRoot}`);
     }
   }
 

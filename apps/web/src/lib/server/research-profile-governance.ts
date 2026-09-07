@@ -31,6 +31,7 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import type {
   ResearchReportProfile,
@@ -246,14 +247,14 @@ export async function proposeResearchProfileChange(
       triggeredBy: "user",
       triggerReason: resolutionKey,
       problemStatement: input.problemStatement,
-      evidence: serializeForPrisma(input.evidence) as any,
-      proposedChange: proposedChange as any,
+      evidence: serializeForPrisma(input.evidence) as Prisma.InputJsonValue,
+      proposedChange: proposedChange as Prisma.InputJsonValue,
       requiresHumanApproval:
         input.requiresHumanApproval ?? (input.riskAssessment === "high" || input.riskAssessment === "critical"),
       estimatedImpact: input.estimatedImpact,
       rollbackPlan: input.rollbackPlan,
       status: initialStatus,
-      previousSnapshot: previousSnapshot as any,
+      previousSnapshot: previousSnapshot as Prisma.InputJsonValue,
       canaryMetrics: input.canaryThresholds ?? DEFAULT_CANARY_THRESHOLDS_CONFIG,
     },
   })

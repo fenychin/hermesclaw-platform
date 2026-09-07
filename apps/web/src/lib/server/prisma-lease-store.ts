@@ -375,8 +375,8 @@ export class PrismaLeaseStore implements LeaseStorePort {
         incidentId: incident.incidentId,
         runtimeId: incident.runtimeId,
         workspaceId: incident.workspaceId ?? "", // incident 可能跨 workspace
-        type: (incident.type as any) ?? "manual",
-        status: (incident.status as any) ?? "open",
+        type: incident.type ?? "manual",
+        status: incident.status ?? "open",
         severity: incident.severity,
         reason: incident.reason,
         openedAt: new Date(incident.openedAt),

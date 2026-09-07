@@ -6,6 +6,8 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import type { Provider } from "next-auth/providers";
+import type { JWT } from "next-auth/jwt";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
@@ -26,6 +28,20 @@ declare module "next-auth" {
       // C-04 修复：暴露 mustChangePassword 到 session，供前端 + withRBAC 后端拦截
       mustChangePassword?: boolean;
     };
+  }
+
+  interface User {
+    /** 登录角色（credentials authorize 返回体写入 JWT） */
+    role?: string;
+    mustChangePassword?: boolean;
+  }
+}
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    id?: string;
+    role?: string;
+    mustChangePassword?: boolean;
   }
 }
 
@@ -60,7 +76,7 @@ function resolveTrustHost(): boolean {
   return !process.env.AUTH_URL;
 }
 
-const providers: any[] = [
+const providers: Provider[] = [
   Credentials({
     name: "credentials",
     credentials: {
@@ -118,7 +134,7 @@ const providers: any[] = [
       // 检查账户状态：DISABLED 的账户不允许登录
       if (user.status === "DISABLED") {
         // 返回特殊标记，让前端识别为"账户已禁用"
-        return null as any;
+        return null;
       }
 
       const isValid = await bcrypt.compare(password, user.password);
@@ -234,8 +250,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     /** 将自定义字段（id / role / mustChangePassword）写入 JWT，并检查账户状态 */
     async jwt({ token, user }) {
       if (user) {
-        token.id = user.id!;
-        token.role = (user as any).role || "member";
+        token.id = user.id;
+        token.role = user.role || "member";
       }
       // 每次 JWT 刷新时检查数据库中的账户状态 + mustChangePassword 标志
       if (token.id) {
@@ -268,12 +284,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       // 如果 token 为空（账户已禁用 / 数据库异常 fail-closed），返回空 session
       if (!token.id) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Auth.js session 回调签名不允许返回 null，但 fail-closed 会话失效必须返回 falsy 值
         return null as any;
       }
       session.user.id = token.id as string;
-      session.user.role = (token as any).role ?? "member";
+      session.user.role = token.role ?? "member";
       // C-04 修复：暴露 mustChangePassword 到 session，供 withRBAC 后端拦截 + 前端强制跳转
-      session.user.mustChangePassword = (token as any).mustChangePassword === true
+      session.user.mustChangePassword = token.mustChangePassword === true
       return session;
     },
   },
@@ -317,7 +334,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // message 类型为联合类型：JWT 策略下含 token，database 策略下含 session
       try {
         const { writeAuditLog } = await import("@/lib/server/audit");
-        const token = "token" in message ? (message as any).token : null;
+        // message 类型为联合类型：JWT 策略下含 token，database 策略下含 session
+        const token = "token" in message ? (message as { token?: JWT }).token : null;
         // 2026-09-03 default workspace 退役：审计挂载到用户实际 workspace（首个成员关系）
         const member = await prisma.workspaceMember.findFirst({
           where: { userId: token?.id ?? "" },

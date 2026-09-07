@@ -68,6 +68,14 @@ export interface WriteChatMemoryInput {
   actor: string
 }
 
+/** searchMemory 返回条目的最小读取形状（下游仅消费 id/summary/content/source） */
+interface SearchMemoryEntry {
+  id: string
+  summary?: string | null
+  content?: string | null
+  source?: string | null
+}
+
 // ==============================
 // 常量
 // ==============================
@@ -127,9 +135,20 @@ export async function retrieveMemoryContext(
       sourceStep: "chat.memory.recall",
     })
 
-    const memories = Array.isArray(searchResult)
-      ? searchResult
-      : ((searchResult as any)?.memories ?? [])
+    // 兼容两种返回形态：Memory[] 数组，或历史形态 { memories: [...] } 对象。
+    // 先经 unknown 中转再逐级守卫，避免 Array.isArray / in 组合使对象类型塌缩为 never。
+    const searchResultRaw: unknown = searchResult
+    let memories: SearchMemoryEntry[] = []
+    if (Array.isArray(searchResultRaw)) {
+      memories = searchResultRaw
+    } else if (
+      searchResultRaw !== null &&
+      typeof searchResultRaw === "object" &&
+      "memories" in searchResultRaw &&
+      Array.isArray(searchResultRaw.memories)
+    ) {
+      memories = searchResultRaw.memories
+    }
     if (memories.length === 0) {
       return {
         memoryContextBlock: "",

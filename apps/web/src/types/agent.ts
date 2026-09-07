@@ -6,7 +6,14 @@
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
-export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack'
+/**
+ * 智能体来源词汇表（统一口径，2026-09-07）：
+ *   pack    —— 行业包安装产物（installPack 直写，个人账户的唯一预装来源）
+ *   custom  —— 用户自建
+ *   demo    —— seed 演示假数据，非用户真实资产，UI 单列分组、不打「官方」标
+ *   builtin / industry —— 历史遗留值，仅存量数据读取，不再有新写入
+ */
+export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'demo'
 export type { AutomationLevel }
 
 /**

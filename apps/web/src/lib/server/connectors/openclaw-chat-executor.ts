@@ -385,10 +385,16 @@ function formatGitHubResult(
     if (isScrapedFallback) {
       dataSummary = `【由于 API 访问被限流，系统已自动降级为 Web Scraper 网页抓取技术拉取到的公开项目主页正文】：\n${repoData}`;
     } else if (Array.isArray(repoData)) {
-      dataSummary = `目录结构：\n${repoData.map((item: any) => `- ${item.name} (${item.type})`).join("\n")}`;
-    } else if (repoData && typeof repoData === "object" && (repoData as any).type === "file" && typeof (repoData as any).content === "string") {
-      const fileContent = Buffer.from((repoData as any).content, "base64").toString("utf-8");
-      dataSummary = `文件内容 [${(repoData as any).name}]：\n\`\`\`\n${fileContent.substring(0, 3000)}\n\`\`\``;
+      dataSummary = `目录结构：\n${repoData.map((item) => `- ${item.name} (${item.type})`).join("\n")}`;
+    } else if (
+      repoData &&
+      typeof repoData === "object" &&
+      (repoData as { type?: unknown }).type === "file" &&
+      typeof (repoData as { content?: unknown }).content === "string"
+    ) {
+      const fileEntry = repoData as { name?: unknown; content: string };
+      const fileContent = Buffer.from(fileEntry.content, "base64").toString("utf-8");
+      dataSummary = `文件内容 [${fileEntry.name}]：\n\`\`\`\n${fileContent.substring(0, 3000)}\n\`\`\``;
     } else {
       dataSummary = JSON.stringify(repoData, null, 2);
     }

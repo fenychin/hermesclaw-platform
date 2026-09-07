@@ -117,8 +117,8 @@ function normalizeAnalysis(
   fallback: string,
 ): FeedbackAnalysis {
   const validIntents = ["bug", "feature", "question", "complaint", "other"] as const
-  const intent = validIntents.includes(parsed.intent as any)
-    ? (parsed.intent as FeedbackAnalysis["intent"])
+  const intent = parsed.intent && validIntents.includes(parsed.intent)
+    ? parsed.intent
     : "other"
 
   const intentLabels: Record<string, string> = {
@@ -153,7 +153,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<{ feed
       intent: input.intent,
       rawContent: input.rawContent,
       clarifiedContent: input.clarifiedContent,
-      llmAnalysis: input.llmAnalysis as any,
+      ...(input.llmAnalysis ? { llmAnalysis: { ...input.llmAnalysis } } : {}),
       status: "new",
     },
     select: { feedbackId: true },

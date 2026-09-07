@@ -860,7 +860,7 @@ function deriveRuleStats(issues: unknown): {
     return { evaluated: 0, passed: 0, failed: 0 }
   }
   const evaluated = issues.length
-  const failed = issues.filter((i: any) => {
+  const failed = issues.filter((i: { severity?: string }) => {
     const severity = i?.severity
     return severity === "error" || severity === "critical"
   }).length

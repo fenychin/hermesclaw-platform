@@ -286,7 +286,7 @@ export async function runDag(
           trueBranch: 'no-risk',
           falseBranch: 'has-risk'
         }
-      } as any
+      }
     }
     return node
   })

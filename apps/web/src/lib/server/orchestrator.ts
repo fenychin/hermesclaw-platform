@@ -3,6 +3,8 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { randomUUID } from "crypto"
 import type { WriteAuditLogInput } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import type { Prisma, SubAgentTask, OrchestrationSession } from "@/generated/prisma-v3/client"
+import type { RuntimeLeaseRequest } from "@orrix/agent-os/event-contracts"
 
 // ─── P0-8 修复：ExecutionEvent 写入辅助 ──────────────────────────────────
 // AGENTS.md §3.2 Execution Truth Source：每个 AuditLog 位置同步写入
@@ -132,7 +134,7 @@ function mergeSubAgentResults(
   if (results.length === 0) return {}
 
   if (strategy === 'append') {
-    const appended: Record<string, any> = {}
+    const appended: Record<string, unknown> = {}
     for (const res of results) {
       appended[res.agentId] = res.output
     }
@@ -144,14 +146,14 @@ function mergeSubAgentResults(
   }
 
   if (strategy === 'majority') {
-    const majority: Record<string, any> = {}
+    const majority: Record<string, unknown> = {}
     const keys = new Set<string>()
     for (const res of results) {
       Object.keys(res.output).forEach(k => keys.add(k))
     }
 
     for (const key of keys) {
-      const valuesCount = new Map<any, number>()
+      const valuesCount = new Map<string | number, number>()
       for (const res of results) {
         const val = res.output[key]
         if (typeof val === 'string' || typeof val === 'number') {
@@ -160,7 +162,7 @@ function mergeSubAgentResults(
       }
 
       let maxCount = 0
-      let majorityValue: any = undefined
+      let majorityValue: string | number | undefined = undefined
       for (const [val, count] of valuesCount.entries()) {
         if (count > maxCount) {
           maxCount = count
@@ -188,6 +190,30 @@ function mergeSubAgentResults(
 }
 
 // ─── 核心函数：createOrchestrationSession ──────────────────────────────
+
+/**
+ * OrchestrationSession 的可序列化快照。
+ * 新表（HermesCognitiveSession）为真相源，旧表（OrchestrationSession）由双写适配器旁路。
+ * 字段均声明为可选：不同写入路径（新表 / Runtime Pool / 旧表）产出的会话字段集不同。
+ */
+export interface OrchestrationSessionSnapshot {
+  /** 会话 ID（新表 cognitiveSessionId → 旧表 sessionId 兼容映射） */
+  sessionId?: string
+  workspaceId?: string
+  status?: string
+  /** 子智能体 ID 列表（JSON 字符串形态） */
+  subAgentIds?: unknown
+  inputContext?: unknown
+  workflowRunId?: string | null
+  /** 可空：HermesCognitiveSession 主表该列可空（String?），双写/回退路径直接展开整行 */
+  orchestratorAgentId?: string | null
+  goal?: string | null
+  /** 结果合并产物（JSON 对象） */
+  mergedOutput?: unknown
+  /** Runtime Pool 租约 ID（SESSION_ADAPTER_USE_RUNTIME_POOL=true 时存在） */
+  leaseId?: string
+}
+
 export async function createOrchestrationSession(
   input: {
     workflowRunId: string
@@ -202,7 +228,7 @@ export async function createOrchestrationSession(
     sessionId?: string
   },
   deps?: OrchestratorDeps
-): Promise<any> {
+): Promise<OrchestrationSessionSnapshot> {
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
   // 1. subAgentIds.length <= MAX_SUB_AGENTS
@@ -244,7 +270,7 @@ export async function createOrchestrationSession(
   //   观察期 7 天后根据双写失败计数器决定是否切换为 true。
   const sessionId = input.sessionId || `sess_${cuid()}`
   const useRuntimePool = process.env.SESSION_ADAPTER_USE_RUNTIME_POOL === 'true'
-  let session: { sessionId: string; workspaceId: string; status: string; [k: string]: unknown }
+  let session: OrchestrationSessionSnapshot
 
   if (useRuntimePool) {
     // 路径B：走 Runtime Pool + MCP stdio（符合 §3.6 完整契约）
@@ -271,9 +297,9 @@ export async function createOrchestrationSession(
           callbackTarget: 'local-orchestrator',
           policySnapshotVersion: '1.0',
           version: '1.0.0',
-        } as any,
+        },
         {
-          createLease: (req: any) => pool.createLease(req),
+          createLease: (req: RuntimeLeaseRequest) => pool.createLease(req),
           reclaimLease: (leaseId: string) => pool.reclaimLease(leaseId),
           getChildProcess: (runtimeId: string) => provisioner.getChildProcess(runtimeId),
         }
@@ -302,7 +328,7 @@ export async function createOrchestrationSession(
         status: 'initializing',
         createdBy: input.createdBy,
       })
-      session = result.cognitiveSession as any
+      session = result.cognitiveSession
     }
   } else {
     // 路径A：双写模式（新表优先 → 旧表旁路，过渡期默认路径）
@@ -321,7 +347,7 @@ export async function createOrchestrationSession(
       })
       // 字段映射：HermesCognitiveSession.cognitiveSessionId → 返回值的 sessionId
       // 保持与旧 OrchestrationSession 返回结构兼容，避免下游消费者断裂
-      const cognitive = result.cognitiveSession as any
+      const cognitive = result.cognitiveSession
       session = {
         ...cognitive,
         sessionId: cognitive.cognitiveSessionId ?? sessionId,
@@ -411,7 +437,7 @@ export async function dispatchSubAgentTask(
     priority?: 'low' | 'normal' | 'high' | 'urgent'
   },
   deps?: OrchestratorDeps
-): Promise<any> {
+): Promise<SubAgentTask> {
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
   const timeoutMs = opts?.timeoutMs || SUB_AGENT_TASK_TIMEOUT_MS
   const maxRetries = opts?.maxRetries !== undefined ? opts.maxRetries : MAX_TASK_RETRIES
@@ -444,7 +470,7 @@ export async function dispatchSubAgentTask(
       workspaceId,
       agentId,
       instruction,
-      inputData: inputData as any,
+      inputData: inputData as Prisma.InputJsonValue,
       status: 'pending',
       retryCount: 0,
       maxRetries,
@@ -464,7 +490,7 @@ export async function dispatchSubAgentTask(
       toAgentId: agentId,
       fromRole: 'orchestrator',
       messageType: 'task-dispatch',
-      payload: { instruction, inputData, timeoutMs, priority } as any,
+      payload: { instruction, inputData, timeoutMs, priority } as Prisma.InputJsonValue,
       taskId
     }
   })
@@ -496,8 +522,9 @@ export async function dispatchSubAgentTask(
         )
       })
       return result
-    } catch (err: any) {
-      const isTimeout = err.message === 'TASK_TIMEOUT'
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : String(err)
+      const isTimeout = errMessage === 'TASK_TIMEOUT'
       if (!isTimeout && attempt < task.maxRetries) {
         const retryDelay = process.env.NODE_ENV === 'test' ? 0 : TASK_RETRY_DELAY_MS
         await new Promise(r => setTimeout(r, retryDelay))
@@ -515,7 +542,7 @@ export async function dispatchSubAgentTask(
         data: {
           status: 'failed',
           errorCode,
-          errorMessage: err.message,
+          errorMessage: errMessage,
           completedAt: new Date()
         }
       })
@@ -531,7 +558,7 @@ export async function dispatchSubAgentTask(
           toAgentId: session.orchestratorAgentId,
           fromRole: 'sub-agent',
           messageType: 'task-error',
-          payload: { errorCode, message: err.message, retryable: !isTimeout } as any,
+          payload: { errorCode, message: errMessage, retryable: !isTimeout } as Prisma.InputJsonValue,
           taskId
         }
       })
@@ -539,7 +566,7 @@ export async function dispatchSubAgentTask(
       if (isTimeout) {
         throw new SessionTimeoutError(taskId, task.timeoutMs)
       }
-      throw new TaskDispatchError(agentId, err.message)
+      throw new TaskDispatchError(agentId, errMessage)
     }
   }
 
@@ -551,7 +578,7 @@ export async function dispatchSubAgentTask(
     where: { taskId },
     data: {
       status: 'completed',
-      output: output as any,
+      output: output as Prisma.InputJsonValue,
       completedAt: new Date()
     }
   })
@@ -567,7 +594,7 @@ export async function dispatchSubAgentTask(
       toAgentId: session.orchestratorAgentId,
       fromRole: 'sub-agent',
       messageType: 'task-result',
-      payload: { output, summary: 'completed', latencyMs } as any,
+      payload: { output, summary: 'completed', latencyMs } as Prisma.InputJsonValue,
       correlationId: messageIdDispatch,
       taskId
     }
@@ -620,17 +647,17 @@ export async function runOrchestration(
     sessionId?: string
   },
   deps?: OrchestratorDeps
-): Promise<any> {
+): Promise<OrchestrationSessionSnapshot> {
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
   const sessionTimeoutMs = input.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS
 
-  let session: any = null
+  let session: OrchestrationSessionSnapshot | null = null
   const startTime = Date.now()
 
   const runInternal = async () => {
     // ① 调用 createOrchestrationSession
     session = await createOrchestrationSession(input, deps)
-    const sessionId = session.sessionId
+    const sessionId = session.sessionId!
 
     // ② 更新 Session.status = 'running'
     await prisma.orchestrationSession.update({
@@ -638,7 +665,7 @@ export async function runOrchestration(
       data: { status: 'running', startedAt: new Date() }
     })
 
-    const subAgentIds = JSON.parse(session.subAgentIds) as string[]
+    const subAgentIds = JSON.parse(session.subAgentIds as string) as string[]
     const successResults: Array<{ agentId: string; output: Record<string, unknown> }> = []
     const failureResults: Array<{ agentId: string; error: string }> = []
 
@@ -655,8 +682,8 @@ export async function runOrchestration(
           undefined,
           deps
         )
-        pipelineInput = { ...pipelineInput, ...task.output }
-        successResults.push({ agentId, output: task.output! })
+        pipelineInput = { ...pipelineInput, ...(task.output as Record<string, unknown>) }
+        successResults.push({ agentId, output: task.output as Record<string, unknown> })
       }
     } else if (input.mode === 'parallel') {
       const promises = subAgentIds.map(async (agentId) => {
@@ -670,7 +697,7 @@ export async function runOrchestration(
           undefined,
           deps
         )
-        return { agentId, output: task.output! }
+        return { agentId, output: task.output as Record<string, unknown> }
       })
 
       const settled = await Promise.allSettled(promises)
@@ -729,7 +756,7 @@ export async function runOrchestration(
           undefined,
           deps
         )
-        successResults.push({ agentId, output: task.output! })
+        successResults.push({ agentId, output: task.output as Record<string, unknown> })
       }
     } else if (input.mode === 'human-in-loop') {
       const firstAgent = subAgentIds[0]
@@ -743,7 +770,7 @@ export async function runOrchestration(
         undefined,
         deps
       )
-      successResults.push({ agentId: firstAgent, output: task.output! })
+      successResults.push({ agentId: firstAgent, output: task.output as Record<string, unknown> })
 
       // 暂停，等待人工介入
       await prisma.orchestrationSession.update({
@@ -777,7 +804,7 @@ export async function runOrchestration(
       where: { sessionId },
       data: {
         status: finalStatus,
-        mergedOutput: mergedOutput as any,
+        mergedOutput: mergedOutput as Prisma.InputJsonValue,
         completedAt: new Date()
       }
     })
@@ -841,7 +868,7 @@ export async function runOrchestration(
   }
 
   // 顶层超时保护
-  let timerId: any
+  let timerId: ReturnType<typeof setTimeout> | undefined
   const timeoutRace = new Promise<never>((_, reject) => {
     timerId = setTimeout(
       () => {
@@ -861,9 +888,11 @@ export async function runOrchestration(
       }),
       timeoutRace
     ])
-  } catch (err: any) {
+  } catch (err) {
     if (err instanceof SessionTimeoutError) {
-      const activeSessionId = session?.sessionId || input.sessionId || 'unknown'
+      // session 仅在 runInternal 闭包内被赋值，外层 catch 的 CFA 会把它推断为 never；
+      // 显式断言回声明类型后读取（无运行时空操作）。
+      const activeSessionId = (session as OrchestrationSessionSnapshot | null)?.sessionId || input.sessionId || 'unknown'
       await prisma.orchestrationSession.update({
         where: { sessionId: activeSessionId },
         data: {
@@ -907,7 +936,7 @@ export async function resumeOrchestrationSession(
   approved: boolean,
   resumedBy: string,
   deps?: OrchestratorDeps
-): Promise<any> {
+): Promise<OrchestrationSession> {
   const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
 
   const session = await prisma.orchestrationSession.findUnique({
@@ -965,7 +994,7 @@ export async function resumeOrchestrationSession(
       data: { status: 'running' }
     })
 
-    const subAgentIds = JSON.parse(session.subAgentIds) as string[]
+    const subAgentIds = JSON.parse(session.subAgentIds as string) as string[]
     
     // 获取已经执行过的子任务
     const existingTasks = await prisma.subAgentTask.findMany({
@@ -999,8 +1028,8 @@ export async function resumeOrchestrationSession(
         undefined,
         deps
       )
-      pipelineInput = { ...pipelineInput, ...task.output }
-      successResults.push({ agentId, output: task.output! })
+      pipelineInput = { ...pipelineInput, ...(task.output as Record<string, unknown>) }
+      successResults.push({ agentId, output: task.output as Record<string, unknown> })
     }
 
     // 合并结果
@@ -1013,7 +1042,7 @@ export async function resumeOrchestrationSession(
       where: { sessionId },
       data: {
         status: 'completed',
-        mergedOutput: mergedOutput as any,
+        mergedOutput: mergedOutput as Prisma.InputJsonValue,
         completedAt: new Date()
       }
     })
@@ -1052,7 +1081,7 @@ export async function resumeOrchestrationSession(
 export async function getOrchestrationSession(
   sessionId: string,
   workspaceId: string
-): Promise<any | null> {
+): Promise<OrchestrationSession | null> {
   return await prisma.orchestrationSession.findFirst({
     where: { sessionId, workspaceId },
     include: { subAgentTasks: true }

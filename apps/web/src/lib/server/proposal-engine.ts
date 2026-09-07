@@ -71,26 +71,27 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
 
     if (analysis && analysis.draft) {
       const draft = analysis.draft
-      targetComponent = (draft.targetComponent || "任务边界") as any
+      targetComponent = (draft.targetComponent || "任务边界") as "任务边界" | "上下文供给" | "工具接入"
       proposedChangeText = draft.proposedChange
       problemStatement = draft.problemStatement
       estimatedImpact = draft.estimatedImpact
-      proposalRiskLevel = draft.riskLevel as any
+      proposalRiskLevel = draft.riskLevel as 'low' | 'medium' | 'high' | 'critical'
       automationLevel = "L2" // 智能提案默认以 L2 安全等级进行灰度
     }
-  } catch (err: any) {
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err)
     // 【必须】写入 AuditLog，降级事件不能静默
     await writeAuditLog({
       actor: "system",
       action: "proposal.generation.fallback",
       targetType: "proposal",
       targetId: `eval:${evaluationReport.workspaceId}`,
-      detail: `AI 提案生成失败，降级至硬编码规则。错误: ${err.message}`,
+      detail: `AI 提案生成失败，降级至硬编码规则。错误: ${errMsg}`,
       riskLevel: "medium",
       workspaceId: evaluationReport.workspaceId,
     })
     // 柔性降级（保底）：若大模型调用异常或无密钥，安全降级至硬编码规则分流引擎
-    console.warn("[generateProposal] AI 提案生成失败，降级至硬编码规则分流:", err.message)
+    console.warn("[generateProposal] AI 提案生成失败，降级至硬编码规则分流:", errMsg)
     if (errorRate > 0.3) {
       targetComponent = "任务边界"
       proposedChangeText = "WorkflowTemplate 调整：工作流节点路由与超时机制重构"
@@ -136,7 +137,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     snapshotAt: new Date().toISOString()
   }
 
-  const dbData: any = {
+  const dbData = {
     id,
     proposalId,
     workspaceId,
@@ -150,7 +151,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     estimatedImpact,
     affectedAgents: JSON.stringify([]),
     rollbackPlan: "一键恢复关联 Agent 至之前的 Harness 快照版本",
-    status: "draft", // 初始状态为 draft
+    status: "draft" as const, // 初始状态为 draft
     previousSnapshot: snapshot
   }
 
@@ -207,7 +208,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     let policySnapshotVersion = 'unknown'
     try {
       policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(proposal.workspaceId)
-    } catch (err: any) {
+    } catch (err) {
       // PolicySnapshotMissingError / PolicySnapshotReadFailedError —— fail-closed 但不阻断提案创建
       // 写降级审计,policySnapshotVersion 用 'unknown' 占位(后续 approve 时会再次校验)
       await writeAuditLog({
@@ -215,7 +216,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
         action: 'proposal.policy_snapshot_fallback',
         targetType: 'proposal',
         targetId: id,
-        detail: `生成提案时读取 policySnapshotVersion 失败,降级为 'unknown': ${err.message}`,
+        detail: `生成提案时读取 policySnapshotVersion 失败,降级为 'unknown': ${err instanceof Error ? err.message : String(err)}`,
         riskLevel: 'high',
         workspaceId: proposal.workspaceId,
       }).catch(() => { /* 审计失败不掩盖原始错误 */ })

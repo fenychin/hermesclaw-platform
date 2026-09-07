@@ -161,7 +161,9 @@ export async function activateInviteCampaign(
           select: { inputSnapshot: true },
         })
 
-        const snapshot = checkpoint?.inputSnapshot as any
+        // 读取范围放宽为最小接口（含审批快照可能携带的 campaign 元数据），
+        // 读取方各自带 ?? 兜底，兼容旧数据缺失字段
+        const snapshot = checkpoint?.inputSnapshot as { recipientBatchId?: string; emailRecipientsFingerprints?: string[]; campaignName?: string; targetScenarioIds?: string[] } | null | undefined
 
         // PII 整改：从 InviteRecipientBatch 解密恢复原始 email 列表
         // 不再从 ApprovalCheckpoint.inputSnapshot.emailRecipients 读取

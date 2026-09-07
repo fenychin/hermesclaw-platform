@@ -67,6 +67,26 @@ export class PackCoreVersionIncompatibleError extends Error {
   }
 }
 
+export class PackAssetConflictError extends Error {
+  constructor(packId: string, assetType: string, assetName: string, conflictId: string, conflictSource: string) {
+    super(
+      `Pack ${packId} 安装中止：${assetType} [${assetName}] 与 workspace 现有 ${conflictSource} 资产 ${conflictId} 同名。` +
+      `为避免静默删除非包资产，安装已 fail-fast；请重命名冲突项后重试。`
+    )
+    this.name = 'PackAssetConflictError'
+  }
+}
+
+export class PackRollbackTargetInvalidError extends Error {
+  constructor(packId: string, targetVersion: string, status: string) {
+    super(
+      `Pack ${packId} 回滚目标版本 ${targetVersion} 状态为 ${status}，仅允许回滚到 deprecated（升级时自动废弃）版本；` +
+      `failed/installing/paused/uninstalled 记录的能力清单不完整或已被清理，恢复会产生脏数据。`
+    )
+    this.name = 'PackRollbackTargetInvalidError'
+  }
+}
+
 export interface PackLoaderDeps {
   prisma?: typeof prisma
   writeAuditLog?: typeof writeAuditLog
@@ -570,8 +590,32 @@ async function installPackSerialized(
             }
           })
           if (conflictingSkill) {
-            console.warn(`[installPack] 发现唯一约束冲突的同名技能 [${entry.displayName}]，将清理旧 ID: ${conflictingSkill.id}`)
-            await activePrisma.skill.delete({ where: { id: conflictingSkill.id } })
+            // P0-1 修复：Skill 表有 @@unique([workspaceId, name]) 约束，同名冲突无法像 Agent
+            //   那样并存。修复前不区分来源一律物理删除，会静默抹掉用户自建（CUSTOM）与
+            //   内置（BUILTIN）技能及其 SkillBinding，且不写审计。
+            //   现仅允许清理历史包残留（source=EXTERNAL，写审计）；其余 fail-fast 终止安装，
+            //   由已注册能力回滚 + installation failed 审计兜底，交由人工裁决。
+            if (conflictingSkill.source === 'EXTERNAL') {
+              console.warn(`[installPack] 发现同名历史包技能 [${entry.displayName}]，正在清理旧 ID: ${conflictingSkill.id}`)
+              await activeWriteAuditLog({
+                actor: installedBy || 'system',
+                action: 'pack.install.warning',
+                targetType: 'skill',
+                targetId: conflictingSkill.id,
+                detail: `清理同名历史包技能 ${conflictingSkill.id}（displayName=${entry.displayName}），为 ${scopedCapId} 让位`,
+                riskLevel: 'low',
+                workspaceId
+              })
+              await activePrisma.skill.delete({ where: { id: conflictingSkill.id } })
+            } else {
+              throw new PackAssetConflictError(
+                manifest.packId,
+                'skill',
+                entry.displayName,
+                conflictingSkill.id,
+                conflictingSkill.source
+              )
+            }
           }
         }
         dbSkill = await activePrisma.skill.findUnique({ where: { id: scopedCapId } })
@@ -751,7 +795,11 @@ async function installPackSerialized(
     if (Array.isArray(agents)) {
       for (const agent of agents) {
         const scopedAgentId = toScopedId(agent.id)
-        // 防御性去重：如果在当前 Workspace 已经存在同名但不同 ID 的 Agent，删除旧的以防同名重复
+        // 防御性去重（2026-09-07 收紧）：仅清理同名的历史包安装残留（source=pack），
+        //   避免同包重装/换 ID 造成重复条目。
+        //   不再波及 source=demo（seed 演示假数据）与 source=custom（用户自建）——
+        //   原实现无差别删除同名实体，曾导致管理员 3 个 mock 智能体被静默物理删除，
+        //   且不写 AuditLog。冲突的 demo/custom 实体改为告警，交由人工裁决。
         const conflictingAgents = await activePrisma.agent.findMany({
           where: {
             workspaceId,
@@ -759,11 +807,16 @@ async function installPackSerialized(
             id: { not: scopedAgentId }
           }
         })
-        if (conflictingAgents.length > 0) {
-          console.warn(`[installPack] 发现同名不同 ID 的智能体 [${agent.name}]，正在清理旧 ID: ${conflictingAgents.map((a: any) => a.id).join(', ')}`)
+        const deletable = conflictingAgents.filter((a: any) => a.source === 'pack')
+        const protectedOnes = conflictingAgents.filter((a: any) => a.source !== 'pack')
+        if (protectedOnes.length > 0) {
+          console.warn(`[installPack] 智能体 [${agent.name}] 与现有非包资产同名，已跳过自动清理（需人工裁决）: ${protectedOnes.map((a: any) => `${a.id}(source=${a.source})`).join(', ')}`)
+        }
+        if (deletable.length > 0) {
+          console.warn(`[installPack] 发现同名历史包实体 [${agent.name}]，正在清理旧 ID: ${deletable.map((a: any) => a.id).join(', ')}`)
           await activePrisma.agent.deleteMany({
             where: {
-              id: { in: conflictingAgents.map((a: any) => a.id) }
+              id: { in: deletable.map((a: any) => a.id) }
             }
           })
         }
@@ -1554,6 +1607,127 @@ export async function activatePack(
 }
 
 /**
+ * 从 manifest 快照恢复行业包 Agent 实体与 SkillBinding（rollback 主路径与失败补偿路径共用）。
+ *
+ * P0-4 修复抽取：修复前恢复逻辑内联在 rollbackPack 主路径中，失败补偿路径无法复用，
+ * 且 Agent.bindSkills JSON 直接写入 manifest 原始值（未 scoped 化），与主安装路径
+ * installPack（scoped 化 + 过滤未声明技能）不一致。
+ * 本 helper 与主安装路径对齐：bindSkills 做 scoped 化 + 过滤本包未声明技能，
+ * SkillBinding 采用先 deleteMany 再 create（利用 @@unique([agentId, skillId]) 幂等重建）。
+ *
+ * @returns 成功恢复的 Agent 数（单个 Agent 失败仅记录并继续，不阻断整体恢复）
+ */
+async function restorePackAgentsFromManifest(
+  manifestSnapshot: unknown,
+  packId: string,
+  workspaceId: string,
+  activePrisma: any,
+): Promise<number> {
+  const manifest = manifestSnapshot as any
+  const agents = manifest?.agents || []
+  if (!Array.isArray(agents) || agents.length === 0) return 0
+
+  const toScopedId = (id: string) => {
+    if (!id) return id
+    const prefix = `${workspaceId}:`
+    if (id.startsWith(prefix)) return id
+    return `${prefix}${id}`
+  }
+
+  const capabilities = (manifest?.capabilities || []) as any[]
+  const packSkillIds = new Set<string>()
+  for (const cap of capabilities) {
+    if (cap.type === 'skill' && cap.id) packSkillIds.add(cap.id)
+  }
+
+  let restored = 0
+  for (const agent of agents) {
+    if (!agent.id) continue
+    const scopedAgentId = toScopedId(agent.id)
+    try {
+      // bindSkills scoped 化 + 过滤（与主安装路径 installPack L.779-793 一致）
+      const boundSkills = (agent.bindSkills || agent.skills || []).map((s: string) => {
+        const rawSkillId = s.startsWith('skill-') ? s : `skill-${s}`
+        const cleanSkillId = rawSkillId.replace(/^skill-/, '')
+        if (packSkillIds.has(cleanSkillId) || packSkillIds.has(rawSkillId)) {
+          return toScopedId(rawSkillId)
+        }
+        return rawSkillId
+      }).filter((skillId: string) => {
+        const cleanSkillId = skillId.replace(new RegExp(`^${workspaceId}:skill-`), '').replace(/^skill-/, '')
+        const exists = packSkillIds.has(cleanSkillId) || packSkillIds.has(`skill-${cleanSkillId}`) || packSkillIds.has(skillId)
+        if (!exists) {
+          console.warn(`[restorePackAgents] Agent ${agent.id} 引用了本包未声明的技能 ${skillId}，已跳过 SkillBinding 创建`)
+        }
+        return exists
+      })
+      const boundConnectors = (agent.bindConnectors || []).map((c: string) => {
+        if (capabilities.some((cap) => cap.type === 'connector' && cap.id === c)) {
+          return toScopedId(c)
+        }
+        return c
+      })
+
+      const agentData = {
+        name: agent.name,
+        role: agent.role,
+        description: agent.description || '',
+        status: agent.status || 'active',
+        source: 'pack',
+        category: JSON.stringify(agent.category || []),
+        bindSkills: JSON.stringify(boundSkills),
+        bindConnectors: JSON.stringify(boundConnectors),
+        memoryPermission: agent.memoryPermission || 'read-write',
+        // 与主安装路径一致（P3 修复）：不硬编码 harnessVersion/automationLevel fallback，
+        // update 路径不覆盖已有值；若 manifest 显式声明则透传
+        ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
+        ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
+        canDo: JSON.stringify(agent.canDo || []),
+        cannotDo: JSON.stringify(agent.cannotDo || []),
+        statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
+        industryId: agent.industryId || packId,
+        templateId: agent.templateId || agent.id,
+        // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
+        ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
+      }
+
+      await activePrisma.agent.upsert({
+        where: { id: scopedAgentId },
+        update: agentData,
+        create: {
+          id: scopedAgentId,
+          workspaceId,
+          ...agentData
+        }
+      })
+
+      // SkillBinding 重建：先清理旧绑定再创建（与主安装路径 deleteMany+create 语义一致，
+      // 避免升级/回滚后 bindSkills 变化时残留过期绑定）
+      await activePrisma.skillBinding.deleteMany({
+        where: { agentId: scopedAgentId }
+      })
+      for (const skillId of boundSkills) {
+        try {
+          await activePrisma.skillBinding.create({
+            data: {
+              workspaceId,
+              agentId: scopedAgentId,
+              skillId
+            }
+          })
+        } catch (bindErr) {
+          console.error(`[restorePackAgents] 恢复 SkillBinding (${scopedAgentId} → ${skillId}) 失败:`, bindErr)
+        }
+      }
+      restored++
+    } catch (err) {
+      console.error(`[restorePackAgents] 恢复 Agent ${scopedAgentId} 失败:`, err)
+    }
+  }
+  return restored
+}
+
+/**
  * 回滚 Industry Pack 到上一个已安装版本
  *
  * 执行流程：
@@ -1594,6 +1768,11 @@ export async function rollbackPack(
   const currentVersion = currentInst.packVersion
 
   // 2. 查找回滚目标版本
+  // P0-4 修复：回滚目标必须处于 deprecated 状态（升级时 8b 自动废弃产生的记录）。
+  //   修复前：显式 targetVersion 仅校验存在性，failed/installing/paused/uninstalled 记录
+  //   均可被"恢复"为 installed（能力清单不完整或已被清理）；自动选择的 fallback 分支
+  //   status notIn ['uninstalled','uninstalling'] 同样会选中 failed/installing/paused。
+  //   修复后：两条路径统一收紧为仅接受 deprecated，目标不存在/状态非法均 fail-fast。
   let targetInst: any = null
 
   if (targetVersion) {
@@ -1601,30 +1780,20 @@ export async function rollbackPack(
       where: { workspaceId, packId, packVersion: targetVersion }
     })
     if (!targetInst) {
-      throw new Error(`回滚目标版本 ${targetVersion} 不存在`)
+      throw new PackInstallationNotFoundError(packId, targetVersion)
+    }
+    if (targetInst.status !== 'deprecated') {
+      throw new PackRollbackTargetInvalidError(packId, targetVersion, targetInst.status)
     }
   } else {
-    // 自动选择：最近一个 deprecated 版本
     targetInst = await activePrisma.industryPackInstallation.findFirst({
       where: { workspaceId, packId, status: 'deprecated' },
       orderBy: { createdAt: 'desc' }
     })
-
-    if (!targetInst) {
-      targetInst = await activePrisma.industryPackInstallation.findFirst({
-        where: {
-          workspaceId,
-          packId,
-          id: { not: currentInst.id },
-          status: { notIn: ['uninstalled', 'uninstalling'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      })
-    }
   }
 
   if (!targetInst) {
-    throw new Error(`无法回滚：未找到 ${packId} 的历史版本。请先安装新版本后再执行回滚。`)
+    throw new Error(`无法回滚：未找到 ${packId} 的历史废弃版本。请先安装新版本（旧版本将自动废弃）后再执行回滚。`)
   }
 
   const targetPackVersion = targetInst.packVersion
@@ -1659,10 +1828,26 @@ export async function rollbackPack(
   let targetCapList: string[] = []
   try { targetCapList = JSON.parse(targetInst.installedCapabilities) } catch { /* ignore */ }
 
+  // P0-4 修复：破坏性步骤进度标记 + 跨步骤状态提升（catch 补偿路径按进度逆序回补）。
+  //   乐观置位：标记在对应步骤开始前置 true，若步骤中途失败，补偿动作均具备幂等性（重复执行无害）。
+  let progressedUnmount = false
+  let progressedDeprecateCurrent = false
+  let progressedReactivateTarget = false
+  let progressedAgents = false
+  let progressedMountTarget = false
+  let targetDisposers: RuntimeDisposerMeta[] | null = null
+  const currentDisposerMetas = extractDisposerMetas(currentInst)
+  const toScopedId = (id: string) => {
+    if (!id) return id
+    const prefix = `${workspaceId}:`
+    if (id.startsWith(prefix)) return id
+    return `${prefix}${id}`
+  }
+
   try {
     // 5-pre. Runtime 轨先行：卸载当前版本的运行时挂载（设计文档 §5.4；历史包无挂载则跳过）
-    const currentDisposerMetas = extractDisposerMetas(currentInst)
     if (currentDisposerMetas) {
+      progressedUnmount = true
       const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
       await activeUnmount(packId, currentDisposerMetas, {
         writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, rolledBackBy || 'system', workspaceId, traceId),
@@ -1670,6 +1855,7 @@ export async function rollbackPack(
     }
 
     // 5a. 废弃当前版本的所有能力
+    progressedDeprecateCurrent = true
     for (const capStr of currentCapList) {
       const atIdx = capStr.lastIndexOf('@')
       if (atIdx === -1) continue
@@ -1689,6 +1875,7 @@ export async function rollbackPack(
     }
 
     // 5b. 重新激活目标版本的能力
+    progressedReactivateTarget = true
     for (const capStr of targetCapList) {
       const atIdx = capStr.lastIndexOf('@')
       if (atIdx === -1) continue
@@ -1707,21 +1894,11 @@ export async function rollbackPack(
     }
 
     // 5c. 处理 Agent：清理当前版本的 Agent，恢复目标版本的 Agent
-    const toScopedId = (id: string) => {
-      if (!id) return id
-      const prefix = `${workspaceId}:`
-      if (id.startsWith(prefix)) return id
-      return `${prefix}${id}`
-    }
-
-    // P0-3 修复（2026-07-07）：从 targetManifest 构建 packSkillIds 集合，
-    // 用于 rollback 路径中 SkillBinding 的 skillId scoped 化（与主安装路径一致）。
-    const targetManifestForSkills = targetInst.manifest as any
-    const targetCapabilities = (targetManifestForSkills?.capabilities || []) as any[]
-    const packSkillIds = new Set<string>()
-    for (const cap of targetCapabilities) {
-      if (cap.type === 'skill' && cap.id) packSkillIds.add(cap.id)
-    }
+    // P0-4 修复：目标版本 Agent 恢复改走 restorePackAgentsFromManifest（rollback 主路径与
+    //   失败补偿路径共用）。修复前内联 upsert 的 bindSkills 直接写 manifest 原始值（未 scoped 化），
+    //   SkillBinding 用 upsert 不清理过期绑定；现与主安装路径对齐：scoped 化 + 过滤未声明技能
+    //   + deleteMany+create 重建绑定。
+    progressedAgents = true
 
     // 删除当前版本的 Agent
     const currentManifest = currentInst.manifest as any
@@ -1741,109 +1918,15 @@ export async function rollbackPack(
       }
     }
 
-    // 恢复目标版本的 Agent
-    const targetManifest = targetInst.manifest as any
-    const targetAgents = targetManifest?.agents || []
-    if (Array.isArray(targetAgents)) {
-      for (const agent of targetAgents) {
-        if (!agent.id) continue
-        const scopedAgentId = toScopedId(agent.id)
-
-        try {
-          await activePrisma.agent.upsert({
-            where: { id: scopedAgentId },
-            update: {
-              name: agent.name,
-              role: agent.role,
-              description: agent.description || '',
-              status: agent.status || 'active',
-              source: 'pack',
-              category: JSON.stringify(agent.category || []),
-              bindSkills: JSON.stringify(agent.bindSkills || []),
-              bindConnectors: JSON.stringify(agent.bindConnectors || []),
-              memoryPermission: agent.memoryPermission || 'read-write',
-              // P3 修复（2026-07-30）：rollback 路径与主路径 installPack 保持一致
-              //   移除硬编码 harnessVersion/automationLevel fallback，依赖 schema @default
-              //   Agent 表 schema L.201-202 已声明 @default("v1.0.0") / @default("L2")
-              //   update 路径不覆盖已有值；create 路径用 schema default
-              //   若 manifest 显式声明了这些字段，仍通过条件注入加入
-              ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
-              ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
-              canDo: JSON.stringify(agent.canDo || []),
-              cannotDo: JSON.stringify(agent.cannotDo || []),
-              statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
-              industryId: agent.industryId || packId,
-              templateId: agent.templateId || agent.id,
-          // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
-          ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
-            },
-            create: {
-              id: scopedAgentId,
-              workspaceId,
-              name: agent.name,
-              role: agent.role,
-              description: agent.description || '',
-              status: agent.status || 'active',
-              source: 'pack',
-              category: JSON.stringify(agent.category || []),
-              bindSkills: JSON.stringify(agent.bindSkills || []),
-              bindConnectors: JSON.stringify(agent.bindConnectors || []),
-              memoryPermission: agent.memoryPermission || 'read-write',
-              // P3 修复（2026-07-30）：rollback 路径与主路径 installPack 保持一致（同 update 块）
-              ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
-              ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
-              canDo: JSON.stringify(agent.canDo || []),
-              cannotDo: JSON.stringify(agent.cannotDo || []),
-              statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
-              industryId: agent.industryId || packId,
-              templateId: agent.templateId || agent.id,
-          // Phase1 精品化（2026-08-26）：外挂插件声明透传落库（additive 可空列）
-          ...(agent.externalPluginHooks ? { externalPluginHooks: JSON.stringify(agent.externalPluginHooks) } : {}),
-            }
-          })
-
-          // P0-3 修复（2026-07-07）：rollback 恢复路径同步补齐 SkillBinding 记录。
-          // 与主安装路径（installPack）保持对称：Agent 恢复时 SkillBinding 也需恢复。
-          // bindSkills 来自 targetManifest，需做与主路径相同的 ID 规整（去 skill- 前缀 + scoped 化）。
-          const rollbackBoundSkills = (agent.bindSkills || []).map((s: string) => {
-            const rawSkillId = s.startsWith('skill-') ? s : `skill-${s}`
-            const cleanSkillId = rawSkillId.replace(/^skill-/, '')
-            if (packSkillIds.has(cleanSkillId) || packSkillIds.has(rawSkillId)) {
-              return toScopedId(rawSkillId)
-            }
-            return rawSkillId
-          })
-          for (const skillId of rollbackBoundSkills) {
-            try {
-              await activePrisma.skillBinding.upsert({
-                where: {
-                  agentId_skillId: { agentId: scopedAgentId, skillId }
-                },
-                update: {
-                  workspaceId,
-                  updatedAt: new Date()
-                },
-                create: {
-                  workspaceId,
-                  agentId: scopedAgentId,
-                  skillId
-                }
-              })
-            } catch (bindErr) {
-              // SkillBinding 恢复失败不应阻断整个 rollback 流程（rollback 已在 try/catch 内）
-              console.error(`[rollbackPack] 恢复 SkillBinding (${scopedAgentId} → ${skillId}) 失败:`, bindErr)
-            }
-          }
-        } catch (err) {
-          console.error(`[rollbackPack] 恢复 Agent ${scopedAgentId} 失败:`, err)
-        }
-      }
-    }
+    // 恢复目标版本的 Agent（P0-4 修复：改走 restorePackAgentsFromManifest——bindSkills scoped 化
+    //   + 过滤未声明技能 + SkillBinding deleteMany+create 重建，与主安装路径对齐；
+    //   单个 Agent 失败仅记录不阻断，失败明细由 helper 内部日志承载）
+    await restorePackAgentsFromManifest(targetInst.manifest, packId, workspaceId, activePrisma)
 
     // 5d. Runtime 轨：重新挂载目标版本的运行时副作用（设计文档 §5.4）
     const targetRuntimeEffects = extractRuntimeEffects(targetInst.manifest)
-    let targetDisposers: RuntimeDisposerMeta[] | null = null
     if (targetRuntimeEffects) {
+      progressedMountTarget = true
       const activeMount = deps?.mountPackEffects || mountPackEffects
       const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
       const mountResult = await activeMount(
@@ -1913,7 +1996,129 @@ export async function rollbackPack(
     return { previousInstallation, restoredInstallation }
 
   } catch (error: any) {
-    // 回滚失败：尝试恢复当前版本状态
+    // P0-4 修复：回滚失败补偿——按进度标记逆序回补已执行的破坏性步骤，避免留下脏状态
+    //（目标 Runtime 已挂载 / 目标 Agent 已恢复而当前 Agent 已删除 / 目标能力已激活而当前能力
+    //  已废弃 / 当前 Runtime 已卸载）。全部 best-effort：逐项 try/catch，不掩盖原始错误。
+    const compensateErrs: string[] = []
+
+    // 逆序 1：卸载已挂载的目标版本 Runtime（对应 5d）
+    if (progressedMountTarget && targetDisposers) {
+      try {
+        const activeUnmount = deps?.unmountPackEffects || unmountPackEffects
+        await activeUnmount(packId, targetDisposers, {
+          writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, rolledBackBy || 'system', workspaceId, traceId),
+        })
+      } catch (compErr: any) {
+        compensateErrs.push(`卸载目标版本 Runtime 挂载失败: ${compErr?.message || compErr}`)
+      }
+    }
+
+    // 逆序 2：删除已恢复的目标版本 Agent，再从 currentInst.manifest 快照恢复当前版本 Agent（对应 5c）。
+    //   当前/目标版本可能共用同一 scoped Agent id，必须先删目标再恢复当前。
+    if (progressedAgents) {
+      try {
+        const targetManifest = targetInst.manifest as any
+        const targetAgents = targetManifest?.agents || []
+        if (Array.isArray(targetAgents)) {
+          for (const agent of targetAgents) {
+            if (!agent.id) continue
+            const scopedAgentId = toScopedId(agent.id)
+            try {
+              const exists = await activePrisma.agent.findUnique({ where: { id: scopedAgentId } })
+              if (exists) {
+                await activePrisma.agent.delete({ where: { id: scopedAgentId } })
+              }
+            } catch (delErr) {
+              console.error(`[rollbackPack] 补偿：删除目标 Agent ${scopedAgentId} 失败:`, delErr)
+            }
+          }
+        }
+      } catch (compErr: any) {
+        compensateErrs.push(`删除目标版本 Agent 失败: ${compErr?.message || compErr}`)
+      }
+      try {
+        await restorePackAgentsFromManifest(currentInst.manifest, packId, workspaceId, activePrisma)
+      } catch (compErr: any) {
+        compensateErrs.push(`恢复当前版本 Agent 失败: ${compErr?.message || compErr}`)
+      }
+    }
+
+    // 逆序 3：重新废弃已激活的目标版本能力（对应 5b）
+    if (progressedReactivateTarget) {
+      for (const capStr of targetCapList) {
+        const atIdx = capStr.lastIndexOf('@')
+        if (atIdx === -1) continue
+        const capId = capStr.substring(0, atIdx)
+        const capVer = capStr.substring(atIdx + 1)
+        try {
+          await activeDeprecateCapability(
+            capId, capVer,
+            `Rollback compensation: re-deprecate target capability for pack ${packId}@${targetPackVersion}`,
+            rolledBackBy || 'system',
+            { prisma: activePrisma, writeAuditLog: activeWriteAuditLog }
+          )
+        } catch (capErr: any) {
+          const msg = capErr?.message || String(capErr)
+          console.error(`[rollbackPack] 补偿：废弃目标能力 ${capId}@${capVer} 失败:`, capErr)
+          compensateErrs.push(`废弃目标能力 ${capId}@${capVer} 失败: ${msg}`)
+        }
+      }
+    }
+
+    // 逆序 4：重新激活已被废弃的当前版本能力（对应 5a）
+    if (progressedDeprecateCurrent) {
+      for (const capStr of currentCapList) {
+        const atIdx = capStr.lastIndexOf('@')
+        if (atIdx === -1) continue
+        const capId = capStr.substring(0, atIdx)
+        const capVer = capStr.substring(atIdx + 1)
+        try {
+          await activeReactivateCapability(
+            capId, capVer,
+            rolledBackBy || 'system',
+            { prisma: activePrisma, writeAuditLog: activeWriteAuditLog }
+          )
+        } catch (capErr: any) {
+          const msg = capErr?.message || String(capErr)
+          console.error(`[rollbackPack] 补偿：恢复当前能力 ${capId}@${capVer} 失败:`, capErr)
+          compensateErrs.push(`恢复当前能力 ${capId}@${capVer} 失败: ${msg}`)
+        }
+      }
+    }
+
+    // 逆序 5：重挂载当前版本 Runtime 并回写最新挂载元数据（对应 5-pre）
+    if (progressedUnmount && currentDisposerMetas) {
+      try {
+        const currentRuntimeEffects = extractRuntimeEffects(currentInst.manifest)
+        if (currentRuntimeEffects) {
+          const activeMount = deps?.mountPackEffects || mountPackEffects
+          const activeGetCtx = deps?.getPackRuntimeContext || getPackRuntimeContext
+          const remountResult = await activeMount(
+            packId,
+            scopeRuntimeEffects(currentRuntimeEffects, workspaceId),
+            activeGetCtx(),
+            {
+              loadModule: loadPackModule,
+              readFile: readPackAsset,
+              writeAuditLog: bridgeRuntimeAudit(activeWriteAuditLog, rolledBackBy || 'system', workspaceId, traceId),
+            },
+          )
+          // 回写最新挂载元数据，保持 DB 轨 runtimeDisposers 与内存挂载一致
+          await activePrisma.industryPackInstallation.update({
+            where: { id: currentInst.id },
+            data: {
+              runtimeDisposers: remountResult.disposers as unknown as Prisma.InputJsonValue,
+              runtimeMountedAt: new Date(),
+              runtimeUnmountedAt: null,
+            }
+          })
+        }
+      } catch (compErr: any) {
+        compensateErrs.push(`重挂载当前版本 Runtime 失败: ${compErr?.message || compErr}`)
+      }
+    }
+
+    // 状态恢复：当前版本恢复 installed；目标版本若已被置为 installed（步骤 6 半途失败）则恢复 deprecated
     try {
       await activePrisma.industryPackInstallation.update({
         where: { id: currentInst.id },
@@ -1922,11 +2127,22 @@ export async function rollbackPack(
     } catch (dbErr) {
       console.error(`[rollbackPack] 回滚失败，恢复当前状态也失败:`, dbErr)
     }
+    try {
+      await activePrisma.industryPackInstallation.update({
+        where: { id: targetInst.id },
+        data: { status: 'deprecated' }
+      })
+    } catch (dbErr) {
+      console.error(`[rollbackPack] 回滚失败，恢复目标版本状态也失败:`, dbErr)
+    }
 
     await activeUpdateAuditEntry({
       auditId,
       status: 'failed',
-      detail: `回滚失败：${error.message || '未知错误'}`
+      detail: `回滚失败：${error.message || '未知错误'}` +
+        (compensateErrs.length > 0
+          ? `。补偿执行存在告警：${compensateErrs.join('；')}`
+          : '。已按进度逆序完成失败补偿。')
     })
 
     throw error

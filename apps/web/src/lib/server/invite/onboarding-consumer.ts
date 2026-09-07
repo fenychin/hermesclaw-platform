@@ -21,6 +21,7 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   OUTBOX_MAX_ATTEMPTS,
@@ -432,7 +433,7 @@ async function writeExecutionEventSafe(args: {
   workflowRunId: string
   eventType: string
   status: string
-  payload: Record<string, unknown>
+  payload: Prisma.InputJsonValue
 }): Promise<void> {
   try {
     await prisma.executionEvent.create({
@@ -444,7 +445,7 @@ async function writeExecutionEventSafe(args: {
         eventType: args.eventType,
         status: args.status,
         timestamp: new Date(),
-        payload: args.payload as any,
+        payload: args.payload,
         version: "1.0.0",
         workspaceId: args.workspaceId,
       },

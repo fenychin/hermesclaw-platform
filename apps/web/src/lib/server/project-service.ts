@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { stringifyJsonField } from "@/lib/api-utils"
 import { auditedWrite } from "@/lib/server/audited-write"
+import type { z } from "zod"
+import type { ProjectCreateSchema } from "@/lib/server/validators"
 
 export async function listProjects(workspaceId: string, status: string, page: number, limit: number) {
   const where: Record<string, unknown> = { workspaceId, deletedAt: null }
@@ -58,7 +60,7 @@ export async function listProjects(workspaceId: string, status: string, page: nu
     if (ts > prev) taskTimeByProject.set(t.projectId, ts)
   }
 
-  const processed = projects.map((project: any) => {
+  const processed = projects.map((project) => {
     const entry = runsByProject.get(project.id)
     const runCount = entry?.runCount ?? 0
     const workflowRunIds = entry?.workflowRunIds.slice(0, 50) ?? []
@@ -66,7 +68,7 @@ export async function listProjects(workspaceId: string, status: string, page: nu
     const taskLatest = taskTimeByProject.get(project.id) ?? 0
     const lastRunTime = Math.max(project.updatedAt.getTime(), runLatest, taskLatest)
 
-    let agents: any[] = [], tags: any[] = []
+    let agents: unknown[] = [], tags: unknown[] = []
     try { agents = JSON.parse(project.activeAgents || "[]") } catch {}
     try { tags = JSON.parse(project.tags || "[]") } catch {}
     // workflowRunIds 按 runs 查询的 createdAt desc 顺序收集，截断至最近 50 个
@@ -111,8 +113,8 @@ export async function listArchivedProjects(workspaceId: string, page: number, li
     prisma.project.count({ where }),
   ])
 
-  const processed = projects.map((project: any) => {
-    let tags: any[] = []
+  const processed = projects.map((project) => {
+    let tags: unknown[] = []
     try { tags = JSON.parse(project.tags || "[]") } catch {}
     return {
       id: project.id,
@@ -160,7 +162,7 @@ export async function getProjectWorkflowRunIds(workspaceId: string, projectId: s
   return { ok: true, workflowRunIds: runs.map(r => r.id) }
 }
 
-export async function createProject(workspaceId: string, body: any, actor: string) {
+export async function createProject(workspaceId: string, body: z.infer<typeof ProjectCreateSchema>, actor: string) {
   const projectId = crypto.randomUUID()
   logger.info("[project-service] createProject 开始", { workspaceId, name: body.name, type: body.type, actor })
   const project = await auditedWrite({ actor, action: "project.created", targetType: "project", targetId: projectId, detail: `创建项目空间: ${body.name}`, riskLevel: "low", workspaceId, automationLevel: "L2", triggeredBy: "user" }, () => prisma.project.create({ data: { id: projectId, workspaceId, name: body.name, type: body.type, status: body.status, owner: body.owner, relatedClient: body.relatedClient, country: body.country, productLine: body.productLine, activeAgents: stringifyJsonField(body.activeAgents), riskPoints: stringifyJsonField(body.riskPoints), nextActions: stringifyJsonField(body.nextActions), tags: stringifyJsonField(body.tags) } }))

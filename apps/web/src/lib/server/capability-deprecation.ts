@@ -15,6 +15,8 @@ export function withDeprecationHeaders(res: Response): Response {
  * 旧路由只需把 `export const X = withRBAC(...)` 改为
  * `export const X = withDeprecation(withRBAC(...))`，diff 最小、不改业务逻辑。
  */
-export function withDeprecation(handler: any): any {
-  return async (...args: any[]) => withDeprecationHeaders(await handler(...args))
+export function withDeprecation<Args extends unknown[]>(
+  handler: (...args: Args) => Response | Promise<Response>,
+): (...args: Args) => Promise<Response> {
+  return async (...args: Args) => withDeprecationHeaders(await handler(...args))
 }

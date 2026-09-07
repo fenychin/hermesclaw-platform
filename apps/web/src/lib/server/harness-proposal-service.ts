@@ -18,12 +18,14 @@ import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { checkAutomationGate } from "@/lib/server/guardrail"
+import type { HarnessProposal, Prisma } from "@/generated/prisma-v3/client"
+import type { AuditRiskLevel } from "@/types"
 import { HarnessProposalSchema, AuditAction } from "@orrix/agent-os/event-contracts"
 import { rollbackHarnessProposal } from "@orrix/agent-os/kernel"
 
-export function serializeProposal(p: any) {
+export function serializeProposal(p: HarnessProposal) {
   // Parse JSON fields if they're strings (Prisma may return JSON as strings)
-  const parseJsonField = (val: any, fallback: any = []) => {
+  const parseJsonField = (val: unknown, fallback: unknown = []) => {
     if (val === null || val === undefined) return fallback
     if (typeof val === "string") {
       try {
@@ -42,7 +44,7 @@ export function serializeProposal(p: any) {
 
   // Parse and validate proposedChange
   const rawProposedChange = parseJsonField(p.proposedChange, null)
-  let proposedChange: any = null  // allow unknown extra keys (agentId etc.)
+  let proposedChange: Record<string, unknown> | null = null  // allow unknown extra keys (agentId etc.)
   if (rawProposedChange && typeof rawProposedChange === "object") {
     proposedChange = {
       targetComponent: validTargetComponents.includes(rawProposedChange.targetComponent)
@@ -71,7 +73,7 @@ export function serializeProposal(p: any) {
     problemStatement: p.problemStatement,
     // evidence schema 要求 z.array(z.string())，但 DB 中可能存储对象数组
     // —— 将每个元素转为字符串（对象则 JSON.stringify）
-    evidence: parseJsonField(p.evidence).map((e: any) =>
+    evidence: parseJsonField(p.evidence).map((e: unknown) =>
       typeof e === "string" ? e : JSON.stringify(e)
     ),
     proposedChange, requiresHumanApproval: p.requiresHumanApproval,
@@ -93,8 +95,8 @@ export async function findProposalByIdOrAlias(id: string, workspaceId: string) {
 
 
 
-export async function decideProposal(opts: { existing: any; action: "approve" | "reject"; reviewedBy: string; confirm: boolean; workspaceId: string }) {
-  const propChange = opts.existing.proposedChange as any
+export async function decideProposal(opts: { existing: HarnessProposal; action: "approve" | "reject"; reviewedBy: string; confirm: boolean; workspaceId: string }) {
+  const propChange = opts.existing.proposedChange as { automationLevel?: string; riskLevel?: "low" | "medium" | "high" | "critical" } | null
 
   if (opts.action === "reject" && opts.existing.status === "canary") {
     // 如果在灰度观察期（canary）被拒绝，必须执行回滚逻辑还原快照
@@ -132,7 +134,8 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
   }
 
   if (opts.action === "approve") {
-    const gate = await checkAutomationGate({ automationLevel: propChange?.automationLevel, riskLevel: propChange?.riskLevel, confirmed: opts.confirm, actionName: "批准" })
+    // riskLevel 入参为非空 string；缺失时按 low 兜底（与 resolveAutomationLevel 对 unknown 的 L1 派生一致）
+    const gate = await checkAutomationGate({ automationLevel: propChange?.automationLevel, riskLevel: propChange?.riskLevel ?? 'low', confirmed: opts.confirm, actionName: "批准" })
     if (!gate.ok) return { ok: false as const, response: gate.response }
   }
   // ── 修复 v3.00.07-beta：按 riskLevel 决定下游状态，与 kernel `shouldEnterCanary` 对齐
@@ -140,7 +143,8 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
   //    - riskLevel ∈ {low, medium}    → "active"（直接激活，跳过 canary）
   //    - reject                         → "rejected"
   // 提前到 audit 之前定义，避免 TDZ
-  const approveStatus =
+  // status 列类型为 HarnessProposalStatus 枚举，显式标注字面量联合防止推断放宽为 string
+  const approveStatus: 'canary' | 'active' | 'rejected' =
     opts.action === "approve"
       ? (propChange?.riskLevel === "high" || propChange?.riskLevel === "critical"
           ? "canary"
@@ -154,11 +158,11 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
     targetType: "proposal",
     targetId: opts.existing.id,
     detail: `${opts.existing.proposalId} · ${propChange?.automationLevel} → ${approveStatus}`,
-    riskLevel: propChange?.riskLevel,
+    riskLevel: propChange?.riskLevel as AuditRiskLevel,
     workspaceId: opts.workspaceId,
     triggeredBy: "user",
   })
-  const data: any = {
+  const data = {
     status: approveStatus,
     reviewedBy: opts.reviewedBy,
     reviewedAt: new Date(),
@@ -182,7 +186,7 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
  * 修复后：以 SkillBinding 表为真相源，对受影响的 skillId 重建 usedByAgents，
  *         与 rollback.ts 保持对称。正反向路径均同步 usedByAgents。
  */
-export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
+export async function applyProposalChangesIfAny(proposalId: string, tx: Prisma.TransactionClient) {
   const proposal = await tx.harnessProposal.findUnique({
     where: { id: proposalId }
   })
@@ -210,7 +214,7 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
         select: { skillId: true }
       })
       const affectedSkillIds = new Set<string>([
-        ...existingBindings.map((b: any) => b.skillId),
+        ...existingBindings.map((b) => b.skillId),
         ...skillBindings as string[]
       ])
 
@@ -242,7 +246,7 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
           where: { skillId },
           select: { agentId: true }
         })
-        const usedByAgents = allBindings.map((b: any) => b.agentId)
+        const usedByAgents = allBindings.map((b) => b.agentId)
         await tx.skill.update({
           where: { id: skillId },
           data: {
