@@ -410,6 +410,17 @@ export interface ChatInput {
    */
   liveBrowserSessionId?: string;
 
+  /**
+   * 交付型意图信号（FIND-02 修复 2026-09-07，可选）。
+   *
+   * 由控制面（chat-route-service）基于规则分类器（classifyChatIntent）计算后传入：
+   * 命中交付型关键词、用户显式挂载技能/插件（pluginSkillIds）或请求自带 ```html 代码块时为 true。
+   * 仅当为 true 时 system prompt 才追加 HTML_GENERATION_SYSTEM_PROMPT，
+   * 避免纯问答/闲聊请求常驻支付 ~1.5-2k tokens 的 HTML 交付约束（成本与首 token 延迟）。
+   * 缺省 undefined 视为 false（不注入）；部署机可通过 HTML_PROMPT_ALWAYS_ON=true 全量回滚。
+   */
+  deliverableIntent?: boolean;
+
   // ─── P1 修复（2026-07-26）：智能体配置注入（详情页 ↔ 对话框同步） ───
 
   /**
@@ -921,6 +932,13 @@ const MAX_TOOL_MESSAGES_TOTAL_CHARS = 60_000;
 /** 截断占位文本 */
 const TOOL_MESSAGE_TRUNCATED_PLACEHOLDER = "[工具结果已截断以控制上下文长度]";
 
+/** 单条消息 reasoning 流累计字符上限（2026-09-07 FIND-06）：reasoning 帧逐条直通且无总量
+ *  上限，长思维链会放大 SSE 带宽与前端渲染压力，故按消息累计封顶（reasoning 不持久化，
+ *  仅流式转发，见 answer-stream.ts 契约注释） */
+const MAX_REASONING_TOTAL_CHARS = 64_000;
+/** 触顶后追加的一次性占位提示（前端 reasoning panel 可见，明确告知后续被省略） */
+const REASONING_CAPPED_PLACEHOLDER = "[思考过程过长，已达单条消息上限，后续内容已省略]";
+
 /**
  * 收敛 role:"tool" 消息的累计长度：当已有工具结果总量 + 即将追加的新结果长度
  * 超过 MAX_TOOL_MESSAGES_TOTAL_CHARS 时，从最旧的工具消息开始替换为占位文本
@@ -1077,6 +1095,33 @@ export const HTML_GENERATION_SYSTEM_PROMPT = `
 /** 判断 tool_call 是否为插件工具（工具循环分发用） */
 export function isPluginToolCall(name: string): boolean {
   return PLUGIN_TOOL_NAMES.has(name);
+}
+
+/**
+ * 判断本请求是否需要注入 HTML_GENERATION_SYSTEM_PROMPT（FIND-02 修复 2026-09-07）。
+ *
+ * 注入条件（满足其一）：
+ * 1. 控制面传入 deliverableIntent=true（交付型关键词命中 / 显式挂载技能插件 / 请求自带 ```html 块）；
+ * 2. 最近一条 user 消息本身携带 ```html / ```svg 围栏（多轮场景：首条交付后用户继续修图）；
+ * 3. 部署机显式设置 HTML_PROMPT_ALWAYS_ON=true（全量回滚开关，恢复旧版"始终注入"行为）。
+ *
+ * 多模态数组 content 只提取 text part 判定（图片无法承载 HTML 交付意图）。
+ */
+export function shouldInjectHtmlGenerationPrompt(
+  input: Pick<ChatInput, "messages" | "deliverableIntent">,
+): boolean {
+  if (process.env.HTML_PROMPT_ALWAYS_ON === "true") return true;
+  if (input.deliverableIntent) return true;
+
+  const lastUser = [...(input.messages ?? [])].reverse().find((m) => m.role === "user");
+  if (!lastUser) return false;
+  const text = typeof lastUser.content === "string"
+    ? lastUser.content
+    : lastUser.content
+        .filter((part): part is { type: "text"; text: string } => part.type === "text")
+        .map((part) => part.text)
+        .join("\n");
+  return /```\s*(html|svg)\b/i.test(text);
 }
 
 // ==============================
@@ -1300,6 +1345,28 @@ export async function executeChatStream(
   // 流式守卫拦截标记：一旦命中，后续所有 delta 不再转发
   let streamBlocked = false;
 
+  // reasoning 流累计预算（FIND-06）：单条消息内共享同一预算（主 openStream 调用与
+  // 工具循环后的最终报告调用都经过 forwardReasoningDelta），触顶后截断当前 delta
+  // 并追加一次性占位提示，后续 reasoning delta 全部丢弃
+  let reasoningTotalChars = 0;
+  let reasoningCapped = false;
+  const forwardReasoningDelta = (text: string): void => {
+    if (reasoningCapped || !text) return;
+    const remaining = Math.max(MAX_REASONING_TOTAL_CHARS - reasoningTotalChars, 0);
+    const forwarded = text.slice(0, remaining);
+    if (forwarded) {
+      reasoningTotalChars += forwarded.length;
+      enqueue(`data: ${JSON.stringify({ reasoning: forwarded })}\n\n`);
+    }
+    if (forwarded.length < text.length) {
+      reasoningCapped = true;
+      enqueue(`data: ${JSON.stringify({ reasoning: REASONING_CAPPED_PLACEHOLDER })}\n\n`);
+      console.warn(
+        `[chat-handler] reasoning 累计 ${reasoningTotalChars} 字符触顶（上限 ${MAX_REASONING_TOTAL_CHARS}），后续思考过程降级省略`,
+      );
+    }
+  };
+
   // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器 + 插件安装） ───
   // 浏览器工具：sessionId + invokeBrowserTool 同时存在时启用
   const enableBrowserTools = Boolean(
@@ -1314,11 +1381,14 @@ export async function executeChatStream(
 
   // 启用工具时追加对应 tools system prompt
   // P1 修复（2026-07-26）：基于 fullSystemWithAgent 装配，保留 AGENT_BOUNDARY 块
-  // HTML 生成质量约束（2026-09-06）：始终注入，与前端"代码块眼睛预览"沙箱配套，
-  //   约束 LLM 交付单个完整可渲染的 ```html 代码块，并在渲染失败时自动修复闭环
+  // HTML 生成质量约束（2026-09-06）：与前端"代码块眼睛预览"沙箱配套，约束 LLM 交付
+  //   单个完整可渲染的 ```html 代码块，并在渲染失败时自动修复闭环。
+  // FIND-02 修复（2026-09-07）：改为按意图门控注入——仅交付型请求（控制面 deliverableIntent
+  //   信号 / 请求自带 ```html 块 / HTML_PROMPT_ALWAYS_ON=true 回滚开关）才追加，
+  //   纯问答不再常驻支付 ~1.5-2k tokens 的系统提示词开销。
   const effectiveSystem =
     fullSystemWithAgent +
-    HTML_GENERATION_SYSTEM_PROMPT +
+    (shouldInjectHtmlGenerationPrompt(input) ? HTML_GENERATION_SYSTEM_PROMPT : "") +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
     (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "");
 
@@ -1374,10 +1444,9 @@ export async function executeChatStream(
           } as Parameters<typeof deps.openStream>[0],
           (text, isReasoning) => {
             if (isReasoning) {
-              // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
-              enqueue(
-                `data: ${JSON.stringify({ reasoning: text })}\n\n`,
-              );
+              // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）；
+              // 走 forwardReasoningDelta 做单条消息累计封顶（FIND-06）
+              forwardReasoningDelta(text);
             } else {
               // 流式守卫：检测到敏感内容后停止转发
               if (streamBlocked) return;
@@ -1554,7 +1623,7 @@ export async function executeChatStream(
         } as Parameters<typeof deps.openStream>[0],
         (text, isReasoning) => {
           if (isReasoning) {
-            enqueue(`data: ${JSON.stringify({ reasoning: text })}\n\n`);
+            forwardReasoningDelta(text);
           } else {
             if (streamBlocked) return;
             if (deps.onStreamDelta) {
