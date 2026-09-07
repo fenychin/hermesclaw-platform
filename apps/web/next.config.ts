@@ -1,4 +1,5 @@
 import path from "path";
+import webpack from "webpack";
 import type { NextConfig } from "next";
 import bundleAnalyzer from "@next/bundle-analyzer";
 import createNextIntlPlugin from "next-intl/plugin";
@@ -95,7 +96,6 @@ const nextConfig: NextConfig = {
     // macOS chokidar 可选依赖 fsevents 是 .node 原生二进制，webpack 无法解析。
     // 用 IgnorePlugin 忽略：chokidar 内部已对 require 失败做 try/catch 降级到轮询。
     // 仅 webpack 模式需要处理（Turbopack 不打包原生模块）。
-    const webpack = require("webpack") as typeof import("webpack")
     config.plugins = config.plugins || []
     config.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^fsevents$/ }))
     // pg 可选 native binding，pg 内部已 try/catch 降级到纯 JS，忽略即可

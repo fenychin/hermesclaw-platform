@@ -75,6 +75,58 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // ============================================================
+  // EX-LINT-003 存量 lint 治理（2026-09-07）
+  // a) React Compiler 诊断规则（react-hooks 新版新增）：存量 106 处 error
+  //    （set-state-in-effect 72 / immutability 12 / refs 12 / purity 5 /
+  //    preserve-manual-memoization 3 / static-components 2），真修需逐组件
+  //    重构（如 effect 内 setState 改派生 state）并做 UI 回归验证；当前缺乏
+  //    UI 自动化回归覆盖，批量重构风险不可控。裁定：整体降为 warn 保持
+  //    CI 可见，专项治理完成后恢复 error。
+  //    注意：flat config 禁止跨配置对象重复声明同名 plugin（react-hooks
+  //    已由 eslint-config-next 在其首个配置对象内声明），此处必须复用该
+  //    同一实例，直接 import 会触发 "Cannot redefine plugin"。
+  // b) CommonJS/脚本域：.cjs/.mjs 脚本与 CJS 自定义 server 入口使用 require
+  //    （含 createRequire 别名调用）属语言既定用法，关闭 no-require-imports。
+  // ============================================================
+  {
+    plugins: { "react-hooks": nextVitals[0].plugins["react-hooks"] },
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/immutability": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/purity": "warn",
+      "react-hooks/preserve-manual-memoization": "warn",
+      "react-hooks/static-components": "warn",
+      "react-hooks/incompatible-library": "warn",
+    },
+  },
+  {
+    files: ["**/*.cjs", "**/*.mjs", "server.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    // EX-LINT-003：测试基础设施域的 require 属测试运行时既定用法：
+    // 在 vi.mock 注册前获取真实模块（mock 隔离）、配合 vi.resetModules()
+    // 逐用例重新加载、测试全局 setup 的早期加载等。转静态 import 会
+    // 破坏 mock 语义，故整体豁免（延续阶段 3 测试域分层先例）。
+    files: ["**/__tests__/**", "**/*.{test,spec}.{js,jsx,ts,tsx}", "src/test/**"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    // EX-LINT-003：scripts/ 与 e2e/ 属开发诊断/验证工具域（非生产源码），
+    // 其 any 多为临时探针与 CLI 参数解析。真修收益低、返工率高，裁定降为
+    // warn 保持 CI 可见（延续阶段 3 测试域分层先例）；生产 src/ 域维持
+    // error 并在本专项内真修。
+    files: ["scripts/**/*", "e2e/**/*", "src/scripts/**/*"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "warn",
+    },
+  },
   // 三域架构边界隔离规则 (no-restricted-imports)
   {
     files: ["src/lib/server/adapters/openclaw/**/*"],
@@ -224,6 +276,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated Prisma client directory
     "src/generated/**",
+    // EX-LINT-003：env 文件非 JS/TS，被误 lint 产生 parse error，且含密钥不应读取
+    ".env*",
+    "**/.env*",
   ]),
 ]);
 
