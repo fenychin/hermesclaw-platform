@@ -49,8 +49,9 @@ export async function GET(req: Request) {
     })
 
     return ApiResponse.ok(result)
-  } catch (err: any) {
-    logger.error('CRON expire-leases: failed', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('CRON expire-leases: failed', { error: message })
 
     // 遵守 AGENTS.md 维护清理命名规范：maintenance.<task>.failed
     void writeAuditLog({
@@ -58,14 +59,14 @@ export async function GET(req: Request) {
       action: 'maintenance.expire-leases.failed',
       targetType: 'cron',
       targetId: 'expire-leases',
-      detail: `Stale connector leases sweep failed: ${err.message}`,
+      detail: `Stale connector leases sweep failed: ${message}`,
       riskLevel: 'medium',
       workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json({
       success: false,
-      error: { code: 'CRON_EXPIRE_LEASES_FAILED', message: err.message || 'Cron execution failed' }
+      error: { code: 'CRON_EXPIRE_LEASES_FAILED', message: message || 'Cron execution failed' }
     }, { status: 200 })
   }
 }

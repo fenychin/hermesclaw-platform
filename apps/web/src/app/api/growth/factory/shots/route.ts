@@ -1,7 +1,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { listShotCandidates } from "@/lib/server/growth/shot-service"
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   const { searchParams } = new URL(req.url)
   const scriptId = searchParams.get("scriptId")
   if (!scriptId) return Response.json({ success: false, error: "缺少 scriptId" }, { status: 400 })

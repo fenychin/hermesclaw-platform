@@ -50,6 +50,7 @@ function readPackManifest(packsDir: string, packId: string): Record<string, unkn
 
       // 动态 require yaml 以避免顶层 import 在极端环境下的解析问题
        
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- 有意的延迟加载，见上方注释
       const yaml = require("yaml")
       return yaml.parse(raw) as Record<string, unknown>
     } catch (err) {

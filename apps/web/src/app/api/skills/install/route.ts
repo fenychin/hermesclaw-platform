@@ -188,12 +188,17 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
           stdio: "pipe", timeout: 30000
         })
       }
-    } catch (unzipErr: any) {
+    } catch (unzipErr) {
       // P0 修复：把 ENOENT 等根因保存到 unzipErrMessage，让下游 SKILL.md 搜索能精确归因
       // 旧实现只 logger.warn，导致 zip 实际未解压但用户收到"SKILL.md 内容为空"误导信息
-      unzipErrMessage = unzipErr?.code
-        ? `解压失败 (${unzipErr.code}): ${unzipErr.message ?? "unknown"}`
-        : `解压失败: ${unzipErr?.message ?? "unknown"}`
+      // execSync 失败时抛 Error 且携带 code（ENOENT 等），此处显式收窄到 Error & { code }
+      const execError =
+        unzipErr instanceof Error ? (unzipErr as Error & { code?: string | number }) : null
+      const unzipCode = execError?.code != null ? String(execError.code) : undefined
+      const unzipMessage = execError?.message ?? "unknown"
+      unzipErrMessage = unzipCode
+        ? `解压失败 (${unzipCode}): ${unzipMessage}`
+        : `解压失败: ${unzipMessage}`
       logger.warn(`[skills/install] zip 解压失败（platform=${process.platform}）：${unzipErrMessage}`)
     }
 
@@ -216,9 +221,10 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
         }
       }
       checkDir(tmpDir)
-    } catch (slipErr: any) {
-      logger.error(`Zip-slip 检测: ${slipErr.message}`)
-      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `Zip-slip 攻击检测: ${slipErr.message}` })
+    } catch (slipErr) {
+      const slipMessage = slipErr instanceof Error ? slipErr.message : String(slipErr)
+      logger.error(`Zip-slip 检测: ${slipMessage}`)
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `Zip-slip 攻击检测: ${slipMessage}` })
       return errorResponse("ZIP 文件包含非法路径穿越，已被拒绝", 400)
     }
 
@@ -313,8 +319,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       if (fs.existsSync(zipInTarget)) {
         fs.unlinkSync(zipInTarget)
       }
-    } catch (copyErr: any) {
-      logger.warn(`Failed to copy skill files to .agents/skills/${skillName}: ${copyErr.message}`)
+    } catch (copyErr) {
+      logger.warn(`Failed to copy skill files to .agents/skills/${skillName}: ${copyErr instanceof Error ? copyErr.message : String(copyErr)}`)
     }
 
     // P1-3 修复：纯 Skill 落库，不走 Industry Pack 流程

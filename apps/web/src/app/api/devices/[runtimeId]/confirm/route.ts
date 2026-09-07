@@ -209,10 +209,16 @@ export const POST = withRBAC<RouteCtx>(
           gatewayError,
         },
       })
-    } catch (err: any) {
-      logger.error("[POST /api/devices/confirm] 异常", { error: err?.message })
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String(err.message)
+            : undefined
+      logger.error("[POST /api/devices/confirm] 异常", { error: message })
       return NextResponse.json(
-        { success: false, error: err?.message },
+        { success: false, error: message },
         { status: 500 },
       )
     }

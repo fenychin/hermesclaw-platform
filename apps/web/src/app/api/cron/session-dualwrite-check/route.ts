@@ -60,15 +60,16 @@ export async function GET(req: Request) {
       workspaceCount: workspaceIds.length,
       stats,
     })
-  } catch (err: any) {
-    logger.error('[Cron] session-dualwrite-check 失败', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('[Cron] session-dualwrite-check 失败', { error: message })
 
     void writeAuditLog({
       actor: 'system',
       action: 'maintenance.session-dualwrite-check.failed',
       targetType: 'cron',
       targetId: 'session-dualwrite-check',
-      detail: `Session 双写失败计数器检查失败: ${err.message}`,
+      detail: `Session 双写失败计数器检查失败: ${message}`,
       riskLevel: 'medium',
       workspaceId: SYSTEM_WORKSPACE_ID,
     })
@@ -76,7 +77,7 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: { code: 'CRON_DUALWRITE_CHECK_FAILED', message: err.message || 'Cron execution failed' },
+        error: { code: 'CRON_DUALWRITE_CHECK_FAILED', message: message || 'Cron execution failed' },
       },
       { status: 200 }
     )

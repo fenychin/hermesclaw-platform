@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { listImages } from "@/lib/server/growth/image-gen-service"
 
 /** 图像生成：候选列表（按 run 分组 / 已选过滤） */
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   const u = new URL(req.url)
   const workflowRunId = u.searchParams.get("workflowRunId") ?? undefined
   const selectedParam = u.searchParams.get("selected")

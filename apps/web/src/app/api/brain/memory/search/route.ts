@@ -57,7 +57,7 @@ function scoreMemory(memory: {
   return score
 }
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   try {
     const { searchParams } = new URL(req.url)
     const query = (searchParams.get("q") ?? "").trim()

@@ -55,22 +55,23 @@ export async function GET(req: Request) {
     })
 
     return ApiResponse.ok({ deleted: deleted.count, timestamp: now.toISOString() })
-  } catch (err: any) {
-    logger.error('CRON prune-render-cache: failed', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('CRON prune-render-cache: failed', { error: message })
 
     void writeAuditLog({
       actor: 'system',
       action: 'maintenance.prune-render-cache.failed',
       targetType: 'cron',
       targetId: 'prune-render-cache',
-      detail: `Expired research render cache sweep failed: ${err.message}`,
+      detail: `Expired research render cache sweep failed: ${message}`,
       riskLevel: 'medium',
       workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json({
       success: false,
-      error: { code: 'CRON_PRUNE_RENDER_CACHE_FAILED', message: err.message || 'Cron execution failed' }
+      error: { code: 'CRON_PRUNE_RENDER_CACHE_FAILED', message: message || 'Cron execution failed' }
     }, { status: 200 })
   }
 }

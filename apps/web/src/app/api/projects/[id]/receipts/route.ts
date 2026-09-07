@@ -18,8 +18,9 @@ import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service";
 import { getEnrichedReceiptsByWorkflowRun, type EnrichedReceipt } from "@/lib/server/receipt-store";
+import type { WorkspaceContext } from "@/lib/workspace";
 
-export const GET = withRBAC(async (req: Request, ctx: any, routeContext: { params: Promise<{ id: string }> }) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext, routeContext: { params: Promise<{ id: string }> }) => {
   const { id: projectId } = await routeContext.params;
   if (!projectId) return ApiResponse.apiError("缺少项目 ID", 400);
 

@@ -20,7 +20,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(async (request
     try {
       const updated = await prisma.connector.update({ where: { id }, data: { status: "connected", lastSync: new Date().toISOString() } })
       await updateAuditEntry({ auditId: entry.auditId, status: "success", detail: `${existing.name} 授权成功` })
-      return successResponse({ message: `连接器「${existing.name}」授权成功`, connector: serializeConnector(updated as any) })
+      return successResponse({ message: `连接器「${existing.name}」授权成功`, connector: serializeConnector({ ...updated }) })
     } catch (error) { await updateAuditEntry({ auditId: entry.auditId, status: "failed", detail: `授权失败: ${error instanceof Error ? error.message : "未知错误"}` }); throw error }
   } catch (error) { logger.error('POST /api/connectors/[id]/authorize: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return errorResponse("连接器授权失败") }
 }, "MEMBER")

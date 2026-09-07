@@ -7,7 +7,7 @@ import { fetchYoutubeShortsTrending } from "@/lib/server/growth/video-archive-se
  * 用 yt-dlp 抓 hashtag #shorts（零成本、无需 API key），自动填充真实 Shorts 直链。
  *   body: { limit?: number } 默认 20，上限 50
  */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json().catch(() => ({}))
   const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 50)
 

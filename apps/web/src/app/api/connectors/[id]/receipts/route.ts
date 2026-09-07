@@ -13,7 +13,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { getReceiptsByConnector } from "@/lib/server/receipt-store";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);

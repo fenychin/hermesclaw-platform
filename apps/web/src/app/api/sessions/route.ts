@@ -8,14 +8,14 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 export async function POST(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request);
-    let body: any = {};
+    let body: Record<string, unknown> = {};
     try {
       body = await request.json();
     } catch {}
 
     const { agentId } = body;
     // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用 body.workspaceId（防止跨工作区污染）
-    if (!agentId) {
+    if (typeof agentId !== "string" || !agentId) {
       return NextResponse.json({ success: false, error: "Missing agentId" }, { status: 400 });
     }
 
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
       data: sessionContext,
       ...sessionContext
     });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || "Internal Server Error" }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Internal Server Error" }, { status: 500 });
   }
 }

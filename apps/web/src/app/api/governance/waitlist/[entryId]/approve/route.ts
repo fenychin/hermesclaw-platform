@@ -276,9 +276,9 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
               },
             })
             userId = newUser.id
-          } catch (createErr: any) {
+          } catch (createErr) {
             // M-07 修复：P2002 唯一约束错误 → 并发审批同一 email，回退到 update
-            if (createErr?.code === "P2002") {
+            if (createErr && typeof createErr === "object" && "code" in createErr && createErr.code === "P2002") {
               const concurrentUser = await tx.user.findUnique({
                 where: { email: normalizedEmail },
                 select: { id: true },

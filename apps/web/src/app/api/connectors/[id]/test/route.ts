@@ -28,7 +28,7 @@ interface CheckResult {
   detail?: string;
 }
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const workspaceId = ctx.workspaceId;
 
   // 解析路径参数（与其他 [id] 路由同模式）
@@ -131,13 +131,20 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
             checks.push({ label: "网络可达性", key: "network", status: "fail", detail: `服务器错误 HTTP ${res.status}` });
             overallSuccess = false;
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           clearTimeout(timer);
+          const errObj =
+            typeof err === "object" && err !== null
+              ? (err as { name?: unknown; message?: unknown })
+              : undefined;
           checks.push({
             label: "网络可达性",
             key: "network",
             status: "fail",
-            detail: err.name === "AbortError" ? "连接超时（>5s）" : `网络错误：${err.message ?? "未知"}`,
+            detail:
+              errObj?.name === "AbortError"
+                ? "连接超时（>5s）"
+                : `网络错误：${errObj?.message == null ? "未知" : String(errObj.message)}`,
           });
           overallSuccess = false;
         }

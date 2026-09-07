@@ -146,10 +146,10 @@ export const POST = withRBAC(
           },
         });
         workflowRunId = run?.runId ?? null;
-      } catch (wfErr: any) {
+      } catch (wfErr) {
         logger.warn("[trigger] WorkflowRun 启动失败，降级为记录模式", {
           scheduleId: id,
-          error: wfErr?.message,
+          error: wfErr instanceof Error ? wfErr.message : String(wfErr),
         });
       }
 
@@ -175,11 +175,11 @@ export const POST = withRBAC(
               const multiResult = await multiSearch(searchQuery, 3, false);
               searchMode = `multiSearch(${multiResult.enginesUsed.join("+")})`;
               searchContext = formatMultiSearchResult(multiResult, searchQuery);
-            } catch (multiErr: any) {
+            } catch (multiErr) {
               // multiSearch 全部引擎失败 → 降级到 Tavily → DuckDuckGo
               logger.warn("[trigger] multiSearch 全部引擎失败，降级到 Tavily/DDG", {
                 scheduleId: id,
-                error: multiErr?.message,
+                error: multiErr instanceof Error ? multiErr.message : String(multiErr),
               });
 
               if (isTavilyAvailable()) {
@@ -201,10 +201,10 @@ export const POST = withRBAC(
                   if (tavilyResult.answer) {
                     searchContext = `## AI 摘要\n${tavilyResult.answer}\n\n${searchContext}`;
                   }
-                } catch (tavilyErr: any) {
+                } catch (tavilyErr) {
                   logger.warn("[trigger] Tavily 也失败，最终降级到 DuckDuckGo", {
                     scheduleId: id,
-                    error: tavilyErr?.message,
+                    error: tavilyErr instanceof Error ? tavilyErr.message : String(tavilyErr),
                   });
                   const ddgRaw = await searchDuckDuckGo(searchQuery);
                   searchMode = "DuckDuckGo";
@@ -239,10 +239,10 @@ export const POST = withRBAC(
               maxTokens: 800,
             });
             // 不截断输出，保留完整内容供弹窗查看
-          } catch (llmErr: any) {
+          } catch (llmErr) {
             logger.warn("[trigger] LLM 调用失败，降级为模板描述", {
               scheduleId: id,
-              error: llmErr?.message,
+              error: llmErr instanceof Error ? llmErr.message : String(llmErr),
             });
             executionOutput = `任务已触发：${tpl.description}`;
           }
@@ -266,10 +266,10 @@ export const POST = withRBAC(
             userPrompt,
             maxTokens: 400,
           });
-        } catch (llmErr: any) {
+        } catch (llmErr) {
           logger.warn("[trigger] 手动任务 LLM 调用失败", {
             scheduleId: id,
-            error: llmErr?.message,
+            error: llmErr instanceof Error ? llmErr.message : String(llmErr),
           });
           executionOutput = `定时任务「${schedule.name}」已触发。${schedule.description ? `任务描述：${schedule.description}` : "建议关联任务模板以获得更丰富的执行结果。"}`;
         }
@@ -309,8 +309,8 @@ export const POST = withRBAC(
             workspaceId: ctx.workspaceId,
           },
         });
-      } catch (evtErr: any) {
-        logger.warn("[trigger] ExecutionEvent 写入失败", { scheduleId: id, error: evtErr?.message });
+      } catch (evtErr) {
+        logger.warn("[trigger] ExecutionEvent 写入失败", { scheduleId: id, error: evtErr instanceof Error ? evtErr.message : String(evtErr) });
       }
 
       await writeAuditLog({

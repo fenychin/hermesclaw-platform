@@ -3,7 +3,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { resolveLlmProvider, callLlmText, isProviderAvailable } from "@/lib/server/llm-provider";
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   let requirement = "";
   let name = "新智能体";
   let role = "外贸助手";

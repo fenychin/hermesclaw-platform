@@ -88,9 +88,9 @@ export async function GET(request: Request) {
         targetId,
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 },
     )
   }

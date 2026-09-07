@@ -8,6 +8,7 @@
  * 三域调用点：[控制域] — 从 Prisma HarnessProposal 映射为 EvolutionProposal 契约。
  */
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
 import { buildWorkspaceContext, UnauthorizedError } from "@/lib/workspace"
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
     let allSources: Record<string, unknown>[] = proposals.map((p) => ({ ...p }))
     if (allSources.length === 0) {
       const latestA5 = await prisma.workflowRun.findFirst({
-        where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: null } } as any,
+        where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: Prisma.DbNull } },
         orderBy: { completedAt: "desc" },
         select: { outputContext: true, completedAt: true, runId: true },
       })

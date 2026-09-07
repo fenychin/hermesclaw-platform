@@ -1,7 +1,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { requestNextApproval } from "@/lib/server/growth/feedback-service"
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const checkpoint = await requestNextApproval(
     ctx.workspaceId,

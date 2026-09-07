@@ -9,7 +9,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
 import { ActionReceiptService } from "@/lib/server/action-receipt-service"
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   try {
     const { searchParams } = new URL(req.url)
     const workflowRunId = searchParams.get("workflowRunId")

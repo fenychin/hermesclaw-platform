@@ -30,8 +30,8 @@ function persistSkillMdFile(skillName: string, skillMdContent: string): void {
     const mdPath = path.join(targetDir, "SKILL.md")
     fs.writeFileSync(mdPath, skillMdContent, "utf-8")
     logger.info(`[skills/route] 物理文件已创建:${mdPath}`)
-  } catch (err: any) {
-    logger.warn(`[skills/route] 物理文件创建失败(.agents/skills/${skillName}/SKILL.md):${err?.message ?? "unknown"}`)
+  } catch (err) {
+    logger.warn(`[skills/route] 物理文件创建失败(.agents/skills/${skillName}/SKILL.md):${err instanceof Error ? err.message : "unknown"}`)
   }
 }
 

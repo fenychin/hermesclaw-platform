@@ -20,7 +20,7 @@ import {
   requestConnectorActivationApproval,
 } from "@/lib/server/connector-automation";
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   try {
     const workspaceId = ctx.workspaceId;
     const actor = ctx.userId || "system";

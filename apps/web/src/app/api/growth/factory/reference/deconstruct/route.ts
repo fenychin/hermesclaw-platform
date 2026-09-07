@@ -26,7 +26,7 @@ function buildSimulatedDeconstruct(sourceUrl: string): DeconstructResult {
   }
 }
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const result = await deconstructReference(ctx.workspaceId, ctx.userId || "system", {
     sourceUrl: body.sourceUrl,

@@ -20,6 +20,7 @@ import {
   getRuntimeApprovalRequest,
 } from '@/lib/server/runtime-approval-binding'
 import { z } from 'zod'
+import type { WorkspaceContext } from '@/lib/workspace'
 
 const BodySchema = z.object({
   decision: z.enum(['approved', 'rejected']),
@@ -28,7 +29,7 @@ const BodySchema = z.object({
 })
 
 export const POST = withRBAC<RouteContext<{ id: string }>>(
-  async (request: Request, ctx: any, routeCtx: RouteContext<{ id: string }>) => {
+  async (request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
     const { id: checkpointId } = await routeCtx.params
     if (!checkpointId) {
       return ApiResponse.error('Missing checkpointId', 400)

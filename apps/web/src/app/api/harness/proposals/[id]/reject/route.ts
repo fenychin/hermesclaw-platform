@@ -83,7 +83,7 @@ export const POST = withRBAC(
           {
             // reject 路径不需要 L3 二次确认(reject 本身是安全方向)
             runL3Gate: async () => ({ ok: true as const }),
-            writeAuditLog: async (input: any) => {
+            writeAuditLog: async (input) => {
               await writeAuditLog(input);
             },
           },

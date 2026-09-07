@@ -15,18 +15,23 @@ import type { WorkspaceContext } from "@/lib/workspace"
 import { withRBAC } from "@/lib/server/api-handler"
 import { loadPackSrcModule } from "@/lib/server/pack-module-loader"
 
+/** 行业包 dashboard-stats-handler 导出签名（能力缝 P6-1：getDashboardStats） */
+type DashboardStatsHandler = (
+  input: { workspaceId: string },
+  deps: { prisma: typeof prisma },
+) => Promise<unknown>
+
 async function loadDashboardStatsHandler(industryId: string | undefined) {
   if (!industryId) return null
   try {
     // 动态加载行业包 handler。按磁盘绝对路径（相对 src/）运行时 import，
     // 对 bundler 透明、避免生产构建静态解析失败；不可用时返回 503 降级。
-    const mod: any = await loadPackSrcModule(industryId, "handlers/dashboard-stats-handler")
+    const mod = (await loadPackSrcModule(industryId, "handlers/dashboard-stats-handler")) as {
+      getDashboardStats?: DashboardStatsHandler
+    }
     return {
       // 能力缝约定符号：行业包 handler 导出通用名 getDashboardStats（P6-1）
-      getStats: mod.getDashboardStats as (
-        input: { workspaceId: string },
-        deps: { prisma: typeof prisma },
-      ) => Promise<any>,
+      getStats: mod.getDashboardStats as DashboardStatsHandler,
     }
   } catch (error) {
     logger.warn("[DashboardStatsRoute] 行业包 dashboard-stats-handler 不可用", {

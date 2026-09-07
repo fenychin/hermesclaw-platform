@@ -1,8 +1,9 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
+import type { WorkspaceContext } from "@/lib/workspace"
 import { generateAndStoreDraft } from "@/lib/server/growth/outreach-service"
 
-export const GET = withRBAC(async (_req: Request, ctx: any) => {
+export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
   const drafts = await prisma.outreachDraft.findMany({
     where: { workspaceId: ctx.workspaceId },
     orderBy: { createdAt: "desc" },
@@ -10,7 +11,7 @@ export const GET = withRBAC(async (_req: Request, ctx: any) => {
   return Response.json({ success: true, data: { drafts } })
 }, "VIEWER")
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   const body = await req.json()
   const draft = await generateAndStoreDraft(
     ctx.workspaceId,

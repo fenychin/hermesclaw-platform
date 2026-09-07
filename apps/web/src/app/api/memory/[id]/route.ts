@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const ctx = await buildWorkspaceContext(request)
     const memory = await prisma.memory.findFirst({ where: { id, workspaceId: ctx.workspaceId }, include: { project: true } })
     if (!memory) return errorResponse("记忆不存在", 404)
-    return successResponse({ memory: serializeMemory(memory as any) })
+    return successResponse({ memory: serializeMemory(memory) })
   } catch (e) { return handleErr(e) }
 }
 
@@ -32,7 +32,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const ctx = await buildWorkspaceContext(request)
     requireWritable(ctx.role)
     const parsed = validateBody(await request.json(), MemoryUpdateSchema); if (parsed instanceof Response) return parsed
-    return successResponse({ memory: serializeMemory(await patchMemory(id, ctx.workspaceId, parsed, await actorFromSession()) as any) })
+    return successResponse({ memory: serializeMemory(await patchMemory(id, ctx.workspaceId, parsed, await actorFromSession())) })
   } catch (e) { return handleErr(e) }
 }
 

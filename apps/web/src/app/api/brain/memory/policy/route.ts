@@ -10,7 +10,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
 import { MemoryPolicyService } from "@/lib/server/memory-policy-service"
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   try {
     const { searchParams } = new URL(req.url)
     const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 100)
@@ -27,7 +27,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER")
 
-export const PATCH = withRBAC(async (req: Request, ctx: any) => {
+export const PATCH = withRBAC(async (req: Request, ctx) => {
   try {
     const body = await req.json()
     const actor = ctx.userId || "system"

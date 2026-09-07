@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const severity = url.searchParams.get("severity") ?? undefined
     const limit = parseInt(url.searchParams.get("limit") ?? "50", 10)
 
-    const where: any = { workspaceId: ctx.workspaceId }
+    const where: { workspaceId: string; status?: string; severity?: string } = { workspaceId: ctx.workspaceId }
     if (status) where.status = status
     if (severity) where.severity = severity
 
@@ -62,9 +62,9 @@ export async function GET(request: Request) {
         total,
       },
     })
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 },
     )
   }

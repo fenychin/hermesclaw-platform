@@ -18,7 +18,13 @@ import {
   sendFlowTickCompensation,
 } from "@orrix/agent-os/adapter"
 import { logger } from "@/lib/logger"
-import { startHeartbeatScheduler, stopHeartbeatScheduler, isSchedulerRunning } from "@/lib/server/agent-runtime/heartbeat-scheduler"
+import {
+  startHeartbeatScheduler,
+  stopHeartbeatScheduler,
+  isSchedulerRunning,
+  getInstalledWorkspaceIds,
+  resolveInstalledPackId,
+} from "@/lib/server/agent-runtime/heartbeat-scheduler"
 import { buildWorkspaceContext } from "@/lib/workspace"
 
 const SANDBOX_PORT = process.env.INTEL_SANDBOX_PORT ?? "3001"
@@ -90,6 +96,7 @@ function sandboxProxyStream(packId: string, workspaceId: string | undefined): { 
 function inlineFallbackStream(
   workspaceId: string | undefined,
   industryId: string | undefined,
+  schedulerPackId: string | null,
 ): ReadableStream {
   const connectionId = `intel-${crypto.randomUUID()}`
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null
@@ -104,9 +111,11 @@ function inlineFallbackStream(
       // 开发/测试阶段：启动内联 Agent 心跳调度
       // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
       // 未设置 INTEL_ENABLE_MOCK 时默认使用真实 Agent（enableMock=false）
-      if (process.env.NODE_ENV !== "production" && !isSchedulerRunning()) {
+      // P0-2 修复：仅在 GET 层已通过安装记录准入（schedulerPackId 非空）时启动，
+      // 禁止任何硬编码默认 pack（AGENTS.md L1119 红线）。
+      if (process.env.NODE_ENV !== "production" && schedulerPackId && !isSchedulerRunning()) {
         const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
-        startHeartbeatScheduler(industryId ?? "industry-intelligence-v2", enableMock)
+        startHeartbeatScheduler(schedulerPackId, enableMock)
       }
 
       // 连接确认
@@ -172,7 +181,26 @@ export async function GET(req: NextRequest): Promise<Response> {
   // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
   // 未设置 INTEL_ENABLE_MOCK 时默认为 real（使用真实 Agent 心跳数据）
   const isInlineMock = process.env.INTEL_ENABLE_MOCK === "true"
-  return new Response(inlineFallbackStream(workspaceId, industryId), {
+  // P0-2 修复：内联降级模式的调度准入由安装记录决定——URL 显式传入 packId 时
+  // 要求该租户已安装，未传入时从该租户最近 installed 记录派生；无安装记录则
+  // 只订阅事件流、不启动调度器，禁止任何硬编码默认 pack。
+  let schedulerPackId: string | null = null
+  if (process.env.NODE_ENV !== "production") {
+    if (industryId) {
+      const installed = await getInstalledWorkspaceIds(industryId)
+      if (installed.has(workspaceId)) {
+        schedulerPackId = industryId
+      } else {
+        logger.warn("[Intel SSE] 请求的行业包在该租户未安装，内联调度器不启动", {
+          industryId,
+          workspaceId,
+        })
+      }
+    } else {
+      schedulerPackId = await resolveInstalledPackId(workspaceId)
+    }
+  }
+  return new Response(inlineFallbackStream(workspaceId, industryId, schedulerPackId), {
     status: 200,
     headers: {
       "Content-Type": "text/event-stream",

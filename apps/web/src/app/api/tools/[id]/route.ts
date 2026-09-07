@@ -15,12 +15,13 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { parseJsonField, successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, requireWritable, guardRole } from "@/lib/workspace"
+import type { ToolRegistry } from "@/generated/prisma-v3/client"
 import { ToolUpdateSchema, validateBody } from "@/lib/server/validators"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 
 export const runtime = "nodejs"
 
-function serializeTool(tool: any) {
+function serializeTool(tool: ToolRegistry) {
   return {
     ...tool,
     scopes: parseJsonField(tool.scopes, []),

@@ -10,7 +10,7 @@ import {
  *   - source=MANUAL：body.items 为采集器/人工整理的原始数据（≤200 条）
  *   - source=SIMULATED：开发环境用模拟 provider 生成确定性样本（ADR-001 D6）
  */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const source = body.source === "SIMULATED" ? "SIMULATED" : "MANUAL"
 

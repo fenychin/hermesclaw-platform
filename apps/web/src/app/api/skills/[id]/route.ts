@@ -38,9 +38,14 @@ function getSkillDirectory(skillId: string, skillName: string): string | null {
   return null
 }
 
-function buildFileTree(dir: string, baseDir: string): any[] {
+interface FileTreeItem {
+  path: string
+  type: "file" | "directory"
+}
+
+function buildFileTree(dir: string, baseDir: string): FileTreeItem[] {
   const files = fs.readdirSync(dir)
-  const result: any[] = []
+  const result: FileTreeItem[] = []
   for (const file of files) {
     if (file === "node_modules" || file === ".git") continue
     const fullPath = path.join(dir, file)
@@ -63,7 +68,7 @@ export const GET = withRBAC<RouteParams>(async (_request: Request, ctx: Workspac
   if (!skill) return errorResponse("技能不存在", 404)
   if (skill.workspaceId !== ctx.workspaceId) return errorResponse("无权访问该技能", 403)
 
-  let fileTree: any[] = []
+  let fileTree: FileTreeItem[] = []
   // P1-2 修复：getSkillDirectory 现在返回 string | null（多候选路径）
   const skillDir = getSkillDirectory(skill.id, skill.name)
   if (skillDir && fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {

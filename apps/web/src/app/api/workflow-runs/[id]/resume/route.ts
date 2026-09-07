@@ -13,7 +13,7 @@ import { checkAutomationGate } from "@/lib/server/guardrail";
 import type { RouteContext } from "@/lib/server/api-handler";
 
 export const POST = withRBAC(
-  async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
+  async (request, ctx, routeContext: RouteContext<{ id: string }>) => {
     const { id } = await routeContext.params;
     const body = await request.json().catch(() => ({}));
     const approvedBy = body.approvedBy || ctx.userId || "system";

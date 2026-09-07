@@ -149,23 +149,24 @@ export async function GET(request: Request): Promise<NextResponse> {
       success: true,
       data: { ...result, caseTimeout, mcpHealth },
     });
-  } catch (err: any) {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "未知错误"
     logger.error("[cron-user-cron-tick] 失败", {
-      error: err?.message ?? "未知错误",
+      error: message,
     });
     void writeAuditLog({
       actor: "system",
       action: "maintenance.user-cron-tick.failed",
       targetType: "cron",
       targetId: "user-cron-tick",
-      detail: `Tick 失败：${err?.message ?? "未知错误"}`,
+      detail: `Tick 失败：${message}`,
       riskLevel: "medium",
       workspaceId: SYSTEM_WORKSPACE_ID,
     });
     return NextResponse.json(
       {
         success: false,
-        error: { code: "CRON_TICK_FAILED", message: err?.message ?? "Internal error" },
+        error: { code: "CRON_TICK_FAILED", message: err instanceof Error ? err.message : "Internal error" },
       },
       { status: 200 },
     );

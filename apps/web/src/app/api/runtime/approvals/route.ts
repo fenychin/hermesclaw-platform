@@ -65,12 +65,13 @@ export async function GET(request: Request) {
         dataSource: "db-persistent",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     if (err instanceof UnauthorizedError) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
+    const message = err instanceof Error ? err.message : "Internal error"
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: message },
       { status: 500 },
     )
   }

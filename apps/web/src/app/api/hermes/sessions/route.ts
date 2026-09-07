@@ -82,11 +82,11 @@ export async function POST(request: Request): Promise<NextResponse> {
         status: "initializing",
         goal,
         inputContext: {
-          industryId,
+          ...(industryId ? { industryId } : {}),
           createdBy: ctx.userId ?? "anonymous",
           source: "/api/hermes/sessions POST",
           requestedSource: input.source,
-        } as any,
+        },
         createdBy: ctx.userId ?? "anonymous",
       },
       select: {
@@ -111,9 +111,9 @@ export async function POST(request: Request): Promise<NextResponse> {
         facade: "hermes-sessions",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err?.message ?? "Internal Server Error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal Server Error" },
       { status: 500 },
     )
   }
@@ -167,9 +167,9 @@ export async function GET(request: Request): Promise<NextResponse> {
         facade: "hermes-sessions",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err?.message ?? "Internal Server Error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal Server Error" },
       { status: 500 },
     )
   }

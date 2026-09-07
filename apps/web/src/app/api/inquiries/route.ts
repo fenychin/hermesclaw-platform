@@ -20,16 +20,35 @@ import { WorkflowSchedulerService } from "@/lib/server/workflow/scheduler"
 import { executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { loadPackSrcModule } from "@/lib/server/pack-module-loader"
 
+/** 行业包 inquiry-handler 运行时契约（跨包动态加载，仅声明路由侧使用的最小面） */
+interface InquiryHandlerModule {
+  listInquiries: (
+    input: {
+      workspaceId: string;
+      priority?: string | undefined;
+      status?: string | undefined;
+      fromCountry?: string | undefined;
+      page: number;
+      limit: number;
+    },
+    deps: { prisma: typeof prisma },
+  ) => Promise<unknown>;
+  createInquiry: (
+    input: Record<string, unknown> & { workspaceId: string; countryCode?: string | undefined },
+    deps: { prisma: typeof prisma },
+  ) => Promise<{ id: string; priority?: string | null; [extra: string]: unknown }>;
+}
+
 async function loadInquiryHandlers(industryId: string | undefined) {
   if (!industryId) return null
   try {
     // 动态加载行业包 handler。按磁盘绝对路径（相对 src/）运行时 import，
     // 对 bundler 透明、避免生产构建静态解析失败；删除行业包后本路由仍可编译，
     // 仅在运行时返回 503 降级。
-    const mod: any = await loadPackSrcModule(industryId, "handlers/inquiry-handler")
+    const mod = (await loadPackSrcModule(industryId, "handlers/inquiry-handler")) as InquiryHandlerModule
     return {
-      listInquiries: mod.listInquiries as (input: any, deps: { prisma: typeof prisma }) => Promise<any>,
-      createInquiry: mod.createInquiry as (input: any, deps: { prisma: typeof prisma }) => Promise<any>,
+      listInquiries: mod.listInquiries,
+      createInquiry: mod.createInquiry,
     }
   } catch (error) {
     logger.warn("[InquiryRoute] 行业包 inquiry-handler 不可用", {
@@ -98,7 +117,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
 
     let workflowRunId: string | undefined
     let workflowStatus: string = "pending"
-    let workflowOutput: any = null
+    let workflowOutput: unknown = null
     let finalPriority = result.priority || "mid"
 
     try {
@@ -131,10 +150,10 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       if (updatedInquiry) {
         finalPriority = updatedInquiry.priority || "mid"
       }
-    } catch (wfError: any) {
+    } catch (wfError) {
       logger.error("[InquiryRoute] 自动运行询盘分级工作流失败", {
         inquiryId: result.id,
-        error: wfError.message,
+        error: wfError instanceof Error ? wfError.message : String(wfError),
       })
     }
 

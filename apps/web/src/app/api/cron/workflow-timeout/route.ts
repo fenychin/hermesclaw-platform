@@ -113,20 +113,21 @@ export async function GET(req: Request) {
     })
 
     return ApiResponse.ok({ timedOutCount, timedOutStepsCount: timedOutSteps.length })
-  } catch (err: any) {
-    logger.error('CRON workflow-timeout: failed', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('CRON workflow-timeout: failed', { error: message })
     void writeAuditLog({
       actor: 'system',
       action: 'maintenance.workflow-timeout.failed',
       targetType: 'cron',
       targetId: 'workflow-timeout',
-      detail: `Timeout sweep failed: ${err.message || 'Unknown error'}`,
+      detail: `Timeout sweep failed: ${message || 'Unknown error'}`,
       riskLevel: 'medium',
       workspaceId: SYSTEM_WORKSPACE_ID
     })
     return NextResponse.json({
       success: false,
-      error: { code: 'CRON_TIMEOUT_FAILED', message: err.message || 'Cron execution failed' }
+      error: { code: 'CRON_TIMEOUT_FAILED', message: message || 'Cron execution failed' }
     }, { status: 200 })
   }
 }

@@ -28,6 +28,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
+import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { withRBAC } from "@/lib/server/api-handler"
@@ -53,7 +54,7 @@ function getDevActor(): string {
   return "unknown"
 }
 
-export const POST = withRBAC(async (request: Request, ctx: any) => {
+export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const workspaceId = ctx.workspaceId
 
   const body = await request.json().catch(() => ({}))

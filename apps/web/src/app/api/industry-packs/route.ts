@@ -1,6 +1,6 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { checkAutomationGate } from '@/lib/server/guardrail'
-import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError } from '@/lib/server/industry-pack-loader'
+import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError, PackAssetConflictError } from '@/lib/server/industry-pack-loader'
 // P1-7 修复（AGENTS.md §2.3）：compilePackManifest 迁移至 Industry Pack SDK 层
 import { compilePackManifest, clearCache } from '@orrix/agent-os/sdk'
 import type { WorkspaceContext } from '@/lib/workspace'
@@ -38,6 +38,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     }
     if (error instanceof PackManifestInvalidError) return ApiResponse.error(error.message, 400)
     if (error instanceof PackDependencyNotMetError || error instanceof PackCoreVersionIncompatibleError) return ApiResponse.error(error.message, 400)
+    // P0-1 修复：安装期资产冲突（同名 Skill 与 workspace 现有 CUSTOM/BUILTIN 资产冲突）fail-fast → 409
+    if (error instanceof PackAssetConflictError) return ApiResponse.error(error.message, 409)
     return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500)
   }
 }, 'ADMIN')

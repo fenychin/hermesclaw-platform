@@ -11,14 +11,26 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog } from "@/lib/server/audit";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+const GAP_STATUSES = ["open", "filling", "filled", "dismissed"] as const;
+type GapStatus = (typeof GAP_STATUSES)[number];
+
+function parseGapStatus(raw: string | null): GapStatus | null {
+  if (!raw) return null;
+  return GAP_STATUSES.find((s) => s === raw) ?? null;
+}
+
+export const GET = withRBAC(async (req: Request, ctx) => {
   try {
     const { searchParams } = new URL(req.url);
     const workspaceId = ctx.workspaceId;
-    const status = searchParams.get("status") as any;
+    const statusRaw = searchParams.get("status");
+    const status = parseGapStatus(statusRaw);
+    if (statusRaw && !status) {
+      return ApiResponse.apiError("无效的 status 参数", 400);
+    }
     const type = searchParams.get("type") || undefined;
 
-    const gaps = await MemoryService.listKnowledgeGaps(workspaceId, status, type);
+    const gaps = await MemoryService.listKnowledgeGaps(workspaceId, status ?? undefined, type);
 
     const formatted = gaps.map((g) => ({
       ...g,
@@ -40,7 +52,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER");
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   try {
     const workspaceId = ctx.workspaceId;
     const body = await req.json();

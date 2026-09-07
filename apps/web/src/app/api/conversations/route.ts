@@ -35,12 +35,12 @@ export async function POST(request: Request) {
     const parsed = validateBody(rawBody, ConversationCreateSchema)
     if (parsed instanceof Response) return parsed; const { title, projectId, initialMessage, messages } = parsed
     const conversationId = crypto.randomUUID(); const actor = await actorFromSession()
-    const messagesWithId = messages?.map((m: any) => ({ id: crypto.randomUUID(), role: m.role, content: m.content, trace: m.trace, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null }))
+    const messagesWithId = messages?.map((m) => ({ id: crypto.randomUUID(), role: m.role, content: m.content, trace: m.trace, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null }))
     const conversation = await auditedWrite({ actor, action: "conversation.create", targetType: "conversation", targetId: conversationId, riskLevel: "low", automationLevel: "L2", triggeredBy: "user", workspaceId: ctx.workspaceId, detail: `创建对话: ${title}` }, async () => {
       // 关键修复：创建对话时必须设置 userId，实现用户级数据隔离
-      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, userId: ctx.userId!, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m: any) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
+      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, userId: ctx.userId!, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
       return created
-    }, { onSuccess: (c: any) => ({ detail: `对话已创建: ${c.id}` }) })
+    }, { onSuccess: (c) => ({ detail: `对话已创建: ${c.id}` }) })
     if (messagesWithId) {
       for (const m of messagesWithId) {
         if (m.trace?.traceId) {

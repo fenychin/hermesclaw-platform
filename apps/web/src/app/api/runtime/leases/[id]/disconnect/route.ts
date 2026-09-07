@@ -27,6 +27,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
 import {
   stopMockHeartbeatEmitter,
   emitLeaseEvent,
@@ -48,7 +49,7 @@ function getDevActor(): string {
 
 export const POST = withRBAC(async (
   request: Request,
-  ctx: any,
+  ctx: WorkspaceContext,
   routeContext: { params: Promise<{ id: string }> },
 ) => {
   const workspaceId = ctx.workspaceId

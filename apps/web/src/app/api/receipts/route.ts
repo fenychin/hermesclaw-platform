@@ -11,10 +11,11 @@
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { listRecentReceipts } from "@/lib/server/receipt-store";
+import type { WorkspaceContext } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);

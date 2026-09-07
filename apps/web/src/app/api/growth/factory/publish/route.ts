@@ -22,7 +22,7 @@ const realPublisher: PlatformPublisher = async (_ws, _mv, platform: Distribution
   return { platform, outcome: "success", platformVideoId: `sim-${platform.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`, url: `https://example.com/draft/${platform.toLowerCase()}` }
 }
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const result = await publishToPlatforms(
     ctx.workspaceId,

@@ -26,8 +26,9 @@ export async function GET(req: Request) {
     })
 
     return ApiResponse.ok({ expired: result.expired })
-  } catch (err: any) {
-    logger.error('CRON expire-approvals: failed', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('CRON expire-approvals: failed', { error: message })
     
     // 遵守 AGENTS.md 维护清理命名规范：maintenance.<task>.failed
     void writeAuditLog({
@@ -35,14 +36,14 @@ export async function GET(req: Request) {
       action: 'maintenance.expire-approvals.failed',
       targetType: 'cron',
       targetId: 'expire-approvals',
-      detail: `Stale approvals sweep failed: ${err.message}`,
+      detail: `Stale approvals sweep failed: ${message}`,
       riskLevel: 'medium',
       workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return NextResponse.json({
       success: false,
-      error: { code: 'CRON_EXPIRE_FAILED', message: err.message || 'Cron execution failed' }
+      error: { code: 'CRON_EXPIRE_FAILED', message: message || 'Cron execution failed' }
     }, { status: 200 })
   }
 }

@@ -112,7 +112,7 @@ export async function GET(request: Request) {
       ...stats,
       bindingHealth: bindingHealthStats,
     })
-  } catch (error: any) {
+  } catch (error) {
     logger.error('CRON capability-health: execution failed', {
       service: 'cron-capability-health',
       action: 'cron.capability-health.failed',

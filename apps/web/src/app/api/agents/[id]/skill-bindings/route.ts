@@ -4,6 +4,7 @@ import type { RouteContext } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { ApiResponse } from "@/lib/server/api-response"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import type { CreateApprovalCheckpointInput } from "@/lib/server/approval"
 import { SkillBindingService } from "@/lib/server/skill-binding-service"
 import { ApprovalTriggerReason, ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
@@ -21,7 +22,7 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
   }
 
   // 2. 验证并解析 body
-  let body: any = {}
+  let body: { skillBindings?: unknown } = {}
   try {
     body = await request.json()
   } catch {
@@ -186,7 +187,7 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
       policySnapshotVersion: agent.harnessVersion || '1.0.0',
       expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
       creator: actor
-    } as any)
+    } as CreateApprovalCheckpointInput)
 
     // v3.44.08-dev: 同步创建 pending SkillBinding 记录，供审批通过后批量激活
     // 新增的绑定 → pending；移除的不建记录（已在 Agent.bindSkills 中被删除）
@@ -245,13 +246,14 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
       removedCount: removedSkillIds.length,
     })
 
-  } catch (err: any) {
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "failed",
-      detail: err.message
+      detail: errorMessage
     })
-    return ApiResponse.error(`提交绑定变更提案失败: ${err.message}`, 500)
+    return ApiResponse.error(`提交绑定变更提案失败: ${errorMessage}`, 500)
   }
 }, "MEMBER")
 

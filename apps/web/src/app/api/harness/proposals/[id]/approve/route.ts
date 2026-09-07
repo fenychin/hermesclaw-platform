@@ -30,6 +30,13 @@ const ApproveProposalSchema = z.object({
   confirm: z.boolean().optional(),
 });
 
+/** 把 DB JSON 列安全读取为普通对象（排除 null / 数组 / 标量） */
+function toRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
 export const POST = withRBAC(
   async (
     req: Request,
@@ -39,7 +46,7 @@ export const POST = withRBAC(
     const { id } = await routeCtx.params;
     const actor = await actorFromSession();
 
-    let body: any = {};
+    let body: z.infer<typeof ApproveProposalSchema> = {};
     try {
       const raw = await req.json();
       const parsed = ApproveProposalSchema.safeParse(raw);
@@ -61,9 +68,9 @@ export const POST = withRBAC(
     // ─── P0-2 修复:L4 门禁(必须在 approveHarnessProposal 之前) ──────────────
     // 修复前:approve/route.ts 完全不调用 checkAutomationGate,ADMIN 可绕过 L4 强约束
     // 修复后:L4 → 硬拒绝 403 + L4_FORBIDDEN + 友好 message(AGENTS.md §4.7)
-    const proposedChange = (proposal.proposedChange as any) ?? {};
-    const proposalRiskLevel = proposedChange.riskLevel ?? "low";
-    const proposalAutomationLevel = proposedChange.automationLevel ?? "L2";
+    const proposedChange: Record<string, unknown> = toRecord(proposal.proposedChange) ?? {};
+    const proposalRiskLevel = typeof proposedChange.riskLevel === "string" ? proposedChange.riskLevel : "low";
+    const proposalAutomationLevel = typeof proposedChange.automationLevel === "string" ? proposedChange.automationLevel : "L2";
 
     const gate = await checkAutomationGate({
       automationLevel: proposalAutomationLevel,
@@ -148,7 +155,7 @@ export const POST = withRBAC(
               // approve 阶段已过 checkAutomationGate(包括 L4 拒绝 + L3 二次确认)
               // 此处直接返回 ok:true,避免重复 gate 导致 confirmed 透传丢失
               runL3Gate: async () => ({ ok: true as const }),
-              writeAuditLog: async (input: any) => {
+              writeAuditLog: async (input) => {
                 await writeAuditLog(input);
               },
             },

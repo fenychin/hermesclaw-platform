@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, type WorkspaceContext } from "@/lib/workspace"
-import { withRBAC } from "@/lib/server/api-handler"
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 
 interface UnifiedActivityEvent {
   id: string
@@ -27,7 +27,32 @@ interface UnifiedActivityEvent {
   workflowRunId: string | null
 }
 
-export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, routeCtx: any) => {
+/** AgentLog 活动流所需字段最小面（与下方 select 对齐，映射与 catch 空数组共用） */
+interface AgentLogBrief {
+  id: string
+  agentId: string | null
+  source: string
+  taskName: string
+  status: string
+  detail: string | null
+  riskLevel: string | null
+  workflowRunId: string | null
+  createdAt: Date
+}
+
+/** AuditLog 活动流所需字段最小面 */
+interface AuditLogBrief {
+  id: string
+  actor: string
+  action: string
+  detail: string | null
+  status: string
+  riskLevel: string | null
+  workflowRunId: string | null
+  createdAt: Date
+}
+
+export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
   try {
     const { id: projectId } = await routeCtx.params
     const url = new URL(request.url)
@@ -99,11 +124,11 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, rout
       }),
     ]).catch((err) => {
       logger.error("GET /api/projects/[id]/activity: 查询失败", { error: err instanceof Error ? err.message : "未知" })
-      return [[], []] as [any[], any[]]
+      return [[], []] as [AgentLogBrief[], AuditLogBrief[]]
     })
 
     // 3. 合并 + 排序
-    const agentEvents: UnifiedActivityEvent[] = agentLogs.map((a: any) => ({
+    const agentEvents: UnifiedActivityEvent[] = agentLogs.map((a: AgentLogBrief) => ({
       id: a.id,
       type: "agent-log" as const,
       action: a.taskName,
@@ -115,7 +140,7 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, rout
       workflowRunId: a.workflowRunId,
     }))
 
-    const auditEvents: UnifiedActivityEvent[] = auditLogs.map((a: any) => ({
+    const auditEvents: UnifiedActivityEvent[] = auditLogs.map((a: AuditLogBrief) => ({
       id: a.id,
       type: "audit-log" as const,
       action: a.action,

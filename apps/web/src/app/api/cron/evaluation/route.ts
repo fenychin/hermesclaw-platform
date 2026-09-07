@@ -101,7 +101,7 @@ export async function GET(request: Request) {
       totalProposals,
       totalAnomalies,
     })
-  } catch (error: any) {
+  } catch (error) {
     logger.error('CRON evaluation: execution failed', {
       service: 'cron-evaluation',
       action: 'cron.evaluation.failed',

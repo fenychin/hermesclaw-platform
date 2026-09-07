@@ -1,4 +1,5 @@
-import { withRBAC } from "@/lib/server/api-handler"
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
 import { editStoryboard } from "@/lib/server/growth/script-service"
 
 /**
@@ -6,7 +7,7 @@ import { editStoryboard } from "@/lib/server/growth/script-service"
  *   PUT /api/growth/factory/scripts/[id]/storyboard
  *   body: { rows: StoryboardRow[] }
  */
-export const PUT = withRBAC(async (req: Request, ctx: any, routeContext: any) => {
+export const PUT = withRBAC<RouteContext<{ id: string }>>(async (req: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params
   const body = await req.json()
   const rows = Array.isArray(body?.rows) ? body.rows : []

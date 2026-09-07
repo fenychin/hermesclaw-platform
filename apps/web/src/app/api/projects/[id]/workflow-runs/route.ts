@@ -19,6 +19,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       orderBy: { createdAt: "desc" },
       take: limit,
     })
-    return successResponse({ workflowRuns: runs.map((r: any) => ({ id: r.id, runId: r.runId, status: r.status, mode: r.mode, triggeredBy: r.triggeredBy, triggerType: r.triggerType, createdAt: r.createdAt.toISOString(), startedAt: r.startedAt?.toISOString() ?? null, completedAt: r.completedAt?.toISOString() ?? null, durationMs: r.durationMs, errorMessage: r.errorMessage })) })
+    return successResponse({ workflowRuns: runs.map((r) => ({ id: r.id, runId: r.runId, status: r.status, mode: r.mode, triggeredBy: r.triggeredBy, triggerType: r.triggerType, createdAt: r.createdAt.toISOString(), startedAt: r.startedAt?.toISOString() ?? null, completedAt: r.completedAt?.toISOString() ?? null, durationMs: r.durationMs, errorMessage: r.errorMessage })) })
   } catch (error) { logger.error('GET /api/projects/[id]/workflow-runs: 失败'); return errorResponse("服务器内部错误") }
 }

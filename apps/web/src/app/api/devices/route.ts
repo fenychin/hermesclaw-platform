@@ -120,9 +120,9 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext): Promis
         contractVersion: "0.2.0-m3",
       },
     })
-  } catch (err: any) {
-    logger.error("[GET /api/devices] 异常", { error: err?.message })
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 })
+  } catch (err: unknown) {
+    logger.error("[GET /api/devices] 异常", { error: err instanceof Error ? err.message : undefined })
+    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : undefined }, { status: 500 })
   }
 }, "VIEWER")
 
@@ -256,8 +256,8 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
         nextStep: "POST /api/devices/[runtimeId]/confirm with pairCode",
       },
     })
-  } catch (err: any) {
-    logger.error("[POST /api/devices] 异常", { error: err?.message })
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 })
+  } catch (err: unknown) {
+    logger.error("[POST /api/devices] 异常", { error: err instanceof Error ? err.message : undefined })
+    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : undefined }, { status: 500 })
   }
 }, "ADMIN")

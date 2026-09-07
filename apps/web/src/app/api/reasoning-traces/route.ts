@@ -33,7 +33,8 @@ export const GET = withRBAC(async (request, ctx) => {
       success: true,
       data: result
     }, { status: 200 });
-  } catch (err: any) {
-    return Response.json({ success: false, error: err.message }, { status: 500 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "服务器内部错误";
+    return Response.json({ success: false, error: message }, { status: 500 });
   }
 }, "VIEWER");

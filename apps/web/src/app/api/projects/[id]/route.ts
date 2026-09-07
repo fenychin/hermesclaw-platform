@@ -12,7 +12,34 @@ function handleErr(e: unknown) { if (e instanceof ProjectMutationError) return e
 
 /** 从 envelopeSnapshot 提取自动化等级和风险等级。
  *  snapshot 缺失时返回 null——不捏造默认值，前端自行处理"未知"展示。 */
-function extractRiskMeta(run: any): { automationLevel: string | null; riskLevel: string | null } {
+interface WorkflowRunBrief {
+  id: string
+  runId: string
+  status: string
+  mode: string
+  triggerType: string
+  triggeredBy: string
+  envelopeSnapshot: unknown
+  createdAt: Date
+  startedAt: Date | null
+  completedAt: Date | null
+  durationMs: number | null
+  errorMessage: string | null
+  _count: { steps: number } | null
+}
+
+/** 记忆摘要所需字段最小面 */
+interface MemoryBrief {
+  id: string
+  content: string
+  summary: string
+  type: string
+  tags: string
+  version: number
+  updatedAt: Date
+}
+
+function extractRiskMeta(run: WorkflowRunBrief): { automationLevel: string | null; riskLevel: string | null } {
   try {
     const snapshot = typeof run.envelopeSnapshot === "string"
       ? JSON.parse(run.envelopeSnapshot)
@@ -60,11 +87,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       }),
     ]).catch((err) => {
       logger.error("GET /api/projects/[id]: 聚合查询失败", { error: err instanceof Error ? err.message : "未知" })
-      return [[], []] as [any[], any[]]
+      return [[], []] as [MemoryBrief[], WorkflowRunBrief[]]
     })
 
     // 格式化 workflowRuns 摘要
-    const runsBrief = workflowRuns.map((r: any) => {
+    const runsBrief = workflowRuns.map((r: WorkflowRunBrief) => {
       const { automationLevel, riskLevel } = extractRiskMeta(r)
       return {
         id: r.id,
@@ -85,7 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     })
 
     // 格式化 memories
-    const memoriesBrief = memories.map((m: any) => ({
+    const memoriesBrief = memories.map((m: MemoryBrief) => ({
       id: m.id,
       content: m.content,
       summary: m.summary,

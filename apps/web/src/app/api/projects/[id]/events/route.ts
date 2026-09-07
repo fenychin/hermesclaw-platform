@@ -20,6 +20,7 @@ import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service";
 import { prisma } from "@/lib/prisma";
+import type { WorkspaceContext } from "@/lib/workspace";
 
 /** nodeType → eventType 映射（对齐 AGENTS.md §3.2 事件族） */
 const NODE_TYPE_TO_EVENT: Record<string, string> = {
@@ -54,7 +55,7 @@ function mapStatus(s: string): string {
 export const GET = withRBAC(
   async (
     req: Request,
-    ctx: any,
+    ctx: WorkspaceContext,
     routeContext: { params: Promise<{ id: string }> },
   ) => {
     const { id: projectId } = await routeContext.params;

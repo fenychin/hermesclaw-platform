@@ -28,7 +28,7 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 
-export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
+export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params
   const body = await request.json().catch(() => ({}))
   // P0-1 修复：强制使用会话身份，忽略 body.approvedBy，防止前端硬编码污染审计主体

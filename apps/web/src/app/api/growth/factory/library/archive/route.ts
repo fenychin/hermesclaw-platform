@@ -14,7 +14,7 @@ import {
  * 注意：yt-dlp + ffmpeg 耗时较长，批量归档会阻塞请求直到全部完成。
  *       前端调用时建议单个触发，或批量后轮询 videoArchiveStatus 追踪进度。
  */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json().catch(() => ({}))
 
   // 单个归档

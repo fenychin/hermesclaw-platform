@@ -71,12 +71,12 @@ export const GET = withRBAC(async (
         status = "unreachable"
         errorMessage = `服务器错误：HTTP ${response.status}`
       }
-    } catch (err: any) {
+    } catch (err) {
       latency = Date.now() - startTime
       status = "unreachable"
-      errorMessage = err.name === "AbortError"
+      errorMessage = err instanceof Error && err.name === "AbortError"
         ? "连接超时（>5s）"
-        : `网络错误：${err.message}`
+        : `网络错误：${err instanceof Error ? err.message : "未知错误"}`
     }
   } else if (config.channel === "webhook") {
     // webhook 模式无主动 ping，检查 secret 是否配置

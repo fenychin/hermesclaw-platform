@@ -18,8 +18,8 @@ import { logger } from "@/lib/logger"
 
 export const POST = withRBAC(
   async (
-    request: any,
-    ctx: any,
+    request,
+    ctx,
     routeContext: RouteContext<{ id: string; bindingId: string }>,
   ) => {
     try {
@@ -124,12 +124,13 @@ export const POST = withRBAC(
           status: updated.approvalStatus,
         },
       })
-    } catch (err: any) {
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : String(err)
       logger.error("[projects/skill-bindings/reject] 异常", {
-        error: err?.message ?? String(err),
+        error: errorMessage,
       })
       return Response.json(
-        { success: false, error: err?.message ?? "Internal error" },
+        { success: false, error: errorMessage },
         { status: 500 },
       )
     }

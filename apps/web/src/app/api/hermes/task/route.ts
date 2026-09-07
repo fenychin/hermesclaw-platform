@@ -7,9 +7,11 @@ import type { WorkspaceContext } from "@/lib/workspace";
 import { withRBAC } from "@/lib/server/api-handler";
 import { selectModel } from "@/lib/server/model-router";
 import { callLlmText } from "@/lib/server/llm-provider";
+import type { LlmProvider } from "@/lib/server/llm-provider";
 import { loadIndustryPrompt } from "@orrix/agent-os/sdk";
 import { handleQuickTask, TaskHandlerError } from "@orrix/agent-os/kernel";
 import { writeAgentLog } from "@/lib/server/agent-log";
+import type { AgentLogSource } from "@/lib/server/agent-log";
 import { TRADE_AGENT_PROMPTS } from "@/lib/system-prompts";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -24,10 +26,11 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
   const p = validateBody(await req.json().catch(() => null), TaskExecuteSchema);
   if (p instanceof Response) return p;
-  let pj: any = null;
+  let pj: { _type?: string; [key: string]: unknown } | null = null;
   try { pj = JSON.parse(p.input); } catch { /* pass */ }
   const workspaceCriticalTypes = getCriticalActionTypes();
-  if (pj?._type && !TypedTaskInputSchema.safeParse(pj).success && isCriticalActionType(pj._type, workspaceCriticalTypes))
+  const actionType = pj?._type;
+  if (actionType && !TypedTaskInputSchema.safeParse(pj).success && isCriticalActionType(actionType, workspaceCriticalTypes))
     return Response.json({ error: "参数不符合 actionType 要求" }, { status: 400 });
 
   // P0-2 修复：读取真实 workspace.automationLevel，不再依赖 kernel checkPolicy 的降级放行
@@ -139,7 +142,8 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     const result = await handleQuickTask(
       { taskType: p.taskType, userInput: p.input, workspaceId: ctx.workspaceId, industryId }, {
         promptMap: { ...TRADE_AGENT_PROMPTS }, loadPrompt: (id, k) => loadIndustryPrompt(id, k),
-        callLlm: (o: any) => callLlmText(o), writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
+        callLlm: (o) => callLlmText({ provider: o.provider as LlmProvider, model: o.model, systemPrompt: o.systemPrompt, userPrompt: o.userPrompt, signal: o.signal }),
+        writeLog: async (i) => { await writeAgentLog({ ...i, source: i.source as AgentLogSource, workspaceId: ctx.workspaceId }) },
         selectModel: (c) => selectModel({ taskType: c.taskType as "analysis", riskLevel: c.riskLevel as "low",
           estimatedTokens: c.estimatedTokens, workspaceId: c.workspaceId }),
       });

@@ -1,6 +1,7 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
 import { getPackInstallation, uninstallPack, PackInstallationNotFoundError } from '@/lib/server/industry-pack-loader'
+import { stopHeartbeatSchedulerForPackIfIdle } from '@/lib/server/agent-runtime/heartbeat-scheduler'
 import type { WorkspaceContext } from '@/lib/workspace'
 
 // GET /api/industry-packs/[packId]/[version]
@@ -40,6 +41,8 @@ export const DELETE = withRBAC(
     try {
       const { packId, version } = await routeCtx.params
       const result = await uninstallPack(packId, version, ctx.workspaceId, ctx.userId || 'system')
+      // P0-2 修复：卸载后若全库已无任何租户安装该包，停掉心跳调度器（fire-and-forget，不阻塞响应）
+      void stopHeartbeatSchedulerForPackIfIdle(packId).catch(() => {})
       return ApiResponse.ok(result)
     } catch (error) {
       if (error instanceof PackInstallationNotFoundError) {

@@ -29,7 +29,7 @@ import {
 import { ZodError } from "zod";
 import crypto from "crypto";
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const workspaceId = ctx.workspaceId;
 
   // 解析路径参数（与 [id]/test/route.ts 同模式）

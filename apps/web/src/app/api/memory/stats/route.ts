@@ -9,8 +9,9 @@
 import { MemoryService } from "@/lib/server/memory-service";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
+import type { WorkspaceContext } from "@/lib/workspace";
 
-export const GET = withRBAC(async (_req: Request, ctx: any) => {
+export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
   try {
     const workspaceId = ctx.workspaceId;
     const stats = await MemoryService.getMemoryStats(workspaceId);

@@ -14,18 +14,22 @@ import { MemoryService } from "@/lib/server/memory-service"
 import { withRBAC } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
 import { writeAuditLog } from "@/lib/server/audit"
+import type { WorkspaceContext } from "@/lib/workspace"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(req.url)
     const workspaceId = ctx.workspaceId
     if (!workspaceId) {
       return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403)
     }
-    const status = searchParams.get("status") as any
+    const statusParam = searchParams.get("status")
+    const status = statusParam === "open" || statusParam === "filling" || statusParam === "filled" || statusParam === "dismissed"
+      ? statusParam
+      : undefined
     const type = searchParams.get("type") || undefined
 
     const gaps = await MemoryService.listKnowledgeGaps(workspaceId, status, type)
@@ -50,7 +54,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER")
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const workspaceId = ctx.workspaceId
     if (!workspaceId) {

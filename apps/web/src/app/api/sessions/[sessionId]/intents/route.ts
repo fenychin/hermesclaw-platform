@@ -9,7 +9,7 @@ export async function POST(
   try {
     const { sessionId } = await params;
     const ctx = await buildWorkspaceContext(request);
-    let body: any = {};
+    let body: { input?: unknown; agentId?: string } = {};
     try {
       body = await request.json();
     } catch {}
@@ -39,7 +39,7 @@ export async function POST(
       taskId,
       ...rest
     });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || "Internal Server Error" }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Internal Server Error" }, { status: 500 });
   }
 }

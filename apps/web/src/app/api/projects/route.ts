@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     logger.error("[projects/route] POST 创建项目失败", {
       error: e instanceof Error ? e.message : String(e),
       stack: e instanceof Error ? e.stack : undefined,
-      cause: e instanceof Error && (e as any).cause ? String((e as any).cause) : undefined,
+      cause: e instanceof Error && e.cause ? String(e.cause) : undefined,
     });
     return errorResponse("服务器内部错误")
   }

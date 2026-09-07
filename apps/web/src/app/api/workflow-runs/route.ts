@@ -3,7 +3,7 @@ import { withRBAC } from '@/lib/server/api-handler'
 import { startAgentWorkflowRun, StartWorkflowRunError } from '@/lib/server/workflow-run-starter'
 import { prisma } from '@/lib/prisma'
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   const { searchParams } = new URL(req.url)
   const agentId = searchParams.get("agentId")
   const limit = parseInt(searchParams.get("limit") || "10", 10)
@@ -11,7 +11,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     const runs = await prisma.workflowRun.findMany({
       where: {
         workspaceId: ctx.workspaceId,
-        ...(agentId ? { agentId } as any : {}),
+        ...(agentId ? { agentId } : {}),
       },
       orderBy: { createdAt: "desc" },
       take: Math.min(limit, 50),
@@ -21,7 +21,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
         createdAt: true, triggerType: true,
       },
     })
-    return ApiResponse.ok(runs.map((r: any) => ({
+    return ApiResponse.ok(runs.map((r) => ({
       id: r.id, runId: r.runId, status: r.status,
       createdAt: r.createdAt.toISOString(),
       startedAt: r.startedAt?.toISOString() ?? null,
@@ -33,8 +33,18 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "MEMBER")
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
-  let body: any = {}; try { const t = await req.text(); if (t) body = JSON.parse(t) } catch {}
+export const POST = withRBAC(async (req: Request, ctx) => {
+  // 请求体解析：JSON.parse 返回 any，先声明最小字段契约再赋值，保留原 optional 透传语义
+  let body: {
+    agentId?: string
+    input?: unknown
+    idempotencyKey?: string
+    taskId?: string
+    actionType?: string
+    automationLevel?: string
+    riskLevel?: string
+    version?: string
+  } = {}; try { const t = await req.text(); if (t) body = JSON.parse(t) } catch {}
   
   const agentId = body.agentId;
   const input = body.input;

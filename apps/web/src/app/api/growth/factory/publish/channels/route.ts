@@ -40,7 +40,7 @@ async function loadChannelConnectors(workspaceId: string) {
   })
 }
 
-export const GET = withRBAC(async (_req: Request, ctx: any) => {
+export const GET = withRBAC(async (_req: Request, ctx) => {
   const rows = await loadChannelConnectors(ctx.workspaceId)
   const channels = CHANNELS.map((c) => {
     const envConfigured = !!process.env[c.envKey]
@@ -60,7 +60,7 @@ export const GET = withRBAC(async (_req: Request, ctx: any) => {
   return Response.json({ success: true, data: { channels } })
 }, "VIEWER")
 
-export const PUT = withRBAC(async (req: Request, ctx: any) => {
+export const PUT = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const channel = CHANNELS.find((c) => c.id === body.platform)
   if (!channel) return Response.json({ success: false, error: "未知分发渠道" }, { status: 400 })

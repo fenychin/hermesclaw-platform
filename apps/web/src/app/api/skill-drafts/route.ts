@@ -14,6 +14,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import type { Prisma } from "@/generated/prisma-v3/client"
 
 export const dynamic = "force-dynamic"
 
@@ -25,8 +26,8 @@ export const GET = withRBAC(
       const limit = Math.min(Number(searchParams.get("limit") ?? "50"), 100)
 
       // §6.4：强制 workspaceId 过滤
-      const where: any = { workspaceId: ctx.workspaceId }
-      if (statusFilter && ["pending_review", "approved", "rejected"].includes(statusFilter)) {
+      const where: Prisma.LearnedSkillDraftWhereInput = { workspaceId: ctx.workspaceId }
+      if (statusFilter === "pending_review" || statusFilter === "approved" || statusFilter === "rejected") {
         where.status = statusFilter
       }
 
@@ -85,12 +86,13 @@ export const GET = withRBAC(
           contractVersion: "0.1.0",
         },
       })
-    } catch (err: any) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
       logger.error("[GET /api/skill-drafts] 异常", {
-        error: err?.message ?? String(err),
+        error: message,
       })
       return Response.json(
-        { success: false, error: err?.message ?? "Internal error" },
+        { success: false, error: message },
         { status: 500 },
       )
     }

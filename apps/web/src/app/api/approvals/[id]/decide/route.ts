@@ -7,7 +7,24 @@ import { checkAutomationGate } from "@/lib/server/guardrail";
 // P0-E.1 修复：统一审计入口（替代 7 处 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 
-export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
+/** 未知异常转可读消息：优先 Error.message，兼容带 message 字段的对象抛出，兜底 String() */
+function toErrorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message || String(e);
+  if (typeof e === "object" && e !== null && "message" in e) {
+    const m = e.message;
+    if (typeof m === "string" && m) return m;
+  }
+  return String(e);
+}
+
+/** 未知异常取名称（供审计 contextSnapshot 记录，兼容 Error.name 与对象 name 字段） */
+function toErrorName(e: unknown): string | undefined {
+  if (e instanceof Error) return e.name;
+  if (typeof e === "object" && e !== null && "name" in e && typeof e.name === "string") return e.name;
+  return undefined;
+}
+
+export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params;
   const body = await request.json();
   const decision = body.decision || "approved";
@@ -62,7 +79,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       const gate = await checkAutomationGate(input);
       return gate.ok ? { ok: true } : { ok: false, response: gate.response };
     },
-    writeAuditLog: async (input: any) => {
+    writeAuditLog: async (input) => {
       const { writeAuditLog } = await import("@/lib/server/audit");
       await writeAuditLog(input);
     },
@@ -89,8 +106,8 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       for (const agentId of agentIds.length > 0 ? agentIds : ["default"]) {
         try {
           await captureSnapshot({ workspaceId: proposal.workspaceId, agentId, proposalId, snapshotType: "pre-canary", createdBy: "system" });
-        } catch (snapErr: any) {
-          const errMsg = snapErr?.message || String(snapErr);
+        } catch (snapErr) {
+          const errMsg = toErrorMessage(snapErr);
           console.warn("[decide] captureSnapshot 失败（best-effort，不阻断审批）", {
             proposalId,
             agentId,
@@ -205,14 +222,14 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           snapshotId: snapshot.snapshotId,
           startedBy: decidedBy,
         });
-      } catch (canaryErr: any) {
-        const errMsg = canaryErr?.message || String(canaryErr);
+      } catch (canaryErr) {
+        const errMsg = toErrorMessage(canaryErr);
         await writeTriggerAudit(
           AuditAction.CANARY_START_FAILED,
           `Canary 启动失败: ${errMsg}`,
           "high",
           "proposal",
-          { errorName: canaryErr?.name, errorMessage: errMsg },
+          { errorName: toErrorName(canaryErr), errorMessage: errMsg },
         );
         // 静默吞掉：审批本身已成功落库，canary 失败不应回滚 approval.decision
       }
@@ -460,7 +477,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           policySnapshotVersion: checkpoint.policySnapshotVersion,
         },
         inputSnapshot.implementationId as string,
-        inputSnapshot.to as any,
+        inputSnapshot.to as CapabilityLifecycle,
       );
     } catch (lifecycleErr) {
       lifecycleTransitionError = String(lifecycleErr)
@@ -470,7 +487,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         actor: decidedBy,
         action: "capability.lifecycle.transition_failed",
         targetType: "capability",
-        targetId: (inputSnapshot as any)?.implementationId ?? "unknown",
+        targetId: typeof inputSnapshot?.implementationId === "string" ? inputSnapshot.implementationId : "unknown",
         detail: `审批通过但生命周期迁移失败：${String(lifecycleErr)}`,
         riskLevel: "high",
         triggeredBy: "user",

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       workspaceId: SYSTEM_WORKSPACE_ID,
     })
     return NextResponse.json({ success: true, ...result })
-  } catch (error: any) {
+  } catch (error) {
     logger.error('CRON hot-reference-refresh: execution failed', {
       service: 'cron-hot-reference-refresh',
       action: 'cron.hot-reference-refresh.failed',

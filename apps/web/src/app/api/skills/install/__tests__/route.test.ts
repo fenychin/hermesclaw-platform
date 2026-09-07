@@ -652,7 +652,7 @@ describe("POST /api/skills/install", () => {
   it("场景10: 上传非 .zip 文件应返回 400", async () => {
     const blob = new Blob(["hello"], { type: "text/plain" })
     const formData = new FormData()
-    // @ts-expect-error
+    // @ts-expect-error 故意传入 Blob 而非 File 以模拟非法上传，此处类型不匹配属预期
     formData.append("file", blob, "wrong.txt")
     const req = makeRequest("http://localhost/api/skills/install", {
       method: "POST",

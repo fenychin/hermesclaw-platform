@@ -1,20 +1,19 @@
 import { ApiResponse } from '@/lib/server/api-response'
-import { withRBAC } from '@/lib/server/api-handler'
+import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@/generated/prisma-v3/client'
 
-export const GET = withRBAC(
-  async (req: Request, ctx: any, routeCtx: any) => {
+export const GET = withRBAC<RouteContext<{ sessionId: string }>>(
+  async (req, ctx, routeCtx) => {
     const { sessionId } = await routeCtx.params
 
     const { searchParams } = new URL(req.url)
     const type = searchParams.get('type')
 
-    const whereClause: any = {
+    const whereClause: Prisma.AgentMessageWhereInput = {
       sessionId,
-      workspaceId: ctx.workspaceId
-    }
-    if (type) {
-      whereClause.messageType = type
+      workspaceId: ctx.workspaceId,
+      ...(type ? { messageType: type } : {})
     }
 
     const messages = await prisma.agentMessage.findMany({

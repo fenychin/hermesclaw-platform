@@ -14,7 +14,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
     const data = await getProjectContext(projectId, ctx.workspaceId)
     return successResponse(data)
   } catch (e) {
-    logger.error("GET /api/projects/[id]/context: 失败", e as any)
+    logger.error("GET /api/projects/[id]/context: 失败", { error: e instanceof Error ? e.message : String(e) })
     return errorResponse("服务器内部错误")
   }
 }, "VIEWER")
@@ -29,7 +29,7 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rou
     const data = await updateProjectInstruction(projectId, ctx.workspaceId, body.content)
     return successResponse(data)
   } catch (e) {
-    logger.error("PATCH /api/projects/[id]/context: 失败", e as any)
+    logger.error("PATCH /api/projects/[id]/context: 失败", { error: e instanceof Error ? e.message : String(e) })
     return errorResponse("服务器内部错误")
   }
 }, "MEMBER")

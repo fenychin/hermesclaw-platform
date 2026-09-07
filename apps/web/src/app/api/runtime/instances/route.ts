@@ -135,9 +135,9 @@ export async function GET(request: Request) {
         note: "Runtime 实例状态从 RuntimeLease + RuntimeHeartbeat + RuntimeBinding 三张 DB 表组合得出。M8 演示期间 PoolManager 内存态数据未注入到 apps/web。",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 },
     )
   }

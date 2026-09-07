@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { composeAvatarVideo } from "@/lib/server/growth/avatar-service"
 
 /** 数字人：口播稿 + 形象 → 口型 TTS + 形象驱动 → MasterVideo */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const result = await composeAvatarVideo(ctx.workspaceId, ctx.userId || "system", {
     scriptId: body.scriptId,

@@ -40,6 +40,7 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (request: Requ
       workspaceId: ctx.workspaceId 
     })
     if (!result.ok) return result.response
+    if (!result.proposal) return errorResponse("提案不存在", 404)
     return successResponse({ proposal: serializeProposal(result.proposal) })
   } catch (error) { 
     logger.error('PATCH /api/harness/proposals/[id]: 失败', { error: error instanceof Error ? error.message : String(error) }); 

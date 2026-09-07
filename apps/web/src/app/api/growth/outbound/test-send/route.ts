@@ -24,7 +24,7 @@ function resolveEmailSender(): EmailSender {
   })
 }
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const receipt = await sendTestEmail(
     ctx.workspaceId,

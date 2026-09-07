@@ -10,6 +10,6 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
     const impactLevel = url.searchParams.get("impactLevel"); if (impactLevel) where.impactLevel = impactLevel
     const type = url.searchParams.get("type"); if (type) where.type = type
     const intelligence = await prisma.marketIntelligence.findMany({ where, orderBy: { publishedAt: "desc" } })
-    return successResponse({ intelligence: intelligence.map((i: any) => ({ ...i, publishedAt: i.publishedAt.toISOString(), createdAt: i.createdAt.toISOString() })) })
+    return successResponse({ intelligence: intelligence.map((i) => ({ ...i, publishedAt: i.publishedAt.toISOString(), createdAt: i.createdAt.toISOString() })) })
   } catch (error) { logger.error('GET /api/intelligence: 失败'); return errorResponse("服务器内部错误") }
 }, "VIEWER")

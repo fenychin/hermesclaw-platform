@@ -6,7 +6,7 @@ import { listHotReferences } from "@/lib/server/growth/hot-reference-service"
  * 6 维筛选 platform/region/category/hookType/windowDays(capturedAt)/minViews(views)
  * + 排序（trendScore/views/capturedAt/engagementRate/publishedAt）+ 分页
  */
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   const u = new URL(req.url)
   const num = (key: string) => {
     const v = Number(u.searchParams.get(key))

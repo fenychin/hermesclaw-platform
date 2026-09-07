@@ -77,7 +77,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string; executionId: string
       // 审计日志(fire-and-forget,不阻塞响应)
       void writeAuditLog({
         actor: ctx.userId ?? "system",
-        action: "schedule.execution.heartbeat" as any,
+        action: "schedule.execution.heartbeat",
         targetType: "userSchedule",
         targetId: scheduleId,
         detail: `execution ${executionId} 心跳续期`,
@@ -100,16 +100,16 @@ export const POST = withRBAC<{ params: Promise<{ id: string; executionId: string
           status: execution.status,
         },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       logger.error("[heartbeat] 心跳续期失败", {
         scheduleId,
         executionId,
-        error: err?.message ?? "未知错误",
+        error: err instanceof Error ? err.message : "未知错误",
       });
       return NextResponse.json(
         {
           success: false,
-          error: { code: "HEARTBEAT_FAILED", message: err?.message ?? "Internal error" },
+          error: { code: "HEARTBEAT_FAILED", message: err instanceof Error ? err.message : "Internal error" },
         },
         { status: 500 },
       );

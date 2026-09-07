@@ -44,7 +44,7 @@ export const PUT = withRBAC(
     const { id: agentId } = await routeContext.params
     const actor = await actorFromSession()
 
-    let body: any = {}
+    let body: Record<string, unknown> = {}
     try {
       body = await request.json()
     } catch {

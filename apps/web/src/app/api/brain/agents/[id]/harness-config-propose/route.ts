@@ -18,11 +18,12 @@ import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 import { createApprovalCheckpoint } from "@/lib/server/approval";
 import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 export const POST = withRBAC(
   async (
     req: Request,
-    ctx: any,
+    ctx,
     routeCtx: RouteContext<{ id: string }>,
   ) => {
     try {
@@ -33,7 +34,11 @@ export const POST = withRBAC(
       if (!agent) return ApiResponse.error("智能体不存在", 404);
 
       // 1. 解析并校验 body（整段快照 before/after 必须为对象）
-      let body: any;
+      let body: {
+        harnessConfig?: { before: Record<string, unknown>; after: Record<string, unknown> }
+        reason?: unknown
+        confirm?: unknown
+      };
       try { body = await req.json(); }
       catch { return ApiResponse.error("请求体 JSON 解析失败", 400); }
       const harnessConfig = body?.harnessConfig;
@@ -56,7 +61,7 @@ export const POST = withRBAC(
         detail: `Harness 配置变更提案：${reason}`,
         riskLevel: "medium",
         workspaceId: ctx.workspaceId,
-        automationLevel: "L2" as any,
+        automationLevel: "L2",
         triggeredBy: "user",
         contextSnapshot: { proposalType: "harness_config", agentId },
       });
@@ -84,7 +89,10 @@ export const POST = withRBAC(
               automationLevel: "L2",
               riskLevel: "medium",
               agentId,
-              harnessConfig: { before: harnessConfig.before, after: harnessConfig.after },
+              harnessConfig: {
+                before: harnessConfig.before as Prisma.InputJsonValue,
+                after: harnessConfig.after as Prisma.InputJsonValue,
+              },
             },
             requiresHumanApproval: true,
             estimatedImpact: "调整评估窗口/KPI 阈值/记忆策略/最大自动等级等运行时参数",
@@ -112,7 +120,7 @@ export const POST = withRBAC(
           workspaceId: ctx.workspaceId,
           triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
           riskLevel: "medium",
-          automationLevel: "L2" as any,
+          automationLevel: "L2",
           actionSummary: title,
           inputSnapshot: { agentId, agentName: agent.name, reason },
           policySnapshotVersion: agent.harnessVersion ?? "v1.0.0",

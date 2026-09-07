@@ -14,7 +14,7 @@ import { AuditAction } from "@orrix/agent-os/event-contracts"
  * v2 架构：支持 ?model=<显示名> 按所选模型路由 RenderProfile（配置即路由）：
  *   显示名 slug 化后匹配 render_profiles.model；匹配不到回退最早一条。
  */
-export const GET = withRBAC(async (_req: Request, ctx: any) => {
+export const GET = withRBAC(async (_req: Request, ctx) => {
   const ws = ctx.workspaceId
   const { searchParams } = new URL(_req.url)
   const modelSlug = searchParams.get("model")?.trim().toLowerCase().replace(/\s+/g, "-")
@@ -91,7 +91,7 @@ export const GET = withRBAC(async (_req: Request, ctx: any) => {
   })
 }, "VIEWER")
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   if (!body.name || !body.type) {
     return Response.json({ success: false, error: "name 与 type 必填" }, { status: 400 })

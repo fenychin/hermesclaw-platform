@@ -127,7 +127,7 @@ export const POST = withRBAC(async (request, ctx) => {
       });
     }
 
-    return successResponse({ connector: serializeConnector(connector as any), approvalCheckpointId }, 201)
+    return successResponse({ connector: serializeConnector({ ...connector }), approvalCheckpointId }, 201)
   } catch (error) {
     logger.error('POST /api/connectors: 失败')
     // 阶段二：标记失败

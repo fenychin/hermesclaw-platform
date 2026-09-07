@@ -4,13 +4,14 @@
  * —— body: { frozen: boolean, reason?: string, workflowRunId?: string }
  */
 import { MemoryService } from "@/lib/server/memory-service";
-import { withRBAC } from "@/lib/server/api-handler";
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
 import { ApiResponse } from "@/lib/server/api-response";
 
-export const PATCH = withRBAC(async (req: Request, ctx: any, routeCtx: any) => {
+export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
   try {
     const workspaceId = ctx.workspaceId;
-    const { id } = routeCtx.params as { id: string };
+    const { id } = await routeCtx.params;
     const body = await req.json();
     const actor = ctx.userId || "system";
 

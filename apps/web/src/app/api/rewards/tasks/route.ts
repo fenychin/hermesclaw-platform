@@ -75,11 +75,12 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ success: true, points: result.points });
-    } catch (err: any) {
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "未知异常";
       await updateAuditEntry({
         auditId: auditEntry.auditId,
         status: "failed",
-        detail: `完成任务失败异常: ${err.message || "未知异常"}`
+        detail: `完成任务失败异常: ${errorMessage}`
       });
       throw err;
     }

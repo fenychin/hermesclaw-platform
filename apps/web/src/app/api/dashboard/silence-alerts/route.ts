@@ -8,7 +8,7 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
   try {
     const sevenDaysAgo = new Date(Date.now() - 7 * 86400_000)
     const staleInquiries = await prisma.inquiry.findMany({ where: { workspaceId: ctx.workspaceId, replied: false, receivedAt: { lt: sevenDaysAgo } }, select: { fromCountry: true, companyName: true, receivedAt: true }, orderBy: { receivedAt: "asc" } })
-    const grouped = new Map<string, any>()
+    const grouped = new Map<string, { oldestReceivedAt: Date; count: number; sampleCompany: string | null; countryFlag: string }>()
     for (const i of staleInquiries) {
       const country = i.fromCountry || "??"; const e = grouped.get(country)
       if (e) { e.count++; if (i.receivedAt < e.oldestReceivedAt) { e.oldestReceivedAt = i.receivedAt; e.sampleCompany = i.companyName } }

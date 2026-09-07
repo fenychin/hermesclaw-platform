@@ -3,17 +3,19 @@ import { stringifyJsonField } from "@/lib/api-utils"; import { withRBAC } from '
 import { ApiResponse } from '@/lib/server/api-response'
 import { AgentCreateSchema, validateBody } from "@/lib/server/validators"
 import { ForbiddenError, requireWritable } from "@/lib/workspace"
+import type { WorkspaceContext } from "@/lib/workspace"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { serializeAgent } from "@/lib/server/agent-serializer"; import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createAgentFromWizard, AgentWizardServiceError } from "@/lib/server/agent-wizard-service"
 import { randomUUID } from "crypto"
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(req.url); const status = searchParams.get('status')
     const page = parseInt(searchParams.get('page') || '1', 10); const limit = parseInt(searchParams.get('limit') || '20', 10)
     const skillId = searchParams.get('skillId')
-    const whereClause: any = { workspaceId: ctx.workspaceId }; if (status) whereClause.status = status
+    const whereClause: Prisma.AgentWhereInput = { workspaceId: ctx.workspaceId }; if (status) whereClause.status = status
 
     // 按 skillId 过滤：通过 SkillBinding 关联表查找已绑定该技能的 Agent
     let pendingProposalCount = 0
@@ -51,7 +53,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       pendingProposalCount = pendingProposals
       // 找出 bindSkills JSON 引用此 skill 但不在 SkillBinding 表中的 Agent
       const boundAgentIdSet = new Set(agentIds)
-      unapprovedAgentCount = allAgentsWithBindSkills.filter((a: any) => {
+      unapprovedAgentCount = allAgentsWithBindSkills.filter((a) => {
         try {
           const bindSkills = JSON.parse(a.bindSkills || '[]')
           if (!Array.isArray(bindSkills)) return false
@@ -72,9 +74,9 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     }
 
     const agents = await prisma.agent.findMany({ where: whereClause, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: "desc" } })
-    const completedRuns = await prisma.workflowRun.groupBy({ by: ['agentId'], where: { workspaceId: ctx.workspaceId, status: 'completed', agentId: { in: agents.map((a: any) => a.id) } }, _count: { id: true } })
-    const completedCountMap = new Map(completedRuns.map((r: any) => [r.agentId, r._count.id]))
-    const data = agents.map((agent: any) => {
+    const completedRuns = await prisma.workflowRun.groupBy({ by: ['agentId'], where: { workspaceId: ctx.workspaceId, status: 'completed', agentId: { in: agents.map((a) => a.id) } }, _count: { id: true } })
+    const completedCountMap = new Map(completedRuns.map((r) => [r.agentId, r._count.id]))
+    const data = agents.map((agent) => {
       let skillCount = 0, connectorCount = 0, tags: string[] = []
       try { const s = JSON.parse(agent.bindSkills || '[]'); skillCount = Array.isArray(s) ? s.length : 0; tags = Array.isArray(s) ? s : [] } catch {}
       try { connectorCount = JSON.parse(agent.bindConnectors || '[]').length } catch {}
@@ -88,7 +90,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   } catch (error) { logger.error('GET /api/agents: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return ApiResponse.apiError("服务器内部错误", 500) }
 }, 'VIEWER')
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     requireWritable(ctx.role); const rawBody = await req.json()
     const parsed = validateBody(rawBody, AgentCreateSchema)
@@ -163,7 +165,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
         detail: `创建智能体: ${body.name}（治理链路：snapshot=${wizardResult.harnessId}, canary=${wizardResult.canaryStatus}）`,
         riskLevel: "medium",
         workspaceId: ctx.workspaceId,
-        automationLevel: body.automationLevel as any,
+        automationLevel: body.automationLevel,
         triggeredBy: "user",
         traceId: wizardResult.auditTraceId,
         contextSnapshot: {
@@ -198,7 +200,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
           auditTraceId: wizardResult.auditTraceId,
         },
       })
-    } catch (err: any) {
+    } catch (err) {
       // wizard 失败时补写 failed 审计（targetId 用 pending 占位）
       if (!pendingAuditEntry) {
         await writeAuditLog({

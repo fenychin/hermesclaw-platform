@@ -1,7 +1,7 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import { fetchAnalytics } from "@/lib/server/growth/analytics-service"
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   const result = await fetchAnalytics(ctx.workspaceId, ctx.userId || "system", {
     workflowRunId: body.workflowRunId,

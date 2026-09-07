@@ -10,6 +10,7 @@
 import { NextResponse } from "next/server"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { withRBAC } from "@/lib/server/api-handler"
 import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
@@ -51,11 +52,11 @@ export const GET = withRBAC(
     const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get("limit") ?? "20")))
     const status = url.searchParams.get("status") ?? undefined
 
-    const where: Record<string, unknown> = { campaignId, workspaceId }
+    const where: Prisma.InviteEmailOutboxWhereInput = { campaignId, workspaceId }
     if (status) where.status = status
 
     const deliveries = await prisma.inviteEmailOutbox.findMany({
-      where: where as any,
+      where,
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,

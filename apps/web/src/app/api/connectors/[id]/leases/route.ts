@@ -13,6 +13,8 @@
  *   - policySnapshotVersion：策略快照版本（缺省 "1.0.0"）
  */
 import { withRBAC } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
+import type { RiskLevel } from "@orrix/agent-os/event-contracts";
 import { ApiResponse } from "@/lib/server/api-response";
 import {
   getActiveLease,
@@ -30,7 +32,7 @@ import crypto from "crypto";
 const HIGH_RISK_LEVELS = new Set(["high", "critical"]);
 
 /** GET — 获取租约（?history=true 获取历史列表，默认返回当前活跃租约） */
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
@@ -61,7 +63,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 }, "VIEWER");
 
 /** POST — 申请租约（需 ADMIN 权限，高风险连接器需 confirm=true） */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext & { actor?: string }) => {
   const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 
@@ -70,7 +72,18 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
   const id = segments[segments.indexOf("connectors") + 1];
   if (!id) return ApiResponse.apiError("缺少连接器 ID", 400);
 
-  let body: any;
+  // 请求体解析：声明最小字段契约（字段均为可选，缺省值在解构处补齐），保留原透传语义
+  let body: {
+    taskId?: string
+    runtimeId?: string
+    scope?: string[]
+    maxRiskLevel?: string
+    ttlMinutes?: number
+    confirm?: boolean
+    traceId?: string
+    approvalSnapshotId?: string
+    policySnapshotVersion?: string
+  };
   try {
     body = await req.json();
   } catch {
@@ -119,7 +132,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
         workspaceId,
         taskId: taskId ?? undefined,
         triggerReason: maxRiskLevel === "critical" ? "risk.level.critical" : "risk.level.high",
-        riskLevel: maxRiskLevel as any,
+        riskLevel: maxRiskLevel as RiskLevel,
         automationLevel: "L3",
         actionSummary: `ConnectorLease acquire for ${id} (scope=${(scope as string[]).join(",")}, ttl=${ttlMinutes}m)`,
         inputSnapshot: {
@@ -213,7 +226,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
 }, "ADMIN");
 
 /** DELETE — 吊销所有活跃租约（需 ADMIN 权限 + confirm=true） */
-export const DELETE = withRBAC(async (req: Request, ctx: any) => {
+export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext & { actor?: string }) => {
   const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 

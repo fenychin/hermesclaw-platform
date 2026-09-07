@@ -4,12 +4,14 @@ import { actorFromSession } from '@/lib/server/audit'
 import { dispatchWorkflowRunExecution } from '@/lib/server/workflow-execute-service'
 import { checkAutomationGate } from '@/lib/server/guardrail'
 
-export const POST = withRBAC(
-  async (req: Request, ctx: any, routeCtx: any) => {
+type RouteParams = { params: Promise<{ id: string }> }
+
+export const POST = withRBAC<RouteParams>(
+  async (req: Request, ctx, routeCtx) => {
     const { id } = await routeCtx.params
 
     // P1-1 修复：审批门禁 — 所有工作流执行必须过自动化门禁
-    let body: any = {}
+    let body: Record<string, unknown> = {}
     try { const text = await req.text(); if (text) body = JSON.parse(text) } catch {}
     const gate = await checkAutomationGate({
       automationLevel: 'L2',

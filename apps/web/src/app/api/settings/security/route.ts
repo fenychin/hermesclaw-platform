@@ -108,8 +108,8 @@ export async function POST(req: NextRequest) {
       //      （currentPassword 已通过 bcrypt 校验，所以只需确认 user.password == hash(envDefault)）
       const envDefaultPassword = getDefaultInvitePassword();
       const wasUsingDefaultPassword =
-        typeof (user as any).mustChangePassword === "boolean"
-          ? (user as any).mustChangePassword === true
+        typeof user.mustChangePassword === "boolean"
+          ? user.mustChangePassword === true
           : envDefaultPassword
             ? await bcrypt.compare(envDefaultPassword, user.password)
             : false;
@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
           where: { id: session.user.id },
           data: {
             password: hashedPassword,
-            ...(typeof (user as any).mustChangePassword === "boolean"
+            ...(typeof user.mustChangePassword === "boolean"
               ? { mustChangePassword: false }
               : {}),
           },

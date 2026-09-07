@@ -26,7 +26,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(
         where: { id, workspaceId: ctx.workspaceId },
       })
       if (!connector) return errorResponse("连接器不存在", 404)
-      return successResponse({ connector: serializeConnector(connector as any) })
+      return successResponse({ connector: serializeConnector({ ...connector }) })
     } catch {
       return errorResponse("服务器内部错误")
     }
@@ -48,7 +48,7 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(
       const parsed = validateBody(await request.json(), ConnectorUpdateSchema)
       if (parsed instanceof Response) return parsed
       return successResponse({
-        connector: serializeConnector(await patchConnector(id, ctx.workspaceId, parsed) as any),
+        connector: serializeConnector({ ...(await patchConnector(id, ctx.workspaceId, parsed)) }),
       })
     } catch (e) {
       return handleErr(e)

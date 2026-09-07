@@ -1,4 +1,4 @@
-import { withRBAC } from "@/lib/server/api-handler"
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { z } from "zod"
@@ -8,8 +8,8 @@ const DecideSchema = z.object({
   reason: z.string().optional(),
 })
 
-export const POST = withRBAC(async (req, ctx, routeContext) => {
-  const { proposalId } = await (routeContext as any).params
+export const POST = withRBAC<RouteContext<{ proposalId: string }>>(async (req, ctx, routeContext) => {
+  const { proposalId } = await routeContext.params
   const body = DecideSchema.parse(await req.json())
 
   const proposal = await prisma.harnessProposal.findUnique({

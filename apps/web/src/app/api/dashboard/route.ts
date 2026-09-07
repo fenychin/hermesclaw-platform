@@ -10,8 +10,8 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const period = searchParams.get("period") || "7d"
   const bypassCache = searchParams.get("bypassCache") === "true" || process.env.NODE_ENV === "test" || !!process.env.VITEST
   const data = await getDashboardOverview(
-    { workspaceId: ctx.workspaceId, period, bypassCache } as any,
-    { prisma } as any,
+    { workspaceId: ctx.workspaceId, period, bypassCache },
+    { prisma },
   )
   return Response.json(data, {
     headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate" },

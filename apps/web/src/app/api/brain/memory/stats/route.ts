@@ -18,7 +18,7 @@ import { ApiResponse } from "@/lib/server/api-response"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-export const GET = withRBAC(async (_req: Request, ctx: any) => {
+export const GET = withRBAC(async (_req: Request, ctx) => {
   try {
     const workspaceId = ctx.workspaceId;
     if (!workspaceId) {

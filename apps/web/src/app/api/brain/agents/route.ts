@@ -28,6 +28,8 @@ import { logger } from "@/lib/logger";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { serializeAgent } from "@/lib/server/agent-serializer";
+import type { Prisma } from "@/generated/prisma-v3/client";
+import type { WorkspaceContext } from "@/lib/workspace";
 
 // D3 修复：POST 复用 /api/agents POST 完整治理链路（薄门卫形态）
 //   该处理函数已用 withRBAC('MEMBER') 强制工作空间隔离，
@@ -37,7 +39,7 @@ import { serializeAgent } from "@/lib/server/agent-serializer";
 //   满足 §8.2 边界要求（前端不再绕过 /api/brain/* 管道）。
 export { POST } from "@/app/api/agents/route";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
@@ -45,7 +47,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     const page = parseInt(searchParams.get("page") || "1", 10);
     const limit = parseInt(searchParams.get("limit") || "20", 10);
 
-    const whereClause: any = { workspaceId: ctx.workspaceId };
+    const whereClause: Prisma.AgentWhereInput = { workspaceId: ctx.workspaceId };
     if (status) whereClause.status = status;
 
     // B11：按 skillId 过滤（与 /api/agents GET 保持语义一致）
@@ -74,7 +76,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       ]);
       pendingProposalCount = pendingProposals;
       const boundAgentIdSet = new Set(agentIds);
-      unapprovedAgentCount = allAgentsWithBindSkills.filter((a: any) => {
+      unapprovedAgentCount = allAgentsWithBindSkills.filter((a) => {
         try {
           const bindSkills = JSON.parse(a.bindSkills || "[]");
           if (!Array.isArray(bindSkills)) return false;
@@ -102,7 +104,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     });
 
     // 富化：聚合完成运行数 + tag/skillCount/connectorCount
-    const agentIds = agents.map((a: any) => a.id);
+    const agentIds = agents.map((a) => a.id);
     const completedRuns = await prisma.workflowRun.groupBy({
       by: ["agentId"],
       where: {
@@ -113,13 +115,13 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       _count: { id: true },
     });
     const completedCountMap = new Map(
-      completedRuns.map((r: any) => [r.agentId, r._count.id]),
+      completedRuns.map((r) => [r.agentId, r._count.id]),
     );
 
     // A2 修复：批量注入 evidence 派生字段（riskLevel/policySnapshotVersion/auditTraceId）
     // 仅当 Prisma 字段为 null 时才查 evidence，避免无谓查询
     const agentsNeedingEvidence = agents.filter(
-      (a: any) =>
+      (a) =>
         a.riskLevel == null ||
         a.policySnapshotVersion == null ||
         a.auditTraceId == null,
@@ -134,14 +136,16 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     >();
 
     if (agentsNeedingEvidence.length > 0) {
-      const needEvidenceIds = agentsNeedingEvidence.map((a: any) => a.id);
+      const needEvidenceIds = agentsNeedingEvidence.map((a) => a.id);
       // 关联 WorkflowRun 用于 ApprovalCheckpoint 查询
       const agentRuns = await prisma.workflowRun.findMany({
         where: { workspaceId: ctx.workspaceId, agentId: { in: needEvidenceIds } },
         select: { runId: true, agentId: true },
       });
-      const runIdToAgent = new Map(agentRuns.map((r: any) => [r.runId, r.agentId]));
-      const runIds = agentRuns.map((r: any) => r.runId);
+      const runIdToAgent = new Map<string | null, string | null>(
+        agentRuns.map((r) => [r.runId, r.agentId]),
+      );
+      const runIds = agentRuns.map((r) => r.runId);
 
       const [latestLogs, latestAudits, latestCheckpoints] = await Promise.all([
         prisma.agentLog.findMany({
@@ -172,36 +176,36 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       ]);
 
       // 每个 agent 取最新一条（按查询返回顺序，因 orderBy desc 已是最新在前）
-      const latestLogByAgent = new Map<string, string | null>();
+      const latestLogByAgent = new Map<string | null, string | null>();
       for (const log of latestLogs) {
-        if (!latestLogByAgent.has((log as any).agentId)) {
-          latestLogByAgent.set((log as any).agentId, (log as any).riskLevel);
+        if (!latestLogByAgent.has(log.agentId)) {
+          latestLogByAgent.set(log.agentId, log.riskLevel);
         }
       }
       const latestAuditByAgent = new Map<string, string | null>();
       for (const audit of latestAudits) {
-        if (!latestAuditByAgent.has((audit as any).targetId)) {
-          latestAuditByAgent.set((audit as any).targetId, (audit as any).traceId);
+        if (!latestAuditByAgent.has(audit.targetId)) {
+          latestAuditByAgent.set(audit.targetId, audit.traceId);
         }
       }
       const latestCheckpointByAgent = new Map<string, string | null>();
       for (const ck of latestCheckpoints) {
-        const agentId = runIdToAgent.get((ck as any).workflowRunId);
+        const agentId = runIdToAgent.get(ck.workflowRunId);
         if (agentId && !latestCheckpointByAgent.has(agentId)) {
-          latestCheckpointByAgent.set(agentId, (ck as any).policySnapshotVersion);
+          latestCheckpointByAgent.set(agentId, ck.policySnapshotVersion);
         }
       }
 
       for (const a of agentsNeedingEvidence) {
-        evidenceMap.set((a as any).id, {
-          riskLevel: latestLogByAgent.get((a as any).id) ?? null,
-          policySnapshotVersion: latestCheckpointByAgent.get((a as any).id) ?? null,
-          auditTraceId: latestAuditByAgent.get((a as any).id) ?? null,
+        evidenceMap.set(a.id, {
+          riskLevel: latestLogByAgent.get(a.id) ?? null,
+          policySnapshotVersion: latestCheckpointByAgent.get(a.id) ?? null,
+          auditTraceId: latestAuditByAgent.get(a.id) ?? null,
         });
       }
     }
 
-    const data = agents.map((agent: any) => {
+    const data = agents.map((agent) => {
       let skillCount = 0,
         connectorCount = 0,
         tags: string[] = [];

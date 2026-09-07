@@ -6,7 +6,7 @@ import { recordReplicaOutcome } from "@/lib/server/growth/hot-reference-service"
  *   - outcome=initiated：一键复刻发起（replicaCount +1）
  *   - outcome=succeeded：成片审批通过（replicaSuccessCount +1，复刻成功率分子）
  */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const body = await req.json()
   if (!body.platform || !body.videoId) {
     return Response.json(

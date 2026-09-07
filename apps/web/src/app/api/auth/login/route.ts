@@ -172,8 +172,7 @@ export async function POST(req: NextRequest) {
     // —— 原回退 `password === envDefaultPassword` 在 INVITE_DEFAULT_PASSWORD 泄露后
     //    可登录任意账户并绕过改密码强制，构成提权风险
     // —— Prisma Client 已支持字段，回退已无必要
-    const mustChangePassword =
-      typeof (user as any).mustChangePassword === "boolean" && (user as any).mustChangePassword === true
+    const mustChangePassword = user.mustChangePassword === true
 
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 
