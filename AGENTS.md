@@ -1619,13 +1619,11 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 **关键判断原则（一句话）：** 公网 3000 由本机 Nginx `router-3000.conf` 监听，容器**只绑 loopback**（blue=3002 / green=3001），不再直连公网。蓝绿切流 = 修改 router-3000.conf 的 **三个切流点**：① `upstream app_pool` 的 primary 端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处必须全部切到新活跃色，**漏切任一处**会导致该 API 仍走旧色（2026-08-26 事故：promote 只切 app\_pool，漏切两个硬编码 location → 公网 /api/version 已新、/api/schedules/templates 仍返回旧版 8 张模板）。
 
-> **已知约束（2026-08-26 实测）：129 反代丢弃** **`x-workspace-id`** **自定义 header。** 公网请求经 129.204.7.198（宝塔反代）转发到源站时，自定义 header `x-workspace-id` 被丢弃（实测：外部带任意 workspace header 访问项目 API 均落到无 header 路径；源站本机直连时 header 严格生效）。影响：
+> **已解决（2026-09-08）：129 宝塔放行自定义 header。** 管理员已在 129 宝塔站点配置 `underscores_in_headers on;`，自定义 header（`x-workspace-id`、`X-Hermes-Preview` 等）现可穿透 129 反代到达源站。验证方法：`curl -sk -H "X-Hermes-Preview: blue" https://os.acadai.cn/api/version` 返回候选色 SHA。
 >
-> - 公网环境下前端依赖 `x-workspace-id` header 的 **workspace 切换机制实际失效**，后端退化为按 session 解析用户默认 workspace（`buildWorkspaceContext` 无 header 分支）。单 workspace 用户无感知，多 workspace 切换会失效。
+> - **129 宝塔放行开关**：站点 → os.acadai.cn → 配置文件，server 块内必须保留 `underscores_in_headers on;`（放行带下划线的自定义 header）。若 129 配置被重建/重置，需重新放行。
 >
-> - 排查 404/数据隔离问题时，**必须用源站本机直连（`ssh root@139.224.245.136`** **+** **`curl http://127.0.0.1:3000/...`** **带 header）验证后端真实行为**，外部 curl（经 129）结果不可信。
->
-> - 129 SSH 当前不可达，暂无法在 129 侧修复（需管理员在 129 宝塔放行自定义 header 转发，或将 `proxy_pass` 改经源站 Nginx 统一处理）。修复前此约束持续生效。
+> - **历史约束（2026-08-26 实测，已失效，保留存档）**：彼时 129 反代丢弃 `x-workspace-id` 自定义 header，公网 workspace 切换机制失效、排查 404/数据隔离必须源站本机直连验证。2026-09-08 放行后该约束解除。
 
 ### 13.2 蓝绿端口绑定铁律（502 根因，router-3000 拓扑版）
 
@@ -1750,4 +1748,41 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
    - [ ] 已获得管理员对本次发布的显式批准记录。
 
 4. **违规后果**：双色同步部署、或未批准即全量切流的任何操作，一律按 §13.4 事故等级处理，需复盘并修复流程后恢复。
+
+### 13.8 公网候选预览机制（X-Hermes-Preview 头分流，2026-09-08 起强制生效）
+
+> **目的**：SSH 隧道（3001/3002 loopback）只能验证本机直连，无法覆盖公网全链路（129 反代 → 源站 Nginx → 容器）。2026-09-08 起管理员可在**公网**通过 `X-Hermes-Preview` 头直接验收候选色，普通用户不带头仍走活跃色，互不影响。
+
+1. **源站 Nginx 预览分流（`etc/nginx/conf.d/router-3000.conf`，三个切流点全部带 preview 判断）**：
+
+   - ① `location /`：`set $app_backend "app_pool";` + `if ($http_x_hermes_preview = "blue") { set $app_backend "hermesclaw_blue"; }` + `if ($http_x_hermes_preview = "green") { set $app_backend "hermesclaw_green"; }`，`proxy_pass http://$app_backend;`
+
+   - ② `location ^~ /api/notification-channels`：`set $api_backend "127.0.0.1:3001";` + 同上 blue/green 判断，`proxy_pass http://$api_backend;`
+
+   - ③ `location ^~ /api/schedules`：与 ② 同构（默认 3001=green 活跃，blue 头切 3002）
+
+   - **命名铁律**：`if` 块内**禁止 `proxy_pass` 直接写 URL**，必须先 `set $app_backend` 再 `proxy_pass http://$app_backend;`（`if` 内直写 proxy_pass 会因 Nginx 变量解析顺序报 invalid 错误，本机制实现时已验证）。
+
+   - **改配置后必须**：`nginx -t` 通过 → `nginx -s reload` → curl 双头验证（见下）。
+
+2. **前置条件（129 宝塔）**：129 站点 server 块必须配置 `underscores_in_headers on;`（§13.1 已放行）。129 配置被重建/重置后，预览头会失效，需重新放行。
+
+3. **公网验证命令（双头对照，SHA 不同才证明分流生效）**：
+
+   ```bash
+   # 活跃色（green，不带头）
+   curl -sk https://os.acadai.cn/api/version          # → 旧 SHA
+   # 候选色（blue，带头）
+   curl -sk -H "X-Hermes-Preview: blue" https://os.acadai.cn/api/version   # → 新 SHA
+   ```
+
+4. **浏览器验收方法（ModHeader 插件）**：
+
+   - Chrome/Edge 安装 **ModHeader** 扩展 → 新增 Request header：`X-Hermes-Preview` = `blue` → 访问 `https://os.acadai.cn` 即全程走候选色。
+
+   - 验收完成后**关闭 ModHeader 或改回 `green`** 再刷新，避免后续操作误留在候选色上。
+
+   - 候选色验收清单（promote 前必过，见 §13.7）：登录、`/workspace/chat` 流式回复、动感浏览器(VNC)、`/settings/runtime` 实例状态、`/settings/channels` 通知渠道、`/settings/schedules` 定时任务、AuditLog traceId 全链路一致。
+
+5. **边界与回滚**：预览头只影响路由，不影响容器状态；验收发现回归时，关闭 header 即回到活跃色，候选色容器停用或重建即可，不影响公网普通用户。promote 仍须按 §13.7 管理员显式批准后执行 §13.3 三切流点全量切换。
 
