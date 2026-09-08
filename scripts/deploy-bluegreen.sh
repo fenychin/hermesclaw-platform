@@ -120,7 +120,9 @@ bg_green() {
   ok "本地与远程一致"
 
   # 2. 确定候选色 = 非活跃色（无记录则默认蓝为活跃）
-  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  # 注意：local 同语句中后一变量在展开时前一变量尚未赋值（bash 陷阱），必须拆两行
+  local ACT=$(read_active)
+  local ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
   [ -n "$ACTIVE" ] || ACTIVE="blue"
   local TARGET_COLOR="green"; [ "$ACTIVE" = "green" ] && TARGET_COLOR="blue"
   local OTHER_COLOR="blue";   [ "$TARGET_COLOR" = "blue" ] && OTHER_COLOR="green"
@@ -197,7 +199,8 @@ bg_approve() {
 # promote —— 管理员验证通过后切流量
 # ════════════════════════════════════════════════════════════════════════════
 bg_promote() {
-  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  local ACT=$(read_active)
+  local ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
   [ -n "$ACTIVE" ] || ACTIVE="blue"
   local TARGET="green"; [ "$ACTIVE" = "green" ] && TARGET="blue"
   local ACTIVE_PORT=$(color_port "$ACTIVE")
@@ -280,7 +283,8 @@ print('ok')\"" 2>/dev/null && ok "部署记录已写入" || warn "deployed.json 
 # rollback —— 回滚（秒级优先）
 # ════════════════════════════════════════════════════════════════════════════
 bg_rollback() {
-  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  local ACT=$(read_active)
+  local ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
   local PREV=$(echo "$ACT" | sed 's/.*prev=\([a-z]*\).*/\1/')
   [ -n "$PREV" ] || { err "无上一个活跃色记录，无法切换级回滚（改用 deploy-quick.sh --rollback 镜像级回滚）"; exit 1; }
   local PREV_NAME=$(color_name "$PREV") PREV_PORT=$(color_port "$PREV")
@@ -316,7 +320,8 @@ bg_rollback() {
 # status —— 查看双色状态
 # ════════════════════════════════════════════════════════════════════════════
 bg_status() {
-  local ACT=$(read_active) ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
+  local ACT=$(read_active)
+  local ACTIVE=$(echo "$ACT" | sed 's/.*active=\([a-z]*\).*/\1/')
   local PREV=$(echo "$ACT" | sed 's/.*prev=\([a-z]*\).*/\1/')
   echo "活跃色: ${ACTIVE:-<未记录>}    上一色: ${PREV:-<未记录>}"
   echo ""
