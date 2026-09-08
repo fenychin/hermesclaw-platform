@@ -62,6 +62,11 @@ services:
     #   - 部署时通过 IMAGE_TAG 环境变量指定要部署的版本
     #   - IMAGE_TAG 必填（:? 语法），未设置时 docker compose 直接报错退出
     #   - 本地 build 模式：docker compose build 会构建到指定标签
+    # ⚠️ 构建安全（2026-09-08 事故）：8G 内存服务器禁止在容器全量运行时裸跑
+    #   `docker compose build`（不限服务名会连带重建 app 镜像 → next build
+    #   堆 4096MB → swap 风暴 → VNC 卡死/SSH 失联）。构建 app 镜像必须：
+    #   ① 用 deploy-quick.sh（内置内存/负载闸门）；或 ② 按 AGENTS.md §13.3
+    #   构建窗口（停非核心 sidecar 后 `build app` 限定单一服务）。
     image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG:?IMAGE_TAG 必须设置，例如 IMAGE_TAG=6be0445}
     # 启动命令由 Dockerfile CMD 定义（已修复 OpenClaw Gateway 符号链接 + 启动路径问题）
     # 不再在此处覆盖 command，确保启动路径与镜像一致

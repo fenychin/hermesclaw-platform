@@ -271,6 +271,25 @@ if [ "$MODE" = "pull" ]; then
 
 elif [ "$MODE" = "build" ]; then
   log "服务器本地构建镜像（BuildKit 缓存加速）..."
+  # ── 构建前内存/负载闸门（2026-09-08 事故新增）──
+  #   事故：在全部生产容器运行中直接 docker compose build（未限定服务名），
+  #   app 镜像的 next build（堆上限 4096MB，见 docker/Dockerfile §118）与
+  #   Chromium/websockify/research-service 争抢内存，7.4GB 机器全局 swap
+  #   风暴（load 108 / iowait 100%），动态浏览器 VNC 卡死、SSH 反复失联。
+  #   标准构建窗口见 AGENTS.md §13.3：worktree + 停非核心 sidecar。
+  log "构建前内存/负载闸门检查..."
+  if ! ssh "$REMOTE_HOST" '
+    AVAIL_MB=$(awk "/^MemAvailable:/{print int(\$2/1024)}" /proc/meminfo)
+    LOAD1=$(awk "{print int(\$1)}" /proc/loadavg)
+    echo "可用内存=${AVAIL_MB}MB load1=${LOAD1}（闸门要求：内存>=4500MB 且 load<=8）"
+    [ "$AVAIL_MB" -ge 4500 ] && [ "$LOAD1" -le 8 ]
+  '; then
+    err "内存/负载闸门未通过：可用内存需 >=4500MB 且 load1 <=8 才允许启动 next build（堆上限 4096MB）。"
+    err "请按 AGENTS.md §13.3 构建窗口执行：先停非核心 sidecar（browser-vnc / research-service / openclaw）或错峰构建。"
+    # 闸门失败时不允许继续——此时构建极可能把服务器拖入 swap 风暴
+    exit 1
+  fi
+  ok "闸门通过"
   # 构建前暂停 app 容器释放内存（Next.js Turbopack 编译需要大量内存，
   # 与运行中的 app 容器争抢资源会导致 OOM 宕机）
   log "暂停 app 容器释放内存..."
