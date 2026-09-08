@@ -178,6 +178,9 @@ x-app-common: &app-common
   # P2/R2 缓解（2026-08-24）：单机内存仅 7G，蓝绿窗口期双实例并存必须压内存。
   # 各 2.5G → 窗口期约 5G + sidecar ≈ 6G ≤ 7G；cgroup 限制避免单实例吃满导致宿主 OOM。
   # ⚠️ 短期缓解：Chromium 渲染复杂大页面在 2.5G 下可能被 OOM；上线后请尽快升级内存到 ≥16G。
+  # memswap 上限（2026-09-08）：2.5G 内存 + 最多 512M swap，与 prod.yml app 服务配额对齐，
+  #   防双实例把宿主 swap 吃穿（当日 swap 风暴事故的容器级封堵）
+  memswap_limit: 3g
   deploy:
     resources:
       limits:

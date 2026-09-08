@@ -41,6 +41,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    # memswap 上限（2026-09-08）：1G 内存 + 最多 256M swap，给 Postgres 缓存留少量换页余量
+    memswap_limit: 1280m
     deploy:
       resources:
         limits:
@@ -272,15 +274,21 @@ services:
       retries: 3
       start_period: 20s
 
+    # 内存配额（2026-09-08 收紧）：4G → 2.5G，与蓝绿双实例配额对齐（bluegreen x-app-common）
+    #   背景：7.4G 单机上 app 4G + research 4G + ocr 2G + hermes 1.5G + vnc 2G…
+    #   限额总和 ≈14G 远超物理内存，多容器同时高峰仍会触发全局 swap 风暴（当日事故根因之一）
+    #   保留历史约束：Next.js(~400MB) + OpenClaw Gateway(~200MB) + Chromium(~800MB)，
+    #   2.5G 为蓝绿模式长期验证的安全值；复杂页面 OOM 时应升配主机而非回调此限额
+    # memswap 上限（2026-09-08）：2.5G 内存 + 最多 512M swap，容器级 swap 泄漏封顶
+    memswap_limit: 3g
     deploy:
       resources:
         limits:
           cpus: "4.0"
-          # 修复（2026-08-04 v3）：内存从 2G 提升到 4G
+          # 修复（2026-08-04 v3）：内存从 2G 提升到 4G（2026-09-08 回调至 2.5G，见上）
           #   原因：Next.js(~400MB) + OpenClaw Gateway(~200MB) + Chromium(~800MB+渲染大页面)
           #   2G 上限容易被 OOM Killer 杀掉 Chromium 进程（日志显示 Browser disconnected）
-          #   4G 给足够缓冲，避免渲染 apple.com/youtube.com 等复杂页面时 OOM
-          memory: 4G
+          memory: 2.5G
         reservations:
           cpus: "1.0"
           memory: 512M
@@ -339,6 +347,8 @@ services:
     # crond -f 前台运行，-l 8 设置详细日志
     entrypoint: []
     command: ["crond", "-f", "-l", "8"]
+    # memswap 上限（2026-09-08）：128M 内存且不额外给 swap，alpine crond 实测 ~1.3M 足够
+    memswap_limit: 128m
     deploy:
       resources:
         limits:
@@ -425,6 +435,8 @@ services:
       retries: 5
       start_period: 15s
     shm_size: "2g"
+    # memswap 上限（2026-09-08）：2G 内存 + 最多 512M swap，防 VNC/Chromium 把宿主 swap 吃穿
+    memswap_limit: 2560m
     deploy:
       resources:
         limits:
@@ -462,6 +474,8 @@ services:
     depends_on:
       browser-vnc:
         condition: service_healthy
+    # memswap 上限（2026-09-08）：1G 内存且不额外给 swap，Playwright/浏览器任务实测 ~172M
+    memswap_limit: 1g
     deploy:
       resources:
         limits:
@@ -537,11 +551,15 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    # 内存配额（2026-09-08 收紧）：4G → 1.5G。实测常态 ~120MB，GPT-Researcher 以网络
+    #   I/O 为主，1.5G（≈13 倍余量）足够；原 4G 配额是限额总和失控的主要来源
+    # memswap 上限（2026-09-08）：1.5G 内存且不额外给 swap
+    memswap_limit: 1536m
     deploy:
       resources:
         limits:
           cpus: "2.0"
-          memory: 4G
+          memory: 1536M
         reservations:
           cpus: "0.5"
           memory: 1G
@@ -586,11 +604,14 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+    # 内存配额（2026-09-08 收紧）：2G → 1G。RapidOCR tiny 实测 ~110MB，1G（≈9 倍余量）足够
+    # memswap 上限（2026-09-08）：1G 内存且不额外给 swap
+    memswap_limit: 1g
     deploy:
       resources:
         limits:
           cpus: "1.0"
-          memory: 2G
+          memory: 1G
         reservations:
           cpus: "0.25"
           memory: 512M
@@ -625,11 +646,15 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    # 内存配额（2026-09-08 收紧）：1.5G → 512M。薄桥接器实测常态 ~70M，
+    #   512M（≈7 倍余量）足够；原 1.5G 配额是限额总和失控的来源之一
+    # memswap 上限（2026-09-08）：512M 内存且不额外给 swap，防失控进程拖垮宿主
+    memswap_limit: 512m
     deploy:
       resources:
         limits:
           cpus: "1.0"
-          memory: 1536M
+          memory: 512M
         reservations:
           cpus: "0.25"
           memory: 256M
