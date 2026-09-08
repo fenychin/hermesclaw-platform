@@ -346,7 +346,15 @@ export class GatewayWsClient {
     opts?: { timeoutMs?: number },
   ): Promise<T> {
     const ws = this.ws
-    if (!ws || ws.readyState !== WebSocket.OPEN || this.state !== "connected") {
+    // 握手期的 connect 帧属于「建立期帧」：此时 state=connecting（hello-ok 后才置
+    // connected），不能套用已连接守卫，否则每轮握手都会被自己拦截（2026-09-08 生产
+    // 候选验证发现的回归：旧 gateway-client 无此守卫，green 可连；新 client 全被拒）。
+    const isHandshakeConnect = method === "connect" && this.state === "connecting"
+    if (
+      !ws ||
+      ws.readyState !== WebSocket.OPEN ||
+      (this.state !== "connected" && !isHandshakeConnect)
+    ) {
       throw new GatewayWsRequestError(`Gateway WS 未连接，无法调用 ${method}`, "not_connected")
     }
 
@@ -531,6 +539,9 @@ export class GatewayWsClient {
       )
     }
 
+    // 每次新连接重置挑战帧缓存，避免消费上一条失败连接的陈旧 nonce
+    this.pendingChallengeNonce = null
+
     const ws = new WebSocket(this.url, {
       handshakeTimeout: this.handshakeTimeoutMs,
     })
@@ -661,10 +672,25 @@ export class GatewayWsClient {
         },
         timer,
       }
+      // open 事件与首帧竞态兜底：waitForChallenge 安装前 challenge 帧已到达则立即消费
+      if (this.pendingChallengeNonce !== null) {
+        const nonce = this.pendingChallengeNonce
+        this.pendingChallengeNonce = null
+        clearTimeout(timer)
+        this.challengeWaiter = null
+        resolve(nonce)
+      }
     })
   }
 
   private challengeWaiter: ChallengeWaiter | null = null
+  /**
+   * 挑战帧缓存：服务端在 WS open 后立即推送 connect.challenge，若 open 事件与
+   * waitForChallenge 安装 waiter 之间存在竞态，早到的挑战帧先缓存于此，waiter
+   * 就绪后立刻消费（2026-09-08 生产候选验证发现：挑战帧被丢 → 每轮握手
+   * "等待 connect.challenge 超时"）。
+   */
+  private pendingChallengeNonce: string | null = null
 
   private sendConnect(
     _ws: WebSocket,
@@ -761,16 +787,20 @@ export class GatewayWsClient {
           : {}),
       }
 
-      // 握手挑战帧：仅在等待挑战阶段消费
+      // 握手挑战帧：仅在等待挑战阶段消费；waiter 未就绪时缓存（open/首帧竞态）
       if (eventFrame.event === "connect.challenge") {
         const payload = eventFrame.payload as { nonce?: unknown } | undefined
         const nonce = typeof payload?.nonce === "string" ? payload.nonce : ""
-        if (nonce) {
-          this.challengeWaiter?.resolve(nonce)
-        } else {
+        if (!nonce) {
           this.challengeWaiter?.reject(
             new GatewayWsHandshakeError("connect.challenge 帧 nonce 缺失", "bad_challenge"),
           )
+          return
+        }
+        if (this.challengeWaiter) {
+          this.challengeWaiter.resolve(nonce)
+        } else {
+          this.pendingChallengeNonce = nonce
         }
         return
       }
