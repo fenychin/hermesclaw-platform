@@ -42,7 +42,13 @@ def new_task_id() -> str:
 # LLM 配置（复用生产 LLM 网关环境变量）
 # ---------------------------------------------------------------------------
 def build_llm():
-    from langchain_openai import ChatOpenAI
+    # 修复（2026-09-08）：必须用 browser-use 内置 ChatOpenAI（带 provider 属性）。
+    # langchain_openai.ChatOpenAI 无 provider 属性 → Agent 构造报
+    # "'ChatOpenAI' object has no attribute 'provider'"。
+    try:
+        from browser_use import ChatOpenAI
+    except ImportError:  # 0.8 旧路径兜底
+        from browser_use.llm.openai.chat import ChatOpenAI
 
     base_url = os.environ.get("BROWSER_USE_LLM_BASE_URL") or os.environ.get(
         "ZHIPU_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"
