@@ -35,10 +35,13 @@ function isAuthEndpoint(pathname: string): boolean {
 /** 系统级路由（无需 session 的 cron / webhook / 内部 API） */
 // P0-003 修复：移除 "/api/maintenance/" — 该前缀下所有路由现在要求 CRON_SECRET 鉴权
 // /api/search/internal：research-service 调用 TS multiSearch 的统一搜索接口，用 CRON_SECRET 认证
+// /api/openclaw/channels/webhook/：IM 渠道入站 webhook（飞书/企微等平台服务器无 session），
+//   自身已有 verification token 比对 + create_time 防重放 + 幂等队列，fail-closed
 const SYSTEM_ROUTES = [
   "/api/harness/cron",
   "/api/cron/",
   "/api/search/internal",
+  "/api/openclaw/channels/webhook/",
 ];
 
 /** 开发环境免认证路由（仅本地测试使用） */
