@@ -96,7 +96,9 @@ write_active() { # $1=active $2=prev
   ssh "$REMOTE_HOST" "python3 -c 'import json;open(\"$ACTIVE_COLOR_FILE\",\"w\").write(json.dumps({\"active\":\"$1\",\"prev\":\"$2\"}))'" 2>/dev/null \
     || { err "写入 active-color 失败"; exit 1; }
 }
-color_port() { [ "$1" = "green" ] && echo 3001 || echo 3000; }
+color_port() { [ "$1" = "green" ] && echo 3001 || echo 3002; }
+# 端口以 docker-compose.bluegreen.yml 为准：app-blue→宿主3002、app-green→宿主3001
+# （promote 传给 switch-upstream.sh、rollback 切流均依赖此端口，blue=3000 为过时配置）
 color_name() { echo "hermesclaw-app-$1"; }
 
 # ── 辅助：读取活跃色容器的镜像 tag（用于给非候选色提供 IMAGE_TAG_<色> 插值）──
