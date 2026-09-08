@@ -21,7 +21,7 @@ on:
   # 热修复场景：push 后约 3-5 分钟镜像就绪，即可执行 deploy-quick.sh
   # BuildKit gha cache 使增量构建仅需 30-60 秒（首次构建约 3-5 分钟）
   push:
-    branches: [V3.00.18.09-MVP, V3.00.20.01-MVP, V3.00.21.00-MVP, V3.00.21.01-MVP, main]
+    branches: [V3.00.18.09-MVP, V3.00.20.01-MVP, V3.00.21.00-MVP, V3.00.21.01-MVP, V3.00.23.00-Beta, main]
 
   # 手动触发（紧急热修复，跳过 CI 等待）
   workflow_dispatch:
