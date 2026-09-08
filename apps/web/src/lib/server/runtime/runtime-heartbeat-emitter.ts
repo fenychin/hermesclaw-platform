@@ -264,7 +264,10 @@ function parseMcpServers(
       : typeof parsed === "object" && parsed !== null
         ? ((parsed as Record<string, unknown>).servers ??
           (parsed as Record<string, unknown>).mcpServers ??
-          null) as unknown[] | null
+          // 空对象 {} 视为空清单（未接入 MCP 服务器属正常状态，不算解析失败）
+          (Object.keys(parsed as Record<string, unknown>).length === 0
+            ? []
+            : null)) as unknown[] | null
         : null
     if (!Array.isArray(list)) return null
     return list

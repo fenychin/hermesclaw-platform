@@ -737,7 +737,7 @@ function SandboxConnectivityPanel() {
           <Plug className="size-4 text-primary" />
           <span className="text-sm font-semibold">沙盒连通性</span>
           <span className="text-[11px] text-muted-foreground">
-            Hermes 记忆桥接 + 网关 MCP / 技能库
+            {DOMAIN_LABEL.hermes} 记忆桥接 + 网关 MCP / 技能库
           </span>
         </div>
         <div className="flex items-center gap-2">
