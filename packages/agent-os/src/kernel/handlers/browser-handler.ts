@@ -54,6 +54,25 @@ export interface BrowserHandlerDeps {
     detail: string
     riskLevel: "low" | "medium" | "high" | "critical"
   }) => Promise<void>
+
+  /**
+   * 调用 BrowserUse 自主执行任务（apps/web 注入；HTTP 调 browser-use-svc）。
+   *
+   * 2026-09-08 新增：解决「对话框一步操作一步」问题。
+   * 把任务描述交给上游 browser-use Agent，LLM 视觉决策连续执行多步
+   * （搜索 → 点击 → 填表 → 提取 → …）直到任务完成，无需每步等用户。
+   */
+  invokeBrowserTask?: <T>(
+    sessionId: string,
+    task: string,
+    maxSteps?: number,
+  ) => Promise<T>
+
+  /**
+   * 任务文本安全校验（可选）。返回拒绝原因字符串；null/undefined = 允许。
+   * 用于拦截内网地址探测（http://browser-vnc:9222、10.x、192.168.x 等）等高危任务文本。
+   */
+  taskGuard?: (task: string) => string | null | Promise<string | null>
 }
 
 /** Browser Action 标签（与 Playwright Session 方法对应） */
@@ -221,6 +240,42 @@ export interface BrowserListClickablesResult {
   url?: string
   /** 扫描到的可点击元素列表 */
   clickables: BrowserClickableInfo[]
+  error?: string
+}
+
+/**
+ * 2026-09-08：browserRunTask 工具 —— 对话框全智能操控动态浏览器（多步自主任务）。
+ *
+ * 用途：用户下达自然语言任务（如"打开淘宝搜索某关键词并提取前 10 条价格"），
+ * 交给上游 browser-use Agent 自主连续执行（视觉决策，无需每步等用户）。
+ * 与 VNC 面板同一 Chromium 实例（CDP 连接），用户在面板实时看到 AI 操作过程。
+ */
+export interface BrowserRunTaskInput {
+  sessionId: string
+  workspaceId: string
+  /** 任务描述（自然语言，≤4000 字符） */
+  task: string
+  /** 最大自主执行步数（默认 20，上限 50） */
+  maxSteps?: number
+}
+
+export interface BrowserRunTaskStep {
+  index: number
+  action: string
+  ts?: number
+}
+
+export interface BrowserRunTaskResult {
+  ok: boolean
+  /** browser-use-svc 任务 ID（可追溯） */
+  taskId?: string
+  status?: "queued" | "running" | "completed" | "failed"
+  /** 已执行步骤（progress 展示用） */
+  steps?: BrowserRunTaskStep[]
+  /** 任务完成后的最终总结（browser-use Agent 输出） */
+  result?: string
+  /** 任务结束时的页面截图（base64 PNG，可作证据包） */
+  screenshot?: string | null
   error?: string
 }
 
@@ -452,4 +507,60 @@ export async function browserListClickables(
     .catch(() => {})
 
   return deps.invokeBrowserSession<BrowserListClickablesResult>(input.sessionId, "list_clickables")
+}
+
+/**
+ * 工具 8：browserRunTask —— 对话框全智能操控动态浏览器（多步自主任务）
+ *
+ * 2026-09-08 新增。解决「一步操作一步」：
+ * 现有 7 个工具均为单步模式，LLM 每轮只能调 1 个工具；
+ * 本工具把自然语言任务整体交给上游 browser-use Agent，
+ * LLM 视觉决策连续执行多步直到任务完成，再把最终总结返回给对话。
+ *
+ * 护栏：
+ * 1. 任务文本长度校验（≤4000）
+ * 2. taskGuard 校验（apps/web 注入；拦截内网地址探测等高危文本）
+ * 3. 写 AuditLog（riskLevel=high：自主浏览属高风险操作）
+ * 4. 委托 browser-use-svc 执行（deps.invokeBrowserTask）
+ */
+export async function browserRunTask(
+  deps: BrowserHandlerDeps,
+  input: BrowserRunTaskInput,
+): Promise<BrowserRunTaskResult> {
+  // 1. 任务文本校验
+  const task = (input.task ?? "").trim()
+  if (!task) {
+    return { ok: false, error: "task 不能为空" }
+  }
+  if (task.length > 4000) {
+    return { ok: false, error: "task 超过 4000 字符上限" }
+  }
+
+  // 2. 任务级安全校验（内网地址探测等高危文本拦截）
+  if (deps.taskGuard) {
+    const reason = await deps.taskGuard(task)
+    if (reason) {
+      return { ok: false, error: `任务被安全策略拒绝: ${reason}` }
+    }
+  }
+
+  // 3. 写 AuditLog（自主浏览为高风险操作；仅记录摘要，不落完整任务文本）
+  await deps
+    .writeAudit?.({
+      workspaceId: input.workspaceId,
+      action: "browser.run_task",
+      targetType: "browser_session",
+      targetId: input.sessionId,
+      detail: `run_task maxSteps=${input.maxSteps ?? 20} task=${task.slice(0, 200)}`,
+      riskLevel: "high",
+    })
+    .catch(() => {
+      // fire-and-forget
+    })
+
+  // 4. 委托执行（browser-use-svc）
+  if (!deps.invokeBrowserTask) {
+    return { ok: false, error: "browser-use 自主任务服务未配置（BROWSER_USE_SVC_URL）" }
+  }
+  return deps.invokeBrowserTask<BrowserRunTaskResult>(input.sessionId, task, input.maxSteps)
 }

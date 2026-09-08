@@ -56,6 +56,9 @@ RUN chmod +x /app/start.sh
 # Stealth 反检测扩展（抹除自动化浏览器指纹）
 COPY stealth-extension/ /app/stealth-extension/
 
+# 极简起始页（搜索栏 + 数据分析常用站点登录引导，Chromium --start-url 指向此处）
+COPY start-page.html /app/start-page.html
+
 # 暴露端口
 # 6080：websockify（noVNC WebSocket）
 # 9222：Chromium CDP（Node app 控制）
@@ -63,13 +66,14 @@ EXPOSE 6080 9222
 
 # 默认环境变量（可被 docker-compose 覆盖）
 ENV DISPLAY=:99
-# 分辨率 1280x720（2026-08-08 优化：从 1920x1080 降低，减少 56% 像素数据，
-# 显著降低 VNC 带宽和卡顿，公网环境下流畅度提升明显）
-ENV SCREEN_WIDTH=1280
-ENV SCREEN_HEIGHT=720
+# 分辨率 1600x900（2026-09-08 优化：蓝端人工验收反馈 720p 分辨率过低；
+# 从 1280x720 提升到 1600x900 —— 比 1080p 少 40% 像素数据，清晰度提升 56%，
+# 配合 noVNC qualityLevel=6 兼顾公网带宽与画质）
+ENV SCREEN_WIDTH=1600
+ENV SCREEN_HEIGHT=900
 ENV SCREEN_DEPTH=24
 ENV VNC_PASSWORD=hermesclaw
-ENV CHROMIUM_ARGS="--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized --load-extension=/app/stealth-extension --disable-features=WebDriver"
+ENV CHROMIUM_ARGS="--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized --load-extension=/app/stealth-extension --disable-features=WebDriver --start-url=file:///app/start-page.html --disable-session-crashed-bubble --hide-crash-restore-bubble"
 
 # 复制 VNC Cookie 隔离清理服务
 COPY clear-cookies.py /app/clear-cookies.py

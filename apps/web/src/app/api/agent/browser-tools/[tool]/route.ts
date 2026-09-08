@@ -26,11 +26,12 @@ import {
   browserInputText,
   browserListInputs,
   browserListClickables,
+  browserRunTask,
 } from "@orrix/agent-os/kernel"
 import { createBrowserAIDepsHandle } from "@/lib/server/browser/ai-bridge"
 
 // 工具白名单（与 hermes-kernel handler 一致）
-const TOOL_NAMES = ["navigate", "screenshot", "extract_text", "click", "input_text", "list_inputs", "list_clickables"] as const
+const TOOL_NAMES = ["navigate", "screenshot", "extract_text", "click", "input_text", "list_inputs", "list_clickables", "run_task"] as const
 type ToolName = (typeof TOOL_NAMES)[number]
 
 // 入参 schema（按 tool 不同分支校验）
@@ -55,6 +56,11 @@ const ClickInput = BaseInput.extend({
 const InputTextInput = BaseInput.extend({
   selector: z.string().min(1),
   value: z.string().min(1),
+})
+// 2026-09-08：browserRunTask —— 多步自主任务（对话框全智能操控）
+const RunTaskInput = BaseInput.extend({
+  task: z.string().min(1).max(4000),
+  maxSteps: z.number().int().min(1).max(50).optional(),
 })
 
 function parseTool(name: string | undefined): ToolName | null {
@@ -225,6 +231,47 @@ export const POST = withRBAC<{ params: Promise<{ tool: string }> }>(
           return result.ok
             ? successResponse(result)
             : errorResponse(result.error ?? "list_clickables 失败", 500)
+        }
+        case "run_task": {
+          // 2026-09-08：对话框全智能操控 —— 多步自主任务（browser-use 视觉决策连续执行）
+          const r = RunTaskInput.safeParse(rawBody)
+          if (!r.success) return errorResponse(`参数校验失败: ${r.error.issues.map((i) => i.message).join("; ")}`, 400)
+          sessionId = r.data.sessionId
+
+          const actor = await actorFromSession()
+          const handle = createBrowserAIDepsHandle({
+            workspaceId: ctx.workspaceId,
+            writeAudit: async (input) => {
+              await createAuditEntry({
+                actor,
+                action: input.action,
+                targetType: input.targetType,
+                targetId: input.targetId,
+                detail: input.detail,
+                riskLevel: input.riskLevel as Parameters<typeof createAuditEntry>[0]["riskLevel"],
+                workspaceId: ctx.workspaceId,
+                triggeredBy: "ai_agent",
+              })
+            },
+          })
+          const result = await browserRunTask(handle.build(), {
+            sessionId,
+            workspaceId: ctx.workspaceId,
+            task: r.data.task,
+            maxSteps: r.data.maxSteps,
+          })
+          void writeAuditLog({
+            actor,
+            action: "browser.ai_tool.run_task",
+            targetType: "browser_session",
+            targetId: sessionId,
+            detail: `task=${r.data.task.slice(0, 120)} ok=${result.ok} status=${result.status ?? "?"}`,
+            riskLevel: result.ok ? "high" : "medium",
+            workspaceId: ctx.workspaceId,
+          }).catch(() => {})
+          return result.ok
+            ? successResponse(result)
+            : errorResponse(result.error ?? "run_task 失败", 500)
         }
       }
     } catch (error) {

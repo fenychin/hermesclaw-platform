@@ -369,14 +369,12 @@ services:
       - "9222"
     environment:
       - DISPLAY=:99
-      # 分辨率 1024x576（2026-08-08 视频流畅性优化：从 1280x720 降低）
-      #   原因：VNC 通过公网传输，1280x720 每帧 2.7MB 像素数据，
-      #   即使 Tight 编码后仍 200KB+，公网 10Mbps 带宽下帧率 <10fps。
-      #   1024x576 每帧 1.7MB（-37%），Tight 编码后 ~120KB，
-      #   帧率可达 15-20fps，视频基本流畅。
-      #   16:9 比例保持，对 YouTube/TikTok 视频内容友好。
-      - SCREEN_WIDTH=1024
-      - SCREEN_HEIGHT=576
+      # 分辨率 1600x900（2026-09-08 蓝端人工验收调优：1024x576 清晰度过低）
+      #   历史：1024x576（2026-08-08 视频流畅性优化）→ 1280x720（Dockerfile 默认）
+      #   → 1600x900（2026-09-08 清晰优先：比 1080p 少 40% 像素，配合 noVNC
+      #   qualityLevel=6 与 x11vnc -ncache 客户端缓存，公网带宽可控）
+      - SCREEN_WIDTH=1600
+      - SCREEN_HEIGHT=900
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
       # Chromium 启动参数优化（2026-08-08）：
@@ -403,7 +401,11 @@ services:
       # 安全相关：
       #   --no-sandbox             禁用沙箱（容器内已隔离，sandbox 在容器内会失败）
       #   --disable-blink-features=AutomationControlled  隐藏 webdriver 标志（防网站检测）
-      - CHROMIUM_ARGS=--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-quic --disable-features=AsyncDns,WebDriver --disable-extensions --disable-plugins --disable-sync --disable-translate --disable-background-networking --disable-component-update --metrics-recording-only --disable-pings --media-router=0 --autoplay-policy=no-user-gesture-required --mute-audio --load-extension=/app/stealth-extension
+      # 起始页（2026-09-08）：
+      #   --start-url=file:///app/start-page.html   打开极简起始页（搜索栏+登录引导），
+      #                                             替代 Chromium 默认新标签页（标签过多）
+      #   --disable-session-crashed-bubble --hide-crash-restore-bubble  去掉崩溃恢复干扰标签
+      - CHROMIUM_ARGS=--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-quic --disable-features=AsyncDns,WebDriver --disable-extensions --disable-plugins --disable-sync --disable-translate --disable-background-networking --disable-component-update --metrics-recording-only --disable-pings --media-router=0 --autoplay-policy=no-user-gesture-required --mute-audio --load-extension=/app/stealth-extension --start-url=file:///app/start-page.html --disable-session-crashed-bubble --hide-crash-restore-bubble
       # 浏览器代理（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
       # 格式：socks5://host:port 或 http://host:port
       # 为空时 Chromium 直连（不破坏现有功能）
@@ -426,6 +428,43 @@ services:
         reservations:
           cpus: "0.5"
           memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Browser Use Service（2026-09-08：LLM 全智能自主浏览器控制执行服务）──
+  # 复用上游开源 browser-use（非自研），通过 CDP 连接 browser-vnc 容器内
+  # Chromium —— 与用户 VNC 画面同一浏览器实例，登录态保留。
+  # LLM 视觉决策：每步截图 → 自主选择下一步操作 → 连续执行直到任务完成，
+  # 解决「对话框一步操作一步」问题。
+  # 仅内部网络暴露 8101（app 容器调用），不映射公网。
+  browser-use-svc:
+    build:
+      context: ./browser-use-svc
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8101"
+    environment:
+      # LLM 复用生产网关（默认 ZHIPU，OpenAI 兼容端点；需视觉模型）
+      BROWSER_USE_LLM_BASE_URL: ${ZHIPU_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      BROWSER_USE_LLM_API_KEY: ${ZHIPU_API_KEY:-}
+      BROWSER_USE_LLM_MODEL: ${BROWSER_USE_LLM_MODEL:-glm-4.6}
+      # 默认连接 browser-vnc 容器 Chromium CDP（与 app 的 BROWSER_VNC_CDP_ENDPOINT 一致）
+      BROWSER_USE_CDP_URL: ${BROWSER_VNC_CDP_ENDPOINT:-http://browser-vnc:9222}
+    depends_on:
+      browser-vnc:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          cpus: "0.25"
+          memory: 256M
     logging:
       driver: "json-file"
       options:

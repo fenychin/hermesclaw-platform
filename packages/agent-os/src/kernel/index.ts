@@ -45,6 +45,7 @@ export {
   browserInputText,
   browserListInputs,
   browserListClickables,
+  browserRunTask,
 } from './handlers/browser-handler'
 export type {
   BrowserHandlerDeps,
@@ -65,6 +66,9 @@ export type {
   BrowserListClickablesInput,
   BrowserListClickablesResult,
   BrowserClickableInfo,
+  BrowserRunTaskInput,
+  BrowserRunTaskResult,
+  BrowserRunTaskStep,
 } from './handlers/browser-handler'
 
 // Dashboard Handler

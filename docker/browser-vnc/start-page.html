@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开始使用</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #f5f6fa;
+    --card: #ffffff;
+    --text: #1f2329;
+    --muted: #8a919f;
+    --primary: #2563eb;
+    --border: #e5e7eb;
+    --radius: 14px;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    padding: 32px 24px;
+  }
+  .logo {
+    width: 52px; height: 52px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 700; color: #fff;
+    margin-bottom: 14px;
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+
+  /* 搜索区 */
+  .search-wrap { width: 100%; max-width: 640px; margin-bottom: 28px; }
+  .search-box {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .search-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .search-box input {
+    flex: 1; border: none; outline: none; font-size: 15px;
+    background: transparent; color: var(--text); padding: 6px 0;
+  }
+  .search-box select {
+    border: none; outline: none; background: var(--bg);
+    border-radius: 8px; padding: 6px 8px; font-size: 13px; color: var(--text);
+    cursor: pointer;
+  }
+  .search-box button {
+    border: none; outline: none; cursor: pointer;
+    background: var(--primary); color: #fff;
+    border-radius: 10px; padding: 8px 18px; font-size: 14px;
+    transition: background .15s;
+  }
+  .search-box button:hover { background: #1d4ed8; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
+
+  /* 站点卡片区 */
+  .section-title {
+    font-size: 13px; color: var(--muted); text-align: center;
+    margin-bottom: 14px; letter-spacing: .5px;
+  }
+  .grid {
+    width: 100%; max-width: 760px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .site {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer;
+    transition: transform .12s, box-shadow .12s, border-color .12s;
+    user-select: none;
+  }
+  .site:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.06); border-color: var(--primary); }
+  .site .icon {
+    width: 40px; height: 40px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: #fff; font-weight: 600;
+  }
+  .site .name { font-size: 13px; font-weight: 500; }
+  .site .tag {
+    font-size: 11px; color: var(--muted);
+    background: var(--bg); border-radius: 6px; padding: 2px 8px;
+  }
+  .site .tag.logged { color: #059669; background: #ecfdf5; }
+  .footer {
+    margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; line-height: 1.7;
+    max-width: 640px;
+  }
+</style>
+</head>
+<body>
+  <div class="logo">H</div>
+  <h1>数据分析浏览器</h1>
+  <p class="sub">搜索，或登录你的账号后让 AI 代为分析</p>
+
+  <!-- 搜索栏 -->
+  <div class="search-wrap">
+    <div class="search-box">
+      <select id="engine" title="搜索引擎">
+        <option value="baidu">百度</option>
+        <option value="google">Google</option>
+        <option value="bing">必应</option>
+        <option value="duckduckgo">DuckDuckGo</option>
+      </select>
+      <input id="q" type="text" placeholder="输入关键词搜索…" autofocus>
+      <button id="go">搜索</button>
+    </div>
+    <p class="hint">Enter 直接搜索</p>
+  </div>
+
+  <div class="section-title">常用站点 · 点击登录（本会话登录后 AI 即可代操作）</div>
+
+  <!-- 站点卡片 -->
+  <div class="grid" id="sites"></div>
+
+  <div class="footer">
+    提示：登录状态仅保存在当前会话内。登录完成后回到对话框告诉 AI 你想分析的内容，
+    AI 会接管本浏览器连续操作（搜索、点击、填写、提取数据）。
+  </div>
+
+<script>
+  var ENGINES = {
+    baidu: "https://www.baidu.com/s?wd=",
+    google: "https://www.google.com/search?q=",
+    bing: "https://www.bing.com/search?q=",
+    duckduckgo: "https://duckduckgo.com/?q="
+  };
+  var SITES = [
+    { name: "淘宝", url: "https://login.taobao.com", color: "#ff5000", icon: "淘" },
+    { name: "京东", url: "https://passport.jd.com/new/login.aspx", color: "#e1251b", icon: "京" },
+    { name: "拼多多", url: "https://mobile.yangkeduo.com/login.html", color: "#e02e24", icon: "拼" },
+    { name: "抖音", url: "https://www.douyin.com", color: "#161823", icon: "抖" },
+    { name: "小红书", url: "https://www.xiaohongshu.com", color: "#ff2442", icon: "红" },
+    { name: "B站", url: "https://passport.bilibili.com/login", color: "#fb7299", icon: "B" },
+    { name: "微信视频号", url: "https://channels.weixin.qq.com", color: "#07c160", icon: "微" },
+    { name: "YouTube", url: "https://www.youtube.com", color: "#ff0000", icon: "▶" },
+    { name: "X (Twitter)", url: "https://x.com/login", color: "#000000", icon: "X" },
+    { name: "Facebook", url: "https://www.facebook.com/login", color: "#1877f2", icon: "f" },
+    { name: "Instagram", url: "https://www.instagram.com/accounts/login", color: "#e1306c", icon: "IG" },
+    { name: "Amazon", url: "https://www.amazon.com", color: "#ff9900", icon: "A" },
+    { name: "eBay", url: "https://www.ebay.com", color: "#0064d2", icon: "e" },
+    { name: "Shein", url: "https://www.shein.com", color: "#222222", icon: "S" },
+    { name: "AliExpress", url: "https://www.aliexpress.com", color: "#e62e04", icon: "AE" },
+    { name: "TikTok", url: "https://www.tiktok.com", color: "#010101", icon: "TT" }
+  ];
+
+  function buildSites() {
+    var grid = document.getElementById("sites");
+    SITES.forEach(function (s) {
+      var el = document.createElement("div");
+      el.className = "site";
+      var icon = document.createElement("div");
+      icon.className = "icon";
+      icon.style.background = s.color;
+      icon.textContent = s.icon;
+      var name = document.createElement("div");
+      name.className = "name";
+      name.textContent = s.name;
+      var tag = document.createElement("div");
+      tag.className = "tag";
+      tag.textContent = "登录";
+      el.appendChild(icon);
+      el.appendChild(name);
+      el.appendChild(tag);
+      el.addEventListener("click", function () {
+        window.open(s.url, "_blank");
+      });
+      grid.appendChild(el);
+    });
+  }
+
+  function doSearch() {
+    var q = document.getElementById("q").value.trim();
+    if (!q) { document.getElementById("q").focus(); return; }
+    var engine = document.getElementById("engine").value;
+    window.location.href = ENGINES[engine] + encodeURIComponent(q);
+  }
+
+  document.getElementById("go").addEventListener("click", doSearch);
+  document.getElementById("q").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") doSearch();
+  });
+
+  buildSites();
+</script>
+</body>
+</html>

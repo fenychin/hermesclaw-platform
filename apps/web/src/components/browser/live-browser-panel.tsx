@@ -678,7 +678,16 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       {aiControlling && lastToolCall && (
         <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 border-b border-primary/20 text-xs text-primary shrink-0">
           <Bot className="size-3 animate-pulse" />
-          <span>AI 正在操作：{lastToolCall.name}</span>
+          {lastToolCall.name === "run_task" ? (
+            <span className="min-w-0">
+              AI 正在自主执行任务（多步连续操作，无需逐步确认）：
+              <span className="font-medium truncate inline-block align-bottom max-w-[360px] ml-1">
+                {String(lastToolCall.args?.task ?? "").slice(0, 60)}
+              </span>
+            </span>
+          ) : (
+            <span>AI 正在操作：{lastToolCall.name}</span>
+          )}
         </div>
       )}
 

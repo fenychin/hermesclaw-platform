@@ -594,7 +594,7 @@ export async function handleChatPost(
       invokeBrowserTool: async ({ sessionId, toolName, args }) => {
         console.log(`[chat-route] invokeBrowserTool: sessionId=${sessionId?.slice(0, 8)}, toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
         const { createBrowserAIDepsHandle } = await import("@/lib/server/browser/ai-bridge");
-        const { browserNavigate, browserScreenshot, browserExtractText, browserClick, browserInputText, browserListInputs, browserListClickables } = await import("@orrix/agent-os/kernel");
+        const { browserNavigate, browserScreenshot, browserExtractText, browserClick, browserInputText, browserListInputs, browserListClickables, browserRunTask } = await import("@orrix/agent-os/kernel");
         const handle = createBrowserAIDepsHandle({ workspaceId: ctx.workspaceId });
 
         // 2026-08-11 平台搜索预处理：search_platform 工具转为 navigate URL
@@ -633,6 +633,17 @@ export async function handleChatPost(
           case "input_text": { const selector = String(resolvedArgs.selector ?? ""); const value = String(resolvedArgs.value ?? ""); handle.setPayload({ selector, value }); const r = await browserInputText(handle.build(), { sessionId, workspaceId: ctx.workspaceId, selector, value }); return JSON.stringify(r); }
           case "list_inputs": { handle.setPayload({}); const r = await browserListInputs(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
           case "list_clickables": { handle.setPayload({}); const r = await browserListClickables(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
+          // 2026-09-08：run_task —— 对话框全智能操控（browser-use 自主多步任务）
+          // 同步等待 browser-use-svc 完成（上限 10 分钟），期间用户在 VNC 面板实时看到 AI 操作
+          case "run_task": {
+            const task = String(resolvedArgs.task ?? "").trim();
+            if (!task) return JSON.stringify({ ok: false, error: "task 不能为空" });
+            const maxSteps = typeof resolvedArgs.maxSteps === "number" ? resolvedArgs.maxSteps : undefined;
+            const r = await browserRunTask(handle.build(), { sessionId, workspaceId: ctx.workspaceId, task, maxSteps });
+            // 结果摘要（避免超长文本直接进 LLM 上下文；完整结果含截图 base64 不应发给文本模型）
+            const resultSummary = r.ok ? String(r.result ?? "").slice(0, 6000) : undefined;
+            return JSON.stringify({ ...r, result: resultSummary });
+          }
           default: return JSON.stringify({ ok: false, error: `未知工具: ${resolvedToolName}` });
         }
       },

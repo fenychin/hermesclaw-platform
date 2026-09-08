@@ -1614,6 +1614,8 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
    │     └── /（其余，含 SSE/WS）       → upstream app_pool（primary=活跃色 / backup=回滚色）
    ├── Docker app-blue  → 127.0.0.1:3002:3000
    ├── Docker app-green → 127.0.0.1:3001:3000
+   ├── Docker browser-vnc → 内网 9222(CDP) / 127.0.0.1:6080(VNC-WS)（1600x900，起始页 start-page.html）
+   ├── Docker browser-use-svc → 内网 8101（2026-09-08：LLM 自主浏览器控制执行服务，CDP 连 browser-vnc）
    └── sidecar：cron / research-service / vision-ocr-service（APP_URL / INTERNAL_SEARCH_URL 指向活跃色）
 ```
 

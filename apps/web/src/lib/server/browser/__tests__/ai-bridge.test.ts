@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
   createBrowserAIDepsHandle,
   defaultIsSelectorSafe,
+  defaultTaskGuard,
 } from "../ai-bridge"
 
 describe("createBrowserAIDepsHandle —— PR #4 工厂模式", () => {
@@ -287,5 +288,48 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
         "unknown_action" as unknown as "navigate",
       ),
     ).rejects.toThrow(/未知 BrowserAction/)
+  })
+})
+
+// ============================================================================
+// defaultTaskGuard —— 2026-09-08：browserRunTask 任务文本安全校验
+// ============================================================================
+describe("defaultTaskGuard —— browserRunTask 任务文本护栏", () => {
+  it("普通任务（公网站点）→ 放行", async () => {
+    expect(await defaultTaskGuard("打开淘宝搜索手机并提取前10条价格 https://www.taobao.com")).toBeNull()
+  })
+
+  it("任务含 localhost → 拒绝", async () => {
+    const reason = await defaultTaskGuard("访问 http://localhost:9222/json 探测")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("任务含 127.0.0.1 → 拒绝", async () => {
+    const reason = await defaultTaskGuard("访问 http://127.0.0.1:3000 试试")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("任务含 192.168.x → 拒绝", async () => {
+    const reason = await defaultTaskGuard("打开 http://192.168.1.100/admin")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("任务含 10.x → 拒绝", async () => {
+    const reason = await defaultTaskGuard("访问 http://10.0.0.5 内网")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("任务含 172.16-31.x（Docker 网段）→ 拒绝", async () => {
+    const reason = await defaultTaskGuard("打开 http://172.17.0.2:9222 调试端口")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("任务含 .docker.internal → 拒绝", async () => {
+    const reason = await defaultTaskGuard("访问 http://browser-vnc.docker.internal:9222")
+    expect(reason).toContain("内网/保留地址")
+  })
+
+  it("无 URL 的任务 → 放行", async () => {
+    expect(await defaultTaskGuard("帮我整理购物车里的商品清单")).toBeNull()
   })
 })

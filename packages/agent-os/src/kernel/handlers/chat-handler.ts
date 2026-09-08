@@ -827,6 +827,27 @@ export const BROWSER_TOOLS_DEFINITION = [
   {
     type: "function" as const,
     function: {
+      name: "run_task",
+      description: "【自主多步任务】让 AI 全智能接管右侧动态浏览器，自主连续执行一个完整任务（搜索→点击→填表→翻页→提取数据等多步操作一气呵成，无需逐步操作）。当用户下达复合任务时优先使用此工具，例如：'在淘宝搜索某关键词并提取前10条商品价格'、'登录京东查看我的订单'、'去小红书找某话题的热门笔记并总结'。执行期间用户可在浏览器面板实时看到操作过程。注意：任务涉及登录时，请先提示用户在弹出的浏览器面板中手动完成登录，再执行任务；不要直接尝试自动输入账号密码。",
+      parameters: {
+        type: "object",
+        properties: {
+          task: {
+            type: "string",
+            description: "要执行的任务描述（自然语言，≤4000 字符），描述应包含目标网站、目标动作、期望结果",
+          },
+          maxSteps: {
+            type: "number",
+            description: "最大自主执行步数（默认 20，上限 50）。复杂任务可调高",
+          },
+        },
+        required: ["task"],
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
       name: "search_platform",
       description: "一键在指定平台搜索关键词。自动构建平台搜索URL并导航到搜索结果页。当用户要求在特定平台（如YouTube、Reddit、小红书、TikTok等）搜索信息时，优先使用此工具。",
       parameters: {

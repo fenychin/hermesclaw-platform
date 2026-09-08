@@ -307,6 +307,124 @@ export function defaultIsSelectorSafe(selector: string): boolean {
 }
 
 /**
+ * invokeBrowserTaskImpl —— 调用 browser-use-svc 自主执行多步任务
+ *
+ * 2026-09-08：解决「一步操作一步」问题。
+ * - 校验 session 存在且属当前 workspace（防伪造 sessionId）
+ * - POST browser-use-svc /run 创建任务（Agent 通过 CDP 连接 VNC 容器 Chromium）
+ * - 轮询 /status/{id} 直到 completed/failed（上限 10 分钟，browser-use 多步任务耗时）
+ * - 返回最终总结 + 步骤进度 + 证据截图
+ */
+const BROWSER_USE_TASK_TIMEOUT_MS = 10 * 60 * 1000
+const BROWSER_USE_POLL_INTERVAL_MS = 2_000
+
+async function invokeBrowserTaskImpl<T>(
+  sessionId: string,
+  task: string,
+  workspaceId: string,
+  maxSteps?: number,
+): Promise<T> {
+  // 0. session 存在性 + workspace 隔离校验（与单步工具一致）
+  pickBrowserSession(sessionId, workspaceId)
+
+  const svcUrl = (process.env.BROWSER_USE_SVC_URL ?? "http://browser-use-svc:8101").replace(/\/+$/, "")
+
+  // 1. 创建任务
+  const runRes = await fetch(`${svcUrl}/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ task, max_steps: maxSteps ?? 20 }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!runRes.ok) {
+    const detail = await runRes.text().catch(() => "")
+    throw new Error(`browser-use-svc /run 失败: ${runRes.status} ${detail.slice(0, 200)}`)
+  }
+  const runJson = (await runRes.json()) as { ok: boolean; task_id: string }
+  if (!runJson.ok || !runJson.task_id) {
+    throw new Error("browser-use-svc /run 返回异常")
+  }
+  const taskId = runJson.task_id
+
+  // 2. 轮询任务状态直到终态
+  const deadline = Date.now() + BROWSER_USE_TASK_TIMEOUT_MS
+  let lastStatus: string | undefined
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, BROWSER_USE_POLL_INTERVAL_MS))
+    const stRes = await fetch(`${svcUrl}/status/${taskId}`, { signal: AbortSignal.timeout(8_000) }).catch(() => null)
+    if (!stRes) continue
+    const st = (await stRes.json().catch(() => null)) as {
+      status?: string
+      steps?: unknown[]
+      result?: string
+      screenshot?: string | null
+      error?: string
+    } | null
+    if (!st || !st.status) continue
+    lastStatus = st.status
+    if (st.status === "completed") {
+      return {
+        ok: true,
+        taskId,
+        status: "completed",
+        steps: st.steps ?? [],
+        result: st.result ?? "",
+        screenshot: st.screenshot ?? null,
+      } as unknown as T
+    }
+    if (st.status === "failed") {
+      return {
+        ok: false,
+        taskId,
+        status: "failed",
+        steps: st.steps ?? [],
+        error: st.error ?? "browser-use 任务执行失败",
+      } as unknown as T
+    }
+    // queued / running 继续轮询
+  }
+
+  return {
+    ok: false,
+    taskId,
+    status: "failed",
+    error: `browser-use 任务执行超时（${BROWSER_USE_TASK_TIMEOUT_MS / 60_000} 分钟），最后状态: ${lastStatus ?? "unknown"}`,
+  } as unknown as T
+}
+
+/**
+ * 默认 taskGuard —— 拦截任务文本中的内网/保留地址探测
+ *
+ * browser-use 自主浏览运行在 browser-vnc 容器内（Docker 内网可达），
+ * 若任务文本引导 Agent 访问内网地址（browser-vnc:9222、10.x、192.168.x 等），
+ * 存在内网探测风险。此处对任务中出现的 URL 域名做黑名单校验。
+ */
+export async function defaultTaskGuard(task: string): Promise<string | null> {
+  const urls = task.match(/https?:\/\/[^\s"'<>，。；]+/g) ?? []
+  for (const raw of urls) {
+    try {
+      const parsed = new URL(raw.replace(/[），。；、]+$/, ""))
+      const h = parsed.hostname.toLowerCase()
+      const isPrivate =
+        h === "localhost" ||
+        h === "127.0.0.1" ||
+        h === "0.0.0.0" ||
+        h.startsWith("192.168.") ||
+        h.startsWith("10.") ||
+        h.endsWith(".local") ||
+        h.endsWith(".docker.internal") ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+      if (isPrivate) {
+        return `任务包含内网/保留地址: ${h}`
+      }
+    } catch {
+      // 非法 URL 忽略
+    }
+  }
+  return null
+}
+
+/**
  * 工厂：构造 BrowserHandlerDeps
  * apps/web 的 API route 调用此工厂得到注入好的 deps，然后传给 browser-handler
  *
@@ -325,6 +443,13 @@ export interface CreateBrowserAIDepsOptions {
   isUrlAllowed?: (url: string) => boolean | Promise<boolean>
   /** 自定义 isSelectorSafe（默认 defaultIsSelectorSafe） */
   isSelectorSafe?: (selector: string) => boolean
+  /**
+   * 自定义 browser-use 任务执行器（默认 invokeBrowserTaskImpl，HTTP 调 browser-use-svc）。
+   * 测试/降级场景可注入 mock。
+   */
+  invokeBrowserTask?: BrowserHandlerDeps["invokeBrowserTask"]
+  /** 自定义任务文本安全校验（默认 defaultTaskGuard） */
+  taskGuard?: (task: string) => string | null | Promise<string | null>
   /**
    * apps/web 的 AuditLog writer；
    * 接受 hermes-kernel 的 RiskLevel（与 apps/web 的 AuditRiskLevel 字面量一致），
@@ -372,6 +497,11 @@ export function createBrowserAIDepsHandle(
       },
       isUrlAllowed: options.isUrlAllowed ?? defaultIsUrlAllowed,
       isSelectorSafe: options.isSelectorSafe ?? defaultIsSelectorSafe,
+      invokeBrowserTask:
+        options.invokeBrowserTask ??
+        (async <T>(sessionId: string, task: string, maxSteps?: number): Promise<T> =>
+          invokeBrowserTaskImpl<T>(sessionId, task, options.workspaceId, maxSteps)),
+      taskGuard: options.taskGuard ?? defaultTaskGuard,
       writeAudit: options.writeAudit,
     }),
   }

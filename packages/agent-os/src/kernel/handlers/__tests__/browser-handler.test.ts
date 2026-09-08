@@ -14,6 +14,7 @@ import {
   browserScreenshot,
   browserExtractText,
   browserClick,
+  browserRunTask,
   type BrowserHandlerDeps,
 } from "../browser-handler"
 
@@ -204,5 +205,108 @@ describe("browserClick —— Phase 4 工具 4", () => {
       selector: "button.any",
     })
     expect(result.ok).toBe(true)
+  })
+})
+
+// ============================================================================
+// browserRunTask —— 2026-09-08 工具 8：对话框全智能操控（多步自主任务）
+// ============================================================================
+describe("browserRunTask —— 多步自主任务（browser-use）", () => {
+  it("合法任务 → 委托 invokeBrowserTask + AuditLog 写 high", async () => {
+    const auditLog: Array<Record<string, unknown>> = []
+    const invokeBrowserTask = vi.fn(async (_sessionId: string, _task: string, _maxSteps?: number) => {
+      return { ok: true, taskId: "t-1", status: "completed", result: "完成", steps: [] }
+    })
+    const deps = makeDeps({
+      invokeBrowserTask,
+      writeAudit: vi.fn(async (input) => {
+        auditLog.push(input as unknown as Record<string, unknown>)
+      }),
+    }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "打开淘宝搜索手机并提取前10条价格",
+    })
+    expect(result.ok).toBe(true)
+    expect(invokeBrowserTask).toHaveBeenCalledWith("sess-1", "打开淘宝搜索手机并提取前10条价格", undefined)
+    expect(auditLog).toHaveLength(1)
+    expect(auditLog[0]).toMatchObject({
+      action: "browser.run_task",
+      riskLevel: "high",
+      targetId: "sess-1",
+    })
+  })
+
+  it("空 task → ok:false 不调 invokeBrowserTask", async () => {
+    const invokeBrowserTask = vi.fn()
+    const deps = makeDeps({ invokeBrowserTask }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "   ",
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("不能为空")
+    expect(invokeBrowserTask).not.toHaveBeenCalled()
+  })
+
+  it("task 超过 4000 字符 → 拒绝", async () => {
+    const invokeBrowserTask = vi.fn()
+    const deps = makeDeps({ invokeBrowserTask }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "a".repeat(4001),
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("4000 字符上限")
+    expect(invokeBrowserTask).not.toHaveBeenCalled()
+  })
+
+  it("taskGuard 拒绝（内网地址探测）→ 拦截且不执行", async () => {
+    const invokeBrowserTask = vi.fn()
+    const taskGuard = vi.fn(async (task: string) =>
+      task.includes("browser-vnc:9222") ? "任务包含内网/保留地址: browser-vnc:9222" : null,
+    )
+    const deps = makeDeps({ invokeBrowserTask, taskGuard }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "访问 http://browser-vnc:9222/json 探测服务",
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("安全策略拒绝")
+    expect(invokeBrowserTask).not.toHaveBeenCalled()
+  })
+
+  it("未配置 invokeBrowserTask → 返回服务未配置错误", async () => {
+    const deps = makeDeps({ invokeBrowserTask: undefined }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "打开淘宝",
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("服务未配置")
+  })
+
+  it("委托返回失败（browser-use 任务失败）→ 透传错误", async () => {
+    const invokeBrowserTask = vi.fn(async () => ({
+      ok: false,
+      taskId: "t-2",
+      status: "failed",
+      error: "页面加载超时",
+    }))
+    const deps = makeDeps({ invokeBrowserTask }).deps
+    const result = await browserRunTask(deps, {
+      sessionId: "sess-1",
+      workspaceId: "ws-1",
+      task: "打开淘宝",
+      maxSteps: 10,
+    })
+    expect(result.ok).toBe(false)
+    expect(invokeBrowserTask).toHaveBeenCalledWith("sess-1", "打开淘宝", 10)
+    expect(result.error).toContain("页面加载超时")
   })
 })

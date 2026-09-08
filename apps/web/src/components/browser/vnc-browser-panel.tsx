@@ -139,10 +139,10 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.showDotCursor = true;
-      // 质量参数优化：
-      // qualityLevel=4：中等偏低质量（JPEG 压缩更激进，每帧体积减小 40-60%）
-      // compressionLevel=6：高压缩级别（Tight 编码压缩更彻底，减少带宽占用）
-      rfb.qualityLevel = 4;
+      // 质量参数优化（2026-09-08 蓝端验收调优：容器分辨率已提升至 1600x900）：
+      // qualityLevel=6：中高质量（JPEG 压缩适中，清晰度优先，配合 900p 分辨率）
+      // compressionLevel=6：高压缩级别（Tight 编码压缩彻底，控制公网带宽）
+      rfb.qualityLevel = 6;
       rfb.compressionLevel = 6;
 
       rfbRef.current = rfb;
@@ -335,7 +335,16 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       {aiControlling && lastToolCall && (
         <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 border-b border-primary/20 text-xs text-primary shrink-0">
           <Bot className="size-3 animate-pulse" />
-          <span>AI 正在操作：{lastToolCall.name}</span>
+          {lastToolCall.name === "run_task" ? (
+            <span className="min-w-0">
+              AI 正在自主执行任务（多步连续操作，无需逐步确认）：
+              <span className="font-medium truncate inline-block align-bottom max-w-[360px] ml-1">
+                {String(lastToolCall.args?.task ?? "").slice(0, 60)}
+              </span>
+            </span>
+          ) : (
+            <span>AI 正在操作：{lastToolCall.name}</span>
+          )}
         </div>
       )}
 

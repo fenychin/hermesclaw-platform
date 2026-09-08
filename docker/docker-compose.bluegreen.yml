@@ -143,6 +143,8 @@ x-app-common: &app-common
     BROWSER_VNC_WS_URL: ${BROWSER_VNC_WS_URL:-ws://browser-vnc:6080}
     BROWSER_SCREENCAST_WS_PORT: ${BROWSER_SCREENCAST_WS_PORT:-7001}
     BROWSER_CDP_ENDPOINT: ${BROWSER_CDP_ENDPOINT:-}
+    # ── Browser Use 自主浏览器控制（2026-09-08：LLM 全智能操控执行服务）──
+    BROWSER_USE_SVC_URL: ${BROWSER_USE_SVC_URL:-http://browser-use-svc:8101}
 
     # ── 生产安全门禁 ──
     DEV_BYPASS_AUTH: "false"
