@@ -26,7 +26,6 @@ import { logger } from "@/lib/logger"
 import { emitHeartbeatSample } from "./mock-heartbeat-emitter"
 import { hermesClient } from "@/lib/server/adapters/hermes/client"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
-import { ADAPTER_CONFIG } from "@/lib/server/config/adapter-config"
 
 /** 生产心跳间隔。健康推导阈值为 >30s degraded / >120s unavailable，15s 留出 2 个采样余量。 */
 const HEARTBEAT_INTERVAL_MS = 15_000
@@ -173,14 +172,14 @@ async function probeHermes(): Promise<HermesProbeResult> {
       }
     }
   } else {
-    memoryRead = { ok: false, error: "Hermes 服务不可达，跳过记忆读探测" }
+    memoryRead = { ok: false, error: "记忆桥接服务不可达，跳过记忆读探测" }
   }
 
   return {
     ok: health.ok,
     latencyMs,
     version: health.version,
-    error: health.ok ? null : `HTTP 探测失败（${ADAPTER_CONFIG.hermes.baseUrl}）`,
+    error: health.ok ? null : "记忆桥接服务 HTTP 探测失败",
     memoryRead,
   }
 }
