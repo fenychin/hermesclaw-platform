@@ -57,13 +57,14 @@ def build_llm():
         "ZHIPU_API_KEY", ""
     )
     model = os.environ.get("BROWSER_USE_LLM_MODEL", "glm-4.6")
-    # 视觉决策任务需要视觉模型；温度降低保证动作选择稳定
+    # 视觉决策任务需要视觉模型；温度降低保证动作选择稳定。
+    # 注意：browser-use 内置 ChatOpenAI 不接受 max_tokens 参数（2026-09-08 实测
+    # "unexpected keyword argument 'max_tokens'"），max_tokens 在模型调用时由内部处理。
     return ChatOpenAI(
         model=model,
         api_key=api_key,
         base_url=base_url,
         temperature=0.1,
-        max_tokens=4096,
     )
 
 
