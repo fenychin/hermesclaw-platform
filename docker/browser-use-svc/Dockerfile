@@ -30,13 +30,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY requirements.txt /app/requirements.txt
-# 优先阿里云 PyPI 镜像，失败回退官方源
-RUN pip3 install --no-cache-dir -r /app/requirements.txt -i https://mirrors.aliyun.com/pypi/simple/ \
-    || pip3 install --no-cache-dir -r /app/requirements.txt
+# 修复（2026-09-08）：Debian bookworm 启用 PEP 668（externally-managed-environment），
+# 全局 pip3 install 被拒。改用 venv 隔离安装，运行入口指向 /opt/venv/bin/python3。
+RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir -r /app/requirements.txt -i https://mirrors.aliyun.com/pypi/simple/ \
+    || /opt/venv/bin/pip install --no-cache-dir -r /app/requirements.txt
 
 COPY server.py /app/server.py
 
 # 仅容器内网监听端口
 EXPOSE 8101
 
-CMD ["python3", "/app/server.py"]
+CMD ["/opt/venv/bin/python3", "/app/server.py"]
