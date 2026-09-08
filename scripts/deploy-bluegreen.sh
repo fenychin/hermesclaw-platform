@@ -146,7 +146,10 @@ bg_green() {
   # 5. 启动候选色（另一个色 tag 用占位，up 指定服务名不会拉起它）
   local OTH_TAG=$(active_image_tag "$OTHER_COLOR")
   # IMAGE_TAG=<占位>：prod.yml 的 app 服务虽从不拉起但仍参与插值，须给非空占位
-  bg_compose "IMAGE_TAG=$SHORT_SHA IMAGE_TAG_$TARGET_COLOR=$SHORT_SHA IMAGE_TAG_$OTHER_COLOR=$OTH_TAG" "up -d app-$TARGET_COLOR --no-deps"
+  # bluegreen.yml 对两色 image 用 ${IMAGE_TAG_<色>:?} 强校验，变量名必须大写
+  local TC_U="${TARGET_COLOR^^}"
+  local OC_U="${OTHER_COLOR^^}"
+  bg_compose "IMAGE_TAG=$SHORT_SHA IMAGE_TAG_$TC_U=$SHORT_SHA IMAGE_TAG_$OC_U=$OTH_TAG" "up -d app-$TARGET_COLOR --no-deps"
   ok "候选色 $TARGET_COLOR 已创建"
 
   # 6. 健康检查（容器内 curl）
@@ -311,9 +314,12 @@ bg_rollback() {
   # 切流回上一活跃色
   ssh "$REMOTE_HOST" "$SWITCH_SCRIPT $PREV_PORT" 2>/dev/null || { err "Nginx 切流失败"; exit 1; }
   write_active "$PREV" "$ACTIVE"
-  bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
+  local TAG_PREV=$(active_image_tag "$PREV")
+  local TAG_CUR=$(active_image_tag "$ACTIVE")
+  local P_U="${PREV^^}" A_U="${ACTIVE^^}"
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_$P_U=$TAG_PREV IMAGE_TAG_$A_U=$TAG_CUR ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
     && ok "sidecar 已指向 app-$PREV" || warn "sidecar recreate 失败"
-  bg_compose "IMAGE_TAG=x" "up -d browser-vnc --no-deps" 2>/dev/null \
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_$P_U=$TAG_PREV IMAGE_TAG_$A_U=$TAG_CUR" "up -d browser-vnc --no-deps" 2>/dev/null \
     && ok "browser-vnc 已拉起" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
   ok "回滚完成：流量已回到 $PREV"
 }
