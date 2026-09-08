@@ -5,8 +5,12 @@
  *
  * 设计说明：
  *   - connected 态持久化到 WorkspaceSettings.notificationChannels（JSON），重启服务无需重连
- *   - 内存 Map 做运行时缓存；读路径走 ensureLoaded（懒加载一次），写路径写穿透
- *   - pending 态不持久化（TTL 5 分钟，重启自然失效，语义合理）
+ *   - pending 态（扫码授权中间态）持久化到 WorkspaceSettings.notificationPendingChannels
+ *     —— 蓝绿/多实例部署下，发起授权（connect）与扫码回调（callback/scan-confirm）、
+ *     轮询（poll）可能落到不同实例；纯内存 pending 会导致跨实例 state/token 反查失败
+ *     （表现为"授权回调已失效，请刷新后重新发起连接"）。写穿透 DB 后由
+ *     ensurePendingLoaded 跨实例恢复，TTL 语义不变（仍 5 分钟过期）。
+ *   - 内存 Map 做运行时缓存；读路径走 ensureLoaded/ensurePendingLoaded（懒加载），写路径写穿透
  *   - IM（飞书/微信）连接流程：发起 → 返回二维码 → 轮询 → 扫码授权成功
  *   - 邮件连接流程：发起 → 返回魔法链接 token → 验证 token → 连接成功
  *   - Webhook：直接保存目标 URL 即可
@@ -82,6 +86,8 @@ interface NcStore {
   pending: Map<string, PendingSession>;
   /** 已从 DB 加载过的 workspace（懒加载一次，跨模块实例共享，防重复加载覆盖内存新值） */
   loadedWorkspaces: Set<string>;
+  /** pending 会话已从 DB 恢复过的 workspace（跨实例/重启后按需恢复） */
+  pendingLoadedWorkspaces: Set<string>;
 }
 
 declare global {
@@ -92,6 +98,7 @@ const ncStore = (globalThis.__notificationChannelStore ??= {
   bindings: new Map<string, ChannelBinding>(),
   pending: new Map<string, PendingSession>(),
   loadedWorkspaces: new Set<string>(),
+  pendingLoadedWorkspaces: new Set<string>(),
 });
 
 /** 单 workspace 绑定表（跨模块实例共享） */
@@ -179,6 +186,8 @@ export function startConnect(
     pendingToken: session.verifyToken,
   };
   bindings.set(key(workspaceId, type), binding);
+  // 蓝绿/多实例：pending 写穿透 DB，扫码回调/轮询落到其它实例时可恢复（异步不阻塞）
+  persistPending(workspaceId);
   return { session, binding };
 }
 
@@ -186,6 +195,9 @@ export function startConnect(
  *
  * pending 会话仍在（未确认/未过期）→ pending；
  * 会话已被 confirmScan 消费（connected）或已过期（disconnected）→ 返回 binding 真实状态。
+ *
+ * 注意：本函数需先同步读取，因此跨实例恢复走"已加载则跳过"的快速路径；
+ * poll 路由在调用前应先 await ensurePendingLoaded 以覆盖蓝绿跨实例场景。
  */
 export function pollPending(workspaceId: string, type: NotificationChannelType): {
   status: ChannelStatus;
@@ -198,6 +210,94 @@ export function pollPending(workspaceId: string, type: NotificationChannelType):
     return { status: current.status, binding: current };
   }
   return { status: "pending", binding: current };
+}
+
+/** 恢复本实例内存中缺失的 pending 会话（workspaceId 已知场景，如 poll / email verify） */
+export async function restorePending(workspaceId: string): Promise<void> {
+  if (pendingLoadedWorkspaces.has(workspaceId)) return;
+  pendingLoadedWorkspaces.add(workspaceId);
+  await loadPendingFromDb(workspaceId);
+}
+
+/**
+ * 跨实例全量恢复 pending 会话（无 workspace 上下文场景，如 OAuth 回调 / 扫码确认页）。
+ *
+ * 回调路由只有 code+state，state 反查依赖内存 pending；若扫码回调落到与发起授权
+ * 不同的实例（蓝绿 failover / 多副本负载均衡），必须先从 DB 把各 workspace 的
+ * pending 会话合并进内存，否则 state 反查必然失败。
+ * DB 查询按 notificationPendingChannels 非空过滤 + TTL 过滤，正常只有个位数行。
+ */
+export async function restoreAllPending(): Promise<void> {
+  try {
+    const rows = await prisma.workspaceSettings.findMany({
+      where: { notificationPendingChannels: { not: null } },
+      select: { workspaceId: true, notificationPendingChannels: true },
+    });
+    if (rows.length === 0) return;
+    const now = Date.now();
+    for (const row of rows) {
+      if (!row.notificationPendingChannels) continue;
+      let parsed: Record<string, { session?: PendingSession; binding?: ChannelBinding }>;
+      try {
+        parsed = JSON.parse(row.notificationPendingChannels);
+      } catch {
+        continue;
+      }
+      mergePendingEntries(row.workspaceId, parsed, now);
+    }
+  } catch (err) {
+    logger.warn("[notification-channels] pending 全量恢复失败", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** 从 DB 读取单 workspace 的 pending 会话并写入内存（过期残留回写清理） */
+async function loadPendingFromDb(workspaceId: string): Promise<void> {
+  try {
+    const settings = await prisma.workspaceSettings.findUnique({
+      where: { workspaceId },
+      select: { notificationPendingChannels: true },
+    });
+    const raw = settings?.notificationPendingChannels;
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, { session?: PendingSession; binding?: ChannelBinding }>;
+    const hasValid = mergePendingEntries(workspaceId, parsed, Date.now());
+    if (!hasValid) {
+      // 全部过期：顺手清掉 DB 里的残留，避免无限累积
+      persistPending(workspaceId);
+    }
+  } catch (err) {
+    logger.warn("[notification-channels] pending DB 加载失败", {
+      workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 把 DB 反序列化出的 pending 条目合并进内存（只恢复未过期的；内存已有的不覆盖
+ * ——本实例发起的会话权威性高于 DB 快照）。返回是否存在有效条目。
+ */
+function mergePendingEntries(
+  workspaceId: string,
+  parsed: Record<string, { session?: PendingSession; binding?: ChannelBinding }>,
+  now: number
+): boolean {
+  let hasValid = false;
+  for (const [type, entry] of Object.entries(parsed)) {
+    if (!(CHANNEL_TYPES as readonly string[]).includes(type)) continue;
+    const s = entry?.session;
+    if (!s || typeof s.startedAt !== "number") continue;
+    if (now - s.startedAt > TTL_MS) continue; // 过期残留不恢复（TTL 语义与内存一致）
+    hasValid = true;
+    const k = key(workspaceId, type as NotificationChannelType);
+    if (!pending.has(k)) {
+      pending.set(k, s);
+      if (entry.binding) bindings.set(k, entry.binding);
+    }
+  }
+  return hasValid;
 }
 
 /** IM 扫码确认（手机确认页调用）：按 token 反查 pending 会话（手机无 workspace 会话）→ 标记 connected */
@@ -226,6 +326,8 @@ export function confirmScan(type: NotificationChannelType, token: string): Chann
   bindings.set(key(matchedWorkspaceId, type), binding);
   pending.delete(key(matchedWorkspaceId, type));
   persist(matchedWorkspaceId);
+  // 同步清理 DB 中的 pending 会话（内存已删，序列化即清空该渠道条目）
+  persistPending(matchedWorkspaceId);
   return binding;
 }
 
@@ -268,6 +370,8 @@ export function completeImOAuth(
   bindings.set(key(matchedWorkspaceId, type), binding);
   pending.delete(key(matchedWorkspaceId, type));
   persist(matchedWorkspaceId);
+  // 同步清理 DB 中的 pending 会话（内存已删，序列化即清空该渠道条目）
+  persistPending(matchedWorkspaceId);
   return binding;
 }
 
@@ -343,6 +447,7 @@ export function disconnect(workspaceId: string, type: NotificationChannelType): 
   const binding: ChannelBinding = { type, status: "disconnected" };
   bindings.set(key(workspaceId, type), binding);
   persist(workspaceId);
+  persistPending(workspaceId);
   return binding;
 }
 
@@ -352,6 +457,8 @@ export function disconnect(workspaceId: string, type: NotificationChannelType): 
 
 /** 已从 DB 加载过的 workspace（懒加载一次，进程生命周期内，跨模块实例共享） */
 const loadedWorkspaces = ncStore.loadedWorkspaces;
+/** pending 会话已从 DB 恢复过的 workspace（跨实例/重启后按需恢复一次） */
+const pendingLoadedWorkspaces = ncStore.pendingLoadedWorkspaces;
 
 /** 从 DB 读取 connected 态绑定并写入内存（不检查 loadedWorkspaces，由调用方决定时机） */
 async function loadFromDb(workspaceId: string): Promise<void> {
@@ -445,4 +552,38 @@ function cleanupExpired(workspaceId: string): boolean {
     }
   }
   return cleaned;
+}
+
+/**
+ * pending 会话写穿透：序列化当前 workspace 全部未过期 pending 到
+ * WorkspaceSettings.notificationPendingChannels（fire-and-forget）。
+ *
+ * 与 connected 态 persist 同款容错：失败只记日志——内存态仍是本实例权威，
+ * 下次 startConnect/disconnect 等写操作会再尝试同步。
+ * 逐 workspace 全量覆盖写，最后一个写者胜；pending 本就是单渠道短时会话
+ * （同一 workspace 同渠道并发授权极罕见），可接受。
+ */
+function persistPending(workspaceId: string): void {
+  const now = Date.now();
+  const out: Record<string, { session: PendingSession; binding: ChannelBinding }> = {};
+  for (const [k, s] of pending.entries()) {
+    if (!k.startsWith(`${workspaceId}::`)) continue;
+    if (now - s.startedAt > TTL_MS) continue;
+    const type = k.split("::")[1];
+    const b = bindings.get(k);
+    if (type && b) out[type] = { session: s, binding: b };
+  }
+  const serialized = JSON.stringify(out);
+  void prisma.workspaceSettings
+    .upsert({
+      where: { workspaceId },
+      update: { notificationPendingChannels: serialized },
+      create: { workspaceId, notificationPendingChannels: serialized },
+    })
+    .catch((err: unknown) => {
+      logger.warn("[notification-channels] pending DB 持久化失败", {
+        workspaceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 }

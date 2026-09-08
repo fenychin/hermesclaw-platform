@@ -8,7 +8,11 @@
  * 免 RBAC：手机浏览器没有 workspace 会话，scanToken（5 分钟 TTL、单次有效）即凭证。
  * 颜色为独立 HTML 页内联样式，不经过 design token 系统（脱离 React 渲染树，属合理例外）。
  */
-import { confirmScan, type NotificationChannelType } from "@/lib/server/notification-channels/store";
+import {
+  confirmScan,
+  restoreAllPending,
+  type NotificationChannelType,
+} from "@/lib/server/notification-channels/store";
 
 const SUPPORTED = ["feishu", "wecom"] as const;
 const CHANNEL_NAME: Record<(typeof SUPPORTED)[number], string> = {
@@ -87,6 +91,8 @@ export async function POST(
   }
   const name = CHANNEL_NAME[type as (typeof SUPPORTED)[number]];
   try {
+    // 蓝绿/多实例：扫码确认请求可能落到与发起授权不同的实例，先从 DB 恢复 pending 会话
+    await restoreAllPending();
     const binding = confirmScan(type as NotificationChannelType, token);
     return pageHtml(
       "授权成功",

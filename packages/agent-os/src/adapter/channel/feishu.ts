@@ -8,18 +8,23 @@
  * - verificationToken 用于 webhook 回调 URL 校验（url_verification）
  * - encryptKey 用于加密模式下事件回调的 X-Lark-Signature 验签
  *
- * ## 验签（fail-closed，正式部署前 2026-09 安全加固）
+ * ## 验签（fail-closed，正式部署前 2026-09 安全加固；2026-09-08 明文模式放行）
  *
  * 飞书事件订阅存在两种模式：
  *   1. url_verification（URL 保存握手）：比对 body.token == verificationToken（原有）
  *   2. 普通事件：
- *      - 加密模式：请求头带 X-Lark-Request-Timestamp / Nonce / Signature，
- *        Signature = base64(HMAC-SHA256(encryptKey, `${timestamp}${nonce}${rawBody}`))
- *      - 明文模式：飞书**不提供**事件签名，无法与伪造请求区分
- *
- * 加固后明文普通事件一律拒绝（fail-closed）——入站只接受「可验证加密签名」的载荷；
- * 加密载荷的 AES-256-CBC 解密仍未实现，命中 encrypt 字段直接拒绝，避免半吊子处理。
- * 生产接入飞书实时入站需在 M12+ 补齐加密回调解密（CLAUDE.md §11.x）。
+ *      - 加密模式（配置 encryptKey）：请求头带 X-Lark-Request-Timestamp / Nonce /
+ *        Signature，Signature = base64(HMAC-SHA256(encryptKey,
+ *        `${timestamp}${nonce}${rawBody}`))；签名不符/时间窗（±5 分钟）外 → 拒绝。
+ *        加密载荷（encrypt 字段，AES 解密未实现）仍 fail-closed 拒绝。
+ *      - 明文模式（未配置 encryptKey，部署文档指定的接入形态）：飞书不提供
+ *        请求签名，改用「body 内 Verification Token 比对 + 事件时间窗防重放」：
+ *        * v2.0 schema：header.token == verificationToken，且
+ *          header.create_time（毫秒）在 ±5 分钟内；
+ *        * 旧版 schema：body.token == verificationToken（无统一时间戳字段，
+ *          旧事件 event 内时间戳结构不统一，仅做 token 比对）。
+ *        该强度与飞书官方明文模式提供的安全能力对齐——伪造请求需知道
+ *        Verification Token（仅存在于飞书后台与本服务 DB 加密凭据中）。
  *
  * ## 为什么不 import ChannelConfigAdapter / GatewayClient
  *
@@ -56,9 +61,14 @@ export class FeishuChannelAdapter implements MessageChannel {
    * 验证飞书 webhook 请求（fail-closed）。
    *
    * - url_verification：比对 body.token == verificationToken（URL 保存握手）
-   * - 普通事件：必须带 X-Lark-Request-Timestamp/Nonce/Signature 且
+   * - 普通事件（明文模式，未配置 encryptKey）：
+   *   v2.0 schema 比对 header.token + create_time 时间窗（±5 分钟）防重放；
+   *   旧版 schema 比对 body.token（飞书明文模式本身不提供请求签名，
+   *   token 比对是其官方文档给出的唯一校验手段）。
+   * - 普通事件（加密模式，配置 encryptKey）：必须带
+   *   X-Lark-Request-Timestamp/Nonce/Signature 且
    *   Signature == base64(HMAC-SHA256(encryptKey, `${ts}${nonce}${rawBody}`))，
-   *   且时间窗 ±5 分钟内（防重放）；encryptKey 缺失或签名不符 → 拒绝。
+   *   且时间窗 ±5 分钟内（防重放）；签名不符 → 拒绝。
    * - 加密载荷（encrypt 字段，AES 解密未实现）→ 拒绝。
    */
   verifyWebhook(headers: Record<string, string>, body: string): boolean {
@@ -80,10 +90,17 @@ export class FeishuChannelAdapter implements MessageChannel {
       return false
     }
 
-    // 普通事件：必须可验证签名
     const encryptKey = this.creds.encryptKey
-    if (!encryptKey) return false
+    if (encryptKey) {
+      return this.verifyEncryptedEvent(headers, body)
+    }
+    // 明文模式：body 内 Verification Token 比对（+ v2.0 事件时间窗防重放）
+    return this.verifyPlainTextEvent(parsed)
+  }
 
+  /** 加密模式普通事件：HMAC-SHA256 签名校验 + ±5 分钟时间窗（防重放） */
+  private verifyEncryptedEvent(headers: Record<string, string>, body: string): boolean {
+    const encryptKey = this.creds.encryptKey as string
     const ts = headers["x-lark-request-timestamp"] ?? headers["X-Lark-Request-Timestamp"] ?? ""
     const nonce = headers["x-lark-request-nonce"] ?? headers["X-Lark-Request-Nonce"] ?? ""
     const sig = headers["x-lark-signature"] ?? headers["X-Lark-Signature"] ?? ""
@@ -99,6 +116,29 @@ export class FeishuChannelAdapter implements MessageChannel {
       .update(`${ts}${nonce}${body}`, "utf8")
       .digest("base64")
     return safeEqualBase64(expected, sig)
+  }
+
+  /**
+   * 明文模式普通事件：body 内 Verification Token 比对。
+   *
+   * - v2.0 schema：header.token == verificationToken，且 header.create_time
+   *   （毫秒级时间戳）在 ±5 分钟内 —— 防截获重放。
+   * - 旧版 schema（无 header 结构）：body.token == verificationToken。
+   *   旧版事件无统一时间戳字段，仅做 token 比对（与飞书官方明文模式能力对齐）。
+   */
+  private verifyPlainTextEvent(parsed: Record<string, any>): boolean {
+    const header = parsed.header
+    if (isObject(header)) {
+      if (header.token !== this.creds.verificationToken) return false
+      // v2.0 事件带 create_time（毫秒）：±5 分钟防重放
+      const createTime = Number(header.create_time)
+      if (Number.isFinite(createTime) && createTime > 0) {
+        if (Math.abs(Date.now() - createTime) > 300_000) return false
+      }
+      return true
+    }
+    // 旧版 schema：token 在 body 顶层
+    return parsed.token === this.creds.verificationToken
   }
 
   /**

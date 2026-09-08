@@ -3,12 +3,13 @@
  *
  * 覆盖：
  * 1. URL verification challenge（明文 JSON 模式，token 比对）
- * 2. 普通事件验签（fail-closed：无 encryptKey / 缺头 / 时间窗过期 / 签名不符 → false）
- * 3. 加密模式直接拒绝（暂未实现）
- * 4. parseIncomingMessage 文本消息
- * 5. parseIncomingMessage URL verification 占位返回
- * 6. parseIncomingMessage 错误体抛错
- * 7. buildSendPayload 文本消息结构
+ * 2. 明文模式普通事件（v2.0 header.token + create_time 时间窗 / 旧版 body.token）
+ * 3. 加密模式事件验签（HMAC：缺头 / 时间窗过期 / 签名不符 → false）
+ * 4. 加密载荷直接拒绝（AES 解密未实现）
+ * 5. parseIncomingMessage 文本消息
+ * 6. parseIncomingMessage URL verification 占位返回
+ * 7. parseIncomingMessage 错误体抛错
+ * 8. buildSendPayload 文本消息结构
  */
 
 import { describe, it, expect } from "vitest"
@@ -55,15 +56,84 @@ describe("FeishuChannelAdapter", () => {
       expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 
-    it("未配置 encryptKey 时普通事件 → false（fail-closed）", () => {
-      const adapter = new FeishuChannelAdapter({ appId: "a", appSecret: "s", verificationToken: "t" })
+    it("明文模式（无 encryptKey）：v2.0 header.token 匹配 + create_time 新鲜 → true", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
       const body = JSON.stringify({
         schema: "2.0",
-        header: { event_type: "im.message.receive_v1" },
+        header: {
+          event_type: "im.message.receive_v1",
+          token: "t",
+          create_time: String(Date.now()),
+        },
         event: { sender: {}, message: {} },
       })
-      const headers = { "x-lark-request-timestamp": "1700000000", "x-lark-request-nonce": "n1" }
-      expect(adapter.verifyWebhook(headers, body)).toBe(false)
+      expect(adapter.verifyWebhook({}, body)).toBe(true)
+    })
+
+    it("明文模式：header.token 不匹配 → false", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
+      const body = JSON.stringify({
+        schema: "2.0",
+        header: {
+          event_type: "im.message.receive_v1",
+          token: "WRONG",
+          create_time: String(Date.now()),
+        },
+        event: { sender: {}, message: {} },
+      })
+      expect(adapter.verifyWebhook({}, body)).toBe(false)
+    })
+
+    it("明文模式：v2.0 create_time 超过 ±5 分钟（重放）→ false", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
+      const body = JSON.stringify({
+        schema: "2.0",
+        header: {
+          event_type: "im.message.receive_v1",
+          token: "t",
+          create_time: String(Date.now() - 10 * 60 * 1000),
+        },
+        event: { sender: {}, message: {} },
+      })
+      expect(adapter.verifyWebhook({}, body)).toBe(false)
+    })
+
+    it("明文模式：旧版 schema body.token 匹配 → true", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
+      const body = JSON.stringify({
+        event: { sender: {}, message: {} },
+        token: "t",
+      })
+      expect(adapter.verifyWebhook({}, body)).toBe(true)
+    })
+
+    it("明文模式：旧版 schema body.token 不匹配 → false", () => {
+      const adapter = new FeishuChannelAdapter({
+        appId: "a",
+        appSecret: "s",
+        verificationToken: "t",
+      })
+      const body = JSON.stringify({
+        event: { sender: {}, message: {} },
+        token: "WRONG",
+      })
+      expect(adapter.verifyWebhook({}, body)).toBe(false)
     })
 
     it("普通事件缺请求头 → false", () => {

@@ -17,6 +17,7 @@
  */
 import {
   completeImOAuth,
+  restoreAllPending,
   type NotificationChannelType,
 } from "@/lib/server/notification-channels/store";
 import {
@@ -98,6 +99,9 @@ export async function GET(
 
   const name = CHANNEL_NAME[type as (typeof SUPPORTED)[number]];
   try {
+    // 蓝绿/多实例：扫码回调可能落到与发起授权不同的实例（primary/backup failover），
+    // pending 会话在那一实例的内存里没有 —— 先从 DB 恢复，否则 state 反查必然失败。
+    await restoreAllPending();
     if (type === "wecom") {
       // 企业微信：code 换成员 userid（内部已自动换全局 access_token）
       const userInfo = await getWecomUserByCode(code);

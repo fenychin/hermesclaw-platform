@@ -6,7 +6,7 @@
  */
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
-import { verifyEmail } from "@/lib/server/notification-channels/store";
+import { verifyEmail, restorePending } from "@/lib/server/notification-channels/store";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { z } from "zod";
 
@@ -37,6 +37,8 @@ export const POST = withRBAC<{ params: Promise<{ type: string }> }>(
       );
     }
     try {
+      // 蓝绿/多实例：连接可能由另一实例发起，先从 DB 恢复 pending 会话再验证 token
+      await restorePending(ctx.workspaceId);
       const binding = verifyEmail(ctx.workspaceId, "email", parsed.data.token, parsed.data.email);
       return ApiResponse.ok({ status: binding.status, binding });
     } catch (err) {

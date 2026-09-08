@@ -118,6 +118,7 @@ model WorkspaceSettings {
   webhookUrl                          String? // 评估异常通知 webhook
   evalWindowHours                     Int       @default(24) // 评估时间窗口（小时）
   notificationChannels                String? // JSON：自动化通知渠道绑定（connected 态），格式 {"email":{"status":"connected","email":"..."},...}；pending 态不持久化
+  notificationPendingChannels         String? // JSON：通知渠道 pending 授权会话（蓝绿/多实例下跨实例恢复），格式 {"feishu":{"session":{...},"binding":{...}}}
   /// G5：外部搜索引擎外发开关（TinyFish/Tavily/Exa）；false → 仅本地免费引擎（multiSearch curl + DDG），敏感租户可一键关闭
   externalSearchProvider              Boolean   @default(true)
   /// G5：外发分级阈值（PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED）；仅允许敏感度不高于该阈值的查询外发

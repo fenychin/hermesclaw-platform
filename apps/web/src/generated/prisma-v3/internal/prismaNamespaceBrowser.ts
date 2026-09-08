@@ -255,6 +255,7 @@ export const WorkspaceSettingsScalarFieldEnum = {
   webhookUrl: 'webhookUrl',
   evalWindowHours: 'evalWindowHours',
   notificationChannels: 'notificationChannels',
+  notificationPendingChannels: 'notificationPendingChannels',
   externalSearchProvider: 'externalSearchProvider',
   externalSearchClassificationCeiling: 'externalSearchClassificationCeiling',
   updatedAt: 'updatedAt',
