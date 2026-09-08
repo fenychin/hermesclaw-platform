@@ -372,7 +372,7 @@ services:
       # 分辨率 1600x900（2026-09-08 蓝端人工验收调优：1024x576 清晰度过低）
       #   历史：1024x576（2026-08-08 视频流畅性优化）→ 1280x720（Dockerfile 默认）
       #   → 1600x900（2026-09-08 清晰优先：比 1080p 少 40% 像素，配合 noVNC
-      #   qualityLevel=6 与 x11vnc -ncache 客户端缓存，公网带宽可控）
+      #   qualityLevel=6，公网带宽可控。注：-ncache 已移除，noVNC 不支持）
       - SCREEN_WIDTH=1600
       - SCREEN_HEIGHT=900
       - SCREEN_DEPTH=24
