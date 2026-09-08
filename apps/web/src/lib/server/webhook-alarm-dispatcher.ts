@@ -287,6 +287,62 @@ export function createWebhookAlarmDispatcher(
         })
       }
 
+      // 次选:IM 应用会话绑定私聊 —— 用户在飞书侧完成 bindCode 绑定
+      // (ImUserBinding.status=active)后,任务结果经 ImChannelAccount 应用凭据
+      // 推回与机器人的私聊会话,与 IM 对话通道共用同一出站链路(sendChannelReply)。
+      // 未绑定/凭据缺失/发送失败时静默降级到下方群机器人 webhook。
+      try {
+        const imBinding = await prisma.imUserBinding.findFirst({
+          where: { workspaceId: input.workspaceId, channel: "feishu", status: "active" },
+          orderBy: { boundAt: "desc" },
+          select: { id: true },
+        })
+        if (imBinding) {
+          const [mapping, account] = await Promise.all([
+            prisma.imChatMapping.findFirst({
+              where: { bindingId: imBinding.id, channel: "feishu" },
+              orderBy: { lastActiveAt: "desc" },
+              select: { chatId: true },
+            }),
+            prisma.imChannelAccount.findUnique({
+              where: {
+                workspaceId_channel: { workspaceId: input.workspaceId, channel: "feishu" },
+              },
+            }),
+          ])
+          if (mapping && account && account.enabled) {
+            const { decryptChannelCredentials } = await import("./im/channel-accounts")
+            const credentials = await decryptChannelCredentials(account)
+            if (credentials) {
+              const { sendChannelReply } = await import("./im/outbound")
+              const imText =
+                text.length > 4000 ? `${text.slice(0, 3990)}\n…(内容过长已截断)` : text
+              const sent = await sendChannelReply({
+                channel: "feishu",
+                credentials,
+                receiveIdType: "chat_id",
+                target: mapping.chatId,
+                text: imText,
+              })
+              if (sent.ok) {
+                return { delivered: true }
+              }
+              logger.warn("[alarm-dispatcher] IM 绑定私聊推送失败，降级 webhook", {
+                workspaceId: input.workspaceId,
+                incidentId: input.incidentId,
+                error: sent.error,
+              })
+            }
+          }
+        }
+      } catch (imErr) {
+        logger.warn("[alarm-dispatcher] IM 绑定私聊推送异常，降级 webhook", {
+          workspaceId: input.workspaceId,
+          incidentId: input.incidentId,
+          error: imErr instanceof Error ? imErr.message : String(imErr),
+        })
+      }
+
       // 降级:飞书机器人 webhook 推送(复用 webhookUrl 字段)
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
@@ -603,6 +659,7 @@ export function createWebhookAlarmDispatcher(
                   title: input.title,
                   body: input.body,
                   incidentId: input.incidentId,
+                  digest: input.digest,
                 })),
               }
             case "wecom":
@@ -613,6 +670,7 @@ export function createWebhookAlarmDispatcher(
                   title: input.title,
                   body: input.body,
                   incidentId: input.incidentId,
+                  digest: input.digest,
                 })),
               }
             case "openclaw":
@@ -623,6 +681,7 @@ export function createWebhookAlarmDispatcher(
                   title: input.title,
                   body: input.body,
                   incidentId: input.incidentId,
+                  digest: input.digest,
                 })),
               }
             default:

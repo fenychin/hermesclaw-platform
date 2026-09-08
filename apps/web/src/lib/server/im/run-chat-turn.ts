@@ -14,11 +14,18 @@ import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { auditedWrite } from "@/lib/server/audited-write"
+import { writeAuditLog } from "@/lib/server/audit"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { selectModel } from "@/lib/server/model-router"
 import { openChatStream, type StreamMessage } from "@/lib/server/llm-provider"
 import { withLlmUsageContext } from "@/lib/server/llm-usage-context"
 import { loadIndustryPrompt } from "@orrix/agent-os/sdk"
 import { getGovernanceClause } from "@/lib/server/agents-md"
+import {
+  extractAutomationJson,
+  isScheduleConfirmation,
+  extractAutomationViaLLM,
+} from "@/lib/server/chat/automation-extractor"
 
 /** 参与 LLM 上下文的最近历史消息条数（user+assistant 合计） */
 const IM_HISTORY_LIMIT = 20
@@ -27,6 +34,21 @@ const IM_MAX_TOKENS = 2048
 /** IM 渠道使用的行业提示词包与 key（与 Web 端 chat-handler 默认一致） */
 const IM_PROMPT_PACK = "default"
 const IM_PROMPT_KEY = "hermes"
+
+/**
+ * IM 渠道定时任务创建协议（与 Web 端 scheduleSystemPrompt 闭环同构，精简适配 IM 文本形态）。
+ * LLM 在确认阶段输出 [SCHEDULE_JSON] 块，由下方第 8 步提取并创建 UserSchedule（enabled=false 待确认）。
+ */
+const IM_SCHEDULE_PROTOCOL = `
+
+## 定时任务创建协议
+用户想创建定时/周期自动化任务（如"每天9点""每周一"等）时：
+- 规划阶段：给出 2~3 个方案，每个含方案编号、任务名称、5 段 Unix cron 表达式、优势说明，并提示用户回复「确认执行方案N」。
+- 确认阶段：用户回复确认后，在回复末尾必须输出以下标记块（块外不要输出 JSON）：
+[SCHEDULE_JSON]
+{"name":"任务名称","cronExpression":"0 9 * * *","description":"任务描述"}
+[/SCHEDULE_JSON]
+硬性约束：禁止虚构执行结果（不得编造"已执行""执行ID"等），任务由系统 cron 调度器到点自动执行；cron 必须是 5 段 Unix cron（分 时 日 月 周）。`
 
 /** IM 对话回合业务错误（消息文案可直接透出给 IM 用户） */
 export class ChatTurnError extends Error {}
@@ -45,6 +67,12 @@ export interface RunChatTurnResult {
   assistantMessageId: string
   provider: string
   model: string
+  /** 本回合从回复中提取并创建的定时任务（enabled=false 待用户在 Web 端确认启用） */
+  createdSchedule?: {
+    id: string
+    name: string
+    cronExpression: string
+  }
 }
 
 /**
@@ -111,9 +139,9 @@ export async function runChatTurn(
     .reverse()
     .map((m) => ({ role: m.role, content: m.content }))
 
-  // 4. 系统提示词组装（行业包 + 治理条款；getGovernanceClause 返回值自带 \n\n 前缀）
+  // 4. 系统提示词组装（行业包 + 治理条款 + 定时任务创建协议；getGovernanceClause 返回值自带 \n\n 前缀）
   const governance = await getGovernanceClause()
-  const system = `${loadIndustryPrompt(IM_PROMPT_PACK, IM_PROMPT_KEY) ?? ""}${governance}`
+  const system = `${loadIndustryPrompt(IM_PROMPT_PACK, IM_PROMPT_KEY) ?? ""}${governance}${IM_SCHEDULE_PROTOCOL}`
 
   // 5. 模型路由（与 Web 端 chat 同策略）
   const routing = await selectModel({
@@ -195,21 +223,124 @@ export async function runChatTurn(
     }
   )
 
+  // 8. 对话内创建定时任务（与 Web 端 chat-route-service onComplete 同构闭环）：
+  //    提取基于完整原始回复（含 [SCHEDULE_JSON] 块），先于出站截断；失败不阻断回合
+  const SCHEDULE_BLOCK_RE = /\[SCHEDULE_JSON\][\s\S]*?\[\/SCHEDULE_JSON\]/
+  const hadScheduleBlock = SCHEDULE_BLOCK_RE.test(trimmedReply)
+  let createdSchedule: RunChatTurnResult["createdSchedule"]
+  try {
+    let schedulePayload = extractAutomationJson(trimmedReply)
+    if (!schedulePayload && isScheduleConfirmation(input.text)) {
+      // 确认类回复（如"确认执行方案1"）不含 cron，由 LLM 从对话历史提取用户选定方案
+      schedulePayload = await extractAutomationViaLLM(
+        input.text,
+        messages as Array<{ role: string; content: string }>
+      )
+    }
+    if (schedulePayload) {
+      let cronExpression = schedulePayload.cronExpression.trim()
+      const parts = cronExpression.split(/\s+/)
+      if (parts.length === 4) cronExpression = `${cronExpression} *`
+      const { AUTOMATION_TEMPLATES } = await import("@/lib/server/scheduler/automation-templates")
+      const nameLower = schedulePayload.name.toLowerCase()
+      const descLower = (schedulePayload.description ?? "").toLowerCase()
+      const matchedTemplate = AUTOMATION_TEMPLATES.find((t) => {
+        const titleLower = t.title.toLowerCase()
+        const topic = (t.inputTemplate as { topic?: string } | undefined)?.topic
+          ?.toLowerCase()
+          .split(" ")[0]
+        return (
+          nameLower.includes(titleLower) ||
+          titleLower.includes(nameLower) ||
+          (topic ? descLower.includes(topic) : false)
+        )
+      })
+      const { createScheduleViaOpenClaw } = await import(
+        "@/lib/server/adapters/openclaw/cron-adapter"
+      )
+      const created = await createScheduleViaOpenClaw({
+        name: schedulePayload.name,
+        cronExpression,
+        description: schedulePayload.description,
+        workspaceId: input.workspaceId,
+        enabled: false,
+      })
+      if (matchedTemplate) {
+        await prisma.userSchedule
+          .update({
+            where: { id: created.id },
+            data: {
+              templateId: matchedTemplate.id,
+              targetWorkflowTemplateId: matchedTemplate.targetWorkflowTemplateId,
+            },
+          })
+          .catch(() => undefined)
+      }
+      await writeAuditLog({
+        actor: `im:${input.userId}`,
+        action: AuditAction.SCHEDULE_CREATED,
+        targetType: "userSchedule",
+        targetId: created.id,
+        detail: `[IM 对话创建] 定时任务 "${created.name}"，cron: ${created.cronExpression}，待用户确认启用${
+          matchedTemplate ? `（已匹配模板: ${matchedTemplate.title}）` : ""
+        }`,
+        riskLevel: "low",
+        workspaceId: input.workspaceId,
+        traceId: input.traceId ?? undefined,
+        contextSnapshot: {
+          name: created.name,
+          cronExpression: created.cronExpression,
+          source: "im-chat-ai-generated",
+          matchedTemplateId: matchedTemplate?.id ?? "__ai_generated__",
+        },
+      })
+      createdSchedule = {
+        id: created.id,
+        name: created.name,
+        cronExpression: created.cronExpression,
+      }
+    }
+  } catch (autoErr) {
+    logger.error("[im/run-chat-turn] IM 对话创建定时任务失败（不阻断回合）", {
+      conversationId: input.conversationId,
+      workspaceId: input.workspaceId,
+      error: autoErr instanceof Error ? autoErr.message : String(autoErr),
+      traceId: input.traceId ?? null,
+    })
+  }
+
+  // 9. 出站显示版：剥离 [SCHEDULE_JSON] 标记块（信息已提取落库），附加创建结果提示；
+  //    落库保留原始回复（与 Web 端一致），保证后续回合 LLM 可从历史提取方案
+  let displayReply = trimmedReply
+  if (hadScheduleBlock) {
+    displayReply = trimmedReply.replace(SCHEDULE_BLOCK_RE, "").trim()
+    if (!displayReply) {
+      displayReply = createdSchedule
+        ? `✅ 定时任务「${createdSchedule.name}」已创建。`
+        : "已处理你的定时任务请求，详情请到 Web 端「自动化」面板查看。"
+    }
+  }
+  if (createdSchedule) {
+    displayReply += `\n\n✅ 定时任务「${createdSchedule.name}」已创建（cron: ${createdSchedule.cronExpression}）。当前为待确认状态，请到 Web 端「自动化」面板启用后生效。`
+  }
+
   logger.info("[im/run-chat-turn] 对话回合完成", {
     conversationId: input.conversationId,
     userMessageId,
     assistantMessageId,
     provider: routing.provider,
     model: routing.model,
-    replyLength: trimmedReply.length,
+    replyLength: displayReply.length,
+    createdScheduleId: createdSchedule?.id ?? null,
     traceId: input.traceId ?? null,
   })
 
   return {
-    reply: trimmedReply,
+    reply: displayReply,
     userMessageId,
     assistantMessageId,
     provider: routing.provider,
     model: routing.model,
+    createdSchedule,
   }
 }
