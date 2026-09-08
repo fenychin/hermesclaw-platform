@@ -6,10 +6,10 @@
 #   - 端口白名单改为 3001(green) / 3002(blue)；3000 是公网路由入口自身，
 #     指向它会造成回环，禁止出现在白名单
 #   - 除 hermesclaw-upstream.conf 标记块外，同步原子切换 router-3000.conf
-#     三切流点（v0.8 事故教训：只改 upstream 块会漏掉硬编码 proxy_pass）：
+#     三切流点（v0.8 事故教训：只改 upstream 块会漏掉/漏配后端）：
 #       ① upstream app_pool primary/backup 互换
-#       ② /api/notification-channels 硬编码 proxy_pass
-#       ③ /api/schedules 硬编码 proxy_pass
+#       ② /api/notification-channels 默认 $api_backend
+#       ③ /api/schedules 默认 $api_backend
 #   - 切换后强校验三切流点一致性；任一不符 → 回滚备份文件并中止
 #     （sed 后未 reload，线上流量不受影响）
 #   - nginx -t 失败自动回滚备份文件
@@ -17,9 +17,16 @@
 #
 # 部署位置：/opt/hermesclaw/switch-upstream.sh
 # 前置条件：
-#   - router-3000.conf 含三切流点（primary + backup + 两处硬编码 proxy_pass）
+#   - router-3000.conf 含三切流点（app_pool primary + backup + 两处 set $api_backend 默认行）
 #   - hermesclaw-upstream.conf 的 upstream 块只含一个 server（位于
 #     HERMESCLAW_ACTIVE_PORT-BEGIN/END 标记间），该标记块禁止手工编辑
+#
+# v3（2026-09-08）：router-3000.conf 升级为「变量式后端」模型——默认后端由
+#   `set $api_backend "127.0.0.1:<端口>";`（整行独立 set 声明）决定，proxy_pass
+#   一律 `http://$api_backend`；同时 location / 用 `set $app_backend "app_pool"`
+#   + X-Hermes-Preview 头路由到候选/活跃色。因此原「两处硬编码 proxy_pass」切流点
+#   已不存在，改为翻转两处「独立 set $api_backend 默认行」+ app_pool primary/backup。
+#   若 if ($http_x_hermes_preview = ...) 行内的 set 必须保持不动（预览路由常量）。
 #
 # 用法：
 #   switch-upstream.sh 3002            # 切到 app-blue（常态化 blue 活跃）
@@ -56,11 +63,13 @@ HAVE_ROUTER=0
 SED_UPSTREAM="/HERMESCLAW_ACTIVE_PORT-BEGIN/,/HERMESCLAW_ACTIVE_PORT-END/{
   s/server[[:space:]]*127.0.0.1:300[012];/server 127.0.0.1:${PORT};/
 }"
-# router-3000.conf 三切流点：
-#   ① primary → 目标色；② backup → 对侧色；③ 硬编码 proxy_pass → 目标色
+# router-3000.conf 三切流点（v3 变量式后端模型）：
+#   ① app_pool primary → 目标色；② app_pool backup → 对侧色
+#   ③ 两处「独立 set $api_backend 默认行」（/api/notification-channels、/api/schedules）
+#      → 目标色；若 if ($http_x_hermes_preview = ...) 行内的 set 保持不动，仅翻转整行独立 set
 SED_ROUTER="s/server 127\\.0\\.0\\.1:${OTHER} max_fails=2 fail_timeout=10s;/server 127.0.0.1:${PORT} max_fails=2 fail_timeout=10s;/
 s/server 127\\.0\\.0\\.1:${PORT} backup;/server 127.0.0.1:${OTHER} backup;/
-s#proxy_pass http://127.0.0.1:${OTHER};#proxy_pass http://127.0.0.1:${PORT};#g"
+/^[[:space:]]*set \\\$api_backend \"127\\.0\\.0\\.1:${OTHER}\";[[:space:]]*\$/s/127\\.0\\.0\\.1:${OTHER}/127.0.0.1:${PORT}/"
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "== dry-run：目标端口 :$PORT（对侧 :$OTHER），以下为替换后的生效行（未落盘） =="
@@ -68,7 +77,7 @@ if [ "$DRY_RUN" = "1" ]; then
   sed "$SED_UPSTREAM" "$CONF" | grep -nE 'HERMESCLAW_ACTIVE_PORT|server 127' || true
   if [ "$HAVE_ROUTER" = "1" ]; then
     echo "--- $ROUTER_CONF ---"
-    sed "$SED_ROUTER" "$ROUTER_CONF" | grep -nE 'server 127|proxy_pass http://127\.0\.0\.1:30' || true
+    sed "$SED_ROUTER" "$ROUTER_CONF" | grep -nE 'server 127|set \$api_backend' || true
   else
     echo "--- $ROUTER_CONF 不存在，跳过三切流点 ---"
   fi
@@ -105,10 +114,10 @@ if [ "$HAVE_ROUTER" = "1" ]; then
     || { echo "校验失败: app_pool primary 未指向 :$PORT" >&2; FAIL=1; }
   grep -q "server 127\.0\.0\.1:${OTHER} backup;" "$ROUTER_CONF" \
     || { echo "校验失败: app_pool backup 未指向 :$OTHER" >&2; FAIL=1; }
-  [ "$(grep -c "proxy_pass http://127.0.0.1:${PORT};" "$ROUTER_CONF" || true)" = "2" ] \
-    || { echo "校验失败: 硬编码 proxy_pass 未全部指向 :$PORT（应为 2 处）" >&2; FAIL=1; }
-  [ "$(grep -c "proxy_pass http://127.0.0.1:${OTHER};" "$ROUTER_CONF" || true)" = "0" ] \
-    || { echo "校验失败: 仍残留指向 :$OTHER 的 proxy_pass" >&2; FAIL=1; }
+  [ "$(grep -cE '^[[:space:]]*set \$api_backend "127\.0\.0\.1:'"${PORT}"'";[[:space:]]*$' "$ROUTER_CONF" || true)" = "2" ] \
+    || { echo "校验失败: 独立 set \$api_backend 默认行未全部指向 :$PORT（应为 2 处）" >&2; FAIL=1; }
+  [ "$(grep -cE '^[[:space:]]*set \$api_backend "127\.0\.0\.1:'"${OTHER}"'";[[:space:]]*$' "$ROUTER_CONF" || true)" = "0" ] \
+    || { echo "校验失败: 仍残留指向 :$OTHER 的独立 set \$api_backend 默认行" >&2; FAIL=1; }
 fi
 [ "$FAIL" = "0" ] || { echo "三切流点一致性校验失败" >&2; rollback; }
 

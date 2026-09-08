@@ -243,10 +243,13 @@ bg_promote() {
   # 3. sidecar 指向新活跃色（--no-deps 不误拉起单实例 app；--force-recreate 应用新 env）
   # 修复（2026-08-29）：browser-vnc 必须一并拉起，否则 LIVE_BROWSER_MODE=vnc 时
   # 动态浏览器会因 browser-vnc 未运行而报 getaddrinfo ENOTFOUND browser-vnc → HTTP 500。
+  # 修复（2026-09-08）：bluegreen.yml 对 app-blue/app-green 的 image 用 ${IMAGE_TAG_<色>:?} 强校验，
+  # 即使只 up sidecar 也会对全文件插值；必须为两色补齐 IMAGE_TAG_BLUE/GREEN，否则插值报错 → sidecar 未重指旧色。
+  local TAG_BLUE=$(active_image_tag blue) TAG_GREEN=$(active_image_tag green)
   log "recreate sidecar 指向 $TARGET ..."
-  bg_compose "IMAGE_TAG=x ACTIVE_APP_HOST=app-$TARGET ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_BLUE=$TAG_BLUE IMAGE_TAG_GREEN=$TAG_GREEN ACTIVE_APP_HOST=app-$TARGET ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
     && ok "sidecar 已指向 app-$TARGET" || warn "sidecar recreate 失败（可用 ACTIVE_APP_HOST=app-$TARGET 手动重跑）"
-  bg_compose "IMAGE_TAG=x" "up -d browser-vnc --no-deps" 2>/dev/null \
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_BLUE=$TAG_BLUE IMAGE_TAG_GREEN=$TAG_GREEN" "up -d browser-vnc --no-deps" 2>/dev/null \
     && ok "browser-vnc 已拉起" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
 
   # 4. 排空等待旧色（给存量 SSE/WS 自然完成时间）
@@ -262,7 +265,7 @@ bg_promote() {
 
   # 5. 停止旧色（SSE 自然完成 + 前端 P1-16 重连兜底 + P1 断点保护存档）
   log "停止旧色 $ACTIVE ..."
-  bg_compose "IMAGE_TAG=x" "stop app-$ACTIVE --no-deps" 2>/dev/null && ok "旧色 $ACTIVE 已停止" || warn "停止旧色失败，可手动 docker stop $(color_name "$ACTIVE")"
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_BLUE=$TAG_BLUE IMAGE_TAG_GREEN=$TAG_GREEN" "stop app-$ACTIVE" 2>/dev/null && ok "旧色 $ACTIVE 已停止" || warn "停止旧色失败，可手动 docker stop $(color_name "$ACTIVE")"
 
   # 6. 写 deployed.json（记录切换）
   ssh "$REMOTE_HOST" "python3 -c \"

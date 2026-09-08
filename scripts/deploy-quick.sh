@@ -367,7 +367,7 @@ ok "app 容器重建完成"
 # 此处用 --no-deps 跳过依赖检查（app 已健康运行），仅确保容器存在且运行。
 log "确保 research-service 运行..."
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-  IMAGE_TAG=$SHORT_SHA \
+  IMAGE_TAG=$SHORT_SHA ACTIVE_APP_HOST=app \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d research-service --no-deps 2>&1" || warn "research-service 启动失败（深度研究功能将不可用）"
 ok "research-service 就绪"
 
@@ -397,7 +397,7 @@ ok "browser-vnc 就绪"
 # cron 停止期间 16 个定时任务（canary-eval/intel-heartbeat/expire-leases 等）全部静默缺失。
 log "确保 cron 运行..."
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-  IMAGE_TAG=$SHORT_SHA \
+  IMAGE_TAG=$SHORT_SHA ACTIVE_APP_HOST=app \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d cron --no-deps 2>&1" || warn "cron 启动失败（16 个定时任务将不执行）"
 ok "cron 就绪"
 
