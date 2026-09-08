@@ -1,0 +1,283 @@
+/**
+ * 生产环境 Runtime 心跳发射器（修复蓝端"幽灵租约"问题）
+ *
+ * 背景（2026-09-08 蓝端人工测试）：
+ * - 生产环境 NODE_ENV=production 下 mock-heartbeat-emitter 静默 no-op，
+ *   /api/runtime/leases 创建的租约成为"幽灵租约"（仅 DB 记录，无心跳、无沙盒探测），
+ *   /settings/runtime 页面实例计数恒为 0，无法验证沙盒 Hermes / OpenClaw 连通性。
+ *
+ * 职责：
+ * - startRuntimeHeartbeatEmitter：每 15s 用真实进程指标（process-metrics）写
+ *   RuntimeHeartbeat + 更新 RuntimeInstance.lastHeartbeatAt + emit runtime.heartbeat
+ *   RuntimeEvent（SSE 推送）+ 落 ExecutionEvent
+ * - stopRuntimeHeartbeatEmitter / stopAllRuntimeHeartbeatEmitters：断开与终止时清理
+ * - probeSandboxConnectivity：对独立版本沙盒（Hermes 记忆桥接 + OpenClaw Gateway）
+ *   做真实网络探测，返回结构化结果供 API 与 UI 展示
+ *
+ * 治理对齐（AGENTS.md）：
+ * - §3.4 receipt：RuntimeHeartbeat.heartbeatId 即为采样 receipt
+ * - §3.5 Fail-safe：单次心跳异常仅 logger.error，不中断定时器循环
+ * - §3.6 事件：runtime.heartbeat 事件同时推 SSE 与落 ExecutionEvent（不造假事件）
+ *
+ * @module apps/web
+ */
+
+import { logger } from "@/lib/logger"
+import { emitHeartbeatSample } from "./mock-heartbeat-emitter"
+import { hermesClient } from "@/lib/server/adapters/hermes/client"
+import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
+import { ADAPTER_CONFIG } from "@/lib/server/config/adapter-config"
+
+/** 生产心跳间隔。健康推导阈值为 >30s degraded / >120s unavailable，15s 留出 2 个采样余量。 */
+const HEARTBEAT_INTERVAL_MS = 15_000
+
+/** 沙盒探测超时（Gateway HTTP 探测，与 /api/health 的探测口径一致）。 */
+const GATEWAY_PROBE_TIMEOUT_MS = 2_000
+
+/** MCP / Skills CLI 探测超时（CLI 冷启动需初始化 SQLite，预留裕量）。 */
+const CLI_PROBE_TIMEOUT_MS = 20_000
+
+/** runtimeId → setInterval handle 映射（单例，进程级）。 */
+const emitters = new Map<string, NodeJS.Timeout>()
+
+// ============================================================
+// 心跳发射
+// ============================================================
+
+/**
+ * 启动指定 runtime 的生产心跳发射器。
+ *
+ * 幂等保护：若已存在 emitter，先 stop 再 start。
+ * 立即推一帧（满足"创建租约后立刻看到心跳"），随后按固定间隔采集。
+ */
+export function startRuntimeHeartbeatEmitter(
+  runtimeId: string,
+  workspaceId: string,
+): void {
+  if (emitters.has(runtimeId)) {
+    stopRuntimeHeartbeatEmitter(runtimeId)
+  }
+
+  void emitHeartbeatSample(runtimeId, workspaceId)
+
+  const handle = setInterval(() => {
+    void emitHeartbeatSample(runtimeId, workspaceId)
+  }, HEARTBEAT_INTERVAL_MS)
+
+  emitters.set(runtimeId, handle)
+  logger.info("[runtime-heartbeat] 启动生产心跳 emitter", {
+    runtimeId,
+    workspaceId,
+    intervalMs: HEARTBEAT_INTERVAL_MS,
+    totalEmitters: emitters.size,
+  })
+}
+
+/** 停止指定 runtime 的心跳发射器。 */
+export function stopRuntimeHeartbeatEmitter(runtimeId: string): void {
+  const handle = emitters.get(runtimeId)
+  if (handle) {
+    clearInterval(handle)
+    emitters.delete(runtimeId)
+    logger.info("[runtime-heartbeat] 停止 emitter", {
+      runtimeId,
+      totalEmitters: emitters.size,
+    })
+  }
+}
+
+/** 停止所有 emitter（graceful shutdown / 测试清理）。 */
+export function stopAllRuntimeHeartbeatEmitters(): void {
+  for (const [runtimeId, handle] of emitters) {
+    clearInterval(handle)
+    logger.info("[runtime-heartbeat] shutdown emitter", { runtimeId })
+  }
+  emitters.clear()
+}
+
+/** 当前活跃 emitter 数量（健康检查用）。 */
+export function getActiveRuntimeHeartbeatEmitterCount(): number {
+  return emitters.size
+}
+
+// ============================================================
+// 沙盒连通性探测
+// ============================================================
+
+/** 单项探测结果。 */
+export interface SandboxProbeResult {
+  ok: boolean
+  latencyMs: number
+  error: string | null
+}
+
+/** Hermes 侧探测结果（健康 + 记忆读探测）。 */
+export interface HermesProbeResult extends SandboxProbeResult {
+  version: string
+  /** 记忆体系读探测：ok=true 表示记忆桥接读链路完整可用 */
+  memoryRead: { ok: boolean; error: string | null }
+}
+
+/** OpenClaw 侧探测结果（Gateway + MCP + Skills）。 */
+export interface OpenClawProbeResult extends SandboxProbeResult {
+  /** MCP server 清单（探测失败时为 null） */
+  mcpServers: Array<{ name: string; transport?: string }> | null
+  /** 技能清单（探测失败时为 null） */
+  skills: Array<{ name: string }> | null
+}
+
+export interface SandboxConnectivityResult {
+  hermes: HermesProbeResult
+  openclaw: OpenClawProbeResult
+  checkedAt: string
+}
+
+/**
+ * 探测独立版本沙盒连通性（Hermes 记忆桥接 + OpenClaw Gateway/CLI）。
+ *
+ * - Hermes：GET {HERMES_API_URL}/v{version}/health（hermesClient.healthCheck，
+ *   不经过 Mock 层）+ 记忆读探测（readMemory 只读操作，不污染记忆库）
+ * - OpenClaw Gateway：ws:// → http:// + /health TCP 可达性探测
+ *   （Gateway 无 /health 端点时 404 亦视为可达，与 /api/health 口径一致）
+ * - OpenClaw MCP/Skills：CLI bridge（openclaw mcp list --json / skills list --json）
+ *
+ * 所有探测并行执行、内部捕获异常，绝不抛出（Fail-safe）。
+ */
+export async function probeSandboxConnectivity(): Promise<SandboxConnectivityResult> {
+  const [hermes, openclaw] = await Promise.all([
+    probeHermes(),
+    probeOpenClaw(),
+  ])
+  return { hermes, openclaw, checkedAt: new Date().toISOString() }
+}
+
+/** Hermes 侧探测：健康 + 记忆读链路。 */
+async function probeHermes(): Promise<HermesProbeResult> {
+  const start = Date.now()
+  const health = await hermesClient.healthCheck()
+  const latencyMs = health.latencyMs || Date.now() - start
+
+  // 记忆体系读探测：只读操作，验证 /v0.21.0/memory/read 链路完整性
+  let memoryRead: HermesProbeResult["memoryRead"]
+  if (health.ok) {
+    try {
+      await hermesClient.readMemory({
+        level: "long",
+        key: "sandbox-connectivity-probe",
+      })
+      memoryRead = { ok: true, error: null }
+    } catch (err) {
+      memoryRead = {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  } else {
+    memoryRead = { ok: false, error: "Hermes 服务不可达，跳过记忆读探测" }
+  }
+
+  return {
+    ok: health.ok,
+    latencyMs,
+    version: health.version,
+    error: health.ok ? null : `HTTP 探测失败（${ADAPTER_CONFIG.hermes.baseUrl}）`,
+    memoryRead,
+  }
+}
+
+/** OpenClaw 侧探测：Gateway 可达性 + MCP 清单 + Skills 清单。 */
+async function probeOpenClaw(): Promise<OpenClawProbeResult> {
+  const start = Date.now()
+  const gatewayUrl =
+    process.env.OPENCLAW_GATEWAY_URL ?? "ws://127.0.0.1:18789"
+
+  // 1. Gateway TCP 可达性（ws→http 探测，与 /api/health 完全同口径）
+  let gatewayOk = false
+  let gatewayError: string | null = null
+  try {
+    const httpUrl =
+      gatewayUrl.replace(/^ws/, "http").replace(/\/$/, "") + "/health"
+    const res = await fetch(httpUrl, {
+      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
+    })
+    gatewayOk = res.ok || res.status === 404
+    if (!gatewayOk) gatewayError = `HTTP ${res.status}`
+  } catch (err) {
+    gatewayError = err instanceof Error ? err.message : String(err)
+  }
+
+  // 2. MCP / Skills 清单（CLI bridge，Gateway 不可达时跳过以免白等超时）
+  let mcpServers: OpenClawProbeResult["mcpServers"] = null
+  let skills: OpenClawProbeResult["skills"] = null
+  let cliError: string | null = null
+  if (gatewayOk) {
+    const client = createGatewayClient({ timeoutMs: CLI_PROBE_TIMEOUT_MS })
+    const [mcpRes, skillsRes] = await Promise.allSettled([
+      client.listMCPServers(),
+      client.listSkills({ timeoutMs: CLI_PROBE_TIMEOUT_MS }),
+    ])
+
+    if (mcpRes.status === "fulfilled") {
+      mcpServers = parseMcpServers(mcpRes.value)
+      if (!mcpServers) cliError = "MCP list 响应解析失败"
+    } else {
+      cliError =
+        mcpRes.reason instanceof Error ? mcpRes.reason.message : String(mcpRes.reason)
+    }
+
+    if (skillsRes.status === "fulfilled") {
+      skills = (skillsRes.value.skills ?? [])
+        .map((s) => ({ name: String(s.name ?? "") }))
+        .filter((s) => s.name)
+    } else if (!cliError) {
+      cliError =
+        skillsRes.reason instanceof Error
+          ? skillsRes.reason.message
+          : String(skillsRes.reason)
+    }
+  } else {
+    cliError = "Gateway 不可达，跳过 MCP/Skills 探测"
+  }
+
+  return {
+    ok: gatewayOk,
+    latencyMs: Date.now() - start,
+    error: gatewayError ?? cliError,
+    mcpServers,
+    skills,
+  }
+}
+
+/**
+ * 解析 openclaw mcp list --json 输出。
+ * 容错多种返回形态：{ servers: [...] } / { mcpServers: [...] } / 裸数组 / 混入日志行。
+ */
+function parseMcpServers(
+  raw: string,
+): OpenClawProbeResult["mcpServers"] {
+  try {
+    const jsonMatch = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/)
+    if (!jsonMatch) return null
+    const parsed: unknown = JSON.parse(jsonMatch[0])
+    const list: unknown[] | null = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === "object" && parsed !== null
+        ? ((parsed as Record<string, unknown>).servers ??
+          (parsed as Record<string, unknown>).mcpServers ??
+          null) as unknown[] | null
+        : null
+    if (!Array.isArray(list)) return null
+    return list
+      .map((item) => {
+        if (typeof item === "string") return { name: item }
+        const rec = item as Record<string, unknown>
+        return {
+          name: String(rec.name ?? rec.serverName ?? ""),
+          transport: typeof rec.transport === "string" ? rec.transport : undefined,
+        }
+      })
+      .filter((s) => s.name)
+  } catch {
+    return null
+  }
+}

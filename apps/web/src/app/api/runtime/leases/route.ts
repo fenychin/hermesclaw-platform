@@ -33,6 +33,11 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { withRBAC } from "@/lib/server/api-handler"
 import { startMockHeartbeatEmitter, emitLeaseEvent } from "@/lib/server/runtime/mock-heartbeat-emitter"
+import {
+  startRuntimeHeartbeatEmitter,
+  probeSandboxConnectivity,
+  type SandboxConnectivityResult,
+} from "@/lib/server/runtime/runtime-heartbeat-emitter"
 import { RUNTIME_LEASE_CONTRACT_VERSION as CONTRACT_VERSION, DEFAULT_PROVIDER_VERSION } from "@/lib/server/contract-versions"
 
 const BodySchema = z.object({
@@ -145,19 +150,46 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     },
   })
 
-  // 4. 启动 mock heartbeat emitter（每 5s 写 RuntimeHeartbeat + emit RuntimeEvent）
+  // 4. 心跳发射器（按环境分派）
+  // dev：mock emitter（5s 演示节奏）
   // P1-2.1 修复：仅 dev 环境启动；生产环境不应启动 mock 心跳
+  // 2026-09-08 蓝端修复：生产环境改用 runtime-heartbeat-emitter（真实进程指标 15s 心跳），
+  //   并对沙盒 Hermes / OpenClaw 做真实连通性探测 —— 此前生产只建 DB 租约记录（幽灵租约），
+  //   /settings/runtime 实例计数恒为 0，无法验证沙盒修复能力。
+  let connectivity: SandboxConnectivityResult | null = null
   if (process.env.NODE_ENV !== "production") {
     startMockHeartbeatEmitter(runtimeId, workspaceId)
+  } else {
+    connectivity = await probeSandboxConnectivity()
+    startRuntimeHeartbeatEmitter(runtimeId, workspaceId)
+
+    // 将探测结果反映到 RuntimeInstance 状态：
+    // - 双侧可达 → healthy；任一侧不可达 → degraded（保留实例但标黄提示）
+    const sandboxOk = connectivity.hermes.ok && connectivity.openclaw.ok
+    await prisma.runtimeInstance.updateMany({
+      where: { runtimeId },
+      data: { status: sandboxOk ? "healthy" : "degraded" },
+    })
+    if (!sandboxOk) {
+      logger.warn("[POST /api/runtime/leases] 沙盒连通性探测异常", {
+        action: "lease.granted.sandbox_probe_degraded",
+        runtimeId,
+        hermesOk: connectivity.hermes.ok,
+        openclawOk: connectivity.openclaw.ok,
+        hermesError: connectivity.hermes.error,
+        openclawError: connectivity.openclaw.error,
+      })
+    }
   }
 
-  // 5. emit lease 事件（§3.6 事件清单）
+  // 5. emit lease 事件（§3.6 事件清单；生产环境附带沙盒连通性，供前端即时展示）
   emitLeaseEvent("runtime.lease.granted", runtimeId, workspaceId, {
     leaseId,
     capabilityKey,
     leaseMode,
     grantedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
+    ...(connectivity ? { sandboxConnectivity: connectivity } : {}),
   })
 
   // P1-3.1 修复：补写 ExecutionEvent（runtime.lease.granted 落库）
@@ -216,7 +248,9 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       status: "granted",
       idempotency: "fresh",
       idempotencyKey,
-      heartbeatMode: process.env.NODE_ENV !== "production" ? ("demo" as const) : ("none" as const),
+      // 2026-09-08 蓝端修复：生产环境返回真实心跳模式 + 沙盒连通性探测结果
+      heartbeatMode: process.env.NODE_ENV !== "production" ? ("demo" as const) : ("process-metrics" as const),
+      ...(connectivity ? { sandboxConnectivity: connectivity } : {}),
     },
   })
 }, "MEMBER")

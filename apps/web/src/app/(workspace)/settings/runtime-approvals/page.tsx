@@ -17,7 +17,7 @@ import {
   useRuntimeApprovals,
   useRuntimeApprovalActions,
 } from "@/hooks/use-runtime-approvals"
-import { useWorkspaceData } from "@/hooks/use-workspace"
+import { useUser } from "@/hooks/use-user"
 import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
 import { toast } from "sonner"
 import {
@@ -87,9 +87,9 @@ function formatCountdown(ms: number): string {
 }
 
 export default function RuntimeApprovalsPage() {
-  const { workspace } = useWorkspaceData()
-  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作 queryKey 隔离）
-  const workspaceId = workspace?.id ?? ""
+  // 2026-09-08 蓝端修复：workspaceId 改从 useUser Zustand store 读取（AppShell 注入）。
+  // 此前 useWorkspaceData().workspace.id 恒为空字符串，queryKey 永远相同且服务端查询隔离失效。
+  const workspaceId = useUser((s) => s.workspaceId)
 
   const [statusFilter, setStatusFilter] = useState<"pending" | "all">("pending")
   const [domainFilter, setDomainFilter] = useState<"all" | Domain>("all")
@@ -126,11 +126,13 @@ export default function RuntimeApprovalsPage() {
     id: string,
     decision: "approved" | "rejected",
   ) => {
-    // M8 关键约束：直接在控制台拒绝也是高风险行为（MEMBER），这里假设
-    // workspace 提供 role（暂时用 workspace ownerId 占位）
-    if (!workspace) return
+    // M8 关键约束：直接在控制台拒绝也是高风险行为（MEMBER）。
+    // 2026-09-08 蓝端修复：原 workspace 引用随 useWorkspaceData 移除；
+    // 服务端 decide 路由通过 actorFromSession() 自行推导操作人，
+    // decidedBy 参数服务端 BodySchema 不消费，仅作占位透传。
+    if (!workspaceId) return
     const reason = decision === "rejected" ? "M8 演示拒绝" : undefined
-    const ok = await decide(id, decision, workspace.id, reason)
+    const ok = await decide(id, decision, workspaceId, reason)
     if (ok) {
       toast.success(`Runtime 审批已${decision === "approved" ? "批准" : "拒绝"}`)
       refresh()

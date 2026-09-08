@@ -111,10 +111,16 @@ export const POST = withRBAC(async (
     data: { status: "draining" },
   })
 
-  // 5. 停止该 runtime 的 mock heartbeat emitter
-  // P1-2.1 修复：仅 dev 环境操作（生产环境根本不会启动 emitter）
+  // 5. 停止该 runtime 的心跳 emitter（dev mock / 生产 process-metrics 两种模式）
+  // P1-2.1 修复 + 2026-09-08 蓝端修复：生产环境现在由 runtime-heartbeat-emitter 供心跳，
+  //   断开时必须同步停止，否则产生幽灵心跳。
   if (process.env.NODE_ENV !== "production") {
     stopMockHeartbeatEmitter(lease.runtimeId)
+  } else {
+    const { stopRuntimeHeartbeatEmitter } = await import(
+      "@/lib/server/runtime/runtime-heartbeat-emitter"
+    )
+    stopRuntimeHeartbeatEmitter(lease.runtimeId)
   }
 
   const reclaimedAt = new Date()

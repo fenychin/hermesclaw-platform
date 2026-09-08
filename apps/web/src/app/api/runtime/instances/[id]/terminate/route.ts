@@ -112,7 +112,9 @@ const terminateExecutor: RuntimeApprovalExecutor = async (req) => {
     return result
   })
 
-  // 4. dev 环境停止 mock heartbeat emitter（动态 import 避免生产环境顶层 throw 污染）
+  // 4. 停止心跳 emitter（dev mock / 生产 process-metrics 两种模式）
+  //    动态 import 避免生产环境加载 dev-only 模块
+  //    2026-09-08 蓝端修复：生产环境由 runtime-heartbeat-emitter 供心跳，终止时同步停止
   if (process.env.NODE_ENV !== "production") {
     try {
       const { stopMockHeartbeatEmitter } = await import("@/lib/server/runtime/mock-heartbeat-emitter")
@@ -120,6 +122,19 @@ const terminateExecutor: RuntimeApprovalExecutor = async (req) => {
     } catch (err) {
       // Fail-safe：emitter 停止失败不阻断主流程
       logger.warn("[terminateExecutor] stopMockHeartbeatEmitter 失败（已忽略）", {
+        runtimeId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  } else {
+    try {
+      const { stopRuntimeHeartbeatEmitter } = await import(
+        "@/lib/server/runtime/runtime-heartbeat-emitter"
+      )
+      stopRuntimeHeartbeatEmitter(runtimeId)
+    } catch (err) {
+      // Fail-safe：emitter 停止失败不阻断主流程
+      logger.warn("[terminateExecutor] stopRuntimeHeartbeatEmitter 失败（已忽略）", {
         runtimeId,
         error: err instanceof Error ? err.message : String(err),
       })

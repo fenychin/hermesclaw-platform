@@ -126,10 +126,10 @@ export function startMockHeartbeatEmitter(
   }
 
   /** 立即推一帧（满足"创建后立刻看到心跳"）。 */
-  void emitHeartbeat(runtimeId, workspaceId)
+  void emitHeartbeatSample(runtimeId, workspaceId)
 
   const handle = setInterval(() => {
-    void emitHeartbeat(runtimeId, workspaceId)
+    void emitHeartbeatSample(runtimeId, workspaceId)
   }, HEARTBEAT_INTERVAL_MS)
 
   emitters.set(runtimeId, handle)
@@ -190,8 +190,12 @@ export function getActiveEmitterCount(): number {
  * 写一行 RuntimeHeartbeat + 同步 RuntimeInstance.lastHeartbeatAt + emit RuntimeEvent。
  *
  * Fail-safe：所有异常仅 console.error，不抛出（防止破坏定时器循环）。
+ *
+ * 2026-09-08 蓝端修复：更名为 emitHeartbeatSample 并导出 —— 本函数已在
+ * K-10+K-11 升级中改用 process-metrics 真实进程采集（非 mock 随机数），
+ * 生产环境 runtime-heartbeat-emitter 复用同一采样逻辑，保证 dev/prod 心跳语义一致。
  */
-async function emitHeartbeat(
+export async function emitHeartbeatSample(
   runtimeId: string,
   workspaceId: string,
 ): Promise<void> {

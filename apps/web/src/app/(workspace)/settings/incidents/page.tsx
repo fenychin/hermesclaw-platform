@@ -34,7 +34,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
-import { useWorkspaceData } from "@/hooks/use-workspace"
+import { useUser } from "@/hooks/use-user"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 
@@ -88,9 +88,9 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 export default function IncidentsPage() {
-  const { workspace } = useWorkspaceData()
-  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作 queryKey 隔离）
-  const workspaceId = workspace?.id ?? ""
+  // 2026-09-08 蓝端修复：workspaceId 改从 useUser Zustand store 读取（AppShell 注入）。
+  // 此前 useWorkspaceData().workspace.id 恒为空字符串，queryKey 永远相同且服务端查询隔离失效。
+  const workspaceId = useUser((s) => s.workspaceId)
 
   const [severityFilter, setSeverityFilter] = useState<"all" | "low" | "medium" | "high" | "critical">(
     "all",

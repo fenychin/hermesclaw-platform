@@ -18,8 +18,8 @@
 
 "use client"
 
-import { useState } from "react"
-import { useWorkspaceData } from "@/hooks/use-workspace"
+import { useEffect, useState } from "react"
+import { useUser } from "@/hooks/use-user"
 import { useRuntimeInstancesSSE } from "@/hooks/use-runtime-instances-sse"
 import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
 import { PageHeader } from "@/components/common/page-header"
@@ -91,9 +91,11 @@ const HEALTH_META: Record<
 }
 
 export default function RuntimePage() {
-  const { workspace } = useWorkspaceData()
-  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作订阅标识）
-  const workspaceId = workspace?.id?.trim() || ""
+  // 2026-09-08 蓝端修复：workspaceId 改从 useUser Zustand store 读取（AppShell 服务端注入后同步）。
+  // 此前 useWorkspaceData().workspace.id 恒为空字符串（该 hook 从不返回真实 id），
+  // 导致 useRuntimeInstancesSSE 因 workspaceId 为空直接 return：
+  // SSE 永不建立 → snapshot 永不到达 → isLoading 恒 true → 骨架屏无限转圈 + "连接中"卡死。
+  const workspaceId = useUser((s) => s.workspaceId)
 
   // M11 升级：改用 SSE 订阅（§L.3.3 真实推送 + §L.3.5 状态解耦）
   const { instances, isLoading, error, connectionStatus, refresh } =
@@ -245,6 +247,8 @@ export default function RuntimePage() {
           title="Runtime 实例状态"
           description="活跃 Runtime 实例（含进程实例与网关代理）"
         />
+        {/* 2026-09-08 蓝端修复：沙盒连通性面板 — 一键验证 Hermes 记忆桥接与网关 MCP/Skills 接入 */}
+        <SandboxConnectivityPanel />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div />
           <div className="flex items-center gap-2 self-start md:self-auto">
@@ -668,6 +672,232 @@ export default function RuntimePage() {
       </Dialog>
       </div>
     </PageTransition>
+  )
+}
+
+// ============================================================
+// 子组件：沙盒连通性面板（2026-09-08 蓝端修复 — 独立版本沙盒修复能力验证）
+// —— 一键复查 Hermes 记忆桥接 + 网关 MCP/Skills 真实接入状态（/api/runtime/sandbox-status）
+// ============================================================
+
+interface SandboxStatus {
+  hermes: {
+    ok: boolean
+    latencyMs: number
+    version: string
+    error: string | null
+    memoryRead: { ok: boolean; error: string | null }
+  }
+  openclaw: {
+    ok: boolean
+    latencyMs: number
+    error: string | null
+    mcpServers: Array<{ name: string; transport?: string }> | null
+    skills: Array<{ name: string }> | null
+  }
+  checkedAt: string
+}
+
+function SandboxConnectivityPanel() {
+  const [status, setStatus] = useState<SandboxStatus | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetchWithWorkspace("/api/runtime/sandbox-status")
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.success) {
+        throw new Error(body.error ?? `探测失败 (${res.status})`)
+      }
+      setStatus(body.data as SandboxStatus)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "沙盒状态探测失败")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 首次挂载自动探测一次
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  const allOk = status ? status.hermes.ok && status.openclaw.ok : null
+
+  return (
+    <div
+      data-testid="sandbox-connectivity-panel"
+      className="border border-border rounded-lg bg-card p-4 space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Plug className="size-4 text-primary" />
+          <span className="text-sm font-semibold">沙盒连通性</span>
+          <span className="text-[11px] text-muted-foreground">
+            Hermes 记忆桥接 + 网关 MCP / 技能库
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {allOk !== null && (
+            <div
+              className={cn(
+                "flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold",
+                allOk
+                  ? "bg-success/15 text-success border-success/30"
+                  : "bg-warning/15 text-warning border-warning/30",
+              )}
+            >
+              <Activity className="size-3" />
+              {allOk ? "双侧可达" : "存在不可达项"}
+            </div>
+          )}
+          <button
+            onClick={refresh}
+            disabled={loading}
+            data-testid="sandbox-connectivity-refresh"
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+            重新探测
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="text-xs text-danger border border-danger/30 bg-danger/5 rounded-lg px-3 py-2">
+          探测失败：{error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {/* Hermes 侧 */}
+        <div className="border border-border/60 rounded-lg p-3 space-y-2 bg-brand-blue/5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <Box className="size-3.5 text-brand-blue" />
+              {DOMAIN_LABEL.hermes} 记忆桥接
+            </div>
+            <StatusMiniPill ok={status?.hermes.ok ?? null} loading={loading && !status} />
+          </div>
+          {status ? (
+            <>
+              <ProbeRow label="延迟" value={`${status.hermes.latencyMs}ms`} />
+              <ProbeRow label="契约版本" value={`v${status.hermes.version}`} />
+              <ProbeRow
+                label="记忆读链路"
+                value={
+                  status.hermes.memoryRead.ok
+                    ? "已打通"
+                    : `异常：${status.hermes.memoryRead.error ?? "unknown"}`
+                }
+                ok={status.hermes.memoryRead.ok}
+              />
+              {status.hermes.error && (
+                <div className="text-[10px] text-warning">{status.hermes.error}</div>
+              )}
+            </>
+          ) : (
+            <div className="h-14 bg-accent/30 rounded animate-pulse" />
+          )}
+        </div>
+
+        {/* 网关侧 */}
+        <div className="border border-border/60 rounded-lg p-3 space-y-2 bg-brand/5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <TerminalIcon className="size-3.5 text-brand" />
+              {DOMAIN_LABEL.openclaw} 网关
+            </div>
+            <StatusMiniPill ok={status?.openclaw.ok ?? null} loading={loading && !status} />
+          </div>
+          {status ? (
+            <>
+              <ProbeRow label="延迟" value={`${status.openclaw.latencyMs}ms`} />
+              <ProbeRow
+                label="MCP 服务器"
+                value={
+                  status.openclaw.mcpServers
+                    ? `${status.openclaw.mcpServers.length} 个${
+                        status.openclaw.mcpServers.length > 0
+                          ? `：${status.openclaw.mcpServers.slice(0, 4).map((s) => s.name).join("、")}${status.openclaw.mcpServers.length > 4 ? "…" : ""}`
+                          : "（未配置）"
+                      }`
+                    : `读取失败：${status.openclaw.error ?? "unknown"}`
+                }
+                ok={!!status.openclaw.mcpServers}
+              />
+              <ProbeRow
+                label="技能库"
+                value={
+                  status.openclaw.skills
+                    ? `${status.openclaw.skills.length} 个已接入`
+                    : "读取失败"
+                }
+                ok={!!status.openclaw.skills}
+              />
+              {status.openclaw.error && !status.openclaw.mcpServers && (
+                <div className="text-[10px] text-warning">{status.openclaw.error}</div>
+              )}
+            </>
+          ) : (
+            <div className="h-14 bg-accent/30 rounded animate-pulse" />
+          )}
+        </div>
+      </div>
+
+      {status && (
+        <div className="text-[10px] text-muted-foreground">
+          上次探测：{new Date(status.checkedAt).toLocaleString()}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 单项状态小徽章。 */
+function StatusMiniPill({ ok, loading }: { ok: boolean | null; loading: boolean }) {
+  if (loading) {
+    return <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+  }
+  if (ok === null) {
+    return (
+      <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
+        待探测
+      </span>
+    )
+  }
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border font-bold",
+        ok
+          ? "bg-success/15 text-success border-success/30"
+          : "bg-danger/15 text-danger border-danger/30",
+      )}
+    >
+      {ok ? <Wifi className="size-3" /> : <WifiOff className="size-3" />}
+      {ok ? "可达" : "不可达"}
+    </span>
+  )
+}
+
+/** 单行探测指标。 */
+function ProbeRow({ label, value, ok }: { label: string; value: string; ok?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-3 text-[11px]">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span
+        className={cn(
+          "font-mono text-right",
+          ok === undefined ? "text-foreground" : ok ? "text-success" : "text-danger",
+        )}
+      >
+        {value}
+      </span>
+    </div>
   )
 }
 
