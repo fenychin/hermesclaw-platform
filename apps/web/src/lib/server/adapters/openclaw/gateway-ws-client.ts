@@ -346,10 +346,13 @@ export class GatewayWsClient {
     opts?: { timeoutMs?: number },
   ): Promise<T> {
     const ws = this.ws
-    // 握手期的 connect 帧属于「建立期帧」：此时 state=connecting（hello-ok 后才置
-    // connected），不能套用已连接守卫，否则每轮握手都会被自己拦截（2026-09-08 生产
-    // 候选验证发现的回归：旧 gateway-client 无此守卫，green 可连；新 client 全被拒）。
-    const isHandshakeConnect = method === "connect" && this.state === "connecting"
+    // 握手期的 connect 帧属于「建立期帧」：此时 state=connecting/reconnecting
+    // （hello-ok 后才置 connected），不能套用已连接守卫，否则每轮握手都会被
+    // 自己拦截（2026-09-08 生产候选验证发现的回归：旧 gateway-client 无此守卫，
+    // green 可连；新 client 全被拒）。重连轮次 state 为 reconnecting，同样需放行。
+    const isHandshakeConnect =
+      method === "connect" &&
+      (this.state === "connecting" || this.state === "reconnecting")
     if (
       !ws ||
       ws.readyState !== WebSocket.OPEN ||
