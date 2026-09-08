@@ -27,6 +27,7 @@
 .DS_Store
 *.pem
 HermesClaw_VibeCoding_Prompts.md
+REVIEW_REPORT.md
 
 # user uploaded files
 /public/uploads/
@@ -112,6 +113,7 @@ apps/web/.tmp-pw/
 
 # 本地临时调试与度量产物（.tmp-* 目录，不入仓）
 apps/web/.tmp-*/
+.tmp-shim/
 
 # 临时 lint/tsc 调试输出（本地诊断用，不入仓）
 apps/web/lint_*.txt
