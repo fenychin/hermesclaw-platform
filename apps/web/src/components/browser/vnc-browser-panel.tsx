@@ -139,11 +139,12 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.showDotCursor = true;
-      // 质量参数优化（2026-09-08 蓝端验收调优：容器分辨率已提升至 1600x900）：
-      // qualityLevel=6：中高质量（JPEG 压缩适中，清晰度优先，配合 900p 分辨率）
-      // compressionLevel=6：高压缩级别（Tight 编码压缩彻底，控制公网带宽）
-      rfb.qualityLevel = 6;
-      rfb.compressionLevel = 6;
+      // 质量参数优化（2026-09-08 基于容器内实测二次调优：全屏动画 hextile 4.1Mbps、
+      // raw 全帧 5.8MB 超 11Mbps 公网管道、动画期间 2 核 CPU 打满且 87% 墙钟时间被限流）：
+      // qualityLevel=4：降低 JPEG 质量，显著减少字节量与编码开销（900p 下视觉损失可接受）
+      // compressionLevel=8：提高 zlib 压缩比，用少量编码 CPU 换取更少公网传输字节
+      rfb.qualityLevel = 4;
+      rfb.compressionLevel = 8;
 
       rfbRef.current = rfb;
 
