@@ -76,7 +76,7 @@ describe("buildMobileDigest 关键章节提取", () => {
     expect(digest.wecomMarkdown.length).toBeLessThanOrEqual(900)
   })
 
-  it("feishuCard：green 模板 + 摘要/要点元素 + note + 查看按钮", () => {
+  it("feishuCard：green 模板 + 摘要/要点元素 + note（无跳转按钮，2026-09-09）", () => {
     expect(digest.feishuCard.header.template).toBe("green")
     const contents = JSON.stringify(digest.feishuCard.elements)
     expect(contents).toContain("📌 摘要")
@@ -84,12 +84,12 @@ describe("buildMobileDigest 关键章节提取", () => {
     const tags = digest.feishuCard.elements.map((e) => e.tag)
     expect(tags).toContain("hr")
     expect(tags).toContain("note")
-    expect(tags).toContain("action")
-    const action = digest.feishuCard.elements.find((e) => e.tag === "action") as {
-      actions: { url: string; text: { content: string } }[]
-    }
-    expect(action.actions[0].url).toBe("https://example.com/report")
-    expect(action.actions[0].text.content).toBe("查看完整报告")
+    // 「查看完整报告」action 按钮已移除，不再生成可跳转 url
+    expect(tags).not.toContain("action")
+    const urls = JSON.stringify(digest.feishuCard.elements).match(/"url":\s*"([^"]+)"/g)
+    expect(urls).toBeNull()
+    // detailUrl 以 note 文本形式展示（不可点击，仅展示辅助信息）
+    expect(contents).toContain(digest.detailUrl!)
   })
 })
 

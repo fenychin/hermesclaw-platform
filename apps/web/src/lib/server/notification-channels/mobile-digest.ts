@@ -243,17 +243,13 @@ export function buildMobileDigest(input: MobileDigestInput): MobileDigest {
     tag: "note",
     elements: [{ tag: "plain_text", content: noteText }],
   });
+  // 2026-09-09：移除「查看完整报告」action 按钮 —— 跳转目标（列表页/登录页）
+  // 与用户期望（直接查看本次推送的详细内容）不符，且卡片已含完整摘要与要点，
+  // 无需再引导跳转。detailUrl 仍保留，仅用于纯文本/企微 markdown 的附加链接。
   if (detailUrl) {
     cardElements.push({
-      tag: "action",
-      actions: [
-        {
-          tag: "button",
-          text: { tag: "plain_text", content: "查看完整报告" },
-          type: "primary",
-          url: detailUrl,
-        },
-      ],
+      tag: "note",
+      elements: [{ tag: "plain_text", content: `🔗 ${detailUrl}` }],
     });
   }
 
