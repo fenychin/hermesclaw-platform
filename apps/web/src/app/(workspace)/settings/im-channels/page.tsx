@@ -43,6 +43,7 @@ import { isWritable, type WorkspaceRole } from "@/lib/workspace-roles";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ImQrAuthPanel } from "@/app/(workspace)/workspace/automations/_components/notification-auth-dialog";
 
 // ============================================================
 // 渠道类型与凭据字段定义（对齐 channel-accounts.ts CREDENTIAL_SCHEMAS）
@@ -162,6 +163,9 @@ function ChannelUpsertDialog({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  // 两段式：form = 凭据配置；qr = 保存成功后的扫码授权（仅飞书/企微）。
+  // 统一入口：设置页一站式完成「凭据 + 扫码绑定」，自动化页只读展示连接状态。
+  const [phase, setPhase] = useState<"form" | "qr">("form");
 
   // 切换渠道时重置凭据字段
   const handleChannelChange = (next: ImChannel) => {
@@ -188,6 +192,7 @@ function ChannelUpsertDialog({
   const requiredFields = visibleFields.filter((f) => f.required !== false);
   const filledRequiredCount = requiredFields.filter((f) => (fields[f.key] ?? "").trim().length > 0).length;
   const canSubmit = !submitting && filledRequiredCount === requiredFields.length;
+  const isIMChannel = channel === "feishu" || channel === "wecom";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,9 +220,14 @@ function ChannelUpsertDialog({
       if (!res.ok || !json.success) {
         throw new Error(json.error ?? `HTTP ${res.status}`);
       }
-      toast.success(`${CHANNEL_LABELS[channel]} 渠道已保存（凭据已加密落库）`);
-      onOpenChange(false);
+      toast.success(`${CHANNEL_LABELS[channel]} 凭据已保存（已加密落库）`);
       onSaved();
+      if (isIMChannel) {
+        // 飞书/企微：不关弹窗，同弹窗进入"扫码授权"阶段，一站式完成绑定
+        setPhase("qr");
+      } else {
+        onOpenChange(false);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -225,7 +235,50 @@ function ChannelUpsertDialog({
     }
   };
 
+  // 扫码授权成功：绑定完成（ImUserBinding 已连上），关闭弹窗即可
+  const handleQrConnected = () => {
+    toast.success(`已绑定，任务结果将推送到你的${CHANNEL_LABELS[channel]}账号`);
+    onOpenChange(false);
+  };
+
+  // 跳过扫码：凭据已生效，稍后可在「自动化」页通知渠道或重新配置时完成绑定
+  const handleSkipQr = () => {
+    onOpenChange(false);
+  };
+
   const meta = CHANNEL_META[channel];
+
+  // 第二阶段：扫码授权（凭据已保存，仅飞书/企微进入本阶段）
+  if (phase === "qr" && isIMChannel) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
+        <div className="w-full max-w-md bg-card border border-border rounded-lg shadow-lg">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <span className={cn("inline-flex items-center justify-center size-7 rounded-lg", meta.accent)}>
+                <meta.icon className="size-4" />
+              </span>
+              扫码授权「{CHANNEL_LABELS[channel]}」
+            </h3>
+            <button type="button" onClick={() => onOpenChange(false)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4">
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              凭据已保存。用 {CHANNEL_LABELS[channel]} App 扫码并确认授权后，任务结果将推送到你的账号。
+            </p>
+            <ImQrAuthPanel channel={channel as "feishu" | "wecom"} onConnected={handleQrConnected} />
+            <div className="flex justify-center">
+              <ButtonText type="button" variant="ghost" onClick={handleSkipQr}>
+                稍后再扫（凭据已保存）
+              </ButtonText>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
@@ -325,6 +378,12 @@ function ChannelUpsertDialog({
               />
             </div>
           ))}
+
+          {isIMChannel && (
+            <p className="text-[10px] text-hint leading-relaxed">
+              保存后将进入扫码授权（用{CHANNEL_LABELS[channel]} App 扫码绑定任务通知推送），一站式完成接入。
+            </p>
+          )}
 
           {/* 启用开关 */}
           <div className="flex items-center justify-between gap-4 pt-1">

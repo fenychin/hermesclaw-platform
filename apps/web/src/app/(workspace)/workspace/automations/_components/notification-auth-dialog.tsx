@@ -147,7 +147,7 @@ export function NotificationAuthDialog({
                 alreadyConnected ? (
                   <ConnectedIMBody channel={channel} onConnected={onConnected} />
                 ) : (
-                  <IMAuthBody channel={channel} onConnected={onConnected} />
+                  <ImQrAuthPanel channel={channel} onConnected={onConnected} />
                 )
               ) : channel === "email" ? (
                 <EmailAuthBody onConnected={onConnected} />
@@ -181,7 +181,7 @@ function ConnectedIMBody({
 
   // 用户选择"重新授权"后才发起新连接（避免挂载即 connect 覆盖 connected 态）
   if (reAuth) {
-    return <IMAuthBody channel={channel} onConnected={onConnected} />;
+    return <ImQrAuthPanel channel={channel} onConnected={onConnected} />;
   }
 
   const handleDisconnect = async () => {
@@ -245,7 +245,7 @@ function ConnectedIMBody({
 // IM 模式：二维码 + 轮询
 // ============================================================
 
-function IMAuthBody({
+export function ImQrAuthPanel({
   channel,
   onConnected,
 }: {
