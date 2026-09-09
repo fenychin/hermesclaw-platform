@@ -51,7 +51,11 @@ interface ImChannelAccountRow {
 const FeishuCredentialsSchema = z.object({
   appId: z.string().min(1),
   appSecret: z.string().min(1),
-  verificationToken: z.string().min(1),
+  // 可选：空串视为未填写（待学习模式从 url_verification 自动捕获）
+  verificationToken: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().min(1).optional()
+  ),
 })
 
 const WecomCredentialsSchema = z.object({
@@ -417,4 +421,53 @@ export function mergeOAuthCredentials(
     return credentials
   }
   return credentials
+}
+
+/**
+ * Verification Token 学习模式：存库凭据 token 为空时，从首次 url_verification
+ * 握手 payload 中自动捕获该应用的 Verification Token 并加密落库，用户无需在
+ * 飞书开放平台手动查找复制。捕获成功后返回更新后的完整凭据（调用方用其替换
+ * 本次请求的凭据以通过验签）；不适用/已学习/失败均返回 null（fail-closed 不变）。
+ *
+ * 安全语义：仅在「token 尚未学习」这一窗口期信任 payload 中的 token，一次捕获
+ * 后即固化——后续 token 不匹配的 url_verification 一律拒绝，无法被反复篡改。
+ * window 期内若攻击者已知 appId 可抢先投毒（appId 非机密），概率与影响可控
+ * （仅影响首次保存回调地址前的窗口），生产环境默认接受该权衡。
+ */
+export async function learnVerificationToken(
+  account: { id: string; workspaceId?: string; encryptedCredentials: string },
+  rawBody: string
+): Promise<ImChannelCredentials | null> {
+  try {
+    const parsed: unknown = JSON.parse(rawBody)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+    const obj = parsed as Record<string, unknown>
+    if (obj.type !== "url_verification") return null
+    const incoming = typeof obj.token === "string" ? obj.token.trim() : ""
+    if (!incoming) return null
+    const credentials = await decryptChannelCredentials(account)
+    if (!credentials) return null
+    const stored =
+      typeof credentials.verificationToken === "string" ? credentials.verificationToken.trim() : ""
+    if (stored) return null
+    const merged: ImChannelCredentials = { ...credentials, verificationToken: incoming }
+    const validated = validateChannelCredentials("feishu", merged)
+    if (!validated.ok) return null
+    const encrypted = await encryptCredential(JSON.stringify(validated.data))
+    const hint = buildCredentialHint(validated.data)
+    await prisma.imChannelAccount.update({
+      where: { id: account.id },
+      data: { encryptedCredentials: encrypted, credentialHint: hint },
+    })
+    logger.info("[im/channel-accounts] url_verification 自动捕获 Verification Token", {
+      accountId: account.id,
+      workspaceId: account.workspaceId ?? null,
+    })
+    return validated.data
+  } catch (err) {
+    logger.warn("[im/channel-accounts] Verification Token 自动捕获失败", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  }
 }

@@ -73,6 +73,9 @@ interface PendingSession {
   verifyToken?: string;
   /** 真实 IM OAuth 的 state 参数（回调时反查 pending 会话） */
   state?: string;
+  /** 发起扫码的登录用户（OAuth 成功后自动激活该用户与授权账号的 ImUserBinding） */
+  initiatorUserId?: string;
+  initiatorRole?: string;
 }
 
 /**
@@ -149,12 +152,15 @@ export function startConnect(
   workspaceId: string,
   type: NotificationChannelType,
   origin: string,
+  initiator?: { userId: string; role: string },
 ): { session: PendingSession; binding: ChannelBinding } {
   // 清理已过期的 pending
   cleanupExpired(workspaceId);
   const session: PendingSession = {
     type,
     startedAt: Date.now(),
+    initiatorUserId: initiator?.userId,
+    initiatorRole: initiator?.role,
   };
   if (type === "feishu" && isFeishuOAuthConfigured()) {
     // 真实飞书 OAuth：二维码指向飞书官方授权页，state 用于回调时反查 pending 会话
@@ -341,15 +347,23 @@ export function completeImOAuth(
     refreshToken?: string;
     name?: string;
   },
-): ChannelBinding {
+): ChannelBinding & {
+  workspaceId: string;
+  initiatorUserId: string | null;
+  initiatorRole: string | null;
+} {
   if (type !== "feishu" && type !== "wecom") {
     throw new Error("completeImOAuth 仅支持 IM 类型");
   }
   // state 即凭证：反查匹配的 pending 会话（key 格式 `${workspaceId}::${type}`）
   let matchedWorkspaceId: string | null = null;
+  let initiatorUserId: string | null = null;
+  let initiatorRole: string | null = null;
   for (const [k, session] of pending.entries()) {
     if (k.endsWith(`::${type}`) && session.state === state) {
       matchedWorkspaceId = k.split("::")[0];
+      initiatorUserId = session.initiatorUserId ?? null;
+      initiatorRole = session.initiatorRole ?? null;
       break;
     }
   }
@@ -372,7 +386,7 @@ export function completeImOAuth(
   persist(matchedWorkspaceId);
   // 同步清理 DB 中的 pending 会话（内存已删，序列化即清空该渠道条目）
   persistPending(matchedWorkspaceId);
-  return binding;
+  return { ...binding, workspaceId: matchedWorkspaceId, initiatorUserId, initiatorRole };
 }
 
 /** 邮件 token 验证 */

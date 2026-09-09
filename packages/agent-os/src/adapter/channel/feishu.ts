@@ -43,8 +43,8 @@ export interface FeishuCredentials {
   appId: string
   /** 飞书 App Secret（用于获取 tenant_access_token）。 */
   appSecret: string
-  /** 事件订阅的 Verification Token（用于明文 JSON 模式）。 */
-  verificationToken: string
+  /** 事件订阅的 Verification Token（用于明文 JSON 模式）；学习模式捕获前可为空。 */
+  verificationToken?: string
   /** 事件订阅的 Encrypt Key（加密模式验签；未配置时普通事件 fail-closed）。 */
   encryptKey?: string
 }

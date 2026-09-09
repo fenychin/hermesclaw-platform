@@ -28,6 +28,8 @@ import {
 import {
   getWecomUserByCode,
 } from "@/lib/server/notification-channels/wecom-oauth";
+import { activateBindingFromOAuth, BindCodeError } from "@/lib/server/im/binding-codes";
+import { logger } from "@/lib/logger";
 
 const SUPPORTED = ["feishu", "wecom"] as const;
 const CHANNEL_NAME: Record<(typeof SUPPORTED)[number], string> = {
@@ -109,20 +111,14 @@ export async function GET(
         throw new Error("未获取到企业微信成员 userid");
       }
       // 企微无 per-user token：accessToken 存空，后续推送用全局 access_token + touser=userid
-      const binding = completeImOAuth(type as NotificationChannelType, state, {
+      return await finishOAuth({
+        type: "wecom",
+        state,
         openId: userInfo.userId,
         accessToken: "",
-        name: userInfo.name,
+        platformName: userInfo.name,
+        channelName: name,
       });
-      const displayName = escapeHtml(binding.displayName ?? name);
-      const greet = userInfo.name ? `你好，${escapeHtml(userInfo.name)}！` : "";
-      return pageHtml(
-        "授权成功",
-        `<div class="icon">✅</div>
-         <h1>已连接${displayName}</h1>
-         <p>${greet}回到电脑端继续，弹窗会自动关闭</p>
-         <p class="muted">将把自动化任务结果推送到你的${escapeHtml(name)}</p>`,
-      );
     }
     // 飞书：code 换 user_access_token → 获取用户信息
     const redirectUri = getFeishuRedirectUri(url.origin);
@@ -131,21 +127,15 @@ export async function GET(
     if (!userInfo.openId) {
       throw new Error("未获取到飞书用户 open_id");
     }
-    const binding = completeImOAuth(type as NotificationChannelType, state, {
+    return await finishOAuth({
+      type: "feishu",
+      state,
       openId: userInfo.openId,
       accessToken: tokenInfo.accessToken,
       refreshToken: tokenInfo.refreshToken,
-      name: tokenInfo.name || userInfo.name,
+      platformName: tokenInfo.name || userInfo.name,
+      channelName: name,
     });
-    const displayName = escapeHtml(binding.displayName ?? name);
-    const greet = userInfo.name ? `你好，${escapeHtml(userInfo.name)}！` : "";
-    return pageHtml(
-      "授权成功",
-      `<div class="icon">✅</div>
-       <h1>已连接${displayName}</h1>
-       <p>${greet}回到电脑端继续，弹窗会自动关闭</p>
-       <p class="muted">将把自动化任务结果推送到你的${escapeHtml(name)}</p>`,
-    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "未知错误";
     return pageHtml(
@@ -156,4 +146,59 @@ export async function GET(
        <p class="muted">请回到电脑端重新生成二维码</p>`,
     );
   }
+}
+
+/** OAuth 连接成功后的收尾：按 pending 会话记录的发起人自动激活 IM 用户绑定（免绑定码），并生成结果页 */
+async function finishOAuth(input: {
+  type: "feishu" | "wecom";
+  state: string;
+  openId: string;
+  accessToken: string;
+  refreshToken?: string;
+  platformName?: string | null;
+  channelName: string;
+}): Promise<Response> {
+  const result = completeImOAuth(input.type as NotificationChannelType, input.state, {
+    openId: input.openId,
+    accessToken: input.accessToken,
+    refreshToken: input.refreshToken,
+    name: input.platformName ?? undefined,
+  });
+  const displayName = escapeHtml(result.displayName ?? input.channelName);
+  const greet = input.platformName ? `你好，${escapeHtml(input.platformName)}！` : "";
+  let bindLine: string;
+  if (result.initiatorUserId) {
+    try {
+      await activateBindingFromOAuth({
+        workspaceId: result.workspaceId,
+        userId: result.initiatorUserId,
+        workspaceRole: result.initiatorRole ?? "MEMBER",
+        channel: input.type,
+        platformUserId: input.openId,
+        platformName: input.platformName,
+      });
+      bindLine = `<p>已自动绑定，现在可以直接在${escapeHtml(input.channelName)}里对话互动</p>`;
+    } catch (err) {
+      if (err instanceof BindCodeError && err.code === "ALREADY_BOUND") {
+        bindLine = `<p>该${escapeHtml(input.channelName)}账号已绑定其他用户，如需改绑请先在电脑端解绑</p>`;
+      } else {
+        logger.warn("[notification-channels] OAuth 自动绑定失败", {
+          workspaceId: result.workspaceId,
+          channel: input.type,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        bindLine = `<p class="muted">自动绑定未完成，请在电脑端使用绑定码手动绑定</p>`;
+      }
+    }
+  } else {
+    bindLine = `<p class="muted">如需 IM 互动绑定，请回到电脑端重新扫码或使用绑定码</p>`;
+  }
+  return pageHtml(
+    "授权成功",
+    `<div class="icon">✅</div>
+     <h1>已连接${displayName}</h1>
+     <p>${greet}回到电脑端继续，弹窗会自动关闭</p>
+     ${bindLine}
+     <p class="muted">将把自动化任务结果推送到你的${escapeHtml(input.channelName)}</p>`,
+  );
 }

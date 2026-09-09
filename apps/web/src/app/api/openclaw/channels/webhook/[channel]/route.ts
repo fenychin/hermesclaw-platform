@@ -66,6 +66,7 @@ import {
   findAccountForIngress,
   extractIngressAccountHints,
   decryptChannelCredentials,
+  learnVerificationToken,
   touchChannelAccount,
   type ImChannelCredentials,
 } from "@/lib/server/im/channel-accounts"
@@ -82,7 +83,11 @@ const ChannelParamSchema = z.enum(["feishu", "wecom", "telegram", "discord"])
 const FeishuCredsSchema = z.object({
   appId: z.string().min(1),
   appSecret: z.string().min(1),
-  verificationToken: z.string().min(1),
+  // 可选：未学习前为空，首次 url_verification 由 learnVerificationToken 自动捕获
+  verificationToken: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().min(1).optional()
+  ),
   // 加密模式事件验签（可选）：缺失时普通事件 fail-closed（路由层 401）
   encryptKey: z.string().optional(),
 })
@@ -148,7 +153,7 @@ function buildAdapter(
         error: {
           message: "飞书凭据不合法",
           reason: r.error.issues[0]?.message ?? "字段校验失败",
-          nextStep: "请确认 appId / appSecret / verificationToken 完整",
+          nextStep: "请确认 appId / appSecret 完整（verificationToken 可留空，首次握手自动捕获）",
         },
       }
     }
@@ -392,8 +397,8 @@ export async function POST(
 
   const resolution = await findAccountForIngress(channelTyped, workspaceIdHint, ingressHints)
   if (resolution.kind === "account") {
-    const credentials = await decryptChannelCredentials(resolution.account)
-    if (!credentials) {
+    const decrypted = await decryptChannelCredentials(resolution.account)
+    if (!decrypted) {
       await writeWebhookObservability({
         traceId,
         workspaceId: resolution.account.workspaceId,
@@ -416,6 +421,13 @@ export async function POST(
         { status: 500 }
       )
     }
+    // 学习模式：存库 Verification Token 为空且本次是飞书 url_verification 握手时，
+    // 自动捕获该应用的 token 加密落库（一次捕获后固化，之后验签 fail-closed 不变）
+    const credentials =
+      channelTyped === "feishu" &&
+      !(typeof decrypted.verificationToken === "string" && decrypted.verificationToken.trim())
+        ? ((await learnVerificationToken(resolution.account, rawBody)) ?? decrypted)
+        : decrypted
     credsJson = JSON.stringify(credentials)
     replyCredentials = credentials
     workspaceId = resolution.account.workspaceId

@@ -224,3 +224,79 @@ export async function consumeBindCode(input: {
     throw err
   }
 }
+
+/**
+ * OAuth 扫码自动绑定：用户在 Web 端发起连接并扫码授权成功后调用，
+ * 直接激活「发起人 ↔ 授权账号」的 ImUserBinding，无需再手动输入绑定码。
+ *
+ * 冲突语义与 consumeBindCode 对齐：
+ * - 平台账号已 active 且属于同一用户 → 幂等返回现有绑定
+ * - 已 active 且属于其他用户 → ALREADY_BOUND（先在 Web 端解绑）
+ */
+export async function activateBindingFromOAuth(input: {
+  workspaceId: string
+  userId: string
+  workspaceRole: string
+  channel: string
+  platformUserId: string
+  platformName?: string | null
+}): Promise<ImBindingSummary> {
+  const existingPlatformRow = await prisma.imUserBinding.findUnique({
+    where: {
+      channel_platformUserId: {
+        channel: input.channel,
+        platformUserId: input.platformUserId,
+      },
+    },
+  })
+  if (existingPlatformRow && existingPlatformRow.status === "active") {
+    if (existingPlatformRow.userId === input.userId) {
+      return toSummary(existingPlatformRow)
+    }
+    throw new BindCodeError("ALREADY_BOUND", "该 IM 账号已绑定其他用户，请先在 Web 端解绑")
+  }
+
+  // 复用旧行（历史 revoked/pending 行会占用唯一键 [channel, platformUserId]），
+  // 无旧行时优先复用同用户同工作区的 pending 绑定码行（避免堆积），否则新建
+  const target =
+    existingPlatformRow ??
+    (await prisma.imUserBinding.findFirst({
+      where: { workspaceId: input.workspaceId, userId: input.userId, status: "pending" },
+      orderBy: { bindCodeExpireAt: "desc" },
+    }))
+
+  const data = {
+    workspaceId: input.workspaceId,
+    userId: input.userId,
+    workspaceRole: input.workspaceRole,
+    channel: input.channel,
+    platformUserId: input.platformUserId,
+    platformName: input.platformName ?? target?.platformName ?? null,
+    status: "active" as const,
+    boundAt: new Date(),
+    bindCode: null,
+    bindCodeExpireAt: null,
+  }
+  try {
+    const activated = target
+      ? await prisma.imUserBinding.update({ where: { id: target.id }, data })
+      : await prisma.imUserBinding.create({ data })
+    logger.info("[im/binding-codes] OAuth 扫码自动绑定完成", {
+      workspaceId: activated.workspaceId,
+      userId: activated.userId,
+      channel: activated.channel,
+      bindingId: activated.id,
+    })
+    return toSummary(activated)
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      throw new BindCodeError("ALREADY_BOUND", "该 IM 账号已绑定其他用户，请先在 Web 端解绑")
+    }
+    throw err
+  }
+}

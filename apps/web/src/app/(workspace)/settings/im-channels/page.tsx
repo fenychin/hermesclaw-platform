@@ -68,12 +68,12 @@ const CHANNEL_META: Record<ImChannel, { icon: React.ComponentType<{ className?: 
   whatsapp: { icon: Smartphone, accent: "bg-success/10 text-success" },
 };
 
-/** 各渠道凭据表单字段（必填项） */
-const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: string; placeholder: string; secret?: boolean }>> = {
+/** 各渠道凭据表单字段（required: false 表示可留空——飞书 Verification Token 由后端首次握手自动捕获） */
+const CHANNEL_CREDENTIAL_FIELDS: Record<ImChannel, Array<{ key: string; label: string; placeholder: string; secret?: boolean; required?: boolean }>> = {
   feishu: [
     { key: "appId", label: "App ID", placeholder: "cli_xxx", secret: false },
     { key: "appSecret", label: "App Secret", placeholder: "••••••••••••", secret: true },
-    { key: "verificationToken", label: "Verification Token", placeholder: "事件订阅回调校验 Token", secret: true },
+    { key: "verificationToken", label: "Verification Token", placeholder: "可留空，首次事件握手自动捕获", secret: true, required: false },
   ],
   wecom: [
     { key: "corpId", label: "企业 ID (CorpID)", placeholder: "ww_xxx", secret: false },
@@ -177,7 +177,7 @@ function ChannelUpsertDialog({
         ? oauthMeta?.wecom.oauthConfigured === true
         : false;
 
-  // 沿用模式下需要用户填写的字段（飞书仅 Verification Token；企微零必填）
+  // 沿用模式下展示的字段（飞书仅 Verification Token，可留空自动捕获；企微零字段）
   const visibleFields: typeof CHANNEL_CREDENTIAL_FIELDS[ImChannel] =
     channel === "feishu" && oauthReuse
       ? CHANNEL_CREDENTIAL_FIELDS.feishu.filter((f) => f.key === "verificationToken")
@@ -185,14 +185,14 @@ function ChannelUpsertDialog({
         ? []
         : (CHANNEL_CREDENTIAL_FIELDS[channel] ?? []);
 
-  const requiredKeyCount = visibleFields.length;
-  const filledKeyCountUsable = visibleFields.filter((f) => (fields[f.key] ?? "").trim().length > 0).length;
-  const canSubmit = !submitting && filledKeyCountUsable === requiredKeyCount;
+  const requiredFields = visibleFields.filter((f) => f.required !== false);
+  const filledRequiredCount = requiredFields.filter((f) => (fields[f.key] ?? "").trim().length > 0).length;
+  const canSubmit = !submitting && filledRequiredCount === requiredFields.length;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) {
-      toast.error(`请填写完整的凭据字段（${filledKeyCountUsable}/${requiredKeyCount}）`);
+      toast.error(`请填写必填的凭据字段（${filledRequiredCount}/${requiredFields.length}）`);
       return;
     }
     setSubmitting(true);
@@ -300,7 +300,7 @@ function ChannelUpsertDialog({
               <Check className="size-4 text-success shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {channel === "feishu"
-                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用，仅需补充下方回调验证 Token。</>
+                  ? <>已检测到自动化已配置飞书应用凭据（App ID：<span className="font-mono text-foreground">{oauthMeta?.feishu.appId}</span>），将自动沿用；下方 Verification Token 可留空，首次事件握手时自动捕获。</>
                   : <>已检测到自动化已配置企业微信应用凭据（CorpID：<span className="font-mono text-foreground">{oauthMeta?.wecom.corpId}</span>），将自动沿用，无需再填应用密钥。</>}
               </p>
             </div>
@@ -308,7 +308,12 @@ function ChannelUpsertDialog({
           {visibleFields.map((f) => (
             <div key={f.key}>
               <label className="block text-xs font-medium text-foreground mb-1.5">
-                {f.label} <span className="text-danger">*</span>
+                {f.label}
+                {f.required === false ? (
+                  <span className="ml-1 font-normal text-hint">（可选，留空自动捕获）</span>
+                ) : (
+                  <span className="text-danger">*</span>
+                )}
               </label>
               <input
                 type={f.secret ? "password" : "text"}

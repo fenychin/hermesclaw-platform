@@ -65,7 +65,13 @@ export const POST = withRBAC<{ params: Promise<{ type: string }> }>(
       return ApiResponse.error("不支持的渠道类型", 400);
     }
     const t = type as NotificationChannelType;
-    const { session, binding } = startConnect(ctx.workspaceId, t, buildScanOrigin(req));
+    // 记录扫码发起人：OAuth 成功后回调路由据此自动激活该用户的 ImUserBinding（免绑定码）
+    const { session, binding } = startConnect(
+      ctx.workspaceId,
+      t,
+      buildScanOrigin(req),
+      ctx.userId ? { userId: ctx.userId, role: ctx.role } : undefined,
+    );
     return ApiResponse.ok({
       type: t,
       status: binding.status,
