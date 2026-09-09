@@ -424,15 +424,36 @@ export function mergeOAuthCredentials(
 }
 
 /**
- * Verification Token 学习模式：存库凭据 token 为空时，从首次 url_verification
- * 握手 payload 中自动捕获该应用的 Verification Token 并加密落库，用户无需在
- * 飞书开放平台手动查找复制。捕获成功后返回更新后的完整凭据（调用方用其替换
- * 本次请求的凭据以通过验签）；不适用/已学习/失败均返回 null（fail-closed 不变）。
+ * 从入站 payload 中提取飞书 Verification Token（仅在学习窗口内使用）。
+ * - url_verification：body.token（URL 保存握手）
+ * - v2.0 普通事件：header.token（事件订阅已保存但 url_verification 不再重发时，
+ *   普通消息事件可在此引导捕获，避免存库 token 永久为空导致验签失败）
+ * - 旧版 schema 普通事件：body 顶层 token（与 verifyPlainTextEvent 的旧版回退一致）
+ */
+function extractVerificationToken(obj: Record<string, unknown>): string {
+  if (obj.type === "url_verification") {
+    return typeof obj.token === "string" ? obj.token.trim() : ""
+  }
+  const header = obj.header
+  if (header && typeof header === "object" && !Array.isArray(header)) {
+    const token = (header as Record<string, unknown>).token
+    if (typeof token === "string") return token.trim()
+  }
+  return typeof obj.token === "string" ? obj.token.trim() : ""
+}
+
+/**
+ * Verification Token 学习模式：存库凭据 token 为空时，从 url_verification 握手
+ * 或首次普通事件 payload 中自动捕获该应用的 Verification Token 并加密落库，用户
+ * 无需在飞书开放平台手动查找复制。捕获成功后返回更新后的完整凭据（调用方用其
+ * 替换本次请求的凭据以通过验签）；不适用/已学习/失败均返回 null（fail-closed
+ * 不变）。捕获来源优先 url_verification；若平台已保存回调地址不再重发握手，则回退
+ * 到普通事件 header.token 引导捕获。
  *
  * 安全语义：仅在「token 尚未学习」这一窗口期信任 payload 中的 token，一次捕获
- * 后即固化——后续 token 不匹配的 url_verification 一律拒绝，无法被反复篡改。
- * window 期内若攻击者已知 appId 可抢先投毒（appId 非机密），概率与影响可控
- * （仅影响首次保存回调地址前的窗口），生产环境默认接受该权衡。
+ * 后即固化——后续 token 不匹配的请求一律拒绝，无法被反复篡改。window 期内若
+ * 攻击者已知 appId 可抢先投毒（appId 非机密），概率与影响可控（仅影响首次保存
+ * 回调地址前的窗口），生产环境默认接受该权衡。
  */
 export async function learnVerificationToken(
   account: { id: string; workspaceId?: string; encryptedCredentials: string },
@@ -442,8 +463,7 @@ export async function learnVerificationToken(
     const parsed: unknown = JSON.parse(rawBody)
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
     const obj = parsed as Record<string, unknown>
-    if (obj.type !== "url_verification") return null
-    const incoming = typeof obj.token === "string" ? obj.token.trim() : ""
+    const incoming = extractVerificationToken(obj)
     if (!incoming) return null
     const credentials = await decryptChannelCredentials(account)
     if (!credentials) return null
@@ -459,9 +479,10 @@ export async function learnVerificationToken(
       where: { id: account.id },
       data: { encryptedCredentials: encrypted, credentialHint: hint },
     })
-    logger.info("[im/channel-accounts] url_verification 自动捕获 Verification Token", {
+    logger.info("[im/channel-accounts] 自动捕获 Verification Token", {
       accountId: account.id,
       workspaceId: account.workspaceId ?? null,
+      source: obj.type === "url_verification" ? "url_verification" : "header_token",
     })
     return validated.data
   } catch (err) {
