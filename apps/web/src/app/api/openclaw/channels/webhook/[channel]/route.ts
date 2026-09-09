@@ -64,6 +64,7 @@ import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/
 // P0 更新：凭据落库读取（ImChannelAccount，AES-256-GCM）
 import {
   findAccountForIngress,
+  extractIngressAccountHints,
   decryptChannelCredentials,
   touchChannelAccount,
   type ImChannelCredentials,
@@ -359,7 +360,37 @@ export async function POST(
   // P1：出站回执凭据（与入站验签同源；缺失时仅跳过回执，不阻塞入站）
   let replyCredentials: ImChannelCredentials | null = null
 
-  const resolution = await findAccountForIngress(channelTyped, workspaceIdHint)
+  // 读取 body 字符串（验签需要原始字符串，避免 JSON.parse 后丢失空白）。
+  // 前置到凭据解析之前：多工作区同渠道冲突时需要 payload 内的 appId/token 线索消歧。
+  let rawBody: string
+  try {
+    rawBody = await req.text()
+  } catch {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: "读取请求体失败",
+      errorCode: "BODY_READ_FAILED",
+    })
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          message: "读取请求体失败",
+          reason: "无法读取 webhook body",
+          nextStep: "请检查请求是否完整",
+        },
+        traceId,
+      },
+      { status: 400 }
+    )
+  }
+  const ingressHints = extractIngressAccountHints(channelTyped, rawBody)
+
+  const resolution = await findAccountForIngress(channelTyped, workspaceIdHint, ingressHints)
   if (resolution.kind === "account") {
     const credentials = await decryptChannelCredentials(resolution.account)
     if (!credentials) {
@@ -402,6 +433,9 @@ export async function POST(
         status: "failed",
         detail: `渠道在 ${resolution.enabledCount} 个工作区启用，无法唯一定位凭据`,
         errorCode: "WORKSPACE_AMBIGUOUS",
+        payloadContext: {
+          payloadHintsTried: Boolean(ingressHints.appId || ingressHints.verificationToken),
+        },
       })
       return NextResponse.json(
         {
@@ -409,7 +443,7 @@ export async function POST(
           error: {
             message: "渠道凭据归属多个工作区",
             reason: `${resolution.enabledCount} 个工作区启用了 ${channelTyped} 渠道`,
-            nextStep: "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区",
+            nextStep: "请在请求头 x-workspace-id 或查询参数 workspaceId 中指定工作区；若多个工作区重复配置了同一应用凭据，请删除多余的渠道凭据",
           },
           traceId,
         },
@@ -451,34 +485,6 @@ export async function POST(
     )
   }
   const adapter = adapterOrError
-
-  // 读取 body 字符串（验签需要原始字符串，避免 JSON.parse 后丢失空白）
-  let rawBody: string
-  try {
-    rawBody = await req.text()
-  } catch {
-    await writeWebhookObservability({
-      traceId,
-      workspaceId,
-      channel: channelTyped,
-      phase: "failed",
-      status: "failed",
-      detail: "读取请求体失败",
-      errorCode: "BODY_READ_FAILED",
-    })
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          message: "读取请求体失败",
-          reason: "无法读取 webhook body",
-          nextStep: "请检查请求是否完整",
-        },
-        traceId,
-      },
-      { status: 400 }
-    )
-  }
 
   // 转换为 Record 提供给 adapter.verifyWebhook（headers 是小写键）
   const headers: Record<string, string> = {}

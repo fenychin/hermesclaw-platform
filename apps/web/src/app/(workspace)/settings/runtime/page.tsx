@@ -691,6 +691,8 @@ interface SandboxStatus {
   openclaw: {
     ok: boolean
     latencyMs: number
+    gatewayLatencyMs: number
+    cliLatencyMs: number | null
     error: string | null
     mcpServers: Array<{ name: string; transport?: string }> | null
     skills: Array<{ name: string }> | null
@@ -815,7 +817,18 @@ function SandboxConnectivityPanel() {
           </div>
           {status ? (
             <>
-              <ProbeRow label="延迟" value={`${status.openclaw.latencyMs}ms`} />
+              <ProbeRow
+                label="网关延迟"
+                value={`${status.openclaw.gatewayLatencyMs}ms`}
+              />
+              <ProbeRow
+                label="CLI 探测耗时"
+                value={
+                  status.openclaw.cliLatencyMs !== null
+                    ? `${status.openclaw.cliLatencyMs}ms`
+                    : "未执行"
+                }
+              />
               <ProbeRow
                 label="MCP 服务器"
                 value={

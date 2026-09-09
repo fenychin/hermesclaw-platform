@@ -119,6 +119,10 @@ export interface HermesProbeResult extends SandboxProbeResult {
 
 /** OpenClaw 侧探测结果（Gateway + MCP + Skills）。 */
 export interface OpenClawProbeResult extends SandboxProbeResult {
+  /** Gateway HTTP 探测耗时（纯网络往返，不含 CLI 冷启动） */
+  gatewayLatencyMs: number
+  /** MCP/Skills CLI 探测耗时（含 CLI 冷启动，可达数秒~20s；Gateway 不可达时为 null） */
+  cliLatencyMs: number | null
   /** MCP server 清单（探测失败时为 null） */
   mcpServers: Array<{ name: string; transport?: string }> | null
   /** 技能清单（探测失败时为 null） */
@@ -204,17 +208,21 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
   } catch (err) {
     gatewayError = err instanceof Error ? err.message : String(err)
   }
+  const gatewayLatencyMs = Date.now() - start
 
   // 2. MCP / Skills 清单（CLI bridge，Gateway 不可达时跳过以免白等超时）
   let mcpServers: OpenClawProbeResult["mcpServers"] = null
   let skills: OpenClawProbeResult["skills"] = null
   let cliError: string | null = null
+  let cliLatencyMs: number | null = null
   if (gatewayOk) {
+    const cliStart = Date.now()
     const client = createGatewayClient({ timeoutMs: CLI_PROBE_TIMEOUT_MS })
     const [mcpRes, skillsRes] = await Promise.allSettled([
       client.listMCPServers(),
       client.listSkills({ timeoutMs: CLI_PROBE_TIMEOUT_MS }),
     ])
+    cliLatencyMs = Date.now() - cliStart
 
     if (mcpRes.status === "fulfilled") {
       mcpServers = parseMcpServers(mcpRes.value)
@@ -241,6 +249,8 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
   return {
     ok: gatewayOk,
     latencyMs: Date.now() - start,
+    gatewayLatencyMs,
+    cliLatencyMs,
     error: gatewayError ?? cliError,
     mcpServers,
     skills,

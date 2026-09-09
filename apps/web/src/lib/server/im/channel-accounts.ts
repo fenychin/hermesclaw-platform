@@ -257,9 +257,73 @@ export type IngressAccountResolution =
   | { kind: "ambiguous"; enabledCount: number }
   | { kind: "not_found" }
 
+/** 入站 webhook payload 消歧线索（无 workspaceId 提示时按凭据字段匹配） */
+export interface IngressAccountHints {
+  appId?: string | null
+  verificationToken?: string | null
+}
+
+/**
+ * 从 webhook 原始 body 尽力提取消歧线索（不抛错，解析失败返回空对象）。
+ * - feishu：url_verification/v1 事件的 body.token、v2 事件的 header.app_id / body.app_id
+ * - 其它渠道暂无稳定 payload 消歧字段，返回空对象
+ */
+export function extractIngressAccountHints(
+  channel: ImChannel,
+  rawBody: string
+): IngressAccountHints {
+  try {
+    const parsed: unknown = JSON.parse(rawBody)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const obj = parsed as Record<string, unknown>
+    if (channel === "feishu") {
+      const header =
+        obj.header && typeof obj.header === "object" && !Array.isArray(obj.header)
+          ? (obj.header as Record<string, unknown>)
+          : null
+      const appId =
+        typeof header?.app_id === "string"
+          ? header.app_id
+          : typeof obj.app_id === "string"
+            ? obj.app_id
+            : null
+      const token = typeof obj.token === "string" ? obj.token : null
+      return { appId, verificationToken: token }
+    }
+    return {}
+  } catch {
+    return {}
+  }
+}
+
+async function filterAccountsByHints(
+  channel: ImChannel,
+  rows: ImChannelAccountRow[],
+  hints: IngressAccountHints
+): Promise<ImChannelAccountRow[]> {
+  if (channel !== "feishu") return []
+  const matched: ImChannelAccountRow[] = []
+  for (const row of rows) {
+    const credentials = await decryptChannelCredentials(row)
+    if (!credentials) continue
+    const appId = typeof credentials.appId === "string" ? credentials.appId : null
+    const token =
+      typeof credentials.verificationToken === "string" ? credentials.verificationToken : null
+    if (hints.appId) {
+      if (appId && hints.appId === appId) matched.push(row)
+      continue
+    }
+    if (hints.verificationToken && token && hints.verificationToken === token) {
+      matched.push(row)
+    }
+  }
+  return matched
+}
+
 export async function findAccountForIngress(
   channel: ImChannel,
-  workspaceIdHint?: string | null
+  workspaceIdHint?: string | null,
+  hints?: IngressAccountHints | null
 ): Promise<IngressAccountResolution> {
   if (workspaceIdHint) {
     const row = await prisma.imChannelAccount.findUnique({
@@ -270,10 +334,18 @@ export async function findAccountForIngress(
   }
   const rows = await prisma.imChannelAccount.findMany({
     where: { channel, enabled: true },
-    take: 2,
+    take: 10,
   })
   if (rows.length === 0) return { kind: "not_found" }
-  if (rows.length > 1) return { kind: "ambiguous", enabledCount: rows.length }
+  if (rows.length > 1) {
+    // 未指定工作区时，优先用 webhook payload 内的凭据线索（appId/verificationToken）消歧；
+    // 线索缺失或匹配到多个（如多工作区重复配置同一应用）时仍返回 ambiguous
+    if (hints) {
+      const matched = await filterAccountsByHints(channel, rows, hints)
+      if (matched.length === 1) return { kind: "account", account: matched[0] }
+    }
+    return { kind: "ambiguous", enabledCount: rows.length }
+  }
   return { kind: "account", account: rows[0] }
 }
 

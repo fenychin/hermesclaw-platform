@@ -213,7 +213,7 @@ export async function notifyTaskResult(params: {
       <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
       <p style="color: #6b7280; font-size: 12px;">
         本邮件由 ORRIX 自动化任务调度器自动发送,请勿直接回复。<br/>
-        登录 <a href="${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/workspace/automations" style="color: #6d5ef9;">ORRIX 控制台</a> 查看完整执行历史。
+        登录 <a href="${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/workspace/automations" style="color: #6d5ef9;">ORRIX 控制台</a> 查看完整执行历史。
       </p>
     </div>
   `;
@@ -226,7 +226,7 @@ export async function notifyTaskResult(params: {
     output: status === "success" ? output : null,
     errorMessage: status === "failed" ? (errorMessage ?? null) : null,
     timestamp: new Date(),
-    detailUrl: `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/workspace/automations`,
+    detailUrl: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/workspace/automations`,
   });
 
   // 多通道并行分发
