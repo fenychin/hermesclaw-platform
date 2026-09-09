@@ -345,7 +345,11 @@ async function execCliProbe(): Promise<CliProbeOutcome> {
 
   if (skillsRes.status === "fulfilled") {
     skills = (skillsRes.value.skills ?? [])
-      .map((s) => ({ name: String(s.name ?? "") }))
+      .map((s) => ({
+        name: String(s.name ?? ""),
+        bundled: Boolean(s.bundled),
+        disabled: Boolean(s.disabled),
+      }))
       .filter((s) => s.name)
   } else if (!cliError) {
     cliError =

@@ -494,6 +494,29 @@ export const apiClient = {
       body: JSON.stringify(options),
     }),
 
+  // 沙盒连通性探测（runtime-heartbeat-emitter）：/brain/skills 技能全景信息条数据源
+  getSandboxStatus: () =>
+    apiFetch<{
+      hermes: {
+        ok: boolean
+        latencyMs: number
+        version: string
+        error: string | null
+        memoryRead: { ok: boolean; error: string | null }
+      }
+      openclaw: {
+        ok: boolean
+        latencyMs: number
+        gatewayLatencyMs: number
+        cliLatencyMs: number | null
+        cliCached: boolean
+        error: string | null
+        mcpServers: Array<{ name: string; transport?: string }> | null
+        skills: Array<{ name: string; bundled: boolean; disabled: boolean }> | null
+      }
+      checkedAt: string
+    }>("/api/runtime/sandbox-status"),
+
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表
   // 替代 SkillsCatalog 中按 skill.usedByAgents JSON 字段读取的旧路径
   getBatchSkillBindings: (skillIds: string[]) =>

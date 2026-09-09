@@ -696,7 +696,7 @@ interface SandboxStatus {
     cliCached: boolean
     error: string | null
     mcpServers: Array<{ name: string; transport?: string }> | null
-    skills: Array<{ name: string }> | null
+    skills: Array<{ name: string; bundled: boolean; disabled: boolean }> | null
   }
   checkedAt: string
 }
@@ -847,7 +847,7 @@ function SandboxConnectivityPanel() {
                 label="技能库"
                 value={
                   status.openclaw.skills
-                    ? `${status.openclaw.skills.length} 个已接入`
+                    ? `${status.openclaw.skills.length} 个已接入（内置 ${status.openclaw.skills.filter((s) => s.bundled).length} · 用户可同步 ${status.openclaw.skills.filter((s) => !s.bundled && !s.disabled).length}）`
                     : "读取失败"
                 }
                 ok={!!status.openclaw.skills}

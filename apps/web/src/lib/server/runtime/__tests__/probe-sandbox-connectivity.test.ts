@@ -163,6 +163,31 @@ describe("probeSandboxConnectivity CLI 探测缓存与去重（超时修复回�
     expect(client.listMCPServers).toHaveBeenCalledTimes(1)
   })
 
+  it("技能清单保留 bundled/disabled 标记：UI 可区分内置技能与用户可同步技能", async () => {
+    stubHermesHealthy()
+    stubGatewayReachable()
+    const client = {
+      listMCPServers: vi.fn().mockResolvedValue("{}"),
+      listSkills: vi.fn().mockResolvedValue({
+        skills: [
+          { name: "weather", bundled: false, disabled: false },
+          { name: "1password", bundled: true, disabled: false },
+          { name: "legacy", bundled: false, disabled: true },
+        ],
+      }),
+    }
+    mocks.createGatewayClient.mockReturnValue(client)
+    const { probeSandboxConnectivity } = await loadModule()
+
+    const r = await probeSandboxConnectivity()
+
+    expect(r.openclaw.skills).toEqual([
+      { name: "weather", bundled: false, disabled: false },
+      { name: "1password", bundled: true, disabled: false },
+      { name: "legacy", bundled: false, disabled: true },
+    ])
+  })
+
   it("CLI 失败不缓存：下次探测立即重试以暴露最新故障", async () => {
     stubHermesHealthy()
     stubGatewayReachable()
