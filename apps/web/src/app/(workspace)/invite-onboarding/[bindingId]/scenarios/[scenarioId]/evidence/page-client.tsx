@@ -403,7 +403,7 @@ export default function ScenarioEvidenceClient({
         <CardHeader>
           <CardTitle className="text-base">ExecutionEvent Timeline</CardTitle>
           <CardDescription>
-            OpenClaw dispatchTask 发射的标准事件流（run.started / connector.execute / run.completed）
+            执行运行时 dispatchTask 发射的标准事件流（run.started / connector.execute / run.completed）
           </CardDescription>
         </CardHeader>
         <CardContent>

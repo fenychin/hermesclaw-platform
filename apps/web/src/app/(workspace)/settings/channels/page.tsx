@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { BRAND } from "@/lib/branding";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { Button } from "@/components/ui/button";
 import { MetricCard } from "@/components/ui/metric-card";
@@ -681,7 +682,7 @@ function InsightsPanel({ insights }: { insights: InsightsData }) {
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">渠道会话洞察</h3>
           <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-            Channel Session Insights · OpenClaw Gateway
+            Channel Session Insights · {BRAND.executionPlane} Gateway
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">

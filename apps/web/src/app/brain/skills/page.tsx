@@ -10,7 +10,7 @@ import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
 
-/** 沙盒探测缓存中的技能条目（openclaw skills list --json 映射，见 runtime-heartbeat-emitter） */
+/** 沙盒探测缓存中的技能条目（Runtime skills list --json 映射，见 runtime-heartbeat-emitter） */
 interface SandboxSkill {
   name: string;
   bundled: boolean;
@@ -79,7 +79,7 @@ export default function SkillsPage() {
     };
   }, []);
 
-  // v3.45.x：从 OpenClaw Runtime（clawhub 技能目录）同步技能到 Skill 表
+  // v3.45.x：从 Edge Runtime（clawhub 技能目录）同步技能到 Skill 表
   //   默认只导入用户技能；内置技能（bundled）按 clawhub-sync.ts 设计要点 6 跳过，
   //   全量导入由「含内置同步」显式传 includeBundled（二次确认防误触）
   const handleSync = async (options: { includeBundled?: boolean } = {}) => {
@@ -142,7 +142,7 @@ export default function SkillsPage() {
                       ? "border-warning bg-warning/10 text-warning"
                       : "border-border bg-card text-muted-foreground hover:bg-accent"
                   }`}
-                  title={bundledArmed ? "再次点击确认，将内置技能一并导入技能库" : "将 OpenClaw 内置技能一并导入（全量，幂等）"}
+                  title={bundledArmed ? "再次点击确认，将内置技能一并导入技能库" : "将系统内置技能一并导入（全量，幂等）"}
                 >
                   <ListChecks className="size-3.5" />
                   {bundledArmed ? `确认导入内置 ${bundledSkills.length} 个？` : `含内置同步（${bundledSkills.length}）`}
@@ -180,7 +180,7 @@ export default function SkillsPage() {
               )}
             </div>
             {!sandbox.error && sandboxSkills && sandboxSkills.length > 0 && (
-              <details>
+              <details open>
                 <summary className="text-[11px] text-brand cursor-pointer select-none hover:underline">
                   查看全部 {total} 个技能名单
                 </summary>
@@ -192,7 +192,7 @@ export default function SkillsPage() {
                         s.disabled
                           ? `${s.name}（已停用）`
                           : s.bundled
-                            ? `${s.name}（OpenClaw 内置技能，默认不导入）`
+                            ? `${s.name}（系统内置技能，默认不导入）`
                             : `${s.name}（用户技能，同步可导入）`
                       }
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] ${
@@ -208,7 +208,7 @@ export default function SkillsPage() {
                   ))}
                 </div>
                 <p className="mt-2 text-[11px] text-muted-foreground">
-                  高亮 = 用户技能（同步可导入）· 灰色 = OpenClaw 内置技能（自带能力，如 1password、apple-notes，
+                  高亮 = 用户技能（同步可导入）· 灰色 = 系统内置技能（自带能力，如 1password、apple-notes，
                   多数依赖缺失或仅限特定系统，默认不导入）· 删除线 = 已停用。
                   「从 Runtime 同步」只导入用户技能，全量导入请用「含内置同步」。
                 </p>
