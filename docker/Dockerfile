@@ -114,8 +114,12 @@ ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 # 修复（2026-09-08）：2048 → 4096。39085e98 全量重建时 Next.js build worker
 #     出现 v8 OOM（SIGABRT），2048 堆在独立 build worker 并发场景下不够；
 #     4096 上限在「停 sidecar + 停候选色」后的构建窗口内仍受控（见 §13.3）
+# 修复（2026-09-09）：pnpm build === "turbo build"，默认并行构建所有 workspace
+#     （agent-os / web / research-service…），每个包进程共享 NODE_OPTIONS=4096，
+#     多包并发叠加在仅停 green+sidecar 的 7.3G 机器上仍 OOM（exit 137）。强制
+#     --concurrency=1 串行构建，单包独立受限 4096，避免多包内存叠加。
 RUN --mount=type=cache,target=/build/apps/web/.next/cache \
-    NODE_OPTIONS="--max-old-space-size=4096" pnpm build
+    NODE_OPTIONS="--max-old-space-size=4096" pnpm build --concurrency=1
 
 # 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
 # 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
