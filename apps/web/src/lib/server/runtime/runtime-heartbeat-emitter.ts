@@ -33,8 +33,11 @@ const HEARTBEAT_INTERVAL_MS = 15_000
 /** 沙盒探测超时（Gateway HTTP 探测，与 /api/health 的探测口径一致）。 */
 const GATEWAY_PROBE_TIMEOUT_MS = 2_000
 
-/** MCP / Skills CLI 探测超时（CLI 冷启动需初始化 SQLite，预留裕量）。 */
-const CLI_PROBE_TIMEOUT_MS = 20_000
+/** MCP / Skills CLI 探测超时（实测 CLI 冷启动单命令 ~10s、并行双命令 ~15s，30s 留 2 倍裕量）。 */
+const CLI_PROBE_TIMEOUT_MS = 30_000
+
+/** MCP/Skills 清单缓存 TTL（CLI 桥接每次调用冷启动子进程，高频探测必须复用结果）。 */
+const CLI_PROBE_CACHE_TTL_MS = 60_000
 
 /** runtimeId → setInterval handle 映射（单例，进程级）。 */
 const emitters = new Map<string, NodeJS.Timeout>()
@@ -121,7 +124,7 @@ export interface HermesProbeResult extends SandboxProbeResult {
 export interface OpenClawProbeResult extends SandboxProbeResult {
   /** Gateway HTTP 探测耗时（纯网络往返，不含 CLI 冷启动） */
   gatewayLatencyMs: number
-  /** MCP/Skills CLI 探测耗时（含 CLI 冷启动，可达数秒~20s；Gateway 不可达时为 null） */
+  /** MCP/Skills CLI 探测耗时（含 CLI 冷启动；命中缓存时为上次实测值；Gateway 不可达时为 null） */
   cliLatencyMs: number | null
   /** MCP server 清单（探测失败时为 null） */
   mcpServers: Array<{ name: string; transport?: string }> | null
@@ -210,38 +213,17 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
   }
   const gatewayLatencyMs = Date.now() - start
 
-  // 2. MCP / Skills 清单（CLI bridge，Gateway 不可达时跳过以免白等超时）
+  // 2. MCP / Skills 清单（CLI bridge 带 TTL 缓存 + 并发去重；Gateway 不可达时跳过以免白等超时）
   let mcpServers: OpenClawProbeResult["mcpServers"] = null
   let skills: OpenClawProbeResult["skills"] = null
   let cliError: string | null = null
   let cliLatencyMs: number | null = null
   if (gatewayOk) {
-    const cliStart = Date.now()
-    const client = createGatewayClient({ timeoutMs: CLI_PROBE_TIMEOUT_MS })
-    const [mcpRes, skillsRes] = await Promise.allSettled([
-      client.listMCPServers(),
-      client.listSkills({ timeoutMs: CLI_PROBE_TIMEOUT_MS }),
-    ])
-    cliLatencyMs = Date.now() - cliStart
-
-    if (mcpRes.status === "fulfilled") {
-      mcpServers = parseMcpServers(mcpRes.value)
-      if (!mcpServers) cliError = "MCP list 响应解析失败"
-    } else {
-      cliError =
-        mcpRes.reason instanceof Error ? mcpRes.reason.message : String(mcpRes.reason)
-    }
-
-    if (skillsRes.status === "fulfilled") {
-      skills = (skillsRes.value.skills ?? [])
-        .map((s) => ({ name: String(s.name ?? "") }))
-        .filter((s) => s.name)
-    } else if (!cliError) {
-      cliError =
-        skillsRes.reason instanceof Error
-          ? skillsRes.reason.message
-          : String(skillsRes.reason)
-    }
+    const cli = await probeOpenClawCli()
+    mcpServers = cli.mcpServers
+    skills = cli.skills
+    cliLatencyMs = cli.cliLatencyMs
+    cliError = cli.error
   } else {
     cliError = "Gateway 不可达，跳过 MCP/Skills 探测"
   }
@@ -255,6 +237,89 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
     mcpServers,
     skills,
   }
+}
+
+/** 单次 MCP/Skills CLI 探测产出。 */
+interface CliProbeOutcome {
+  mcpServers: OpenClawProbeResult["mcpServers"]
+  skills: OpenClawProbeResult["skills"]
+  cliLatencyMs: number
+  error: string | null
+}
+
+/** CLI 探测缓存（仅成功结果；expiresAt 前复用）。 */
+let cliProbeCache:
+  | (Omit<CliProbeOutcome, "error"> & { expiresAt: number })
+  | null = null
+
+/** 进行中的 CLI 探测（并发调用共享同一 Promise，只 spawn 一组 CLI 子进程）。 */
+let cliProbeInFlight: Promise<CliProbeOutcome> | null = null
+
+/**
+ * MCP/Skills CLI 探测（TTL 缓存 + 并发去重）。
+ *
+ * CLI 桥接每次调用冷启动 openclaw 子进程（实测热态并行双命令 ~15s），
+ * 而 UI 挂载/手动刷新/创建租约会在短时间内并发触发本探测：
+ * - TTL 内直接复用上次成功结果（cliLatencyMs 为上次实测值）
+ * - 并发调用共享 in-flight Promise，只 spawn 一组子进程
+ * - 仅缓存成功结果：失败不缓存，下次探测立即重试以暴露最新故障
+ */
+async function probeOpenClawCli(): Promise<CliProbeOutcome> {
+  if (cliProbeCache && cliProbeCache.expiresAt > Date.now()) {
+    const { mcpServers, skills, cliLatencyMs } = cliProbeCache
+    return { mcpServers, skills, cliLatencyMs, error: null }
+  }
+  if (!cliProbeInFlight) {
+    cliProbeInFlight = execCliProbe().finally(() => {
+      cliProbeInFlight = null
+    })
+  }
+  return cliProbeInFlight
+}
+
+/** 真实执行 MCP/Skills CLI 探测，成功结果写入缓存。 */
+async function execCliProbe(): Promise<CliProbeOutcome> {
+  const cliStart = Date.now()
+  const client = createGatewayClient({ timeoutMs: CLI_PROBE_TIMEOUT_MS })
+  const [mcpRes, skillsRes] = await Promise.allSettled([
+    client.listMCPServers(),
+    client.listSkills({ timeoutMs: CLI_PROBE_TIMEOUT_MS }),
+  ])
+  const cliLatencyMs = Date.now() - cliStart
+
+  let mcpServers: OpenClawProbeResult["mcpServers"] = null
+  let skills: OpenClawProbeResult["skills"] = null
+  let cliError: string | null = null
+
+  if (mcpRes.status === "fulfilled") {
+    mcpServers = parseMcpServers(mcpRes.value)
+    if (!mcpServers) cliError = "MCP list 响应解析失败"
+  } else {
+    cliError =
+      mcpRes.reason instanceof Error ? mcpRes.reason.message : String(mcpRes.reason)
+  }
+
+  if (skillsRes.status === "fulfilled") {
+    skills = (skillsRes.value.skills ?? [])
+      .map((s) => ({ name: String(s.name ?? "") }))
+      .filter((s) => s.name)
+  } else if (!cliError) {
+    cliError =
+      skillsRes.reason instanceof Error
+        ? skillsRes.reason.message
+        : String(skillsRes.reason)
+  }
+
+  if (!cliError) {
+    cliProbeCache = {
+      mcpServers,
+      skills,
+      cliLatencyMs,
+      expiresAt: Date.now() + CLI_PROBE_CACHE_TTL_MS,
+    }
+  }
+
+  return { mcpServers, skills, cliLatencyMs, error: cliError }
 }
 
 /**
