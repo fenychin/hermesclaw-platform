@@ -142,11 +142,25 @@ describe("probeSandboxConnectivity CLI 探测缓存与去重（超时修复回�
     await probeSandboxConnectivity()
     expect(client.listMCPServers).toHaveBeenCalledTimes(1)
 
-    vi.advanceTimersByTime(60_001)
+    vi.advanceTimersByTime(300_001)
 
     await probeSandboxConnectivity()
     expect(client.listMCPServers).toHaveBeenCalledTimes(2)
     expect(client.listSkills).toHaveBeenCalledTimes(2)
+  })
+
+  it("缓存命中标记：实时探测 cliCached=false，TTL 内复用 cliCached=true", async () => {
+    stubHermesHealthy()
+    stubGatewayReachable()
+    const client = makeCliClient()
+    const { probeSandboxConnectivity } = await loadModule()
+
+    const first = await probeSandboxConnectivity()
+    expect(first.openclaw.cliCached).toBe(false)
+
+    const second = await probeSandboxConnectivity()
+    expect(second.openclaw.cliCached).toBe(true)
+    expect(client.listMCPServers).toHaveBeenCalledTimes(1)
   })
 
   it("CLI 失败不缓存：下次探测立即重试以暴露最新故障", async () => {

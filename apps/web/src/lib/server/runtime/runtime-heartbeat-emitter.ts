@@ -36,8 +36,14 @@ const GATEWAY_PROBE_TIMEOUT_MS = 2_000
 /** MCP / Skills CLI 探测超时（实测 CLI 冷启动单命令 ~10s、并行双命令 ~15s，30s 留 2 倍裕量）。 */
 const CLI_PROBE_TIMEOUT_MS = 30_000
 
-/** MCP/Skills 清单缓存 TTL（CLI 桥接每次调用冷启动子进程，高频探测必须复用结果）。 */
-const CLI_PROBE_CACHE_TTL_MS = 60_000
+/**
+ * MCP/Skills 清单缓存 TTL（CLI 桥接每次调用冷启动子进程，高频探测必须复用结果）。
+ * 5min：MCP/技能清单低频变化，配合后台预热可保证用户打开页面秒回缓存值。
+ */
+const CLI_PROBE_CACHE_TTL_MS = 300_000
+
+/** 后台预热检查间隔：缓存过期后由定时器静默刷新，用户请求无需等待 ~15s 的 CLI 冷启动。 */
+const CLI_PROBE_WARM_INTERVAL_MS = 60_000
 
 /** runtimeId → setInterval handle 映射（单例，进程级）。 */
 const emitters = new Map<string, NodeJS.Timeout>()
@@ -126,6 +132,8 @@ export interface OpenClawProbeResult extends SandboxProbeResult {
   gatewayLatencyMs: number
   /** MCP/Skills CLI 探测耗时（含 CLI 冷启动；命中缓存时为上次实测值；Gateway 不可达时为 null） */
   cliLatencyMs: number | null
+  /** cliLatencyMs 是否来自缓存命中（true 时 UI 应标注，避免误读为本次实测） */
+  cliCached: boolean
   /** MCP server 清单（探测失败时为 null） */
   mcpServers: Array<{ name: string; transport?: string }> | null
   /** 技能清单（探测失败时为 null） */
@@ -218,11 +226,13 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
   let skills: OpenClawProbeResult["skills"] = null
   let cliError: string | null = null
   let cliLatencyMs: number | null = null
+  let cliCached = false
   if (gatewayOk) {
     const cli = await probeOpenClawCli()
     mcpServers = cli.mcpServers
     skills = cli.skills
     cliLatencyMs = cli.cliLatencyMs
+    cliCached = cli.cliCached
     cliError = cli.error
   } else {
     cliError = "Gateway 不可达，跳过 MCP/Skills 探测"
@@ -233,6 +243,7 @@ async function probeOpenClaw(): Promise<OpenClawProbeResult> {
     latencyMs: Date.now() - start,
     gatewayLatencyMs,
     cliLatencyMs,
+    cliCached,
     error: gatewayError ?? cliError,
     mcpServers,
     skills,
@@ -244,30 +255,63 @@ interface CliProbeOutcome {
   mcpServers: OpenClawProbeResult["mcpServers"]
   skills: OpenClawProbeResult["skills"]
   cliLatencyMs: number
+  /** 结果是否来自缓存命中（实时探测恒为 false） */
+  cliCached: boolean
   error: string | null
 }
 
 /** CLI 探测缓存（仅成功结果；expiresAt 前复用）。 */
 let cliProbeCache:
-  | (Omit<CliProbeOutcome, "error"> & { expiresAt: number })
+  | (Pick<CliProbeOutcome, "mcpServers" | "skills" | "cliLatencyMs"> & {
+      expiresAt: number
+    })
   | null = null
 
 /** 进行中的 CLI 探测（并发调用共享同一 Promise，只 spawn 一组 CLI 子进程）。 */
 let cliProbeInFlight: Promise<CliProbeOutcome> | null = null
 
+/** 后台预热定时器（进程级单例；首次 CLI 探测时 lazy 启动）。 */
+let cliProbeWarmerTimer: NodeJS.Timeout | null = null
+
 /**
- * MCP/Skills CLI 探测（TTL 缓存 + 并发去重）。
+ * 后台预热定时器：每 60s 检查一次，缓存过期则静默刷新。
+ *
+ * 动机：CLI 桥接冷启动实测 ~15s/次（每次 spawn 都要初始化 SQLite 状态库，
+ * 无热启动），若只在用户打开页面时探测，TTL 过期后的首次访问必须白等 15s。
+ * 预热把这笔成本转移到后台——用户请求永远命中缓存秒回。
+ * 失败不缓存，下一轮自动重试；测试环境不启动（fake timers 干扰）。
+ */
+function ensureCliProbeWarmer(): void {
+  if (cliProbeWarmerTimer) return
+  if (process.env.NODE_ENV === "test") return
+  cliProbeWarmerTimer = setInterval(() => {
+    if (cliProbeInFlight) return
+    if (cliProbeCache && cliProbeCache.expiresAt > Date.now()) return
+    logger.info("[runtime-heartbeat] CLI 探测缓存过期，后台预热刷新")
+    void execCliProbe().catch((err: unknown) => {
+      logger.warn("[runtime-heartbeat] CLI 探测后台预热失败（下轮重试）", {
+        errorMessage: err instanceof Error ? err.message : String(err),
+      })
+    })
+  }, CLI_PROBE_WARM_INTERVAL_MS)
+  cliProbeWarmerTimer.unref?.()
+}
+
+/**
+ * MCP/Skills CLI 探测（TTL 缓存 + 并发去重 + 后台预热）。
  *
  * CLI 桥接每次调用冷启动 openclaw 子进程（实测热态并行双命令 ~15s），
  * 而 UI 挂载/手动刷新/创建租约会在短时间内并发触发本探测：
- * - TTL 内直接复用上次成功结果（cliLatencyMs 为上次实测值）
+ * - TTL 内直接复用上次成功结果（cliLatencyMs 为上次实测值，cliCached=true）
  * - 并发调用共享 in-flight Promise，只 spawn 一组子进程
  * - 仅缓存成功结果：失败不缓存，下次探测立即重试以暴露最新故障
+ * - 后台预热：TTL 过期由定时器静默刷新，用户请求尽量不承担冷启动等待
  */
 async function probeOpenClawCli(): Promise<CliProbeOutcome> {
+  ensureCliProbeWarmer()
   if (cliProbeCache && cliProbeCache.expiresAt > Date.now()) {
     const { mcpServers, skills, cliLatencyMs } = cliProbeCache
-    return { mcpServers, skills, cliLatencyMs, error: null }
+    return { mcpServers, skills, cliLatencyMs, cliCached: true, error: null }
   }
   if (!cliProbeInFlight) {
     cliProbeInFlight = execCliProbe().finally(() => {
@@ -319,7 +363,7 @@ async function execCliProbe(): Promise<CliProbeOutcome> {
     }
   }
 
-  return { mcpServers, skills, cliLatencyMs, error: cliError }
+  return { mcpServers, skills, cliLatencyMs, cliCached: false, error: cliError }
 }
 
 /**

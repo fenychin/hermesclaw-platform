@@ -693,6 +693,7 @@ interface SandboxStatus {
     latencyMs: number
     gatewayLatencyMs: number
     cliLatencyMs: number | null
+    cliCached: boolean
     error: string | null
     mcpServers: Array<{ name: string; transport?: string }> | null
     skills: Array<{ name: string }> | null
@@ -825,7 +826,7 @@ function SandboxConnectivityPanel() {
                 label="CLI 探测耗时"
                 value={
                   status.openclaw.cliLatencyMs !== null
-                    ? `${status.openclaw.cliLatencyMs}ms`
+                    ? `${status.openclaw.cliLatencyMs}ms${status.openclaw.cliCached ? "（缓存命中）" : ""}`
                     : "未执行"
                 }
               />
@@ -851,6 +852,22 @@ function SandboxConnectivityPanel() {
                 }
                 ok={!!status.openclaw.skills}
               />
+              {status.openclaw.mcpServers && status.openclaw.mcpServers.length === 0 && (
+                <a
+                  href="/brain/mcp"
+                  className="text-[10px] text-brand hover:underline inline-flex items-center gap-1"
+                >
+                  MCP 服务器尚未配置：前往「智慧大脑 → MCP 服务器」添加 →
+                </a>
+              )}
+              {status.openclaw.skills && status.openclaw.skills.length > 0 && (
+                <a
+                  href="/brain/skills"
+                  className="text-[10px] text-brand hover:underline inline-flex items-center gap-1"
+                >
+                  技能库入口：「智慧大脑 → 技能库」，右上角「同步」可将 {status.openclaw.skills.length} 个技能导入工作空间 →
+                </a>
+              )}
               {status.openclaw.error && !status.openclaw.mcpServers && (
                 <div className="text-[10px] text-warning">{status.openclaw.error}</div>
               )}
