@@ -27,6 +27,10 @@ const SKIP_PREFIXES = [
   "/api/marketing/",
 ];
 
+/** 公开静态资源文件后缀（public/ 下常见资源），命中则跳过会话门禁 */
+const STATIC_PUBLIC_EXT_RE =
+  /\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|mjs|woff2?|ttf|eot|otf|pdf|txt|webmanifest)$/i;
+
 /** Auth.js 端点：命中后写标记头供客户端诊断（dev 模式专用） */
 function isAuthEndpoint(pathname: string): boolean {
   return pathname.startsWith("/api/auth/");
@@ -173,6 +177,17 @@ export function proxy(request: NextRequest) {
       }
     }
 
+    return NextResponse.next();
+  }
+
+  // ============================================================
+  // 静态公开资源：public/ 下带文件后缀的资源（图片/图标/字体等）
+  // ============================================================
+  // P0 修复（2026-09-09）：matcher 只排除 /_next/static 与 favicon.ico，
+  // 导致 /auth-side-bg.jpg、/logos/orrix-full.png 等公开静态资源被误判为
+  // "未受保护的页面" → 未登录时 307 重定向 /login，`<img>` 全部裂图/无 logo。
+  // 这些资源由 Next 静态服务直接提供，永远不需要会话，故直接放行。
+  if (STATIC_PUBLIC_EXT_RE.test(pathname)) {
     return NextResponse.next();
   }
 
