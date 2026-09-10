@@ -31,6 +31,7 @@ import {
   type ClawhubSkillMeta,
 } from "@/lib/server/adapters/openclaw/gateway-client"
 import { createSkillRecord, updateSkillRecord, deleteSkillRecord } from "@/lib/server/skills"
+import { translateSkillDescription } from "@/lib/server/skill-descriptions-zh"
 
 /** clawhub 同步记录的类别前缀（所有权标记） */
 export const CLAWHUB_CATEGORY_PREFIX = "clawhub:"
@@ -195,7 +196,8 @@ async function upsertClawhubSkill(
     }
 
     const shared = {
-      description: meta.description ?? "",
+      // 简介中文化：内置技能按名映射中文说明，未命中回退上游原文
+      description: translateSkillDescription(name, meta.description ?? ""),
       version: "v1.0.0",
       // bundled 技能归类固定内置类别（不透传上游 source 词），来源归入「内置」
       category: meta.bundled
