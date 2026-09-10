@@ -438,6 +438,11 @@ services:
     volumes:
       # 持久化 Chromium user-data-dir（保存 Cookie/登录状态，跨 session 保留）
       - browser_vnc_data:/root/.chromium-profile
+      # 2026-09-10：supervisord 配置改为**只读挂载仓库文件**，使 x11vnc/websockify 等
+      # 进程参数可以在不重建镜像（约 30 分钟）的前提下调整——改文件 + recreate 即可生效。
+      # 背景：VNC 卡顿调参（-noxdamage → X DAMAGE + -deferupdate）在排查期需要快速迭代。
+      # 注意：start.sh 里的密码 sed 已改为容错（只读文件系统下 sed -i 会失败并触发 set -e）。
+      - ./browser-vnc/supervisord.conf:/etc/supervisor/conf.d/supervisord.conf:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
       interval: 10s

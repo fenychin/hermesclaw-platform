@@ -37,9 +37,17 @@ echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
 # 替换 supervisord.conf 中的 VNC 密码占位符
 # 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，
 # VNC 认证失败。改用 sed 在 supervisord 启动前直接替换占位符。
+#
+# 2026-09-10：该文件现在由 compose 以 **只读** bind mount 挂入（便于免重建调整 x11vnc 参数），
+#   sed -i 在只读文件系统上必然失败；而 start.sh 顶部是 set -e，会把整个容器启动带崩。
+#   故此处必须容错：当前 conf 已不含占位符（x11vnc 走 -nopw，认证由 apps/web 的 /vnc 代理层负责），
+#   替换失败无副作用。
 if [ -n "$VNC_PASSWORD" ]; then
-  sed -i "s/__VNC_PASSWORD__/$VNC_PASSWORD/" /etc/supervisor/conf.d/supervisord.conf
-  echo "[start.sh] 已注入 VNC 密码到 supervisord.conf"
+  if sed -i "s/__VNC_PASSWORD__/$VNC_PASSWORD/" /etc/supervisor/conf.d/supervisord.conf 2>/dev/null; then
+    echo "[start.sh] 已注入 VNC 密码到 supervisord.conf"
+  else
+    echo "[start.sh] supervisord.conf 为只读挂载或无需替换，跳过密码注入（不影响启动）"
+  fi
 else
   echo "[start.sh] 警告：VNC_PASSWORD 未设置，VNC 认证将失败"
 fi
