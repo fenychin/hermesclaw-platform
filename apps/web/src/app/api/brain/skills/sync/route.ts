@@ -9,6 +9,7 @@
  * 使 /brain/skills 页面与对话技能选择器（/api/skills/list）共用同一数据源。
  * re-export 后行为一致（withRBAC('MEMBER') + L2 门禁 + AuditLog）。
  *
- * - POST /api/brain/skills/sync：触发一次 clawhub → Skill 表同步
+ * - POST /api/brain/skills/sync：触发一次 clawhub → Skill 表同步（受理即返，后台执行）
+ * - GET  /api/brain/skills/sync：轮询后台同步进度
  */
-export { POST } from "@/app/api/skills/sync/route";
+export { POST, GET } from "@/app/api/skills/sync/route";

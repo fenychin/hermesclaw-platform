@@ -1,12 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Loader2, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkillsCatalog } from "@/components/pages/brain/skills-catalog";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
 
@@ -24,20 +34,83 @@ interface SandboxSkillsView {
   error: string | null;
 }
 
+/** 轮询参数：全量同步实测约 7 分钟（54 技能 × ~15s ÷ 并发 2），上限留足余量 */
+const SYNC_POLL_INTERVAL_MS = 12_000;
+const SYNC_POLL_TIMEOUT_MS = 15 * 60_000;
+
+type SyncResultPayload = {
+  total?: number;
+  created?: number;
+  updated?: number;
+  deactivated?: number;
+  conflict?: number;
+  skipped?: number;
+  failures?: Array<{ name: string; error: string }>;
+};
+
+function resultToast(payload: SyncResultPayload, prefix: string): string {
+  const parts = [`新增 ${payload.created ?? 0}`, `更新 ${payload.updated ?? 0}`];
+  if ((payload.deactivated ?? 0) > 0) parts.push(`下线 ${payload.deactivated}`);
+  if ((payload.conflict ?? 0) > 0) parts.push(`冲突跳过 ${payload.conflict}`);
+  if ((payload.skipped ?? 0) > 0) parts.push(`停用跳过 ${payload.skipped}`);
+  if ((payload.failures?.length ?? 0) > 0) parts.push(`失败 ${payload.failures?.length}`);
+  return `${prefix}（扫描 ${payload.total ?? 0}）：${parts.join(" · ")}`;
+}
+
 /**
  * 智慧大脑 → 技能库页
  *
  * v3.45.x：取消「文件树 / 目录与绑定」双视图切换，统一为卡片视图（SkillsCatalog）。
  * - 技能详情在卡片内点击技能名弹出 Modal（上=基本介绍，下=SKILL.md 文档）。
  * - 输入/输出规格、编辑/删除、配置校验等管理能力收敛进详情弹窗的"管理"区。
+ *
+ * 2026-09-10：同步改为后台任务模式。旧「双击 5 秒内确认」交互因回弹窗口过短
+ * 实际无法完成（服务端日志证实 includeBundled 请求从未发出），改用 AlertDialog
+ * 显式确认 + 轮询进度；页面刷新时若任务仍在执行则自动恢复轮询。
  */
 export default function SkillsPage() {
   const loadSkills = useSkillStore((s) => s.loadSkills);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [sandbox, setSandbox] = useState<SandboxSkillsView | null>(null);
-  const [bundledArmed, setBundledArmed] = useState(false);
-  const armTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [confirmBundledOpen, setConfirmBundledOpen] = useState(false);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const startPolling = useCallback(() => {
+    stopPolling();
+    setSyncing(true);
+    const startedAt = Date.now();
+    pollTimerRef.current = setInterval(async () => {
+      if (Date.now() - startedAt > SYNC_POLL_TIMEOUT_MS) {
+        stopPolling();
+        setSyncing(false);
+        toast.error("同步耗时过长，已停止等待；任务仍在后台执行，稍后刷新页面查看");
+        return;
+      }
+      try {
+        const st = await apiClient.getSkillsSyncStatus();
+        if (!st.running) {
+          stopPolling();
+          setSyncing(false);
+          if (st.lastError) {
+            toast.error(`同步失败：${st.lastError}`);
+          } else if (st.lastResult) {
+            toast.success(resultToast(st.lastResult, "同步完成"));
+          }
+          loadSkills();
+        }
+      } catch {
+        // 单次轮询失败忽略，下轮再试
+      }
+    }, SYNC_POLL_INTERVAL_MS);
+  }, [loadSkills, stopPolling]);
 
   useEffect(() => {
     loadSkills();
@@ -73,40 +146,56 @@ export default function SkillsPage() {
     };
   }, []);
 
+  // 页面加载时检查是否有进行中的后台同步（刷新页面不丢进度）
   useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getSkillsSyncStatus()
+      .then((st) => {
+        if (cancelled || !st.running) return;
+        toast.info(
+          st.includeBundled
+            ? "全量同步正在后台执行，完成后自动刷新（约数分钟）"
+            : "同步正在后台执行，完成后自动刷新"
+        );
+        startPolling();
+      })
+      .catch(() => undefined);
     return () => {
-      if (armTimerRef.current) clearTimeout(armTimerRef.current);
+      cancelled = true;
     };
-  }, []);
+  }, [startPolling]);
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, [stopPolling]);
 
   // v3.45.x：从 Edge Runtime（clawhub 技能目录）同步技能到 Skill 表
   //   默认只导入用户技能；内置技能（bundled）按 clawhub-sync.ts 设计要点 6 跳过，
-  //   全量导入由「含内置同步」显式传 includeBundled（二次确认防误触）
+  //   全量导入由「含内置同步」经 AlertDialog 显式确认后传 includeBundled
   const handleSync = async (options: { includeBundled?: boolean } = {}) => {
     if (syncing) return;
     setSyncing(true);
-    setBundledArmed(false);
     try {
       const r = await apiClient.syncSkills(options);
-      const parts = [`新增 ${r.created}`, `更新 ${r.updated}`];
-      if (r.deactivated > 0) parts.push(`下线 ${r.deactivated}`);
-      if (r.conflict > 0) parts.push(`冲突跳过 ${r.conflict}`);
-      if (r.skipped > 0) parts.push(`停用跳过 ${r.skipped}`);
-      if (r.failures.length > 0) parts.push(`失败 ${r.failures.length}`);
-      toast.success(`同步完成（扫描 ${r.total}）：${parts.join(" · ")}`);
-      loadSkills();
+      if (r.accepted) {
+        // 受理即返：服务端后台执行，轮询进度直至完成
+        toast.info(
+          options.includeBundled
+            ? "全量同步已在后台启动（约 5-10 分钟），完成后自动刷新"
+            : "同步已在后台启动，完成后自动刷新"
+        );
+        startPolling();
+      } else {
+        // 防御分支：服务端直接返回结果（未开启后台模式时）
+        setSyncing(false);
+        toast.success(resultToast(r, "同步完成"));
+        loadSkills();
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "同步技能失败");
-    } finally {
       setSyncing(false);
+      toast.error(err instanceof Error ? err.message : "同步技能失败");
     }
-  };
-
-  const armBundledSync = () => {
-    if (syncing) return;
-    if (armTimerRef.current) clearTimeout(armTimerRef.current);
-    setBundledArmed(true);
-    armTimerRef.current = setTimeout(() => setBundledArmed(false), 5000);
   };
 
   const sandboxSkills = sandbox?.skills ?? null;
@@ -135,17 +224,13 @@ export default function SkillsPage() {
               {bundledSkills.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => (bundledArmed ? handleSync({ includeBundled: true }) : armBundledSync())}
+                  onClick={() => setConfirmBundledOpen(true)}
                   disabled={syncing}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                    bundledArmed
-                      ? "border-warning bg-warning/10 text-warning"
-                      : "border-border bg-card text-muted-foreground hover:bg-accent"
-                  }`}
-                  title={bundledArmed ? "再次点击确认，将内置技能一并导入技能库" : "将系统内置技能一并导入（全量，幂等）"}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                  title="将系统内置技能一并导入（全量，幂等，后台执行）"
                 >
                   <ListChecks className="size-3.5" />
-                  {bundledArmed ? `确认导入内置 ${bundledSkills.length} 个？` : `含内置同步（${bundledSkills.length}）`}
+                  含内置同步（{bundledSkills.length}）
                 </button>
               )}
               <button
@@ -227,6 +312,24 @@ export default function SkillsPage() {
           loadSkills();
         }}
       />
+
+      <AlertDialog open={confirmBundledOpen} onOpenChange={setConfirmBundledOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>导入全部 {bundledSkills.length} 个内置技能？</AlertDialogTitle>
+            <AlertDialogDescription>
+              内置技能为运行时自带能力，多数依赖缺失或仅限特定系统，导入后出现在「内置」分类。
+              全量同步为后台执行（约 5-10 分钟），期间可离开页面，完成后自动刷新列表。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleSync({ includeBundled: true })}>
+              确认导入
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageTransition>
   );
 }

@@ -484,20 +484,43 @@ export const apiClient = {
 
   // v3.45.x：从 OpenClaw Runtime（clawhub 技能目录）同步技能到 Skill 表
   //   幂等 upsert：新建 / 更新 / 冲突跳过 / 上游删除软下线（clawhub-sync.ts）
+  //   2026-09-10：服务端改为受理即返（accepted + 后台执行），结果经 getSkillsSyncStatus 轮询
   syncSkills: (options: { includeBundled?: boolean; includeDisabled?: boolean } = {}) =>
     apiFetch<{
-      total: number
-      created: number
-      updated: number
-      conflict: number
-      skipped: number
-      deactivated: number
-      failures: Array<{ name: string; error: string }>
-      durationMs: number
+      accepted?: boolean
+      async?: boolean
+      startedAt?: number
+      total?: number
+      created?: number
+      updated?: number
+      conflict?: number
+      skipped?: number
+      deactivated?: number
+      failures?: Array<{ name: string; error: string }>
+      durationMs?: number
     }>("/api/brain/skills/sync", {
       method: "POST",
       body: JSON.stringify(options),
     }),
+
+  // 后台同步进度轮询（GET /api/brain/skills/sync）：running=false 且 lastResult/lastError 非空时呈现终态
+  getSkillsSyncStatus: () =>
+    apiFetch<{
+      running: boolean
+      includeBundled: boolean
+      startedAt: number | null
+      lastResult: {
+        total: number
+        created: number
+        updated: number
+        conflict: number
+        skipped: number
+        deactivated: number
+        failures: Array<{ name: string; error: string }>
+        durationMs: number
+      } | null
+      lastError: string | null
+    }>("/api/brain/skills/sync"),
 
   // 沙盒连通性探测（runtime-heartbeat-emitter）：/brain/skills 技能全景信息条数据源
   getSandboxStatus: () =>
