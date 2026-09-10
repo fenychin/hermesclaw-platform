@@ -28,6 +28,12 @@
 #   已不存在，改为翻转两处「独立 set $api_backend 默认行」+ app_pool primary/backup。
 #   若 if ($http_x_hermes_preview = ...) 行内的 set 必须保持不动（预览路由常量）。
 #
+# v4（2026-09-10）：线上 router-3000.conf 的 app_pool 已改为「单 server + max_fails=0」
+#   并删除 `server ... backup;` 回退行（事故根因：活跃色瞬时失败时 backup 会把 API
+#   静默切到旧镜像，形成「新前端 + 旧后端」）。因此 app_pool 切流点改为「按块定位、
+#   只替换端口数字」，不再依赖 max_fails / backup 的字面量写法。校验逻辑同步改为
+#   「app_pool 块内必须只含目标色」。改动前请先 --dry-run 确认。
+#
 # 用法：
 #   switch-upstream.sh 3002            # 切到 app-blue（常态化 blue 活跃）
 #   switch-upstream.sh 3001            # 切到 app-green
@@ -67,8 +73,16 @@ SED_UPSTREAM="/HERMESCLAW_ACTIVE_PORT-BEGIN/,/HERMESCLAW_ACTIVE_PORT-END/{
 #   ① app_pool primary → 目标色；② app_pool backup → 对侧色
 #   ③ 两处「独立 set $api_backend 默认行」（/api/notification-channels、/api/schedules）
 #      → 目标色；若 if ($http_x_hermes_preview = ...) 行内的 set 保持不动，仅翻转整行独立 set
-SED_ROUTER="s/server 127\\.0\\.0\\.1:${OTHER} max_fails=2 fail_timeout=10s;/server 127.0.0.1:${PORT} max_fails=2 fail_timeout=10s;/
-s/server 127\\.0\\.0\\.1:${PORT} backup;/server 127.0.0.1:${OTHER} backup;/
+#   ④ app_pool 块内的 server 行：只替换端口号，保留 max_fails / backup / 注释等全部后缀。
+# v4（2026-09-10）：线上 router-3000.conf 的 app_pool 已改为「单 server + max_fails=0」并
+#   删除了 `server ... backup;` 回退行（事故根因：backup 会在活跃色瞬时失败时把 API 静默
+#   切到旧镜像）。旧 sed 用整行字面量匹配 `server 127.0.0.1:<对侧> max_fails=2 fail_timeout=10s;`
+#   与 `server ... backup;`，改造后一个字面量都不匹配 → app_pool 主行不被改写，
+#   而两处 set $api_backend 却被改写 → 切换后一致性校验必然失败并回滚。
+#   现改为「按块定位 + 只换端口数字」，对 max_fails / backup / 注释的写法全部免疫。
+SED_ROUTER="/^upstream app_pool/,/^}/{
+  s/\\(server[[:space:]]*127\\.0\\.0\\.1:\\)300[0-9]/\\1${PORT}/
+}
 /^[[:space:]]*set \\\$api_backend \"127\\.0\\.0\\.1:${OTHER}\";[[:space:]]*\$/s/127\\.0\\.0\\.1:${OTHER}/127.0.0.1:${PORT}/"
 
 if [ "$DRY_RUN" = "1" ]; then
@@ -110,10 +124,16 @@ sed -n "/HERMESCLAW_ACTIVE_PORT-BEGIN/,/HERMESCLAW_ACTIVE_PORT-END/p" "$CONF" \
   | grep -q "server 127.0.0.1:${PORT};" \
   || { echo "校验失败: $CONF 未指向 :$PORT" >&2; FAIL=1; }
 if [ "$HAVE_ROUTER" = "1" ]; then
-  grep -q "server 127\.0\.0\.1:${PORT} max_fails=2 fail_timeout=10s;" "$ROUTER_CONF" \
-    || { echo "校验失败: app_pool primary 未指向 :$PORT" >&2; FAIL=1; }
-  grep -q "server 127\.0\.0\.1:${OTHER} backup;" "$ROUTER_CONF" \
-    || { echo "校验失败: app_pool backup 未指向 :$OTHER" >&2; FAIL=1; }
+  # app_pool 块内必须只有目标色。按块抽取而非全文 grep，避免把 if 预览行算进来。
+  APOOL="$(sed -n '/^upstream app_pool/,/^}/p' "$ROUTER_CONF")"
+  echo "$APOOL" | grep -q "server 127\.0\.0\.1:${PORT}" \
+    || { echo "校验失败: app_pool 未指向 :$PORT" >&2; FAIL=1; }
+  # 注意：这里必须用 if 而不是 `grep && {...}`——后者在「无残留」这个正常分支上
+  # 会以非零状态结束整条语句，在 set -e 下直接把脚本杀掉。
+  if echo "$APOOL" | grep -q "server 127\.0\.0\.1:${OTHER}"; then
+    echo "校验失败: app_pool 仍残留指向 :$OTHER 的 server 行" >&2
+    FAIL=1
+  fi
   [ "$(grep -cE '^[[:space:]]*set \$api_backend "127\.0\.0\.1:'"${PORT}"'";[[:space:]]*$' "$ROUTER_CONF" || true)" = "2" ] \
     || { echo "校验失败: 独立 set \$api_backend 默认行未全部指向 :$PORT（应为 2 处）" >&2; FAIL=1; }
   [ "$(grep -cE '^[[:space:]]*set \$api_backend "127\.0\.0\.1:'"${OTHER}"'";[[:space:]]*$' "$ROUTER_CONF" || true)" = "0" ] \
