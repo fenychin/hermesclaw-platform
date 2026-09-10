@@ -39,6 +39,9 @@ apps/web/uploads/
 dev.db
 dev.db-journal
 
+# OpenClaw CLI 状态目录（MCP servers 配置 openclaw.json 持久化于此，运行时产物不入仓）
+/.openclaw-state/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
