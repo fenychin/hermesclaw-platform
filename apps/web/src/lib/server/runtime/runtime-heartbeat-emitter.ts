@@ -372,7 +372,8 @@ async function execCliProbe(): Promise<CliProbeOutcome> {
 
 /**
  * 解析 openclaw mcp list --json 输出。
- * 容错多种返回形态：{ servers: [...] } / { mcpServers: [...] } / 裸数组 / 混入日志行。
+ * 容错多种返回形态：{ servers: [...] } / { mcpServers: [...] } / 裸数组 /
+ * Record<name, config> 字典（CLI 2026.6+ mcp list --json 实测输出）/ 混入日志行。
  */
 function parseMcpServers(
   raw: string,
@@ -381,16 +382,28 @@ function parseMcpServers(
     const jsonMatch = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/)
     if (!jsonMatch) return null
     const parsed: unknown = JSON.parse(jsonMatch[0])
-    const list: unknown[] | null = Array.isArray(parsed)
-      ? parsed
-      : typeof parsed === "object" && parsed !== null
-        ? ((parsed as Record<string, unknown>).servers ??
-          (parsed as Record<string, unknown>).mcpServers ??
-          // 空对象 {} 视为空清单（未接入 MCP 服务器属正常状态，不算解析失败）
-          (Object.keys(parsed as Record<string, unknown>).length === 0
-            ? []
-            : null)) as unknown[] | null
-        : null
+    let list: unknown[] | null
+    if (Array.isArray(parsed)) {
+      list = parsed
+    } else if (typeof parsed === "object" && parsed !== null) {
+      const rec = parsed as Record<string, unknown>
+      if (Array.isArray(rec.servers)) {
+        list = rec.servers
+      } else if (Array.isArray(rec.mcpServers)) {
+        list = rec.mcpServers
+      } else {
+        // Record<name, config> 字典形态：值为对象的条目即 server 配置；
+        // 空对象 {} 视为空清单（未接入 MCP 服务器属正常状态，不算解析失败）
+        list = Object.entries(rec)
+          .filter(([, v]) => v && typeof v === "object" && !Array.isArray(v))
+          .map(([name, cfg]) => ({
+            name,
+            transport: (cfg as Record<string, unknown>).transport,
+          }))
+      }
+    } else {
+      list = null
+    }
     if (!Array.isArray(list)) return null
     return list
       .map((item) => {

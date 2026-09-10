@@ -204,4 +204,29 @@ describe("probeSandboxConnectivity CLI 探测缓存与去重（超时修复回�
     expect(retried.openclaw.error).toBeNull()
     expect(retried.openclaw.mcpServers).toEqual([])
   })
+
+  it("mcp list --json 输出 Record<name, config> 字典形态：按条目展开为清单并写缓存（2026-09-10 预热死循环回归）", async () => {
+    stubHermesHealthy()
+    stubGatewayReachable()
+    const client = makeCliClient()
+    client.listMCPServers.mockResolvedValue(
+      JSON.stringify({
+        "Knowledge Graph Memory": { command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"], transport: "stdio" },
+        Playwright: { command: "npx", args: ["-y", "@playwright/mcp"], transport: "stdio" },
+      }),
+    )
+    const { probeSandboxConnectivity } = await loadModule()
+
+    const result = await probeSandboxConnectivity()
+
+    expect(result.openclaw.error).toBeNull()
+    expect(result.openclaw.mcpServers).toEqual([
+      { name: "Knowledge Graph Memory", transport: "stdio" },
+      { name: "Playwright", transport: "stdio" },
+    ])
+
+    vi.advanceTimersByTime(30_000)
+    await probeSandboxConnectivity()
+    expect(client.listMCPServers).toHaveBeenCalledTimes(1)
+  })
 })
