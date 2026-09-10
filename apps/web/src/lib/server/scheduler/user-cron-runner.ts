@@ -620,10 +620,12 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
 - 每条新闻注明来源和链接
 - 如果搜索结果为空或不可用，明确标注"搜索不可用"并说明原因`;
                 const userPrompt = `执行定时任务「${task.name}」\n\n任务描述：${task.description ?? tpl.description}\n\n${searchContext}`;
+                // maxTokens 800→4000（2026-09-10）：800 会把分节简报在 token 边界拦腰截断
+                // （事故：简报停在「《88 小时，AI」）；放开后正常简报约 1-2k token。
                 executionOutput = await callDeepSeekText({
                   systemPrompt,
                   userPrompt,
-                  maxTokens: 800,
+                  maxTokens: 4000,
                 });
               }
               // 不截断输出，保留完整内容供弹窗查看

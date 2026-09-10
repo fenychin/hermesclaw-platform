@@ -565,11 +565,25 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
   }
 
   const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
+    choices?: { message?: { content?: string }; finish_reason?: string }[]
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
   }
   const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error("DeepSeek 未返回文本内容")
+
+  // P0 截断检测（2026-09-10）：finish_reason=length 意味着输出在 max_tokens 处被
+  // API 硬切断。此前静默放行，半截文本被当作完整结果入库并推送飞书
+  // （事故：定时简报在「《88 小时，AI」处拦腰截断）。现追加显式截断标记，
+  // 让下游与用户能识别不完整输出；调用方应通过提高 maxTokens 避免触发此标记。
+  const finishReason = data.choices?.[0]?.finish_reason
+  if (finishReason === "length") {
+    logger.warn("[llm-provider] DeepSeek 输出因 max_tokens 上限被截断", {
+      model: apiModel,
+      completionTokens: data.usage?.completion_tokens,
+      contentLength: content.length,
+    })
+    return `${content}\n\n…（输出已达长度上限被截断，内容不完整）`
+  }
 
   // Phase 2.5.3: 记录 token 使用统计
   if (data.usage) {
