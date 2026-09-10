@@ -55,12 +55,81 @@ CHROMIUM_PROC_NAME = "chromium"
 # 独占锁默认 TTL：40 分钟（会话默认 30 分钟 + 容错）
 DEFAULT_LOCK_TTL_SECONDS = 40 * 60
 
+# 2026-09-10 事故加固（"提示被占用但实际没人用"）：
+#   事故链：VNC 面板关闭时不通知后端 → 应用侧会话与 cookie checkpoint 仍在运行 →
+#   checkpoint 每 60s 调 exportStorageState()，其中顺带 refresh 了容器锁 →
+#   客户端早已消失，锁却被无限续期（实测 holder 稳定占锁 20+ 分钟）→ 所有账号被拒。
+#   本服务因此加两道**服务端兜底**（不依赖应用侧行为修正，可独立生效）：
+#     1) TTL 上限：任何 acquire/refresh 请求的 ttlMs 都被夹到 MAX_LOCK_TTL_SECONDS；
+#     2) 无客户端看门狗：锁被持有但 5900 端口连续 NO_CLIENT_GRACE_SECONDS 没有
+#        ESTABLISHED 连接（websockify 只有在 noVNC 真正连着时才连 5900）→ 判定为僵尸锁并释放。
+MAX_LOCK_TTL_SECONDS = int(os.environ.get("BROWSER_VNC_MAX_LOCK_TTL", "600"))
+NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "180"))
+WATCHDOG_INTERVAL_SECONDS = 15
+VNC_TCP_PORT = 5900
+
 _lock_guard = threading.Lock()
 _lock_state = {
     "sessionId": None,
     "profileId": None,
     "expiresAt": 0.0,
+    # 最近一次观察到 VNC 客户端连接的时刻（0 = 尚未观察过）
+    "lastClientSeenAt": 0.0,
 }
+
+
+def _has_established_connection(port):
+    """用 /proc/net/tcp 判断端口上是否有 ESTABLISHED 连接（容器内无 ss/netstat 也能用）。"""
+    want = "%04X" % port
+    for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(path) as fh:
+                next(fh, None)
+                for line in fh:
+                    parts = line.split()
+                    if len(parts) < 4:
+                        continue
+                    local_port = parts[1].rsplit(":", 1)[-1].upper()
+                    if parts[3] == "01" and local_port == want:
+                        return True
+        except Exception:
+            continue
+    return False
+
+
+def _lock_watchdog():
+    """后台线程：释放"没有 VNC 客户端"的僵尸锁，避免单体阻塞所有账号。"""
+    while True:
+        time.sleep(WATCHDOG_INTERVAL_SECONDS)
+        try:
+            with _lock_guard:
+                holder = _lock_state["sessionId"]
+            if not holder:
+                continue
+
+            if _has_established_connection(VNC_TCP_PORT):
+                with _lock_guard:
+                    _lock_state["lastClientSeenAt"] = time.time()
+                continue
+
+            with _lock_guard:
+                seen = _lock_state["lastClientSeenAt"]
+                if seen == 0.0:
+                    # 持有锁但从未见到客户端：从此刻开始计时（给 noVNC 建连留出窗口）
+                    _lock_state["lastClientSeenAt"] = time.time()
+                    continue
+                idle = time.time() - seen
+                if idle > NO_CLIENT_GRACE_SECONDS:
+                    print(
+                        f"[vnc-lock] 僵尸锁回收：{int(idle)}s 无 VNC 客户端连接，"
+                        f"自动释放 holder={holder}"
+                    )
+                    _lock_state["sessionId"] = None
+                    _lock_state["profileId"] = None
+                    _lock_state["expiresAt"] = 0.0
+                    _lock_state["lastClientSeenAt"] = 0.0
+        except Exception as exc:  # 看门狗自身绝不退出
+            print("[vnc-lock] watchdog 异常（忽略并继续）:", exc)
 
 
 def _clear_persistent_credentials():
@@ -105,6 +174,7 @@ def _lock_snapshot():
             _lock_state["sessionId"] = None
             _lock_state["profileId"] = None
             _lock_state["expiresAt"] = 0.0
+            _lock_state["lastClientSeenAt"] = 0.0
         return None, 0
 
 
@@ -191,7 +261,9 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         session_id = str(body.get("sessionId") or "")
         profile_id = body.get("profileId")
-        ttl_seconds = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+        requested_ttl = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+        # 服务端夹紧 TTL：无论调用方请求多久，都不允许超过上限（防"僵尸锁长期占位"）
+        ttl_seconds = min(requested_ttl, MAX_LOCK_TTL_SECONDS)
 
         if not session_id:
             self._send_json(400, {"ok": False, "error": "sessionId_required"})
@@ -208,7 +280,12 @@ class Handler(BaseHTTPRequestHandler):
             _lock_state["sessionId"] = session_id
             _lock_state["profileId"] = profile_id
             _lock_state["expiresAt"] = time.time() + ttl_seconds
-            print(f"[vnc-lock] 已独占：sessionId={session_id} profileId={profile_id} ttl={ttl_seconds}s")
+            # 无客户端看门狗从"取得锁"这一刻开始计时：若 noVNC 一直没连上，等于没人用
+            _lock_state["lastClientSeenAt"] = time.time()
+            print(
+                f"[vnc-lock] 已独占：sessionId={session_id} profileId={profile_id} "
+                f"ttl={ttl_seconds}s（请求值 {requested_ttl}s）"
+            )
 
         deleted = _clear_persistent_credentials()
         killed = _restart_chromium()
@@ -225,12 +302,14 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_refresh(self):
         body = self._read_json()
         session_id = str(body.get("sessionId") or "")
-        ttl_seconds = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+        requested_ttl = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+        ttl_seconds = min(requested_ttl, MAX_LOCK_TTL_SECONDS)
         with _lock_guard:
             if _lock_state["sessionId"] != session_id or not session_id:
                 holder = _lock_state["sessionId"]
             else:
                 _lock_state["expiresAt"] = time.time() + ttl_seconds
+                # 续期不清零 lastClientSeenAt：无客户端看门狗仍按"真实连接"判定僵尸
                 holder = None
         if holder is not None:
             self._send_json(409, {"ok": False, "error": "not_holder", "holder": holder})
@@ -246,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
                 _lock_state["sessionId"] = None
                 _lock_state["profileId"] = None
                 _lock_state["expiresAt"] = 0.0
+                _lock_state["lastClientSeenAt"] = 0.0
             else:
                 released = False
         if released:
@@ -265,5 +345,11 @@ if __name__ == "__main__":
           "仅内部网络可达，不发布到宿主机）")
     if not os.environ.get("BROWSER_VNC_CLEAR_TOKEN"):
         print("[clear-cookies] 警告：BROWSER_VNC_CLEAR_TOKEN 未配置 → 无鉴权模式（生产必须配置）")
+    print(
+        f"[clear-cookies] 锁策略：TTL 上限 {MAX_LOCK_TTL_SECONDS}s；"
+        f"无 VNC 客户端 {NO_CLIENT_GRACE_SECONDS}s 即回收僵尸锁"
+    )
+    # 僵尸锁看门狗（daemon：主线程退出即结束）
+    threading.Thread(target=_lock_watchdog, name="lock-watchdog", daemon=True).start()
     # ThreadingHTTPServer：避免长时间 acquire（含 Chromium 重启等待）阻塞 health 探测
     ThreadingHTTPServer(("0.0.0.0", 8081), Handler).serve_forever()
