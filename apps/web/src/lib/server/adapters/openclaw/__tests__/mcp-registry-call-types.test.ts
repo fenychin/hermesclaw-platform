@@ -297,7 +297,7 @@ describe("MCPRegistryAdapter — M11.2 #7 调用契约", () => {
       expect(result?.tools[0].name).toBe("fetch_url")
       expect(result?.resources).toHaveLength(1)
       expect(result?.resources[0].uri).toBe("file:///tmp/data.json")
-      expect(stub.probeMCPServer).toHaveBeenCalledWith("alpha", 30000)
+      expect(stub.probeMCPServer).toHaveBeenCalledWith("alpha", 60000)
     })
 
     it("stdout 为空 → 返回 name + 空清单（容错）", async () => {

@@ -513,7 +513,10 @@ export class MCPRegistryAdapter {
         const result = servers.map((s) => ({
           name: (s.name as string) ?? "unknown",
           transport: (s.transport as MCPTransport) ?? "stdio",
-          connected: (s.connected as boolean) ?? false,
+          // v3.47：CLI `mcp status --json` 的真实连接信号是 ok 字段
+          //（实测输出 { servers: [{ name, ok, configured, enabled, transport }] }），
+          // 旧字段 connected 从未出现在 CLI 输出中，连接状态恒为 false
+          connected: (s.ok as boolean) ?? (s.connected as boolean) ?? false,
           lastConnectedAt: s.lastConnectedAt as string | undefined,
           error: s.error as string | undefined,
           toolsCount: s.toolsCount as number | undefined,
@@ -622,7 +625,9 @@ export class MCPRegistryAdapter {
       return null
     }
     try {
-      const stdout = await this.gateway.probeMCPServer(name, 30000)
+      // v3.47：30s→60s——npx 首拉包实测可达 48s+，30s 掐断时 ~/.npm/_npx
+      // 缓存写不进去，下次 probe 再次冷启动，形成永不自愈的死循环
+      const stdout = await this.gateway.probeMCPServer(name, 60000)
       const result = this.parseMCPJsonResponse(stdout) as {
         tools?: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>
         resources?: Array<{ uri: string; name: string; description?: string }>
@@ -1503,7 +1508,7 @@ const MCP_PROBE_CONCURRENCY = 3
  * 对全部已注册 MCP Server 执行健康巡检（probe 能力清单 + 连接状态合并）。
  *
  * - 有界并发 MCP_PROBE_CONCURRENCY（probe 每次独立 spawn CLI 子进程）
- * - 单 Server 超时 45s（probeServer 内部 30s + CLI 冷启动余量）
+ * - 单 Server 超时 90s（probeServer 内部 60s + CLI 冷启动与并发排队余量）
  * - status 缓存 30s TTL 内复用（与「刷新」按钮一致，不重复全量探测）
  *
  * @param opts.scheduled true 表示由 cron 触发（仅影响返回摘要语义，不改变行为）
@@ -1532,8 +1537,8 @@ export async function probeAllMcpServers(
         try {
           const capabilities = await withTimeout(
             adapter.probeServer(srv.name),
-            45_000,
-            `probe ${srv.name} 超时（45s）`,
+            90_000,
+            `probe ${srv.name} 超时（90s）`,
           )
           const latencyMs = Date.now() - startedAt
           if (!capabilities) {
@@ -1552,7 +1557,10 @@ export async function probeAllMcpServers(
             name: srv.name,
             transport: srv.transport,
             ok: true,
-            connected: st?.connected ?? false,
+            // probe 成功 = MCP Server 真实完成握手并返回能力清单，必然已连接；
+            // st.connected 来自 status 缓存/降级路径，不可作为连接依据
+            //（2026-09-10 实证：probe 通过 11 tools 却显示「未连接」）
+            connected: true,
             toolsCount: capabilities.tools.length,
             resourcesCount: capabilities.resources.length,
             latencyMs,

@@ -42,7 +42,7 @@
  * @module apps/web
  */
 
-import { spawn, type SpawnOptions } from "node:child_process"
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 
 // ============================================================
 // 错误类型
@@ -496,10 +496,13 @@ export class GatewayClient {
   /**
    * 查看 MCP Server 状态。
    *
-   * 对应命令: openclaw mcp status
+   * 对应命令: openclaw mcp status --json
+   * 输出形态（2026.9 实测）: { path, servers: [{ name, configured, enabled, ok, transport, launch }] }
+   * 必须带 --json：纯文本输出上层 parseMCPJsonResponse 解析失败，
+   * 会降级直读配置导致 connected 恒为 false（2026-09-10 巡检 0/6 实证）。
    */
   async mcpStatus(): Promise<string> {
-    return this.execOpenClaw(["mcp", "status"], { ignoreError: true })
+    return this.execOpenClaw(["mcp", "status", "--json"], { ignoreError: true })
   }
 
   /**
@@ -893,27 +896,83 @@ export class GatewayClient {
 
     return new Promise<string>((resolve, reject) => {
       let settled = false
+      let released = false
       let stdout = ""
       let stderr = ""
       let timer: ReturnType<typeof setTimeout> | null = null
+      let forceSettleTimer: ReturnType<typeof setTimeout> | null = null
+      let lastExitCode: number | null = null
+      let child: ChildProcess | null = null
 
-      // v3.46 P0：先取全局执行名额再 spawn（排队等待不计入超时预算）
+      // 槽位必须恰好释放一次：超时 / error / exit / close 多路径竞争下，
+      // 双重释放会把排队中的调用放进已占用的槽位（并发闸门失效）
+      const releaseOnce = () => {
+        if (released) return
+        released = true
+        releaseCliSlot()
+      }
+
+      // v3.47：POSIX 下 detached 使 CLI 成为进程组长，超时可整组击杀；
+      // 只 SIGTERM 直杀 CLI 会残留 npx 拉起的孙进程（生产实证 [npm exec chrome]
+      // <defunct> 持 stdio 管道），孙进程不退出则 close 永不触发
+      const killTree = (sig: NodeJS.Signals) => {
+        const pid = child?.pid
+        if (!pid) return
+        if (process.platform !== "win32") {
+          try {
+            process.kill(-pid, sig)
+            return
+          } catch {
+            // 进程组已退出，忽略
+          }
+        }
+        try {
+          child?.kill(sig)
+        } catch {
+          // 进程已退出，忽略
+        }
+      }
+
+      const finish = (code: number | null) => {
+        if (settled) return
+        settled = true
+        releaseOnce()
+        if (timer) clearTimeout(timer)
+        if (forceSettleTimer) clearTimeout(forceSettleTimer)
+
+        if (code !== 0) {
+          const text = stdout || stderr
+          if (options.ignoreError) {
+            resolve(options.trim ? text.trim() : text)
+          } else {
+            reject(new GatewayCommandError(args.join(" "), stderr))
+          }
+        } else {
+          resolve(options.trim ? stdout.trim() : stdout)
+        }
+      }
+
+      // v3.47 P0：先取全局执行名额再 spawn（排队等待不计入超时预算）
       acquireCliSlot().then(() => {
         if (settled) {
-          releaseCliSlot()
+          releaseOnce()
           return
         }
 
-        const child = spawn(finalCliPath, finalArgs, spawnOptions)
+        child = spawn(finalCliPath, finalArgs, {
+          ...spawnOptions,
+          ...(process.platform === "win32" ? {} : { detached: true }),
+        })
         child.stdout?.on("data", (chunk) => { stdout += chunk.toString() })
         child.stderr?.on("data", (chunk) => { stderr += chunk.toString() })
 
-        // 超时兜底：替代 spawnSync 的 timeout 选项（超时后 kill 子进程并 reject）
+        // 超时兜底：SIGTERM 整组 → 2s 后 SIGKILL 强杀 → 槽位立即释放
         timer = setTimeout(() => {
           if (settled) return
           settled = true
-          releaseCliSlot()
-          child.kill("SIGTERM")
+          releaseOnce()
+          killTree("SIGTERM")
+          setTimeout(() => killTree("SIGKILL"), 2000)
           // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
           // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
           reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
@@ -922,7 +981,7 @@ export class GatewayClient {
         child.on("error", (err) => {
           if (settled) return
           settled = true
-          releaseCliSlot()
+          releaseOnce()
           if (timer) clearTimeout(timer)
           const msg = err.message
           if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
@@ -932,22 +991,18 @@ export class GatewayClient {
           }
         })
 
-        child.on("close", (code) => {
+        // exit 是进程退出的事实事件，不依赖 stdio 关闭。正常路径 close 会随后
+        // 触发并经 finish 清掉本兜底；孙进程持 stdio 管道导致 close 永不触发时，
+        // 3s 排空窗口后按 exit 结果强制结算，防止槽位泄漏令后续调用无限排队
+        // （2026-09-10 生产实证：请求挂死 170s，槽位全被无 close 的僵尸占用）
+        child.on("exit", (code) => {
           if (settled) return
-          settled = true
-          releaseCliSlot()
-          if (timer) clearTimeout(timer)
+          lastExitCode = code
+          forceSettleTimer = setTimeout(() => finish(lastExitCode), 3000)
+        })
 
-          if (code !== 0) {
-            const text = stdout || stderr
-            if (options.ignoreError) {
-              resolve(options.trim ? text.trim() : text)
-            } else {
-              reject(new GatewayCommandError(args.join(" "), stderr))
-            }
-          } else {
-            resolve(options.trim ? stdout.trim() : stdout)
-          }
+        child.on("close", (code) => {
+          finish(code)
         })
       })
     })

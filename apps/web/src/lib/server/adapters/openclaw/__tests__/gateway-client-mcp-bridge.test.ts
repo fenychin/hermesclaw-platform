@@ -274,9 +274,9 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
       expect(result).toBe("ok")
     })
 
-    it("mcpStatus 仍调用 `mcp status`", async () => {
+    it("mcpStatus 调用 `mcp status --json`（纯文本输出会导致 connected 恒 false）", async () => {
       const result = await client.mcpStatus()
-      expect(calls[0].args).toEqual(["mcp", "status"])
+      expect(calls[0].args).toEqual(["mcp", "status", "--json"])
       expect(result).toBe("ok")
     })
   })
