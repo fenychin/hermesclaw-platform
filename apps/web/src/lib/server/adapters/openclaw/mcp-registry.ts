@@ -446,6 +446,28 @@ export class MCPRegistryAdapter {
     }
   }
 
+  /**
+   * 更新 MCP Server 配置（PATCH 语义）。
+   * openclaw CLI 无 `mcp update` 命令：unset 旧配置 → 用新配置重新 add（name 不变）。
+   * 新配置 add 失败时用旧配置回滚，避免 server 停留在"已删除"状态。
+   */
+  async updateServer(
+    config: MCPServerConfig,
+    oldConfig?: MCPServerConfig,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const removed = await this.removeServer(config.name)
+    if (!removed.ok) return { ok: false, error: removed.error }
+
+    const added = await this.addServer(config)
+    if (!added.ok) {
+      if (oldConfig) {
+        await this.addServer(oldConfig).catch(() => undefined)
+      }
+      return { ok: false, error: added.error }
+    }
+    return { ok: true }
+  }
+
   // ============================================================
   // 能力探测
   // ============================================================

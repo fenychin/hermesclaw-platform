@@ -17,6 +17,8 @@
  * 数据源：GET /api/openclaw/mcp（VIEWER）
  * 操作：
  *   - POST /api/openclaw/mcp           注册 stdio/sse/streamableHttp Server（ADMIN）
+ *   - GET /api/openclaw/mcp/[name]     查询单 Server 完整配置（VIEWER）
+ *   - PATCH /api/openclaw/mcp/[name]   更新 Server 配置（ADMIN，卡片「编辑」）
  *   - POST /api/openclaw/mcp/[name]    探测能力（VIEWER）
  *   - DELETE /api/openclaw/mcp/[name]  删除 Server + 停止实例（ADMIN）
  *   - POST /api/openclaw/mcp/[name]/instances/[instanceId]/stop 停止实例
@@ -42,6 +44,8 @@ import {
   Search,
   Store,
   PenLine,
+  Eye,
+  Pencil,
   Brain,
   FileText,
   FolderOpen,
@@ -369,7 +373,7 @@ const MCP_MARKET_ITEMS: McpMarketItem[] = [
     icon: "thinking",
     transport: "stdio",
     command: "npx",
-    args: ["-y", "server-sequential-thinking"],
+    args: ["-y", "@modelcontextprotocol/server-sequential-thinking"],
     verified: true,
   },
   {
@@ -597,6 +601,12 @@ export default function BrainMcpPage() {
   // 一键巡检（Q2 打通 MCP 健康巡检）
   const [healthChecking, setHealthChecking] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
+  // 卡片【查】【改】：详情弹窗 + 编辑弹窗（MCP 卡片 CRUD）
+  const [viewing, setViewing] = useState<McpServer | null>(null);
+  const [viewLoading, setViewLoading] = useState(false);
+  const [editing, setEditing] = useState<McpServer | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
 
   // 点击「添加」下拉外部时关闭菜单
   useEffect(() => {
@@ -718,6 +728,74 @@ export default function BrainMcpPage() {
       toast.error(err instanceof Error ? err.message : "巡检请求失败");
     } finally {
       setHealthChecking(false);
+    }
+  };
+
+  // 卡片【查】：拉取单 Server 完整配置（GET /api/openclaw/mcp/[name]，先以列表数据兜底展示）
+  const handleView = async (name: string) => {
+    const current = servers.find((s) => s.name === name) ?? null;
+    setViewing(current ?? { name, transport: "stdio" });
+    setViewLoading(true);
+    try {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`);
+      const json = await res.json();
+      if (res.ok && json.ok && json.data?.server) {
+        setViewing((prev) => (prev && prev.name === name ? { ...prev, ...json.data.server } : prev));
+      } else if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `查询「${name}」配置失败`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "查询请求失败");
+    } finally {
+      setViewLoading(false);
+    }
+  };
+
+  // 卡片【改】：打开编辑弹窗（以 GET 详情为基线，列表接口的 env 字段可能被缓存裁剪）
+  const handleEdit = async (name: string) => {
+    const current = servers.find((s) => s.name === name) ?? null;
+    setEditing(current ?? { name, transport: "stdio" });
+    setEditLoading(true);
+    try {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`);
+      const json = await res.json();
+      if (res.ok && json.ok && json.data?.server) {
+        setEditing((prev) => (prev && prev.name === name ? { ...prev, ...json.data.server } : prev));
+      } else if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `获取「${name}」配置失败`);
+        setEditing(null);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "获取配置失败");
+      setEditing(null);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  // 卡片【改】：提交编辑（PATCH /api/openclaw/mcp/[name]）
+  const handleEditSave = async (name: string, body: Record<string, unknown>): Promise<boolean> => {
+    setEditSaving(true);
+    try {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `更新「${name}」失败`);
+        return false;
+      }
+      toast.success(`已更新 MCP Server「${name}」`);
+      setEditing(null);
+      await refreshServers();
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "更新请求失败");
+      return false;
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -983,6 +1061,8 @@ export default function BrainMcpPage() {
                 deleting={deleting}
                 onProbe={handleProbe}
                 onDelete={handleDelete}
+                onView={handleView}
+                onEdit={handleEdit}
               />
             )}
 
@@ -1031,6 +1111,27 @@ export default function BrainMcpPage() {
           onClose={() => setShowMarketDialog(false)}
           onAdded={onMarketAdded}
           existingNames={servers.map((s) => s.name)}
+        />
+      )}
+
+      {/* Server 详情弹窗（卡片【查】） */}
+      {viewing && (
+        <McpServerDetailDialog
+          server={viewing}
+          loading={viewLoading}
+          onClose={() => setViewing(null)}
+        />
+      )}
+
+      {/* Server 编辑弹窗（卡片【改】；key 保证加载完成后以完整配置重新初始化表单） */}
+      {editing && (
+        <McpServerEditDialog
+          key={`${editing.name}-${editLoading}`}
+          server={editing}
+          loading={editLoading}
+          saving={editSaving}
+          onClose={() => setEditing(null)}
+          onSave={(body) => handleEditSave(editing.name, body)}
         />
       )}
     </PageTransition>
@@ -1100,6 +1201,8 @@ function McpServerList({
   deleting,
   onProbe,
   onDelete,
+  onView,
+  onEdit,
 }: {
   servers: McpServer[];
   probeResults: Record<string, ProbeResult>;
@@ -1107,6 +1210,8 @@ function McpServerList({
   deleting: string | null;
   onProbe: (name: string) => void;
   onDelete: (name: string) => void;
+  onView: (name: string) => void;
+  onEdit: (name: string) => void;
 }) {
   if (servers.length === 0) return null;
   return (
@@ -1209,7 +1314,21 @@ function McpServerList({
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                onClick={() => onView(srv.name)}
+                className="flex h-7 items-center gap-1 rounded-md bg-accent/60 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                <Eye className="size-3" />
+                详情
+              </button>
+              <button
+                onClick={() => onEdit(srv.name)}
+                className="flex h-7 items-center gap-1 rounded-md bg-brand/10 px-2.5 text-[11px] font-medium text-brand transition-colors hover:bg-brand/20"
+              >
+                <Pencil className="size-3" />
+                编辑
+              </button>
               <button
                 onClick={() => onProbe(srv.name)}
                 disabled={probing === srv.name}
@@ -1711,6 +1830,527 @@ function McpMarketplaceDialog({
             })
           )}
         </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Server 详情弹窗（卡片【查】，GET /api/openclaw/mcp/[name]）───────
+
+function McpServerDetailDialog({
+  server,
+  loading,
+  onClose,
+}: {
+  server: McpServer;
+  loading: boolean;
+  onClose: () => void;
+}) {
+  const envEntries = Object.entries(server.env ?? {});
+  const isStdio = server.transport === "stdio";
+  return (
+    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="关闭"
+        onClick={onClose}
+        className="absolute inset-0 cursor-default"
+      />
+      <div className="bg-card relative z-10 flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border/60 shadow-lg">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-sm font-semibold text-foreground">{server.name}</h2>
+            <span
+              className={cn(
+                "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                server.connected ? "bg-success/10 text-success" : "bg-accent/60 text-muted-foreground",
+              )}
+            >
+              {server.connected ? "已连接" : "未连接"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md p-1 transition-colors"
+            title="关闭"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* 内容 */}
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              正在获取完整配置…
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* 基本信息 */}
+              <section className="space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+                  基本信息
+                </p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <p className="text-muted-foreground/70">传输方式</p>
+                    <p className="mt-0.5 flex items-center gap-1 text-foreground">
+                      {transportIcon(server.transport)}
+                      {transportLabel(server.transport)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground/70">自动启动</p>
+                    <p className="mt-0.5 text-foreground">{server.autoStart ? "是" : "否"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground/70">最近连接</p>
+                    <p className="mt-0.5 text-foreground">
+                      {server.lastConnectedAt ? formatRelativeTime(server.lastConnectedAt) : "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground/70">能力规模</p>
+                    <p className="mt-0.5 text-foreground">
+                      工具 {server.toolsCount ?? "—"} · 资源 {server.resourcesCount ?? "—"}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* 连接参数 */}
+              <section className="space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+                  连接参数
+                </p>
+                <div className="space-y-1.5 rounded-lg border border-border/60 bg-foreground/5 p-3 text-xs">
+                  {isStdio ? (
+                    <>
+                      <p>
+                        <span className="text-muted-foreground/70">命令：</span>
+                        <code className="text-foreground/90">{server.command ?? "—"}</code>
+                      </p>
+                      <p className="break-all">
+                        <span className="text-muted-foreground/70">参数：</span>
+                        <code className="text-foreground/90">
+                          {server.args && server.args.length > 0 ? server.args.join(" ") : "—"}
+                        </code>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="break-all">
+                      <span className="text-muted-foreground/70">URL：</span>
+                      <code className="text-foreground/90">{server.url ?? "—"}</code>
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {/* 环境变量（值脱敏显示） */}
+              <section className="space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+                  环境变量（{envEntries.length}）
+                </p>
+                {envEntries.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">未配置</p>
+                ) : (
+                  <div className="space-y-1 rounded-lg border border-border/60 bg-foreground/5 p-3 text-xs">
+                    {envEntries.map(([k]) => (
+                      <p key={k} className="flex items-center justify-between gap-3">
+                        <code className="truncate text-foreground/90">{k}</code>
+                        <code className="shrink-0 text-muted-foreground/60">••••••</code>
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* 工具过滤 */}
+              {(server.includeTools?.length ?? 0) > 0 || (server.excludeTools?.length ?? 0) > 0 ? (
+                <section className="space-y-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+                    工具过滤
+                  </p>
+                  <div className="space-y-1 text-xs">
+                    {(server.includeTools?.length ?? 0) > 0 && (
+                      <p className="break-all">
+                        <span className="text-muted-foreground/70">仅包含：</span>
+                        <code className="text-foreground/90">{server.includeTools?.join(", ")}</code>
+                      </p>
+                    )}
+                    {(server.excludeTools?.length ?? 0) > 0 && (
+                      <p className="break-all">
+                        <span className="text-muted-foreground/70">排除：</span>
+                        <code className="text-foreground/90">{server.excludeTools?.join(", ")}</code>
+                      </p>
+                    )}
+                  </div>
+                </section>
+              ) : null}
+
+              {/* 错误信息 */}
+              {server.error && (
+                <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                  <p className="text-xs text-destructive">{server.error}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 底部 */}
+        <div className="bg-accent/10 flex items-center justify-end gap-2 border-t border-border/40 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-8 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors"
+          >
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Server 编辑弹窗（卡片【改】，提交 PATCH）─────────────────────────
+
+function McpServerEditDialog({
+  server,
+  loading,
+  saving,
+  onClose,
+  onSave,
+}: {
+  server: McpServer;
+  loading: boolean;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [transport, setTransport] = useState<MCPTransport>(server.transport ?? "stdio");
+  const [command, setCommand] = useState(server.command ?? "");
+  const [argsText, setArgsText] = useState((server.args ?? []).join("\n"));
+  const [url, setUrl] = useState(server.url ?? "");
+  const [envRows, setEnvRows] = useState<Array<{ key: string; value: string }>>(
+    Object.entries(server.env ?? {}).map(([key, value]) => ({ key, value })),
+  );
+  const [includeTools, setIncludeTools] = useState((server.includeTools ?? []).join(", "));
+  const [excludeTools, setExcludeTools] = useState((server.excludeTools ?? []).join(", "));
+  const [autoStart, setAutoStart] = useState(server.autoStart ?? false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const isStdio = transport === "stdio";
+
+  const parseList = (raw: string) =>
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const handleConfirm = async () => {
+    setFormError(null);
+    const trimmedCommand = command.trim();
+    const trimmedUrl = url.trim();
+    if (isStdio && !trimmedCommand) {
+      setFormError("stdio 传输需要填写启动命令");
+      return;
+    }
+    if (!isStdio && !trimmedUrl) {
+      setFormError("SSE / Streamable HTTP 传输需要填写 URL");
+      return;
+    }
+    const args = argsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const envEntries: Record<string, string> = {};
+    for (const row of envRows) {
+      const k = row.key.trim();
+      if (!k) {
+        setFormError("环境变量存在未填写的 Key");
+        return;
+      }
+      if (k in envEntries) {
+        setFormError(`环境变量 Key 重复：${k}`);
+        return;
+      }
+      if (row.value.trim() !== "") envEntries[k] = row.value.trim();
+    }
+
+    // env 始终整体提交（空对象 = 清空全部），后端 PATCH 以 body.env 是否存在决定是否替换
+    const body: Record<string, unknown> = { transport, env: envEntries, autoStart };
+    if (isStdio) {
+      body.command = trimmedCommand;
+      if (args.length > 0) body.args = args;
+    } else {
+      body.url = trimmedUrl;
+    }
+    const inc = parseList(includeTools);
+    if (inc.length > 0) body.includeTools = inc;
+    const exc = parseList(excludeTools);
+    if (exc.length > 0) body.excludeTools = exc;
+    await onSave(body);
+  };
+
+  return (
+    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="关闭"
+        onClick={onClose}
+        disabled={saving}
+        className="absolute inset-0 cursor-default"
+      />
+      <div className="bg-card relative z-10 flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border/60 shadow-lg">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-foreground">编辑 MCP Server</h2>
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              {server.name}（名称创建后不可修改）
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md p-1 transition-colors disabled:opacity-50"
+            title="关闭"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* 内容 */}
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            正在获取完整配置…
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {formError && (
+                <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                  <p className="text-xs text-destructive">{formError}</p>
+                </div>
+              )}
+
+              {/* 传输方式 */}
+              <div>
+                <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-transport">
+                  传输方式
+                </label>
+                <select
+                  id="mcp-edit-transport"
+                  value={transport}
+                  onChange={(e) => setTransport(e.target.value as MCPTransport)}
+                  disabled={saving}
+                  className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-50"
+                >
+                  <option value="stdio">stdio（本地进程）</option>
+                  <option value="sse">sse（云端）</option>
+                  <option value="streamableHttp">streamableHttp（云端）</option>
+                </select>
+              </div>
+
+              {/* 连接参数 */}
+              {isStdio ? (
+                <>
+                  <div>
+                    <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-command">
+                      启动命令
+                    </label>
+                    <input
+                      id="mcp-edit-command"
+                      type="text"
+                      autoComplete="off"
+                      value={command}
+                      onChange={(e) => setCommand(e.target.value)}
+                      disabled={saving}
+                      placeholder="npx / uvx / node …"
+                      className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-args">
+                      启动参数（每行一个）
+                    </label>
+                    <textarea
+                      id="mcp-edit-args"
+                      value={argsText}
+                      onChange={(e) => setArgsText(e.target.value)}
+                      disabled={saving}
+                      rows={3}
+                      spellCheck={false}
+                      placeholder={"-y\n@modelcontextprotocol/server-xxx"}
+                      className="border-border/60 bg-foreground/5 mt-1.5 w-full resize-none rounded-lg border px-3 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-url">
+                    服务地址 URL
+                  </label>
+                  <input
+                    id="mcp-edit-url"
+                    type="text"
+                    autoComplete="off"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    disabled={saving}
+                    placeholder="https://example.com/mcp"
+                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
+                  />
+                </div>
+              )}
+
+              {/* 环境变量 */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-foreground">环境变量</label>
+                  <button
+                    type="button"
+                    onClick={() => setEnvRows((prev) => [...prev, { key: "", value: "" }])}
+                    disabled={saving}
+                    className="text-brand inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-brand/10 disabled:opacity-50"
+                  >
+                    <Plus className="size-3" />
+                    添加变量
+                  </button>
+                </div>
+                {envRows.length === 0 ? (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">未配置环境变量</p>
+                ) : (
+                  <div className="mt-1.5 space-y-2">
+                    {envRows.map((row, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={row.key}
+                          onChange={(e) =>
+                            setEnvRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)),
+                            )
+                          }
+                          disabled={saving}
+                          placeholder="KEY"
+                          className="border-border/60 bg-foreground/5 w-2/5 shrink-0 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                        />
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={row.value}
+                          onChange={(e) =>
+                            setEnvRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
+                            )
+                          }
+                          disabled={saving}
+                          placeholder="VALUE"
+                          className="border-border/60 bg-foreground/5 min-w-0 flex-1 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEnvRows((prev) => prev.filter((_, i) => i !== idx))}
+                          disabled={saving}
+                          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
+                          title="删除该变量"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-1.5 text-[10px] text-muted-foreground/70">
+                  保存时按当前列表整体替换服务端环境变量；留空的 VALUE 会被忽略。
+                </p>
+              </div>
+
+              {/* 工具过滤 */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-include">
+                    仅包含工具（逗号分隔）
+                  </label>
+                  <input
+                    id="mcp-edit-include"
+                    type="text"
+                    autoComplete="off"
+                    value={includeTools}
+                    onChange={(e) => setIncludeTools(e.target.value)}
+                    disabled={saving}
+                    placeholder="tool_a, tool_b"
+                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-2.5 py-2 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-exclude">
+                    排除工具（逗号分隔）
+                  </label>
+                  <input
+                    id="mcp-edit-exclude"
+                    type="text"
+                    autoComplete="off"
+                    value={excludeTools}
+                    onChange={(e) => setExcludeTools(e.target.value)}
+                    disabled={saving}
+                    placeholder="tool_x"
+                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-2.5 py-2 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              {/* 自动启动 */}
+              <label className="flex items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={autoStart}
+                  onChange={(e) => setAutoStart(e.target.checked)}
+                  disabled={saving}
+                  className="size-3.5"
+                />
+                网关启动时自动拉起该 Server
+              </label>
+            </div>
+
+            {/* 底部 */}
+            <div className="bg-accent/10 flex items-center justify-between gap-3 border-t border-border/40 px-5 py-3">
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <AlertTriangle className="size-3.5 text-warning" />
+                保存即生效，Server 将以新配置重新注册
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={saving}
+                  className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-8 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirm}
+                  disabled={saving}
+                  className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Pencil className="size-3.5" />}
+                  保存
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>
