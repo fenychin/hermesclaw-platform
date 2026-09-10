@@ -273,6 +273,48 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
               }
             }
 
+            // 僵尸持有者接管（2026-09-10 修复"提示被占用但实际没人用"）：
+            //   共享容器锁是**全局**的；VNC 面板关闭时曾不通知后端，旧会话的心跳会一直停在
+            //   创建时刻，其锁却可能被续期（历史缺陷）或长期占用，导致新会话被 409 拒绝。
+            //   这里在新会话建立前，把"心跳已超时"的会话判定为僵尸：释放它们的容器锁并标记
+            //   expired，避免用户看到无解释的"被占用"。
+            //   阈值取 90s：新版前端每 15s 心跳一次，90s 足以排除"客户端仍在用"的误判。
+            const STALE_HEARTBEAT_MS = 90_000
+            try {
+              const staleSessions = await prisma.liveBrowserSession.findMany({
+                where: {
+                  sessionId: { not: sessionId },
+                  status: { in: ["starting", "running", "idle"] },
+                  lastHeartbeatAt: { lt: new Date(Date.now() - STALE_HEARTBEAT_MS) },
+                },
+                select: { id: true, sessionId: true },
+                take: 10,
+              })
+              if (staleSessions.length > 0) {
+                const { forceReleaseVncContainerLock } = await import("@orrix/agent-os/adapter/browser")
+                await forceReleaseVncContainerLock(staleSessions.map((s) => s.sessionId))
+                await prisma.liveBrowserSession.updateMany({
+                  where: { id: { in: staleSessions.map((s) => s.id) } },
+                  data: {
+                    status: "expired",
+                    stoppedAt: new Date(),
+                    stopReason: "stale_heartbeat_released",
+                  },
+                })
+                logger.info("[browser/profiles/session] 已接管僵尸会话持有的容器锁", {
+                  sessionId,
+                  staleCount: staleSessions.length,
+                  staleSessionIds: staleSessions.map((s) => s.sessionId.slice(0, 18)),
+                })
+              }
+            } catch (staleErr) {
+              // 接管失败不阻塞新会话建立（服务端另有 TTL 与无客户端看门狗兜底）
+              logger.warn("[browser/profiles/session] 僵尸锁接管失败（不阻塞）", {
+                sessionId,
+                error: staleErr instanceof Error ? staleErr.message : String(staleErr),
+              })
+            }
+
             // 创建 VNC BrowserSession（通过 CDP 连接容器）
             // 安全加固（2026-08-10）：
             //   1. 传入 profileId + cookies：会话建立时清空共享容器内残留的全局 Cookie，

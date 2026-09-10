@@ -31,8 +31,21 @@ import { writeAuditLog } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types/harness"
 import { encryptCookies } from "@/lib/server/browser-cookie-crypto"
 
-/** checkpoint 默认间隔：60s（会话 TTL 30min，足够在异常退出时只丢最后 1 分钟登录态） */
-const DEFAULT_INTERVAL_MS = 60_000
+/**
+ * checkpoint 默认间隔。
+ *
+ * 2026-09-10 从 60s 收紧到 15s（用户实测"关闭后立刻重开，cookie 又没了"）：
+ *   面板关闭时后端此前收不到通知，登录态最多要等一个 checkpoint 周期才落库；
+ *   期间重开会话又会 /clear 清空共享容器 → 表现为"没记住登录"。
+ *   现在两头发力：前端关闭面板立即 DELETE（同步回写）+ 周期从 60s 压到 15s。
+ */
+const DEFAULT_INTERVAL_MS = 15_000
+
+/**
+ * 连续失败阈值：达到后停止 checkpoint（会话浏览器已销毁，再跑只是每 15s 刷一条错误日志）。
+ * 计数在任一次成功导出后清零。
+ */
+const MAX_CONSECUTIVE_FAILURES = 5
 
 /** 会话侧导出登录态的最小契约（BrowserSession 的子集，便于单测注入） */
 export interface CookieCheckpointBrowserSession {
@@ -176,6 +189,16 @@ export function startCookieCheckpoint(input: StartCookieCheckpointInput): Cookie
   let timer: ReturnType<typeof setInterval> | null = null
 
   const exportFn = input.browserSession.exportStorageState
+  /** 连续失败计数：浏览器已销毁时停止无意义的重试（避免每 15s 刷日志与占 registry） */
+  let consecutiveFailures = 0
+
+  function stopInternal(): void {
+    stopped = true
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
 
   async function runOnce(reason: string): Promise<boolean> {
     if (stopped) return false
@@ -185,7 +208,19 @@ export function startCookieCheckpoint(input: StartCookieCheckpointInput): Cookie
     inFlight = true
     try {
       const storageState = await exportFn.call(input.browserSession)
-      if (!storageState) return false
+      if (!storageState) {
+        // 导出为空：多为"会话浏览器已销毁"。连续多次即停止 checkpoint。
+        consecutiveFailures += 1
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+          logger.warn("[cookie-checkpoint] 连续导出失败，停止本会话 checkpoint（浏览器可能已销毁）", {
+            sessionId: input.sessionId,
+            consecutiveFailures,
+          })
+          stopInternal()
+        }
+        return false
+      }
+      consecutiveFailures = 0
 
       const hash = crypto.createHash("sha256").update(storageState).digest("hex")
       if (hash === lastHash) return false
@@ -205,10 +240,18 @@ export function startCookieCheckpoint(input: StartCookieCheckpointInput): Cookie
       }
       return result.persisted
     } catch (err) {
-      logger.warn("[cookie-checkpoint] checkpoint 执行异常（已忽略，下轮重试）", {
+      consecutiveFailures += 1
+      logger.warn("[cookie-checkpoint] checkpoint 执行异常", {
         sessionId: input.sessionId,
+        consecutiveFailures,
         error: err instanceof Error ? err.message : String(err),
       })
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        logger.warn("[cookie-checkpoint] 连续异常达阈值，停止本会话 checkpoint", {
+          sessionId: input.sessionId,
+        })
+        stopInternal()
+      }
       return false
     } finally {
       inFlight = false
@@ -225,11 +268,7 @@ export function startCookieCheckpoint(input: StartCookieCheckpointInput): Cookie
 
   return {
     stop(): void {
-      stopped = true
-      if (timer) {
-        clearInterval(timer)
-        timer = null
-      }
+      stopInternal()
     },
     checkpointNow(reason: string): Promise<boolean> {
       return runOnce(reason)

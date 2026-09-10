@@ -19,6 +19,7 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { getSessionRegistry } from "@/lib/server/browser/session-registry"
 
 const HeartbeatSchema = z.object({
   /** 续期 TTL 毫秒（默认 30 分钟；范围 60s ~ 4h） */
@@ -101,6 +102,20 @@ export const POST = withRBAC<{ params: Promise<{ sessionId: string }> }>(
         workspaceId: ctx.workspaceId,
         workflowRunId: session.workflowRunId ?? undefined,
       }).catch(() => {})
+
+      // 5. 续期共享容器独占锁（2026-09-10 新增）
+      //    只有"确认客户端仍在线"的路径才允许续租约。此前续期被塞在
+      //    cookie checkpoint 的 exportStorageState() 里（每 60s 一次，与客户端存活无关），
+      //    导致客户端消失后锁仍被无限续期、所有账号被 409 拒绝。
+      //    fire-and-forget：续期失败不能影响心跳本身（锁另有 TTL 与看门狗兜底）。
+      try {
+        const handle = getSessionRegistry().get(sessionId)
+        if (handle && typeof handle.browserSession.renewLease === "function") {
+          void handle.browserSession.renewLease().catch(() => {})
+        }
+      } catch {
+        // best-effort
+      }
 
       return successResponse({
         sessionId: updated.sessionId,

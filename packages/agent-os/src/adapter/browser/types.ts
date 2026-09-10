@@ -157,6 +157,16 @@ export interface BrowserSession {
    * 未实现该方法的会话实现视为"不支持登录态导出"，上层需优雅降级。
    */
   exportStorageState?(): Promise<string | undefined>
+  /**
+   * 续期会话的资源租约（可选）。
+   *
+   * 2026-09-10 新增：把"租约续期"从 exportStorageState() 中剥离。
+   * 背景事故：VNC 共享容器带独占锁，而 exportStorageState() 被 cookie checkpoint
+   * 每 60s 调用并顺带续期了锁 —— 客户端早已关闭，锁却被无限续期（实测占锁 27 分钟，
+   * 所有账号被 409 拒绝）。现在只有"确认客户端在线"的路径（/heartbeat）才调用本方法；
+   * 未实现该方法的会话视为无租约语义。
+   */
+  renewLease?(): Promise<void>
   /** 导航到 URL */
   goto(url: string, options?: { timeoutMs?: number; waitUntil?: "load" | "domcontentloaded" | "networkidle" }): Promise<void>
   /** 获取当前页面内容 */

@@ -35,6 +35,13 @@ import { unregisterScreencastSession } from "@/lib/server/browser-screencast-ser
 const MAX_REAP_PER_RUN = 50
 /** 宽限期：expiresAt 过期后再等 2 分钟才回收，避开与心跳续期竞争 */
 const GRACE_MS = 2 * 60 * 1000
+/**
+ * 心跳僵尸阈值（2026-09-10 新增）：
+ *   新版前端每 15s 发一次心跳；连续 5 分钟没有心跳即视为"客户端早已消失"，
+ *   即使 expiresAt 未到也回收 —— 关键是**释放共享容器独占锁**，避免僵尸长期占位
+ *   （真实事故：VNC 面板关闭不通知后端 + checkpoint 续期锁，导致占锁 27 分钟）。
+ */
+const STALE_HEARTBEAT_MS = 5 * 60 * 1000
 /** registry 僵尸句柄的最小年龄（避免处理刚刚建立、DB 尚未更新的会话） */
 const STALE_HANDLE_MIN_AGE_MS = 60 * 1000
 
@@ -53,12 +60,18 @@ export async function GET(req: Request) {
 
     const now = Date.now()
     const cutoff = new Date(now - GRACE_MS)
+    // 心跳僵尸阈值：新版前端每 15s 心跳一次；连续 5 分钟无心跳即视为客户端早已消失，
+    // 即使 expiresAt 未到也回收（关键：释放共享容器独占锁，避免僵尸长期占位）。
+    const staleHeartbeatCutoff = new Date(now - STALE_HEARTBEAT_MS)
     const registry = getSessionRegistry()
 
     const expiredSessions = await prisma.liveBrowserSession.findMany({
       where: {
         status: { in: ["starting", "running", "idle"] },
-        expiresAt: { lt: cutoff },
+        OR: [
+          { expiresAt: { lt: cutoff } },
+          { lastHeartbeatAt: { lt: staleHeartbeatCutoff } },
+        ],
       },
       orderBy: { expiresAt: "asc" },
       take: MAX_REAP_PER_RUN,
@@ -79,6 +92,9 @@ export async function GET(req: Request) {
 
     for (const session of expiredSessions) {
       const handle = registry.get(session.sessionId)
+      // 触发原因区分（便于排查）：到期回收 vs 心跳僵尸回收
+      const isExpired = session.expiresAt.getTime() < cutoff.getTime()
+      const reapReason = isExpired ? "reaper_expired" : "reaper_stale_heartbeat"
       const lifecycle = await closeAndPersistBrowserSession({
         handle: handle as unknown as BrowserHandleLike | undefined,
         sessionId: session.sessionId,
@@ -86,7 +102,7 @@ export async function GET(req: Request) {
         profileId: session.profile?.profileId ?? session.profileId,
         workspaceId: session.profile?.workspaceId ?? session.workspaceId,
         ownerUserId: session.profile?.ownerUserId ?? session.userId,
-        reason: "reaper_expired",
+        reason: reapReason,
         registry: registry as unknown as Map<string, unknown>,
       })
       try {
@@ -101,7 +117,7 @@ export async function GET(req: Request) {
           data: {
             status: "expired",
             stoppedAt: new Date(),
-            stopReason: "reaper_expired",
+            stopReason: reapReason,
           },
         })
         .catch((err: unknown) => {

@@ -229,6 +229,24 @@ async function refreshSharedBrowserContainer(sessionId: string): Promise<void> {
 }
 
 /**
+ * 强制释放共享容器独占锁（批量）。
+ *
+ * 用途（2026-09-10）：僵尸持有者接管。共享容器锁是**全局**的，
+ * 若某个旧会话的心跳早已停止（客户端关闭/崩溃，且面板未通知后端），
+ * 它的锁会把所有新会话挡在 409 之外，用户看到的是「提示被占用但实际没人用」。
+ * apps/web 在建立新会话前会调用本函数释放这些"心跳已死"的会话锁。
+ *
+ * 注意：调用方必须先确认这些会话确实没有客户端（例如 lastHeartbeatAt 超时），
+ * 否则会误踢正在使用的会话。
+ */
+export async function forceReleaseVncContainerLock(sessionIds: string[]): Promise<void> {
+  for (const sid of sessionIds) {
+    if (!sid) continue
+    await releaseSharedBrowserContainer(sid)
+  }
+}
+
+/**
  * 创建 VNC BrowserSession —— 连接 Docker 容器内已运行的 Chromium
  *
  * 用法：
@@ -365,12 +383,24 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     /**
      * 导出当前会话登录态（Playwright storageState JSON：{ cookies, origins }）。
      *
-     * 同时续期共享容器独占锁：apps/web 的周期性 checkpoint（默认 60s）会调用本方法，
-     * 使锁的生命周期与活跃会话严格对齐。
+     * ⚠️ 2026-09-10 修复：这里**不再**顺带续期共享容器独占锁。
+     *   把"Cookie 持久化"（该周期性一直做）与"租约续期"（必须由客户端存活信号驱动）
+     *   混在同一个方法里，真实事故是：客户端早已关闭、锁却被每 60s 续期一次，
+     *   实测稳定占锁 27 分钟，把所有账号挡在 409「容器被占用」之外。
+     *   续期改由 apps/web 的心跳路由显式调用 renewLease()。
      */
     async exportStorageState(): Promise<string | undefined> {
-      void refreshSharedBrowserContainer(sessionId ?? "")
       return exportStorageStateInternal()
+    },
+
+    /**
+     * 续期共享容器独占锁（仅"确认客户端仍在线"的路径可调用）。
+     * apps/web 的 /api/browser/sessions/[id]/heartbeat 每 15s 调一次；
+     * 客户端消失后心跳停止 → 锁 TTL 到期 → 其它账号立即接管；
+     * 服务端另有"无 VNC 客户端连接 10s 即回收"的看门狗兜底。
+     */
+    async renewLease(): Promise<void> {
+      await refreshSharedBrowserContainer(sessionId ?? "")
     },
 
     async goto(url, options) {

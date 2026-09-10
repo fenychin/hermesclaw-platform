@@ -137,7 +137,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       });
 
       rfb.scaleViewport = true;
-      rfb.resizeSession = false;
+      // 2026-09-10 卡顿修复（第二档）：让服务端视口跟随面板实际尺寸。
+      //   之前 resizeSession=false：容器恒定按 1600x900 渲染整屏桌面，再由客户端缩放到
+      //   右栏几百像素宽的画布里 —— 每次滚动都在公网上传输"桌面级像素量"。
+      //   改为 true 后 noVNC 通过 SetDesktopSize 让 x11vnc/Xvfb 把帧缓冲改成面板尺寸
+      //   （实测面板约 420x760 → 像素量降到约 1/4），带宽与编码开销同比大幅下降。
+      //   代价：页面按窄视口渲染（更接近移动端布局），而不是"缩小版桌面"。
+      //   Xvfb 已开 RANDR、x11vnc 支持该扩展；不支持时会自动忽略，不影响可用性。
+      rfb.resizeSession = true;
       rfb.showDotCursor = true;
       // 质量参数优化（2026-09-08 基于容器内实测二次调优：全屏动画 hextile 4.1Mbps、
       // raw 全帧 5.8MB 超 11Mbps 公网管道、动画期间 2 核 CPU 打满且 87% 墙钟时间被限流）：
@@ -255,10 +262,64 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, viewerUrl, connState]);
 
+  /**
+   * 通知后端结束会话（立即回写登录态 + 释放共享容器独占锁）。
+   *
+   * 2026-09-10 修复（用户实测"关闭后立刻重开，cookie 又没了"）：
+   *   此前 VNC 面板关闭只做 disconnect + 清本地 store，**从不通知后端** →
+   *   ① 登录态要等最多 60s 的周期 checkpoint 才落库，期间重开就是未登录；
+   *   ② 应用侧会话与容器锁泄漏（靠服务端僵尸锁兜底才没锁死）。
+   *   现在关闭时主动 DELETE：后端会先导出 storageState 落库、再关会话、释放锁。
+   *   用 keepalive 让请求在页面卸载/切页时也能发出（失败不影响前端关闭）。
+   */
+  const notifyBackendStop = useCallback(async (sid: string | null | undefined) => {
+    if (!sid) return;
+    try {
+      await fetch(`/api/browser/sessions/${encodeURIComponent(sid)}`, {
+        method: "DELETE",
+        credentials: "include",
+        keepalive: true,
+      });
+    } catch {
+      // best-effort：网络失败时由服务端僵尸锁看门狗兜底
+    }
+  }, []);
+
+  // 心跳：每 15s 一次，用于
+  //   ① 续期 LiveBrowserSession.expiresAt（避免会话被回收）
+  //   ② **续期共享容器独占锁**（服务端只在有心跳时才续租，客户端消失后锁自然过期）
+  useEffect(() => {
+    if (!isOpen || !sessionId) return;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      fetch(`/api/browser/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({}),
+      }).catch(() => {});
+    };
+    tick();
+    const iv = setInterval(tick, 15_000);
+    return () => clearInterval(iv);
+  }, [isOpen, sessionId]);
+
+  // 页面被关闭/切走时的兜底：尽力通知后端结束会话（keepalive 允许在 unload 中发出）
+  useEffect(() => {
+    if (!isOpen || !sessionId) return;
+    const onHide = () => {
+      void notifyBackendStop(sessionId);
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [isOpen, sessionId, notifyBackendStop]);
+
   const handleClose = useCallback(() => {
     disconnect();
     closeViewer();
-  }, [disconnect, closeViewer]);
+    // 先让面板消失，再异步通知后端（避免用户等待网络往返）
+    void notifyBackendStop(sessionId);
+  }, [disconnect, closeViewer, notifyBackendStop, sessionId]);
 
   const handleReconnect = useCallback(() => {
     disconnect();
@@ -290,9 +351,26 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         <div className="flex items-center gap-2 min-w-0">
           <Globe className="size-4 text-primary shrink-0" />
           <span className="text-sm font-medium truncate">实时浏览器（完整交互）</span>
-          {cookiesInjected && (
+          {cookiesInjected ? (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success border border-success/30 shrink-0">
               已用你的账户登录
+            </span>
+          ) : (
+            // 2026-09-10：未注入登录态时必须显式提示，否则用户只会看到"登录没了"而无从判断
+            //（真实事故：用户在多账号间切换，看到未登录却以为是功能坏了）
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border shrink-0"
+              title="该浏览器画像尚无已保存的登录态；登录后关闭面板即可保存，下次打开自动带上"
+            >
+              未保存登录态（本次首次登录）
+            </span>
+          )}
+          {profileId && (
+            <span
+              className="text-[10px] text-muted-foreground font-mono shrink-0"
+              title={`浏览器画像: ${profileId}（Cookie 按账号+工作区+画像隔离）`}
+            >
+              {profileId.replace(/^bp-/, "").slice(0, 8)}
             </span>
           )}
           {sessionId && (

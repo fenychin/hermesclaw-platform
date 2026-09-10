@@ -27,6 +27,9 @@ vi.mock("@/lib/prisma", () => ({
     liveBrowserSession: {
       create: (...args: unknown[]) => mockSessionCreate(...args),
       update: (...args: unknown[]) => mockSessionUpdate(...args),
+      // 2026-09-10：VNC 分支新增"僵尸持有者接管"（心跳超时的会话先释放容器锁再标记 expired）
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
   },
 }))
@@ -66,6 +69,8 @@ vi.mock("@orrix/agent-os/adapter/browser", () => ({
     cdpEndpoint: "http://localhost:0",
     vncWsUrl: "ws://localhost:0",
   })),
+  // 2026-09-10：僵尸锁接管
+  forceReleaseVncContainerLock: vi.fn().mockResolvedValue(undefined),
 }))
 
 // Mock browser-screencast-server（screencast 模式依赖）

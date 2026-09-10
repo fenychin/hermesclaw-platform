@@ -21,7 +21,14 @@ export { createPlaywrightSession, createPlaywrightBrowser } from "./playwright-s
 export type { PlaywrightSessionDeps, CreatePlaywrightBrowserOptions, PlaywrightBrowserHandle } from "./playwright-session"
 
 // Phase 5.8: VNC Session 工厂（完整可交互浏览器，通过 CDP 连接 Docker 容器）
-export { createVncBrowserSession, getVncConfigFromEnv, isVncContainerHealthy } from "./vnc-session"
+// forceReleaseVncContainerLock / VncSessionBusyError：2026-09-10 僵尸锁接管与业务化错误
+export {
+  createVncBrowserSession,
+  getVncConfigFromEnv,
+  isVncContainerHealthy,
+  forceReleaseVncContainerLock,
+  VncSessionBusyError,
+} from "./vnc-session"
 export type { VncSessionDeps } from "./vnc-session"
 
 // Phase 5.8.1: Screencast Session 工厂（不依赖 Docker/VNC，CDP screencast 双向转发）
