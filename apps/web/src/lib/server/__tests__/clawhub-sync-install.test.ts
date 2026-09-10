@@ -263,3 +263,71 @@ describe("syncClawhubSkillsToWorkspace inactive 语义回归", () => {
     expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
   });
 });
+
+describe("syncClawhubSkillsToWorkspace bundled 语义", () => {
+  it("includeBundled：bundled 技能以 BUILTIN 来源 + 内置类别物化", async () => {
+    mockSkillFindUnique.mockResolvedValue(null);
+    mockSkillFindMany.mockResolvedValue([]);
+
+    const result = await syncClawhubSkillsToWorkspace({
+      workspaceId: "ws-1",
+      includeBundled: true,
+      gateway: gateway({
+        skills: [meta({ bundled: true, source: "openclaw-bundled" })],
+      }),
+    });
+
+    expect(result.total).toBe(1);
+    expect(result.created).toBe(1);
+    expect(mockCreateSkillRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "BUILTIN",
+        category: "clawhub:bundled",
+      })
+    );
+  });
+
+  it("默认同步（不含 bundled）：已导入的 bundled 记录不被下线清扫", async () => {
+    mockSkillFindUnique.mockResolvedValue(null);
+    mockSkillFindMany.mockResolvedValue([
+      {
+        id: "skill-b1",
+        name: "weather",
+        status: "active",
+        category: "clawhub:bundled",
+      },
+    ]);
+
+    const result = await syncClawhubSkillsToWorkspace({
+      workspaceId: "ws-1",
+      gateway: gateway({ skills: [] }),
+    });
+
+    expect(result.total).toBe(0);
+    expect(result.deactivated).toBe(0);
+    expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
+  });
+
+  it("非 bundled 的 clawhub 记录上游缺失时仍被清扫下线", async () => {
+    mockSkillFindUnique.mockResolvedValue(null);
+    mockSkillFindMany.mockResolvedValue([
+      {
+        id: "skill-e1",
+        name: "gone",
+        status: "active",
+        category: "clawhub:agents-skills",
+      },
+    ]);
+
+    const result = await syncClawhubSkillsToWorkspace({
+      workspaceId: "ws-1",
+      gateway: gateway({ skills: [] }),
+    });
+
+    expect(result.deactivated).toBe(1);
+    expect(mockUpdateSkillRecord).toHaveBeenCalledWith(
+      "skill-e1",
+      expect.objectContaining({ status: "inactive" })
+    );
+  });
+});

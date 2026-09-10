@@ -57,6 +57,17 @@ const SOURCE_FILTERS: { key: SkillSource | "ALL"; label: string }[] = [
   { key: "EXTERNAL", label: "外部安装" },
 ]
 
+/**
+ * 分类显示名：clawhub 同步标记剥离内部前缀（对齐服务端 CLAWHUB_BUNDLED_CATEGORY），
+ * 内置技能归类「系统内置」，避免内部实现词露出到 UI。
+ */
+function displayCategory(category: string | null | undefined): string {
+  if (!category) return "未分类"
+  if (category === "clawhub:bundled") return "系统内置"
+  if (category.startsWith("clawhub:")) return category.slice("clawhub:".length)
+  return category
+}
+
 const AUTOMATION_LEVEL_META: Record<
   string,
   { label: string; color: string; bg: string }
@@ -204,7 +215,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
       <div className="flex items-center gap-3 mt-2 text-[10px] text-hint">
         <span className="inline-flex items-center gap-1">
           <Hash className="size-2.5" />
-          {skill.category || "未分类"}
+          {displayCategory(skill.category)}
         </span>
         <span className="inline-flex items-center gap-1">
           <Users className="size-2.5" />
@@ -583,7 +594,7 @@ export function SkillsCatalog() {
               <SelectItem value="ALL">全部分类</SelectItem>
               {categories.map((cat) => (
                 <SelectItem key={cat} value={cat}>
-                  {cat}
+                  {displayCategory(cat)}
                 </SelectItem>
               ))}
             </SelectList>

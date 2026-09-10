@@ -41,7 +41,8 @@ export const useSkillStore = create<SkillState>((set, get) => ({
   loadSkills: async () => {
     set({ loading: true, error: null });
     try {
-      const data = await apiClient.getSkills();
+      // 一次取满（后端 pageSize 上限 100）：技能库页无分页控件，默认 20 条会截断同步导入的技能
+      const data = await apiClient.getSkills({ page: 1, pageSize: 100 });
       set({
         skills: data.skills as Skill[],
         loading: false,

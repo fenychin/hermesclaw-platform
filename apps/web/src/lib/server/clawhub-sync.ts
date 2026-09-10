@@ -18,7 +18,8 @@
  *    跳过并计为 conflict，交由用户在页面上自行处理。
  * 5. 并发默认 2：每个技能的 skills info 都会 spawn CLI 子进程并触碰
  *    SQLite 状态库，高并发会触发状态库写锁竞争（Phase 0 实测）。
- * 6. bundled 技能默认跳过（OpenClaw 内置技能体量大且非用户资产），
+ * 6. bundled 技能默认跳过（内置技能体量大且非用户资产，须经「含内置同步」显式
+ *    导入，导入后 source=BUILTIN、category=clawhub:bundled，且不参与自动清扫）；
  *    disabled 技能默认跳过（尊重上游停用状态）。
  */
 import * as fs from "node:fs/promises"
@@ -33,6 +34,12 @@ import { createSkillRecord, updateSkillRecord, deleteSkillRecord } from "@/lib/s
 
 /** clawhub 同步记录的类别前缀（所有权标记） */
 export const CLAWHUB_CATEGORY_PREFIX = "clawhub:"
+
+/**
+ * bundled（运行时内置）技能的固定类别：同步导入与清扫保护共用此标记。
+ * 不透传上游 source（如 openclaw-bundled），避免内部实现词在 UI 分类中露出。
+ */
+export const CLAWHUB_BUNDLED_CATEGORY = `${CLAWHUB_CATEGORY_PREFIX}bundled`
 
 /** 与 install 路由一致的技能名安全约束 */
 const SAFE_SKILL_NAME_RE = /^[a-zA-Z0-9一-鿿_-]{1,64}$/
@@ -190,8 +197,11 @@ async function upsertClawhubSkill(
     const shared = {
       description: meta.description ?? "",
       version: "v1.0.0",
-      category: `${CLAWHUB_CATEGORY_PREFIX}${meta.source ?? "unknown"}`,
-      source: "EXTERNAL",
+      // bundled 技能归类固定内置类别（不透传上游 source 词），来源归入「内置」
+      category: meta.bundled
+        ? CLAWHUB_BUNDLED_CATEGORY
+        : `${CLAWHUB_CATEGORY_PREFIX}${meta.source ?? "unknown"}`,
+      source: meta.bundled ? "BUILTIN" : "EXTERNAL",
       skillMdContent,
       isValid: meta.eligible,
     }
@@ -365,11 +375,14 @@ async function deactivateMissingSkills(
   const upstreamNames = new Set(upstream.map((meta) => meta.name))
   const owned = await prisma.skill.findMany({
     where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, category: true },
   })
 
   let deactivated = 0
   for (const record of owned) {
+    // bundled 内置技能不参与自动清扫：其生命周期由「含内置同步」与卸载通道
+    // 显式管理，避免「从 Runtime 同步」（默认不含 bundled）把已导入记录误下线
+    if ((record.category ?? "") === CLAWHUB_BUNDLED_CATEGORY) continue
     if (record.status !== "inactive" && !upstreamNames.has(record.name)) {
       await updateSkillRecord(record.id, { id: record.id, status: "inactive" })
       deactivated += 1

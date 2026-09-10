@@ -423,8 +423,13 @@ export const apiClient = {
   // P0-2 修复（2026-07-24）：全部统一走 /api/brain/skills/* 管道（§8.2 脑中枢边界）
   //   原 /api/skills/* 路由已用 withRBAC 强制工作空间隔离，
   //   /api/brain/skills/* 作为薄门卫 re-export，行为一致，仅满足 §8.2 路径合规。
-  getSkills: () =>
-    apiFetch<{ skills: unknown[] }>("/api/brain/skills"),
+  getSkills: (params?: { page?: number; pageSize?: number }) => {
+    const q = new URLSearchParams()
+    if (params?.page != null) q.set("page", String(params.page))
+    if (params?.pageSize != null) q.set("pageSize", String(params.pageSize))
+    const qs = q.toString()
+    return apiFetch<{ skills: unknown[] }>(`/api/brain/skills${qs ? `?${qs}` : ""}`)
+  },
 
   getSkill: (id: string) =>
     apiFetch<{ skill: unknown }>(`/api/brain/skills/${id}`),
