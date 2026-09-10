@@ -72,6 +72,54 @@ function sanitizeGatewayText(text: string): string {
 }
 
 // ============================================================
+// CLI 全局并发闸门（v3.46 P0 修复）
+// ============================================================
+//
+// 现场复盘（2026-09-10「MCP 添加后又消失」）：页面一次 GET 并发触发
+// listServers + listServerStatus + N 个 probeServer，8+ 个 CLI 子进程
+// 同时冷启动（单次需初始化 SQLite 状态库，实测 12s+），竞争下单次调用
+// 超过超时阈值被 kill → listServers 返回 [] → 前端误显示「全部消失」。
+//
+// CLI bridge 每次调用都是完整冷启动，并发只会互相拖慢而非加速，
+// 因此在进程级用信号量限流：默认最多 2 个 CLI 子进程同时执行，
+// 其余 FIFO 排队（排队等待不占用超时预算，超时只衡量真实执行时长）。
+
+const DEFAULT_CLI_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.OPENCLAW_CLI_TIMEOUT_MS)
+  return Number.isFinite(raw) && raw >= 5000 ? Math.floor(raw) : 60000
+})()
+
+const CLI_MAX_CONCURRENCY = (() => {
+  const raw = Number(process.env.OPENCLAW_CLI_MAX_CONCURRENCY)
+  return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 2
+})()
+
+let cliActiveCount = 0
+const cliWaitQueue: Array<() => void> = []
+
+function acquireCliSlot(): Promise<void> {
+  if (cliActiveCount < CLI_MAX_CONCURRENCY) {
+    cliActiveCount++
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    cliWaitQueue.push(() => {
+      cliActiveCount++
+      resolve()
+    })
+  })
+}
+
+function releaseCliSlot(): void {
+  const next = cliWaitQueue.shift()
+  if (next) {
+    next()
+  } else {
+    cliActiveCount = Math.max(0, cliActiveCount - 1)
+  }
+}
+
+// ============================================================
 // 类型定义
 // ============================================================
 
@@ -82,7 +130,7 @@ export interface GatewayClientConfig {
   cliNode?: string
   /** openclaw JS 入口模块路径（与 cliNode 配合使用） */
   cliModule?: string
-  /** 命令超时（毫秒），默认 30000 */
+  /** 命令超时（毫秒），默认 60000（可用环境变量 OPENCLAW_CLI_TIMEOUT_MS 覆盖） */
   timeoutMs?: number
 }
 
@@ -204,8 +252,9 @@ export class GatewayClient {
     // 当 OPENCLAW_CLI_NODE 设置时，spawn(node.exe, [module, ...args]) 调用
     this.cliNode = config.cliNode ?? process.env.OPENCLAW_CLI_NODE ?? null
     this.cliModule = config.cliModule ?? process.env.OPENCLAW_CLI_MODULE ?? null
-    // CLI 首次启动需初始化 SQLite 状态库（约 8-10s），默认 30s 容错
-    this.timeoutMs = config.timeoutMs ?? 30000
+    // CLI 首次启动需初始化 SQLite 状态库（约 8-10s，并发竞争下实测 12s+），
+    // v3.46 P0：默认 30s 在 CLI 排队/竞争场景下会误杀正常调用，提升至 60s
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS
   }
 
   // ============================================================
@@ -846,48 +895,60 @@ export class GatewayClient {
       let settled = false
       let stdout = ""
       let stderr = ""
+      let timer: ReturnType<typeof setTimeout> | null = null
 
-      const child = spawn(finalCliPath, finalArgs, spawnOptions)
-      child.stdout?.on("data", (chunk) => { stdout += chunk.toString() })
-      child.stderr?.on("data", (chunk) => { stderr += chunk.toString() })
+      // v3.46 P0：先取全局执行名额再 spawn（排队等待不计入超时预算）
+      acquireCliSlot().then(() => {
+        if (settled) {
+          releaseCliSlot()
+          return
+        }
 
-      // 超时兜底：替代 spawnSync 的 timeout 选项（超时后 kill 子进程并 reject）
-      const timer = setTimeout(() => {
-        if (settled) return
-        settled = true
-        child.kill("SIGTERM")
-        // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
-        // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
-        reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
-      }, effectiveTimeout)
+        const child = spawn(finalCliPath, finalArgs, spawnOptions)
+        child.stdout?.on("data", (chunk) => { stdout += chunk.toString() })
+        child.stderr?.on("data", (chunk) => { stderr += chunk.toString() })
 
-      child.on("error", (err) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        const msg = err.message
-        if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
+        // 超时兜底：替代 spawnSync 的 timeout 选项（超时后 kill 子进程并 reject）
+        timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          releaseCliSlot()
+          child.kill("SIGTERM")
+          // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
+          // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
           reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
-        } else {
-          reject(new GatewayUnreachableError(`命令执行异常: ${sanitizeGatewayText(msg)}`))
-        }
-      })
+        }, effectiveTimeout)
 
-      child.on("close", (code) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-
-        if (code !== 0) {
-          const text = stdout || stderr
-          if (options.ignoreError) {
-            resolve(options.trim ? text.trim() : text)
+        child.on("error", (err) => {
+          if (settled) return
+          settled = true
+          releaseCliSlot()
+          if (timer) clearTimeout(timer)
+          const msg = err.message
+          if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
+            reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
           } else {
-            reject(new GatewayCommandError(args.join(" "), stderr))
+            reject(new GatewayUnreachableError(`命令执行异常: ${sanitizeGatewayText(msg)}`))
           }
-        } else {
-          resolve(options.trim ? stdout.trim() : stdout)
-        }
+        })
+
+        child.on("close", (code) => {
+          if (settled) return
+          settled = true
+          releaseCliSlot()
+          if (timer) clearTimeout(timer)
+
+          if (code !== 0) {
+            const text = stdout || stderr
+            if (options.ignoreError) {
+              resolve(options.trim ? text.trim() : text)
+            } else {
+              reject(new GatewayCommandError(args.join(" "), stderr))
+            }
+          } else {
+            resolve(options.trim ? stdout.trim() : stdout)
+          }
+        })
       })
     })
   }
