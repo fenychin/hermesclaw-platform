@@ -41,13 +41,21 @@ import {
   ChevronDown,
   Search,
   Store,
-  Clock,
-  Database,
   PenLine,
-  ListChecks,
   Brain,
   FileText,
-  Presentation,
+  FolderOpen,
+  Sparkles,
+  Lightbulb,
+  Compass,
+  Monitor,
+  Flame,
+  GitBranch,
+  MessageSquare,
+  GitMerge,
+  Cloud,
+  CircleDot,
+  Key,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -312,14 +320,21 @@ const MANUAL_EXAMPLE = `{
 // 注册成功后即出现在本地 / 云端列表中，因此不是「假虚拟数据」。
 
 type McpMarketIcon =
-  | "ppt"
-  | "database"
-  | "sign"
-  | "dbw"
-  | "todo"
-  | "time"
   | "memory"
-  | "report";
+  | "filesystem"
+  | "everything"
+  | "thinking"
+  | "playwright"
+  | "devtools"
+  | "puppeteer"
+  | "firecrawl"
+  | "search"
+  | "notion"
+  | "github"
+  | "slack"
+  | "gitlab"
+  | "azure"
+  | "circleci";
 
 interface McpMarketItem {
   id: string;
@@ -331,74 +346,16 @@ interface McpMarketItem {
   args?: string[];
   url?: string;
   verified?: boolean;
+  /** 需凭据条目：点击添加时先弹出录入表单，值随注册写入 env */
+  envKeys?: { key: string; label: string; placeholder?: string }[];
 }
 
 const MCP_MARKET_ITEMS: McpMarketItem[] = [
-  {
-    id: "gezhe-ppt",
-    name: "歌者PPT",
-    description: "歌者 PPT MCP server，可以通过话题生成 PPT。",
-    icon: "ppt",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@gezhe/mcp-ppt"],
-    verified: true,
-  },
-  {
-    id: "rds-mssql",
-    name: "RDS MSSQL MCP",
-    description: "火山引擎 RDS SQL Server 版即开即用，稳定可靠的关系型数据库服务。",
-    icon: "database",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@volcengine/mcp-rds-mssql"],
-    verified: true,
-  },
-  {
-    id: "esign",
-    name: "e签宝",
-    description: "基于 Model Context Protocol（MCP）的 e签宝电子签署工具，支持文件上传、签署。",
-    icon: "sign",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@esign/mcp-server"],
-    verified: true,
-  },
-  {
-    id: "dbw",
-    name: "DBW MCP",
-    description:
-      "火山引擎数据库工作台（Database Workbench，简称 DBW），是一款面向多类型数据库的一站式开发与运维平台。",
-    icon: "dbw",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@volcengine/mcp-dbw"],
-    verified: true,
-  },
-  {
-    id: "todoist",
-    name: "todoist",
-    description: "让 MCP Client 能够通过自然语言与 Todoist 进行集成，实现任务的创建、查询、更新。",
-    icon: "todo",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@abhiz/mcp-todoist"],
-    verified: true,
-  },
-  {
-    id: "time",
-    name: "Time",
-    description: "Time and timezone conversion capabilities",
-    icon: "time",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-time"],
-    verified: true,
-  },
+  // ── 开箱即用（无需凭据，点击即注册）──────────────────────────────
   {
     id: "knowledge-graph-memory",
     name: "Knowledge Graph Memory",
-    description: "实现基于本地知识图谱的持久化记忆，支持跨会话存储、管理和检索用户相关信息。",
+    description: "基于本地知识图谱的持久化记忆，支持跨会话存储、管理和检索用户相关信息。",
     icon: "memory",
     transport: "stdio",
     command: "npx",
@@ -406,34 +363,212 @@ const MCP_MARKET_ITEMS: McpMarketItem[] = [
     verified: true,
   },
   {
-    id: "discover-report",
-    name: "发现报告",
-    description: "发现报告 MCP server，一键检索行业研究报告与市场情报。",
-    icon: "report",
+    id: "sequential-thinking",
+    name: "Sequential Thinking",
+    description: "提供结构化的分步思考工具，适合复杂问题的推理、规划与修正。",
+    icon: "thinking",
     transport: "stdio",
     command: "npx",
-    args: ["-y", "@discover/mcp-report"],
+    args: ["-y", "server-sequential-thinking"],
     verified: true,
+  },
+  {
+    id: "server-everything",
+    name: "Everything",
+    description: "MCP 官方参考 Server，覆盖资源、提示、采样等全部能力，适合验证与演示。",
+    icon: "everything",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "server-everything"],
+    verified: true,
+  },
+  {
+    id: "playwright",
+    name: "Playwright",
+    description: "微软官方浏览器自动化，支持网页导航、截图、点击与表单交互（无头模式）。",
+    icon: "playwright",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@playwright/mcp"],
+    verified: true,
+  },
+  {
+    id: "chrome-devtools",
+    name: "Chrome DevTools",
+    description: "基于 Chrome DevTools 协议的页面调试，可查看网络请求、性能 trace 与控制台。",
+    icon: "devtools",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "chrome-devtools-mcp"],
+    verified: true,
+  },
+  {
+    id: "puppeteer",
+    name: "Puppeteer",
+    description: "MCP 官方浏览器自动化，支持网页截图与页面内 JS 执行（无头模式）。",
+    icon: "puppeteer",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-puppeteer"],
+    verified: true,
+  },
+  {
+    id: "filesystem",
+    name: "Filesystem",
+    description: "MCP 官方文件读写，默认授权 /tmp 目录，更多目录可通过手动配置追加。",
+    icon: "filesystem",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+    verified: true,
+  },
+  // ── 需凭据（点击后先录入 Key，随注册写入 env）───────────────────
+  {
+    id: "brave-search",
+    name: "Brave Search",
+    description: "Brave 独立索引的网页与本地搜索，需在 brave.com/search/api 免费申请 API Key。",
+    icon: "search",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "server-brave-search"],
+    verified: true,
+    envKeys: [{ key: "BRAVE_API_KEY", label: "Brave API Key", placeholder: "BSA..." }],
+  },
+  {
+    id: "firecrawl",
+    name: "Firecrawl",
+    description: "网页抓取与结构化提取，可爬取整站并输出 Markdown，需 firecrawl.dev 的 API Key。",
+    icon: "firecrawl",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "firecrawl-mcp"],
+    verified: true,
+    envKeys: [{ key: "FIRECRAWL_API_KEY", label: "Firecrawl API Key", placeholder: "fc-..." }],
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    description: "仓库、Issue、PR 的读写与检索，需 GitHub Personal Access Token。",
+    icon: "github",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "server-github"],
+    verified: true,
+    envKeys: [
+      {
+        key: "GITHUB_PERSONAL_ACCESS_TOKEN",
+        label: "GitHub Personal Access Token",
+        placeholder: "ghp_ / github_pat_...",
+      },
+    ],
+  },
+  {
+    id: "gitlab",
+    name: "GitLab",
+    description: "GitLab 项目、Issue、MR 管理，默认接入 gitlab.com，自建实例可手动配置 GITLAB_API_URL。",
+    icon: "gitlab",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "server-gitlab"],
+    verified: true,
+    envKeys: [
+      {
+        key: "GITLAB_PERSONAL_ACCESS_TOKEN",
+        label: "GitLab Personal Access Token",
+        placeholder: "glpat-...",
+      },
+    ],
+  },
+  {
+    id: "slack",
+    name: "Slack",
+    description: "频道消息收发与历史检索，需 Slack App 的 Bot Token 与 Team ID。",
+    icon: "slack",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "server-slack"],
+    verified: true,
+    envKeys: [
+      { key: "SLACK_BOT_TOKEN", label: "Slack Bot Token", placeholder: "xoxb-..." },
+      { key: "SLACK_TEAM_ID", label: "Slack Team ID", placeholder: "T0..." },
+    ],
+  },
+  {
+    id: "notion",
+    name: "Notion",
+    description: "页面与数据库的搜索、读取、追加，需 Notion Internal Integration Token。",
+    icon: "notion",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@notionhq/notion-mcp-server"],
+    verified: true,
+    envKeys: [
+      {
+        key: "OPENAPI_MCP_HEADERS",
+        label: "Notion 凭据头（JSON）",
+        placeholder: '{"Authorization":"Bearer ntn_...","Notion-Version":"2022-06-28"}',
+      },
+    ],
+  },
+  {
+    id: "circleci",
+    name: "CircleCI",
+    description: "流水线查询与构建日志获取，需 CircleCI Personal API Token。",
+    icon: "circleci",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@circleci/mcp-server-circleci"],
+    verified: true,
+    envKeys: [{ key: "CIRCLECI_TOKEN", label: "CircleCI Token", placeholder: "个人 API Token" }],
+  },
+  {
+    id: "azure",
+    name: "Azure",
+    description: "Azure 官方 MCP，覆盖订阅、资源、AKS 等查询，需 Service Principal 三元组。",
+    icon: "azure",
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@azure/mcp"],
+    verified: true,
+    envKeys: [
+      { key: "AZURE_TENANT_ID", label: "Tenant ID", placeholder: "目录（租户）ID" },
+      { key: "AZURE_CLIENT_ID", label: "Client ID", placeholder: "应用（客户端）ID" },
+      { key: "AZURE_CLIENT_SECRET", label: "Client Secret", placeholder: "客户端密钥" },
+    ],
   },
 ];
 
 function marketIcon(icon: McpMarketIcon | string) {
   switch (icon) {
-    case "ppt":
-      return <Presentation className="size-4" />;
-    case "database":
-    case "dbw":
-      return <Database className="size-4" />;
-    case "sign":
-      return <PenLine className="size-4" />;
-    case "todo":
-      return <ListChecks className="size-4" />;
-    case "time":
-      return <Clock className="size-4" />;
     case "memory":
       return <Brain className="size-4" />;
-    case "report":
+    case "filesystem":
+      return <FolderOpen className="size-4" />;
+    case "everything":
+      return <Sparkles className="size-4" />;
+    case "thinking":
+      return <Lightbulb className="size-4" />;
+    case "playwright":
+    case "puppeteer":
+      return <Monitor className="size-4" />;
+    case "devtools":
+      return <Compass className="size-4" />;
+    case "firecrawl":
+      return <Flame className="size-4" />;
+    case "search":
+      return <Search className="size-4" />;
+    case "notion":
       return <FileText className="size-4" />;
+    case "github":
+      return <GitBranch className="size-4" />;
+    case "slack":
+      return <MessageSquare className="size-4" />;
+    case "gitlab":
+      return <GitMerge className="size-4" />;
+    case "azure":
+      return <Cloud className="size-4" />;
+    case "circleci":
+      return <CircleDot className="size-4" />;
     default:
       return <Store className="size-4" />;
   }
@@ -1349,6 +1484,8 @@ function McpMarketplaceDialog({
 }) {
   const [query, setQuery] = useState("");
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [credentialItem, setCredentialItem] = useState<McpMarketItem | null>(null);
+  const [envValues, setEnvValues] = useState<Record<string, string>>({});
 
   const filtered = MCP_MARKET_ITEMS.filter(
     (item) =>
@@ -1356,7 +1493,7 @@ function McpMarketplaceDialog({
       item.description.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  const handleAdd = async (item: McpMarketItem) => {
+  const handleAdd = async (item: McpMarketItem, env?: Record<string, string>): Promise<boolean> => {
     setAddingId(item.id);
     try {
       const body: Record<string, unknown> = {
@@ -1367,6 +1504,10 @@ function McpMarketplaceDialog({
         url: item.url,
         autoStart: true,
       };
+      const envEntries = Object.fromEntries(
+        Object.entries(env ?? {}).filter(([, v]) => v.trim() !== ""),
+      );
+      if (Object.keys(envEntries).length > 0) body.env = envEntries;
       const res = await fetchWithWorkspace("/api/openclaw/mcp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1380,14 +1521,30 @@ function McpMarketplaceDialog({
           (typeof json.error === "string" ? json.error : undefined) ??
           `添加「${item.name}」失败`;
         toast.error(errMsg);
-        return;
+        return false;
       }
       toast.success(`已添加 MCP Server「${item.name}」`);
       await onAdded();
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "添加请求失败");
+      return false;
     } finally {
       setAddingId(null);
+    }
+  };
+
+  const handleCredentialConfirm = async () => {
+    if (!credentialItem) return;
+    const env: Record<string, string> = {};
+    for (const ek of credentialItem.envKeys ?? []) {
+      const v = (envValues[ek.key] ?? "").trim();
+      if (v) env[ek.key] = v;
+    }
+    const ok = await handleAdd(credentialItem, env);
+    if (ok) {
+      setCredentialItem(null);
+      setEnvValues({});
     }
   };
 
@@ -1426,7 +1583,75 @@ function McpMarketplaceDialog({
           </div>
         </div>
 
-        {/* 列表 */}
+        {/* 凭据录入（需凭据条目先录入 Key 再注册） */}
+        {credentialItem ? (
+          <div className="flex flex-1 flex-col overflow-y-auto px-5 py-4">
+            <div className="flex items-center gap-2">
+              <span className="bg-accent/60 border-border/40 flex size-8 shrink-0 items-center justify-center rounded-md border text-muted-foreground">
+                {marketIcon(credentialItem.icon)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-foreground">
+                  {credentialItem.name}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <Key className="size-2.5" />
+                  注册前录入凭据，将随注册写入环境变量
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-3">
+              {(credentialItem.envKeys ?? []).map((ek) => (
+                <div key={ek.key}>
+                  <label
+                    className="text-[11px] font-medium text-foreground"
+                    htmlFor={`mkt-env-${ek.key}`}
+                  >
+                    {ek.label}
+                  </label>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground/80">{ek.key}</p>
+                  <input
+                    id={`mkt-env-${ek.key}`}
+                    type="password"
+                    autoComplete="off"
+                    value={envValues[ek.key] ?? ""}
+                    onChange={(e) =>
+                      setEnvValues((prev) => ({ ...prev, [ek.key]: e.target.value }))
+                    }
+                    placeholder={ek.placeholder ?? ""}
+                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-auto flex justify-end gap-2 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setCredentialItem(null);
+                  setEnvValues({});
+                }}
+                disabled={addingId === credentialItem.id}
+                className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-8 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleCredentialConfirm}
+                disabled={addingId === credentialItem.id}
+                className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+              >
+                {addingId === credentialItem.id ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Plus className="size-3.5" />
+                )}
+                注册
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="mt-3 flex-1 overflow-y-auto px-3 pb-3">
           {filtered.length === 0 ? (
             <p className="px-3 py-10 text-center text-xs text-muted-foreground">
@@ -1461,7 +1686,9 @@ function McpMarketplaceDialog({
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleAdd(item)}
+                    onClick={() =>
+                      item.envKeys?.length ? setCredentialItem(item) : handleAdd(item)
+                    }
                     disabled={isAdded || isAdding}
                     className={cn(
                       "mr-1 flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors",
@@ -1484,6 +1711,7 @@ function McpMarketplaceDialog({
             })
           )}
         </div>
+        )}
       </div>
     </div>
   );
