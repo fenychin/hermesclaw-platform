@@ -9,6 +9,9 @@
  * - 本服务复用其最小依赖集：selectModel 模型路由 / openChatStream 流式调用 /
  *   loadIndustryPrompt + getGovernanceClause 系统提示词 / withLlmUsageContext 用量归属。
  * - 历史消息从 DB 加载（与 Web 端共享同一 Conversation 记录），IM 与网页对话上下文互通。
+ * - 记忆互通（「同一大脑」统一）：回合前 retrieveMemoryContext 注入记忆上下文，
+ *   回合后 writeChatMemory 沉淀本回合；记忆按 workspaceId 全量共享，与 Web 端同源同池。
+ * - 人格统一：解析 workspace 智能体并注入与 Web 端逐字一致的 AGENT_BOUNDARY。
  */
 import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma"
@@ -26,6 +29,13 @@ import {
   isScheduleConfirmation,
   extractAutomationViaLLM,
 } from "@/lib/server/chat/automation-extractor"
+import { parseJsonField } from "@/lib/api-utils"
+import {
+  retrieveMemoryContext,
+  writeChatMemory,
+} from "@/lib/server/chat-memory-service"
+import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter"
+import { scanRestrictedValues } from "@/lib/server/context-security/restricted-blocklist"
 
 /** 参与 LLM 上下文的最近历史消息条数（user+assistant 合计） */
 const IM_HISTORY_LIMIT = 20
@@ -49,6 +59,68 @@ const IM_SCHEDULE_PROTOCOL = `
 {"name":"任务名称","cronExpression":"0 9 * * *","description":"任务描述"}
 [/SCHEDULE_JSON]
 硬性约束：禁止虚构执行结果（不得编造"已执行""执行ID"等），任务由系统 cron 调度器到点自动执行；cron 必须是 5 段 Unix cron（分 时 日 月 周）。`
+
+/** workspace 智能体人格画像（用于 AGENT_BOUNDARY 注入） */
+interface WorkspaceAgentBoundary {
+  id: string
+  name: string
+  role?: string
+  canDo: string[]
+  cannotDo: string[]
+}
+
+/**
+ * 解析 workspace 智能体人格。
+ *
+ * IM 链路没有 per-conversation 的 agentId（Conversation / ImUserBinding / ImChannelAccount
+ * 均无 agentId 字段，系统也无「默认智能体」概念），因此按 workspace 维度解析：
+ * 取 workspace 内最近创建的 Agent（与 /api/agents 列表默认排序一致，即用户在智能体列表首位看到的那个）。
+ * 无 Agent 时返回 undefined，退化为通用人格（保持既有行为）。
+ * 失败不阻断：任何异常返回 undefined。
+ */
+async function resolveWorkspaceAgentBoundary(
+  workspaceId: string
+): Promise<WorkspaceAgentBoundary | undefined> {
+  try {
+    const agent = await prisma.agent.findFirst({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, name: true, role: true, canDo: true, cannotDo: true },
+    })
+    if (!agent) return undefined
+    return {
+      id: agent.id,
+      name: agent.name,
+      role: agent.role ?? undefined,
+      canDo: parseJsonField<string[]>(agent.canDo, []),
+      cannotDo: parseJsonField<string[]>(agent.cannotDo, []),
+    }
+  } catch (err) {
+    logger.warn("[im/run-chat-turn] 解析 workspace 智能体失败（退化为通用人格）", {
+      workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return undefined
+  }
+}
+
+/**
+ * 构建 AGENT_BOUNDARY 注入块。
+ * 模板与 Web 端 packages/agent-os chat-handler.ts 的 agentBoundaryContext 逐字一致，
+ * 保证同一 workspace 下 IM 与 Web 端的人格表述完全相同。
+ */
+function buildAgentBoundaryBlock(agent?: WorkspaceAgentBoundary): string {
+  if (!agent) return ""
+  return (
+    "\n\n【AGENT_BOUNDARY — 智能体身份与行为边界】\n" +
+    `当前对话已绑定智能体: ${agent.name}(${agent.id})\n` +
+    `角色定位: ${agent.role ?? "(未指定)"}\n` +
+    `允许行为(canDo):\n- ${agent.canDo.join("\n- ")}\n` +
+    `禁止行为(cannotDo,违反时必须拒绝并说明原因):\n- ${agent.cannotDo.join("\n- ")}\n` +
+    `当用户请求超出 canDo 范围或命中 cannotDo 时,你必须明确拒绝并说明原因,不得绕过。\n` +
+    "【AGENT_BOUNDARY 结束】"
+  )
+}
 
 /** IM 对话回合业务错误（消息文案可直接透出给 IM 用户） */
 export class ChatTurnError extends Error {}
@@ -139,9 +211,51 @@ export async function runChatTurn(
     .reverse()
     .map((m) => ({ role: m.role, content: m.content }))
 
-  // 4. 系统提示词组装（行业包 + 治理条款 + 定时任务创建协议；getGovernanceClause 返回值自带 \n\n 前缀）
+  // 4. 系统提示词组装（行业包 + 治理条款 + 人格边界 + 记忆上下文 + 定时任务创建协议；
+  //    getGovernanceClause 返回值自带 \n\n 前缀）
+  //
+  //    记忆检索：与 Web 端同源同池（workspace 级 Memory 表，全 workspace 成员共享）。
+  //    入口经 assertContextInjectionAllowed 熔断器门控，Fail-Closed：熔断器 tripped 时
+  //    retrieveMemoryContext 返回空块，不向 prompt 注入任何长期记忆（符合 P0 安全边界）。
+  //    includeRecent：关键词命中之外，按时间倒序补最近 N 条记忆——用户仅发「继续」等
+  //    泛化语时也能看见最近沉淀，解决「看不见最近记录」。
+  let memoryContextBlock = ""
+  try {
+    const memResult = await retrieveMemoryContext({
+      workspaceId: input.workspaceId,
+      userMessage: input.text,
+      taskId: input.conversationId,
+      includeRecent: true,
+    })
+    // P0 §6 Fail-Closed：记忆块命中 RESTRICTED 值模式（密钥/凭据/系统配置）时，
+    // 拒绝注入（回退到"零记忆上下文"），绝不把受限内容送入 LLM。
+    if (memResult.memoryContextBlock) {
+      const restrictedHits = scanRestrictedValues(memResult.memoryContextBlock)
+      if (restrictedHits.length > 0) {
+        logger.warn("[im/run-chat-turn] 记忆块命中 RESTRICTED 值模式，已拒绝注入（Fail Closed）", {
+          conversationId: input.conversationId,
+          workspaceId: input.workspaceId,
+          hitCount: restrictedHits.length,
+        })
+      } else {
+        memoryContextBlock = memResult.memoryContextBlock
+      }
+    }
+  } catch (err) {
+    logger.warn("[im/run-chat-turn] retrieveMemoryContext 失败（不阻断回合）", {
+      conversationId: input.conversationId,
+      workspaceId: input.workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
+  //    人格统一：注入与 Web 端逐字一致的 AGENT_BOUNDARY，使飞书与网页呈现同一智能体人格。
+  const agentBoundary = buildAgentBoundaryBlock(
+    await resolveWorkspaceAgentBoundary(input.workspaceId)
+  )
+
   const governance = await getGovernanceClause()
-  const system = `${loadIndustryPrompt(IM_PROMPT_PACK, IM_PROMPT_KEY) ?? ""}${governance}${IM_SCHEDULE_PROTOCOL}`
+  const system = `${loadIndustryPrompt(IM_PROMPT_PACK, IM_PROMPT_KEY) ?? ""}${governance}${agentBoundary}${memoryContextBlock}${IM_SCHEDULE_PROTOCOL}`
 
   // 5. 模型路由（与 Web 端 chat 同策略）
   const routing = await selectModel({
@@ -222,6 +336,34 @@ export async function runChatTurn(
       })
     }
   )
+
+  // 7.5 记忆沉淀（「同一大脑」统一）：本回合 user + assistant 写入 workspace 级 Memory 表，
+  //     与 Web 端 chat-route-service 同源同池（全 workspace 成员共享），使飞书对话可被
+  //     Web/其它渠道检索到，反之亦然。
+  //     机密守卫：与 Web 端一致——回复命中机密检查时跳过写入，泄露内容不入记忆库。
+  //     失败不阻断回合：记忆写入异常仅记日志。
+  try {
+    if (checkConfidentialLeak(trimmedReply).blocked) {
+      logger.warn("[im/run-chat-turn] 机密检查命中，跳过 writeChatMemory（泄露内容不入记忆库）", {
+        conversationId: input.conversationId,
+        workspaceId: input.workspaceId,
+      })
+    } else {
+      await writeChatMemory({
+        workspaceId: input.workspaceId,
+        userMessage: input.text,
+        assistantResponse: trimmedReply,
+        taskId: input.conversationId,
+        actor: `im:${input.userId}`,
+      })
+    }
+  } catch (memErr) {
+    logger.warn("[im/run-chat-turn] writeChatMemory 失败（不阻断回合）", {
+      conversationId: input.conversationId,
+      workspaceId: input.workspaceId,
+      error: memErr instanceof Error ? memErr.message : String(memErr),
+    })
+  }
 
   // 8. 对话内创建定时任务（与 Web 端 chat-route-service onComplete 同构闭环）：
   //    提取基于完整原始回复（含 [SCHEDULE_JSON] 块），先于出站截断；失败不阻断回合

@@ -39,6 +39,19 @@ export interface RetrieveMemoryContextInput {
   taskId: string
   /** 关联的 cognitiveSessionId（用于记忆引用绑定） */
   cognitiveSessionId?: string
+  /**
+   * 是否追加「最近记忆」底座（默认 false，保持既有调用方行为不变）。
+   *
+   * 背景：searchMemory 为关键词 contains 匹配，用户仅发「继续」「你好」时命中为空，
+   *       模型便「看不见最近沉淀」。开启后按 createdAt 倒序补最近 N 条 workspace 记忆。
+   *
+   * P0 安全边界：Web 端 chat-route-service 仍不注入（显式丢弃 memoryContextBlock）；
+   *       IM 渠道为实现「远程/本地同一大脑」显式开启，且调用方必须对最终记忆块做
+   *       RESTRICTED 值 Fail-Closed 屏（命中即回退零记忆上下文）。
+   */
+  includeRecent?: boolean
+  /** includeRecent=true 时的最近记忆条数（默认 6，钳制到 1-20） */
+  recentLimit?: number
 }
 
 export interface RetrieveMemoryContextResult {
@@ -86,6 +99,12 @@ const MEMORY_CONTEXT_MAX_CHARS = 2000
 /** 单条记忆摘要的最大字符数 */
 const MEMORY_SUMMARY_MAX_CHARS = 200
 
+/** 「最近记忆」兜底默认条数（includeRecent=true 且未显式指定 recentLimit 时） */
+const RECENT_MEMORY_DEFAULT_LIMIT = 6
+
+/** 「最近记忆」兜底条数上限（防止 systemPrompt 过长） */
+const RECENT_MEMORY_MAX_LIMIT = 20
+
 // ==============================
 // C2: 推理前检索记忆
 // ==============================
@@ -102,7 +121,7 @@ const MEMORY_SUMMARY_MAX_CHARS = 200
 export async function retrieveMemoryContext(
   input: RetrieveMemoryContextInput,
 ): Promise<RetrieveMemoryContextResult> {
-  const { workspaceId, userMessage, taskId } = input
+  const { workspaceId, userMessage, taskId, includeRecent, recentLimit } = input
 
   // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E） ───
   // 记忆检索入口接入熔断器：熔断器 tripped 时直接返回空结果（Fail-Closed）。
@@ -149,7 +168,37 @@ export async function retrieveMemoryContext(
     ) {
       memories = searchResultRaw.memories
     }
-    if (memories.length === 0) {
+    // 4. 最近记忆兜底（「同一大脑」跨渠道续接）：关键词命中无法回答「最近发生了什么」，
+    //    includeRecent 时按 createdAt 倒序补最近 N 条 workspace 记忆，与关键词命中合并去重。
+    //    仍受同一 workspace 硬边界约束；最终记忆块由调用方做 RESTRICTED 值 Fail-Closed 屏。
+    let recentMemories: SearchMemoryEntry[] = []
+    if (includeRecent) {
+      const rawLimit = recentLimit ?? RECENT_MEMORY_DEFAULT_LIMIT
+      const effectiveLimit =
+        Number.isFinite(rawLimit) && rawLimit >= 1
+          ? Math.min(Math.floor(rawLimit), RECENT_MEMORY_MAX_LIMIT)
+          : RECENT_MEMORY_DEFAULT_LIMIT
+      try {
+        recentMemories = await MemoryService.listRecentMemory(workspaceId, effectiveLimit)
+      } catch (recentErr) {
+        logger.warn("[chat-memory-service] 最近记忆检索失败（不阻断主链路）", {
+          workspaceId,
+          taskId,
+          error: recentErr instanceof Error ? recentErr.message : String(recentErr),
+        })
+      }
+    }
+
+    // 关键词命中优先，其后按时间倒序补最近记忆；按 id 去重
+    const merged: SearchMemoryEntry[] = []
+    const seenMemoryIds = new Set<string>()
+    for (const m of [...memories, ...recentMemories]) {
+      if (!m?.id || seenMemoryIds.has(m.id)) continue
+      seenMemoryIds.add(m.id)
+      merged.push(m)
+    }
+
+    if (merged.length === 0) {
       return {
         memoryContextBlock: "",
         hitCount: 0,
@@ -159,11 +208,11 @@ export async function retrieveMemoryContext(
       }
     }
 
-    // 4. 格式化记忆上下文（注入 systemPrompt）
+    // 5. 格式化记忆上下文（注入 systemPrompt）
     const memoryRefs: string[] = []
     const memoryLines: string[] = []
 
-    for (const m of memories) {
+    for (const m of merged) {
       memoryRefs.push(m.id)
       const summary = (m.summary || m.content || "").substring(0, MEMORY_SUMMARY_MAX_CHARS)
       const source = m.source || "未知"
@@ -182,13 +231,14 @@ export async function retrieveMemoryContext(
       taskId,
       queryExcerpt: query.substring(0, 30),
       topK,
-      hitCount: memories.length,
+      hitCount: merged.length,
+      recentHitCount: recentMemories.length,
       retrievalStrategy,
     })
 
     return {
       memoryContextBlock,
-      hitCount: memories.length,
+      hitCount: merged.length,
       topK,
       retrievalStrategy,
       memoryRefs,

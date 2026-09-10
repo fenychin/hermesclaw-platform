@@ -17,6 +17,7 @@ import {
   deleteMemory as kernelDeleteMemory,
   searchMemory as kernelSearchMemory,
   recordAccess as kernelRecordAccess,
+  memoryRead as kernelMemoryRead,
 } from "@orrix/agent-os/kernel"
 
 export interface CreateMemoryInput {
@@ -216,6 +217,29 @@ export class MemoryService {
         return rankedMemories
       }
     )
+  }
+
+  /**
+   * 列出 workspace 内最近写入的记忆（按 createdAt 倒序）
+   *
+   * 用途：跨渠道「同一大脑」续接。searchMemory 为关键词 contains 匹配，只命中字面相关记忆，
+   *       无法回答「最近发生了什么」；本方法提供时间倒序的最近记忆底座，供 IM 等渠道召回。
+   * 实现：复用 kernel.memoryRead 的 topK 路径（Prisma + createdAt desc + workspace/status 隔离），
+   *       不新增检索真源，保持分层边界（apps/web 仅做形状适配）。
+   *
+   * @param workspaceId 当前 workspace（硬边界，跨 workspace 不可见）
+   * @param limit 返回条数上限（内核钳制到 1-50）
+   */
+  static async listRecentMemory(workspaceId: string, limit: number) {
+    const result = await kernelMemoryRead(prisma, workspaceId, { topK: limit })
+    const memories = (result as { memories?: Array<Record<string, unknown>> } | null)?.memories
+    if (!Array.isArray(memories)) return []
+    return memories.map((m) => ({
+      id: String(m.id),
+      summary: (m.summary as string | null) ?? null,
+      content: (m.content as string | null) ?? null,
+      source: (m.source as string | null) ?? null,
+    }))
   }
 
   /**
