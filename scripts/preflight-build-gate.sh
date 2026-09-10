@@ -17,12 +17,19 @@
 # 用法：
 #   scripts/preflight-build-gate.sh            # 检查本机（在服务器上执行）
 #   MIN_MEM_MB=5500 MIN_DISK_GB=25 scripts/preflight-build-gate.sh
+#   SKIP_MEM_CHECK=1 scripts/preflight-build-gate.sh   # 内存项仅提示不判定
+#
+# SKIP_MEM_CHECK 的存在理由（否则会死锁）：构建前必须「先停候选色与 sidecar 才能腾出内存」，
+# 而停容器本身是资源操作。因此 build-prod-image.sh 先用 SKIP_MEM_CHECK=1 做一次
+# 磁盘/锁/swap 硬检查（此时内存只提示），停完容器后再用默认模式做全量硬检查。
+# 这样既不放过磁盘与并发构建这类「停容器也救不了」的问题，又能在腾出内存后真正卡住内存下限。
 # ─────────────────────────────────────────────────────────────────────────────
 set -uo pipefail
 
 MIN_MEM_MB="${MIN_MEM_MB:-4500}"
 MIN_DISK_GB="${MIN_DISK_GB:-20}"
 MAX_SWAP_PCT="${MAX_SWAP_PCT:-50}"
+SKIP_MEM_CHECK="${SKIP_MEM_CHECK:-0}"
 
 fail=0
 say() { printf '  %s\n' "$*"; }
@@ -30,7 +37,10 @@ say() { printf '  %s\n' "$*"; }
 echo '=== 构建前资源闸门 ==='
 
 # 1) 并发构建
-BUILDS=$(pgrep -fc 'docker build|buildx build' 2>/dev/null || echo 0)
+# 注意：`pgrep -c` 无匹配时会同时「打印 0」并「返回非零」，直接 `|| echo 0` 会得到两行 "0"
+# → `[: 0\n0: integer expression expected`。统一用 tr 清洗，只保留数字。
+BUILDS=$(pgrep -fc 'docker build|buildx build' 2>/dev/null | tr -dc '0-9' | head -c 8)
+BUILDS="${BUILDS:-0}"
 if [ "${BUILDS:-0}" -gt 0 ]; then
   say "❌ 已有 ${BUILDS} 个构建进程在跑 —— 禁止并发构建（两个 build 叠加必然打穿内存）"
   pgrep -af 'docker build|buildx build' | head -3 | sed 's/^/      /'
@@ -41,7 +51,9 @@ fi
 
 # 2) 可用内存
 AVAIL_MB=$(free -m | awk '/^Mem:/{print $7}')
-if [ "${AVAIL_MB:-0}" -lt "$MIN_MEM_MB" ]; then
+if [ "$SKIP_MEM_CHECK" = '1' ]; then
+  say "ℹ️  可用内存 ${AVAIL_MB}MB（本轮跳过判定；停候选色/sidecar 后再硬检查，阈值 ${MIN_MEM_MB}MB）"
+elif [ "${AVAIL_MB:-0}" -lt "$MIN_MEM_MB" ]; then
   say "❌ 可用内存 ${AVAIL_MB}MB < 阈值 ${MIN_MEM_MB}MB"
   fail=1
 else
