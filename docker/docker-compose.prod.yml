@@ -395,8 +395,16 @@ services:
       #   历史：1024x576（2026-08-08 视频流畅性优化）→ 1280x720（Dockerfile 默认）
       #   → 1600x900（2026-09-08 清晰优先：比 1080p 少 40% 像素，配合 noVNC
       #   qualityLevel=6，公网带宽可控。注：-ncache 已移除，noVNC 不支持）
-      - SCREEN_WIDTH=1600
-      - SCREEN_HEIGHT=900
+      # 分辨率 1280x800（2026-09-10 卡顿修复第三轮：1600x900 → 1280x800）
+      #   历史：1024x576 → 1280x720 → 1600x900（2026-09-08 清晰优先）→ 1280x800（2026-09-10）
+      #   为什么要回调：实测容器 CPU 长期 175%（x11vnc 全屏编码 + Chromium 渲染），
+      #   而右栏面板宽度只有约 420px —— 1600x900 的像素有 3/4 都被客户端缩放着浪费掉了。
+      #   noVNC 的 resizeSession 在本环境**无法生效**：Xvfb 的 RandR 只暴露启动时的单一模式，
+      #   SetDesktopSize 请求被拒（实测 xdpyinfo 仍是 1600x900），所以只能从服务端调小。
+      #   1280x800 = 1.02M 像素（-29%），配合已启用的 X DAMAGE 增量更新，
+      #   带宽与编码 CPU 都会同步下降；清晰度损失在缩放显示下几乎不可见。
+      - SCREEN_WIDTH=1280
+      - SCREEN_HEIGHT=800
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
       # 隔离服务令牌（2026-09-10 安全加固）：8081 不发布到宿主机，此令牌是

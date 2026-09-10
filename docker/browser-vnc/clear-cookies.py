@@ -44,6 +44,7 @@ import hmac
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,6 +71,15 @@ MAX_LOCK_TTL_SECONDS = int(os.environ.get("BROWSER_VNC_MAX_LOCK_TTL", "600"))
 NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "10"))
 WATCHDOG_INTERVAL_SECONDS = int(os.environ.get("BROWSER_VNC_WATCHDOG_INTERVAL", "5"))
 VNC_TCP_PORT = 5900
+
+# 2026-09-10 可观测性修复：此前本服务的 stdout 由 supervisord 重定向到
+# /var/log/clear-cookies.log，但 Python 在非 TTY 下是**块缓冲**（4-8KB），
+# 导致排查时该文件长期是 0 行、看起来"服务什么都没做"（实际一直在处理 acquire/clear）。
+# 改为行缓冲 + 每条日志 flush，保证日志实时可见。
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except Exception:
+    pass
 
 _lock_guard = threading.Lock()
 _lock_state = {
