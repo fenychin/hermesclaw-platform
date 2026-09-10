@@ -35,6 +35,9 @@
 
 import { spawn, type ChildProcess } from "child_process"
 import crypto from "crypto"
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import type { GatewayClient } from "./gateway-client"
@@ -245,6 +248,116 @@ const mcpListCache = new Map<string, CacheEntry<MCPServerConfig[]>>()
 const mcpStatusCache = new Map<string, CacheEntry<MCPServerStatus[]>>()
 
 // ============================================================
+// P0 修复（v3.46）：CLI 风暴熔断器 + openclaw.json 降级直读
+// ============================================================
+//
+// 现场复盘（2026-09-10「MCP 添加后又消失」）：CLI 并发风暴下
+// listServers 超时被 catch 吞掉返回 []，前端把「网关超时」误显示为
+// 「全部 MCP Server 消失」（openclaw.json 内配置实际完好无损）。
+//
+// 两层防御：
+// 1. 连续失败熔断：熔断打开期间读操作跳过 CLI，秒级降级，不再堆排队超时
+// 2. 配置文件降级：openclaw.json 是唯一事实源，CLI 不可达 ≠ 配置消失
+
+/** 连续 CLI 失败达到该次数后打开熔断。 */
+const CLI_CIRCUIT_FAILURE_THRESHOLD = 2
+
+/** 熔断打开时长；冷却结束后放行下一次真实 CLI 调用（半开探测）。 */
+const CLI_CIRCUIT_COOLDOWN_MS = 60 * 1000
+
+/** 模块级熔断状态（进程内共享，与 adapter 实例生命周期无关）。 */
+let cliConsecutiveFailures = 0
+let cliCircuitOpenUntil = 0
+
+function isTestEnv(): boolean {
+  return process.env.NODE_ENV === "test" || !!process.env.VITEST
+}
+
+function isCliCircuitOpen(): boolean {
+  return Date.now() < cliCircuitOpenUntil
+}
+
+function recordCliSuccess(): void {
+  cliConsecutiveFailures = 0
+  cliCircuitOpenUntil = 0
+}
+
+function recordCliFailure(): void {
+  cliConsecutiveFailures += 1
+  if (cliConsecutiveFailures >= CLI_CIRCUIT_FAILURE_THRESHOLD) {
+    cliCircuitOpenUntil = Date.now() + CLI_CIRCUIT_COOLDOWN_MS
+  }
+}
+
+/**
+ * 解析 openclaw.json 候选路径（按优先级）。
+ * 路径语义与 openclaw-approval-gate 对齐，额外支持 OPENCLAW_STATE_DIR
+ * （容器部署中 state volume 挂载点通过该变量注入）。
+ */
+function resolveOpenClawConfigCandidates(): string[] {
+  const candidates: string[] = []
+  if (process.env.OPENCLAW_CONFIG_PATH) {
+    candidates.push(process.env.OPENCLAW_CONFIG_PATH)
+  }
+  if (process.env.OPENCLAW_STATE_DIR) {
+    candidates.push(join(process.env.OPENCLAW_STATE_DIR, "openclaw.json"))
+  }
+  candidates.push(join(homedir(), ".openclaw", "openclaw.json"))
+  return candidates
+}
+
+/**
+ * 直接从 openclaw.json 读取 MCP Server 配置清单（降级路径）。
+ *
+ * 文件内 `mcp.servers` 为「名称 → 配置」映射，与 `openclaw mcp list --json`
+ * 数据同构，但不含运行时连接状态（状态由 listServerStatus 的降级层兜底）。
+ *
+ * @returns 配置清单；所有候选路径均不可读或缺少 mcp.servers 时返回 null
+ */
+function readServersFromConfigFile(): MCPServerConfig[] | null {
+  for (const configPath of resolveOpenClawConfigCandidates()) {
+    try {
+      const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as {
+        mcp?: { servers?: Record<string, Record<string, unknown>> }
+      }
+      const servers = parsed.mcp?.servers
+      if (!servers || typeof servers !== "object") continue
+      return Object.entries(servers)
+        .filter(([, cfg]) => cfg && typeof cfg === "object")
+        .map(([name, cfg]) => ({
+          name,
+          transport: ((cfg.transport as MCPTransport) ?? (cfg.url ? "sse" : "stdio")) as MCPTransport,
+          command: cfg.command as string | undefined,
+          args: cfg.args as string[] | undefined,
+          url: cfg.url as string | undefined,
+          env: cfg.env as Record<string, string> | undefined,
+          includeTools: cfg.includeTools as string[] | undefined,
+          excludeTools: cfg.excludeTools as string[] | undefined,
+          autoStart: cfg.autoStart as boolean | undefined,
+        }))
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
+/**
+ * 降级状态清单：配置真实存在，但运行时状态未知。
+ * connected=false + 明确 error 文案，避免被误读为「配置错误」。
+ */
+function readServerStatusFromConfigFile(): MCPServerStatus[] | null {
+  const servers = readServersFromConfigFile()
+  if (!servers) return null
+  return servers.map((s) => ({
+    name: s.name,
+    transport: s.transport,
+    connected: false,
+    error: "网关暂时不可达，连接状态未知（配置已保存，不影响已注册的 Server）",
+  }))
+}
+
+// ============================================================
 // 进程句柄内存缓存（仅句柄，治理状态在 Prisma）
 // ============================================================
 
@@ -316,30 +429,46 @@ export class MCPRegistryAdapter {
       if (cached) return cached
     }
 
-    try {
-      const stdout = await this.gateway.listMCPServers()
-      const parsed = this.parseMCPJsonResponse(stdout)
-      const servers = this.parseMCPListPayload(parsed)
+    // P0 v3.46：熔断打开期间跳过 CLI（避免网关拥堵时叠加排队超时），
+    // 直接走配置文件降级，保证刷新秒级响应
+    if (!isCliCircuitOpen()) {
+      try {
+        const stdout = await this.gateway.listMCPServers()
+        const parsed = this.parseMCPJsonResponse(stdout)
+        const servers = this.parseMCPListPayload(parsed)
 
-      const result = servers.map((s) => ({
-        name: (s.name as string) ?? "unknown",
-        transport: (s.transport as MCPTransport) ?? (s.url ? "sse" : "stdio"),
-        command: s.command as string | undefined,
-        args: s.args as string[] | undefined,
-        url: s.url as string | undefined,
-        env: s.env as Record<string, string> | undefined,
-        includeTools: s.includeTools as string[] | undefined,
-        excludeTools: s.excludeTools as string[] | undefined,
-        autoStart: s.autoStart as boolean | undefined,
-      }))
-      this.lastListServersError = null
-      if (isCacheEnabled()) writeCache(mcpListCache, result)
-      return result
-    } catch (err) {
-      this.lastListServersError = err instanceof Error ? err.message : String(err)
-      console.error("[MCPRegistryAdapter] listServers 失败:", this.lastListServersError)
-      return []
+        const result = servers.map((s) => ({
+          name: (s.name as string) ?? "unknown",
+          transport: (s.transport as MCPTransport) ?? (s.url ? "sse" : "stdio"),
+          command: s.command as string | undefined,
+          args: s.args as string[] | undefined,
+          url: s.url as string | undefined,
+          env: s.env as Record<string, string> | undefined,
+          includeTools: s.includeTools as string[] | undefined,
+          excludeTools: s.excludeTools as string[] | undefined,
+          autoStart: s.autoStart as boolean | undefined,
+        }))
+        recordCliSuccess()
+        this.lastListServersError = null
+        if (isCacheEnabled()) writeCache(mcpListCache, result)
+        return result
+      } catch (err) {
+        recordCliFailure()
+        this.lastListServersError = err instanceof Error ? err.message : String(err)
+        console.error("[MCPRegistryAdapter] listServers CLI 失败，降级直读配置文件:", this.lastListServersError)
+      }
+    } else {
+      this.lastListServersError = "网关熔断中（CLI 连续失败），已降级直读配置文件"
     }
+
+    // P0 v3.46 降级：CLI 超时 ≠ 配置消失。openclaw.json 是唯一事实源，
+    // 直读文件保证已注册的 Server 不在前端「集体消失」。
+    // 测试环境禁用（避免读到开发机真实配置，保持 mock gateway 语义）。
+    if (!isTestEnv()) {
+      const fallback = readServersFromConfigFile()
+      if (fallback && fallback.length > 0) return fallback
+    }
+    return []
   }
 
   async getServer(name: string): Promise<MCPServerConfig | null> {
@@ -374,26 +503,37 @@ export class MCPRegistryAdapter {
       if (cached) return cached
     }
 
-    try {
-      const stdout = await this.gateway.mcpStatus()
-      const parsed = this.parseMCPJsonResponse(stdout)
-      const servers = this.parseMCPListPayload(parsed)
+    // P0 v3.46：熔断打开期间跳过 CLI（与 listServers 共享同一熔断状态）
+    if (!isCliCircuitOpen()) {
+      try {
+        const stdout = await this.gateway.mcpStatus()
+        const parsed = this.parseMCPJsonResponse(stdout)
+        const servers = this.parseMCPListPayload(parsed)
 
-      const result = servers.map((s) => ({
-        name: (s.name as string) ?? "unknown",
-        transport: (s.transport as MCPTransport) ?? "stdio",
-        connected: (s.connected as boolean) ?? false,
-        lastConnectedAt: s.lastConnectedAt as string | undefined,
-        error: s.error as string | undefined,
-        toolsCount: s.toolsCount as number | undefined,
-        resourcesCount: s.resourcesCount as number | undefined,
-      }))
-      if (isCacheEnabled()) writeCache(mcpStatusCache, result)
-      return result
-    } catch (err) {
-      console.error("[MCPRegistryAdapter] listServerStatus 失败:", err instanceof Error ? err.message : String(err))
-      return []
+        const result = servers.map((s) => ({
+          name: (s.name as string) ?? "unknown",
+          transport: (s.transport as MCPTransport) ?? "stdio",
+          connected: (s.connected as boolean) ?? false,
+          lastConnectedAt: s.lastConnectedAt as string | undefined,
+          error: s.error as string | undefined,
+          toolsCount: s.toolsCount as number | undefined,
+          resourcesCount: s.resourcesCount as number | undefined,
+        }))
+        recordCliSuccess()
+        if (isCacheEnabled()) writeCache(mcpStatusCache, result)
+        return result
+      } catch (err) {
+        recordCliFailure()
+        console.error("[MCPRegistryAdapter] listServerStatus CLI 失败，降级直读配置文件:", err instanceof Error ? err.message : String(err))
+      }
     }
+
+    // P0 v3.46 降级：状态未知 ≠ Server 消失，返回基于配置文件的最小状态清单
+    if (!isTestEnv()) {
+      const fallback = readServerStatusFromConfigFile()
+      if (fallback && fallback.length > 0) return fallback
+    }
+    return []
   }
 
   // ============================================================
@@ -473,6 +613,14 @@ export class MCPRegistryAdapter {
   // ============================================================
 
   async probeServer(name: string): Promise<MCPServerCapabilities | null> {
+    // P0 v3.46：熔断期间跳过 probe（probe 是最重的 CLI 操作——真正拉起
+    // MCP Server 子进程），避免巡检在网关拥堵时雪上加霜。
+    // 注意：probe 失败不计入熔断（probe 失败多半是 MCP Server 自身问题，
+    // 与网关基础设施可达性无关，不能污染熔断信号）。
+    if (isCliCircuitOpen()) {
+      console.warn(`[MCPRegistryAdapter] probeServer(${name}) 跳过：网关熔断中`)
+      return null
+    }
     try {
       const stdout = await this.gateway.probeMCPServer(name, 30000)
       const result = this.parseMCPJsonResponse(stdout) as {

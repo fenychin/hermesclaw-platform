@@ -64,10 +64,10 @@ describe("GatewayClient — MCP CLI Bridge (M11.2 #7)", () => {
   // ============================================================
 
   describe("命令拼接：spawnSync 调用形态", () => {
-    it("showMCPServer 拼接为 `mcp show --name <name>`", async () => {
+    it("showMCPServer 拼接为 `mcp show <name>`（2026.6+ 格式：位置参数）", async () => {
       await client.showMCPServer("github")
       expect(calls).toHaveLength(1)
-      expect(calls[0].args).toEqual(["mcp", "show", "--name", "github"])
+      expect(calls[0].args).toEqual(["mcp", "show", "github"])
     })
 
     it("addMCPServer stdio 完整参数拼接（2026.6+ 格式：位置参数 + --arg 可重复 + CSV + --no-probe）", async () => {
