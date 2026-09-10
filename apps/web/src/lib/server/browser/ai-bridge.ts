@@ -17,29 +17,8 @@
 import type { BrowserSession } from "@orrix/agent-os/adapter/browser"
 import { extractMainContent } from "@orrix/agent-os/adapter/browser"
 import type { BrowserHandlerDeps, BrowserAction } from "@orrix/agent-os/kernel"
-
-/** 进程内 registry 类型（与 session/route.ts / preview/route.ts 共用） */
-interface SessionHandle {
-  sessionId: string
-  workspaceId: string
-  userId: string
-  profileId: string
-  browser: unknown
-  browserSession: BrowserSession
-  createdAt: number
-}
-
-declare global {
-   
-  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
-}
-
-function getSessionRegistry(): Map<string, SessionHandle> {
-  if (!globalThis.__browserSessionRegistry) {
-    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
-  }
-  return globalThis.__browserSessionRegistry
-}
+// 2026-09-10：进程内 registry 统一实现（此前本文件重复 declare global 导致类型冲突）
+import { getSessionRegistry } from "./session-registry"
 
 /**
  * 反查 session 并校验 workspace 隔离
@@ -127,6 +106,10 @@ function createDevMockBrowserSession(sessionId: string): BrowserSession {
     },
     async screenshot() {
       return PLACEHOLDER_PNG_BASE64
+    },
+    // 2026-09-10：与真实实现保持契约一致（dev bypass 下 checkpoint 会安全跳过）
+    async exportStorageState() {
+      return undefined
     },
   } as unknown as BrowserSession
 }
@@ -266,6 +249,54 @@ async function invokeBrowserSessionImpl<T>(
 }
 
 /**
+ * 内网/保留地址判定（2026-09-10 收敛为单一实现）。
+ *
+ * 修复背景：`defaultIsUrlAllowed`（浏览器导航白名单）与 `defaultTaskGuard`
+ * （browser-use 自主任务文本校验）此前是两套不一致的规则 —— 前者漏掉了
+ * 172.16/12、169.254.169.254（云元数据）、[::1]、100.64/10，
+ * 而后者的黑名单更全。同一个"防内网探测"目标却有两套口径，
+ * 等于给浏览器留了一条访问 postgres:5432 / browser-vnc:9222 / 云元数据的旁路。
+ *
+ * 注：DNS 解析到内网 IP 的场景（DNS rebinding）需要解析后二次校验，
+ * 目前仅在浏览器侧由 Chromium 自身网络栈处理，属已知剩余风险。
+ */
+export function isPrivateOrReservedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "")
+  if (!h) return true
+  if (
+    h === "localhost" ||
+    h === "0.0.0.0" ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h === "::" ||
+    h === "metadata.google.internal"
+  ) {
+    return true
+  }
+  if (h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".docker.internal")) return true
+  // 2026-09-10：单标签主机名（无点、非 IPv6）一律拒绝 ——
+  //   Docker/compose 服务名（postgres / browser-vnc / app-blue / hermes …）在容器网络内
+  //   可直接解析到内网 IP，是"浏览器导航到内网服务"的主要旁路。公网站点必有 FQDN。
+  if (!h.includes(".") && !h.includes(":")) return true
+  // IPv4 私网 / 保留段
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    if (a === 10) return true
+    if (a === 127) return true
+    if (a === 0) return true
+    if (a === 192 && b === 168) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 169 && b === 254) return true // link-local（含 169.254.169.254 云元数据）
+    if (a === 100 && b >= 64 && b <= 127) return true // CGNAT 100.64/10
+    return false
+  }
+  // IPv6 ULA / link-local
+  if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return true
+  return false
+}
+
+/**
  * 默认的 isUrlAllowed 实现 —— 复用 openclaw-adapter 的 SSRF guard
  *
  * Phase 4 简化版：仅做协议 + URL 格式校验；行业包白名单由 apps/web 注入时叠加
@@ -274,18 +305,8 @@ async function defaultIsUrlAllowed(url: string): Promise<boolean> {
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false
-    // 内网 IP 拦截（与 openclaw-adapter ssrf-guard 一致）
-    const hostname = parsed.hostname.toLowerCase()
-    if (
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "0.0.0.0" ||
-      hostname.startsWith("192.168.") ||
-      hostname.startsWith("10.") ||
-      hostname.endsWith(".local")
-    ) {
-      return false
-    }
+    // 2026-09-10：内网/保留地址判定与 defaultTaskGuard 统一口径
+    if (isPrivateOrReservedHost(parsed.hostname)) return false
     return true
   } catch {
     return false
@@ -398,24 +419,16 @@ async function invokeBrowserTaskImpl<T>(
  * browser-use 自主浏览运行在 browser-vnc 容器内（Docker 内网可达），
  * 若任务文本引导 Agent 访问内网地址（browser-vnc:9222、10.x、192.168.x 等），
  * 存在内网探测风险。此处对任务中出现的 URL 域名做黑名单校验。
+ *
+ * 2026-09-10：判定逻辑收敛到 isPrivateOrReservedHost（与 defaultIsUrlAllowed 同一口径）。
  */
 export async function defaultTaskGuard(task: string): Promise<string | null> {
   const urls = task.match(/https?:\/\/[^\s"'<>，。；]+/g) ?? []
   for (const raw of urls) {
     try {
       const parsed = new URL(raw.replace(/[），。；、]+$/, ""))
-      const h = parsed.hostname.toLowerCase()
-      const isPrivate =
-        h === "localhost" ||
-        h === "127.0.0.1" ||
-        h === "0.0.0.0" ||
-        h.startsWith("192.168.") ||
-        h.startsWith("10.") ||
-        h.endsWith(".local") ||
-        h.endsWith(".docker.internal") ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-      if (isPrivate) {
-        return `任务包含内网/保留地址: ${h}`
+      if (isPrivateOrReservedHost(parsed.hostname)) {
+        return `任务包含内网/保留地址: ${parsed.hostname}`
       }
     } catch {
       // 非法 URL 忽略

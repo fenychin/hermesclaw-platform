@@ -230,6 +230,12 @@ services:
       BROWSER_SCREENCAST_WS_PORT: ${BROWSER_SCREENCAST_WS_PORT:-7001}
       # Screencast 模式：外置 Chrome CDP 端点（如复用 browser-vnc 容器）
       BROWSER_CDP_ENDPOINT: ${BROWSER_CDP_ENDPOINT:-}
+      # ── browser-vnc 隔离服务（clear/lock）地址与令牌（2026-09-10 安全加固）──
+      # vnc-session adapter 先 POST /session/acquire 独占容器（清残留登录态 + 加锁）
+      # 再建立会话，保证"清理 → 注入本 profile cookie → 会话结束导出"三段严格串行，
+      # 实现账户级 Cookie 隔离。令牌必须与下方 browser-vnc 服务注入的值完全一致。
+      BROWSER_VNC_CLEAR_URL: ${BROWSER_VNC_CLEAR_URL:-http://browser-vnc:8081}
+      BROWSER_VNC_CLEAR_TOKEN: ${BROWSER_VNC_CLEAR_TOKEN:-}
 
       # ── 生产安全门禁显式注入（P2-10 修复，防止 production.env 漏配）──
       DEV_BYPASS_AUTH: "false"
@@ -393,6 +399,9 @@ services:
       - SCREEN_HEIGHT=900
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
+      # 隔离服务令牌（2026-09-10 安全加固）：8081 不发布到宿主机，此令牌是
+      # "同 Docker 网络横向移动"的第二道闸；必须与 app 容器的同名变量一致。
+      - BROWSER_VNC_CLEAR_TOKEN=${BROWSER_VNC_CLEAR_TOKEN:-}
       # Chromium 启动参数优化（2026-08-08）：
       # 性能相关：
       #   --disable-dev-shm-usage  避免 /dev/shm 不足导致崩溃（用 /tmp 替代）

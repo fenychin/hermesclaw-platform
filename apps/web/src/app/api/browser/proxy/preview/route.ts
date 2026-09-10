@@ -14,26 +14,8 @@ import type { WorkspaceContext } from "@/lib/workspace"
 import { errorResponse } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
-// 复用 session route 的进程内 registry（globalThis 单例，dev hot reload 安全）
-type SessionHandle = {
-  sessionId: string
-  workspaceId: string
-  userId: string
-  profileId: string
-  browser: unknown
-  browserSession: import("@orrix/agent-os/adapter/browser").BrowserSession
-  createdAt: number
-}
-declare global {
-   
-  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
-}
-function getSessionRegistry(): Map<string, SessionHandle> {
-  if (!globalThis.__browserSessionRegistry) {
-    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
-  }
-  return globalThis.__browserSessionRegistry
-}
+// 2026-09-10：进程内 registry 统一实现（此前本文件重复 declare global 导致类型冲突）
+import { getSessionRegistry } from "@/lib/server/browser/session-registry"
 
 /**
  * GET /api/browser/proxy/preview?sessionId=xxx

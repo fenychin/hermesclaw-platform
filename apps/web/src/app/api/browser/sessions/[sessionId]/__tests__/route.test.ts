@@ -33,6 +33,8 @@ vi.mock("@/lib/workspace", () => ({
 
 const mockSessionFindFirst = vi.fn()
 const mockSessionUpdate = vi.fn()
+const mockProfileFindUnique = vi.fn()
+const mockProfileUpdate = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -40,7 +42,17 @@ vi.mock("@/lib/prisma", () => ({
       findFirst: (...args: unknown[]) => mockSessionFindFirst(...args),
       update: (...args: unknown[]) => mockSessionUpdate(...args),
     },
+    // 2026-09-10：DELETE 路由新增 profile 反查（保证 cookie 加解密 key 与解密侧一致）
+    browserProfile: {
+      findUnique: (...args: unknown[]) => mockProfileFindUnique(...args),
+      update: (...args: unknown[]) => mockProfileUpdate(...args),
+    },
   },
+}))
+
+// 2026-09-10：DELETE 路由新增 screencast WS registry 注销（修复只增不减的句柄泄漏）
+vi.mock("@/lib/server/browser-screencast-server", () => ({
+  unregisterScreencastSession: vi.fn(),
 }))
 
 // Phase 5：完整 mock audit 模块（writeAuditLog / actorFromSession / createAuditEntry / updateAuditEntry）
@@ -85,6 +97,14 @@ function callDelete(sessionId: string) {
 beforeEach(() => {
   mockSessionFindFirst.mockReset()
   mockSessionUpdate.mockReset()
+  mockProfileFindUnique.mockReset().mockResolvedValue({
+    profileId: "bp-test-1",
+    ownerUserId: "u-test-123",
+    workspaceId: "ws-test-123",
+  })
+  mockProfileUpdate.mockReset().mockResolvedValue({})
+  // 清空进程内 session registry，避免用例间串扰
+  globalThis.__browserSessionRegistry = undefined
 })
 
 describe("POST /api/browser/sessions/[sessionId]/heartbeat", () => {
@@ -233,5 +253,130 @@ describe("DELETE /api/browser/sessions/[sessionId]", () => {
     })
     const response = await callDelete("sess-1")
     expect(response.status).toBe(409)
+  })
+})
+
+/**
+ * 2026-09-10 根因回归测试：Cookie 记忆闭环
+ *
+ * 生产事故：VNC 模式 close() 恒返回 {} → 登录态从未回写 → 每次打开都要重新登录。
+ * 审计证据：browser.cookies.persist 最后一条停留在 2026-08-07，此后 30+ 天为 0。
+ */
+describe("DELETE 路由 —— 登录态回写（Cookie 记忆闭环）", () => {
+  const RUNNING_SESSION = {
+    id: "db-1",
+    sessionId: "sess-1",
+    workspaceId: "ws-test-123",
+    userId: "u-test-123",
+    profileId: "prof-db-1",
+    status: "running",
+    workflowRunId: null,
+    expiresAt: new Date(),
+  }
+
+  function registerHandle(overrides: Record<string, unknown>) {
+    globalThis.__browserSessionRegistry = new Map([
+      [
+        "sess-1",
+        {
+          sessionId: "sess-1",
+          workspaceId: "ws-test-123",
+          userId: "u-test-123",
+          profileId: "prof-db-1",
+          browser: { close: vi.fn().mockResolvedValue(undefined) },
+          browserSession: { sessionId: "sess-1", ...overrides },
+          createdAt: Date.now(),
+        } as never,
+      ],
+    ])
+  }
+
+  it("exportStorageState 返回非空 cookie → 回写 BrowserProfile 且响应 cookiesPersisted=true", async () => {
+    mockSessionFindFirst.mockResolvedValue(RUNNING_SESSION)
+    mockSessionUpdate.mockResolvedValue({
+      sessionId: "sess-1",
+      status: "stopped",
+      stoppedAt: new Date(),
+      stopReason: "user_delete_endpoint",
+    })
+    registerHandle({
+      exportStorageState: vi.fn().mockResolvedValue(
+        JSON.stringify({ cookies: [{ name: "SID", value: "v", domain: ".example.com", path: "/" }], origins: [] }),
+      ),
+      close: vi.fn().mockResolvedValue({}),
+    })
+
+    const res = await callDelete("sess-1")
+    const json = (await res.json()) as { data?: { cookiesPersisted?: boolean } }
+
+    expect(res.status).toBe(200)
+    expect(mockProfileUpdate).toHaveBeenCalledTimes(1)
+    const updateArgs = mockProfileUpdate.mock.calls[0][0] as {
+      where: { id: string }
+      data: { encryptedCookies: string }
+    }
+    expect(updateArgs.where.id).toBe("prof-db-1")
+    expect(typeof updateArgs.data.encryptedCookies).toBe("string")
+    expect(json.data?.cookiesPersisted).toBe(true)
+  })
+
+  it("导出为空 cookie 快照 → 不覆盖已保存登录态（不回写）", async () => {
+    mockSessionFindFirst.mockResolvedValue(RUNNING_SESSION)
+    mockSessionUpdate.mockResolvedValue({
+      sessionId: "sess-1",
+      status: "stopped",
+      stoppedAt: new Date(),
+      stopReason: "user_delete_endpoint",
+    })
+    registerHandle({
+      exportStorageState: vi.fn().mockResolvedValue(JSON.stringify({ cookies: [], origins: [] })),
+      close: vi.fn().mockResolvedValue({}),
+    })
+
+    const res = await callDelete("sess-1")
+    const json = (await res.json()) as { data?: { cookiesPersisted?: boolean } }
+
+    expect(res.status).toBe(200)
+    expect(mockProfileUpdate).not.toHaveBeenCalled()
+    expect(json.data?.cookiesPersisted).toBe(false)
+  })
+
+  it("会话仅有 close() 返回 storageState（旧实现）→ 仍能回写（向后兼容）", async () => {
+    mockSessionFindFirst.mockResolvedValue(RUNNING_SESSION)
+    mockSessionUpdate.mockResolvedValue({
+      sessionId: "sess-1",
+      status: "stopped",
+      stoppedAt: new Date(),
+      stopReason: "user_delete_endpoint",
+    })
+    registerHandle({
+      close: vi.fn().mockResolvedValue({
+        storageState: JSON.stringify({ cookies: [{ name: "a", value: "b", domain: ".x.com", path: "/" }] }),
+      }),
+    })
+
+    const res = await callDelete("sess-1")
+    expect(res.status).toBe(200)
+    expect(mockProfileUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it("关闭时调用 stopCookieCheckpoint（避免周期性定时器泄漏）", async () => {
+    mockSessionFindFirst.mockResolvedValue(RUNNING_SESSION)
+    mockSessionUpdate.mockResolvedValue({
+      sessionId: "sess-1",
+      status: "stopped",
+      stoppedAt: new Date(),
+      stopReason: "user_delete_endpoint",
+    })
+    const stopCheckpoint = vi.fn()
+    registerHandle({
+      exportStorageState: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue({}),
+    })
+    const handle = globalThis.__browserSessionRegistry!.get("sess-1")!
+    ;(handle as unknown as { stopCookieCheckpoint?: () => void }).stopCookieCheckpoint = stopCheckpoint
+
+    await callDelete("sess-1")
+    expect(stopCheckpoint).toHaveBeenCalledTimes(1)
   })
 })

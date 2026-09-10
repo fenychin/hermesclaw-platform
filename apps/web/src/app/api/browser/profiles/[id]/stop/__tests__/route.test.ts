@@ -19,12 +19,19 @@ vi.mock("@/lib/workspace", () => ({
 
 const mockSessionFindFirst = vi.fn()
 const mockSessionUpdate = vi.fn()
+const mockProfileFindUnique = vi.fn()
+const mockProfileUpdate = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     liveBrowserSession: {
       findFirst: (...args: unknown[]) => mockSessionFindFirst(...args),
       update: (...args: unknown[]) => mockSessionUpdate(...args),
+    },
+    // 2026-09-10：stop 路由新增 profile 反查 + 登录态回写（与 DELETE 路由统一收尾逻辑）
+    browserProfile: {
+      findUnique: (...args: unknown[]) => mockProfileFindUnique(...args),
+      update: (...args: unknown[]) => mockProfileUpdate(...args),
     },
   },
 }))

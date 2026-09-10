@@ -21,28 +21,10 @@ import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { decryptCookies } from "@/lib/server/browser-cookie-crypto"
+import { startCookieCheckpoint } from "@/lib/server/browser/cookie-checkpoint"
 // Phase 1：进程内 registry（sessionId → BrowserSession）
-// 使用 globalThis 单例避免 Next.js dev hot reload 重建丢失
-// browser 字段使用 unknown 以避免 apps/web 直接依赖 playwright-core（仅 openclaw-adapter 内部依赖）
-type SessionHandle = {
-  sessionId: string
-  workspaceId: string
-  userId: string
-  profileId: string
-  browser: unknown
-  browserSession: import("@orrix/agent-os/adapter/browser").BrowserSession
-  createdAt: number
-}
-declare global {
-   
-  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
-}
-function getSessionRegistry(): Map<string, SessionHandle> {
-  if (!globalThis.__browserSessionRegistry) {
-    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
-  }
-  return globalThis.__browserSessionRegistry
-}
+// 2026-09-10：改为统一从 session-registry import（此前 6 处各自 declare global 导致类型冲突）
+import { getSessionRegistry } from "@/lib/server/browser/session-registry"
 
 const CreateSessionSchema = z.object({
   workflowRunId: z.string().optional(),
@@ -517,12 +499,19 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         } catch (engineErr) {
           // 引擎启动失败：保留 status=starting 不变（让后续 sweeper 或 stop 清理），
           // 但返回 500，避免给前端误以为浏览器可用
+          const engineErrName = engineErr instanceof Error ? engineErr.name : ""
+          // 2026-09-10：区分"隔离/独占冲突"与真正的引擎故障，避免把可恢复的业务冲突记成 failed
+          const isIsolationConflict =
+            engineErrName === "VncSessionBusyError" ||
+            (engineErr instanceof Error &&
+              (engineErr.message.includes("跨账号 Cookie 泄漏") || engineErr.message.includes("独占共享浏览器容器")))
           logger.error("[browser/profiles/session] 启动 Playwright 失败", {
             sessionId,
             error: engineErr instanceof Error ? engineErr.message : String(engineErr),
             stack: engineErr instanceof Error ? engineErr.stack : undefined,
             errorType: engineErr?.constructor?.name,
             errorKeys: engineErr ? Object.keys(engineErr) : [],
+            isIsolationConflict,
           })
           console.error("[DEBUG] 完整错误对象:", engineErr)
           console.error("[DEBUG] 错误堆栈:", engineErr instanceof Error ? engineErr.stack : "无堆栈")
@@ -533,10 +522,41 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
               status: "failed",
               lastError: engineErr instanceof Error ? engineErr.message : String(engineErr),
               stoppedAt: new Date(),
-              stopReason: "engine_launch_failed",
+              stopReason: isIsolationConflict ? "isolation_conflict" : "engine_launch_failed",
             },
           }).catch(() => {})
           throw engineErr
+        }
+
+        // ─── 2026-09-10 根因修复：启动周期性 Cookie checkpoint（三种模式统一） ───
+        // 背景：此前登录态只在"用户显式关闭面板"时回写，刷新/关标签/容器重启/会话过期
+        //   全部丢失；VNC 模式 close() 恒返回 {} → 从未回写过。
+        // 现在会话成功启动后立即挂 60s 周期 checkpoint，与前端行为完全解耦。
+        try {
+          const startedHandle = getSessionRegistry().get(sessionId)
+          if (startedHandle) {
+            const checkpoint = startCookieCheckpoint({
+              sessionId,
+              profileDbId: profile.id,
+              profileId: profile.profileId,
+              workspaceId: ctx.workspaceId,
+              // 加解密 key 必须与解密侧一致：以 profile 归属为准，而非会话发起人
+              ownerUserId: profile.ownerUserId,
+              browserSession: startedHandle.browserSession,
+            })
+            startedHandle.stopCookieCheckpoint = () => checkpoint.stop()
+            logger.info("[browser/profiles/session] Cookie checkpoint 已启动", {
+              sessionId,
+              profileId: profile.profileId,
+              supportsExport: typeof startedHandle.browserSession.exportStorageState === "function",
+            })
+          }
+        } catch (cpErr) {
+          // checkpoint 启动失败不影响会话可用性（关闭路径仍有兜底导出）
+          logger.warn("[browser/profiles/session] Cookie checkpoint 启动失败（不阻塞会话）", {
+            sessionId,
+            error: cpErr instanceof Error ? cpErr.message : String(cpErr),
+          })
         }
 
         // [M4 双写] 同步写入 OpenClawDeliverySession（新表优先，失败抛错）
@@ -616,10 +636,20 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           stack: error instanceof Error ? error.stack : undefined,
           errorType: error?.constructor?.name,
         })
+        // 2026-09-10：隔离/独占类冲突是可恢复的业务状态，返回 409/503 而非 500，
+        //   让前端按"稍后重试/换账号"提示，而不是"服务器内部错误"。
+        const errName = error instanceof Error ? error.name : ""
+        const errMsg = error instanceof Error ? error.message : String(error)
+        if (errName === "VncSessionBusyError") {
+          return errorResponse(errMsg, 409)
+        }
+        if (errMsg.includes("跨账号 Cookie 泄漏") || errMsg.includes("独占共享浏览器容器")) {
+          return errorResponse(errMsg, 503)
+        }
         // 修复（2026-08-28）：把真实错误信息透出到响应，便于前端/日志定位根因，
         //   而不是只返回无诊断价值的通用文案。
         return errorResponse(
-          `创建 live browser session 失败: ${error instanceof Error ? error.message : String(error)}`,
+          `创建 live browser session 失败: ${errMsg}`,
           500,
         )
       }

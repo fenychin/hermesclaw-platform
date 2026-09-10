@@ -86,6 +86,10 @@
     {
       "path": "/api/cron/prune-render-cache",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/browser-session-reaper",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

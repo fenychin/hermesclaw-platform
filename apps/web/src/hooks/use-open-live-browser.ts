@@ -53,7 +53,9 @@ export function useOpenLiveBrowser(owner: "chat" | "project" = "chat"): UseOpenL
         toast.error(
           result.code === "NO_PROFILE"
             ? "尚无 BrowserProfile"
-            : "创建实时浏览器 session 失败",
+            : result.code === "BUSY"
+              ? "动态浏览器暂时被占用"
+              : "创建实时浏览器 session 失败",
           {
             description:
               result.code === "NO_PROFILE"

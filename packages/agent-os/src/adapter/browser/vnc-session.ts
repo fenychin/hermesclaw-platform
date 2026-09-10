@@ -70,6 +70,165 @@ export interface VncSessionDeps {
 }
 
 /**
+ * VNC Cookie 清理/会话锁服务地址与令牌。
+ *
+ * 2026-09-10 安全加固：
+ *   - 之前该服务监听 0.0.0.0:8081 且无任何鉴权，同 docker 网络内任意容器
+ *     都能 POST /clear 清空所有人的 cookie 并杀掉浏览器（跨租户破坏 + DoS）。
+ *   - 现在统一走带令牌的 /session/acquire（同时完成"清空共享残留 + 独占锁"），
+ *     令牌通过 BROWSER_VNC_CLEAR_TOKEN 注入，与应用侧同源。
+ */
+const VNC_CLEAR_SERVICE_URL = (process.env.BROWSER_VNC_CLEAR_URL ?? "http://browser-vnc:8081").replace(/\/+$/, "")
+const VNC_CLEAR_SERVICE_TOKEN = process.env.BROWSER_VNC_CLEAR_TOKEN ?? ""
+/**
+ * 独占会话锁 TTL。超过该时长未刷新则视为持有者已死亡，允许新会话抢占。
+ * 必须大于"会话建立 + 心跳 checkpoint 间隔"，默认 40 分钟（会话默认 30 分钟）。
+ */
+const VNC_SESSION_LOCK_TTL_MS = Number(process.env.BROWSER_VNC_SESSION_TTL_MS ?? 40 * 60_000)
+/**
+ * 无法清空共享容器残留状态时是否拒绝建立会话（fail-closed）。
+ *
+ * browser-vnc 内的 Chromium 是全局共享实例：不清空上一个用户残留的 cookie，
+ * 新用户会直接继承他人登录态（2026-08-13 凭证泄漏事故同源风险）。
+ * 默认 fail-closed —— 注意这不是新增故障面：清理服务与 CDP 端点在同一个容器，
+ * 清理服务不可达时 connectOverCDP 通常同样不可达。
+ * 仅在灰度/排障时可用 BROWSER_VNC_ALLOW_UNCLEARED=true 临时放开。
+ */
+const VNC_ALLOW_UNCLEARED = process.env.BROWSER_VNC_ALLOW_UNCLEARED === "true"
+
+/** VNC 容器被其他会话独占时抛出的错误（上层据此返回业务语言提示，而非 500）。 */
+export class VncSessionBusyError extends Error {
+  readonly holderSessionId: string
+  constructor(holderSessionId: string) {
+    super(
+      `浏览器容器当前正被另一个会话占用（holder=${holderSessionId || "unknown"}）。` +
+      `共享容器模式下同一时间只允许一个账号使用，以保证 Cookie 严格隔离。`,
+    )
+    this.name = "VncSessionBusyError"
+    this.holderSessionId = holderSessionId
+  }
+}
+
+/** 构造清理服务请求头（令牌可选，未配置时保持向后兼容）。 */
+function vncServiceHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" }
+  if (VNC_CLEAR_SERVICE_TOKEN) headers["X-Clear-Token"] = VNC_CLEAR_SERVICE_TOKEN
+  return headers
+}
+
+type AcquireOutcome = "acquired" | "legacy-cleared"
+
+/**
+ * 独占获取共享浏览器容器：
+ *   1. POST /session/acquire —— 服务端加锁成功后才清空残留 cookie 并重启 Chromium
+ *   2. 服务端返回 404（旧版容器无该端点）→ 回退到旧 POST /clear 行为
+ *
+ * 失败语义：
+ *   - 409：容器被其他活跃会话占用 → 抛 VncSessionBusyError（上层给业务语言提示）
+ *   - 其他失败：默认 fail-closed 抛错；BROWSER_VNC_ALLOW_UNCLEARED=true 时仅告警继续
+ */
+async function acquireSharedBrowserContainer(sessionId: string, profileId: string | undefined): Promise<AcquireOutcome> {
+  const doLegacyClear = async (): Promise<AcquireOutcome | null> => {
+    try {
+      const res = await fetch(`${VNC_CLEAR_SERVICE_URL}/clear`, {
+        method: "POST",
+        headers: vncServiceHeaders(),
+        signal: AbortSignal.timeout(20_000),
+      })
+      if (!res.ok) {
+        console.warn(`[vnc-session] 旧版 /clear 返回 ${res.status} (sessionId=${sessionId})`)
+        return null
+      }
+      const result = (await res.json().catch(() => null)) as { chromium_killed?: boolean } | null
+      if (result?.chromium_killed) {
+        await new Promise((r) => setTimeout(r, 3000))
+      }
+      return "legacy-cleared"
+    } catch (err) {
+      console.warn("[vnc-session] 旧版 /clear 调用失败:", err)
+      return null
+    }
+  }
+
+  try {
+    const res = await fetch(`${VNC_CLEAR_SERVICE_URL}/session/acquire`, {
+      method: "POST",
+      headers: vncServiceHeaders(),
+      body: JSON.stringify({ sessionId, profileId, ttlMs: VNC_SESSION_LOCK_TTL_MS }),
+      signal: AbortSignal.timeout(25_000),
+    })
+    if (res.status === 404) {
+      // 旧版容器：无独占锁端点，回退旧行为（可用性优先，保持与部署前一致）
+      console.log(`[vnc-session] 清理服务无 /session/acquire（旧版容器），回退 /clear (sessionId=${sessionId})`)
+      const legacy = await doLegacyClear()
+      if (legacy) return legacy
+      if (VNC_ALLOW_UNCLEARED) return "legacy-cleared"
+      throw new Error("无法清空共享浏览器容器的残留登录态（旧版清理服务不可用），已拒绝建立会话以避免跨账号 Cookie 泄漏")
+    }
+    if (res.status === 409) {
+      const body = (await res.json().catch(() => null)) as { holder?: string } | null
+      throw new VncSessionBusyError(body?.holder ?? "")
+    }
+    if (!res.ok) {
+      console.warn(`[vnc-session] /session/acquire 返回 ${res.status} (sessionId=${sessionId})`)
+      if (VNC_ALLOW_UNCLEARED) return "legacy-cleared"
+      throw new Error(`无法独占共享浏览器容器（HTTP ${res.status}），已拒绝建立会话以避免跨账号 Cookie 泄漏`)
+    }
+    const result = (await res.json().catch(() => null)) as { chromium_killed?: boolean; cookies_deleted?: number } | null
+    console.log(
+      `[vnc-session] 已独占共享容器并清空残留状态: cookies_deleted=${result?.cookies_deleted ?? 0}, chromium killed=${result?.chromium_killed ?? false} (sessionId=${sessionId}, profileId=${profileId ?? "?"})`,
+    )
+    if (result?.chromium_killed) {
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+    return "acquired"
+  } catch (err) {
+    if (err instanceof VncSessionBusyError) throw err
+    console.warn("[vnc-session] /session/acquire 调用失败:", err)
+    if (VNC_ALLOW_UNCLEARED) {
+      console.warn("[vnc-session] BROWSER_VNC_ALLOW_UNCLEARED=true：跳过隔离清理继续建立会话（不推荐）")
+      return "legacy-cleared"
+    }
+    throw new Error(
+      "共享浏览器容器的隔离清理服务不可达，已拒绝建立会话以避免跨账号 Cookie 泄漏。" +
+      "请确认 browser-vnc 容器运行正常后重试。",
+    )
+  }
+}
+
+/** 释放共享浏览器容器独占锁（会话关闭时调用；失败不阻塞关闭流程）。 */
+async function releaseSharedBrowserContainer(sessionId: string): Promise<void> {
+  try {
+    const res = await fetch(`${VNC_CLEAR_SERVICE_URL}/session/release`, {
+      method: "POST",
+      headers: vncServiceHeaders(),
+      body: JSON.stringify({ sessionId }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok && res.status !== 404) {
+      console.warn(`[vnc-session] /session/release 返回 ${res.status} (sessionId=${sessionId})`)
+    }
+  } catch (err) {
+    // 释放失败不阻塞：锁会因 TTL 到期自动失效
+    console.warn("[vnc-session] /session/release 调用失败（锁将由 TTL 自动过期）:", err)
+  }
+}
+
+/** 续期独占锁（由周期性 checkpoint 触发；失败不阻塞）。 */
+async function refreshSharedBrowserContainer(sessionId: string): Promise<void> {
+  try {
+    await fetch(`${VNC_CLEAR_SERVICE_URL}/session/refresh`, {
+      method: "POST",
+      headers: vncServiceHeaders(),
+      body: JSON.stringify({ sessionId, ttlMs: VNC_SESSION_LOCK_TTL_MS }),
+      signal: AbortSignal.timeout(8_000),
+    })
+  } catch {
+    // best-effort：锁 TTL 到期后会自然失效
+  }
+}
+
+/**
  * 创建 VNC BrowserSession —— 连接 Docker 容器内已运行的 Chromium
  *
  * 用法：
@@ -82,29 +241,17 @@ export interface VncSessionDeps {
 export async function createVncBrowserSession(deps: VncSessionDeps): Promise<BrowserSession> {
   const { cdpEndpoint, vncWsUrl, sessionId } = deps
 
-  // 0. 安全隔离（2026-08-11 彻底修复）：每个 session 建立前，通过 VNC 容器内的
-  //    HTTP 清理服务（clear-cookies.py）删除 Chromium 持久化 Cookie 文件并重启浏览器。
+  // 0. 安全隔离（2026-08-11 彻底修复 / 2026-09-10 独占锁加固）：
+  //    每个 session 建立前，先独占共享容器（清空残留 Cookie + 重启 Chromium）。
   //    CDP Network.clearBrowserCookies 只能清内存 cookie，Chrome 在页面导航时
   //    会从磁盘 SQLite 重新加载旧 cookie，导致跨用户登录态泄漏。
   //    必须物理删除 Cookies 文件 + 重启 Chromium 才能彻底解决。
+  //
+  //    2026-09-10 起改为 /session/acquire：加锁成功才清理，避免"用户 B 建会话
+  //    把用户 A 正在使用的 cookie 清掉"以及"两个会话共用一个 Cookie 罐互相污染
+  //    并互相回写对方 cookie"的跨账号泄漏闭环。
   if (deps.clearSharedState !== false) {
-    try {
-      const res = await fetch("http://browser-vnc:8081/clear", { method: "POST", signal: AbortSignal.timeout(10_000) })
-      if (res.ok) {
-        const result = await res.json() as { ok: boolean; deleted: string[]; chromium_killed: boolean }
-        console.log(
-          `[vnc-session] VNC cookie 清理服务: deleted=${result.deleted?.length ?? 0} files, chromium killed=${result.chromium_killed} (sessionId=${sessionId ?? "?"})`,
-        )
-        // 等待 supervisor 重启 Chromium（autorestart=true，通常 2-3 秒）
-        if (result.chromium_killed) {
-          await new Promise((r) => setTimeout(r, 3000))
-        }
-      } else {
-        console.warn(`[vnc-session] VNC cookie 清理服务返回 ${res.status} (sessionId=${sessionId ?? "?"})`)
-      }
-    } catch (err) {
-      console.warn("[vnc-session] VNC cookie 清理服务调用失败（best-effort，VNC 容器可能未部署清理服务）:", err)
-    }
+    await acquireSharedBrowserContainer(sessionId ?? "", deps.profileId)
   }
 
   // 1. 通过 CDP 连接容器内 Chromium
@@ -170,6 +317,27 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
   // 3. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
   let _currentUrl: string = page.url()
 
+  /**
+   * 导出登录态（内部实现）。必须在 browser.close() / context 失效之前调用。
+   *
+   * 注意：这里导出的是**共享容器当前 context** 的 cookie 全量快照。由于
+   * /session/acquire 保证同一时刻只有一个活跃会话，该快照只会包含
+   * 「本次会话注入的 profile cookie + 本次会话新获得的登录态」，不会混入他人 cookie。
+   */
+  async function exportStorageStateInternal(): Promise<string | undefined> {
+    try {
+      const state = await context.storageState()
+      const cookieCount = Array.isArray(state?.cookies) ? state.cookies.length : 0
+      console.log(
+        `[vnc-session] 导出 storageState: cookieCount=${cookieCount} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+      return JSON.stringify(state)
+    } catch (err) {
+      console.warn("[vnc-session] 导出 storageState 失败（将由上层降级处理）:", err)
+      return undefined
+    }
+  }
+
   // 4. 返回 BrowserSession 接口（与 playwright-session.ts 实现一致）
   const session: BrowserSession = {
     sessionId: sessionId ?? "", // 由调用方通过 deps.sessionId 注入
@@ -179,13 +347,30 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     cdpEndpoint,
 
     async close() {
+      // 2026-09-10 修复（Cookie 记忆闭环）：关闭前导出 storageState。
+      //   之前 VNC 模式 close() 恒返回 {} → apps/web 永远拿不到 storageState
+      //   → BrowserProfile.encryptedCookies 永不更新 → 每次打开都要重新登录。
+      const storageState = await exportStorageStateInternal()
       try {
         // CDP 连接模式下，close() 仅断开连接，不关闭容器内浏览器
         await browser.close()
       } catch {
         // 忽略关闭错误
       }
-      return {}
+      // 释放共享容器独占锁，让下一个账号可以立刻建立会话（失败由 TTL 兜底）
+      await releaseSharedBrowserContainer(sessionId ?? "")
+      return { storageState }
+    },
+
+    /**
+     * 导出当前会话登录态（Playwright storageState JSON：{ cookies, origins }）。
+     *
+     * 同时续期共享容器独占锁：apps/web 的周期性 checkpoint（默认 60s）会调用本方法，
+     * 使锁的生命周期与活跃会话严格对齐。
+     */
+    async exportStorageState(): Promise<string | undefined> {
+      void refreshSharedBrowserContainer(sessionId ?? "")
+      return exportStorageStateInternal()
     },
 
     async goto(url, options) {

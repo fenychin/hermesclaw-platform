@@ -144,6 +144,19 @@ export interface BrowserSession {
    * （含 cookies + origins）供上层回写 BrowserProfile。其他实现可仅返回 void。
    */
   close(): Promise<void | { storageState?: string }>
+  /**
+   * 导出当前会话的登录态（Playwright storageState 序列化 JSON：{ cookies, origins }）。
+   *
+   * 2026-09-10 新增（Cookie 记忆闭环）：
+   *   - 之前只有 playwright-session 在 close() 里"顺手"导出，vnc 模式 close() 只返回 {}，
+   *     导致 VNC 会话的 cookie 永远不会回写 BrowserProfile → 每次打开都要重新登录。
+   *   - 现在统一为显式契约：上层（apps/web）可以在会话存续期间周期性 checkpoint，
+   *     也可以在 close() 之前兜底导出，不再依赖单一实现的 close() 副作用。
+   *   - 必须在 context/浏览器被销毁之前调用，否则返回 undefined。
+   *
+   * 未实现该方法的会话实现视为"不支持登录态导出"，上层需优雅降级。
+   */
+  exportStorageState?(): Promise<string | undefined>
   /** 导航到 URL */
   goto(url: string, options?: { timeoutMs?: number; waitUntil?: "load" | "domcontentloaded" | "networkidle" }): Promise<void>
   /** 获取当前页面内容 */

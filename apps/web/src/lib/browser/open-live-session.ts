@@ -25,6 +25,7 @@ export interface BrowserProfileListItem {
  * - NO_PROFILE    ：当前 workspace 下用户没有任何 BrowserProfile（profiles 列表为空）
  * - UNAUTHORIZED  ：用户未登录 / session 过期
  * - NOT_FOUND     ：profile 存在但 server 找不到（极少见，DB 不一致）
+ * - BUSY          ：共享浏览器容器被其他账号独占（2026-09-10 会话锁；可稍后重试）
  * - SERVER        ：其他 5xx server error
  * - NETWORK       ：fetch reject（网络断开 / CORS）
  */
@@ -32,6 +33,7 @@ export type OpenLiveSessionErrorCode =
   | "NO_PROFILE"
   | "UNAUTHORIZED"
   | "NOT_FOUND"
+  | "BUSY"
   | "SERVER"
   | "NETWORK"
 
@@ -177,6 +179,16 @@ export async function openLiveSession(
       status: res.status,
     }
   }
+  if (res.status === 409) {
+    // 2026-09-10：共享容器被其他账号独占（会话锁）——可恢复状态，透传服务端业务语言提示
+    const busyBody = (await res.json().catch(() => null)) as { error?: string } | null
+    return {
+      ok: false,
+      error: busyBody?.error ?? "当前有其他账户正在使用动态浏览器，请稍后再试",
+      code: "BUSY",
+      status: res.status,
+    }
+  }
   if (!res.ok) {
     // 修复（2026-08-28）：优先透传服务端返回的真实错误信息（route 已把根因写入 error 字段），
     //   而不是只显示无诊断价值的通用文案。解析失败/无 error 时再回退到状态码文案。
@@ -232,6 +244,8 @@ export function getOpenLiveSessionErrorHint(code: OpenLiveSessionErrorCode): str
       return "会话已过期，请重新登录"
     case "NOT_FOUND":
       return "BrowserProfile 不存在或已被删除，请刷新页面"
+    case "BUSY":
+      return "当前有其他账户正在使用动态浏览器，请稍后再试（为保证每个账户 Cookie 严格隔离，同一时间只允许一个会话）"
     case "SERVER":
       return "服务器内部错误，请稍后重试"
     case "NETWORK":

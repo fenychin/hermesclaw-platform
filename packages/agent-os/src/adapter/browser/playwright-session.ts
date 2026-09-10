@@ -166,6 +166,20 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
     pageClosed = true
   })
 
+  /**
+   * 导出登录态（内部实现）。必须在 context.close() 之前调用。
+   * 2026-09-10：抽出为内部函数，供 close() 与 exportStorageState() 共用。
+   */
+  async function exportStorageStateInternal(): Promise<string | undefined> {
+    try {
+      const state = await context.storageState()
+      return JSON.stringify(state)
+    } catch {
+      // storageState 导出失败不应阻塞关闭/checkpoint
+      return undefined
+    }
+  }
+
   const session: BrowserSession = {
     sessionId: profile.sessionId,
     currentUrl: undefined,
@@ -459,14 +473,9 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
 
     // Phase 1 改造点 C4：close() 返回 storageState，让上层决定是否回写 BrowserProfile
     async close(): Promise<{ storageState?: string }> {
-      // 在销毁前导出 storageState（含 cookies + origins），供回写 BrowserProfile.encryptedCookies
-      let storageState: string | undefined
-      try {
-        const state = await context.storageState()
-        storageState = JSON.stringify(state)
-      } catch {
-        // storageState 导出失败不应阻塞关闭
-      }
+      // 2026-09-10：统一走 exportStorageState()，避免"导出逻辑只存在于 close()"导致
+      // 上层无法在会话存续期间做周期性 checkpoint。
+      const storageState = await exportStorageStateInternal()
       try {
         await page.close()
       } catch {
@@ -478,6 +487,12 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
         // context 可能已销毁
       }
       return { storageState }
+    },
+
+    // 2026-09-10 新增（Cookie 记忆闭环）：显式导出登录态，供周期性 checkpoint 使用。
+    // 必须在 context.close() 之前调用。
+    async exportStorageState(): Promise<string | undefined> {
+      return exportStorageStateInternal()
     },
   }
 

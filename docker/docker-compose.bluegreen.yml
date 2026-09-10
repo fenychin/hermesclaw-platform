@@ -143,6 +143,10 @@ x-app-common: &app-common
     BROWSER_VNC_WS_URL: ${BROWSER_VNC_WS_URL:-ws://browser-vnc:6080}
     BROWSER_SCREENCAST_WS_PORT: ${BROWSER_SCREENCAST_WS_PORT:-7001}
     BROWSER_CDP_ENDPOINT: ${BROWSER_CDP_ENDPOINT:-}
+    # ── browser-vnc 隔离服务（clear/lock）地址与令牌（2026-09-10 安全加固）──
+    # 与 docker-compose.prod.yml 的 browser-vnc 服务注入同一变量，两侧必须一致
+    BROWSER_VNC_CLEAR_URL: ${BROWSER_VNC_CLEAR_URL:-http://browser-vnc:8081}
+    BROWSER_VNC_CLEAR_TOKEN: ${BROWSER_VNC_CLEAR_TOKEN:-}
     # ── Browser Use 自主浏览器控制（2026-09-08：LLM 全智能操控执行服务）──
     BROWSER_USE_SVC_URL: ${BROWSER_USE_SVC_URL:-http://browser-use-svc:8101}
 

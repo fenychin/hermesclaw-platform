@@ -20,29 +20,12 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
-import { encryptCookies } from "@/lib/server/browser-cookie-crypto"
-
-// 复用 profiles/[id]/stop 的进程内 registry 类型
-type SessionHandle = {
-  sessionId: string
-  workspaceId: string
-  userId: string
-  profileId: string
-  browser: unknown
-  browserSession: import("@orrix/agent-os/adapter/browser").BrowserSession
-  createdAt: number
-}
-declare global {
-   
-  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
-}
-function getSessionRegistry(): Map<string, SessionHandle> {
-  if (!globalThis.__browserSessionRegistry) {
-    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
-  }
-  return globalThis.__browserSessionRegistry
-}
+import { actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { closeAndPersistBrowserSession } from "@/lib/server/browser/session-lifecycle"
+import type { BrowserHandleLike } from "@/lib/server/browser/session-lifecycle"
+import { unregisterScreencastSession } from "@/lib/server/browser-screencast-server"
+// 2026-09-10：进程内 registry 统一实现（此前本文件重复 declare global 导致类型冲突）
+import { getSessionRegistry } from "@/lib/server/browser/session-registry"
 
 export const DELETE = withRBAC<{ params: Promise<{ sessionId: string }> }>(
   async (_request: Request, ctx: WorkspaceContext, { params }) => {
@@ -84,62 +67,36 @@ export const DELETE = withRBAC<{ params: Promise<{ sessionId: string }> }>(
     })
 
     try {
-      // 1. 关闭 BrowserSession + 导出 storageState
       const registry = getSessionRegistry()
       const handle = registry.get(session.sessionId)
-      let storageState: string | undefined
-      let cookiesPersisted = false
 
-      if (handle) {
-        try {
-          const closeResult = await handle.browserSession.close()
-          storageState = closeResult?.storageState
-        } catch (closeErr) {
-          logger.warn("[browser/sessions/DELETE] 关闭 BrowserSession 失败（继续清理）", {
-            sessionId: session.sessionId,
-            error: closeErr instanceof Error ? closeErr.message : String(closeErr),
-          })
-        }
-        try {
-          const browser = handle.browser as { close?: () => Promise<unknown> }
-          await browser.close?.()
-        } catch (killErr) {
-          logger.warn("[browser/sessions/DELETE] 关闭 Browser 失败（继续清理）", {
-            sessionId: session.sessionId,
-            error: killErr instanceof Error ? killErr.message : String(killErr),
-          })
-        }
-        registry.delete(session.sessionId)
-      }
+      // 1.0 2026-09-10：先把会话关联的 profile 读出来，确保加解密 key 与解密侧一致
+      //     （decryptCookies 使用 profile.workspaceId + profile.ownerUserId）
+      const profile = await prisma.browserProfile.findUnique({
+        where: { id: session.profileId },
+        select: { profileId: true, ownerUserId: true, workspaceId: true },
+      })
 
-      // 2. 写回 cookie
-      if (storageState) {
-        try {
-          const parsed = JSON.parse(storageState) as { cookies?: unknown[] }
-          const cookies = Array.isArray(parsed.cookies) ? parsed.cookies : []
-          if (cookies.length > 0) {
-            const encrypted = encryptCookies(JSON.stringify(parsed), session.workspaceId, session.userId)
-            await prisma.browserProfile.update({
-              where: { id: session.profileId },
-              data: { encryptedCookies: encrypted },
-            })
-            cookiesPersisted = true
-            void writeAuditLog({
-              actor,
-              action: "browser.cookies.persist",
-              targetType: "browser_profile",
-              targetId: session.profileId,
-              detail: `session=${session.sessionId} cookieCount=${cookies.length}`,
-              riskLevel: "high",
-              workspaceId: session.workspaceId,
-            }).catch(() => {})
-          }
-        } catch (persistErr) {
-          logger.error("[browser/sessions/DELETE] Cookie 回写失败", {
-            sessionId: session.sessionId,
-            error: persistErr instanceof Error ? persistErr.message : String(persistErr),
-          })
-        }
+      // 1.1 关闭会话 + 回写登录态（统一实现：session-lifecycle.ts）
+      //     2026-09-10 修复：VNC 模式 close() 此前恒返回 {}，导致登录态永不回写；
+      //     现在在 close() 之前显式 exportStorageState()，并统一走加密落库 + 审计。
+      const lifecycle = await closeAndPersistBrowserSession({
+        handle: handle as unknown as BrowserHandleLike | undefined,
+        sessionId: session.sessionId,
+        profileDbId: session.profileId,
+        profileId: profile?.profileId ?? session.profileId,
+        workspaceId: profile?.workspaceId ?? session.workspaceId,
+        ownerUserId: profile?.ownerUserId ?? session.userId,
+        reason: "session_close",
+        registry: registry as unknown as Map<string, unknown>,
+      })
+      const cookiesPersisted = lifecycle.cookiesPersisted
+
+      // 1.2 2026-09-10 修复：screencast WS registry 此前从不注销（只增不减 → 内存/句柄泄漏）
+      try {
+        unregisterScreencastSession(session.sessionId)
+      } catch {
+        // best-effort
       }
 
       // 3. 更新 Prisma

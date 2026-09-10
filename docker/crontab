@@ -74,3 +74,7 @@
 # /api/cron/prune-render-cache — 每天 03:30 UTC（北京 11:30）（vercel: "30 3 * * *"）
 # 深度研究 HTML 渲染缓存 TTL 清理：删除 expiresAt < now 的过期行，防止表无限增长
 30 3 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/prune-render-cache" || true
+
+# /api/cron/browser-session-reaper — 每 5 分钟（vercel: "*/5 * * * *"）
+# 动态浏览器会话回收：过期会话先回写登录态再关闭并标 expired，清理 registry 僵尸句柄
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/browser-session-reaper" || true

@@ -14,6 +14,10 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { closeAndPersistBrowserSession } from "@/lib/server/browser/session-lifecycle"
+import type { BrowserHandleLike } from "@/lib/server/browser/session-lifecycle"
+// 2026-09-10：进程内 registry 统一实现（此前本文件重复 declare global 导致类型冲突）
+import { getSessionRegistry } from "@/lib/server/browser/session-registry"
 
 const StopSessionSchema = z.object({
   sessionId: z.string().min(1),
@@ -72,6 +76,27 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
       })
 
       try {
+        // 2026-09-10 修复：此前本端点只改数据库状态，不关浏览器、不回写登录态，
+        //   会留下「DB 说已停止、进程仍在跑、cookie 仍在共享容器里」的僵尸会话
+        //   （在引入 browser-vnc 独占会话锁后会长时间占锁，阻塞其他账号）。
+        //   现统一走 session-lifecycle：停止 checkpoint → 导出登录态 → 关闭 → 落库。
+        const registry = getSessionRegistry()
+        const handle = registry.get(session.sessionId)
+        const profile = await prisma.browserProfile.findUnique({
+          where: { id: session.profileId },
+          select: { profileId: true, ownerUserId: true, workspaceId: true },
+        })
+        const lifecycle = await closeAndPersistBrowserSession({
+          handle: handle as unknown as BrowserHandleLike | undefined,
+          sessionId: session.sessionId,
+          profileDbId: session.profileId,
+          profileId: profile?.profileId ?? session.profileId,
+          workspaceId: profile?.workspaceId ?? session.workspaceId,
+          ownerUserId: profile?.ownerUserId ?? session.userId,
+          reason: "session_stop_endpoint",
+          registry: registry as unknown as Map<string, unknown>,
+        })
+
         const updated = await prisma.liveBrowserSession.update({
           where: { id: session.id },
           data: {
@@ -85,7 +110,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         await updateAuditEntry({
           auditId: entry.auditId,
           status: "success",
-          detail: `session 已停止: ${updated.sessionId}`,
+          detail: `session 已停止: ${updated.sessionId} cookiesPersisted=${lifecycle.cookiesPersisted}`,
         })
 
         void writeAuditLog({

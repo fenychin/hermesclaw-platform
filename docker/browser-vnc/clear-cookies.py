@@ -1,79 +1,253 @@
 #!/usr/bin/env python3
 """
-VNC Cookie 清理服务 — 为每个 VNC session 提供清理端点。
+Browser VNC 容器隔离服务 —— 会话独占锁 + 登录态物理清理
 
-监听 8081 端口，提供：
-  POST /clear  → 删除 ~/.chromium-profile/Default/Cookies* + 重启 Chromium
+监听 8081 端口（仅 Docker 内部网络可达，不发布到宿主机），提供：
 
-Chromium 进程被杀后，supervisor 会自动重新启动，新 Chromium 不会再从磁盘加载旧 cookie。
+  POST /session/acquire  {sessionId, profileId, ttlMs}
+        → 独占获取共享浏览器容器：
+            1) 若已被其它活跃会话持有 → 409（附当前持有者 sessionId）
+            2) 否则删除本容器 Chromium 持久化登录态文件 + 重启 Chromium
+            3) 登记锁（sessionId + TTL）
+  POST /session/refresh  {sessionId, ttlMs}   → 续期锁（持有者匹配时）
+  POST /session/release  {sessionId}          → 释放锁（持有者匹配时）
+  POST /clear            → 旧版兼容端点：仅执行"删除登录态文件 + 重启 Chromium"
+  GET  /health           → {ok, locked, holder, expires_in}
 
-安全说明：
-  - 仅监听 127.0.0.1（仅容器内可访问，不暴露到公网）
-  - 仅 VNC 内部使用（由 app 容器的 vnc-session adapter 调用）
+为什么要独占锁（2026-09-10 安全加固）：
+  browser-vnc 内的 Chromium 是**全局共享实例 + 共享 user-data-dir**。
+  旧实现每个会话开始时无条件执行 /clear，存在两个跨账号泄漏闭环：
+    1) 并发场景：用户 B 建立会话会清掉用户 A 正在使用的 cookie（A 掉线），
+       且 A/B 共用同一个 Cookie 罐 → 双方会话互相写入对方登录态；
+    2) 会话结束时 A 导出的 storageState 可能包含 B 的 cookie，
+       被回写到 A 的 BrowserProfile → 持久化的跨账号污染。
+  加锁后同一时刻只有一个账号使用共享容器，"清理 → 注入本 profile cookie →
+  会话结束导出"三段严格串行，Cookie 隔离才真正成立。
+
+鉴权：
+  环境变量 BROWSER_VNC_CLEAR_TOKEN 配置后，所有 POST 端点要求请求头
+  X-Clear-Token 完全匹配（常量时间比较）。未配置时放行并打印告警（向后兼容）。
+  端口不发布到宿主机，token 是"同网络横向移动"的第二道闸。
 """
-import http.server
-import os
+
 import glob
-import signal
-import subprocess
+import hmac
 import json
+import os
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 COOKIE_DIR = "/root/.chromium-profile/Default"
 COOKIE_PATTERNS = ["Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Web Data", "Web Data-journal"]
 CHROMIUM_PROC_NAME = "chromium"
 
-class Handler(http.server.BaseHTTPRequestHandler):
+# 独占锁默认 TTL：40 分钟（会话默认 30 分钟 + 容错）
+DEFAULT_LOCK_TTL_SECONDS = 40 * 60
+
+_lock_guard = threading.Lock()
+_lock_state = {
+    "sessionId": None,
+    "profileId": None,
+    "expiresAt": 0.0,
+}
+
+
+def _clear_persistent_credentials():
+    """删除 Chromium 持久化登录态文件（Cookies/Login Data/Web Data）并返回被删文件列表。"""
+    deleted = []
+    for pattern in COOKIE_PATTERNS:
+        full_path = os.path.join(COOKIE_DIR, pattern)
+        if os.path.exists(full_path):
+            try:
+                os.remove(full_path)
+                deleted.append(full_path)
+            except OSError:
+                pass
+    for f in glob.glob(os.path.join(COOKIE_DIR, "Cookies*")):
+        if f not in deleted:
+            try:
+                os.remove(f)
+                deleted.append(f)
+            except OSError:
+                pass
+    return deleted
+
+
+def _restart_chromium():
+    """终止 Chromium，由 supervisor（autorestart=true）拉起干净实例。"""
+    try:
+        result = subprocess.run(["pkill", "-TERM", CHROMIUM_PROC_NAME], capture_output=True, timeout=5)
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def _lock_snapshot():
+    """返回 (holder, remaining_seconds)；过期锁视为无持有者。"""
+    with _lock_guard:
+        now = time.time()
+        if _lock_state["sessionId"] and _lock_state["expiresAt"] > now:
+            return _lock_state["sessionId"], int(_lock_state["expiresAt"] - now)
+        if _lock_state["sessionId"] and _lock_state["expiresAt"] <= now:
+            # 过期自动释放（持有者进程崩溃时不再永久占锁）
+            print(f"[vnc-lock] 锁已过期自动释放 holder={_lock_state['sessionId']}")
+            _lock_state["sessionId"] = None
+            _lock_state["profileId"] = None
+            _lock_state["expiresAt"] = 0.0
+        return None, 0
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "HermesClawBrowserVNC/2.0"
+
+    # ── 基础工具 ───────────────────────────────────────────────
     def log_message(self, fmt, *args):
         print(f"[clear-cookies] {args[0]}")
 
-    def do_POST(self):
-        if self.path == "/clear":
-            deleted = []
-            for pattern in COOKIE_PATTERNS:
-                full_path = os.path.join(COOKIE_DIR, pattern)
-                if os.path.exists(full_path):
-                    os.remove(full_path)
-                    deleted.append(full_path)
-            # Also try glob for any Cookies-* files
-            for f in glob.glob(os.path.join(COOKIE_DIR, "Cookies*")):
-                if f not in deleted:
-                    os.remove(f)
-                    deleted.append(f)
+    def _configured_token(self):
+        return os.environ.get("BROWSER_VNC_CLEAR_TOKEN", "")
 
-            # Kill chromium so supervisor restarts it clean
-            killed = False
-            try:
-                result = subprocess.run(
-                    ["pkill", "-TERM", CHROMIUM_PROC_NAME],
-                    capture_output=True, timeout=5
-                )
-                killed = result.returncode == 0
-            except Exception:
-                pass
+    def _authorized(self):
+        token = self._configured_token()
+        if not token:
+            # 未配置 token：保持向后兼容（部署期窗口），但明确告警
+            print("[clear-cookies] 警告：BROWSER_VNC_CLEAR_TOKEN 未配置，隔离服务处于无鉴权模式")
+            return True
+        supplied = self.headers.get("X-Clear-Token", "")
+        return hmac.compare_digest(supplied, token)
 
-            result = {
-                "ok": True,
-                "deleted": deleted,
-                "chromium_killed": killed,
-            }
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(result).encode())
-        else:
-            self.send_response(404)
-            self.end_headers()
+    def _read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                return {}
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            return json.loads(raw) if raw else {}
+        except Exception:
+            return {}
 
+    def _send_json(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _reject_unauthorized(self):
+        print("[clear-cookies] 拒绝：X-Clear-Token 缺失或不匹配")
+        self._send_json(403, {"ok": False, "error": "unauthorized"})
+
+    # ── 路由 ──────────────────────────────────────────────────
     def do_GET(self):
         if self.path == "/health":
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"ok")
+            holder, remaining = _lock_snapshot()
+            self._send_json(200, {
+                "ok": True,
+                "locked": holder is not None,
+                "holder": holder,
+                "expires_in": remaining,
+            })
         else:
-            self.send_response(404)
-            self.end_headers()
+            self._send_json(404, {"ok": False, "error": "not_found"})
+
+    def do_POST(self):
+        if not self._authorized():
+            self._reject_unauthorized()
+            return
+
+        path = self.path.split("?", 1)[0]
+        if path == "/session/acquire":
+            self._handle_acquire()
+        elif path == "/session/refresh":
+            self._handle_refresh()
+        elif path == "/session/release":
+            self._handle_release()
+        elif path == "/clear":
+            self._handle_legacy_clear()
+        else:
+            self._send_json(404, {"ok": False, "error": "not_found"})
+
+    # ── 处理器 ────────────────────────────────────────────────
+    def _handle_acquire(self):
+        body = self._read_json()
+        session_id = str(body.get("sessionId") or "")
+        profile_id = body.get("profileId")
+        ttl_seconds = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+
+        if not session_id:
+            self._send_json(400, {"ok": False, "error": "sessionId_required"})
+            return
+
+        holder, _remaining = _lock_snapshot()
+        if holder and holder != session_id:
+            print(f"[vnc-lock] 拒绝 acquire：容器被占用 holder={holder} requester={session_id}")
+            self._send_json(409, {"ok": False, "error": "container_busy", "holder": holder})
+            return
+
+        # 取得锁 → 物理清理残留登录态 → 重启 Chromium（此时其它会话已不可能在用）
+        with _lock_guard:
+            _lock_state["sessionId"] = session_id
+            _lock_state["profileId"] = profile_id
+            _lock_state["expiresAt"] = time.time() + ttl_seconds
+            print(f"[vnc-lock] 已独占：sessionId={session_id} profileId={profile_id} ttl={ttl_seconds}s")
+
+        deleted = _clear_persistent_credentials()
+        killed = _restart_chromium()
+        print(f"[vnc-lock] 残留登录态清理：deleted={len(deleted)} chromium_killed={killed}")
+
+        self._send_json(200, {
+            "ok": True,
+            "acquired": True,
+            "cookies_deleted": len(deleted),
+            "chromium_killed": killed,
+            "ttl": ttl_seconds,
+        })
+
+    def _handle_refresh(self):
+        body = self._read_json()
+        session_id = str(body.get("sessionId") or "")
+        ttl_seconds = max(60, int((body.get("ttlMs") or DEFAULT_LOCK_TTL_SECONDS * 1000) / 1000))
+        with _lock_guard:
+            if _lock_state["sessionId"] != session_id or not session_id:
+                holder = _lock_state["sessionId"]
+            else:
+                _lock_state["expiresAt"] = time.time() + ttl_seconds
+                holder = None
+        if holder is not None:
+            self._send_json(409, {"ok": False, "error": "not_holder", "holder": holder})
+        else:
+            self._send_json(200, {"ok": True, "refreshed": True, "ttl": ttl_seconds})
+
+    def _handle_release(self):
+        body = self._read_json()
+        session_id = str(body.get("sessionId") or "")
+        with _lock_guard:
+            if _lock_state["sessionId"] == session_id or not _lock_state["sessionId"]:
+                released = _lock_state["sessionId"] == session_id
+                _lock_state["sessionId"] = None
+                _lock_state["profileId"] = None
+                _lock_state["expiresAt"] = 0.0
+            else:
+                released = False
+        if released:
+            print(f"[vnc-lock] 已释放：sessionId={session_id}")
+        self._send_json(200, {"ok": True, "released": released})
+
+    def _handle_legacy_clear(self):
+        """旧版兼容端点（不带锁）：保持与升级前完全一致的行为。"""
+        deleted = _clear_persistent_credentials()
+        killed = _restart_chromium()
+        print(f"[clear-cookies] /clear 执行：deleted={len(deleted)} chromium_killed={killed}")
+        self._send_json(200, {"ok": True, "deleted": deleted, "chromium_killed": killed})
+
 
 if __name__ == "__main__":
-    print("[clear-cookies] 启动清理服务 — 监听 0.0.0.0:8081（Docker 跨容器通信必须绑定所有接口）")
-    server = http.server.HTTPServer(("0.0.0.0", 8081), Handler)
-    server.serve_forever()
+    print("[clear-cookies] 启动隔离服务 — 监听 0.0.0.0:8081（Docker 跨容器通信必须绑定所有接口；"
+          "仅内部网络可达，不发布到宿主机）")
+    if not os.environ.get("BROWSER_VNC_CLEAR_TOKEN"):
+        print("[clear-cookies] 警告：BROWSER_VNC_CLEAR_TOKEN 未配置 → 无鉴权模式（生产必须配置）")
+    # ThreadingHTTPServer：避免长时间 acquire（含 Chromium 重启等待）阻塞 health 探测
+    ThreadingHTTPServer(("0.0.0.0", 8081), Handler).serve_forever()

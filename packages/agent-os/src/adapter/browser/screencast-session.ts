@@ -1480,6 +1480,20 @@ export async function createScreencastBrowserSession(
     }
   }
 
+  /**
+   * 导出登录态（内部实现）。必须在 context/browser 销毁之前调用。
+   * 2026-09-10：抽出为内部函数，供 close() 与 exportStorageState() 共用，
+   *   让 apps/web 可以在会话存续期间周期性 checkpoint（此前只有 close() 会导出）。
+   */
+  async function exportStorageStateInternal(): Promise<string | undefined> {
+    try {
+      const state = await ctx.storageState()
+      return JSON.stringify(state)
+    } catch {
+      return undefined
+    }
+  }
+
   // 12. 构建 BrowserSession 接口
   const session: BrowserSession & { attachViewer: (viewer: ScreencastViewer) => void; detachViewer: () => void } = {
     sessionId,
@@ -1693,10 +1707,7 @@ export async function createScreencastBrowserSession(
         viewer = null
       }
       let storageState: string | undefined
-      try {
-        const state = await ctx.storageState()
-        storageState = JSON.stringify(state)
-      } catch {}
+      storageState = await exportStorageStateInternal()
       try { await activeCdp.detach() } catch {}
       if (browserCdp) {
         try { await browserCdp.detach() } catch {}
@@ -1721,6 +1732,11 @@ export async function createScreencastBrowserSession(
         try { await ctx.close() } catch {}
       }
       return { storageState }
+    },
+
+    // 2026-09-10 新增（Cookie 记忆闭环）：显式导出登录态，供周期性 checkpoint 使用。
+    async exportStorageState(): Promise<string | undefined> {
+      return exportStorageStateInternal()
     },
 
     // === Screencast 专属方法 ===
