@@ -27,6 +27,7 @@ export {
   getVncConfigFromEnv,
   isVncContainerHealthy,
   forceReleaseVncContainerLock,
+  isRestorableUrl,
   VncSessionBusyError,
 } from "./vnc-session"
 export type { VncSessionDeps } from "./vnc-session"

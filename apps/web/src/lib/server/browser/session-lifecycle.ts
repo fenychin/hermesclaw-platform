@@ -13,12 +13,14 @@
  */
 
 import { logger } from "@/lib/logger"
-import { persistStorageState } from "./cookie-checkpoint"
+import { persistStorageState, persistLastUrl } from "./cookie-checkpoint"
 
 /** 会话对象的最小契约（BrowserSession 的子集，便于单测注入） */
 export interface BrowserSessionLike {
   exportStorageState?: () => Promise<string | undefined>
   close?: () => Promise<void | { storageState?: string }>
+  /** 当前页面 URL（VNC 模式由导航事件持续更新；img/screencast 模式可能为空） */
+  currentUrl?: string
 }
 
 /** 进程内 registry 中保存的会话句柄（结构上与各路由的 SessionHandle 兼容） */
@@ -69,6 +71,14 @@ export async function closeAndPersistBrowserSession(
 ): Promise<CloseAndPersistResult> {
   let storageState: string | undefined
   let closed = false
+  /**
+   * 关闭前抓取当前页面 URL。
+   *
+   * 必须在 close() **之前**读取：close 会断开 CDP/销毁 context，之后再问 currentUrl
+   * 只能拿到旧值或空值，落库的 lastUrl 就是错的。周期 checkpoint 最长有 15s 延迟，
+   * 用户"看完就关"的场景完全可能落在两次 checkpoint 之间，所以这一步是必要的兜底。
+   */
+  const lastUrl = input.handle?.browserSession.currentUrl
 
   if (input.handle) {
     // 1) 停止周期性 checkpoint，避免与本次导出并发写库
@@ -139,6 +149,10 @@ export async function closeAndPersistBrowserSession(
     cookiesPersisted = result.persisted
     cookieCount = result.cookieCount
   }
+
+  // 7) 页面 URL 落库（支撑"重开面板恢复上次页面"）。
+  //    与 cookie 回写相互独立：即便本次快照为空（未登录）也要记录用户停在哪一页。
+  await persistLastUrl(input.sessionId, lastUrl, input.reason)
 
   return { cookiesPersisted, cookieCount, closed }
 }

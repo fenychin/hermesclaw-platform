@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { POST } from "../route"
+import * as agentOsBrowser from "@orrix/agent-os/adapter/browser"
 
 vi.mock("@/lib/auth", () => ({
   auth: vi.fn(() => Promise.resolve({ user: { email: "member@hermesclaw.ai" } })),
@@ -20,6 +21,7 @@ vi.mock("@/lib/workspace", () => ({
 const mockProfileFindFirst = vi.fn()
 const mockSessionCreate = vi.fn()
 const mockSessionUpdate = vi.fn()
+const mockLiveSessionFindFirst = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -30,6 +32,8 @@ vi.mock("@/lib/prisma", () => ({
       // 2026-09-10：VNC 分支新增"僵尸持有者接管"（心跳超时的会话先释放容器锁再标记 expired）
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      // 2026-09-11：VNC 分支新增"读取该 profile 上次停留的页面"（治「经常跳出新页面」）
+      findFirst: (...args: unknown[]) => mockLiveSessionFindFirst(...args),
     },
   },
 }))
@@ -281,5 +285,109 @@ describe("POST /api/browser/profiles/[id]/session", () => {
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
     expect(body.data.status).toBe("running")
+  })
+})
+
+/**
+ * 「经常跳出新页面」回归测试（2026-09-11）
+ *
+ * 症状：每次打开动态浏览器都回到 file:///app/start-page.html 起始页，
+ *      之前正在浏览的页面消失。
+ * 根因：建立 VNC 会话时 /session/acquire 会 pkill chromium，容器随即按
+ *      --start-url=file:///app/start-page.html 重启浏览器。
+ * 修复：把该 profile 最近一次会话落库的 lastUrl 传给 VNC 会话，注入 cookie 后导航回去。
+ *
+ * 这一组测试锁的是"路由必须把 lastUrl 变成 initialUrl"这段接线，
+ * 以及非法值（file://、about:blank、空）必须被拦掉——否则"恢复"会把用户导回起始页。
+ */
+describe("VNC 模式：恢复上次页面", () => {
+  const ORIGINAL_MODE = process.env.LIVE_BROWSER_MODE
+
+  const ACTIVE_PROFILE = {
+    id: "bp-row-001",
+    profileId: "bp-uuid-1",
+    workspaceId: "ws-test-123",
+    ownerUserId: "u-test-123",
+    status: "active",
+    encryptedCookies: null,
+  }
+
+  function vncMock() {
+    return vi.mocked(agentOsBrowser.createVncBrowserSession)
+  }
+
+  beforeEach(() => {
+    // 本 describe 与外层 describe 是**兄弟**关系，外层 beforeEach 的 clearAllMocks 不会作用到这里；
+    // 缺了这行会导致 mock 调用跨用例累积（断言 calls[0] 时拿到的是上一个用例的调用）。
+    vi.clearAllMocks()
+    process.env.LIVE_BROWSER_MODE = "vnc"
+    mockProfileFindFirst.mockResolvedValue(ACTIVE_PROFILE)
+    mockSessionCreate.mockImplementation((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({
+        sessionId: args.data.sessionId,
+        profileId: "bp-row-001",
+        status: args.data.status,
+        engineStack: args.data.engineStack,
+        expiresAt: args.data.expiresAt,
+        startedAt: new Date(),
+      })
+    )
+    vncMock().mockResolvedValue({} as never)
+  })
+
+  afterEach(() => {
+    if (ORIGINAL_MODE === undefined) delete process.env.LIVE_BROWSER_MODE
+    else process.env.LIVE_BROWSER_MODE = ORIGINAL_MODE
+  })
+
+  it("上次停留 http(s) 页面 → 作为 initialUrl 传给 VNC 会话", async () => {
+    mockLiveSessionFindFirst.mockResolvedValue({ lastUrl: "https://example.com/dashboard" })
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect(vncMock()).toHaveBeenCalledTimes(1)
+    expect(vncMock().mock.calls[0][0]).toMatchObject({
+      initialUrl: "https://example.com/dashboard",
+      profileId: "bp-uuid-1",
+    })
+    // 必须按 profile 取最近一条，且只要非空 lastUrl
+    expect(mockLiveSessionFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { profileId: "bp-row-001", lastUrl: { not: null } },
+        orderBy: { createdAt: "desc" },
+      })
+    )
+  })
+
+  it.each([
+    ["容器起始页", "file:///app/start-page.html"],
+    ["空白页", "about:blank"],
+  ])("上次值是 %s → 不传 initialUrl（保持起始页，避免「假恢复」）", async (_label, lastUrl) => {
+    mockLiveSessionFindFirst.mockResolvedValue({ lastUrl })
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect(vncMock()).toHaveBeenCalledTimes(1)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
+  })
+
+  it("查不到历史会话 → 不传 initialUrl（新用户首次打开）", async () => {
+    mockLiveSessionFindFirst.mockResolvedValue(null)
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
+  })
+
+  it("查询历史会话抛错 → 降级为起始页，会话仍成功建立", async () => {
+    mockLiveSessionFindFirst.mockRejectedValue(new Error("db down"))
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
   })
 })

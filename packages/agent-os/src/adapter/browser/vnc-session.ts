@@ -67,6 +67,33 @@ export interface VncSessionDeps {
     secure?: boolean
     sameSite?: "Strict" | "Lax" | "None"
   }>
+  /**
+   * 上次会话停留的页面 URL（可选，仅接受 http/https）。
+   *
+   * 2026-09-11 修复「经常跳出新页面」：
+   *   建立 VNC 会话时会先 /session/acquire —— 该调用会物理删除 Cookie 文件并
+   *   `pkill chromium`，容器随后按 supervisord 配置里的
+   *   `--start-url=file:///app/start-page.html` 重新拉起浏览器。结果就是用户
+   *   每次打开面板都被丢回起始页，之前正在看的页面凭空消失（用户描述为
+   *   "经常跳出新页面"）。
+   *   传入本字段后，会在 profile cookie 注入完成之后把页面导航回上次的位置，
+   *   使"关闭再打开"回到原处而不是回到起始页。
+   *
+   * 安全与健壮性：只接受 http/https（容器内置起始页 file:///app/start-page.html、
+   *   about:blank、空值一律忽略），避免把浏览器导回起始页或空白页而让修复失效。
+   */
+  initialUrl?: string
+}
+
+/**
+ * 是否是可恢复的页面 URL（供"恢复上次页面"使用）。
+ *
+ * 只接受 http/https：容器起始页是 `file:///app/start-page.html`，
+ * 且隔离清理会把页面导航到 `about:blank`；这两者与空值都必须排除，
+ * 否则"恢复上次页面"会照旧把用户带回起始页/空白页，问题依旧存在。
+ */
+export function isRestorableUrl(url: string | null | undefined): url is string {
+  return typeof url === "string" && url.length > 0 && url.length <= 2048 && /^https?:\/\//i.test(url)
 }
 
 /**
@@ -332,6 +359,23 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     }
   }
 
+  // 5. 恢复上次会话停留的页面（2026-09-11 治「经常跳出新页面」）
+  //    必须在 cookie 注入之后：先带着登录态打开目标站点，用户才不需要重新登录；
+  //    顺序颠倒会先以未登录状态加载一次目标站点，既慢又可能触发风控。
+  //    注意 page 此时可能停在 about:blank 或 file:///app/start-page.html
+  //    （acquire 的隔离清理与容器起始页都会导致），所以这一步是"导航覆盖"而非"渲染"。
+  if (isRestorableUrl(deps.initialUrl)) {
+    try {
+      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
+      console.log(
+        `[vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+    } catch (err) {
+      // 恢复失败不影响会话可用性：用户仍可在起始页继续操作
+      console.warn("[vnc-session] 恢复上次页面失败（保留起始页）:", err)
+    }
+  }
+
   // 3. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
   let _currentUrl: string = page.url()
 
@@ -548,6 +592,31 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
       return Buffer.from(buf).toString("base64")
     },
   }
+
+  // 6. 持续跟踪当前页面 URL（供 apps/web 周期 checkpoint 落库 LiveBrowserSession.lastUrl）
+  //
+  //    2026-09-11：此前只在 goto / click / getContent 这几个**API 调用**里更新 currentUrl。
+  //    但动态浏览器的主要用法是用户在 VNC 画面里**自己点链接、跳转、开新标签**，
+  //    这些操作一个都不会经过上述方法 → currentUrl 永远停在会话建立时的值，
+  //    落库的 lastUrl 也就是错的，"恢复上次页面"会恢复到一个用户根本没停过的页面。
+  //    因此必须监听真实导航事件。
+  const trackPage = (p: Page): void => {
+    p.on("framenavigated", (frame) => {
+      // 只认主框架导航：iframe 内部的导航（广告位、嵌入式登录框）不是"用户所在的页面"
+      if (frame !== p.mainFrame()) return
+      const url = p.url()
+      if (!isRestorableUrl(url)) return
+      _currentUrl = url
+      session.currentUrl = url
+    })
+    // 会话建立时页面可能已经有可恢复的 URL（例如 initialUrl 恢复之后），补一次
+    if (isRestorableUrl(p.url())) {
+      _currentUrl = p.url()
+      session.currentUrl = _currentUrl
+    }
+  }
+  for (const p of context.pages()) trackPage(p)
+  context.on("page", (p) => trackPage(p))
 
   return session
 }

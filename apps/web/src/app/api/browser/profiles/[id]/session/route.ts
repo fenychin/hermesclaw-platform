@@ -322,12 +322,44 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             //      阻断「新用户看到管理员 cookie 登录态」的共享泄漏闭环。
             //   2. cookiesInjected 仅在有 cookie 时置 true；无 cookie 时也因清空共享状态
             //      保证新会话不会暴露他人登录态。
+            // 恢复上次停留的页面（2026-09-11 治「经常跳出新页面」）：
+            //   建立会话时 /session/acquire 会 pkill chromium 并以
+            //   --start-url=file:///app/start-page.html 重启浏览器，
+            //   用户每次打开面板都被丢回起始页。这里取该 profile 最近一次会话落库的
+            //   lastUrl（由 checkpoint / close 两条路径写入）作为恢复目标。
+            //   只接受 http/https；查不到或值非法就照旧停在起始页。
+            let restoreUrl: string | undefined
+            try {
+              const lastSession = await prisma.liveBrowserSession.findFirst({
+                where: { profileId: profile.id, lastUrl: { not: null } },
+                orderBy: { createdAt: "desc" },
+                select: { lastUrl: true },
+              })
+              if (lastSession?.lastUrl && /^https?:\/\//i.test(lastSession.lastUrl)) {
+                restoreUrl = lastSession.lastUrl
+              }
+            } catch (err) {
+              // 恢复失败不影响新建会话（降级为起始页）
+              logger.warn("[browser/profiles/session] 读取上次页面 URL 失败（降级为起始页）", {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              })
+            }
+
             const browserSession = await createVncBrowserSession({
               ...vncConfig,
               sessionId,
               profileId: profile.profileId,
               cookies: decryptedCookies,
+              initialUrl: restoreUrl,
             })
+
+            if (restoreUrl) {
+              logger.info("[browser/profiles/session] VNC 模式：已请求恢复上次页面", {
+                sessionId,
+                restoreUrl,
+              })
+            }
 
             if (decryptedCookies.length > 0) {
               // cookie 注入已在 createVncBrowserSession 内完成（通过 context.addCookies）

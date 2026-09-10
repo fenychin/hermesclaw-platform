@@ -50,6 +50,69 @@ const MAX_CONSECUTIVE_FAILURES = 5
 /** 会话侧导出登录态的最小契约（BrowserSession 的子集，便于单测注入） */
 export interface CookieCheckpointBrowserSession {
   exportStorageState?: () => Promise<string | undefined>
+  /**
+   * 当前页面 URL（可选）。
+   * 2026-09-11 新增：用于落库 LiveBrowserSession.lastUrl，
+   * 支撑"重开面板恢复上次页面"（治「经常跳出新页面」）。
+   */
+  currentUrl?: string
+}
+
+/**
+ * 只接受可恢复的 http/https URL。
+ *
+ * 排除项都是"看起来像 URL 但不能作为恢复目标"的值：
+ *   - `file:///app/start-page.html`：browser-vnc 容器的起始页，恢复它等于没恢复；
+ *   - `about:blank`：/session/acquire 的隔离清理会把页面导航到这里；
+ *   - 空值 / 超长值。
+ */
+export function isRestorableLastUrl(url: string | null | undefined): url is string {
+  return typeof url === "string" && url.length > 0 && url.length <= 2048 && /^https?:\/\//i.test(url)
+}
+
+/**
+ * 把会话当前页面 URL 落库到 LiveBrowserSession.lastUrl。
+ *
+ * 与 cookie 回写解耦：用户可能只导航、没产生新 cookie（甚至还没登录），
+ * 此时 cookie hash 未变化，若把 URL 回写塞在 hash 判断之后就会被永久跳过。
+ *
+ * 条件更新 `OR: [null, not-equals]` 是刻意为之：Prisma 把 `NOT: { lastUrl: url }`
+ * 编译成 `NOT (lastUrl = $1)`，而 SQL 里 `NULL = $1` 结果是 NULL（非 TRUE），
+ * 于是 lastUrl 为 NULL 的行**永远不会**被更新——恰好是新会话第一次落 URL 的场景。
+ *
+ * 不抛错：URL 落库失败绝不影响会话主流程。
+ */
+export async function persistLastUrl(
+  sessionId: string,
+  url: string | null | undefined,
+  reason: string,
+): Promise<boolean> {
+  if (!isRestorableLastUrl(url)) return false
+  // 注意：日志调用刻意放在 try/catch **之外**。
+  //   写库成功、logger 却抛错（例如测试 mock 未实现 debug）时，写在 try 内会被
+  //   catch 吞掉并返回 false —— 把一个已经成功的落库谎报成失败。日志绝不能决定正确性。
+  let updated = false
+  try {
+    const result = await prisma.liveBrowserSession.updateMany({
+      where: {
+        sessionId,
+        OR: [{ lastUrl: null }, { lastUrl: { not: url } }],
+      },
+      data: { lastUrl: url },
+    })
+    updated = result.count > 0
+  } catch (err) {
+    logger.warn("[cookie-checkpoint] 会话页面 URL 落库失败（不影响会话）", {
+      sessionId,
+      reason,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return false
+  }
+  if (updated) {
+    logger.debug("[cookie-checkpoint] 已记录会话页面 URL", { sessionId, reason })
+  }
+  return updated
 }
 
 export interface PersistStorageStateInput {
@@ -221,6 +284,10 @@ export function startCookieCheckpoint(input: StartCookieCheckpointInput): Cookie
         return false
       }
       consecutiveFailures = 0
+
+      // 页面 URL 与 cookie 内容互不相关：必须先于 hash 去重落库，
+      // 否则"只导航、未产生新 cookie"的会话（cookie hash 不变）永远不会更新 lastUrl。
+      await persistLastUrl(input.sessionId, input.browserSession.currentUrl, reason)
 
       const hash = crypto.createHash("sha256").update(storageState).digest("hex")
       if (hash === lastHash) return false
