@@ -402,6 +402,13 @@ services:
       # 隔离服务令牌（2026-09-10 安全加固）：8081 不发布到宿主机，此令牌是
       # "同 Docker 网络横向移动"的第二道闸；必须与 app 容器的同名变量一致。
       - BROWSER_VNC_CLEAR_TOKEN=${BROWSER_VNC_CLEAR_TOKEN:-}
+      # 僵尸锁策略（2026-09-10，按用户反馈"关闭后 10 秒内要能再打开"调优）：
+      #   BROWSER_VNC_NO_CLIENT_GRACE  无 VNC 客户端连接的宽限秒数（默认 10s）
+      #   BROWSER_VNC_WATCHDOG_INTERVAL 看门狗检查间隔（默认 5s）
+      #   BROWSER_VNC_MAX_LOCK_TTL      单次锁 TTL 上限（默认 600s，防长期占位）
+      - BROWSER_VNC_NO_CLIENT_GRACE=${BROWSER_VNC_NO_CLIENT_GRACE:-10}
+      - BROWSER_VNC_WATCHDOG_INTERVAL=${BROWSER_VNC_WATCHDOG_INTERVAL:-5}
+      - BROWSER_VNC_MAX_LOCK_TTL=${BROWSER_VNC_MAX_LOCK_TTL:-600}
       # Chromium 启动参数优化（2026-08-08）：
       # 性能相关：
       #   --disable-dev-shm-usage  避免 /dev/shm 不足导致崩溃（用 /tmp 替代）

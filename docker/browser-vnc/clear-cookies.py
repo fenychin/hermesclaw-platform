@@ -63,9 +63,12 @@ DEFAULT_LOCK_TTL_SECONDS = 40 * 60
 #     1) TTL 上限：任何 acquire/refresh 请求的 ttlMs 都被夹到 MAX_LOCK_TTL_SECONDS；
 #     2) 无客户端看门狗：锁被持有但 5900 端口连续 NO_CLIENT_GRACE_SECONDS 没有
 #        ESTABLISHED 连接（websockify 只有在 noVNC 真正连着时才连 5900）→ 判定为僵尸锁并释放。
+#   2026-09-10 二次调优（用户反馈"3-4 分钟太久，关闭后 10 秒内要能再打开"）：
+#     NO_CLIENT_GRACE 默认 180s → **10s**，看门狗间隔 15s → 5s，
+#     即最坏 ~15s 内释放（noVNC 断开 → websockify 到 5900 的连接同时关闭 → 计时开始）。
 MAX_LOCK_TTL_SECONDS = int(os.environ.get("BROWSER_VNC_MAX_LOCK_TTL", "600"))
-NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "180"))
-WATCHDOG_INTERVAL_SECONDS = 15
+NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "10"))
+WATCHDOG_INTERVAL_SECONDS = int(os.environ.get("BROWSER_VNC_WATCHDOG_INTERVAL", "5"))
 VNC_TCP_PORT = 5900
 
 _lock_guard = threading.Lock()
