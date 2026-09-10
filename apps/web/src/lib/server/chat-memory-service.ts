@@ -105,6 +105,13 @@ const RECENT_MEMORY_DEFAULT_LIMIT = 6
 /** 「最近记忆」兜底条数上限（防止 systemPrompt 过长） */
 const RECENT_MEMORY_MAX_LIMIT = 20
 
+/**
+ * 「最近记忆」兜底的单一 source 配额（按 effectiveLimit/3 计算，下限 1）。
+ * 背景：agent.run 存量 4w+ 条高频执行摘要（WorkflowRun 心跳级噪音）会刷屏最近列表，
+ * 把有限名额淹没；配额强制来源多样性，让 chat / system / project.create 等高信号记录可见。
+ */
+const RECENT_PER_SOURCE_DIVISOR = 3
+
 // ==============================
 // C2: 推理前检索记忆
 // ==============================
@@ -171,6 +178,11 @@ export async function retrieveMemoryContext(
     // 4. 最近记忆兜底（「同一大脑」跨渠道续接）：关键词命中无法回答「最近发生了什么」，
     //    includeRecent 时按 createdAt 倒序补最近 N 条 workspace 记忆，与关键词命中合并去重。
     //    仍受同一 workspace 硬边界约束；最终记忆块由调用方做 RESTRICTED 值 Fail-Closed 屏。
+    //
+    //    信噪比治理：agent.run 存量 4w+ 条高频执行摘要（WorkflowRun 心跳）会刷屏时间倒序列表，
+    //    导致 chat/system 等高信号记录被挤出「最近 N 条」，模型合理地将其当噪音忽略。
+    //    策略：过量拉取候选（×3）→ 按单一 source 配额（limit/3，下限 1） diversity 选取
+    //    → 名额不满时用剩余候选（不限来源）二次补齐。关键词命中路径不受配额影响。
     let recentMemories: SearchMemoryEntry[] = []
     if (includeRecent) {
       const rawLimit = recentLimit ?? RECENT_MEMORY_DEFAULT_LIMIT
@@ -179,7 +191,33 @@ export async function retrieveMemoryContext(
           ? Math.min(Math.floor(rawLimit), RECENT_MEMORY_MAX_LIMIT)
           : RECENT_MEMORY_DEFAULT_LIMIT
       try {
-        recentMemories = await MemoryService.listRecentMemory(workspaceId, effectiveLimit)
+        const candidates = await MemoryService.listRecentMemory(
+          workspaceId,
+          Math.min(effectiveLimit * RECENT_PER_SOURCE_DIVISOR, RECENT_MEMORY_MAX_LIMIT * RECENT_PER_SOURCE_DIVISOR)
+        )
+        const perSourceQuota = Math.max(1, Math.floor(effectiveLimit / RECENT_PER_SOURCE_DIVISOR))
+        const quotaCount = new Map<string, number>()
+        const selected: SearchMemoryEntry[] = []
+        const deferred: SearchMemoryEntry[] = []
+        for (const m of candidates) {
+          if (!m?.id) continue
+          const src = m.source || "未知"
+          const used = quotaCount.get(src) ?? 0
+          if (used < perSourceQuota) {
+            quotaCount.set(src, used + 1)
+            selected.push(m)
+          } else {
+            deferred.push(m)
+          }
+          if (selected.length >= effectiveLimit) break
+        }
+        // 二次补齐：配额导致名额不满时，放宽来源限制按时间倒序补齐
+        for (const m of deferred) {
+          if (selected.length >= effectiveLimit) break
+          if (selected.some((s) => s.id === m.id)) continue
+          selected.push(m)
+        }
+        recentMemories = selected.slice(0, effectiveLimit)
       } catch (recentErr) {
         logger.warn("[chat-memory-service] 最近记忆检索失败（不阻断主链路）", {
           workspaceId,
@@ -220,6 +258,9 @@ export async function retrieveMemoryContext(
     }
 
     let memoryContextBlock = `\n\n【相关记忆上下文 — 以下为历史对话/知识库中的相关记忆，可作为参考但非绝对事实】\n${memoryLines.join("\n")}`
+    // 来源图例：帮助模型理解 [agent.run] 等系统来源的含义，避免把系统活动记录
+    // 误读为「对话历史以外不可见」，或因条目简短而整体当作噪音忽略。
+    memoryContextBlock += `\n（来源说明：[agent.run]=平台内任务/工作流执行记录，[chat]=历史对话沉淀，[system]=系统事件，[project.create]=项目创建记录。当用户询问「最近做了什么/项目进展」时，请优先基于以上记录作答。）`
 
     // 截断防止 systemPrompt 过长
     if (memoryContextBlock.length > MEMORY_CONTEXT_MAX_CHARS) {
