@@ -2,6 +2,7 @@ import { randomUUID } from "crypto"
 import { logger } from "@/lib/logger"
 import { getGatewayWsClient } from "@/lib/server/adapters/openclaw/gateway-ws-client"
 import type { ImChannelCredentials } from "./channel-accounts"
+import { markdownToFeishuCard } from "./markdown-to-feishu-card"
 
 const FEISHU_BASE_URL = "https://open.feishu.cn"
 const WECOM_BASE_URL = "https://qyapi.weixin.qq.com"
@@ -175,6 +176,38 @@ export async function getWecomAccessToken(
   return token
 }
 
+/** 飞书消息发送核心：给定 msg_type + content 字符串直接投递 */
+async function sendFeishuMessage(
+  input: SendReplyInput,
+  token: string,
+  msgType: string,
+  content: string
+): Promise<SendReplyResult> {
+  const res = await fetchJson(
+    `${FEISHU_BASE_URL}/open-apis/im/v1/messages?receive_id_type=${input.receiveIdType}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        receive_id: input.target,
+        msg_type: msgType,
+        content,
+      }),
+    }
+  )
+  const code = readNumber(res.body, "code")
+  if (!res.ok || code !== 0) {
+    const error = `飞书发送失败: code=${code} msg=${readString(res.body, "msg") ?? `HTTP ${res.status}`}`
+    logger.warn("[im/outbound] 飞书消息发送失败", {
+      error,
+      receiveIdType: input.receiveIdType,
+      msgType,
+    })
+    return { ok: false, error }
+  }
+  return { ok: true }
+}
+
 async function sendFeishuText(input: SendReplyInput): Promise<SendReplyResult> {
   const appId = typeof input.credentials.appId === "string" ? input.credentials.appId : ""
   const appSecret =
@@ -187,25 +220,31 @@ async function sendFeishuText(input: SendReplyInput): Promise<SendReplyResult> {
     return { ok: false, error: "获取飞书 tenant_access_token 失败" }
   }
 
-  const res = await fetchJson(
-    `${FEISHU_BASE_URL}/open-apis/im/v1/messages?receive_id_type=${input.receiveIdType}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        receive_id: input.target,
-        msg_type: "text",
-        content: JSON.stringify({ text: input.text }),
-      }),
+  // 富文本优先：Markdown 回复转交互卡片（lark_md 原生渲染粗体/代码/列表/分割线，
+  // 参考图 1 版式）；转换失败或飞书拒收时自动降级纯文本，保证回复必达。
+  if (input.text.length <= 4000) {
+    try {
+      const card = markdownToFeishuCard(input.text)
+      if (card) {
+        const cardResult = await sendFeishuMessage(
+          input,
+          token,
+          "interactive",
+          JSON.stringify(card)
+        )
+        if (cardResult.ok) return cardResult
+        logger.warn("[im/outbound] 卡片发送失败，降级纯文本重发", {
+          error: cardResult.error,
+        })
+      }
+    } catch (cardErr) {
+      logger.warn("[im/outbound] 卡片转换异常，降级纯文本", {
+        error: cardErr instanceof Error ? cardErr.message : String(cardErr),
+      })
     }
-  )
-  const code = readNumber(res.body, "code")
-  if (!res.ok || code !== 0) {
-    const error = `飞书发送失败: code=${code} msg=${readString(res.body, "msg") ?? `HTTP ${res.status}`}`
-    logger.warn("[im/outbound] 飞书消息发送失败", { error, receiveIdType: input.receiveIdType })
-    return { ok: false, error }
   }
-  return { ok: true }
+
+  return sendFeishuMessage(input, token, "text", JSON.stringify({ text: input.text }))
 }
 
 async function sendWecomText(input: SendReplyInput): Promise<SendReplyResult> {
