@@ -441,8 +441,11 @@ services:
       # 2026-09-10：supervisord 配置改为**只读挂载仓库文件**，使 x11vnc/websockify 等
       # 进程参数可以在不重建镜像（约 30 分钟）的前提下调整——改文件 + recreate 即可生效。
       # 背景：VNC 卡顿调参（-noxdamage → X DAMAGE + -deferupdate）在排查期需要快速迭代。
-      # 注意：start.sh 里的密码 sed 已改为容错（只读文件系统下 sed -i 会失败并触发 set -e）。
+      # ❗ 必须同时挂 start.sh：镜像内旧版 start.sh 的密码 `sed -i` 在只读 conf 上会失败，
+      #   而脚本顶部是 set -e → 整个容器启动被带崩（实测 Restarting(4) 死循环）。
+      #   仓库版 start.sh 已把该 sed 改为容错（只读时跳过），两者必须成对挂载。
       - ./browser-vnc/supervisord.conf:/etc/supervisor/conf.d/supervisord.conf:ro
+      - ./browser-vnc/start.sh:/app/start.sh:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
       interval: 10s
