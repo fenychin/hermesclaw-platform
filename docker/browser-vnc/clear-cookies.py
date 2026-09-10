@@ -24,10 +24,19 @@ Browser VNC 容器隔离服务 —— 会话独占锁 + 登录态物理清理
   加锁后同一时刻只有一个账号使用共享容器，"清理 → 注入本 profile cookie →
   会话结束导出"三段严格串行，Cookie 隔离才真正成立。
 
-鉴权：
-  环境变量 BROWSER_VNC_CLEAR_TOKEN 配置后，所有 POST 端点要求请求头
-  X-Clear-Token 完全匹配（常量时间比较）。未配置时放行并打印告警（向后兼容）。
-  端口不发布到宿主机，token 是"同网络横向移动"的第二道闸。
+鉴权（2026-09-10 生产事故复盘后修订）：
+  - `POST /session/*`（独占锁端点）**始终要求** X-Clear-Token 匹配；
+  - `POST /clear`（旧版端点）**不再要求令牌**，保持与加固前完全一致的行为。
+
+  为什么 /clear 故意放开（真实事故）：
+    初版把令牌校验套在所有 POST 上。随后线上出现了"应用镜像构建自不含 vnc-session
+    新契约的分支"（回滚色 b46e6df1，以及并发会话从旧分支构建的候选色 72c5b54b）：
+    这些镜像调用 /clear 时收不到 200 而是 403 → 共享容器不再按会话清空 →
+    上一个账号的 cookie 残留给下一个账号（跨账号泄漏），并且**伪装成"登录态被记住了"**
+    （用户看到重开仍是登录态，实际是共享容器残留，而非画像回写生效）。
+    隔离正确性 > 该端点的 DoS 加固：8081 不发布到宿主机、仅 Docker 内网可达，
+    /clear 的暴露面与加固前完全一致；会造成实际越权的 /session/*（可长期占锁）
+    仍然强制令牌。
 """
 
 import glob
@@ -154,19 +163,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "not_found"})
 
     def do_POST(self):
+        path = self.path.split("?", 1)[0]
+
+        # 2026-09-10：/clear 是旧版端点，不要求令牌（见模块 docstring 的事故说明）。
+        #   绝不能在 /clear 上做令牌校验：旧分支构建的应用镜像会给共享容器留下
+        #   上一个账号的 cookie，并让"重开仍是登录态"的假象掩盖画像回写失效。
+        #   独占锁端点（/session/*）才是越权风险所在，始终强制令牌。
+        if path == "/clear":
+            self._handle_legacy_clear()
+            return
+
         if not self._authorized():
             self._reject_unauthorized()
             return
 
-        path = self.path.split("?", 1)[0]
         if path == "/session/acquire":
             self._handle_acquire()
         elif path == "/session/refresh":
             self._handle_refresh()
         elif path == "/session/release":
             self._handle_release()
-        elif path == "/clear":
-            self._handle_legacy_clear()
         else:
             self._send_json(404, {"ok": False, "error": "not_found"})
 

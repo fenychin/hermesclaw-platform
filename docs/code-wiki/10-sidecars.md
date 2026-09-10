@@ -100,10 +100,18 @@ HermesClaw 与上游 **hermes-agent（nousresearch，v0.21.0 官方冻结版）*
 ### 4.1 docker/browser-vnc（可交互 Chromium 容器）
 
 - 组成（Dockerfile + supervisord.conf，7 个进程）：Xvfb（虚拟显示 :99）→ fluxbox（窗口管理）→ x11vnc（VNC，rfbport 5900）→ websockify（`0.0.0.0:6080 → localhost:5900`，noVNC over WebSocket）→ nginx（CDP 反代 9222）→ chromium（非 headless，`--remote-debugging-port=9223`）→ clear-cookies（HTTP 8081）。
-- 端口：**6080** websockify（前端 noVNC；生产仅绑 127.0.0.1 由 Nginx /vnc 反代）、**9222** nginx→`127.0.0.1:9223` Chromium CDP（重写 Host=localhost 绕过 Chromium DNS-rebinding 检查，并把 `ws://localhost/` sub_filter 成 `ws://browser-vnc:9222/` 供 Playwright 回连；仅 Docker 内部网络）、5900 为容器内 VNC（不对外）、8081 clear-cookies（`POST /clear` 删 Cookies 文件 + kill chromium，supervisor 重启）。
+- 端口：**6080** websockify（前端 noVNC；生产仅绑 127.0.0.1 由 Nginx /vnc 反代）、**9222** nginx→`127.0.0.1:9223` Chromium CDP（重写 Host=localhost 绕过 Chromium DNS-rebinding 检查，并把 `ws://localhost/` sub_filter 成 `ws://browser-vnc:9222/` 供 Playwright 回连；仅 Docker 内部网络）、5900 为容器内 VNC（不对外）、**8081 隔离服务**（仅 Docker 内网可达，不发布到宿主机）。
+- 8081 隔离服务端点（[clear-cookies.py](../../docker/browser-vnc/clear-cookies.py)，2026-09-10 起）：
+  - `POST /session/acquire {sessionId, profileId, ttlMs}` —— **独占共享容器**：已被其他活跃会话持有 → 409 `container_busy`；否则删除 Chromium 持久化登录态文件（`Cookies`/`Login Data`/`Web Data`）+ `pkill chromium` 由 supervisor 重启，并登记锁（TTL 默认 40min）。
+  - `POST /session/refresh` / `POST /session/release` —— 续期 / 释放锁（持有者匹配时生效）。
+  - `POST /clear` —— 旧版兼容端点：只做"删文件 + 重启"，**刻意不校验令牌**。
+  - `GET /health` —— `{ok, locked, holder, expires_in}`。
+  - 鉴权：配置 `BROWSER_VNC_CLEAR_TOKEN` 后 `/session/*` 强制 `X-Clear-Token`；`/clear` 放开的原因见下方"使用方"——若在 `/clear` 上校验令牌，任何"构建自不含 vnc-session 新契约分支"的应用镜像（回滚色 / 旧分支候选色）都会被 403，共享容器不再按会话清空 → **跨账号 cookie 残留**，且会伪装成"登录态被记住了"（2026-09-10 生产事故根因之一）。
+  - 为什么需要独占锁：容器内 Chromium 是全局共享实例 + 共享 user-data-dir。并发时会互相清 cookie、互相把对方登录态回写到自己的 BrowserProfile。加锁后"清理 → 注入本 profile cookie → 会话结束导出"三段严格串行，账户级隔离才成立；代价是同一时刻只允许一个账号使用动态浏览器（第二人收到业务语言提示，前端 BUSY 错误码）。
 - 关键文件：[Dockerfile](../../docker/browser-vnc/Dockerfile)（debian bookworm-slim + xvfb/x11vnc/websockify/chromium/fluxbox/supervisor/nginx/fonts-noto-cjk；stealth-extension 反检测扩展；`ENV VNC_PASSWORD=hermesclaw` 默认）、[docker-compose.yml](../../docker/browser-vnc/docker-compose.yml)（独立启动：6080 绑本机、9222 仅 expose、接入外部 `hermesclaw_prod` 网络）、[start.sh](../../docker/browser-vnc/start.sh)（清 SingletonLock/Cookies → sed 注入 `__VNC_PASSWORD__` → 可选 `--proxy-server=$BROWSER_PROXY` → supervisord）、[supervisord.conf](../../docker/browser-vnc/supervisord.conf)、[nginx-cdp.conf](../../docker/browser-vnc/nginx-cdp.conf)、[clear-cookies.py](../../docker/browser-vnc/clear-cookies.py)。
-- 环境变量：`DISPLAY`、`SCREEN_WIDTH/HEIGHT/DEPTH`（prod 1024x576 带宽优化，独立 compose 默认 1920x1080）、`VNC_PASSWORD`、`CHROMIUM_ARGS`、`BROWSER_PROXY`。
-- 使用方：`LIVE_BROWSER_MODE=vnc` 时 app 以 `BROWSER_VNC_CDP_ENDPOINT`（默认 `http://browser-vnc:9222`）+ `BROWSER_VNC_WS_URL`（默认 `ws://browser-vnc:6080`）接入（prod.yml 注入）；会话建立前 vnc-session adapter 调 `http://browser-vnc:8081/clear` 做 Cookie 隔离。
+- 环境变量：`DISPLAY`、`SCREEN_WIDTH/HEIGHT/DEPTH`（prod 1024x576 带宽优化，独立 compose 默认 1920x1080）、`VNC_PASSWORD`、`CHROMIUM_ARGS`、`BROWSER_PROXY`、`BROWSER_VNC_CLEAR_TOKEN`（必须与 app 容器同名变量一致）。
+- 使用方：`LIVE_BROWSER_MODE=vnc` 时 app 以 `BROWSER_VNC_CDP_ENDPOINT`（默认 `http://browser-vnc:9222`）+ `BROWSER_VNC_WS_URL`（默认 `ws://browser-vnc:6080`）接入（prod.yml 注入）；会话建立前 vnc-session adapter 调 `BROWSER_VNC_CLEAR_URL`（默认 `http://browser-vnc:8081`）的 `/session/acquire` 完成账户级隔离，旧容器无该端点时自动回退 `/clear`。
+- 部署顺序注意：`BROWSER_VNC_CLEAR_TOKEN` 必须**两侧同源注入**（compose 已统一从同一个 env 变量插值）。若容器要求令牌而应用镜像不会带令牌（旧分支构建），`/session/*` 会被 403 而**不会**回退清理；`/clear` 的免鉴权设计正是为了让这种镜像至少保住"每会话清理"。
 
 ### 4.2 根 docker/ compose 家族职责（服务组成与端口，部署细节见 11 章）
 
