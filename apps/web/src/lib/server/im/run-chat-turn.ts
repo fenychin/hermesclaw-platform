@@ -41,9 +41,14 @@ import { scanRestrictedValues } from "@/lib/server/context-security/restricted-b
 const IM_HISTORY_LIMIT = 20
 /** 单回合回复最大生成 token 数 */
 const IM_MAX_TOKENS = 2048
-/** IM 渠道使用的行业提示词包与 key（与 Web 端 chat-handler 默认一致） */
-const IM_PROMPT_PACK = "default"
+/** IM 渠道行业提示词 key（ORRIX 身份 prompt 文件名，行业包内 prompts/hermes.md） */
 const IM_PROMPT_KEY = "hermes"
+/**
+ * 无已安装行业包时的回退包 id。
+ * industry-packs/default 并不存在，此时 loadIndustryPrompt 命中 ENOENT 返回 null，
+ * 即"无行业人格"，与 Web 端在未装包 workspace 下的行为一致（不报错、不阻断）。
+ */
+const IM_FALLBACK_PROMPT_PACK = "default"
 
 /**
  * IM 渠道定时任务创建协议（与 Web 端 scheduleSystemPrompt 闭环同构，精简适配 IM 文本形态）。
@@ -120,6 +125,33 @@ function buildAgentBoundaryBlock(agent?: WorkspaceAgentBoundary): string {
     `当用户请求超出 canDo 范围或命中 cannotDo 时,你必须明确拒绝并说明原因,不得绕过。\n` +
     "【AGENT_BOUNDARY 结束】"
   )
+}
+
+/**
+ * 解析 workspace 已安装的行业提示词包 id。
+ *
+ * 「同一大脑」的关键一环：Web 端由 buildWorkspaceContext 依据 IndustryPackInstallation
+ * 推导 ctx.industryId 后注入行业人格（ORRIX 身份即位于 foreign-trade/prompts/hermes.md）。
+ * IM 链路原先硬编码 "default" —— 而 industry-packs/default 并不存在，导致飞书 system
+ * prompt 头部恒为空、无 ORRIX 身份，表现为"独立人格的通用 AI"。
+ * 此处改为与 Web 端同源：取该 workspace 最近安装的行业包。
+ * 无安装记录或查询失败时回退 IM_FALLBACK_PROMPT_PACK，保持既有行为（不阻断回合）。
+ */
+async function resolveWorkspaceIndustryPackId(workspaceId: string): Promise<string> {
+  try {
+    const installed = await prisma.industryPackInstallation.findFirst({
+      where: { workspaceId, status: "installed" },
+      orderBy: { installedAt: "desc" },
+      select: { packId: true },
+    })
+    return installed?.packId ?? IM_FALLBACK_PROMPT_PACK
+  } catch (err) {
+    logger.warn("[im/run-chat-turn] 解析 workspace 行业包失败（回退默认包）", {
+      workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return IM_FALLBACK_PROMPT_PACK
+  }
 }
 
 /** IM 对话回合业务错误（消息文案可直接透出给 IM 用户） */
@@ -255,7 +287,11 @@ export async function runChatTurn(
   )
 
   const governance = await getGovernanceClause()
-  const system = `${loadIndustryPrompt(IM_PROMPT_PACK, IM_PROMPT_KEY) ?? ""}${governance}${agentBoundary}${memoryContextBlock}${IM_SCHEDULE_PROTOCOL}`
+  //    行业人格：按 workspace 已装行业包解析（与 Web 端 buildWorkspaceContext 同源），
+  //    使飞书获得与网页一致的 ORRIX 行业身份，而非通用 AI 人格。
+  const industryPackId = await resolveWorkspaceIndustryPackId(input.workspaceId)
+  const industryPrompt = loadIndustryPrompt(industryPackId, IM_PROMPT_KEY) ?? ""
+  const system = `${industryPrompt}${governance}${agentBoundary}${memoryContextBlock}${IM_SCHEDULE_PROTOCOL}`
 
   // 5. 模型路由（与 Web 端 chat 同策略）
   const routing = await selectModel({

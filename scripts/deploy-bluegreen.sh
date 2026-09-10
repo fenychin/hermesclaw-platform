@@ -106,6 +106,28 @@ active_image_tag() { # $1=color → echo tag 或 "0"（占位，不触发拉起�
   ssh "$REMOTE_HOST" "docker inspect --format='{{index .Config.Image}}' $(color_name "$1") 2>/dev/null | sed 's#.*:##'" 2>/dev/null || echo "0"
 }
 
+# ── 辅助：校验旁车「色」指针是否等于期望色（根治静默蓝绿漂移）──
+# 背景：cron.APP_URL 与 research-service.INTERNAL_SEARCH_URL 是全栈仅有的两处「回打 app」的
+#   色指针；一旦停留在非活跃色，深度研究会经出站代理打旧色返回 503 而静默降级。
+#   这里做硬校验：任一不符即返回非 0，供 promote/rollback 作为切流前的门禁。
+verify_sidecar_color() { # $1=期望色（blue|green）；返回 0=全部一致，1=存在漂移
+  local color="$1" expect="app-$color" bad=0 spec svc var cname st env_val
+  for spec in "cron:APP_URL" "research-service:INTERNAL_SEARCH_URL"; do
+    svc="${spec%%:*}"; var="${spec##*:}"
+    cname=$(ssh "$REMOTE_HOST" "docker ps -a --filter 'name=${BG_PROJECT}-${svc}' --format '{{.Names}}' | head -1" 2>/dev/null || echo "")
+    if [ -z "$cname" ]; then err "旁车 $svc 容器不存在（name≈${BG_PROJECT}-${svc}）"; bad=1; continue; fi
+    st=$(ssh "$REMOTE_HOST" "docker inspect -f '{{.State.Status}}' $cname 2>/dev/null" || echo "missing")
+    env_val=$(ssh "$REMOTE_HOST" "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $cname 2>/dev/null | grep -E '^${var}=' | head -1" || echo "")
+    [ "$st" = "running" ] || { err "旁车 $svc 状态=$st（期望 running）"; bad=1; }
+    if echo "$env_val" | grep -q "$expect"; then
+      ok "旁车 $svc $var → $expect"
+    else
+      err "旁车 $svc $var = ${env_val:-<空>}（期望含 $expect）——蓝绿漂移！"; bad=1
+    fi
+  done
+  return "$bad"
+}
+
 # ════════════════════════════════════════════════════════════════════════════
 # green —— 准备候选色（旧服务全程不停）
 # ════════════════════════════════════════════════════════════════════════════
@@ -320,10 +342,15 @@ bg_rollback() {
   local TAG_PREV=$(active_image_tag "$PREV")
   local TAG_CUR=$(active_image_tag "$ACTIVE")
   local P_U="${PREV^^}" A_U="${ACTIVE^^}"
+  # 硬失败（2026-09-10）：同 promote，旁车 recreate 失败不得静默（否则回滚后色指针仍停在原色）
   bg_compose "IMAGE_TAG=x IMAGE_TAG_$P_U=$TAG_PREV IMAGE_TAG_$A_U=$TAG_CUR ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000" "up -d cron research-service vision-ocr-service --no-deps --force-recreate" 2>/dev/null \
-    && ok "sidecar 已指向 app-$PREV" || warn "sidecar recreate 失败"
-  bg_compose "IMAGE_TAG=x IMAGE_TAG_$P_U=$TAG_PREV IMAGE_TAG_$A_U=$TAG_CUR" "up -d browser-vnc --no-deps" 2>/dev/null \
+    || { err "sidecar recreate 失败！流量已回滚到 $PREV，但旁车仍指向 $ACTIVE——请立即处置："
+         err "  ACTIVE_APP_HOST=app-$PREV ACTIVE_APP_PORT=3000 docker compose -p $BG_PROJECT -f $COMPOSE_PROD -f $COMPOSE_BG up -d cron research-service vision-ocr-service --no-deps --force-recreate"
+         exit 1; }
+  ok "sidecar 已指向 app-$PREV"
+  bg_compose "IMAGE_TAG=x IMAGE_TAG_$P_U=$TAG_PREV IMAGE_TAG_$A_U=$TAG_CUR" "up -d browser-vnc --no-deps --force-recreate" 2>/dev/null \
     && ok "browser-vnc 已拉起" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
+  verify_sidecar_color "$PREV" || { err "旁车色指针校验失败：流量已回滚到 $PREV 但存在漂移（见上）"; exit 1; }
   ok "回滚完成：流量已回到 $PREV"
 }
 

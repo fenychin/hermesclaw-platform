@@ -46,9 +46,18 @@ fi
 
 # 注入浏览器代理配置（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
 # Chromium --proxy-server 支持 socks5:// 和 http:// 协议
+#
+# 2026-09-10 内部主机旁路修复（与 research-service 的 NO_PROXY 事故同源）：
+#   设了 --proxy-server 后，Chromium 仅隐式旁路 localhost/127.0.0.1，
+#   对 Docker 内部 hostname（app-blue/app-green、research-service、browser-vnc…）并不旁路，
+#   这些内部请求会经出站代理发出，而出站代理对内部地址返回 503。
+#   故显式给出 --proxy-bypass-list（分号分隔），可用 BROWSER_PROXY_BYPASS 覆盖默认值。
+# 注意：supervisord 用 shlex 解析 command（非 shell），分号不会被当作命令分隔符，安全。
 if [ -n "$BROWSER_PROXY" ]; then
-  export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY"
+  BROWSER_PROXY_BYPASS="${BROWSER_PROXY_BYPASS:-app;app-blue;app-green;localhost;127.0.0.1;browser-vnc;browser-use-svc;research-service;vision-ocr-service;hermes;postgres;*.internal}"
+  export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
   echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY"
+  echo "[start.sh] 内部主机旁路: $BROWSER_PROXY_BYPASS"
 else
   echo "[start.sh] 浏览器直连（未设置 BROWSER_PROXY）"
 fi
