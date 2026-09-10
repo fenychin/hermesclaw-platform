@@ -21,6 +21,7 @@ import {
 } from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
 import { actorFromSession, writeAuditLog } from "@/lib/server/audit"
+import { unbridgeMcpCapability } from "@/lib/server/mcp-bridge"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
@@ -168,12 +169,20 @@ export const DELETE = withRBAC<RouteCtx>(async (
       })
     } catch { /* 审计非致命 */ }
 
+    // B.2（M12）：A 套删除成功后撤销 CapabilityRegistry 桥接（active 版本→yanked）
+    // 失败不阻断主链路：unbridgeMcpCapability 内部已捕获，仅返回 unbridged=false
+    const unbridgeResult = await unbridgeMcpCapability(name, ctx.workspaceId, actor)
+
     return NextResponse.json({
       ok: true,
       data: {
         name,
         removedAt: new Date().toISOString(),
         stoppedInstances: stoppedInstances.length > 0 ? stoppedInstances : undefined,
+        unbridged: unbridgeResult.unbridged,
+        revokedVersions:
+          unbridgeResult.revokedVersions.length > 0 ? unbridgeResult.revokedVersions : undefined,
+        unbridgeReason: unbridgeResult.reason,
       },
     })
   } catch (err) {

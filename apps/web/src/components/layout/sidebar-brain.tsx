@@ -39,6 +39,7 @@ export const SidebarBrain = memo(function SidebarBrain({
     "/brain/skills": t("brainChildren.skills"),
     "/plugins": t("brainChildren.plugins"),
     "/brain/connectors": t("brainChildren.connectors"),
+    "/brain/mcp": t("brainChildren.mcp"),
     "/industry-packs": t("brainChildren.industryPacks"),
   };
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）

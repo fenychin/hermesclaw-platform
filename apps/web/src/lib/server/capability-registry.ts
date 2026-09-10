@@ -122,7 +122,9 @@ export async function registerCapability(
       if (dbWorkflow) exists = true
     }
 
-    if (!exists) {
+    // 'mcp' 类型无底层关联表（A 套 OpenClaw MCP registry 桥接，M12/B.2），
+    // capabilityId 形如 "mcp:${serverName}"，注册来源即权威，不要求关联记录
+    if (!exists && input.capabilityType !== 'mcp') {
       throw new CapabilityNotFoundError(input.capabilityId)
     }
   }

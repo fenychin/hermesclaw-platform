@@ -27,6 +27,7 @@ import {
 } from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
 import { actorFromSession, writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { bridgeMcpToCapability } from "@/lib/server/mcp-bridge"
 import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 
@@ -533,11 +534,23 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       },
     })
 
+    // B.2（M12）：A 套注册成功后同步桥接到 CapabilityRegistry（capabilityType=mcp）
+    // 失败不阻断主链路：bridgeMcpToCapability 内部已捕获，仅返回 bridged=false
+    const bridgeResult = await bridgeMcpToCapability({
+      serverName: parsed.data.name,
+      transport: parsed.data.transport,
+      workspaceId: ctx.workspaceId,
+      publishedBy: actor,
+    })
+
     return NextResponse.json({
       ok: true,
       data: {
         name: parsed.data.name,
         addedAt: new Date().toISOString(),
+        bridged: bridgeResult.bridged,
+        capabilityId: bridgeResult.capabilityId,
+        bridgeReason: bridgeResult.reason,
       },
       traceId,
     })

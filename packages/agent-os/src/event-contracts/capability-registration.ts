@@ -8,7 +8,7 @@ import { z } from "zod"
 /** CapabilityRegistration 独立契约版本。 */
 export const CAPABILITY_REGISTRATION_VERSION = "1.0.0"
 
-export const CapabilityTypeSchema = z.enum(['skill', 'connector', 'workflow', 'tool', 'channel', 'device'])
+export const CapabilityTypeSchema = z.enum(['skill', 'connector', 'workflow', 'tool', 'channel', 'device', 'mcp'])
 export type CapabilityType = z.infer<typeof CapabilityTypeSchema>
 
 export const CapabilityStatusSchema = z.enum(['draft', 'active', 'deprecated', 'yanked', 'available', 'degraded', 'unavailable', 'unregistered'])

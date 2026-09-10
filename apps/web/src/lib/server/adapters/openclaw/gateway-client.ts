@@ -456,10 +456,11 @@ export class GatewayClient {
   /**
    * 查看单个 MCP Server 的详细配置。
    *
-   * 对应命令: openclaw mcp show --name {name}
+   * 对应命令（OpenClaw CLI 2026.6+ 实测，name 为位置参数，--name 已弃用）:
+   * openclaw mcp show <name> [--json]
    */
   async showMCPServer(name: string): Promise<string> {
-    return this.execOpenClaw(["mcp", "show", "--name", name], { trim: true })
+    return this.execOpenClaw(["mcp", "show", name], { trim: true })
   }
 
   /**

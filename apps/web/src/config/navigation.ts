@@ -16,6 +16,7 @@ import {
   Plug,
   PackageOpen,
   Store,
+  Cable,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -83,5 +84,6 @@ export const brainNav: NavItem[] = [
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
   { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
   { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
+  { href: "/brain/mcp", label: "MCP 服务", icon: Cable, description: "MCP Server 注册、能力探测与统一接入（治理面）" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];
