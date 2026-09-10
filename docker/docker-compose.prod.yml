@@ -444,8 +444,11 @@ services:
       # ❗ 必须同时挂 start.sh：镜像内旧版 start.sh 的密码 `sed -i` 在只读 conf 上会失败，
       #   而脚本顶部是 set -e → 整个容器启动被带崩（实测 Restarting(4) 死循环）。
       #   仓库版 start.sh 已把该 sed 改为容错（只读时跳过），两者必须成对挂载。
+      # ❗ 也必须挂 clear-cookies.py：否则 pod 内跑的是镜像里的旧版隔离服务，
+      #   服务端兜底（TTL 夹紧 / 僵尸锁看门狗）不会生效（实测 ttl 仍回 2400 而非 600）。
       - ./browser-vnc/supervisord.conf:/etc/supervisor/conf.d/supervisord.conf:ro
       - ./browser-vnc/start.sh:/app/start.sh:ro
+      - ./browser-vnc/clear-cookies.py:/app/clear-cookies.py:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
       interval: 10s
