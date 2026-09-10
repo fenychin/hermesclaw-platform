@@ -50,8 +50,7 @@ const IM_PROMPT_KEY = "hermes"
  */
 const IM_FALLBACK_PROMPT_PACK = "default"
 
-/**
- * IM 渠道定时任务创建协议（与 Web 端 scheduleSystemPrompt 闭环同构，精简适配 IM 文本形态）。
+/** IM 渠道定时任务创建协议（与 Web 端 scheduleSystemPrompt 闭环同构，精简适配 IM 文本形态）。
  * LLM 在确认阶段输出 [SCHEDULE_JSON] 块，由下方第 8 步提取并创建 UserSchedule（enabled=false 待确认）。
  */
 const IM_SCHEDULE_PROTOCOL = `
@@ -64,6 +63,24 @@ const IM_SCHEDULE_PROTOCOL = `
 {"name":"任务名称","cronExpression":"0 9 * * *","description":"任务描述"}
 [/SCHEDULE_JSON]
 硬性约束：禁止虚构执行结果（不得编造"已执行""执行ID"等），任务由系统 cron 调度器到点自动执行；cron 必须是 5 段 Unix cron（分 时 日 月 周）。`
+
+/**
+ * 平台身份块：「我就在平台内」声明。
+ *
+ * 背景（生产反馈 2026-09-10）：模型把运行于其中的 ORRIX 平台当作"外部系统"，
+ * 声称「无法查看项目系统里的操作记录」，甚至反问用户「项目空间跑在什么平台（Dify/MCP/自研）」。
+ * 事实是：IM 回合与 Web 端运行于同一个平台进程、同一数据库、同一记忆库——
+ * 注入的记忆条目（[agent.run]/[chat]/[system]/[project.create]）就是项目空间的真实活动记录。
+ * 此块在 system prompt 中固定该事实，杜绝「我是外部助手」的角色认知漂移。
+ */
+const IM_PLATFORM_IDENTITY = `
+
+## 平台身份（最高优先级事实）
+你就是 ORRIX 平台本体的一部分：本对话运行在 ORRIX 平台进程内，与 Web 端项目空间共享同一个数据库、同一份记忆库、同一套任务与工作流系统。不存在"外部项目系统"——用户的项目空间就是你脚下的平台。
+- 用户在 Web 端看到的记忆库、任务记录、工作流执行历史、智能体活动，与你在此处读到的是**同一份数据**。
+- 对话上下文中注入的记忆条目（[agent.run]=任务/工作流执行记录，[chat]=历史对话沉淀，[system]=系统事件，[project.create]=项目创建）就是项目空间的**真实活动记录**，可直接引用作答，不要声称"无法访问"。
+- 用户问「我最近做了什么/项目进展/工作任务」时：**直接总结记忆中的记录**，不要要求用户粘贴日志、不要建议接入外部连接器、不要询问用户用什么平台。
+- 你没有的只有"交互式二次查询"能力（在记忆快照之外按需拉取更多数据）；若记忆不够，如实说明基于当前可见记录作答，并建议用户在 Web 端查看完整详情。`
 
 /** workspace 智能体人格画像（用于 AGENT_BOUNDARY 注入） */
 interface WorkspaceAgentBoundary {
@@ -80,7 +97,11 @@ interface WorkspaceAgentBoundary {
  * IM 链路没有 per-conversation 的 agentId（Conversation / ImUserBinding / ImChannelAccount
  * 均无 agentId 字段，系统也无「默认智能体」概念），因此按 workspace 维度解析：
  * 取 workspace 内最近创建的 Agent（与 /api/agents 列表默认排序一致，即用户在智能体列表首位看到的那个）。
- * 无 Agent 时返回 undefined，退化为通用人格（保持既有行为）。
+ *
+ * 边界有效性守卫：canDo 与 cannotDo 均为空的 Agent（如模板生成的 Hunter/Atlas）无法表达
+ * 任何有效边界，注入 AGENT_BOUNDARY 反而触发「超出 canDo 即拒绝」条款拒绝一切请求
+ * （生产事故 2026-09-10：「查询最近工作」被无理由拒绝）。此时返回 undefined，
+ * 退化为 ORRIX 平台人格（与 Web 端默认对话无 agentConfig 的行为对称）。
  * 失败不阻断：任何异常返回 undefined。
  */
 async function resolveWorkspaceAgentBoundary(
@@ -93,12 +114,22 @@ async function resolveWorkspaceAgentBoundary(
       select: { id: true, name: true, role: true, canDo: true, cannotDo: true },
     })
     if (!agent) return undefined
+    const canDo = parseJsonField<string[]>(agent.canDo, [])
+    const cannotDo = parseJsonField<string[]>(agent.cannotDo, [])
+    if (canDo.length === 0 && cannotDo.length === 0) {
+      logger.info("[im/run-chat-turn] workspace 最新智能体无有效边界（canDo/cannotDo 均空），跳过 AGENT_BOUNDARY", {
+        workspaceId,
+        agentId: agent.id,
+        agentName: agent.name,
+      })
+      return undefined
+    }
     return {
       id: agent.id,
       name: agent.name,
       role: agent.role ?? undefined,
-      canDo: parseJsonField<string[]>(agent.canDo, []),
-      cannotDo: parseJsonField<string[]>(agent.cannotDo, []),
+      canDo,
+      cannotDo,
     }
   } catch (err) {
     logger.warn("[im/run-chat-turn] 解析 workspace 智能体失败（退化为通用人格）", {
@@ -291,7 +322,7 @@ export async function runChatTurn(
   //    使飞书获得与网页一致的 ORRIX 行业身份，而非通用 AI 人格。
   const industryPackId = await resolveWorkspaceIndustryPackId(input.workspaceId)
   const industryPrompt = loadIndustryPrompt(industryPackId, IM_PROMPT_KEY) ?? ""
-  const system = `${industryPrompt}${governance}${agentBoundary}${memoryContextBlock}${IM_SCHEDULE_PROTOCOL}`
+  const system = `${industryPrompt}${governance}${agentBoundary}${memoryContextBlock}${IM_PLATFORM_IDENTITY}${IM_SCHEDULE_PROTOCOL}`
 
   // 5. 模型路由（与 Web 端 chat 同策略）
   const routing = await selectModel({
