@@ -98,9 +98,16 @@ function normalizeInline(s: string): string {
 
 /**
  * markdown → 飞书卡片载荷。
+ *
+ * options.header：外部指定卡片头（如告警卡片的 green/red 语义色 + headline），
+ * 传入时跳过从 markdown 首行提取标题的行为。
+ *
  * 返回 null 表示不值得/不适合转换（调用方降级纯文本）。
  */
-export function markdownToFeishuCard(markdown: string): FeishuCard | null {
+export function markdownToFeishuCard(
+  markdown: string,
+  options?: { header?: FeishuCard["header"] }
+): FeishuCard | null {
   if (!markdown || !markdown.trim()) return null
   if (!looksLikeMarkdown(markdown)) return null
 
@@ -251,9 +258,10 @@ export function markdownToFeishuCard(markdown: string): FeishuCard | null {
 
   const card: FeishuCard = { elements }
 
-  const title = extractCardTitle(markdown)
-  if (title) {
-    card.header = { title: { tag: "plain_text", content: title } }
+  const title = options?.header ? undefined : extractCardTitle(markdown)
+  const header = options?.header ?? (title ? { title: { tag: "plain_text", content: title } } : undefined)
+  if (header) {
+    card.header = header
   }
 
   try {

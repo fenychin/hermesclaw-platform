@@ -255,6 +255,33 @@ export function createWebhookAlarmDispatcher(
         ? input.digest.plainText
         : `[ORRIX 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`
 
+      // 全文 markdown 报告卡片（2026-09-10）：定时任务/告警正文（executionOutput 等）
+      // 为 markdown 语法（#/##/**/列表），此前飞书三路只发 digest 摘要（110 字摘要+5 要点），
+      // 全文仅进 email/webhook。现统一升级：全文报告卡片优先 → 摘要卡片 → 纯文本。
+      // header 复用 digest 的语义色（success=green/failed=red）与 headline，视觉一致。
+      let fullReportCard: Record<string, unknown> | null = null
+      try {
+        const { markdownToFeishuCard } = await import("./im/markdown-to-feishu-card")
+        const header = input.digest
+          ? {
+              template: (input.digest.feishuCard.header as { template?: string } | undefined)?.template,
+              title: (input.digest.feishuCard.header as { title?: { content?: string } } | undefined)?.title,
+            }
+          : undefined
+        fullReportCard = markdownToFeishuCard(input.body, header && header.title ? {
+          header: {
+            title: { tag: "plain_text", content: header.title.content ?? input.title },
+            ...(header.template ? { template: header.template } : {}),
+          },
+        } : undefined) as unknown as Record<string, unknown> | null
+      } catch (cardErr) {
+        logger.warn("[alarm-dispatcher] 全文报告卡片转换失败，降级摘要卡片", {
+          workspaceId: input.workspaceId,
+          incidentId: input.incidentId,
+          error: cardErr instanceof Error ? cardErr.message : String(cardErr),
+        })
+      }
+
       // 优先走应用机器人私聊(tenant_access_token 以应用身份触达授权用户本人)。
       // 说明：旧实现用 user_access_token"代用户发消息"，receive_id 为用户本人时
       // 飞书 App 不展示(自己发给自己)；机器人身份发送才是真正的私聊触达。
@@ -264,6 +291,19 @@ export function createWebhookAlarmDispatcher(
         await ensureLoaded(input.workspaceId)
         const binding = getBinding(input.workspaceId, "feishu")
         if (binding.status === "connected" && binding.openId) {
+          // 全文报告卡片最优先：完整 markdown 渲染，失败降级摘要卡片，再降级纯文本
+          if (fullReportCard) {
+            try {
+              await sendFeishuBotCard({ openId: binding.openId, card: fullReportCard })
+              return { delivered: true }
+            } catch (fullCardErr) {
+              logger.warn("[alarm-dispatcher] 全文报告卡片发送失败，降级摘要卡片", {
+                workspaceId: input.workspaceId,
+                incidentId: input.incidentId,
+                error: fullCardErr instanceof Error ? fullCardErr.message : String(fullCardErr),
+              })
+            }
+          }
           if (input.digest) {
             try {
               await sendFeishuBotCard({ openId: binding.openId, card: input.digest.feishuCard })
@@ -315,8 +355,14 @@ export function createWebhookAlarmDispatcher(
             const credentials = await decryptChannelCredentials(account)
             if (credentials) {
               const { sendChannelReply } = await import("./im/outbound")
+              // 全文 markdown 报告优先（outbound 侧自动转卡片，失败其内部降级纯文本）；
+              // 超长时降传摘要 plainText，再不行由 sendChannelReply 失败降级 webhook。
               const imText =
-                text.length > 4000 ? `${text.slice(0, 3990)}\n…(内容过长已截断)` : text
+                input.body.length > 4000
+                  ? text.length > 4000
+                    ? `${text.slice(0, 3990)}\n…(内容过长已截断)`
+                    : text
+                  : input.body
               const sent = await sendChannelReply({
                 channel: "feishu",
                 credentials,
@@ -354,12 +400,14 @@ export function createWebhookAlarmDispatcher(
         return { delivered: false, error: "workspace 未配置 feishuWebhookUrl/webhookUrl" }
       }
 
-      const payloads: Record<string, unknown>[] = input.digest
-        ? [
-            { msg_type: "interactive", card: input.digest.feishuCard },
-            { msg_type: "text", content: { text } },
-          ]
-        : [{ msg_type: "text", content: { text } }]
+      const payloads: Record<string, unknown>[] = []
+      if (fullReportCard) {
+        payloads.push({ msg_type: "interactive", card: fullReportCard })
+      }
+      if (input.digest) {
+        payloads.push({ msg_type: "interactive", card: input.digest.feishuCard })
+      }
+      payloads.push({ msg_type: "text", content: { text } })
 
       let lastError = ""
       for (const payload of payloads) {

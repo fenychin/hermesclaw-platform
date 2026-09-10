@@ -122,4 +122,16 @@ describe("markdownToFeishuCard", () => {
     const huge = Array.from({ length: 200 }, (_, i) => `## 标题${i}\n\n${"x".repeat(300)}`).join("\n")
     expect(markdownToFeishuCard(huge)).toBeNull()
   })
+
+  it("外部 header 覆盖自动提取的标题（告警语义色场景）", () => {
+    const card = markdownToFeishuCard("## 报告标题\n\n正文内容", {
+      header: {
+        title: { tag: "plain_text", content: "✅ 任务完成｜每日调研" },
+        template: "green",
+      },
+    })
+    expect(card).not.toBeNull()
+    expect(card?.header?.title.content).toBe("✅ 任务完成｜每日调研")
+    expect(card?.header?.template).toBe("green")
+  })
 })
