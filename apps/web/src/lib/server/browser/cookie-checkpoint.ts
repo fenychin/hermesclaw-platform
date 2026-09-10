@@ -10,9 +10,12 @@
  *   用户表现为"每次打开都是无痕浏览器，每次都要重新登录"。
  *
  * 本模块提供两条互补的持久化通道：
- *   1. startCookieCheckpoint() —— 会话存续期间每 60s 增量 checkpoint（默认实现，
+ *   1. startCookieCheckpoint() —— 会话存续期间每 15s 增量 checkpoint（默认实现，
  *      与前端行为解耦，刷新/关标签/网络抖动都不会丢）；
  *   2. persistStorageState()   —— 显式一次性写入，供 stop / reaper / close 路径复用。
+ *   3. persistLastUrl()        —— 记录会话当前页面 URL（LiveBrowserSession.lastUrl），
+ *      支撑"重开面板恢复上次页面"。与 cookie 回写解耦：只导航未登录时 cookie 不变，
+ *      但页面 URL 仍必须被记录（详见该函数注释）。
  *
  * 安全约束：
  *   - 加密 key 由 (workspaceId, ownerUserId) 派生，与解密侧完全一致；

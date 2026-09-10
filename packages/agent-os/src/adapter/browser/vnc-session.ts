@@ -376,7 +376,7 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     }
   }
 
-  // 3. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
+  // 6. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
   let _currentUrl: string = page.url()
 
   /**
@@ -400,7 +400,7 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     }
   }
 
-  // 4. 返回 BrowserSession 接口（与 playwright-session.ts 实现一致）
+  // 7. 返回 BrowserSession 接口（与 playwright-session.ts 实现一致）
   const session: BrowserSession = {
     sessionId: sessionId ?? "", // 由调用方通过 deps.sessionId 注入
     currentUrl: _currentUrl,
@@ -593,7 +593,7 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
     },
   }
 
-  // 6. 持续跟踪当前页面 URL（供 apps/web 周期 checkpoint 落库 LiveBrowserSession.lastUrl）
+  // 8. 持续跟踪当前页面 URL（供 apps/web 周期 checkpoint 落库 LiveBrowserSession.lastUrl）
   //
   //    2026-09-11：此前只在 goto / click / getContent 这几个**API 调用**里更新 currentUrl。
   //    但动态浏览器的主要用法是用户在 VNC 画面里**自己点链接、跳转、开新标签**，

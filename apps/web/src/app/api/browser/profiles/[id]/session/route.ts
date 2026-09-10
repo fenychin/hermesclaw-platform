@@ -605,7 +605,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         // ─── 2026-09-10 根因修复：启动周期性 Cookie checkpoint（三种模式统一） ───
         // 背景：此前登录态只在"用户显式关闭面板"时回写，刷新/关标签/容器重启/会话过期
         //   全部丢失；VNC 模式 close() 恒返回 {} → 从未回写过。
-        // 现在会话成功启动后立即挂 60s 周期 checkpoint，与前端行为完全解耦。
+        // 现在会话成功启动后立即挂 15s 周期 checkpoint，与前端行为完全解耦。
         try {
           const startedHandle = getSessionRegistry().get(sessionId)
           if (startedHandle) {
