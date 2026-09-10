@@ -216,18 +216,34 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
-  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ---- */
+  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ----
+   * 事故修复（2026-09-10，生产 agent-004/006/008/010 详情页整页报错）：
+   *   原 queryKey 与 /brain/connectors 页面、知识库上传视图共用 ["brain-connectors"]，
+   *   但那两处 queryFn 直接把接口信封对象 { connectors, grouped, totalCount } 写进
+   *   同一 key（React Query 只按 key 共享缓存，不校验形状）。本页首帧因此可能拿到
+   *   对象而非数组，`allConnectors?.find(...)` 抛 "?.find is not a function"
+   *   （可选链只对 null/undefined 短路，对对象不短路）→ 触发 app/error.tsx 整页报错。
+   *   修复：① 本页改用子 key，形状只由本页决定（invalidateQueries 前缀匹配依旧生效）；
+   *         ② queryFn 加数组兜底，接口返回非数组时退化为空列表而非崩溃。
+   *   回归测试：__tests__/agent-detail-connectors-cache.test.tsx
+   */
   const { data: allConnectors } = useQuery({
-    queryKey: ["brain-connectors"],
+    queryKey: ["brain-connectors", "agent-detail"],
     queryFn: async () => {
       const json = await apiClient.getBrainConnectors();
-      return (json?.connectors ?? []) as Array<{
+      const list = json?.connectors;
+      return (Array.isArray(list) ? list : []) as Array<{
         id: string; name: string; description: string; iconEmoji: string;
         category: string; status: string;
       }>;
     },
     staleTime: 60_000,
   });
+
+  // 渲染期兜底：缓存里的形状不可全信（历史遗留 key 别名仍可能写入信封对象），
+  // 非数组一律按空列表处理 —— `obj?.find(...)` 不会因可选链短路而报
+  // "?.find is not a function"，这正是 2026-09-10 生产事故的崩溃点。
+  const connectorOptions = Array.isArray(allConnectors) ? allConnectors : [];
 
   /* ---- 运行日志 ---- */
   const { data: logs, isLoading: logsLoading, isError: logsError } = useQuery({
@@ -984,7 +1000,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             {currentConnectors.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {currentConnectors.map((connId, i) => {
-                  const conn = allConnectors?.find((c) => c.id === connId);
+                  const conn = connectorOptions.find((c) => c.id === connId);
                   return (
                     <div
                       key={connId}
@@ -1025,13 +1041,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             )}
 
             {/* 连接器选择器 */}
-            {allConnectors && allConnectors.length > 0 && (
+            {connectorOptions.length > 0 && (
               <div className="bg-accent/10 border-border rounded-lg border p-4 space-y-3">
                 <h4 className="text-foreground text-xs font-semibold">
                   已安装连接器
                 </h4>
                 <div className="max-h-48 overflow-y-auto space-y-2">
-                  {allConnectors
+                  {connectorOptions
                     .filter((c) => !currentConnectors.includes(c.id))
                     .map((conn) => (
                       <div
