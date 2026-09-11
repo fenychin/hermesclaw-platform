@@ -410,11 +410,21 @@ services:
       # 隔离服务令牌（2026-09-10 安全加固）：8081 不发布到宿主机，此令牌是
       # "同 Docker 网络横向移动"的第二道闸；必须与 app 容器的同名变量一致。
       - BROWSER_VNC_CLEAR_TOKEN=${BROWSER_VNC_CLEAR_TOKEN:-}
-      # 僵尸锁策略（2026-09-10，按用户反馈"关闭后 10 秒内要能再打开"调优）：
-      #   BROWSER_VNC_NO_CLIENT_GRACE  无 VNC 客户端连接的宽限秒数（默认 10s）
+      # 僵尸锁策略（2026-09-11 事故复修：不要把"无 VNC 客户端"当成唯一信号）：
+      #   ⚠️ 2026-09-10 曾按"关闭后 10 秒内要能再打开"把 NO_CLIENT_GRACE 调到 10s，
+      #      结果把**活着的会话**误杀：noVNC 画面因切标签页/网络抖动/面板重新挂载而短暂
+      #      断开（实测用户会话 11:18:2x 断开、11:19:46 重连，锁已在 11:18:3x 被回收），
+      #      而应用侧心跳一直正常。锁被抽走后用户再打开面板就会重新 acquire →
+      #      pkill chromium → 页面消失（"不停跳出新页面"）+ 刚登录的状态被抹掉
+      #      （"无法保存 cookie"）。
+      #   现在僵尸判定必须**两个信号同时超时**：
+      #   BROWSER_VNC_NO_CLIENT_GRACE  无 VNC 客户端连接的宽限秒数（默认 180s）
+      #   BROWSER_VNC_REFRESH_GRACE    且连续无 acquire/refresh 续期的秒数（默认 120s；
+      #                                应用侧心跳 15s 一次，故该值可靠区分"暂时断开"与"会话已死"）
       #   BROWSER_VNC_WATCHDOG_INTERVAL 看门狗检查间隔（默认 5s）
       #   BROWSER_VNC_MAX_LOCK_TTL      单次锁 TTL 上限（默认 600s，防长期占位）
-      - BROWSER_VNC_NO_CLIENT_GRACE=${BROWSER_VNC_NO_CLIENT_GRACE:-10}
+      - BROWSER_VNC_NO_CLIENT_GRACE=${BROWSER_VNC_NO_CLIENT_GRACE:-180}
+      - BROWSER_VNC_REFRESH_GRACE=${BROWSER_VNC_REFRESH_GRACE:-120}
       - BROWSER_VNC_WATCHDOG_INTERVAL=${BROWSER_VNC_WATCHDOG_INTERVAL:-5}
       - BROWSER_VNC_MAX_LOCK_TTL=${BROWSER_VNC_MAX_LOCK_TTL:-600}
       # Chromium 启动参数优化（2026-08-08）：

@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { persistStorageState, startCookieCheckpoint, persistLastUrl } from "../cookie-checkpoint"
-import { decryptCookies } from "@/lib/server/browser-cookie-crypto"
+import { decryptCookies, encryptCookies } from "@/lib/server/browser-cookie-crypto"
 
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -24,11 +24,14 @@ vi.mock("@/lib/server/audit", () => ({
 
 const mockProfileUpdate = vi.fn()
 const mockLiveSessionUpdateMany = vi.fn()
+const mockProfileFindUnique = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     browserProfile: {
       update: (...args: unknown[]) => mockProfileUpdate(...args),
+      // 2026-09-11：累加式合并前需读回既有登录态
+      findUnique: (...args: unknown[]) => mockProfileFindUnique(...args),
     },
     liveBrowserSession: {
       updateMany: (...args: unknown[]) => mockLiveSessionUpdateMany(...args),
@@ -54,6 +57,8 @@ function storageStateWithCookie(name = "SID", value = "v1"): string {
 beforeEach(() => {
   mockProfileUpdate.mockReset().mockResolvedValue({})
   mockLiveSessionUpdateMany.mockReset().mockResolvedValue({ count: 1 })
+  // 默认：该 profile 尚无已存登录态（多数用例只关心"首次写入"）
+  mockProfileFindUnique.mockReset().mockResolvedValue({ encryptedCookies: null })
 })
 
 afterEach(() => {
@@ -225,5 +230,108 @@ describe("startCookieCheckpoint × lastUrl", () => {
       .toBe("https://example.com/b")
 
     cp.stop()
+  })
+})
+
+/**
+ * 累加式合并（2026-09-11 用户实测「无法保存cookie」的根因回归测试）
+ *
+ * 架构前提：每次建立会话都会 /session/acquire —— 物理删 Cookie 文件 + 重启 Chromium，
+ * 容器 cookie 罐每次都是空的，登录态**完全依赖**这里存下来的快照。
+ * 旧的"整体覆盖"策略会让一份"登出状态"的快照把真正登录成功的快照抹掉，
+ * 于是用户每次打开都是未登录。下面几条锁死修复后的语义。
+ */
+describe("persistStorageState × 累加式合并", () => {
+  /** 读回本次写库的密文并解密，便于断言最终存储内容 */
+  function storedState(): { cookies: Array<Record<string, unknown>>; origins: unknown[] } {
+    const args = mockProfileUpdate.mock.calls.at(-1)?.[0] as { data: { encryptedCookies: string } }
+    return JSON.parse(decryptCookies(args.data.encryptedCookies, BASE.workspaceId, BASE.ownerUserId))
+  }
+
+  function encryptedExisting(json: string): void {
+    mockProfileFindUnique.mockResolvedValue({
+      encryptedCookies: encryptCookies(json, BASE.workspaceId, BASE.ownerUserId),
+    })
+  }
+
+  const loginCookie = (domain: string, name = "SESSIONID", value = "logged-in") => ({
+    name,
+    value,
+    domain,
+    path: "/",
+    expires: -1,
+  })
+
+  it("旧登录态不被「只含无关 cookie 的新快照」覆盖（用户症状的直接回归）", async () => {
+    encryptedExisting(JSON.stringify({ cookies: [loginCookie(".siteA.com")], origins: [] }))
+    // 本次会话是全新容器：只留下 consent/analytics，用户根本没登录
+    const incoming = JSON.stringify({
+      cookies: [{ name: "_consent", value: "1", domain: ".siteB.com", path: "/", expires: -1 }],
+      origins: [],
+    })
+
+    const result = await persistStorageState({ ...BASE, storageState: incoming, reason: "checkpoint" })
+
+    expect(result.persisted).toBe(true)
+    expect(result.cookieCount).toBe(2)
+    const stored = storedState()
+    expect(stored.cookies.map((c) => c.name).sort()).toEqual(["SESSIONID", "_consent"])
+    expect(stored.cookies.find((c) => c.name === "SESSIONID")?.value).toBe("logged-in")
+  })
+
+  it("同键以新快照为准（站点下发了新值）", async () => {
+    encryptedExisting(JSON.stringify({ cookies: [loginCookie(".siteA.com", "SID", "old")], origins: [] }))
+    const incoming = JSON.stringify({ cookies: [loginCookie(".siteA.com", "SID", "new")], origins: [] })
+
+    await persistStorageState({ ...BASE, storageState: incoming, reason: "checkpoint" })
+
+    const stored = storedState()
+    expect(stored.cookies).toHaveLength(1)
+    expect(stored.cookies[0].value).toBe("new")
+  })
+
+  it("显式登出（空值）必须删除旧 cookie，绝不能被旧值复活", async () => {
+    encryptedExisting(JSON.stringify({ cookies: [loginCookie(".siteA.com")], origins: [] }))
+    const incoming = JSON.stringify({
+      cookies: [{ name: "SESSIONID", value: "", domain: ".siteA.com", path: "/", expires: -1 }],
+      origins: [],
+    })
+
+    // cookieCount=1 让"空快照跳过"分支不生效，走真正的合并逻辑
+    await persistStorageState({ ...BASE, storageState: incoming, reason: "checkpoint" })
+
+    expect(storedState().cookies.find((c) => c.name === "SESSIONID")).toBeUndefined()
+  })
+
+  it("已过期的旧 cookie 自然淘汰；localStorage(origins) 按 origin 并集合并", async () => {
+    const past = Math.floor(Date.now() / 1000) - 60
+    encryptedExisting(
+      JSON.stringify({
+        cookies: [{ ...loginCookie(".dead.com", "STALE"), expires: past }],
+        origins: [{ origin: "https://app.example.com", localStorage: [{ name: "token", value: "t1" }] }],
+      }),
+    )
+    const incoming = JSON.stringify({
+      cookies: [loginCookie(".live.com", "LIVE")],
+      origins: [{ origin: "https://app.example.com", localStorage: [{ name: "theme", value: "dark" }] }],
+    })
+
+    await persistStorageState({ ...BASE, storageState: incoming, reason: "checkpoint" })
+
+    const stored = storedState()
+    expect(stored.cookies.map((c) => c.name)).toEqual(["LIVE"])
+    const origin = stored.origins[0] as { localStorage: Array<{ name: string }> }
+    expect(origin.localStorage.map((e) => e.name).sort()).toEqual(["theme", "token"])
+  })
+
+  it("既有登录态读取失败 → 退化为只写新快照，不抛错", async () => {
+    mockProfileFindUnique.mockRejectedValue(new Error("db down"))
+    const result = await persistStorageState({
+      ...BASE,
+      storageState: storageStateWithCookie("SID", "v1"),
+      reason: "checkpoint",
+    })
+    expect(result.persisted).toBe(true)
+    expect(result.cookieCount).toBe(1)
   })
 })

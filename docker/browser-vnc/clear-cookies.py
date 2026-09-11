@@ -67,8 +67,24 @@ DEFAULT_LOCK_TTL_SECONDS = 40 * 60
 #   2026-09-10 二次调优（用户反馈"3-4 分钟太久，关闭后 10 秒内要能再打开"）：
 #     NO_CLIENT_GRACE 默认 180s → **10s**，看门狗间隔 15s → 5s，
 #     即最坏 ~15s 内释放（noVNC 断开 → websockify 到 5900 的连接同时关闭 → 计时开始）。
+#
+#   ⚠️ 2026-09-11 事故复修（上面那次"10s"调优本身是错的，必须读完整）：
+#     只用"无 VNC 客户端连接"这一个信号判定僵尸锁，会把**活着的会话**误杀：
+#       noVNC 画面因标签页切换/网络抖动/面板重新挂载而短暂断开是完全正常的（实测用户
+#       会话 11:17 建立后，11:18:2x 断开、11:19:46 面板重新拉取 vnc/credentials 重连，
+#       而锁已在 11:18:3x 被回收），后端此时仍在正常心跳。
+#     锁被抽走后，用户下一次打开面板就会重新 acquire → **pkill chromium** →
+#     浏览器整个重启：正在看的页面消失（用户描述为"不停跳出新页面"），
+#     刚完成的登录还没等到 15s checkpoint 就被抹掉（用户描述为"无法保存 cookie"）。
+#     正确的僵尸判定必须同时看两个信号：
+#       ① 5900 端口连续 NO_CLIENT_GRACE_SECONDS 没有 ESTABLISHED 连接；
+#       ② 并且锁连续 REFRESH_GRACE_SECONDS 没有被 acquire/refresh 续期。
+#     应用侧只要还活着就每 15s 心跳续期一次，因此②能可靠区分"客户端暂时断开"与
+#     "会话真的没了"，同时仍然能在客户端消失后（心跳停止）及时释放锁，不阻塞其他账号。
 MAX_LOCK_TTL_SECONDS = int(os.environ.get("BROWSER_VNC_MAX_LOCK_TTL", "600"))
-NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "10"))
+NO_CLIENT_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_NO_CLIENT_GRACE", "180"))
+# 续期静默阈值：必须明显大于应用侧心跳间隔（15s），又远小于用户可感知的等待上限。
+REFRESH_GRACE_SECONDS = int(os.environ.get("BROWSER_VNC_REFRESH_GRACE", "120"))
 WATCHDOG_INTERVAL_SECONDS = int(os.environ.get("BROWSER_VNC_WATCHDOG_INTERVAL", "5"))
 VNC_TCP_PORT = 5900
 
@@ -88,6 +104,10 @@ _lock_state = {
     "expiresAt": 0.0,
     # 最近一次观察到 VNC 客户端连接的时刻（0 = 尚未观察过）
     "lastClientSeenAt": 0.0,
+    # 最近一次被应用侧 acquire/refresh 续期的时刻（0 = 尚未续期过）
+    # 2026-09-11：僵尸锁判定必须同时看"无客户端"与"无人续期"两个信号，
+    # 否则会把"noVNC 短暂断开但会话仍活着"的锁误杀（见文件头事故说明）。
+    "lastRefreshAt": 0.0,
 }
 
 
@@ -111,7 +131,13 @@ def _has_established_connection(port):
 
 
 def _lock_watchdog():
-    """后台线程：释放"没有 VNC 客户端"的僵尸锁，避免单体阻塞所有账号。"""
+    """后台线程：释放**真正**的僵尸锁（既无 VNC 客户端、又无人续期），避免阻塞所有账号。
+
+    2026-09-11 修复：此前只看"无 VNC 客户端连接"就回收，会把仍然活着的会话误杀 ——
+    noVNC 画面短暂断开（切标签页/网络抖动/面板重新挂载）后，后端仍在心跳续期，
+    锁却被抽走，导致用户下次打开面板时重新 acquire → pkill chromium → 页面消失、登录丢失。
+    现在必须**两个信号同时超时**才回收，其中一个（续期）直接对应"应用侧会话是否还活着"。
+    """
     while True:
         time.sleep(WATCHDOG_INTERVAL_SECONDS)
         try:
@@ -125,22 +151,27 @@ def _lock_watchdog():
                     _lock_state["lastClientSeenAt"] = time.time()
                 continue
 
+            now = time.time()
             with _lock_guard:
                 seen = _lock_state["lastClientSeenAt"]
+                refreshed = _lock_state["lastRefreshAt"]
                 if seen == 0.0:
                     # 持有锁但从未见到客户端：从此刻开始计时（给 noVNC 建连留出窗口）
-                    _lock_state["lastClientSeenAt"] = time.time()
+                    _lock_state["lastClientSeenAt"] = now
                     continue
-                idle = time.time() - seen
-                if idle > NO_CLIENT_GRACE_SECONDS:
+                idle_client = now - seen
+                # 从未续期过（0）时按"刚续期"处理，避免老锁在新字段上线后被立刻误判
+                idle_refresh = now - refreshed if refreshed > 0.0 else 0.0
+                if idle_client > NO_CLIENT_GRACE_SECONDS and idle_refresh > REFRESH_GRACE_SECONDS:
                     print(
-                        f"[vnc-lock] 僵尸锁回收：{int(idle)}s 无 VNC 客户端连接，"
-                        f"自动释放 holder={holder}"
+                        f"[vnc-lock] 僵尸锁回收：{int(idle_client)}s 无 VNC 客户端连接且 "
+                        f"{int(idle_refresh)}s 无续期，自动释放 holder={holder}"
                     )
                     _lock_state["sessionId"] = None
                     _lock_state["profileId"] = None
                     _lock_state["expiresAt"] = 0.0
                     _lock_state["lastClientSeenAt"] = 0.0
+                    _lock_state["lastRefreshAt"] = 0.0
         except Exception as exc:  # 看门狗自身绝不退出
             print("[vnc-lock] watchdog 异常（忽略并继续）:", exc)
 
@@ -188,6 +219,7 @@ def _lock_snapshot():
             _lock_state["profileId"] = None
             _lock_state["expiresAt"] = 0.0
             _lock_state["lastClientSeenAt"] = 0.0
+            _lock_state["lastRefreshAt"] = 0.0
         return None, 0
 
 
@@ -295,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
             _lock_state["expiresAt"] = time.time() + ttl_seconds
             # 无客户端看门狗从"取得锁"这一刻开始计时：若 noVNC 一直没连上，等于没人用
             _lock_state["lastClientSeenAt"] = time.time()
+            # 取锁也算一次续期：僵尸判定需要"无客户端 + 无续期"同时成立
+            _lock_state["lastRefreshAt"] = time.time()
             print(
                 f"[vnc-lock] 已独占：sessionId={session_id} profileId={profile_id} "
                 f"ttl={ttl_seconds}s（请求值 {requested_ttl}s）"
@@ -322,6 +356,9 @@ class Handler(BaseHTTPRequestHandler):
                 holder = _lock_state["sessionId"]
             else:
                 _lock_state["expiresAt"] = time.time() + ttl_seconds
+                # 2026-09-11：续期时刻是"应用侧会话仍活着"的直接证据，
+                # 僵尸看门狗必须据此放行（否则 noVNC 短暂断开就会误杀活锁）。
+                _lock_state["lastRefreshAt"] = time.time()
                 # 续期不清零 lastClientSeenAt：无客户端看门狗仍按"真实连接"判定僵尸
                 holder = None
         if holder is not None:
@@ -339,6 +376,7 @@ class Handler(BaseHTTPRequestHandler):
                 _lock_state["profileId"] = None
                 _lock_state["expiresAt"] = 0.0
                 _lock_state["lastClientSeenAt"] = 0.0
+                _lock_state["lastRefreshAt"] = 0.0
             else:
                 released = False
         if released:
@@ -360,7 +398,7 @@ if __name__ == "__main__":
         print("[clear-cookies] 警告：BROWSER_VNC_CLEAR_TOKEN 未配置 → 无鉴权模式（生产必须配置）")
     print(
         f"[clear-cookies] 锁策略：TTL 上限 {MAX_LOCK_TTL_SECONDS}s；"
-        f"无 VNC 客户端 {NO_CLIENT_GRACE_SECONDS}s 即回收僵尸锁"
+        f"僵尸锁判定 = 无 VNC 客户端 {NO_CLIENT_GRACE_SECONDS}s 且 无续期 {REFRESH_GRACE_SECONDS}s"
     )
     # 僵尸锁看门狗（daemon：主线程退出即结束）
     threading.Thread(target=_lock_watchdog, name="lock-watchdog", daemon=True).start()

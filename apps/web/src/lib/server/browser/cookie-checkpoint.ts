@@ -32,7 +32,7 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types/harness"
-import { encryptCookies } from "@/lib/server/browser-cookie-crypto"
+import { encryptCookies, decryptCookies } from "@/lib/server/browser-cookie-crypto"
 
 /**
  * checkpoint 默认间隔。
@@ -158,7 +158,142 @@ function parseStorageState(storageState: string): { cookieCount: number } | null
 }
 
 /**
- * 把一份 storageState 快照加密写回 BrowserProfile.encryptedCookies。
+ * 合并两份 storageState（累加式记忆），而不是用新快照整体覆盖旧快照。
+ *
+ * 为什么必须合并（2026-09-11 用户实测「无法保存cookie」的根因）：
+ *   架构上每建立一次会话都会 /session/acquire —— 物理删除 Cookie 文件 + 重启 Chromium，
+ *   容器里的 cookie 罐每次都是空的，登录态**完全依赖**回注这里存下来的快照。
+ *   而一份 storageState 只描述"这次会话去过哪些站点"。旧的「整体覆盖 + 仅当 cookieCount===0 才跳过」
+ *   策略有两处致命缺陷：
+ *     ① 几乎任何页面都会留下 consent/analytics 等无关 cookie，所以 cookieCount 从不为 0，
+ *        那个"空快照保护"形同虚设；
+ *     ② 于是用户在**登出状态**下结束会话（例如停在某个登录页）时，这份"什么都没有"的快照会
+ *        把上一次真正登录成功保存的快照**整体覆盖掉** → 之后每次打开都是未登录，
+ *        用户看到的就是"cookie 根本存不下来"。
+ *
+ * 合并语义：
+ *   - 键为 name|domain|path；同键以**新快照**为准（站点改过的 cookie 立即生效）；
+ *   - 新快照里**没出现**的旧 cookie 予以保留（本次会话没去过那个站点，无权判定它失效）；
+ *   - 新快照里出现但值为空或已过期的同键 cookie 视为**显式登出/失效**，从合并结果中删除
+ *     （否则用户主动登出后会被旧 cookie 复活，那是更糟的安全问题）。
+ */
+function isCookieAlive(cookie: { expires?: unknown }, nowSec: number): boolean {
+  const exp = typeof cookie.expires === "number" ? cookie.expires : undefined
+  // Playwright 约定：-1 表示 session cookie；undefined 同理视为会话内有效
+  if (exp === undefined || exp < 0) return true
+  return exp > nowSec
+}
+
+function cookieKey(cookie: { name?: unknown; domain?: unknown; path?: unknown }): string {
+  const name = typeof cookie.name === "string" ? cookie.name : ""
+  const domain = typeof cookie.domain === "string" ? cookie.domain : ""
+  const path = typeof cookie.path === "string" ? cookie.path : "/"
+  return `${name}|${domain}|${path}`
+}
+
+interface StorageStateLike {
+  cookies: Array<Record<string, unknown>>
+  origins: Array<Record<string, unknown>>
+}
+
+export function mergeStorageStates(
+  existing: StorageStateLike,
+  incomingJson: string,
+): { mergedJson: string; cookieCount: number; carriedOver: number; invalidated: number } {
+  const incoming = JSON.parse(incomingJson) as { cookies?: unknown; origins?: unknown }
+  const incomingCookies = Array.isArray(incoming.cookies)
+    ? (incoming.cookies as Array<Record<string, unknown>>)
+    : []
+  const incomingOrigins = Array.isArray(incoming.origins)
+    ? (incoming.origins as Array<Record<string, unknown>>)
+    : []
+
+  const nowSec = Math.floor(Date.now() / 1000)
+  const map = new Map<string, Record<string, unknown>>()
+  let carriedOver = 0
+  for (const c of existing.cookies) {
+    if (isCookieAlive(c, nowSec)) {
+      map.set(cookieKey(c), c)
+      carriedOver += 1
+    }
+  }
+
+  let invalidated = 0
+  for (const c of incomingCookies) {
+    const key = cookieKey(c)
+    const value = typeof c.value === "string" ? c.value : ""
+    // 显式失效：站点用「空值 + 已过期」下发登出 → 必须删掉旧 cookie，绝不能被旧值复活
+    if (value === "" || !isCookieAlive(c, nowSec)) {
+      if (map.delete(key)) invalidated += 1
+      continue
+    }
+    map.set(key, c)
+  }
+
+  // origins（localStorage）按 origin 合并：同一 origin 以新值为准并集
+  const originMap = new Map<string, Record<string, unknown>>()
+  for (const o of existing.origins) {
+    const origin = typeof o.origin === "string" ? o.origin : ""
+    if (origin) originMap.set(origin, o)
+  }
+  for (const o of incomingOrigins) {
+    const origin = typeof o.origin === "string" ? o.origin : ""
+    if (!origin) continue
+    const prev = originMap.get(origin)
+    const prevLs = Array.isArray(prev?.localStorage) ? (prev?.localStorage as Array<Record<string, unknown>>) : []
+    const nextLs = Array.isArray(o.localStorage) ? (o.localStorage as Array<Record<string, unknown>>) : []
+    const lsMap = new Map<string, Record<string, unknown>>()
+    for (const e of prevLs) {
+      const n = typeof e.name === "string" ? e.name : ""
+      if (n) lsMap.set(n, e)
+    }
+    for (const e of nextLs) {
+      const n = typeof e.name === "string" ? e.name : ""
+      if (n) lsMap.set(n, e)
+    }
+    originMap.set(origin, { origin, localStorage: [...lsMap.values()] })
+  }
+
+  const cookies = [...map.values()]
+  return {
+    mergedJson: JSON.stringify({ cookies, origins: [...originMap.values()] }),
+    cookieCount: cookies.length,
+    carriedOver,
+    invalidated,
+  }
+}
+
+/**
+ * 读取并解密该 profile 已保存的登录态（失败一律按"空"处理，绝不因此中断持久化）。
+ */
+async function loadExistingStorageState(
+  profileDbId: string,
+  workspaceId: string,
+  ownerUserId: string,
+): Promise<StorageStateLike> {
+  try {
+    const row = await prisma.browserProfile.findUnique({
+      where: { id: profileDbId },
+      select: { encryptedCookies: true },
+    })
+    if (!row?.encryptedCookies) return { cookies: [], origins: [] }
+    const json = decryptCookies(row.encryptedCookies, workspaceId, ownerUserId)
+    const parsed = JSON.parse(json) as { cookies?: unknown; origins?: unknown }
+    return {
+      cookies: Array.isArray(parsed?.cookies) ? (parsed.cookies as Array<Record<string, unknown>>) : [],
+      origins: Array.isArray(parsed?.origins) ? (parsed.origins as Array<Record<string, unknown>>) : [],
+    }
+  } catch (err) {
+    logger.warn("[cookie-checkpoint] 读取既有登录态失败（按空处理并继续）", {
+      profileDbId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { cookies: [], origins: [] }
+  }
+}
+
+/**
+ * 把一份 storageState 快照**合并**进 BrowserProfile.encryptedCookies。
  *
  * 不抛错：调用方（stop / reaper / checkpoint）不应因为持久化失败而中断主流程，
  * 但失败会写 logger.error 便于告警。
@@ -175,13 +310,27 @@ export async function persistStorageState(
     })
     return { persisted: false, cookieCount: 0, skippedReason: "invalid_json" }
   }
-  // 空 cookie 快照绝不回写：否则新会话尚未登录时会把上一次已保存的登录态抹掉
+  // 空 cookie 快照不写库：没有任何新信息可合并（旧登录态会被 loadExisting 原样保留）
   if (parsed.cookieCount === 0) {
     return { persisted: false, cookieCount: 0, skippedReason: "empty_cookies" }
   }
 
+  // 累加式合并：旧登录态保留 + 新快照覆盖同键 + 显式失效的键删除
+  const existing = await loadExistingStorageState(input.profileDbId, input.workspaceId, input.ownerUserId)
+  const mergeCandidates = (() => {
+    try {
+      return mergeStorageStates(existing, input.storageState)
+    } catch (err) {
+      logger.warn("[cookie-checkpoint] 合并登录态失败，退化为直接使用新快照", {
+        sessionId: input.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      return { mergedJson: input.storageState, cookieCount: parsed.cookieCount, carriedOver: 0, invalidated: 0 }
+    }
+  })()
+
   try {
-    const encrypted = encryptCookies(input.storageState, input.workspaceId, input.ownerUserId)
+    const encrypted = encryptCookies(mergeCandidates.mergedJson, input.workspaceId, input.ownerUserId)
     await prisma.browserProfile.update({
       where: { id: input.profileDbId },
       data: { encryptedCookies: encrypted },
@@ -193,7 +342,7 @@ export async function persistStorageState(
       reason: input.reason,
       error: err instanceof Error ? err.message : String(err),
     })
-    return { persisted: false, cookieCount: parsed.cookieCount, skippedReason: "db_error" }
+    return { persisted: false, cookieCount: mergeCandidates.cookieCount, skippedReason: "db_error" }
   }
 
   const riskLevel: AuditRiskLevel = "high"
@@ -202,7 +351,10 @@ export async function persistStorageState(
     action: "browser.cookies.persist",
     targetType: "browser_profile",
     targetId: input.profileId,
-    detail: `session=${input.sessionId} cookieCount=${parsed.cookieCount} reason=${input.reason}`,
+    detail:
+      `session=${input.sessionId} cookieCount=${mergeCandidates.cookieCount} ` +
+      `incoming=${parsed.cookieCount} carriedOver=${mergeCandidates.carriedOver} ` +
+      `invalidated=${mergeCandidates.invalidated} reason=${input.reason}`,
     riskLevel,
     workspaceId: input.workspaceId,
     triggeredBy: "system",
@@ -211,10 +363,13 @@ export async function persistStorageState(
   logger.info("[cookie-checkpoint] 登录态已回写 BrowserProfile", {
     sessionId: input.sessionId,
     profileId: input.profileId,
-    cookieCount: parsed.cookieCount,
+    cookieCount: mergeCandidates.cookieCount,
+    incoming: parsed.cookieCount,
+    carriedOver: mergeCandidates.carriedOver,
+    invalidated: mergeCandidates.invalidated,
     reason: input.reason,
   })
-  return { persisted: true, cookieCount: parsed.cookieCount }
+  return { persisted: true, cookieCount: mergeCandidates.cookieCount }
 }
 
 export interface StartCookieCheckpointInput {
