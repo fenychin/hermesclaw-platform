@@ -131,4 +131,22 @@ if [ "$rc" -ne 0 ]; then
 fi
 
 echo "=== 构建成功: hermesclaw-app:$SHA ==="
+
+# ── 构建后卫生：回收 BuildKit 缓存 ────────────────────────────────────────────
+# 2026-09-11 实测（不是猜测）：一次构建把 build cache 堆到 17.68GB 后，
+#   dockerd 自身 RSS 达到 4618MB（构建缓存元数据被 dockerd 进程持有），
+#   宿主机 available 只剩 954MB、swap 已用 1110MB，看起来就像内存被吃光；
+#   执行 `docker builder prune -af` 后 dockerd 立刻回落到 1191MB、
+#   available 回到 4308MB、swap 降到 186MB，同时磁盘 20GB → 29GB。
+#   这正是"构建后主机变得脆弱、再来一次操作就 503"的隐藏成因之一。
+# 代价：下一次构建失去增量缓存、更慢（本次实测冷/半冷构建约 13 分钟，仍可接受）。
+# 可用 POST_BUILD_PRUNE=0 显式跳过（例如紧接着还要连build第二个镜像）。
+if [ "${POST_BUILD_PRUNE:-1}" = '1' ]; then
+  echo '=== 构建后卫生：回收 BuildKit 缓存（释放 dockerd 持有的内存 + 磁盘）==='
+  KEEP="${POST_BUILD_PRUNE_KEEP:-2GB}"
+  docker builder prune -f --keep-storage "$KEEP" 2>&1 | tail -2
+  echo "  dockerd 内存: $(grep VmRSS /proc/$(pgrep -x dockerd | head -1)/status 2>/dev/null | tr -s ' ')"
+  echo "  可用内存: $(free -m | awk '/^Mem:/{print $7}')MB  磁盘可用: $(df -h / | awk 'NR==2{print $4}')"
+fi
+
 echo "下一步（不在本脚本内）：verify-image-features.sh 验镜像能力 → 起候选色 → 冒烟 → 切换"
