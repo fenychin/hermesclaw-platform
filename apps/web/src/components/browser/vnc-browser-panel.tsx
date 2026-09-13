@@ -73,6 +73,19 @@ async function loadRFB(): Promise<RFBConstructor> {
 
 type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "error";
 
+/**
+ * 标签页切到后台后，保留 VNC 连接的时长（2026-09-13）。
+ *
+ * 旧实现是"一切走就断"，导致每次切标签都重建 VNC 会话（实测 21 次/小时、
+ * 其中多条只传 0~87 字节），用户看到预览被反复刷新。x11vnc 只在画面变化时推送，
+ * 静止画面几乎不耗带宽，因此保留连接几无成本；这里给 5 分钟宽限，
+ * 超过才断开释放（例如用户真的离开了）。
+ */
+const HIDDEN_DISCONNECT_GRACE_MS = 5 * 60 * 1000;
+
+/** 断线后的自动重连次数上限（超出后提示用户手动重连） */
+const MAX_AUTO_RECONNECTS = 6;
+
 export function VncBrowserPanel({ className }: { className?: string }) {
   const {
     isOpen,
@@ -94,6 +107,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
   const rfbRef = useRef<RFBInstance | null>(null);
   const [connState, setConnState] = useState<ConnectionState>("idle");
   const [retryCount, setRetryCount] = useState(0);
+  /**
+   * 断线自动重连计数（2026-09-13）。
+   * 用 ref 而不是 state：重连定时器不应触发额外渲染，否则 effect 反复重建。
+   */
+  const autoReconnectRef = useRef(0);
+  /** 供 RFB 事件回调读取最新值（事件回调闭包会捕获旧渲染的值） */
+  const isOpenRef = useRef(false);
+  const connectRef = useRef<() => void>(() => {});
   const [requirePassword, setRequirePassword] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const maxRetries = 3;
@@ -146,11 +167,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       //   Xvfb 已开 RANDR、x11vnc 支持该扩展；不支持时会自动忽略，不影响可用性。
       rfb.resizeSession = true;
       rfb.showDotCursor = true;
-      // 质量参数优化（2026-09-08 基于容器内实测二次调优：全屏动画 hextile 4.1Mbps、
-      // raw 全帧 5.8MB 超 11Mbps 公网管道、动画期间 2 核 CPU 打满且 87% 墙钟时间被限流）：
-      // qualityLevel=4：降低 JPEG 质量，显著减少字节量与编码开销（900p 下视觉损失可接受）
-      // compressionLevel=8：提高 zlib 压缩比，用少量编码 CPU 换取更少公网传输字节
-      rfb.qualityLevel = 4;
+      // 质量参数（2026-09-13 三档调优，用户反馈"卡顿很厉害、无法流畅预览"）：
+      //   实测容器帧缓冲是 1280x800（Xvfb 固定模式，SetDesktopSize 未生效），而面板仅
+      //   约 420px 宽 —— 约 2/3 的像素是白传的；再加上访客页面动效，单次会话实测传输
+      //   1.5~10.4 MB，预览自然卡。客户端侧能直接压的就是这两个参数：
+      //     qualityLevel=3：在 4 的基础上再降一档 JPEG 质量，明显减少字节与解码开销；
+      //     compressionLevel=8：保持高压缩比（再往上很吃服务端 CPU，而服务端是 2 核）。
+      //   若嫌画质糊，把 qualityLevel 调回 4 即可（服务端已有 -deferupdate 合帧兜底）。
+      rfb.qualityLevel = 3;
       rfb.compressionLevel = 8;
 
       rfbRef.current = rfb;
@@ -164,6 +188,7 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfbAny.addEventListener("connect", () => {
         setConnState("connected");
         setRetryCount(0);
+        autoReconnectRef.current = 0;
         // 连接成功后立即聚焦 canvas，确保键盘事件能被接收
         // noVNC 的键盘事件监听在 canvas 上，canvas 没有焦点时按键不会触发
         try { rfb.focus(); } catch {}
@@ -179,6 +204,17 @@ export function VncBrowserPanel({ className }: { className?: string }) {
           setConnState("error");
         } else {
           setConnState("disconnected");
+          // 意外断开（服务端重启 / 网络抖动 / WS 被中间层回收）自动重连。
+          // 旧实现在这里只置状态、等"切回前台"才重连 —— 用户看到的是预览空白或卡住，
+          // 只能靠切标签或重开面板来"刷新"，这正是"还在不断刷新/无法流畅预览"的体感来源。
+          // 这里带退避重连（1.5s→8s，最多 MAX_AUTO_RECONNECTS 次），并尊重面板是否仍打开。
+          if (autoReconnectRef.current < MAX_AUTO_RECONNECTS) {
+            const delay = Math.min(1500 * (autoReconnectRef.current + 1), 8000);
+            autoReconnectRef.current += 1;
+            setTimeout(() => {
+              if (isOpenRef.current) connectRef.current();
+            }, delay);
+          }
         }
       });
 
@@ -241,6 +277,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, viewerUrl]);
 
+  // 让 RFB 事件回调始终拿到最新的"面板是否打开"与最新的 connect 实现
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
+
   // 组件卸载时清理
   useEffect(() => {
     return () => {
@@ -248,17 +292,40 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     };
   }, [disconnect]);
 
-  // 页面隐藏时断开（节省资源）
+  // 预览连接的生命周期（2026-09-13 修复"还在不断刷新 / 卡顿 / 无法流畅预览"）
+  //
+  // 旧行为：`document.visibilityState === "hidden"` 时**立即 disconnect**，切回前台才重连。
+  //   实测后果（生产日志）：1 小时内 21 次 /vnc 握手，其中多条会话只传输 0~87 字节
+  //   —— 每一次切标签/切窗口都会把 VNC 会话拆掉重建，用户看到预览被反复"刷新"；
+  //   重连后又要重传整屏，进一步加重卡顿。
+  //
+  // 新行为：
+  //   1) 切走标签**不再立刻断开**：x11vnc 只在画面变化时推送 damage 区域，
+  //      静止画面几乎不占带宽，保留连接几乎无成本；仅在隐藏超过 5 分钟后才断开释放资源。
+  //   2) 切回前台时，若连接已断（idle/disconnected）立即重连。
   useEffect(() => {
+    let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
     const handleVisibility = () => {
-      if (document.visibilityState === "hidden" && rfbRef.current) {
-        disconnect();
-      } else if (document.visibilityState === "visible" && isOpen && viewerUrl && connState === "disconnected") {
-        connect();
+      if (document.visibilityState === "hidden") {
+        if (hiddenTimer) clearTimeout(hiddenTimer);
+        hiddenTimer = setTimeout(() => {
+          if (rfbRef.current) disconnect();
+        }, HIDDEN_DISCONNECT_GRACE_MS);
+      } else {
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
+        }
+        if (isOpen && viewerUrl && (connState === "idle" || connState === "disconnected")) {
+          connect();
+        }
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, viewerUrl, connState]);
 
