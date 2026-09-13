@@ -288,10 +288,20 @@ export function VncBrowserPanel({ className }: { className?: string }) {
   // 心跳：每 15s 一次，用于
   //   ① 续期 LiveBrowserSession.expiresAt（避免会话被回收）
   //   ② **续期共享容器独占锁**（服务端只在有心跳时才续租，客户端消失后锁自然过期）
+  //
+  // 2026-09-13 修复（用户实测「不停刷新 / 页面没了 / 没法登录」的根因之一）：
+  //   此前 tick() 开头有 `if (document.visibilityState !== "visible") return;` ——
+  //   用户一但切到别的标签页/窗口（面板所在的浏览器标签不在前台），心跳就停发。
+  //   后果是连锁的、且全都发生在用户"没在看"的时候：
+  //     心跳停 → 服务端不再续期容器锁 → 僵尸锁看门狗回收锁
+  //     → lastHeartbeatAt 超时 → 会话回收器把会话标记 expired 并关掉浏览器
+  //   等用户切回来，看到的是"页面没了/空白"，再点一下就会新建会话 →
+  //   /session/acquire → pkill chromium（正在进行的登录随之丢失）。
+  //   心跳是服务端判定"客户端还在用"的**唯一**存活信号，绝不能依赖标签页是否在前台。
+  //   （页面真的被关闭时由 pagehide → DELETE 明确结束会话，不靠心跳缺失来推断。）
   useEffect(() => {
     if (!isOpen || !sessionId) return;
     const tick = () => {
-      if (document.visibilityState !== "visible") return;
       fetch(`/api/browser/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -301,7 +311,16 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     };
     tick();
     const iv = setInterval(tick, 15_000);
-    return () => clearInterval(iv);
+    // 切回前台立即补一次心跳：后台期间定时器可能被浏览器节流（Chrome 对后台标签
+    // 会降频到 ≥1min），补一次可让服务端立刻知道客户端回来了。
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [isOpen, sessionId]);
 
   // 页面被关闭/切走时的兜底：尽力通知后端结束会话（keepalive 允许在 unload 中发出）

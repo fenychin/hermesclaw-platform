@@ -427,6 +427,10 @@ services:
       - BROWSER_VNC_REFRESH_GRACE=${BROWSER_VNC_REFRESH_GRACE:-120}
       - BROWSER_VNC_WATCHDOG_INTERVAL=${BROWSER_VNC_WATCHDOG_INTERVAL:-5}
       - BROWSER_VNC_MAX_LOCK_TTL=${BROWSER_VNC_MAX_LOCK_TTL:-600}
+      # 每次建立会话前的残留清理范围（2026-09-13，配合去掉 --incognito）：
+      #   full（默认）= 清空整个 user-data-dir（含 localStorage/IndexedDB/History 等）
+      #   files      = 只删 Cookies/Login Data/Web Data（旧行为，需配 --incognito）
+      - BROWSER_VNC_WIPE_MODE=${BROWSER_VNC_WIPE_MODE:-full}
       # Chromium 启动参数优化（2026-08-08）：
       # 性能相关：
       #   --disable-dev-shm-usage  避免 /dev/shm 不足导致崩溃（用 /tmp 替代）
@@ -455,7 +459,16 @@ services:
       #   --start-url=file:///app/start-page.html   打开极简起始页（搜索栏+登录引导），
       #                                             替代 Chromium 默认新标签页（标签过多）
       #   --disable-session-crashed-bubble --hide-crash-restore-bubble  去掉崩溃恢复干扰标签
-      - CHROMIUM_ARGS=--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-quic --disable-features=AsyncDns,WebDriver --disable-extensions --disable-plugins --disable-sync --disable-translate --disable-background-networking --disable-component-update --metrics-recording-only --disable-pings --media-router=0 --autoplay-policy=no-user-gesture-required --mute-audio --load-extension=/app/stealth-extension --start-url=file:///app/start-page.html --disable-session-crashed-bubble --hide-crash-restore-bubble
+      #
+      # 2026-09-13 重要变更：**去掉 --incognito**（用户连续三次反馈"还是无痕模式/没法登录"）。
+      #   无痕模式下 Chromium 默认阻止第三方 cookie，Google/YouTube 这类站点会在
+      #   登录页反复回跳（用户描述"不停在刷新 + 没法登录"）。隔离性此前靠"无痕 + 删
+      #   Cookies/Login Data/Web Data"三件套实现，去掉无痕后必须换隔离手段：
+      #   clear-cookies.py 的 BROWSER_VNC_WIPE_MODE=full 会在每次建立会话前
+      #   **清空整个 user-data-dir**（localStorage/IndexedDB/Service Worker/History/
+      #   Preferences 一并清除），因此"账户之间不串"依旧成立，且不再依赖无痕。
+      #   若需回退到旧行为：把 --incognito 加回并把 BROWSER_VNC_WIPE_MODE 设为 files。
+      - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-quic --disable-features=AsyncDns,WebDriver --disable-extensions --disable-plugins --disable-sync --disable-translate --disable-background-networking --disable-component-update --metrics-recording-only --disable-pings --media-router=0 --autoplay-policy=no-user-gesture-required --mute-audio --load-extension=/app/stealth-extension --start-url=file:///app/start-page.html --disable-session-crashed-bubble --hide-crash-restore-bubble
       # 浏览器代理（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
       # 格式：socks5://host:port 或 http://host:port
       # 为空时 Chromium 直连（不破坏现有功能）

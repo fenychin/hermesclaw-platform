@@ -43,6 +43,7 @@ import glob
 import hmac
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -50,6 +51,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 COOKIE_DIR = "/root/.chromium-profile/Default"
+PROFILE_DIR = "/root/.chromium-profile"
 COOKIE_PATTERNS = ["Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Web Data", "Web Data-journal"]
 CHROMIUM_PROC_NAME = "chromium"
 
@@ -177,8 +179,42 @@ def _lock_watchdog():
 
 
 def _clear_persistent_credentials():
-    """删除 Chromium 持久化登录态文件（Cookies/Login Data/Web Data）并返回被删文件列表。"""
+    """清空共享容器内的持久化登录态，返回被删条目列表。
+
+    两种模式（由 BROWSER_VNC_WIPE_MODE 控制）：
+
+    - `files`（旧行为）：只删 Cookies / Login Data / Web Data 等 cookie 相关文件。
+      该模式是配合 Chromium `--incognito` 使用的：无痕会话本身不落盘，删掉这几个文件
+      就足以阻断跨账号残留。
+
+    - `full`（2026-09-13 起默认）：把整个 user-data-dir 的内容清空。
+      背景：用户明确要求去掉 `--incognito`（无痕模式下第三方 cookie 被禁，
+      Google/YouTube 这类站点会反复回到登录页，表现为"不停刷新 + 没法登录"）。
+      但去掉无痕后，localStorage / IndexedDB / Service Worker / History / Preferences
+      等**都会落盘**，而只删 cookie 文件无法清除它们 —— 那会造成跨账号数据泄漏，
+      比无痕模式带来的登录问题严重得多。
+      因此这里改为"整目录清空"：不论身份状态藏在哪个文件里都一并清除，
+      隔离性不再依赖"是否无痕"，而是依赖"每次建立会话都从空 profile 开始"。
+      调用时机天然安全：_handle_acquire 先清空、再 _restart_chromium，
+      即清空时 Chromium 一定不在运行。
+    """
+    mode = os.environ.get("BROWSER_VNC_WIPE_MODE", "full").strip().lower()
     deleted = []
+
+    if mode == "full" and os.path.isdir(PROFILE_DIR):
+        for entry in os.listdir(PROFILE_DIR):
+            target = os.path.join(PROFILE_DIR, entry)
+            try:
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target, ignore_errors=True)
+                else:
+                    os.remove(target)
+                deleted.append(target)
+            except OSError:
+                pass
+        return deleted
+
+    # 兼容模式：按文件清单清理（配 --incognito 使用）
     for pattern in COOKIE_PATTERNS:
         full_path = os.path.join(COOKIE_DIR, pattern)
         if os.path.exists(full_path):

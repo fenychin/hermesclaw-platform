@@ -575,12 +575,26 @@ export async function writeDeliverySessionDual(
           }
         }
       } else {
+        // 2026-09-13 修复（用户实测「不停刷新 / 页面没了 / 没法登录」的一环）：
+        //   这里曾无条件写入 status = mapDeliveryStatusToLiveStatus(input.status ?? "active")。
+        //   但调用方（/api/browser/profiles/[id]/session）在浏览器**已经真的起来**之后
+        //   才做双写，而它在 step 388 已把该行置为 "running"；双写传的却是 status:"opening"
+        //   → 映射回 "starting" → **把 running 覆盖回 starting**。
+        //   实测后果：2026-09-11 起所有浏览器会话在库里永远停在 "starting"（3 天无一例外），
+        //   UI/服务端都以为会话没起来，用户重开面板就可能再建会话 →
+        //   /session/acquire → pkill chromium → 正在用的浏览器被重启，登录过程被打断。
+        //   现在改为**单调不回退**：只有映射后的状态比当前状态更靠后才写入，
+        //   其余情况只更新 lastHeartbeatAt（镜像的时效性仍然保留）。
+        const mirrored = mapDeliveryStatusToLiveStatus(input.status ?? "active")
+        const currentRank = LIVE_STATUS_RANK[existing.status] ?? -1
+        const mirroredRank = LIVE_STATUS_RANK[mirrored] ?? -1
+        const mirrorData: { lastHeartbeatAt: Date; status?: string } = { lastHeartbeatAt: new Date() }
+        if (mirroredRank > currentRank) {
+          mirrorData.status = mirrored
+        }
         await prisma.liveBrowserSession.update({
           where: { sessionId: input.deliverySessionId },
-          data: {
-            status: mapDeliveryStatusToLiveStatus(input.status ?? "active"),
-            lastHeartbeatAt: new Date(),
-          },
+          data: mirrorData,
         })
       }
     } catch (err) {
@@ -799,6 +813,25 @@ function mapDeliveryStatusToLiveStatus(deliveryStatus: string): string {
     closed: "stopped",
   }
   return map[deliveryStatus] || "starting"
+}
+
+/**
+ * LiveBrowserSession 生命周期顺序（越大越"靠后"）。
+ *
+ * 2026-09-13 新增：用于让"镜像写入"保持**单调不回退**。
+ *   LiveBrowserSession.status 的真相源是浏览器会话路由（启动成功置 running、
+ *   生命周期收尾置 stopping/stopped/expired/failed）。而 M4 双写只是把投递会话的
+ *   状态**镜像**过来，它的 input.status 往往还是 "opening" → 映射成 "starting"。
+ *   若镜子无条件写入，就会把已经 running 的行打回 starting（见下方调用点的事故说明）。
+ */
+const LIVE_STATUS_RANK: Record<string, number> = {
+  starting: 0,
+  idle: 1,
+  running: 2,
+  stopping: 3,
+  stopped: 4,
+  expired: 4,
+  failed: 4,
 }
 
 // ============================================================
