@@ -2,7 +2,7 @@
  * GET /api/plugins/admin/applications
  *  管理端：入驻申请列表（status 过滤：PENDING | APPROVED | REJECTED，缺省返回全部）。
  * POST /api/plugins/admin/applications
- *  提交入驻申请（社区插件 → 精选晋升）。幂等：同 pluginId 已有 PENDING 则 409。
+ *  提交入驻申请（社区技能 → 精选晋升）。幂等：同 pluginId 已有 PENDING 则 409。
  *
  * 面向对象：仅全局管理员（requireGlobalAdmin）。
  */

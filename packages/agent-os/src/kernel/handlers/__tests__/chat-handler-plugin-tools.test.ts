@@ -1,14 +1,14 @@
 /**
- * 插件工具（install_github_plugin）工具循环测试
+ * 外部技能安装工具（install_github_plugin）工具循环测试
  *
  * 覆盖：
  * 1. 注入 invokePluginTool（无 liveBrowserSessionId）→ tools 含 install_github_plugin，
- *    system prompt 追加插件工具说明
+ *    system prompt 追加外部技能安装工具说明
  * 2. LLM 返回 install_github_plugin tool_call → 分发到 invokePluginTool（而非 invokeBrowserTool），
  *    tool 结果消息追加 → 下一轮纯文本结束
- * 3. 插件工具执行不推送 browser_tool_start/end 帧（呼吸边框仅浏览器工具）
+ * 3. 外部技能安装工具执行不推送 browser_tool_start/end 帧（呼吸边框仅浏览器工具）
  * 4. 未注入 invokePluginTool 且无浏览器会话 → 不注入 tools（向后兼容）
- * 5. 浏览器 + 插件工具共存时按工具名正确分发
+ * 5. 浏览器 + 外部技能安装工具共存时按工具名正确分发
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -97,13 +97,13 @@ async function collectSse(input: ChatInput, deps: ChatHandlerDeps): Promise<stri
 }
 
 const baseInput: ChatInput = {
-  messages: [{ role: "user", content: "帮我安装这个插件 https://github.com/haris-musa/excel-mcp-server" }],
+  messages: [{ role: "user", content: "帮我安装这个外部技能 https://github.com/haris-musa/excel-mcp-server" }],
   workspaceId: "ws-1",
 };
 
-describe("插件工具（install_github_plugin）工具循环", () => {
+describe("外部技能安装工具（install_github_plugin）工具循环", () => {
   // 测试 1
-  it("注入 invokePluginTool 时 tools 含 install_github_plugin，system 追加插件工具说明", async () => {
+  it("注入 invokePluginTool 时 tools 含 install_github_plugin，system 追加外部技能安装工具说明", async () => {
     const { deps, calls } = makeDeps({
       behaviors: [{ type: "text", text: "好的" }],
       invokePluginTool: vi.fn(async () => JSON.stringify({ ok: true })),
@@ -114,7 +114,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
     expect(calls.length).toBeGreaterThanOrEqual(1);
     const toolNames = (calls[0].tools as any[]).map((t) => t.function.name);
     expect(toolNames).toContain("install_github_plugin");
-    expect(calls[0].system).toContain("外部插件安装工具");
+    expect(calls[0].system).toContain("外部技能安装工具");
     expect(calls[0].system).toContain("install_github_plugin(repoUrl, confirm?)");
   });
 
@@ -138,7 +138,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
             },
           ],
         },
-        { type: "text", text: "插件已安装成功" },
+        { type: "text", text: "外部技能已安装成功" },
       ],
       invokePluginTool,
       invokeBrowserTool,
@@ -146,7 +146,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
 
     await collectSse(baseInput, deps);
 
-    // 分发正确：插件工具被调用，浏览器工具未被调用
+    // 分发正确：外部技能安装工具被调用，浏览器工具未被调用
     expect(invokePluginTool).toHaveBeenCalledTimes(1);
     expect(invokePluginTool).toHaveBeenCalledWith({
       toolName: "install_github_plugin",
@@ -170,7 +170,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
   });
 
   // 测试 3
-  it("插件工具执行不推送 browser_tool_start/end 帧", async () => {
+  it("外部技能安装工具执行不推送 browser_tool_start/end 帧", async () => {
     const { deps } = makeDeps({
       behaviors: [
         {
@@ -205,11 +205,11 @@ describe("插件工具（install_github_plugin）工具循环", () => {
 
     expect(calls.length).toBe(1);
     expect(calls[0].tools).toBeUndefined();
-    expect(calls[0].system).not.toContain("外部插件安装工具");
+    expect(calls[0].system).not.toContain("外部技能安装工具");
   });
 
   // 测试 5
-  it("浏览器 + 插件工具共存时按工具名正确分发", async () => {
+  it("浏览器 + 外部技能安装工具共存时按工具名正确分发", async () => {
     const invokePluginTool = vi.fn(async () => JSON.stringify({ ok: true, stage: "preview" }));
     const invokeBrowserTool = vi.fn(async () => JSON.stringify({ ok: true, textSummary: "page" }));
 
@@ -249,7 +249,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
       toolName: "screenshot",
       args: {},
     });
-    // 浏览器工具帧只出现一次（screenshot 那一次），插件工具不产生帧
+    // 浏览器工具帧只出现一次（screenshot 那一次），外部技能安装工具不产生帧
     expect(all.match(/browser_tool_start/g)?.length).toBe(1);
     expect(all.match(/browser_tool_end/g)?.length).toBe(1);
   });
@@ -274,7 +274,7 @@ describe("插件工具（install_github_plugin）工具循环", () => {
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("禁止只给 diff 或代码片段");
   });
 
-  // 默认视觉风格契约：未指定技能/插件/风格时默认 guizang-ppt-skill Style A 电子杂志风
+  // 默认视觉风格契约：未指定技能或风格时默认 guizang-ppt-skill Style A 电子杂志风
   it("HTML_GENERATION_SYSTEM_PROMPT 包含 Style A 电子杂志风默认风格约束", () => {
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("默认风格：电子杂志 × 电子墨水");
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("guizang-ppt-skill");
@@ -282,9 +282,9 @@ describe("插件工具（install_github_plugin）工具循环", () => {
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("墨水经典");
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("#0a0a0b");
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("#f1efea");
-    // 优先级铁律：显式指定的技能/插件/风格 > 预装默认风格（完全让位、禁止叠加）
+    // 优先级铁律：显式指定的技能或风格 > 预装默认风格（完全让位、禁止叠加）
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("优先级铁律");
-    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("用户显式指定的技能/插件/风格 > 本默认风格");
+    expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("用户显式指定的技能或风格 > 本默认风格");
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("一律让位");
     // 默认规则不覆盖用户的显式风格选择
     expect(HTML_GENERATION_SYSTEM_PROMPT).toContain("禁止叠加或覆盖");

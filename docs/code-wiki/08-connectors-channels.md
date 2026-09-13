@@ -221,6 +221,6 @@
 - [06-agents-governance](./06-agents-governance.md) - Agent 与治理
 - [07-chat-search-memory](./07-chat-search-memory.md) - 对话/搜索/记忆
 - [08-connectors-channels](./08-connectors-channels.md) - 连接器与渠道（本篇）
-- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/插件
+- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/外部技能
 - [10-sidecars](./10-sidecars.md) - 周边服务
 - [11-run-deploy](./11-run-deploy.md) - 运行与部署

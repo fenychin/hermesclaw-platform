@@ -7,7 +7,7 @@ import { computeSubmenuPlacement } from "@/hooks/use-submenu-position";
  *
  * 背景（2026-08-29 修复）：
  *   一级菜单（`+` 主菜单）已通过 useSmartPosition 在视口底部时向上展开，
- *   但二级子菜单（连接器 / 插件 / 浏览器）仍硬编码 `top: rect.top - 4`
+ *   但二级子菜单（连接器 / 外部技能 / 浏览器）仍硬编码 `top: rect.top - 4`
  *   向下展开，导致子菜单底部被窗口边缘或 chat 对话框遮挡。
  *
  * 修复：

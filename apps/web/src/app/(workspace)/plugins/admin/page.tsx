@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * 插件市场管理（P3）
+ * 外部技能市场管理（P3）
  * —— 全局管理员，包含三个面板：
- *   1. 入驻审核：社区插件晋升精选申请列表 / 通过（填写中文介绍） / 驳回。
+ *   1. 入驻审核：社区技能晋升精选申请列表 / 通过（填写中文介绍） / 驳回。
  *   2. 精选维护：精选清单（seed + DB 覆盖层）新增、归档。
- *   3. 已安装总览：跨工作空间已安装外部插件。
+ *   3. 已安装总览：跨工作空间已安装外部技能。
  */
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -240,7 +240,7 @@ function ApplicationsPanel({
           title="暂无入驻申请"
           description={
             filter === "ALL"
-              ? "社区插件提交晋升精选的申请会显示在这里。"
+              ? "社区技能提交晋升精选的申请会显示在这里。"
               : "当前筛选条件下没有申请。"
           }
         />
@@ -402,7 +402,7 @@ function CuratedPanel({
         <EmptyState
           icon={ShieldCheck}
           title="精选清单为空"
-          description="可通过右上角「新增精选」添加人工打磨中文介绍的精选插件。"
+          description="可通过右上角「新增精选」添加人工打磨中文介绍的精选技能。"
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -428,7 +428,7 @@ function CuratedPanel({
                         )}
                         title={
                           p.dbStatus === "seed"
-                            ? "内置静态清单插件"
+                            ? "内置静态清单技能"
                             : p.dbStatus === "active"
                               ? "DB 覆盖层新增/覆盖"
                               : "已归档（从精选剔除）"
@@ -502,8 +502,8 @@ function InstalledPanel({
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索插件 / 工作空间…"
-          aria-label="搜索已安装插件"
+          placeholder="搜索外部技能 / 工作空间…"
+          aria-label="搜索已安装外部技能"
           className={cn(inputCls, "max-w-xs")}
         />
         <span className="ml-auto text-xs text-muted-foreground">
@@ -516,15 +516,15 @@ function InstalledPanel({
       ) : visible.length === 0 ? (
         <EmptyState
           icon={Package}
-          title="暂无已安装插件"
-          description="全局范围内尚未安装任何外部插件。"
+          title="暂无已安装外部技能"
+          description="全局范围内尚未安装任何外部技能。"
         />
       ) : (
         <div className="bg-card border-border overflow-hidden rounded-lg border">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="px-4 py-3 font-medium">插件</th>
+                <th className="px-4 py-3 font-medium">外部技能</th>
                 <th className="px-4 py-3 font-medium">pluginId</th>
                 <th className="px-4 py-3 font-medium">技能</th>
                 <th className="px-4 py-3 font-medium">工作空间</th>
@@ -654,7 +654,7 @@ function ReviewModal({
         </div>
 
         <div className="space-y-3">
-          <Field label="中文介绍（通过时必填，将展示在插件市场）" required>
+          <Field label="中文介绍（通过时必填，将展示在外部技能市场）" required>
             <textarea
               value={introZh}
               onChange={(e) => setIntroZh(e.target.value)}
@@ -775,7 +775,7 @@ function AddCuratedModal({
       return;
     }
     if (!form.introZh.trim()) {
-      setError("精选插件需填写中文介绍 introZh");
+      setError("精选技能需填写中文介绍 introZh");
       return;
     }
     setSubmitting(true);
@@ -801,7 +801,7 @@ function AddCuratedModal({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "保存失败");
-      onDone(`已新增精选插件「${form.name.trim()}」`);
+      onDone(`已新增精选技能「${form.name.trim()}」`);
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "保存失败");
@@ -814,7 +814,7 @@ function AddCuratedModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg animate-in fade-in zoom-in-95 duration-200">
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="text-base font-semibold">新增精选插件</h2>
+          <h2 className="text-base font-semibold">新增精选技能</h2>
           <button
             type="button"
             onClick={onClose}
@@ -851,7 +851,7 @@ function AddCuratedModal({
               placeholder="https://github.com/owner/repo"
             />
           </Field>
-          <Field label="中文介绍（展示在插件市场）" required>
+          <Field label="中文介绍（展示在外部技能市场）" required>
             <textarea
               value={form.introZh}
               onChange={(e) => set("introZh")(e.target.value)}
@@ -1005,7 +1005,7 @@ export default function PluginsAdminPage() {
   const handleArchive = (p: CuratedPlugin) => {
     setConfirmModal({
       title: "确认剔除精选",
-      message: `确认将「${p.name}」（${p.id}）从精选清单剔除？将写入 archived 覆盖同名 seed。已安装实例不受影响，但将不再作为「已验证插件」展示。`,
+      message: `确认将「${p.name}」（${p.id}）从精选清单剔除？将写入 archived 覆盖同名 seed。已安装实例不受影响，但将不再作为「已验证技能」展示。`,
       confirmLabel: "确认剔除",
       danger: true,
       onConfirm: async () => {
@@ -1043,8 +1043,8 @@ export default function PluginsAdminPage() {
     <PageTransition>
       <div className="p-6 max-w-6xl mx-auto space-y-6 pb-12">
         <PageHeader
-          title="插件市场管理"
-          description="管理外部插件生态：审核社区插件的精选晋升申请、维护精选清单、查看全局已安装情况。仅全局管理员可见。"
+          title="外部技能市场管理"
+          description="管理外部技能生态：审核社区技能的精选晋升申请、维护精选清单、查看全局已安装情况。仅全局管理员可见。"
           actions={
             <div className="flex items-center gap-2">
               <Link
@@ -1052,7 +1052,7 @@ export default function PluginsAdminPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
               >
                 <Store className="size-3.5" />
-                返回插件市场
+                返回外部技能市场
               </Link>
               <button
                 type="button"

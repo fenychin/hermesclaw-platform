@@ -312,9 +312,9 @@ export interface ChatHandlerDeps {
   }) => Promise<string>;
 
   /**
-   * 执行插件工具调用（可选，由 apps/web route.ts 注入）。
+   * 执行外部技能安装工具调用（可选，由 apps/web route.ts 注入）。
    *
-   * 当此回调被注入时，handler 启用插件工具调用闭环（与浏览器工具共用同一循环）：
+   * 当此回调被注入时，handler 启用外部技能安装工具调用闭环（与浏览器工具共用同一循环）：
    *   - LLM 返回 install_github_plugin tool_call 时调用此回调执行
    *   - 回调返回工具结果字符串（JSON 格式），handler 把它作为 role="tool" 消息追加
    *   - 然后再次调用 openStream，让 LLM 基于工具结果继续生成
@@ -326,7 +326,7 @@ export interface ChatHandlerDeps {
    * 返回：工具结果字符串（通常是 JSON），失败时抛出异常（handler 会捕获并降级）。
    *
    * 与 invokeBrowserTool 的区别：不依赖 liveBrowserSessionId，注入即启用。
-   * 未注入（undefined）时不启用插件工具（向后兼容）。
+   * 未注入（undefined）时不启用外部技能安装工具（向后兼容）。
    */
   invokePluginTool?: (params: {
     toolName: string;
@@ -414,7 +414,7 @@ export interface ChatInput {
    * 交付型意图信号（FIND-02 修复 2026-09-07，可选）。
    *
    * 由控制面（chat-route-service）基于规则分类器（classifyChatIntent）计算后传入：
-   * 命中交付型关键词、用户显式挂载技能/插件（pluginSkillIds）或请求自带 ```html 代码块时为 true。
+   * 命中交付型关键词、用户显式挂载技能/外部技能（pluginSkillIds）或请求自带 ```html 代码块时为 true。
    * 仅当为 true 时 system prompt 才追加 HTML_GENERATION_SYSTEM_PROMPT，
    * 避免纯问答/闲聊请求常驻支付 ~1.5-2k tokens 的 HTML 交付约束（成本与首 token 延迟）。
    * 缺省 undefined 视为 false（不注入）；部署机可通过 HTML_PROMPT_ALWAYS_ON=true 全量回滚。
@@ -992,20 +992,20 @@ function trimOldestToolMessages(
 }
 
 // ==============================
-// 插件工具（GitHub 链接自动安装）
+// 外部技能安装工具（GitHub 链接自动安装）
 // ==============================
 
-/** 插件工具名集合（工具循环中据此分发到 invokePluginTool） */
+/** 外部技能安装工具名集合（工具循环中据此分发到 invokePluginTool） */
 const PLUGIN_TOOL_NAMES: ReadonlySet<string> = new Set(["install_github_plugin"]);
 
 /**
  * Plugin tools 工具定义（OpenAI 兼容格式，DeepSeek 使用）。
  *
  * install_github_plugin：用户提供 GitHub 仓库链接并表达安装意图时，
- * 抓取仓库 README 安装说明，将插件以"技能提示词"形式注入当前工作空间技能库。
+ * 抓取仓库 README 安装说明，将外部能力以"技能提示词"形式注入当前工作空间技能库。
  *
  * 两段式语义：
- *   - confirm=false（默认）：仅抓取并返回插件预览信息（名称/描述/能力说明），不落库；
+ *   - confirm=false（默认）：仅抓取并返回外部技能预览信息（名称/描述/能力说明），不落库；
  *   - confirm=true：正式执行安装（用户明确确认后）。
  *
  * 注意：这是 hermes-kernel 包内的纯数据定义，不依赖 apps/web 的 ChatToolDefinition 类型。
@@ -1016,7 +1016,7 @@ export const PLUGIN_TOOLS_DEFINITION = [
     function: {
       name: "install_github_plugin",
       description:
-        "根据 GitHub 仓库链接安装外部插件。读取仓库 README 安装说明，将插件能力以技能形式注入当前工作空间，供后续对话与任务调用。当用户提供 GitHub 链接并希望安装/接入该插件或工具时使用。",
+        "根据 GitHub 仓库链接安装外部技能。读取仓库 README 安装说明，将外部能力以技能形式注入当前工作空间，供后续对话与任务调用。当用户提供 GitHub 链接并希望安装/接入该外部技能或工具时使用。",
       parameters: {
         type: "object",
         properties: {
@@ -1027,7 +1027,7 @@ export const PLUGIN_TOOLS_DEFINITION = [
           confirm: {
             type: "boolean",
             description:
-              "是否已得到用户明确确认。首次调用传 false 仅预览插件信息；用户确认后再传 true 执行真实安装。",
+              "是否已得到用户明确确认。首次调用传 false 仅预览外部技能信息；用户确认后再传 true 执行真实安装。",
           },
         },
         required: ["repoUrl"],
@@ -1046,23 +1046,23 @@ export const PLUGIN_TOOLS_DEFINITION = [
  */
 export const PLUGIN_TOOLS_SYSTEM_PROMPT = `
 
-== 外部插件安装工具（可用）==
+== 外部技能安装工具（可用）==
 
-你拥有一个外部插件安装工具，可以根据 GitHub 仓库链接把插件安装到当前工作空间。
+你拥有一个外部技能安装工具，可以根据 GitHub 仓库链接把外部能力以技能形式安装到当前工作空间。
 
 ### 工具清单
-1. install_github_plugin(repoUrl, confirm?): 根据 GitHub 链接安装外部插件。
-   - confirm=false（默认）：读取仓库 README 安装说明，返回插件预览信息（名称/描述/能力），不执行安装。
-   - confirm=true：正式执行安装，插件将以技能形式注入当前工作空间技能库，立即可用。
+1. install_github_plugin(repoUrl, confirm?): 根据 GitHub 链接安装外部技能。
+   - confirm=false（默认）：读取仓库 README 安装说明，返回外部技能预览信息（名称/描述/能力），不执行安装。
+   - confirm=true：正式执行安装，外部能力将以技能形式注入当前工作空间技能库，立即可用。
 
 ### 关键使用规则（不可违反）
-- 仅当用户消息中包含 GitHub 仓库链接（https://github.com/...）且明确表达"安装/接入/使用这个插件"意图时，才允许调用此工具。普通问答、仅贴链接要求介绍时禁止调用。
+- 仅当用户消息中包含 GitHub 仓库链接（https://github.com/...）且明确表达"安装/接入/使用这个外部技能"意图时，才允许调用此工具。普通问答、仅贴链接要求介绍时禁止调用。
 - 标准流程为两段式：
-  1. 首次调用 confirm=false 获取插件预览信息；
-  2. 用一到两句话向用户说明插件能力与来源，并询问"确认安装吗？"；
+  1. 首次调用 confirm=false 获取外部技能预览信息；
+  2. 用一到两句话向用户说明外部技能能力与来源，并询问"确认安装吗？"；
   3. 用户明确确认后，再次调用 confirm=true 完成安装。
 - 若用户在首次请求中已明确说"直接安装/确认安装"，可跳过询问，直接以 confirm=true 调用。
-- 安装成功后，用简洁中文告知用户插件已注入技能库及可在对话中如何使用；安装失败时如实转述工具返回的错误原因，禁止编造成功结果。
+- 安装成功后，用简洁中文告知用户外部技能已注入技能库及可在对话中如何使用；安装失败时如实转述工具返回的错误原因，禁止编造成功结果。
 - 一个仓库链接只安装一次；工具返回 alreadyInstalled/reinstalled 时告知用户无需重复安装。
 `;
 
@@ -1073,7 +1073,7 @@ export const PLUGIN_TOOLS_SYSTEM_PROMPT = `
  * - 保证交付的 HTML 是单个完整、可直接渲染的 ```html 代码块（眼睛按钮按语言标记识别）
  * - 保证核心内容在禁用 JS 的沙箱中依然完整可读（纯 HTML+CSS 呈现）
  * - 定义"渲染失败 → 自动修复 → 重出完整文档"的闭环规则
- * - 定义默认视觉风格：用户未指定技能/插件/风格时，演示文稿类交付默认采用
+ * - 定义默认视觉风格：用户未指定技能或风格时，演示文稿类交付默认采用
  *   平台预装技能 guizang-ppt-skill 的 Style A「电子杂志 × 电子墨水」
  */
 export const HTML_GENERATION_SYSTEM_PROMPT = `
@@ -1103,17 +1103,17 @@ export const HTML_GENERATION_SYSTEM_PROMPT = `
   3. 重复上述过程直到渲染正常为止，并在修复后用一句话说明修改了什么。
 
 ### 默认风格：电子杂志 × 电子墨水（guizang-ppt-skill Style A）
-- 触发条件：用户要求把研究报告（尤其深度研究产出）、资料或长内容转成 HTML 演示文稿/汇报 PPT/报告网页，且未指定技能、插件或视觉风格时，默认采用平台预装技能 guizang-ppt-skill 的 Style A「电子杂志 × 电子墨水」风直接生成，无需再次询问。
+- 触发条件：用户要求把研究报告（尤其深度研究产出）、资料或长内容转成 HTML 演示文稿/汇报 PPT/报告网页，且未指定技能或视觉风格时，默认采用平台预装技能 guizang-ppt-skill 的 Style A「电子杂志 × 电子墨水」风直接生成，无需再次询问。
 - 字体：标题用衬线字体——优先引入 Noto Serif SC（中文）与 Playfair Display（西文），必须提供系统衬线兜底栈（Georgia / "Songti SC" / SimSun / serif）保证沙箱离线时风格不丢失；正文可用无衬线，元数据/标注用等宽字体。
 - 主题色：墨色 × 纸感，默认主题「墨水经典」（--ink:#0a0a0b / --paper:#f1efea）；科技/数据类报告可选「靛蓝瓷」，行业观察类可选「森林墨」。一份交付物只使用一套主题色，禁止混搭两套预设，禁止使用用户自定义 hex。
 - 排版：杂志编辑部式——超大衬线标题、章节编号（01 / 02 / …）、充足留白、细分隔线；关键指标用超大数字"数据大字报"呈现；长报告用杂志长文排版，横向翻页 PPT 用全屏 section 逐页结构（键盘/滚轮翻页仅为增强）。
 - 明暗节奏：区块 ≥ 8 时深浅交替，至少包含 1 个深色 hero 区块和 1 个浅色 hero 区块。
 - 图标一律用 Lucide（CDN 引入），禁止用 emoji 充当图标或装饰。
 - 背景纹理/WebGL 动效仅作渐进增强：禁用 JS 时页面必须依然完整可读（与"无脚本可用性"一致）。
-- 优先级铁律：用户显式指定的技能/插件/风格 > 本默认风格（Style A）。当用户点名调用某个技能（含平台预装技能本身，例如指定 guizang-ppt-skill 的 Style B「瑞士国际主义」）或插件生成 HTML 时，必须完整遵循该技能/插件自身的风格约定输出，本默认风格的全部规则（字体/主题色/排版/明暗节奏/图标等）一律让位，禁止叠加或覆盖；仅当没有任何显式指定时，才回退采用 Style A。
+- 优先级铁律：用户显式指定的技能或风格 > 本默认风格（Style A）。当用户点名调用某个技能（含平台预装技能本身，例如指定 guizang-ppt-skill 的 Style B「瑞士国际主义」）生成 HTML 时，必须完整遵循该技能自身的风格约定输出，本默认风格的全部规则（字体/主题色/排版/明暗节奏/图标等）一律让位，禁止叠加或覆盖；仅当没有任何显式指定时，才回退采用 Style A。
 `;
 
-/** 判断 tool_call 是否为插件工具（工具循环分发用） */
+/** 判断 tool_call 是否为外部技能安装工具（install_github_plugin，工具循环分发用） */
 export function isPluginToolCall(name: string): boolean {
   return PLUGIN_TOOL_NAMES.has(name);
 }
@@ -1122,7 +1122,7 @@ export function isPluginToolCall(name: string): boolean {
  * 判断本请求是否需要注入 HTML_GENERATION_SYSTEM_PROMPT（FIND-02 修复 2026-09-07）。
  *
  * 注入条件（满足其一）：
- * 1. 控制面传入 deliverableIntent=true（交付型关键词命中 / 显式挂载技能插件 / 请求自带 ```html 块）；
+ * 1. 控制面传入 deliverableIntent=true（交付型关键词命中 / 显式挂载技能/外部技能 / 请求自带 ```html 块）；
  * 2. 最近一条 user 消息本身携带 ```html / ```svg 围栏（多轮场景：首条交付后用户继续修图）；
  * 3. 部署机显式设置 HTML_PROMPT_ALWAYS_ON=true（全量回滚开关，恢复旧版"始终注入"行为）。
  *
@@ -1388,12 +1388,12 @@ export async function executeChatStream(
     }
   };
 
-  // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器 + 插件安装） ───
+  // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器 + 外部技能安装） ───
   // 浏览器工具：sessionId + invokeBrowserTool 同时存在时启用
   const enableBrowserTools = Boolean(
     input.liveBrowserSessionId && deps.invokeBrowserTool,
   );
-  // 插件工具：注入 invokePluginTool 即启用（不依赖浏览器会话）
+  // 外部技能安装工具：注入 invokePluginTool 即启用（不依赖浏览器会话）
   const enablePluginTools = Boolean(deps.invokePluginTool);
   // 任一工具启用即进入工具循环
   const enableAnyTools = enableBrowserTools || enablePluginTools;
@@ -1413,7 +1413,7 @@ export async function executeChatStream(
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
     (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "");
 
-  // 合并工具定义：浏览器工具 + 插件工具
+  // 合并工具定义：浏览器工具 + 外部技能安装工具
   const toolsDefinition = [
     ...(enableBrowserTools ? BROWSER_TOOLS_DEFINITION : []),
     ...(enablePluginTools ? PLUGIN_TOOLS_DEFINITION : []),
@@ -1564,7 +1564,7 @@ export async function executeChatStream(
 
       // 2. 逐个执行工具并追加 tool 结果消息
       for (const tc of pendingToolCalls) {
-        // 工具分发：插件工具走 invokePluginTool；其余走 invokeBrowserTool（浏览器工具）
+        // 工具分发：外部技能安装工具走 invokePluginTool；其余走 invokeBrowserTool（浏览器工具）
         const isPluginTool = PLUGIN_TOOL_NAMES.has(tc.name) && deps.invokePluginTool;
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
         if (!isPluginTool) {

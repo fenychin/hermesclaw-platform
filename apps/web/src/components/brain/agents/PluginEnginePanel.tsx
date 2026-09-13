@@ -257,7 +257,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
       const j = await res.json();
       setPlugins(j?.data?.plugins ?? []);
     } catch {
-      toast.error("插件市场加载失败");
+      toast.error("外部技能市场加载失败");
     } finally {
       setLoading(false);
     }
@@ -269,7 +269,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
       const j = await res.json();
       setBindings(j?.data ?? []);
     } catch {
-      // 挂载状态获取失败不阻断插件市场加载
+      // 挂载状态获取失败不阻断外部技能市场加载
     }
   }, [agent.id]);
 
@@ -380,7 +380,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
             <Puzzle className="text-muted-foreground size-4" />
-            插件外挂引擎 · {agent.name}
+            外部技能引擎 · {agent.name}
           </h3>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-3 text-xs">
@@ -419,7 +419,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
               <Download className="size-4 text-muted-foreground mt-0.5 shrink-0" />
               <div className="min-w-0">
                 <p className="text-foreground text-xs font-medium">① 安装</p>
-                <p className="text-muted-foreground text-[11px] leading-relaxed">在卡片点击「安装」，插件注入技能库</p>
+                <p className="text-muted-foreground text-[11px] leading-relaxed">在卡片点击「安装」，外部技能即注入技能库</p>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-card border border-border/60 p-2.5">
@@ -487,8 +487,8 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索插件"
-              aria-label="搜索插件"
+              placeholder="搜索外部技能"
+              aria-label="搜索外部技能"
               className="w-full rounded-md border border-border bg-card pl-9 pr-4 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
             />
           </div>
@@ -528,8 +528,8 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
         ) : filteredPlugins.length === 0 ? (
           <EmptyState
             icon={Store}
-            title="未找到匹配插件"
-            description={q ? `没有与「${searchQuery}」匹配的插件` : "该岗位暂无可用外挂插件"}
+            title="未找到匹配外部技能"
+            description={q ? `没有与「${searchQuery}」匹配的外部技能` : "该岗位暂无可用外部技能"}
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -556,7 +556,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
 
         <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-2.5 text-xs text-muted-foreground mt-4">
           <ShieldCheck className="size-3.5" />
-          未找到合适的？可前往完整插件市场挑选，或直接在对话框中发送 GitHub 仓库链接安装
+          未找到合适的？可前往完整外部技能市场挑选，或直接在对话框中发送 GitHub 仓库链接安装
         </div>
       </div>
 
@@ -566,8 +566,8 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
           title="确认安装"
           message={
             confirmInstall.trust?.trust === "community"
-              ? `即将安装社区插件「${confirmInstall.name}」。${confirmInstall.trust.hint}它将注入当前工作空间技能库（可插拔、可卸载），确认继续？`
-              : `即将安装插件「${confirmInstall.name}」。它将注入当前工作空间技能库（可插拔、可卸载），供智能体调用，确认继续？`
+              ? `即将安装社区技能「${confirmInstall.name}」。${confirmInstall.trust.hint}它将注入当前工作空间技能库（可插拔、可卸载），确认继续？`
+              : `即将安装外部技能「${confirmInstall.name}」。它将注入当前工作空间技能库（可插拔、可卸载），供智能体调用，确认继续？`
           }
           confirmLabel="确认安装"
           danger={false}

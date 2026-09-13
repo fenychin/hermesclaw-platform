@@ -42,11 +42,11 @@ export const SidebarBrain = memo(function SidebarBrain({
     "/brain/mcp": t("brainChildren.mcp"),
     "/industry-packs": t("brainChildren.industryPacks"),
   };
-  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）
+  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如外部技能管理仅全局管理员）
   const visibleBrainNav = brainNav.filter(
     (item) => !item.roles || item.roles.includes(isGlobalAdmin ? "admin" : "user"),
   );
-  // 插件管理是「插件」的子集路由，避免在 /plugins/admin 时「插件」误高亮
+  // 外部技能管理是「外部技能」的子集路由，避免在 /plugins/admin 时「外部技能」误高亮
   const isChildActive = (childHref: string) =>
     childHref === "/plugins"
       ? pathname === "/plugins"

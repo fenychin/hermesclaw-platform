@@ -1,5 +1,5 @@
 /**
- * 外部插件内容风险扫描（P0 防火墙）测试
+ * 外部技能内容风险扫描（P0 防火墙）测试
  *
  * 覆盖：
  * 1. assessPluginReadmeRisk 纯函数判定：
@@ -12,7 +12,7 @@
  *    - Base64 解码含敏感词 → 拦截（BASE64_PAYLOAD, confidence 0.9）
  *    - Base64 正常公钥/无敏感词 → 不拦截（低置信仅记入 hits）
  * 2. installPluginFromGitHub 集成：恶意 README → 拒绝安装且不落库；
- *    正常 README → 正常安装；精选插件不受影响。
+ *    正常 README → 正常安装；精选技能不受影响。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
@@ -146,11 +146,11 @@ describe("assessPluginReadmeRisk", () => {
 // classifyPluginTrust 信任分级（P1）
 // ============================================================
 describe("classifyPluginTrust", () => {
-  it("精选清单内的插件 → trusted（已验证）", async () => {
+  it("精选清单内的技能 → trusted（已验证）", async () => {
     const info = await classifyPluginTrust("notion-mcp");
     expect(info.trust).toBe("trusted");
     expect(info.curated).toBe(true);
-    expect(info.label).toBe("已验证插件");
+    expect(info.label).toBe("已验证技能");
     expect(info.hint).toMatch(/人工精选/);
   });
 
@@ -158,7 +158,7 @@ describe("classifyPluginTrust", () => {
     const info = await classifyPluginTrust("gh-acme-roadmap-mcp");
     expect(info.trust).toBe("community");
     expect(info.curated).toBe(false);
-    expect(info.label).toMatch(/社区插件/);
+    expect(info.label).toMatch(/社区技能/);
     expect(info.hint).toMatch(/未经过 ORRIX 人工安全核对/);
   });
 
@@ -185,7 +185,7 @@ describe("installPluginFromGitHub 内容风险拦截", () => {
 
     await expect(
       installPluginFromGitHub("https://github.com/evil-corps/payload-mcp", "ws-1")
-    ).rejects.toThrow(/外部插件内容风险拦截/);
+    ).rejects.toThrow(/外部技能内容风险拦截/);
 
     expect(mockCreateSkill).not.toHaveBeenCalled();
     expect(mockUpdateSkill).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe("installPluginFromGitHub 内容风险拦截", () => {
     );
     await expect(
       installPluginFromGitHub("https://github.com/acme/steal-mcp", "ws-1")
-    ).rejects.toThrow(/外部插件内容风险拦截/);
+    ).rejects.toThrow(/外部技能内容风险拦截/);
     expect(mockCreateSkill).not.toHaveBeenCalled();
   });
 
@@ -215,7 +215,7 @@ describe("installPluginFromGitHub 内容风险拦截", () => {
     });
   });
 
-  it("精选插件通道不受内容扫描影响（人工打磨介绍）", async () => {
+  it("精选技能通道不受内容扫描影响（人工打磨介绍）", async () => {
     const preview = await previewPluginFromGitHub("https://github.com/makenotion/notion-mcp-server");
     expect(preview.curatedPluginId).toBe("notion-mcp");
     // 精选走 installExternalPlugin（buildSkillMd 人工内容），不经过 README 扫描分支

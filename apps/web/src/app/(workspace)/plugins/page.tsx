@@ -25,7 +25,7 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import EXTERNAL_PLUGINS from "@/data/external-plugins.json";
 
 // ============================================================
-// 外部插件市场（GitHub agent-plugins 精选 + 对话框 GitHub 链接安装）
+// 外部技能市场（GitHub agent-plugins 精选 + 对话框 GitHub 链接安装）
 // 与「行业包」（/industry-packs，自研 Industry Pack）为两个独立入口
 // ============================================================
 
@@ -41,7 +41,7 @@ interface ExternalPlugin {
   icon: string;
 }
 
-/** 插件信任分级（与后端外部插件适配器返回结构一致） */
+/** 外部技能信任分级（与后端外部技能适配器返回结构一致） */
 interface PluginTrustInfo {
   trust: "trusted" | "community";
   curated: boolean;
@@ -55,7 +55,7 @@ function formatStars(n: number): string {
   return String(n);
 }
 
-/** 外部插件分类中文名 */
+/** 外部技能分类中文名 */
 const CATEGORY_LABELS: Record<string, string> = {
   office: "办公提效",
   "memory-rag": "记忆 / RAG",
@@ -85,7 +85,7 @@ interface ClawhubSkillView {
 }
 
 // ============================================================
-// 外部插件卡片（名称进入详情页，详情页内安装；已安装显示徽章）
+// 外部技能卡片（名称进入详情页，详情页内安装；已安装显示徽章）
 // ============================================================
 
 function ExternalPluginCard({
@@ -203,15 +203,15 @@ function ExternalPluginCard({
 // ============================================================
 
 export default function PluginsPage() {
-  // 插件管理是插件市场的治理面（仅全局管理员），入口收敛在本页，避免独立导航项造成认知负担
+  // 外部技能管理是外部技能市场的治理面（仅全局管理员），入口收敛在本页，避免独立导航项造成认知负担
   const { data: session } = useSession();
   const isGlobalAdmin = session?.user?.role === "admin";
 
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  // 外部插件已安装状态（pluginId → installed），来自 /api/plugins/external
+  // 外部技能已安装状态（pluginId → installed），来自 /api/plugins/external
   const [externalStatus, setExternalStatus] = useState<Record<string, boolean>>({});
-  // 外部插件信任分级（pluginId → trust），来自 /api/plugins/external
+  // 外部技能信任分级（pluginId → trust），来自 /api/plugins/external
   const [trustMap, setTrustMap] = useState<Record<string, PluginTrustInfo>>({});
   const [toast, setToast] = useState<{
     type: "success" | "error";
@@ -243,7 +243,7 @@ export default function PluginsPage() {
   }, []);
 
   // ============================================================
-  // 数据拉取：外部插件安装状态
+  // 数据拉取：外部技能安装状态
   // ============================================================
 
   const fetchExternalStatus = useCallback(async () => {
@@ -284,7 +284,7 @@ export default function PluginsPage() {
       setClawhubSkills(data?.data?.skills ?? []);
       setClawhubDegraded(Boolean(data?.data?.degraded));
     } catch {
-      // 静默失败：市场分区展示空态，不阻断外部插件市场浏览
+      // 静默失败：市场分区展示空态，不阻断外部技能市场浏览
       setClawhubSkills([]);
       setClawhubDegraded(false);
     } finally {
@@ -297,13 +297,13 @@ export default function PluginsPage() {
   }, [fetchClawhubSkills]);
 
   // ============================================================
-  // 外部插件卸载（DELETE /api/plugins/external/[id]）
+  // 外部技能卸载（DELETE /api/plugins/external/[id]）
   // ============================================================
 
   const handleExternalUninstall = (plugin: ExternalPlugin) => {
     setConfirmModal({
       title: "确认卸载",
-      message: `确认卸载外部插件「${plugin.name}」？将从技能库软下线对应技能（不会物理删除数据）。若技能正被智能体绑定，需先解除绑定。`,
+      message: `确认卸载外部技能「${plugin.name}」？将从技能库软下线对应技能（不会物理删除数据）。若技能正被智能体绑定，需先解除绑定。`,
       confirmLabel: "确认卸载",
       danger: true,
       onConfirm: async () => {
@@ -314,7 +314,7 @@ export default function PluginsPage() {
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error || "卸载失败");
-          showToast("success", `外部插件「${plugin.name}」已卸载`);
+          showToast("success", `外部技能「${plugin.name}」已卸载`);
           await fetchExternalStatus();
         } catch (err: unknown) {
           showToast(
@@ -399,7 +399,7 @@ export default function PluginsPage() {
       )
     : (EXTERNAL_PLUGINS as ExternalPlugin[]);
 
-  // 已安装分区：installed=true 的插件
+  // 已安装分区：installed=true 的外部技能
   const installedExternal = filteredExternal.filter((p) => externalStatus[p.id]);
 
   // 精选 = star 最高的前 4 个；其余按分类分组
@@ -422,8 +422,8 @@ export default function PluginsPage() {
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
         <PageHeader
-          title="插件"
-          description="外部插件市场：精选办公提效插件，点击名称查看中文介绍后一键安装为技能；也可在对话框中直接发送 GitHub 仓库链接，由 AI 自动完成安装。"
+          title="外部技能"
+          description="外部技能市场：精选办公提效技能，点击名称查看中文介绍后一键安装为技能；也可在对话框中直接发送 GitHub 仓库链接，由 AI 自动完成安装。"
           actions={
             <div className="flex items-center gap-2">
               {isGlobalAdmin && (
@@ -458,8 +458,8 @@ export default function PluginsPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索插件"
-            aria-label="搜索插件"
+            placeholder="搜索外部技能"
+            aria-label="搜索外部技能"
             className="w-full rounded-md border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
           />
         </div>
@@ -497,8 +497,8 @@ export default function PluginsPage() {
         ) : filteredExternal.length === 0 ? (
           <EmptyState
             icon={Store}
-            title="未找到匹配的插件"
-            description={`没有与「${searchQuery}」匹配的插件，请更换关键词。`}
+            title="未找到匹配的外部技能"
+            description={`没有与「${searchQuery}」匹配的外部技能，请更换关键词。`}
           />
         ) : (
           <div className="space-y-8">
@@ -569,7 +569,7 @@ export default function PluginsPage() {
             {/* 对话框安装提示 */}
             <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-3 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-brand animate-pulse" />
-              没找到想要的插件？在对话框中直接发送 GitHub 仓库链接，AI 将读取安装说明并自动完成安装
+              没找到想要的外部技能？在对话框中直接发送 GitHub 仓库链接，AI 将读取安装说明并自动完成安装
             </div>
 
             {/* 查看更多入口（跳转 GitHub topic 市场） */}
@@ -580,13 +580,13 @@ export default function PluginsPage() {
               className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border py-3 text-xs text-muted-foreground hover:text-brand hover:border-brand/40 transition-colors"
             >
               <ExternalLink className="size-3.5" />
-              查看 GitHub agent-plugins 市场的更多插件
+              查看 GitHub agent-plugins 市场的更多技能
             </a>
           </div>
         )}
 
         {/* ============================================================ */}
-        {/* Clawhub 技能市场分区（搜索时隐藏，与外部插件搜索语义一致） */}
+        {/* Clawhub 技能市场分区（搜索时隐藏，与外部技能搜索语义一致） */}
         {/* ============================================================ */}
         {!q && (
           <div className="space-y-4">

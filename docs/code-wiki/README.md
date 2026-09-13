@@ -18,7 +18,7 @@
 | 理解 Agent/Harness 自演化/治理/能力注册/工作流/答案链 | [06-agents-governance.md](06-agents-governance.md) |
 | 对话、搜索与深度研究、记忆、定时任务的端到端链路 | [07-chat-search-memory.md](07-chat-search-memory.md) |
 | 连接器、IM 渠道、OpenClaw 执行运行时 | [08-connectors-channels.md](08-connectors-channels.md) |
-| 行业包、技能/工具、外部插件、增长域（内容工厂） | [09-growth-packs-plugins.md](09-growth-packs-plugins.md) |
+| 行业包、技能/工具、外部技能、增长域（内容工厂） | [09-growth-packs-plugins.md](09-growth-packs-plugins.md) |
 | research / vision-ocr / hermes-bridge / browser-vnc 周边服务 | [10-sidecars.md](10-sidecars.md) |
 | 本地运行、构建、测试、Docker 与蓝绿部署、运维脚本 | [11-run-deploy.md](11-run-deploy.md) |
 
@@ -26,7 +26,7 @@
 
 - 0 平台级视角：`00` 概览 → `01` 架构 → `02` 代码组织与依赖 → `03` 数据模型
 - 1 应用层：`04` 前端 → `05` API 与服务端设施
-- 2 领域层：`06` 控制面（Agent/Harness/治理）→ `07` 对话/搜索/记忆/定时 → `08` 连接器/IM/OpenClaw 运行时 → `09` 行业包/技能工具/插件/增长
+- 2 领域层：`06` 控制面（Agent/Harness/治理）→ `07` 对话/搜索/记忆/定时 → `08` 连接器/IM/OpenClaw 运行时 → `09` 行业包/技能工具/外部技能/增长
 - 3 运行层：`10` 周边服务 → `11` 运行与部署
 
 ## 几个贯穿全文的定位事实

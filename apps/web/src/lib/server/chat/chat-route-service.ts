@@ -360,13 +360,13 @@ export async function handleChatPost(
     }
   }
 
-  // ═══ 插件/技能挂载注入（P1 显式 + P2 常驻目录） ═══
-  // P2：常驻目录 — 每次对话附带已安装外部插件清单（id/名称/一句话能力），
-  //      让 LLM 感知可用插件，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
+  // ═══ 外部技能/技能挂载注入（P1 显式 + P2 常驻目录） ═══
+  // P2：常驻目录 — 每次对话附带已安装外部技能清单（id/名称/一句话能力），
+  //      让 LLM 感知可用外部技能，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
   //      v3.45.x：clawhub 同步技能落库为 source=EXTERNAL，同样进目录（name+description
   //      一条一句，50 条以内 token 可控），take 上限与 EXTERNAL 池扩容对齐。
-  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds（插件+技能合并传递）时注入完整 SKILL.md（本轮生效）。
-  //      注意：pluginSkillIds 既含 EXTERNAL 插件 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
+  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds（外部技能+技能合并传递）时注入完整 SKILL.md（本轮生效）。
+  //      注意：pluginSkillIds 既含 EXTERNAL 外部技能 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
   //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
   // 校验：workspace 隔离 + status=active，失败静默降级不阻断对话。
   // FIND-02 修复（2026-09-07）：交付型意图信号 deliverableIntent 供 kernel 门控
@@ -393,10 +393,10 @@ export async function handleChatPost(
       const catalog = pluginSkills
         .map((s) => `- ${s.name}: ${s.description}`)
         .join("\n");
-      systemContextAppend += `\n\n[已安装插件目录]\n当前工作空间已安装以下外部插件（技能能力）。当用户消息提及某个插件或其能力关键词时，优先按该插件的能力方式处理；若需完整使用说明，提示用户通过输入框 + 菜单勾选挂载该插件。\n${catalog}`;
+      systemContextAppend += `\n\n[已安装外部技能目录]\n当前工作空间已安装以下外部技能。当用户消息提及某个外部技能或其能力关键词时，优先按该技能的能力方式处理；若需完整使用说明，提示用户通过输入框 + 菜单勾选挂载该技能。\n${catalog}`;
     }
 
-    // P1 显式挂载（完整 SKILL.md，仅勾选项；覆盖插件与技能全部来源）
+    // P1 显式挂载（完整 SKILL.md，仅勾选项；覆盖外部技能与技能全部来源）
     const p1Ids = p.pluginSkillIds?.filter(Boolean) ?? [];
     if (p1Ids.length > 0) {
       deliverableIntent = true;
@@ -416,12 +416,12 @@ export async function handleChatPost(
       }
     }
   } catch (err) {
-    logger.warn("[chat/route] 插件/技能注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
+    logger.warn("[chat/route] 外部技能/技能注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
   }
 
   // FIND-02 修复（2026-09-07）：交付型意图信号计算（纯规则、零 LLM 延迟）。
   // 三个来源取或：① 规则分类器命中交付型关键词（含 PPT/HTML/演示文稿/网页等 HTML 交付词）
-  // ② 深度研究模式（deep_research 产出必为交付物）③ 用户显式挂载了技能/插件。
+  // ② 深度研究模式（deep_research 产出必为交付物）③ 用户显式挂载了技能/外部技能。
   // 另有兜底在 kernel 侧：请求自带 ```html/```svg 围栏时同样注入（多轮修图场景）。
   try {
     const deliverableKeywords = /HTML|网页|PPT|幻灯片|演示文稿|slides?|presentation|report\s*page/i;
@@ -648,25 +648,25 @@ export async function handleChatPost(
         }
       },
 
-      // 插件工具（install_github_plugin）：对话框内根据 GitHub 链接自动安装外部插件。
+      // 外部技能安装工具（install_github_plugin）：对话框内根据 GitHub 链接自动安装外部技能。
       // 两段式：confirm=false 预览（抓 README 不落库）→ 用户确认 → confirm=true 安装（审计 + L2 语义）。
       invokePluginTool: async ({ toolName, args }) => {
         console.log(`[chat-route] invokePluginTool: toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
         if (toolName !== "install_github_plugin") {
-          return JSON.stringify({ ok: false, error: `未知插件工具: ${toolName}` });
+          return JSON.stringify({ ok: false, error: `未知外部技能安装工具: ${toolName}` });
         }
         const repoUrl = String(args.repoUrl ?? "");
         const confirm = args.confirm === true;
         const { previewPluginFromGitHub, installPluginFromGitHub } = await import("@/lib/server/external-plugin-adapter");
 
-        // 预览阶段：不落库，返回插件信息供 LLM 向用户说明并请求确认
+        // 预览阶段：不落库，返回外部技能信息供 LLM 向用户说明并请求确认
         if (!confirm) {
           try {
             const preview = await previewPluginFromGitHub(repoUrl);
             const community = !preview.curatedPluginId;
             const confirmPrompt = community
-              ? "注意：该插件属于「社区插件」，由 GitHub 仓库 README 自动生成，未经人工安全核对。请务必先向用户明确提示这一风险，提醒其核实仓库来源与代码可靠性；用户明确同意后再以 confirm=true 重新调用完成安装。"
-              : "预览成功。请向用户说明插件名称、能力与来源，并询问是否确认安装；用户同意后以 confirm=true 重新调用完成安装。";
+              ? "注意：该外部技能属于「社区技能」，由 GitHub 仓库 README 自动生成，未经人工安全核对。请务必先向用户明确提示这一风险，提醒其核实仓库来源与代码可靠性；用户明确同意后再以 confirm=true 重新调用完成安装。"
+              : "预览成功。请向用户说明外部技能名称、能力与来源，并询问是否确认安装；用户同意后以 confirm=true 重新调用完成安装。";
             return JSON.stringify({
               ok: true,
               stage: "preview",
@@ -689,7 +689,7 @@ export async function handleChatPost(
           const result = await installPluginFromGitHub(repoUrl, ctx.workspaceId);
           await writeAuditLog({
             actor, action: "plugin.external.install_from_github", targetType: "skill", targetId: result.skill.id,
-            detail: `对话框工具安装外部插件成功: ${result.pluginName} (${repoUrl})${result.curated ? " [精选通道]" : " [GitHub README 通道]"}${result.reinstalled ? "（重装/幂等）" : ""}`,
+            detail: `对话框工具安装外部技能成功: ${result.pluginName} (${repoUrl})${result.curated ? " [精选通道]" : " [GitHub README 通道]"}${result.reinstalled ? "（重装/幂等）" : ""}`,
             riskLevel: "medium", workspaceId: ctx.workspaceId, traceId,
           }).catch((err) => { logger.warn("[chat/route] plugin install audit 失败", { error: err instanceof Error ? err.message : String(err) }); });
           return JSON.stringify({
@@ -705,7 +705,7 @@ export async function handleChatPost(
           const msg = err instanceof Error ? err.message : String(err);
           await writeAuditLog({
             actor, action: "plugin.external.install_from_github", targetType: "skill", targetId: repoUrl,
-            detail: `对话框工具安装外部插件失败: ${repoUrl} — ${msg}`,
+            detail: `对话框工具安装外部技能失败: ${repoUrl} — ${msg}`,
             riskLevel: "medium", workspaceId: ctx.workspaceId, traceId,
           }).catch((auditErr) => { logger.warn("[chat/route] plugin install audit 失败", { error: auditErr instanceof Error ? auditErr.message : String(auditErr) }); });
           return JSON.stringify({ ok: false, stage: "installed", error: msg });

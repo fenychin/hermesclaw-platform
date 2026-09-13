@@ -652,7 +652,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               <Plug className="size-4 mr-1.5" />连接器
             </TabsTrigger>
             <TabsTrigger value="plugins">
-              <Store className="size-4 mr-1.5" />插件外挂
+              <Store className="size-4 mr-1.5" />外部技能
             </TabsTrigger>
             <TabsTrigger value="memory">
               <Brain className="size-4 mr-1.5" />记忆权限

@@ -16,7 +16,7 @@ vi.mock("@/lib/auth", () => {
         id: "user-e2e-123",
         email: "e2e-admin@hermesclaw.ai",
         name: "E2E Admin",
-        role: "ADMIN",
+        role: "admin",
       },
     })),
     handlers: {

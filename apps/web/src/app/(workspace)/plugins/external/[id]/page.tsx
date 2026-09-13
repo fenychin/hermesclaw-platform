@@ -104,8 +104,8 @@ export default function ExternalPluginDetailPage() {
       title: "确认安装",
       message:
         plugin.trust?.trust === "community"
-          ? `即将安装社区插件「${plugin.name}」。${plugin.trust.hint}它将以技能形式注入到当前工作空间的技能库（可插拔、可卸载）。请确认已核对仓库来源与代码可靠后继续安装？`
-          : `即将安装外部插件「${plugin.name}」。它将以技能形式注入到当前工作空间的技能库（可插拔、可卸载），供智能体在对话与任务中调用。确认继续？`,
+          ? `即将安装社区技能「${plugin.name}」。${plugin.trust.hint}它将以技能形式注入到当前工作空间的技能库（可插拔、可卸载）。请确认已核对仓库来源与代码可靠后继续安装？`
+          : `即将安装外部技能「${plugin.name}」。它将以技能形式注入到当前工作空间的技能库（可插拔、可卸载），供智能体在对话与任务中调用。确认继续？`,
       confirmLabel: "确认安装",
       danger: false,
       onConfirm: async () => {
@@ -139,7 +139,7 @@ export default function ExternalPluginDetailPage() {
     if (!plugin) return;
     setConfirmModal({
       title: "确认卸载",
-      message: `确认卸载外部插件「${plugin.name}」？将从技能库软下线对应技能（不会物理删除数据）。若技能正被智能体绑定，需先解除绑定。`,
+      message: `确认卸载外部技能「${plugin.name}」？将从技能库软下线对应技能（不会物理删除数据）。若技能正被智能体绑定，需先解除绑定。`,
       confirmLabel: "确认卸载",
       danger: true,
       onConfirm: async () => {
@@ -184,12 +184,12 @@ export default function ExternalPluginDetailPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="size-4" />
-            返回插件市场
+            返回外部技能市场
           </button>
           <div className="bg-card border border-border rounded-lg p-10 text-center">
             <AlertTriangle className="size-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-foreground font-semibold">外部插件不存在</p>
-            <p className="text-sm text-muted-foreground mt-1">未找到 id 为「{id}」的插件</p>
+            <p className="text-foreground font-semibold">外部技能不存在</p>
+            <p className="text-sm text-muted-foreground mt-1">未找到 id 为「{id}」的外部技能</p>
           </div>
         </div>
       </PageTransition>
@@ -206,7 +206,7 @@ export default function ExternalPluginDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="size-4" />
-          返回插件市场
+          返回外部技能市场
         </button>
 
         {/* Toast */}
@@ -323,7 +323,7 @@ export default function ExternalPluginDetailPage() {
         <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-foreground font-semibold text-sm mb-3 flex items-center gap-1.5">
             <Package className="size-4 text-brand" />
-            插件介绍
+            外部技能介绍
           </h2>
           <p className="text-foreground/90 text-sm leading-relaxed">{plugin.introZh}</p>
         </div>
@@ -360,7 +360,7 @@ export default function ExternalPluginDetailPage() {
             ))}
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
-            安装方式：本插件以「技能提示词」形式注入当前工作空间的技能库（SkillRegistry），
+            安装方式：本外部技能以「技能提示词」形式注入当前工作空间的技能库（SkillRegistry），
             供智能体在对话与任务中调用其能力说明。可随时卸载，不会修改或删除你的业务数据。
             需要真实的 GitHub 连接与凭据时，请在「连接器」中完成对应工具的授权。
           </p>

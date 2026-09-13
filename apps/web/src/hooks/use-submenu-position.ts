@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from "react";
  *
  * 背景（2026-08-29 修复）：
  *   一级菜单（`+` 主菜单）已通过 `useSmartPosition` 在视口底部时向上展开。
- *   但二级子菜单（连接器 / 插件 / 浏览器）仍硬编码 `setSubmenuPos({ top: rect.top - 4 })`，
+ *   但二级子菜单（连接器 / 外部技能 / 浏览器）仍硬编码 `setSubmenuPos({ top: rect.top - 4 })`，
  *   即"从父项顶部向下展开"，当父项位于视口底部附近时，子菜单底部会被窗口边缘
- *   或 chat 对话框遮挡（例如插件市场管理入口看不到完整）。
+ *   或 chat 对话框遮挡（例如外部技能市场管理入口看不到完整）。
  *
  * 解决方案：
  *   复用 useSmartPosition 思路：子菜单从父项右侧展开（left: rect.right + 4），

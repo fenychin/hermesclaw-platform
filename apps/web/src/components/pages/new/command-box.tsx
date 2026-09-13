@@ -82,7 +82,7 @@ async function compressImageDataUri(dataUri: string, maxSide: number): Promise<s
 interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
-  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载插件对应 Skill ID；selectedSkillIds 为挂载的工作空间技能 ID） */
+  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载的外部技能对应 Skill ID；selectedSkillIds 为挂载的工作空间技能 ID） */
   onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => void;
   /**
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
@@ -178,10 +178,10 @@ export function CommandBox({
     });
   }, []);
 
-  // ── 本轮对话已挂载的插件（skillId 列表 = + 菜单插件子菜单勾选项） ──
+  // ── 本轮对话已挂载的外部技能（skillId 列表 = + 菜单外部技能子菜单勾选项） ──
   // 发送时以 pluginSkillIds 传给 /api/chat，后端注入完整 SKILL.md（P1 显式挂载通道）
   const [selectedPluginIds, setSelectedPluginIds] = useState<string[]>([]);
-  // skillId → 插件名称/图标/信任分级 映射（chips 回显用，对齐连接器 UX-7.2 模式）
+  // skillId → 外部技能名称/图标/信任分级 映射（chips 回显用，对齐连接器 UX-7.2 模式）
   const [pluginNameMap, setPluginNameMap] = useState<
     Record<string, { name: string; icon?: string; trust?: "trusted" | "community" }>
   >({});
@@ -215,7 +215,7 @@ export function CommandBox({
   }, []);
 
   // ── 本轮对话已挂载的工作空间技能（id 列表 = + 菜单技能子菜单勾选项） ──
-  // 发送时以 selectedSkillIds 传给 /api/chat，后端注入完整 SKILL.md（独立于插件的技能挂载通道）
+  // 发送时以 selectedSkillIds 传给 /api/chat，后端注入完整 SKILL.md（独立于外部技能的技能挂载通道）
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   // id → 技能名称/来源 映射（chips 回显用）
   const [skillNameMap, setSkillNameMap] = useState<Record<string, { name: string; sourceLabel?: string }>>({});
@@ -346,7 +346,7 @@ export function CommandBox({
       onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
-      // pluginSkillIds：+ 菜单勾选的挂载插件（后端注入完整 SKILL.md）
+      // pluginSkillIds：+ 菜单勾选的挂载外部技能（后端注入完整 SKILL.md）
       // selectedSkillIds：+ 菜单勾选的工作空间技能（后端注入完整 SKILL.md）
       onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts, selectedPluginIds, selectedSkillIds);
     }
@@ -588,7 +588,7 @@ export function CommandBox({
         </div>
       )}
 
-      {/* 已挂载插件 chips 回馈（对齐连接器 UX-7.2 模式：勾选后立即可见） */}
+      {/* 已挂载外部技能 chips 回馈（对齐连接器 UX-7.2 模式：勾选后立即可见） */}
       {selectedPluginIds.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-plugins-chips">
           {selectedPluginIds.map((skillId) => {
@@ -600,7 +600,7 @@ export function CommandBox({
               >
                 <Store className="size-3 text-brand shrink-0" />
                 <span className="truncate max-w-[120px] font-medium">
-                  {info?.icon ? `${info.icon} ` : ""}{info?.name ?? "插件"}
+                  {info?.icon ? `${info.icon} ` : ""}{info?.name ?? "外部技能"}
                 </span>
                 {info?.trust === "community" && (
                   <span className="text-[9px] text-muted-foreground bg-muted/50 border border-border/60 rounded-full px-1 py-px shrink-0">
@@ -611,8 +611,8 @@ export function CommandBox({
                   type="button"
                   onClick={() => handleTogglePlugin(skillId)}
                   className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
-                  title="取消挂载插件"
-                  aria-label={`取消挂载插件 ${info?.name ?? skillId}`}
+                  title="取消挂载外部技能"
+                  aria-label={`取消挂载外部技能 ${info?.name ?? skillId}`}
                 >
                   <X className="size-3.5" />
                 </button>
@@ -622,7 +622,7 @@ export function CommandBox({
         </div>
       )}
 
-      {/* 已挂载技能 chips 回馈（对齐插件/连接器 UX） */}
+      {/* 已挂载技能 chips 回馈（对齐外部技能/连接器 UX） */}
       {selectedSkillIds.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-skills-chips">
           {selectedSkillIds.map((skillId) => {

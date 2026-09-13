@@ -14,12 +14,12 @@ export const DELETE = withRBAC(
     try {
       const pluginId =
         new URL(request.url).pathname.split("/").filter(Boolean).pop() ?? "";
-      if (!pluginId) return ApiResponse.error("缺少插件 id", 400);
+      if (!pluginId) return ApiResponse.error("缺少外部技能 id", 400);
       const result = await archiveCurated(pluginId);
       return ApiResponse.ok(result);
     } catch (error) {
       return ApiResponse.error(
-        error instanceof Error ? error.message : "归档精选插件失败",
+        error instanceof Error ? error.message : "归档精选技能失败",
         500
       );
     }

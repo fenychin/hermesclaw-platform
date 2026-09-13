@@ -60,6 +60,29 @@ else
   export X11VNC_AUTH_ARGS="-nopw"
 fi
 
+# ── nginx CDP ws 别名自愈（2026-09-14，per-profile 建会话 404 修复）──────────
+# 根因：镜像内 nginx-cdp.conf 的 sub_filter 旧版把 CDP 返回的 ws 地址写死为
+#   ws://browser-vnc:9222。共享容器下 browser-vnc 正是自身别名 → 正常；
+#   per-profile 容器（hermes-browser-<id>）别名只有自己 → 被改写到共享旧容器
+#   → Playwright connectOverCDP 拿 404 Not Found。
+#
+# 为什么在这里而不是只改 nginx-cdp.conf：该文件未做 bind mount（compose 与
+#   orchestrator 的 Binds 只挂 supervisord.conf / start.sh / clear-cookies.py 三件），
+#   改它必须重建镜像（约 30 分钟）；而 start.sh 在两种拓扑中都被挂载 → recreate 即生效。
+#
+# 处置：把写死的别名就地改写为 $host 变量（与仓库版 nginx-cdp.conf 一致）。
+#   用 $host 而非具体主机名：$host = 请求头 Host（app 调 http://<容器名>:9222），
+#   因此对共享容器与 per-profile 容器都天然自洽，且不依赖容器 hostname 取值。
+# 幂等：新版镜像里已无该字面量，grep 失配则整段跳过 —— 可安全长期保留。
+NGINX_CDP_CONF=/etc/nginx/sites-available/default
+if [ -f "$NGINX_CDP_CONF" ] && grep -qF 'ws://browser-vnc:9222/' "$NGINX_CDP_CONF" 2>/dev/null; then
+  if sed -i 's|ws://browser-vnc:9222/|ws://$host:9222/|g' "$NGINX_CDP_CONF" 2>/dev/null; then
+    echo "[start.sh] nginx CDP ws 别名已自愈为 \$host（per-profile 404 修复）"
+  else
+    echo "[start.sh] 警告：nginx CDP conf 改写失败，per-profile 建会话可能仍 404"
+  fi
+fi
+
 # 替换 supervisord.conf 中的 VNC 密码占位符
 # 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，
 # VNC 认证失败。改用 sed 在 supervisord 启动前直接替换占位符。

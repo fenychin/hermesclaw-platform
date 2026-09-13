@@ -266,7 +266,7 @@ describe("fetchGitHubReadme", () => {
 // 6. previewPluginFromGitHub
 // ============================================================
 describe("previewPluginFromGitHub", () => {
-  it("命中精选插件（同 owner/repo）时不抓 README，直接用精选数据", async () => {
+  it("命中精选技能（同 owner/repo）时不抓 README，直接用精选数据", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const preview = await previewPluginFromGitHub("https://github.com/makenotion/notion-mcp-server");
@@ -283,7 +283,7 @@ describe("previewPluginFromGitHub", () => {
     expect(preview.curatedPluginId).toBe("slack-mcp");
   });
 
-  it("GitHub 直通：抓 README 提取插件元信息", async () => {
+  it("GitHub 直通：抓 README 提取技能元信息", async () => {
     stubFetchReadme([{ status: 200, body: SAMPLE_README }]);
     const preview = await previewPluginFromGitHub("https://github.com/acme-co/roadmap-mcp");
     expect(preview.curatedPluginId).toBeUndefined();
@@ -311,7 +311,7 @@ describe("previewPluginFromGitHub", () => {
 // 7. installPluginFromGitHub
 // ============================================================
 describe("installPluginFromGitHub", () => {
-  it("精选通道：命中精选插件走 installExternalPlugin 落库", async () => {
+  it("精选通道：命中精选技能走 installExternalPlugin 落库", async () => {
     mockSkillFindFirst.mockResolvedValue(null);
     mockCreateSkill.mockResolvedValue({ id: "skill-1", name: "ext-notion-mcp" });
 
