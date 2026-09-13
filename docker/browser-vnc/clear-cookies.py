@@ -110,7 +110,71 @@ _lock_state = {
     # 2026-09-11：僵尸锁判定必须同时看"无客户端"与"无人续期"两个信号，
     # 否则会把"noVNC 短暂断开但会话仍活着"的锁误杀（见文件头事故说明）。
     "lastRefreshAt": 0.0,
+    # 最近一次占用本容器的 profileId（2026-09-13，仅用于日志/可观测性）。
+    # 判定"能否复用"的**真相源是 profile 目录里的所有者标记文件**（见 OWNER_MARKER_PATH /
+    # _should_reuse），因为内存字段会在隔离服务重启后丢失，而标记文件不会。
+    # 换成另一个 profile 时会被覆盖，因此不会造成跨账号复用。
+    "lastProfileId": None,
 }
+
+
+def _chromium_alive():
+    """容器内 Chromium 主进程是否仍在运行。
+
+    用途（2026-09-13）：判断"同一 profile 重新接管"时能否直接复用现有浏览器状态。
+    Chromium 主进程带 `--show-component-extension-options` 这个特征参数，
+    用它匹配可避免误匹配渲染子进程/zygote。
+    """
+    try:
+        out = subprocess.run(
+            ["pgrep", "-f", "chromium --show-component"],
+            capture_output=True, text=True, timeout=5,
+        )
+        return out.returncode == 0 and bool(out.stdout.strip())
+    except Exception:
+        return False
+
+
+# 所有者标记文件：记录"容器里这份浏览器状态属于哪个 profile"（2026-09-13）。
+#
+# 为什么放在 profile 目录里而不是内存/其它路径：
+#   1) 它描述的就是"这份 profile 数据属于谁"，理应与其同生共死 —— 全量清理会把它一起删掉，
+#      "标记不存在"自然等于"状态归属未知 → 必须清理"，不需要额外的失效逻辑；
+#   2) 该目录是 docker volume，隔离服务重启（甚至容器重建）后标记仍在，
+#      因此"同一 profile 重新接管就复用"这一判断不会因为一次服务重启而失效。
+OWNER_MARKER_PATH = os.path.join(PROFILE_DIR, ".hermesclaw_owner")
+
+
+def _read_owner_marker():
+    try:
+        with open(OWNER_MARKER_PATH) as fh:
+            return fh.read().strip() or None
+    except Exception:
+        return None
+
+
+def _write_owner_marker(profile_id):
+    try:
+        os.makedirs(PROFILE_DIR, exist_ok=True)
+        with open(OWNER_MARKER_PATH, "w") as fh:
+            fh.write(str(profile_id or ""))
+    except Exception as exc:
+        print("[vnc-lock] 写入所有者标记失败（不影响隔离，仅退化为下次必清理）:", exc)
+
+
+def _should_reuse(profile_id):
+    """同一 profile 重新接管时，是否可以复用运行中的 Chromium（不清空、不重启）。
+
+    抽成纯函数以便单测 —— 这个判定直接决定"跨账号隔离是否会被绕过"：
+      - 必须**同一个 profile**：换成别的账号/画像一律返回 False（照旧清空+重启）；
+      - 必须 Chromium 还活着：进程没了就没什么可复用的，走正常清理启动流程；
+      - 必须知道自己是谁：标记缺失（容器刚起、或刚被全量清理过）一律 False。
+    """
+    if not profile_id:
+        return False
+    if _read_owner_marker() != profile_id:
+        return False
+    return _chromium_alive()
 
 
 def _has_established_connection(port):
@@ -356,10 +420,27 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(409, {"ok": False, "error": "container_busy", "holder": holder})
             return
 
-        # 取得锁 → 物理清理残留登录态 → 重启 Chromium（此时其它会话已不可能在用）
+        # 2026-09-13 修复（用户实测「还在不断刷新 / 登录没了」的最后一环）：
+        #   此前**每次** acquire 都无条件「清空 profile + pkill chromium」。但锁的回收是
+        #   正常的（面板关闭、后台标签心跳被节流、看门狗回收），用户随后重新打开面板
+        #   就会再 acquire 一次 —— 于是同一个账号自己的浏览器被自己重启：
+        #   正在输入的登录表单、验证码、已翻到的页面全部丢失，表现为"页面老是没了/一直在刷新"。
+        #   实测时间线：20:14:33 A 账号 acquire 后在 Google 密码页输入；
+        #   看门狗因「410s 无 VNC 客户端」回收锁；20:30:53 B 账号 acquire → 又 pkill chromium。
+        #   现在改为**按身份决定是否需要隔离**：
+        #     - 上一个占用者与本请求是同一个 profileId（同一账号同一画像）→ 直接复用正在运行的
+        #       Chromium：不清空、不重启，页面与登录进度原样保留；
+        #     - 否则（换账号/换画像，或容器刚重启不知道上一个是谁）→ 照旧清空 + 重启，
+        #       跨账号隔离**不降级**。
+        #   安全前提：只有"上一个占用者就是同一个 profile"时才跳过清理，因此绝不可能出现
+        #   把别人的登录态留给下一个账号的情况。
+        reuse = _should_reuse(profile_id)
+
+        # 取得锁 → （必要时）物理清理残留登录态 + 重启 Chromium
         with _lock_guard:
             _lock_state["sessionId"] = session_id
             _lock_state["profileId"] = profile_id
+            _lock_state["lastProfileId"] = profile_id
             _lock_state["expiresAt"] = time.time() + ttl_seconds
             # 无客户端看门狗从"取得锁"这一刻开始计时：若 noVNC 一直没连上，等于没人用
             _lock_state["lastClientSeenAt"] = time.time()
@@ -368,15 +449,27 @@ class Handler(BaseHTTPRequestHandler):
             print(
                 f"[vnc-lock] 已独占：sessionId={session_id} profileId={profile_id} "
                 f"ttl={ttl_seconds}s（请求值 {requested_ttl}s）"
+                + ("【同 profile 复用运行中的 Chromium】" if reuse else "")
             )
 
-        deleted = _clear_persistent_credentials()
-        killed = _restart_chromium()
-        print(f"[vnc-lock] 残留登录态清理：deleted={len(deleted)} chromium_killed={killed}")
+        if reuse:
+            # 同一 profile 重新接管：容器里这份浏览器状态就是它自己的，保留页面与登录进度
+            deleted, killed = [], False
+            print(
+                f"[vnc-lock] 复用运行中的 Chromium（同 profile，不清理不重启）："
+                f"profileId={profile_id} 保留页面与登录进度"
+            )
+        else:
+            deleted = _clear_persistent_credentials()
+            killed = _restart_chromium()
+            print(f"[vnc-lock] 残留登录态清理：deleted={len(deleted)} chromium_killed={killed}")
+        # 标记"这份浏览器状态现在属于谁"（放在 profile 目录内，全量清理时随之消失）
+        _write_owner_marker(profile_id)
 
         self._send_json(200, {
             "ok": True,
             "acquired": True,
+            "reused": reuse,
             "cookies_deleted": len(deleted),
             "chromium_killed": killed,
             "ttl": ttl_seconds,
@@ -435,6 +528,11 @@ if __name__ == "__main__":
     print(
         f"[clear-cookies] 锁策略：TTL 上限 {MAX_LOCK_TTL_SECONDS}s；"
         f"僵尸锁判定 = 无 VNC 客户端 {NO_CLIENT_GRACE_SECONDS}s 且 无续期 {REFRESH_GRACE_SECONDS}s"
+    )
+    _recovered_owner = _read_owner_marker()
+    print(
+        f"[clear-cookies] 复用策略：同一 profile 重新接管则复用运行中的 Chromium（不清空不重启）；"
+        f"当前 profile 目录归属 = {_recovered_owner or '(未知→下次一律清理)'}"
     )
     # 僵尸锁看门狗（daemon：主线程退出即结束）
     threading.Thread(target=_lock_watchdog, name="lock-watchdog", daemon=True).start()
