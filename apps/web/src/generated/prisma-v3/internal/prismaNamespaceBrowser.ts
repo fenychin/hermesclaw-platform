@@ -2188,6 +2188,7 @@ export const BrowserProfileScalarFieldEnum = {
   userAgent: 'userAgent',
   javaScriptEnabled: 'javaScriptEnabled',
   encryptedCookies: 'encryptedCookies',
+  cookieMigratedAt: 'cookieMigratedAt',
   status: 'status',
   rotationHint: 'rotationHint',
   createdAt: 'createdAt',

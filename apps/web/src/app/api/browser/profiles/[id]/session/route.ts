@@ -217,13 +217,17 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
 
         // Phase 5.8 / 5.8.1：浏览器模式判断
         // LIVE_BROWSER_MODE=vnc → 强制 VNC（需 Docker 容器）
+        // LIVE_BROWSER_MODE=vnc-profile → per-profile 独立容器（2026-09-13，对齐 creao 原理，
+        //   需 browser-orchestrator 服务；旧 vnc 共享路径完整保留作回退开关）
         // LIVE_BROWSER_MODE=screencast → 强制 CDP Screencast 双向转发（纯 Node.js，推荐）
         // LIVE_BROWSER_MODE=auto → 优先 screencast（无外部依赖），失败降级 img
         // LIVE_BROWSER_MODE=img（默认）→ 走原有 Playwright 截图轮询
         const browserMode = process.env.LIVE_BROWSER_MODE ?? "img"
-        let useMode: "vnc" | "screencast" | "img" = "img"
+        let useMode: "vnc" | "screencast" | "img" | "vnc-profile" = "img"
         if (browserMode === "vnc") {
           useMode = "vnc"
+        } else if (browserMode === "vnc-profile") {
+          useMode = "vnc-profile"
         } else if (browserMode === "screencast") {
           useMode = "screencast"
         } else if (browserMode === "auto") {
@@ -234,7 +238,131 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         }
 
         try {
-          if (useMode === "vnc") {
+          if (useMode === "vnc-profile") {
+            // ════════════════════════════════════════════════════════════
+            // per-profile 模式（2026-09-13 动态浏览器改造，对齐 creao/browser-use 原理）
+            // 每个画像 = 独立容器 + 独立数据卷，登录态由 Chromium 原生持久化：
+            //   - 无独占锁、无清空重启、无 cookie 加解密搬运（旧架构三大问题根除）
+            //   - 关闭面板立刻重开 → 容器仍在跑（或从卷恢复）→ 秒级恢复登录态
+            //   - 容器由 browser-orchestrator 按需启停（并发上限 2、空闲 10 分钟回收）
+            // ════════════════════════════════════════════════════════════
+            const adapter = await import("@orrix/agent-os/adapter/browser")
+            const { createProfileVncBrowserSession, getVncConfigFromEnv } = adapter
+            const { ensureProfileContainerStarted, keepaliveProfileContainer } = await import(
+              "@/lib/server/browser/orchestrator-client"
+            )
+
+            // 1. 幂等启动画像容器（运行中→复用；停止→start；不存在→create）；
+            //    并发上限满 → OrchestratorCapacityError → 外层 409（前端 BUSY 链路）
+            const orch = await ensureProfileContainerStarted(profile.id)
+            cdpEndpoint = orch.cdpEndpoint
+            // viewerWsUrl 沿用公网 /vnc 入口（server.js 按 token tgt 定向到专属容器；
+            // 不得携带 sessionId= —— 前端 page-client 以此区分 screencast 面板）
+            const vncWsUrl = getVncConfigFromEnv().vncWsUrl
+            viewerWsUrl = vncWsUrl
+            liveViewerUrl = vncWsUrl
+
+            // 2. 一次性迁移：旧 encryptedCookies（应用层从此不再存储会话 cookie）。
+            //    仅在该画像从未迁移过（cookieMigratedAt 为 null）且存在旧数据时执行；
+            //    IndexedDB 无法经 CDP 迁移（Google 系站点可能需人工登录一次，已知代价）
+            type MigrateCookie = NonNullable<Parameters<typeof createProfileVncBrowserSession>[0]["cookies"]>[number]
+            type MigrateOrigin = NonNullable<Parameters<typeof createProfileVncBrowserSession>[0]["localStorageOrigins"]>[number]
+            let migrateCookies: MigrateCookie[] = []
+            let migrateOrigins: MigrateOrigin[] = []
+            const needsMigration = Boolean(profile.encryptedCookies) && !profile.cookieMigratedAt
+            if (needsMigration) {
+              try {
+                const raw = decryptCookies(
+                  profile.encryptedCookies!,
+                  profile.workspaceId,
+                  profile.ownerUserId,
+                )
+                const parsed = JSON.parse(raw) as {
+                  cookies?: MigrateCookie[]
+                  origins?: MigrateOrigin[]
+                }
+                if (Array.isArray(parsed?.cookies)) migrateCookies = parsed.cookies
+                if (Array.isArray(parsed?.origins)) migrateOrigins = parsed.origins
+                cookiesInjected = migrateCookies.length > 0
+              } catch (err) {
+                // 解密失败不阻塞会话：用户重新登录一次即可（原生持久化接管后不再依赖旧数据）
+                logger.warn("[browser/profiles/session] vnc-profile：旧登录态解密失败（跳过迁移）", {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
+                })
+              }
+            }
+
+            // 3. 恢复上次停留的页面（与 vnc 模式相同的查询逻辑）
+            let restoreUrl: string | undefined
+            try {
+              const lastSession = await prisma.liveBrowserSession.findFirst({
+                where: { profileId: profile.id, lastUrl: { not: null } },
+                orderBy: { createdAt: "desc" },
+                select: { lastUrl: true },
+              })
+              if (lastSession?.lastUrl && /^https?:\/\//i.test(lastSession.lastUrl)) {
+                restoreUrl = lastSession.lastUrl
+              }
+            } catch (err) {
+              logger.warn("[browser/profiles/session] vnc-profile：读取上次页面 URL 失败（降级为起始页）", {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              })
+            }
+
+            // 4. 建立 CDP 会话（不 acquire、不清空、不注入共享状态）
+            const browserSession = await createProfileVncBrowserSession({
+              cdpEndpoint: orch.cdpEndpoint,
+              vncWsUrl,
+              sessionId,
+              profileId: profile.profileId,
+              cookies: needsMigration && migrateCookies.length > 0 ? migrateCookies : undefined,
+              localStorageOrigins: needsMigration && migrateOrigins.length > 0 ? migrateOrigins : undefined,
+              initialUrl: restoreUrl,
+              keepalive: () => keepaliveProfileContainer(profile.id),
+            })
+
+            // 5. 迁移完成打标记（幂等：仅首次；失败不写标记下次重试）
+            if (needsMigration) {
+              await prisma.browserProfile.update({
+                where: { id: profile.id },
+                data: { cookieMigratedAt: new Date() },
+              })
+              void writeAuditLog({
+                actor,
+                action: "browser.profile.cookie_migrated",
+                targetType: "browser_profile",
+                targetId: profile.profileId,
+                detail: `旧登录态一次性迁移至 per-profile 专属容器 cookieCount=${migrateCookies.length} originCount=${migrateOrigins.length}`,
+                riskLevel: "high",
+                workspaceId: ctx.workspaceId,
+              }).catch(() => {})
+              logger.info("[browser/profiles/session] vnc-profile：旧登录态一次性迁移完成", {
+                sessionId,
+                profileId: profile.profileId,
+                cookieCount: migrateCookies.length,
+                originCount: migrateOrigins.length,
+              })
+            }
+
+            // 6. 写入进程内 registry（供 preview / stop / heartbeat API 复用）
+            const registry = getSessionRegistry()
+            registry.set(sessionId, {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              userId: ctx.userId!,
+              profileId: profile.id,
+              browser: null,
+              browserSession,
+              createdAt: Date.now(),
+            })
+
+            await prisma.liveBrowserSession.update({
+              where: { id: session.id },
+              data: { status: "running", engineStack: "vnc-per-profile" },
+            })
+          } else if (useMode === "vnc") {
             // === VNC 模式：通过 CDP 连接 Docker 容器内的 Chromium ===
             const adapter = await import("@orrix/agent-os/adapter/browser")
             const { createVncBrowserSession, getVncConfigFromEnv } = adapter
@@ -602,13 +730,15 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           throw engineErr
         }
 
-        // ─── 2026-09-10 根因修复：启动周期性 Cookie checkpoint（三种模式统一） ───
+        // ─── 2026-09-10 根因修复：启动周期性 Cookie checkpoint（img/screencast/vnc 模式） ───
         // 背景：此前登录态只在"用户显式关闭面板"时回写，刷新/关标签/容器重启/会话过期
         //   全部丢失；VNC 模式 close() 恒返回 {} → 从未回写过。
         // 现在会话成功启动后立即挂 15s 周期 checkpoint，与前端行为完全解耦。
+        // 2026-09-13 vnc-profile 模式【跳过】：登录态由 Chromium 原生持久化在专属 volume，
+        //   应用层不再搬运 cookie（exportStorageState 恒 undefined，checkpoint 无意义）。
         try {
           const startedHandle = getSessionRegistry().get(sessionId)
-          if (startedHandle) {
+          if (startedHandle && useMode !== "vnc-profile") {
             const checkpoint = startCookieCheckpoint({
               sessionId,
               profileDbId: profile.id,
@@ -712,12 +842,22 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         })
         // 2026-09-10：隔离/独占类冲突是可恢复的业务状态，返回 409/503 而非 500，
         //   让前端按"稍后重试/换账号"提示，而不是"服务器内部错误"。
+        // 2026-09-13 vnc-profile：orchestrator 容量满 → 409（前端 BUSY 链路）；
+        //   启动超时/服务不可达 → 503（可重试，不降级到共享模式）。
         const errName = error instanceof Error ? error.name : ""
         const errMsg = error instanceof Error ? error.message : String(error)
-        if (errName === "VncSessionBusyError") {
+        if (
+          errName === "VncSessionBusyError" ||
+          errName === "OrchestratorCapacityError"
+        ) {
           return errorResponse(errMsg, 409)
         }
-        if (errMsg.includes("跨账号 Cookie 泄漏") || errMsg.includes("独占共享浏览器容器")) {
+        if (
+          errMsg.includes("跨账号 Cookie 泄漏") ||
+          errMsg.includes("独占共享浏览器容器") ||
+          errName === "OrchestratorStartTimeoutError" ||
+          errName === "OrchestratorUnavailableError"
+        ) {
           return errorResponse(errMsg, 503)
         }
         // 修复（2026-08-28）：把真实错误信息透出到响应，便于前端/日志定位根因，

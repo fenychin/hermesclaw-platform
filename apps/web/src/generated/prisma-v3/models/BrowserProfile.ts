@@ -36,6 +36,7 @@ export type BrowserProfileMinAggregateOutputType = {
   userAgent: string | null
   javaScriptEnabled: boolean | null
   encryptedCookies: string | null
+  cookieMigratedAt: Date | null
   status: string | null
   rotationHint: Date | null
   createdAt: Date | null
@@ -54,6 +55,7 @@ export type BrowserProfileMaxAggregateOutputType = {
   userAgent: string | null
   javaScriptEnabled: boolean | null
   encryptedCookies: string | null
+  cookieMigratedAt: Date | null
   status: string | null
   rotationHint: Date | null
   createdAt: Date | null
@@ -72,6 +74,7 @@ export type BrowserProfileCountAggregateOutputType = {
   userAgent: number
   javaScriptEnabled: number
   encryptedCookies: number
+  cookieMigratedAt: number
   status: number
   rotationHint: number
   createdAt: number
@@ -92,6 +95,7 @@ export type BrowserProfileMinAggregateInputType = {
   userAgent?: true
   javaScriptEnabled?: true
   encryptedCookies?: true
+  cookieMigratedAt?: true
   status?: true
   rotationHint?: true
   createdAt?: true
@@ -110,6 +114,7 @@ export type BrowserProfileMaxAggregateInputType = {
   userAgent?: true
   javaScriptEnabled?: true
   encryptedCookies?: true
+  cookieMigratedAt?: true
   status?: true
   rotationHint?: true
   createdAt?: true
@@ -128,6 +133,7 @@ export type BrowserProfileCountAggregateInputType = {
   userAgent?: true
   javaScriptEnabled?: true
   encryptedCookies?: true
+  cookieMigratedAt?: true
   status?: true
   rotationHint?: true
   createdAt?: true
@@ -219,6 +225,7 @@ export type BrowserProfileGroupByOutputType = {
   userAgent: string | null
   javaScriptEnabled: boolean
   encryptedCookies: string | null
+  cookieMigratedAt: Date | null
   status: string
   rotationHint: Date | null
   createdAt: Date
@@ -258,6 +265,7 @@ export type BrowserProfileWhereInput = {
   userAgent?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
   javaScriptEnabled?: Prisma.BoolFilter<"BrowserProfile"> | boolean
   encryptedCookies?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
+  cookieMigratedAt?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   status?: Prisma.StringFilter<"BrowserProfile"> | string
   rotationHint?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BrowserProfile"> | Date | string
@@ -279,6 +287,7 @@ export type BrowserProfileOrderByWithRelationInput = {
   userAgent?: Prisma.SortOrderInput | Prisma.SortOrder
   javaScriptEnabled?: Prisma.SortOrder
   encryptedCookies?: Prisma.SortOrderInput | Prisma.SortOrder
+  cookieMigratedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   rotationHint?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -304,6 +313,7 @@ export type BrowserProfileWhereUniqueInput = Prisma.AtLeast<{
   userAgent?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
   javaScriptEnabled?: Prisma.BoolFilter<"BrowserProfile"> | boolean
   encryptedCookies?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
+  cookieMigratedAt?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   status?: Prisma.StringFilter<"BrowserProfile"> | string
   rotationHint?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BrowserProfile"> | Date | string
@@ -325,6 +335,7 @@ export type BrowserProfileOrderByWithAggregationInput = {
   userAgent?: Prisma.SortOrderInput | Prisma.SortOrder
   javaScriptEnabled?: Prisma.SortOrder
   encryptedCookies?: Prisma.SortOrderInput | Prisma.SortOrder
+  cookieMigratedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   rotationHint?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -349,6 +360,7 @@ export type BrowserProfileScalarWhereWithAggregatesInput = {
   userAgent?: Prisma.StringNullableWithAggregatesFilter<"BrowserProfile"> | string | null
   javaScriptEnabled?: Prisma.BoolWithAggregatesFilter<"BrowserProfile"> | boolean
   encryptedCookies?: Prisma.StringNullableWithAggregatesFilter<"BrowserProfile"> | string | null
+  cookieMigratedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BrowserProfile"> | Date | string | null
   status?: Prisma.StringWithAggregatesFilter<"BrowserProfile"> | string
   rotationHint?: Prisma.DateTimeNullableWithAggregatesFilter<"BrowserProfile"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"BrowserProfile"> | Date | string
@@ -366,6 +378,7 @@ export type BrowserProfileCreateInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -387,6 +400,7 @@ export type BrowserProfileUncheckedCreateInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -406,6 +420,7 @@ export type BrowserProfileUpdateInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -427,6 +442,7 @@ export type BrowserProfileUncheckedUpdateInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -447,6 +463,7 @@ export type BrowserProfileCreateManyInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -464,6 +481,7 @@ export type BrowserProfileUpdateManyMutationInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -482,6 +500,7 @@ export type BrowserProfileUncheckedUpdateManyInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -521,6 +540,7 @@ export type BrowserProfileCountOrderByAggregateInput = {
   userAgent?: Prisma.SortOrder
   javaScriptEnabled?: Prisma.SortOrder
   encryptedCookies?: Prisma.SortOrder
+  cookieMigratedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   rotationHint?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -539,6 +559,7 @@ export type BrowserProfileMaxOrderByAggregateInput = {
   userAgent?: Prisma.SortOrder
   javaScriptEnabled?: Prisma.SortOrder
   encryptedCookies?: Prisma.SortOrder
+  cookieMigratedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   rotationHint?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -557,6 +578,7 @@ export type BrowserProfileMinOrderByAggregateInput = {
   userAgent?: Prisma.SortOrder
   javaScriptEnabled?: Prisma.SortOrder
   encryptedCookies?: Prisma.SortOrder
+  cookieMigratedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   rotationHint?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -651,6 +673,7 @@ export type BrowserProfileCreateWithoutWorkspaceInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -670,6 +693,7 @@ export type BrowserProfileUncheckedCreateWithoutWorkspaceInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -719,6 +743,7 @@ export type BrowserProfileScalarWhereInput = {
   userAgent?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
   javaScriptEnabled?: Prisma.BoolFilter<"BrowserProfile"> | boolean
   encryptedCookies?: Prisma.StringNullableFilter<"BrowserProfile"> | string | null
+  cookieMigratedAt?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   status?: Prisma.StringFilter<"BrowserProfile"> | string
   rotationHint?: Prisma.DateTimeNullableFilter<"BrowserProfile"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BrowserProfile"> | Date | string
@@ -736,6 +761,7 @@ export type BrowserProfileCreateWithoutSearchTasksInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -756,6 +782,7 @@ export type BrowserProfileUncheckedCreateWithoutSearchTasksInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -790,6 +817,7 @@ export type BrowserProfileUpdateWithoutSearchTasksInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -810,6 +838,7 @@ export type BrowserProfileUncheckedUpdateWithoutSearchTasksInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -828,6 +857,7 @@ export type BrowserProfileCreateWithoutSessionsInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -848,6 +878,7 @@ export type BrowserProfileUncheckedCreateWithoutSessionsInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -882,6 +913,7 @@ export type BrowserProfileUpdateWithoutSessionsInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -902,6 +934,7 @@ export type BrowserProfileUncheckedUpdateWithoutSessionsInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -920,6 +953,7 @@ export type BrowserProfileCreateManyWorkspaceInput = {
   userAgent?: string | null
   javaScriptEnabled?: boolean
   encryptedCookies?: string | null
+  cookieMigratedAt?: Date | string | null
   status?: string
   rotationHint?: Date | string | null
   createdAt?: Date | string
@@ -937,6 +971,7 @@ export type BrowserProfileUpdateWithoutWorkspaceInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -956,6 +991,7 @@ export type BrowserProfileUncheckedUpdateWithoutWorkspaceInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -975,6 +1011,7 @@ export type BrowserProfileUncheckedUpdateManyWithoutWorkspaceInput = {
   userAgent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   javaScriptEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   encryptedCookies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cookieMigratedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   rotationHint?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1033,6 +1070,7 @@ export type BrowserProfileSelect<ExtArgs extends runtime.Types.Extensions.Intern
   userAgent?: boolean
   javaScriptEnabled?: boolean
   encryptedCookies?: boolean
+  cookieMigratedAt?: boolean
   status?: boolean
   rotationHint?: boolean
   createdAt?: boolean
@@ -1055,6 +1093,7 @@ export type BrowserProfileSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   userAgent?: boolean
   javaScriptEnabled?: boolean
   encryptedCookies?: boolean
+  cookieMigratedAt?: boolean
   status?: boolean
   rotationHint?: boolean
   createdAt?: boolean
@@ -1074,6 +1113,7 @@ export type BrowserProfileSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   userAgent?: boolean
   javaScriptEnabled?: boolean
   encryptedCookies?: boolean
+  cookieMigratedAt?: boolean
   status?: boolean
   rotationHint?: boolean
   createdAt?: boolean
@@ -1093,13 +1133,14 @@ export type BrowserProfileSelectScalar = {
   userAgent?: boolean
   javaScriptEnabled?: boolean
   encryptedCookies?: boolean
+  cookieMigratedAt?: boolean
   status?: boolean
   rotationHint?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type BrowserProfileOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "profileId" | "workspaceId" | "ownerUserId" | "name" | "description" | "targetSites" | "cookieScopes" | "userAgent" | "javaScriptEnabled" | "encryptedCookies" | "status" | "rotationHint" | "createdAt" | "updatedAt", ExtArgs["result"]["browserProfile"]>
+export type BrowserProfileOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "profileId" | "workspaceId" | "ownerUserId" | "name" | "description" | "targetSites" | "cookieScopes" | "userAgent" | "javaScriptEnabled" | "encryptedCookies" | "cookieMigratedAt" | "status" | "rotationHint" | "createdAt" | "updatedAt", ExtArgs["result"]["browserProfile"]>
 export type BrowserProfileInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   sessions?: boolean | Prisma.BrowserProfile$sessionsArgs<ExtArgs>
@@ -1132,6 +1173,7 @@ export type $BrowserProfilePayload<ExtArgs extends runtime.Types.Extensions.Inte
     userAgent: string | null
     javaScriptEnabled: boolean
     encryptedCookies: string | null
+    cookieMigratedAt: Date | null
     status: string
     rotationHint: Date | null
     createdAt: Date
@@ -1573,6 +1615,7 @@ export interface BrowserProfileFieldRefs {
   readonly userAgent: Prisma.FieldRef<"BrowserProfile", 'String'>
   readonly javaScriptEnabled: Prisma.FieldRef<"BrowserProfile", 'Boolean'>
   readonly encryptedCookies: Prisma.FieldRef<"BrowserProfile", 'String'>
+  readonly cookieMigratedAt: Prisma.FieldRef<"BrowserProfile", 'DateTime'>
   readonly status: Prisma.FieldRef<"BrowserProfile", 'String'>
   readonly rotationHint: Prisma.FieldRef<"BrowserProfile", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"BrowserProfile", 'DateTime'>

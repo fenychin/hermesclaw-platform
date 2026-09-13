@@ -216,6 +216,27 @@ export const DELETE = withRBAC<{ params: Promise<{ id: string }> }>(
       })
 
       try {
+        // ── per-profile 容器清理（2026-09-13 动态浏览器改造）──
+        // "删除已保存的登录信息，即可将其从服务器移除"（creao 原理）：
+        // 删库前 best-effort 删除画像专属容器 + 数据卷（登录态物理销毁）。
+        // 失败不阻断 DB 删除（孤儿卷可经 orchestrator /profiles + DELETE 手动清理），
+        // 只记审计 contextSnapshot.containerRemoved=false 供运维排查。
+        // 顺序：先删容器再删库 —— DELETE 前置校验已保证无活跃会话，
+        // volume 数据随用户意图销毁；DB 删除失败时容器已删不会造成"容器在跑但库没了"的幽灵态。
+        let containerRemoved = false
+        try {
+          const { deleteProfileContainer } = await import(
+            "@/lib/server/browser/orchestrator-client"
+          )
+          await deleteProfileContainer(profile.id)
+          containerRemoved = true
+        } catch (err) {
+          logger.warn("[browser/profiles/DELETE] orchestrator 删容器失败（继续删库，孤儿卷可手动清理）", {
+            profileDbId: profile.id,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+
         // schema 中 LiveBrowserSession.profile onDelete: Cascade，已停止的 session 行会一并删除
         await prisma.browserProfile.delete({
           where: { id: profile.id },
@@ -230,7 +251,7 @@ export const DELETE = withRBAC<{ params: Promise<{ id: string }> }>(
           action: "browser.profile.deleted",
           targetType: "browser_profile",
           targetId: profile.profileId,
-          detail: `name=${profile.name} hadCookies=${Boolean(profile.encryptedCookies)}`,
+          detail: `name=${profile.name} hadCookies=${Boolean(profile.encryptedCookies)} containerRemoved=${containerRemoved}`,
           riskLevel: "high",
           workspaceId: ctx.workspaceId,
         }).catch(() => {})
@@ -238,6 +259,7 @@ export const DELETE = withRBAC<{ params: Promise<{ id: string }> }>(
         return successResponse({
           profileId: profile.profileId,
           deleted: true,
+          containerRemoved,
         })
       } catch (error) {
         await updateAuditEntry({

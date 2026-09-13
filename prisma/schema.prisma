@@ -2959,7 +2959,12 @@ model BrowserProfile {
   userAgent         String?
   javaScriptEnabled Boolean   @default(true)
   // 加密后的 Cookie 序列化字符串（AES-256-GCM；密钥由 workspaceId 派生）
+  // 2026-09-13 per-profile 容器改造后【停写不停读】：仅作为一次性迁移源
+  // （首次启动专属容器时经 CDP 注入一次，之后 Chromium 原生持久化接管），
+  // 应用层不再持久化新的会话 cookie（对齐 creao/browser-use 隐私原则）
   encryptedCookies  String?
+  // 旧 encryptedCookies 已注入 per-profile 专属容器的时间；null = 尚未迁移
+  cookieMigratedAt DateTime?
   status            String    @default("active") // active | disabled | rotated
   rotationHint      DateTime?
 

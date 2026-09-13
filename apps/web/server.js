@@ -371,6 +371,23 @@ app.prepare().then(() => {
         // 第一、二层（Origin + session cookie）已提供足够的浏览器端安全防护
         const userId = tokenPayload?.uid ?? "unknown";
 
+        // ── per-profile 定向（2026-09-13 动态浏览器改造）──
+        // vnc-profile 模式下 token 携带 tgt（目标容器名 hermes-browser-<profileDbId>），
+        // 代理到该画像的专属容器。路由真相源是 HMAC 签名的 token（不可伪造），
+        // URL query 不参与路由（防篡改）；tgt 必须匹配白名单 pattern（防借 token SSRF 到任意内网主机）。
+        let vncBackend = VNC_BACKEND;
+        if (tokenPayload?.tgt) {
+          if (!/^hermes-browser-[a-z0-9]{20,30}$/.test(tokenPayload.tgt)) {
+            console.warn(`[VNC-security] 拒绝：token 目标容器名非法`, {
+              tgt: tokenPayload.tgt,
+              ip: clientIp,
+            });
+            socket.destroy();
+            return;
+          }
+          vncBackend = `http://${tokenPayload.tgt}:6080`;
+        }
+
         // ── 第四层：并发连接数限制 ──
         if (getVncConnectionCount(clientIp) >= MAX_VNC_CONNECTIONS_PER_IP) {
           console.warn(`[VNC-security] 拒绝：超过最大并发连接数`, {
@@ -393,8 +410,8 @@ app.prepare().then(() => {
         // 追踪连接（用于并发限制 + close 时清理）
         trackVncConnection(clientIp, socket);
 
-        // 代理 WS 到 browser-vnc:6080
-        proxyWebSocket(req, socket, head, VNC_BACKEND);
+        // 代理 WS 到目标容器：per-profile 有 tgt → 专属容器；否则 → 共享 browser-vnc:6080
+        proxyWebSocket(req, socket, head, vncBackend);
       } else {
         // 其他路径：关闭连接（Next.js 本身不支持 WS upgrade）
         socket.destroy();

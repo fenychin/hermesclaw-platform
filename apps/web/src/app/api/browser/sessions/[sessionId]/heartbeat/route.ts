@@ -103,11 +103,12 @@ export const POST = withRBAC<{ params: Promise<{ sessionId: string }> }>(
         workflowRunId: session.workflowRunId ?? undefined,
       }).catch(() => {})
 
-      // 5. 续期共享容器独占锁（2026-09-10 新增）
+      // 5. 续期容器租约（2026-09-10 新增；2026-09-13 per-profile 模式语义扩展）
       //    只有"确认客户端仍在线"的路径才允许续租约。此前续期被塞在
       //    cookie checkpoint 的 exportStorageState() 里（每 60s 一次，与客户端存活无关），
       //    导致客户端消失后锁仍被无限续期、所有账号被 409 拒绝。
-      //    fire-and-forget：续期失败不能影响心跳本身（锁另有 TTL 与看门狗兜底）。
+      //    双模式：vnc（旧）→ 续共享容器独占锁；vnc-profile（新）→ 续 orchestrator
+      //    keepalive（防空闲回收，默认 10 分钟）。fire-and-forget：续期失败不影响心跳本身。
       try {
         const handle = getSessionRegistry().get(sessionId)
         if (handle && typeof handle.browserSession.renewLease === "function") {

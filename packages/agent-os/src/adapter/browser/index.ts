@@ -32,6 +32,12 @@ export {
 } from "./vnc-session"
 export type { VncSessionDeps } from "./vnc-session"
 
+// 2026-09-13 per-profile 容器 Session 工厂（每画像独立容器+独立 volume，
+// 登录态 Chromium 原生持久化，对齐 creao.ai/browser-use 原理；
+// 不 acquire、不清空、不导出——旧 createVncBrowserSession 保留作回退开关）
+export { createProfileVncBrowserSession } from "./vnc-session"
+export type { ProfileVncSessionDeps, LocalStorageOrigin } from "./vnc-session"
+
 // Phase 5.8.1: Screencast Session 工厂（不依赖 Docker/VNC，CDP screencast 双向转发）
 export { createScreencastBrowserSession } from "./screencast-session"
 export type { ScreencastSessionDeps, ScreencastViewer } from "./screencast-session"

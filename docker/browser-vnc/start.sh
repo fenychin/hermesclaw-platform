@@ -25,14 +25,40 @@ rm -f /root/.chromium-profile/SingletonLock \
       /root/.chromium-profile/SingletonSocket \
       /root/.chromium-profile/SingletonCookie 2>/dev/null || true
 
-# 2026-08-10 隐私隔离修复：删除持久化 Cookie 文件。
-# VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
-# CDP Network.clearBrowserCookies 只能清内存 Cookie，磁盘上的
-# SQLite Cookies 文件会在页面刷新后重新加载，导致跨用户登录态泄漏。
-# 每次容器重建时彻底删除 Cookies/Cookies-journal，确保无存量残留。
-rm -f /root/.chromium-profile/Default/Cookies \
-      /root/.chromium-profile/Default/Cookies-journal 2>/dev/null || true
-echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
+# ── per-profile 模式（2026-09-13，creao/browser-use 同款架构）──────────────
+#   每个浏览器画像（BrowserProfile）一个独立容器 + 独立 named volume，
+#   登录态（Cookie/localStorage/IndexedDB）由 Chromium 原生持久化。
+#   ⚠️ 绝不能删除 Cookie/登录数据（那会摧毁持久化，等于回到旧架构的丢失问题），
+#   也不执行共享模式的任何清理。共享模式（默认）行为与本改动前完全一致。
+if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
+  echo "[start.sh] PER_PROFILE_MODE=1：per-profile 容器，保留全部浏览器持久化状态（不清 Cookie）"
+  # per-profile 随机 VNC 密码（RFB 层认证）：由 orchestrator 生成并经 VNC_PASSWORD 注入。
+  # 写入 /root/.vnc/passwd 供 x11vnc -rfbauth 使用；失败或未设置则回退 -nopw
+  # （共享模式一直如此，认证仍由 apps/web 的 /vnc 代理五层鉴权兜底）。
+  if [ -n "$VNC_PASSWORD" ]; then
+    mkdir -p /root/.vnc
+    if x11vnc -storepasswd "$VNC_PASSWORD" /root/.vnc/passwd 2>/dev/null; then
+      export X11VNC_AUTH_ARGS="-rfbauth /root/.vnc/passwd"
+      echo "[start.sh] 已启用 per-profile VNC 密码认证（-rfbauth）"
+    else
+      export X11VNC_AUTH_ARGS="-nopw"
+      echo "[start.sh] 警告：VNC 密码写入失败，回退 -nopw（仍有 /vnc 代理层鉴权）"
+    fi
+  else
+    export X11VNC_AUTH_ARGS="-nopw"
+    echo "[start.sh] VNC_PASSWORD 未设置，x11vnc 走 -nopw（/vnc 代理层鉴权兜底）"
+  fi
+else
+  # 共享模式（旧行为）：2026-08-10 隐私隔离修复 —— 删除持久化 Cookie 文件。
+  # VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
+  # CDP Network.clearBrowserCookies 只能清内存 Cookie，磁盘上的
+  # SQLite Cookies 文件会在页面刷新后重新加载，导致跨用户登录态泄漏。
+  # 每次容器重建时彻底删除 Cookies/Cookies-journal，确保无存量残留。
+  rm -f /root/.chromium-profile/Default/Cookies \
+        /root/.chromium-profile/Default/Cookies-journal 2>/dev/null || true
+  echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
+  export X11VNC_AUTH_ARGS="-nopw"
+fi
 
 # 替换 supervisord.conf 中的 VNC 密码占位符
 # 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，

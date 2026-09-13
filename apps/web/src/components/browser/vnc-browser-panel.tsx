@@ -93,7 +93,6 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     sessionId,
     profileId,
     cookiesInjected,
-    errorMessage,
     closeViewer,
     setError,
   } = useLiveBrowserPanel();
@@ -136,9 +135,13 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       }
 
       // 安全（企业级）：VNC 密码 + 连接 token 通过已认证 API 获取
-      // - password: VNC Auth 密码（第四层认证）
-      // - token: 短时效签名 token（第三层认证，server.js 在 WS upgrade 时验证）
-      const credRes = await fetch("/api/browser/vnc/credentials");
+      // - password: VNC Auth 密码（第四层认证；per-profile 模式下为该画像容器的随机密码）
+      // - token: 短时效签名 token（第三层认证，server.js 在 WS upgrade 时验证；
+      //   per-profile 模式下 token 携带 tgt → /vnc 代理定向到画像专属容器）
+      // 2026-09-13：携带 sessionId 供后端识别 per-profile 会话（旧 vnc 模式忽略）
+      const credRes = await fetch(
+        `/api/browser/vnc/credentials${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ""}`,
+      );
       if (!credRes.ok) {
         throw new Error(`获取 VNC 凭证失败: ${credRes.status}`);
       }
@@ -236,7 +239,11 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       if (retryCount < maxRetries) {
         setRetryCount((c) => c + 1);
         toast.warning(`VNC 连接失败，正在重试 (${retryCount + 1}/${maxRetries})`);
-        setTimeout(() => connect(), 2000);
+        // 经 connectRef 重试：直接自引用会捕获旧渲染的 connect（含过期 retryCount），
+        // 导致重试计数失灵、无效重连反复发生；与 disconnect 路径的 ref 模式保持一致。
+        setTimeout(() => {
+          if (isOpenRef.current) connectRef.current();
+        }, 2000);
       } else {
         toast.error("VNC 连接失败，已超过最大重试次数", {
           description: "请检查 VNC 容器是否运行，或降级到截图模式",
@@ -245,7 +252,7 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         setError("VNC 连接失败，已降级到截图模式");
       }
     }
-  }, [viewerUrl, retryCount, setError]);
+  }, [viewerUrl, retryCount, setError, sessionId]);
 
   /** 断开连接 */
   const disconnect = useCallback(() => {

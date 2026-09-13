@@ -219,7 +219,8 @@ services:
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
 
       # ── 动态浏览器配置（P1-2 修复）──
-      # 浏览器模式：img（默认 Playwright 内嵌）/ vnc（外置 browser-vnc 容器）/ screencast（CDP+WS）
+      # 浏览器模式：img（默认 Playwright 内嵌）/ vnc（外置共享 browser-vnc 容器）/
+      #   screencast（CDP+WS）/ vnc-profile（2026-09-13：每画像独立容器，对齐 creao 原理）
       # 当前默认 img：已修复 --no-sandbox 启动问题 + 双缓冲频闪修复
       # VNC 模式需配套 Nginx 反代 /vnc 到 browser-vnc:6080，并修改后端返回 wss:// 地址
       LIVE_BROWSER_MODE: ${LIVE_BROWSER_MODE:-img}
@@ -236,6 +237,10 @@ services:
       # 实现账户级 Cookie 隔离。令牌必须与下方 browser-vnc 服务注入的值完全一致。
       BROWSER_VNC_CLEAR_URL: ${BROWSER_VNC_CLEAR_URL:-http://browser-vnc:8081}
       BROWSER_VNC_CLEAR_TOKEN: ${BROWSER_VNC_CLEAR_TOKEN:-}
+      # ── per-profile 浏览器编排（2026-09-13 动态浏览器改造，LIVE_BROWSER_MODE=vnc-profile 使用）──
+      # browser-orchestrator 服务地址与令牌（令牌须与 browser-orchestrator 服务注入的值一致）
+      BROWSER_ORCHESTRATOR_URL: ${BROWSER_ORCHESTRATOR_URL:-http://browser-orchestrator:8090}
+      BROWSER_ORCHESTRATOR_TOKEN: ${BROWSER_ORCHESTRATOR_TOKEN:-}
 
       # ── 生产安全门禁显式注入（P2-10 修复，防止 production.env 漏配）──
       DEV_BYPASS_AUTH: "false"
@@ -509,6 +514,58 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # ── Browser Orchestrator（2026-09-13 动态浏览器 per-profile 改造 Phase 1）──
+  # 每个浏览器画像（BrowserProfile）= 一个独立容器 + 独立 named volume，
+  # 登录态由 Chromium 原生持久化（对齐 creao.ai/browser-use 原理）。
+  # 本服务是唯一持有 docker.sock 的组件：按画像启停容器、并发上限、空闲回收、删画像=删容器+卷。
+  # 仅 docker 内网暴露 8090（app 容器调用），不映射公网。
+  # ⚠️ 部署纪律：本文件改动必须同步服务器 repo 后再 up（蓝绿失联既有事故模式）
+  browser-orchestrator:
+    build:
+      context: ./browser-orchestrator
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8090"
+    environment:
+      # fail-closed 令牌：未配置时服务拒绝启动（见 index.js main）
+      - BROWSER_ORCHESTRATOR_TOKEN=${BROWSER_ORCHESTRATOR_TOKEN:?BROWSER_ORCHESTRATOR_TOKEN 必须设置}
+      # docker 网络（与 app/browser-vnc 同网，容器名即 DNS）
+      - ORCH_NETWORK=hermesclaw_prod
+      # per-profile 容器使用的镜像（compose 项目名 docker + 服务名 browser-vnc）
+      - ORCH_BROWSER_IMAGE=${BROWSER_ORCH_IMAGE:-docker-browser-vnc:latest}
+      # 宿主机上 browser-vnc 目录（三个只读 bind mount 的来源，与 compose L487-489 一致）
+      - ORCH_HOST_BROWSER_VNC_DIR=${BROWSER_ORCH_HOST_DIR:-/opt/hermesclaw/repo/docker/browser-vnc}
+      # 并发上限与空闲回收（7.3G 内存服务器：2×1G 容器峰值约 2.1G）
+      - ORCH_MAX_RUNNING=${BROWSER_ORCH_MAX_RUNNING:-2}
+      - ORCH_IDLE_STOP_MS=${BROWSER_ORCH_IDLE_STOP_MS:-600000}
+      # 浏览器代理（透传给 per-profile 容器）
+      - BROWSER_PROXY=${BROWSER_PROXY:-}
+    volumes:
+      # 唯一 docker.sock 持有者：风险面控制见 docker/browser-orchestrator/index.js 文件头
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.3"
+          memory: 128M
+        reservations:
+          cpus: "0.05"
+          memory: 32M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
 
   # ── Browser Use Service（2026-09-08：LLM 全智能自主浏览器控制执行服务）──
   # 复用上游开源 browser-use（非自研），通过 CDP 连接 browser-vnc 容器内

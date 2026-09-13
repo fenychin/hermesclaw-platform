@@ -138,6 +138,8 @@ x-app-common: &app-common
     TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
 
     # ── 动态浏览器配置 ──
+    # vnc-profile（2026-09-13）：每画像独立容器，对齐 creao 原理；两色都注入
+    # BROWSER_ORCHESTRATOR_*（回滚色不读取不报错，保证软回滚只切 env）
     LIVE_BROWSER_MODE: ${LIVE_BROWSER_MODE:-img}
     BROWSER_VNC_CDP_ENDPOINT: ${BROWSER_VNC_CDP_ENDPOINT:-http://browser-vnc:9222}
     BROWSER_VNC_WS_URL: ${BROWSER_VNC_WS_URL:-ws://browser-vnc:6080}
@@ -147,6 +149,10 @@ x-app-common: &app-common
     # 与 docker-compose.prod.yml 的 browser-vnc 服务注入同一变量，两侧必须一致
     BROWSER_VNC_CLEAR_URL: ${BROWSER_VNC_CLEAR_URL:-http://browser-vnc:8081}
     BROWSER_VNC_CLEAR_TOKEN: ${BROWSER_VNC_CLEAR_TOKEN:-}
+    # ── per-profile 浏览器编排（2026-09-13，LIVE_BROWSER_MODE=vnc-profile 使用）──
+    # 与 docker-compose.prod.yml 的 browser-orchestrator 服务注入同一变量，两侧必须一致
+    BROWSER_ORCHESTRATOR_URL: ${BROWSER_ORCHESTRATOR_URL:-http://browser-orchestrator:8090}
+    BROWSER_ORCHESTRATOR_TOKEN: ${BROWSER_ORCHESTRATOR_TOKEN:-}
     # ── Browser Use 自主浏览器控制（2026-09-08：LLM 全智能操控执行服务）──
     BROWSER_USE_SVC_URL: ${BROWSER_USE_SVC_URL:-http://browser-use-svc:8101}
 

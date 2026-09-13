@@ -631,6 +631,343 @@ export function getVncConfigFromEnv(): VncSessionDeps {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// per-profile 容器 Session（2026-09-13 动态浏览器改造，对齐 creao.ai/browser-use 原理）
+// ═══════════════════════════════════════════════════════════════════════
+//
+// 与 createVncBrowserSession（共享容器模式）的核心区别：
+//   - 每个浏览器画像（BrowserProfile）连接**专属**容器（hermes-browser-<profileDbId>），
+//     该容器由 browser-orchestrator 按需启停，持有独立 named volume；
+//   - 登录态（Cookie/localStorage/IndexedDB/Service Worker）由 Chromium **原生持久化**
+//     在专属 volume —— 因此本函数【绝不】调用：
+//       · acquireSharedBrowserContainer（/session/acquire 会清空整个 user-data-dir！）
+//       · Network.clearBrowserCookies / clearBrowserCache
+//       · 任何 cookie 导出回写（exportStorageState 恒返回 undefined，
+//         cookie-checkpoint 与 session-lifecycle 均已有优雅降级路径）
+//   - close() 仅断开 CDP 连接；容器继续运行，由 orchestrator 空闲回收（默认 10 分钟），
+//     期间用户"关闭面板立刻重开"秒级恢复（同 profile 幂等 start 直接复用）。
+//
+// ⚠️ 回归防线：本函数不得引用 VNC_CLEAR_SERVICE_URL / acquireSharedBrowserContainer /
+//   releaseSharedBrowserContainer —— 误调 acquire 会摧毁画像的持久化登录态。
+
+/** 一次性迁移用：storageState.origins 里的 localStorage 条目 */
+export interface LocalStorageOrigin {
+  origin: string
+  localStorage: Array<{ name: string; value: string }>
+}
+
+export interface ProfileVncSessionDeps {
+  /** 画像专属容器的 CDP 端点（http://hermes-browser-<profileDbId>:9222，由 orchestrator 返回） */
+  cdpEndpoint: string
+  /** noVNC 公网入口（沿用 BROWSER_VNC_WS_URL，如 wss://<域名>/vnc；server.js 按 token.tgt 定向） */
+  vncWsUrl: string
+  /** 会话 ID（由调用方注入） */
+  sessionId?: string
+  /** BrowserProfile 业务 ID（审计日志） */
+  profileId?: string
+  /**
+   * 一次性迁移：旧 encryptedCookies 解密后的 cookie（仅该画像首个会话传入，
+   * 注入后由 Chromium 原生持久化接管；此后应用层永不再读写 cookie）
+   */
+  cookies?: Array<{
+    name: string
+    value: string
+    domain: string
+    path: string
+    expires?: number
+    httpOnly?: boolean
+    secure?: boolean
+    sameSite?: "Strict" | "Lax" | "None"
+  }>
+  /**
+   * 一次性迁移：storageState.origins 的 localStorage（旧三段式搬运只恢复 cookie，
+   * localStorage 恰是 Google/YouTube 等站点登录态的依赖 —— 迁移时逐 origin 补齐）
+   */
+  localStorageOrigins?: LocalStorageOrigin[]
+  /** 上次会话停留的页面 URL（仅接受 http/https，复用 isRestorableUrl） */
+  initialUrl?: string
+  /** 心跳续期回调（apps/web 注入 keepaliveProfileContainer；由 renewLease 转发） */
+  keepalive?: () => Promise<void>
+}
+
+/**
+ * 创建 per-profile VNC BrowserSession —— 连接画像专属容器内的 Chromium。
+ *
+ * 用户故事（creao 原理）：
+ *   用户在浏览器里直接登录 → 凭据只发往网站，agent 看不到；
+ *   登录态保存在该画像的专属 volume → 重开秒级恢复；
+ *   删除画像 = orchestrator 删除容器+卷 → 登录信息彻底移除。
+ */
+export async function createProfileVncBrowserSession(deps: ProfileVncSessionDeps): Promise<BrowserSession> {
+  const { cdpEndpoint, vncWsUrl, sessionId } = deps
+
+  // 1. 通过 CDP 连接画像专属容器内的 Chromium（容器已由 orchestrator 保证健康）
+  const browser: Browser = await chromium.connectOverCDP(cdpEndpoint, {
+    timeout: 15_000,
+  })
+
+  const contexts = browser.contexts()
+  const context: BrowserContext = contexts[0] ?? (await browser.newContext())
+  const pages = context.pages()
+  const page: Page = pages[0] ?? (await context.newPage())
+
+  // 2. 一次性迁移：注入旧 cookie + localStorage（仅首个会话；此后原生持久化接管）
+  //    ⚠️ 与旧模式不同：这里【不】清空共享状态 —— 容器 volume 本来就只属于这个画像。
+  if (deps.cookies && deps.cookies.length > 0) {
+    try {
+      await context.addCookies(
+        deps.cookies.map((c) => ({
+          name: c.name,
+          value: c.value,
+          domain: c.domain,
+          path: c.path,
+          expires: c.expires,
+          httpOnly: c.httpOnly,
+          secure: c.secure,
+          sameSite: c.sameSite,
+        })),
+      )
+      console.log(
+        `[profile-vnc-session] 一次性迁移：已注入旧 cookie ${deps.cookies.length} 条 (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+    } catch (err) {
+      console.warn("[profile-vnc-session] 旧 cookie 注入失败（best-effort，用户重新登录即可）:", err)
+    }
+  }
+
+  if (deps.localStorageOrigins && deps.localStorageOrigins.length > 0) {
+    for (const origin of deps.localStorageOrigins) {
+      if (!origin?.origin || !Array.isArray(origin.localStorage) || origin.localStorage.length === 0) continue
+      try {
+        await page.goto(origin.origin, { timeout: 15_000, waitUntil: "domcontentloaded" }).catch(() => {})
+        await page.evaluate((entries: Array<{ name: string; value: string }>) => {
+          for (const { name, value } of entries) {
+            try {
+              window.localStorage.setItem(name, value)
+            } catch {
+              /* 单条失败不影响其余（可能是 quota/保留字） */
+            }
+          }
+        }, origin.localStorage)
+        console.log(
+          `[profile-vnc-session] 一次性迁移：已注入 localStorage origin=${origin.origin} ${origin.localStorage.length} 条 (sessionId=${sessionId ?? "?"})`,
+        )
+      } catch (err) {
+        console.warn(`[profile-vnc-session] localStorage 注入失败 origin=${origin.origin}（best-effort）:`, err)
+      }
+    }
+  }
+
+  // 3. 恢复上次停留的页面（同旧模式：仅 http/https；无值则停在容器起始页）
+  if (isRestorableUrl(deps.initialUrl)) {
+    try {
+      await page.goto(deps.initialUrl, { timeout: 20_000, waitUntil: "domcontentloaded" })
+      console.log(
+        `[profile-vnc-session] 已恢复上次页面: ${deps.initialUrl} (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+    } catch (err) {
+      console.warn("[profile-vnc-session] 恢复上次页面失败（保留当前页）:", err)
+    }
+  }
+
+  // 4. 跟踪当前 URL（供 lastUrl 落库 → "重开恢复上次页面"）
+  //    注意：trackPage 闭包引用 session，必须在 session 定义之后才调用
+  let _currentUrl: string = page.url()
+  const trackPage = (p: Page): void => {
+    p.on("framenavigated", (frame) => {
+      if (frame !== p.mainFrame()) return
+      const url = p.url()
+      if (!isRestorableUrl(url)) return
+      _currentUrl = url
+      session.currentUrl = url
+    })
+    if (isRestorableUrl(p.url())) {
+      _currentUrl = p.url()
+      session.currentUrl = _currentUrl
+    }
+  }
+
+  const session: BrowserSession = {
+    sessionId: sessionId ?? "",
+    currentUrl: _currentUrl,
+    liveViewerUrl: vncWsUrl,
+    viewerWsUrl: vncWsUrl,
+    cdpEndpoint,
+
+    async close() {
+      // 仅断开 CDP 连接：容器继续运行（orchestrator 空闲回收），volume 登录态无损。
+      // 无 storageState 导出 —— 登录态已由 Chromium 原生持久化，应用层不再搬运 cookie。
+      try {
+        await browser.close()
+      } catch {
+        // 忽略关闭错误
+      }
+      return {}
+    },
+
+    async exportStorageState(): Promise<string | undefined> {
+      // 恒 undefined：per-profile 模式下应用层不导出登录态（creao 隐私原则——
+      // 应用只存画像引用，绝不存储会话 cookie）。cookie-checkpoint /
+      // session-lifecycle 对 undefined 均有优雅降级（连续失败自停 / 跳过回写）。
+      return undefined
+    },
+
+    async renewLease() {
+      // 心跳续期：转发到 orchestrator keepalive（由 apps/web 的 heartbeat 路由每 15s 调用）
+      await deps.keepalive?.()
+    },
+
+    async goto(url, options) {
+      await page.goto(url, {
+        timeout: options?.timeoutMs ?? 30_000,
+        waitUntil: options?.waitUntil ?? "domcontentloaded",
+      })
+      _currentUrl = page.url()
+      session.currentUrl = _currentUrl
+    },
+
+    async getContent() {
+      const html = await page.content()
+      const title = await page.title()
+      _currentUrl = page.url()
+      session.currentUrl = _currentUrl
+      let screenshot: string | undefined
+      try {
+        const buf = await page.screenshot({ type: "png" })
+        screenshot = Buffer.from(buf).toString("base64")
+      } catch {
+        screenshot = undefined
+      }
+      return {
+        url: _currentUrl,
+        title,
+        html,
+        screenshot,
+        statusCode: 200,
+        headers: {},
+      }
+    },
+
+    async click(selector) {
+      await page.click(selector, { timeout: 10_000 })
+      _currentUrl = page.url()
+      session.currentUrl = _currentUrl
+    },
+
+    async fill(selector, value) {
+      await page.fill(selector, value, { timeout: 10_000 })
+    },
+
+    async listInputs(): Promise<BrowserInputDescriptor[]> {
+      const inputs = await page.evaluate<BrowserInputDescriptor[]>(() => {
+        const selector = "input, textarea"
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        const result: BrowserInputDescriptor[] = []
+        for (const el of nodes) {
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+          const tagName = el.tagName.toLowerCase()
+          const inputEl = el as HTMLInputElement
+          if (inputEl.type === "hidden" || inputEl.type === "submit" || inputEl.type === "button") continue
+          const id = el.id ?? ""
+          const name = inputEl.name ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const placeholder = inputEl.placeholder ?? ""
+          let sel: string = tagName
+          if (id) sel = `#${id}`
+          else if (name) sel = `${tagName}[name="${name}"]`
+          else if (ariaLabel) sel = `${tagName}[aria-label="${ariaLabel}"]`
+          else if (placeholder) sel = `${tagName}[placeholder="${placeholder}"]`
+          let label = placeholder || ariaLabel || name || id || tagName
+          result.push({
+            selector: sel,
+            tag: tagName as "input" | "textarea",
+            type: inputEl.type || "",
+            name,
+            id,
+            placeholder,
+            ariaLabel,
+            value: inputEl.value ?? "",
+            label,
+          })
+        }
+        return result
+      })
+      return inputs
+    },
+
+    async listClickables(): Promise<BrowserClickableDescriptor[]> {
+      const clickables = await page.evaluate<BrowserClickableDescriptor[]>(() => {
+        const selector = "a, button, input[type=submit], input[type=button], [role=button], [onclick]"
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        const result: BrowserClickableDescriptor[] = []
+        for (const el of nodes) {
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+          if ((el as HTMLButtonElement).disabled) continue
+          const tagName = el.tagName.toLowerCase()
+          let tag: BrowserClickableDescriptor["tag"] = "other"
+          if (tagName === "a") tag = "a"
+          else if (tagName === "button") tag = "button"
+          else if (tagName === "input") tag = "input"
+          const id = el.id ?? ""
+          const name = (el as HTMLInputElement).name ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const role = el.getAttribute("role") ?? ""
+          const href = tagName === "a" ? (el as HTMLAnchorElement).getAttribute("href") ?? "" : ""
+          const type = tagName === "input" ? (el as HTMLInputElement).type.toLowerCase() : ""
+          let sel: string = tagName
+          if (id) sel = `#${id}`
+          else if (name) sel = `${tagName}[name="${name}"]`
+          else if (ariaLabel) sel = `${tagName}[aria-label="${ariaLabel}"]`
+          else if (href && tag === "a") sel = `a[href="${href}"]`
+          let label = el.textContent ?? ""
+          label = label.trim() || ariaLabel || el.getAttribute("title") || href || id || name || type || tagName
+          result.push({
+            selector: sel,
+            tag,
+            type,
+            id,
+            name,
+            ariaLabel,
+            href,
+            role,
+            label: label.slice(0, 120),
+          })
+        }
+        return result
+      })
+      return clickables
+    },
+
+    async waitForSelector(selector, options) {
+      await page.waitForSelector(selector, {
+        timeout: options?.timeoutMs ?? 30_000,
+      })
+    },
+
+    async screenshot(options?: ScreenshotOptions): Promise<string> {
+      const shotOpts: { type: "png" | "jpeg"; quality?: number } = {
+        type: options?.type ?? "png",
+      }
+      if (shotOpts.type === "jpeg" && options?.quality !== undefined) {
+        shotOpts.quality = options.quality
+      }
+      const buf = await page.screenshot(shotOpts)
+      return Buffer.from(buf).toString("base64")
+    },
+  }
+
+  for (const p of context.pages()) trackPage(p)
+  context.on("page", (p) => trackPage(p))
+
+  return session
+}
+
 /**
  * 探测 VNC 容器是否在线（CDP 端口可访问）
  *
