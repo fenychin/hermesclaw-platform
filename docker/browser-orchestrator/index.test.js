@@ -189,9 +189,9 @@ test("ensureStarted：新建容器（含卷、标签、env、资源限制）", a
     opts.HostConfig.Binds.some((b) => b.startsWith(`hermes-browser-profile-${PID}:`)),
     "必须挂载 per-profile 卷",
   )
-  // 资源限制（2026-09-14：与共享模式 browser-vnc 对齐 → 2 核 / 2G / 2.5G memswap / 512M shm）
+  // 资源限制（2026-09-14：CPU 4 核 = 宿主机全核，CFS 可压缩；内存 2G 是 7.4G 宿主硬约束）
   assert.equal(opts.HostConfig.Memory, 2 * 1024 ** 3)
-  assert.equal(opts.HostConfig.NanoCpus, 2_000_000_000)
+  assert.equal(opts.HostConfig.NanoCpus, 4_000_000_000)
   assert.equal(opts.HostConfig.MemorySwap, 2560 * 1024 ** 2)
   assert.equal(opts.HostConfig.ShmSize, 512 * 1024 ** 2)
 })

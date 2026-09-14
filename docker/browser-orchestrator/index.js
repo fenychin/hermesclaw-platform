@@ -86,6 +86,7 @@ export function createCore(docker, opts = {}) {
     screenHeight: opts.screenHeight ?? 800,
     screenDepth: opts.screenDepth ?? 24,
     browserProxy: opts.browserProxy ?? "",
+    nanoCpus: opts.nanoCpus ?? 4_000_000_000,
     chromiumArgs: opts.chromiumArgs ?? DEFAULT_CHROMIUM_ARGS,
     pollIntervalMs: opts.pollIntervalMs ?? 1000,
     cdpProbeTimeoutMs: opts.cdpProbeTimeoutMs ?? 2_000,
@@ -221,9 +222,11 @@ export function createCore(docker, opts = {}) {
         //   占满 → VNC 画面严重卡顿、延时；1G 内存被大页面击穿 → cgroup OOMKilled
         //   （实测 OOMKilled=true）→ 容器重启 + 标签页恢复 → 再次僵死，形成
         //   「卡顿 → 被杀 → 恢复 → 更卡」循环。
+        //   2026-09-14 二次调整：CPU 2→4 核（宿主机 4 核，CFS 可压缩资源，渲染重页面
+        //   实测 99.74% 饱和；内存保持 2G —— 内存是硬约束，7.4G 宿主 × 2 并发已近上限）。
         //   并发上限 2 → 内存上限峰值约 4G，宿主机 7.3G + 4G swap 可容纳；
         //   memswap 限 2560m 只留 512M swap 缓冲，避免 swap 抖动放大 BLOCK I/O。
-        NanoCpus: 2_000_000_000,
+        NanoCpus: config.nanoCpus,
         Memory: 2 * 1024 ** 3,
         MemorySwap: 2560 * 1024 ** 2,
         // CHROMIUM_ARGS 含 --disable-dev-shm-usage（走 /tmp 而非 /dev/shm），shm 非关键路径；
@@ -524,6 +527,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     image: process.env.ORCH_BROWSER_IMAGE ?? "docker-browser-vnc:latest",
     hostBrowserVncDir: process.env.ORCH_HOST_BROWSER_VNC_DIR ?? "/opt/hermesclaw/repo/docker/browser-vnc",
     browserProxy: process.env.BROWSER_PROXY ?? "",
+    nanoCpus: parseInt(process.env.ORCH_NANO_CPUS ?? "4000000000", 10),
     chromiumArgs: process.env.ORCH_CHROMIUM_ARGS ?? DEFAULT_CHROMIUM_ARGS,
   })
   const sweepMs = parseInt(process.env.ORCH_SWEEP_INTERVAL_MS ?? "30000", 10)
