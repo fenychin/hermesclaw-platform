@@ -116,6 +116,6 @@ web 自身另有脚本：`start-db/stop-db`（embedded-postgres）、`db:generat
 - [06-agents-governance](./06-agents-governance.md) - Agent 与治理
 - [07-chat-search-memory](./07-chat-search-memory.md) - 对话/搜索/记忆
 - [08-connectors-channels](./08-connectors-channels.md) - 连接器与渠道
-- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/外部技能
+- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/插件
 - [10-sidecars](./10-sidecars.md) - 运行时池与边车
 - [11-run-deploy](./11-run-deploy.md) - 运行与部署

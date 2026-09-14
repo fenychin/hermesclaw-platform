@@ -1929,7 +1929,7 @@ function CreateConnectorModal({
             <div className="bg-accent/50 border-border flex items-start gap-2 rounded-lg border px-3 py-2">
               <Plug className="text-hint mt-0.5 size-3.5 shrink-0" />
               <p className="text-hint text-[11px] leading-relaxed">
-                连接器 = 授权接入的外部数据源（区别于给 Agent 装技能的「外部技能」）。
+                连接器 = 授权接入的外部数据源（区别于给 Agent 装技能的「插件」）。
                 创建后需前往官网授权并填写凭据才能激活。
               </p>
             </div>
@@ -2258,14 +2258,14 @@ export default function ConnectorsPage() {
           description="邮件、IM、CRM、ERP、文档与 API 的统一接入授权管理"
         />
 
-        {/* 连接器 vs 外部技能 一句话引导 —— 消除用户混淆 */}
+        {/* 连接器 vs 插件 一句话引导 —— 消除用户混淆 */}
         <div className="bg-accent/50 border-border flex items-start gap-2 rounded-lg border px-4 py-3">
           <Plug className="text-brand mt-0.5 size-4 shrink-0" />
           <p className="text-muted-foreground text-xs leading-relaxed">
             <span className="text-foreground font-semibold">连接器</span>
             是先授权接入的外部数据源（需前往官网授权、填写凭据再激活）；
-            <span className="text-foreground font-semibold">外部技能</span>
-            是给 Agent 安装的技能。想用外部数据就配连接器，想给 Agent 加能力就装外部技能。
+            <span className="text-foreground font-semibold">插件</span>
+            是给 Agent 安装的技能。想用外部数据就配连接器，想给 Agent 加能力就装插件。
           </p>
         </div>
 

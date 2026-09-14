@@ -143,7 +143,7 @@ Hermes 认知会话 / OpenClaw 交付会话 / Workflow 会话三者分离（AGEN
 | PersonaProfile / VoiceProfile / BrandKit / RenderProfile | 人设/音色/品牌套件/渲染配置 |
 | HotReferenceVideo / ReferenceAnalysis / ProductSnapshot | 爆款参考视频/参考分析/产品快照 |
 | GeneratedImage / VideoScript / ShotCandidate / ShotSelection / VoiceTrack / MasterVideo / CoverImage / PerformanceSnapshot | 生成图/视频脚本/镜头候选与选择/音轨/成片/封面/绩效快照（growth/factory 内容管线） |
-| CuratedPlugin / PluginPromotionApplication | 外部技能市场策展与推广申请（PluginPromotionStatus 枚举） |
+| CuratedPlugin / PluginPromotionApplication | 插件市场策展与推广申请（PluginPromotionStatus 枚举） |
 
 ### 2.12 外贸行业首包垂直数据（4）
 
@@ -178,7 +178,7 @@ Hermes 认知会话 / OpenClaw 交付会话 / Workflow 会话三者分离（AGEN
   `automationLevel`(默认 L2)、industryId/templateId 可选。
 - 治理派生字段（B16 修复落库）：harnessStatus、riskLevel、activeCanaryId、latestProposalId/
   latestProposalStatus、policySnapshotVersion、auditTraceId、leaseStatus、runtimeHealth、
-  externalPluginHooks（外部技能能力声明）、harnessConfigJson。
+  externalPluginHooks（外挂插件能力声明）、harnessConfigJson。
 - 关系：runLogs(AgentLog[])、skillBindings(SkillBinding[])；索引 [workspaceId]、[industryId]。
 
 ### Memory（line 485）
@@ -225,6 +225,6 @@ Hermes 认知会话 / OpenClaw 交付会话 / Workflow 会话三者分离（AGEN
 - [06-agents-governance](./06-agents-governance.md) - Agent 与治理
 - [07-chat-search-memory](./07-chat-search-memory.md) - 对话/搜索/记忆
 - [08-connectors-channels](./08-connectors-channels.md) - 连接器与渠道
-- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/外部技能
+- [09-growth-packs-plugins](./09-growth-packs-plugins.md) - 增长/行业包/插件
 - [10-sidecars](./10-sidecars.md) - 运行时池与边车
 - [11-run-deploy](./11-run-deploy.md) - 运行与部署

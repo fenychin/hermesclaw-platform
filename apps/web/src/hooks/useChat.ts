@@ -512,7 +512,7 @@ export function useChat() {
             liveBrowserSessionId,
             // P1 修复（2026-07-26）：透传 agentId，激活详情页 ↔ 对话框同步（边界预检 + AGENT_BOUNDARY 注入）
             agentId,
-            // 外部技能挂载（P1 显式通道）：+ 菜单勾选的外部技能 skillId，后端注入完整 SKILL.md
+            // 插件挂载（P1 显式通道）：+ 菜单勾选的插件 skillId，后端注入完整 SKILL.md
             pluginSkillIds,
           }),
           signal: abortControllerRef.current!.signal,

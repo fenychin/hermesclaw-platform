@@ -1,7 +1,7 @@
 /**
  * GET /api/plugins/external
- * 外部技能市场列表（GitHub agent-plugins 精选，静态清单）。
- * 返回每个技能的完整信息 + 当前工作空间已安装状态（Skill 表 source=EXTERNAL 为真源）。
+ * 外部插件市场列表（GitHub agent-plugins 精选，静态清单）。
+ * 返回每个插件的完整信息 + 当前工作空间已安装状态（Skill 表 source=EXTERNAL 为真源）。
  */
 import { ApiResponse } from "@/lib/server/api-response";
 import { withRBAC } from "@/lib/server/api-handler";
@@ -12,7 +12,7 @@ import {
   classifyPluginTrust,
 } from "@/lib/server/external-plugin-adapter";
 
-/** 社区技能（gh-*）无精选中文介绍，从 pluginId 派生一个可读名称用于菜单展示 */
+/** 社区插件（gh-*）无精选中文介绍，从 pluginId 派生一个可读名称用于菜单展示 */
 function prettyCommunityName(pluginId: string): string {
   return pluginId
     .replace(/^gh-/, "")
@@ -29,7 +29,7 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
     const installed = await listInstalledExternal(ctx.workspaceId);
     const installedByPluginId = new Map(installed.map((i) => [i.pluginId, i]));
 
-    // 精选清单技能（含已安装/未安装，trusted 已人工打磨中文介绍）
+    // 精选清单插件（含已安装/未安装，trusted 已人工打磨中文介绍）
     const curatedList = await Promise.all(
       plugins.map(async (p) => ({
         ...p,
@@ -39,7 +39,7 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
       }))
     );
 
-    // 社区技能（GitHub 直通安装，pluginId=gh-*，不在精选清单）→ 合并进列表供对话框挂载
+    // 社区插件（GitHub 直通安装，pluginId=gh-*，不在精选清单）→ 合并进列表供对话框挂载
     // 无精选中文介绍，名称由 pluginId 派生，未经人工安全核验（trust=community）
     const communityInstalled = installed.filter((i) => !curatedIds.has(i.pluginId));
     const communityList = await Promise.all(

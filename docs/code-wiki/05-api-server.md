@@ -19,7 +19,7 @@
 | 搜索与研究 | `search`、`research`、`industry-intelligence`、`foreign-trade`、`inquiries`、`quotations`、`exchange-rates`、`intelligence`、`reasoning-traces` | `search/quick|dispatch|runs/[id]/handoff|status/[id]|reports/[id]|research(plan/clarify/stream/render-html)|deep-research|cost-stats|health|internal`；`research/start|status`；`industry-intelligence/evidence`；`foreign-trade/funnel|follow-up-reminders|health`；`inquiries/[id]/generate-email`；`quotations/[id]`；`intelligence/skill-test`；`reasoning-traces/[traceId]`（推理全过程回放） |
 | 审批、灰度与回滚 | `approvals`、`rollbacks`、`circuit-breaker`、`devices` | `approvals/[id]/decide`；`rollbacks/[id]/retry`；`circuit-breaker/reset`；`devices/[runtimeId]/confirm`（设备运行时） |
 | 连接器与渠道 | `connectors`、`im`、`notification-channels`、`email-templates` | `connectors/[id]/authorize|oauth|setup|test|execute|health|leases|usage|receipts`、`email/send|sync|logs`；`im/channels/[channel]|bindings/[bindingId]`、`im/channels/oauth-meta`；`notification-channels/[type]/connect|verify|callback|webhook|poll|scan-confirm` |
-| 技能、工具与外部技能 | `skills`、`skill-drafts`、`tools`、`plugins`、`intelligence` | `skills`（install/sync/batch-bindings/`[id]/test|file-content|connectors`）；`skill-drafts/[id]/approve|reject`；`tools/grant`、`tools/[id]`；`plugins/clawhub|external|admin（applications/review/curated/installed）` |
+| 技能、工具与插件 | `skills`、`skill-drafts`、`tools`、`plugins`、`intelligence` | `skills`（install/sync/batch-bindings/`[id]/test|file-content|connectors`）；`skill-drafts/[id]/approve|reject`；`tools/grant`、`tools/[id]`；`plugins/clawhub|external|admin（applications/review/curated/installed）` |
 | 治理（邀约 TESTER 域） | `governance` | `users/reset-password`、`waitlist/[entryId]/approve|reject`、`invite-campaigns/[campaignId]/*`（accounts/email-dispatch/scenarios/audit-logs/extend/revoke/...）、`invite-tokens/redeem` + `[tokenId]/redeem-url`、`tester-bindings/[bindingId]/revoke|suspend|resume`、`budget-policies/[policyId]/usage` |
 | 增长 / 推荐 / 营销 | `growth`、`rewards`、`marketing` | `growth/icp`、`growth/outbound/*`（drafts/prospects/runs/test-send）、`growth/factory/*`（library/scripts/approvals/shots/images/voice/cover/avatar/product/reference/publish/monitor/analytics/feedback/config 等 30+）；`rewards/invite-link|invites|tasks`；`marketing/early-access` |
 | 内容与交付物 | `files`、`artifacts`、`receipts`、`action-receipts`、`reports`、`feedback` | `files/upload` + `[id]/download`；`artifacts/[artifactId]/access|download|preview|projection|preview-content`；`receipts`（用量回执）；`action-receipts/[receiptId]/retry`；`reports/generate`；`feedback/analyze` |
@@ -145,6 +145,6 @@
 - 06-agents-governance（Agent 与治理）
 - 07-chat-search-memory（会话/搜索/记忆）
 - 08-connectors-channels（连接器与 IM 渠道）
-- 09-growth-packs-plugins（增长/行业包/外部技能）
+- 09-growth-packs-plugins（增长/行业包/插件）
 - 10-sidecars（边车服务）
 - 11-run-deploy（运行与部署）

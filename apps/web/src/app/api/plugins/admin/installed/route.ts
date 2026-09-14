@@ -1,6 +1,6 @@
 /**
  * GET /api/plugins/admin/installed
- *  全局已安装外部技能总览（跨工作空间，按安装时间倒序，上限兜底）。
+ *  全局已安装外部插件总览（跨工作空间，按安装时间倒序，上限兜底）。
  *
  * 面向对象：仅全局管理员（requireGlobalAdmin）。
  */
@@ -19,7 +19,7 @@ export const GET = withRBAC(
       return ApiResponse.ok({ installed, count: installed.length });
     } catch (error) {
       return ApiResponse.error(
-        error instanceof Error ? error.message : "获取已安装外部技能总览失败",
+        error instanceof Error ? error.message : "获取已安装插件总览失败",
         500
       );
     }

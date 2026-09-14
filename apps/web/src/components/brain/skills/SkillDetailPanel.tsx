@@ -579,7 +579,7 @@ export function SkillDetailPanel({
     }
   }, [fileContent]);
 
-  // 顶部控制项是否属于管理能力（仅自定义/外部技能显示编辑/删除）
+  // 顶部控制项是否属于管理能力（仅自定义/插件显示编辑/删除）
   const canManage = skill.source === "CUSTOM" || skill.source === "EXTERNAL";
 
   return (

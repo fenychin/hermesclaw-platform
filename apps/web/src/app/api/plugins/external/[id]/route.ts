@@ -1,9 +1,9 @@
 /**
  * GET /api/plugins/external/[id]
- * 单个外部技能详情（中文介绍 + 能力清单 + 已安装状态），供详情页渲染。
+ * 单个外部插件详情（中文介绍 + 能力清单 + 已安装状态），供详情页渲染。
  *
  * DELETE /api/plugins/external/[id]
- * 卸载外部技能：软删除对应 Skill（status=inactive）。
+ * 卸载外部插件：软删除对应 Skill（status=inactive）。
  * 若技能仍被 Agent 绑定，deleteSkillRecord 拒绝（与产品既有守卫一致）。
  */
 import { ApiResponse } from "@/lib/server/api-response";
@@ -29,7 +29,7 @@ export const GET = withRBAC(
     try {
       const id = await resolveId(request, ctx);
       const plugin = await getExternalPlugin(id);
-      if (!plugin) return ApiResponse.error(`外部技能不存在: ${id}`, 404);
+      if (!plugin) return ApiResponse.error(`外部插件不存在: ${id}`, 404);
       const { installed, skillId } = await isExternalInstalled(id, ctx.workspaceId);
       return ApiResponse.ok({
         plugin: { ...plugin, installed, skillId: skillId ?? null, trust: await classifyPluginTrust(id) },
@@ -47,14 +47,14 @@ export const DELETE = withRBAC(
     try {
       const id = await resolveId(request, ctx);
       const plugin = await getExternalPlugin(id);
-      if (!plugin) return ApiResponse.error(`外部技能不存在: ${id}`, 404);
+      if (!plugin) return ApiResponse.error(`外部插件不存在: ${id}`, 404);
 
       const auditEntry = await createAuditEntry({
         actor,
         action: "plugin.external.uninstall",
         targetType: "skill",
         targetId: id,
-        detail: `卸载外部技能: ${plugin.name}`,
+        detail: `卸载外部插件: ${plugin.name}`,
         riskLevel: "low",
         workspaceId: ctx.workspaceId,
         automationLevel: "L2",
@@ -65,11 +65,11 @@ export const DELETE = withRBAC(
       await updateAuditEntry({
         auditId: auditEntry.auditId,
         status: "success",
-        detail: `外部技能已卸载: ${plugin.name}`,
+        detail: `外部插件已卸载: ${plugin.name}`,
       });
       return ApiResponse.ok(result);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "卸载外部技能失败";
+      const msg = error instanceof Error ? error.message : "卸载外部插件失败";
       // 技能被引用 → 409 冲突；未安装 → 404
       const status = /正在被|解除绑定/.test(msg) ? 409 : /未安装/.test(msg) ? 404 : 500;
       return ApiResponse.error(msg, status);

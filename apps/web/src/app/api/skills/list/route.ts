@@ -5,7 +5,7 @@
  * "技能"子菜单展示 + 勾选挂载。
  *
  * 数据范围（与 pluginSkillIds 的区别）：
- *   - pluginSkillIds /api/plugins/external：仅 EXTERNAL 外部技能（GitHub agent-plugins 精选）
+ *   - pluginSkillIds /api/plugins/external：仅 EXTERNAL 外部插件（GitHub agent-plugins 精选）
  *   - selectedSkillIds 本端点：本工作空间任意 active Skill
  *     （EXTERNAL + BUILTIN + CUSTOM，三者都允许挂载到本轮对话）
  *

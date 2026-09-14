@@ -2,7 +2,7 @@
  * GET  /api/plugins/admin/curated
  *  管理端精选清单（seed + DB 覆盖层，含 dbStatus: seed | active | archived）。
  * POST /api/plugins/admin/curated
- *  新增/覆盖精选技能（status=active；同名覆盖 seed 或既有 DB 记录）。
+ *  新增/覆盖精选插件（status=active；同名覆盖 seed 或既有 DB 记录）。
  *
  * 面向对象：仅全局管理员（requireGlobalAdmin）。
  */
@@ -47,7 +47,7 @@ export const POST = withRBAC(
         );
       }
       if (!introZh) {
-        return ApiResponse.error("精选技能需填写中文介绍 introZh", 400);
+        return ApiResponse.error("精选插件需填写中文介绍 introZh", 400);
       }
       const input: CuratedPluginInput = {
         pluginId,
@@ -67,7 +67,7 @@ export const POST = withRBAC(
       return ApiResponse.ok({ curated });
     } catch (error) {
       return ApiResponse.error(
-        error instanceof Error ? error.message : "保存精选技能失败",
+        error instanceof Error ? error.message : "保存精选插件失败",
         500
       );
     }

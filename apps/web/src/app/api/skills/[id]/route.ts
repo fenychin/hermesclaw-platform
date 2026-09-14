@@ -170,7 +170,7 @@ export const DELETE = withRBAC<RouteParams>(async (request: Request, ctx: Worksp
         const { uninstallPack } = await import("@/lib/server/industry-pack-loader")
         await uninstallPack(`pack-${skill.name}`, "1.0.0", ctx.workspaceId, ctx.userId || "system")
       } catch (packErr) {
-        logger.warn(`联动卸载外部技能 [${skill.name}] 关联的行业包失败`, { error: String(packErr) })
+        logger.warn(`联动卸载插件 [${skill.name}] 关联的行业包失败`, { error: String(packErr) })
       }
     }
     await deleteSkillRecord(id, force)

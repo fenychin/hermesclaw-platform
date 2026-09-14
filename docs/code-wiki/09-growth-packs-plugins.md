@@ -1,6 +1,6 @@
 # 09 行业包、技能/工具与增长域
 
-本文覆盖 HermesClaw-v3 的四大可插拔/可运营能力域：行业包（Industry Pack）体系、技能（Skill）体系、工具注册与授权、外部技能市场，以及承载"外贸视频/图文营销"的增长域（内容工厂）。整体仍是 Next.js 单体（apps/web）+ 共享内核包（packages/agent-os，npm 名 @orrix/agent-os）两层结构：行业包 SDK 引擎位于 packages/agent-os/src/sdk，apps/web 只保留薄集成层与路由。
+本文覆盖 HermesClaw-v3 的四大可插拔/可运营能力域：行业包（Industry Pack）体系、技能（Skill）体系、工具注册与授权、外部插件市场，以及承载"外贸视频/图文营销"的增长域（内容工厂）。整体仍是 Next.js 单体（apps/web）+ 共享内核包（packages/agent-os，npm 名 @orrix/agent-os）两层结构：行业包 SDK 引擎位于 packages/agent-os/src/sdk，apps/web 只保留薄集成层与路由。
 
 快速对照：
 
@@ -9,7 +9,7 @@
 | 行业包 | industry-packs/ 目录 + 安装记录 | IndustryPackInstallation |
 | 技能 | Skill 表 + 磁盘 SKILL.md | Skill / SkillBinding / ProjectSkillBinding / LearnedSkillDraft |
 | 工具 | 注册表 + 短期授权 token | ToolRegistry / ToolGrant |
-| 外部技能 | 技能型注入（source=EXTERNAL） | Skill + CuratedPlugin / PluginPromotionApplication |
+| 外部插件 | 技能型注入（source=EXTERNAL） | Skill + CuratedPlugin / PluginPromotionApplication |
 | 增长域 | 内容工厂流水线服务 + 行业包 growth 模块 | BrandKit…PerformanceSnapshot 表群 |
 
 ## 9.1 行业包体系
@@ -111,9 +111,9 @@ Seed 意图（prisma/）：`seed-skills.ts` 是现行外贸技能模板种子（
 
 路由：`/api/tools`（GET 列表 / POST 注册，写审计，高危记 high）、`/api/tools/[id]`（详情/更新/启停）、`/api/tools/grant`（签发 ToolGrant）。设计语义：工具是"注册表 + 短期 token"两层——注册描述能力与风险，授权按 agent 发放短时 scoped token，高危工具要求两个不同 actor 签名（approvedBy1/approvedBy2）后方可发放。
 
-## 9.4 外部技能体系（外部技能 / 浏览器能力）
+## 9.4 插件体系（外部插件 / 浏览器能力）
 
-外部技能采用"技能型注入"决策：只向 Skill 注册表注入提示词/SKILL.md，不建 connector、不声明 runtimeEffects，可插拔可卸载；不走 installPack 全生命周期，不留 IndustryPackInstallation，已安装状态以 Skill 表（source=EXTERNAL，category=`external:<pluginId>`）为真源。精选清单 = `apps/web/src/data/external-plugins.json` seed + DB 覆盖层 CuratedPlugin（@@map "CuratedPlugin"，与仓库迁移前的 @@map 约定一致）。
+外部插件采用"技能型注入"决策：只向 Skill 注册表注入提示词/SKILL.md，不建 connector、不声明 runtimeEffects，可插拔可卸载；不走 installPack 全生命周期，不留 IndustryPackInstallation，已安装状态以 Skill 表（source=EXTERNAL，category=`external:<pluginId>`）为真源。精选清单 = `apps/web/src/data/external-plugins.json` seed + DB 覆盖层 CuratedPlugin（@@map "CuratedPlugin"，与仓库迁移前的 @@map 约定一致）。
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ Seed 意图（prisma/）：`seed-skills.ts` 是现行外贸技能模板种子（
 
 路由：`/api/plugins/external`（市场列表 + 已装状态）、`/api/plugins/external/install`、`/api/plugins/external/[id]`（卸载）；`/api/plugins/admin/curated`（管理端精选增改查，requireGlobalAdmin）、`/api/plugins/admin/applications` 与 `[id]/review`（入驻申请审核）、`/api/plugins/admin/installed`；`/api/plugins/clawhub`（list/install/[name]）。
 
-关键流程（外部技能安装）：GitHub repo URL 解析/README 抓取与注入风险评分 → `classifyPluginTrust`（trusted/community）→ `buildSkillMdFromGitHub` 合成 SKILL.md → `createSkillRecord`（source=EXTERNAL，category=`external:<pluginId>`，L2 门禁 + 审计）；卸载 = `deleteSkillRecord`（软删除 + 被绑定校验）。页面入口 `(workspace)/plugins`、`/plugins/external/[id]`、`/plugins/admin`。
+关键流程（外部插件安装）：GitHub repo URL 解析/README 抓取与注入风险评分 → `classifyPluginTrust`（trusted/community）→ `buildSkillMdFromGitHub` 合成 SKILL.md → `createSkillRecord`（source=EXTERNAL，category=`external:<pluginId>`，L2 门禁 + 审计）；卸载 = `deleteSkillRecord`（软删除 + 被绑定校验）。页面入口 `(workspace)/plugins`、`/plugins/external/[id]`、`/plugins/admin`。
 
 ## 9.5 增长域（内容工厂，外贸视频/图文营销流水线）
 

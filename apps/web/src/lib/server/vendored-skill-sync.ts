@@ -12,7 +12,7 @@
  *
  * 设计要点（语义与 clawhub-sync.ts 对齐）：
  * 1. 幂等 upsert：以 (workspaceId, name) 复合唯一键为主键，重跑即重试。
- * 2. 来源标记：source=EXTERNAL（进入 P2 常驻外部技能目录并可在 + 菜单挂载），
+ * 2. 来源标记：source=EXTERNAL（进入 P2 常驻插件目录并可在 + 菜单挂载），
  *    category 前缀固定 `vendored:` —— 特意不带 clawhub: 前缀，避免被
  *    clawhub 全量同步的下线清扫（deactivateMissingSkills 只清扫 clawhub: 类别）误伤。
  * 3. 不覆盖用户资产：同名记录若 category 不带 vendored: 前缀（用户自建 CUSTOM /
@@ -69,7 +69,7 @@ export interface VendoredSkillDefinition {
  * assets/template.html + references/themes.md 等）。
  *
  * 对话侧默认风格约定：用户要求把（深度研究）报告转成 HTML 演示文稿/PPT 且
- * 未指定技能或风格时，默认采用其 Style A「电子杂志 × 电子墨水」——
+ * 未指定技能/插件/风格时，默认采用其 Style A「电子杂志 × 电子墨水」——
  * 该约束落在 agent-os chat-handler 的 HTML_GENERATION_SYSTEM_PROMPT
  * （FIND-02 修复后按交付型意图注入，PPT 请求命中交付词/围栏即注入）。
  */

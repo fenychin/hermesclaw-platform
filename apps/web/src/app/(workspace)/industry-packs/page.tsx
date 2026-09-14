@@ -1147,7 +1147,7 @@ export default function IndustryPacksPage() {
         )}
         <PageHeader
           title="行业包"
-          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部技能请前往「外部技能」市场。"
+          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部插件请前往「插件」市场。"
           actions={
             <button
               type="button"

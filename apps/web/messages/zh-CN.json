@@ -22,7 +22,7 @@
       "memory": "记忆体",
       "knowledgeHub": "知识中心",
       "skills": "技能",
-      "plugins": "外部技能",
+      "plugins": "插件",
       "connectors": "连接器",
       "mcp": "MCP 服务",
       "industryPacks": "行业包"

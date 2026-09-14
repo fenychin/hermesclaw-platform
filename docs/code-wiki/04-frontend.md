@@ -59,7 +59,7 @@
 - 仪表与工作台：`dashboard`、`recent`、`approvals`（+`[id]`）、`files`、`knowledge`（含 `media/image|video|voice`）、`knowledge-hub`。
 - 项目与协作：`projects`（+`[id]`）、`foreign-trade`（`schedules`、`workflows/[id]`）、`industry-intelligence`、`industry-packs`、`workspace/automations`。
 - 增长与内容工厂：`growth`（`projects/+[runId]`、`assets`、`library`、`monitor`）。
-- 外部技能与市场：`plugins`（`admin`、`external/[id]`）。
+- 插件与市场：`plugins`（`admin`、`external/[id]`）。
 - 邀约治理（TESTER 域）：`invite-campaigns`（+`[campaignId]`、`applications`）、`invite-onboarding`（`[bindingId]/scenarios/[scenarioId]/evidence`）。
 - 设置中心（23 页，[../../apps/web/src/app/(workspace)/settings/layout.tsx](../../apps/web/src/app/(workspace)/settings/layout.tsx) 按分组渲染左导航，i18n key 驱动、支持 adminOnly/ownerOnly 可见性）：
   - 账户与计费：`profile`、`preferences`、`usage`、`billing`、`security`、`api-keys`、`secrets`。
@@ -251,6 +251,6 @@
 - 06-agents-governance（Agent 与治理）
 - 07-chat-search-memory（会话/搜索/记忆）
 - 08-connectors-channels（连接器与 IM 渠道）
-- 09-growth-packs-plugins（增长/行业包/外部技能）
+- 09-growth-packs-plugins（增长/行业包/插件）
 - 10-sidecars（边车服务）
 - 11-run-deploy（运行与部署）

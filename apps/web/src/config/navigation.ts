@@ -75,14 +75,14 @@ export const bottomNav: NavItem[] = [
  * —— §L.18：协作看版 / topK 检索 / 自学习草稿 / Supermemory
  *   已从侧栏收回至【设置 → 智能体与集成】分组（settings/layout.tsx），
  *   合适时再提炼为独立分区；本数组暂保留以便回滚。
- * —— 外部技能：外部技能市场与治理（以技能型注入 SkillRegistry，属智慧大脑技能面）
- *   外部技能管理不是独立导航项——它是外部技能市场的治理面（admin 专属），入口在外部技能市场页内
+ * —— 插件 / 插件管理：外部插件市场与治理（插件以技能型注入 SkillRegistry，属智慧大脑技能面）
+ *   插件管理不是独立导航项——它是插件市场的治理面（admin 专属），入口在插件市场页内
  *   （/plugins 页 PageHeader 的「管理」按钮，仅全局管理员可见；admin/layout.tsx 服务端兜底）。 */
 export const brainNav: NavItem[] = [
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
   { href: "/knowledge-hub", label: "知识中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
-  { href: "/plugins", label: "外部技能", icon: Store, description: "外部技能市场：精选办公提效技能，一键安装到技能库" },
+  { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
   { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
   { href: "/brain/mcp", label: "MCP 服务", icon: Cable, description: "MCP Server 注册、能力探测与统一接入（治理面）" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },

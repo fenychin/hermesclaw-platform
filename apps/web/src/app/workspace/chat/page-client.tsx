@@ -399,7 +399,7 @@ function NewTopicPageInner() {
           const matched = AVAILABLE_SKILLS.find(s => s.id === sid);
           return matched ? matched.label : sid;
         }).join("、")
-      : "无外部技能";
+      : "无绑定技能";
 
     const connectorsText = spec.bindConnectors.length > 0
       ? spec.bindConnectors.map(cid => {
@@ -624,7 +624,7 @@ function NewTopicPageInner() {
     const finalSystemPrompt = filesContext
       ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContext}`
       : enhancedSystemPrompt;
-    // 技能挂载：/api/skills/list 的 Skill.id 与外部技能 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
+    // 技能挂载：/api/skills/list 的 Skill.id 与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
     sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
     clearNewTopicInput();

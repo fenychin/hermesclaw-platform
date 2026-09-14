@@ -103,7 +103,7 @@ export interface Agent {
   leaseStatus?: "active" | "expired" | "revoked" | "none"
   /** Runtime 实例健康度 */
   runtimeHealth?: "healthy" | "degraded" | "down" | "unknown"
-  /** Phase1 精品化（2026-08-26）：外部技能能力声明（可空数组） */
+  /** Phase1 精品化（2026-08-26）：外挂插件能力声明（可空数组） */
   externalPluginHooks?: ExternalPluginHook[]
   /** Phase2（2026-08-26）：运行时 Harness 配置（整段快照，可空） */
   harnessConfig?: HarnessConfig

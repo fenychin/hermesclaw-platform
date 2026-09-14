@@ -9,7 +9,7 @@
  *     · 上传文件或照片  → 触发 onPickFile 回调
  *     · 动态浏览器      → 触发 onOpenLiveBrowser 回调（独立浏览器入口）
  *     · 连接器          → hover 展开二级子菜单（右侧）
- *     · 外部技能        → hover 展开二级子菜单（右侧，已安装外部技能多选挂载）
+ *     · 插件            → hover 展开二级子菜单（右侧，已安装外部插件多选挂载）
  * - 二级子菜单（连接器多选 → 注入本轮对话上下文）：
  *     · 顶部搜索框：实时按 name 过滤
  *     · 列表：仅显示 status === "connected" 的可勾选连接器（=【智慧大脑】已激活）
@@ -17,10 +17,10 @@
  *     · 列表区 max-h-48（≈ 6 行），超出滚动
  *     · 底部固定：从云端添加文件 / 管理连接器
  *     · hover 子菜单外区域保留 200ms 关闭缓冲，避免误触
- * - 二级子菜单（外部技能多选 → 挂载已安装外部技能能力到本轮对话）：
+ * - 二级子菜单（插件多选 → 挂载已安装插件能力到本轮对话）：
  *     · 数据源 /api/plugins/external（仅 installed=true 且有 skillId 的项）
  *     · 勾选项为 skillId，随消息以 pluginSkillIds 发送，后端注入完整 SKILL.md
- *     · 空态引导（P3）：未安装任何外部技能时显示「去外部技能市场安装」跳转 /plugins
+ *     · 空态引导（P3）：未安装任何插件时显示「去插件市场安装」跳转 /plugins
  *
  * 设计要点（CLAUDE.md §11.7 / AGENTS.md §8.1）：
  * - position: fixed + 锚点 ref，绕过父级 overflow-hidden 裁切
@@ -61,7 +61,7 @@ const ESTIMATED_MENU_HEIGHT = 170;
 // 契约类型
 // ============================================================================
 
-/** 已安装外部技能项（/api/plugins/external 返回的 installed=true 子集） */
+/** 已安装外部插件项（/api/plugins/external 返回的 installed=true 子集） */
 interface InstalledPluginItem {
   id: string;
   name: string;
@@ -73,7 +73,7 @@ interface InstalledPluginItem {
   trust?: { trust: "trusted" | "community"; curated: boolean; label: string; hint: string };
 }
 
-/** 社区技能是否：未经验证，需强化提示 */
+/** 社区插件是否：未经验证，需强化提示 */
 function isCommunity(p: { trust?: InstalledPluginItem["trust"] }): boolean {
   return p.trust?.trust === "community";
 }
@@ -110,9 +110,9 @@ interface AddMenuDropdownProps {
   selectedConnectorIds: string[];
   /** 切换某个连接器勾选状态（受控回调，command-box 持有真实 state） */
   onToggleConnector: (id: string) => void;
-  /** 当前对话已挂载的外部技能 Skill ID 列表（受控，勾选项 = /api/plugins/external 的 skillId） */
+  /** 当前对话已挂载的插件 Skill ID 列表（受控，勾选项 = /api/plugins/external 的 skillId） */
   selectedPluginIds: string[];
-  /** 切换某个外部技能挂载状态（受控回调，command-box 持有真实 state） */
+  /** 切换某个插件挂载状态（受控回调，command-box 持有真实 state） */
   onTogglePlugin: (skillId: string) => void;
   /** 当前对话已挂载的工作空间技能 ID 列表（受控，勾选项 = /api/skills/list 的 id） */
   selectedSkillIds: string[];
@@ -167,7 +167,7 @@ export function AddMenuDropdown({
   const submenuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // ── 外部技能子菜单 refs（复用连接器子菜单交互模式） ──
+  // ── 插件子菜单 refs（复用连接器子菜单交互模式） ──
   const pluginsItemRef = useRef<HTMLButtonElement | null>(null);
   const pluginSubmenuRef = useRef<HTMLDivElement | null>(null);
   const pluginSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -177,7 +177,7 @@ export function AddMenuDropdown({
   const skillSubmenuRef = useRef<HTMLDivElement | null>(null);
   const skillSearchInputRef = useRef<HTMLInputElement | null>(null);
   const skillCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // ── 浏览器子菜单 refs（复用连接器/外部技能子菜单交互模式） ──
+  // ── 浏览器子菜单 refs（复用连接器/插件子菜单交互模式） ──
   const browserItemRef = useRef<HTMLButtonElement | null>(null);
   const browserSubmenuRef = useRef<HTMLDivElement | null>(null);
   const browserCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -198,7 +198,7 @@ export function AddMenuDropdown({
   const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [connectorsError, setConnectorsError] = useState<string | null>(null);
 
-  // ── 外部技能子菜单状态（数据源 /api/plugins/external，仅已安装项） ──
+  // ── 插件子菜单状态（数据源 /api/plugins/external，仅已安装项） ──
   const [pluginSubmenuOpen, setPluginSubmenuOpen] = useState(false);
   const [pluginSearchQuery, setPluginSearchQuery] = useState("");
   const [plugins, setPlugins] = useState<InstalledPluginItem[] | null>(null);
@@ -229,12 +229,12 @@ export function AddMenuDropdown({
       .filter((c) => !q || c.name.toLowerCase().includes(q));
   }, [connectors, searchQuery]);
 
-  // ---- 外部技能子菜单：仅展示「已安装且可挂载」技能 + 搜索过滤 ----
+  // ---- 插件子菜单：仅展示「已安装且可挂载」插件 + 搜索过滤 ----
   const visiblePlugins = useMemo(() => {
     if (!plugins) return [];
     const q = pluginSearchQuery.trim().toLowerCase();
     return plugins
-      .filter((p) => p.installed && p.skillId) // 仅已安装且能定位 Skill 的技能可挂载
+      .filter((p) => p.installed && p.skillId) // 仅已安装且能定位 Skill 的插件可挂载
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
   }, [plugins, pluginSearchQuery]);
 
@@ -247,7 +247,7 @@ export function AddMenuDropdown({
     );
   }, [skills, skillSearchQuery]);
 
-  // ---- 外部技能子菜单展开时自动聚焦搜索框 ----
+  // ---- 插件子菜单展开时自动聚焦搜索框 ----
   useEffect(() => {
     if (!pluginSubmenuOpen) return;
     const raf = requestAnimationFrame(() => {
@@ -265,7 +265,7 @@ export function AddMenuDropdown({
     return () => cancelAnimationFrame(raf);
   }, [skillSubmenuOpen]);
 
-  // 外部技能子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡）
+  // 插件子菜单方向（useSubmenuPosition：视口底部时向上翻转，避免被对话框/窗口遮挡）
   const pluginPlacement = useSubmenuPosition({
     anchorRef: pluginsItemRef,
     submenuRef: pluginSubmenuRef,
@@ -289,7 +289,7 @@ export function AddMenuDropdown({
     estimatedHeight: 240,
   });
 
-  // ---- 拉取外部技能列表（外部技能子菜单首次展开时触发） ----
+  // ---- 拉取外部插件列表（插件子菜单首次展开时触发） ----
   useEffect(() => {
     if (!pluginSubmenuOpen) return;
     if (plugins !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
@@ -299,7 +299,7 @@ export function AddMenuDropdown({
       .then(({ ok, j }) => {
         if (cancelled) return;
         if (!ok || j?.success === false) {
-          throw new Error(j?.error?.message || j?.error || "加载外部技能失败");
+          throw new Error(j?.error?.message || j?.error || "加载插件失败");
         }
         const list = (j?.data?.plugins ?? []) as InstalledPluginItem[];
         setPlugins(list);
@@ -307,7 +307,7 @@ export function AddMenuDropdown({
       })
       .catch((err) => {
         if (cancelled) return;
-        setPluginsError(err instanceof Error ? err.message : "加载外部技能失败");
+        setPluginsError(err instanceof Error ? err.message : "加载插件失败");
         setPluginsLoading(false);
       });
     return () => {
@@ -465,7 +465,7 @@ export function AddMenuDropdown({
     };
   }, []);
 
-  // ---- 外部技能子菜单 hover 缓冲（同连接器：200ms 延迟关闭） ----
+  // ---- 插件子菜单 hover 缓冲（同连接器：200ms 延迟关闭） ----
   const openPluginSubmenu = () => {
     if (pluginCloseTimerRef.current) {
       clearTimeout(pluginCloseTimerRef.current);
@@ -496,7 +496,7 @@ export function AddMenuDropdown({
     };
   }, []);
 
-  // ---- 技能子菜单 hover 缓冲（同外部技能/连接器：80ms 延迟关闭） ----
+  // ---- 技能子菜单 hover 缓冲（同插件/连接器：80ms 延迟关闭） ----
   const openSkillSubmenu = () => {
     if (skillCloseTimerRef.current) {
       clearTimeout(skillCloseTimerRef.current);
@@ -593,7 +593,7 @@ export function AddMenuDropdown({
   const handleToggleConnectorItem = (id: string) => {
     onToggleConnector(id);
   };
-  // 外部技能挂载切换：不关闭菜单，便于连续多选
+  // 插件挂载切换：不关闭菜单，便于连续多选
   const handleTogglePluginItem = (skillId: string) => {
     onTogglePlugin(skillId);
   };
@@ -601,7 +601,7 @@ export function AddMenuDropdown({
   const handleToggleSkillItem = (skillId: string) => {
     onToggleSkill(skillId);
   };
-  // P3 空态引导 / 管理入口：跳转外部技能市场
+  // P3 空态引导 / 管理入口：跳转插件市场
   const handleGoPluginsMarket = () => {
     onClose();
     router.push("/plugins");
@@ -701,7 +701,7 @@ export function AddMenuDropdown({
           <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
         </button>
 
-        {/* 4. 外部技能（hover 展开子菜单：已安装技能多选挂载） */}
+        {/* 4. 插件（hover 展开子菜单：已安装插件多选挂载） */}
         <button
           ref={pluginsItemRef}
           type="button"
@@ -719,7 +719,7 @@ export function AddMenuDropdown({
           data-testid="add-menu-plugins"
         >
           <Store className="size-3.5 text-foreground/60 shrink-0" />
-          <span className="flex-1 text-left">外部技能</span>
+          <span className="flex-1 text-left">插件</span>
           {selectedPluginIds.length > 0 && (
             <span className="text-[10px] font-mono text-primary bg-primary/10 rounded-full px-1.5 py-0.5 shrink-0">
               {selectedPluginIds.length}
@@ -906,7 +906,7 @@ export function AddMenuDropdown({
         </motion.div>
       </AnimatePresenceHelper>
 
-      {/* 二级子菜单：外部技能多选（挂载已安装技能能力到本轮对话） */}
+      {/* 二级子菜单：插件多选（挂载已安装插件能力到本轮对话） */}
       <AnimatePresenceHelper open={pluginSubmenuOpen}>
         <motion.div
           ref={pluginSubmenuRef}
@@ -929,7 +929,7 @@ export function AddMenuDropdown({
             "bg-popover text-popover-foreground p-1",
           )}
           role="menu"
-          aria-label="已安装外部技能列表"
+          aria-label="已安装插件列表"
           data-testid="add-menu-plugins-submenu"
         >
           {/* 顶部搜索框 */}
@@ -941,8 +941,8 @@ export function AddMenuDropdown({
                 type="text"
                 value={pluginSearchQuery}
                 onChange={(e) => setPluginSearchQuery(e.target.value)}
-                placeholder="搜索外部技能"
-                aria-label="搜索外部技能"
+                placeholder="搜索插件"
+                aria-label="搜索插件"
                 className={cn(
                   "w-full h-7 pl-7 pr-2 text-[12px]",
                   "bg-accent/30 border border-border/60 rounded-md",
@@ -957,11 +957,11 @@ export function AddMenuDropdown({
             </div>
           </div>
 
-          {/* 加载 / 错误 / 空态（P3：空态引导去外部技能市场） */}
+          {/* 加载 / 错误 / 空态（P3：空态引导去插件市场） */}
           {pluginsLoading && (
             <div className="flex items-center gap-2 px-2.5 py-3 text-[12px] text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
-              <span>正在加载已安装外部技能…</span>
+              <span>正在加载已安装插件…</span>
             </div>
           )}
 
@@ -973,13 +973,13 @@ export function AddMenuDropdown({
 
           {plugins && plugins.every((p) => !p.installed) && (
             <div className="px-2.5 py-3 text-[12px] text-muted-foreground" data-testid="add-menu-plugins-empty">
-              还没有已安装的外部技能
+              还没有已安装的插件
               <button
                 type="button"
                 onClick={handleGoPluginsMarket}
                 className="text-primary hover:underline ml-1"
               >
-                去外部技能市场安装 →
+                去插件市场安装 →
               </button>
             </div>
           )}
@@ -987,12 +987,12 @@ export function AddMenuDropdown({
           {plugins && plugins.some((p) => p.installed) && visiblePlugins.length === 0 && (
             <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
               {pluginSearchQuery
-                ? `未找到与 "${pluginSearchQuery}" 匹配的已安装外部技能`
-                : "暂无可挂载的外部技能"}
+                ? `未找到与 "${pluginSearchQuery}" 匹配的已安装插件`
+                : "暂无可挂载的插件"}
             </div>
           )}
 
-          {/* 已安装外部技能列表（勾选 = 挂载到本轮对话；按信任分级归类展示） */}
+          {/* 已安装插件列表（勾选 = 挂载到本轮对话；按信任分级归类展示） */}
           {visiblePlugins.length > 0 && (
             <div className="max-h-52 overflow-y-auto" data-testid="add-menu-plugin-list">
               {(() => {
@@ -1036,14 +1036,14 @@ export function AddMenuDropdown({
                     {community.length > 0 && (
                       <div className="px-1 pt-0.5 pb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/80">
                         <AlertTriangle className="size-2.5 text-muted-foreground" />
-                        社区技能 · 未经验证
+                        社区插件 · 未经验证
                         <span className="text-hint ml-auto">{community.length}</span>
                       </div>
                     )}
                     {community.map(renderRow)}
                     {trusted.length > 0 && (
                       <div className="px-1 pt-1.5 pb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/80">
-                        已验证技能
+                        已验证插件
                         <span className="text-hint ml-auto">{trusted.length}</span>
                       </div>
                     )}
@@ -1054,7 +1054,7 @@ export function AddMenuDropdown({
             </div>
           )}
 
-          {/* 底部固定区：外部技能市场管理入口 */}
+          {/* 底部固定区：插件市场管理入口 */}
           <div className="mt-1 pt-1 border-t border-border/60">
             <button
               type="button"
@@ -1067,7 +1067,7 @@ export function AddMenuDropdown({
               data-testid="add-menu-manage-plugins"
             >
               <Store className="size-3.5 shrink-0" />
-              <span className="flex-1 text-left">外部技能市场（安装 / 卸载）</span>
+              <span className="flex-1 text-left">插件市场（安装 / 卸载）</span>
               <ChevronRight className="size-3 shrink-0" />
             </button>
           </div>
