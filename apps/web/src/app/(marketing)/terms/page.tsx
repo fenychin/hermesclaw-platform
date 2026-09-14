@@ -112,7 +112,7 @@ export default function TermsPage() {
           <h3 style={h3Style}>4.3 行业插件知识产权</h3>
           <p style={pStyle}>
             {BRAND.product} 平台上的行业插件（Industry Pack）可能包含第三方提供的知识库、
-            工作流模板或连接器。其知识产权归属适用各插件的独立许可条款。
+            工作流模板或连接器。其知识产权归属适用各行业插件的独立许可条款。
             用户在安装与使用行业插件前应自行审查其许可条件。
           </p>
         </section>
