@@ -48,6 +48,25 @@ if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
     export X11VNC_AUTH_ARGS="-nopw"
     echo "[start.sh] VNC_PASSWORD 未设置，x11vnc 走 -nopw（/vnc 代理层鉴权兜底）"
   fi
+
+  # ── 清理标签页/session 恢复文件（2026-09-14「登出后建会话超时 + 画面卡顿」修复）──
+  # 现象：在动态浏览器里打开 TikTok/YouTube 等重 SPA 后，关闭面板再重开，
+  #   `browserType.connectOverCDP: Timeout 15000ms exceeded`，且 VNC 画面严重卡顿。
+  # 根因（取证确认）：Chromium 会把上次打开的标签页写入 Default/Current Session、
+  #   Default/Current Tabs 与 Default/Sessions/Session_*；容器被 OOM 击杀或重启后，
+  #   这些文件让 Chromium **自动恢复那些僵死的重 SPA 标签页**（实测 volume 内
+  #   存在 Sessions/Session_13433825977930326，206KB）。僵死渲染器在 1 核容器里
+  #   持续抢 CPU → 新标签页也卡；Playwright 连接时对每个既有 page target 发
+  #   Page.enable/Runtime.enable，僵死 target 永不回复 → 15s 超时。
+  # 处置：只删恢复类文件，**绝不碰 Cookies / Local Storage / IndexedDB 等登录态**
+  #   （登录持久化是本架构核心，删了等于回到旧架构的丢登录问题）。
+  # set -e 下必须全部 || true 容错：文件不存在或权限异常都不得阻断容器启动。
+  rm -f "/root/.chromium-profile/Default/Current Session" \
+        "/root/.chromium-profile/Default/Current Tabs" \
+        "/root/.chromium-profile/Default/Last Session" \
+        "/root/.chromium-profile/Default/Last Tabs" 2>/dev/null || true
+  rm -rf /root/.chromium-profile/Default/Sessions 2>/dev/null || true
+  echo "[start.sh] 已清理标签页/session 恢复文件（保留 Cookie 等登录态）"
 else
   # 共享模式（旧行为）：2026-08-10 隐私隔离修复 —— 删除持久化 Cookie 文件。
   # VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，

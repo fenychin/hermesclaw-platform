@@ -34,6 +34,7 @@ class FakeDocker {
     this.containers = []
     this.volumes = new Map()
     this.createOpts = []
+    this.restarts = 0
     this.seq = 0
   }
 
@@ -65,7 +66,7 @@ class FakeDocker {
     const notFound = async () => {
       throw Object.assign(new Error("no such container"), { statusCode: 404 })
     }
-    if (!c) return { start: notFound, stop: notFound, remove: notFound, inspect: notFound }
+    if (!c) return { start: notFound, stop: notFound, remove: notFound, restart: notFound, inspect: notFound }
     const self = this
     return {
       async start() {
@@ -73,6 +74,10 @@ class FakeDocker {
       },
       async stop() {
         c.State = "exited"
+      },
+      async restart() {
+        self.restarts += 1
+        c.State = "running"
       },
       async remove() {
         self.containers = self.containers.filter((x) => x !== c)
@@ -184,9 +189,11 @@ test("ensureStarted：新建容器（含卷、标签、env、资源限制）", a
     opts.HostConfig.Binds.some((b) => b.startsWith(`hermes-browser-profile-${PID}:`)),
     "必须挂载 per-profile 卷",
   )
-  // 资源限制
-  assert.equal(opts.HostConfig.Memory, 1024 ** 3)
-  assert.equal(opts.HostConfig.NanoCpus, 1_000_000_000)
+  // 资源限制（2026-09-14：与共享模式 browser-vnc 对齐 → 2 核 / 2G / 2.5G memswap / 512M shm）
+  assert.equal(opts.HostConfig.Memory, 2 * 1024 ** 3)
+  assert.equal(opts.HostConfig.NanoCpus, 2_000_000_000)
+  assert.equal(opts.HostConfig.MemorySwap, 2560 * 1024 ** 2)
+  assert.equal(opts.HostConfig.ShmSize, 512 * 1024 ** 2)
 })
 
 test("ensureStarted：幂等——运行中直接复用，不新建", async () => {
@@ -198,6 +205,47 @@ test("ensureStarted：幂等——运行中直接复用，不新建", async () =
   assert.equal(docker.createOpts.length, 1, "第二次 start 不得再建容器")
   assert.equal(r2.reused, true)
   assert.equal(r2.vncPassword, r1.vncPassword, "复用须返回同一随机密码（label 恢复）")
+})
+
+test("ensureStarted：容器 running 但 CDP 不可达 → 重启容器自愈（绝不返回死端点）", async () => {
+  const docker = new FakeDocker()
+  let dead = false
+  const core = makeCore(docker, {
+    cdpProbeTimeoutMs: 20,
+    // Chromium 死掉后（dead=true）探测失败；重启容器（restarts>0）后恢复
+    fetchImpl: async () => {
+      if (dead && docker.restarts === 0) throw new Error("ECONNREFUSED")
+      return { ok: true }
+    },
+  })
+  const r1 = await core.ensureStarted(PID)
+  assert.equal(r1.reused, false)
+
+  dead = true // 模拟「容器仍 running，但 Chromium 已死」
+  const r2 = await core.ensureStarted(PID)
+  assert.equal(r2.reused, true)
+  assert.equal(docker.restarts, 1, "CDP 不可达必须重启容器自愈，而非直接复用")
+  assert.equal(docker.createOpts.length, 1, "重启不得新建容器（volume = 登录态）")
+})
+
+test("ensureStarted：running 但 CDP 重启后仍不可达 → start_timeout", async () => {
+  const docker = new FakeDocker()
+  let dead = false
+  const core = makeCore(docker, {
+    cdpProbeTimeoutMs: 20,
+    startHealthTimeoutMs: 150,
+    fetchImpl: async () => {
+      if (dead) throw new Error("ECONNREFUSED")
+      return { ok: true }
+    },
+  })
+  await core.ensureStarted(PID)
+  dead = true
+  await assert.rejects(
+    () => core.ensureStarted(PID),
+    (err) => err instanceof OrchestratorError && err.code === "start_timeout",
+  )
+  assert.equal(docker.restarts, 1)
 })
 
 test("ensureStarted：已停止容器重新 start（volume 数据无损）", async () => {

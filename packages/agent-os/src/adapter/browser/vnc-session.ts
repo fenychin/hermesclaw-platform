@@ -690,6 +690,203 @@ export interface ProfileVncSessionDeps {
   keepalive?: () => Promise<void>
 }
 
+// ───────────────────────────────────────────────────────────────────────
+// 僵死 page target 探针（2026-09-14「登出后创建会话超时 + 画面严重卡顿」修复）
+// ───────────────────────────────────────────────────────────────────────
+//
+// 现象：登出后重开面板报 `browserType.connectOverCDP: Timeout 15000ms exceeded`。
+// 取证：容器内 Chromium 的**浏览器级** CDP 毫秒级响应（/json/version 21ms、
+//   /json/list 3ms），但 TikTok / YouTube 等重 SPA 的 page target 对
+//   Page.enable / Runtime.enable **永不回复**。Playwright connectOverCDP 会对
+//   每个既有 page target 依次发这两条命令，任一 target 不响应 → 整体 15s 超时；
+//   同时僵死渲染器在单核容器里持续抢占 CPU → VNC 画面卡顿、延时严重。
+//
+// 对策：connectOverCDP 之前逐个探测 page target，把无响应者用**浏览器级**
+//   Target.closeTarget 直接剔除（浏览器进程自身健康，可强制回收僵死渲染器），
+//   随后再连接；连接失败时再剔除一次并重试一次。
+// 全程 best-effort —— 探针自身任何失败都不得阻断会话建立。
+//
+// ⚠️ 依赖：Node 22 全局 WebSocket（agent-os 无 ws 依赖）。缺失时自动跳过探测。
+
+/** 单个 page target 探针超时（健康目标毫秒级回复，超过即判定僵死） */
+const CDP_TARGET_PROBE_TIMEOUT_MS = 3_000
+/** 批量 closeTarget 的兜底超时 */
+const CDP_TARGET_CLOSE_TIMEOUT_MS = 3_000
+/** connectOverCDP 总尝试次数（首次 + 剔除僵死 target 后重试一次） */
+const CDP_CONNECT_ATTEMPTS = 2
+
+/** /json/list 返回的 target 描述（仅取用得到的字段） */
+interface CdpTargetInfo {
+  id?: string
+  type?: string
+  url?: string
+  webSocketDebuggerUrl?: string
+}
+
+/** http(s)://host:port → ws(s)://host:port（保持 host/port 不变，供重写 target ws url 用） */
+function cdpEndpointToWsBase(cdpEndpoint: string): string {
+  const base = cdpEndpoint.replace(/\/+$/, "")
+  if (base.startsWith("https://")) return `wss://${base.slice("https://".length)}`
+  if (base.startsWith("http://")) return `ws://${base.slice("http://".length)}`
+  return base
+}
+
+/**
+ * 探测单个 page target 是否存活：建立 WS 后发 `Page.enable`，
+ * 收到任意回复即视为渲染器消息循环仍在工作；超时/报错/关闭均判定僵死。
+ */
+function probeCdpTarget(wsUrl: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof WebSocket === "undefined") return resolve(true) // 无法探测时不误杀
+    let settled = false
+    let socket: WebSocket | undefined
+    const guard = setTimeout(() => finish(false), CDP_TARGET_PROBE_TIMEOUT_MS)
+    function finish(alive: boolean): void {
+      if (settled) return
+      settled = true
+      clearTimeout(guard)
+      try {
+        socket?.close()
+      } catch {
+        /* 忽略关闭错误 */
+      }
+      resolve(alive)
+    }
+    try {
+      socket = new WebSocket(wsUrl)
+    } catch {
+      return finish(false)
+    }
+    socket.onopen = () => {
+      try {
+        socket?.send(JSON.stringify({ id: 1, method: "Page.enable", params: {} }))
+      } catch {
+        finish(false)
+      }
+    }
+    socket.onmessage = () => finish(true)
+    socket.onerror = () => finish(false)
+    socket.onclose = () => finish(false)
+  })
+}
+
+/** 通过浏览器级 CDP 关闭指定 target（best-effort，失败静默）。 */
+function closeCdpTargets(browserWsUrl: string, targetIds: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    if (targetIds.length === 0 || typeof WebSocket === "undefined") return resolve()
+    let settled = false
+    let socket: WebSocket | undefined
+    let pending = targetIds.length
+    const guard = setTimeout(() => finish(), CDP_TARGET_CLOSE_TIMEOUT_MS)
+    function finish(): void {
+      if (settled) return
+      settled = true
+      clearTimeout(guard)
+      try {
+        socket?.close()
+      } catch {
+        /* 忽略关闭错误 */
+      }
+      resolve()
+    }
+    try {
+      socket = new WebSocket(browserWsUrl)
+    } catch {
+      return finish()
+    }
+    socket.onopen = () => {
+      targetIds.forEach((targetId, idx) => {
+        try {
+          socket?.send(JSON.stringify({ id: idx + 1, method: "Target.closeTarget", params: { targetId } }))
+        } catch {
+          if (--pending <= 0) finish()
+        }
+      })
+    }
+    socket.onmessage = () => {
+      if (--pending <= 0) finish()
+    }
+    socket.onerror = () => finish()
+    socket.onclose = () => finish()
+  })
+}
+
+/**
+ * 剔除容器内僵死的 page target（best-effort，绝不抛错）。
+ * 返回被剔除的 target 数量，仅用于日志与可观测性。
+ */
+async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | undefined): Promise<number> {
+  try {
+    if (typeof WebSocket === "undefined") return 0
+    const httpBase = cdpEndpoint.replace(/\/+$/, "")
+    const listRes = await fetch(`${httpBase}/json/list`, { signal: AbortSignal.timeout(5_000) })
+    if (!listRes.ok) return 0
+    const targets = (await listRes.json()) as CdpTargetInfo[]
+    if (!Array.isArray(targets)) return 0
+
+    const wsBase = cdpEndpointToWsBase(cdpEndpoint)
+    const pages = targets.filter(
+      (t): t is CdpTargetInfo & { id: string } => t.type === "page" && typeof t.id === "string",
+    )
+    if (pages.length === 0) return 0
+
+    const probed = await Promise.all(
+      pages.map(async (t) => {
+        const raw = t.webSocketDebuggerUrl
+        if (!raw) return { id: t.id, alive: true } // 无 debugger url 无从探测，不误杀
+        const alive = await probeCdpTarget(raw.replace(/^wss?:\/\/[^/]+/, wsBase))
+        return { id: t.id, alive }
+      }),
+    )
+    const staleIds = probed.filter((p) => !p.alive).map((p) => p.id)
+    if (staleIds.length === 0) return 0
+
+    console.warn(
+      `[profile-vnc-session] 探针发现 ${staleIds.length}/${pages.length} 个 page target 无响应，开始剔除` +
+        ` (sessionId=${sessionId ?? "?"}, targets=${staleIds.join(",")})`,
+    )
+
+    const versionRes = await fetch(`${httpBase}/json/version`, { signal: AbortSignal.timeout(3_000) })
+    if (!versionRes.ok) return 0
+    const version = (await versionRes.json()) as { webSocketDebuggerUrl?: string }
+    const rawBrowserWs = version.webSocketDebuggerUrl
+    if (!rawBrowserWs) return 0
+
+    await closeCdpTargets(rawBrowserWs.replace(/^wss?:\/\/[^/]+/, wsBase), staleIds)
+    await new Promise((r) => setTimeout(r, 300)) // 给浏览器进程回收渲染器的时间
+    console.warn(`[profile-vnc-session] 已剔除僵死 page target ${staleIds.length} 个 (sessionId=${sessionId ?? "?"})`)
+    return staleIds.length
+  } catch (err) {
+    console.warn("[profile-vnc-session] 僵死 target 探针失败（忽略，继续建立会话）:", err)
+    return 0
+  }
+}
+
+/**
+ * 连接容器内 Chromium：先剔除僵死 page target，再 connectOverCDP；
+ * 失败时再剔除一次并重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
+ */
+async function connectContainerChromium(cdpEndpoint: string, sessionId: string | undefined): Promise<Browser> {
+  await pruneStalePageTargets(cdpEndpoint, sessionId)
+  let lastErr: unknown
+  for (let attempt = 1; attempt <= CDP_CONNECT_ATTEMPTS; attempt += 1) {
+    try {
+      return await chromium.connectOverCDP(cdpEndpoint, { timeout: 15_000 })
+    } catch (err) {
+      lastErr = err
+      if (attempt < CDP_CONNECT_ATTEMPTS) {
+        console.warn(
+          `[profile-vnc-session] connectOverCDP 第 ${attempt} 次失败，剔除僵死 target 后重试` +
+            ` (sessionId=${sessionId ?? "?"}):`,
+          err,
+        )
+        await pruneStalePageTargets(cdpEndpoint, sessionId)
+      }
+    }
+  }
+  throw lastErr
+}
+
 /**
  * 创建 per-profile VNC BrowserSession —— 连接画像专属容器内的 Chromium。
  *
@@ -701,10 +898,11 @@ export interface ProfileVncSessionDeps {
 export async function createProfileVncBrowserSession(deps: ProfileVncSessionDeps): Promise<BrowserSession> {
   const { cdpEndpoint, vncWsUrl, sessionId } = deps
 
-  // 1. 通过 CDP 连接画像专属容器内的 Chromium（容器已由 orchestrator 保证健康）
-  const browser: Browser = await chromium.connectOverCDP(cdpEndpoint, {
-    timeout: 15_000,
-  })
+  // 1. 通过 CDP 连接画像专属容器内的 Chromium。
+  //    先探针剔除僵死 page target（TikTok/YouTube 等重 SPA 渲染器僵死时，
+  //    connectOverCDP 会因等待永不回复的 Page.enable 而 15s 超时）再连接；
+  //    连接失败时再剔除一次并重试一次 —— 详见上方「僵死 page target 探针」。
+  const browser: Browser = await connectContainerChromium(cdpEndpoint, sessionId)
 
   const contexts = browser.contexts()
   const context: BrowserContext = contexts[0] ?? (await browser.newContext())

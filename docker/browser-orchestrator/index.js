@@ -88,6 +88,7 @@ export function createCore(docker, opts = {}) {
     browserProxy: opts.browserProxy ?? "",
     chromiumArgs: opts.chromiumArgs ?? DEFAULT_CHROMIUM_ARGS,
     pollIntervalMs: opts.pollIntervalMs ?? 1000,
+    cdpProbeTimeoutMs: opts.cdpProbeTimeoutMs ?? 2_000,
     now: opts.now ?? (() => Date.now()),
     fetchImpl: opts.fetchImpl ?? ((url, init) => fetch(url, init)),
     log: opts.log ?? ((...a) => console.log("[orchestrator]", ...a)),
@@ -153,6 +154,31 @@ export function createCore(docker, opts = {}) {
     return false
   }
 
+  /**
+   * CDP 可达性探测（2026-09-14 修复 A3：「容器 running 但 Chromium 已死」盲区）
+   *
+   * 容器 `State === "running"` **不等于** Chromium 可用：supervisord 的
+   *   autorestart 在 SingletonLock 残留 / 渲染器僵死等场景会 crash-loop，
+   *   容器一直 running，但 9222 上的 CDP 永不起来。
+   * 旧逻辑在 running 时直接返回 reused=true，应用拿到死端点 →
+   *   connectOverCDP 15s 超时（用户反馈的确切症状）。
+   * 现于复用前做一次廉价探测（/json/version）；重试 attempts 次以抗瞬时抖动
+   *   误判（避免把健康会话误判为死端点而重启）；全失败才判不可达 → 触发自愈。
+   */
+  async function isCdpReachable(id, attempts = 2) {
+    const url = `http://${containerName(id)}:9222/json/version`
+    for (let i = 0; i < attempts; i += 1) {
+      try {
+        const res = await config.fetchImpl(url, { signal: AbortSignal.timeout(config.cdpProbeTimeoutMs) })
+        if (res && res.ok) return true
+      } catch {
+        /* 本次不可达，短暂等待后重试 */
+      }
+      if (i < attempts - 1) await sleep(300)
+    }
+    return false
+  }
+
   async function createAndStart(id) {
     const vncPassword = generateVncPassword()
     // 纵深防御：应用不知道的随机令牌 → 误调容器内 8081 /session/* 一律 403，
@@ -189,11 +215,20 @@ export function createCore(docker, opts = {}) {
           `${volumeName(id)}:/root/.chromium-profile`,
         ],
         RestartPolicy: { Name: "unless-stopped" },
-        // 7.3G 内存服务器：单容器 1G + 1.25G memswap，并发上限 2 → 峰值约 2.1G
-        NanoCpus: 1_000_000_000,
-        Memory: 1024 ** 3,
-        MemorySwap: 1280 * 1024 ** 2,
-        ShmSize: 256 * 1024 ** 2,
+        // 资源上限与共享模式 browser-vnc 对齐（docker-compose.prod.yml：cpus 2.0 /
+        //   memory 2G / memswap_limit 2560m）。2026-09-14 修复：此前 per-profile 只有
+        //   1 核 / 1G，是共享容器的一半 —— 单核被 TikTok/YouTube 等重 SPA 的渲染线程
+        //   占满 → VNC 画面严重卡顿、延时；1G 内存被大页面击穿 → cgroup OOMKilled
+        //   （实测 OOMKilled=true）→ 容器重启 + 标签页恢复 → 再次僵死，形成
+        //   「卡顿 → 被杀 → 恢复 → 更卡」循环。
+        //   并发上限 2 → 内存上限峰值约 4G，宿主机 7.3G + 4G swap 可容纳；
+        //   memswap 限 2560m 只留 512M swap 缓冲，避免 swap 抖动放大 BLOCK I/O。
+        NanoCpus: 2_000_000_000,
+        Memory: 2 * 1024 ** 3,
+        MemorySwap: 2560 * 1024 ** 2,
+        // CHROMIUM_ARGS 含 --disable-dev-shm-usage（走 /tmp 而非 /dev/shm），shm 非关键路径；
+        //   取 512M 已足（避免 shm 反向吃满 2G 内存上限，故不用共享容器的 2g）。
+        ShmSize: 512 * 1024 ** 2,
         LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "2" } },
         // ⚠️ 绝不发布宿主机端口、不 privileged：CDP/noVNC 仅 docker 内网可达
       },
@@ -226,6 +261,30 @@ export function createCore(docker, opts = {}) {
     const p = (async () => {
       const hit = await findContainerByName(containerName(id))
       if (hit && hit.State === "running") {
+        // 复用前必须先确认 CDP 真的可达：容器 running ≠ Chromium 活着
+        // （详见 isCdpReachable 注释）。可达 → 原样复用；不可达 → 重启容器自愈，
+        // 绝不把死端点返回给应用（否则 connectOverCDP 必然 15s 超时）。
+        if (await isCdpReachable(id)) {
+          state.set(id, { lastActiveAt: config.now() })
+          return resultFor(id, hit.Labels?.["hermesclaw.vnc-password"] ?? "", true)
+        }
+        config.log("复用画像容器但 CDP 不可达，重启容器自愈:", id)
+        try {
+          // 整容器重启：同时清掉僵死 chromium 与残留 SingletonLock，并借 start.sh
+          //   的 session/tab 恢复文件清理，避免重放出僵死标签页。volume 挂载不变 →
+          //   登录态（Cookie/localStorage）无损。
+          await docker.getContainer(hit.Id).restart({ t: 5 })
+        } catch (err) {
+          config.log("重启画像容器失败:", id, err?.message ?? err)
+        }
+        const healed = await waitForCdp(id)
+        if (!healed) {
+          throw new OrchestratorError(
+            `容器运行中但 CDP 不可达，重启后仍未就绪（超时 ${config.startHealthTimeoutMs}ms）`,
+            500,
+            "start_timeout",
+          )
+        }
         state.set(id, { lastActiveAt: config.now() })
         return resultFor(id, hit.Labels?.["hermesclaw.vnc-password"] ?? "", true)
       }
