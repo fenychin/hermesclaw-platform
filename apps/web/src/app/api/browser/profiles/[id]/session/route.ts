@@ -21,7 +21,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { decryptCookies } from "@/lib/server/browser-cookie-crypto"
-import { startCookieCheckpoint } from "@/lib/server/browser/cookie-checkpoint"
+import { startCookieCheckpoint, isRestorableLastUrl, isLoginBarrierUrl } from "@/lib/server/browser/cookie-checkpoint"
 // Phase 1：进程内 registry（sessionId → BrowserSession）
 // 2026-09-10：改为统一从 session-registry import（此前 6 处各自 declare global 导致类型冲突）
 import { getSessionRegistry } from "@/lib/server/browser/session-registry"
@@ -294,16 +294,21 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             }
 
             // 3. 恢复上次停留的页面（与 vnc 模式相同的查询逻辑）
+            //    2026-09-15：取最近 5 条会话的 lastUrl，跳过登录屏障页（历史数据可能
+            //    已被污染成 sessionexpired / signin challenge 等「重新输入密码」页），
+            //    回退到最近一次正常浏览的页面 —— 否则用户重开面板直接面对登录墙，
+            //    即使 cookie 仍然有效也会误以为「没记住登录」。
             let restoreUrl: string | undefined
             try {
-              const lastSession = await prisma.liveBrowserSession.findFirst({
+              const recentSessions = await prisma.liveBrowserSession.findMany({
                 where: { profileId: profile.id, lastUrl: { not: null } },
                 orderBy: { createdAt: "desc" },
+                take: 5,
                 select: { lastUrl: true },
               })
-              if (lastSession?.lastUrl && /^https?:\/\//i.test(lastSession.lastUrl)) {
-                restoreUrl = lastSession.lastUrl
-              }
+              restoreUrl = recentSessions
+                .map((row) => row.lastUrl)
+                .find((url): url is string => isRestorableLastUrl(url) && !isLoginBarrierUrl(url))
             } catch (err) {
               logger.warn("[browser/profiles/session] vnc-profile：读取上次页面 URL 失败（降级为起始页）", {
                 sessionId,
@@ -455,17 +460,19 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             //   --start-url=file:///app/start-page.html 重启浏览器，
             //   用户每次打开面板都被丢回起始页。这里取该 profile 最近一次会话落库的
             //   lastUrl（由 checkpoint / close 两条路径写入）作为恢复目标。
-            //   只接受 http/https；查不到或值非法就照旧停在起始页。
+            //   2026-09-15：取最近 5 条并跳过登录屏障页（污染数据回退到最近正常页面），
+            //   非法值 / 查不到就照旧停在起始页。
             let restoreUrl: string | undefined
             try {
-              const lastSession = await prisma.liveBrowserSession.findFirst({
+              const recentSessions = await prisma.liveBrowserSession.findMany({
                 where: { profileId: profile.id, lastUrl: { not: null } },
                 orderBy: { createdAt: "desc" },
+                take: 5,
                 select: { lastUrl: true },
               })
-              if (lastSession?.lastUrl && /^https?:\/\//i.test(lastSession.lastUrl)) {
-                restoreUrl = lastSession.lastUrl
-              }
+              restoreUrl = recentSessions
+                .map((row) => row.lastUrl)
+                .find((url): url is string => isRestorableLastUrl(url) && !isLoginBarrierUrl(url))
             } catch (err) {
               // 恢复失败不影响新建会话（降级为起始页）
               logger.warn("[browser/profiles/session] 读取上次页面 URL 失败（降级为起始页）", {

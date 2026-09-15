@@ -21,7 +21,11 @@ vi.mock("@/lib/workspace", () => ({
 const mockProfileFindFirst = vi.fn()
 const mockSessionCreate = vi.fn()
 const mockSessionUpdate = vi.fn()
-const mockLiveSessionFindFirst = vi.fn()
+// 2026-09-15：恢复查询从 findFirst 改为 findMany（取最近 5 条 + 登录屏障页过滤），
+// 与「僵尸持有者接管」查询共用 liveBrowserSession.findMany —— 按 where 是否含
+// lastUrl 条件分发到不同 mock。
+const mockLiveSessionRestoreFindMany = vi.fn().mockResolvedValue([])
+const mockLiveSessionStaleFindMany = vi.fn().mockResolvedValue([])
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -29,11 +33,11 @@ vi.mock("@/lib/prisma", () => ({
     liveBrowserSession: {
       create: (...args: unknown[]) => mockSessionCreate(...args),
       update: (...args: unknown[]) => mockSessionUpdate(...args),
-      // 2026-09-10：VNC 分支新增"僵尸持有者接管"（心跳超时的会话先释放容器锁再标记 expired）
-      findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
-      // 2026-09-11：VNC 分支新增"读取该 profile 上次停留的页面"（治「经常跳出新页面」）
-      findFirst: (...args: unknown[]) => mockLiveSessionFindFirst(...args),
+      findMany: (args: { where?: Record<string, unknown> }) =>
+        args?.where && "lastUrl" in args.where
+          ? mockLiveSessionRestoreFindMany(args)
+          : mockLiveSessionStaleFindMany(args),
     },
   },
 }))
@@ -69,6 +73,8 @@ vi.mock("@orrix/agent-os/adapter/browser", () => ({
     attachViewer: vi.fn(),
     detachViewer: vi.fn(),
   }),
+  // 2026-09-13：per-profile 模式（生产 LIVE_BROWSER_MODE=vnc-profile）
+  createProfileVncBrowserSession: vi.fn().mockResolvedValue({}),
   getVncConfigFromEnv: vi.fn(() => ({
     cdpEndpoint: "http://localhost:0",
     vncWsUrl: "ws://localhost:0",
@@ -92,6 +98,12 @@ vi.mock("@/lib/server/session-migration-adapter", () => ({
 // Mock browser-cookie-crypto（encryptedCookies 解密）
 vi.mock("@/lib/server/browser-cookie-crypto", () => ({
   decryptCookies: vi.fn().mockReturnValue(JSON.stringify({ cookies: [] })),
+}))
+
+// Mock orchestrator-client（per-profile 模式的容器编排，2026-09-13）
+vi.mock("@/lib/server/browser/orchestrator-client", () => ({
+  ensureProfileContainerStarted: vi.fn().mockResolvedValue({ cdpEndpoint: "http://localhost:9222" }),
+  keepaliveProfileContainer: vi.fn().mockResolvedValue(undefined),
 }))
 
 function makeRequest(profileId: string, body: unknown): Request {
@@ -341,7 +353,7 @@ describe("VNC 模式：恢复上次页面", () => {
   })
 
   it("上次停留 http(s) 页面 → 作为 initialUrl 传给 VNC 会话", async () => {
-    mockLiveSessionFindFirst.mockResolvedValue({ lastUrl: "https://example.com/dashboard" })
+    mockLiveSessionRestoreFindMany.mockResolvedValue([{ lastUrl: "https://example.com/dashboard" }])
 
     const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
 
@@ -351,11 +363,12 @@ describe("VNC 模式：恢复上次页面", () => {
       initialUrl: "https://example.com/dashboard",
       profileId: "bp-uuid-1",
     })
-    // 必须按 profile 取最近一条，且只要非空 lastUrl
-    expect(mockLiveSessionFindFirst).toHaveBeenCalledWith(
+    // 必须按 profile 取最近 5 条（屏障页回退窗口），且只要非空 lastUrl
+    expect(mockLiveSessionRestoreFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { profileId: "bp-row-001", lastUrl: { not: null } },
         orderBy: { createdAt: "desc" },
+        take: 5,
       })
     )
   })
@@ -364,7 +377,7 @@ describe("VNC 模式：恢复上次页面", () => {
     ["容器起始页", "file:///app/start-page.html"],
     ["空白页", "about:blank"],
   ])("上次值是 %s → 不传 initialUrl（保持起始页，避免「假恢复」）", async (_label, lastUrl) => {
-    mockLiveSessionFindFirst.mockResolvedValue({ lastUrl })
+    mockLiveSessionRestoreFindMany.mockResolvedValue([{ lastUrl }])
 
     const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
 
@@ -374,7 +387,7 @@ describe("VNC 模式：恢复上次页面", () => {
   })
 
   it("查不到历史会话 → 不传 initialUrl（新用户首次打开）", async () => {
-    mockLiveSessionFindFirst.mockResolvedValue(null)
+    mockLiveSessionRestoreFindMany.mockResolvedValue([])
 
     const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
 
@@ -383,11 +396,139 @@ describe("VNC 模式：恢复上次页面", () => {
   })
 
   it("查询历史会话抛错 → 降级为起始页，会话仍成功建立", async () => {
-    mockLiveSessionFindFirst.mockRejectedValue(new Error("db down"))
+    mockLiveSessionRestoreFindMany.mockRejectedValue(new Error("db down"))
 
     const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
 
     expect(res.status).toBe(200)
     expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
+  })
+
+  // ════════════════════════════════════════════════════════════
+  // 登录屏障页兜底过滤（2026-09-15）
+  //
+  // 生产实锤：用户时间线 05:42 sessionexpired → 06:19 signin/challenge/pwd，
+  // 被污染的 lastUrl 让重开面板直接恢复到「重新输入密码」页 —— 用户即使
+  // cookie 仍然有效也会误判为「没记住登录 / 无痕浏览器」。
+  // 读侧兜底：跳过屏障页，回退到最近一次正常浏览的页面。
+  // ════════════════════════════════════════════════════════════
+  it("最近会话停在登录屏障页 → 跳过屏障页，回退到最近一次正常页面", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([
+      { lastUrl: "https://accounts.google.com/v3/signin/challenge/pwd" },
+      { lastUrl: "https://accounts.google.com/info/sessionexpired" },
+      { lastUrl: "https://www.google.com.hk/search?q=youtube" },
+      { lastUrl: "https://www.douyin.com/jingxuan" },
+    ])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl)
+      .toBe("https://www.google.com.hk/search?q=youtube")
+  })
+
+  it("最近 5 条全是登录屏障页 → 不传 initialUrl（停在起始页，绝不恢复登录墙）", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([
+      { lastUrl: "https://accounts.google.com/v3/signin/challenge/pwd" },
+      { lastUrl: "https://accounts.google.com/info/sessionexpired" },
+    ])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
+  })
+
+  it("最近页面正常 → 直接恢复，不受更早屏障页影响（最新优先）", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([
+      { lastUrl: "https://example.com/dashboard" },
+      { lastUrl: "https://accounts.google.com/info/sessionexpired" },
+    ])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((vncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBe("https://example.com/dashboard")
+  })
+})
+
+/**
+ * per-profile 模式（生产 LIVE_BROWSER_MODE=vnc-profile）恢复侧兜底回归（2026-09-15）。
+ *
+ * 生产路径走 vnc-profile 分支（独立容器 + Chromium 原生持久化），其恢复查询
+ * 与旧 vnc 分支同构 —— 屏障页兜底过滤必须同时覆盖两条分支，防止只修一边。
+ */
+describe("VNC-profile 模式：恢复上次页面（per-profile 生产路径）", () => {
+  const ORIGINAL_MODE = process.env.LIVE_BROWSER_MODE
+
+  const ACTIVE_PROFILE = {
+    id: "bp-row-001",
+    profileId: "bp-uuid-1",
+    workspaceId: "ws-test-123",
+    ownerUserId: "u-test-123",
+    status: "active",
+    encryptedCookies: null,
+  }
+
+  function profileVncMock() {
+    return vi.mocked(agentOsBrowser.createProfileVncBrowserSession)
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.LIVE_BROWSER_MODE = "vnc-profile"
+    mockProfileFindFirst.mockResolvedValue(ACTIVE_PROFILE)
+    mockSessionCreate.mockImplementation((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({
+        sessionId: args.data.sessionId,
+        profileId: "bp-row-001",
+        status: args.data.status,
+        engineStack: args.data.engineStack,
+        expiresAt: args.data.expiresAt,
+        startedAt: new Date(),
+      })
+    )
+    mockSessionUpdate.mockResolvedValue({})
+    profileVncMock().mockResolvedValue({} as never)
+  })
+
+  afterEach(() => {
+    if (ORIGINAL_MODE === undefined) delete process.env.LIVE_BROWSER_MODE
+    else process.env.LIVE_BROWSER_MODE = ORIGINAL_MODE
+  })
+
+  it("正常页面 → 作为 initialUrl 传给 per-profile 会话", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([{ lastUrl: "https://www.douyin.com/jingxuan" }])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect(profileVncMock()).toHaveBeenCalledTimes(1)
+    expect(profileVncMock().mock.calls[0][0]).toMatchObject({
+      initialUrl: "https://www.douyin.com/jingxuan",
+      profileId: "bp-uuid-1",
+    })
+  })
+
+  it("屏障页污染 → 回退到最近正常页面（生产实锤：Google 密码挑战页）", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([
+      { lastUrl: "https://accounts.google.com/v3/signin/challenge/pwd" },
+      { lastUrl: "https://www.google.com.hk/search?q=youtube" },
+    ])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((profileVncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl)
+      .toBe("https://www.google.com.hk/search?q=youtube")
+  })
+
+  it("查不到历史会话 → 不传 initialUrl（新画像首次打开）", async () => {
+    mockLiveSessionRestoreFindMany.mockResolvedValue([])
+
+    const res = await POST(makeRequest("bp-uuid-1", {}), { params: Promise.resolve({ id: "bp-uuid-1" }) })
+
+    expect(res.status).toBe(200)
+    expect((profileVncMock().mock.calls[0][0] as { initialUrl?: string }).initialUrl).toBeUndefined()
   })
 })

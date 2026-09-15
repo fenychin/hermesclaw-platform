@@ -74,6 +74,53 @@ export function isRestorableLastUrl(url: string | null | undefined): url is stri
 }
 
 /**
+ * 登录屏障页识别（2026-09-15）。
+ *
+ * 背景：站点在服务端吊销/过期会话后会把浏览器强制定向到「重新验证身份」页。
+ * 这类 URL 若被落进 LiveBrowserSession.lastUrl，重开面板就会直接恢复到
+ * 「请重新输入密码」页面 —— 用户即使 cookie 仍然有效，也会误判为
+ * 「没记住登录 / 无痕浏览器」（生产实测的误报来源）。
+ *
+ * 生产实锤样本（LiveBrowserSession 时间线 2026-09-15）：
+ *   - https://accounts.google.com/info/sessionexpired （flowName=GlifDesktopChromeSync）
+ *   - https://accounts.google.com/v3/signin/challenge/pwd
+ *
+ * 设计取舍：
+ *   - accounts.google.com 整个 host 都是账号/登录域，无正常浏览价值，
+ *     恢复到它的任何页面都没有意义，按屏障处理；
+ *   - 通用关键字只收录「几乎不可能是用户想停留页」的强特征
+ *     （sessionexpired / signin challenge / ServiceLogin），
+ *     不收录普通 /login /signin —— 用户主动访问的登录页不算屏障；
+ *   - 纯登录域（login.microsoftonline.com / login.live.com）同理整体拦截。
+ */
+export function isLoginBarrierUrl(url: string): boolean {
+  let host = ""
+  let path = ""
+  try {
+    const parsed = new URL(url)
+    host = parsed.hostname.toLowerCase()
+    path = parsed.pathname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (
+    host === "accounts.google.com" ||
+    host === "login.microsoftonline.com" ||
+    host === "login.live.com"
+  ) {
+    return true
+  }
+  const joined = `${host}${path}`
+  return (
+    joined.includes("sessionexpired") ||
+    joined.includes("session-expired") ||
+    joined.includes("session_expired") ||
+    path.includes("/signin/challenge") ||
+    path.includes("/servicelogin")
+  )
+}
+
+/**
  * 把会话当前页面 URL 落库到 LiveBrowserSession.lastUrl。
  *
  * 与 cookie 回写解耦：用户可能只导航、没产生新 cookie（甚至还没登录），
@@ -83,6 +130,10 @@ export function isRestorableLastUrl(url: string | null | undefined): url is stri
  * 编译成 `NOT (lastUrl = $1)`，而 SQL 里 `NULL = $1` 结果是 NULL（非 TRUE），
  * 于是 lastUrl 为 NULL 的行**永远不会**被更新——恰好是新会话第一次落 URL 的场景。
  *
+ * 登录屏障页（isLoginBarrierUrl）一律跳写：停在屏障页时 checkpoint/close 仍会
+ * 周期性触发本函数，若照写会把 lastUrl 污染成「重新输入密码」页，下次打开
+ * 面板就恢复到屏障页 —— 跳写让 lastUrl 保留最后一次正常浏览的页面。
+ *
  * 不抛错：URL 落库失败绝不影响会话主流程。
  */
 export async function persistLastUrl(
@@ -91,6 +142,13 @@ export async function persistLastUrl(
   reason: string,
 ): Promise<boolean> {
   if (!isRestorableLastUrl(url)) return false
+  if (isLoginBarrierUrl(url)) {
+    logger.debug("[cookie-checkpoint] 登录屏障页不落 lastUrl（保留最后一次正常页面）", {
+      sessionId,
+      reason,
+    })
+    return false
+  }
   // 注意：日志调用刻意放在 try/catch **之外**。
   //   写库成功、logger 却抛错（例如测试 mock 未实现 debug）时，写在 try 内会被
   //   catch 吞掉并返回 false —— 把一个已经成功的落库谎报成失败。日志绝不能决定正确性。

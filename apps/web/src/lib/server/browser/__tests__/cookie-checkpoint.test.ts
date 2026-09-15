@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { persistStorageState, startCookieCheckpoint, persistLastUrl } from "../cookie-checkpoint"
+import { persistStorageState, startCookieCheckpoint, persistLastUrl, isLoginBarrierUrl } from "../cookie-checkpoint"
 import { decryptCookies, encryptCookies } from "@/lib/server/browser-cookie-crypto"
 
 vi.mock("@/lib/logger", () => ({
@@ -200,9 +200,58 @@ describe("persistLastUrl", () => {
     expect(mockLiveSessionUpdateMany).not.toHaveBeenCalled()
   })
 
+  // 2026-09-15：登录屏障页跳写（治「重开面板直接面对重新输入密码页」）。
+  // 用户被站点强制定向到 sessionexpired / signin challenge 时，checkpoint 仍在
+  // 周期运行，若照写会把 lastUrl 污染成屏障页，下次打开面板就恢复到登录墙。
+  it.each([
+    ["Google 会话过期页", "https://accounts.google.com/info/sessionexpired?flowName=GlifDesktopChromeSync"],
+    ["Google 密码挑战页", "https://accounts.google.com/v3/signin/challenge/pwd"],
+  ])("%s → 不落库（保留最后一次正常页面，避免下次恢复直接面对登录墙）", async (_label, url) => {
+    const ok = await persistLastUrl("sess-1", url, "checkpoint")
+    expect(ok).toBe(false)
+    expect(mockLiveSessionUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("屏障页过滤不得误伤正常页面（生产时间线 2026-09-15：Google 搜索页）", async () => {
+    const ok = await persistLastUrl("sess-1", "https://www.google.com.hk/search?q=youtube", "checkpoint")
+    expect(ok).toBe(true)
+    expect(mockLiveSessionUpdateMany).toHaveBeenCalledTimes(1)
+  })
+
   it("数据库异常 → 返回 false 且不抛出（不影响会话主流程）", async () => {
     mockLiveSessionUpdateMany.mockRejectedValueOnce(new Error("db down"))
     await expect(persistLastUrl("sess-1", "https://example.com", "close")).resolves.toBe(false)
+  })
+})
+
+/**
+ * 登录屏障页识别（2026-09-15）纯函数回归。
+ *
+ * 锁两条边界：
+ *   1. 已知屏障页（生产实锤 + 纯登录域 + 强特征关键字）必须全部命中；
+ *   2. 用户主动访问的普通登录页（如 github.com/login）与正常产品页不得误伤。
+ */
+describe("isLoginBarrierUrl", () => {
+  it.each([
+    ["Google 会话过期页", "https://accounts.google.com/info/sessionexpired?flowName=GlifDesktopChromeSync"],
+    ["Google 密码挑战页", "https://accounts.google.com/v3/signin/challenge/pwd"],
+    ["Google 登录页", "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmail.google.com"],
+    ["Microsoft 纯登录域", "https://login.microsoftonline.com/common/oauth2/authorize"],
+    ["Live 纯登录域", "https://login.live.com/ppsecure/post.srf"],
+    ["通用会话过期关键字", "https://portal.example.com/session-expired?next=/dashboard"],
+    ["通用 signin challenge", "https://sso.example.com/signin/challenge/totp"],
+  ])("%s → 屏障页", (_label, url) => {
+    expect(isLoginBarrierUrl(url)).toBe(true)
+  })
+
+  it.each([
+    ["Google 搜索结果页", "https://www.google.com.hk/search?q=youtube"],
+    ["Google 邮箱", "https://mail.google.com/mail/u/0"],
+    ["用户主动访问的普通登录页", "https://github.com/login"],
+    ["抖音", "https://www.douyin.com/jingxuan"],
+    ["普通产品页", "https://example.com/dashboard"],
+  ])("%s → 非屏障页", (_label, url) => {
+    expect(isLoginBarrierUrl(url)).toBe(false)
   })
 })
 
