@@ -144,6 +144,10 @@ export interface GatewayWsClientConfig {
   token?: string | (() => string | undefined)
   /** 客户端版本号（hello-ok 协商展示用） */
   clientVersion?: string
+  /** connect 声明的角色（默认 operator） */
+  role?: string
+  /** connect 声明的 scope 列表（默认 read+write，覆盖读路径 RPC 与 outbound send） */
+  scopes?: string[]
   /** 握手各阶段 watchdog（默认 15s，对齐服务端 preauth 窗口） */
   handshakeTimeoutMs?: number
   /** 默认 RPC 超时（默认 30s） */
@@ -154,11 +158,31 @@ export interface GatewayWsClientConfig {
   reconnectMaxDelayMs?: number
 }
 
+/**
+ * connect 默认声明 scopes（2026-09-15 服务器实测定案）：
+ * - 不声明时服务端授予 scopes=[]（空），读方法与 sessions.list/subscribe 全部
+ *   拒绝（missing scope: operator.read），send 拒绝（missing scope: operator.write）
+ * - read+write 是全部现存调用的严格超集：health/skills.status/status/
+ *   channels.status/sessions.list/sessions.messages.subscribe/send 全通过
+ * - 可经 OPENCLAW_WS_SCOPES（逗号分隔）/ OPENCLAW_WS_ROLE 覆盖
+ */
+export const GATEWAY_CONNECT_DEFAULT_ROLE = "operator"
+export const GATEWAY_CONNECT_DEFAULT_SCOPES = ["operator.read", "operator.write"]
+
 export function resolveGatewayWsConfigFromEnv(): GatewayWsClientConfig {
+  const rawScopes = process.env.OPENCLAW_WS_SCOPES
+  const scopes = rawScopes != null && rawScopes.trim() !== ""
+    ? rawScopes
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== "")
+    : undefined
   return {
     url: process.env.OPENCLAW_GATEWAY_URL || "ws://127.0.0.1:18789",
     token: () => process.env.OPENCLAW_GATEWAY_TOKEN,
     clientVersion: process.env.HERMES_VERSION || "0.0.0-dev",
+    role: process.env.OPENCLAW_WS_ROLE || undefined,
+    scopes,
   }
 }
 
@@ -213,6 +237,8 @@ export class GatewayWsClient {
   private readonly url: string
   private readonly tokenProvider: () => string | undefined
   private readonly clientVersion: string
+  private readonly role: string
+  private readonly scopes: string[]
   private readonly handshakeTimeoutMs: number
   private readonly requestTimeoutMs: number
   private readonly livenessTimeoutMs: number
@@ -242,6 +268,8 @@ export class GatewayWsClient {
         ? tokenOption()
         : tokenOption ?? process.env.OPENCLAW_GATEWAY_TOKEN
     this.clientVersion = config.clientVersion ?? "0.0.0-dev"
+    this.role = config.role ?? GATEWAY_CONNECT_DEFAULT_ROLE
+    this.scopes = config.scopes ?? GATEWAY_CONNECT_DEFAULT_SCOPES
     this.handshakeTimeoutMs = config.handshakeTimeoutMs ?? PREAUTH_HANDSHAKE_TIMEOUT_MS
     this.requestTimeoutMs = config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     this.livenessTimeoutMs = config.livenessTimeoutMs ?? DEFAULT_LIVENESS_TIMEOUT_MS
@@ -700,7 +728,9 @@ export class GatewayWsClient {
     nonce: string,
     token: string,
   ): Promise<GatewayHelloOk> {
-    // ConnectParamsSchema 严格 additionalProperties:false，仅发送协议必需字段
+    // ConnectParamsSchema 严格 additionalProperties:false。role/scopes 为服务端
+    // 实测接受的声明字段（2026-09-15 probe5/probe10）：不声明时授予 scopes=[]，
+    // 读方法与 send 全部被拒（missing scope），故必须显式声明（默认 read+write）。
     const params = {
       minProtocol: GATEWAY_PROTOCOL_VERSION,
       maxProtocol: GATEWAY_PROTOCOL_VERSION,
@@ -710,6 +740,8 @@ export class GatewayWsClient {
         platform: `${process.platform}-${process.arch}`,
         mode: "backend",
       },
+      role: this.role,
+      scopes: [...this.scopes],
       auth: { token },
       userAgent: `ORRIX/${this.clientVersion} gateway-ws-client`,
     }

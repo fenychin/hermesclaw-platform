@@ -4,15 +4,17 @@
  * 与真实 OpenClaw Gateway (2026.6.11) 建立通信，
  * 通过 openclaw CLI 子进程调用实现 health check、status query 和 Channel 管理。
  *
- * ## 为什么是 CLI Bridge 而不是 WebSocket 直连
+ * ## 为什么读路径是 RPC 直连优先 + CLI 降级（2026-09 改造）
  *
- * OpenClaw Gateway 的 WebSocket 协议使用 connect.challenge 握手，
- * 该握手需要客户端持有 Gateway token 或运行在已认证的上下文中。
- * openclaw CLI 作为官方客户端已实现完整握手协议和 token 管理，
- * 在当前阶段（M6b）通过 CLI 桥接是务实的方案：
- *   - 避免在 HermesClaw 中重复实现 OpenClaw 的 token 存储和握手逻辑
- *   - token 安全由 openclaw CLI 自身的加密存储管理
- *   - M7+ 若需要长连接事件推送，可升级为 WebSocket 直连
+ * 读路径（health / status / skills）已改为经 GatewayWsClient 单例直连常驻
+ * Gateway 的 WS RPC（同容器 loopback，实测 health 24ms / status 251ms /
+ * skills.status 211ms）。此前 CLI bridge 每次调用 spawn 双进程结构（launcher
+ * → 真实执行进程），子进程冷加载 272 包模块图付出 ~10s 纯 CPU 税，是
+ * /brain/mcp 等管理页响应慢的根因。
+ *
+ * - RPC 失败/未就绪时自动回退 CLI 子进程路径（功能不中断，仅变慢）
+ * - 一键回滚开关：OPENCLAW_RPC_READS=false 强制走 CLI
+ * - 写路径（channels/devices/mcp 管理）仍走 CLI：详见各方法注释
  *
  * ## 与 M5 Hermes Adapter 的协议差异（已确认）
  *
@@ -43,6 +45,11 @@
  */
 
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
+
+import {
+  ensureGatewayWsStarted,
+  type GatewayWsClient,
+} from "./gateway-ws-client"
 
 // ============================================================
 // 错误类型
@@ -214,17 +221,89 @@ export interface OpenClawSkillInfo {
 export type GatewayClientState = "disconnected" | "connected" | "degraded" | "error"
 
 // ============================================================
+// 读路径 RPC 直连辅助（2026-09 改造）
+// ============================================================
+
+/** RPC 读路径超时：同容器 loopback WS 实测 health 24ms / status 251ms / skills.status 211ms，8s 已富余 */
+const GATEWAY_RPC_READ_TIMEOUT_MS = 8000
+
+/** 等待 WS 连接就绪的窗口：超时即回退 CLI 降级路径（快速失败优先于长等待） */
+const GATEWAY_WS_READY_WAIT_MS = 5000
+
+/** 一键回滚开关：OPENCLAW_RPC_READS=false/0 时读路径强制走 CLI */
+export function isGatewayRpcReadsEnabled(): boolean {
+  const raw = process.env.OPENCLAW_RPC_READS
+  if (raw != null && raw !== "") {
+    const normalized = raw.trim().toLowerCase()
+    if (normalized === "false" || normalized === "0") return false
+  }
+  return true
+}
+
+/**
+ * 等待 WS 单例连接就绪。
+ *
+ * - 未配置 OPENCLAW_GATEWAY_TOKEN（isGatewayWsEnabled=false）→ null（回退 CLI）
+ * - 已连接 → 立即返回
+ * - 连接中 → 最多等 GATEWAY_WS_READY_WAIT_MS，超时 null（回退 CLI）
+ */
+async function waitForGatewayWsReady(): Promise<GatewayWsClient | null> {
+  const client = ensureGatewayWsStarted()
+  if (!client) return null
+  if (client.isConnected()) return client
+
+  return new Promise<GatewayWsClient | null>((resolve) => {
+    let settled = false
+    const finish = (result: GatewayWsClient | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      off()
+      resolve(result)
+    }
+    const timer = setTimeout(() => finish(null), GATEWAY_WS_READY_WAIT_MS)
+    const off = client.onStateChange((state) => {
+      if (state === "connected") finish(client)
+      else if (state === "stopped") finish(null)
+    })
+  })
+}
+
+/**
+ * 尝试经 WS 单例直连调用一个只读 Gateway 方法。
+ *
+ * 任何失败（未启用 / 未就绪 / 超时 / 请求错误）一律返回 null，
+ * 由调用方回退 CLI 降级路径——RPC 是快路径，绝不放大错误。
+ */
+async function tryGatewayRpcRead<T>(
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<T | null> {
+  if (!isGatewayRpcReadsEnabled()) return null
+  try {
+    const client = await waitForGatewayWsReady()
+    if (!client) return null
+    return await client.request<T>(method, params, {
+      timeoutMs: GATEWAY_RPC_READ_TIMEOUT_MS,
+    })
+  } catch {
+    return null
+  }
+}
+
+// ============================================================
 // GatewayClient
 //
-// ⚠️ 整体架构：CLI Bridge 模式（非 WebSocket RPC）
+// ⚠️ 整体架构：RPC 直连优先（读路径）+ CLI Bridge 降级/写路径
 //
-// 本模块所有"RPC"调用（health / status / channels / mcp / devices）
-// 均通过 child_process.spawn 启动独立的 openclaw CLI 子进程完成。
-// 不存在 WebSocket 长连接，不存在 connect.challenge 握手，
-// 不存在事件推送订阅。class 命名中的 "Gateway" 指"与 OpenClaw Gateway
-// 通信的客户端"，通信介质是 CLI 子进程而非网络套接字。
+// 读路径（health / status / skills）经 GatewayWsClient 单例直连常驻
+// Gateway 的 WebSocket RPC（长连接复用，毫秒级响应）；RPC 未就绪或
+// 失败时自动回退 CLI 子进程路径。
 //
-// M7+ 如需 WebSocket 直连，需完全重新实现此模块的传输层。
+// 写路径（channels add/remove、mcp add/remove/probe、device 管理）
+// 仍走 CLI 子进程：这些命令需要本地状态库写入与交互式确认语义。
+//
+// class 命名中的 "Gateway" 指"与 OpenClaw Gateway 通信的客户端"。
 // ============================================================
 
 export class GatewayClient {
@@ -348,8 +427,8 @@ export class GatewayClient {
   /**
    * 通过 CLI 子进程调用 Gateway 方法。
    *
-   * ⚠️ 当前实现：spawn openclaw gateway call <method> --json
-   * 非 WebSocket RPC。每次调用是独立进程，无连接复用。
+   * 读方法（health/status）已 RPC-first（见下），call() 保留为 CLI 通用桥：
+   * 写路径与任意命令执行仍经 CLI spawn，每次调用是独立进程，无连接复用。
    *
    * @param method - 方法名（"health" 或 "status"）
    * @returns 解析后的 JSON 响应
@@ -378,16 +457,26 @@ export class GatewayClient {
   }
 
   /**
-   * 检查 Gateway 健康状态（CLI bridge：spawn health check）。
+   * 检查 Gateway 健康状态。
+   *
+   * RPC 直连优先（毫秒级）；WS 未就绪/失败时回退 CLI spawn（~10s 冷启动税）。
+   * RPC health payload 与 GatewayHealth 契约逐字段匹配（2026-09-15 服务器实测）。
    */
   async health(): Promise<GatewayHealth> {
+    const rpc = await tryGatewayRpcRead<GatewayHealth>("health")
+    if (rpc) return rpc
     return this.call<GatewayHealth>("health")
   }
 
   /**
-   * 获取 Gateway 完整状态（CLI bridge：spawn status query）。
+   * 获取 Gateway 完整状态。
+   *
+   * RPC 直连优先；payload 顶层含 runtimeVersion/channelSummary/tasks/sessions/
+   * eventLoop，与 GatewayStatus 契约匹配（2026-09-15 probe11 实测）。
    */
   async status(): Promise<GatewayStatus> {
+    const rpc = await tryGatewayRpcRead<GatewayStatus>("status")
+    if (rpc) return rpc
     return this.call<GatewayStatus>("status")
   }
 
@@ -400,6 +489,13 @@ export class GatewayClient {
    *
    * 对应命令: openclaw channels list --json
    * 注意：冷启动时 CLI 初始化 SQLite 状态库约需 30-40s，超时设为 60s
+   *
+   * 保留 CLI 的决策（2026-09-15 RPC 直连改造）：下游 channel-config.ts
+   * 解析器硬依赖 CLI 输出的 data.chat 映射（{<channel>: {name, health,
+   * lastHeartbeat, connectedSince}}），RPC channels.* 响应形状未确认含该
+   * 字段（此前探针观察提示 channels.status 无 chat 映射；形状核查探针
+   * scripts/_perf_rpc_probe13.sh 因宿主机缺 docker 未能执行）。RPC 化前
+   * 需先在容器内实测对齐形状。
    */
   async listChannels(): Promise<string> {
     return this.execOpenClaw(["channels", "list", "--json"], { ignoreError: true, timeoutMs: 60000 })
@@ -731,15 +827,24 @@ export class GatewayClient {
   /**
    * 列出 OpenClaw Runtime 已登记的全部技能（含 clawhub 安装与内置）。
    *
-   * 对应命令: openclaw skills list --json
+   * RPC 直连优先：skills.status payload 顶层为
+   * {workspaceDir, managedSkillsDir, agentId, skills[]}，条目字段是
+   * ClawhubSkillMeta 的超集（probe11 实测 54 条），直接透传。
+   * WS 未就绪/失败时回退 CLI。
    *
-   * ⚠️ 刻意不做 isDevMockMode 短路：skills CLI 是纯本地文件/状态库操作，
-   * 不经过 Gateway 网络（dev mock 模式下同样可用）。若短路会导致
-   * dev 环境永远拿不到真实技能清单。
+   * CLI 降级对应命令: openclaw skills list --json
    *
-   * 冷启动需初始化 SQLite 状态库（约 30-40s），超时默认 60s（与 listChannels 对齐）。
+   * ⚠️ 刻意不做 isDevMockMode 短路：skills 数据是纯本地文件/状态库操作，
+   * dev mock 模式下同样可用。若短路会导致 dev 环境永远拿不到真实技能清单。
+   *
+   * CLI 冷启动需初始化 SQLite 状态库（约 30-40s），超时默认 60s（与 listChannels 对齐）。
    */
   async listSkills(options: { timeoutMs?: number } = {}): Promise<OpenClawSkillsListResult> {
+    const rpc = await tryGatewayRpcRead<OpenClawSkillsListResult>("skills.status")
+    if (rpc && Array.isArray(rpc.skills)) {
+      return { ...rpc, skills: rpc.skills }
+    }
+
     const output = await this.execOpenClaw(["skills", "list", "--json"], {
       trim: true,
       timeoutMs: options.timeoutMs ?? 60000,
@@ -764,9 +869,23 @@ export class GatewayClient {
   /**
    * 查看单个技能详情（含 SKILL.md 物理路径，供同步服务读取全文）。
    *
-   * 对应命令: openclaw skills info <name> --json
+   * RPC 直连优先：skills.status 条目本身含 filePath/baseDir（probe6/probe11
+   * 实测），按 name 查找即等价于 CLI skills info 的核心消费字段。
+   * 列表成功但未命中该技能时不判"不存在"，仍回退 CLI skills info——
+   * skills.status 是 agent 视角的清单，与 skills info 的可见性可能存在差异。
+   *
+   * CLI 降级对应命令: openclaw skills info <name> --json
    */
   async showSkill(name: string, options: { timeoutMs?: number } = {}): Promise<OpenClawSkillInfo> {
+    // skills.status 条目 = list 元数据 + info 字段（filePath/baseDir，probe6/probe11 实测）
+    const rpc = await tryGatewayRpcRead<{
+      skills?: Array<ClawhubSkillMeta & OpenClawSkillInfo>
+    }>("skills.status")
+    if (rpc && Array.isArray(rpc.skills)) {
+      const found = rpc.skills.find((skill) => skill?.name === name)
+      if (found) return found
+    }
+
     // 防御：技能名作为 CLI 位置参数传入，禁止以 "-" 开头（避免被解析为 flag）
     if (name.startsWith("-")) {
       throw new Error(`[GatewayClient] 非法技能名: ${name}`)

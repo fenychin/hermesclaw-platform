@@ -40,7 +40,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
-import type { GatewayClient } from "./gateway-client"
+import { isGatewayRpcReadsEnabled, type GatewayClient } from "./gateway-client"
 
 // ============================================================
 // 类型定义
@@ -258,6 +258,11 @@ const mcpStatusCache = new Map<string, CacheEntry<MCPServerStatus[]>>()
 // 两层防御：
 // 1. 连续失败熔断：熔断打开期间读操作跳过 CLI，秒级降级，不再堆排队超时
 // 2. 配置文件降级：openclaw.json 是唯一事实源，CLI 不可达 ≠ 配置消失
+//
+// 2026-09-15 RPC 直连改造（probe12 取证）：配置直读由降级层提升为 MCP 读路径
+// 主源（与 CLI 输出同构，CLI 的 ok 本就是配置合成信号，见 listServerStatus），
+// CLI 降为兜底/校准路径；熔断器继续保护剩余的 CLI 兜底调用。
+// OPENCLAW_RPC_READS=false/0 一键回滚为 CLI 优先的旧行为。
 
 /** 连续 CLI 失败达到该次数后打开熔断。 */
 const CLI_CIRCUIT_FAILURE_THRESHOLD = 2
@@ -306,15 +311,20 @@ function resolveOpenClawConfigCandidates(): string[] {
   return candidates
 }
 
+/** openclaw.json 原始条目：MCPServerConfig + CLI 合成状态所需的 enabled 原始值。 */
+type MCPServerConfigFromFile = MCPServerConfig & { enabled?: boolean }
+
 /**
- * 直接从 openclaw.json 读取 MCP Server 配置清单（降级路径）。
+ * 直接从 openclaw.json 读取 MCP Server 配置清单。
  *
+ * 2026-09-15 RPC 直连改造：由「CLI 降级路径」提升为 MCP 读路径主源。
  * 文件内 `mcp.servers` 为「名称 → 配置」映射，与 `openclaw mcp list --json`
- * 数据同构，但不含运行时连接状态（状态由 listServerStatus 的降级层兜底）。
+ * 数据同构（openclaw.json 是唯一事实源），直读省去 CLI 双进程 ~10s 冷启动税。
+ * 运行时状态由 listServerStatus 按 probe12 实证的 CLI 合成语义生成。
  *
  * @returns 配置清单；所有候选路径均不可读或缺少 mcp.servers 时返回 null
  */
-function readServersFromConfigFile(): MCPServerConfig[] | null {
+function readServersFromConfigFile(): MCPServerConfigFromFile[] | null {
   for (const configPath of resolveOpenClawConfigCandidates()) {
     try {
       const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as {
@@ -333,6 +343,7 @@ function readServersFromConfigFile(): MCPServerConfig[] | null {
           env: cfg.env as Record<string, string> | undefined,
           includeTools: cfg.includeTools as string[] | undefined,
           excludeTools: cfg.excludeTools as string[] | undefined,
+          enabled: cfg.enabled as boolean | undefined,
           autoStart: cfg.autoStart as boolean | undefined,
         }))
     } catch {
@@ -429,6 +440,19 @@ export class MCPRegistryAdapter {
       if (cached) return cached
     }
 
+    // 2026-09-15 RPC 直连改造：配置直读为主源（与 CLI 输出同构，见
+    // readServersFromConfigFile 注释），成功即返回，不再 spawn CLI。
+    // 空清单不作为可信终态（延续 P0 事故防御语义），仍走 CLI 校准。
+    // 此处成功时清除可达性错误标记：数据来自唯一事实源，前端不应误报网关故障
+    if (!isTestEnv() && isGatewayRpcReadsEnabled()) {
+      const fromConfig = readServersFromConfigFile()
+      if (fromConfig && fromConfig.length > 0) {
+        this.lastListServersError = null
+        if (isCacheEnabled()) writeCache(mcpListCache, fromConfig)
+        return fromConfig
+      }
+    }
+
     // P0 v3.46：熔断打开期间跳过 CLI（避免网关拥堵时叠加排队超时），
     // 直接走配置文件降级，保证刷新秒级响应
     if (!isCliCircuitOpen()) {
@@ -472,6 +496,13 @@ export class MCPRegistryAdapter {
   }
 
   async getServer(name: string): Promise<MCPServerConfig | null> {
+    // 2026-09-15 RPC 直连改造：配置直读优先（与 listServers 同源同构）。
+    // 未命中或配置不可读仍走 CLI，保留原有语义（不存在/命令失败 → null）
+    if (!isTestEnv() && isGatewayRpcReadsEnabled()) {
+      const fromConfig = readServersFromConfigFile()
+      const hit = fromConfig?.find((s) => s.name === name)
+      if (hit) return hit
+    }
     try {
       const stdout = await this.gateway.showMCPServer(name)
       const result = this.parseMCPJsonResponse(stdout) as Record<string, unknown> | null
@@ -501,6 +532,25 @@ export class MCPRegistryAdapter {
     if (isCacheEnabled()) {
       const cached = readCache(mcpStatusCache, MCP_STATUS_CACHE_TTL_MS)
       if (cached) return cached
+    }
+
+    // 2026-09-15 RPC 直连改造（probe12 取证）：CLI `mcp status --json` 的
+    // ok/configured/enabled 并非真实连接探测，而是从配置合成的展示信号
+    //（实测 openclaw.json 仅存 command/args，CLI 却输出全部 ok=true）。
+    // 因此按 CLI 同款公式直接从配置合成：connected = configured && enabled !== false
+    //（条目存在即 configured=true；配置未存 enabled 视为 true，与 CLI 默认一致），
+    // 输出语义与旧 CLI 路径完全一致，同时省去 ~10s CLI 税
+    if (!isTestEnv() && isGatewayRpcReadsEnabled()) {
+      const fromConfig = readServersFromConfigFile()
+      if (fromConfig && fromConfig.length > 0) {
+        const synthesized: MCPServerStatus[] = fromConfig.map((s) => ({
+          name: s.name,
+          transport: s.transport,
+          connected: s.enabled !== false,
+        }))
+        if (isCacheEnabled()) writeCache(mcpStatusCache, synthesized)
+        return synthesized
+      }
     }
 
     // P0 v3.46：熔断打开期间跳过 CLI（与 listServers 共享同一熔断状态）
