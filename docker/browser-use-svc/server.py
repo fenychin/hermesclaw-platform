@@ -17,6 +17,7 @@ HTTP API（仅容器内网）：
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 import traceback
@@ -65,7 +66,75 @@ def build_llm():
         api_key=api_key,
         base_url=base_url,
         temperature=0.1,
+        add_schema_to_system_prompt=True,
+        dont_force_structured_output=True,
     )
+
+
+def _normalize_action_json(raw):
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9_-]*[ \t]*\n?", "", text)
+        text = re.sub(r"\n?[ \t]*```\s*$", "", text).strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start : end + 1])
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    def walk(obj):
+        if isinstance(obj, dict):
+            for key, val in list(obj.items()):
+                if key in ("click_element", "click_element_by_index") and isinstance(val, dict):
+                    obj["click"] = val
+                    obj.pop(key)
+                walk(val)
+        elif isinstance(obj, list):
+            for item in obj:
+                walk(item)
+
+    walk(data)
+
+    if isinstance(data.get("action"), dict):
+        data["action"] = [data["action"]]
+
+    def fix_click(obj):
+        if isinstance(obj, dict):
+            click = obj.get("click")
+            if isinstance(click, dict) and "element" in click and "index" not in click:
+                click["index"] = click.pop("element")
+            for val in obj.values():
+                fix_click(val)
+        elif isinstance(obj, list):
+            for item in obj:
+                fix_click(item)
+
+    fix_click(data)
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _patch_tolerant_parse(schema_cls):
+    if schema_cls is None or getattr(schema_cls, "_tolerant_parse_patched", False):
+        return
+    original = schema_cls.model_validate_json
+
+    def tolerant(json_data, **kwargs):
+        try:
+            return original(json_data, **kwargs)
+        except Exception:
+            fixed = _normalize_action_json(json_data)
+            if fixed is None:
+                raise
+            return original(fixed, **kwargs)
+
+    schema_cls.model_validate_json = staticmethod(tolerant)
+    schema_cls._tolerant_parse_patched = True
 
 
 def default_cdp_url() -> str:
@@ -96,6 +165,7 @@ def run_task(task_id: str, task: str, cdp_url: str, max_steps: int) -> None:
             use_vision=True,
             generate_gif=False,
         )
+        _patch_tolerant_parse(getattr(agent, "AgentOutput", None))
 
         # 步骤进度收集（browser-use 0.8+ 提供 register_action；旧版本自动降级为仅 running）
         step_counter = {"n": 0}

@@ -581,10 +581,10 @@ services:
     expose:
       - "8101"
     environment:
-      # LLM 复用生产网关（默认 ZHIPU，OpenAI 兼容端点；需视觉模型）
+      # LLM 复用生产网关（默认 ZHIPU，OpenAI 兼容端点；需视觉模型。glm-4.6 无视觉/code 1210）
       BROWSER_USE_LLM_BASE_URL: ${ZHIPU_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       BROWSER_USE_LLM_API_KEY: ${ZHIPU_API_KEY:-}
-      BROWSER_USE_LLM_MODEL: ${BROWSER_USE_LLM_MODEL:-glm-4.6}
+      BROWSER_USE_LLM_MODEL: ${BROWSER_USE_LLM_MODEL:-glm-4.6v}
       # 默认连接 browser-vnc 容器 Chromium CDP（与 app 的 BROWSER_VNC_CDP_ENDPOINT 一致）
       BROWSER_USE_CDP_URL: ${BROWSER_VNC_CDP_ENDPOINT:-http://browser-vnc:9222}
     depends_on:
