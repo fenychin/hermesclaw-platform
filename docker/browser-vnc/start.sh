@@ -138,9 +138,12 @@ if [ -n "$BROWSER_PROXY" ]; then
   #   通过 → 按原样启用代理；失败 → 本次降级直连。降级后境内站不受影响，
   #   被墙站直连被 GFW RST 快速失败（约 0.03s），远好于死代理的 5-8s 挂起。
   #   可用 BROWSER_PROXY_PROBE_URL 覆盖探活目标（E2E 用 https://www.baidu.com 验证探活通过分支）。
+  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 损坏会报 curl (77) 导致活代理被误判降级
+  #   （139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览用独立 cert
+  #   目录而非拼接 bundle 文件，正常上网不受影响。
   #   注意：探活只发生在容器启动时；代理中途死亡由重启容器/空闲回收兜底。
   PROBE_URL="${BROWSER_PROXY_PROBE_URL:-https://www.gstatic.com/generate_204}"
-  if curl -m 4 -sS -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
+  if curl -m 4 -sS -k -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
     export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
     echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY（探活通过: $PROBE_URL）"
     echo "[start.sh] 内部主机旁路: $BROWSER_PROXY_BYPASS"
