@@ -131,9 +131,23 @@ fi
 # 注意：supervisord 用 shlex 解析 command（非 shell），分号不会被当作命令分隔符，安全。
 if [ -n "$BROWSER_PROXY" ]; then
   BROWSER_PROXY_BYPASS="${BROWSER_PROXY_BYPASS:-app;app-blue;app-green;localhost;127.0.0.1;browser-vnc;browser-use-svc;research-service;vision-ocr-service;hermes;postgres;*.internal}"
-  export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
-  echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY"
-  echo "[start.sh] 内部主机旁路: $BROWSER_PROXY_BYPASS"
+  # ── 代理探活降级（2026-09-15，动态浏览器整页卡死根因：xray 节点出境链路劣化）──
+  #   代理死了还强挂 --proxy-server，Chromium 每个境外请求都挂在 5-8s 超时上，
+  #   整页卡死（VNC 画面顿挫 + CDP connectOverCDP 超时自愈重启连环触发）。
+  #   处置：启动时经代理探活一次（默认 Google generate_204，4s 总超时）：
+  #   通过 → 按原样启用代理；失败 → 本次降级直连。降级后境内站不受影响，
+  #   被墙站直连被 GFW RST 快速失败（约 0.03s），远好于死代理的 5-8s 挂起。
+  #   可用 BROWSER_PROXY_PROBE_URL 覆盖探活目标（E2E 用 https://www.baidu.com 验证探活通过分支）。
+  #   注意：探活只发生在容器启动时；代理中途死亡由重启容器/空闲回收兜底。
+  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-https://www.gstatic.com/generate_204}"
+  if curl -m 4 -sS -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
+    export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
+    echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY（探活通过: $PROBE_URL）"
+    echo "[start.sh] 内部主机旁路: $BROWSER_PROXY_BYPASS"
+  else
+    echo "[start.sh] 警告：浏览器代理 $BROWSER_PROXY 探活失败（$PROBE_URL 4s 内不可达），降级为直连模式"
+    echo "[start.sh] 影响：境内网站正常；被墙网站（Google/YouTube 等）不可达；避免整页挂在死代理上卡死"
+  fi
 else
   echo "[start.sh] 浏览器直连（未设置 BROWSER_PROXY）"
 fi
