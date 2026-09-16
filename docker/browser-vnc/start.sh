@@ -25,26 +25,31 @@ rm -f /root/.chromium-profile/SingletonLock \
       /root/.chromium-profile/SingletonSocket \
       /root/.chromium-profile/SingletonCookie 2>/dev/null || true
 
-# ── fbsetbg 弹窗根治（2026-09-16，取证 [DEBUG-fb01~03]）─────────────────────
+# ── fbsetbg 弹窗根治 v2（2026-09-17，取证 [DEBUG-fb01~07]）─────────────────
 # 现象：VNC 画面不断堆积「fbsetbg: I can't find an app to set the wallpaper
 #   with」xmessage 弹窗；容器每重启一次（空闲回收/CDP 自愈/recreate）叠加一个。
-# 根因（生产容器实证）：Debian 默认样式 Squared_for_Debian/theme.cfg 含
-#   `background: fullscreen` + `background.pixmap: debian-squared.jpg`，
+# 根因一（v1，[DEBUG-fb01~03]）：Debian 默认样式 Squared_for_Debian/theme.cfg
+#   含 `background: fullscreen` + `background.pixmap: debian-squared.jpg`，
 #   fluxbox 每次启动加载样式都会调 fbsetbg 设壁纸；镜像内没有任何壁纸设置器
 #   （Esetroot/feh 等）→ fbsetbg 以 xmessage 弹窗报错且永远无人点掉。
-# 修复（双保险；本脚本 bind-mount 进所有 browser-vnc 容器，recreate 即生效，
+# 根因二（v2，[DEBUG-fb07] E1/E2 对照实证）：v1 向 overlay 写入
+#   `background: none` 反而是残余弹窗元凶——fluxbox 1.3.5 启动解析 overlay 的
+#   background 资源时内部调用 `fbsetbg -z`（二进制编译字符串，[DEBUG-fb05]），
+#   无壁纸设置器依旧弹 xmessage。对照组：无 overlay 零调用零弹窗，有 overlay
+#   必弹（pid 前后对照证明重启真实发生，排除 fb06 pkill 自杀假象）。
+# 修复（v2；本脚本 bind-mount 进所有 browser-vnc 容器，recreate 即生效，
 #   无需重建镜像，并天然覆盖旧镜像的存量容器）：
 #   1) 剥离全部样式文件的 background*/rootCommand 指令 → fluxbox 回退内部
 #      纯色背景，不再发起 fbsetbg 调用；
-#   2) overlay 写入 background: none（fluxbox 自身生成的模板注释明示的官方
-#      样式覆盖开关）兜底防其它样式再次触发。
+#   2) 反向处理 overlay：确保其中不含任何 background/rootCommand 行
+#      （v1 存量容器若 overlay 已被写入 background: none，同样在本步剥离）。
 for style_file in $(find /usr/share/fluxbox/styles -type f 2>/dev/null); do
   sed -i -e '/^background/d' -e '/^rootCommand/d' "$style_file" 2>/dev/null || true
 done
-mkdir -p /root/.fluxbox
-grep -q '^background: none' /root/.fluxbox/overlay 2>/dev/null \
-  || echo 'background: none' >> /root/.fluxbox/overlay
-echo "[start.sh] fbsetbg 弹窗根治：样式背景指令已剥离，overlay 已写入 background: none"
+if [ -f /root/.fluxbox/overlay ]; then
+  sed -i -e '/^background/d' -e '/^rootCommand/d' /root/.fluxbox/overlay 2>/dev/null || true
+fi
+echo "[start.sh] fbsetbg 弹窗根治 v2：样式与 overlay 的背景指令均已剥离（不再向 overlay 写入 background）"
 
 # ── per-profile 模式（2026-09-13，creao/browser-use 同款架构）──────────────
 #   每个浏览器画像（BrowserProfile）一个独立容器 + 独立 named volume，
