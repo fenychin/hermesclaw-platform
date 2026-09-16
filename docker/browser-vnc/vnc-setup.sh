@@ -41,5 +41,8 @@ else
   echo "[vnc-setup] 分辨率切换失败，保持 Xvfb 初始尺寸（不影响功能，仅多耗带宽）" >&2
 fi
 
-# x11vnc 参数与原 supervisord.conf 中的配置逐字一致（-randr 是 2026-09-16 新增）
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -threads -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -randr -rfbwait 120000
+# x11vnc 参数与原 supervisord.conf 中的配置逐字一致。
+# 注意：绝不能加 -randr —— 本镜像 x11vnc 0.9.16-9（bookworm）不认该选项，
+# 传入即 exit 1，supervisord 重试 10 次后 FATAL（2026-09-16 生产已踩坑）。
+# 0.9.16 的 RandR 事件监听（check_xrandr_event）是默认内建行为，无需开关。
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -threads -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
