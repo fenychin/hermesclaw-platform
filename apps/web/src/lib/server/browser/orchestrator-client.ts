@@ -7,6 +7,7 @@
  *   服务（docker/browser-orchestrator，唯一 docker.sock 持有者）通信：
  *     - ensureProfileContainerStarted：会话建立前幂等启动画像容器
  *     - keepaliveProfileContainer：心跳续期（防空闲回收）
+ *     - resizeProfileContainer：服务端视口 resize（exec xrandr --fb，面板尺寸=画布尺寸）
  *     - getProfileContainerInfo：查询容器状态与 VNC 密码（credentials 路由用）
  *     - deleteProfileContainer：删除画像时清理容器+卷（用户"删除已保存登录信息"落地）
  *
@@ -87,7 +88,11 @@ interface DeleteProfileResponse extends OrchestratorResponse {
 async function callOrchestrator<T extends OrchestratorResponse>(
   method: "GET" | "POST" | "DELETE",
   path: string,
-  options: { timeoutMs?: number; errorMessage: string } = { errorMessage: "调用 browser-orchestrator 失败" },
+  options: {
+    timeoutMs?: number
+    errorMessage: string
+    body?: Record<string, unknown>
+  } = { errorMessage: "调用 browser-orchestrator 失败" },
 ): Promise<T> {
   if (!ORCHESTRATOR_TOKEN) {
     throw new OrchestratorUnavailableError(
@@ -102,6 +107,7 @@ async function callOrchestrator<T extends OrchestratorResponse>(
         "Content-Type": "application/json",
         "X-Orchestrator-Token": ORCHESTRATOR_TOKEN,
       },
+      body: options.body ? JSON.stringify(options.body) : undefined,
       signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
     })
   } catch (err) {
@@ -159,6 +165,42 @@ export async function keepaliveProfileContainer(profileDbId: string): Promise<vo
       error: err instanceof Error ? err.message : String(err),
     })
   }
+}
+
+/** POST /profiles/:id/resize 响应 */
+export interface ResizeProfileResult {
+  container: string
+  width: number
+  height: number
+}
+
+/**
+ * 调整画像容器 Xvfb 分辨率（容器内 exec `xrandr --fb WxH`）：
+ * x11vnc（-randr）跟随 X 事件后以 NewFBSize 推给 noVNC —— 面板尺寸=画布尺寸，
+ * 从根上消灭「1280x800 大画布缩进 ~440px 小面板」的带宽/缩放浪费（卡顿根治）。
+ * 20~4096 整数校验在 orchestrator 侧兜底；失败由调用方决定容错（下次触发重试）。
+ */
+export async function resizeProfileContainer(
+  profileDbId: string,
+  width: number,
+  height: number,
+): Promise<ResizeProfileResult> {
+  const body = await callOrchestrator<ResizeProfileResult & OrchestratorResponse>(
+    "POST",
+    `/profiles/${encodeURIComponent(profileDbId)}/resize`,
+    {
+      timeoutMs: 15_000,
+      errorMessage: "调整浏览器分辨率失败",
+      body: { width, height },
+    },
+  )
+  logger.info("[orchestrator-client] 画像容器分辨率已调整", {
+    profileDbId,
+    container: body.container,
+    width: body.width,
+    height: body.height,
+  })
+  return { container: body.container, width: body.width, height: body.height }
 }
 
 /**

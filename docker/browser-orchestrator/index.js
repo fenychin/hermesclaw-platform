@@ -340,6 +340,68 @@ export function createCore(docker, opts = {}) {
     return { ok: true, idleAfterMs: config.idleStopMs }
   }
 
+  /**
+   * 服务端视口 resize（2026-09-16 卡顿根治）：
+   *   noVNC 客户端发起的 SetDesktopSize 在 x11vnc 0.9.16 下必然被拒（无
+   *   setDesktopSizeHook），改走「应用告知面板尺寸 → 本函数在画像容器内
+   *   exec xrandr --fb WxH → x11vnc（-randr）跟随 → NewFBSize 推给客户端」。
+   *   帧缓冲从固定 1280x800 缩到面板实际尺寸（~440x760）：
+   *   像素量/带宽/编码开销降约 73%，是动态浏览器卡顿的最大单点收益。
+   * 安全：仅 exec 白名单命令（xrandr --display :99 --fb WxH），W/H 为
+   *   已校验整数，无注入面；xrandr 由镜像内 x11-xserver-utils 提供。
+   */
+  async function resizeProfile(id, width, height) {
+    if (!isValidProfileId(id)) throw new OrchestratorError("非法 profileDbId", 400, "invalid_profile_id")
+    const w = Math.round(Number(width))
+    const h = Math.round(Number(height))
+    if (
+      !Number.isSafeInteger(w) || w < 200 || w > 4096 ||
+      !Number.isSafeInteger(h) || h < 200 || h > 4096
+    ) {
+      throw new OrchestratorError(
+        "非法分辨率（width/height 需为 200~4096 的整数）",
+        400,
+        "invalid_resolution",
+      )
+    }
+    const hit = await findContainerByName(containerName(id))
+    if (!hit) throw new OrchestratorError("容器不存在", 404, "not_found")
+    if (hit.State !== "running") {
+      throw new OrchestratorError("容器未运行", 409, "not_running")
+    }
+    const container = docker.getContainer(hit.Id)
+    const exec = await container.exec({
+      Cmd: ["/usr/bin/xrandr", "--display", ":99", "--fb", `${w}x${h}`],
+      AttachStdout: false,
+      AttachStderr: false,
+      AttachStdin: false,
+    })
+    const stream = await exec.start({ hijack: true, stdin: false })
+    try {
+      // 无 stdin：立即半关写端并丢弃可读数据；退出状态以 inspect 轮询为准
+      //（hijack 流的 end/close 事件语义在不同 docker 版本上不一致，不可依赖）
+      try { if (typeof stream.end === "function") stream.end() } catch {}
+      const deadline = config.now() + 10_000
+      let status = null
+      while (config.now() < deadline) {
+        status = await exec.inspect()
+        if (!status.Running) break
+        await sleep(200)
+      }
+      if (!status || status.Running) {
+        throw new OrchestratorError("xrandr 执行超时（10s）", 500, "resize_timeout")
+      }
+      if (status.ExitCode !== 0) {
+        throw new OrchestratorError(`xrandr 失败（退出码 ${status.ExitCode}）`, 500, "resize_failed")
+      }
+    } finally {
+      try { if (typeof stream.destroy === "function") stream.destroy() } catch {}
+    }
+    state.set(id, { lastActiveAt: config.now() })
+    config.log(`resize ${containerName(id)} → ${w}x${h}`)
+    return { ok: true, container: containerName(id), width: w, height: h }
+  }
+
   /** 手动停止（保留 volume）。常规流程不调用——由 sweepIdle 空闲回收 */
   async function stopProfile(id) {
     const hit = await findContainerByName(containerName(id))
@@ -421,6 +483,7 @@ export function createCore(docker, opts = {}) {
   return {
     ensureStarted,
     keepalive,
+    resizeProfile,
     stopProfile,
     deleteProfile,
     sweepIdle,
@@ -453,6 +516,35 @@ export function isAuthorized(req, token) {
   return crypto.timingSafeEqual(a, b)
 }
 
+/** 读取并解析 JSON body（上限 4KB，防慢速/超大 body 攻击；失败返回 null） */
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = ""
+    let done = false
+    const finish = (v) => {
+      if (!done) {
+        done = true
+        resolve(v)
+      }
+    }
+    req.on("data", (chunk) => {
+      raw += chunk
+      if (raw.length > 4096) {
+        finish(null)
+        req.destroy()
+      }
+    })
+    req.on("end", () => {
+      try {
+        finish(JSON.parse(raw || "{}"))
+      } catch {
+        finish(null)
+      }
+    })
+    req.on("error", () => finish(null))
+  })
+}
+
 export function createServer(core, { token }) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost")
@@ -477,8 +569,8 @@ export function createServer(core, { token }) {
         })
       }
 
-      // 匹配 /profiles/:id 或 /profiles/:id/(start|keepalive|stop)
-      const m = url.pathname.match(/^\/profiles\/([a-z0-9]+)(?:\/(start|keepalive|stop))?$/)
+      // 匹配 /profiles/:id 或 /profiles/:id/(start|keepalive|stop|resize)
+      const m = url.pathname.match(/^\/profiles\/([a-z0-9]+)(?:\/(start|keepalive|stop|resize))?$/)
       if (!m) {
         return sendJson(res, 404, { ok: false, error: "not_found" })
       }
@@ -493,6 +585,13 @@ export function createServer(core, { token }) {
       }
       if (method === "POST" && m[2] === "keepalive") {
         return sendJson(res, 200, await core.keepalive(id))
+      }
+      if (method === "POST" && m[2] === "resize") {
+        const body = await readJsonBody(req)
+        if (!body || typeof body !== "object") {
+          return sendJson(res, 400, { ok: false, error: "invalid_body" })
+        }
+        return sendJson(res, 200, await core.resizeProfile(id, body.width, body.height))
       }
       if (method === "POST" && m[2] === "stop") {
         return sendJson(res, 200, await core.stopProfile(id))

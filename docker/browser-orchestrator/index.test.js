@@ -11,6 +11,7 @@
  *   - CDP 健康超时 → 清理半死容器（不占并发额度）
  *   - 空闲回收只 stop 不 rm
  *   - keepalive 续期
+ *   - resize 服务端视口调整（exec xrandr --fb，NewFBSize 路径）
  *   - delete 删容器 + 删卷
  *   - fail-closed 令牌鉴权
  *   - selfHeal 按 label 重建 state
@@ -34,6 +35,8 @@ class FakeDocker {
     this.containers = []
     this.volumes = new Map()
     this.createOpts = []
+    this.execCalls = []
+    this.execExitCode = 0
     this.restarts = 0
     this.seq = 0
   }
@@ -66,7 +69,7 @@ class FakeDocker {
     const notFound = async () => {
       throw Object.assign(new Error("no such container"), { statusCode: 404 })
     }
-    if (!c) return { start: notFound, stop: notFound, remove: notFound, restart: notFound, inspect: notFound }
+    if (!c) return { start: notFound, stop: notFound, remove: notFound, restart: notFound, inspect: notFound, exec: notFound }
     const self = this
     return {
       async start() {
@@ -84,6 +87,18 @@ class FakeDocker {
       },
       async inspect() {
         return c
+      },
+      async exec(opts) {
+        self.execCalls.push(opts)
+        const code = self.execExitCode
+        return {
+          async start() {
+            return { end() {}, destroy() {}, on() {} }
+          },
+          async inspect() {
+            return { Running: false, ExitCode: code }
+          },
+        }
       },
     }
   }
@@ -353,6 +368,85 @@ test("keepalive 续期：空闲回收只 stop 不 rm，keepalive 阻止回收", 
   assert.ok(docker.volumes.has(`hermes-browser-profile-${PID2}`), "卷必须保留")
 })
 
+// ── resizeProfile ──────────────────────────────────────────────────
+
+test("resizeProfile：exec xrandr --fb（服务端视口调整，NewFBSize 推给 noVNC）", async () => {
+  const docker = new FakeDocker()
+  const core = makeCore(docker)
+  await core.ensureStarted(PID)
+
+  const r = await core.resizeProfile(PID, 960, 720)
+  assert.equal(r.ok, true)
+  assert.equal(r.container, `hermes-browser-${PID}`)
+  assert.equal(r.width, 960)
+  assert.equal(r.height, 720)
+
+  assert.equal(docker.execCalls.length, 1)
+  assert.deepEqual(docker.execCalls[0].Cmd, [
+    "/usr/bin/xrandr",
+    "--display",
+    ":99",
+    "--fb",
+    "960x720",
+  ])
+  assert.equal(docker.execCalls[0].AttachStdin, false, "纯命令执行，不挂 stdin")
+})
+
+test("resizeProfile：分辨率越界/非法 → 400 invalid_resolution（不触达 docker）", async () => {
+  const docker = new FakeDocker()
+  const core = makeCore(docker)
+  await core.ensureStarted(PID)
+
+  const badCases = [
+    [100, 720], // w 低于下限
+    [5000, 720], // w 高于上限
+    [960, 100], // h 低于下限
+    [960, 0],
+    [NaN, 720],
+    [Infinity, 720],
+    [undefined, undefined],
+    ["abc", 720],
+  ]
+  for (const [w, h] of badCases) {
+    await assert.rejects(
+      () => core.resizeProfile(PID, w, h),
+      (err) =>
+        err instanceof OrchestratorError && err.status === 400 && err.code === "invalid_resolution",
+      `${w}x${h} 必须被拒绝`,
+    )
+  }
+  assert.equal(docker.execCalls.length, 0, "校验失败不得触达 docker exec")
+})
+
+test("resizeProfile：容器不存在 → 404；存在但未运行 → 409", async () => {
+  const docker = new FakeDocker()
+  const core = makeCore(docker)
+  await core.ensureStarted(PID)
+  await docker.getContainer(`hermes-browser-${PID}`).stop()
+
+  await assert.rejects(
+    () => core.resizeProfile("clxxxxxxxxxxxxxxxxxxxx99", 960, 720),
+    (err) => err instanceof OrchestratorError && err.status === 404 && err.code === "not_found",
+  )
+  await assert.rejects(
+    () => core.resizeProfile(PID, 960, 720),
+    (err) => err instanceof OrchestratorError && err.status === 409 && err.code === "not_running",
+  )
+  assert.equal(docker.execCalls.length, 0)
+})
+
+test("resizeProfile：xrandr 退出码非 0 → 500 resize_failed", async () => {
+  const docker = new FakeDocker()
+  docker.execExitCode = 1
+  const core = makeCore(docker)
+  await core.ensureStarted(PID)
+
+  await assert.rejects(
+    () => core.resizeProfile(PID, 960, 720),
+    (err) => err instanceof OrchestratorError && err.status === 500 && err.code === "resize_failed",
+  )
+})
+
 // ── deleteProfile ──────────────────────────────────────────────────
 
 test("deleteProfile：删容器 + 删卷（用户'删除已保存登录信息'落地）", async () => {
@@ -397,25 +491,31 @@ test("selfHeal：按 label 重建 state（orchestrator 重启后接管）", asyn
 
 import * as http from "node:http"
 
-function request(server, method, path, token) {
+function request(server, method, path, token, json) {
   return new Promise((resolve, reject) => {
     const addr = server.address()
+    const payload = json === undefined ? null : JSON.stringify(json)
     const r = http.request(
       {
         host: "127.0.0.1",
         port: addr.port,
         method,
         path,
-        headers: token ? { "x-orchestrator-token": token } : {},
+        headers: {
+          ...(token ? { "x-orchestrator-token": token } : {}),
+          ...(payload
+            ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }
+            : {}),
+        },
       },
       (res) => {
-        let body = ""
-        res.on("data", (d) => (body += d))
-        res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(body || "{}") }))
+        let raw = ""
+        res.on("data", (d) => (raw += d))
+        res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(raw || "{}") }))
       },
     )
     r.on("error", reject)
-    r.end()
+    r.end(payload)
   })
 }
 
@@ -450,6 +550,27 @@ test("HTTP：/health 免鉴权；业务端点 fail-closed + 令牌", async () =>
 
     const bad2 = await request(server, "POST", "/profiles/shortid/start", "secret")
     assert.equal(bad2.status, 400)
+
+    // resize：非对象 body → 400 invalid_body；合法 body → 200；非法分辨率 → 400
+    const badBody = await request(server, "POST", `/profiles/${PID}/resize`, "secret", "i-am-a-string")
+    assert.equal(badBody.status, 400)
+    assert.equal(badBody.body.error, "invalid_body")
+
+    const okResize = await request(server, "POST", `/profiles/${PID}/resize`, "secret", {
+      width: 960,
+      height: 720,
+    })
+    assert.equal(okResize.status, 200)
+    assert.equal(okResize.body.ok, true)
+    assert.equal(okResize.body.width, 960)
+    assert.equal(okResize.body.height, 720)
+
+    const badRes = await request(server, "POST", `/profiles/${PID}/resize`, "secret", {
+      width: 9999,
+      height: 720,
+    })
+    assert.equal(badRes.status, 400)
+    assert.equal(badRes.body.code, "invalid_resolution")
 
     // keepalive / DELETE
     const ka = await request(server, "POST", `/profiles/${PID}/keepalive`, "secret")

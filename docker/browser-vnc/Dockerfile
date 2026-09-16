@@ -28,6 +28,8 @@ RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-val
 # - supervisor：进程管理（守护多个服务）
 # - fonts-noto-cjk：中日韩字体（否则中文网站显示方块）
 # - dbus-x11：Chromium 运行依赖
+# - x11-xserver-utils：xrandr（2026-09-16 卡顿根治：服务端视口 resize，orchestrator 经
+#   docker exec 调用 xrandr --fb WxH 缩小帧缓冲，x11vnc -randr 跟随）
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
@@ -42,6 +44,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-x11 \
     curl \
     procps \
+    x11-xserver-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # 创建工作目录

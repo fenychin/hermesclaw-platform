@@ -161,14 +161,15 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       });
 
       rfb.scaleViewport = true;
-      // 2026-09-10 卡顿修复（第二档）：让服务端视口跟随面板实际尺寸。
-      //   之前 resizeSession=false：容器恒定按 1600x900 渲染整屏桌面，再由客户端缩放到
-      //   右栏几百像素宽的画布里 —— 每次滚动都在公网上传输"桌面级像素量"。
-      //   改为 true 后 noVNC 通过 SetDesktopSize 让 x11vnc/Xvfb 把帧缓冲改成面板尺寸
-      //   （实测面板约 420x760 → 像素量降到约 1/4），带宽与编码开销同比大幅下降。
-      //   代价：页面按窄视口渲染（更接近移动端布局），而不是"缩小版桌面"。
-      //   Xvfb 已开 RANDR、x11vnc 支持该扩展；不支持时会自动忽略，不影响可用性。
-      rfb.resizeSession = true;
+      // 2026-09-16 卡顿根治（第三档，取代 2026-09-10 的 resizeSession=true 方案）：
+      //   实测 x11vnc 0.9.16 没有 setDesktopSizeHook，noVNC 客户端发起的
+      //   SetDesktopSize 一律被拒（"Resize is administratively prohibited"），
+      //   resizeSession=true 在本容器内是死路 —— 帧缓冲恒为 1280x800，而面板仅
+      //   ~440px 宽，约 2/3 像素白传，这正是"无论国内外都卡"的根源。
+      //   改走服务端 resize：组件内 ResizeObserver 把面板实际尺寸 POST 到
+      //   /api/browser/sessions/:id/resize → orchestrator 在容器内 exec
+      //   xrandr --fb WxH → x11vnc(-randr) 跟随 → NewFBSize 推回客户端。
+      //   scaleViewport 保留：对 legacy 共享容器模式（不支持 resize）兜底缩放。
       rfb.showDotCursor = true;
       // 质量参数（2026-09-13 三档调优，用户反馈"卡顿很厉害、无法流畅预览"）：
       //   实测容器帧缓冲是 1280x800（Xvfb 固定模式，SetDesktopSize 未生效），而面板仅
@@ -394,6 +395,49 @@ export function VncBrowserPanel({ className }: { className?: string }) {
     return () => {
       clearInterval(iv);
       document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isOpen, sessionId]);
+
+  // 服务端视口 resize（2026-09-16 卡顿根治）：
+  //   面板 canvas 尺寸变化 → 防抖 400ms → POST resize 路由 → orchestrator 在
+  //   容器内 xrandr --fb → 帧缓冲变为面板实际尺寸（scaleViewport 兜底缩放）。
+  //   - ResizeObserver 首次 observe 立即回调 → 连接后自动完成首屏对齐；
+  //     容器重启（帧缓冲回到 1280x800 默认值）后重开面板也会自动纠正；
+  //   - 16px 死区：抑制"滚动条出现/消失 → 布局微变 → resize"的振荡；
+  //   - <200px 视为面板折叠/隐藏，不调（与路由/orchestrator 校验下限一致）；
+  //   - 与连接状态解耦：xrandr 改的是 Xvfb，断线时调同样生效（重连即见）；
+  //   - 失败静默：下一次 observer 回调会带最新尺寸重试，无需前端补偿逻辑。
+  useEffect(() => {
+    if (!isOpen || !sessionId) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastSent: { w: number; h: number } | null = null;
+
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (!box) return;
+      const w = Math.round(box.width);
+      const h = Math.round(box.height);
+      if (w < 200 || h < 200) return;
+      const last = lastSent;
+      if (last && Math.abs(last.w - w) < 16 && Math.abs(last.h - h) < 16) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        lastSent = { w, h };
+        fetch(`/api/browser/sessions/${encodeURIComponent(sessionId)}/resize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ width: w, height: h }),
+        }).catch(() => {});
+      }, 400);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
     };
   }, [isOpen, sessionId]);
 
