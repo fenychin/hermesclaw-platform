@@ -25,6 +25,27 @@ rm -f /root/.chromium-profile/SingletonLock \
       /root/.chromium-profile/SingletonSocket \
       /root/.chromium-profile/SingletonCookie 2>/dev/null || true
 
+# ── fbsetbg 弹窗根治（2026-09-16，取证 [DEBUG-fb01~03]）─────────────────────
+# 现象：VNC 画面不断堆积「fbsetbg: I can't find an app to set the wallpaper
+#   with」xmessage 弹窗；容器每重启一次（空闲回收/CDP 自愈/recreate）叠加一个。
+# 根因（生产容器实证）：Debian 默认样式 Squared_for_Debian/theme.cfg 含
+#   `background: fullscreen` + `background.pixmap: debian-squared.jpg`，
+#   fluxbox 每次启动加载样式都会调 fbsetbg 设壁纸；镜像内没有任何壁纸设置器
+#   （Esetroot/feh 等）→ fbsetbg 以 xmessage 弹窗报错且永远无人点掉。
+# 修复（双保险；本脚本 bind-mount 进所有 browser-vnc 容器，recreate 即生效，
+#   无需重建镜像，并天然覆盖旧镜像的存量容器）：
+#   1) 剥离全部样式文件的 background*/rootCommand 指令 → fluxbox 回退内部
+#      纯色背景，不再发起 fbsetbg 调用；
+#   2) overlay 写入 background: none（fluxbox 自身生成的模板注释明示的官方
+#      样式覆盖开关）兜底防其它样式再次触发。
+for style_file in $(find /usr/share/fluxbox/styles -type f 2>/dev/null); do
+  sed -i -e '/^background/d' -e '/^rootCommand/d' "$style_file" 2>/dev/null || true
+done
+mkdir -p /root/.fluxbox
+grep -q '^background: none' /root/.fluxbox/overlay 2>/dev/null \
+  || echo 'background: none' >> /root/.fluxbox/overlay
+echo "[start.sh] fbsetbg 弹窗根治：样式背景指令已剥离，overlay 已写入 background: none"
+
 # ── per-profile 模式（2026-09-13，creao/browser-use 同款架构）──────────────
 #   每个浏览器画像（BrowserProfile）一个独立容器 + 独立 named volume，
 #   登录态（Cookie/localStorage/IndexedDB）由 Chromium 原生持久化。
