@@ -41,8 +41,12 @@ else
   echo "[vnc-setup] 分辨率切换失败，保持 Xvfb 初始尺寸（不影响功能，仅多耗带宽）" >&2
 fi
 
-# x11vnc 参数与原 supervisord.conf 中的配置逐字一致。
-# 注意：绝不能加 -randr —— 本镜像 x11vnc 0.9.16-9（bookworm）不认该选项，
-# 传入即 exit 1，supervisord 重试 10 次后 FATAL（2026-09-16 生产已踩坑）。
-# 0.9.16 的 RandR 事件监听（check_xrandr_event）是默认内建行为，无需开关。
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -threads -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
+# x11vnc 参数与原 supervisord.conf 中的配置基本一致（去掉了 -threads）。
+# 注意 1：绝不能加 -randr —— 本镜像 x11vnc 0.9.16-9（bookworm）不认该选项，
+#   传入即 exit 1，supervisord 重试 10 次后 FATAL（2026-09-16 生产已踩坑）。
+#   0.9.16 的 RandR 事件监听（check_xrandr_event）是默认内建行为，无需开关。
+# 注意 2：绝不能用 -threads —— RandR 切换触发 rfbNewFramebuffer 重建 fb 时，
+#   线程模式不稳定（x11vnc 自带警告），重建后更新扫描彻底死亡，VNC 画面永久
+#   冻结（2026-09-16 实测：切换后 bench 帧率归零）；单线程吞吐损失约 6%，
+#   可忽略。原 supervisord.conf 的 -threads 同步移除。
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
