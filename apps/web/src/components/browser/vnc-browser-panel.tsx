@@ -171,15 +171,15 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       //   xrandr --fb WxH → x11vnc(-randr) 跟随 → NewFBSize 推回客户端。
       //   scaleViewport 保留：对 legacy 共享容器模式（不支持 resize）兜底缩放。
       rfb.showDotCursor = true;
-      // 质量参数（2026-09-13 三档调优，用户反馈"卡顿很厉害、无法流畅预览"）：
-      //   实测容器帧缓冲是 1280x800（Xvfb 固定模式，SetDesktopSize 未生效），而面板仅
-      //   约 420px 宽 —— 约 2/3 的像素是白传的；再加上访客页面动效，单次会话实测传输
-      //   1.5~10.4 MB，预览自然卡。客户端侧能直接压的就是这两个参数：
-      //     qualityLevel=3：在 4 的基础上再降一档 JPEG 质量，明显减少字节与解码开销；
-      //     compressionLevel=8：保持高压缩比（再往上很吃服务端 CPU，而服务端是 2 核）。
-      //   若嫌画质糊，把 qualityLevel 调回 4 即可（服务端已有 -deferupdate 合帧兜底）。
+      // 质量参数（2026-09-16 第四档调优，接续 2026-09-13 三档）：
+      //   服务端 resize 落地后，帧缓冲已对齐面板尺寸（~440px 宽），单帧字节量
+      //   大幅下降 —— 压缩比不再是带宽瓶颈，CPU 才是：宿主机 4 核需同时承载
+      //   至多 3 个 Chromium + 各自的 x11vnc，编码耗时会直接挤占页面渲染。
+      //   zlib compressionLevel=8 的压缩耗时约为 level=2 的 3~4 倍，字节仅省
+      //   ~15%（noVNC 默认即 2），故降为 2 把编码 CPU 让回给渲染链路；
+      //   qualityLevel 维持 3（帧缓冲缩放到面板后 JPEG 伪影基本不可见）。
       rfb.qualityLevel = 3;
-      rfb.compressionLevel = 8;
+      rfb.compressionLevel = 2;
 
       rfbRef.current = rfb;
 
