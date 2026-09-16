@@ -28,6 +28,7 @@
 
 import http from "node:http"
 import crypto from "node:crypto"
+import { PassThrough } from "node:stream"
 import Docker from "dockerode"
 
 // ── 工具（导出供单测） ──────────────────────────────────────────────
@@ -344,12 +345,27 @@ export function createCore(docker, opts = {}) {
    * 服务端视口 resize（2026-09-16 卡顿根治）：
    *   noVNC 客户端发起的 SetDesktopSize 在 x11vnc 0.9.16 下必然被拒（无
    *   setDesktopSizeHook），改走「应用告知面板尺寸 → 本函数在画像容器内
-   *   exec xrandr --fb WxH → x11vnc（-randr）跟随 → NewFBSize 推给客户端」。
-   *   帧缓冲从固定 1280x800 缩到面板实际尺寸（~440x760）：
+   *   exec xrandr 切换 RandR mode → x11vnc（-randr）跟随 → NewFBSize 推给
+   *   客户端」。帧缓冲从固定 1280x800 缩到面板实际尺寸（~440x760）：
    *   像素量/带宽/编码开销降约 73%，是动态浏览器卡顿的最大单点收益。
-   * 安全：仅 exec 白名单命令（xrandr --display :99 --fb WxH），W/H 为
-   *   已校验整数，无注入面；xrandr 由镜像内 x11-xserver-utils 提供。
+   * 实测修订（同日）：首版 --fb 方案在缩小方向必然失败 —— X 拒绝把 fb 缩到
+   *   CRTC 当前 mode 尺寸之下（BadValue / RRSetCrtcConfig）；且 --fb 受 Xvfb
+   *   启动尺寸决定的 RandR maximum 硬上限约束（大屏面板无法 enlarge）。
+   *   mode 切换（newmode → addmode → --output --mode）原子重建帧缓冲并发出
+   *   标准 RandR 事件，缩放双向可用；配套改动：镜像内 Xvfb 以 4096x4096 启动
+   *   撑大 maximum，vnc-setup.sh 在 x11vnc 启动前把画面切回目标分辨率。
+   *   mode 名统一 T 前缀 + WxH（与 vnc-setup.sh 一致）。Xvfb 不渲染真实时序，
+   *   modeline 用简化公式生成（blanking 单调合法即可，容器内无 cvt 工具）；
+   *   同名 newmode 重复注册报 BadName，用 || true 吞掉，以 --output --mode
+   *   的退出码为最终结果。
+   * 安全：仅 exec 白名单 sh 片段，W/H 为已校验整数插值，无注入面。
    */
+  function modelineFor(w, h) {
+    const hTotal = w + 160
+    const vTotal = h + 40
+    return `60.00 ${w} ${w + 40} ${w + 100} ${hTotal} ${h} ${h + 3} ${h + 10} ${vTotal}`
+  }
+
   async function resizeProfile(id, width, height) {
     if (!isValidProfileId(id)) throw new OrchestratorError("非法 profileDbId", 400, "invalid_profile_id")
     const w = Math.round(Number(width))
@@ -370,15 +386,28 @@ export function createCore(docker, opts = {}) {
       throw new OrchestratorError("容器未运行", 409, "not_running")
     }
     const container = docker.getContainer(hit.Id)
+    const mode = `T${w}x${h}`
+    const script = [
+      `/usr/bin/xrandr --display :99 --newmode "${mode}" ${modelineFor(w, h)} -hsync +vsync 2>/dev/null || true`,
+      `/usr/bin/xrandr --display :99 --addmode screen "${mode}" 2>/dev/null || true`,
+      `/usr/bin/xrandr --display :99 --output screen --mode "${mode}"`,
+    ].join("; ")
     const exec = await container.exec({
-      Cmd: ["/usr/bin/xrandr", "--display", ":99", "--fb", `${w}x${h}`],
-      AttachStdout: false,
-      AttachStderr: false,
+      Cmd: ["/bin/sh", "-c", script],
+      AttachStdout: true,
+      AttachStderr: true,
       AttachStdin: false,
     })
     const stream = await exec.start({ hijack: true, stdin: false })
+    // 捕获 xrandr stderr（失败时拼进错误信息，避免排障只能手动 exec 复现）
+    let output = ""
+    const sink = new PassThrough()
+    sink.on("data", (chunk) => {
+      if (output.length < 8192) output += chunk.toString()
+    })
+    container.modem.demuxStream(stream, sink, sink)
     try {
-      // 无 stdin：立即半关写端并丢弃可读数据；退出状态以 inspect 轮询为准
+      // 无 stdin：立即半关写端；退出状态以 inspect 轮询为准
       //（hijack 流的 end/close 事件语义在不同 docker 版本上不一致，不可依赖）
       try { if (typeof stream.end === "function") stream.end() } catch {}
       const deadline = config.now() + 10_000
@@ -392,10 +421,16 @@ export function createCore(docker, opts = {}) {
         throw new OrchestratorError("xrandr 执行超时（10s）", 500, "resize_timeout")
       }
       if (status.ExitCode !== 0) {
-        throw new OrchestratorError(`xrandr 失败（退出码 ${status.ExitCode}）`, 500, "resize_failed")
+        const detail = output.trim().split("\n").slice(-2).join(" ").slice(0, 200)
+        throw new OrchestratorError(
+          `xrandr 失败（退出码 ${status.ExitCode}）${detail ? `：${detail}` : ""}`,
+          500,
+          "resize_failed",
+        )
       }
     } finally {
       try { if (typeof stream.destroy === "function") stream.destroy() } catch {}
+      sink.destroy()
     }
     state.set(id, { lastActiveAt: config.now() })
     config.log(`resize ${containerName(id)} → ${w}x${h}`)

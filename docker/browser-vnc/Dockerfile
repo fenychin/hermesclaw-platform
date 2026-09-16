@@ -29,7 +29,8 @@ RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-val
 # - fonts-noto-cjk：中日韩字体（否则中文网站显示方块）
 # - dbus-x11：Chromium 运行依赖
 # - x11-xserver-utils：xrandr（2026-09-16 卡顿根治：服务端视口 resize，orchestrator 经
-#   docker exec 调用 xrandr --fb WxH 缩小帧缓冲，x11vnc -randr 跟随）
+#   docker exec 切换 RandR mode（newmode/addmode/--output --mode，实测 --fb 缩小
+#   方向必败），x11vnc -randr 跟随；vnc-setup.sh 亦用其做启动期分辨率切换）
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
@@ -54,7 +55,9 @@ WORKDIR /app
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY nginx-cdp.conf /etc/nginx/sites-available/default
 COPY start.sh /app/start.sh
-RUN chmod +x /app/start.sh
+COPY vnc-setup.sh /app/vnc-setup.sh
+COPY chromium-start.sh /app/chromium-start.sh
+RUN chmod +x /app/start.sh /app/vnc-setup.sh /app/chromium-start.sh
 
 # Stealth 反检测扩展（抹除自动化浏览器指纹）
 COPY stealth-extension/ /app/stealth-extension/
