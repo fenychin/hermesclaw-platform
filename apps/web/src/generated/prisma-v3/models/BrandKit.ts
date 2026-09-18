@@ -20,14 +20,33 @@ export type BrandKitModel = runtime.Types.Result.DefaultSelection<Prisma.$BrandK
 
 export type AggregateBrandKit = {
   _count: BrandKitCountAggregateOutputType | null
+  _avg: BrandKitAvgAggregateOutputType | null
+  _sum: BrandKitSumAggregateOutputType | null
   _min: BrandKitMinAggregateOutputType | null
   _max: BrandKitMaxAggregateOutputType | null
+}
+
+export type BrandKitAvgAggregateOutputType = {
+  version: number | null
+}
+
+export type BrandKitSumAggregateOutputType = {
+  version: number | null
 }
 
 export type BrandKitMinAggregateOutputType = {
   id: string | null
   workspaceId: string | null
   name: string | null
+  description: string | null
+  toneOfVoice: string | null
+  primaryColor: string | null
+  secondaryColor: string | null
+  logoUrl: string | null
+  complianceNotes: string | null
+  defaultLocale: string | null
+  version: number | null
+  archivedAt: Date | null
   watermark: string | null
   intro: string | null
   outro: string | null
@@ -39,6 +58,15 @@ export type BrandKitMaxAggregateOutputType = {
   id: string | null
   workspaceId: string | null
   name: string | null
+  description: string | null
+  toneOfVoice: string | null
+  primaryColor: string | null
+  secondaryColor: string | null
+  logoUrl: string | null
+  complianceNotes: string | null
+  defaultLocale: string | null
+  version: number | null
+  archivedAt: Date | null
   watermark: string | null
   intro: string | null
   outro: string | null
@@ -50,6 +78,19 @@ export type BrandKitCountAggregateOutputType = {
   id: number
   workspaceId: number
   name: number
+  description: number
+  targetMarkets: number
+  toneOfVoice: number
+  primaryColor: number
+  secondaryColor: number
+  logoUrl: number
+  disallowedTerms: number
+  sensitiveClaims: number
+  complianceNotes: number
+  defaultLocale: number
+  multiLanguageRules: number
+  version: number
+  archivedAt: number
   subtitleStyle: number
   watermark: number
   intro: number
@@ -60,10 +101,27 @@ export type BrandKitCountAggregateOutputType = {
 }
 
 
+export type BrandKitAvgAggregateInputType = {
+  version?: true
+}
+
+export type BrandKitSumAggregateInputType = {
+  version?: true
+}
+
 export type BrandKitMinAggregateInputType = {
   id?: true
   workspaceId?: true
   name?: true
+  description?: true
+  toneOfVoice?: true
+  primaryColor?: true
+  secondaryColor?: true
+  logoUrl?: true
+  complianceNotes?: true
+  defaultLocale?: true
+  version?: true
+  archivedAt?: true
   watermark?: true
   intro?: true
   outro?: true
@@ -75,6 +133,15 @@ export type BrandKitMaxAggregateInputType = {
   id?: true
   workspaceId?: true
   name?: true
+  description?: true
+  toneOfVoice?: true
+  primaryColor?: true
+  secondaryColor?: true
+  logoUrl?: true
+  complianceNotes?: true
+  defaultLocale?: true
+  version?: true
+  archivedAt?: true
   watermark?: true
   intro?: true
   outro?: true
@@ -86,6 +153,19 @@ export type BrandKitCountAggregateInputType = {
   id?: true
   workspaceId?: true
   name?: true
+  description?: true
+  targetMarkets?: true
+  toneOfVoice?: true
+  primaryColor?: true
+  secondaryColor?: true
+  logoUrl?: true
+  disallowedTerms?: true
+  sensitiveClaims?: true
+  complianceNotes?: true
+  defaultLocale?: true
+  multiLanguageRules?: true
+  version?: true
+  archivedAt?: true
   subtitleStyle?: true
   watermark?: true
   intro?: true
@@ -133,6 +213,18 @@ export type BrandKitAggregateArgs<ExtArgs extends runtime.Types.Extensions.Inter
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: BrandKitAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: BrandKitSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: BrandKitMinAggregateInputType
@@ -163,6 +255,8 @@ export type BrandKitGroupByArgs<ExtArgs extends runtime.Types.Extensions.Interna
   take?: number
   skip?: number
   _count?: BrandKitCountAggregateInputType | true
+  _avg?: BrandKitAvgAggregateInputType
+  _sum?: BrandKitSumAggregateInputType
   _min?: BrandKitMinAggregateInputType
   _max?: BrandKitMaxAggregateInputType
 }
@@ -171,6 +265,19 @@ export type BrandKitGroupByOutputType = {
   id: string
   workspaceId: string
   name: string
+  description: string | null
+  targetMarkets: runtime.JsonValue | null
+  toneOfVoice: string | null
+  primaryColor: string | null
+  secondaryColor: string | null
+  logoUrl: string | null
+  disallowedTerms: runtime.JsonValue | null
+  sensitiveClaims: runtime.JsonValue | null
+  complianceNotes: string | null
+  defaultLocale: string | null
+  multiLanguageRules: runtime.JsonValue | null
+  version: number
+  archivedAt: Date | null
   subtitleStyle: runtime.JsonValue
   watermark: string | null
   intro: string | null
@@ -178,6 +285,8 @@ export type BrandKitGroupByOutputType = {
   createdAt: Date
   updatedAt: Date
   _count: BrandKitCountAggregateOutputType | null
+  _avg: BrandKitAvgAggregateOutputType | null
+  _sum: BrandKitSumAggregateOutputType | null
   _min: BrandKitMinAggregateOutputType | null
   _max: BrandKitMaxAggregateOutputType | null
 }
@@ -204,6 +313,19 @@ export type BrandKitWhereInput = {
   id?: Prisma.StringFilter<"BrandKit"> | string
   workspaceId?: Prisma.StringFilter<"BrandKit"> | string
   name?: Prisma.StringFilter<"BrandKit"> | string
+  description?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  targetMarkets?: Prisma.JsonNullableFilter<"BrandKit">
+  toneOfVoice?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  primaryColor?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  secondaryColor?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  logoUrl?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  disallowedTerms?: Prisma.JsonNullableFilter<"BrandKit">
+  sensitiveClaims?: Prisma.JsonNullableFilter<"BrandKit">
+  complianceNotes?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  defaultLocale?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  multiLanguageRules?: Prisma.JsonNullableFilter<"BrandKit">
+  version?: Prisma.IntFilter<"BrandKit"> | number
+  archivedAt?: Prisma.DateTimeNullableFilter<"BrandKit"> | Date | string | null
   subtitleStyle?: Prisma.JsonFilter<"BrandKit">
   watermark?: Prisma.StringNullableFilter<"BrandKit"> | string | null
   intro?: Prisma.StringNullableFilter<"BrandKit"> | string | null
@@ -216,6 +338,19 @@ export type BrandKitOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetMarkets?: Prisma.SortOrderInput | Prisma.SortOrder
+  toneOfVoice?: Prisma.SortOrderInput | Prisma.SortOrder
+  primaryColor?: Prisma.SortOrderInput | Prisma.SortOrder
+  secondaryColor?: Prisma.SortOrderInput | Prisma.SortOrder
+  logoUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  disallowedTerms?: Prisma.SortOrderInput | Prisma.SortOrder
+  sensitiveClaims?: Prisma.SortOrderInput | Prisma.SortOrder
+  complianceNotes?: Prisma.SortOrderInput | Prisma.SortOrder
+  defaultLocale?: Prisma.SortOrderInput | Prisma.SortOrder
+  multiLanguageRules?: Prisma.SortOrderInput | Prisma.SortOrder
+  version?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   subtitleStyle?: Prisma.SortOrder
   watermark?: Prisma.SortOrderInput | Prisma.SortOrder
   intro?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -231,6 +366,19 @@ export type BrandKitWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.BrandKitWhereInput | Prisma.BrandKitWhereInput[]
   workspaceId?: Prisma.StringFilter<"BrandKit"> | string
   name?: Prisma.StringFilter<"BrandKit"> | string
+  description?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  targetMarkets?: Prisma.JsonNullableFilter<"BrandKit">
+  toneOfVoice?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  primaryColor?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  secondaryColor?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  logoUrl?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  disallowedTerms?: Prisma.JsonNullableFilter<"BrandKit">
+  sensitiveClaims?: Prisma.JsonNullableFilter<"BrandKit">
+  complianceNotes?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  defaultLocale?: Prisma.StringNullableFilter<"BrandKit"> | string | null
+  multiLanguageRules?: Prisma.JsonNullableFilter<"BrandKit">
+  version?: Prisma.IntFilter<"BrandKit"> | number
+  archivedAt?: Prisma.DateTimeNullableFilter<"BrandKit"> | Date | string | null
   subtitleStyle?: Prisma.JsonFilter<"BrandKit">
   watermark?: Prisma.StringNullableFilter<"BrandKit"> | string | null
   intro?: Prisma.StringNullableFilter<"BrandKit"> | string | null
@@ -243,6 +391,19 @@ export type BrandKitOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetMarkets?: Prisma.SortOrderInput | Prisma.SortOrder
+  toneOfVoice?: Prisma.SortOrderInput | Prisma.SortOrder
+  primaryColor?: Prisma.SortOrderInput | Prisma.SortOrder
+  secondaryColor?: Prisma.SortOrderInput | Prisma.SortOrder
+  logoUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  disallowedTerms?: Prisma.SortOrderInput | Prisma.SortOrder
+  sensitiveClaims?: Prisma.SortOrderInput | Prisma.SortOrder
+  complianceNotes?: Prisma.SortOrderInput | Prisma.SortOrder
+  defaultLocale?: Prisma.SortOrderInput | Prisma.SortOrder
+  multiLanguageRules?: Prisma.SortOrderInput | Prisma.SortOrder
+  version?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   subtitleStyle?: Prisma.SortOrder
   watermark?: Prisma.SortOrderInput | Prisma.SortOrder
   intro?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -250,8 +411,10 @@ export type BrandKitOrderByWithAggregationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.BrandKitCountOrderByAggregateInput
+  _avg?: Prisma.BrandKitAvgOrderByAggregateInput
   _max?: Prisma.BrandKitMaxOrderByAggregateInput
   _min?: Prisma.BrandKitMinOrderByAggregateInput
+  _sum?: Prisma.BrandKitSumOrderByAggregateInput
 }
 
 export type BrandKitScalarWhereWithAggregatesInput = {
@@ -261,6 +424,19 @@ export type BrandKitScalarWhereWithAggregatesInput = {
   id?: Prisma.StringWithAggregatesFilter<"BrandKit"> | string
   workspaceId?: Prisma.StringWithAggregatesFilter<"BrandKit"> | string
   name?: Prisma.StringWithAggregatesFilter<"BrandKit"> | string
+  description?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  targetMarkets?: Prisma.JsonNullableWithAggregatesFilter<"BrandKit">
+  toneOfVoice?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  primaryColor?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  secondaryColor?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  logoUrl?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  disallowedTerms?: Prisma.JsonNullableWithAggregatesFilter<"BrandKit">
+  sensitiveClaims?: Prisma.JsonNullableWithAggregatesFilter<"BrandKit">
+  complianceNotes?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  defaultLocale?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
+  multiLanguageRules?: Prisma.JsonNullableWithAggregatesFilter<"BrandKit">
+  version?: Prisma.IntWithAggregatesFilter<"BrandKit"> | number
+  archivedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BrandKit"> | Date | string | null
   subtitleStyle?: Prisma.JsonWithAggregatesFilter<"BrandKit">
   watermark?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
   intro?: Prisma.StringNullableWithAggregatesFilter<"BrandKit"> | string | null
@@ -270,9 +446,22 @@ export type BrandKitScalarWhereWithAggregatesInput = {
 }
 
 export type BrandKitCreateInput = {
-  id: string
+  id?: string
   workspaceId: string
   name: string
+  description?: string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: string | null
+  primaryColor?: string | null
+  secondaryColor?: string | null
+  logoUrl?: string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: string | null
+  defaultLocale?: string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: number
+  archivedAt?: Date | string | null
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null
   intro?: string | null
@@ -282,9 +471,22 @@ export type BrandKitCreateInput = {
 }
 
 export type BrandKitUncheckedCreateInput = {
-  id: string
+  id?: string
   workspaceId: string
   name: string
+  description?: string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: string | null
+  primaryColor?: string | null
+  secondaryColor?: string | null
+  logoUrl?: string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: string | null
+  defaultLocale?: string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: number
+  archivedAt?: Date | string | null
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null
   intro?: string | null
@@ -297,6 +499,19 @@ export type BrandKitUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  primaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  secondaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  logoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultLocale?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   subtitleStyle?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -309,6 +524,19 @@ export type BrandKitUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  primaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  secondaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  logoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultLocale?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   subtitleStyle?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -318,9 +546,22 @@ export type BrandKitUncheckedUpdateInput = {
 }
 
 export type BrandKitCreateManyInput = {
-  id: string
+  id?: string
   workspaceId: string
   name: string
+  description?: string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: string | null
+  primaryColor?: string | null
+  secondaryColor?: string | null
+  logoUrl?: string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: string | null
+  defaultLocale?: string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: number
+  archivedAt?: Date | string | null
   subtitleStyle: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: string | null
   intro?: string | null
@@ -333,6 +574,19 @@ export type BrandKitUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  primaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  secondaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  logoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultLocale?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   subtitleStyle?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -345,6 +599,19 @@ export type BrandKitUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetMarkets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  toneOfVoice?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  primaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  secondaryColor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  logoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  disallowedTerms?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  sensitiveClaims?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  complianceNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  defaultLocale?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  multiLanguageRules?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   subtitleStyle?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   watermark?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -357,6 +624,19 @@ export type BrandKitCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  description?: Prisma.SortOrder
+  targetMarkets?: Prisma.SortOrder
+  toneOfVoice?: Prisma.SortOrder
+  primaryColor?: Prisma.SortOrder
+  secondaryColor?: Prisma.SortOrder
+  logoUrl?: Prisma.SortOrder
+  disallowedTerms?: Prisma.SortOrder
+  sensitiveClaims?: Prisma.SortOrder
+  complianceNotes?: Prisma.SortOrder
+  defaultLocale?: Prisma.SortOrder
+  multiLanguageRules?: Prisma.SortOrder
+  version?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
   subtitleStyle?: Prisma.SortOrder
   watermark?: Prisma.SortOrder
   intro?: Prisma.SortOrder
@@ -365,10 +645,23 @@ export type BrandKitCountOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
+export type BrandKitAvgOrderByAggregateInput = {
+  version?: Prisma.SortOrder
+}
+
 export type BrandKitMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  description?: Prisma.SortOrder
+  toneOfVoice?: Prisma.SortOrder
+  primaryColor?: Prisma.SortOrder
+  secondaryColor?: Prisma.SortOrder
+  logoUrl?: Prisma.SortOrder
+  complianceNotes?: Prisma.SortOrder
+  defaultLocale?: Prisma.SortOrder
+  version?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
   watermark?: Prisma.SortOrder
   intro?: Prisma.SortOrder
   outro?: Prisma.SortOrder
@@ -380,11 +673,24 @@ export type BrandKitMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  description?: Prisma.SortOrder
+  toneOfVoice?: Prisma.SortOrder
+  primaryColor?: Prisma.SortOrder
+  secondaryColor?: Prisma.SortOrder
+  logoUrl?: Prisma.SortOrder
+  complianceNotes?: Prisma.SortOrder
+  defaultLocale?: Prisma.SortOrder
+  version?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
   watermark?: Prisma.SortOrder
   intro?: Prisma.SortOrder
   outro?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type BrandKitSumOrderByAggregateInput = {
+  version?: Prisma.SortOrder
 }
 
 
@@ -393,6 +699,19 @@ export type BrandKitSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   id?: boolean
   workspaceId?: boolean
   name?: boolean
+  description?: boolean
+  targetMarkets?: boolean
+  toneOfVoice?: boolean
+  primaryColor?: boolean
+  secondaryColor?: boolean
+  logoUrl?: boolean
+  disallowedTerms?: boolean
+  sensitiveClaims?: boolean
+  complianceNotes?: boolean
+  defaultLocale?: boolean
+  multiLanguageRules?: boolean
+  version?: boolean
+  archivedAt?: boolean
   subtitleStyle?: boolean
   watermark?: boolean
   intro?: boolean
@@ -405,6 +724,19 @@ export type BrandKitSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   id?: boolean
   workspaceId?: boolean
   name?: boolean
+  description?: boolean
+  targetMarkets?: boolean
+  toneOfVoice?: boolean
+  primaryColor?: boolean
+  secondaryColor?: boolean
+  logoUrl?: boolean
+  disallowedTerms?: boolean
+  sensitiveClaims?: boolean
+  complianceNotes?: boolean
+  defaultLocale?: boolean
+  multiLanguageRules?: boolean
+  version?: boolean
+  archivedAt?: boolean
   subtitleStyle?: boolean
   watermark?: boolean
   intro?: boolean
@@ -417,6 +749,19 @@ export type BrandKitSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   id?: boolean
   workspaceId?: boolean
   name?: boolean
+  description?: boolean
+  targetMarkets?: boolean
+  toneOfVoice?: boolean
+  primaryColor?: boolean
+  secondaryColor?: boolean
+  logoUrl?: boolean
+  disallowedTerms?: boolean
+  sensitiveClaims?: boolean
+  complianceNotes?: boolean
+  defaultLocale?: boolean
+  multiLanguageRules?: boolean
+  version?: boolean
+  archivedAt?: boolean
   subtitleStyle?: boolean
   watermark?: boolean
   intro?: boolean
@@ -429,6 +774,19 @@ export type BrandKitSelectScalar = {
   id?: boolean
   workspaceId?: boolean
   name?: boolean
+  description?: boolean
+  targetMarkets?: boolean
+  toneOfVoice?: boolean
+  primaryColor?: boolean
+  secondaryColor?: boolean
+  logoUrl?: boolean
+  disallowedTerms?: boolean
+  sensitiveClaims?: boolean
+  complianceNotes?: boolean
+  defaultLocale?: boolean
+  multiLanguageRules?: boolean
+  version?: boolean
+  archivedAt?: boolean
   subtitleStyle?: boolean
   watermark?: boolean
   intro?: boolean
@@ -437,7 +795,7 @@ export type BrandKitSelectScalar = {
   updatedAt?: boolean
 }
 
-export type BrandKitOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "subtitleStyle" | "watermark" | "intro" | "outro" | "createdAt" | "updatedAt", ExtArgs["result"]["brandKit"]>
+export type BrandKitOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "description" | "targetMarkets" | "toneOfVoice" | "primaryColor" | "secondaryColor" | "logoUrl" | "disallowedTerms" | "sensitiveClaims" | "complianceNotes" | "defaultLocale" | "multiLanguageRules" | "version" | "archivedAt" | "subtitleStyle" | "watermark" | "intro" | "outro" | "createdAt" | "updatedAt", ExtArgs["result"]["brandKit"]>
 
 export type $BrandKitPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "BrandKit"
@@ -446,6 +804,23 @@ export type $BrandKitPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     id: string
     workspaceId: string
     name: string
+    description: string | null
+    targetMarkets: runtime.JsonValue | null
+    toneOfVoice: string | null
+    primaryColor: string | null
+    secondaryColor: string | null
+    logoUrl: string | null
+    disallowedTerms: runtime.JsonValue | null
+    sensitiveClaims: runtime.JsonValue | null
+    complianceNotes: string | null
+    defaultLocale: string | null
+    /**
+     * M6 多语言规则（Prompt 8 注入②）：按 locale 键控的文案规则清单（如 en-US → string[]），
+     * 经 script-factory-service 按 campaign.locale 选取出 languageRules 注入 prompt-compiler。
+     */
+    multiLanguageRules: runtime.JsonValue | null
+    version: number
+    archivedAt: Date | null
     subtitleStyle: runtime.JsonValue
     watermark: string | null
     intro: string | null
@@ -878,6 +1253,19 @@ export interface BrandKitFieldRefs {
   readonly id: Prisma.FieldRef<"BrandKit", 'String'>
   readonly workspaceId: Prisma.FieldRef<"BrandKit", 'String'>
   readonly name: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly description: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly targetMarkets: Prisma.FieldRef<"BrandKit", 'Json'>
+  readonly toneOfVoice: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly primaryColor: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly secondaryColor: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly logoUrl: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly disallowedTerms: Prisma.FieldRef<"BrandKit", 'Json'>
+  readonly sensitiveClaims: Prisma.FieldRef<"BrandKit", 'Json'>
+  readonly complianceNotes: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly defaultLocale: Prisma.FieldRef<"BrandKit", 'String'>
+  readonly multiLanguageRules: Prisma.FieldRef<"BrandKit", 'Json'>
+  readonly version: Prisma.FieldRef<"BrandKit", 'Int'>
+  readonly archivedAt: Prisma.FieldRef<"BrandKit", 'DateTime'>
   readonly subtitleStyle: Prisma.FieldRef<"BrandKit", 'Json'>
   readonly watermark: Prisma.FieldRef<"BrandKit", 'String'>
   readonly intro: Prisma.FieldRef<"BrandKit", 'String'>

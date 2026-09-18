@@ -317,3 +317,70 @@ OpenClaw Gateway 真实接入
   1. 中间件对 `/uploads/*` 的 `.svg/.html/.htm` 强制 `Content-Disposition: attachment`（建议 MVP+1 落地）；
   2. 或一次性脚本扫描 `public/uploads` 并清理/迁移存量 svg/html。
 - **目标完成日期**：MVP+1。
+
+### TD-2026-09-15-001 — dev 库「8 条历史 NULL 残骸」嫌疑排查 ✅ CLOSED (2026-09-15，判定非残骸)
+
+- **位置**：dev PostgreSQL 库（`FileRecord` 表）
+- **类型**：数据排查结论登记（非缺陷，无需修复）
+- **风险**：低
+- **背景**：内容工厂 v2 重构 m1-8 质量门禁阶段登记过「dev 库存在 8 条历史 NULL 残骸」待核实项。
+  经 6 轮临时探针（`tmp-probe-debt.cjs`，排查后已删除）逐层收窄：
+  1. 全库 22 个候选表.列 NULL 探测（其间纠正 `AuditLog` 无 @@map、物理表名为 PascalCase 的陷阱）；
+  2. 全表精确行数扫描——不存在任何恰好 8 行的表，排除「某表 8 行」假设；
+  3. ≤200 行小表全列 NULL 扫描——唯一命中 `FileRecord.relatedProjectId` NULL×8（全表 9 行）；
+  4. 行级上下文佐证——8 行均为用户手动上传文件（docx/png/md，含 3 行已逻辑删除），
+     `Project` 表 9 个项目全部健在（无 FK `onDelete: SetNull` 触发痕迹）；
+     `relatedProjectId` 在 schema 中为**可选字段**（「关联项目 ID（可选）」），NULL 属合法业务状态。
+- **结论**：**不存在数据残骸**。另两处 NULL 亦为设计允许，一并排除嫌疑：
+  - `AuditLog.inputHash` NULL=11501：M0 新增可空列，历史行无值，预期行为；
+  - `brand_kits` 2 行字段级 NULL：两套种子（`brandkit-demo-1` 视频向 / `brandkit-cf-demo-1` 内容工厂向）字段互异所致。
+- **方法论备注**：`pg_stat_user_tables.n_live_tup` 对未 ANALYZE 的小表不可靠（本库全为 0），
+  数据量排查必须用 `SELECT count(*)` 精确统计，估算值仅可作粗筛。
+- **状态**：CLOSED（留档防止未来重复排查）。
+
+### TD-2026-09-15-002 — `pnpm build` TS 检查 worker 默认堆不足（exit 134 OOM）
+
+- **位置**：`apps/web` next build（turbo 任务 `@hermesclaw/web#build`，"Running TypeScript" 阶段）
+- **类型**：构建基础设施 / 资源配置
+- **风险**：中（默认环境下每次 build 都会在 TS 检查阶段 OOM 失败，CI 上同样会挂；不涉及代码正确性）
+- **背景**：m1-8 门禁首次 `pnpm build`：编译阶段 ✓（2.9min），随后 TS 检查 worker 以 exit 134
+  （V8 OOM，`v8::internal::StrongRootAllocatorBase` 栈帧）崩溃。`tsc --noEmit` 单独运行始终绿色，
+  说明是构建进程默认堆上限不足，非类型错误。
+- **解决方案**：
+  1. 短期：`NODE_OPTIONS=--max-old-space-size=8192 pnpm build`（已验证 3/3 通过，6m37s）；
+  2. 中期：在 CI 工作流与本地开发文档固化该环境变量，或评估拆分 tsconfig project 缩小单进程检查范围。
+- **2026-09-15 m2-10 复核**：
+  1. `pnpm --filter web typecheck`（`tsc --noEmit`）在 M2-A 代码规模下同样以 exit 134 OOM，
+     须与 build 一并注入 `NODE_OPTIONS=--max-old-space-size=8192`（M1 时「tsc 单独运行始终绿色」的记录已失效）；
+  2. 附带运行时陷阱：web 侧对 `@orrix/agent-os` 枚举的引用走**构建产物（dist）**，
+     agent-os 源码新增枚举后必须先 `pnpm --filter @orrix/agent-os build` 再跑 web typecheck，否则报 TS2339 假错误；
+  3. 本次 `NODE_OPTIONS=8192 + --concurrency=1` 下 build 复验通过（3/3 tasks，7m9.8s）。
+- **目标完成日期**：下一次 CI 配置变更时落地。
+
+### TD-2026-09-15-003 — 种子模板封面为占位声明对象，与 DB coverAssetId 外键语义无双轨映射
+
+- **位置**：
+  - `industry-packs/foreign-trade/templates/*.yaml` 与 `industry-packs/ecommerce-performance/templates/*.yaml`
+    （12 种子均为 `cover: { source: placeholder, note: ... }` 占位声明）
+  - `apps/web/src/lib/server/content-factory/template-pack-loader.ts`（templateCoverSchema 强制 `source: z.literal("placeholder")`）
+  - `prisma/schema.prisma#CreativeTemplate.coverAssetId`（Asset 外键；DB 轨 createTemplate 经 assertAssetUsable 强校验 404/三拒绝路径）
+- **类型**：有意降级（spec 注入 3 明确允许）/ 双轨语义裂缝
+- **风险**：低（不影响模板合同核心链路；仅影响浏览页封面呈现一致性）
+- **背景**：M2-A 模板存在双轨：YAML 种子轨（loader 进程缓存，封面为占位声明，不指向真实 Asset 行）与
+  DB 轨（API CRUD 创建，coverAssetId 必须通过 Asset 门禁）。执行计划 L190 明确种子源文件在 industry-packs 内维护，
+  属计划内设计；但浏览页（m2-7）合并展示两轨时需处理两种封面语义（YAML 轨按 note 降级渲染占位视觉，DB 轨解析 Asset URL）。
+- **解决方案**：短期 m2-7 浏览页对 placeholder 封面统一渲染占位视觉（以 note 作辅助说明）；
+  P9-2（真实封面 AI 生成）落地时为种子模板生成真实封面 Asset 并建立 YAML → Asset 映射回填。
+- **目标完成日期**：P9-2。
+
+### TD-2026-09-15-004 — 渠道词表硬编码于代码，演进无配置化机制
+
+- **位置**：`apps/web/src/lib/server/content-factory/template-contract.ts`（TEMPLATE_CHANNEL_KEYS 10 值 as const）
+- **类型**：演进机制缺口（非缺陷）
+- **风险**：低（loader 与 service 双入口共享同一 templateChannelsSchema，不存在漂移；Json 列无迁移负担；仅新增渠道需改代码发版）
+- **背景**：M2-A 冻结渠道词表 10 值（alibaba/made-in-china/website/linkedin/tiktok/instagram/youtube/meta_ads/google_ads/shopify），
+  由 12 种子 YAML channels 与 DB 写路径双入口共享强校验。词表演进（如新增小红书、渠道细分）目前只能修改
+  template-contract.ts 后重新构建发布。
+- **解决方案**：若渠道扩展频率上升，评估将词表迁至 IndustryPack manifest（按 pack 声明渠道子集）或 DB 配置表 +
+  启动期快照校验；当前 10 值冻结状态下维持代码定义即可，不提前配置化。
+- **目标完成日期**：视渠道扩展需求触发（无固定期限）。

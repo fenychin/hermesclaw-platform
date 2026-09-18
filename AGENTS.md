@@ -1782,9 +1782,13 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
    - Chrome/Edge 安装 **ModHeader** 扩展 → 新增 Request header：`X-Hermes-Preview` = `blue` → 访问 `https://os.acadai.cn` 即全程走候选色。
 
-   - 验收完成后**关闭 ModHeader 或改回 `green`** 再刷新，避免后续操作误留在候选色上。
+   - 验收完成后**直接在 ModHeader 中删除/停用该条目**再刷新。**禁止"改回 green"**（2026-09-08~09-15 期间的旧指引）：promote 后旧色不再承载活跃流量，残留预览头会把你的会话钉死在旧构建上。
 
    - 候选色验收清单（promote 前必过，见 §13.7）：登录、`/workspace/chat` 流式回复、动感浏览器(VNC)、`/settings/runtime` 实例状态、`/settings/channels` 通知渠道、`/settings/schedules` 定时任务、AuditLog traceId 全链路一致。
 
 5. **边界与回滚**：预览头只影响路由，不影响容器状态；验收发现回归时，关闭 header 即回到活跃色，候选色容器停用或重建即可，不影响公网普通用户。promote 仍须按 §13.7 管理员显式批准后执行 §13.3 三切流点全量切换。
+
+6. **事故记录（2026-09-15）**：promote(cf34a275) 后 `/brain/mcp` 持续转圈 + 前端 "Unexpected token '<'"（nginx 504 HTML 页）。根因：管理员浏览器 ModHeader 残留 `X-Hermes-Preview: green`（旧指引"改回 green"的遗留），把请求钉死在已退役的 green(3001, cfe9952c 旧 CLI-bridge 构建，认证后 MCP 读挂死)。**服务端路由/promote 本身无故障**——清头后实测认证 GET /api/openclaw/mcp 公网全链 0.17s 返回 200。
+   - 加固：`router-3000.conf` 注入 `log_format router3000`（`preview=[...] upstream=[...] rt=...`），日志 `/var/log/nginx/router3000_access.log`。今后凡"疑似被钉在某色"，先查该日志 preview 字段，一步定位。
+   - promote 检查清单追加：promote 后确认管理员浏览器无预览头残留（查 router3000_access.log 最近 `preview=[green|blue]` 条目）。
 

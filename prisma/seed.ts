@@ -394,6 +394,41 @@ async function main() {
     console.warn(`   ⚠ Growth Pack 配置实体写入失败（不阻断 seed）: ${err?.message || err}`)
   }
 
+  // m1-7：内容工厂 v2 演示数据（1 BrandKit + 2 Product + 5 Asset，幂等 upsert，不阻断 seed）
+  console.log('→ 写入内容工厂演示数据（BrandKit/Product/Asset）...')
+  try {
+    const { seedContentFactory } = await import('./seed-content-factory')
+    await seedContentFactory(prisma, ADMIN_SANDBOX_WORKSPACE_ID)
+    console.log('   ✓ 内容工厂演示数据写入完成（1 BrandKit + 2 Product + 5 Asset）')
+  } catch (err: any) {
+    console.warn(`   ⚠ 内容工厂演示数据写入失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
+  // m2-7a：内容工厂 v2 M2-A 模板种子（IndustryPack 2 + CreativeTemplate 12，幂等 upsert，不阻断 seed）
+  //   - 事实源：industry-packs/<packId>/templates/*.yaml（loader Zod 校验，非法 fail-fast）
+  //   - 系统模板 status=published + isSystemTemplate=true，浏览页与 m2-8 E2E 直接可用
+  console.log('→ 写入内容工厂系统模板种子（IndustryPack/CreativeTemplate）...')
+  try {
+    const { seedContentFactoryTemplates } = await import('./seed-content-factory-templates')
+    const seeded = await seedContentFactoryTemplates(prisma, ADMIN_SANDBOX_WORKSPACE_ID)
+    console.log(`   ✓ 内容工厂系统模板写入完成（IndustryPack ${seeded.packs} + CreativeTemplate ${seeded.templates}）`)
+  } catch (err: any) {
+    console.warn(`   ⚠ 内容工厂系统模板写入失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
+  // m6：内容工厂 v2 M6 外贸终验演示种子（cf-ft-demo-* 全链，幂等 upsert，不阻断 seed）
+  //   - 前置依赖：上方 seedContentFactoryTemplates 已跑（foreign-trade 包模板行必须存在）
+  //   - 静态完成链：Script(approved) → Checkpoint(approved) → Job(SUCCEEDED) →
+  //     PublishTask(PUBLISHED) → PerformanceMetric(mock)；Brief 2/3 留给 Runbook 现场 API 演示
+  console.log('→ 写入内容工厂 M6 外贸演示链种子（BrandKit/Product/Campaign/Brief/Script/Job/Publish/Metric）...')
+  try {
+    const { seedContentFactoryDemo } = await import('./seed-content-factory-demo')
+    await seedContentFactoryDemo(prisma, ADMIN_SANDBOX_WORKSPACE_ID)
+    console.log('   ✓ M6 外贸演示链写入完成（1 BrandKit + 2 Product + 1 Campaign + 3 Brief + 完成链 5 件套）')
+  } catch (err: any) {
+    console.warn(`   ⚠ M6 外贸演示链写入失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
   console.log('\n✅ 种子数据填充完成！')
   // P0-004: 不打印密码或任何凭据信息
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)
@@ -404,6 +439,9 @@ async function main() {
   console.log(`   - 记忆：${mockMemories.length} 条`)
   console.log(`   - Harness 提案：${seedProposals.length} 条`)
   console.log(`   - 行业包安装记录：${SEED_PACK_IDS.length} 条 (${SEED_PACK_IDS.join(' + ')})`)
+  console.log('   - 内容工厂演示：BrandKit 1 / Product 2 / Asset 5（brandkit-cf-demo-1）')
+  console.log('   - 内容工厂模板：IndustryPack 2 / CreativeTemplate 12（foreign-trade + ecommerce-performance）')
+  console.log('   - 内容工厂 M6 外贸演示链：cf-ft-demo-*（1 BrandKit + 2 Product + 1 Campaign en-US + 3 Brief + 完成链 5 件套）')
 }
 
 main()

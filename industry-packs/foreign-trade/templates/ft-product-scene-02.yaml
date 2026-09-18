@@ -1,0 +1,47 @@
+code: ft-product-scene-02
+name: 外贸产品场景化展示
+category: product_shot
+objective: 将产品置入真实应用场景（工厂/工地/门店），帮助海外买家建立使用联想
+channels:
+  - website
+  - linkedin
+  - instagram
+aspectRatio: "4:3"
+cover:
+  source: placeholder
+  note: MVP 占位封面（应用场景图示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+    description: 场景需要放大卖点，如省电 30% 适用于产线夜班
+  - key: target_audience
+    label: 目标买家画像
+    description: 场景需匹配买家行业（如欧洲五金批发商）
+optionalSlots:
+  - key: reference_style
+    label: 参考风格
+    description: 期望的摄影风格关键词（仅供参考，不复刻画面）
+  - key: locale
+    label: 输出语言区域
+    description: 文案语言，外贸默认英文（en-US）
+outputContract:
+  deliverables:
+    - image_jpg
+  resolution: 1440x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+    scene_watermark_visible: false
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：场景故事不得虚构以上五类声明，场景主体与数据须有事实来源。

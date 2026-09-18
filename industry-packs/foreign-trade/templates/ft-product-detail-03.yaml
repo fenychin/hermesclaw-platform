@@ -1,0 +1,44 @@
+code: ft-product-detail-03
+name: 外贸产品细节特写组图
+category: product_shot
+objective: 特写呈现工艺细节（材质/接口/做工），支撑 B 端买家质量判断
+channels:
+  - alibaba
+  - website
+  - instagram
+aspectRatio: "1:1"
+cover:
+  source: placeholder
+  note: MVP 占位封面（细节特写示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+    description: 需包含可供特写的细节区域高清素材
+  - key: product_benefit
+    label: 核心卖点
+    description: 细节对应的工艺/材质卖点说明
+optionalSlots:
+  - key: brand_voice
+    label: 品牌语调
+  - key: locale
+    label: 输出语言区域
+    description: 文案语言，外贸默认英文（en-US）
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: false
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：工艺/材质细节声明不得虚构，须来自 Product.sellingPoints 等事实槽位。

@@ -649,7 +649,7 @@ export const apiClient = {
    */
   decideApprovalCheckpoint: (
     checkpointId: string,
-    decision: "approved" | "rejected",
+    decision: "approved" | "rejected" | "changes_requested",
     decidedBy: string,
     comment = "",
     confirm = false,

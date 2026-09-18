@@ -16,7 +16,7 @@ export interface ApprovalCheckpoint {
   automationLevel: string;
   actionType: string;
   actionSummary: string;
-  status: "pending" | "approved" | "rejected" | "expired" | "auto-approved";
+  status: "pending" | "approved" | "rejected" | "changes_requested" | "expired" | "auto-approved";
   createdAt: string;
   expiresAt: string;
   requestedBy: string;
@@ -27,6 +27,16 @@ export interface ApprovalCheckpoint {
   connectorId?: string;
   /** 审批请求时的输入快照（connectorId 等业务上下文） */
   inputSnapshot?: Record<string, unknown> | null;
+  /** M4：发布前检查清单快照（三拦截机器执行结果，发布审核工单展示） */
+  checklist?: ApprovalChecklistItem[];
+}
+
+/** 发布审核检查清单项（与 @orrix/agent-os ApprovalChecklistItemSchema 对齐） */
+export interface ApprovalChecklistItem {
+  key: string;
+  label: string;
+  status: "pending" | "passed" | "failed" | "skipped";
+  detail?: string;
 }
 
 export default async function ApprovalsPage() {
@@ -104,6 +114,11 @@ export default async function ApprovalsPage() {
       remainingMs: Math.max(0, new Date(r.expiresAt).getTime() - now),
       policySnapshotVersion: ev?.policySnapshotVersion ?? null,
       auditTraceId: ev?.auditTraceId ?? null,
+      // M4：检查清单 + 输入快照透传（与 GET /api/approvals 对齐；Json 列需经 unknown 中转）
+      checklist: Array.isArray(r.checklist)
+        ? (r.checklist as unknown as ApprovalChecklistItem[])
+        : [],
+      inputSnapshot: (r.inputSnapshot as Record<string, unknown> | null) ?? null,
     };
   });
 

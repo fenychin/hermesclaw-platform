@@ -17,8 +17,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import React from "react"
 
-// PR-2 起：V2 卡片挂载 recharts + 多个 Sheet,测试套件级放宽 timeout 到 15s。
-vi.setConfig({ testTimeout: 15_000 })
+// PR-2 起：V2 卡片挂载 recharts + 多个 Sheet,测试套件级放宽 timeout；
+// 全量并行（469 文件）时动态 import + chunk 加载开销被放大可超 15s，故放宽到 30s
+vi.setConfig({ testTimeout: 30_000 })
 
 // 防止 next/dynamic 在 jsdom 中卡住异步
 vi.mock("next/dynamic", () => ({

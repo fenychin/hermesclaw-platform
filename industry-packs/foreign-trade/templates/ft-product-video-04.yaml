@@ -1,0 +1,46 @@
+code: ft-product-video-04
+name: 外贸产品展示短视频
+category: product_shot
+objective: 30 秒产品环绕展示视频，用于官网产品页/展会大屏/买家邮件附件，支持与同类产品的对比脚本结构（对应外贸六模板之「产品对比」）
+channels:
+  - website
+  - alibaba
+  - linkedin
+  - tiktok
+aspectRatio: "16:9"
+durationSec: 30
+cover:
+  source: placeholder
+  note: MVP 占位封面（视频首帧示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: target_audience
+    label: 目标买家画像
+  - key: locale
+    label: 输出语言区域
+    description: 旁白与字幕语言，默认英文
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1920x1080
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 背景音乐仅可使用已授权曲库，不复刻参考视频配乐
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：旁白/字幕/对比结论同受约束，对比对象数据须有事实来源。

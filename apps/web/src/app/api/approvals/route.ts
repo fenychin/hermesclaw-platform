@@ -34,6 +34,9 @@ export const GET = withRBAC(async (request: any, ctx: any) => {
       remainingMs: Math.max(0, new Date(r.expiresAt).getTime() - now),
       policySnapshotVersion: ev?.policySnapshotVersion ?? null,
       auditTraceId: ev?.auditTraceId ?? null,
+      // M4：发布前检查清单快照（[{ key, label, status, detail? }]）+ 输入快照（publishTaskId 等业务上下文）
+      checklist: Array.isArray(r.checklist) ? r.checklist : [],
+      inputSnapshot: r.inputSnapshot ?? null,
     };
   })
   return Response.json({ success: true, data: { checkpoints, total } })

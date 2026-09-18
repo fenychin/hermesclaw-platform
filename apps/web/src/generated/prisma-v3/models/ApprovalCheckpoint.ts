@@ -45,6 +45,10 @@ export type ApprovalCheckpointMinAggregateOutputType = {
   signedList: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  entityType: string | null
+  entityId: string | null
+  requestedBy: string | null
+  reviewComment: string | null
 }
 
 export type ApprovalCheckpointMaxAggregateOutputType = {
@@ -68,6 +72,10 @@ export type ApprovalCheckpointMaxAggregateOutputType = {
   signedList: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  entityType: string | null
+  entityId: string | null
+  requestedBy: string | null
+  reviewComment: string | null
 }
 
 export type ApprovalCheckpointCountAggregateOutputType = {
@@ -92,6 +100,11 @@ export type ApprovalCheckpointCountAggregateOutputType = {
   signedList: number
   createdAt: number
   updatedAt: number
+  entityType: number
+  entityId: number
+  requestedBy: number
+  reviewComment: number
+  checklist: number
   _all: number
 }
 
@@ -117,6 +130,10 @@ export type ApprovalCheckpointMinAggregateInputType = {
   signedList?: true
   createdAt?: true
   updatedAt?: true
+  entityType?: true
+  entityId?: true
+  requestedBy?: true
+  reviewComment?: true
 }
 
 export type ApprovalCheckpointMaxAggregateInputType = {
@@ -140,6 +157,10 @@ export type ApprovalCheckpointMaxAggregateInputType = {
   signedList?: true
   createdAt?: true
   updatedAt?: true
+  entityType?: true
+  entityId?: true
+  requestedBy?: true
+  reviewComment?: true
 }
 
 export type ApprovalCheckpointCountAggregateInputType = {
@@ -164,6 +185,11 @@ export type ApprovalCheckpointCountAggregateInputType = {
   signedList?: true
   createdAt?: true
   updatedAt?: true
+  entityType?: true
+  entityId?: true
+  requestedBy?: true
+  reviewComment?: true
+  checklist?: true
   _all?: true
 }
 
@@ -261,6 +287,11 @@ export type ApprovalCheckpointGroupByOutputType = {
   signedList: string | null
   createdAt: Date
   updatedAt: Date
+  entityType: string | null
+  entityId: string | null
+  requestedBy: string | null
+  reviewComment: string | null
+  checklist: runtime.JsonValue | null
   _count: ApprovalCheckpointCountAggregateOutputType | null
   _min: ApprovalCheckpointMinAggregateOutputType | null
   _max: ApprovalCheckpointMaxAggregateOutputType | null
@@ -306,6 +337,11 @@ export type ApprovalCheckpointWhereInput = {
   signedList?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ApprovalCheckpoint"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ApprovalCheckpoint"> | Date | string
+  entityType?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  entityId?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  requestedBy?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  reviewComment?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  checklist?: Prisma.JsonNullableFilter<"ApprovalCheckpoint">
   runtimeExecution?: Prisma.XOR<Prisma.RuntimeApprovalExecutionNullableScalarRelationFilter, Prisma.RuntimeApprovalExecutionWhereInput> | null
 }
 
@@ -331,6 +367,11 @@ export type ApprovalCheckpointOrderByWithRelationInput = {
   signedList?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  entityType?: Prisma.SortOrderInput | Prisma.SortOrder
+  entityId?: Prisma.SortOrderInput | Prisma.SortOrder
+  requestedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  reviewComment?: Prisma.SortOrderInput | Prisma.SortOrder
+  checklist?: Prisma.SortOrderInput | Prisma.SortOrder
   runtimeExecution?: Prisma.RuntimeApprovalExecutionOrderByWithRelationInput
 }
 
@@ -359,6 +400,11 @@ export type ApprovalCheckpointWhereUniqueInput = Prisma.AtLeast<{
   signedList?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ApprovalCheckpoint"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ApprovalCheckpoint"> | Date | string
+  entityType?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  entityId?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  requestedBy?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  reviewComment?: Prisma.StringNullableFilter<"ApprovalCheckpoint"> | string | null
+  checklist?: Prisma.JsonNullableFilter<"ApprovalCheckpoint">
   runtimeExecution?: Prisma.XOR<Prisma.RuntimeApprovalExecutionNullableScalarRelationFilter, Prisma.RuntimeApprovalExecutionWhereInput> | null
 }, "id" | "checkpointId">
 
@@ -384,6 +430,11 @@ export type ApprovalCheckpointOrderByWithAggregationInput = {
   signedList?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  entityType?: Prisma.SortOrderInput | Prisma.SortOrder
+  entityId?: Prisma.SortOrderInput | Prisma.SortOrder
+  requestedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  reviewComment?: Prisma.SortOrderInput | Prisma.SortOrder
+  checklist?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ApprovalCheckpointCountOrderByAggregateInput
   _max?: Prisma.ApprovalCheckpointMaxOrderByAggregateInput
   _min?: Prisma.ApprovalCheckpointMinOrderByAggregateInput
@@ -414,6 +465,11 @@ export type ApprovalCheckpointScalarWhereWithAggregatesInput = {
   signedList?: Prisma.StringNullableWithAggregatesFilter<"ApprovalCheckpoint"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ApprovalCheckpoint"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ApprovalCheckpoint"> | Date | string
+  entityType?: Prisma.StringNullableWithAggregatesFilter<"ApprovalCheckpoint"> | string | null
+  entityId?: Prisma.StringNullableWithAggregatesFilter<"ApprovalCheckpoint"> | string | null
+  requestedBy?: Prisma.StringNullableWithAggregatesFilter<"ApprovalCheckpoint"> | string | null
+  reviewComment?: Prisma.StringNullableWithAggregatesFilter<"ApprovalCheckpoint"> | string | null
+  checklist?: Prisma.JsonNullableWithAggregatesFilter<"ApprovalCheckpoint">
 }
 
 export type ApprovalCheckpointCreateInput = {
@@ -438,6 +494,11 @@ export type ApprovalCheckpointCreateInput = {
   signedList?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  entityType?: string | null
+  entityId?: string | null
+  requestedBy?: string | null
+  reviewComment?: string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtimeExecution?: Prisma.RuntimeApprovalExecutionCreateNestedOneWithoutCheckpointInput
 }
 
@@ -463,6 +524,11 @@ export type ApprovalCheckpointUncheckedCreateInput = {
   signedList?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  entityType?: string | null
+  entityId?: string | null
+  requestedBy?: string | null
+  reviewComment?: string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtimeExecution?: Prisma.RuntimeApprovalExecutionUncheckedCreateNestedOneWithoutCheckpointInput
 }
 
@@ -488,6 +554,11 @@ export type ApprovalCheckpointUpdateInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtimeExecution?: Prisma.RuntimeApprovalExecutionUpdateOneWithoutCheckpointNestedInput
 }
 
@@ -513,6 +584,11 @@ export type ApprovalCheckpointUncheckedUpdateInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtimeExecution?: Prisma.RuntimeApprovalExecutionUncheckedUpdateOneWithoutCheckpointNestedInput
 }
 
@@ -538,6 +614,11 @@ export type ApprovalCheckpointCreateManyInput = {
   signedList?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  entityType?: string | null
+  entityId?: string | null
+  requestedBy?: string | null
+  reviewComment?: string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointUpdateManyMutationInput = {
@@ -562,6 +643,11 @@ export type ApprovalCheckpointUpdateManyMutationInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointUncheckedUpdateManyInput = {
@@ -586,6 +672,11 @@ export type ApprovalCheckpointUncheckedUpdateManyInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointCountOrderByAggregateInput = {
@@ -610,6 +701,11 @@ export type ApprovalCheckpointCountOrderByAggregateInput = {
   signedList?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  entityType?: Prisma.SortOrder
+  entityId?: Prisma.SortOrder
+  requestedBy?: Prisma.SortOrder
+  reviewComment?: Prisma.SortOrder
+  checklist?: Prisma.SortOrder
 }
 
 export type ApprovalCheckpointMaxOrderByAggregateInput = {
@@ -633,6 +729,10 @@ export type ApprovalCheckpointMaxOrderByAggregateInput = {
   signedList?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  entityType?: Prisma.SortOrder
+  entityId?: Prisma.SortOrder
+  requestedBy?: Prisma.SortOrder
+  reviewComment?: Prisma.SortOrder
 }
 
 export type ApprovalCheckpointMinOrderByAggregateInput = {
@@ -656,6 +756,10 @@ export type ApprovalCheckpointMinOrderByAggregateInput = {
   signedList?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  entityType?: Prisma.SortOrder
+  entityId?: Prisma.SortOrder
+  requestedBy?: Prisma.SortOrder
+  reviewComment?: Prisma.SortOrder
 }
 
 export type ApprovalCheckpointScalarRelationFilter = {
@@ -699,6 +803,11 @@ export type ApprovalCheckpointCreateWithoutRuntimeExecutionInput = {
   signedList?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  entityType?: string | null
+  entityId?: string | null
+  requestedBy?: string | null
+  reviewComment?: string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointUncheckedCreateWithoutRuntimeExecutionInput = {
@@ -723,6 +832,11 @@ export type ApprovalCheckpointUncheckedCreateWithoutRuntimeExecutionInput = {
   signedList?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  entityType?: string | null
+  entityId?: string | null
+  requestedBy?: string | null
+  reviewComment?: string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointCreateOrConnectWithoutRuntimeExecutionInput = {
@@ -763,6 +877,11 @@ export type ApprovalCheckpointUpdateWithoutRuntimeExecutionInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type ApprovalCheckpointUncheckedUpdateWithoutRuntimeExecutionInput = {
@@ -787,6 +906,11 @@ export type ApprovalCheckpointUncheckedUpdateWithoutRuntimeExecutionInput = {
   signedList?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  entityType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  entityId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checklist?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 
@@ -813,6 +937,11 @@ export type ApprovalCheckpointSelect<ExtArgs extends runtime.Types.Extensions.In
   signedList?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  entityType?: boolean
+  entityId?: boolean
+  requestedBy?: boolean
+  reviewComment?: boolean
+  checklist?: boolean
   runtimeExecution?: boolean | Prisma.ApprovalCheckpoint$runtimeExecutionArgs<ExtArgs>
 }, ExtArgs["result"]["approvalCheckpoint"]>
 
@@ -838,6 +967,11 @@ export type ApprovalCheckpointSelectCreateManyAndReturn<ExtArgs extends runtime.
   signedList?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  entityType?: boolean
+  entityId?: boolean
+  requestedBy?: boolean
+  reviewComment?: boolean
+  checklist?: boolean
 }, ExtArgs["result"]["approvalCheckpoint"]>
 
 export type ApprovalCheckpointSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -862,6 +996,11 @@ export type ApprovalCheckpointSelectUpdateManyAndReturn<ExtArgs extends runtime.
   signedList?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  entityType?: boolean
+  entityId?: boolean
+  requestedBy?: boolean
+  reviewComment?: boolean
+  checklist?: boolean
 }, ExtArgs["result"]["approvalCheckpoint"]>
 
 export type ApprovalCheckpointSelectScalar = {
@@ -886,9 +1025,14 @@ export type ApprovalCheckpointSelectScalar = {
   signedList?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  entityType?: boolean
+  entityId?: boolean
+  requestedBy?: boolean
+  reviewComment?: boolean
+  checklist?: boolean
 }
 
-export type ApprovalCheckpointOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "checkpointId" | "workspaceId" | "taskId" | "workflowRunId" | "proposalId" | "decision" | "triggerReason" | "riskLevel" | "automationLevel" | "actionSummary" | "inputSnapshot" | "policySnapshotVersion" | "requestedAt" | "decidedAt" | "decidedBy" | "expiresAt" | "requiredSigners" | "signedList" | "createdAt" | "updatedAt", ExtArgs["result"]["approvalCheckpoint"]>
+export type ApprovalCheckpointOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "checkpointId" | "workspaceId" | "taskId" | "workflowRunId" | "proposalId" | "decision" | "triggerReason" | "riskLevel" | "automationLevel" | "actionSummary" | "inputSnapshot" | "policySnapshotVersion" | "requestedAt" | "decidedAt" | "decidedBy" | "expiresAt" | "requiredSigners" | "signedList" | "createdAt" | "updatedAt" | "entityType" | "entityId" | "requestedBy" | "reviewComment" | "checklist", ExtArgs["result"]["approvalCheckpoint"]>
 export type ApprovalCheckpointInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   runtimeExecution?: boolean | Prisma.ApprovalCheckpoint$runtimeExecutionArgs<ExtArgs>
 }
@@ -927,6 +1071,11 @@ export type $ApprovalCheckpointPayload<ExtArgs extends runtime.Types.Extensions.
     signedList: string | null
     createdAt: Date
     updatedAt: Date
+    entityType: string | null
+    entityId: string | null
+    requestedBy: string | null
+    reviewComment: string | null
+    checklist: runtime.JsonValue | null
   }, ExtArgs["result"]["approvalCheckpoint"]>
   composites: {}
 }
@@ -1372,6 +1521,11 @@ export interface ApprovalCheckpointFieldRefs {
   readonly signedList: Prisma.FieldRef<"ApprovalCheckpoint", 'String'>
   readonly createdAt: Prisma.FieldRef<"ApprovalCheckpoint", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ApprovalCheckpoint", 'DateTime'>
+  readonly entityType: Prisma.FieldRef<"ApprovalCheckpoint", 'String'>
+  readonly entityId: Prisma.FieldRef<"ApprovalCheckpoint", 'String'>
+  readonly requestedBy: Prisma.FieldRef<"ApprovalCheckpoint", 'String'>
+  readonly reviewComment: Prisma.FieldRef<"ApprovalCheckpoint", 'String'>
+  readonly checklist: Prisma.FieldRef<"ApprovalCheckpoint", 'Json'>
 }
     
 

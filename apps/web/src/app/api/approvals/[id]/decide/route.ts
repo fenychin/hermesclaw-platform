@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
-import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE, type CapabilityLifecycle } from "@orrix/agent-os/event-contracts";
+import { AuditAction, ApprovalTriggerReason, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE, type CapabilityLifecycle } from "@orrix/agent-os/event-contracts";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 // P0-E.1 修复：统一审计入口（替代 7 处 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
@@ -34,7 +34,8 @@ export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ i
   const comment = body.comment || "";
   const confirmed = body.confirm === true;
 
-  if (decision !== "approved" && decision !== "rejected") {
+  // M4：decision 词表扩展 changes_requested（退回修订，发布审核场景）
+  if (decision !== "approved" && decision !== "rejected" && decision !== "changes_requested") {
     return Response.json({ success: false, error: "Invalid decision" }, { status: 400 });
   }
 
@@ -56,8 +57,10 @@ export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ i
     return Response.json({ success: false, error: "Forbidden: Only ADMIN/OWNER can approve Harness proposals" }, { status: 403 });
   }
 
-  // 跨人审批安全校验：如果不是 ADMIN/OWNER (即角色为 MEMBER)，只允许确认/审批自己提交的任务工单，防止普通成员越权确认他人高危动作。
-  if (userRole !== "ADMIN" && userRole !== "OWNER") {
+  // M4：审批发起人解析——新数据读 requestedBy 列（createApprovalCheckpoint 落列），
+  // 旧数据回退反查 APPROVAL_REQUESTED 审计；查不到按 "system" 兜底（fail-closed）
+  let effectiveRequestedBy = record.requestedBy || null;
+  if (!effectiveRequestedBy) {
     const requestLog = await prisma.auditLog.findFirst({
       where: {
         action: AuditAction.APPROVAL_REQUESTED,
@@ -66,10 +69,24 @@ export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ i
       },
       select: { actor: true }
     });
-    const requestedBy = requestLog?.actor || "system";
-    if (requestedBy !== ctx.userId) {
+    effectiveRequestedBy = requestLog?.actor || "system";
+  }
+
+  // 跨人审批安全校验：如果不是 ADMIN/OWNER (即角色为 MEMBER)，只允许确认/审批自己提交的任务工单，防止普通成员越权确认他人高危动作。
+  if (userRole !== "ADMIN" && userRole !== "OWNER") {
+    if (effectiveRequestedBy !== ctx.userId) {
       return Response.json({ success: false, error: "Forbidden: MEMBER cannot approve tasks requested by other users" }, { status: 403 });
     }
+  }
+
+  // M4 自审隔离：发布审核（PUBLISH_REVIEW，riskLevel=high）发起人不得自审——
+  // 防"自己提交自己放行"绕过三拦截门禁；对 ADMIN/OWNER/MEMBER 一致适用
+  if (
+    record.triggerReason === ApprovalTriggerReason.PUBLISH_REVIEW &&
+    ctx.userId &&
+    effectiveRequestedBy === ctx.userId
+  ) {
+    return Response.json({ success: false, error: "Forbidden: Publish review requires a reviewer other than the requester (self-approval blocked)" }, { status: 403 });
   }
 
   let checkpoint;

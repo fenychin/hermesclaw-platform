@@ -101,6 +101,7 @@ scripts/migrate-once/
 # 事故应急一次性产物：预修复数据备份快照与下划线前缀临时脚本（复盘治理 2026-09-07，不入库）
 prisma/_backup-*.json
 prisma/_*.ts
+scripts/_*.sh
 
 # 代码审查导出工具的本地产物（按需生成，不入仓）
 /output/
@@ -118,6 +119,9 @@ apps/web/.tmp-pw/
 apps/web/.tmp-*/
 .tmp-shim/
 
+# SSH 蓝绿部署一次性脚本（含服务器拓扑信息，不入仓）
+.tmp-deploy/
+
 # 临时 lint/tsc 调试输出（本地诊断用，不入仓）
 apps/web/lint_*.txt
 apps/web/tsc_*.txt
@@ -126,9 +130,14 @@ apps/web/tsc_output.txt
 # 验证产物 JSON（本地按需生成，不入仓）
 artifacts/verification/lint-full-output.json
 
+# P9-1 真实供应商验证产物（真实图片/音频，本地 curl 复核用，不入仓）
+artifacts/verification/p9-real-providers/
+artifacts/verification/p92-real-providers/
+
 # Agent 工作区配置与内部日志（不入库，防凭据/隐私泄露）
 .claude/settings.json
 .workbuddy/
+.trae/
 
 # Python 测试缓存（pytest 本地运行产物，不入仓）
 .pytest_cache/

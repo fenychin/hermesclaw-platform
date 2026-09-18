@@ -1,0 +1,37 @@
+code: ec-ad-promo-01
+name: 电商大促促销广告图
+category: ad_image
+objective: 大促折扣主视觉（首屏 Banner/信息流广告），突出优惠力度与紧迫感
+channels:
+  - meta_ads
+  - shopify
+aspectRatio: "1:1"
+cover:
+  source: placeholder
+  note: MVP 占位封面（促销主视觉示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+  - key: cta
+    label: 行动号召
+    description: 如限时 7 折 / Shop now
+optionalSlots:
+  - key: reference_style
+    label: 参考风格
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 折扣标签/字体样式不得复刻竞品广告素材
+  brandPresence:
+    product_logo_visible: true
+    brand_primary_color_follow: true
+  humanReviewRequired: true

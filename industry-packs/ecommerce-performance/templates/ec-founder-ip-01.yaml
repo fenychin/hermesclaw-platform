@@ -1,0 +1,40 @@
+code: ec-founder-ip-01
+name: 创始人 IP 观点出镜视频
+category: founder_ip
+objective: 创始人出镜输出行业观点/品牌故事，人格化信任资产反哺店铺与私域
+channels:
+  - tiktok
+  - linkedin
+  - youtube
+aspectRatio: "9:16"
+durationSec: 60
+cover:
+  source: placeholder
+  note: MVP 占位封面（创始人出镜示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: hook
+    label: 开场钩子
+    description: 观点型开场，如 我做工厂十年，最恨的就是这个
+  - key: target_audience
+    label: 目标受众画像
+optionalSlots:
+  - key: product_asset
+    label: 产品植入素材
+    description: 观点视频可无产品，纯观点输出时留空
+  - key: brand_voice
+    label: 品牌语调
+  - key: persona
+    label: 创始人人设
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 观点脚本必须原创，不复刻参考博主口播逐字稿
+  brandPresence:
+    product_logo_visible: false
+    speaker_identity_visible: true
+  humanReviewRequired: true

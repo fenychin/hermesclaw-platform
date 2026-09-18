@@ -7,13 +7,6 @@
  */
 export const REPLICA_PREFILL_KEY = "hermes-replica-prefill";
 
-/**
- * 双模入口（阶段 3.1）：内容工厂支持「向导模式」（3 步工作台，降低门槛）
- * 与「对话模式」（命令框直发，熟练用户）两种入口，选择持久化到 localStorage。
- */
-export const FACTORY_MODE_KEY = "hermes-factory-mode";
-export type FactoryMode = "wizard" | "chat";
-
 export interface ReplicaPrefillPayload {
   platform: string;
   videoId: string;

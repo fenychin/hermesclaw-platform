@@ -191,18 +191,29 @@ export const ModelName = {
   PersonaProfile: 'PersonaProfile',
   VoiceProfile: 'VoiceProfile',
   BrandKit: 'BrandKit',
+  Product: 'Product',
+  Asset: 'Asset',
+  IndustryPack: 'IndustryPack',
+  CreativeTemplate: 'CreativeTemplate',
+  Campaign: 'Campaign',
+  CreativeBrief: 'CreativeBrief',
   RenderProfile: 'RenderProfile',
   HotReferenceVideo: 'HotReferenceVideo',
   ReferenceAnalysis: 'ReferenceAnalysis',
   ProductSnapshot: 'ProductSnapshot',
   GeneratedImage: 'GeneratedImage',
   VideoScript: 'VideoScript',
+  GenerationJob: 'GenerationJob',
   ShotCandidate: 'ShotCandidate',
   ShotSelection: 'ShotSelection',
   VoiceTrack: 'VoiceTrack',
   MasterVideo: 'MasterVideo',
   CoverImage: 'CoverImage',
   PerformanceSnapshot: 'PerformanceSnapshot',
+  PublishTask: 'PublishTask',
+  ExportPackage: 'ExportPackage',
+  PerformanceMetric: 'PerformanceMetric',
+  Experiment: 'Experiment',
   CuratedPlugin: 'CuratedPlugin',
   PluginPromotionApplication: 'PluginPromotionApplication',
   ResearchRenderCache: 'ResearchRenderCache',
@@ -723,6 +734,7 @@ export const AuditLogScalarFieldEnum = {
   status: 'status',
   workflowRunId: 'workflowRunId',
   traceId: 'traceId',
+  inputHash: 'inputHash',
   createdAt: 'createdAt'
 } as const
 
@@ -1156,7 +1168,12 @@ export const ApprovalCheckpointScalarFieldEnum = {
   requiredSigners: 'requiredSigners',
   signedList: 'signedList',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  entityType: 'entityType',
+  entityId: 'entityId',
+  requestedBy: 'requestedBy',
+  reviewComment: 'reviewComment',
+  checklist: 'checklist'
 } as const
 
 export type ApprovalCheckpointScalarFieldEnum = (typeof ApprovalCheckpointScalarFieldEnum)[keyof typeof ApprovalCheckpointScalarFieldEnum]
@@ -1368,6 +1385,10 @@ export const ActionReceiptScalarFieldEnum = {
   version: 'version',
   workspaceId: 'workspaceId',
   traceId: 'traceId',
+  compiledPrompt: 'compiledPrompt',
+  modelParams: 'modelParams',
+  inputVersionSnapshot: 'inputVersionSnapshot',
+  outputAssetIds: 'outputAssetIds',
   createdAt: 'createdAt'
 } as const
 
@@ -2990,6 +3011,19 @@ export const BrandKitScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
   name: 'name',
+  description: 'description',
+  targetMarkets: 'targetMarkets',
+  toneOfVoice: 'toneOfVoice',
+  primaryColor: 'primaryColor',
+  secondaryColor: 'secondaryColor',
+  logoUrl: 'logoUrl',
+  disallowedTerms: 'disallowedTerms',
+  sensitiveClaims: 'sensitiveClaims',
+  complianceNotes: 'complianceNotes',
+  defaultLocale: 'defaultLocale',
+  multiLanguageRules: 'multiLanguageRules',
+  version: 'version',
+  archivedAt: 'archivedAt',
   subtitleStyle: 'subtitleStyle',
   watermark: 'watermark',
   intro: 'intro',
@@ -2999,6 +3033,150 @@ export const BrandKitScalarFieldEnum = {
 } as const
 
 export type BrandKitScalarFieldEnum = (typeof BrandKitScalarFieldEnum)[keyof typeof BrandKitScalarFieldEnum]
+
+
+export const ProductScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  brandKitId: 'brandKitId',
+  name: 'name',
+  sku: 'sku',
+  category: 'category',
+  productUrl: 'productUrl',
+  priceRange: 'priceRange',
+  sellingPoints: 'sellingPoints',
+  targetUsers: 'targetUsers',
+  useCases: 'useCases',
+  cta: 'cta',
+  regionLanguage: 'regionLanguage',
+  version: 'version',
+  archivedAt: 'archivedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProductScalarFieldEnum = (typeof ProductScalarFieldEnum)[keyof typeof ProductScalarFieldEnum]
+
+
+export const AssetScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  brandKitId: 'brandKitId',
+  productId: 'productId',
+  fileName: 'fileName',
+  fileType: 'fileType',
+  fileSize: 'fileSize',
+  fileUrl: 'fileUrl',
+  purpose: 'purpose',
+  source: 'source',
+  licenseStatus: 'licenseStatus',
+  licenseNote: 'licenseNote',
+  version: 'version',
+  archivedAt: 'archivedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AssetScalarFieldEnum = (typeof AssetScalarFieldEnum)[keyof typeof AssetScalarFieldEnum]
+
+
+export const IndustryPackScalarFieldEnum = {
+  id: 'id',
+  code: 'code',
+  name: 'name',
+  description: 'description',
+  targetIndustry: 'targetIndustry',
+  status: 'status',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type IndustryPackScalarFieldEnum = (typeof IndustryPackScalarFieldEnum)[keyof typeof IndustryPackScalarFieldEnum]
+
+
+export const CreativeTemplateScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  industryPackId: 'industryPackId',
+  code: 'code',
+  name: 'name',
+  category: 'category',
+  objective: 'objective',
+  channels: 'channels',
+  aspectRatio: 'aspectRatio',
+  durationSec: 'durationSec',
+  coverAssetId: 'coverAssetId',
+  requiredSlots: 'requiredSlots',
+  optionalSlots: 'optionalSlots',
+  outputContract: 'outputContract',
+  policy: 'policy',
+  version: 'version',
+  status: 'status',
+  isSystemTemplate: 'isSystemTemplate',
+  archivedAt: 'archivedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CreativeTemplateScalarFieldEnum = (typeof CreativeTemplateScalarFieldEnum)[keyof typeof CreativeTemplateScalarFieldEnum]
+
+
+export const CampaignScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  brandKitId: 'brandKitId',
+  industryPackId: 'industryPackId',
+  name: 'name',
+  description: 'description',
+  businessGoal: 'businessGoal',
+  targetAudience: 'targetAudience',
+  productIds: 'productIds',
+  channels: 'channels',
+  locale: 'locale',
+  budgetRange: 'budgetRange',
+  deadline: 'deadline',
+  status: 'status',
+  version: 'version',
+  createdBy: 'createdBy',
+  archivedAt: 'archivedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CampaignScalarFieldEnum = (typeof CampaignScalarFieldEnum)[keyof typeof CampaignScalarFieldEnum]
+
+
+export const CreativeBriefScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  productId: 'productId',
+  templateId: 'templateId',
+  briefNo: 'briefNo',
+  creativeAngle: 'creativeAngle',
+  hook: 'hook',
+  keyMessage: 'keyMessage',
+  proof: 'proof',
+  cta: 'cta',
+  riskNotes: 'riskNotes',
+  channelSpec: 'channelSpec',
+  strategyOutput: 'strategyOutput',
+  strategyProvider: 'strategyProvider',
+  strategyProviderVersion: 'strategyProviderVersion',
+  inputProductVersion: 'inputProductVersion',
+  inputBrandKitVersion: 'inputBrandKitVersion',
+  templateVersion: 'templateVersion',
+  status: 'status',
+  complianceResult: 'complianceResult',
+  createdBy: 'createdBy',
+  version: 'version',
+  archivedAt: 'archivedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CreativeBriefScalarFieldEnum = (typeof CreativeBriefScalarFieldEnum)[keyof typeof CreativeBriefScalarFieldEnum]
 
 
 export const RenderProfileScalarFieldEnum = {
@@ -3124,10 +3302,58 @@ export const VideoScriptScalarFieldEnum = {
   evidenceRefs: 'evidenceRefs',
   version: 'version',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  campaignId: 'campaignId',
+  briefId: 'briefId',
+  templateId: 'templateId',
+  productId: 'productId',
+  brandKitId: 'brandKitId',
+  language: 'language',
+  title: 'title',
+  voiceover: 'voiceover',
+  captions: 'captions',
+  publishCopy: 'publishCopy',
+  tags: 'tags',
+  reviewNotes: 'reviewNotes',
+  status: 'status',
+  targetDurationSec: 'targetDurationSec',
+  scriptProvider: 'scriptProvider',
+  scriptProviderVersion: 'scriptProviderVersion',
+  referenceAnalysisSnapshot: 'referenceAnalysisSnapshot'
 } as const
 
 export type VideoScriptScalarFieldEnum = (typeof VideoScriptScalarFieldEnum)[keyof typeof VideoScriptScalarFieldEnum]
+
+
+export const GenerationJobScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  scriptId: 'scriptId',
+  shotId: 'shotId',
+  templateId: 'templateId',
+  templateVersion: 'templateVersion',
+  jobType: 'jobType',
+  provider: 'provider',
+  model: 'model',
+  inputSnapshot: 'inputSnapshot',
+  status: 'status',
+  costEstimate: 'costEstimate',
+  actualCost: 'actualCost',
+  outputAssetIds: 'outputAssetIds',
+  errorCode: 'errorCode',
+  errorMessage: 'errorMessage',
+  retryCount: 'retryCount',
+  idempotencyKey: 'idempotencyKey',
+  deadlineAt: 'deadlineAt',
+  startedAt: 'startedAt',
+  finishedAt: 'finishedAt',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type GenerationJobScalarFieldEnum = (typeof GenerationJobScalarFieldEnum)[keyof typeof GenerationJobScalarFieldEnum]
 
 
 export const ShotCandidateScalarFieldEnum = {
@@ -3219,6 +3445,98 @@ export const PerformanceSnapshotScalarFieldEnum = {
 } as const
 
 export type PerformanceSnapshotScalarFieldEnum = (typeof PerformanceSnapshotScalarFieldEnum)[keyof typeof PerformanceSnapshotScalarFieldEnum]
+
+
+export const PublishTaskScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  scriptId: 'scriptId',
+  brandKitId: 'brandKitId',
+  title: 'title',
+  caption: 'caption',
+  hashtags: 'hashtags',
+  locale: 'locale',
+  channel: 'channel',
+  scheduledAt: 'scheduledAt',
+  coverAssetId: 'coverAssetId',
+  contentAssetIds: 'contentAssetIds',
+  status: 'status',
+  approvalCheckpointId: 'approvalCheckpointId',
+  approvalRevision: 'approvalRevision',
+  exportPackageUrl: 'exportPackageUrl',
+  externalReference: 'externalReference',
+  failureReason: 'failureReason',
+  retryCount: 'retryCount',
+  createdBy: 'createdBy',
+  updatedBy: 'updatedBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PublishTaskScalarFieldEnum = (typeof PublishTaskScalarFieldEnum)[keyof typeof PublishTaskScalarFieldEnum]
+
+
+export const ExportPackageScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  publishTaskId: 'publishTaskId',
+  bundleKey: 'bundleKey',
+  bundleUrl: 'bundleUrl',
+  manifest: 'manifest',
+  sizeBytes: 'sizeBytes',
+  status: 'status',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+} as const
+
+export type ExportPackageScalarFieldEnum = (typeof ExportPackageScalarFieldEnum)[keyof typeof ExportPackageScalarFieldEnum]
+
+
+export const PerformanceMetricScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  publishTaskId: 'publishTaskId',
+  metricDate: 'metricDate',
+  impressions: 'impressions',
+  views: 'views',
+  watch3sRate: 'watch3sRate',
+  completionRate: 'completionRate',
+  clicks: 'clicks',
+  ctr: 'ctr',
+  engagements: 'engagements',
+  leads: 'leads',
+  conversions: 'conversions',
+  revenue: 'revenue',
+  source: 'source',
+  rawPayload: 'rawPayload',
+  attribution: 'attribution',
+  syncedAt: 'syncedAt',
+  importedBy: 'importedBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PerformanceMetricScalarFieldEnum = (typeof PerformanceMetricScalarFieldEnum)[keyof typeof PerformanceMetricScalarFieldEnum]
+
+
+export const ExperimentScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  hypothesis: 'hypothesis',
+  primaryMetric: 'primaryMetric',
+  status: 'status',
+  variants: 'variants',
+  winningVariantId: 'winningVariantId',
+  decisionReason: 'decisionReason',
+  retrospective: 'retrospective',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ExperimentScalarFieldEnum = (typeof ExperimentScalarFieldEnum)[keyof typeof ExperimentScalarFieldEnum]
 
 
 export const CuratedPluginScalarFieldEnum = {

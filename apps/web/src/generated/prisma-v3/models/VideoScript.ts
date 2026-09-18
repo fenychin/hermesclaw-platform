@@ -20,8 +20,18 @@ export type VideoScriptModel = runtime.Types.Result.DefaultSelection<Prisma.$Vid
 
 export type AggregateVideoScript = {
   _count: VideoScriptCountAggregateOutputType | null
+  _avg: VideoScriptAvgAggregateOutputType | null
+  _sum: VideoScriptSumAggregateOutputType | null
   _min: VideoScriptMinAggregateOutputType | null
   _max: VideoScriptMaxAggregateOutputType | null
+}
+
+export type VideoScriptAvgAggregateOutputType = {
+  targetDurationSec: number | null
+}
+
+export type VideoScriptSumAggregateOutputType = {
+  targetDurationSec: number | null
 }
 
 export type VideoScriptMinAggregateOutputType = {
@@ -33,6 +43,20 @@ export type VideoScriptMinAggregateOutputType = {
   version: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  campaignId: string | null
+  briefId: string | null
+  templateId: string | null
+  productId: string | null
+  brandKitId: string | null
+  language: string | null
+  title: string | null
+  voiceover: string | null
+  publishCopy: string | null
+  reviewNotes: string | null
+  status: string | null
+  targetDurationSec: number | null
+  scriptProvider: string | null
+  scriptProviderVersion: string | null
 }
 
 export type VideoScriptMaxAggregateOutputType = {
@@ -44,6 +68,20 @@ export type VideoScriptMaxAggregateOutputType = {
   version: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  campaignId: string | null
+  briefId: string | null
+  templateId: string | null
+  productId: string | null
+  brandKitId: string | null
+  language: string | null
+  title: string | null
+  voiceover: string | null
+  publishCopy: string | null
+  reviewNotes: string | null
+  status: string | null
+  targetDurationSec: number | null
+  scriptProvider: string | null
+  scriptProviderVersion: string | null
 }
 
 export type VideoScriptCountAggregateOutputType = {
@@ -58,9 +96,34 @@ export type VideoScriptCountAggregateOutputType = {
   version: number
   createdAt: number
   updatedAt: number
+  campaignId: number
+  briefId: number
+  templateId: number
+  productId: number
+  brandKitId: number
+  language: number
+  title: number
+  voiceover: number
+  captions: number
+  publishCopy: number
+  tags: number
+  reviewNotes: number
+  status: number
+  targetDurationSec: number
+  scriptProvider: number
+  scriptProviderVersion: number
+  referenceAnalysisSnapshot: number
   _all: number
 }
 
+
+export type VideoScriptAvgAggregateInputType = {
+  targetDurationSec?: true
+}
+
+export type VideoScriptSumAggregateInputType = {
+  targetDurationSec?: true
+}
 
 export type VideoScriptMinAggregateInputType = {
   id?: true
@@ -71,6 +134,20 @@ export type VideoScriptMinAggregateInputType = {
   version?: true
   createdAt?: true
   updatedAt?: true
+  campaignId?: true
+  briefId?: true
+  templateId?: true
+  productId?: true
+  brandKitId?: true
+  language?: true
+  title?: true
+  voiceover?: true
+  publishCopy?: true
+  reviewNotes?: true
+  status?: true
+  targetDurationSec?: true
+  scriptProvider?: true
+  scriptProviderVersion?: true
 }
 
 export type VideoScriptMaxAggregateInputType = {
@@ -82,6 +159,20 @@ export type VideoScriptMaxAggregateInputType = {
   version?: true
   createdAt?: true
   updatedAt?: true
+  campaignId?: true
+  briefId?: true
+  templateId?: true
+  productId?: true
+  brandKitId?: true
+  language?: true
+  title?: true
+  voiceover?: true
+  publishCopy?: true
+  reviewNotes?: true
+  status?: true
+  targetDurationSec?: true
+  scriptProvider?: true
+  scriptProviderVersion?: true
 }
 
 export type VideoScriptCountAggregateInputType = {
@@ -96,6 +187,23 @@ export type VideoScriptCountAggregateInputType = {
   version?: true
   createdAt?: true
   updatedAt?: true
+  campaignId?: true
+  briefId?: true
+  templateId?: true
+  productId?: true
+  brandKitId?: true
+  language?: true
+  title?: true
+  voiceover?: true
+  captions?: true
+  publishCopy?: true
+  tags?: true
+  reviewNotes?: true
+  status?: true
+  targetDurationSec?: true
+  scriptProvider?: true
+  scriptProviderVersion?: true
+  referenceAnalysisSnapshot?: true
   _all?: true
 }
 
@@ -137,6 +245,18 @@ export type VideoScriptAggregateArgs<ExtArgs extends runtime.Types.Extensions.In
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: VideoScriptAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: VideoScriptSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: VideoScriptMinAggregateInputType
@@ -167,6 +287,8 @@ export type VideoScriptGroupByArgs<ExtArgs extends runtime.Types.Extensions.Inte
   take?: number
   skip?: number
   _count?: VideoScriptCountAggregateInputType | true
+  _avg?: VideoScriptAvgAggregateInputType
+  _sum?: VideoScriptSumAggregateInputType
   _min?: VideoScriptMinAggregateInputType
   _max?: VideoScriptMaxAggregateInputType
 }
@@ -183,7 +305,26 @@ export type VideoScriptGroupByOutputType = {
   version: string
   createdAt: Date
   updatedAt: Date
+  campaignId: string | null
+  briefId: string | null
+  templateId: string | null
+  productId: string | null
+  brandKitId: string | null
+  language: string | null
+  title: string | null
+  voiceover: string | null
+  captions: runtime.JsonValue | null
+  publishCopy: string | null
+  tags: runtime.JsonValue | null
+  reviewNotes: string | null
+  status: string | null
+  targetDurationSec: number | null
+  scriptProvider: string | null
+  scriptProviderVersion: string | null
+  referenceAnalysisSnapshot: runtime.JsonValue | null
   _count: VideoScriptCountAggregateOutputType | null
+  _avg: VideoScriptAvgAggregateOutputType | null
+  _sum: VideoScriptSumAggregateOutputType | null
   _min: VideoScriptMinAggregateOutputType | null
   _max: VideoScriptMaxAggregateOutputType | null
 }
@@ -218,6 +359,23 @@ export type VideoScriptWhereInput = {
   version?: Prisma.StringFilter<"VideoScript"> | string
   createdAt?: Prisma.DateTimeFilter<"VideoScript"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"VideoScript"> | Date | string
+  campaignId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  briefId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  templateId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  productId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  brandKitId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  language?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  title?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  voiceover?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  captions?: Prisma.JsonNullableFilter<"VideoScript">
+  publishCopy?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  tags?: Prisma.JsonNullableFilter<"VideoScript">
+  reviewNotes?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  status?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  targetDurationSec?: Prisma.IntNullableFilter<"VideoScript"> | number | null
+  scriptProvider?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  scriptProviderVersion?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  referenceAnalysisSnapshot?: Prisma.JsonNullableFilter<"VideoScript">
 }
 
 export type VideoScriptOrderByWithRelationInput = {
@@ -232,6 +390,23 @@ export type VideoScriptOrderByWithRelationInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrderInput | Prisma.SortOrder
+  briefId?: Prisma.SortOrderInput | Prisma.SortOrder
+  templateId?: Prisma.SortOrderInput | Prisma.SortOrder
+  productId?: Prisma.SortOrderInput | Prisma.SortOrder
+  brandKitId?: Prisma.SortOrderInput | Prisma.SortOrder
+  language?: Prisma.SortOrderInput | Prisma.SortOrder
+  title?: Prisma.SortOrderInput | Prisma.SortOrder
+  voiceover?: Prisma.SortOrderInput | Prisma.SortOrder
+  captions?: Prisma.SortOrderInput | Prisma.SortOrder
+  publishCopy?: Prisma.SortOrderInput | Prisma.SortOrder
+  tags?: Prisma.SortOrderInput | Prisma.SortOrder
+  reviewNotes?: Prisma.SortOrderInput | Prisma.SortOrder
+  status?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetDurationSec?: Prisma.SortOrderInput | Prisma.SortOrder
+  scriptProvider?: Prisma.SortOrderInput | Prisma.SortOrder
+  scriptProviderVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  referenceAnalysisSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
 }
 
 export type VideoScriptWhereUniqueInput = Prisma.AtLeast<{
@@ -249,6 +424,23 @@ export type VideoScriptWhereUniqueInput = Prisma.AtLeast<{
   version?: Prisma.StringFilter<"VideoScript"> | string
   createdAt?: Prisma.DateTimeFilter<"VideoScript"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"VideoScript"> | Date | string
+  campaignId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  briefId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  templateId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  productId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  brandKitId?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  language?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  title?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  voiceover?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  captions?: Prisma.JsonNullableFilter<"VideoScript">
+  publishCopy?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  tags?: Prisma.JsonNullableFilter<"VideoScript">
+  reviewNotes?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  status?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  targetDurationSec?: Prisma.IntNullableFilter<"VideoScript"> | number | null
+  scriptProvider?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  scriptProviderVersion?: Prisma.StringNullableFilter<"VideoScript"> | string | null
+  referenceAnalysisSnapshot?: Prisma.JsonNullableFilter<"VideoScript">
 }, "id">
 
 export type VideoScriptOrderByWithAggregationInput = {
@@ -263,9 +455,28 @@ export type VideoScriptOrderByWithAggregationInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrderInput | Prisma.SortOrder
+  briefId?: Prisma.SortOrderInput | Prisma.SortOrder
+  templateId?: Prisma.SortOrderInput | Prisma.SortOrder
+  productId?: Prisma.SortOrderInput | Prisma.SortOrder
+  brandKitId?: Prisma.SortOrderInput | Prisma.SortOrder
+  language?: Prisma.SortOrderInput | Prisma.SortOrder
+  title?: Prisma.SortOrderInput | Prisma.SortOrder
+  voiceover?: Prisma.SortOrderInput | Prisma.SortOrder
+  captions?: Prisma.SortOrderInput | Prisma.SortOrder
+  publishCopy?: Prisma.SortOrderInput | Prisma.SortOrder
+  tags?: Prisma.SortOrderInput | Prisma.SortOrder
+  reviewNotes?: Prisma.SortOrderInput | Prisma.SortOrder
+  status?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetDurationSec?: Prisma.SortOrderInput | Prisma.SortOrder
+  scriptProvider?: Prisma.SortOrderInput | Prisma.SortOrder
+  scriptProviderVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  referenceAnalysisSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.VideoScriptCountOrderByAggregateInput
+  _avg?: Prisma.VideoScriptAvgOrderByAggregateInput
   _max?: Prisma.VideoScriptMaxOrderByAggregateInput
   _min?: Prisma.VideoScriptMinOrderByAggregateInput
+  _sum?: Prisma.VideoScriptSumOrderByAggregateInput
 }
 
 export type VideoScriptScalarWhereWithAggregatesInput = {
@@ -283,6 +494,23 @@ export type VideoScriptScalarWhereWithAggregatesInput = {
   version?: Prisma.StringWithAggregatesFilter<"VideoScript"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"VideoScript"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"VideoScript"> | Date | string
+  campaignId?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  briefId?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  templateId?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  productId?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  brandKitId?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  language?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  title?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  voiceover?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  captions?: Prisma.JsonNullableWithAggregatesFilter<"VideoScript">
+  publishCopy?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  tags?: Prisma.JsonNullableWithAggregatesFilter<"VideoScript">
+  reviewNotes?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  status?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  targetDurationSec?: Prisma.IntNullableWithAggregatesFilter<"VideoScript"> | number | null
+  scriptProvider?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  scriptProviderVersion?: Prisma.StringNullableWithAggregatesFilter<"VideoScript"> | string | null
+  referenceAnalysisSnapshot?: Prisma.JsonNullableWithAggregatesFilter<"VideoScript">
 }
 
 export type VideoScriptCreateInput = {
@@ -297,6 +525,23 @@ export type VideoScriptCreateInput = {
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  campaignId?: string | null
+  briefId?: string | null
+  templateId?: string | null
+  productId?: string | null
+  brandKitId?: string | null
+  language?: string | null
+  title?: string | null
+  voiceover?: string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: string | null
+  status?: string | null
+  targetDurationSec?: number | null
+  scriptProvider?: string | null
+  scriptProviderVersion?: string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptUncheckedCreateInput = {
@@ -311,6 +556,23 @@ export type VideoScriptUncheckedCreateInput = {
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  campaignId?: string | null
+  briefId?: string | null
+  templateId?: string | null
+  productId?: string | null
+  brandKitId?: string | null
+  language?: string | null
+  title?: string | null
+  voiceover?: string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: string | null
+  status?: string | null
+  targetDurationSec?: number | null
+  scriptProvider?: string | null
+  scriptProviderVersion?: string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptUpdateInput = {
@@ -325,6 +587,23 @@ export type VideoScriptUpdateInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  briefId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  brandKitId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  language?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  voiceover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetDurationSec?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  scriptProvider?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scriptProviderVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptUncheckedUpdateInput = {
@@ -339,6 +618,23 @@ export type VideoScriptUncheckedUpdateInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  briefId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  brandKitId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  language?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  voiceover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetDurationSec?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  scriptProvider?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scriptProviderVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptCreateManyInput = {
@@ -353,6 +649,23 @@ export type VideoScriptCreateManyInput = {
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  campaignId?: string | null
+  briefId?: string | null
+  templateId?: string | null
+  productId?: string | null
+  brandKitId?: string | null
+  language?: string | null
+  title?: string | null
+  voiceover?: string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: string | null
+  status?: string | null
+  targetDurationSec?: number | null
+  scriptProvider?: string | null
+  scriptProviderVersion?: string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptUpdateManyMutationInput = {
@@ -367,6 +680,23 @@ export type VideoScriptUpdateManyMutationInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  briefId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  brandKitId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  language?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  voiceover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetDurationSec?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  scriptProvider?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scriptProviderVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptUncheckedUpdateManyInput = {
@@ -381,6 +711,23 @@ export type VideoScriptUncheckedUpdateManyInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  campaignId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  briefId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  brandKitId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  language?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  voiceover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  captions?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  publishCopy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  reviewNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetDurationSec?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  scriptProvider?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scriptProviderVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referenceAnalysisSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type VideoScriptCountOrderByAggregateInput = {
@@ -395,6 +742,27 @@ export type VideoScriptCountOrderByAggregateInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  briefId?: Prisma.SortOrder
+  templateId?: Prisma.SortOrder
+  productId?: Prisma.SortOrder
+  brandKitId?: Prisma.SortOrder
+  language?: Prisma.SortOrder
+  title?: Prisma.SortOrder
+  voiceover?: Prisma.SortOrder
+  captions?: Prisma.SortOrder
+  publishCopy?: Prisma.SortOrder
+  tags?: Prisma.SortOrder
+  reviewNotes?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  targetDurationSec?: Prisma.SortOrder
+  scriptProvider?: Prisma.SortOrder
+  scriptProviderVersion?: Prisma.SortOrder
+  referenceAnalysisSnapshot?: Prisma.SortOrder
+}
+
+export type VideoScriptAvgOrderByAggregateInput = {
+  targetDurationSec?: Prisma.SortOrder
 }
 
 export type VideoScriptMaxOrderByAggregateInput = {
@@ -406,6 +774,20 @@ export type VideoScriptMaxOrderByAggregateInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  briefId?: Prisma.SortOrder
+  templateId?: Prisma.SortOrder
+  productId?: Prisma.SortOrder
+  brandKitId?: Prisma.SortOrder
+  language?: Prisma.SortOrder
+  title?: Prisma.SortOrder
+  voiceover?: Prisma.SortOrder
+  publishCopy?: Prisma.SortOrder
+  reviewNotes?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  targetDurationSec?: Prisma.SortOrder
+  scriptProvider?: Prisma.SortOrder
+  scriptProviderVersion?: Prisma.SortOrder
 }
 
 export type VideoScriptMinOrderByAggregateInput = {
@@ -417,6 +799,24 @@ export type VideoScriptMinOrderByAggregateInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  campaignId?: Prisma.SortOrder
+  briefId?: Prisma.SortOrder
+  templateId?: Prisma.SortOrder
+  productId?: Prisma.SortOrder
+  brandKitId?: Prisma.SortOrder
+  language?: Prisma.SortOrder
+  title?: Prisma.SortOrder
+  voiceover?: Prisma.SortOrder
+  publishCopy?: Prisma.SortOrder
+  reviewNotes?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  targetDurationSec?: Prisma.SortOrder
+  scriptProvider?: Prisma.SortOrder
+  scriptProviderVersion?: Prisma.SortOrder
+}
+
+export type VideoScriptSumOrderByAggregateInput = {
+  targetDurationSec?: Prisma.SortOrder
 }
 
 
@@ -433,6 +833,23 @@ export type VideoScriptSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  campaignId?: boolean
+  briefId?: boolean
+  templateId?: boolean
+  productId?: boolean
+  brandKitId?: boolean
+  language?: boolean
+  title?: boolean
+  voiceover?: boolean
+  captions?: boolean
+  publishCopy?: boolean
+  tags?: boolean
+  reviewNotes?: boolean
+  status?: boolean
+  targetDurationSec?: boolean
+  scriptProvider?: boolean
+  scriptProviderVersion?: boolean
+  referenceAnalysisSnapshot?: boolean
 }, ExtArgs["result"]["videoScript"]>
 
 export type VideoScriptSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -447,6 +864,23 @@ export type VideoScriptSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  campaignId?: boolean
+  briefId?: boolean
+  templateId?: boolean
+  productId?: boolean
+  brandKitId?: boolean
+  language?: boolean
+  title?: boolean
+  voiceover?: boolean
+  captions?: boolean
+  publishCopy?: boolean
+  tags?: boolean
+  reviewNotes?: boolean
+  status?: boolean
+  targetDurationSec?: boolean
+  scriptProvider?: boolean
+  scriptProviderVersion?: boolean
+  referenceAnalysisSnapshot?: boolean
 }, ExtArgs["result"]["videoScript"]>
 
 export type VideoScriptSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -461,6 +895,23 @@ export type VideoScriptSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  campaignId?: boolean
+  briefId?: boolean
+  templateId?: boolean
+  productId?: boolean
+  brandKitId?: boolean
+  language?: boolean
+  title?: boolean
+  voiceover?: boolean
+  captions?: boolean
+  publishCopy?: boolean
+  tags?: boolean
+  reviewNotes?: boolean
+  status?: boolean
+  targetDurationSec?: boolean
+  scriptProvider?: boolean
+  scriptProviderVersion?: boolean
+  referenceAnalysisSnapshot?: boolean
 }, ExtArgs["result"]["videoScript"]>
 
 export type VideoScriptSelectScalar = {
@@ -475,9 +926,26 @@ export type VideoScriptSelectScalar = {
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  campaignId?: boolean
+  briefId?: boolean
+  templateId?: boolean
+  productId?: boolean
+  brandKitId?: boolean
+  language?: boolean
+  title?: boolean
+  voiceover?: boolean
+  captions?: boolean
+  publishCopy?: boolean
+  tags?: boolean
+  reviewNotes?: boolean
+  status?: boolean
+  targetDurationSec?: boolean
+  scriptProvider?: boolean
+  scriptProviderVersion?: boolean
+  referenceAnalysisSnapshot?: boolean
 }
 
-export type VideoScriptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "workflowRunId" | "personaProfileId" | "storyboard" | "cta" | "platformVariants" | "evidenceRefs" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["videoScript"]>
+export type VideoScriptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "workflowRunId" | "personaProfileId" | "storyboard" | "cta" | "platformVariants" | "evidenceRefs" | "version" | "createdAt" | "updatedAt" | "campaignId" | "briefId" | "templateId" | "productId" | "brandKitId" | "language" | "title" | "voiceover" | "captions" | "publishCopy" | "tags" | "reviewNotes" | "status" | "targetDurationSec" | "scriptProvider" | "scriptProviderVersion" | "referenceAnalysisSnapshot", ExtArgs["result"]["videoScript"]>
 
 export type $VideoScriptPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "VideoScript"
@@ -486,6 +954,9 @@ export type $VideoScriptPayload<ExtArgs extends runtime.Types.Extensions.Interna
     id: string
     workspaceId: string
     workflowRunId: string | null
+    /**
+     * workflow 域必填；content-factory 域（M3-A）写入 ""（空串占位），以 status/campaignId 判别域
+     */
     personaProfileId: string
     storyboard: runtime.JsonValue
     cta: string
@@ -494,6 +965,54 @@ export type $VideoScriptPayload<ExtArgs extends runtime.Types.Extensions.Interna
     version: string
     createdAt: Date
     updatedAt: Date
+    /**
+     * ─── M3-A content-factory 域扩展（全可空兼容，不迁移 workflow 域数据）───
+     * 域判别：status 为 null 即 workflow 域旧脚本
+     */
+    campaignId: string | null
+    briefId: string | null
+    templateId: string | null
+    productId: string | null
+    brandKitId: string | null
+    /**
+     * 脚本语言（BCP-47，如 zh-CN / en-US）
+     */
+    language: string | null
+    title: string | null
+    /**
+     * 口播全文
+     */
+    voiceover: string | null
+    /**
+     * 屏幕字幕（JSON string[]，逐条与口播段落对应）
+     */
+    captions: runtime.JsonValue | null
+    /**
+     * 发布文案
+     */
+    publishCopy: string | null
+    /**
+     * 话题标签（JSON string[]）
+     */
+    tags: runtime.JsonValue | null
+    reviewNotes: string | null
+    /**
+     * content-factory 域状态：draft | approved | rejected（对齐 CreativeBrief 小写语义）
+     */
+    status: string | null
+    /**
+     * 目标时长（秒）：镜头 durationSec 总和校验基准（±10%）
+     */
+    targetDurationSec: number | null
+    /**
+     * 确定性 Script Provider 标识 + 版本（追溯链，对齐 strategyProvider）
+     */
+    scriptProvider: string | null
+    scriptProviderVersion: string | null
+    /**
+     * ReferenceAnalysis 输出快照（hookType/narrativeStructure/shotRhythm/ctaPattern/adaptationConstraints）
+     */
+    referenceAnalysisSnapshot: runtime.JsonValue | null
   }, ExtArgs["result"]["videoScript"]>
   composites: {}
 }
@@ -928,6 +1447,23 @@ export interface VideoScriptFieldRefs {
   readonly version: Prisma.FieldRef<"VideoScript", 'String'>
   readonly createdAt: Prisma.FieldRef<"VideoScript", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"VideoScript", 'DateTime'>
+  readonly campaignId: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly briefId: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly templateId: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly productId: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly brandKitId: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly language: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly title: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly voiceover: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly captions: Prisma.FieldRef<"VideoScript", 'Json'>
+  readonly publishCopy: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly tags: Prisma.FieldRef<"VideoScript", 'Json'>
+  readonly reviewNotes: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly status: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly targetDurationSec: Prisma.FieldRef<"VideoScript", 'Int'>
+  readonly scriptProvider: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly scriptProviderVersion: Prisma.FieldRef<"VideoScript", 'String'>
+  readonly referenceAnalysisSnapshot: Prisma.FieldRef<"VideoScript", 'Json'>
 }
     
 

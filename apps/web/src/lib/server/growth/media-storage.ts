@@ -13,7 +13,7 @@
  *   - OSS 用动态 import 懒加载（ali-oss 依赖未安装时，local 模式不受影响）
  *   - 本地写 public/uploads 与 file-upload-service 同约定，但子目录隔离
  */
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import { dirname, join } from "path";
 import { logger } from "@/lib/logger";
 
@@ -28,6 +28,8 @@ export interface MediaStorage {
   provider: MediaProvider;
   /** 上传一个对象（视频/封面），返回可被 <video>/<img> 直接引用的播放 URL */
   put(key: string, buffer: Buffer, contentType: string): Promise<MediaPutResult>;
+  /** 读取一个对象原始内容（M4 Export Package 打包真实文件用） */
+  get(key: string): Promise<Buffer>;
 }
 
 /** 本地存储：public/uploads/<key> → URL /uploads/<key> */
@@ -40,6 +42,11 @@ class LocalMediaStorage implements MediaStorage {
     await mkdir(dirname(abs), { recursive: true });
     await writeFile(abs, buffer);
     return { url: `/${rel}`, provider: "local" };
+  }
+
+  async get(key: string): Promise<Buffer> {
+    const abs = join(process.cwd(), "public", "uploads", key);
+    return readFile(abs);
   }
 }
 
@@ -59,20 +66,20 @@ class OssMediaStorage implements MediaStorage {
   }
 
   private async getClient() {
-    if (this.client) return this.client as { put: (k: string, b: Buffer, o: unknown) => Promise<unknown> };
+    if (this.client) return this.client as OssClient;
     const OSS = (await import("ali-oss")).default as unknown as new (opts: {
       region: string;
       accessKeyId: string;
       accessKeySecret: string;
       bucket: string;
-    }) => { put: (k: string, b: Buffer, o: unknown) => Promise<unknown> };
+    }) => OssClient;
     this.client = new OSS({
       region: process.env.OSS_REGION ?? "",
       accessKeyId: process.env.OSS_ACCESS_KEY_ID ?? "",
       accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET ?? "",
       bucket: process.env.OSS_BUCKET ?? "",
     });
-    return this.client as { put: (k: string, b: Buffer, o: unknown) => Promise<unknown> };
+    return this.client as OssClient;
   }
 
   async put(key: string, buffer: Buffer, contentType: string): Promise<MediaPutResult> {
@@ -80,6 +87,18 @@ class OssMediaStorage implements MediaStorage {
     await client.put(key, buffer, { headers: { "Content-Type": contentType } });
     return { url: `${this.baseUrl}/${key}`, provider: "oss" };
   }
+
+  async get(key: string): Promise<Buffer> {
+    const client = await this.getClient();
+    const res = await client.get(key);
+    return res.content;
+  }
+}
+
+/** ali-oss 懒加载客户端的最小类型面 */
+interface OssClient {
+  put(key: string, buffer: Buffer, options: unknown): Promise<unknown>;
+  get(key: string): Promise<{ content: Buffer }>;
 }
 
 /** 根据环境变量返回存储后端（默认 local 兜底） */

@@ -1,0 +1,41 @@
+code: ec-ugc-unbox-01
+name: 电商开箱 UGC 视频
+category: ugc_video
+objective: 真实感开箱第一视角，前 3 秒钩子抓住停留，用于 TikTok/Reels 引流种草
+channels:
+  - tiktok
+  - instagram
+aspectRatio: "9:16"
+durationSec: 30
+cover:
+  source: placeholder
+  note: MVP 占位封面（开箱首帧示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: hook
+    label: 开场钩子
+    description: 前 3 秒停留钩子，如 This is why 20k people bought this
+  - key: target_audience
+    label: 目标受众画像
+optionalSlots:
+  - key: persona
+    label: 出镜人设
+    description: 如 Z世代女生/科技宅男，供数字人口播参考
+  - key: cta
+    label: 行动号召
+  - key: reference_style
+    label: 参考风格
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 不复刻参考 UGC 的画面分镜与配乐，仅借鉴节奏
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true

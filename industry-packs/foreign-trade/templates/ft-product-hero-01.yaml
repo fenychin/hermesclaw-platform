@@ -1,0 +1,48 @@
+code: ft-product-hero-01
+name: 外贸产品主图英雄展示
+category: product_shot
+objective: 白底英雄图突出产品外观与核心卖点，用于阿里国际站/官网首屏与展会物料，并承载首屏询盘引导语（对应外贸六模板之「客户询盘 CTA」）
+channels:
+  - alibaba
+  - made-in-china
+  - website
+  - linkedin
+  - instagram
+aspectRatio: "1:1"
+cover:
+  source: placeholder
+  note: MVP 占位封面（白底英雄图示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+    description: 产品实拍图或渲染图，需包含可抠图主体
+  - key: product_benefit
+    label: 核心卖点
+    description: 一句话核心卖点，如 IP67 防水 / 48h 续航
+optionalSlots:
+  - key: target_audience
+    label: 目标买家画像
+  - key: brand_voice
+    label: 品牌语调
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅可借鉴构图风格，不复刻参考图画面/人物/品牌标识
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：以上五类声明不得虚构，具体数据必须来自 Product 事实槽位或 BrandKit.complianceNotes。

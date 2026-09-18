@@ -98,5 +98,10 @@
     "file": "lib/server/scheduler/user-cron-runner.ts",
     "reason": "HTML 邮件模板内联样式（邮件客户端要求内联 CSS + hex，非 Web UI 组件）",
     "expires": "never"
+  },
+  {
+    "file": "lib/server/content-factory/script-provider.ts",
+    "reason": "Mock 脚本 hashtags 内容字符串（#B2B 非 CSS 颜色，服务端领域内容非 Web UI 组件）",
+    "expires": "never"
   }
 ]

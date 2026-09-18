@@ -1,0 +1,51 @@
+code: ft-inquiry-hook-05
+name: 外贸询盘钩子短视频
+category: ugc_video
+objective: 前 3 秒痛点钩子 + 产品方案，引导海外买家点击询盘（LinkedIn/RFQ 场景），钩子以常见采购疑问切入——MOQ/交期/认证/价格（对应外贸六模板之「常见采购疑问」）
+channels:
+  - linkedin
+  - tiktok
+  - instagram
+  - alibaba
+aspectRatio: "9:16"
+durationSec: 30
+cover:
+  source: placeholder
+  note: MVP 占位封面（钩子首帧示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: hook
+    label: 开场钩子
+    description: 前 3 秒钩子文案，以常见采购疑问切入（如 MOQ/交期/认证/价格），直击买家采购痛点
+  - key: target_audience
+    label: 目标买家画像
+optionalSlots:
+  - key: cta
+    label: 询盘引导语
+    description: 默认 Send inquiry to get free samples
+  - key: persona
+    label: 出镜人设
+  - key: locale
+    label: 输出语言区域
+    description: 旁白与字幕语言，外贸默认英文（en-US）
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：旁白/字幕对疑问的回应同受约束，答复口径须与事实来源一致。

@@ -21,6 +21,7 @@ import {
   Shield,
   ExternalLink,
   Activity,
+  Undo2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -29,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/api-client";
 import type { HarnessProposal } from "@orrix/agent-os/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import type { ApprovalCheckpoint } from "./page";
+import type { ApprovalCheckpoint, ApprovalChecklistItem } from "./page";
 import {
   PolicySnapshotVersion,
   AuditTraceId,
@@ -57,6 +58,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeRejectId, setActiveRejectId] = useState<string | null>(null);
   const [rejectComment, setRejectComment] = useState<string>("");
+  // M4：发布审核"要求修改"（changes_requested）理由填写状态
+  const [activeChangesId, setActiveChangesId] = useState<string | null>(null);
+  const [changesComment, setChangesComment] = useState<string>("");
 
   useEffect(() => {
     if (!checkpointParam) return;
@@ -188,11 +192,11 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
   // 二次确认弹框状态（v3.44.x L3 二次确认）
   const [pendingConfirm, setPendingConfirm] = useState<
-    { id: string; decision: "approved" | "rejected"; comment: string } | null
+    { id: string; decision: "approved" | "rejected" | "changes_requested"; comment: string } | null
   >(null);
 
   // 决策审批接口对接与乐观更新
-  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string, confirm = false) => {
+  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected" | "changes_requested", comment?: string, confirm = false) => {
     // v3.44.x L4_FORBIDDEN 复盘修复 ❷：L4 前置拦截(参考 approvals-detail-client.tsx:137-148)
     // —— L4 动作绝对禁止自动审批(AGENTS.md §4.7),审批通道亦不得放行。
     //    不调用 API,直接 toast 友好提示,避免后端 403 + 不友好错误链路。
@@ -214,7 +218,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
       const riskLevel = target?.riskLevel;
       if (riskLevel === "critical") {
-        const actionLabel = decision === "approved" ? "批准" : "拒绝";
+        const actionLabel = decision === "approved" ? "批准" : decision === "changes_requested" ? "要求修改" : "拒绝";
         const confirmed = window.confirm(
           `⚠️ 高危操作确认\n\n` +
           `该审批为 critical 级别，${actionLabel}后不可撤销。\n` +
@@ -240,11 +244,15 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       toast.success(
         decision === "approved"
           ? "批准成功！任务已恢复并进入放行链路"
-          : "已成功拒绝该高危拦截动作",
+          : decision === "changes_requested"
+            ? "已退回修订：发布任务回到 DRAFT，待发起人修订后重新提交审核"
+            : "已成功拒绝该高危拦截动作",
         { id: toastId }
       );
       setActiveRejectId(null);
       setRejectComment("");
+      setActiveChangesId(null);
+      setChangesComment("");
 
       // v3.44.10-dev 上线闭环：批准后回跳到来源页面（connector 激活自动恢复链路）
       // —— 仅当 URL 携带 checkpoint 参数（即来自 brain/connectors 审批引导）时回跳
@@ -682,6 +690,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                   const isExpired = cp.status === "expired";
                   const isApproved = cp.status === "approved";
                   const isRejected = cp.status === "rejected";
+                  const isChangesRequested = cp.status === "changes_requested";
+                  // M4：发布审核工单（buildPublishCheckpointId 前缀），决策语义与自审隔离均按发布审核规则展示
+                  const isPublishReview = cp.checkpointId.startsWith("acp-publish-");
                   const isUrgent = cp.remainingMs < 7200000;
 
                   const isExpanded = expandedId === cp.id;
@@ -741,10 +752,11 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               "text-[10px] px-2.5 py-0.5 rounded-full font-bold border uppercase",
                               isApproved ? "bg-success/15 text-success border-success/30" :
                               isRejected ? "bg-danger/15 text-danger border-danger/30" :
+                              isChangesRequested ? "bg-warning/15 text-warning border-warning/30" :
                               isExpired ? "bg-accent text-hint border-border" :
                               "bg-warning/15 text-warning border-warning/30"
                             )}>
-                              {isApproved ? "已批准" : isRejected ? "已拒绝" : isExpired ? "已过期" : "待处理"}
+                              {isApproved ? "已批准" : isRejected ? "已拒绝" : isChangesRequested ? "要求修改" : isExpired ? "已过期" : "待处理"}
                             </span>
                           </div>
                         </div>
@@ -793,38 +805,64 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                   <Shield className="size-3" /> 只读成员无权审批
                                 </span>
                               ) : isUserAdmin ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={isDeciding !== null}
-                                    onClick={() => {
-                                      setActiveRejectId(activeRejectId === cp.id ? null : cp.id);
-                                      setRejectComment("");
-                                    }}
-                                    className={cn(
-                                      "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
-                                      activeRejectId === cp.id && "border-danger text-danger bg-danger/5"
+                                isPublishReview && isMyRequest ? (
+                                  <span className="text-[10px] text-hint flex items-center gap-1 bg-accent/20 px-2.5 py-1 rounded-lg border border-border/40 font-medium">
+                                    <Shield className="size-3" /> 发布审核须由他人审批（不可自审）
+                                  </span>
+                                ) : (
+                                  <>
+                                    {isPublishReview && (
+                                      <button
+                                        type="button"
+                                        disabled={isDeciding !== null}
+                                        onClick={() => {
+                                          setActiveChangesId(activeChangesId === cp.id ? null : cp.id);
+                                          setChangesComment("");
+                                        }}
+                                        className={cn(
+                                          "bg-card hover:bg-accent border border-border text-foreground hover:text-warning rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
+                                          activeChangesId === cp.id && "border-warning text-warning bg-warning/5"
+                                        )}
+                                      >
+                                        <Undo2 className="size-3.5" /> 要求修改
+                                      </button>
                                     )}
-                                  >
-                                    <XCircle className="size-3.5" /> 拒绝执行
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isDeciding !== null}
-                                    onClick={() => handleDecideCheckpoint(cp.id, "approved")}
-                                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors  disabled:opacity-50 min-h-[32px]"
-                                  >
-                                    {isDeciding === cp.id ? (
-                                      <Loader2 className="size-3.5 animate-spin" />
-                                    ) : (
-                                      <CheckCircle2 className="size-3.5" />
-                                    )}
-                                    批准放行
-                                  </button>
-                                </>
+                                    <button
+                                      type="button"
+                                      disabled={isDeciding !== null}
+                                      onClick={() => {
+                                        setActiveRejectId(activeRejectId === cp.id ? null : cp.id);
+                                        setRejectComment("");
+                                      }}
+                                      className={cn(
+                                        "bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 min-h-[32px]",
+                                        activeRejectId === cp.id && "border-danger text-danger bg-danger/5"
+                                      )}
+                                    >
+                                      <XCircle className="size-3.5" /> {isPublishReview ? "撤销发布" : "拒绝执行"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isDeciding !== null}
+                                      onClick={() => handleDecideCheckpoint(cp.id, "approved")}
+                                      className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-md px-4 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-colors  disabled:opacity-50 min-h-[32px]"
+                                    >
+                                      {isDeciding === cp.id ? (
+                                        <Loader2 className="size-3.5 animate-spin" />
+                                      ) : (
+                                        <CheckCircle2 className="size-3.5" />
+                                      )}
+                                      {isPublishReview ? "批准发布" : "批准放行"}
+                                    </button>
+                                  </>
+                                )
                               ) : cp.proposalId ? (
                                 <span className="text-[10px] text-hint flex items-center gap-1 bg-accent/20 px-2.5 py-1 rounded-lg border border-border/40 font-medium">
                                   <Shield className="size-3" /> 仅管理员可审批进化提案
+                                </span>
+                              ) : isPublishReview ? (
+                                <span className="text-[10px] text-hint flex items-center gap-1 bg-accent/20 px-2.5 py-1 rounded-lg border border-border/40 font-medium">
+                                  <Shield className="size-3" /> {isMyRequest ? "发布审核须由他人审批（不可自审）" : "发布审核仅管理员可审批"}
                                 </span>
                               ) : isMyRequest ? (
                                 <>
@@ -900,6 +938,41 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                           </div>
                         )}
 
+                        {/* M4：发布审核"要求修改"理由输入（changes_requested → 发布任务退回 DRAFT） */}
+                        {activeChangesId === cp.id && (
+                          <div className="mt-4 bg-warning/5 border border-warning/20 rounded-lg p-4 space-y-3">
+                            <div className="flex justify-between items-center">
+                              <span className="text-xs font-bold text-warning">修改要求说明 (必填)</span>
+                              <span className="text-[10px] text-hint">退回后发布任务回到 DRAFT，发起人修订后可重新提交审核</span>
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={changesComment}
+                              onChange={(e) => setChangesComment(e.target.value)}
+                              placeholder="请输入需要修改的内容与原因，例如：'封面素材与脚本口径不一致，请替换后重新提交。'..."
+                              className="w-full bg-card border border-border focus:border-warning rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground outline-none resize-none"
+                            />
+                            <div className="flex justify-end gap-2 text-xs">
+                              <button
+                                onClick={() => {
+                                  setActiveChangesId(null);
+                                  setChangesComment("");
+                                }}
+                                className="bg-card hover:bg-accent border border-border text-foreground px-3.5 py-1.5 rounded-lg font-medium transition-colors"
+                              >
+                                取消
+                              </button>
+                              <button
+                                disabled={!changesComment.trim() || isDeciding !== null}
+                                onClick={() => handleDecideCheckpoint(cp.id, "changes_requested", changesComment)}
+                                className="bg-warning hover:bg-warning/90 text-warning-foreground px-4 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50"
+                              >
+                                确认退回
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* 详情 */}
                         {isExpanded && (
                           <div className="mt-4 bg-accent/10 border border-border/50 rounded-lg p-4 space-y-3.5 text-xs text-muted-foreground">
@@ -960,6 +1033,43 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               }}
                             />
 
+                            {/* M4：发布前检查清单快照（三拦截机器执行结果，仅发布审核工单展示） */}
+                            {cp.checklist && cp.checklist.length > 0 && (
+                              <div className="space-y-1.5 bg-card rounded-lg border border-border/40 p-2.5">
+                                <span className="text-hint text-[11px]">发布前检查清单：</span>
+                                <div className="space-y-1">
+                                  {cp.checklist.map((item) => (
+                                    <div key={item.key} className="flex items-start gap-2 text-[11px]">
+                                      {item.status === "passed" ? (
+                                        <CheckCircle2 className="size-3.5 text-success shrink-0 mt-0.5" />
+                                      ) : item.status === "failed" ? (
+                                        <XCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+                                      ) : item.status === "skipped" ? (
+                                        <AlertCircle className="size-3.5 text-hint shrink-0 mt-0.5" />
+                                      ) : (
+                                        <Clock className="size-3.5 text-warning shrink-0 mt-0.5" />
+                                      )}
+                                      <span className="text-foreground font-medium shrink-0">{item.label}</span>
+                                      {item.detail && <span className="text-muted-foreground break-all">{item.detail}</span>}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* M4：发布审核工单关联发布任务跳转 */}
+                            {isPublishReview && typeof cp.inputSnapshot?.publishTaskId === "string" && (
+                              <div className="flex flex-wrap items-center gap-2 bg-card rounded-lg border border-border/40 p-2.5">
+                                <span className="text-hint text-[11px]">关联发布任务：</span>
+                                <Link
+                                  href={`/growth/publishing?taskId=${encodeURIComponent(cp.inputSnapshot.publishTaskId)}`}
+                                  className="text-primary hover:text-primary/80 font-mono text-[11px] font-semibold flex items-center gap-1 transition-colors hover:underline break-all"
+                                >
+                                  {cp.inputSnapshot.publishTaskId} <ExternalLink className="size-3 shrink-0" />
+                                </Link>
+                              </div>
+                            )}
+
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-t border-border/30 pt-3 text-[11px]">
                               <div>
                                 <span className="text-hint">失效时间：</span>
@@ -995,12 +1105,16 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         actionName={
           pendingConfirm?.decision === "rejected"
             ? "拒绝该高危拦截动作"
-            : "批准并恢复工作流"
+            : pendingConfirm?.decision === "changes_requested"
+              ? "退回该发布审核工单"
+              : "批准并恢复工作流"
         }
         riskHint={
           pendingConfirm?.decision === "rejected"
             ? "拒绝后将联动取消关联工作流，状态不可自动回滚。"
-            : "批准后任务将立即恢复执行，恢复动作无法撤销。"
+            : pendingConfirm?.decision === "changes_requested"
+              ? "退回后发布任务将回到 DRAFT，待发起人修订后重新提交审核。"
+              : "批准后任务将立即恢复执行，恢复动作无法撤销。"
         }
         onConfirm={async () => {
           if (!pendingConfirm) return;

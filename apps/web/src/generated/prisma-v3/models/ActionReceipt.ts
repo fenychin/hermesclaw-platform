@@ -52,6 +52,7 @@ export type ActionReceiptMinAggregateOutputType = {
   version: string | null
   workspaceId: string | null
   traceId: string | null
+  compiledPrompt: string | null
   createdAt: Date | null
 }
 
@@ -73,6 +74,7 @@ export type ActionReceiptMaxAggregateOutputType = {
   version: string | null
   workspaceId: string | null
   traceId: string | null
+  compiledPrompt: string | null
   createdAt: Date | null
 }
 
@@ -95,6 +97,10 @@ export type ActionReceiptCountAggregateOutputType = {
   version: number
   workspaceId: number
   traceId: number
+  compiledPrompt: number
+  modelParams: number
+  inputVersionSnapshot: number
+  outputAssetIds: number
   createdAt: number
   _all: number
 }
@@ -126,6 +132,7 @@ export type ActionReceiptMinAggregateInputType = {
   version?: true
   workspaceId?: true
   traceId?: true
+  compiledPrompt?: true
   createdAt?: true
 }
 
@@ -147,6 +154,7 @@ export type ActionReceiptMaxAggregateInputType = {
   version?: true
   workspaceId?: true
   traceId?: true
+  compiledPrompt?: true
   createdAt?: true
 }
 
@@ -169,6 +177,10 @@ export type ActionReceiptCountAggregateInputType = {
   version?: true
   workspaceId?: true
   traceId?: true
+  compiledPrompt?: true
+  modelParams?: true
+  inputVersionSnapshot?: true
+  outputAssetIds?: true
   createdAt?: true
   _all?: true
 }
@@ -278,6 +290,10 @@ export type ActionReceiptGroupByOutputType = {
   version: string
   workspaceId: string
   traceId: string | null
+  compiledPrompt: string | null
+  modelParams: runtime.JsonValue | null
+  inputVersionSnapshot: runtime.JsonValue | null
+  outputAssetIds: runtime.JsonValue | null
   createdAt: Date
   _count: ActionReceiptCountAggregateOutputType | null
   _avg: ActionReceiptAvgAggregateOutputType | null
@@ -323,6 +339,10 @@ export type ActionReceiptWhereInput = {
   version?: Prisma.StringFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringFilter<"ActionReceipt"> | string
   traceId?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
+  compiledPrompt?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
+  modelParams?: Prisma.JsonNullableFilter<"ActionReceipt">
+  inputVersionSnapshot?: Prisma.JsonNullableFilter<"ActionReceipt">
+  outputAssetIds?: Prisma.JsonNullableFilter<"ActionReceipt">
   createdAt?: Prisma.DateTimeFilter<"ActionReceipt"> | Date | string
 }
 
@@ -345,6 +365,10 @@ export type ActionReceiptOrderByWithRelationInput = {
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  compiledPrompt?: Prisma.SortOrderInput | Prisma.SortOrder
+  modelParams?: Prisma.SortOrderInput | Prisma.SortOrder
+  inputVersionSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
+  outputAssetIds?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -370,6 +394,10 @@ export type ActionReceiptWhereUniqueInput = Prisma.AtLeast<{
   version?: Prisma.StringFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringFilter<"ActionReceipt"> | string
   traceId?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
+  compiledPrompt?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
+  modelParams?: Prisma.JsonNullableFilter<"ActionReceipt">
+  inputVersionSnapshot?: Prisma.JsonNullableFilter<"ActionReceipt">
+  outputAssetIds?: Prisma.JsonNullableFilter<"ActionReceipt">
   createdAt?: Prisma.DateTimeFilter<"ActionReceipt"> | Date | string
 }, "id" | "receiptId">
 
@@ -392,6 +420,10 @@ export type ActionReceiptOrderByWithAggregationInput = {
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  compiledPrompt?: Prisma.SortOrderInput | Prisma.SortOrder
+  modelParams?: Prisma.SortOrderInput | Prisma.SortOrder
+  inputVersionSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
+  outputAssetIds?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.ActionReceiptCountOrderByAggregateInput
   _avg?: Prisma.ActionReceiptAvgOrderByAggregateInput
@@ -422,6 +454,10 @@ export type ActionReceiptScalarWhereWithAggregatesInput = {
   version?: Prisma.StringWithAggregatesFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringWithAggregatesFilter<"ActionReceipt"> | string
   traceId?: Prisma.StringNullableWithAggregatesFilter<"ActionReceipt"> | string | null
+  compiledPrompt?: Prisma.StringNullableWithAggregatesFilter<"ActionReceipt"> | string | null
+  modelParams?: Prisma.JsonNullableWithAggregatesFilter<"ActionReceipt">
+  inputVersionSnapshot?: Prisma.JsonNullableWithAggregatesFilter<"ActionReceipt">
+  outputAssetIds?: Prisma.JsonNullableWithAggregatesFilter<"ActionReceipt">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ActionReceipt"> | Date | string
 }
 
@@ -444,6 +480,10 @@ export type ActionReceiptCreateInput = {
   version?: string
   workspaceId: string
   traceId?: string | null
+  compiledPrompt?: string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -466,6 +506,10 @@ export type ActionReceiptUncheckedCreateInput = {
   version?: string
   workspaceId: string
   traceId?: string | null
+  compiledPrompt?: string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -488,6 +532,10 @@ export type ActionReceiptUpdateInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  compiledPrompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -510,6 +558,10 @@ export type ActionReceiptUncheckedUpdateInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  compiledPrompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -532,6 +584,10 @@ export type ActionReceiptCreateManyInput = {
   version?: string
   workspaceId: string
   traceId?: string | null
+  compiledPrompt?: string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -554,6 +610,10 @@ export type ActionReceiptUpdateManyMutationInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  compiledPrompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -576,6 +636,10 @@ export type ActionReceiptUncheckedUpdateManyInput = {
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  compiledPrompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  modelParams?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  inputVersionSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  outputAssetIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -598,6 +662,10 @@ export type ActionReceiptCountOrderByAggregateInput = {
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   traceId?: Prisma.SortOrder
+  compiledPrompt?: Prisma.SortOrder
+  modelParams?: Prisma.SortOrder
+  inputVersionSnapshot?: Prisma.SortOrder
+  outputAssetIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -623,6 +691,7 @@ export type ActionReceiptMaxOrderByAggregateInput = {
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   traceId?: Prisma.SortOrder
+  compiledPrompt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -644,6 +713,7 @@ export type ActionReceiptMinOrderByAggregateInput = {
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
   traceId?: Prisma.SortOrder
+  compiledPrompt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -672,6 +742,10 @@ export type ActionReceiptSelect<ExtArgs extends runtime.Types.Extensions.Interna
   version?: boolean
   workspaceId?: boolean
   traceId?: boolean
+  compiledPrompt?: boolean
+  modelParams?: boolean
+  inputVersionSnapshot?: boolean
+  outputAssetIds?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -694,6 +768,10 @@ export type ActionReceiptSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   version?: boolean
   workspaceId?: boolean
   traceId?: boolean
+  compiledPrompt?: boolean
+  modelParams?: boolean
+  inputVersionSnapshot?: boolean
+  outputAssetIds?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -716,6 +794,10 @@ export type ActionReceiptSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   version?: boolean
   workspaceId?: boolean
   traceId?: boolean
+  compiledPrompt?: boolean
+  modelParams?: boolean
+  inputVersionSnapshot?: boolean
+  outputAssetIds?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -738,10 +820,14 @@ export type ActionReceiptSelectScalar = {
   version?: boolean
   workspaceId?: boolean
   traceId?: boolean
+  compiledPrompt?: boolean
+  modelParams?: boolean
+  inputVersionSnapshot?: boolean
+  outputAssetIds?: boolean
   createdAt?: boolean
 }
 
-export type ActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "receiptHash" | "taskId" | "workflowRunId" | "connectorId" | "idempotencyKey" | "outcome" | "executedAt" | "response" | "errorCode" | "failureReason" | "retryable" | "durationMs" | "compensationStrategy" | "version" | "workspaceId" | "traceId" | "createdAt", ExtArgs["result"]["actionReceipt"]>
+export type ActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "receiptHash" | "taskId" | "workflowRunId" | "connectorId" | "idempotencyKey" | "outcome" | "executedAt" | "response" | "errorCode" | "failureReason" | "retryable" | "durationMs" | "compensationStrategy" | "version" | "workspaceId" | "traceId" | "compiledPrompt" | "modelParams" | "inputVersionSnapshot" | "outputAssetIds" | "createdAt", ExtArgs["result"]["actionReceipt"]>
 
 export type $ActionReceiptPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ActionReceipt"
@@ -765,6 +851,10 @@ export type $ActionReceiptPayload<ExtArgs extends runtime.Types.Extensions.Inter
     version: string
     workspaceId: string
     traceId: string | null
+    compiledPrompt: string | null
+    modelParams: runtime.JsonValue | null
+    inputVersionSnapshot: runtime.JsonValue | null
+    outputAssetIds: runtime.JsonValue | null
     createdAt: Date
   }, ExtArgs["result"]["actionReceipt"]>
   composites: {}
@@ -1207,6 +1297,10 @@ export interface ActionReceiptFieldRefs {
   readonly version: Prisma.FieldRef<"ActionReceipt", 'String'>
   readonly workspaceId: Prisma.FieldRef<"ActionReceipt", 'String'>
   readonly traceId: Prisma.FieldRef<"ActionReceipt", 'String'>
+  readonly compiledPrompt: Prisma.FieldRef<"ActionReceipt", 'String'>
+  readonly modelParams: Prisma.FieldRef<"ActionReceipt", 'Json'>
+  readonly inputVersionSnapshot: Prisma.FieldRef<"ActionReceipt", 'Json'>
+  readonly outputAssetIds: Prisma.FieldRef<"ActionReceipt", 'Json'>
   readonly createdAt: Prisma.FieldRef<"ActionReceipt", 'DateTime'>
 }
     

@@ -162,6 +162,12 @@ interface DbApprovalCheckpoint {
   policySnapshotVersion: string;
   requiredSigners?: string | null;
   signedList?: string | null;
+  // M4 content-factory 域扩展列（全可空）
+  entityType?: string | null;
+  entityId?: string | null;
+  requestedBy?: string | null;
+  reviewComment?: string | null;
+  checklist?: unknown;
 }
 
 function mapDbToCheckpoint(dbRecord: DbApprovalCheckpoint): HumanApprovalCheckpoint {
@@ -195,6 +201,14 @@ function mapDbToCheckpoint(dbRecord: DbApprovalCheckpoint): HumanApprovalCheckpo
     policySnapshotVersion: dbRecord.policySnapshotVersion,
     requiredSigners,
     signedList,
+    // M4 扩展列映射（checklist 为 Json 列，驱动层已反序列化为对象）
+    entityType: dbRecord.entityType ?? undefined,
+    entityId: dbRecord.entityId ?? undefined,
+    requestedBy: dbRecord.requestedBy ?? undefined,
+    reviewComment: dbRecord.reviewComment ?? undefined,
+    checklist: Array.isArray(dbRecord.checklist)
+      ? (dbRecord.checklist as HumanApprovalCheckpoint['checklist'])
+      : undefined,
   };
 }
 
@@ -264,6 +278,11 @@ export async function createApprovalCheckpoint(
           expiresAt: input.expiresAt,
           requiredSigners: input.requiredSigners ? JSON.stringify(input.requiredSigners) : null,
           signedList: input.requiredSigners ? JSON.stringify([]) : null,
+          // M4 扩展列落库
+          entityType: input.entityType ?? null,
+          entityId: input.entityId ?? null,
+          requestedBy: input.requestedBy ?? input.creator ?? null,
+          checklist: (input.checklist as Prisma.InputJsonValue) ?? null,
         },
       });
       // 写入审计日志（使用 APPROVAL_GRANTED + actor='ai-safety'，记录 AI 决策上下文）
@@ -306,6 +325,11 @@ export async function createApprovalCheckpoint(
       expiresAt: input.expiresAt,
       requiredSigners: input.requiredSigners ? JSON.stringify(input.requiredSigners) : null,
       signedList: input.requiredSigners ? JSON.stringify([]) : null,
+      // M4 扩展列落库
+      entityType: input.entityType ?? null,
+      entityId: input.entityId ?? null,
+      requestedBy: input.requestedBy ?? input.creator ?? null,
+      checklist: (input.checklist as Prisma.InputJsonValue) ?? null,
     },
   });
 
@@ -330,7 +354,7 @@ export async function createApprovalCheckpoint(
  */
 export async function decideApprovalCheckpoint(
   checkpointId: string,
-  decision: 'approved' | 'rejected',
+  decision: 'approved' | 'rejected' | 'changes_requested',
   decidedBy: string,
   reasonOrDeps?: string | ApprovalDeps,
   deps?: ApprovalDeps,
@@ -421,6 +445,7 @@ export async function decideApprovalCheckpoint(
         decision: 'rejected',
         decidedAt: new Date(),
         decidedBy,
+        reviewComment: reason,
       },
     });
 
@@ -452,6 +477,43 @@ export async function decideApprovalCheckpoint(
     // v3.44.03-dev: 联动拒绝 L4 SkillBinding（pending → rejected）
     await rejectSkillBindingByApproval(checkpointId, decidedBy);
 
+    // M2-B: 联动同步 Brief 裁决状态（targetKind=brief → rejected）
+    await syncBriefDecisionByApproval(checkpointId, decidedBy, 'rejected');
+
+    // M4: 联动同步 PublishTask 发布审核状态（targetKind=publish → rejected）
+    await syncPublishDecisionByApproval(checkpointId, decidedBy, 'rejected');
+
+    return mapDbToCheckpoint(updatedRecord);
+  }
+
+  // 4.5 M4 退回修订分支：changes_requested（终态；发布审核等场景由审批人发起）
+  // 语义：审批点以 changes_requested 终结，业务实体（如 PublishTask）由联动层回退到可修订状态
+  if (decision === 'changes_requested') {
+    const updatedRecord = await prisma.approvalCheckpoint.update({
+      where: { checkpointId },
+      data: {
+        decision: 'changes_requested',
+        decidedAt: new Date(),
+        decidedBy,
+        reviewComment: reason,
+      },
+    });
+
+    await activeDeps.writeAuditLog({
+      actor: decidedBy,
+      action: AuditAction.APPROVAL_DECISION,
+      targetType: 'approval',
+      targetId: checkpointId,
+      detail: `审批决策: [changes_requested]。${reason ? `修订意见: ${reason}。` : ''}审批摘要: ${checkpoint.actionSummary}`,
+      riskLevel: RISK_LEVEL_MAP[checkpoint.riskLevel] || 'medium',
+      workspaceId: checkpoint.workspaceId,
+      workflowRunId: checkpoint.workflowRunId ?? undefined,
+      contextSnapshot: { checkpointId, decidedBy, reason },
+    });
+
+    // M4: 联动同步 PublishTask 发布审核状态（targetKind=publish → changes_requested，任务回退 DRAFT）
+    await syncPublishDecisionByApproval(checkpointId, decidedBy, 'changes_requested');
+
     return mapDbToCheckpoint(updatedRecord);
   }
 
@@ -474,6 +536,7 @@ export async function decideApprovalCheckpoint(
           decidedAt: new Date(),
           decidedBy,
           signedList: JSON.stringify(newSigned),
+          reviewComment: reason,
         },
       });
 
@@ -521,6 +584,12 @@ export async function decideApprovalCheckpoint(
       // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
       await activateSkillBindingByApproval(checkpointId, decidedBy);
 
+      // M2-B: 联动同步 Brief 裁决状态（targetKind=brief → approved）
+      await syncBriefDecisionByApproval(checkpointId, decidedBy, 'approved');
+
+      // M4: 联动同步 PublishTask 发布审核状态（targetKind=publish → approved）
+      await syncPublishDecisionByApproval(checkpointId, decidedBy, 'approved');
+
       return mapDbToCheckpoint(updatedRecord);
     } else {
       // 还有人未签名 → 记录当前签名，保持 pending 状态
@@ -553,6 +622,7 @@ export async function decideApprovalCheckpoint(
         decision: 'approved',
         decidedAt: new Date(),
         decidedBy,
+        reviewComment: reason,
       },
     });
 
@@ -599,6 +669,12 @@ export async function decideApprovalCheckpoint(
 
     // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
     await activateSkillBindingByApproval(checkpointId, decidedBy);
+
+    // M2-B: 联动同步 Brief 裁决状态（targetKind=brief → approved）
+    await syncBriefDecisionByApproval(checkpointId, decidedBy, 'approved');
+
+    // M4: 联动同步 PublishTask 发布审核状态（targetKind=publish → approved）
+    await syncPublishDecisionByApproval(checkpointId, decidedBy, 'approved');
 
     return mapDbToCheckpoint(updatedRecord);
   }
@@ -737,6 +813,78 @@ async function rejectSkillBindingByApproval(
         error: err instanceof Error ? err.message : String(err),
       })
     }
+  }
+}
+
+/**
+ * M2-B: 审批落决后同步 Brief 裁决状态（targetKind=brief）。
+ *
+ * - 仅作用于 inputSnapshot.targetKind === 'brief' 且含 briefId 的 checkpoint
+ * - approved → brief.status='approved'（保留）；rejected → brief.status='rejected'（驳回）
+ * - 状态同步复用 content-factory 的 applyBriefDecision（幂等：同决返回 / 异决 409）
+ * - 0 个命中是合法的（审批流可能与 Brief 无关）
+ * - 任何错误不阻断审批主流程（仅 warn 日志；decideBriefViaApproval 有补偿兜底）
+ */
+async function syncBriefDecisionByApproval(
+  checkpointId: string,
+  decidedBy: string,
+  decision: 'approved' | 'rejected',
+): Promise<void> {
+  try {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { workspaceId: true, inputSnapshot: true },
+    });
+    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
+    if (!checkpoint || inputSnapshot?.targetKind !== 'brief') return;
+    const briefId = inputSnapshot.briefId;
+    if (typeof briefId !== 'string' || briefId.length === 0) return;
+
+    const { applyBriefDecision } = await import('./content-factory/brief-service');
+    await applyBriefDecision(checkpoint.workspaceId, briefId, decision);
+  } catch (err) {
+    console.warn('[approval] syncBriefDecisionByApproval failed (non-blocking)', {
+      checkpointId,
+      decidedBy,
+      decision,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * M4: 审批落决后同步 PublishTask 发布审核状态（targetKind=publish）。
+ *
+ * - 仅作用于 inputSnapshot.targetKind === 'publish' 且含 publishTaskId 的 checkpoint
+ * - approved → task.status='READY'（可排期）；rejected → 'CANCELLED'；changes_requested → 回退 'DRAFT'
+ * - 状态同步复用 content-factory 的 applyPublishDecision（幂等：同决返回 / 非法流转 400）
+ * - 0 个命中是合法的（审批流可能与 PublishTask 无关）
+ * - 任何错误不阻断审批主流程（仅 warn 日志；decidePublishViaApproval 有补偿兜底）
+ */
+async function syncPublishDecisionByApproval(
+  checkpointId: string,
+  decidedBy: string,
+  decision: 'approved' | 'rejected' | 'changes_requested',
+): Promise<void> {
+  try {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { workspaceId: true, inputSnapshot: true },
+    });
+    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
+    if (!checkpoint || inputSnapshot?.targetKind !== 'publish') return;
+    const publishTaskId = inputSnapshot.publishTaskId;
+    if (typeof publishTaskId !== 'string' || publishTaskId.length === 0) return;
+
+    const { applyPublishDecision } = await import('./content-factory/publish-service');
+    await applyPublishDecision(checkpoint.workspaceId, publishTaskId, decision, decidedBy);
+  } catch (err) {
+    console.warn('[approval] syncPublishDecisionByApproval failed (non-blocking)', {
+      checkpointId,
+      decidedBy,
+      decision,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 

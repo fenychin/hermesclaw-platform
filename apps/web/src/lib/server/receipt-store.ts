@@ -17,7 +17,7 @@
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { ActionReceipt as ActionReceiptRow, Prisma } from "@/generated/prisma-v3/client"
+import { Prisma, type ActionReceipt as ActionReceiptRow } from "@/generated/prisma-v3/client"
 import type { ActionReceipt as ActionReceiptContract } from "@orrix/agent-os/event-contracts"
 
 // ─── 写入 ────────────────────────────────────────────────────────────────
@@ -40,10 +40,35 @@ export interface StoreReceiptInput {
   workspaceId: string
   // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId / AuditLog.traceId 对齐）
   traceId?: string
+  // M3-B content-factory 域扩展（全可空，legacy workflow 回执不受影响；快照列写后禁 update）
+  compiledPrompt?: string
+  modelParams?: Record<string, unknown>
+  inputVersionSnapshot?: Record<string, unknown>
+  outputAssetIds?: string[]
 }
 
-/** 生成回执哈希（SHA-256），用于不可篡改验证 */
-export function generateReceiptHash(input: {
+/**
+ * Canonical JSON：递归按键名排序后序列化。
+ *
+ * 背景：response 存 PG jsonb，读取时键序被按（key 长度, 字节序）重排，与写入时
+ * 的对象构造序不同；直序 JSON.stringify 键序敏感，导致写读两侧 hash 不一致
+ * （M3-B E2E 场景 2 hashValid=false 实证）。键序稳定化后 hash 只依赖键值集合，
+ * 与 jsonb 重排彻底解耦。
+ */
+function canonicalStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value) ?? "null"
+  }
+  if (value instanceof Date) return JSON.stringify(value.toISOString())
+  if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(",")}]`
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalStringify(v)}`).join(",")}}`
+}
+
+/** 构造 hash 输入的规范形态（executedAt 统一 ISO 字符串，undefined 键省略，与 legacy 行为一致） */
+function receiptHashPayload(input: {
   receiptId: string
   taskId: string
   workflowRunId: string
@@ -52,9 +77,8 @@ export function generateReceiptHash(input: {
   executedAt: string | Date
   response?: Record<string, unknown>
   errorCode?: string
-  // traceId 不进哈希：trace 是追溯 ID，本身可在审计体系内独立校验
-}): string {
-  const payload = JSON.stringify({
+}): Record<string, unknown> {
+  return {
     receiptId: input.receiptId,
     taskId: input.taskId,
     workflowRunId: input.workflowRunId,
@@ -66,7 +90,37 @@ export function generateReceiptHash(input: {
         : input.executedAt,
     response: input.response,
     errorCode: input.errorCode,
-  })
+  }
+}
+
+/** legacy v1：直序 JSON.stringify（PG jsonb 键序重排下写读不对称，仅保留用于存量回执核验兼容） */
+function legacyReceiptHash(input: {
+  receiptId: string
+  taskId: string
+  workflowRunId: string
+  connectorId: string
+  outcome: string
+  executedAt: string | Date
+  response?: Record<string, unknown>
+  errorCode?: string
+}): string {
+  const payload = JSON.stringify(receiptHashPayload(input))
+  return createHash("sha256").update(payload).digest("hex").slice(0, 16)
+}
+
+/** 生成回执哈希（SHA-256 canonical 前 16 字符），用于不可篡改验证 */
+export function generateReceiptHash(input: {
+  receiptId: string
+  taskId: string
+  workflowRunId: string
+  connectorId: string
+  outcome: string
+  executedAt: string | Date
+  response?: Record<string, unknown>
+  errorCode?: string
+  // traceId 不进哈希：trace 是追溯 ID，本身可在审计体系内独立校验
+}): string {
+  const payload = canonicalStringify(receiptHashPayload(input))
   return createHash("sha256").update(payload).digest("hex").slice(0, 16)
 }
 
@@ -95,7 +149,9 @@ export function verifyReceiptHash(row: {
   if (!row.receiptHash) {
     return { valid: false, reason: "receiptHash 缺失", computed: "", stored: null };
   }
-  const computed = generateReceiptHash({
+  // 双算法核验：新回执为 canonical（键序稳定化，jsonb 重排免疫）；存量回执为
+  // legacy 直序算法——依次尝试，保证存量核验结果不因算法轮换而回退（true→false）
+  const hashInput = {
     receiptId: row.receiptId,
     taskId: row.taskId,
     workflowRunId: row.workflowRunId,
@@ -104,8 +160,10 @@ export function verifyReceiptHash(row: {
     executedAt: row.executedAt,
     response: row.response ?? undefined,
     errorCode: row.errorCode ?? undefined,
-  });
-  if (computed !== row.receiptHash) {
+  };
+  const computed = generateReceiptHash(hashInput);
+  const computedLegacy = legacyReceiptHash(hashInput);
+  if (computed !== row.receiptHash && computedLegacy !== row.receiptHash) {
     return {
       valid: false,
       reason: "receiptHash 与 payload 不一致（疑似篡改）",
@@ -148,6 +206,13 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       workspaceId: input.workspaceId,
       // M11.1 发现#3：端到端 traceId 透传到 ActionReceipt
       traceId: input.traceId ?? null,
+      // M3-B content-factory 域扩展列（全可空透传，taskId 承载 GenerationJob.id；可空 Json 列 null 语义走 DbNull）
+      compiledPrompt: input.compiledPrompt ?? null,
+      modelParams: input.modelParams ? (input.modelParams as Prisma.InputJsonValue) : Prisma.DbNull,
+      inputVersionSnapshot: input.inputVersionSnapshot
+        ? (input.inputVersionSnapshot as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      outputAssetIds: input.outputAssetIds ? (input.outputAssetIds as Prisma.InputJsonValue) : Prisma.DbNull,
     },
   })
 

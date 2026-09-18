@@ -78,7 +78,7 @@ export async function parseProductPage(
       workspaceId,
       workflowRunId: input.workflowRunId ?? null,
       sourceUrl: input.sourceUrl,
-      title: `${platform} 商品（SIMULATED 标题）`,
+      title: `${platform} 商品（演示数据，非真实商品）`,
       price: "",
       currency: "USD",
       sellingPoints: sellingPoints as unknown as Prisma.InputJsonValue,

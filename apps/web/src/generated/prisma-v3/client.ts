@@ -810,6 +810,59 @@ export type VoiceProfile = Prisma.VoiceProfileModel
  */
 export type BrandKit = Prisma.BrandKitModel
 /**
+ * Model Product
+ * 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
+ * 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。
+ * 与 ProductSnapshot 职责区分：ProductSnapshot 是 workflow 运行时的商品页证据快照；
+ * Product 是可复用的商品主数据（卖点/目标用户/CTA），供 P3+ 内容生成链路引用。
+ */
+export type Product = Prisma.ProductModel
+/**
+ * Model Asset
+ * 内容工厂 v2 · M1 素材资产：文件元信息 + 授权状态硬门禁。
+ * 数据规则：未声明授权（licenseStatus=undecided/rejected）的素材不可用于
+ * 生产任务——service 层 assertAssetUsable() 硬门禁（P4/P5 校验链输入）。
+ * 存储复用 lib/server/growth/media-storage（local/oss 可插拔），本模型只存元信息。
+ */
+export type Asset = Prisma.AssetModel
+/**
+ * Model IndustryPack
+ * 内容工厂 v2 · M2-A 行业工作流包：模板合同的行业归属容器。
+ * 数据规则：MVP 内置两个系统 Pack（foreign-trade-growth / ecommerce-performance），
+ * code 唯一且不可变；Pack 受 CreativeTemplate FK RESTRICT 保护，不提供删除入口。
+ */
+export type IndustryPack = Prisma.IndustryPackModel
+/**
+ * Model CreativeTemplate
+ * 内容工厂 v2 · M2-A 创意模板：从「视觉封面」升级为「可执行创意合同」。
+ * 数据规则：requiredSlots/optionalSlots/outputContract/policy 为结构化 JSON 合同，
+ * 入库前经 template-contract.ts Zod 校验（非法拒绝入库，不允许自由文本 Prompt）；
+ * policy 三基线强制：版权声明 / 品牌露出规则 / human_review_required=true；
+ * 状态机 draft -> published -> archived，published 后内容不可修改。
+ */
+export type CreativeTemplate = Prisma.CreativeTemplateModel
+/**
+ * Model Campaign
+ * 内容工厂 v2 · M2-B 内容战役：从「一个商品」到「可审核内容战役」的容器。
+ * 数据规则：brandKitId/industryPackId 必填（DB 层 FK RESTRICT）；productIds 为
+ * JSON string[]（一个或多个 Product，服务层校验存在且未归档，无 FK 与 channels
+ * 词表 JSON 风格对齐）；businessGoal 四值白名单由服务层校验；status 走 9 态状态机，
+ * 服务层 assertTransition 是唯一写入口（前端只读，R1）。
+ */
+export type Campaign = Prisma.CampaignModel
+/**
+ * Model CreativeBrief
+ * 内容工厂 v2 · M2-B 创意简报：策略编排输出的结构化创意角度草案（3 草案/人工裁决）。
+ * 数据规则：策略输出 9 要素平铺（hook/keyMessage/proof/cta/channelSpec/riskNotes/
+ * templateId + strategyOutput 快照含内容目标/目标受众/推荐模板/热点参考摘要）；
+ * 追溯链四版本快照（inputProductVersion/inputBrandKitVersion/templateVersion/
+ * strategyProviderVersion）为 GenerationReceipt（P5）的前置；合规链：生成必过
+ * checkBrandCompliance，命中禁用词重试一次，仍命中则 status=failed（留痕 + 审计）。
+ * status 语义：draft（草案）/ approved（人工保留）/ rejected（人工驳回）/
+ * failed（合规拦截）——小写对齐审批 decide 语义。
+ */
+export type CreativeBrief = Prisma.CreativeBriefModel
+/**
  * Model RenderProfile
  * 
  */
@@ -844,6 +897,21 @@ export type GeneratedImage = Prisma.GeneratedImageModel
  */
 export type VideoScript = Prisma.VideoScriptModel
 /**
+ * Model GenerationJob
+ * 内容工厂 v2 · M3-B 生成任务：可替换模型供应商的生成编排最小单元。
+ * 数据规则：状态机 QUEUED -> RUNNING -> SUCCEEDED | FAILED | CANCELLED
+ * （GenerationOrchestrator 是唯一写入口，前端只读——R1）；
+ * idempotencyKey 复合唯一（同 workspace 内幂等：重复派发返回原 Job，不重复执行/扣费）；
+ * inputSnapshot 为不可变输入快照（compiledPrompt + inputVersionSnapshot +
+ * providerOptions，写后禁 update）；costEstimate 入队前经 checkBudget 熔断，
+ * 超限拒绝入队并留审计；outputAssetIds 指向 Asset（JSON string[]，无 FK，
+ * 服务层校验存在性）；RUNNING 超过 deadlineAt 由 stale 判死 cron 置
+ * FAILED(JOB_TIMEOUT)（自研轻量编排：重启后孤儿 RUNNING 由 cron 收尸，
+ * 用户手动 retry 续跑）。jobType 词表：image / video / voice / subtitle /
+ * cover / compose。重新生成 = 新 Job（新 idempotencyKey）+ 版本链，非原地改写。
+ */
+export type GenerationJob = Prisma.GenerationJobModel
+/**
  * Model ShotCandidate
  * 
  */
@@ -873,6 +941,63 @@ export type CoverImage = Prisma.CoverImageModel
  * 
  */
 export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
+/**
+ * Model PublishTask
+ * 内容工厂 v2 · M4 发布任务：经审批的内容进入发布/导出流程的最小单元。
+ * 数据规则：状态机 DRAFT -> READY -> SCHEDULED -> PUBLISHED | FAILED | CANCELLED
+ * （publish-service assertTransition 是唯一写入口，非法流转 400 + 审计——R4）；
+ * 创建前置门禁：①关联审批点已 approved（未审批 400）②三拦截全过
+ * （assertAssetUsable / checkBrandCompliance / 品牌信息完整性，任一失败 400 +
+ * 结构化 failureReason）；FAILED -> SCHEDULED 为唯一重试路径（retryCount 递增）。
+ * 发布文案默认取 VideoScript（title/publishCopy/tags），创建后可编辑。
+ * channel 词表：export（导出包）/ mock（模拟发布）；真实渠道连接器留 P10 后扩展。
+ */
+export type PublishTask = Prisma.PublishTaskModel
+/**
+ * Model ExportPackage
+ * 内容工厂 v2 · M4 导出包：发布任务的可下载 zip 真产物（MVP 的"发布"实体）。
+ * 一次 PublishTask 可多次导出（修改后重新打包），每次导出留独立审计链；
+ * bundleKey 走 media-storage（local: public/uploads，OSS: 对应 bucket）；
+ * manifest 为包清单（files: [{ path, assetId?, bytes }] + title/caption/hashtags/
+ * locale/channel/notes），下载走 bundleUrl（curl 200 验证）。
+ */
+export type ExportPackage = Prisma.ExportPackageModel
+/**
+ * Model PerformanceMetric
+ * 内容工厂 v2 · M5 表现指标：一次发布（PublishTask）的渠道数据回流实体
+ * （把一次发布转化为可比较、可归因、可指导下一轮内容生产的数据资产）。
+ * 数据规则：
+ * - 唯一键 (publishTaskId, metricDate, source)：同源同日重复导入 409，
+ * 覆盖导入需显式 confirmOverwrite（覆盖前旧值记入审计 metadata）。
+ * - ctr 为计算列：服务层按 clicks/impressions 写入（impressions=0 → null），
+ * 导入入参不含 ctr（注入 6：CTR=clicks/impressions）。
+ * - 校验：数值字段负数一律 400；比率字段（watch3sRate/completionRate）∈ [0,1]
+ * （验收增补：空数据与异常数据）。
+ * - attribution：导入时沿 PublishTask→VideoScript→CreativeBrief→Template /
+ * contentAssetIds→Asset 软引用链解析的归因快照（导入时刻冻结，写后禁 update），
+ * links[] 携带每环 resolved/missing 状态（注入 3：先断言链完整再写计算逻辑）。
+ * - source 词表：csv（CSV 导入）/ mock（DeterministicMockMetricsProvider）；
+ * 真实广告平台 API 不在首期强制接入（正文第 3 条）。
+ */
+export type PerformanceMetric = Prisma.PerformanceMetricModel
+/**
+ * Model Experiment
+ * 内容工厂 v2 · M5 实验：把同一 Campaign 内可比较的多组发布变成可归因实验
+ * （假设 → 变体圈选 → 胜出判定 → 三分离复盘 → 下一轮建议）。
+ * 数据规则：
+ * - variants：变体定义数组 [{ id, name, dimension, value, publishTaskIds,
+ * metricsSummary?, sampleSize? }]，dimension ∈ template / creativeAngle /
+ * hook / channel / locale / assetVersion（正文第 4 条对比维度六词表）；
+ * publishTaskIds 由服务层按 PerformanceMetric.attribution 圈选（可显式追加）。
+ * - 状态机 DRAFT → CONCLUDED（concludeExperiment 唯一出口）：胜出判定 =
+ * primaryMetric 占比对比 + 最小样本量阈值（注入 6，方法写入 decisionReason）；
+ * 平票或样本不足 → winningVariantId=null + decisionReason 说明。
+ * - retrospective 三分离硬 schema（注入 1）：{ facts[], inferences[], hypotheses[] }
+ * 三段各自 zod 校验，UI 分区渲染，禁止混排成一段自然语言。
+ * - 下一轮建议（注入 5）：一键创建 = 新建 Round N Campaign（DRAFT→PLANNED）+
+ * generateBriefs 注入复盘信号（进 P3 人工确认流，不自动生产）。
+ */
+export type Experiment = Prisma.ExperimentModel
 /**
  * Model CuratedPlugin
  * 插件市场：精选清单运行时覆盖层（external-plugins.json seed + CuratedPlugin 覆盖）

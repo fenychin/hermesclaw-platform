@@ -86,6 +86,8 @@ export interface WriteAuditLogInput {
   automationLevel?: AutomationLevel
   /** 触发来源（与 CreateAuditEntryInput 对齐） */
   triggeredBy?: TriggeredBy
+  /** 内容工厂（Prompt 0）：关键输入 sha256 摘要——同输入重放追溯/幂等审计 */
+  inputHash?: string
 }
 
 // ==============================
@@ -111,6 +113,8 @@ export interface CreateAuditEntryInput {
   workflowRunId?: string
   /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯） */
   traceId?: string
+  /** 内容工厂（Prompt 0）：关键输入 sha256 摘要——同输入重放追溯/幂等审计 */
+  inputHash?: string
 }
 
 /** createAuditEntry() 返回值 */
@@ -199,6 +203,8 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
         contextSnapshot: (Object.keys(rawSnap).length > 0 ? rawSnap : null) as Prisma.InputJsonValue,
         workflowRunId: input.workflowRunId ?? null,
         traceId: input.traceId ?? null,
+        // 内容工厂（Prompt 0）：inputHash 落库（可空）
+        inputHash: input.inputHash ?? null,
         // 与 CreateAuditEntryInput 对齐：写入 automationLevel / triggeredBy 顶层字段
         automationLevel: input.automationLevel ?? null,
         triggeredBy: input.triggeredBy ?? undefined,
@@ -287,6 +293,8 @@ export async function createAuditEntry(
         status: "pending",
         workflowRunId: input.workflowRunId ?? null,
         traceId: input.traceId ?? null,
+        // 内容工厂（Prompt 0）：inputHash 落库（可空）
+        inputHash: input.inputHash ?? null,
       },
     })
     return { auditId: record.id, ok: true }

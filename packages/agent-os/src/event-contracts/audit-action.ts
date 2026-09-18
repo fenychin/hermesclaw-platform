@@ -560,6 +560,111 @@ export const AuditAction = {
   GROWTH_PROSPECT_IMPORT: "growth.prospect.import",
   /** 线索可解释评分 */
   GROWTH_PROSPECT_SCORE: "growth.prospect.score",
+
+  // ─── Content Factory（内容工厂，Prompt 0 声明 — 审计动作全集，R3：禁止万能枚举）───
+  /** 营销活动创建 */
+  GROWTH_CAMPAIGN_CREATE: "growth.campaign.create",
+  /** 营销活动更新 */
+  GROWTH_CAMPAIGN_UPDATE: "growth.campaign.update",
+  /** Brief 生成（活动 → 创作简报） */
+  GROWTH_BRIEF_GENERATE: "growth.brief.generate",
+  /** Brief 人工编辑（M2-B：草案字段修订） */
+  GROWTH_BRIEF_UPDATE: "growth.brief.update",
+  /** 促销脚本生成（卖点证据引用；M3-A 起 content-factory 域接线） */
+  GROWTH_SCRIPT_GENERATE: "growth.script.generate",
+  /** 脚本人工编辑（M3-A：草案字段修订，版本递增） */
+  GROWTH_SCRIPT_UPDATE: "growth.script.update",
+  /** 脚本整体批准（M3-A：ensure-then-decide，checkpoint acp-script-{id}） */
+  GROWTH_SCRIPT_APPROVE: "growth.script.approve",
+  /** 分镜更新 */
+  GROWTH_STORYBOARD_UPDATE: "growth.storyboard.update",
+  /** 分镜审批通过 */
+  GROWTH_STORYBOARD_APPROVE: "growth.storyboard.approve",
+  /** 参考内容解析（M3-A：仅结构化摘要/字幕输入，输出含防复刻 adaptationConstraints） */
+  GROWTH_REFERENCE_ANALYZE: "growth.reference.analyze",
+  /** 媒体任务派发（OpenClaw 工单） */
+  GROWTH_JOB_DISPATCH: "growth.job.dispatch",
+  /** 媒体任务成功 */
+  GROWTH_JOB_SUCCEED: "growth.job.succeed",
+  /** 媒体任务失败（结构化 failureReason） */
+  GROWTH_JOB_FAIL: "growth.job.fail",
+  /** 媒体任务取消 */
+  GROWTH_JOB_CANCEL: "growth.job.cancel",
+  /** 媒体任务重试 */
+  GROWTH_JOB_RETRY: "growth.job.retry",
+  /** 图像生成（Mock-first Provider Adapter） */
+  GROWTH_IMAGE_GENERATE: "growth.image.generate",
+  /** 素材入库 */
+  GROWTH_ASSET_UPLOAD: "growth.asset.upload",
+  /** 素材更新（M1 品牌上下文层：授权声明等） */
+  GROWTH_ASSET_UPDATE: "growth.asset.update",
+  /** 素材归档 */
+  GROWTH_ASSET_ARCHIVE: "growth.asset.archive",
+  /** Product Card 创建（M1 品牌上下文层） */
+  GROWTH_PRODUCT_CREATE: "growth.product.create",
+  /** 商品快照导入/解析 */
+  GROWTH_PRODUCT_IMPORT: "growth.product.import",
+  /** 商品快照更新 */
+  GROWTH_PRODUCT_UPDATE: "growth.product.update",
+  /** Product Card 归档（M1 品牌上下文层） */
+  GROWTH_PRODUCT_ARCHIVE: "growth.product.archive",
+  /** BrandKit 创建（M1 品牌上下文层） */
+  GROWTH_BRANDKIT_CREATE: "growth.brandkit.create",
+  /** BrandKit 更新（品牌资产包） */
+  GROWTH_BRANDKIT_UPDATE: "growth.brandkit.update",
+  /** BrandKit 归档（软删除） */
+  GROWTH_BRANDKIT_ARCHIVE: "growth.brandkit.archive",
+  /** 创意模板创建（M2-A 模板合同层） */
+  GROWTH_TEMPLATE_CREATE: "growth.template.create",
+  /** 创意模板更新（M2-A：仅 draft 可改） */
+  GROWTH_TEMPLATE_UPDATE: "growth.template.update",
+  /** 模板发布 */
+  GROWTH_TEMPLATE_PUBLISH: "growth.template.publish",
+  /** 模板归档 */
+  GROWTH_TEMPLATE_ARCHIVE: "growth.template.archive",
+  /** 审批请求创建（ApprovalCheckpoint 预记录） */
+  GROWTH_APPROVAL_REQUEST: "growth.approval.request",
+  /** 审批裁决（通过/驳回，含理由） */
+  GROWTH_APPROVAL_DECIDE: "growth.approval.decide",
+  /** 内容发布（渠道投递） */
+  GROWTH_PUBLISH: "growth.publish",
+  // ─── M4 波扩展（2026-09-17）：PublishTask 状态机全流转审计（对齐 growth.job.* 命名先例）───
+  /** PublishTask 创建（含三件套门禁结果快照） */
+  GROWTH_PUBLISH_TASK_CREATE: "growth.publish.task.create",
+  /** PublishTask 内容编辑（仅 DRAFT 可改） */
+  GROWTH_PUBLISH_TASK_UPDATE: "growth.publish.task.update",
+  /** PublishTask 状态流转（assertTransition 唯一写入口；detail 记 from → to 与触发原因） */
+  GROWTH_PUBLISH_TASK_TRANSITION: "growth.publish.task.transition",
+  /** PublishTask 排期（READY → SCHEDULED，审批 approved 门禁） */
+  GROWTH_PUBLISH_TASK_SCHEDULE: "growth.publish.task.schedule",
+  /** PublishTask 发布成功（SCHEDULED → PUBLISHED，含回执摘要） */
+  GROWTH_PUBLISH_TASK_SUCCEED: "growth.publish.task.succeed",
+  /** PublishTask 发布失败（SCHEDULED → FAILED，结构化 failureReason） */
+  GROWTH_PUBLISH_TASK_FAIL: "growth.publish.task.fail",
+  /** PublishTask 失败重试（FAILED → SCHEDULED） */
+  GROWTH_PUBLISH_TASK_RETRY: "growth.publish.task.retry",
+  /** PublishTask 取消 */
+  GROWTH_PUBLISH_TASK_CANCEL: "growth.publish.task.cancel",
+  /** M4：Mock Publisher 提交发布（提交动作独立于回执落库审计） */
+  GROWTH_PUBLISH_TASK_SUBMIT: "growth.publish.task.submit",
+  /** M4：Export Package 打包落库（区别于通用 growth.export） */
+  GROWTH_EXPORT_PACKAGE_CREATE: "growth.export.package.create",
+  // ─── M5 波扩展（2026-09-17）：数据回流、实验与复盘（复用既有 growth.metrics.import /
+  // growth.experiment.create / growth.experiment.conclude，R3 禁止万能枚举故动作分立）───
+  /** M5：DeterministicMockMetricsProvider 指标同步（区别于人工 CSV 导入，source=mock） */
+  GROWTH_METRICS_MOCK_SYNC: "growth.metrics.mock.sync",
+  /** M5：覆盖导入（显式 confirmOverwrite，旧值记入 metadata） */
+  GROWTH_METRICS_OVERWRITE: "growth.metrics.overwrite",
+  /** M5：实验复盘 → 一键下一轮（新建 Round N Campaign + generateBriefs 注入复盘信号） */
+  GROWTH_EXPERIMENT_NEXT_ROUND: "growth.experiment.next.round",
+  /** 内容导出 */
+  GROWTH_EXPORT: "growth.export",
+  /** 表现数据导入（投放回流指标） */
+  GROWTH_METRICS_IMPORT: "growth.metrics.import",
+  /** 实验创建（A/B） */
+  GROWTH_EXPERIMENT_CREATE: "growth.experiment.create",
+  /** 实验结论 */
+  GROWTH_EXPERIMENT_CONCLUDE: "growth.experiment.conclude",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

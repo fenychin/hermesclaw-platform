@@ -7,8 +7,21 @@ import {
 /** HumanApprovalCheckpoint 独立契约版本。 */
 export const HUMAN_APPROVAL_CHECKPOINT_VERSION = "1.0.0"
 
-export const ApprovalDecisionSchema = z.enum(['pending', 'approved', 'rejected', 'expired', 'auto-approved'])
+// M4 波扩展：新增 'changes_requested'（退回修订，终态；发布审核场景由审批人发起）
+export const ApprovalDecisionSchema = z.enum(['pending', 'approved', 'rejected', 'changes_requested', 'expired', 'auto-approved'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>
+
+/**
+ * M4：发布前检查清单单项（随审批点快照落库，评审人据此核验）。
+ * status 语义：pending=未核验 / passed=已通过 / failed=不通过 / skipped=不适用
+ */
+export const ApprovalChecklistItemSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  status: z.enum(['pending', 'passed', 'failed', 'skipped']),
+  detail: z.string().optional(),
+})
+export type ApprovalChecklistItem = z.infer<typeof ApprovalChecklistItemSchema>
 
 /** 审批检查点状态（保持向后兼容）。 */
 export const ApprovalStatusSchema = ApprovalDecisionSchema
@@ -53,6 +66,11 @@ export const ApprovalTriggerReason = {
   EVAL_WINDOW_ADAPTIVE: 'eval.window.adaptive',
   /** 能力晋升（scorecard 门禁通过后请求生命周期晋升） */
   CAPABILITY_PROMOTION: 'capability.promotion',
+  /** 内容工厂创意草案人工裁决（M2-B：保留/驳回，必须人类执行） */
+  BRIEF_DECISION_REVIEW: 'brief.decision.review',
+  // M4 波扩展（2026-09-17）
+  /** 内容工厂发布审核（M4：approved 放行 / changes_requested 退回修订 / rejected 撤销；riskLevel=high 强制自审隔离） */
+  PUBLISH_REVIEW: 'publish.review',
 } as const
 
 export type ApprovalTriggerReason = (typeof ApprovalTriggerReason)[keyof typeof ApprovalTriggerReason]
@@ -72,6 +90,8 @@ export const ApprovalTriggerReasonSchema = z.enum([
   ApprovalTriggerReason.MEMORY_POLICY_CHANGE,
   ApprovalTriggerReason.EVAL_WINDOW_ADAPTIVE,
   ApprovalTriggerReason.CAPABILITY_PROMOTION,
+  ApprovalTriggerReason.BRIEF_DECISION_REVIEW,
+  ApprovalTriggerReason.PUBLISH_REVIEW,
 ])
 
 /**
@@ -119,6 +139,17 @@ export const HumanApprovalCheckpointSchema = z.object({
   requiredSigners: z.array(z.string()).optional(),
   /** 已签字人列表 */
   signedList: z.array(z.string()).optional(),
+  // ─── M4 波扩展（全 optional，向后兼容；旧数据为空时走 AuditLog 反查回退）───
+  /** 审批发起人（发布审核自审隔离依据；旧数据可空） */
+  requestedBy: z.string().optional(),
+  /** 审批意见（approve/reject/changes_requested 附言，落库为 reviewComment 列） */
+  reviewComment: z.string().optional(),
+  /** 发布前检查清单快照（[{ key, label, status, detail? }]） */
+  checklist: z.array(ApprovalChecklistItemSchema).optional(),
+  /** 业务实体类型（brief / script / storyboard / master / publish） */
+  entityType: z.string().optional(),
+  /** 业务实体 ID（与 entityType 成对，支持按实体检索审批点） */
+  entityId: z.string().optional(),
   /** 契约版本 */
   version: z.string().optional(),
 })

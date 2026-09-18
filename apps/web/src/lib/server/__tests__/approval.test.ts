@@ -546,6 +546,7 @@ describe("Approval Engine Tests", () => {
           decision: "rejected",
           decidedAt: expect.any(Date),
           decidedBy: "signer2@example.com",
+          reviewComment: "Veto reason",
         },
       });
       expect(result.decision).toBe("rejected");
@@ -554,6 +555,81 @@ describe("Approval Engine Tests", () => {
         actor: "signer2@example.com",
         detail: expect.stringContaining("拒绝原因: Veto reason"),
       }));
+    });
+  });
+
+  // M4：changes_requested 退回修订分支（发布审核场景）
+  describe("decideApprovalCheckpoint — changes_requested", () => {
+    it("以 changes_requested 终结审批点并落库 reviewComment + 审计 approval.decision", async () => {
+      const dbRecord = {
+        checkpointId: "acp-publish-1",
+        workspaceId: "ws-1",
+        decision: "pending",
+        requiredSigners: null,
+        signedList: null,
+        inputSnapshot: { targetKind: "publish" },
+        expiresAt: new Date(Date.now() + 100000),
+        triggerReason: ApprovalTriggerReason.PUBLISH_REVIEW,
+        riskLevel: "high",
+        automationLevel: "L2",
+        actionSummary: "Publish task review",
+        policySnapshotVersion: "v1.0",
+        workflowRunId: null,
+      };
+
+      mockFindUnique.mockResolvedValue(dbRecord);
+      mockUpdate.mockResolvedValue({
+        ...dbRecord,
+        decision: "changes_requested",
+        decidedBy: "reviewer@example.com",
+      });
+
+      const result = await decideApprovalCheckpoint(
+        "acp-publish-1",
+        "changes_requested",
+        "reviewer@example.com",
+        "封面图与品牌色不一致，请修订",
+      );
+
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { checkpointId: "acp-publish-1" },
+        data: {
+          decision: "changes_requested",
+          decidedAt: expect.any(Date),
+          decidedBy: "reviewer@example.com",
+          reviewComment: "封面图与品牌色不一致，请修订",
+        },
+      });
+      expect(result.decision).toBe("changes_requested");
+      expect(mockWriteAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+        action: "approval.decision",
+        actor: "reviewer@example.com",
+        detail: expect.stringContaining("修订意见: 封面图与品牌色不一致，请修订"),
+      }));
+    });
+
+    it("已决 changes_requested 审批点同向幂等返回，不重复落库", async () => {
+      const dbRecord = {
+        checkpointId: "acp-publish-2",
+        workspaceId: "ws-1",
+        decision: "changes_requested",
+        requiredSigners: null,
+        signedList: null,
+        inputSnapshot: {},
+        expiresAt: new Date(Date.now() + 100000),
+        triggerReason: ApprovalTriggerReason.PUBLISH_REVIEW,
+        riskLevel: "high",
+        automationLevel: "L2",
+        actionSummary: "Publish task review",
+        policySnapshotVersion: "v1.0",
+      };
+
+      mockFindUnique.mockResolvedValue(dbRecord);
+
+      const result = await decideApprovalCheckpoint("acp-publish-2", "changes_requested", "reviewer@example.com");
+
+      expect(result.decision).toBe("changes_requested");
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 

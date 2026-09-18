@@ -52,8 +52,9 @@ export default defineConfig({
     {
       name: "chromium-projection",
       // 只匹配顶层 e2e/ 目录，不匹配 src/ 下的 __tests__/e2e/
+      // Prompt 0：排除 content-factory/ 子目录（由 chromium-content-factory project 独立承接）
       testDir: "./e2e",
-      testMatch: /.*\.spec\.ts$/,
+      testMatch: /^(?!.*content-factory).*\.spec\.ts$/,
       use: {
         ...devices["Desktop Chrome"],
         // PR-1B 修正 4：固定环境，确保截图可做视觉回归对比
@@ -92,6 +93,26 @@ export default defineConfig({
         timezoneId: "UTC",
         ...({ reducedMotion: "reduce" } as Record<string, unknown>),
         // 不设 baseURL，由测试内部 page.goto() 决定
+      },
+    },
+    {
+      name: "chromium-content-factory",
+      // Prompt 0（2026-09-15）：内容工厂 E2E 骨架——spec 由 P1+ 逐步填充
+      testDir: "./e2e/content-factory",
+      testMatch: /.*\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 1000 },
+        locale: "zh-CN",
+        timezoneId: "UTC",
+        // P1-6 CSRF Origin 校验（checkOriginForCsrf）：production server 下写操作
+        // 缺 Origin 头 → 403 CSRF_ORIGIN_MISSING；Playwright API request 不像浏览器
+        // fetch 自动携带 Origin，显式注入模拟真实同源行为（dev 下缺失也放行，故
+        // 此前 dev server 未暴露）
+        extraHTTPHeaders: {
+          Origin: process.env.BASE_URL ?? "http://localhost:3000",
+        },
+        ...({ reducedMotion: "reduce" } as Record<string, unknown>),
       },
     },
   ],

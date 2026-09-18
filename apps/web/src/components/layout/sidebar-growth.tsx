@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { Clapperboard, ChevronDown, FolderKanban, Library, BarChart3 } from "lucide-react";
+import { Clapperboard, ChevronDown, FolderKanban, Library, BarChart3, FlaskConical, ListChecks, Send } from "lucide-react";
 
 interface SidebarGrowthProps {
   collapsed?: boolean;
@@ -16,6 +16,9 @@ const GROWTH_CHILDREN = [
   { href: "/growth", label: "工作台", icon: Clapperboard },
   { href: "/growth/projects", label: "项目管理", icon: FolderKanban },
   { href: "/growth/assets", label: "素材库", icon: Library },
+  { href: "/growth/generation-jobs", label: "生成队列", icon: ListChecks },
+  { href: "/growth/publishing", label: "发布中心", icon: Send },
+  { href: "/growth/insights", label: "复盘中心", icon: FlaskConical },
   { href: "/growth/monitor", label: "流量监测", icon: BarChart3 },
 ];
 
@@ -37,6 +40,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
     "/growth": t("growth.workspace"),
     "/growth/projects": t("growth.projects"),
     "/growth/assets": t("growth.assets"),
+    "/growth/publishing": t("growth.publishing"),
     "/growth/monitor": t("growth.monitor"),
   };
   const [expanded, setExpanded] = useState(isActive);

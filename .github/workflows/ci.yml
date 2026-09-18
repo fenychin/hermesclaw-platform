@@ -182,6 +182,97 @@ jobs:
           echo "rollback 策略:forward-fix migration(不可逆 migration 需 release owner + DBA 双签 + 备份 + 恢复演练)"
           echo "prisma migrate resolve --rolled-back 仅改状态,不回滚 schema"
 
+  # ── M6 注入③：内容工厂 E2E 全链路入 CI ──
+  # 覆盖：fixtures 幂等种子 → NextAuth 真实登录（三身份）→ 行业包/模板五禁 →
+  #       locale 注入（campaign.locale → language_rule 编译留证）→ brief/脚本审批链 →
+  #       发布门禁（异人审批）→ mock-publish → CSV 归因 → RBAC → UI 冒烟
+  # 生产构建 + next start 回环验证，不依赖任何 mock 开关：
+  #   - 脚本链路默认注入 mockScriptProvider（script-factory-service.ts provider 默认值）
+  #   - 本 spec 不触发图像/语音/视频真实供应商调用（素材由 seed 直接落库）
+  #   - verifyRequiredEnv 生产必需项用占位值满足（E2E 链路不真实调用这些凭据）
+  e2e-content-factory:
+    name: 内容工厂 E2E (prod build + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # FIND-04：与 release-gate-g1-g2 同一 digest 锁定镜像（floating tag 供应链不可控）
+        image: postgres:15-bookworm@sha256:5d1d70e254e3c5d7d76847a9deebb18478cd518df37abf6b278d4bdb1fe5d96c
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      # verifyRequiredEnv 生产 fail-fast 必需项（CI 占位值）
+      ANTHROPIC_API_KEY: ci-e2e-placeholder
+      DEEPSEEK_API_KEY: ci-e2e-placeholder
+      AUTH_SECRET: ci-e2e-content-factory-secret-0123456789abcdef
+      GOOGLE_CLIENT_ID: google-oauth-not-configured
+      GOOGLE_CLIENT_SECRET: google-oauth-not-configured
+      TURNSTILE_SECRET_KEY: ci-e2e-placeholder
+      INVITE_DEFAULT_PASSWORD: ci-e2e-invite-pass
+      INVITE_RECIPIENT_KEY: ci-e2e-invite-recipient-key-0123456789abcdef
+      # localhost http 回环：NextAuth 信任 Host + 关闭 Secure cookie（auth.ts 显式支持的部署开关）
+      AUTH_TRUST_HOST: "true"
+      AUTH_COOKIE_SECURE: "false"
+      BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # ── Schema 就绪（与 G1 同序）──
+      - name: prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy
+
+      # ── 生产构建 + 起服（E2E 目标进程）──
+      - name: pnpm build
+        run: pnpm build
+      - name: Playwright 安装 chromium（含系统依赖）
+        run: pnpm -F @hermesclaw/web exec playwright install --with-deps chromium
+      - name: 启动生产 server 并等待就绪
+        run: |
+          nohup pnpm -F @hermesclaw/web start > /tmp/next-e2e-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000/; then
+              echo "server ready (attempt $i)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::server 120s 内未就绪"
+          cat /tmp/next-e2e-server.log
+          exit 1
+
+      # ── M6 E2E（fixtures 种子由 spec beforeAll 幂等执行）──
+      - name: 内容工厂 E2E (chromium-content-factory)
+        run: pnpm -F @hermesclaw/web e2e:content-factory
+
+      - name: 上传 E2E 失败证据（trace/screenshot/video）
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-content-factory-artifacts
+          path: apps/web/test-results/playwright/
+          retention-days: 7
+
   # ── 凭据扫描（防明文密码/密钥/生产 SSH 命令入历史）──
   # 2026-08-13 事故复盘：public 仓库曾泄露生产密码，接入 gitleaks 阻断复发
   secret-scan:
