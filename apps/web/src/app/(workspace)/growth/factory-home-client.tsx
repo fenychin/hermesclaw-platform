@@ -1,514 +1,425 @@
 "use client";
 
 /**
- * 【内容工厂新首页】P10-1 门面（Higgsfield 式 Command Bar）
+ * /growth 营销工作室新首页（图1 布局）
  *
- * - 任务式标题 + 六任务预设 chips + Command Bar（意图输入 + 上下文 pills + CTA）
- * - 发起即创建服务端 GenerationJob（R1：无前端编排，POST /api/growth/generation-jobs），
- *   任务推进由 useGenerationJobs 4s 自动轮询恢复
- * - 上下文 pills：Campaign → campaignId 字段；Product/比例/locale → providerOptions
- *   （schema free-form record，随 inputSnapshot 落库可追溯，无生产编排语义）
- * - 最近任务（前 5 条）/ 最近战役（前 4 条）/ 爆款样片带（HotReferenceVideoCard 复用，
- *   MEMBER 接口失败时整块隐藏不阻塞 Command Bar）
+ * 自上而下四段：
+ *   1. Hero —— 居中大标题「将任何产品转化为可直接发布的内容」
+ *   2. 灵感区 —— 【已冻结隐藏】爆款参考视频横滑（能力暂未实现，由 SHOW_INSPIRATION 开关保留）
+ *   3. 灵感输入栏（StudioComposer）—— 图像/视频竖向切换 + 描述 + 比例/产品/头像 + 「开始」
+ *      点「开始」滚动到模板画廊；已选 brief（描述/产品/头像/比例）预填进复刻弹窗；
+ *      下方「或从这里开始」两张快捷卡片 → 病毒广告改编（图3）/ 产品链接一键视频（图4）
+ *   4. 浏览模板 —— 分类 chips + 模板大图网格 → 点卡片打开复刻弹窗（图5）
+ *
+ * 交互减法原则：用户只做两个关键决策（选入口、按生成/导出），其余交给 Agent
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ChevronRight, FlameIcon, Image as ImageIcon, Layers, LinkIcon, SparklesIcon, VideoIcon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { contentFactoryFetch, toJsonArray } from "@/components/content-factory/client";
+import { refUrl, useMarketingReference } from "@/hooks/use-marketing-reference";
+import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
 import { HotReferenceVideoCard } from "@/components/growth/hot-reference-video-card";
 import {
-  contentFactoryFetch,
-  formatDateTime,
-  type Product,
-} from "@/components/content-factory/client";
+  TemplateRunDialog,
+  type StudioTemplateLite,
+} from "@/components/studio/template-run-dialog";
+import { ViralAdDialog } from "@/components/studio/viral-ad-dialog";
+import { ProductLinkDialog } from "@/components/studio/product-link-dialog";
+import { ResultDialog } from "@/components/studio/result-dialog";
 import {
-  GENERATION_JOB_TYPES,
-  GENERATION_JOB_TYPE_LABELS,
-  GENERATION_STATUS_META,
-  humanizeGenerationJobError,
-  makeGenerationIdempotencyKey,
-  useGenerationJobs,
-  type GenerationJobRow,
-  type GenerationJobTypeOption,
-} from "@/hooks/use-generation-jobs";
-import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
-import type { Campaign } from "@/generated/prisma-v3/client";
+  categoryLabel,
+  templateTab,
+  TEMPLATE_CATEGORY_META,
+  type StudioRunResult,
+} from "@/components/studio/client";
+import {
+  EMPTY_BRIEF,
+  StudioComposer,
+  type GalleryTab,
+  type StudioBrief,
+} from "@/components/studio/studio-composer";
 
-/** 六任务预设 chips（Prompt 9 10-1）：点击填充意图模板并联动 jobType/比例/locale */
-interface TaskPreset {
-  id: string;
-  label: string;
-  jobType: GenerationJobTypeOption;
-  aspect: string;
-  locale: string;
-  intent: string;
+const ASSET_FILE_URL = (assetId: string) =>
+  `/api/content-factory/assets/${encodeURIComponent(assetId)}/file`;
+
+interface TemplateRow extends StudioTemplateLite {
+  code: string;
+  status: string;
+  channels: unknown;
+  requiredSlots: unknown;
+  outputContract: unknown;
 }
 
-const TASK_PRESETS: TaskPreset[] = [
-  {
-    id: "product-launch",
-    label: "商品上新",
-    jobType: "video",
-    aspect: "9:16",
-    locale: "zh",
-    intent: "围绕商品生成一条 9:16 上新短视频，突出核心卖点与使用场景，结尾引导下单",
-  },
-  {
-    id: "ad-test",
-    label: "广告测试",
-    jobType: "image",
-    aspect: "1:1",
-    locale: "zh",
-    intent: "为商品生成多角度广告测试图，用于投放 A/B 对比",
-  },
-  {
-    id: "viral-adapt",
-    label: "爆款改编",
-    jobType: "video",
-    aspect: "9:16",
-    locale: "zh",
-    intent: "参考爆款参考库的钩子-冲突-反转结构，改编一条同结构短视频，仅取结构不复刻人物品牌",
-  },
-  {
-    id: "founder-ip",
-    label: "创始人IP",
-    jobType: "voice",
-    aspect: "9:16",
-    locale: "zh",
-    intent: "以第一人称口吻生成创始人 IP 口播音频，主题围绕行业洞察与品牌故事",
-  },
-  {
-    id: "overseas-lead",
-    label: "海外获客",
-    jobType: "video",
-    aspect: "9:16",
-    locale: "en",
-    intent: "生成一条面向海外买家的英文获客短视频，包含明确 CTA 与询盘引导",
-  },
-  {
-    id: "event-buzz",
-    label: "活动传播",
-    jobType: "cover",
-    aspect: "16:9",
-    locale: "zh",
-    intent: "为活动生成一张传播主视觉封面，突出活动主题与时间地点",
-  },
+interface LibraryResponse {
+  items: HotReferenceListItem[];
+  total: number;
+}
+
+const CATEGORY_CHIPS = [
+  { key: "all", label: "全部" },
+  ...Object.entries(TEMPLATE_CATEGORY_META).map(([key, meta]) => ({
+    key,
+    label: meta.label,
+  })),
 ];
 
-const ASPECT_OPTIONS = [
-  { value: "9:16", label: "9:16 竖版" },
-  { value: "1:1", label: "1:1 方形" },
-  { value: "16:9", label: "16:9 横版" },
-] as const;
-
-const LOCALE_OPTIONS = [
-  { value: "zh", label: "中文" },
-  { value: "en", label: "English" },
-] as const;
-
-const NONE = "none";
-
-/** 9 态 Campaign 状态展示文案（与 campaign-service CAMPAIGN_STATUSES 对齐） */
-const CAMPAIGN_STATUS_LABELS: Record<string, string> = {
-  DRAFT: "草案",
-  PLANNED: "已计划",
-  IN_PRODUCTION: "生产中",
-  REVIEW: "审核中",
-  READY_TO_PUBLISH: "待发布",
-  PUBLISHED: "已发布",
-  MEASURING: "衡量中",
-  REVIEWED: "已复盘",
-  ARCHIVED: "已归档",
-};
+// 「从爆款中获取灵感」灵感区：现阶段相关能力暂未实现，先冻结隐藏（保留代码与样式以便恢复）。
+// 后续实现后置为 true，即可恢复灵感区渲染与其爆款库数据拉取。
+const SHOW_INSPIRATION = false;
 
 export default function FactoryHomeClient() {
-  const { jobs, loading: jobsLoading, enqueue } = useGenerationJobs();
+  const [templates, setTemplates] = useState<TemplateRow[] | null>(null);
+  const [hotRefs, setHotRefs] = useState<HotReferenceListItem[] | null>(null);
+  const [tab, setTab] = useState<GalleryTab>("image");
+  const [category, setCategory] = useState("all");
+  const [brief, setBrief] = useState<StudioBrief>(EMPTY_BRIEF);
 
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [hotReferences, setHotReferences] = useState<HotReferenceListItem[]>([]);
+  // 参考素材库：coverAssetId 缺失时的参考封面回填（待逐一替换为自产素材）
+  const { byCode: refByCode } = useMarketingReference();
 
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [jobType, setJobType] = useState<GenerationJobTypeOption>("video");
-  const [intentText, setIntentText] = useState("");
-  const [campaignId, setCampaignId] = useState(NONE);
-  const [productId, setProductId] = useState(NONE);
-  const [aspect, setAspect] = useState("9:16");
-  const [locale, setLocale] = useState("zh");
+  const [runTemplate, setRunTemplate] = useState<StudioTemplateLite | null>(null);
+  const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [viralOpen, setViralOpen] = useState(false);
+  const [productLinkOpen, setProductLinkOpen] = useState(false);
+  const [run, setRun] = useState<StudioRunResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
 
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [lastEnqueued, setLastEnqueued] = useState<{ id: string; replay: boolean } | null>(null);
+  const galleryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void contentFactoryFetch<{ campaigns: Campaign[] }>("/api/growth/campaigns")
-      .then((d) => {
-        if (!cancelled) setCampaigns(d.campaigns);
+    Promise.all([
+      contentFactoryFetch<TemplateRow[]>("/api/content-factory/templates?status=published"),
+      SHOW_INSPIRATION
+        ? contentFactoryFetch<LibraryResponse>(
+            "/api/growth/factory/library?sort=trendScore&pageSize=8",
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([templateRows, library]) => {
+        if (cancelled) return;
+        setTemplates(templateRows);
+        setHotRefs(library?.items ?? []);
       })
-      .catch(() => undefined);
-    void contentFactoryFetch<Product[]>("/api/content-factory/products")
-      .then((rows) => {
-        if (!cancelled) setProducts(rows);
-      })
-      .catch(() => undefined);
-    void contentFactoryFetch<{ items: HotReferenceListItem[] }>(
-      "/api/growth/factory/library?pageSize=8&sort=trendScore",
-    )
-      .then((d) => {
-        if (!cancelled) setHotReferences(d.items);
-      })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setTemplates([]);
+          setHotRefs([]);
+          toast.error(err instanceof Error ? err.message : "加载失败，请刷新重试");
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const recentJobs = useMemo(() => jobs.slice(0, 5), [jobs]);
-  const recentCampaigns = useMemo(() => campaigns.slice(0, 4), [campaigns]);
+  const visibleTemplates = useMemo(() => {
+    const rows = templates ?? [];
+    return rows.filter((row) => {
+      // 精准配对：按 outputContract.deliverables 判定媒介形态（图像/视频）
+      const tabMatch = templateTab(row) === tab;
+      const categoryMatch = category === "all" || row.category === category;
+      return tabMatch && categoryMatch;
+    });
+  }, [templates, tab, category]);
 
-  const applyPreset = useCallback((preset: TaskPreset) => {
-    setActivePresetId(preset.id);
-    setJobType(preset.jobType);
-    setAspect(preset.aspect);
-    setLocale(preset.locale);
-    setIntentText((prev) => (prev.trim() ? prev : preset.intent));
+  const handleBriefChange = useCallback((patch: Partial<StudioBrief>) => {
+    setBrief((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleSubmit = useCallback(async () => {
-    const intent = intentText.trim();
-    if (!intent || submitting) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    setLastEnqueued(null);
-    try {
-      const providerOptions: Record<string, unknown> = { aspect, locale };
-      if (productId !== NONE) providerOptions.productId = productId;
-      const { job, idempotentReplay } = await enqueue({
-        jobType,
-        prompt: intent,
-        ...(campaignId !== NONE ? { campaignId } : {}),
-        providerOptions,
-        idempotencyKey: makeGenerationIdempotencyKey("factory-home"),
-      });
-      setLastEnqueued({ id: job.id, replay: idempotentReplay });
-      setIntentText("");
-    } catch (err) {
-      setSubmitError(
-        humanizeGenerationJobError(err instanceof Error ? err.message : String(err)),
-      );
-    } finally {
-      setSubmitting(false);
+  const handleStart = useCallback(() => {
+    if (!brief.description.trim()) {
+      toast.info("可先描述你的想法（可选），选一个模板即可开始");
     }
-  }, [aspect, campaignId, enqueue, intentText, jobType, locale, productId, submitting]);
+    galleryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [brief.description]);
 
-  const jobTypeLabel = (value: string) =>
-    GENERATION_JOB_TYPE_LABELS[value as GenerationJobTypeOption] ?? value;
+  const openTemplate = useCallback((row: StudioTemplateLite) => {
+    setRunTemplate(row);
+    setRunDialogOpen(true);
+  }, []);
 
-  const outputCount = (job: GenerationJobRow) =>
-    Array.isArray(job.outputAssetIds) ? job.outputAssetIds.length : 0;
+  const handleRunCreated = useCallback((result: StudioRunResult) => {
+    setRun(result);
+    setResultOpen(true);
+  }, []);
 
-  const promptOf = (job: GenerationJobRow): string | null => {
-    const snapshot: unknown = job.inputSnapshot;
-    if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)) {
-      const prompt = (snapshot as Record<string, unknown>).prompt;
-      return typeof prompt === "string" && prompt.length > 0 ? prompt : null;
-    }
-    return null;
-  };
+  const handleNewRun = useCallback(() => {
+    setResultOpen(false);
+    setRun(null);
+    galleryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
-  const selectedCampaignName =
-    campaignId === NONE ? null : (campaigns.find((c) => c.id === campaignId)?.name ?? null);
-  const selectedProductName =
-    productId === NONE ? null : (products.find((p) => p.id === productId)?.name ?? null);
-  const aspectLabel = ASPECT_OPTIONS.find((option) => option.value === aspect)?.label ?? aspect;
-  const localeLabel = LOCALE_OPTIONS.find((option) => option.value === locale)?.label ?? locale;
+  /**
+   * 品牌系统素材（{+} 知识库品牌系统）真实注入通道：
+   * 后端 studio-run-service 将 description「作为意图说明注入策略与参考解析」，
+   * 选中品牌资产时把品牌上下文组合进 description 预填，随 Run 进入生成链路。
+   */
+  const composedDescription = useMemo(() => {
+    const desc = brief.description.trim();
+    if (!brief.brandAssetTitle) return desc || undefined;
+    const brandLine = `[品牌系统] ${brief.brandAssetTitle}`;
+    return desc ? `${brandLine}\n${desc}` : brandLine;
+  }, [brief.description, brief.brandAssetTitle]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-6 md:py-10">
-      {/* Hero 任务式标题 */}
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">今天要产出什么内容？</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          描述意图、选择上下文，一键创建服务端生成任务；进度与产物在下方「最近任务」自动更新。
-        </p>
-      </header>
-
-      {/* 六任务预设 chips */}
-      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="任务预设">
-        {TASK_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            onClick={() => applyPreset(preset)}
-            className={cn(
-              "rounded-full border border-border px-3.5 py-1.5 text-sm text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground",
-              activePresetId === preset.id && "border-foreground bg-secondary text-foreground",
-            )}
-          >
-            {preset.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Command Bar */}
-      <section
-        aria-label="任务发起"
-        className="mt-4 rounded-lg border border-border bg-card p-4 shadow-sm"
-      >
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="任务类型">
-          {GENERATION_JOB_TYPES.map((type) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => setJobType(type)}
-              className={cn(
-                "rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground",
-                jobType === type && "border-foreground bg-secondary text-foreground",
-              )}
-            >
-              {GENERATION_JOB_TYPE_LABELS[type]}
-            </button>
-          ))}
-        </div>
-
-        <Textarea
-          value={intentText}
-          onChange={(e) => setIntentText(e.target.value)}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void handleSubmit();
-          }}
-          placeholder="描述本次生成意图，例如：为无绳跳绳生成一条 30 秒竖版上新短视频，突出居家燃脂场景…"
-          rows={3}
-          className="mt-3 resize-none border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
-        />
-
-        <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-border pt-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">任务类型</Label>
-            <Select value={jobType} onValueChange={(v) => setJobType(v as GenerationJobTypeOption)}>
-              <SelectTrigger aria-label="选择任务类型" className="h-8 w-[120px] text-xs">
-                <SelectValue>{GENERATION_JOB_TYPE_LABELS[jobType]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {GENERATION_JOB_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {GENERATION_JOB_TYPE_LABELS[type]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Campaign</Label>
-            <Select value={campaignId} onValueChange={(v) => setCampaignId(v ?? NONE)}>
-              <SelectTrigger aria-label="选择 Campaign" className="h-8 w-[150px] text-xs">
-                <SelectValue>{selectedCampaignName ?? "不关联"}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>不关联</SelectItem>
-                {campaigns.map((campaign) => (
-                  <SelectItem key={campaign.id} value={campaign.id}>
-                    {campaign.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">选择产品</Label>
-            <Select value={productId} onValueChange={(v) => setProductId(v ?? NONE)}>
-              <SelectTrigger aria-label="选择产品" className="h-8 w-[150px] text-xs">
-                <SelectValue>{selectedProductName ?? "不指定"}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>不指定</SelectItem>
-                {products.map((product) => (
-                  <SelectItem key={product.id} value={product.id}>
-                    {product.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">比例</Label>
-            <Select value={aspect} onValueChange={(v) => setAspect(v ?? "9:16")}>
-              <SelectTrigger aria-label="选择比例" className="h-8 w-[110px] text-xs">
-                <SelectValue>{aspectLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {ASPECT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">语言</Label>
-            <Select value={locale} onValueChange={(v) => setLocale(v ?? "zh")}>
-              <SelectTrigger aria-label="选择语言" className="h-8 w-[100px] text-xs">
-                <SelectValue>{localeLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {LOCALE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <Button
-            type="button"
-            variant="brand"
-            disabled={submitting || intentText.trim().length === 0}
-            onClick={() => void handleSubmit()}
-            className="ml-auto"
-          >
-            {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-            发起生成
-          </Button>
-        </div>
-
-        <p className="mt-2 text-xs text-muted-foreground">
-          发起即创建服务端任务；比例/语言/产品作为生成选项随任务快照落库。
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10">
+      {/* ── 1. Hero ─────────────────────────────────────────────── */}
+      <section className="flex flex-col items-center gap-3 text-center">
+        <Badge variant="outline" className="gap-1.5 px-3 py-1">
+          <SparklesIcon className="size-3.5 text-brand" />
+          营销工作室
+        </Badge>
+        <h1 className="font-heading max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+          将任何产品转化为
+          <br />
+          可直接发布的内容
+        </h1>
+        <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
+          选一个模板 → 换上你的产品 → Agent 自动完成脚本、分镜与成片。
+          你只需要在「生成」与「导出」两处确认。
         </p>
       </section>
 
-      {/* 提交反馈 */}
-      {submitError && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {submitError}
-        </p>
-      )}
-      {lastEnqueued && (
-        <p role="status" className="mt-3 text-sm text-muted-foreground">
-          {lastEnqueued.replay
-            ? `幂等重放：任务 ${lastEnqueued.id.slice(-8)} 已存在，未重复创建。`
-            : `任务已入队：${lastEnqueued.id.slice(-8)}，可在下方「最近任务」或生成队列查看进度。`}
-        </p>
+      {/* ── 2. 灵感区（爆款参考横滑）—— 已冻结隐藏 ─────────────── */}
+      {SHOW_INSPIRATION && (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-medium">从爆款中获取灵感</h2>
+            <span className="text-xs text-muted-foreground">悬浮预览 · 点击了解该风格对应的模板</span>
+          </div>
+          {hotRefs === null ? (
+            <div className="flex gap-3 overflow-hidden">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <Skeleton key={index} className="aspect-[9/16] w-36 shrink-0 rounded-lg" />
+              ))}
+            </div>
+          ) : hotRefs.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              爆款库暂无参考内容，可前往「爆款库」采集
+            </p>
+          ) : (
+            <div className="scrollbar-none flex gap-3 overflow-x-auto pb-1">
+              {hotRefs.map((item) => (
+                <div key={item.id} className="w-36 shrink-0 sm:w-40">
+                  <HotReferenceVideoCard item={item} />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* 最近任务 */}
-      <section aria-label="最近任务" className="mt-10">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium">最近任务</h2>
-          <Link
-            href="/growth/generation-jobs"
-            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            生成队列 <ArrowRight className="size-3" />
-          </Link>
+      {/* ── 3. 灵感输入栏（StudioComposer） ─────────────────────── */}
+      <section className="mx-auto w-full max-w-3xl space-y-3">
+        <StudioComposer
+          tab={tab}
+          onTabChange={setTab}
+          brief={brief}
+          onBriefChange={handleBriefChange}
+          templateCount={visibleTemplates.length}
+          onStart={handleStart}
+        />
+
+        {/* 或从这里开始：病毒广告改编（图3）/ 产品链接一键视频（图4） */}
+        <div className="flex items-center gap-3 pt-1">
+          <div className="h-px flex-1 bg-border" />
+          <span className="text-xs text-muted-foreground">或从这里开始</span>
+          <div className="h-px flex-1 bg-border" />
         </div>
-        {jobsLoading && recentJobs.length === 0 ? (
-          <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" /> 加载中…
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setViralOpen(true)}
+            className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <FlameIcon className="size-4 text-brand" />
+              病毒广告改编
+            </span>
+            <span className="text-xs text-muted-foreground">
+              粘贴一条爆款广告，Agent 用同样的噱头与节奏推销你的产品
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setProductLinkOpen(true)}
+            className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <LinkIcon className="size-4 text-brand" />
+              一键视频广告
+            </span>
+            <span className="text-xs text-muted-foreground">
+              只需产品链接，直接产出 TikTok / Reels / Shorts 素材
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* ── 4. 浏览模板 ─────────────────────────────────────────── */}
+      <section ref={galleryRef} className="scroll-mt-6 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {CATEGORY_CHIPS.map((chip) => {
+            const active = category === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setCategory(chip.key)}
+                className={cn(
+                  "rounded-full border px-3.5 py-1 text-sm transition-colors",
+                  active
+                    ? "border-brand bg-brand/10 font-medium text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+          {/* 模板库入口：查看全部模板合同 / 参考素材库 */}
+          <a
+            href="/growth/templates"
+            className="ml-auto flex items-center gap-1 rounded-full border border-border px-3.5 py-1 text-sm text-muted-foreground transition-colors hover:border-brand/50 hover:text-foreground"
+          >
+            <Layers className="size-3.5" />
+            模板库
+            <ChevronRight className="size-3.5" />
+          </a>
+        </div>
+
+        {templates === null ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <Skeleton key={index} className="aspect-[3/4] rounded-lg" />
+            ))}
+          </div>
+        ) : visibleTemplates.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+            {tab === "image" ? "图像" : "视频"}模板暂无{category === "all" ? "" : `「${categoryLabel(category)}」类`}
+            内容，请先在模板库发布模板
           </p>
-        ) : recentJobs.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">还没有生成任务，从上方发起第一个。</p>
         ) : (
-          <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
-            {recentJobs.map((job) => {
-              const meta = GENERATION_STATUS_META[job.status];
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {visibleTemplates.map((row) => {
+              const coverId = row.coverAssetId;
+              const reference = refByCode.get(row.code);
               return (
-                <li
-                  key={job.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm"
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => openTemplate(row)}
+                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Badge
-                    variant="outline"
-                    className={cn("text-[11px]", meta?.className)}
-                  >
-                    {meta?.label ?? job.status}
-                  </Badge>
-                  <span className="font-medium">{jobTypeLabel(job.jobType)}</span>
-                  <span className="truncate text-muted-foreground" title={promptOf(job) ?? undefined}>
-                    {promptOf(job) ?? (job.scriptId ? `脚本 ${job.scriptId}` : "—")}
-                  </span>
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {formatDateTime(job.createdAt)}
-                    {job.status === "SUCCEEDED" ? ` · 产物 ${outputCount(job)}` : ""}
-                    {job.status === "FAILED" && job.errorMessage ? " · 失败" : ""}
-                  </span>
-                </li>
+                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
+                    {coverId ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={ASSET_FILE_URL(coverId)}
+                        alt={row.name}
+                        loading="lazy"
+                        className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : reference?.file ? (
+                      // 参考封面（marketing-reference 本地素材，待替换）
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={refUrl(reference.file)}
+                        alt={row.name}
+                        loading="lazy"
+                        className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        {tab === "image" ? (
+                          <ImageIcon className="size-8 text-muted-foreground/40" />
+                        ) : (
+                          <VideoIcon className="size-8 text-muted-foreground/40" />
+                        )}
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {categoryLabel(row.category)}
+                      </Badge>
+                      {!coverId && reference?.file ? (
+                        <Badge
+                          variant="outline"
+                          className="border-white/30 bg-black/30 text-[10px] text-white/90"
+                        >
+                          参考
+                        </Badge>
+                      ) : null}
+                      {reference?.videoFile ? (
+                        <VideoIcon className="size-3 text-white/80" />
+                      ) : null}
+                      {row.aspectRatio ? (
+                        <span className="text-[10px] text-white/80">{row.aspectRatio}</span>
+                      ) : null}
+                      {row.durationSec ? (
+                        <span className="text-[10px] text-white/80">{row.durationSec}s</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="p-2.5">
+                    <p className="line-clamp-1 text-sm font-medium">{row.name}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {toJsonArray(row.requiredSlots).length} 个必填位 · 点击复刻
+                    </p>
+                  </div>
+                </button>
               );
             })}
-          </ul>
+          </div>
         )}
       </section>
 
-      {/* 最近战役 */}
-      {recentCampaigns.length > 0 && (
-        <section aria-label="最近战役" className="mt-8">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">最近战役</h2>
-            <Link
-              href="/growth/campaigns"
-              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              战役工作台 <ArrowRight className="size-3" />
-            </Link>
-          </div>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {recentCampaigns.map((campaign) => (
-              <li key={campaign.id} className="rounded-lg border border-border bg-card p-3.5">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium" title={campaign.name}>
-                    {campaign.name}
-                  </span>
-                  <Badge variant="outline" className="ml-auto shrink-0 text-[11px]">
-                    {CAMPAIGN_STATUS_LABELS[campaign.status] ?? campaign.status}
-                  </Badge>
-                </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {formatDateTime(campaign.createdAt)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* 爆款样片带（悬浮播放，失败容忍隐藏） */}
-      {hotReferences.length > 0 && (
-        <section aria-label="爆款参考" className="mt-8">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">爆款参考</h2>
-            <Link
-              href="/growth/library"
-              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              爆款参考库 <ArrowRight className="size-3" />
-            </Link>
-          </div>
-          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
-            {hotReferences.map((item) => (
-              <div key={item.id} className="w-36 shrink-0">
-                <HotReferenceVideoCard item={item} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* ── 弹窗层：模板复刻（图5）+ 病毒广告改编（图3）+ 产品链接（图4）+ 结果交付（图2） ── */}
+      <TemplateRunDialog
+        template={runTemplate}
+        open={runDialogOpen}
+        onOpenChange={setRunDialogOpen}
+        onRunCreated={handleRunCreated}
+        initialDescription={composedDescription}
+        initialProductId={brief.productId ?? ""}
+        initialAvatarAssetId={brief.avatarAssetId ?? ""}
+        initialAspectRatio={brief.aspectRatio}
+        initialModelId={brief.modelId}
+        initialImageCount={brief.imageCount}
+        initialResolution={brief.resolution}
+        initialStyleName={brief.styleName ?? undefined}
+      />
+      <ViralAdDialog
+        open={viralOpen}
+        onOpenChange={setViralOpen}
+        onRunCreated={handleRunCreated}
+        initialDescription={composedDescription}
+        initialProductId={brief.productId ?? ""}
+        initialAspectRatio={brief.aspectRatio}
+      />
+      <ProductLinkDialog
+        open={productLinkOpen}
+        onOpenChange={setProductLinkOpen}
+        onRunCreated={handleRunCreated}
+        initialDescription={composedDescription}
+        initialAspectRatio={brief.aspectRatio}
+      />
+      <ResultDialog
+        run={run}
+        open={resultOpen}
+        onOpenChange={setResultOpen}
+        onNewRun={handleNewRun}
+        modelId={brief.modelId}
+        imageCount={brief.imageCount}
+        resolution={brief.resolution}
+        styleName={brief.styleName ?? undefined}
+      />
     </div>
   );
 }

@@ -36,7 +36,12 @@ const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
 ];
 
 export default function KnowledgeHubPageClient() {
-  const [tab, setTab] = useState<TabKey>("assets");
+  // ?tab=brand 深链支持（营销工作室 {+} 品牌系统面板「知识中心」入口直达对应 tab）
+  const [tab, setTab] = useState<TabKey>(() => {
+    if (typeof window === "undefined") return "assets";
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    return TABS.some((t) => t.key === fromUrl) ? (fromUrl as TabKey) : "assets";
+  });
 
   const { data: assetsData, isLoading: assetsLoading } = useQuery({
     queryKey: ["knowledge-assets"],

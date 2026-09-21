@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from "node:fs"
+import path from "node:path"
 import { describe, it, expect, beforeAll } from "vitest"
 import { loadTemplatePackFiles, type TemplatePackFile } from "../template-pack-loader"
 
@@ -6,6 +8,7 @@ import { loadTemplatePackFiles, type TemplatePackFile } from "../template-pack-l
  * M2-A 种子模板合同断言（真实 industry-packs 磁盘数据，非 fixture）。
  * spec Prompt 2 验收增补：policy 基线三条存在性断言（12 个种子全量）。
  * 12 分布下限：外贸产品展示 4 / 外贸询盘获客 2 / 电商 UGC 3 / 电商广告图 2 / 创始人 IP 1。
+ * 追加 marketing-reference 12 条占位模板（产品静态 8 + 视频类 4）同受合同断言覆盖。
  */
 describe("template-pack-seeds（M2-A 种子模板合同）", () => {
   let foreignTrade: TemplatePackFile[]
@@ -15,7 +18,7 @@ describe("template-pack-seeds（M2-A 种子模板合同）", () => {
   beforeAll(() => {
     foreignTrade = loadTemplatePackFiles("foreign-trade")
     ecommerce = loadTemplatePackFiles("ecommerce-performance")
-    allSeeds = [...foreignTrade, ...ecommerce]
+    allSeeds = [...foreignTrade, ...ecommerce, ...loadTemplatePackFiles("marketing-reference")]
   })
 
   function assertPolicyBaseline(seed: TemplatePackFile): void {
@@ -51,6 +54,14 @@ describe("template-pack-seeds（M2-A 种子模板合同）", () => {
     expect(founderIp.length).toBeGreaterThanOrEqual(1)
   })
 
+  it("marketing-reference pack 种子 12：产品静态主视觉 8 + 视频类 4（产品动态归入 ugc_video）", () => {
+    const reference = loadTemplatePackFiles("marketing-reference")
+
+    expect(reference.length).toBe(12)
+    expect(reference.filter((t) => t.category === "product_shot").length).toBe(8)
+    expect(reference.filter((t) => t.category === "ugc_video").length).toBe(4)
+  })
+
   it("种子模板总数 ≥12（spec 下限，30-50 扩充记入 M2A 报告 backlog）", () => {
     expect(allSeeds.length).toBeGreaterThanOrEqual(12)
   })
@@ -62,11 +73,35 @@ describe("template-pack-seeds（M2-A 种子模板合同）", () => {
     }
   })
 
-  it("每个种子封面为占位来源且标注说明（真实封面 AI 生成属 P9-2）", () => {
+  it("每个种子封面声明来源与说明（placeholder 占位 / marketing-reference 参考封面双形态）", () => {
     for (const seed of allSeeds) {
-      expect(seed.cover, `${seed.sourceFile}: 种子模板必须声明 cover 占位`).toBeDefined()
-      expect(seed.cover?.source).toBe("placeholder")
+      expect(seed.cover, `${seed.sourceFile}: 种子模板必须声明 cover`).toBeDefined()
+      expect(["placeholder", "reference-local"], `${seed.sourceFile}: cover.source 必须是合法枚举`).toContain(
+        seed.cover?.source,
+      )
       expect(seed.cover?.note.trim().length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
+  it("marketing-reference 12 条封面全部为 reference-local 且指向素材库真实文件（待逐一替换）", () => {
+    const assetsRoot = path.resolve(
+      process.cwd(),
+      "..",
+      "..",
+      "industry-packs",
+      "marketing-reference",
+      "assets",
+    )
+    const reference = loadTemplatePackFiles("marketing-reference")
+    for (const seed of reference) {
+      expect(seed.cover?.source, `${seed.sourceFile}: 参考模板必须为 reference-local 封面`).toBe("reference-local")
+      const asset = seed.cover?.referenceAsset
+      const video = seed.cover?.referenceVideo
+      expect(asset, `${seed.sourceFile}: referenceAsset 必填`).toBeTruthy()
+      for (const rel of [asset, video]) {
+        if (!rel) continue
+        expect(fs.existsSync(path.join(assetsRoot, rel)), `${seed.sourceFile}: 素材库缺文件 ${rel}`).toBe(true)
+      }
     }
   })
 

@@ -360,8 +360,9 @@ OpenClaw Gateway 真实接入
 ### TD-2026-09-15-003 — 种子模板封面为占位声明对象，与 DB coverAssetId 外键语义无双轨映射
 
 - **位置**：
-  - `industry-packs/foreign-trade/templates/*.yaml` 与 `industry-packs/ecommerce-performance/templates/*.yaml`
-    （12 种子均为 `cover: { source: placeholder, note: ... }` 占位声明）
+  - `industry-packs/foreign-trade/templates/*.yaml`、`industry-packs/ecommerce-performance/templates/*.yaml`
+    与 `industry-packs/marketing-reference/templates/*.yaml`
+    （24 种子均为 `cover: { source: placeholder, note: ... }` 占位声明）
   - `apps/web/src/lib/server/content-factory/template-pack-loader.ts`（templateCoverSchema 强制 `source: z.literal("placeholder")`）
   - `prisma/schema.prisma#CreativeTemplate.coverAssetId`（Asset 外键；DB 轨 createTemplate 经 assertAssetUsable 强校验 404/三拒绝路径）
 - **类型**：有意降级（spec 注入 3 明确允许）/ 双轨语义裂缝

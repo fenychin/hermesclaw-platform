@@ -404,7 +404,7 @@ async function main() {
     console.warn(`   ⚠ 内容工厂演示数据写入失败（不阻断 seed）: ${err?.message || err}`)
   }
 
-  // m2-7a：内容工厂 v2 M2-A 模板种子（IndustryPack 2 + CreativeTemplate 12，幂等 upsert，不阻断 seed）
+  // m2-7a：内容工厂 v2 M2-A 模板种子（IndustryPack 3 + CreativeTemplate 24，幂等 upsert，不阻断 seed）
   //   - 事实源：industry-packs/<packId>/templates/*.yaml（loader Zod 校验，非法 fail-fast）
   //   - 系统模板 status=published + isSystemTemplate=true，浏览页与 m2-8 E2E 直接可用
   console.log('→ 写入内容工厂系统模板种子（IndustryPack/CreativeTemplate）...')
@@ -440,7 +440,7 @@ async function main() {
   console.log(`   - Harness 提案：${seedProposals.length} 条`)
   console.log(`   - 行业包安装记录：${SEED_PACK_IDS.length} 条 (${SEED_PACK_IDS.join(' + ')})`)
   console.log('   - 内容工厂演示：BrandKit 1 / Product 2 / Asset 5（brandkit-cf-demo-1）')
-  console.log('   - 内容工厂模板：IndustryPack 2 / CreativeTemplate 12（foreign-trade + ecommerce-performance）')
+  console.log('   - 内容工厂模板：IndustryPack 3 / CreativeTemplate 24（foreign-trade + ecommerce-performance + marketing-reference）')
   console.log('   - 内容工厂 M6 外贸演示链：cf-ft-demo-*（1 BrandKit + 2 Product + 1 Campaign en-US + 3 Brief + 完成链 5 件套）')
 }
 

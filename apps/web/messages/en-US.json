@@ -13,7 +13,7 @@
       "automations": { "label": "Automations", "desc": "Control center for scheduled tasks, history and templates" },
       "agents": { "label": "Agents", "desc": "Manage Orrix digital workers — view, configure and monitor agent runs" },
       "brain": { "label": "Brain", "desc": "Control hub for memory, skills and connectors" },
-      "contentFactory": { "label": "Content Factory", "desc": "Auditable IP content factory: deconstruct → script → generate → pick → compose → distribute → monitor" },
+      "contentFactory": { "label": "Marketing Studio", "desc": "Turn any product into ready-to-publish content: template → generate → review → publish" },
       "recent": { "label": "Recent", "desc": "Continue your recent chats, projects, tasks and files" },
       "approvals": { "label": "Approvals", "desc": "Task interception approvals and Harness upgrade proposals" },
       "settings": { "label": "Settings", "desc": "Organization, team, model routing and upgrade approvals" }

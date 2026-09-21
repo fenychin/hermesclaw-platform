@@ -53,10 +53,32 @@ function assertSafePackId(packId: string): void {
 
 // ─── 模板合同文件 schema：元数据 + 合同四列 ──────────────────────────
 
-const templateCoverSchema = z.object({
-  source: z.literal("placeholder", "MVP 封面只允许 placeholder 来源（真实封面 AI 生成属 P9-2）"),
-  note: z.string().trim().min(1, "占位封面必须标注来源说明（cover.note 不能为空）").max(500),
-})
+/**
+ * 封面契约（两形态）：
+ * - placeholder：MVP 占位（真实封面 AI 生成属 P9-2）
+ * - reference-local：本地参考素材封面（marketing-reference 素材库，scripts/sync-reference-assets.mjs 产出）。
+ *   路径相对 apps/web/public/marketing-reference/；仅内部参考用，正式商用须替换为自产素材后回填 coverAssetId。
+ */
+const templateCoverSchema = z.discriminatedUnion("source", [
+  z.object({
+    source: z.literal("placeholder"),
+    note: z.string().trim().min(1, "占位封面必须标注来源说明（cover.note 不能为空）").max(500),
+  }),
+  z.object({
+    source: z.literal("reference-local"),
+    note: z.string().trim().min(1, "参考封面必须标注来源说明（cover.note 不能为空）").max(500),
+    referenceAsset: z
+      .string()
+      .trim()
+      .regex(/^[\w/-]+\.(jpg|jpeg|png|webp|avif)$/i, "referenceAsset 必须是素材库内图片相对路径（如 presets/ugc/how-to.jpg）"),
+    referenceVideo: z
+      .string()
+      .trim()
+      .regex(/^[\w/-]+\.(mp4|webm)$/i, "referenceVideo 必须是素材库内视频相对路径（如 presets/ugc/how-to.mp4）")
+      .optional(),
+    sourceUrl: z.string().trim().url().max(500).optional(),
+  }),
+])
 
 const templateFileMetaSchema = z.object({
   code: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "模板 code 只允许小写字母、数字与连字符"),

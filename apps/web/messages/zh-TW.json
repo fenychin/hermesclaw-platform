@@ -13,7 +13,7 @@
       "automations": { "label": "自動化", "desc": "定時任務、執行歷史與任務模板的控制面" },
       "agents": { "label": "智能體", "desc": "管理 Orrix 數位員工 —— 查看、配置與監控智能體運行狀態" },
       "brain": { "label": "智慧大腦", "desc": "記憶、技能與連接器的控制面中樞" },
-      "contentFactory": { "label": "內容工廠", "desc": "可審計的 IP 內容工廠：反拆 → 腳本 → 生成 → 抽卡 → 合成 → 分發 → 監控" },
+      "contentFactory": { "label": "行銷工作室", "desc": "將任何產品轉化為可直接發佈的內容：模板複刻 → 生成 → 審批 → 發佈" },
       "recent": { "label": "最近", "desc": "繼續最近的對話、專案、任務與檔案" },
       "approvals": { "label": "審批", "desc": "任務攔截審批與 Harness 升級提案" },
       "settings": { "label": "設定", "desc": "企業、團隊、模型路由與升級審批" }

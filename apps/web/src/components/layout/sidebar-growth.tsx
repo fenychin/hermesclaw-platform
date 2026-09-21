@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { Clapperboard, ChevronDown, FolderKanban, Library, BarChart3, FlaskConical, ListChecks, Send } from "lucide-react";
+import { Clapperboard, ChevronDown, FolderKanban, Library, Layers, BarChart3, FlaskConical, ListChecks, Send } from "lucide-react";
 
 interface SidebarGrowthProps {
   collapsed?: boolean;
@@ -16,6 +16,7 @@ const GROWTH_CHILDREN = [
   { href: "/growth", label: "工作台", icon: Clapperboard },
   { href: "/growth/projects", label: "项目管理", icon: FolderKanban },
   { href: "/growth/assets", label: "素材库", icon: Library },
+  { href: "/growth/templates", label: "模板库", icon: Layers },
   { href: "/growth/generation-jobs", label: "生成队列", icon: ListChecks },
   { href: "/growth/publishing", label: "发布中心", icon: Send },
   { href: "/growth/insights", label: "复盘中心", icon: FlaskConical },

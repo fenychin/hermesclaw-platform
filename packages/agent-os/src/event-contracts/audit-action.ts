@@ -665,6 +665,12 @@ export const AuditAction = {
   GROWTH_EXPERIMENT_CREATE: "growth.experiment.create",
   /** 实验结论 */
   GROWTH_EXPERIMENT_CONCLUDE: "growth.experiment.conclude",
+  // ─── P11 营销工作室波扩展（2026-09-18）：Auto-Pilot 编排事件（用户裁决"做减法：
+  // Agent 决策非关键环节"，编排链内部动作仍走各域既有枚举，此处仅记编排级事件）───
+  /** 营销工作室：一键复刻 Run 创建（Campaign/Brief/Script/分镜自动编排完成） */
+  GROWTH_STUDIO_RUN_CREATE: "growth.studio.run.create",
+  /** 营销工作室：「生成」键（脚本整体审批 + 全镜头入队，关键决策①） */
+  GROWTH_STUDIO_GENERATE: "growth.studio.run.generate",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

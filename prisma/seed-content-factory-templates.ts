@@ -4,6 +4,7 @@
  * —— 幂等 upsert（ADR-001 契约6：重复跑不产生重复行）
  * —— 对齐 spec：docs/content-factory/02-prompt-pack.md §5 Prompt 2
  *    "MVP 内置两个系统 Pack：foreign-trade（6 模板）+ ecommerce-performance（6 模板）"
+ *    —— 追加 marketing-reference（12 模板）：营销工作室参考占位模板包（合规自产，封面待替换）
  *
  * 双轨数据源约定：
  *   - industry-packs/<packId>/templates/*.yaml 是作者侧事实源（经 template-pack-loader
@@ -19,7 +20,7 @@
  *   - coverAssetId=null：MVP 占位封面（cover.note 信息留在 YAML 侧，真实封面 AI 生成属 P9-2，
  *     见 TD-2026-09-15-003）
  *
- * pack 身份以 manifest.yaml 实际 packId 为准（foreign-trade / ecommerce-performance）。
+ * pack 身份以 manifest.yaml 实际 packId 为准（foreign-trade / ecommerce-performance / marketing-reference）。
  *
  * 用法：在 prisma/seed.ts 的 main() 中 `await seedContentFactoryTemplates(prisma, wsId)`
  *   （演示数据统一落 ADMIN_SANDBOX_WORKSPACE_ID）
@@ -30,7 +31,11 @@ import {
   loadTemplatePackFiles,
 } from '../apps/web/src/lib/server/content-factory/template-pack-loader'
 
-const SYSTEM_PACK_CODES = ['foreign-trade', 'ecommerce-performance'] as const
+const SYSTEM_PACK_CODES = [
+  'foreign-trade',
+  'ecommerce-performance',
+  'marketing-reference',
+] as const
 
 export async function seedContentFactoryTemplates(
   prisma: PrismaClient,

@@ -1,0 +1,39 @@
+code: mr-vm-kinetic-caption
+name: 等宽字体标注动效
+category: ugc_video
+objective: 等宽字体标注与图形动效叠加的产品展示短片，信息密度高、适合横向信息流与官网
+channels:
+  - youtube
+  - instagram
+  - website
+aspectRatio: "16:9"
+durationSec: 20
+cover:
+  source: reference-local
+  note: 参考封面（Monospace Callouts · Product motion，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/hypermotion/monospace-callouts.jpg
+  referenceVideo: presets/hypermotion/monospace-callouts.mp4
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: brand_voice
+    label: 品牌语气
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1920x1080
+  subtitle: optional
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴标注动效的排版节奏，不复刻参考视频字体设计与转场
+  brandPresence:
+    product_logo_visible: true
+    brand_primary_color_follow: true
+  humanReviewRequired: true

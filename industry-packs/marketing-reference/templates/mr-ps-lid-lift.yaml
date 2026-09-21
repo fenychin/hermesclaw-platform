@@ -1,0 +1,36 @@
+code: mr-ps-lid-lift
+name: 开盖动作特写
+category: product_shot
+objective: 产品开启瞬间的定格特写，用动作瞬间暗示使用体验与内部质感
+channels:
+  - shopify
+  - instagram
+  - meta_ads
+aspectRatio: "1:1"
+cover:
+  source: reference-local
+  note: 参考封面（Linen Lid Lift · Product shot，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/product_shots/linen-lid-lift.jpg
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: reference_style
+    label: 参考风格
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴动作定格的表现手法，不复刻参考素材的手部造型与产品外观
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

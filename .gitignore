@@ -148,3 +148,6 @@ artifacts/verification/p92-real-providers/
 
 # 品牌迁移验收报告 HTML 渲染包（源文档在 docs/brand-migration，不入仓）
 /orrix-brand-migration-acceptance-report/
+
+# marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
+industry-packs/marketing-reference/.page-snapshot.html

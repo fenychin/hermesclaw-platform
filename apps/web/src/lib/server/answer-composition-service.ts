@@ -67,7 +67,7 @@ import { resolveAnswerTemplate } from "./answer-template-resolver"
 
 /**
  * P2：增长执行候选动作生成（ExecutionProposal 闭环）。
- * 仅 task 意图（含获客/内容工厂关键词）生成候选；其他意图返回空数组。
+ * 仅 task 意图（含获客/营销工作室关键词）生成候选；其他意图返回空数组。
  * 候选 capabilityKey 映射到 Industry Pack 的 workflow（outbound / content-factory）。
  */
 function buildExecutionCandidates(intent: ConversationIntent): ExecutionCandidate[] {
@@ -91,9 +91,9 @@ function buildExecutionCandidates(intent: ConversationIntent): ExecutionCandidat
       actionType: "CONTENT_FACTORY_RUN",
       capabilityKey: "content-factory",
       capabilityType: "workflow",
-      label: "发起内容工厂任务",
+      label: "发起营销工作室任务",
       description: "参考视频反拆 → 脚本 → 声音 → 分段生成 → 抽卡 → 合成 → 封面 → 分发 → 监控",
-      inputSummary: "发起内容工厂任务（参考链接 / 视频 / 参考图 / 声音样本由上传卡确认）",
+      inputSummary: "发起营销工作室任务（参考链接 / 视频 / 参考图 / 声音样本由上传卡确认）",
       isExternalAction: true,
       isIrreversible: false,
       industryPackId: "foreign-trade",
