@@ -397,6 +397,20 @@ async function main() {
     item.sha256 = item.fileSha256 ?? null;
   }
 
+  // 合并旧 manifest 的 templateCodes（模板转化映射在重抓后不丢失）
+  const prevCodes = new Map(); // file|videoFile → [codes]
+  try {
+    const prev = JSON.parse(fs.readFileSync(path.join(assetsDir, "manifest.json"), "utf8"));
+    for (const item of prev.items ?? []) {
+      const codes = item.templateCodes ?? [];
+      if (item.file && codes.length) prevCodes.set(item.file, codes);
+      if (item.videoFile && codes.length && !prevCodes.has(item.videoFile))
+        prevCodes.set(item.videoFile, codes);
+    }
+  } catch {
+    // 首次运行无旧 manifest
+  }
+
   const manifest = {
     $schema: "marketing-reference-assets/1.0",
     generatedAt: new Date().toISOString(),
@@ -411,7 +425,12 @@ async function main() {
       mappedTemplateCodes: items.filter((i) => i.templateCode).length,
       failedDownloads: failed.length,
     },
-    items: items.sort((a, b) => a.group.localeCompare(b.group) || String(a.category).localeCompare(String(b.category)) || a.name.localeCompare(b.name)),
+    items: items
+      .map((item) => {
+        const codes = prevCodes.get(item.file) ?? [];
+        return { ...item, ...(codes.length ? { templateCodes: codes, templateCode: codes[0] } : {}) };
+      })
+      .sort((a, b) => a.group.localeCompare(b.group) || String(a.category).localeCompare(String(b.category)) || a.name.localeCompare(b.name)),
   };
   fs.writeFileSync(path.join(assetsDir, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
 

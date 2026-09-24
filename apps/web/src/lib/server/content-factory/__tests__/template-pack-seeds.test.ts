@@ -54,12 +54,36 @@ describe("template-pack-seeds（M2-A 种子模板合同）", () => {
     expect(founderIp.length).toBeGreaterThanOrEqual(1)
   })
 
-  it("marketing-reference pack 种子 12：产品静态主视觉 8 + 视频类 4（产品动态归入 ugc_video）", () => {
+  it("marketing-reference pack 种子 ≥210：首批 12 条 + 206 条参考风格全量转化（数字人IP 归口 founder_ip）", () => {
     const reference = loadTemplatePackFiles("marketing-reference")
 
-    expect(reference.length).toBe(12)
-    expect(reference.filter((t) => t.category === "product_shot").length).toBe(8)
-    expect(reference.filter((t) => t.category === "ugc_video").length).toBe(4)
+    // [长期红线] 首批 12 条 code 必须始终存在（海外营销参考模板基线）
+    const codes = new Set(reference.map((t) => t.code))
+    for (const code of [
+      "mr-ps-hover-hero",
+      "mr-ps-metal-texture",
+      "mr-ps-chilled-drink",
+      "mr-ps-dew-macro",
+      "mr-ps-fabric-detail",
+      "mr-ps-flatlay-stack",
+      "mr-ps-ingredient-hero",
+      "mr-ps-lid-lift",
+      "mr-vm-fisheye-pop",
+      "mr-vm-kinetic-caption",
+      "mr-vm-macro-orbit",
+      "mr-ugc-howto",
+    ]) {
+      expect(codes.has(code), `首批参考模板 ${code} 必须存在`).toBe(true)
+    }
+    // 参考风格全量转化：首批 12 + styles 206 = 218（poster/ugc 等目录全量）
+    expect(reference.length).toBeGreaterThanOrEqual(210)
+    // 类目分布（参考素材归口后）
+    expect(reference.filter((t) => t.category === "product_shot").length).toBeGreaterThanOrEqual(20)
+    expect(reference.filter((t) => t.category === "ugc_video").length).toBeGreaterThanOrEqual(10)
+    expect(reference.filter((t) => t.category === "ad_image").length).toBeGreaterThanOrEqual(170)
+    expect(reference.filter((t) => t.category === "founder_ip").length).toBeGreaterThanOrEqual(8)
+    // code 全局唯一（DB @@unique 前提）
+    expect(new Set(codes).size).toBe(codes.size)
   })
 
   it("种子模板总数 ≥12（spec 下限，30-50 扩充记入 M2A 报告 backlog）", () => {

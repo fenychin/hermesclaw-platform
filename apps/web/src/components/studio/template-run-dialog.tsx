@@ -70,6 +70,8 @@ interface TemplateRunDialogProps {
   initialResolution?: "1K" | "2K" | "4K";
   /** 输入栏已选风格：透传后端 */
   initialStyleName?: string;
+  /** 输入栏已选时长（秒）：透传后端 */
+  initialDurationSec?: number;
 }
 
 function aspectClass(ratio: string | null): string {
@@ -100,6 +102,7 @@ export function TemplateRunDialog({
   initialImageCount,
   initialResolution,
   initialStyleName,
+  initialDurationSec,
 }: TemplateRunDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -124,6 +127,7 @@ export function TemplateRunDialog({
             initialImageCount={initialImageCount}
             initialResolution={initialResolution}
             initialStyleName={initialStyleName}
+            initialDurationSec={initialDurationSec}
           />
         ) : null}
       </DialogContent>
@@ -143,6 +147,7 @@ function TemplateRunBody({
   initialImageCount,
   initialResolution,
   initialStyleName,
+  initialDurationSec,
 }: {
   template: StudioTemplateLite;
   onOpenChange: (open: boolean) => void;
@@ -155,6 +160,7 @@ function TemplateRunBody({
   initialImageCount?: number;
   initialResolution?: "1K" | "2K" | "4K";
   initialStyleName?: string;
+  initialDurationSec?: number;
 }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [avatars, setAvatars] = useState<Asset[]>([]);
@@ -209,6 +215,7 @@ function TemplateRunBody({
         ...(initialImageCount ? { imageCount: initialImageCount } : {}),
         ...(initialResolution ? { resolution: initialResolution } : {}),
         ...(initialStyleName ? { styleName: initialStyleName } : {}),
+        ...(initialDurationSec ? { durationSec: initialDurationSec } : {}),
       });
       toast.success(
         run.generatable
@@ -222,7 +229,7 @@ function TemplateRunBody({
     } finally {
       setSubmitting(false);
     }
-  }, [template, productId, avatarAssetId, description, initialAspectRatio, initialModelId, initialImageCount, initialResolution, initialStyleName, onOpenChange, onRunCreated]);
+  }, [template, productId, avatarAssetId, description, initialAspectRatio, initialModelId, initialImageCount, initialResolution, initialStyleName, initialDurationSec, onOpenChange, onRunCreated]);
 
   return (
     <div className="flex flex-col gap-5 sm:flex-row">

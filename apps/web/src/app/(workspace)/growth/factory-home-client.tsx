@@ -15,13 +15,19 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronRight, FlameIcon, Image as ImageIcon, Layers, LinkIcon, SparklesIcon, VideoIcon } from "lucide-react";
+import { ChevronRight, FlameIcon, HeartIcon, Image as ImageIcon, Layers, LinkIcon, SparklesIcon, VideoIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { createStudioRun } from "@/components/studio/client";
 import { contentFactoryFetch, toJsonArray } from "@/components/content-factory/client";
-import { refUrl, useMarketingReference } from "@/hooks/use-marketing-reference";
+import {
+  refUrl,
+  useMarketingReference,
+  type ReferenceItem,
+  type UploadScope,
+} from "@/hooks/use-marketing-reference";
 import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
 import { HotReferenceVideoCard } from "@/components/growth/hot-reference-video-card";
 import {
@@ -33,6 +39,7 @@ import { ProductLinkDialog } from "@/components/studio/product-link-dialog";
 import { ResultDialog } from "@/components/studio/result-dialog";
 import {
   categoryLabel,
+  categoryTab,
   templateTab,
   TEMPLATE_CATEGORY_META,
   type StudioRunResult,
@@ -80,7 +87,7 @@ export default function FactoryHomeClient() {
   const [brief, setBrief] = useState<StudioBrief>(EMPTY_BRIEF);
 
   // 参考素材库：coverAssetId 缺失时的参考封面回填（待逐一替换为自产素材）
-  const { byCode: refByCode } = useMarketingReference();
+  const { manifest: refManifest, byCode: refByCode } = useMarketingReference();
 
   const [runTemplate, setRunTemplate] = useState<StudioTemplateLite | null>(null);
   const [runDialogOpen, setRunDialogOpen] = useState(false);
@@ -90,6 +97,67 @@ export default function FactoryHomeClient() {
   const [resultOpen, setResultOpen] = useState(false);
 
   const galleryRef = useRef<HTMLDivElement>(null);
+  /** {+} 素材中心面板（直生成完成后自动打开「生成」tab） */
+  const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
+  const [panelScope, setPanelScope] = useState<UploadScope>("recent");
+
+  /** 画廊排序因子：复刻次数（生成任务数）与卡片点击量 */
+  const [replicaCounts, setReplicaCounts] = useState<Record<string, number>>({});
+  const [clickCounts, setClickCounts] = useState<Record<string, number>>({});
+  /** 收藏（落库 studio_template_favorites） */
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+
+  // 画廊排序/收藏数据：复刻次数（生成任务聚合）+ 点击量 + 收藏 ID
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [statsRes, favRes] = await Promise.all([
+          contentFactoryFetch<{ replicaCounts: Record<string, number>; clickCounts: Record<string, number> }>(
+            "/api/growth/studio/gallery-stats",
+          ),
+          contentFactoryFetch<{ templateIds: string[] }>("/api/growth/studio/favorites"),
+        ]);
+        if (cancelled) return;
+        setReplicaCounts(statsRes.replicaCounts ?? {});
+        setClickCounts(statsRes.clickCounts ?? {});
+        setFavoriteIds(new Set(favRes.templateIds ?? []));
+      } catch {
+        // 统计/收藏加载失败不阻塞画廊
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** 卡片点击量上报（fire-and-forget，不阻塞交互） */
+  const trackClick = useCallback((templateId: string) => {
+    setClickCounts((prev) => ({ ...prev, [templateId]: (prev[templateId] ?? 0) + 1 }));
+    void contentFactoryFetch("/api/growth/studio/gallery-stats", {
+      method: "POST",
+      body: JSON.stringify({ templateId }),
+    }).catch(() => undefined);
+  }, []);
+
+  /** 切换收藏（POST 落库/取消） */
+  const toggleFavorite = useCallback((templateId: string) => {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(templateId)) next.delete(templateId);
+      else next.add(templateId);
+      void contentFactoryFetch("/api/growth/studio/favorites", {
+        method: "POST",
+        body: JSON.stringify({ templateId }),
+      })
+        .then((res: unknown) => {
+          const data = (res as { favorited?: boolean })?.favorited;
+          if (data === false) next.delete(templateId);
+        })
+        .catch(() => undefined);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,16 +196,120 @@ export default function FactoryHomeClient() {
     });
   }, [templates, tab, category]);
 
+  /** 参考素材类目 → 模板类目归口（224 条全部归纳进画廊 chips） */
+  const REF_CATEGORY_TO_TEMPLATE: Record<string, string> = {
+    "Product shot": "product_shot",
+    Marketplace: "product_shot",
+    Ad: "ad_image",
+    Poster: "ad_image",
+    "Product motion": "ugc_video",
+    "UGC video": "founder_ip",
+    未分类: "product_shot",
+  };
+
+  type GalleryItem =
+    | { kind: "template"; row: TemplateRow; reference: ReferenceItem | null }
+    | { kind: "style"; item: ReferenceItem; category: string };
+
+  /** 画廊合并数据源：模板合同 + 参考素材库 styles 全量（presets 经模板卡展示，不重复） */
+  const galleryItems = useMemo<GalleryItem[]>(() => {
+    const items: GalleryItem[] = (templates ?? []).map((row) => ({
+      kind: "template" as const,
+      row,
+      reference: refByCode.get(row.code) ?? null,
+    }));
+    for (const item of refManifest?.items ?? []) {
+      if (item.group !== "styles" || !item.file) continue;
+      // 已转为复刻模板的参考素材由模板卡承载（避免同一素材双卡重复）
+      if (item.templateCodes?.length || item.templateCode) continue;
+      items.push({
+        kind: "style" as const,
+        item,
+        category: REF_CATEGORY_TO_TEMPLATE[item.category ?? "未分类"] ?? "product_shot",
+      });
+    }
+    return items;
+  }, [templates, refManifest, refByCode]);
+
+  /** 每日轮换种子（按天变化，同一天内排序稳定） */
+  const daySeed = Math.floor(Date.now() / 86_400_000);
+  const dailyHash = useCallback(
+    (id: string) => {
+      let hash = daySeed;
+      for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+      return Math.abs(hash);
+    },
+    [daySeed],
+  );
+
+  /**
+   * 画廊排序（全部类目下视频/图像混合显示）：
+   * 复刻次数（生成任务数）优先 → 点击量 → 每日轮换（daySeed 哈希，每天自动换一批前排）
+   */
+  const visibleGalleryItems = useMemo(() => {
+    return galleryItems
+      .filter((item) => {
+        const templateId =
+          item.kind === "template" ? item.row.id : (item.item.templateCode ?? item.item.file ?? "");
+        if (category === "favorites") return templateId ? favoriteIds.has(templateId) : false;
+        if (category === "all") return true;
+        const cat = item.kind === "template" ? item.row.category : item.category;
+        return cat === category;
+      })
+      .sort((a, b) => {
+        const idA = a.kind === "template" ? a.row.id : (a.item.templateCode ?? a.item.file ?? "");
+        const idB = b.kind === "template" ? b.row.id : (b.item.templateCode ?? b.item.file ?? "");
+        const replicaDiff = (replicaCounts[idB] ?? 0) - (replicaCounts[idA] ?? 0);
+        if (replicaDiff !== 0) return replicaDiff;
+        const clickDiff = (clickCounts[idB] ?? 0) - (clickCounts[idA] ?? 0);
+        if (clickDiff !== 0) return clickDiff;
+        return dailyHash(idA) - dailyHash(idB);
+      });
+  }, [galleryItems, category, favoriteIds, replicaCounts, clickCounts, dailyHash]);
+
   const handleBriefChange = useCallback((patch: Partial<StudioBrief>) => {
     setBrief((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleStart = useCallback(() => {
-    if (!brief.description.trim()) {
-      toast.info("可先描述你的想法（可选），选一个模板即可开始");
+  /** 画廊视频自动循环播放：React 不写 muted attribute，Chrome 首帧策略评估会拦截 autoplay，必须 ref 强制 */
+  const autoPlayVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    if (!el) return;
+    el.muted = true;
+    el.defaultMuted = true;
+    void el.play()?.catch(() => {});
+  }, []);
+
+  /** 「开始」= 直生成输出结果按钮：prompt + 所选模型/风格/分辨率/数量直接出图/视频 */
+  const [startBusy, setStartBusy] = useState(false);
+  const handleStart = useCallback(async () => {
+    const desc = brief.description.trim();
+    if (!desc) {
+      toast.info("请先描述你想创作的内容，再点「开始」生成");
+      return;
     }
-    galleryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [brief.description]);
+    setStartBusy(true);
+    try {
+      const isVideo = tab === "video";
+      const run = await createStudioRun({
+        mode: "prompt",
+        description: desc,
+        jobType: isVideo ? "video" : "image",
+        modelId: isVideo ? brief.videoModelId : brief.modelId,
+        imageCount: brief.imageCount,
+        resolution: brief.resolution,
+        styleName: brief.styleName ?? undefined,
+        durationSec: isVideo ? brief.durationSec : undefined,
+        aspectRatio: brief.aspectRatio,
+      });
+      toast.success(`已提交生成 ${run.shotCount} 个作品 · 完成后可在「素材中心 → 生成」查看`);
+      setPanelScope("generations");
+      setMediaPanelOpen(true);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "生成提交失败，请稍后再试");
+    } finally {
+      setStartBusy(false);
+    }
+  }, [brief, tab, setPanelScope]);
 
   const openTemplate = useCallback((row: StudioTemplateLite) => {
     setRunTemplate(row);
@@ -168,7 +340,7 @@ export default function FactoryHomeClient() {
   }, [brief.description, brief.brandAssetTitle]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10">
+    <div className="mx-auto flex w-full flex-col gap-32 px-4 py-10">
       {/* ── 1. Hero ─────────────────────────────────────────────── */}
       <section className="flex flex-col items-center gap-3 text-center">
         <Badge variant="outline" className="gap-1.5 px-3 py-1">
@@ -216,7 +388,7 @@ export default function FactoryHomeClient() {
       )}
 
       {/* ── 3. 灵感输入栏（StudioComposer） ─────────────────────── */}
-      <section className="mx-auto w-full max-w-3xl space-y-3">
+      <section className="mx-auto w-full max-w-4xl space-y-3">
         <StudioComposer
           tab={tab}
           onTabChange={setTab}
@@ -224,6 +396,11 @@ export default function FactoryHomeClient() {
           onBriefChange={handleBriefChange}
           templateCount={visibleTemplates.length}
           onStart={handleStart}
+          startBusy={startBusy}
+          mediaPanelOpen={mediaPanelOpen}
+          onMediaPanelOpenChange={setMediaPanelOpen}
+          panelScope={panelScope}
+          onPanelScopeChange={setPanelScope}
         />
 
         {/* 或从这里开始：病毒广告改编（图3）/ 产品链接一键视频（图4） */}
@@ -265,6 +442,22 @@ export default function FactoryHomeClient() {
       {/* ── 4. 浏览模板 ─────────────────────────────────────────── */}
       <section ref={galleryRef} className="scroll-mt-6 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCategory("favorites")}
+            className={cn(
+              "flex items-center gap-1 rounded-full border px-3.5 py-1 text-sm transition-colors",
+              category === "favorites"
+                ? "border-brand bg-brand/10 font-medium text-foreground"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <HeartIcon className={cn("size-3.5", category === "favorites" && "fill-current text-brand")} />
+            收藏
+            {favoriteIds.size > 0 ? (
+              <span className="text-[10px] tabular-nums text-muted-foreground">{favoriteIds.size}</span>
+            ) : null}
+          </button>
           {CATEGORY_CHIPS.map((chip) => {
             const active = category === chip.key;
             return (
@@ -295,29 +488,122 @@ export default function FactoryHomeClient() {
         </div>
 
         {templates === null ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, index) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7">
+            {Array.from({ length: 14 }).map((_, index) => (
               <Skeleton key={index} className="aspect-[3/4] rounded-lg" />
             ))}
           </div>
-        ) : visibleTemplates.length === 0 ? (
+        ) : visibleGalleryItems.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-            {tab === "image" ? "图像" : "视频"}模板暂无{category === "all" ? "" : `「${categoryLabel(category)}」类`}
-            内容，请先在模板库发布模板
+            {category === "favorites"
+              ? "暂无收藏模板：点击卡片左上角 ♡ 收藏，即可在这里快速调用"
+              : `「${category === "all" ? "全部" : categoryLabel(category)}」暂无内容`}
           </p>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {visibleTemplates.map((row) => {
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7">
+            {visibleGalleryItems.map((item) => {
+              if (item.kind === "style") {
+                const styleItem = item.item;
+                const mappedTemplate = styleItem.templateCode
+                  ? (templates ?? []).find((row) => row.code === styleItem.templateCode)
+                  : undefined;
+                return (
+                  <button
+                    key={`style/${styleItem.file}`}
+                    type="button"
+                    title={`${styleItem.name} · ${styleItem.category ?? ""}${mappedTemplate ? " · 点击复刻" : " · 点击选为风格"}`}
+                    onClick={() => {
+                      if (mappedTemplate) {
+                        trackClick(mappedTemplate.id);
+                        openTemplate(mappedTemplate);
+                        return;
+                      }
+                      handleBriefChange({
+                        styleName: styleItem.name,
+                        styleFile: styleItem.file,
+                        styleCategory: styleItem.category,
+                      });
+                      toast.success(`已选风格：${styleItem.name}`);
+                    }}
+                    className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
+                      {styleItem.videoFile ? (
+                        <video
+                          ref={autoPlayVideoRef}
+                          src={refUrl(styleItem.videoFile)}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="absolute inset-0 size-full object-cover"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={refUrl(styleItem.file ?? "")}
+                          alt={styleItem.name}
+                          loading="lazy"
+                          className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
+                        <Badge variant="outline" className="border-white/30 bg-black/30 text-[10px] text-white/90">
+                          参考
+                        </Badge>
+                        <span className="text-[10px] text-white/80">{styleItem.category}</span>
+                      </div>
+                    </div>
+                    <div className="p-2">
+                      <p className="line-clamp-1 text-xs font-medium">{styleItem.name}</p>
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                        {mappedTemplate ? "点击复刻" : "点击选为风格"}
+                      </p>
+                    </div>
+                  </button>
+                );
+              }
+              const row = item.row;
               const coverId = row.coverAssetId;
-              const reference = refByCode.get(row.code);
+              const reference = item.reference;
+              const videoFile = reference?.videoFile;
               return (
-                <button
+                <div
                   key={row.id}
-                  type="button"
-                  onClick={() => openTemplate(row)}
-                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    trackClick(row.id);
+                    openTemplate(row);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      trackClick(row.id);
+                      openTemplate(row);
+                    }
+                  }}
+                  className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
+                    <button
+                      type="button"
+                      aria-label={favoriteIds.has(row.id) ? "取消收藏" : "收藏模板"}
+                      title={favoriteIds.has(row.id) ? "取消收藏" : "收藏模板"}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleFavorite(row.id);
+                      }}
+                      className={cn(
+                        "absolute left-1.5 top-1.5 z-10 flex size-6 items-center justify-center rounded-full bg-background/80 transition-colors hover:bg-background",
+                        favoriteIds.has(row.id) ? "text-rose-500" : "text-muted-foreground",
+                      )}
+                    >
+                      <HeartIcon
+                        className={cn("size-3.5", favoriteIds.has(row.id) && "fill-current")}
+                      />
+                    </button>
                     {coverId ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -325,6 +611,18 @@ export default function FactoryHomeClient() {
                         alt={row.name}
                         loading="lazy"
                         className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : videoFile ? (
+                      <video
+                        ref={autoPlayVideoRef}
+                        src={refUrl(videoFile)}
+                        poster={reference?.file ? refUrl(reference.file) : undefined}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        className="absolute inset-0 size-full object-cover"
                       />
                     ) : reference?.file ? (
                       // 参考封面（marketing-reference 本地素材，待替换）
@@ -356,9 +654,7 @@ export default function FactoryHomeClient() {
                           参考
                         </Badge>
                       ) : null}
-                      {reference?.videoFile ? (
-                        <VideoIcon className="size-3 text-white/80" />
-                      ) : null}
+                      {videoFile ? <VideoIcon className="size-3 text-white/80" /> : null}
                       {row.aspectRatio ? (
                         <span className="text-[10px] text-white/80">{row.aspectRatio}</span>
                       ) : null}
@@ -367,13 +663,13 @@ export default function FactoryHomeClient() {
                       ) : null}
                     </div>
                   </div>
-                  <div className="p-2.5">
-                    <p className="line-clamp-1 text-sm font-medium">{row.name}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                  <div className="p-2">
+                    <p className="line-clamp-1 text-xs font-medium">{row.name}</p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">
                       {toJsonArray(row.requiredSlots).length} 个必填位 · 点击复刻
                     </p>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -390,10 +686,11 @@ export default function FactoryHomeClient() {
         initialProductId={brief.productId ?? ""}
         initialAvatarAssetId={brief.avatarAssetId ?? ""}
         initialAspectRatio={brief.aspectRatio}
-        initialModelId={brief.modelId}
+        initialModelId={tab === "image" ? brief.modelId : brief.videoModelId}
         initialImageCount={brief.imageCount}
         initialResolution={brief.resolution}
         initialStyleName={brief.styleName ?? undefined}
+        initialDurationSec={brief.durationSec}
       />
       <ViralAdDialog
         open={viralOpen}
@@ -419,6 +716,7 @@ export default function FactoryHomeClient() {
         imageCount={brief.imageCount}
         resolution={brief.resolution}
         styleName={brief.styleName ?? undefined}
+        durationSec={brief.durationSec}
       />
     </div>
   );

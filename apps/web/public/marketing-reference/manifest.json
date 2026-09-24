@@ -153,7 +153,10 @@
       "videoFileBytes": 3180261,
       "videoFileSha256": "f5010783a3b1cf35bd4b0c168e1fd06716600966fcc7c14591f0cb5fd18a4bfd",
       "bytes": 53653,
-      "sha256": "f949d3bfc1cb358f36067871075a069c3b5c203a1d5e7178bf876b18bbf75a9a"
+      "sha256": "f949d3bfc1cb358f36067871075a069c3b5c203a1d5e7178bf876b18bbf75a9a",
+      "templateCodes": [
+        "mr-vm-fisheye-pop"
+      ]
     },
     {
       "group": "presets",
@@ -171,7 +174,10 @@
       "videoFileBytes": 1960874,
       "videoFileSha256": "82019f18fef776cec34d2693d35e34ea9dfaf4d2484467095acadc0c3af570a3",
       "bytes": 50901,
-      "sha256": "c32ba95335c90ae40d6678ba8165457422592564f81f0e68e172c9165eb6a31e"
+      "sha256": "c32ba95335c90ae40d6678ba8165457422592564f81f0e68e172c9165eb6a31e",
+      "templateCodes": [
+        "mr-vm-macro-orbit"
+      ]
     },
     {
       "group": "presets",
@@ -189,7 +195,10 @@
       "videoFileBytes": 2703332,
       "videoFileSha256": "c0177c08106fb8630afde6871b88263f4a3c66abb13187a6e6f9c6e0a68546e6",
       "bytes": 10344,
-      "sha256": "fc990c5c988992ed842cc1d8f4eae46b2349854077864f023588076230df0d33"
+      "sha256": "fc990c5c988992ed842cc1d8f4eae46b2349854077864f023588076230df0d33",
+      "templateCodes": [
+        "mr-vm-kinetic-caption"
+      ]
     },
     {
       "group": "presets",
@@ -205,7 +214,10 @@
       "fileBytes": 168962,
       "fileSha256": "8e2ef1b85dc5c79073022910c9a93e24d2e38f7eeccb2cbdd970803c5ad97a08",
       "bytes": 168962,
-      "sha256": "8e2ef1b85dc5c79073022910c9a93e24d2e38f7eeccb2cbdd970803c5ad97a08"
+      "sha256": "8e2ef1b85dc5c79073022910c9a93e24d2e38f7eeccb2cbdd970803c5ad97a08",
+      "templateCodes": [
+        "mr-ps-flatlay-stack"
+      ]
     },
     {
       "group": "presets",
@@ -221,7 +233,10 @@
       "fileBytes": 166649,
       "fileSha256": "a9142c028fa4cf0c5eb61e7e823250e572e3f7ab34941cedca8acb18b8f9473a",
       "bytes": 166649,
-      "sha256": "a9142c028fa4cf0c5eb61e7e823250e572e3f7ab34941cedca8acb18b8f9473a"
+      "sha256": "a9142c028fa4cf0c5eb61e7e823250e572e3f7ab34941cedca8acb18b8f9473a",
+      "templateCodes": [
+        "mr-ps-metal-texture"
+      ]
     },
     {
       "group": "presets",
@@ -237,7 +252,10 @@
       "fileBytes": 216018,
       "fileSha256": "b54469651392197eae350fe0386da8c4ba0de787e08025ba58519848bf6ef322",
       "bytes": 216018,
-      "sha256": "b54469651392197eae350fe0386da8c4ba0de787e08025ba58519848bf6ef322"
+      "sha256": "b54469651392197eae350fe0386da8c4ba0de787e08025ba58519848bf6ef322",
+      "templateCodes": [
+        "mr-ps-chilled-drink"
+      ]
     },
     {
       "group": "presets",
@@ -253,7 +271,10 @@
       "fileBytes": 155913,
       "fileSha256": "97b6e2e67a1c7bef43cb67177e1e2f9a47c623beb3a1c0555b1a520192ba1428",
       "bytes": 155913,
-      "sha256": "97b6e2e67a1c7bef43cb67177e1e2f9a47c623beb3a1c0555b1a520192ba1428"
+      "sha256": "97b6e2e67a1c7bef43cb67177e1e2f9a47c623beb3a1c0555b1a520192ba1428",
+      "templateCodes": [
+        "mr-ps-fabric-detail"
+      ]
     },
     {
       "group": "presets",
@@ -269,7 +290,10 @@
       "fileBytes": 174827,
       "fileSha256": "a069cf5f2a7d6dbac70134ebf30ebb0a9dbf5510c39d67e0f0a1aaede4c076c9",
       "bytes": 174827,
-      "sha256": "a069cf5f2a7d6dbac70134ebf30ebb0a9dbf5510c39d67e0f0a1aaede4c076c9"
+      "sha256": "a069cf5f2a7d6dbac70134ebf30ebb0a9dbf5510c39d67e0f0a1aaede4c076c9",
+      "templateCodes": [
+        "mr-ps-dew-macro"
+      ]
     },
     {
       "group": "presets",
@@ -285,7 +309,10 @@
       "fileBytes": 84056,
       "fileSha256": "8975144d9761275c4368cfc03ed869791a439c2d95177da9a6ac7212efb07d98",
       "bytes": 84056,
-      "sha256": "8975144d9761275c4368cfc03ed869791a439c2d95177da9a6ac7212efb07d98"
+      "sha256": "8975144d9761275c4368cfc03ed869791a439c2d95177da9a6ac7212efb07d98",
+      "templateCodes": [
+        "mr-ps-hover-hero"
+      ]
     },
     {
       "group": "presets",
@@ -301,7 +328,10 @@
       "fileBytes": 276210,
       "fileSha256": "936bbe44f7d4d945271410d7b1621cfdc6800d0b68d1e791a64b24cbfb725826",
       "bytes": 276210,
-      "sha256": "936bbe44f7d4d945271410d7b1621cfdc6800d0b68d1e791a64b24cbfb725826"
+      "sha256": "936bbe44f7d4d945271410d7b1621cfdc6800d0b68d1e791a64b24cbfb725826",
+      "templateCodes": [
+        "mr-ps-lid-lift"
+      ]
     },
     {
       "group": "presets",
@@ -317,7 +347,10 @@
       "fileBytes": 203337,
       "fileSha256": "28993f30d40153425dbddcad64ebac60770e1f5108f0eeb35622673ecae59184",
       "bytes": 203337,
-      "sha256": "28993f30d40153425dbddcad64ebac60770e1f5108f0eeb35622673ecae59184"
+      "sha256": "28993f30d40153425dbddcad64ebac60770e1f5108f0eeb35622673ecae59184",
+      "templateCodes": [
+        "mr-ps-ingredient-hero"
+      ]
     },
     {
       "group": "presets",
@@ -335,13 +368,16 @@
       "videoFileBytes": 1470652,
       "videoFileSha256": "3aa4479f2fdb479b9684a5a5df333cddb9895883091bb1a5a64da99c470074f6",
       "bytes": 59638,
-      "sha256": "def3fbc1df89a7a6fe81a060cf57602477aa310a7a3d98c22f587c2dc6fd8f70"
+      "sha256": "def3fbc1df89a7a6fe81a060cf57602477aa310a7a3d98c22f587c2dc6fd8f70",
+      "templateCodes": [
+        "mr-ugc-howto"
+      ]
     },
     {
       "group": "styles",
       "category": "Ad",
       "name": "Comparison",
-      "templateCode": null,
+      "templateCode": "mr-sty-ads-comparison",
       "styleId": "c92e46a0-dd73-42a0-bf6a-29b4614c40ca",
       "width": 1080,
       "height": 1080,
@@ -351,13 +387,17 @@
       "fileBytes": 78979,
       "fileSha256": "88898b04c3e70c6a8b1bd1bbf1b30fb13fee2160675d4bec6c91a4a50420396e",
       "bytes": 78979,
-      "sha256": "88898b04c3e70c6a8b1bd1bbf1b30fb13fee2160675d4bec6c91a4a50420396e"
+      "sha256": "88898b04c3e70c6a8b1bd1bbf1b30fb13fee2160675d4bec6c91a4a50420396e",
+      "templateCodes": [
+        "mr-sty-ads-comparison",
+        "ec-ad-promo-01"
+      ]
     },
     {
       "group": "styles",
       "category": "Ad",
       "name": "Problem → Solution",
-      "templateCode": null,
+      "templateCode": "mr-sty-ads-problem-solution",
       "styleId": "bea538c0-cb41-4cc3-a435-71d65990a938",
       "width": 1080,
       "height": 1446,
@@ -367,13 +407,17 @@
       "fileBytes": 73281,
       "fileSha256": "1d29fde180c0e2400dcbe41cd34125b463fc90699d346e9f518309951fc5ce23",
       "bytes": 73281,
-      "sha256": "1d29fde180c0e2400dcbe41cd34125b463fc90699d346e9f518309951fc5ce23"
+      "sha256": "1d29fde180c0e2400dcbe41cd34125b463fc90699d346e9f518309951fc5ce23",
+      "templateCodes": [
+        "mr-sty-ads-problem-solution",
+        "ec-ad-feature-02"
+      ]
     },
     {
       "group": "styles",
       "category": "Ad",
       "name": "Social proof",
-      "templateCode": null,
+      "templateCode": "mr-sty-ads-social-proof",
       "styleId": "1a280b60-8fed-4d26-bc30-0bb6ca5fe3be",
       "width": 1080,
       "height": 1446,
@@ -383,13 +427,16 @@
       "fileBytes": 175251,
       "fileSha256": "91235fef0abb9479c4d90c2690f383180d04568e0890823604d7203f37d4e24c",
       "bytes": 175251,
-      "sha256": "91235fef0abb9479c4d90c2690f383180d04568e0890823604d7203f37d4e24c"
+      "sha256": "91235fef0abb9479c4d90c2690f383180d04568e0890823604d7203f37d4e24c",
+      "templateCodes": [
+        "mr-sty-ads-social-proof"
+      ]
     },
     {
       "group": "styles",
       "category": "Marketplace",
       "name": "3D surreal",
-      "templateCode": null,
+      "templateCode": "mr-sty-marketplace-3d-surreal",
       "styleId": "bc88baa7-a618-4964-8a23-c51d131ac4da",
       "width": 1080,
       "height": 1446,
@@ -399,13 +446,16 @@
       "fileBytes": 110117,
       "fileSha256": "b8447f2e3c3d402ed20bfc57224fba226c8a1d2433a66480275048e0c751117f",
       "bytes": 110117,
-      "sha256": "b8447f2e3c3d402ed20bfc57224fba226c8a1d2433a66480275048e0c751117f"
+      "sha256": "b8447f2e3c3d402ed20bfc57224fba226c8a1d2433a66480275048e0c751117f",
+      "templateCodes": [
+        "mr-sty-marketplace-3d-surreal"
+      ]
     },
     {
       "group": "styles",
       "category": "Marketplace",
       "name": "Clean Studio",
-      "templateCode": null,
+      "templateCode": "mr-sty-marketplace-clean-studio",
       "styleId": "7c9f5357-98c5-4f77-9d76-239bd75dee00",
       "width": 1080,
       "height": 1446,
@@ -415,13 +465,16 @@
       "fileBytes": 172550,
       "fileSha256": "27eb643a398a810cbf4fc6a37f44300505af7095a1c6f9f623906c1a3aea0356",
       "bytes": 172550,
-      "sha256": "27eb643a398a810cbf4fc6a37f44300505af7095a1c6f9f623906c1a3aea0356"
+      "sha256": "27eb643a398a810cbf4fc6a37f44300505af7095a1c6f9f623906c1a3aea0356",
+      "templateCodes": [
+        "mr-sty-marketplace-clean-studio"
+      ]
     },
     {
       "group": "styles",
       "category": "Marketplace",
       "name": "Color pop",
-      "templateCode": null,
+      "templateCode": "mr-sty-marketplace-color-pop",
       "styleId": "e01eff91-a68c-44f9-9199-13598abe2e1c",
       "width": 1080,
       "height": 1626,
@@ -431,13 +484,16 @@
       "fileBytes": 205265,
       "fileSha256": "2fa696496230be747700e3aa2d59af98073ba1a5553c447014d7d1f2cfb82c7d",
       "bytes": 205265,
-      "sha256": "2fa696496230be747700e3aa2d59af98073ba1a5553c447014d7d1f2cfb82c7d"
+      "sha256": "2fa696496230be747700e3aa2d59af98073ba1a5553c447014d7d1f2cfb82c7d",
+      "templateCodes": [
+        "mr-sty-marketplace-color-pop"
+      ]
     },
     {
       "group": "styles",
       "category": "Marketplace",
       "name": "Dark",
-      "templateCode": null,
+      "templateCode": "mr-sty-marketplace-dark",
       "styleId": "24b7b74a-7269-46dc-ae46-e8eb267b4a40",
       "width": 1080,
       "height": 1626,
@@ -447,13 +503,16 @@
       "fileBytes": 168299,
       "fileSha256": "191f1bd8f375ca6899056e828c2b0254aae24ae4a215a91b03aacccccfff40ca",
       "bytes": 168299,
-      "sha256": "191f1bd8f375ca6899056e828c2b0254aae24ae4a215a91b03aacccccfff40ca"
+      "sha256": "191f1bd8f375ca6899056e828c2b0254aae24ae4a215a91b03aacccccfff40ca",
+      "templateCodes": [
+        "mr-sty-marketplace-dark"
+      ]
     },
     {
       "group": "styles",
       "category": "Marketplace",
       "name": "Pastel",
-      "templateCode": null,
+      "templateCode": "mr-sty-marketplace-pastel",
       "styleId": "f9a165f1-83fd-40cd-8eb1-85974416beee",
       "width": 1080,
       "height": 1446,
@@ -463,13 +522,16 @@
       "fileBytes": 101359,
       "fileSha256": "87729634669a444e2039b5c62d1a38a77da439034d7d43bbb7d8b0fea938bdd1",
       "bytes": 101359,
-      "sha256": "87729634669a444e2039b5c62d1a38a77da439034d7d43bbb7d8b0fea938bdd1"
+      "sha256": "87729634669a444e2039b5c62d1a38a77da439034d7d43bbb7d8b0fea938bdd1",
+      "templateCodes": [
+        "mr-sty-marketplace-pastel"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Airbrush Packshot",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-airbrush-packshot",
       "styleId": "197d7a7d-919b-5271-9cbf-87238a3dc46d",
       "width": 1080,
       "height": 1626,
@@ -479,13 +541,16 @@
       "fileBytes": 212459,
       "fileSha256": "255a5e7d552969e4a6fb51d849f1f72d02b89ec6e19a8be9db1f96fb48a1013c",
       "bytes": 212459,
-      "sha256": "255a5e7d552969e4a6fb51d849f1f72d02b89ec6e19a8be9db1f96fb48a1013c"
+      "sha256": "255a5e7d552969e4a6fb51d849f1f72d02b89ec6e19a8be9db1f96fb48a1013c",
+      "templateCodes": [
+        "mr-sty-poster-airbrush-packshot"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Amoeba Duotone",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-amoeba-duotone",
       "styleId": "e02bd8fb-8556-589c-801f-0c146a066a13",
       "width": 1080,
       "height": 1626,
@@ -495,13 +560,16 @@
       "fileBytes": 375668,
       "fileSha256": "73ae80e8cc7a3f0c00ed63222b18ef1cf7e5f95ba3d52ec97b2f8a765f35093f",
       "bytes": 375668,
-      "sha256": "73ae80e8cc7a3f0c00ed63222b18ef1cf7e5f95ba3d52ec97b2f8a765f35093f"
+      "sha256": "73ae80e8cc7a3f0c00ed63222b18ef1cf7e5f95ba3d52ec97b2f8a765f35093f",
+      "templateCodes": [
+        "mr-sty-poster-amoeba-duotone"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Archive Monogram",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-archive-monogram",
       "styleId": "b7cc3412-79bf-568c-ab5e-9796983ca61a",
       "width": 1080,
       "height": 1446,
@@ -511,13 +579,16 @@
       "fileBytes": 369829,
       "fileSha256": "c9759a03934dd1d7df29c10998bc6f0721396a9f1f5f97442fe817486e886314",
       "bytes": 369829,
-      "sha256": "c9759a03934dd1d7df29c10998bc6f0721396a9f1f5f97442fe817486e886314"
+      "sha256": "c9759a03934dd1d7df29c10998bc6f0721396a9f1f5f97442fe817486e886314",
+      "templateCodes": [
+        "mr-sty-poster-archive-monogram"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Badge Pileup",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-badge-pileup",
       "styleId": "5ac8983c-dedc-54a9-8c39-85759f105cb8",
       "width": 1080,
       "height": 1626,
@@ -527,13 +598,16 @@
       "fileBytes": 187520,
       "fileSha256": "f2f807fc4165adaf27725e26f8c0f080852c5cfa6613871ec7aa69497739c643",
       "bytes": 187520,
-      "sha256": "f2f807fc4165adaf27725e26f8c0f080852c5cfa6613871ec7aa69497739c643"
+      "sha256": "f2f807fc4165adaf27725e26f8c0f080852c5cfa6613871ec7aa69497739c643",
+      "templateCodes": [
+        "mr-sty-poster-badge-pileup"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Binocular Flyer",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-binocular-flyer",
       "styleId": "cc2cda36-7ebe-5d54-9324-f072454fff24",
       "width": 1080,
       "height": 1909,
@@ -543,13 +617,16 @@
       "fileBytes": 421084,
       "fileSha256": "759b6fba467c16e0e1939f2871e70deba3534f99462875652bf5f5ce017af6b0",
       "bytes": 421084,
-      "sha256": "759b6fba467c16e0e1939f2871e70deba3534f99462875652bf5f5ce017af6b0"
+      "sha256": "759b6fba467c16e0e1939f2871e70deba3534f99462875652bf5f5ce017af6b0",
+      "templateCodes": [
+        "mr-sty-poster-binocular-flyer"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Bitmap Blue",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-bitmap-blue",
       "styleId": "859acb38-c3e3-5fe7-9b2c-233b0887cf51",
       "width": 1080,
       "height": 1446,
@@ -559,13 +636,16 @@
       "fileBytes": 314073,
       "fileSha256": "b6ea77cb4b902e9e22650dbb8fffa1f06ddce1c4242ea4332731113eb43f7132",
       "bytes": 314073,
-      "sha256": "b6ea77cb4b902e9e22650dbb8fffa1f06ddce1c4242ea4332731113eb43f7132"
+      "sha256": "b6ea77cb4b902e9e22650dbb8fffa1f06ddce1c4242ea4332731113eb43f7132",
+      "templateCodes": [
+        "mr-sty-poster-bitmap-blue"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Blackletter Gazette",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-blackletter-gazette",
       "styleId": "0139ba98-024a-5cf1-916a-0295b13616d4",
       "width": 1080,
       "height": 1446,
@@ -575,13 +655,16 @@
       "fileBytes": 413972,
       "fileSha256": "eff30dea8ea0c221ad9273a1eda270757abbc222698ff5d69f39882a37bd3d48",
       "bytes": 413972,
-      "sha256": "eff30dea8ea0c221ad9273a1eda270757abbc222698ff5d69f39882a37bd3d48"
+      "sha256": "eff30dea8ea0c221ad9273a1eda270757abbc222698ff5d69f39882a37bd3d48",
+      "templateCodes": [
+        "mr-sty-poster-blackletter-gazette"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Blooming Letters",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-blooming-letters",
       "styleId": "8387ed9f-389f-57c2-9462-a510ef43186a",
       "width": 1080,
       "height": 1446,
@@ -591,13 +674,16 @@
       "fileBytes": 196072,
       "fileSha256": "7468aabf758c9fd7dfeeae569565e439c90f755167157e9339e671c45828457e",
       "bytes": 196072,
-      "sha256": "7468aabf758c9fd7dfeeae569565e439c90f755167157e9339e671c45828457e"
+      "sha256": "7468aabf758c9fd7dfeeae569565e439c90f755167157e9339e671c45828457e",
+      "templateCodes": [
+        "mr-sty-poster-blooming-letters"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Blue Plate Mascot",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-blue-plate-mascot",
       "styleId": "fe805feb-b149-55e4-bab4-5d08cd08d68e",
       "width": 1080,
       "height": 1080,
@@ -607,13 +693,16 @@
       "fileBytes": 220546,
       "fileSha256": "3e3453d2aadf0c5cbaf4291686c3f0a1f6441a0f285acb4f5ec8ebe1500d24f7",
       "bytes": 220546,
-      "sha256": "3e3453d2aadf0c5cbaf4291686c3f0a1f6441a0f285acb4f5ec8ebe1500d24f7"
+      "sha256": "3e3453d2aadf0c5cbaf4291686c3f0a1f6441a0f285acb4f5ec8ebe1500d24f7",
+      "templateCodes": [
+        "mr-sty-poster-blue-plate-mascot"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Board Game Calendar",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-board-game-calendar",
       "styleId": "0ffc8cb7-8be9-5a09-ac7f-b8f7402158f7",
       "width": 1080,
       "height": 1626,
@@ -623,13 +712,16 @@
       "fileBytes": 218682,
       "fileSha256": "848f851214b935de86ee63599ea1816dd853bdfd0a3632b342feba66a946f586",
       "bytes": 218682,
-      "sha256": "848f851214b935de86ee63599ea1816dd853bdfd0a3632b342feba66a946f586"
+      "sha256": "848f851214b935de86ee63599ea1816dd853bdfd0a3632b342feba66a946f586",
+      "templateCodes": [
+        "mr-sty-poster-board-game-calendar"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Botanical Gallery",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-botanical-gallery",
       "styleId": "67cd1f7d-23f7-5c53-a6ad-7794821ed52b",
       "width": 1080,
       "height": 1626,
@@ -639,13 +731,16 @@
       "fileBytes": 258860,
       "fileSha256": "3646d52b4eb2f549ac39ccccaf8c05f3f007d3f1e861fd7ae871351b811a4dab",
       "bytes": 258860,
-      "sha256": "3646d52b4eb2f549ac39ccccaf8c05f3f007d3f1e861fd7ae871351b811a4dab"
+      "sha256": "3646d52b4eb2f549ac39ccccaf8c05f3f007d3f1e861fd7ae871351b811a4dab",
+      "templateCodes": [
+        "mr-sty-poster-botanical-gallery"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Botanical Shrine",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-botanical-shrine",
       "styleId": "0417d54c-35ad-5494-a847-c87f392bdd39",
       "width": 1080,
       "height": 1446,
@@ -655,13 +750,16 @@
       "fileBytes": 261919,
       "fileSha256": "df25c895dce63d249e8b1f9aa3e7f3244a4158c222a89b32dbde4dfca1df3de7",
       "bytes": 261919,
-      "sha256": "df25c895dce63d249e8b1f9aa3e7f3244a4158c222a89b32dbde4dfca1df3de7"
+      "sha256": "df25c895dce63d249e8b1f9aa3e7f3244a4158c222a89b32dbde4dfca1df3de7",
+      "templateCodes": [
+        "mr-sty-poster-botanical-shrine"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Breakout Plate",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-breakout-plate",
       "styleId": "6d9c31c0-678d-523a-a035-237dd0e1a039",
       "width": 1080,
       "height": 1626,
@@ -671,13 +769,16 @@
       "fileBytes": 214617,
       "fileSha256": "390552d96866b3479319535746fb12b5322e67112f49ea1ad45bc1e1108c4718",
       "bytes": 214617,
-      "sha256": "390552d96866b3479319535746fb12b5322e67112f49ea1ad45bc1e1108c4718"
+      "sha256": "390552d96866b3479319535746fb12b5322e67112f49ea1ad45bc1e1108c4718",
+      "templateCodes": [
+        "mr-sty-poster-breakout-plate"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Brush Duet",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-brush-duet",
       "styleId": "28bc8184-9331-594f-a68c-c2f760fde08a",
       "width": 1080,
       "height": 1080,
@@ -687,13 +788,16 @@
       "fileBytes": 167732,
       "fileSha256": "5c861f36d80d753f5c731a9b0486a0934b2eb3dec70f288307311c195121f1b0",
       "bytes": 167732,
-      "sha256": "5c861f36d80d753f5c731a9b0486a0934b2eb3dec70f288307311c195121f1b0"
+      "sha256": "5c861f36d80d753f5c731a9b0486a0934b2eb3dec70f288307311c195121f1b0",
+      "templateCodes": [
+        "mr-sty-poster-brush-duet"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Brush Wordmark",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-brush-wordmark",
       "styleId": "af80eb4a-1bd8-5333-abcc-650e00bd0315",
       "width": 1080,
       "height": 1626,
@@ -703,13 +807,16 @@
       "fileBytes": 191194,
       "fileSha256": "45634cddb5b044ed7a8ea1ae2bba73863664da2f74720f49fcdc4c048ff87716",
       "bytes": 191194,
-      "sha256": "45634cddb5b044ed7a8ea1ae2bba73863664da2f74720f49fcdc4c048ff87716"
+      "sha256": "45634cddb5b044ed7a8ea1ae2bba73863664da2f74720f49fcdc4c048ff87716",
+      "templateCodes": [
+        "mr-sty-poster-brush-wordmark"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Brushstroke Sticker",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-brushstroke-sticker",
       "styleId": "64139616-bded-517d-9fec-d2129fea157f",
       "width": 1080,
       "height": 1446,
@@ -719,13 +826,16 @@
       "fileBytes": 191722,
       "fileSha256": "4ba3b479d9e7a4d16cac459baf541f3e0df9dfafdee89be47ae74f622c46c550",
       "bytes": 191722,
-      "sha256": "4ba3b479d9e7a4d16cac459baf541f3e0df9dfafdee89be47ae74f622c46c550"
+      "sha256": "4ba3b479d9e7a4d16cac459baf541f3e0df9dfafdee89be47ae74f622c46c550",
+      "templateCodes": [
+        "mr-sty-poster-brushstroke-sticker"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Candy Clay Diorama",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-candy-clay-diorama",
       "styleId": "1102f036-cb56-5ced-b548-9483e991821c",
       "width": 1080,
       "height": 1446,
@@ -735,13 +845,16 @@
       "fileBytes": 232464,
       "fileSha256": "b769377169648a7138930a77739666277a191991f6d921a60ea1bfa9df3cce26",
       "bytes": 232464,
-      "sha256": "b769377169648a7138930a77739666277a191991f6d921a60ea1bfa9df3cce26"
+      "sha256": "b769377169648a7138930a77739666277a191991f6d921a60ea1bfa9df3cce26",
+      "templateCodes": [
+        "mr-sty-poster-candy-clay-diorama"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cartoon Picnic",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cartoon-picnic",
       "styleId": "cc80dcee-2319-5f79-8c77-d973aebf3f49",
       "width": 1080,
       "height": 1080,
@@ -751,13 +864,16 @@
       "fileBytes": 284428,
       "fileSha256": "c8c647809bdcbffe44f1d2adde686bddb8a56977f13d287927fbdc40ac652456",
       "bytes": 284428,
-      "sha256": "c8c647809bdcbffe44f1d2adde686bddb8a56977f13d287927fbdc40ac652456"
+      "sha256": "c8c647809bdcbffe44f1d2adde686bddb8a56977f13d287927fbdc40ac652456",
+      "templateCodes": [
+        "mr-sty-poster-cartoon-picnic"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Chartreuse Starburst",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-chartreuse-starburst",
       "styleId": "7a520530-4592-5032-8747-e0c3317d8b87",
       "width": 1080,
       "height": 1446,
@@ -767,13 +883,16 @@
       "fileBytes": 405846,
       "fileSha256": "a90dc72f4cfdf14501e2865da535e8343a4313c3e2f74fd579a35fba3c703c27",
       "bytes": 405846,
-      "sha256": "a90dc72f4cfdf14501e2865da535e8343a4313c3e2f74fd579a35fba3c703c27"
+      "sha256": "a90dc72f4cfdf14501e2865da535e8343a4313c3e2f74fd579a35fba3c703c27",
+      "templateCodes": [
+        "mr-sty-poster-chartreuse-starburst"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Chromatic Ramp",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-chromatic-ramp",
       "styleId": "b909e15e-b40e-5141-a505-19bd452e6b83",
       "width": 1080,
       "height": 1626,
@@ -783,13 +902,16 @@
       "fileBytes": 247275,
       "fileSha256": "6e95f0ae9ff8936464f9c384c02b90a7a8428a7b3a6b60a2c856981fda921b94",
       "bytes": 247275,
-      "sha256": "6e95f0ae9ff8936464f9c384c02b90a7a8428a7b3a6b60a2c856981fda921b94"
+      "sha256": "6e95f0ae9ff8936464f9c384c02b90a7a8428a7b3a6b60a2c856981fda921b94",
+      "templateCodes": [
+        "mr-sty-poster-chromatic-ramp"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Chrome Swarm",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-chrome-swarm",
       "styleId": "f0cf83ae-f06c-5f88-830f-9d851ccc7f64",
       "width": 1080,
       "height": 1626,
@@ -799,13 +921,16 @@
       "fileBytes": 198820,
       "fileSha256": "97a750913569dc79854a3450c387bb1cb17810d1fa389537b53cacb86d644f55",
       "bytes": 198820,
-      "sha256": "97a750913569dc79854a3450c387bb1cb17810d1fa389537b53cacb86d644f55"
+      "sha256": "97a750913569dc79854a3450c387bb1cb17810d1fa389537b53cacb86d644f55",
+      "templateCodes": [
+        "mr-sty-poster-chrome-swarm"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Chunky Doodle",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-chunky-doodle",
       "styleId": "90a21311-56ed-5dde-8982-7e96da7c783d",
       "width": 1080,
       "height": 1446,
@@ -815,13 +940,16 @@
       "fileBytes": 216399,
       "fileSha256": "08c72389931c6843012b37182049a3712dfef8a21a8d0b00080bd0bed334873d",
       "bytes": 216399,
-      "sha256": "08c72389931c6843012b37182049a3712dfef8a21a8d0b00080bd0bed334873d"
+      "sha256": "08c72389931c6843012b37182049a3712dfef8a21a8d0b00080bd0bed334873d",
+      "templateCodes": [
+        "mr-sty-poster-chunky-doodle"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cinema Silhouette",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cinema-silhouette",
       "styleId": "a67a4e3a-c054-54de-a1ba-f0b1b4d863c3",
       "width": 1080,
       "height": 1626,
@@ -831,13 +959,16 @@
       "fileBytes": 228286,
       "fileSha256": "eb2cbb906a0c5f4d60fc6e347649f05903e3a5a1350b15c0c8499db2e041de00",
       "bytes": 228286,
-      "sha256": "eb2cbb906a0c5f4d60fc6e347649f05903e3a5a1350b15c0c8499db2e041de00"
+      "sha256": "eb2cbb906a0c5f4d60fc6e347649f05903e3a5a1350b15c0c8499db2e041de00",
+      "templateCodes": [
+        "mr-sty-poster-cinema-silhouette"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Circle Crash",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-circle-crash",
       "styleId": "d78d32f1-ee1d-56af-9e79-75dd21cdd465",
       "width": 1080,
       "height": 1909,
@@ -847,13 +978,16 @@
       "fileBytes": 434287,
       "fileSha256": "26412944e5c242e172ad6dcdaea3979653b5b28208ebd3c10f363bed75baa389",
       "bytes": 434287,
-      "sha256": "26412944e5c242e172ad6dcdaea3979653b5b28208ebd3c10f363bed75baa389"
+      "sha256": "26412944e5c242e172ad6dcdaea3979653b5b28208ebd3c10f363bed75baa389",
+      "templateCodes": [
+        "mr-sty-poster-circle-crash"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Circle Crop",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-circle-crop",
       "styleId": "e7e53ce4-0a06-50de-9f24-91de02ba6074",
       "width": 1080,
       "height": 1626,
@@ -863,13 +997,16 @@
       "fileBytes": 106659,
       "fileSha256": "d242017efba5d1cd84d6f5859d6b4577d25cb74ab9727fe31ad6f82e7554f14c",
       "bytes": 106659,
-      "sha256": "d242017efba5d1cd84d6f5859d6b4577d25cb74ab9727fe31ad6f82e7554f14c"
+      "sha256": "d242017efba5d1cd84d6f5859d6b4577d25cb74ab9727fe31ad6f82e7554f14c",
+      "templateCodes": [
+        "mr-sty-poster-circle-crop"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cobalt Crumple",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cobalt-crumple",
       "styleId": "eb6f96d7-b4d0-59c3-a209-be8ced9b0f35",
       "width": 1080,
       "height": 1626,
@@ -879,13 +1016,16 @@
       "fileBytes": 362737,
       "fileSha256": "887858494e39ca42aae278fba4244304c721a110dbad38ba8861a51261c0c782",
       "bytes": 362737,
-      "sha256": "887858494e39ca42aae278fba4244304c721a110dbad38ba8861a51261c0c782"
+      "sha256": "887858494e39ca42aae278fba4244304c721a110dbad38ba8861a51261c0c782",
+      "templateCodes": [
+        "mr-sty-poster-cobalt-crumple"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cobalt Rip",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cobalt-rip",
       "styleId": "a4abd159-01ea-5477-a781-63b5b0d5c54a",
       "width": 1080,
       "height": 1446,
@@ -895,13 +1035,16 @@
       "fileBytes": 261769,
       "fileSha256": "ae94e070f70f50d84006e081fd572b105049df4c6ffa023d405501555bed6db9",
       "bytes": 261769,
-      "sha256": "ae94e070f70f50d84006e081fd572b105049df4c6ffa023d405501555bed6db9"
+      "sha256": "ae94e070f70f50d84006e081fd572b105049df4c6ffa023d405501555bed6db9",
+      "templateCodes": [
+        "mr-sty-poster-cobalt-rip"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Comic Sandwich",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-comic-sandwich",
       "styleId": "2bd4397e-7ec5-5856-9796-879d53d0b621",
       "width": 1080,
       "height": 1446,
@@ -911,13 +1054,16 @@
       "fileBytes": 193325,
       "fileSha256": "c7b5e88b7e73df33137f3677924d2a5a39f5be6581f74af0af94041fb712eb04",
       "bytes": 193325,
-      "sha256": "c7b5e88b7e73df33137f3677924d2a5a39f5be6581f74af0af94041fb712eb04"
+      "sha256": "c7b5e88b7e73df33137f3677924d2a5a39f5be6581f74af0af94041fb712eb04",
+      "templateCodes": [
+        "mr-sty-poster-comic-sandwich"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Comic Starburst",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-comic-starburst",
       "styleId": "2c43c68f-6819-5960-9829-9b00ba0323ba",
       "width": 1080,
       "height": 1446,
@@ -927,13 +1073,16 @@
       "fileBytes": 167553,
       "fileSha256": "c35839273aa8868fcd76c963923d624b74cc55933b8b232fceee09ae5e0d4a48",
       "bytes": 167553,
-      "sha256": "c35839273aa8868fcd76c963923d624b74cc55933b8b232fceee09ae5e0d4a48"
+      "sha256": "c35839273aa8868fcd76c963923d624b74cc55933b8b232fceee09ae5e0d4a48",
+      "templateCodes": [
+        "mr-sty-poster-comic-starburst"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Confetti Field",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-confetti-field",
       "styleId": "62cbf71d-69c3-5bf8-9dce-1533167ed202",
       "width": 1080,
       "height": 1446,
@@ -943,13 +1092,16 @@
       "fileBytes": 209133,
       "fileSha256": "eaefa1242d4e0193d2ab46a9aa7b56faa1e14a0eda1bf9be8abffee115fbf8a3",
       "bytes": 209133,
-      "sha256": "eaefa1242d4e0193d2ab46a9aa7b56faa1e14a0eda1bf9be8abffee115fbf8a3"
+      "sha256": "eaefa1242d4e0193d2ab46a9aa7b56faa1e14a0eda1bf9be8abffee115fbf8a3",
+      "templateCodes": [
+        "mr-sty-poster-confetti-field"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Constructivist Tilt",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-constructivist-tilt",
       "styleId": "5c590fda-e1d2-524f-b8c8-1ddd0b23e14a",
       "width": 1080,
       "height": 1626,
@@ -959,13 +1111,16 @@
       "fileBytes": 301333,
       "fileSha256": "341c3da97ea881890957b9f9b08cff00752a050b14cd33599a0c309b36cb4b6b",
       "bytes": 301333,
-      "sha256": "341c3da97ea881890957b9f9b08cff00752a050b14cd33599a0c309b36cb4b6b"
+      "sha256": "341c3da97ea881890957b9f9b08cff00752a050b14cd33599a0c309b36cb4b6b",
+      "templateCodes": [
+        "mr-sty-poster-constructivist-tilt"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Coral Marker",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-coral-marker",
       "styleId": "820ebd6e-c0f3-54a2-994d-8d806563968a",
       "width": 1080,
       "height": 1446,
@@ -975,13 +1130,16 @@
       "fileBytes": 151900,
       "fileSha256": "65fe459b7b6ef1a83c8c040b2df01396fa360b414dce373581420a8659034f9b",
       "bytes": 151900,
-      "sha256": "65fe459b7b6ef1a83c8c040b2df01396fa360b414dce373581420a8659034f9b"
+      "sha256": "65fe459b7b6ef1a83c8c040b2df01396fa360b414dce373581420a8659034f9b",
+      "templateCodes": [
+        "mr-sty-poster-coral-marker"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cornflower Protest",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cornflower-protest",
       "styleId": "bcb708f5-3579-5f11-b429-fdecdf93f7c6",
       "width": 1080,
       "height": 1626,
@@ -991,13 +1149,16 @@
       "fileBytes": 395417,
       "fileSha256": "96c4434c68fcf39f0cc2d3eb92800ed165d2264015a13b1ff53730d76cac5f35",
       "bytes": 395417,
-      "sha256": "96c4434c68fcf39f0cc2d3eb92800ed165d2264015a13b1ff53730d76cac5f35"
+      "sha256": "96c4434c68fcf39f0cc2d3eb92800ed165d2264015a13b1ff53730d76cac5f35",
+      "templateCodes": [
+        "mr-sty-poster-cornflower-protest"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cosmic Bloom",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cosmic-bloom",
       "styleId": "0717aa52-a6d5-5676-8463-8aac559d412e",
       "width": 1080,
       "height": 1446,
@@ -1007,13 +1168,16 @@
       "fileBytes": 386574,
       "fileSha256": "549d4e513e350ff7d1a6d513c4a853e6be3f1334cb0ca6df5e69cda3217d1e0c",
       "bytes": 386574,
-      "sha256": "549d4e513e350ff7d1a6d513c4a853e6be3f1334cb0ca6df5e69cda3217d1e0c"
+      "sha256": "549d4e513e350ff7d1a6d513c4a853e6be3f1334cb0ca6df5e69cda3217d1e0c",
+      "templateCodes": [
+        "mr-sty-poster-cosmic-bloom"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Crayon Mascot",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-crayon-mascot",
       "styleId": "7c98e06a-e13b-5105-b32a-0beae79e3148",
       "width": 1080,
       "height": 1446,
@@ -1023,13 +1187,16 @@
       "fileBytes": 156038,
       "fileSha256": "9255f40242bde1ac65643c1626b677dc7c6a2930381793746935deef0b56850b",
       "bytes": 156038,
-      "sha256": "9255f40242bde1ac65643c1626b677dc7c6a2930381793746935deef0b56850b"
+      "sha256": "9255f40242bde1ac65643c1626b677dc7c6a2930381793746935deef0b56850b",
+      "templateCodes": [
+        "mr-sty-poster-crayon-mascot"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cream Cookbook",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cream-cookbook",
       "styleId": "b9775062-d73f-5271-8f7e-ae3b6f54e358",
       "width": 1080,
       "height": 1626,
@@ -1039,13 +1206,16 @@
       "fileBytes": 223433,
       "fileSha256": "dc0ce45450dd631f9001e0ba2d94da09aaa29180a8a709bf7d62323658a78e10",
       "bytes": 223433,
-      "sha256": "dc0ce45450dd631f9001e0ba2d94da09aaa29180a8a709bf7d62323658a78e10"
+      "sha256": "dc0ce45450dd631f9001e0ba2d94da09aaa29180a8a709bf7d62323658a78e10",
+      "templateCodes": [
+        "mr-sty-poster-cream-cookbook"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Crimson Fog",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-crimson-fog",
       "styleId": "4fdfb688-f634-5d99-8aa4-8a47a8f97ad0",
       "width": 1080,
       "height": 1446,
@@ -1055,13 +1225,16 @@
       "fileBytes": 250559,
       "fileSha256": "77ea0fd887a6e54e7fb64b41c27825a40fcd0556fc605883210c88fac09d70aa",
       "bytes": 250559,
-      "sha256": "77ea0fd887a6e54e7fb64b41c27825a40fcd0556fc605883210c88fac09d70aa"
+      "sha256": "77ea0fd887a6e54e7fb64b41c27825a40fcd0556fc605883210c88fac09d70aa",
+      "templateCodes": [
+        "mr-sty-poster-crimson-fog"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cross-Stitch Script",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cross-stitch-script",
       "styleId": "aa57802a-2a9c-5995-bd9d-35db23f6554b",
       "width": 1080,
       "height": 1446,
@@ -1071,13 +1244,16 @@
       "fileBytes": 362346,
       "fileSha256": "a05989c43bda6392dbdfe05d83baf46e3e5c5f844ea2b365ff6d39f41a9bfe1b",
       "bytes": 362346,
-      "sha256": "a05989c43bda6392dbdfe05d83baf46e3e5c5f844ea2b365ff6d39f41a9bfe1b"
+      "sha256": "a05989c43bda6392dbdfe05d83baf46e3e5c5f844ea2b365ff6d39f41a9bfe1b",
+      "templateCodes": [
+        "mr-sty-poster-cross-stitch-script"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Crowded Table",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-crowded-table",
       "styleId": "c0b74ac0-5161-5e83-99e6-2d89a625eb29",
       "width": 1080,
       "height": 1626,
@@ -1087,13 +1263,16 @@
       "fileBytes": 427872,
       "fileSha256": "5457b561113b4cbb78ad72002503103c40b22a9ab9e4c4118bf0c1d4d68656ca",
       "bytes": 427872,
-      "sha256": "5457b561113b4cbb78ad72002503103c40b22a9ab9e4c4118bf0c1d4d68656ca"
+      "sha256": "5457b561113b4cbb78ad72002503103c40b22a9ab9e4c4118bf0c1d4d68656ca",
+      "templateCodes": [
+        "mr-sty-poster-crowded-table"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Cyan Bouquet",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-cyan-bouquet",
       "styleId": "9c87b592-ffba-5178-b84b-1ad9b78dfae9",
       "width": 1080,
       "height": 1626,
@@ -1103,13 +1282,16 @@
       "fileBytes": 163201,
       "fileSha256": "1f535dd18d070269c8c3196951745eaf991a98ae73a2969531ecc112bb25b630",
       "bytes": 163201,
-      "sha256": "1f535dd18d070269c8c3196951745eaf991a98ae73a2969531ecc112bb25b630"
+      "sha256": "1f535dd18d070269c8c3196951745eaf991a98ae73a2969531ecc112bb25b630",
+      "templateCodes": [
+        "mr-sty-poster-cyan-bouquet"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Deco Starburst",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-deco-starburst",
       "styleId": "37df14b4-a5e4-57e7-82bf-831b7a21e2fa",
       "width": 1080,
       "height": 1626,
@@ -1119,13 +1301,16 @@
       "fileBytes": 329633,
       "fileSha256": "5479786787a9e41c88d06e33a7f69de4bce6efd4c42aca0fbf5590a8e4bd91fc",
       "bytes": 329633,
-      "sha256": "5479786787a9e41c88d06e33a7f69de4bce6efd4c42aca0fbf5590a8e4bd91fc"
+      "sha256": "5479786787a9e41c88d06e33a7f69de4bce6efd4c42aca0fbf5590a8e4bd91fc",
+      "templateCodes": [
+        "mr-sty-poster-deco-starburst"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Desktop Diorama",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-desktop-diorama",
       "styleId": "dbb0805c-ace7-5535-a80e-dbe0eb474b74",
       "width": 1080,
       "height": 1446,
@@ -1135,13 +1320,16 @@
       "fileBytes": 187999,
       "fileSha256": "dd4adfa61e3ebdd8c6e8687e283874a20c8bbafa18280c903dce625abf25744a",
       "bytes": 187999,
-      "sha256": "dd4adfa61e3ebdd8c6e8687e283874a20c8bbafa18280c903dce625abf25744a"
+      "sha256": "dd4adfa61e3ebdd8c6e8687e283874a20c8bbafa18280c903dce625abf25744a",
+      "templateCodes": [
+        "mr-sty-poster-desktop-diorama"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Diagonal Slice",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-diagonal-slice",
       "styleId": "95a35d61-d384-5138-b683-0ee14d364a54",
       "width": 1080,
       "height": 1446,
@@ -1151,13 +1339,16 @@
       "fileBytes": 129476,
       "fileSha256": "add8f3abdf19f2408d79feeac1bbac5bce0551b73ad6f03b6c393e4688215153",
       "bytes": 129476,
-      "sha256": "add8f3abdf19f2408d79feeac1bbac5bce0551b73ad6f03b6c393e4688215153"
+      "sha256": "add8f3abdf19f2408d79feeac1bbac5bce0551b73ad6f03b6c393e4688215153",
+      "templateCodes": [
+        "mr-sty-poster-diagonal-slice"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Die-Cut Window",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-die-cut-window",
       "styleId": "68e07b9c-4303-56da-8948-e203d041ce5b",
       "width": 1080,
       "height": 1080,
@@ -1167,13 +1358,16 @@
       "fileBytes": 260673,
       "fileSha256": "2463b7da1407d8738ff0c207ba18d9923d4c3212a3f734dbe21771c0317c8351",
       "bytes": 260673,
-      "sha256": "2463b7da1407d8738ff0c207ba18d9923d4c3212a3f734dbe21771c0317c8351"
+      "sha256": "2463b7da1407d8738ff0c207ba18d9923d4c3212a3f734dbe21771c0317c8351",
+      "templateCodes": [
+        "mr-sty-poster-die-cut-window"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Disc Drift",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-disc-drift",
       "styleId": "85697ab4-83cf-5976-bcb1-6c5306727e80",
       "width": 1080,
       "height": 1626,
@@ -1183,13 +1377,16 @@
       "fileBytes": 187962,
       "fileSha256": "56ff3d129937af44e8a950e6f9cd55daf5dc6e512a2ca250221f5e50d5b50a72",
       "bytes": 187962,
-      "sha256": "56ff3d129937af44e8a950e6f9cd55daf5dc6e512a2ca250221f5e50d5b50a72"
+      "sha256": "56ff3d129937af44e8a950e6f9cd55daf5dc6e512a2ca250221f5e50d5b50a72",
+      "templateCodes": [
+        "mr-sty-poster-disc-drift"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Dither Select",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-dither-select",
       "styleId": "4d5ce74f-d89c-56c0-a288-e58865b8c625",
       "width": 1080,
       "height": 1446,
@@ -1199,13 +1396,16 @@
       "fileBytes": 394552,
       "fileSha256": "b94785b5f28eeec90947eadd88701bff517abd583d78ffe70e5f5515a1709ccf",
       "bytes": 394552,
-      "sha256": "b94785b5f28eeec90947eadd88701bff517abd583d78ffe70e5f5515a1709ccf"
+      "sha256": "b94785b5f28eeec90947eadd88701bff517abd583d78ffe70e5f5515a1709ccf",
+      "templateCodes": [
+        "mr-sty-poster-dither-select"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Dither Specimen",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-dither-specimen",
       "styleId": "154ac70c-fbea-59bf-a8e3-145109e1c919",
       "width": 1080,
       "height": 1446,
@@ -1215,13 +1415,16 @@
       "fileBytes": 271445,
       "fileSha256": "644cdca23ec0bab1f2977c65ef23c86d66669ab703fb5effcd4b32a7617921ca",
       "bytes": 271445,
-      "sha256": "644cdca23ec0bab1f2977c65ef23c86d66669ab703fb5effcd4b32a7617921ca"
+      "sha256": "644cdca23ec0bab1f2977c65ef23c86d66669ab703fb5effcd4b32a7617921ca",
+      "templateCodes": [
+        "mr-sty-poster-dither-specimen"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Doodle Halo",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-doodle-halo",
       "styleId": "937ac0ea-e477-5689-9e83-413957969d92",
       "width": 1080,
       "height": 1446,
@@ -1231,13 +1434,16 @@
       "fileBytes": 248099,
       "fileSha256": "f93560b9e7c09201fa0e20c38239d280668abeb0e0d9e793eec9dc3ecf23914d",
       "bytes": 248099,
-      "sha256": "f93560b9e7c09201fa0e20c38239d280668abeb0e0d9e793eec9dc3ecf23914d"
+      "sha256": "f93560b9e7c09201fa0e20c38239d280668abeb0e0d9e793eec9dc3ecf23914d",
+      "templateCodes": [
+        "mr-sty-poster-doodle-halo"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Doodle Takeover",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-doodle-takeover",
       "styleId": "ac4735ad-2518-5518-85a0-232c46265816",
       "width": 1080,
       "height": 1080,
@@ -1247,13 +1453,16 @@
       "fileBytes": 199322,
       "fileSha256": "e40e62af4e6ecfb2ae944b4c6b4ba521bafbd10b5219a62043a3d326a7ec07f9",
       "bytes": 199322,
-      "sha256": "e40e62af4e6ecfb2ae944b4c6b4ba521bafbd10b5219a62043a3d326a7ec07f9"
+      "sha256": "e40e62af4e6ecfb2ae944b4c6b4ba521bafbd10b5219a62043a3d326a7ec07f9",
+      "templateCodes": [
+        "mr-sty-poster-doodle-takeover"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Doodle Wordmark",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-doodle-wordmark",
       "styleId": "e337f694-5608-5fa1-96dd-14a80847f6c6",
       "width": 1080,
       "height": 1080,
@@ -1263,13 +1472,16 @@
       "fileBytes": 137990,
       "fileSha256": "89b0a85ff87578c564ac48ed10ab3b2cc3f6567df169cde1cb20c0bbbc0c265a",
       "bytes": 137990,
-      "sha256": "89b0a85ff87578c564ac48ed10ab3b2cc3f6567df169cde1cb20c0bbbc0c265a"
+      "sha256": "89b0a85ff87578c564ac48ed10ab3b2cc3f6567df169cde1cb20c0bbbc0c265a",
+      "templateCodes": [
+        "mr-sty-poster-doodle-wordmark"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Double Focus",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-double-focus",
       "styleId": "ad18c132-fb9d-5ab6-8ea1-056b2980951e",
       "width": 1080,
       "height": 1446,
@@ -1279,13 +1491,16 @@
       "fileBytes": 246573,
       "fileSha256": "92bd2ea6c5c2f1cd8dea61a3a327e0534ffda0ba4d89c581472eeba5fd4eab6e",
       "bytes": 246573,
-      "sha256": "92bd2ea6c5c2f1cd8dea61a3a327e0534ffda0ba4d89c581472eeba5fd4eab6e"
+      "sha256": "92bd2ea6c5c2f1cd8dea61a3a327e0534ffda0ba4d89c581472eeba5fd4eab6e",
+      "templateCodes": [
+        "mr-sty-poster-double-focus"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Duotone Slash",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-duotone-slash",
       "styleId": "7109c9d5-c7f1-5aa9-beb8-7f246ea8153f",
       "width": 1080,
       "height": 1626,
@@ -1295,13 +1510,16 @@
       "fileBytes": 365034,
       "fileSha256": "6205489b7ad9932fafb4bfeadc6c01667d67739633da9c6a5fcc329b39e79382",
       "bytes": 365034,
-      "sha256": "6205489b7ad9932fafb4bfeadc6c01667d67739633da9c6a5fcc329b39e79382"
+      "sha256": "6205489b7ad9932fafb4bfeadc6c01667d67739633da9c6a5fcc329b39e79382",
+      "templateCodes": [
+        "mr-sty-poster-duotone-slash"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Exploded Stack",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-exploded-stack",
       "styleId": "6b000453-1149-5f8d-ae91-fa7faba428eb",
       "width": 1080,
       "height": 1446,
@@ -1311,13 +1529,16 @@
       "fileBytes": 226257,
       "fileSha256": "4da908065846ce9e466d0818b5a41f51bae29ec9e448e92a83f3db122fcbc4c0",
       "bytes": 226257,
-      "sha256": "4da908065846ce9e466d0818b5a41f51bae29ec9e448e92a83f3db122fcbc4c0"
+      "sha256": "4da908065846ce9e466d0818b5a41f51bae29ec9e448e92a83f3db122fcbc4c0",
+      "templateCodes": [
+        "mr-sty-poster-exploded-stack"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Faded Label",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-faded-label",
       "styleId": "08d429d6-e5a1-5717-ae8c-7beaa7613a69",
       "width": 1080,
       "height": 1446,
@@ -1327,13 +1548,16 @@
       "fileBytes": 187548,
       "fileSha256": "d51cf7f68ef40b03d4c9e559a4a2a751f2121fa54929dc5ae07b3013a727690a",
       "bytes": 187548,
-      "sha256": "d51cf7f68ef40b03d4c9e559a4a2a751f2121fa54929dc5ae07b3013a727690a"
+      "sha256": "d51cf7f68ef40b03d4c9e559a4a2a751f2121fa54929dc5ae07b3013a727690a",
+      "templateCodes": [
+        "mr-sty-poster-faded-label"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Fanzine Lyrics",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-fanzine-lyrics",
       "styleId": "079b8f47-7f28-5fc3-937e-85ca89d3e62a",
       "width": 1080,
       "height": 1446,
@@ -1343,13 +1567,16 @@
       "fileBytes": 421026,
       "fileSha256": "a243ee45a4d9378a67db4d776692af6611f927842036de6779fa18108461997c",
       "bytes": 421026,
-      "sha256": "a243ee45a4d9378a67db4d776692af6611f927842036de6779fa18108461997c"
+      "sha256": "a243ee45a4d9378a67db4d776692af6611f927842036de6779fa18108461997c",
+      "templateCodes": [
+        "mr-sty-poster-fanzine-lyrics"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Fashion Tearsheet",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-fashion-tearsheet",
       "styleId": "008f9bb3-a076-5bb3-b322-694ae097493f",
       "width": 1080,
       "height": 1446,
@@ -1359,13 +1586,16 @@
       "fileBytes": 158333,
       "fileSha256": "74b28001f454fd3605f3475acc99910762dc989cabc9f4b8a7084618f68dfdd5",
       "bytes": 158333,
-      "sha256": "74b28001f454fd3605f3475acc99910762dc989cabc9f4b8a7084618f68dfdd5"
+      "sha256": "74b28001f454fd3605f3475acc99910762dc989cabc9f4b8a7084618f68dfdd5",
+      "templateCodes": [
+        "mr-sty-poster-fashion-tearsheet"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Framed Interior",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-framed-interior",
       "styleId": "47cf671e-c28e-5b80-8a6e-404e4f3e52fe",
       "width": 1080,
       "height": 1080,
@@ -1375,13 +1605,16 @@
       "fileBytes": 243653,
       "fileSha256": "c089ae69f7c7ba9a4f2711461ca8fc222ffb8b21b82d1aa00e91db1206a936a5",
       "bytes": 243653,
-      "sha256": "c089ae69f7c7ba9a4f2711461ca8fc222ffb8b21b82d1aa00e91db1206a936a5"
+      "sha256": "c089ae69f7c7ba9a4f2711461ca8fc222ffb8b21b82d1aa00e91db1206a936a5",
+      "templateCodes": [
+        "mr-sty-poster-framed-interior"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Gallery Plate",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-gallery-plate",
       "styleId": "aa8cff46-2756-51d4-b363-438e569ad38d",
       "width": 1080,
       "height": 1080,
@@ -1391,13 +1624,16 @@
       "fileBytes": 215975,
       "fileSha256": "2e7b03a872e4cc19408babf93acba0687c3d9ae36f2e2c9c11a908b2d7fa1855",
       "bytes": 215975,
-      "sha256": "2e7b03a872e4cc19408babf93acba0687c3d9ae36f2e2c9c11a908b2d7fa1855"
+      "sha256": "2e7b03a872e4cc19408babf93acba0687c3d9ae36f2e2c9c11a908b2d7fa1855",
+      "templateCodes": [
+        "mr-sty-poster-gallery-plate"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Garden Decal",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-garden-decal",
       "styleId": "db5fde0a-c446-53dc-be5d-373b8cb662bb",
       "width": 1080,
       "height": 1446,
@@ -1407,13 +1643,16 @@
       "fileBytes": 265430,
       "fileSha256": "9c0690c9444d1d078e6b839a5b58983760cfd7ed64303958f75bf316e5729c67",
       "bytes": 265430,
-      "sha256": "9c0690c9444d1d078e6b839a5b58983760cfd7ed64303958f75bf316e5729c67"
+      "sha256": "9c0690c9444d1d078e6b839a5b58983760cfd7ed64303958f75bf316e5729c67",
+      "templateCodes": [
+        "mr-sty-poster-garden-decal"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Gaussian Haze",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-gaussian-haze",
       "styleId": "d96e711b-b5d6-57a2-b289-c4f2fcde5750",
       "width": 1080,
       "height": 1446,
@@ -1423,13 +1662,16 @@
       "fileBytes": 295378,
       "fileSha256": "cec367c5e92a52bc1bb70b188cb4dd409f50eef33558fca1c5fadebe55f3ca94",
       "bytes": 295378,
-      "sha256": "cec367c5e92a52bc1bb70b188cb4dd409f50eef33558fca1c5fadebe55f3ca94"
+      "sha256": "cec367c5e92a52bc1bb70b188cb4dd409f50eef33558fca1c5fadebe55f3ca94",
+      "templateCodes": [
+        "mr-sty-poster-gaussian-haze"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Giant Numerals",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-giant-numerals",
       "styleId": "068c2fc6-579a-5b9f-8c10-823b945fab33",
       "width": 1080,
       "height": 1446,
@@ -1439,13 +1681,16 @@
       "fileBytes": 99102,
       "fileSha256": "995af86b6ece1a8be2aa18d095c7dcf03fc1b2910e2af1c6f0fed76888174e25",
       "bytes": 99102,
-      "sha256": "995af86b6ece1a8be2aa18d095c7dcf03fc1b2910e2af1c6f0fed76888174e25"
+      "sha256": "995af86b6ece1a8be2aa18d095c7dcf03fc1b2910e2af1c6f0fed76888174e25",
+      "templateCodes": [
+        "mr-sty-poster-giant-numerals"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Giant Stride",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-giant-stride",
       "styleId": "bb2ae7d0-cdaf-552e-b07c-89e3e8c325fd",
       "width": 1080,
       "height": 1446,
@@ -1455,13 +1700,16 @@
       "fileBytes": 224744,
       "fileSha256": "dc99f08cc6c2d5f04bbb9fb46863a6d3ba1ab689454555ecf07b7361a0175501",
       "bytes": 224744,
-      "sha256": "dc99f08cc6c2d5f04bbb9fb46863a6d3ba1ab689454555ecf07b7361a0175501"
+      "sha256": "dc99f08cc6c2d5f04bbb9fb46863a6d3ba1ab689454555ecf07b7361a0175501",
+      "templateCodes": [
+        "mr-sty-poster-giant-stride"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Gingham Feast",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-gingham-feast",
       "styleId": "d7399d33-8e33-52f2-9979-f499a5cdb03d",
       "width": 1080,
       "height": 1446,
@@ -1471,13 +1719,16 @@
       "fileBytes": 387804,
       "fileSha256": "e8528a119701b84fd1fd55d169eb81aa73b244e5e7d1631534343a78cce93efe",
       "bytes": 387804,
-      "sha256": "e8528a119701b84fd1fd55d169eb81aa73b244e5e7d1631534343a78cce93efe"
+      "sha256": "e8528a119701b84fd1fd55d169eb81aa73b244e5e7d1631534343a78cce93efe",
+      "templateCodes": [
+        "mr-sty-poster-gingham-feast"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Glass Colossus",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-glass-colossus",
       "styleId": "4a19f1be-ba04-52f6-ac1a-2fa707b98d6c",
       "width": 1080,
       "height": 1446,
@@ -1487,13 +1738,16 @@
       "fileBytes": 181468,
       "fileSha256": "59039943fbc6bfa7254955628887564bd301df485b3267ce2df069d8d4d0a08b",
       "bytes": 181468,
-      "sha256": "59039943fbc6bfa7254955628887564bd301df485b3267ce2df069d8d4d0a08b"
+      "sha256": "59039943fbc6bfa7254955628887564bd301df485b3267ce2df069d8d4d0a08b",
+      "templateCodes": [
+        "mr-sty-poster-glass-colossus"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Glitch Mosaic",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-glitch-mosaic",
       "styleId": "3424ea45-0f08-5488-9d37-fd4a92ec23e8",
       "width": 1080,
       "height": 1080,
@@ -1503,13 +1757,16 @@
       "fileBytes": 161207,
       "fileSha256": "9fd50df277c3c456be5750bf85515a49d48fbae2dd781e5c192ae642e302b131",
       "bytes": 161207,
-      "sha256": "9fd50df277c3c456be5750bf85515a49d48fbae2dd781e5c192ae642e302b131"
+      "sha256": "9fd50df277c3c456be5750bf85515a49d48fbae2dd781e5c192ae642e302b131",
+      "templateCodes": [
+        "mr-sty-poster-glitch-mosaic"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Glitch Stack",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-glitch-stack",
       "styleId": "19ef736a-626f-5e36-9e12-af6ccdc9318d",
       "width": 1080,
       "height": 1626,
@@ -1519,13 +1776,16 @@
       "fileBytes": 128989,
       "fileSha256": "5c1e8a961693ff278014f8282b76b053fbec721d49b89fd520c4d91e348dad47",
       "bytes": 128989,
-      "sha256": "5c1e8a961693ff278014f8282b76b053fbec721d49b89fd520c4d91e348dad47"
+      "sha256": "5c1e8a961693ff278014f8282b76b053fbec721d49b89fd520c4d91e348dad47",
+      "templateCodes": [
+        "mr-sty-poster-glitch-stack"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Gouache Arch",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-gouache-arch",
       "styleId": "464a66b8-cf19-5577-8f19-9bc37d422843",
       "width": 1080,
       "height": 1080,
@@ -1535,13 +1795,16 @@
       "fileBytes": 182605,
       "fileSha256": "938c59c3d2a3427d4a96dc4899a0cc5555f4f9cc47e13542f5318452e1162c25",
       "bytes": 182605,
-      "sha256": "938c59c3d2a3427d4a96dc4899a0cc5555f4f9cc47e13542f5318452e1162c25"
+      "sha256": "938c59c3d2a3427d4a96dc4899a0cc5555f4f9cc47e13542f5318452e1162c25",
+      "templateCodes": [
+        "mr-sty-poster-gouache-arch"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Gradient Amoeba",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-gradient-amoeba",
       "styleId": "2c894ce5-7fd5-5525-ad58-a0c52b37b374",
       "width": 1080,
       "height": 1626,
@@ -1551,13 +1814,16 @@
       "fileBytes": 101782,
       "fileSha256": "be96756fd7c7061f4e182948e54742722ffc826e7f43d15819d6d5e5bfc3be6b",
       "bytes": 101782,
-      "sha256": "be96756fd7c7061f4e182948e54742722ffc826e7f43d15819d6d5e5bfc3be6b"
+      "sha256": "be96756fd7c7061f4e182948e54742722ffc826e7f43d15819d6d5e5bfc3be6b",
+      "templateCodes": [
+        "mr-sty-poster-gradient-amoeba"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Grain Orbit",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-grain-orbit",
       "styleId": "ce714e7c-0f51-58de-ac55-8de10dac0b06",
       "width": 1080,
       "height": 1446,
@@ -1567,13 +1833,16 @@
       "fileBytes": 170969,
       "fileSha256": "1939b2abed2deb84b334fac2010b62f98caa779499685734f9396455c3d1ef73",
       "bytes": 170969,
-      "sha256": "1939b2abed2deb84b334fac2010b62f98caa779499685734f9396455c3d1ef73"
+      "sha256": "1939b2abed2deb84b334fac2010b62f98caa779499685734f9396455c3d1ef73",
+      "templateCodes": [
+        "mr-sty-poster-grain-orbit"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Green Spec Sheet",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-green-spec-sheet",
       "styleId": "0349d11b-5088-57b3-b878-4b6be08dfe52",
       "width": 1080,
       "height": 1626,
@@ -1583,13 +1852,16 @@
       "fileBytes": 164380,
       "fileSha256": "d126c85db18528c5dfdab0e4084625bd07817a139a19b408981b2863d3c4c168",
       "bytes": 164380,
-      "sha256": "d126c85db18528c5dfdab0e4084625bd07817a139a19b408981b2863d3c4c168"
+      "sha256": "d126c85db18528c5dfdab0e4084625bd07817a139a19b408981b2863d3c4c168",
+      "templateCodes": [
+        "mr-sty-poster-green-spec-sheet"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Grotesk Staircase",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-grotesk-staircase",
       "styleId": "cd1e95ea-8680-5796-8f28-8bfe14b1bd63",
       "width": 1080,
       "height": 1626,
@@ -1599,13 +1871,16 @@
       "fileBytes": 161783,
       "fileSha256": "e9b11641dce07e89e1103fd2e6f7639e4eef986c70beda443289e1c831d82074",
       "bytes": 161783,
-      "sha256": "e9b11641dce07e89e1103fd2e6f7639e4eef986c70beda443289e1c831d82074"
+      "sha256": "e9b11641dce07e89e1103fd2e6f7639e4eef986c70beda443289e1c831d82074",
+      "templateCodes": [
+        "mr-sty-poster-grotesk-staircase"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Halftone Checkerboard",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-halftone-checkerboard",
       "styleId": "9d680b40-7103-5e3c-88f7-0f02e78aa384",
       "width": 1080,
       "height": 1626,
@@ -1615,13 +1890,16 @@
       "fileBytes": 308759,
       "fileSha256": "7d2335ed9f8116b83e9c71a09f47fb01cc80e18db75c9c20ffdd05da987566aa",
       "bytes": 308759,
-      "sha256": "7d2335ed9f8116b83e9c71a09f47fb01cc80e18db75c9c20ffdd05da987566aa"
+      "sha256": "7d2335ed9f8116b83e9c71a09f47fb01cc80e18db75c9c20ffdd05da987566aa",
+      "templateCodes": [
+        "mr-sty-poster-halftone-checkerboard"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Halftone Collage",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-halftone-collage",
       "styleId": "cf209531-abe0-59d7-8ad4-b8e49bf8d501",
       "width": 1080,
       "height": 1626,
@@ -1631,13 +1909,16 @@
       "fileBytes": 417812,
       "fileSha256": "2576d899c1f83c1a138af37985ee5b0dd31e2a82d5b086ec201cc5b9ac2e8a2c",
       "bytes": 417812,
-      "sha256": "2576d899c1f83c1a138af37985ee5b0dd31e2a82d5b086ec201cc5b9ac2e8a2c"
+      "sha256": "2576d899c1f83c1a138af37985ee5b0dd31e2a82d5b086ec201cc5b9ac2e8a2c",
+      "templateCodes": [
+        "mr-sty-poster-halftone-collage"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Halftone Eruption",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-halftone-eruption",
       "styleId": "3111f223-2fbc-57ff-a80c-280c3d4bb3a9",
       "width": 1080,
       "height": 1626,
@@ -1647,13 +1928,16 @@
       "fileBytes": 312877,
       "fileSha256": "356600dc2dcae480c02bf2b3c18213ad1ee08e41c834d86d26d14341ec35d9bc",
       "bytes": 312877,
-      "sha256": "356600dc2dcae480c02bf2b3c18213ad1ee08e41c834d86d26d14341ec35d9bc"
+      "sha256": "356600dc2dcae480c02bf2b3c18213ad1ee08e41c834d86d26d14341ec35d9bc",
+      "templateCodes": [
+        "mr-sty-poster-halftone-eruption"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Heatmap Silhouette",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-heatmap-silhouette",
       "styleId": "52e1ef5f-aa92-5aa8-a260-e66010ada046",
       "width": 1080,
       "height": 1446,
@@ -1663,13 +1947,16 @@
       "fileBytes": 259516,
       "fileSha256": "b72e129b8e4a1cc5f623084c243b0cb23c0993c88785c9cfd240038c65e074b9",
       "bytes": 259516,
-      "sha256": "b72e129b8e4a1cc5f623084c243b0cb23c0993c88785c9cfd240038c65e074b9"
+      "sha256": "b72e129b8e4a1cc5f623084c243b0cb23c0993c88785c9cfd240038c65e074b9",
+      "templateCodes": [
+        "mr-sty-poster-heatmap-silhouette"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Heraldic Crest",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-heraldic-crest",
       "styleId": "bbb44c62-f32e-5c44-8186-1925220e6be6",
       "width": 1080,
       "height": 1446,
@@ -1679,13 +1966,16 @@
       "fileBytes": 351555,
       "fileSha256": "05903fe5d8dadab93ed30ca9f7f00f5ab42d6bf558287d5c659270ef9c0a832b",
       "bytes": 351555,
-      "sha256": "05903fe5d8dadab93ed30ca9f7f00f5ab42d6bf558287d5c659270ef9c0a832b"
+      "sha256": "05903fe5d8dadab93ed30ca9f7f00f5ab42d6bf558287d5c659270ef9c0a832b",
+      "templateCodes": [
+        "mr-sty-poster-heraldic-crest"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Herbarium Plate",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-herbarium-plate",
       "styleId": "19f3cd4e-3335-5538-a788-4945f8e61769",
       "width": 1080,
       "height": 1446,
@@ -1695,13 +1985,16 @@
       "fileBytes": 283794,
       "fileSha256": "cea1fd78437f6d07dff952076e0b259d63fcddf040a8570e1a0433209b95451d",
       "bytes": 283794,
-      "sha256": "cea1fd78437f6d07dff952076e0b259d63fcddf040a8570e1a0433209b95451d"
+      "sha256": "cea1fd78437f6d07dff952076e0b259d63fcddf040a8570e1a0433209b95451d",
+      "templateCodes": [
+        "mr-sty-poster-herbarium-plate"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Hero Sandwich",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-hero-sandwich",
       "styleId": "a56ea467-9d7f-5adb-83dc-a78b49fb95ff",
       "width": 1080,
       "height": 1446,
@@ -1711,13 +2004,16 @@
       "fileBytes": 172130,
       "fileSha256": "d8580b2abb10d0b034d65655eebce335f085d83c28ad412e9e2821c4e0f24d9b",
       "bytes": 172130,
-      "sha256": "d8580b2abb10d0b034d65655eebce335f085d83c28ad412e9e2821c4e0f24d9b"
+      "sha256": "d8580b2abb10d0b034d65655eebce335f085d83c28ad412e9e2821c4e0f24d9b",
+      "templateCodes": [
+        "mr-sty-poster-hero-sandwich"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Icon Tile Frame",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-icon-tile-frame",
       "styleId": "ef5b24cf-fccb-5c4b-8905-b38f35f970d9",
       "width": 1080,
       "height": 1446,
@@ -1727,13 +2023,16 @@
       "fileBytes": 181220,
       "fileSha256": "a61ef4a4bbacdef9acbd44b03fd276d75e284d20e28ade4c74bbb2e765ce4566",
       "bytes": 181220,
-      "sha256": "a61ef4a4bbacdef9acbd44b03fd276d75e284d20e28ade4c74bbb2e765ce4566"
+      "sha256": "a61ef4a4bbacdef9acbd44b03fd276d75e284d20e28ade4c74bbb2e765ce4566",
+      "templateCodes": [
+        "mr-sty-poster-icon-tile-frame"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Ingredient Cascade",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-ingredient-cascade",
       "styleId": "df992647-b8b9-5658-a4ba-47f3a99ee4cd",
       "width": 1080,
       "height": 806,
@@ -1743,13 +2042,16 @@
       "fileBytes": 119358,
       "fileSha256": "171b9fdd5c569af5604c2a2c01e20b3e115a848e8934d2a0cb8bf599722cf34e",
       "bytes": 119358,
-      "sha256": "171b9fdd5c569af5604c2a2c01e20b3e115a848e8934d2a0cb8bf599722cf34e"
+      "sha256": "171b9fdd5c569af5604c2a2c01e20b3e115a848e8934d2a0cb8bf599722cf34e",
+      "templateCodes": [
+        "mr-sty-poster-ingredient-cascade"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Ink Inversion",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-ink-inversion",
       "styleId": "9806487b-8db5-5d61-8d93-a2743ed2eb06",
       "width": 1080,
       "height": 1626,
@@ -1759,13 +2061,16 @@
       "fileBytes": 119874,
       "fileSha256": "e60823f37bb4078bd509adef51851ee82e555ed2b393121c7357d394755eaeeb",
       "bytes": 119874,
-      "sha256": "e60823f37bb4078bd509adef51851ee82e555ed2b393121c7357d394755eaeeb"
+      "sha256": "e60823f37bb4078bd509adef51851ee82e555ed2b393121c7357d394755eaeeb",
+      "templateCodes": [
+        "mr-sty-poster-ink-inversion"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Isometric Monolith",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-isometric-monolith",
       "styleId": "9a28de28-8187-5fea-b466-09ca11df76ca",
       "width": 1080,
       "height": 1909,
@@ -1775,13 +2080,16 @@
       "fileBytes": 210338,
       "fileSha256": "649473c93f5a2b027af5d378ea1b5f5e0574189d2ec74f34a320e36fcee455c7",
       "bytes": 210338,
-      "sha256": "649473c93f5a2b027af5d378ea1b5f5e0574189d2ec74f34a320e36fcee455c7"
+      "sha256": "649473c93f5a2b027af5d378ea1b5f5e0574189d2ec74f34a320e36fcee455c7",
+      "templateCodes": [
+        "mr-sty-poster-isometric-monolith"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Kawaii Chrome",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-kawaii-chrome",
       "styleId": "353c6de7-30bb-5b4a-a110-a6c754cae4d5",
       "width": 1080,
       "height": 1626,
@@ -1791,13 +2099,16 @@
       "fileBytes": 366202,
       "fileSha256": "492239a411ecf03f864ee690c93bb1262896ef89d53a7a3060a994b54825a8ed",
       "bytes": 366202,
-      "sha256": "492239a411ecf03f864ee690c93bb1262896ef89d53a7a3060a994b54825a8ed"
+      "sha256": "492239a411ecf03f864ee690c93bb1262896ef89d53a7a3060a994b54825a8ed",
+      "templateCodes": [
+        "mr-sty-poster-kawaii-chrome"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Knockout Star",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-knockout-star",
       "styleId": "c695c995-b781-5f29-9dd5-79744b719e93",
       "width": 1080,
       "height": 1626,
@@ -1807,13 +2118,16 @@
       "fileBytes": 651431,
       "fileSha256": "6a3ddcc6337de32d589b5870492cbbee13f24dddfd9e3e5049a420a2c2e40683",
       "bytes": 651431,
-      "sha256": "6a3ddcc6337de32d589b5870492cbbee13f24dddfd9e3e5049a420a2c2e40683"
+      "sha256": "6a3ddcc6337de32d589b5870492cbbee13f24dddfd9e3e5049a420a2c2e40683",
+      "templateCodes": [
+        "mr-sty-poster-knockout-star"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Label Punchout",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-label-punchout",
       "styleId": "196da4c6-1c18-57ba-8cdb-7f4a69512d02",
       "width": 1080,
       "height": 1626,
@@ -1823,13 +2137,16 @@
       "fileBytes": 299803,
       "fileSha256": "7e08fea35732439afa808ac601716340b4bf594181d27c605e6330348f37ca2a",
       "bytes": 299803,
-      "sha256": "7e08fea35732439afa808ac601716340b4bf594181d27c605e6330348f37ca2a"
+      "sha256": "7e08fea35732439afa808ac601716340b4bf594181d27c605e6330348f37ca2a",
+      "templateCodes": [
+        "mr-sty-poster-label-punchout"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Label Quartet",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-label-quartet",
       "styleId": "1741bb02-df0a-5f21-9acb-59151f963e9e",
       "width": 1080,
       "height": 717,
@@ -1839,13 +2156,16 @@
       "fileBytes": 97188,
       "fileSha256": "c90787d8c4d45b0b849ae2037502dea2fda35fbf886570200ef5f5c402b56494",
       "bytes": 97188,
-      "sha256": "c90787d8c4d45b0b849ae2037502dea2fda35fbf886570200ef5f5c402b56494"
+      "sha256": "c90787d8c4d45b0b849ae2037502dea2fda35fbf886570200ef5f5c402b56494",
+      "templateCodes": [
+        "mr-sty-poster-label-quartet"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Lavender Melt",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-lavender-melt",
       "styleId": "259b658e-cc4a-5d67-9592-38587592c857",
       "width": 1080,
       "height": 1626,
@@ -1855,13 +2175,16 @@
       "fileBytes": 127285,
       "fileSha256": "51320858cd1d798cf6cd1e972d1b4c4932201bd3e41dd96e7771a48a88883263",
       "bytes": 127285,
-      "sha256": "51320858cd1d798cf6cd1e972d1b4c4932201bd3e41dd96e7771a48a88883263"
+      "sha256": "51320858cd1d798cf6cd1e972d1b4c4932201bd3e41dd96e7771a48a88883263",
+      "templateCodes": [
+        "mr-sty-poster-lavender-melt"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Letter Scatter",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-letter-scatter",
       "styleId": "440204c5-f9a2-5483-bb9e-77f28adba5cd",
       "width": 1080,
       "height": 1446,
@@ -1871,13 +2194,16 @@
       "fileBytes": 511338,
       "fileSha256": "ea7a98b4a504b90282ce9f63597fe9359edd93ed22ed3b43f529818cf5554c52",
       "bytes": 511338,
-      "sha256": "ea7a98b4a504b90282ce9f63597fe9359edd93ed22ed3b43f529818cf5554c52"
+      "sha256": "ea7a98b4a504b90282ce9f63597fe9359edd93ed22ed3b43f529818cf5554c52",
+      "templateCodes": [
+        "mr-sty-poster-letter-scatter"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Letter Weave",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-letter-weave",
       "styleId": "3374ee9f-030f-5468-b845-5610657e4eb7",
       "width": 1080,
       "height": 1446,
@@ -1887,13 +2213,16 @@
       "fileBytes": 319292,
       "fileSha256": "e1f56338a12c88d08b01b07055b73bb33591398fc3a86dd8decbd88754cf92cd",
       "bytes": 319292,
-      "sha256": "e1f56338a12c88d08b01b07055b73bb33591398fc3a86dd8decbd88754cf92cd"
+      "sha256": "e1f56338a12c88d08b01b07055b73bb33591398fc3a86dd8decbd88754cf92cd",
+      "templateCodes": [
+        "mr-sty-poster-letter-weave"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Letter Windows",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-letter-windows",
       "styleId": "3254629b-1148-529d-bd09-a57b6fe227c0",
       "width": 1080,
       "height": 1626,
@@ -1903,13 +2232,16 @@
       "fileBytes": 335083,
       "fileSha256": "1d00d019162a3e7b1f39f2a20a7d65bb04f5d90d6a516929e41b3fcdf40e9d6a",
       "bytes": 335083,
-      "sha256": "1d00d019162a3e7b1f39f2a20a7d65bb04f5d90d6a516929e41b3fcdf40e9d6a"
+      "sha256": "1d00d019162a3e7b1f39f2a20a7d65bb04f5d90d6a516929e41b3fcdf40e9d6a",
+      "templateCodes": [
+        "mr-sty-poster-letter-windows"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Liquid Chrome",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-liquid-chrome",
       "styleId": "cc174ec2-ee05-5e63-a0a2-858c768bf13d",
       "width": 1080,
       "height": 1626,
@@ -1919,13 +2251,16 @@
       "fileBytes": 397379,
       "fileSha256": "684a826be90f4165aaab0a04143fa06060401f9c1b7f94a022bededcc48c34c5",
       "bytes": 397379,
-      "sha256": "684a826be90f4165aaab0a04143fa06060401f9c1b7f94a022bededcc48c34c5"
+      "sha256": "684a826be90f4165aaab0a04143fa06060401f9c1b7f94a022bededcc48c34c5",
+      "templateCodes": [
+        "mr-sty-poster-liquid-chrome"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Magenta Crash",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-magenta-crash",
       "styleId": "943070dc-b64e-508c-b1a0-12c919a4bdb5",
       "width": 1080,
       "height": 1626,
@@ -1935,13 +2270,16 @@
       "fileBytes": 110477,
       "fileSha256": "0bcaf4fea070c2ed8bbac85c6b44df34e4d41cbd105d78a72aa78ed16f7cdfe2",
       "bytes": 110477,
-      "sha256": "0bcaf4fea070c2ed8bbac85c6b44df34e4d41cbd105d78a72aa78ed16f7cdfe2"
+      "sha256": "0bcaf4fea070c2ed8bbac85c6b44df34e4d41cbd105d78a72aa78ed16f7cdfe2",
+      "templateCodes": [
+        "mr-sty-poster-magenta-crash"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Manga Sunburst",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-manga-sunburst",
       "styleId": "d57641c0-f26c-5643-95b6-367bdaa1c35f",
       "width": 1080,
       "height": 1446,
@@ -1951,13 +2289,16 @@
       "fileBytes": 372301,
       "fileSha256": "985855249c3f0dbd9103a49c264120e5da2d021c1fdc34ee54d2229a5c8e3f20",
       "bytes": 372301,
-      "sha256": "985855249c3f0dbd9103a49c264120e5da2d021c1fdc34ee54d2229a5c8e3f20"
+      "sha256": "985855249c3f0dbd9103a49c264120e5da2d021c1fdc34ee54d2229a5c8e3f20",
+      "templateCodes": [
+        "mr-sty-poster-manga-sunburst"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Marker Callouts",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-marker-callouts",
       "styleId": "00edf33a-a685-5d96-88d7-1286b0c8bc50",
       "width": 1080,
       "height": 1626,
@@ -1967,13 +2308,16 @@
       "fileBytes": 244123,
       "fileSha256": "cb456916823fbeb8235bf54b3d0e53a75c4c864eb1eb22400b8771359ec2630c",
       "bytes": 244123,
-      "sha256": "cb456916823fbeb8235bf54b3d0e53a75c4c864eb1eb22400b8771359ec2630c"
+      "sha256": "cb456916823fbeb8235bf54b3d0e53a75c4c864eb1eb22400b8771359ec2630c",
+      "templateCodes": [
+        "mr-sty-poster-marker-callouts"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Market Lithograph",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-market-lithograph",
       "styleId": "83384878-360d-5191-9ffd-15a198bf8645",
       "width": 1080,
       "height": 1626,
@@ -1983,13 +2327,16 @@
       "fileBytes": 389992,
       "fileSha256": "129646020d88faa310e91b435ead48b44d194939450b6c3b665e0dd966fc5b3c",
       "bytes": 389992,
-      "sha256": "129646020d88faa310e91b435ead48b44d194939450b6c3b665e0dd966fc5b3c"
+      "sha256": "129646020d88faa310e91b435ead48b44d194939450b6c3b665e0dd966fc5b3c",
+      "templateCodes": [
+        "mr-sty-poster-market-lithograph"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Marquee Specimen",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-marquee-specimen",
       "styleId": "d0eb63b6-3d71-5207-bd4e-a898442114af",
       "width": 1080,
       "height": 1626,
@@ -1999,13 +2346,16 @@
       "fileBytes": 72875,
       "fileSha256": "bef2131302dea686a1e2a362bf534641677efbd311354dad3b88b6f185675c81",
       "bytes": 72875,
-      "sha256": "bef2131302dea686a1e2a362bf534641677efbd311354dad3b88b6f185675c81"
+      "sha256": "bef2131302dea686a1e2a362bf534641677efbd311354dad3b88b6f185675c81",
+      "templateCodes": [
+        "mr-sty-poster-marquee-specimen"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Mascot Blob",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-mascot-blob",
       "styleId": "37720236-5158-56ee-9442-acad73baeae6",
       "width": 1080,
       "height": 1446,
@@ -2015,13 +2365,16 @@
       "fileBytes": 84872,
       "fileSha256": "ba0199573f229a6cc5b4cf087dd0324025f1a994b73718eb68675e77449d23d1",
       "bytes": 84872,
-      "sha256": "ba0199573f229a6cc5b4cf087dd0324025f1a994b73718eb68675e77449d23d1"
+      "sha256": "ba0199573f229a6cc5b4cf087dd0324025f1a994b73718eb68675e77449d23d1",
+      "templateCodes": [
+        "mr-sty-poster-mascot-blob"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Mascot Grid",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-mascot-grid",
       "styleId": "5fc2e913-7683-56ff-8d04-02be300c4bef",
       "width": 1080,
       "height": 1446,
@@ -2031,13 +2384,16 @@
       "fileBytes": 283586,
       "fileSha256": "789e3db21c28a35b32d8ef8da9343df792aa0dc05f385ffa7a4ab6131f430e74",
       "bytes": 283586,
-      "sha256": "789e3db21c28a35b32d8ef8da9343df792aa0dc05f385ffa7a4ab6131f430e74"
+      "sha256": "789e3db21c28a35b32d8ef8da9343df792aa0dc05f385ffa7a4ab6131f430e74",
+      "templateCodes": [
+        "mr-sty-poster-mascot-grid"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Midcentury Recipe",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-midcentury-recipe",
       "styleId": "60dad934-3b71-51f6-ab88-a9d28ac710d0",
       "width": 1080,
       "height": 1446,
@@ -2047,13 +2403,16 @@
       "fileBytes": 179871,
       "fileSha256": "a61e6084183119b324e68e8a4b329062bca5c3dc30e549533626ad80eaf9408d",
       "bytes": 179871,
-      "sha256": "a61e6084183119b324e68e8a4b329062bca5c3dc30e549533626ad80eaf9408d"
+      "sha256": "a61e6084183119b324e68e8a4b329062bca5c3dc30e549533626ad80eaf9408d",
+      "templateCodes": [
+        "mr-sty-poster-midcentury-recipe"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Monoline Doodles",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-monoline-doodles",
       "styleId": "d4cd139d-c221-51e9-bf54-1d9b0cf4fbcc",
       "width": 1080,
       "height": 1626,
@@ -2063,13 +2422,16 @@
       "fileBytes": 115113,
       "fileSha256": "475b608a483aadb7d92424e0ba0b07f1f9b73023ea8507c6301601fe5add667b",
       "bytes": 115113,
-      "sha256": "475b608a483aadb7d92424e0ba0b07f1f9b73023ea8507c6301601fe5add667b"
+      "sha256": "475b608a483aadb7d92424e0ba0b07f1f9b73023ea8507c6301601fe5add667b",
+      "templateCodes": [
+        "mr-sty-poster-monoline-doodles"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Neon Bokeh",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-neon-bokeh",
       "styleId": "accf8fe9-bf1d-5dbd-b80f-ff87a22960be",
       "width": 1080,
       "height": 1626,
@@ -2079,13 +2441,16 @@
       "fileBytes": 141349,
       "fileSha256": "41c90e244dc482f6571986145e8089f90b567276bae8076763cc3ba8547e03f7",
       "bytes": 141349,
-      "sha256": "41c90e244dc482f6571986145e8089f90b567276bae8076763cc3ba8547e03f7"
+      "sha256": "41c90e244dc482f6571986145e8089f90b567276bae8076763cc3ba8547e03f7",
+      "templateCodes": [
+        "mr-sty-poster-neon-bokeh"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Neon Monoline",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-neon-monoline",
       "styleId": "a3a43eff-7330-5536-91db-e00b4fa6d54a",
       "width": 1080,
       "height": 1626,
@@ -2095,13 +2460,16 @@
       "fileBytes": 111647,
       "fileSha256": "0e451ec58612e418c9663f316b380c04bdf4246d43f41bd49d47970a3acc91aa",
       "bytes": 111647,
-      "sha256": "0e451ec58612e418c9663f316b380c04bdf4246d43f41bd49d47970a3acc91aa"
+      "sha256": "0e451ec58612e418c9663f316b380c04bdf4246d43f41bd49d47970a3acc91aa",
+      "templateCodes": [
+        "mr-sty-poster-neon-monoline"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Newsstand Comic",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-newsstand-comic",
       "styleId": "3bbebb2c-9508-5380-a241-b0bdb8a984a7",
       "width": 1080,
       "height": 1446,
@@ -2111,13 +2479,16 @@
       "fileBytes": 377148,
       "fileSha256": "927cf346783e0c50281e87667a0c43018c829b2a8ffca25ba3eea974e2b1342e",
       "bytes": 377148,
-      "sha256": "927cf346783e0c50281e87667a0c43018c829b2a8ffca25ba3eea974e2b1342e"
+      "sha256": "927cf346783e0c50281e87667a0c43018c829b2a8ffca25ba3eea974e2b1342e",
+      "templateCodes": [
+        "mr-sty-poster-newsstand-comic"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Noise Circle",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-noise-circle",
       "styleId": "69046de3-ed92-52c3-84ba-cd543bae062c",
       "width": 1080,
       "height": 1626,
@@ -2127,13 +2498,16 @@
       "fileBytes": 288039,
       "fileSha256": "494c9b35060920dfcab8945c903fa4f214163517cb2b4dca5f49a46772676698",
       "bytes": 288039,
-      "sha256": "494c9b35060920dfcab8945c903fa4f214163517cb2b4dca5f49a46772676698"
+      "sha256": "494c9b35060920dfcab8945c903fa4f214163517cb2b4dca5f49a46772676698",
+      "templateCodes": [
+        "mr-sty-poster-noise-circle"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Numeral Overprint",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-numeral-overprint",
       "styleId": "581ae51e-c96a-5bbb-b741-de1dbe3d0cb2",
       "width": 1080,
       "height": 1446,
@@ -2143,13 +2517,16 @@
       "fileBytes": 341184,
       "fileSha256": "6e14719576a88a61b114a4af06f15c245ffe0bdb6804ad2e1456b07c2041623c",
       "bytes": 341184,
-      "sha256": "6e14719576a88a61b114a4af06f15c245ffe0bdb6804ad2e1456b07c2041623c"
+      "sha256": "6e14719576a88a61b114a4af06f15c245ffe0bdb6804ad2e1456b07c2041623c",
+      "templateCodes": [
+        "mr-sty-poster-numeral-overprint"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Op-Art Patchwork",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-op-art-patchwork",
       "styleId": "925c01d8-3c4f-55ac-87dd-654506481678",
       "width": 1080,
       "height": 1446,
@@ -2159,13 +2536,16 @@
       "fileBytes": 339621,
       "fileSha256": "494a51a46bf35b912fb69b969e8fb5a0ff94c31bd22ec00406efbe44dd9f2db9",
       "bytes": 339621,
-      "sha256": "494a51a46bf35b912fb69b969e8fb5a0ff94c31bd22ec00406efbe44dd9f2db9"
+      "sha256": "494a51a46bf35b912fb69b969e8fb5a0ff94c31bd22ec00406efbe44dd9f2db9",
+      "templateCodes": [
+        "mr-sty-poster-op-art-patchwork"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Orange Halo",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-orange-halo",
       "styleId": "662c23a9-898f-59e6-9ee9-87dcf5efaf48",
       "width": 1080,
       "height": 1446,
@@ -2175,13 +2555,16 @@
       "fileBytes": 201719,
       "fileSha256": "59bef578447da031ae6eaa31bfd1c1d6632b575125127dee63d6d98a2dee4fb1",
       "bytes": 201719,
-      "sha256": "59bef578447da031ae6eaa31bfd1c1d6632b575125127dee63d6d98a2dee4fb1"
+      "sha256": "59bef578447da031ae6eaa31bfd1c1d6632b575125127dee63d6d98a2dee4fb1",
+      "templateCodes": [
+        "mr-sty-poster-orange-halo"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Outline Echo Stack",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-outline-echo-stack",
       "styleId": "4849b4de-39d6-5eb5-8cf7-adcdb6df64e9",
       "width": 1080,
       "height": 1626,
@@ -2191,13 +2574,16 @@
       "fileBytes": 425029,
       "fileSha256": "9d065e014e1ef08df450bd3360fe7084644dd62f4f264aefe6f0e09232aa9937",
       "bytes": 425029,
-      "sha256": "9d065e014e1ef08df450bd3360fe7084644dd62f4f264aefe6f0e09232aa9937"
+      "sha256": "9d065e014e1ef08df450bd3360fe7084644dd62f4f264aefe6f0e09232aa9937",
+      "templateCodes": [
+        "mr-sty-poster-outline-echo-stack"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Overflowing Hamper",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-overflowing-hamper",
       "styleId": "9d182114-400d-5c10-bf86-1fcf953c33ca",
       "width": 1080,
       "height": 1080,
@@ -2207,13 +2593,16 @@
       "fileBytes": 252483,
       "fileSha256": "c50cb64bdbfa564e2220c6dd9a86ceb7ad7a8cd1dcd771b13ddc1a80e1f86c3f",
       "bytes": 252483,
-      "sha256": "c50cb64bdbfa564e2220c6dd9a86ceb7ad7a8cd1dcd771b13ddc1a80e1f86c3f"
+      "sha256": "c50cb64bdbfa564e2220c6dd9a86ceb7ad7a8cd1dcd771b13ddc1a80e1f86c3f",
+      "templateCodes": [
+        "mr-sty-poster-overflowing-hamper"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Overprint Knockout",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-overprint-knockout",
       "styleId": "a48106dd-1117-579c-9988-00a3b64e66c4",
       "width": 1080,
       "height": 1446,
@@ -2223,13 +2612,16 @@
       "fileBytes": 261506,
       "fileSha256": "d2cf1036dd20d7dbcf2f7cdaf517eccd57fd62db1bc5ba7b269f83b1e1d0ca9c",
       "bytes": 261506,
-      "sha256": "d2cf1036dd20d7dbcf2f7cdaf517eccd57fd62db1bc5ba7b269f83b1e1d0ca9c"
+      "sha256": "d2cf1036dd20d7dbcf2f7cdaf517eccd57fd62db1bc5ba7b269f83b1e1d0ca9c",
+      "templateCodes": [
+        "mr-sty-poster-overprint-knockout"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Pencil Conjure",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-pencil-conjure",
       "styleId": "26e8fa92-34a3-5175-9493-207f0e11a62d",
       "width": 1080,
       "height": 1446,
@@ -2239,13 +2631,16 @@
       "fileBytes": 134036,
       "fileSha256": "f4458b3b56789c30d437d34147e39301883d23a3ea9c45ba8a81260a8288e315",
       "bytes": 134036,
-      "sha256": "f4458b3b56789c30d437d34147e39301883d23a3ea9c45ba8a81260a8288e315"
+      "sha256": "f4458b3b56789c30d437d34147e39301883d23a3ea9c45ba8a81260a8288e315",
+      "templateCodes": [
+        "mr-sty-poster-pencil-conjure"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Perforated Red",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-perforated-red",
       "styleId": "99c9cfc9-3cfb-5213-a1fa-693496aada5b",
       "width": 1080,
       "height": 1080,
@@ -2255,13 +2650,16 @@
       "fileBytes": 106049,
       "fileSha256": "1fbde3d7578a3d43b413b160a807afcf54bc9d414cdc25ff26b6a2388e25a403",
       "bytes": 106049,
-      "sha256": "1fbde3d7578a3d43b413b160a807afcf54bc9d414cdc25ff26b6a2388e25a403"
+      "sha256": "1fbde3d7578a3d43b413b160a807afcf54bc9d414cdc25ff26b6a2388e25a403",
+      "templateCodes": [
+        "mr-sty-poster-perforated-red"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Pink Chevron",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-pink-chevron",
       "styleId": "c0b17752-f4e5-51c0-a990-c3188a3f0ae8",
       "width": 1080,
       "height": 1446,
@@ -2271,13 +2669,16 @@
       "fileBytes": 261078,
       "fileSha256": "d9e0fbb769bedb4a8225f4f630c959ecb24587d58abc7611b035f2960b249618",
       "bytes": 261078,
-      "sha256": "d9e0fbb769bedb4a8225f4f630c959ecb24587d58abc7611b035f2960b249618"
+      "sha256": "d9e0fbb769bedb4a8225f4f630c959ecb24587d58abc7611b035f2960b249618",
+      "templateCodes": [
+        "mr-sty-poster-pink-chevron"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Pixel Feast",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-pixel-feast",
       "styleId": "d3df3f6d-0a15-5170-b5d3-1bf865bcfb22",
       "width": 1080,
       "height": 1080,
@@ -2287,13 +2688,16 @@
       "fileBytes": 120541,
       "fileSha256": "232bf26fe325392f607b7dbe99f7ad5c1e24d15e18a1f3e331ddcf570290e256",
       "bytes": 120541,
-      "sha256": "232bf26fe325392f607b7dbe99f7ad5c1e24d15e18a1f3e331ddcf570290e256"
+      "sha256": "232bf26fe325392f607b7dbe99f7ad5c1e24d15e18a1f3e331ddcf570290e256",
+      "templateCodes": [
+        "mr-sty-poster-pixel-feast"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Plasticine Letters",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-plasticine-letters",
       "styleId": "d32e7780-bc21-557d-b2b7-f3653627853c",
       "width": 1080,
       "height": 1626,
@@ -2303,13 +2707,16 @@
       "fileBytes": 216047,
       "fileSha256": "e06cdbafd97cfb6e86ab88d901c466430fdc59016c86c40d18dd8826e192cff2",
       "bytes": 216047,
-      "sha256": "e06cdbafd97cfb6e86ab88d901c466430fdc59016c86c40d18dd8826e192cff2"
+      "sha256": "e06cdbafd97cfb6e86ab88d901c466430fdc59016c86c40d18dd8826e192cff2",
+      "templateCodes": [
+        "mr-sty-poster-plasticine-letters"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Plasticine Parade",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-plasticine-parade",
       "styleId": "7f74e12f-2199-5e41-acc1-c8c25bc83d90",
       "width": 1080,
       "height": 1446,
@@ -2319,13 +2726,16 @@
       "fileBytes": 190491,
       "fileSha256": "ff237c3be6b9ceee3f7931e981b31f4abde13dbdad8c9d448400167e97020e96",
       "bytes": 190491,
-      "sha256": "ff237c3be6b9ceee3f7931e981b31f4abde13dbdad8c9d448400167e97020e96"
+      "sha256": "ff237c3be6b9ceee3f7931e981b31f4abde13dbdad8c9d448400167e97020e96",
+      "templateCodes": [
+        "mr-sty-poster-plasticine-parade"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Pop Canvas",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-pop-canvas",
       "styleId": "cee7b037-6e63-5069-9d9f-21311f9b73d1",
       "width": 1080,
       "height": 1080,
@@ -2335,13 +2745,16 @@
       "fileBytes": 262076,
       "fileSha256": "e3d2909fd4a06bbbaed2cff48319387acb1c91ae76855f8c09f116a155d9f337",
       "bytes": 262076,
-      "sha256": "e3d2909fd4a06bbbaed2cff48319387acb1c91ae76855f8c09f116a155d9f337"
+      "sha256": "e3d2909fd4a06bbbaed2cff48319387acb1c91ae76855f8c09f116a155d9f337",
+      "templateCodes": [
+        "mr-sty-poster-pop-canvas"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Portrait Ring",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-portrait-ring",
       "styleId": "dc953bf9-5ccb-5140-92a7-785896f78b37",
       "width": 1080,
       "height": 1626,
@@ -2351,13 +2764,16 @@
       "fileBytes": 331337,
       "fileSha256": "5dbdc55b9aeea7c8cf7e8650a86c6ee3572c215dcdd48cd30f76db258ac07f1c",
       "bytes": 331337,
-      "sha256": "5dbdc55b9aeea7c8cf7e8650a86c6ee3572c215dcdd48cd30f76db258ac07f1c"
+      "sha256": "5dbdc55b9aeea7c8cf7e8650a86c6ee3572c215dcdd48cd30f76db258ac07f1c",
+      "templateCodes": [
+        "mr-sty-poster-portrait-ring"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Pulp Paperback",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-pulp-paperback",
       "styleId": "ea0f4bea-7d67-5018-bc2d-e6c9b6a4b02f",
       "width": 1080,
       "height": 1626,
@@ -2367,13 +2783,16 @@
       "fileBytes": 343412,
       "fileSha256": "ac247584bc057e6f24c87db6e37c946c586cf0a0ed192051dee4a2d7e185e50f",
       "bytes": 343412,
-      "sha256": "ac247584bc057e6f24c87db6e37c946c586cf0a0ed192051dee4a2d7e185e50f"
+      "sha256": "ac247584bc057e6f24c87db6e37c946c586cf0a0ed192051dee4a2d7e185e50f",
+      "templateCodes": [
+        "mr-sty-poster-pulp-paperback"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Puppet Strings",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-puppet-strings",
       "styleId": "ceb622ed-6f71-570c-9773-95bcfc46044c",
       "width": 1080,
       "height": 1626,
@@ -2383,13 +2802,16 @@
       "fileBytes": 117629,
       "fileSha256": "36d5b6302db6ef068cd4f2c991ad2f1f2f0d83dc6f1ab58d6342ad84458141a4",
       "bytes": 117629,
-      "sha256": "36d5b6302db6ef068cd4f2c991ad2f1f2f0d83dc6f1ab58d6342ad84458141a4"
+      "sha256": "36d5b6302db6ef068cd4f2c991ad2f1f2f0d83dc6f1ab58d6342ad84458141a4",
+      "templateCodes": [
+        "mr-sty-poster-puppet-strings"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Recipe Platter",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-recipe-platter",
       "styleId": "3e34adf9-05aa-5196-9bd5-1828f143a5c5",
       "width": 1080,
       "height": 1446,
@@ -2399,13 +2821,16 @@
       "fileBytes": 284612,
       "fileSha256": "b471484372ae96b3273f2511a155d92b722e51a9ac31364817d395a432b28084",
       "bytes": 284612,
-      "sha256": "b471484372ae96b3273f2511a155d92b722e51a9ac31364817d395a432b28084"
+      "sha256": "b471484372ae96b3273f2511a155d92b722e51a9ac31364817d395a432b28084",
+      "templateCodes": [
+        "mr-sty-poster-recipe-platter"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Retro Specimen",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-retro-specimen",
       "styleId": "af3a29e3-633a-5afb-9904-93e9b40987f4",
       "width": 1080,
       "height": 1080,
@@ -2415,13 +2840,16 @@
       "fileBytes": 228118,
       "fileSha256": "764803109818f8954359c0acf35e4dfd47ae1a9569bd945502195df2e515b59f",
       "bytes": 228118,
-      "sha256": "764803109818f8954359c0acf35e4dfd47ae1a9569bd945502195df2e515b59f"
+      "sha256": "764803109818f8954359c0acf35e4dfd47ae1a9569bd945502195df2e515b59f",
+      "templateCodes": [
+        "mr-sty-poster-retro-specimen"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Right Click",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-right-click",
       "styleId": "ad61f3e0-b6a5-5acf-8ad3-a9f73e9f7225",
       "width": 1080,
       "height": 1446,
@@ -2431,13 +2859,16 @@
       "fileBytes": 171771,
       "fileSha256": "9822bee21e8b06bf9614f40205cfbc517e3e45dabe05cd1e9a3d5fb9909ba262",
       "bytes": 171771,
-      "sha256": "9822bee21e8b06bf9614f40205cfbc517e3e45dabe05cd1e9a3d5fb9909ba262"
+      "sha256": "9822bee21e8b06bf9614f40205cfbc517e3e45dabe05cd1e9a3d5fb9909ba262",
+      "templateCodes": [
+        "mr-sty-poster-right-click"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Ring of Five",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-ring-of-five",
       "styleId": "51eb59fa-a0e6-580e-983c-8a7509bbd555",
       "width": 1080,
       "height": 1626,
@@ -2447,13 +2878,16 @@
       "fileBytes": 209384,
       "fileSha256": "2d1f943a2cf35e7a91fb0271dc69d981175876967465067778befdb166421347",
       "bytes": 209384,
-      "sha256": "2d1f943a2cf35e7a91fb0271dc69d981175876967465067778befdb166421347"
+      "sha256": "2d1f943a2cf35e7a91fb0271dc69d981175876967465067778befdb166421347",
+      "templateCodes": [
+        "mr-sty-poster-ring-of-five"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Riso Desk",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-riso-desk",
       "styleId": "e319326b-d43d-5f63-aff6-6c156d063a99",
       "width": 1080,
       "height": 1080,
@@ -2463,13 +2897,16 @@
       "fileBytes": 232711,
       "fileSha256": "b77b4a1c9aeecdc1248cd8873f36bb2117993d8439d94523616f1a909a63b135",
       "bytes": 232711,
-      "sha256": "b77b4a1c9aeecdc1248cd8873f36bb2117993d8439d94523616f1a909a63b135"
+      "sha256": "b77b4a1c9aeecdc1248cd8873f36bb2117993d8439d94523616f1a909a63b135",
+      "templateCodes": [
+        "mr-sty-poster-riso-desk"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Riso Ink Stack",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-riso-ink-stack",
       "styleId": "232793d6-e372-5bc1-b886-911df7499e2d",
       "width": 1080,
       "height": 1446,
@@ -2479,13 +2916,16 @@
       "fileBytes": 350641,
       "fileSha256": "91fc52fd34a6bc7ef3af382d75e4d6922176f376602d22dc483ba258b3d7cebc",
       "bytes": 350641,
-      "sha256": "91fc52fd34a6bc7ef3af382d75e4d6922176f376602d22dc483ba258b3d7cebc"
+      "sha256": "91fc52fd34a6bc7ef3af382d75e4d6922176f376602d22dc483ba258b3d7cebc",
+      "templateCodes": [
+        "mr-sty-poster-riso-ink-stack"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Riso Junk Drawer",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-riso-junk-drawer",
       "styleId": "48e37ac0-ccec-5c7c-ac84-1b11cd4b28d5",
       "width": 1080,
       "height": 1446,
@@ -2495,13 +2935,16 @@
       "fileBytes": 444303,
       "fileSha256": "143c6287eabf117a56987fa9626561239762ff33fdb50ba831850a9b09edb2ae",
       "bytes": 444303,
-      "sha256": "143c6287eabf117a56987fa9626561239762ff33fdb50ba831850a9b09edb2ae"
+      "sha256": "143c6287eabf117a56987fa9626561239762ff33fdb50ba831850a9b09edb2ae",
+      "templateCodes": [
+        "mr-sty-poster-riso-junk-drawer"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Scissor Punk",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-scissor-punk",
       "styleId": "ec302e8f-526e-5d06-9f01-71711953522a",
       "width": 1080,
       "height": 1626,
@@ -2511,13 +2954,16 @@
       "fileBytes": 419735,
       "fileSha256": "d5462dac5b714e33441cda5183cba58e527ebb80e476ae0d9e3e424f87ffcfde",
       "bytes": 419735,
-      "sha256": "d5462dac5b714e33441cda5183cba58e527ebb80e476ae0d9e3e424f87ffcfde"
+      "sha256": "d5462dac5b714e33441cda5183cba58e527ebb80e476ae0d9e3e424f87ffcfde",
+      "templateCodes": [
+        "mr-sty-poster-scissor-punk"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Scribble Field",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-scribble-field",
       "styleId": "8ae98567-aa0d-5223-8b05-c5c8400be038",
       "width": 1080,
       "height": 1626,
@@ -2527,13 +2973,16 @@
       "fileBytes": 320399,
       "fileSha256": "367bfb9ae47ee2e08bb12ef61de00b46d6ef984ef59ddaeb369a5d2241e048c0",
       "bytes": 320399,
-      "sha256": "367bfb9ae47ee2e08bb12ef61de00b46d6ef984ef59ddaeb369a5d2241e048c0"
+      "sha256": "367bfb9ae47ee2e08bb12ef61de00b46d6ef984ef59ddaeb369a5d2241e048c0",
+      "templateCodes": [
+        "mr-sty-poster-scribble-field"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Scribbled Stars",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-scribbled-stars",
       "styleId": "7508347a-e697-5fa9-bf06-22b152c55aaf",
       "width": 1080,
       "height": 1446,
@@ -2543,13 +2992,16 @@
       "fileBytes": 189847,
       "fileSha256": "6508968f53744bf3c482452450a882d4dcbc682e06ea8ba7ce04399cc2a2d5cc",
       "bytes": 189847,
-      "sha256": "6508968f53744bf3c482452450a882d4dcbc682e06ea8ba7ce04399cc2a2d5cc"
+      "sha256": "6508968f53744bf3c482452450a882d4dcbc682e06ea8ba7ce04399cc2a2d5cc",
+      "templateCodes": [
+        "mr-sty-poster-scribbled-stars"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Script Bloom",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-script-bloom",
       "styleId": "7c0843d0-4b5f-5eec-b2ed-81064a740463",
       "width": 1080,
       "height": 1446,
@@ -2559,13 +3011,16 @@
       "fileBytes": 136409,
       "fileSha256": "e793c805b7e6b3f482ab83cacef39decf4d9990594f5ee2f0d7409f45c0962be",
       "bytes": 136409,
-      "sha256": "e793c805b7e6b3f482ab83cacef39decf4d9990594f5ee2f0d7409f45c0962be"
+      "sha256": "e793c805b7e6b3f482ab83cacef39decf4d9990594f5ee2f0d7409f45c0962be",
+      "templateCodes": [
+        "mr-sty-poster-script-bloom"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Serif Crossover",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-serif-crossover",
       "styleId": "fa63e0d4-367b-56ac-8767-c9ffdaed0842",
       "width": 1080,
       "height": 1446,
@@ -2575,13 +3030,16 @@
       "fileBytes": 134468,
       "fileSha256": "838c349ccfbbb3dfe67b9f95c9e238b81cefd1758bc8849b425d6e458e8e78c5",
       "bytes": 134468,
-      "sha256": "838c349ccfbbb3dfe67b9f95c9e238b81cefd1758bc8849b425d6e458e8e78c5"
+      "sha256": "838c349ccfbbb3dfe67b9f95c9e238b81cefd1758bc8849b425d6e458e8e78c5",
+      "templateCodes": [
+        "mr-sty-poster-serif-crossover"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Serif Interrupted",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-serif-interrupted",
       "styleId": "a9e14f6f-662c-5287-9955-a38333975a47",
       "width": 1080,
       "height": 1626,
@@ -2591,13 +3049,16 @@
       "fileBytes": 140280,
       "fileSha256": "4de203d67edb953ba762517fc2cfa72df498490839c93e7074ef78119f514b9d",
       "bytes": 140280,
-      "sha256": "4de203d67edb953ba762517fc2cfa72df498490839c93e7074ef78119f514b9d"
+      "sha256": "4de203d67edb953ba762517fc2cfa72df498490839c93e7074ef78119f514b9d",
+      "templateCodes": [
+        "mr-sty-poster-serif-interrupted"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sideways Headline",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sideways-headline",
       "styleId": "49ff4288-e1d7-5216-8f5b-267a4e327ab8",
       "width": 1080,
       "height": 1626,
@@ -2607,13 +3068,16 @@
       "fileBytes": 393079,
       "fileSha256": "cb4b0b505e203df832a4d6caf15d8a1be84912cea5de2f8e583146b23da92569",
       "bytes": 393079,
-      "sha256": "cb4b0b505e203df832a4d6caf15d8a1be84912cea5de2f8e583146b23da92569"
+      "sha256": "cb4b0b505e203df832a4d6caf15d8a1be84912cea5de2f8e583146b23da92569",
+      "templateCodes": [
+        "mr-sty-poster-sideways-headline"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sideways Slab",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sideways-slab",
       "styleId": "1e65feec-206d-5013-a3df-3cdd21294e7f",
       "width": 1080,
       "height": 1446,
@@ -2623,13 +3087,16 @@
       "fileBytes": 124980,
       "fileSha256": "23a1db048886ce91a9b6bf35eb758f6c7d8887038d8ea4a1a76775c0398b362e",
       "bytes": 124980,
-      "sha256": "23a1db048886ce91a9b6bf35eb758f6c7d8887038d8ea4a1a76775c0398b362e"
+      "sha256": "23a1db048886ce91a9b6bf35eb758f6c7d8887038d8ea4a1a76775c0398b362e",
+      "templateCodes": [
+        "mr-sty-poster-sideways-slab"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Silhouette Pileup",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-silhouette-pileup",
       "styleId": "1189434b-5bef-55ec-960f-332579e2b93a",
       "width": 1080,
       "height": 1626,
@@ -2639,13 +3106,16 @@
       "fileBytes": 222434,
       "fileSha256": "ed13694443c4fa07f97563cd6f55cfa208754f58dff39c733a28e156ea0108a5",
       "bytes": 222434,
-      "sha256": "ed13694443c4fa07f97563cd6f55cfa208754f58dff39c733a28e156ea0108a5"
+      "sha256": "ed13694443c4fa07f97563cd6f55cfa208754f58dff39c733a28e156ea0108a5",
+      "templateCodes": [
+        "mr-sty-poster-silhouette-pileup"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Silkscreen Colossus",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-silkscreen-colossus",
       "styleId": "ebe4e7be-5b38-5f90-8766-0ca633c3aeb2",
       "width": 1080,
       "height": 1626,
@@ -2655,13 +3125,16 @@
       "fileBytes": 348575,
       "fileSha256": "35db77038ee339b4f96e10c1260531d8ffbc4d39d707ca6eb287a8624a9b83f3",
       "bytes": 348575,
-      "sha256": "35db77038ee339b4f96e10c1260531d8ffbc4d39d707ca6eb287a8624a9b83f3"
+      "sha256": "35db77038ee339b4f96e10c1260531d8ffbc4d39d707ca6eb287a8624a9b83f3",
+      "templateCodes": [
+        "mr-sty-poster-silkscreen-colossus"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Silkscreen Trophy",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-silkscreen-trophy",
       "styleId": "a8af2925-b549-56c5-9474-72052629f901",
       "width": 1080,
       "height": 1626,
@@ -2671,13 +3144,16 @@
       "fileBytes": 485378,
       "fileSha256": "f72604f4b85e9dd0513ffb165684b7621866b75ebb202ca7fea7234173daa988",
       "bytes": 485378,
-      "sha256": "f72604f4b85e9dd0513ffb165684b7621866b75ebb202ca7fea7234173daa988"
+      "sha256": "f72604f4b85e9dd0513ffb165684b7621866b75ebb202ca7fea7234173daa988",
+      "templateCodes": [
+        "mr-sty-poster-silkscreen-trophy"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sparkle Trio",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sparkle-trio",
       "styleId": "ee251f71-307c-52cd-b949-8520a736def7",
       "width": 1080,
       "height": 1446,
@@ -2687,13 +3163,16 @@
       "fileBytes": 253796,
       "fileSha256": "8693a9e733c9b9c7c4cf326536fb972932bab1f492948daa414bf7965427b80b",
       "bytes": 253796,
-      "sha256": "8693a9e733c9b9c7c4cf326536fb972932bab1f492948daa414bf7965427b80b"
+      "sha256": "8693a9e733c9b9c7c4cf326536fb972932bab1f492948daa414bf7965427b80b",
+      "templateCodes": [
+        "mr-sty-poster-sparkle-trio"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Specimen Callouts",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-specimen-callouts",
       "styleId": "a4ea4ca3-f30e-5791-b66c-8da7a42a4c17",
       "width": 1080,
       "height": 1446,
@@ -2703,13 +3182,16 @@
       "fileBytes": 122111,
       "fileSha256": "87dc9870b3d9dccb01adc1502efa194ea72b57069129832f62682c7d166677e7",
       "bytes": 122111,
-      "sha256": "87dc9870b3d9dccb01adc1502efa194ea72b57069129832f62682c7d166677e7"
+      "sha256": "87dc9870b3d9dccb01adc1502efa194ea72b57069129832f62682c7d166677e7",
+      "templateCodes": [
+        "mr-sty-poster-specimen-callouts"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Speech Burst Ring",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-speech-burst-ring",
       "styleId": "63afa18b-8996-5621-b4a0-b49b56d2571d",
       "width": 1080,
       "height": 1080,
@@ -2719,13 +3201,16 @@
       "fileBytes": 324783,
       "fileSha256": "57a3a195e73011bdea78cc705edabaa473b4bc87803d02965ba6310555be89e3",
       "bytes": 324783,
-      "sha256": "57a3a195e73011bdea78cc705edabaa473b4bc87803d02965ba6310555be89e3"
+      "sha256": "57a3a195e73011bdea78cc705edabaa473b4bc87803d02965ba6310555be89e3",
+      "templateCodes": [
+        "mr-sty-poster-speech-burst-ring"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Speed Smear",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-speed-smear",
       "styleId": "db58428d-66d2-58c5-a26f-2b62ce554d71",
       "width": 1080,
       "height": 1446,
@@ -2735,13 +3220,16 @@
       "fileBytes": 226724,
       "fileSha256": "0ff1bbfd81522576c3d47f7b4af015cf9b73fbbd9ad534d5736cb2bf9f89edf4",
       "bytes": 226724,
-      "sha256": "0ff1bbfd81522576c3d47f7b4af015cf9b73fbbd9ad534d5736cb2bf9f89edf4"
+      "sha256": "0ff1bbfd81522576c3d47f7b4af015cf9b73fbbd9ad534d5736cb2bf9f89edf4",
+      "templateCodes": [
+        "mr-sty-poster-speed-smear"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sphere Columns",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sphere-columns",
       "styleId": "7b93858f-6ca6-5b1e-8491-5d5b546ed889",
       "width": 1080,
       "height": 1446,
@@ -2751,13 +3239,16 @@
       "fileBytes": 74077,
       "fileSha256": "5059d73e750c225cbaceee94cf8291d16d550441bc2fb7bbcca93e5fed2a5e50",
       "bytes": 74077,
-      "sha256": "5059d73e750c225cbaceee94cf8291d16d550441bc2fb7bbcca93e5fed2a5e50"
+      "sha256": "5059d73e750c225cbaceee94cf8291d16d550441bc2fb7bbcca93e5fed2a5e50",
+      "templateCodes": [
+        "mr-sty-poster-sphere-columns"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Staggered Colossus",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-staggered-colossus",
       "styleId": "22943811-30ae-5129-821b-bed445f2cf43",
       "width": 1080,
       "height": 1446,
@@ -2767,13 +3258,16 @@
       "fileBytes": 101053,
       "fileSha256": "ae338275108af3e347ead3bbf7cf8d3f86a89ea09c85c48408ed45c395321a89",
       "bytes": 101053,
-      "sha256": "ae338275108af3e347ead3bbf7cf8d3f86a89ea09c85c48408ed45c395321a89"
+      "sha256": "ae338275108af3e347ead3bbf7cf8d3f86a89ea09c85c48408ed45c395321a89",
+      "templateCodes": [
+        "mr-sty-poster-staggered-colossus"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Stapled Fragments",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-stapled-fragments",
       "styleId": "fcc4ffcd-026a-5e8f-8491-5ca16c0f4192",
       "width": 1080,
       "height": 1626,
@@ -2783,13 +3277,16 @@
       "fileBytes": 466060,
       "fileSha256": "df7047747510ec6fe414f35f241a4f95e9c2ecc32385879b7f613d5e0f169a09",
       "bytes": 466060,
-      "sha256": "df7047747510ec6fe414f35f241a4f95e9c2ecc32385879b7f613d5e0f169a09"
+      "sha256": "df7047747510ec6fe414f35f241a4f95e9c2ecc32385879b7f613d5e0f169a09",
+      "templateCodes": [
+        "mr-sty-poster-stapled-fragments"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Starburst Halo",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-starburst-halo",
       "styleId": "d7950019-9afc-52aa-9731-0aa45237e1ea",
       "width": 1080,
       "height": 1080,
@@ -2799,13 +3296,16 @@
       "fileBytes": 60762,
       "fileSha256": "fba76a4b8e96e6387a7d4d28cddfd584b529bf3a771e5916c8437cea47a31b24",
       "bytes": 60762,
-      "sha256": "fba76a4b8e96e6387a7d4d28cddfd584b529bf3a771e5916c8437cea47a31b24"
+      "sha256": "fba76a4b8e96e6387a7d4d28cddfd584b529bf3a771e5916c8437cea47a31b24",
+      "templateCodes": [
+        "mr-sty-poster-starburst-halo"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sticker Sheet Grid",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sticker-sheet-grid",
       "styleId": "fa2ab945-b09a-591f-836b-12629f92af87",
       "width": 1080,
       "height": 717,
@@ -2815,13 +3315,16 @@
       "fileBytes": 109317,
       "fileSha256": "1f3731c59895c5e9e6c7e597b7f5820596d8aaa5eb38be6966a44f1565c59ece",
       "bytes": 109317,
-      "sha256": "1f3731c59895c5e9e6c7e597b7f5820596d8aaa5eb38be6966a44f1565c59ece"
+      "sha256": "1f3731c59895c5e9e6c7e597b7f5820596d8aaa5eb38be6966a44f1565c59ece",
+      "templateCodes": [
+        "mr-sty-poster-sticker-sheet-grid"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Storefront Vignette",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-storefront-vignette",
       "styleId": "dc3d468b-cb45-52f9-816f-1a128f4dc252",
       "width": 1080,
       "height": 1446,
@@ -2831,13 +3334,16 @@
       "fileBytes": 159860,
       "fileSha256": "49cbf9f9fc771237ea20df6498fc07fce7c0b0d3ed31b1cc2a4a804087f6ad72",
       "bytes": 159860,
-      "sha256": "49cbf9f9fc771237ea20df6498fc07fce7c0b0d3ed31b1cc2a4a804087f6ad72"
+      "sha256": "49cbf9f9fc771237ea20df6498fc07fce7c0b0d3ed31b1cc2a4a804087f6ad72",
+      "templateCodes": [
+        "mr-sty-poster-storefront-vignette"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Stripe Slice",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-stripe-slice",
       "styleId": "168f7188-6b03-55ea-a0f6-7b250c6e9b17",
       "width": 1080,
       "height": 1446,
@@ -2847,13 +3353,16 @@
       "fileBytes": 72577,
       "fileSha256": "11db16706b3600282d9705b642ed3b8c6fc11c45ec143f2a681684352804bc0d",
       "bytes": 72577,
-      "sha256": "11db16706b3600282d9705b642ed3b8c6fc11c45ec143f2a681684352804bc0d"
+      "sha256": "11db16706b3600282d9705b642ed3b8c6fc11c45ec143f2a681684352804bc0d",
+      "templateCodes": [
+        "mr-sty-poster-stripe-slice"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Striped Arches",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-striped-arches",
       "styleId": "841164b4-0bd5-5c4a-8b24-97cf4efdbc5d",
       "width": 1080,
       "height": 1080,
@@ -2863,13 +3372,16 @@
       "fileBytes": 143585,
       "fileSha256": "bb7bb44c36ef4ad4ac3ad2720e8ed7f5e8fdea3eec952fbfee263e7d371d368e",
       "bytes": 143585,
-      "sha256": "bb7bb44c36ef4ad4ac3ad2720e8ed7f5e8fdea3eec952fbfee263e7d371d368e"
+      "sha256": "bb7bb44c36ef4ad4ac3ad2720e8ed7f5e8fdea3eec952fbfee263e7d371d368e",
+      "templateCodes": [
+        "mr-sty-poster-striped-arches"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Sunset Halo",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-sunset-halo",
       "styleId": "7b5a2e94-18bf-53fc-8f9b-f135351a6f46",
       "width": 1080,
       "height": 1080,
@@ -2879,13 +3391,16 @@
       "fileBytes": 243341,
       "fileSha256": "ba04172e6df0512fa2569cfa497d9fac04069ba208a32069243cc316544fc249",
       "bytes": 243341,
-      "sha256": "ba04172e6df0512fa2569cfa497d9fac04069ba208a32069243cc316544fc249"
+      "sha256": "ba04172e6df0512fa2569cfa497d9fac04069ba208a32069243cc316544fc249",
+      "templateCodes": [
+        "mr-sty-poster-sunset-halo"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Surreal Reach",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-surreal-reach",
       "styleId": "eb6529ef-683e-549c-86aa-cf8c55ba5096",
       "width": 1080,
       "height": 1080,
@@ -2895,13 +3410,16 @@
       "fileBytes": 150463,
       "fileSha256": "392a35d93f33b2af868f3f867f49aac2d4a17173d4325be3e9aa311212993392",
       "bytes": 150463,
-      "sha256": "392a35d93f33b2af868f3f867f49aac2d4a17173d4325be3e9aa311212993392"
+      "sha256": "392a35d93f33b2af868f3f867f49aac2d4a17173d4325be3e9aa311212993392",
+      "templateCodes": [
+        "mr-sty-poster-surreal-reach"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Swiss Punk",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-swiss-punk",
       "styleId": "fcf2f5e6-6fd3-54f3-a652-8c3678881563",
       "width": 1080,
       "height": 1626,
@@ -2911,13 +3429,16 @@
       "fileBytes": 194334,
       "fileSha256": "7123f7ee5ad6bad6888c7e1df84aa7b2116ece87878a70ddbd9b2f6986b37a86",
       "bytes": 194334,
-      "sha256": "7123f7ee5ad6bad6888c7e1df84aa7b2116ece87878a70ddbd9b2f6986b37a86"
+      "sha256": "7123f7ee5ad6bad6888c7e1df84aa7b2116ece87878a70ddbd9b2f6986b37a86",
+      "templateCodes": [
+        "mr-sty-poster-swiss-punk"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Thumbprint Monument",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-thumbprint-monument",
       "styleId": "71c56b1b-3cb1-55cd-a5d0-0929ce3ed260",
       "width": 1080,
       "height": 1626,
@@ -2927,13 +3448,16 @@
       "fileBytes": 187115,
       "fileSha256": "2fc5a187e145d34d649dcc9753b5a70d499d8a1b3feae10a05b19d7131aff2ef",
       "bytes": 187115,
-      "sha256": "2fc5a187e145d34d649dcc9753b5a70d499d8a1b3feae10a05b19d7131aff2ef"
+      "sha256": "2fc5a187e145d34d649dcc9753b5a70d499d8a1b3feae10a05b19d7131aff2ef",
+      "templateCodes": [
+        "mr-sty-poster-thumbprint-monument"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Tilted Overprint",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-tilted-overprint",
       "styleId": "7787cedf-ce23-5844-a32a-15f5ebc35f75",
       "width": 1080,
       "height": 1626,
@@ -2943,13 +3467,16 @@
       "fileBytes": 360560,
       "fileSha256": "07f6b308e95d02dbb7878d629e3482441a799a5f431e837c2eb01dd0ac573229",
       "bytes": 360560,
-      "sha256": "07f6b308e95d02dbb7878d629e3482441a799a5f431e837c2eb01dd0ac573229"
+      "sha256": "07f6b308e95d02dbb7878d629e3482441a799a5f431e837c2eb01dd0ac573229",
+      "templateCodes": [
+        "mr-sty-poster-tilted-overprint"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Tinted Panel",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-tinted-panel",
       "styleId": "1504ec9c-55cd-55b0-85f1-2d04bf483fac",
       "width": 1080,
       "height": 1626,
@@ -2959,13 +3486,16 @@
       "fileBytes": 116206,
       "fileSha256": "bfb1c5f739eb01aa9ffc9e2d50c53fd0d600166d1ccf16eeb6bc755c6e79dedf",
       "bytes": 116206,
-      "sha256": "bfb1c5f739eb01aa9ffc9e2d50c53fd0d600166d1ccf16eeb6bc755c6e79dedf"
+      "sha256": "bfb1c5f739eb01aa9ffc9e2d50c53fd0d600166d1ccf16eeb6bc755c6e79dedf",
+      "templateCodes": [
+        "mr-sty-poster-tinted-panel"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Torn Paper Night",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-torn-paper-night",
       "styleId": "56c811e5-b3df-5c8b-aee8-f862bf7f9767",
       "width": 1080,
       "height": 1446,
@@ -2975,13 +3505,16 @@
       "fileBytes": 270385,
       "fileSha256": "db9f99926efd63902854b1eaeab31d8293a8e7eb562804826766050a0b8aaa72",
       "bytes": 270385,
-      "sha256": "db9f99926efd63902854b1eaeab31d8293a8e7eb562804826766050a0b8aaa72"
+      "sha256": "db9f99926efd63902854b1eaeab31d8293a8e7eb562804826766050a0b8aaa72",
+      "templateCodes": [
+        "mr-sty-poster-torn-paper-night"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Tumbling Capitals",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-tumbling-capitals",
       "styleId": "5987bcd2-5348-5fd0-93de-e8a108c2926d",
       "width": 1080,
       "height": 1626,
@@ -2991,13 +3524,16 @@
       "fileBytes": 386482,
       "fileSha256": "1dea8ccd8d5fa316561f5993cb2eb49f8ec91657f0001794db3e12fefed18b98",
       "bytes": 386482,
-      "sha256": "1dea8ccd8d5fa316561f5993cb2eb49f8ec91657f0001794db3e12fefed18b98"
+      "sha256": "1dea8ccd8d5fa316561f5993cb2eb49f8ec91657f0001794db3e12fefed18b98",
+      "templateCodes": [
+        "mr-sty-poster-tumbling-capitals"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Type Eclipse",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-type-eclipse",
       "styleId": "355f41e3-c473-521a-bc2e-f2abd9c0666d",
       "width": 1080,
       "height": 1626,
@@ -3007,13 +3543,16 @@
       "fileBytes": 572609,
       "fileSha256": "5578048f2588bc5ea24e464e6ce99b562c16a82be9a9f7572a40a0bb08868760",
       "bytes": 572609,
-      "sha256": "5578048f2588bc5ea24e464e6ce99b562c16a82be9a9f7572a40a0bb08868760"
+      "sha256": "5578048f2588bc5ea24e464e6ce99b562c16a82be9a9f7572a40a0bb08868760",
+      "templateCodes": [
+        "mr-sty-poster-type-eclipse"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Type Sandwich",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-type-sandwich",
       "styleId": "76b8d7b4-ffdd-5316-8154-99b5cedc8569",
       "width": 1080,
       "height": 1909,
@@ -3023,13 +3562,16 @@
       "fileBytes": 233752,
       "fileSha256": "323683939adaab84f4bc09dee66dca3b6e5434d7e66152ad08ed3a4e7ae43454",
       "bytes": 233752,
-      "sha256": "323683939adaab84f4bc09dee66dca3b6e5434d7e66152ad08ed3a4e7ae43454"
+      "sha256": "323683939adaab84f4bc09dee66dca3b6e5434d7e66152ad08ed3a4e7ae43454",
+      "templateCodes": [
+        "mr-sty-poster-type-sandwich"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Vanity Tableau",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-vanity-tableau",
       "styleId": "62cdf9da-ed06-5437-8539-96fc00282011",
       "width": 1080,
       "height": 1080,
@@ -3039,13 +3581,16 @@
       "fileBytes": 157349,
       "fileSha256": "b3492f60efd90e6008d8cdadbb69653fe05a75cd59da30b2cca83713c9df9694",
       "bytes": 157349,
-      "sha256": "b3492f60efd90e6008d8cdadbb69653fe05a75cd59da30b2cca83713c9df9694"
+      "sha256": "b3492f60efd90e6008d8cdadbb69653fe05a75cd59da30b2cca83713c9df9694",
+      "templateCodes": [
+        "mr-sty-poster-vanity-tableau"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Vinyl Die-Cut",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-vinyl-die-cut",
       "styleId": "ad9b6e41-9841-54d5-9ee5-dee87ab7c2b0",
       "width": 1080,
       "height": 1446,
@@ -3055,13 +3600,16 @@
       "fileBytes": 124009,
       "fileSha256": "85c580f8cc7d477f9b8c74612c1ae2a9cfac83bbe23300a460ea2f09f2e406cb",
       "bytes": 124009,
-      "sha256": "85c580f8cc7d477f9b8c74612c1ae2a9cfac83bbe23300a460ea2f09f2e406cb"
+      "sha256": "85c580f8cc7d477f9b8c74612c1ae2a9cfac83bbe23300a460ea2f09f2e406cb",
+      "templateCodes": [
+        "mr-sty-poster-vinyl-die-cut"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Violet Scatter",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-violet-scatter",
       "styleId": "8821d815-a1ab-5a55-b0d4-a0e5375a2644",
       "width": 1080,
       "height": 1626,
@@ -3071,13 +3619,16 @@
       "fileBytes": 422160,
       "fileSha256": "04538183f94949fa4d91374d57252175eff41cffa89d69f50a93d84ac25b84b6",
       "bytes": 422160,
-      "sha256": "04538183f94949fa4d91374d57252175eff41cffa89d69f50a93d84ac25b84b6"
+      "sha256": "04538183f94949fa4d91374d57252175eff41cffa89d69f50a93d84ac25b84b6",
+      "templateCodes": [
+        "mr-sty-poster-violet-scatter"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Violet Zine",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-violet-zine",
       "styleId": "46e85f67-f781-5af5-9d89-a72ca9cc10bc",
       "width": 1080,
       "height": 1080,
@@ -3087,13 +3638,16 @@
       "fileBytes": 185731,
       "fileSha256": "97327504c864c0e51c74e8f8be4a10182933ba8c83eb4f52c9af97373572e571",
       "bytes": 185731,
-      "sha256": "97327504c864c0e51c74e8f8be4a10182933ba8c83eb4f52c9af97373572e571"
+      "sha256": "97327504c864c0e51c74e8f8be4a10182933ba8c83eb4f52c9af97373572e571",
+      "templateCodes": [
+        "mr-sty-poster-violet-zine"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Widget Swarm",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-widget-swarm",
       "styleId": "86cfcabb-cfa5-5f4c-8ce6-d22d47afd9ee",
       "width": 1080,
       "height": 1446,
@@ -3103,13 +3657,16 @@
       "fileBytes": 179553,
       "fileSha256": "c270f291248845052de6d21047c54f16d87331a461709b7ae8bb1b5f69ab6848",
       "bytes": 179553,
-      "sha256": "c270f291248845052de6d21047c54f16d87331a461709b7ae8bb1b5f69ab6848"
+      "sha256": "c270f291248845052de6d21047c54f16d87331a461709b7ae8bb1b5f69ab6848",
+      "templateCodes": [
+        "mr-sty-poster-widget-swarm"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Wobbly Sunburst",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-wobbly-sunburst",
       "styleId": "f5861627-4d17-5eaa-b528-e9d6826be520",
       "width": 1080,
       "height": 1446,
@@ -3119,13 +3676,16 @@
       "fileBytes": 234553,
       "fileSha256": "5858b4f12664fcbe1e58fcf6b90d9a311e82af5bd0c64d52c7b62b12e65a6af2",
       "bytes": 234553,
-      "sha256": "5858b4f12664fcbe1e58fcf6b90d9a311e82af5bd0c64d52c7b62b12e65a6af2"
+      "sha256": "5858b4f12664fcbe1e58fcf6b90d9a311e82af5bd0c64d52c7b62b12e65a6af2",
+      "templateCodes": [
+        "mr-sty-poster-wobbly-sunburst"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Woodblock Punch",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-woodblock-punch",
       "styleId": "6db8d2c6-fbc4-549d-875c-77595eaf0f0f",
       "width": 1080,
       "height": 1626,
@@ -3135,13 +3695,16 @@
       "fileBytes": 502442,
       "fileSha256": "99bfa907ae3dcdfccd043feb7cc9c259b10f117051a62db3b2269fe3d4c331b8",
       "bytes": 502442,
-      "sha256": "99bfa907ae3dcdfccd043feb7cc9c259b10f117051a62db3b2269fe3d4c331b8"
+      "sha256": "99bfa907ae3dcdfccd043feb7cc9c259b10f117051a62db3b2269fe3d4c331b8",
+      "templateCodes": [
+        "mr-sty-poster-woodblock-punch"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Xerox Ransom",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-xerox-ransom",
       "styleId": "9b14fe9e-1571-5870-a1de-54bcc0275cfd",
       "width": 1080,
       "height": 1446,
@@ -3151,13 +3714,16 @@
       "fileBytes": 455187,
       "fileSha256": "dc22d9a1387e3488642dc1255c6423bdc08cec3e23d4eff000bb39f13c7cc671",
       "bytes": 455187,
-      "sha256": "dc22d9a1387e3488642dc1255c6423bdc08cec3e23d4eff000bb39f13c7cc671"
+      "sha256": "dc22d9a1387e3488642dc1255c6423bdc08cec3e23d4eff000bb39f13c7cc671",
+      "templateCodes": [
+        "mr-sty-poster-xerox-ransom"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Xerox Scatter",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-xerox-scatter",
       "styleId": "4270a67a-a95d-5681-a66c-08d0758d45e0",
       "width": 1080,
       "height": 1446,
@@ -3167,13 +3733,16 @@
       "fileBytes": 428073,
       "fileSha256": "3c890bd908abb4ba97ad941a0e8667e367f7b5447377e43574b6174a6e2c0220",
       "bytes": 428073,
-      "sha256": "3c890bd908abb4ba97ad941a0e8667e367f7b5447377e43574b6174a6e2c0220"
+      "sha256": "3c890bd908abb4ba97ad941a0e8667e367f7b5447377e43574b6174a6e2c0220",
+      "templateCodes": [
+        "mr-sty-poster-xerox-scatter"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Y2K Desktop",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-y2k-desktop",
       "styleId": "01713b98-6b16-50c7-a24c-8c22a03526cf",
       "width": 1080,
       "height": 1446,
@@ -3183,13 +3752,16 @@
       "fileBytes": 321811,
       "fileSha256": "cbea158c7c28c5669ba25d22ec052ded9db4ae3f0733b24d316055b2596778af",
       "bytes": 321811,
-      "sha256": "cbea158c7c28c5669ba25d22ec052ded9db4ae3f0733b24d316055b2596778af"
+      "sha256": "cbea158c7c28c5669ba25d22ec052ded9db4ae3f0733b24d316055b2596778af",
+      "templateCodes": [
+        "mr-sty-poster-y2k-desktop"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Y2K Newsstand",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-y2k-newsstand",
       "styleId": "ed120c02-8d59-5c68-beb9-c602254df4ca",
       "width": 1080,
       "height": 1626,
@@ -3199,13 +3771,16 @@
       "fileBytes": 555328,
       "fileSha256": "defb02a3657ce31ca208452c7fc089bca28c43ee71bb0a23cc70c673047ad1a6",
       "bytes": 555328,
-      "sha256": "defb02a3657ce31ca208452c7fc089bca28c43ee71bb0a23cc70c673047ad1a6"
+      "sha256": "defb02a3657ce31ca208452c7fc089bca28c43ee71bb0a23cc70c673047ad1a6",
+      "templateCodes": [
+        "mr-sty-poster-y2k-newsstand"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Zigzag Condensed",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-zigzag-condensed",
       "styleId": "981774c8-8597-525e-95ed-65969c493c94",
       "width": 1080,
       "height": 1626,
@@ -3215,13 +3790,16 @@
       "fileBytes": 150223,
       "fileSha256": "84136eeecb0d1d1e1a1d19f361caaed91e39d4b8074e455c0c54f45410bfed14",
       "bytes": 150223,
-      "sha256": "84136eeecb0d1d1e1a1d19f361caaed91e39d4b8074e455c0c54f45410bfed14"
+      "sha256": "84136eeecb0d1d1e1a1d19f361caaed91e39d4b8074e455c0c54f45410bfed14",
+      "templateCodes": [
+        "mr-sty-poster-zigzag-condensed"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Zine Punchout",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-zine-punchout",
       "styleId": "427ce60b-2e82-5d33-9223-2604d1676537",
       "width": 1080,
       "height": 1446,
@@ -3231,13 +3809,16 @@
       "fileBytes": 329451,
       "fileSha256": "c85f6ba4aa748e9f329e98763aa48eb75b141aeab50526febb156a8c8f68a6e1",
       "bytes": 329451,
-      "sha256": "c85f6ba4aa748e9f329e98763aa48eb75b141aeab50526febb156a8c8f68a6e1"
+      "sha256": "c85f6ba4aa748e9f329e98763aa48eb75b141aeab50526febb156a8c8f68a6e1",
+      "templateCodes": [
+        "mr-sty-poster-zine-punchout"
+      ]
     },
     {
       "group": "styles",
       "category": "Poster",
       "name": "Zine Riot",
-      "templateCode": null,
+      "templateCode": "mr-sty-poster-zine-riot",
       "styleId": "e8c2374c-d11c-55c0-a332-b05b6d4ab439",
       "width": 1080,
       "height": 1626,
@@ -3247,13 +3828,16 @@
       "fileBytes": 222313,
       "fileSha256": "7a448904306868ddb9272ccdf66560d1c712885893db2a9f3a8ac6f13d33877e",
       "bytes": 222313,
-      "sha256": "7a448904306868ddb9272ccdf66560d1c712885893db2a9f3a8ac6f13d33877e"
+      "sha256": "7a448904306868ddb9272ccdf66560d1c712885893db2a9f3a8ac6f13d33877e",
+      "templateCodes": [
+        "mr-sty-poster-zine-riot"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "Color pop",
-      "templateCode": null,
+      "templateCode": "mr-sty-hypermotion-color-pop",
       "styleId": "1d31064c-8ffc-49e2-816c-9e4f9ae60d31",
       "width": 600,
       "height": 1066,
@@ -3265,13 +3849,16 @@
       "videoFileBytes": 2126037,
       "videoFileSha256": "6ccfd92cc945d22081d65897705070d8fd5f11a59fe7d42391967f83f38330ce",
       "bytes": 63634,
-      "sha256": "f96a6bf7fd97a072a3463607d2bf924e4738e3a3e90e2021896003a49b74c75b"
+      "sha256": "f96a6bf7fd97a072a3463607d2bf924e4738e3a3e90e2021896003a49b74c75b",
+      "templateCodes": [
+        "mr-sty-hypermotion-color-pop"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "Dark Minimalism",
-      "templateCode": null,
+      "templateCode": "mr-sty-hypermotion-dark-minimalism",
       "styleId": "b78f9356-52cb-44ae-9d98-e612b47d06e1",
       "width": 600,
       "height": 1066,
@@ -3283,13 +3870,16 @@
       "videoFileBytes": 1571470,
       "videoFileSha256": "7f61d20a06137d158ef917d8151a58849b6692b6e4110b95759acdf0b43e7f6b",
       "bytes": 27561,
-      "sha256": "d78c431e127d21751b53ec6a9cb9b53edf568769de3b79a76ecb4f40bd079ead"
+      "sha256": "d78c431e127d21751b53ec6a9cb9b53edf568769de3b79a76ecb4f40bd079ead",
+      "templateCodes": [
+        "mr-sty-hypermotion-dark-minimalism"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "General",
-      "templateCode": null,
+      "templateCode": "mr-sty-2d-motion-general",
       "styleId": "5837627b-88e8-58bf-bc1f-2b4f10eb9191",
       "width": 600,
       "height": 1066,
@@ -3301,13 +3891,16 @@
       "videoFileBytes": 1317066,
       "videoFileSha256": "da1b34c49fa1feb1a2790a29e5457db1608721a81698999813be3a026e472a08",
       "bytes": 40366,
-      "sha256": "aba8e032f8d2fdba0f23bb3e3b2b18e73e430e67aa105f11a3b5f17827cbf6e3"
+      "sha256": "aba8e032f8d2fdba0f23bb3e3b2b18e73e430e67aa105f11a3b5f17827cbf6e3",
+      "templateCodes": [
+        "mr-sty-2d-motion-general"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "General",
-      "templateCode": null,
+      "templateCode": "mr-sty-hypermotion-general",
       "styleId": "0d4bb966-1202-4e23-9c9c-bf4ec501f11c",
       "width": 600,
       "height": 1066,
@@ -3319,13 +3912,17 @@
       "videoFileBytes": 1908755,
       "videoFileSha256": "100981e38da8c66a6b3a7c3f954c680ac71b6eebddd67df15c970f3e819a0d36",
       "bytes": 47282,
-      "sha256": "bacb6afdf8c1d14ba617dea4164608d1a87b6007f5c68bf67c878d401e579b7e"
+      "sha256": "bacb6afdf8c1d14ba617dea4164608d1a87b6007f5c68bf67c878d401e579b7e",
+      "templateCodes": [
+        "mr-sty-hypermotion-general",
+        "ft-product-video-04"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "General",
-      "templateCode": null,
+      "templateCode": "mr-sty-mixed-media-general",
       "styleId": "dd45be7b-9617-428a-83a3-6e548efa02fe",
       "width": 600,
       "height": 1066,
@@ -3337,13 +3934,16 @@
       "videoFileBytes": 3180261,
       "videoFileSha256": "f5010783a3b1cf35bd4b0c168e1fd06716600966fcc7c14591f0cb5fd18a4bfd",
       "bytes": 53653,
-      "sha256": "f949d3bfc1cb358f36067871075a069c3b5c203a1d5e7178bf876b18bbf75a9a"
+      "sha256": "f949d3bfc1cb358f36067871075a069c3b5c203a1d5e7178bf876b18bbf75a9a",
+      "templateCodes": [
+        "mr-sty-mixed-media-general"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "General",
-      "templateCode": null,
+      "templateCode": "mr-sty-saas-motion-general",
       "styleId": "9122e112-b4c0-49ee-afbb-30735b30b4c1",
       "width": 600,
       "height": 1066,
@@ -3355,13 +3955,16 @@
       "videoFileBytes": 1706808,
       "videoFileSha256": "0269e36e4d17b91bf1df6b1b562885701ffed94954eed22424472d144437b97e",
       "bytes": 33474,
-      "sha256": "d2b3a1d204059c7d21295c5fab48fc37243cc3954313cd4df7fd78860393dac1"
+      "sha256": "d2b3a1d204059c7d21295c5fab48fc37243cc3954313cd4df7fd78860393dac1",
+      "templateCodes": [
+        "mr-sty-saas-motion-general"
+      ]
     },
     {
       "group": "styles",
       "category": "Product motion",
       "name": "Typography",
-      "templateCode": null,
+      "templateCode": "mr-sty-hypermotion-typography",
       "styleId": "ae0124b5-3960-4b69-bac2-3189c3ccae7a",
       "width": 600,
       "height": 1066,
@@ -3373,13 +3976,16 @@
       "videoFileBytes": 1163025,
       "videoFileSha256": "e58617a1dc20e1359b3e3482c7bb78d6d3ebbc5a1ff437a30a658a940d262bbe",
       "bytes": 58530,
-      "sha256": "7eccbb2c63ff0084059b7ca2d01455b2b808f1cf76e9efdb265964121232bac7"
+      "sha256": "7eccbb2c63ff0084059b7ca2d01455b2b808f1cf76e9efdb265964121232bac7",
+      "templateCodes": [
+        "mr-sty-hypermotion-typography"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Closeup",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-people-closeup",
       "styleId": "35223580-4837-4a9f-be59-087e285a0981",
       "width": 1080,
       "height": 1443,
@@ -3389,13 +3995,17 @@
       "fileBytes": 163404,
       "fileSha256": "663900b0153244b037520ce8895162db05bf2a1c3b0af67f11d6d856789de89d",
       "bytes": 163404,
-      "sha256": "663900b0153244b037520ce8895162db05bf2a1c3b0af67f11d6d856789de89d"
+      "sha256": "663900b0153244b037520ce8895162db05bf2a1c3b0af67f11d6d856789de89d",
+      "templateCodes": [
+        "mr-sty-product-shots-people-closeup",
+        "ft-product-detail-03"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Color pop",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-color-pop",
       "styleId": "d4fbcc30-76a5-4e31-854b-6b66d47a876f",
       "width": 1080,
       "height": 1340,
@@ -3405,13 +4015,16 @@
       "fileBytes": 220464,
       "fileSha256": "e047edd7730821d08398ec628e4898df80108b6eb3e2c169a99f4ae8aaed6e90",
       "bytes": 220464,
-      "sha256": "e047edd7730821d08398ec628e4898df80108b6eb3e2c169a99f4ae8aaed6e90"
+      "sha256": "e047edd7730821d08398ec628e4898df80108b6eb3e2c169a99f4ae8aaed6e90",
+      "templateCodes": [
+        "mr-sty-product-shots-color-pop"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Editorial",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-people-editorial",
       "styleId": "40dd4f51-67de-4d0b-8ed8-7ff68e7095ea",
       "width": 1080,
       "height": 1443,
@@ -3421,13 +4034,16 @@
       "fileBytes": 211859,
       "fileSha256": "18f9c4ed10fec9ca05f32da3a510f20c7827c83d1ae0db7fa88ad9ce6c47dfc3",
       "bytes": 211859,
-      "sha256": "18f9c4ed10fec9ca05f32da3a510f20c7827c83d1ae0db7fa88ad9ce6c47dfc3"
+      "sha256": "18f9c4ed10fec9ca05f32da3a510f20c7827c83d1ae0db7fa88ad9ce6c47dfc3",
+      "templateCodes": [
+        "mr-sty-product-shots-people-editorial"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Faceless",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-people-faceless",
       "styleId": "24894802-359b-4121-9e16-eccb898d1788",
       "width": 1080,
       "height": 1340,
@@ -3437,13 +4053,16 @@
       "fileBytes": 125392,
       "fileSha256": "08820c7b65e3fe2e2dc0c7b9a5da3c78ecb9a91d48bcd40e356e9adddba8943b",
       "bytes": 125392,
-      "sha256": "08820c7b65e3fe2e2dc0c7b9a5da3c78ecb9a91d48bcd40e356e9adddba8943b"
+      "sha256": "08820c7b65e3fe2e2dc0c7b9a5da3c78ecb9a91d48bcd40e356e9adddba8943b",
+      "templateCodes": [
+        "mr-sty-product-shots-people-faceless"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Full body",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-people-full-body",
       "styleId": "edba6248-cc60-462d-a4a3-3de7c006e342",
       "width": 1080,
       "height": 1443,
@@ -3453,13 +4072,16 @@
       "fileBytes": 163374,
       "fileSha256": "f09360fbfc8e9215e4f65a7eff77e5f1877421ce17ca4a5b72e5f7d41d055feb",
       "bytes": 163374,
-      "sha256": "f09360fbfc8e9215e4f65a7eff77e5f1877421ce17ca4a5b72e5f7d41d055feb"
+      "sha256": "f09360fbfc8e9215e4f65a7eff77e5f1877421ce17ca4a5b72e5f7d41d055feb",
+      "templateCodes": [
+        "mr-sty-product-shots-people-full-body"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Natural",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-natural",
       "styleId": "b9d8309f-8414-47b7-8ed3-e61469fa6fbe",
       "width": 1080,
       "height": 1446,
@@ -3469,13 +4091,17 @@
       "fileBytes": 136509,
       "fileSha256": "de664de573d36f95884d4d470acfaa6ee5cae378a3bd17691f8f564acd53c2b7",
       "bytes": 136509,
-      "sha256": "de664de573d36f95884d4d470acfaa6ee5cae378a3bd17691f8f564acd53c2b7"
+      "sha256": "de664de573d36f95884d4d470acfaa6ee5cae378a3bd17691f8f564acd53c2b7",
+      "templateCodes": [
+        "mr-sty-product-shots-natural",
+        "ft-product-scene-02"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Studio white",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-studio-white",
       "styleId": "da8802ec-51d0-451c-9330-17082da4bcf8",
       "width": 1080,
       "height": 1340,
@@ -3485,13 +4111,17 @@
       "fileBytes": 102907,
       "fileSha256": "f175f5dae667cca3a123e62ad8f2f19bfd2f0397e286c18dd7a3e5d2730fae85",
       "bytes": 102907,
-      "sha256": "f175f5dae667cca3a123e62ad8f2f19bfd2f0397e286c18dd7a3e5d2730fae85"
+      "sha256": "f175f5dae667cca3a123e62ad8f2f19bfd2f0397e286c18dd7a3e5d2730fae85",
+      "templateCodes": [
+        "mr-sty-product-shots-studio-white",
+        "ft-product-hero-01"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "UGC",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-people-ugc",
       "styleId": "9ec12810-54c3-4678-a029-05b4b4948853",
       "width": 1080,
       "height": 1443,
@@ -3501,13 +4131,16 @@
       "fileBytes": 203274,
       "fileSha256": "fd29af72661fa11576719111af90b5d614c1dfde58fe13ca70a1b2cde59e2939",
       "bytes": 203274,
-      "sha256": "fd29af72661fa11576719111af90b5d614c1dfde58fe13ca70a1b2cde59e2939"
+      "sha256": "fd29af72661fa11576719111af90b5d614c1dfde58fe13ca70a1b2cde59e2939",
+      "templateCodes": [
+        "mr-sty-product-shots-people-ugc"
+      ]
     },
     {
       "group": "styles",
       "category": "Product shot",
       "name": "Usage",
-      "templateCode": null,
+      "templateCode": "mr-sty-product-shots-usage",
       "styleId": "4b1a9370-e006-4278-8de4-ef58dd93b47b",
       "width": 1080,
       "height": 1609,
@@ -3517,13 +4150,16 @@
       "fileBytes": 173394,
       "fileSha256": "3e7bc101ac8c48d318702fe55b76eae455a1eca2573dd8320e22b53e9dfbf2c0",
       "bytes": 173394,
-      "sha256": "3e7bc101ac8c48d318702fe55b76eae455a1eca2573dd8320e22b53e9dfbf2c0"
+      "sha256": "3e7bc101ac8c48d318702fe55b76eae455a1eca2573dd8320e22b53e9dfbf2c0",
+      "templateCodes": [
+        "mr-sty-product-shots-usage"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "At home",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-at-home",
       "styleId": "da3c5285-7ec3-48de-bc11-5f28b6848fc5",
       "width": 600,
       "height": 1066,
@@ -3535,13 +4171,17 @@
       "videoFileBytes": 329908,
       "videoFileSha256": "5f60c224542f9957d5352c3044d239f4914941889b6ba719a0a7f97b6e0adc21",
       "bytes": 39987,
-      "sha256": "669d694b1b7edf5c0b8d215607afaf89b7c8f22e928ca93799d3104e4d1d3049"
+      "sha256": "669d694b1b7edf5c0b8d215607afaf89b7c8f22e928ca93799d3104e4d1d3049",
+      "templateCodes": [
+        "mr-sty-ugc-at-home",
+        "ec-ugc-lifestyle-03"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Before/after",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-before-after",
       "styleId": "39243f17-f64a-416e-a24a-4dd5b868e47d",
       "width": 600,
       "height": 1066,
@@ -3553,13 +4193,16 @@
       "videoFileBytes": 3017113,
       "videoFileSha256": "4919552016f205b4304949e94816377392ad197d6177839666208f893ab35e79",
       "bytes": 51123,
-      "sha256": "156dd6bb99626ef4b261f82ed79f29042d86cc67471dd4dc51d3c635a98da3d6"
+      "sha256": "156dd6bb99626ef4b261f82ed79f29042d86cc67471dd4dc51d3c635a98da3d6",
+      "templateCodes": [
+        "mr-sty-ugc-before-after"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Delivery",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-delivery",
       "styleId": "7a173ec3-942a-4851-9969-283079e7397b",
       "width": 600,
       "height": 1066,
@@ -3571,13 +4214,17 @@
       "videoFileBytes": 1360467,
       "videoFileSha256": "a16c706fd51b7e819f1b2a0d67cdf71830ced68e3dcbf7b060b92364393983f9",
       "bytes": 40953,
-      "sha256": "ae7ffed7cfc6e99f72da2a34a0863946d9bc4f58e3298fdc255adf78e866a7de"
+      "sha256": "ae7ffed7cfc6e99f72da2a34a0863946d9bc4f58e3298fdc255adf78e866a7de",
+      "templateCodes": [
+        "mr-sty-ugc-delivery",
+        "ft-inquiry-hook-05"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Review",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-review",
       "styleId": "b58f8f83-dd5f-45c2-9e09-1ea522f81da9",
       "width": 600,
       "height": 1066,
@@ -3589,13 +4236,17 @@
       "videoFileBytes": 686494,
       "videoFileSha256": "5903c26bf80297f99944a5a85aef201bc8c112ee9f871c2ca71b6af7407cba7e",
       "bytes": 43203,
-      "sha256": "9e7298d987061ab06bceb0325cf250a6bdf0dd290db76b24eaea18b1a8d81549"
+      "sha256": "9e7298d987061ab06bceb0325cf250a6bdf0dd290db76b24eaea18b1a8d81549",
+      "templateCodes": [
+        "mr-sty-ugc-review",
+        "ec-ugc-review-02"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Shopping",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-shopping",
       "styleId": "8b6470ac-919b-48d8-91ba-4f6a00c9b286",
       "width": 600,
       "height": 1066,
@@ -3607,13 +4258,17 @@
       "videoFileBytes": 1381271,
       "videoFileSha256": "5431ef8784f4a218b16471395802480b69f27b7e1ac867e216bd16b21fdccdc8",
       "bytes": 55981,
-      "sha256": "5ffc6b71c70db1b571bbc7c23eac2104964df2c580ed380d7de1fec0d1204350"
+      "sha256": "5ffc6b71c70db1b571bbc7c23eac2104964df2c580ed380d7de1fec0d1204350",
+      "templateCodes": [
+        "mr-sty-ugc-shopping",
+        "ft-inquiry-cta-06"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Try-on",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-try-on",
       "styleId": "078bb94f-c73e-4b8c-ae30-f5c883df7401",
       "width": 600,
       "height": 800,
@@ -3625,13 +4280,16 @@
       "videoFileBytes": 1422069,
       "videoFileSha256": "923877e110a8ca12f7b41fc3f4d52f9b27b2e212f2d3731dcc9c3325fba66ee2",
       "bytes": 42963,
-      "sha256": "2bb7f6e8112741884485d27b5af941a90c4a0d48ab0c70254bf2889f76922f3b"
+      "sha256": "2bb7f6e8112741884485d27b5af941a90c4a0d48ab0c70254bf2889f76922f3b",
+      "templateCodes": [
+        "mr-sty-ugc-try-on"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Tutorial",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-tutorial",
       "styleId": "7bb94f60-4de1-4121-ae97-169251f9bb62",
       "width": 600,
       "height": 800,
@@ -3643,13 +4301,17 @@
       "videoFileBytes": 1883090,
       "videoFileSha256": "c6da874b2626fa86e7a19c76eb653f13a5519dad041b2c1611fb68ffc35c270b",
       "bytes": 42990,
-      "sha256": "857e5aabd301a967b9cb28d2864a45d164ff533566cfb3f55b3c1b29f15b381e"
+      "sha256": "857e5aabd301a967b9cb28d2864a45d164ff533566cfb3f55b3c1b29f15b381e",
+      "templateCodes": [
+        "mr-sty-ugc-tutorial",
+        "ec-founder-ip-01"
+      ]
     },
     {
       "group": "styles",
       "category": "UGC video",
       "name": "Unboxing",
-      "templateCode": null,
+      "templateCode": "mr-sty-ugc-unboxing",
       "styleId": "9a890a14-a3ef-4bab-86d8-a87f911b1a5f",
       "width": 600,
       "height": 1066,
@@ -3661,7 +4323,11 @@
       "videoFileBytes": 2638997,
       "videoFileSha256": "8b6e7444b5c4146f7aadc2998074d0977b4cd8fd78e311f1d2d770d5fe992e12",
       "bytes": 41055,
-      "sha256": "27b69bdb456fd4ad09fe958b13477fe80f33621f5870059f997e74556c69a11d"
+      "sha256": "27b69bdb456fd4ad09fe958b13477fe80f33621f5870059f997e74556c69a11d",
+      "templateCodes": [
+        "mr-sty-ugc-unboxing",
+        "ec-ugc-unbox-01"
+      ]
     }
   ]
 }

@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -104,14 +104,28 @@ describe("StudioComposer", () => {
     expect(screen.getByText("8 个模板")).toBeInTheDocument();
   });
 
-  it("视频 tab 切换到视频文案并显示引擎 / 分辨率 / 时长 / 数量只读芯片", () => {
+  it("视频 tab 切换到视频文案、视频模型真控件与只读芯片", () => {
     setup({ tab: "video" });
 
     expect(screen.getByPlaceholderText("请描述一下你想制作的视频……")).toBeInTheDocument();
-    expect(screen.getByText("营销工作室视频")).toBeInTheDocument();
+    // 视频模型真控件（默认 Seedance 2.5）
+    expect(screen.getByRole("button", { name: /Seedance 2\.5/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /2K/ })).toBeInTheDocument();
-    expect(screen.getByText("时长 · 自动")).toBeInTheDocument();
-    expect(screen.getByText("数量 · 自动")).toBeInTheDocument();
+    expect(screen.getByText("1/4")).toBeInTheDocument(); // 数量步进器
+    expect(screen.getByRole("button", { name: /5s/ })).toBeInTheDocument(); // 时长
+  });
+
+  it("视频模型 popover 列出视频目录（含官方指导价积分）并回写 videoModelId", async () => {
+    const { onBriefChange } = setup({ tab: "video" });
+
+    await userEvent.click(screen.getByRole("button", { name: /Seedance 2\.5/ }));
+    expect(await screen.findByText(/视频模型 · 积分制/)).toBeInTheDocument();
+    expect(screen.getByText(/28 积分\/条/)).toBeInTheDocument(); // MiniMax H3 $0.28
+
+    const miniRow = screen.getByText("MiniMax H3", { exact: true }).closest("button");
+    if (!miniRow) throw new Error("MiniMax H3 行不存在");
+    await userEvent.click(miniRow);
+    expect(onBriefChange).toHaveBeenCalledWith({ videoModelId: "minimax-h3" });
   });
 
   it("点击图像 / 视频触发 onTabChange", async () => {
@@ -131,8 +145,8 @@ describe("StudioComposer", () => {
   it("视频 tab 只读芯片不得渲染为可点选控件（不做假控件守卫）", () => {
     setup({ tab: "video" });
 
-    expect(screen.getByText("数量 · 自动").tagName).toBe("SPAN");
-    expect(screen.getByText("营销工作室视频").tagName).toBe("SPAN");
+    expect(screen.queryByText("数量 · 自动")).not.toBeInTheDocument();
+    expect(screen.queryByText("时长 · 自动")).not.toBeInTheDocument();
     expect(screen.queryByText("分辨率 · 自动")).not.toBeInTheDocument();
     // 视频 tab 不出现图像 tab 的模型 / 数量真控件
     expect(screen.queryByRole("button", { name: /GPT Image/ })).not.toBeInTheDocument();
@@ -193,6 +207,26 @@ describe("StudioComposer", () => {
     await userEvent.click(screen.getByRole("button", { name: "头像" }));
     await userEvent.click(await screen.findByRole("button", { name: /avatar\.png/ }));
     expect(onBriefChange).toHaveBeenCalledWith({ avatarAssetId: "a1", avatarAssetName: "avatar.png" });
+  });
+
+  it("视频数量步进器加减并回写 imageCount", async () => {
+    const { onBriefChange } = setup({ tab: "video" });
+
+    await userEvent.click(screen.getByRole("button", { name: "增加数量" }));
+    expect(onBriefChange).toHaveBeenCalledWith({ imageCount: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "减少数量" }));
+    expect(onBriefChange).toHaveBeenCalledWith({ imageCount: 1 });
+  });
+
+  it("视频时长滑杆拖动回写 durationSec", async () => {
+    const { onBriefChange } = setup({ tab: "video" });
+
+    await userEvent.click(screen.getByRole("button", { name: /5s/ }));
+    expect(await screen.findByText("单条成片时长")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("slider", { name: "时长滑杆" }), {
+      target: { value: "30" },
+    });
+    expect(onBriefChange).toHaveBeenCalledWith({ durationSec: 30 });
   });
 
   it("分辨率 popover 列出 1K/2K/4K 并回写 resolution", async () => {

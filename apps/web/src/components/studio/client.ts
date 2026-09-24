@@ -46,6 +46,22 @@ export interface StudioTemplateRunInput {
   resolution?: "1K" | "2K" | "4K";
   /** 风格（素材库 styles 目录名） */
   styleName?: string;
+  /** 单条成片时长（秒，5-60） */
+  durationSec?: number;
+}
+
+/** Command Bar「开始」直生成：prompt + 模型/风格/分辨率/数量，直接出图/出视频 */
+export interface StudioPromptRunInput {
+  mode: "prompt";
+  description: string;
+  /** image=图像 tab / video=视频 tab */
+  jobType: "image" | "video";
+  modelId?: string;
+  imageCount?: number;
+  resolution?: "1K" | "2K" | "4K";
+  styleName?: string;
+  durationSec?: number;
+  aspectRatio?: StudioAspectRatio;
 }
 
 /** 图3：粘贴病毒式广告（标题可选 / 内容必需 ≤2000 / 口播稿可选 ≤5000） */
@@ -59,6 +75,8 @@ export interface StudioViralRunInput {
   };
   description?: string;
   aspectRatio?: StudioAspectRatio;
+  /** 视频模型（Command Bar 视频模型选择器）：须在 lib/studio-models 视频目录内 */
+  modelId?: string;
 }
 
 /** 图4：产品链接一键视频（链接先按 productUrl 匹配既有产品，未命中自动创建轻量产品） */
@@ -67,12 +85,15 @@ export interface StudioProductLinkRunInput {
   productUrl: string;
   description?: string;
   aspectRatio?: StudioAspectRatio;
+  /** 视频模型（Command Bar 视频模型选择器）：须在 lib/studio-models 视频目录内 */
+  modelId?: string;
 }
 
 export type StudioRunCreateInput =
   | StudioTemplateRunInput
   | StudioViralRunInput
-  | StudioProductLinkRunInput;
+  | StudioProductLinkRunInput
+  | StudioPromptRunInput;
 
 /** 创建营销工作室 Run（三模式统一入口）：template 复刻 / viral 病毒改编 / product_link 链接视频；服务端自动编排 Campaign → Brief 选优 → Script → 分镜填充 → 镜头自动批准 */
 export async function createStudioRun(input: StudioRunCreateInput): Promise<StudioRunResult> {
@@ -86,7 +107,7 @@ export async function createStudioRun(input: StudioRunCreateInput): Promise<Stud
 /** 「生成」键：脚本整体审批（R4）+ 全镜头（× N 变体）入队（幂等键 studio:{scriptId}:{shotId}[:vN]） */
 export async function studioGenerate(
   scriptId: string,
-  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string },
+  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number },
 ): Promise<StudioGenerateResult> {
   const data = await contentFactoryFetch<{ result: StudioGenerateResult }>(
     `/api/growth/studio/runs/${encodeURIComponent(scriptId)}/generate`,
@@ -97,6 +118,7 @@ export async function studioGenerate(
         ...(options?.imageCount ? { imageCount: options.imageCount } : {}),
         ...(options?.resolution ? { resolution: options.resolution } : {}),
         ...(options?.styleName ? { styleName: options.styleName } : {}),
+        ...(options?.durationSec ? { durationSec: options.durationSec } : {}),
       }),
     },
   );
@@ -120,7 +142,7 @@ export const TEMPLATE_CATEGORY_META: Record<
   product_shot: { label: "产品拍摄", tab: "image" },
   ad_image: { label: "广告图", tab: "image" },
   ugc_video: { label: "UGC 视频", tab: "video" },
-  founder_ip: { label: "创始人 IP", tab: "video" },
+  founder_ip: { label: "数字人IP", tab: "video" },
 };
 
 export const TEMPLATE_CATEGORIES = Object.keys(TEMPLATE_CATEGORY_META);

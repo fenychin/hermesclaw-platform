@@ -15,6 +15,8 @@ export type ReferenceItem = {
   category: string | null;
   name: string;
   templateCode: string | null;
+  /** 多模板映射：一个参考素材可作为多个模板的封面（templateCode 为首元素兼容字段） */
+  templateCodes?: string[] | null;
   width: number | null;
   height: number | null;
   file: string | null;
@@ -61,7 +63,9 @@ export function useMarketingReference(): {
   const byCode = useMemo(() => {
     const map = new Map<string, ReferenceItem>();
     for (const item of manifest?.items ?? []) {
-      if (item.templateCode && item.file) map.set(item.templateCode, item);
+      if (!item.file) continue;
+      const codes = item.templateCodes ?? (item.templateCode ? [item.templateCode] : []);
+      for (const code of codes) map.set(code, item);
     }
     return map;
   }, [manifest]);

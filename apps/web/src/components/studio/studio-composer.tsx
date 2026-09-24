@@ -30,7 +30,9 @@ import {
   HashIcon,
   HeartIcon,
   Image as ImageIcon,
+  DownloadIcon,
   Loader2Icon,
+  MinusIcon,
   MonitorIcon,
   PackageIcon,
   PaletteIcon,
@@ -65,10 +67,15 @@ import { apiClient } from "@/lib/api-client";
 import type { BrandAssetView } from "@/lib/knowledge-types";
 import {
   DEFAULT_STUDIO_IMAGE_MODEL_ID,
+  DEFAULT_STUDIO_VIDEO_MODEL_ID,
   estimateCredits,
+  estimateVideoCredits,
   findStudioImageModel,
+  findStudioVideoModel,
   STUDIO_IMAGE_COUNT_OPTIONS,
   STUDIO_IMAGE_MODELS,
+  STUDIO_VIDEO_MODELS,
+  STUDIO_VIDEO_DURATION_OPTIONS,
   type StudioResolution,
 } from "@/lib/studio-models";
 import { STYLE_MEDIUM_GROUPS } from "@/lib/studio-styles";
@@ -102,6 +109,10 @@ export interface StudioBrief {
   styleName: string | null;
   styleFile: string | null;
   styleCategory: string | null;
+  /** 视频模型（视频 tab，Command Bar 模型选择器）：官方指导价积分制见 lib/studio-models */
+  videoModelId: string;
+  /** 视频单条成片时长（秒，视频 tab 时长选择器） */
+  durationSec: number;
 }
 
 export const EMPTY_BRIEF: StudioBrief = {
@@ -119,6 +130,8 @@ export const EMPTY_BRIEF: StudioBrief = {
   styleName: null,
   styleFile: null,
   styleCategory: null,
+  videoModelId: DEFAULT_STUDIO_VIDEO_MODEL_ID,
+  durationSec: 5,
 };
 
 const COMPOSER_TABS: Array<{ key: GalleryTab; label: string; icon: typeof ImageIcon }> = [
@@ -146,9 +159,16 @@ interface StudioComposerProps {
   onTabChange: (tab: GalleryTab) => void;
   brief: StudioBrief;
   onBriefChange: (patch: Partial<StudioBrief>) => void;
-  /** 当前 tab 下可复刻模板数（CTA 副行真实值：点「开始」即滚到该画廊） */
+  /** 当前 tab 下可复刻模板数（CTA 副行真实值） */
   templateCount: number;
   onStart: () => void;
+  /** 直生成提交中：禁用「开始」并显示 loading */
+  startBusy?: boolean;
+  /** {+} 素材中心面板开关与范围（受控于首页，直生成完成后自动打开）；缺省走内部状态 */
+  mediaPanelOpen?: boolean;
+  onMediaPanelOpenChange?: (open: boolean) => void;
+  panelScope?: UploadScope;
+  onPanelScopeChange?: (scope: UploadScope) => void;
 }
 
 export function StudioComposer({
@@ -158,9 +178,31 @@ export function StudioComposer({
   onBriefChange,
   templateCount,
   onStart,
+  startBusy = false,
+  mediaPanelOpen,
+  onMediaPanelOpenChange,
+  panelScope,
+  onPanelScopeChange,
 }: StudioComposerProps) {
-  const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
-  const [panelScope, setPanelScope] = useState<UploadScope>("recent");
+  // 面板开关/范围：外部受控（factory-home 直生成后自动打开）或内部状态（独立使用/测试）
+  const [internalPanelOpen, setInternalPanelOpen] = useState(false);
+  const [internalScope, setInternalScope] = useState<UploadScope>("recent");
+  const panelOpen = mediaPanelOpen ?? internalPanelOpen;
+  const activeScope = panelScope ?? internalScope;
+  const setPanelOpen = useCallback(
+    (open: boolean) => {
+      if (onMediaPanelOpenChange) onMediaPanelOpenChange(open);
+      else setInternalPanelOpen(open);
+    },
+    [onMediaPanelOpenChange],
+  );
+  const changeScope = useCallback(
+    (scope: UploadScope) => {
+      if (onPanelScopeChange) onPanelScopeChange(scope);
+      else setInternalScope(scope);
+    },
+    [onPanelScopeChange],
+  );
   /** 已选参考的添加顺序（小图条按此顺序展示，只显示图不显示文件名） */
   const [refOrder, setRefOrder] = useState<Array<"avatar" | "product" | "brand">>([]);
   const rememberRef = useCallback((kind: "avatar" | "product" | "brand") => {
@@ -173,7 +215,7 @@ export function StudioComposer({
   /** 已选参考小图点击 → 打开素材中心并定位到对应列表 */
   const openMediaPanel = useCallback((scope: UploadScope) => {
     setPanelScope(scope);
-    setMediaPanelOpen(true);
+    setPanelOpen(true);
   }, []);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -320,22 +362,21 @@ export function StudioComposer({
             size="icon-sm"
             aria-label="添加素材来源"
             className="rounded-full"
-            onClick={() => setMediaPanelOpen(true)}
+            onClick={() => setPanelOpen(true)}
           >
             <PlusIcon className="size-4" />
           </Button>
 
-          {/* 图像 tab：出图模型（真控件，官方指导价积分制）；视频 tab：引擎自动 */}
+          {/* 出图 / 视频模型（真控件，官方指导价积分制） */}
           {tab === "image" ? (
             <ModelPickerPopover
               value={brief.modelId}
               onChange={(modelId) => onBriefChange({ modelId })}
             />
           ) : (
-            <InfoChip
-              icon={SparklesIcon}
-              label={engineLabel}
-              hint="视频引擎由 Agent 依据模板与素材自动选择，无需手动指定"
+            <VideoModelPickerPopover
+              value={brief.videoModelId}
+              onChange={(videoModelId) => onBriefChange({ videoModelId })}
             />
           )}
 
@@ -369,17 +410,12 @@ export function StudioComposer({
               onChange={(imageCount) => onBriefChange({ imageCount })}
             />
           ) : (
-            <InfoChip
-              icon={HashIcon}
-              label="数量 · 自动"
-              hint="分镜数量由 Agent 依据脚本结构自动决定"
-            />
+            <CountStepperPill value={brief.imageCount} onChange={(imageCount) => onBriefChange({ imageCount })} />
           )}
           {tab === "video" ? (
-            <InfoChip
-              icon={ClockIcon}
-              label="时长 · 自动"
-              hint="成片时长由 Agent 依据模板节奏自动决定"
+            <DurationPickerPopover
+              value={brief.durationSec}
+              onChange={(durationSec) => onBriefChange({ durationSec })}
             />
           ) : null}
 
@@ -399,39 +435,40 @@ export function StudioComposer({
       </div>
 
       {/* ── {+} 素材中心面板（上传 / 生成 / 收藏） ────────────────── */}
-      <Dialog open={mediaPanelOpen} onOpenChange={setMediaPanelOpen}>
+      <Dialog open={panelOpen} onOpenChange={setPanelOpen}>
         <DialogContent className="max-h-[80vh] overflow-y-auto p-0 sm:max-w-3xl">
           <DialogTitle className="sr-only">素材中心</DialogTitle>
           <DialogDescription className="sr-only">
             上传媒体、查看生成结果与管理收藏
           </DialogDescription>
           <MediaSourcePanel
-            initialScope={panelScope}
+            key={activeScope}
+            initialScope={activeScope}
             selectedProductId={brief.productId}
             selectedAvatarId={brief.avatarAssetId}
             selectedBrandId={brief.brandAssetId}
             onPickAvatarMedia={(asset) => {
               onBriefChange({ avatarAssetId: asset.id, avatarAssetName: asset.fileName });
               rememberRef("avatar");
-              setMediaPanelOpen(false);
+              setPanelOpen(false);
               toast.success(`已设为出镜头像：${asset.fileName}`);
             }}
             onPickProduct={(product) => {
               onBriefChange({ productId: product.id, productName: product.name });
               rememberRef("product");
-              setMediaPanelOpen(false);
+              setPanelOpen(false);
               toast.success(`已选推广产品：${product.name}`);
             }}
             onPickAvatar={(asset) => {
               onBriefChange({ avatarAssetId: asset.id, avatarAssetName: asset.fileName });
               rememberRef("avatar");
-              setMediaPanelOpen(false);
+              setPanelOpen(false);
               toast.success(`已设为出镜头像：${asset.fileName}`);
             }}
             onPickBrand={(asset) => {
               onBriefChange({ brandAssetId: asset.assetId, brandAssetTitle: asset.title });
               rememberRef("brand");
-              setMediaPanelOpen(false);
+              setPanelOpen(false);
               toast.success(`已选品牌系统素材：${asset.title}`);
             }}
           />
@@ -535,6 +572,14 @@ function AspectRatioPopover({
 
 /* ────────────────────────── 出图模型（真控件 · 官方指导价积分制） ────────────────────────── */
 
+interface ModelEntry {
+  id: string;
+  name: string;
+  vendor: string;
+  creditsLabel: string;
+  description: string;
+}
+
 function ModelPickerPopover({
   value,
   onChange,
@@ -544,6 +589,13 @@ function ModelPickerPopover({
 }) {
   const [open, setOpen] = useState(false);
   const current = findStudioImageModel(value);
+  const models: ModelEntry[] = STUDIO_IMAGE_MODELS.map((m) => ({
+    id: m.id,
+    name: m.name,
+    vendor: m.vendor,
+    creditsLabel: `${m.creditsPerImage} 积分/张`,
+    description: m.description,
+  }));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -563,34 +615,175 @@ function ModelPickerPopover({
         <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
           出图模型 · 积分制（1 积分 = $0.01 官方指导价/张）
         </p>
-        {STUDIO_IMAGE_MODELS.map((model) => {
-          const active = model.id === value;
-          return (
-            <button
-              key={model.id}
-              type="button"
-              onClick={() => {
-                onChange(model.id);
-                setOpen(false);
-              }}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
-                active ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{model.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {model.vendor} · {model.description}
-                </span>
+        <ModelOptionList models={models} value={value} onPick={(id) => { onChange(id); setOpen(false); }} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ────────────────────────── 视频模型（真控件 · 官方指导价积分制） ────────────────────────── */
+
+function VideoModelPickerPopover({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (modelId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = findStudioVideoModel(value);
+  const models: ModelEntry[] = STUDIO_VIDEO_MODELS.map((m) => ({
+    id: m.id,
+    name: m.name,
+    vendor: m.vendor,
+    creditsLabel: `${m.creditsPerVideo} 积分/条`,
+    description: m.description,
+  }));
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="max-w-[9rem] truncate">{current?.name ?? value}</span>
+            <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+          </button>
+        }
+      />
+      <PopoverContent align="start" side="top" className="w-80 p-1">
+        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+          视频模型 · 积分制（1 积分 = $0.01 官方指导价/条 · 5 秒 1080p）
+        </p>
+        <ModelOptionList models={models} value={value} onPick={(id) => { onChange(id); setOpen(false); }} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ModelOptionList({
+  models,
+  value,
+  onPick,
+}: {
+  models: ModelEntry[];
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <>
+      {models.map((model) => {
+        const active = model.id === value;
+        return (
+          <button
+            key={model.id}
+            type="button"
+            onClick={() => onPick(model.id)}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+              active ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">{model.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {model.vendor} · {model.description}
               </span>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {model.creditsPerImage} 积分/张
-              </span>
-              {active ? <CheckIcon className="size-3.5 shrink-0 text-brand" /> : null}
-            </button>
-          );
-        })}
+            </span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{model.creditsLabel}</span>
+            {active ? <CheckIcon className="size-3.5 shrink-0 text-brand" /> : null}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+/* ────────────────────────── 视频数量步进器（− N/4 +） ────────────────────────── */
+
+function CountStepperPill({
+  value,
+  onChange,
+  max = 4,
+}: {
+  value: number;
+  onChange: (count: number) => void;
+  max?: number;
+}) {
+  return (
+    <div className="inline-flex h-7 items-center rounded-full border border-border text-xs text-foreground">
+      <button
+        type="button"
+        aria-label="减少数量"
+        disabled={value <= 1}
+        onClick={() => onChange(Math.max(1, value - 1))}
+        className="flex h-7 w-6 items-center justify-center rounded-l-full text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+      >
+        <MinusIcon className="size-3" />
+      </button>
+      <span className="min-w-9 text-center tabular-nums" title="每镜头成片数量（共 4 档）">
+        {value}/{max}
+      </span>
+      <button
+        type="button"
+        aria-label="增加数量"
+        disabled={value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+        className="flex h-7 w-6 items-center justify-center rounded-r-full text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+      >
+        <PlusIcon className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+/* ────────────────────────── 视频时长（真控件 · 5s/10s） ────────────────────────── */
+
+function DurationPickerPopover({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (durationSec: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <ClockIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            {value}s
+            <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+          </button>
+        }
+      />
+      <PopoverContent align="start" side="top" className="w-56 p-3">
+        <p className="text-xs font-medium text-muted-foreground">单条成片时长</p>
+        <div className="mt-2 rounded-md border border-border bg-background px-3 py-2">
+          <span className="text-sm font-medium tabular-nums">{value}s</span>
+        </div>
+        <input
+          type="range"
+          min={5}
+          max={30}
+          step={1}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          aria-label="时长滑杆"
+          className="mt-3 w-full cursor-pointer accent-brand"
+        />
+        <div className="mt-1 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+          <span>5s</span>
+          <span>30s</span>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -1683,13 +1876,68 @@ function AvatarsListBody({
   );
 }
 
-/* ── 生成 tab：generation-jobs 产物真实数据 ── */
+/* ── 生成 tab：generation-jobs 产物真实数据（抽屉式卡片：预览 / 下载 / 收藏） ── */
 
 interface GenerationMediaItem {
   key: string;
   assetId: string;
   jobType: string;
   createdAt: string;
+  fileName: string | null;
+}
+
+/** 产物预览大图层（fixed 浮层，图片直出 / 视频带控制条），含下载按钮 */
+function GenerationPreviewOverlay({
+  item,
+  onClose,
+}: {
+  item: { assetId: string; fileName: string | null; jobType: string };
+  onClose: () => void;
+}) {
+  const isVideo = item.jobType === "video";
+  const url = ASSET_FILE_URL(item.assetId);
+  const downloadName = item.fileName ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-6"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+        role="presentation"
+      >
+        <div className="flex max-h-[70vh] flex-1 items-center justify-center bg-black">
+          {isVideo ? (
+            <video src={url} controls autoPlay loop muted playsInline className="max-h-[70vh] w-full object-contain" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt={downloadName} className="max-h-[70vh] w-full object-contain" />
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {downloadName} · {item.jobType}
+          </span>
+          <a
+            href={url}
+            download={downloadName}
+            className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent"
+          >
+            下载
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function GenerationsTabBody() {
@@ -1702,29 +1950,48 @@ function GenerationsTabBody() {
       createdAt?: string | Date;
     }> | null
   >(null);
+  const [assets, setAssets] = useState<Asset[] | null>(null);
   const [favorites, setFavorites] = useState<FavoriteMediaItem[]>(() => readFavoriteMedia());
+  const [preview, setPreview] = useState<GenerationMediaItem | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    contentFactoryFetch<{
-      jobs: Array<{
-        id: string;
-        jobType: string;
-        status: string;
-        outputAssetIds: unknown;
-        createdAt?: string | Date;
-      }>;
-    }>("/api/growth/generation-jobs")
-      .then((data) => {
-        if (!cancelled) setJobs(data.jobs ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setJobs([]);
-      });
+    const fetchAll = () => {
+      void contentFactoryFetch<{
+        jobs: Array<{
+          id: string;
+          jobType: string;
+          status: string;
+          outputAssetIds: unknown;
+          createdAt?: string | Date;
+        }>;
+      }>("/api/growth/generation-jobs")
+        .then((data) => {
+          if (!cancelled) setJobs(data.jobs ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setJobs([]);
+        });
+      void contentFactoryFetch<Asset[]>("/api/content-factory/assets")
+        .then((rows) => {
+          if (!cancelled) setAssets(rows);
+        })
+        .catch(() => undefined);
+    };
+    fetchAll();
+    // 生成 tab 激活期间 8s 轮询：任务完成后产物自动出现
+    const timer = setInterval(fetchAll, 8000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, []);
+
+  const fileNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of assets ?? []) map.set(row.id, row.fileName);
+    return map;
+  }, [assets]);
 
   const media = useMemo<GenerationMediaItem[]>(() => {
     const out: GenerationMediaItem[] = [];
@@ -1740,11 +2007,12 @@ function GenerationsTabBody() {
           assetId,
           jobType: job.jobType,
           createdAt: String(job.createdAt ?? ""),
+          fileName: fileNameById.get(assetId) ?? null,
         });
       }
     }
     return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [jobs]);
+  }, [jobs, fileNameById]);
 
   function toggleFavorite(item: GenerationMediaItem) {
     setFavorites((prev) => {
@@ -1768,57 +2036,104 @@ function GenerationsTabBody() {
   return (
     <div className="p-4">
       {jobs === null ? (
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="aspect-square rounded-lg" />
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} className="h-24 w-full rounded-lg" />
           ))}
         </div>
       ) : media.length === 0 ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">
+        <p className="py-14 text-center text-sm text-muted-foreground">
           您的图像生成结果将显示在此处。
           <br />
           生成图像即可在此处查看。
         </p>
       ) : (
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+        <div className="flex max-h-[26rem] flex-col gap-2.5 overflow-y-auto pr-1">
           {media.map((item) => {
             const faved = favorites.some((f) => f.key === item.key);
+            const name = fileNameById.get(item.assetId) ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
             return (
               <div
                 key={item.key}
-                className="group relative aspect-square overflow-hidden rounded-lg border border-border"
+                className="flex items-center gap-3 rounded-lg border border-border bg-card p-2.5 transition-colors hover:border-ring/50"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ASSET_FILE_URL(item.assetId)}
-                  alt={`生成产物 ${item.jobType}`}
-                  loading="lazy"
-                  className="size-full object-cover"
-                />
+                <button
+                  type="button"
+                  title="点击预览"
+                  onClick={() => setPreview(item)}
+                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border border-border"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={ASSET_FILE_URL(item.assetId)}
+                    alt={name}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {item.jobType === "compose" ? "成片" : item.jobType === "cover" ? "封面图" : "分镜图片"} ·{" "}
+                    {item.createdAt ? new Date(item.createdAt).toLocaleString() : ""}
+                  </p>
+                </div>
                 <button
                   type="button"
                   aria-label={faved ? "取消收藏" : "收藏"}
+                  title={faved ? "取消收藏" : "收藏"}
                   onClick={() => toggleFavorite(item)}
                   className={cn(
-                    "absolute right-1.5 top-1.5 rounded-full bg-background/80 p-1.5 transition-colors hover:bg-background",
+                    "flex size-8 shrink-0 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent",
                     faved ? "text-rose-500" : "text-muted-foreground",
                   )}
                 >
-                  <HeartIcon className={cn("size-3.5", faved && "fill-current")} />
+                  <HeartIcon className={cn("size-4", faved && "fill-current")} />
                 </button>
+                <a
+                  href={ASSET_FILE_URL(item.assetId)}
+                  download={name}
+                  title="下载"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <DownloadIcon className="size-4" />
+                </a>
               </div>
             );
           })}
         </div>
       )}
+      {preview ? (
+        <GenerationPreviewOverlay item={preview} onClose={() => setPreview(null)} />
+      ) : null}
     </div>
   );
 }
 
-/* ── 收藏 tab：收藏的生成产物（localStorage 持久化） ── */
+/* ── 收藏 tab：收藏的生成产物（localStorage 持久化 + 预览/下载） ── */
 
 function FavoritesTabBody() {
   const [favorites, setFavorites] = useState<FavoriteMediaItem[]>(() => readFavoriteMedia());
+  const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [preview, setPreview] = useState<FavoriteMediaItem | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void contentFactoryFetch<Asset[]>("/api/content-factory/assets")
+      .then((rows) => {
+        if (!cancelled) setAssets(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const fileNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of assets ?? []) map.set(row.id, row.fileName);
+    return map;
+  }, [assets]);
 
   function removeFavorite(key: string) {
     setFavorites((prev) => {
@@ -1831,37 +2146,63 @@ function FavoritesTabBody() {
   return (
     <div className="p-4">
       {favorites.length === 0 ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">
+        <p className="py-14 text-center text-sm text-muted-foreground">
           您最喜欢的生成结果将出现在这里，
           <br />
           把喜欢的标记起来，保存到这里。
         </p>
       ) : (
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-          {favorites.map((item) => (
-            <div
-              key={item.key}
-              className="group relative aspect-square overflow-hidden rounded-lg border border-border"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={ASSET_FILE_URL(item.assetId)}
-                alt="收藏的生成产物"
-                loading="lazy"
-                className="size-full object-cover"
-              />
-              <button
-                type="button"
-                aria-label="取消收藏"
-                onClick={() => removeFavorite(item.key)}
-                className="absolute right-1.5 top-1.5 rounded-full bg-background/80 p-1.5 text-rose-500 transition-colors hover:bg-background"
+        <div className="flex max-h-[26rem] flex-col gap-2.5 overflow-y-auto pr-1">
+          {favorites.map((item) => {
+            const name = fileNameById.get(item.assetId) ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
+            return (
+              <div
+                key={item.key}
+                className="flex items-center gap-3 rounded-lg border border-border bg-card p-2.5 transition-colors hover:border-ring/50"
               >
-                <HeartIcon className="size-3.5 fill-current" />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  title="点击预览"
+                  onClick={() => setPreview(item)}
+                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border border-border"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={ASSET_FILE_URL(item.assetId)}
+                    alt={name}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {item.jobType} · 收藏于 {new Date(item.favoritedAt).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="取消收藏"
+                  title="取消收藏"
+                  onClick={() => removeFavorite(item.key)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-rose-500 transition-colors hover:bg-accent"
+                >
+                  <HeartIcon className="size-4 fill-current" />
+                </button>
+                <a
+                  href={ASSET_FILE_URL(item.assetId)}
+                  download={name}
+                  title="下载"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <DownloadIcon className="size-4" />
+                </a>
+              </div>
+            );
+          })}
         </div>
       )}
+      {preview ? <GenerationPreviewOverlay item={preview} onClose={() => setPreview(null)} /> : null}
     </div>
   );
 }

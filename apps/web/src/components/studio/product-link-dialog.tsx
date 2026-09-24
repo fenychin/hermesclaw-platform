@@ -32,6 +32,12 @@ interface ProductLinkDialogProps {
   initialDescription?: string;
   /** 输入栏已选画幅比例：透传后端 aspectRatio */
   initialAspectRatio?: StudioAspectRatio;
+  /** 输入栏已选视频模型：透传后端（视频链路） */
+  initialModelId?: string;
+  /** 输入栏已选数量：透传后端（1-4，每镜头变体数） */
+  initialImageCount?: number;
+  /** 输入栏已选时长：透传后端（秒） */
+  initialDurationSec?: number;
 }
 
 function isValidHttpUrl(raw: string): boolean {
@@ -49,6 +55,9 @@ export function ProductLinkDialog({
   onRunCreated,
   initialDescription,
   initialAspectRatio,
+  initialModelId,
+  initialImageCount,
+  initialDurationSec,
 }: ProductLinkDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -65,6 +74,9 @@ export function ProductLinkDialog({
           onRunCreated={onRunCreated}
           initialDescription={initialDescription ?? ""}
           initialAspectRatio={initialAspectRatio ?? "9:16"}
+          initialModelId={initialModelId}
+          initialImageCount={initialImageCount}
+          initialDurationSec={initialDurationSec}
         />
       </DialogContent>
     </Dialog>
@@ -76,11 +88,17 @@ function ProductLinkForm({
   onRunCreated,
   initialDescription,
   initialAspectRatio,
+  initialModelId,
+  initialImageCount,
+  initialDurationSec,
 }: {
   onOpenChange: (open: boolean) => void;
   onRunCreated: (run: StudioRunResult) => void;
   initialDescription: string;
   initialAspectRatio: StudioAspectRatio;
+  initialModelId?: string;
+  initialImageCount?: number;
+  initialDurationSec?: number;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [productUrl, setProductUrl] = useState("");
@@ -98,6 +116,9 @@ function ProductLinkForm({
         productUrl: url,
         ...(description.trim() ? { description: description.trim() } : {}),
         aspectRatio: initialAspectRatio,
+        ...(initialModelId ? { modelId: initialModelId } : {}),
+        ...(initialImageCount ? { imageCount: initialImageCount } : {}),
+        ...(initialDurationSec ? { durationSec: initialDurationSec } : {}),
       });
       toast.success(
         run.generatable
@@ -111,7 +132,7 @@ function ProductLinkForm({
     } finally {
       setSubmitting(false);
     }
-  }, [productUrl, description, initialAspectRatio, onOpenChange, onRunCreated]);
+  }, [productUrl, description, initialAspectRatio, initialModelId, initialImageCount, initialDurationSec, onOpenChange, onRunCreated]);
 
   return (
     <div className="flex flex-col gap-4">

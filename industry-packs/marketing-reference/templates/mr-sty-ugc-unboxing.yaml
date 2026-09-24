@@ -1,0 +1,36 @@
+code: mr-sty-ugc-unboxing
+name: "Unboxing"
+category: founder_ip
+objective: "参考风格复刻模板：复刻「Unboxing」的构图、光影与节奏，替换为自有产品素材（数字人IP）"
+channels:
+  - tiktok
+  - instagram
+  - linkedin
+aspectRatio: "9:16"
+cover:
+  source: reference-local
+  note: "参考封面（Unboxing · UGC video，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）"
+  referenceAsset: styles/ugc/unboxing.jpg
+  referenceVideo: styles/ugc/unboxing.mp4
+  sourceUrl: https://cdn.higgsfield.ai/marketing-studio-v2-ugc/73366684-a5c0-4c71-8061-95c7486deceb.mp4
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: brand_voice
+    label: 品牌语气
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 600x1066
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴参考素材的构图与打光思路，不复刻任何参考素材的画面元素与品牌标识
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

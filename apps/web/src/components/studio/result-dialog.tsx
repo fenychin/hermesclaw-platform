@@ -86,6 +86,8 @@ interface ResultDialogProps {
   resolution?: string;
   /** 输入栏已选风格：透传「生成」键 */
   styleName?: string;
+  /** 输入栏已选时长：透传「生成」键（秒） */
+  durationSec?: number;
 }
 
 function JobPreview({ job }: { job: JobRow }) {
@@ -138,6 +140,7 @@ export function ResultDialog({
   imageCount,
   resolution,
   styleName,
+  durationSec,
 }: ResultDialogProps) {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [phase, setPhase] = useState<"idle" | "ready" | "generating" | "done">("idle");
@@ -214,6 +217,7 @@ export function ResultDialog({
         ...(imageCount ? { imageCount } : {}),
         ...(resolution ? { resolution } : {}),
         ...(styleName ? { styleName } : {}),
+        ...(durationSec ? { durationSec } : {}),
       });
       await refreshJobs(run.scriptId);
       setPhase("generating");
@@ -223,7 +227,7 @@ export function ResultDialog({
     } finally {
       setGenerating(false);
     }
-  }, [run, refreshJobs, modelId, imageCount, resolution, styleName]);
+  }, [run, refreshJobs, modelId, imageCount, resolution, styleName, durationSec]);
 
   const handleAdopt = useCallback(async () => {
     if (!run) return;

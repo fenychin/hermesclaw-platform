@@ -828,7 +828,7 @@ const CATEGORY_OPTIONS = [
   { value: "ugc_video", label: "UGC 视频" },
   { value: "product_shot", label: "产品图" },
   { value: "ad_image", label: "广告图" },
-  { value: "founder_ip", label: "创始人 IP" },
+  { value: "founder_ip", label: "数字人IP" },
 ] as const;
 
 const CHANNEL_OPTIONS = [

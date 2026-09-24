@@ -44,6 +44,12 @@ interface ViralAdDialogProps {
   initialProductId?: string;
   /** 输入栏已选画幅比例：透传后端 aspectRatio */
   initialAspectRatio?: StudioAspectRatio;
+  /** 输入栏已选视频模型：透传后端（视频链路） */
+  initialModelId?: string;
+  /** 输入栏已选数量：透传后端（1-4，每镜头变体数） */
+  initialImageCount?: number;
+  /** 输入栏已选时长：透传后端（秒） */
+  initialDurationSec?: number;
 }
 
 export function ViralAdDialog({
@@ -53,6 +59,9 @@ export function ViralAdDialog({
   initialDescription,
   initialProductId,
   initialAspectRatio,
+  initialModelId,
+  initialImageCount,
+  initialDurationSec,
 }: ViralAdDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -70,6 +79,9 @@ export function ViralAdDialog({
           initialDescription={initialDescription ?? ""}
           initialProductId={initialProductId ?? ""}
           initialAspectRatio={initialAspectRatio ?? "9:16"}
+          initialModelId={initialModelId}
+          initialImageCount={initialImageCount}
+          initialDurationSec={initialDurationSec}
         />
       </DialogContent>
     </Dialog>
@@ -82,12 +94,18 @@ function ViralAdForm({
   initialDescription,
   initialProductId,
   initialAspectRatio,
+  initialModelId,
+  initialImageCount,
+  initialDurationSec,
 }: {
   onOpenChange: (open: boolean) => void;
   onRunCreated: (run: StudioRunResult) => void;
   initialDescription: string;
   initialProductId: string;
   initialAspectRatio: StudioAspectRatio;
+  initialModelId?: string;
+  initialImageCount?: number;
+  initialDurationSec?: number;
 }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -130,6 +148,9 @@ function ViralAdForm({
         },
         ...(description.trim() ? { description: description.trim() } : {}),
         aspectRatio: initialAspectRatio,
+        ...(initialModelId ? { modelId: initialModelId } : {}),
+        ...(initialImageCount ? { imageCount: initialImageCount } : {}),
+        ...(initialDurationSec ? { durationSec: initialDurationSec } : {}),
       });
       toast.success(
         run.generatable
@@ -143,7 +164,7 @@ function ViralAdForm({
     } finally {
       setSubmitting(false);
     }
-  }, [productId, adTitle, adSummary, adTranscript, description, initialAspectRatio, onOpenChange, onRunCreated]);
+  }, [productId, adTitle, adSummary, adTranscript, description, initialAspectRatio, initialModelId, initialImageCount, initialDurationSec, onOpenChange, onRunCreated]);
 
   return (
     <div className="flex flex-col gap-4">

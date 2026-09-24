@@ -37,7 +37,14 @@ import {
 } from "./script-factory-service"
 import { enqueueGenerationJob } from "./generation-orchestrator"
 import { normalizeStoryboardRows, type StoryboardShot } from "./script-contract"
-import { isStudioImageModelId, STUDIO_RESOLUTIONS } from "@/lib/studio-models"
+import {
+  DEFAULT_STUDIO_IMAGE_MODEL_ID,
+  DEFAULT_STUDIO_VIDEO_MODEL_ID,
+  isKnownStudioModelId,
+  isStudioImageModelId,
+  isStudioVideoModelId,
+  STUDIO_RESOLUTIONS,
+} from "@/lib/studio-models"
 
 // ─── 输入契约 ────────────────────────────────────────────────
 
@@ -63,6 +70,8 @@ export const studioTemplateRunInputSchema = z.object({
   resolution: resolutionSchema.optional(),
   /** 风格（Command Bar 风格选择器，素材库 styles 目录名）：进 providerOptions 留痕 */
   styleName: z.string().trim().max(120).optional(),
+  /** 单条成片时长（秒，Command Bar 时长选择器）：进 providerOptions 供真实 Provider 使用 */
+  durationSec: z.number().int().min(5).max(60).optional(),
 })
 
 /** 批次二（图3）：病毒广告改编 —— 粘贴爆款广告 + 选择自己的产品 */
@@ -77,6 +86,28 @@ export const studioViralRunInputSchema = z.object({
   }),
   description: z.string().trim().max(500).optional(),
   aspectRatio: aspectRatioSchema.optional(),
+  /** 视频模型（Command Bar 视频模型选择器）：必须在视频目录内 */
+  modelId: z.string().trim().max(80).optional(),
+})
+
+/** 直生成模式（Command Bar「开始」键）：prompt + 模型/风格/分辨率/数量直出图/视频，无脚本链路 */
+export const studioPromptRunInputSchema = z.object({
+  mode: z.literal("prompt"),
+  /** 创作描述（必填）：作为生成 prompt 主干 */
+  description: z.string().trim().min(1, "请先描述你想创作的内容").max(500),
+  /** 媒介形态：image=图像 tab / video=视频 tab */
+  jobType: z.enum(["image", "video"]),
+  /** 模型：image → 图像目录 / video → 视频目录 */
+  modelId: z.string().trim().max(80).optional(),
+  /** 数量（1-4）：image=张数 / video=条数 */
+  imageCount: z.number().int().min(1).max(4).optional(),
+  /** 分辨率质量档（1K/2K/4K） */
+  resolution: resolutionSchema.optional(),
+  /** 风格（素材库 styles 目录名）：注入 prompt 与 providerOptions */
+  styleName: z.string().trim().max(120).optional(),
+  /** 视频单条时长（秒） */
+  durationSec: z.number().int().min(5).max(60).optional(),
+  aspectRatio: aspectRatioSchema.optional(),
 })
 
 /** 批次二（图4）：产品链接一键视频 —— 只需产品链接（TikTok/Reels/Shorts） */
@@ -85,12 +116,17 @@ export const studioProductLinkRunInputSchema = z.object({
   productUrl: z.string().trim().url("请输入有效的产品链接").max(2048),
   description: z.string().trim().max(500).optional(),
   aspectRatio: aspectRatioSchema.optional(),
+  /** 视频模型（Command Bar 视频模型选择器）：必须在视频目录内 */
+  modelId: z.string().trim().max(80).optional(),
+  /** 单条成片时长（秒，Command Bar 时长选择器） */
+  durationSec: z.number().int().min(5).max(60).optional(),
 })
 
 export const studioRunCreateSchema = z.discriminatedUnion("mode", [
   studioTemplateRunInputSchema,
   studioViralRunInputSchema,
   studioProductLinkRunInputSchema,
+  studioPromptRunInputSchema,
 ])
 
 export type StudioTemplateRunInput = z.infer<typeof studioTemplateRunInputSchema>
@@ -108,6 +144,8 @@ export const studioGenerateSchema = z.object({
   resolution: resolutionSchema.optional(),
   /** 风格（可选） */
   styleName: z.string().trim().max(120).optional(),
+  /** 单条成片时长（可选，秒） */
+  durationSec: z.number().int().min(5).max(60).optional(),
 })
 
 // ─── 生成 jobType 派生（Agent 决策） ─────────────────────────
@@ -379,8 +417,8 @@ export async function createStudioTemplateRun(
     }
   }
 
-  // 出图模型（Command Bar 模型选择器，可选）：必须在模型目录内，未知名拒绝（防自由字符串）
-  if (input.modelId && !isStudioImageModelId(input.modelId)) {
+  // 模型（Command Bar 模型选择器，可选）：图像/视频模板分别落在双目录内，未知名拒绝（防自由字符串）
+  if (input.modelId && !isKnownStudioModelId(input.modelId)) {
     throw new AppException("INVALID_MODEL", `未知出图模型：${input.modelId}`, 400)
   }
 
@@ -486,7 +524,12 @@ export async function createStudioViralRun(
   const { product, brandKit, sellingPoints, locale, targetAudience } = await resolveProductContext(
     workspaceId,
     input.productId,
-  )
+  )  // 视频模型（可选）：必须在视频模型目录内
+  if (input.modelId && !isStudioVideoModelId(input.modelId)) {
+    throw new AppException("INVALID_MODEL", `未知视频模型：${input.modelId}`, 400)
+  }
+
+
 
   // Agent 决策：无模板场景 → 首个 active 行业包 + 短视频渠道口径（TikTok/Reels/Shorts）
   const pack = await resolveDefaultIndustryPack()
@@ -639,7 +682,12 @@ export async function createStudioProductLinkRun(
   const { brandKit, sellingPoints, locale, targetAudience } = await resolveProductContext(
     workspaceId,
     product.id,
-  )
+  )  // 视频模型（可选）：必须在视频模型目录内
+  if (input.modelId && !isStudioVideoModelId(input.modelId)) {
+    throw new AppException("INVALID_MODEL", `未知视频模型：${input.modelId}`, 400)
+  }
+
+
 
   // 2. Campaign 参数全自动派生（TikTok/Reels/Shorts 竖版视频口径）
   const pack = await resolveDefaultIndustryPack()
@@ -725,6 +773,116 @@ export async function createStudioProductLinkRun(
   }
 }
 
+// ─── 直生成模式（Command Bar「开始」键：prompt + 参数直出图/视频） ───
+
+/**
+ * R4 语义：prompt 模式无脚本链路，「开始」点击即用户显式生成指令（等效生成键审批）。
+ * 直接入队 N 个任务（image=N 张 / video=N 条），providerOptions 记录
+ * { model, resolution, style, durationSec }，输出经 provider → media-storage → Asset 归档。
+ * 幂等键 = 输入参数稳定哈希：双击重放不重复扣费，参数变化生成新任务。
+ */
+export async function createStudioPromptRun(
+  workspaceId: string,
+  actorId: string,
+  input: StudioPromptRunInput,
+): Promise<StudioRunResult> {
+  const jobType: "image" | "video" = input.jobType
+  const isVideo = jobType === "video"
+
+  // 模型校验：按媒介形态分别落入图像/视频目录；缺省用目录默认模型
+  let modelId = input.modelId
+  if (modelId && !isKnownStudioModelId(modelId)) {
+    throw new AppException("INVALID_MODEL", `未知生成模型：${modelId}`, 400)
+  }
+  if (!modelId) {
+    modelId = isVideo ? DEFAULT_STUDIO_VIDEO_MODEL_ID : DEFAULT_STUDIO_IMAGE_MODEL_ID
+  }
+  if (isVideo && !isStudioVideoModelId(modelId)) {
+    throw new AppException("INVALID_MODEL", `视频任务需要视频模型：${modelId}`, 400)
+  }
+  if (!isVideo && modelId && !isStudioImageModelId(modelId)) {
+    throw new AppException("INVALID_MODEL", `图像任务需要图像模型：${modelId}`, 400)
+  }
+
+  const count = Math.max(1, Math.min(4, input.imageCount ?? 1))
+  const styleLine = input.styleName ? `
+[风格] ${input.styleName}` : ""
+  const ratioLine = input.aspectRatio ? `
+画面比例：${input.aspectRatio}` : ""
+  const promptText = `${input.description}${styleLine}${ratioLine}`
+
+  // 参数稳定哈希 → 幂等键（R1：重复点击重放，不重复扣费）
+  const { createHash } = await import("node:crypto")
+  const paramDigest = createHash("sha1")
+    .update(
+      JSON.stringify({
+        k: "studio-prompt",
+        a: actorId,
+        d: input.description,
+        j: jobType,
+        m: modelId,
+        c: count,
+        r: input.resolution ?? "",
+        s: input.styleName ?? "",
+        du: input.durationSec ?? 0,
+        ar: input.aspectRatio ?? "",
+      }),
+    )
+    .digest("hex")
+    .slice(0, 16)
+
+  const providerOptions: Record<string, unknown> = {
+    model: modelId,
+    ...(input.resolution ? { resolution: input.resolution } : {}),
+    ...(input.styleName ? { style: input.styleName } : {}),
+    ...(isVideo && input.durationSec ? { durationSec: input.durationSec } : {}),
+    ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
+  }
+
+  const jobs: Array<{ id: string; status: string; idempotencyKey: string }> = []
+  for (let variant = 1; variant <= count; variant++) {
+    const { job } = await enqueueGenerationJob(workspaceId, actorId, {
+      jobType,
+      prompt: promptText,
+      idempotencyKey: `studio:prompt:${paramDigest}:${variant}`,
+      ...(providerOptions ? { providerOptions } : {}),
+    })
+    jobs.push({ id: job.id, status: job.status, idempotencyKey: job.idempotencyKey })
+  }
+
+  await recordContentFactoryAudit({
+    workspaceId,
+    actorId,
+    action: AuditAction.GROWTH_STUDIO_RUN_CREATE,
+    entityType: "generation_job",
+    entityId: jobs[0]?.id ?? "prompt-run",
+    keyInput: {
+      mode: input.mode,
+      jobType,
+      modelId,
+      count,
+      resolution: input.resolution ?? null,
+      styleName: input.styleName ?? null,
+      durationSec: input.durationSec ?? null,
+      aspectRatio: input.aspectRatio ?? null,
+      description: input.description,
+    },
+    metadata: { jobs: jobs.map((job) => ({ id: job.id, idempotencyKey: job.idempotencyKey })) },
+    riskLevel: "low",
+    detail: `营销工作室直生成：${jobType} × ${count}（model=${modelId}，幂等键 studio:prompt:${paramDigest}:*）`,
+  })
+
+  return {
+    campaignId: "",
+    scriptId: "",
+    scriptStatus: "approved",
+    shotCount: jobs.length,
+    generatable: true,
+    blockers: [],
+    alternativeBriefs: [],
+  }
+}
+
 // ─── 模式分发 ────────────────────────────────────────────────
 
 /** 三种入口共享同一 run 快照契约与两键审批红线 */
@@ -740,6 +898,8 @@ export async function createStudioRun(
       return createStudioViralRun(workspaceId, actorId, input)
     case "product_link":
       return createStudioProductLinkRun(workspaceId, actorId, input)
+    case "prompt":
+      return createStudioPromptRun(workspaceId, actorId, input)
   }
 }
 
@@ -760,7 +920,7 @@ export async function studioGenerate(
   workspaceId: string,
   actorId: string,
   scriptId: string,
-  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string },
+  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number },
 ): Promise<StudioGenerateResult> {
   const script = await prisma.videoScript.findFirst({
     where: { id: scriptId, workspaceId, status: { not: null } },
@@ -796,13 +956,14 @@ export async function studioGenerate(
   // 出图模型 / 每镜头数量（Command Bar 选择器透传；modelId 必须在目录内，防自由字符串）
   const imageCount = Math.max(1, Math.min(4, options?.imageCount ?? 1))
   const modelId =
-    options?.modelId && isStudioImageModelId(options.modelId) ? options.modelId : undefined
+    options?.modelId && isKnownStudioModelId(options.modelId) ? options.modelId : undefined
   const providerOptions =
-    modelId || options?.resolution || options?.styleName
+    modelId || options?.resolution || options?.styleName || options?.durationSec
       ? {
           ...(modelId ? { model: modelId } : {}),
           ...(options?.resolution ? { resolution: options.resolution } : {}),
           ...(options?.styleName ? { style: options.styleName } : {}),
+          ...(options?.durationSec ? { durationSec: options.durationSec } : {}),
         }
       : undefined
 
@@ -846,6 +1007,7 @@ export async function studioGenerate(
       modelId: modelId ?? null,
       resolution: options?.resolution ?? null,
       styleName: options?.styleName ?? null,
+      durationSec: options?.durationSec ?? null,
     },
     metadata: { jobType, jobs: jobs.map((job) => ({ id: job.id, shotId: job.shotId })) },
     riskLevel: "medium",
