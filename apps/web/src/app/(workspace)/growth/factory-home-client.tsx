@@ -26,7 +26,6 @@ import {
   refUrl,
   useMarketingReference,
   type ReferenceItem,
-  type UploadScope,
 } from "@/hooks/use-marketing-reference";
 import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
 import { HotReferenceVideoCard } from "@/components/growth/hot-reference-video-card";
@@ -43,12 +42,15 @@ import {
   templateTab,
   TEMPLATE_CATEGORY_META,
   type StudioRunResult,
+  type StudioTemplateRunContext,
 } from "@/components/studio/client";
 import {
   EMPTY_BRIEF,
   StudioComposer,
   type GalleryTab,
   type StudioBrief,
+  type UploadScope,
+  type MediaInitialTab,
 } from "@/components/studio/studio-composer";
 
 const ASSET_FILE_URL = (assetId: string) =>
@@ -91,19 +93,28 @@ export default function FactoryHomeClient() {
 
   const [runTemplate, setRunTemplate] = useState<StudioTemplateLite | null>(null);
   const [runDialogOpen, setRunDialogOpen] = useState(false);
+  /** 「调整重现」上下文：结果面板一键带产品/头像/描述重开复刻弹窗（优先于 Command Bar 预填） */
+  const [refineContext, setRefineContext] = useState<StudioTemplateRunContext | null>(null);
   const [viralOpen, setViralOpen] = useState(false);
   const [productLinkOpen, setProductLinkOpen] = useState(false);
   const [run, setRun] = useState<StudioRunResult | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
+  /** 统一结果对话框 · 无脚本链路上下文（{+}直生成 / 素材中心生成 tab 启动） */
+  const [promptJobs, setPromptJobs] = useState<Array<{ id: string; jobType: string }> | undefined>(undefined);
+  const [promptLabel, setPromptLabel] = useState<string | undefined>(undefined);
 
   const galleryRef = useRef<HTMLDivElement>(null);
   /** {+} 素材中心面板（直生成完成后自动打开「生成」tab） */
   const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
   const [panelScope, setPanelScope] = useState<UploadScope>("recent");
+  /** 素材中心初始 tab：直生成完成后定位「生成」tab（面板关闭即卸载，重开时重置为「上传」） */
+  const [mediaInitialTab, setMediaInitialTab] = useState<MediaInitialTab>("upload");
 
   /** 画廊排序因子：复刻次数（生成任务数）与卡片点击量 */
   const [replicaCounts, setReplicaCounts] = useState<Record<string, number>>({});
   const [clickCounts, setClickCounts] = useState<Record<string, number>>({});
+  /** 营销指引回流（闭环批次 C）：按归因聚合的模板表现分（转化/线索/曝光），排序最高因子 */
+  const [performanceScores, setPerformanceScores] = useState<Record<string, { views: number; conversions: number; score: number }>>({});
   /** 收藏（落库 studio_template_favorites） */
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
@@ -113,14 +124,17 @@ export default function FactoryHomeClient() {
     void (async () => {
       try {
         const [statsRes, favRes] = await Promise.all([
-          contentFactoryFetch<{ replicaCounts: Record<string, number>; clickCounts: Record<string, number> }>(
-            "/api/growth/studio/gallery-stats",
-          ),
+          contentFactoryFetch<{
+            replicaCounts: Record<string, number>;
+            clickCounts: Record<string, number>;
+            performanceScores: Record<string, { views: number; conversions: number; score: number }>;
+          }>("/api/growth/studio/gallery-stats"),
           contentFactoryFetch<{ templateIds: string[] }>("/api/growth/studio/favorites"),
         ]);
         if (cancelled) return;
         setReplicaCounts(statsRes.replicaCounts ?? {});
         setClickCounts(statsRes.clickCounts ?? {});
+        setPerformanceScores(statsRes.performanceScores ?? {});
         setFavoriteIds(new Set(favRes.templateIds ?? []));
       } catch {
         // 统计/收藏加载失败不阻塞画廊
@@ -259,13 +273,17 @@ export default function FactoryHomeClient() {
       .sort((a, b) => {
         const idA = a.kind === "template" ? a.row.id : (a.item.templateCode ?? a.item.file ?? "");
         const idB = b.kind === "template" ? b.row.id : (b.item.templateCode ?? b.item.file ?? "");
+        // 营销指引回流因子（闭环批次 C）：真实表现分最高优先
+        const perfDiff =
+          (performanceScores[idB]?.score ?? 0) - (performanceScores[idA]?.score ?? 0);
+        if (perfDiff !== 0) return perfDiff;
         const replicaDiff = (replicaCounts[idB] ?? 0) - (replicaCounts[idA] ?? 0);
         if (replicaDiff !== 0) return replicaDiff;
         const clickDiff = (clickCounts[idB] ?? 0) - (clickCounts[idA] ?? 0);
         if (clickDiff !== 0) return clickDiff;
         return dailyHash(idA) - dailyHash(idB);
       });
-  }, [galleryItems, category, favoriteIds, replicaCounts, clickCounts, dailyHash]);
+  }, [galleryItems, category, favoriteIds, replicaCounts, clickCounts, performanceScores, dailyHash]);
 
   const handleBriefChange = useCallback((patch: Partial<StudioBrief>) => {
     setBrief((prev) => ({ ...prev, ...patch }));
@@ -301,15 +319,17 @@ export default function FactoryHomeClient() {
         durationSec: isVideo ? brief.durationSec : undefined,
         aspectRatio: brief.aspectRatio,
       });
-      toast.success(`已提交生成 ${run.shotCount} 个作品 · 完成后可在「素材中心 → 生成」查看`);
-      setPanelScope("generations");
-      setMediaPanelOpen(true);
+      toast.success(`已提交生成 ${run.shotCount} 个作品 · 结果将在对话框内交付`);
+      setPromptJobs(undefined);
+      setPromptLabel(undefined);
+      setRun(run);
+      setResultOpen(true);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "生成提交失败，请稍后再试");
     } finally {
       setStartBusy(false);
     }
-  }, [brief, tab, setPanelScope]);
+  }, [brief, tab]);
 
   const openTemplate = useCallback((row: StudioTemplateLite) => {
     setRunTemplate(row);
@@ -326,6 +346,50 @@ export default function FactoryHomeClient() {
     setRun(null);
     galleryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  /** {+} 素材中心生成 tab → 在统一结果对话框中集中查看（判优/抽卡/保存发布） */
+  const handleOpenResults = useCallback(
+    (jobs: Array<{ id: string; jobType: string }>, label: string) => {
+      setMediaPanelOpen(false);
+      setPromptJobs(jobs);
+      setPromptLabel(label);
+      setRun({
+        campaignId: "",
+        campaignStatus: "",
+        briefId: "",
+        briefAngle: label,
+        scriptId: "",
+        scriptStatus: "approved",
+        shotCount: jobs.length,
+        generatable: true,
+        blockers: [],
+        alternativeBriefs: [],
+      });
+      setResultOpen(true);
+    },
+    [],
+  );
+
+  /** 「调整重现」：关闭结果面板，带复刻上下文重开复刻弹窗（图生图闭环回路） */
+  const handleRefine = useCallback(
+    (current: StudioRunResult) => {
+      setResultOpen(false);
+      setRun(null);
+      const ctx = current.runContext;
+      if (ctx?.mode === "template") {
+        const row = templates?.find((template) => template.id === ctx.templateId);
+        if (row) {
+          setRunTemplate(row);
+          setRefineContext(ctx);
+          setRunDialogOpen(true);
+          return;
+        }
+      }
+      // 上下文缺失（病毒改编/产品链接 run 或模板已下架）→ 回画廊重新选择
+      galleryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [templates],
+  );
 
   /**
    * 品牌系统素材（{+} 知识库品牌系统）真实注入通道：
@@ -401,6 +465,8 @@ export default function FactoryHomeClient() {
           onMediaPanelOpenChange={setMediaPanelOpen}
           panelScope={panelScope}
           onPanelScopeChange={setPanelScope}
+          mediaInitialTab={mediaInitialTab}
+          onOpenResults={handleOpenResults}
         />
 
         {/* 或从这里开始：病毒广告改编（图3）/ 产品链接一键视频（图4） */}
@@ -655,6 +721,11 @@ export default function FactoryHomeClient() {
                         </Badge>
                       ) : null}
                       {videoFile ? <VideoIcon className="size-3 text-white/80" /> : null}
+                      {(performanceScores[row.id]?.conversions ?? 0) > 0 ? (
+                        <span className="rounded bg-brand px-1 py-px text-[9px] font-medium text-white">
+                          高转化
+                        </span>
+                      ) : null}
                       {row.aspectRatio ? (
                         <span className="text-[10px] text-white/80">{row.aspectRatio}</span>
                       ) : null}
@@ -680,11 +751,16 @@ export default function FactoryHomeClient() {
       <TemplateRunDialog
         template={runTemplate}
         open={runDialogOpen}
-        onOpenChange={setRunDialogOpen}
+        onOpenChange={(next) => {
+          setRunDialogOpen(next);
+          if (!next) setRefineContext(null);
+        }}
         onRunCreated={handleRunCreated}
-        initialDescription={composedDescription}
-        initialProductId={brief.productId ?? ""}
-        initialAvatarAssetId={brief.avatarAssetId ?? ""}
+        moreTemplates={templates ?? []}
+        onSelectTemplate={(row) => setRunTemplate(row)}
+        initialDescription={refineContext?.description ?? composedDescription}
+        initialProductId={refineContext?.productId ?? brief.productId ?? ""}
+        initialAvatarAssetId={refineContext?.avatarAssetId ?? brief.avatarAssetId ?? ""}
         initialAspectRatio={brief.aspectRatio}
         initialModelId={tab === "image" ? brief.modelId : brief.videoModelId}
         initialImageCount={brief.imageCount}
@@ -710,13 +786,24 @@ export default function FactoryHomeClient() {
       <ResultDialog
         run={run}
         open={resultOpen}
-        onOpenChange={setResultOpen}
+        onOpenChange={(next) => {
+          setResultOpen(next);
+          if (!next) {
+            setPromptJobs(undefined);
+            setPromptLabel(undefined);
+          }
+        }}
         onNewRun={handleNewRun}
+        onRefine={handleRefine}
+        promptJobs={promptJobs}
+        contextLabel={promptLabel}
         modelId={brief.modelId}
+        videoModelId={brief.videoModelId}
         imageCount={brief.imageCount}
         resolution={brief.resolution}
         styleName={brief.styleName ?? undefined}
         durationSec={brief.durationSec}
+        aspectRatio={brief.aspectRatio}
       />
     </div>
   );

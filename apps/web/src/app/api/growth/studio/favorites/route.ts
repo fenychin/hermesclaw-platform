@@ -8,12 +8,21 @@ import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { prisma } from "@/lib/prisma"
 
+/** 收藏是用户级数据：缺 userId 一律 401，禁止回落共享桶（防跨用户收藏混淆） */
+function requireUserId(ctx: WorkspaceContext): string | null {
+  return ctx.userId?.trim() || null
+}
+
 export const GET = withRBAC(async (
   _req: Request,
   ctx: WorkspaceContext,
 ) => {
+  const userId = requireUserId(ctx)
+  if (!userId) {
+    return Response.json({ success: false, error: "未登录，无法读取收藏" }, { status: 401 })
+  }
   const rows = await prisma.studioTemplateFavorite.findMany({
-    where: { workspaceId: ctx.workspaceId, userId: ctx.userId },
+    where: { workspaceId: ctx.workspaceId, userId },
     select: { templateId: true, createdAt: true },
     orderBy: { createdAt: "desc" },
   })
@@ -27,6 +36,10 @@ export const POST = withRBAC(async (
   req: Request,
   ctx: WorkspaceContext,
 ) => {
+  const userId = requireUserId(ctx)
+  if (!userId) {
+    return Response.json({ success: false, error: "未登录，无法收藏" }, { status: 401 })
+  }
   const body = (await req.json().catch(() => null)) as { templateId?: string } | null
   const templateId = body?.templateId?.trim()
   if (!templateId) {
@@ -36,7 +49,7 @@ export const POST = withRBAC(async (
   const where = {
     workspaceId_userId_templateId: {
       workspaceId: ctx.workspaceId,
-      userId: ctx.userId,
+      userId,
       templateId,
     },
   }
@@ -46,7 +59,7 @@ export const POST = withRBAC(async (
     return Response.json({ success: true, data: { templateId, favorited: false } })
   }
   await prisma.studioTemplateFavorite.create({
-    data: { workspaceId: ctx.workspaceId, userId: ctx.userId, templateId },
+    data: { workspaceId: ctx.workspaceId, userId, templateId },
   })
   return Response.json(
     { success: true, data: { templateId, favorited: true } },

@@ -9,18 +9,67 @@
  * 空态引导回工作台开始创作。
  */
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import AssetsClient from "../assets/page-client";
+import GenerationJobsClient from "../generation-jobs/page-client";
+import { BillingPanel } from "./billing-panel";
 import {
-  Clapperboard, Coins, FolderKanban, Loader2, RotateCcw,
+  Clapperboard, FolderKanban, Loader2, RotateCcw,
   AlertTriangle, CheckCircle2, PlayCircle, Ban, ChevronRight,
+  Library, ListChecks, Coins,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/hooks/use-user";
+import { cnyFromUsdBase, formatCny } from "@/lib/studio-billing";
 import type { FactoryProjectsOverview, FactoryProjectRow } from "@/lib/server/growth/projects-service";
+
+/** 内部页签（2026-09-30 重组）：素材库 / 生成队列 并入项目管理 */
+const PROJECT_TABS = [
+  { key: "projects", label: "项目列表", icon: FolderKanban },
+  { key: "assets", label: "素材库", icon: Library },
+  { key: "jobs", label: "生成队列", icon: ListChecks },
+  { key: "billing", label: "消耗核算", icon: Coins },
+] as const;
+
+type ProjectTab = (typeof PROJECT_TABS)[number]["key"];
+
+function ProjectsTabBar({ tab }: { tab: ProjectTab }) {
+  const router = useRouter();
+  return (
+    <div className="mt-4 flex items-center gap-1 rounded-lg bg-accent/40 p-1">
+      {PROJECT_TABS.map((item) => {
+        const active = tab === item.key;
+        const Icon = item.icon;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() =>
+              router.replace(item.key === "projects" ? "/growth/projects" : `/growth/projects?tab=${item.key}`)
+            }
+            className={cn(
+              "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs transition-colors",
+              active
+                ? "bg-background font-medium text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-3.5" />
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ProjectsClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = (searchParams.get("tab") ?? "projects") as ProjectTab;
+
+
   const workspaceId = useUser((s) => s.workspaceId);
   const [data, setData] = useState<FactoryProjectsOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,6 +95,33 @@ export default function ProjectsClient() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // 并入页签（hooks 之后条件渲染，避免 rules-of-hooks 违规）：
+  // 素材库 / 生成队列整页复用既有客户端，顶部页签条统一导航
+  if (tab === "assets") {
+    return (
+      <>
+        <ProjectsTabBar tab="assets" />
+        <AssetsClient />
+      </>
+    );
+  }
+  if (tab === "jobs") {
+    return (
+      <>
+        <ProjectsTabBar tab="jobs" />
+        <GenerationJobsClient />
+      </>
+    );
+  }
+  if (tab === "billing") {
+    return (
+      <>
+        <ProjectsTabBar tab="billing" />
+        <BillingPanel />
+      </>
+    );
+  }
+
   return (
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-4 py-6">
       {/* 顶栏：标题 + 刷新（导航已下沉到侧边栏） */}
@@ -55,6 +131,7 @@ export default function ProjectsClient() {
           {loading ? <Loader2 className="mr-1 size-4 animate-spin" /> : <RotateCcw className="mr-1 size-4" />} 刷新
         </Button>
       </div>
+      <ProjectsTabBar tab="projects" />
 
       {loading && !data ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
@@ -73,7 +150,7 @@ export default function ProjectsClient() {
             <KpiCard label="已完成" value={String(data.completed)} tone="success" />
             <KpiCard label="失败" value={String(data.failed)} tone={data.failed > 0 ? "danger" : "muted"} />
             <KpiCard label="已发布" value={String(data.publishedCount)} />
-            <KpiCard label="累计成本" value={`$${data.totalCost.toFixed(2)}`} />
+            <KpiCard label="累计成本" value={formatCny(cnyFromUsdBase(data.totalCost))} />
           </div>
 
           {/* 项目表格 */}
@@ -123,7 +200,18 @@ function ProjectRow({ row, onOpen }: { row: FactoryProjectRow; onOpen: () => voi
       </td>
       <td className="max-w-[260px] px-3 py-2.5">
         <div className="truncate" title={row.cta || undefined}>{row.cta || "—"}</div>
-        <div className="font-mono text-[10px] text-muted-foreground">{row.workflowRunId.slice(0, 18)}…</div>
+        <div className="min-w-0">
+          {row.source === "studio" ? (
+            <>
+              <span className="block truncate text-[11px] font-medium text-brand" title={row.label}>
+                {row.label ?? "营销工作室战役"}
+              </span>
+              <span className="block truncate font-mono text-[10px] text-muted-foreground">{row.scriptId?.slice(0, 14)}…</span>
+            </>
+          ) : (
+            <span className="block font-mono text-[10px] text-muted-foreground">{row.workflowRunId.slice(0, 18)}…</span>
+          )}
+        </div>
         {row.errorMessage && (
           <div className="mt-0.5 truncate text-[10px] text-danger" title={row.errorMessage}>{row.errorMessage}</div>
         )}
@@ -135,7 +223,7 @@ function ProjectRow({ row, onOpen }: { row: FactoryProjectRow; onOpen: () => voi
       <td className="hidden px-3 py-2.5 tabular-nums sm:table-cell">
         {row.masterDurationSec != null ? `${Math.round(row.masterDurationSec)}s` : "—"}
       </td>
-      <td className="hidden px-3 py-2.5 tabular-nums sm:table-cell">${row.cost.toFixed(2)}</td>
+      <td className="hidden px-3 py-2.5 tabular-nums sm:table-cell">{formatCny(cnyFromUsdBase(row.cost))}</td>
       <td className="hidden px-3 py-2.5 md:table-cell">
         {row.publishedPlatforms.length > 0
           ? <span className="text-success">{row.publishedPlatforms.join(" · ")}</span>

@@ -797,3 +797,39 @@
 
 - **决策跟踪 2026-09-03（Phase 3 P3-4，M11 三阶段治理收口）**：staging/canary 收口 + 上线决策 + M12 移交完成，交付物 `docs/m11-phase3-staging-canary-report.md`——① **staging 全链路（本机可执行面）**：B 系列 + capability-binding 77/77（forge 12 + distill 15 + continuity 18 + 路由 b3 8 + b4 11 + binding 13）、test:kernel 1729/1729（94 文件，含五契约 Pact 断言与契约自测试）、test:boundary 32/32 命中（2 文件 import 期失败为 pre-existing 环境性，intent-service DEEPSEEK 解析，与 B1/B2 基线一致，tsc 全绿佐证非本批回归）、typecheck 5 tasks、check:boundaries 0 errors；chat 记忆读写真实链路验证（断链终态观测）为部署主机项 V-05；② **canary 阈值定稿**（DoD「阈值 canary 前定稿」达成）：remote 成功率 > 0.90 / errorRate < 0.05 / 降级触发率红线 0.15 / hermes 内存 ≤ 1536M（D2 上限内）/ 读写延迟 P95 ≤ 3s（timeout 30s 的 10%）/ 窗口 24h / 流量 10% 起步——全部溯源 canary compose kernel DEFAULT_CANARY_THRESHOLDS 先例；采集/判定命令在报告 §3.3 备妥（含 hermes.remote.unreachable 审计计数 + docker stats 水位）；③ **上线决策（C.5 体例）**：**GO（批准上线，附条件）**——条件①部署主机核验清单 V-01~V-08 全部通过（V-01 起停 / V-02 app→hermes 连通 / V-03 断电重启 volume 完整 / V-04 降级回归实机演练 / V-05 remote success 首次观测留痕 / V-06 digest 锚定真实回填（禁止本地构造）/ V-07 类生产测试复跑 / V-08 canary 24h 窗口），条件②canary 不触发 abort 红线；五项前置证据全绿（P0-002 关闭 + 降级协议验证 + R3 修正 + 本机测试面 + R5 安全回滚点）；NO-GO 回退预案常备（移除服务恢复原 env，降级协议兜底用户无感）；④ **M12 移交清单无悬空**：18 项全部有归属——记忆专项 3（Supermemory SDK 0% / 生产端点部署已根治 / MemoryAccessLog 接线）+ 全仓 sweep 15（向量检索升级、M6b/M7 措辞复核、leaseMode 枚举、Session Triad、无调用方 adapter 三项、DevicePair、ephemeral 租约、企微加密回调、hermes cron Prisma 化、receipt 完整核验、circuit breaker、Skill 资产库、sessions 多表融合、proxy 认证复核、_sessionId 租约接线）；memory-adapter 头注 M12 议题 2 同步更新为已完成（P3-4 上线决策 GO）；⑤ **治理收口**：#018 Phase 3 决策跟踪（本条）+ 计划文档总验收清单双落盘，M11 Phase 1/2/3 三阶段全部收口；门禁终态四项（test:kernel 全绿 + boundaries 0 errors + typecheck 通过 + Pact 全绿）本批实测达成；总清单仅余「断链根治终态证明」（生产 remote success 首次真实观测留痕）待 V-05 执行后勾选闭环。
 
+
+## #019 | 2026-09-25 | Studio 图生图/图生视频双真实 Provider + 生成 Harness（模型感知路由）
+
+- **触发需求**：复刻模板生成器「100% 复刻」拍板（2026-09-25）：① Command Bar 选定 GPT Image 2.5 Flare（图生图）/ Seedance 2.5 Edit（图生视频）必须真实生效（此前被智谱 Provider 前缀白名单静默回落 cogview-4/cogvideox-3）；② 复刻 prompt 从「营销创意简报」重写为「角色索引化复刻指令」；③ 模板自身比例/时长为复刻保真真相源；④ 参考图按镜头类型动态排序（talking_head 头像优先 / product_closeup 不带头像）。
+
+- **上游版本**：OpenAI Images API（`/v1/images/edits` multipart 多参考图 + `/v1/images/generations`，`OPENAI_API_KEY`）；火山方舟 ModelArk 内容生成任务（`/api/v3/contents/generations/tasks` 创建/轮询/下载，`BYTEPLUS_ARK_API_KEY`，与既有 `byteplus-video-connector` 同一端点与认证约定）。
+
+- **审查结论**：UIRR 1-4 层无行业包/Harness 治理对象/上游接口可承载 studio 生成管线的供应商路由与参考策略（studio 属 apps/web 内容工厂域）；L5 层 `byteplus-video-connector` 仅 create 无轮询/下载且零调用方（L2 占位），不满足 GenerationProvider 三接口契约（supportedJobTypes/estimateCost/generate），故新建 Provider 而非改造调用它；`composeStudioReferenceAssetIds`（v3.44 批次引入）与逐镜头角色排序构成双轨，按 §12.2.3 收敛单源至 `orderReferencesForShot` 后删除。
+
+- **兜底方案**：🆕 ① `providers/openai-images-provider.ts`（gpt-image* 家族，images/edits multipart 附加多参考图，b64_json/url 双响应路径，size=aspectRatio 映射、quality=resolution 映射）；② `providers/byteplus-seedance-provider.ts`（seedance* 家族，创建→轮询→下载三跳，content 数组 image_url 按序附参考图 data URL，duration 钳 3-12s、ratio 透传）；③ `studio-generation-harness.ts`（版本化治理对象：modelRouting 前缀路由表 + referenceStrategy 逐镜头角色序 + replication.directive 复刻指令模板 + gates 凭据缺失降级门控；`STUDIO_GENERATION_HARNESS` env JSON 热覆盖，生效版本写入 GenerationJob.inputSnapshot.harnessVersion）；④ orchestrator 四级路由：显式 providerId > 目录模型路由 > GENERATION_PROVIDER_{JOBTYPE} env > deterministic-mock；`GenerationJob.model` 落库口径改为「路由命中 = 所选目录模型」（账目/追溯真源），estimateCost 接 providerOptions 按目录价单源计价；⑤ 复刻指令以 `[复刻指令]` 标记幂等重写分镜 generationPrompt（同脚本反复编排不叠加）。凭据缺失降级：路由命中但无 key 时按 harness.gates 回落 env/mock 链并留 fallbackReason=credentials-missing（dev 演示流不破坏；关门控即 fail-fast 503）。
+
+- **退出条件**：OpenAI/ModelArk 任一上游发生破坏性 API 变更且无法在 Provider 适配层兼容时，回 §12.5 自研评审；studio-models 目录扩充新家族（nano-banana/seedream/minimax 等）时按本决策的 provider 前缀模式扩展路由表，禁止绕过 harness 直连。
+
+- **决策人**：Workspace OWNER（2026-09-25 拍板「按上传产品图和更换头像 100% 复刻参考模板 + 动态 harness 工程控制」）
+
+- **决策跟踪**：门控基线 vitest 632 全绿 + typecheck 0 errors（本批新增 harness/双 Provider/路由单测与门控 live 测试，key 就位后跑 [LIVE] 用例）；每 6 个月 review 一次。
+
+## #020 | 2026-09-29 | 营销工作室全链路闭环：发布→监测/项目收敛→指引回流
+
+- **触发需求**：营销工作室 8 入口数据链审查（2026-09-29）裁决——「模板参考→内容生成→内容发布→流量监控→营销指引」五段闭环中四断点必须修复：①发布中心完成任务不落 ActionReceipt，流量监测（按 `social.publish.*` 前缀过滤）完全看不见 studio 发布；②项目管理只聚合旧 workflow 域表；③gallery 排序不消费归因表现数据；④复盘指标回流仅手工 CSV。
+
+- **上游版本**：站内域收敛，无外部上游。复用既有：`storeReceipt`（receipt-store §3.4 证据链单源）、`monitor-service`/`projects-service` 既有聚合骨架、`PerformanceMetric.attribution` 冻结归因（M5 #attribution-resolver）、`syncMockMetrics`（DeterministicMock 幂等 upsert）。
+
+- **审查结论**：UIRR L5 层命中即改造，禁止新增第三套聚合（§12.2.3）。双轨处置：monitor/projects 双域**合并显示**（studio 行带 source 徽章、legacy 行为不变），不迁库不删表（旧域 schema 迁移另立 HEP）。
+
+- **兜底方案**：🆕 ① `completePublishTask`/`failPublishTask` 补落 ActionReceipt（connectorId=`social.publish.<channel>` 对齐监测过滤口径，幂等键含 retryCount 防重试撞唯一约束，回执失败不回滚已提交状态仅留痕）；② `monitor-service.getStudioPublishedRuns`（PublishTask→Script→GenerationJob 双域 run 卡 + KPI 成本合并）；③ `projects-service.getStudioProjectRows`（域判别=VideoScript.status 非空，Campaign→Jobs→PublishTask 聚合）+ `getStudioProjectDetail`（详情路由双域分支）；④ `gallery-stats` 增 `performanceScores`（按 attribution.templateId 聚合转化×20+线索×5+曝光/100，只读聚合不触发自动策略），画廊排序因子升级为表现>复刻>点击>轮换 + 「高转化」角标；⑤ cron `/api/cron/growth-metrics-sync`（每日 syncMockMetrics 幂等回流 PUBLISHED 任务指标，`maintenance.growth-metrics-sync.completed` 审计，vercel.json+docker/crontab 双注册）。
+
+- **退出条件**：真实平台 API 接入后 cron provider 替换（syncMockMetrics → 真实 fetcher）；旧 workflow 域退役时双域合并可简化为单源。
+
+- **决策人**：Workspace OWNER（2026-09-29「执行」拍板四批次修复计划）
+
+- **决策跟踪**：门禁 vitest 712 通过（含新增 monitor 3 + projects 3 + gallery-stats 2 + publish 回执 2 断言）/ typecheck 0 / lint 0；浏览器 E2E 实证项目管理 studio 行 + 流量监测「工作室·已发布」run 卡。每 6 个月 review。
+
+- **决策跟踪 2026-09-29（统一结果对话框）**：四入口输出集中到一个结果交付对话框（用户拍板「快速判优/抽卡/继续优化/保存发布」）——① `createStudioPromptRun` 返回 `jobs`（无脚本链路统一上下文）；② [result-dialog.tsx 全量重写](apps/web/src/components/studio/result-dialog.tsx)：脚本链路按 scriptId 轮询 / 无脚本按 jobIds 轮询，按镜头分组网格（多变量标注「点击抽卡」），抽卡=点击选中（每镜头一选、默认自动选首个成功品、紫环高亮），卡片级预览/收藏（DB）/下载，底部「调整重现/换个再来/重新生成失败/采纳战役/保存到发布中心(N)」；③ 保存发布 scriptless 分支自动补工作区默认 BrandKit（过品牌门禁）+ 过滤已归档死链资产（E2E 实证：门禁全过 → DRAFT → PUBLISH_REVIEW 审批提交 → 按钮转「已提交审批·点击打包」）；④ {+} 生成 tab 增「在结果对话框查看」入口（onOpenResults 属性链）。复用：publishing 三步流（创建/审批/导出）、media-favorites、generation-jobs 轮询；UIRR 结论 L5 复用为主，无新增第三套聚合。
+
+- **决策跟踪 2026-09-30（消耗独立核算 · RMB 现金透明化）**：用户拍板（汇率 7.2 / 损耗 20% / 仅透明展示不含余额扣减）——① 🆕 `lib/studio-billing.ts` 计价单源：结算单价 = 目录 officialPriceUsd × 汇率 × (1+20% 损耗)，STUDIO_USD_TO_CNY/STUDIO_OVERHEAD_RATE env 覆盖（服务端），`formatCny` 统一口径；② GenerationJob.inputSnapshot.billing 冻结快照（fxRate/overheadRate/unitOfficialUsd/unitCny/count/totalCny，写后禁 update），落库 USD 基准与预算熔断零改动，RMB 全部换算派生（历史任务 cnyFromUsdBase 回补）；③ 展示四层：Command Bar 模型选择器（积分口径→¥单价/张·条 + 含 20% 损耗标注）、复刻弹窗数量区（¥单价·本次小计）、病毒/链接弹窗 Step2 单价说明、统一结果对话框（生成前预估 = 分镜×数量×单价；生成后实际消耗徽章 = ΣactualCost 换算）；④ 🆕 `/api/growth/studio/billing/summary`（快照优先/USD 回补、按模型/入口/月份聚合 + 计价参数披露）+ 项目管理第四页签「消耗核算」（KPI/分布/月度/流水 50 条）；⑤ 生成队列/监测/项目列表成本列全部 ¥ 化。复用：studio-models 目录价唯一真源、GenerationJob 快照机制、项目管理页签架构、监测/项目聚合骨架；UIRR 结论 L5 复用为主 + 计价单源/summary/核算页签（纯站内展示层）。测试：billing 7 + summary 3 + orchestrator billing 快照断言；门禁 vitest 715+、typecheck 0、lint 0；E2E 实证模型选择器 ¥1.64/0.95/0.43/1.21（公式精确）、核算页签 KPI ¥15.55（含历史回补）与流水、复刻弹窗「¥1.64/张·本次 ¥1.64」。

@@ -20,6 +20,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { cnyFromUsdBase, formatCny } from "@/lib/studio-billing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -342,7 +343,7 @@ export default function GenerationJobsClient() {
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                   {job.costEstimate !== null ? (
                     <span className="text-xs text-muted-foreground">
-                      预估成本 {job.costEstimate}
+                      预估成本 {formatCny(cnyFromUsdBase(job.costEstimate ?? 0))}
                     </span>
                   ) : null}
                   {toJsonArray(job.outputAssetIds).length > 0 ? (
@@ -513,7 +514,7 @@ export default function GenerationJobsClient() {
                   {detailJob.model ? ` · ${detailJob.model}` : ""}
                 </DetailField>
                 <DetailField label="成本（预估 / 实际）">
-                  {detailJob.costEstimate ?? "—"} / {detailJob.actualCost ?? "—"}
+                  {formatCny(cnyFromUsdBase(detailJob.costEstimate ?? 0))} / {formatCny(cnyFromUsdBase(detailJob.actualCost ?? 0))}
                 </DetailField>
                 <DetailField label="重试次数">{detailJob.retryCount}</DetailField>
                 <DetailField label="幂等键">

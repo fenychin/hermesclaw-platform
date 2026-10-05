@@ -8,7 +8,12 @@ import { recordContentFactoryAudit } from "../audit"
 import { assertScriptGeneratable } from "../script-factory-service"
 import { createAsset } from "../asset-service"
 import { NEGATIVE_PROMPT_BASE } from "../prompt-compiler"
-import { DETERMINISTIC_MOCK_PROVIDER_ID, MOCK_GENERATION_MODEL } from "../generation-provider"
+import {
+  DETERMINISTIC_MOCK_PROVIDER_ID,
+  MOCK_GENERATION_MODEL,
+  deterministicMockProvider,
+} from "../generation-provider"
+import { enqueueGenerationJobSchema } from "../generation-orchestrator"
 import {
   cancelGenerationJob,
   enqueueGenerationJob,
@@ -29,6 +34,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     videoScript: { findFirst: vi.fn() },
     actionReceipt: { findMany: vi.fn() },
+    asset: { findMany: vi.fn() },
   },
 }))
 vi.mock("../audit", () => ({ recordContentFactoryAudit: vi.fn() }))
@@ -37,6 +43,7 @@ vi.mock("@/lib/server/growth/media-storage", () => ({
   getMediaStorage: vi.fn(() => ({
     provider: "local",
     put: vi.fn(async () => ({ url: "/uploads/generation/mock-url", provider: "local" })),
+    get: vi.fn(async () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
   })),
 }))
 vi.mock("../script-factory-service", () => ({ assertScriptGeneratable: vi.fn() }))
@@ -45,6 +52,7 @@ vi.mock("../asset-service", () => ({ createAsset: vi.fn() }))
 const jobMock = vi.mocked(prisma.generationJob, true)
 const videoScriptMock = vi.mocked(prisma.videoScript, true)
 const actionReceiptMock = vi.mocked(prisma.actionReceipt, true)
+const assetMock = vi.mocked(prisma.asset, true)
 const auditMock = vi.mocked(recordContentFactoryAudit, true)
 const storeReceiptMock = vi.mocked(storeReceipt, true)
 const verifyReceiptHashMock = vi.mocked(verifyReceiptHash, true)
@@ -69,6 +77,9 @@ const SNAPSHOT_KEYS = [
   "templateId",
   "maxCostPerRun",
   "scriptVersionSnapshot",
+  "harnessVersion",
+  "modelRouting",
+  "billing",
 ].sort()
 
 function makeSnapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -165,6 +176,7 @@ beforeEach(() => {
   jobMock.updateMany.mockReset()
   videoScriptMock.findFirst.mockReset()
   actionReceiptMock.findMany.mockReset()
+  assetMock.findMany.mockReset()
   storeReceiptMock.mockResolvedValue(undefined)
   auditMock.mockResolvedValue(undefined)
 })
@@ -662,5 +674,321 @@ describe("listGenerationJobs / getGenerationJobDetail", () => {
     jobMock.findFirst.mockResolvedValueOnce(null)
 
     await expectAppError(getGenerationJobDetail(WS, "job-missing"), "GENERATION_JOB_NOT_FOUND", 404)
+  })
+})
+
+// ─── 图生图参考图（复刻模板闭环）：components assetId + 分镜 assetReferences 自动附加 ───
+
+describe("enqueueGenerationJobSchema components（assetId 契约）", () => {
+  it("assetId 项通过校验（fileUrl 可省略）", () => {
+    const parsed = enqueueGenerationJobSchema.safeParse({
+      jobType: "image",
+      prompt: PROMPT,
+      idempotencyKey: "idem-ref-0001",
+      components: [{ assetId: "asset-1" }, { fileUrl: "/uploads/a.png", kind: "product" }],
+    })
+    expect(parsed.success).toBe(true)
+  })
+
+  it("既无 fileUrl 也无 assetId → 校验失败", () => {
+    const parsed = enqueueGenerationJobSchema.safeParse({
+      jobType: "image",
+      prompt: PROMPT,
+      idempotencyKey: "idem-ref-0002",
+      components: [{ kind: "reference" }],
+    })
+    expect(parsed.success).toBe(false)
+  })
+})
+
+describe("enqueueGenerationJob 图生图参考图", () => {
+  function scriptWithReferences(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return makeScriptRow({
+      storyboard: [
+        {
+          shotId: "shot-1",
+          generationPrompt: "分镜一：车间全景推镜",
+          assetReferences: ["asset-cover", "asset-product"],
+        },
+      ],
+      ...overrides,
+    })
+  }
+
+  it("自动附加：scriptId+shotId + 分镜 assetReferences → components 盖章进快照 + 审计 referenceCount", async () => {
+    jobMock.findUnique.mockResolvedValueOnce(null)
+    videoScriptMock.findFirst.mockResolvedValueOnce(scriptWithReferences() as never)
+    jobMock.create.mockResolvedValueOnce(makeJobRow() as never)
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "image",
+      scriptId: "script-1",
+      shotId: "shot-1",
+      idempotencyKey: "idem-ref-0003",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.components).toEqual([
+      { assetId: "asset-cover", kind: "reference" },
+      { assetId: "asset-product", kind: "reference" },
+    ])
+    expect(auditMock.mock.calls[0][0]).toMatchObject({
+      metadata: expect.objectContaining({ referenceCount: 2 }),
+    })
+  })
+
+  it("voice/subtitle 不附加参考图（REFERENCE_JOB_TYPES 限定 image/video/cover）", async () => {
+    jobMock.findUnique.mockResolvedValueOnce(null)
+    videoScriptMock.findFirst.mockResolvedValueOnce(scriptWithReferences() as never)
+    jobMock.create.mockResolvedValueOnce(
+      makeJobRow({ jobType: "voice" }) as never,
+    )
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "voice",
+      scriptId: "script-1",
+      shotId: "shot-1",
+      idempotencyKey: "idem-ref-0004",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.components).toBeNull()
+  })
+
+  it("显式 components 优先，不被 assetReferences 覆盖", async () => {
+    jobMock.findUnique.mockResolvedValueOnce(null)
+    videoScriptMock.findFirst.mockResolvedValueOnce(scriptWithReferences() as never)
+    jobMock.create.mockResolvedValueOnce(makeJobRow() as never)
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "image",
+      scriptId: "script-1",
+      shotId: "shot-1",
+      components: [{ fileUrl: "data:image/png;base64,aGVsbG8=", kind: "product" }],
+      idempotencyKey: "idem-ref-0005",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.components).toEqual([
+      { fileUrl: "data:image/png;base64,aGVsbG8=", kind: "product" },
+    ])
+  })
+})
+
+describe("runGenerationJob 参考图解析", () => {
+  it("components.assetId → data URL 注入 Provider referenceImages（Mock SVG 角标 refs: 1）", async () => {
+    const generateSpy = vi.spyOn(deterministicMockProvider, "generate")
+    jobMock.findUnique.mockResolvedValueOnce(
+      makeJobRow({
+        inputSnapshot: makeSnapshot({
+          components: [{ assetId: "asset-1", kind: "reference" }],
+        }),
+      }) as never,
+    )
+    jobMock.updateMany.mockResolvedValue({ count: 1 })
+    createAssetMock.mockResolvedValue({ id: "asset-new-1" } as never)
+    assetMock.findMany.mockResolvedValueOnce([
+      {
+        id: "asset-1",
+        fileName: "product.png",
+        fileType: "image/png",
+        fileUrl: "/uploads/product.png",
+        purpose: "product_image",
+      },
+    ] as never)
+
+    await runGenerationJob("job-1")
+
+    await vi.waitFor(() => {
+      expect(auditMock.mock.calls.some((call) => call[0].action === AuditAction.GROWTH_JOB_SUCCEED)).toBe(true)
+    })
+    expect(generateSpy).toHaveBeenCalledTimes(1)
+    const input = generateSpy.mock.calls[0][0]
+    expect(input.referenceImages).toEqual([
+      {
+        assetId: "asset-1",
+        kind: "product_image",
+        dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
+      },
+    ])
+    generateSpy.mockRestore()
+  })
+
+  it("参考图读取失败单项跳过不阻断：referenceImages 空数组，任务照常 SUCCEEDED", async () => {
+    const generateSpy = vi.spyOn(deterministicMockProvider, "generate")
+    jobMock.findUnique.mockResolvedValueOnce(
+      makeJobRow({
+        inputSnapshot: makeSnapshot({
+          components: [{ assetId: "asset-missing", kind: "reference" }],
+        }),
+      }) as never,
+    )
+    jobMock.updateMany.mockResolvedValue({ count: 1 })
+    createAssetMock.mockResolvedValue({ id: "asset-new-2" } as never)
+    assetMock.findMany.mockResolvedValueOnce([] as never)
+
+    await runGenerationJob("job-1")
+
+    await vi.waitFor(() => {
+      expect(auditMock.mock.calls.some((call) => call[0].action === AuditAction.GROWTH_JOB_SUCCEED)).toBe(true)
+    })
+    expect(generateSpy.mock.calls[0][0].referenceImages).toEqual([])
+    generateSpy.mockRestore()
+  })
+})
+
+// ─── Studio 生成 Harness：目录模型感知路由（openai-images / byteplus-seedance）───
+
+describe("enqueueGenerationJob 模型感知路由", () => {
+  it("providerOptions.model=gpt-image-2-5-flare + key 就位 → 路由 openai-images，model 列落目录模型", async () => {
+    process.env.OPENAI_API_KEY = "sk-test"
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64")
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ data: [{ b64_json: png }] }), { status: 200 })),
+    )
+    jobMock.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        makeJobRow({
+          provider: "openai-images",
+          model: "gpt-image-2-5-flare",
+          inputSnapshot: makeSnapshot({
+            provider: "openai-images",
+            providerOptions: { model: "gpt-image-2-5-flare" },
+            modelRouting: { requested: "gpt-image-2-5-flare", routed: "gpt-image-2-5-flare", fallbackReason: null },
+          }),
+        }) as never,
+      )
+    jobMock.create.mockResolvedValueOnce(
+      makeJobRow({ provider: "openai-images", model: "gpt-image-2-5-flare" }) as never,
+    )
+    jobMock.updateMany.mockResolvedValue({ count: 1 })
+    createAssetMock.mockResolvedValue({ id: "asset-openai-1" } as never)
+
+    const result = await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "image",
+      prompt: PROMPT,
+      providerOptions: { model: "gpt-image-2-5-flare" },
+      idempotencyKey: "idem-route-0001",
+    })
+
+    expect(result.idempotentReplay).toBe(false)
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(createArgs.data.provider).toBe("openai-images")
+    expect(createArgs.data.model).toBe("gpt-image-2-5-flare")
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.harnessVersion).toContain("studio-harness")
+    expect(snapshot.modelRouting).toEqual({
+      requested: "gpt-image-2-5-flare",
+      routed: "gpt-image-2-5-flare",
+      fallbackReason: null,
+    })
+    // RMB 计费快照（目录基准价 × 汇率 × 1+损耗，每任务 1 张）
+    const billing = snapshot.billing as Record<string, unknown>
+    expect(billing).toMatchObject({ unitOfficialUsd: 0.11, fxRate: 7.2, overheadRate: 0.2, count: 1 })
+    expect(billing.unitCny).toBeCloseTo(0.9504, 4)
+
+    await vi.waitFor(() => {
+      expect(auditMock.mock.calls.some((call) => call[0].action === AuditAction.GROWTH_JOB_SUCCEED)).toBe(true)
+    })
+    vi.unstubAllGlobals()
+    delete process.env.OPENAI_API_KEY
+  })
+
+  it("凭据缺失（无 OPENAI_API_KEY）→ 按 harness.gates 降级 mock，fallbackReason=credentials-missing", async () => {
+    delete process.env.OPENAI_API_KEY
+    jobMock.findUnique.mockResolvedValueOnce(null)
+    jobMock.create.mockResolvedValueOnce(makeJobRow() as never)
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "image",
+      prompt: PROMPT,
+      providerOptions: { model: "gpt-image-2-5-flare" },
+      idempotencyKey: "idem-route-0002",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(createArgs.data.provider).toBe(DETERMINISTIC_MOCK_PROVIDER_ID)
+    expect(createArgs.data.model).toBe(MOCK_GENERATION_MODEL)
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.modelRouting).toEqual({
+      requested: "gpt-image-2-5-flare",
+      routed: null,
+      fallbackReason: "credentials-missing",
+    })
+  })
+
+  it("未接入家族（nano-banana-pro）→ fallbackReason=unknown-family，走 env/mock 链", async () => {
+    jobMock.findUnique.mockResolvedValueOnce(null)
+    jobMock.create.mockResolvedValueOnce(makeJobRow() as never)
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "image",
+      prompt: PROMPT,
+      providerOptions: { model: "nano-banana-pro" },
+      idempotencyKey: "idem-route-0003",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(createArgs.data.provider).toBe(DETERMINISTIC_MOCK_PROVIDER_ID)
+    const snapshot = createArgs.data.inputSnapshot as Record<string, unknown>
+    expect(snapshot.modelRouting).toMatchObject({ requested: "nano-banana-pro", routed: null, fallbackReason: "unknown-family" })
+  })
+
+  it("seedance-2-5-edit + key 就位 → 路由 byteplus-seedance（video 任务）", async () => {
+    process.env.BYTEPLUS_ARK_API_KEY = "ark-test"
+    const mp4 = Buffer.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32,
+    ])
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes("/contents/generations/tasks")) {
+          return new Response(JSON.stringify({ id: "task-x", status: "succeeded", content: { video_url: "https://cdn.test/v.mp4" } }), { status: 200 })
+        }
+        return new Response(mp4, { status: 200 })
+      }),
+    )
+    jobMock.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        makeJobRow({
+          jobType: "video",
+          provider: "byteplus-seedance",
+          model: "seedance-2-5-edit",
+          inputSnapshot: makeSnapshot({
+            jobType: "video",
+            provider: "byteplus-seedance",
+            providerOptions: { model: "seedance-2-5-edit" },
+          }),
+        }) as never,
+      )
+    jobMock.create.mockResolvedValueOnce(
+      makeJobRow({ jobType: "video", provider: "byteplus-seedance", model: "seedance-2-5-edit" }) as never,
+    )
+    jobMock.updateMany.mockResolvedValue({ count: 1 })
+    createAssetMock.mockResolvedValue({ id: "asset-seedance-1" } as never)
+
+    await enqueueGenerationJob(WS, ACTOR, {
+      jobType: "video",
+      prompt: PROMPT,
+      providerOptions: { model: "seedance-2-5-edit" },
+      idempotencyKey: "idem-route-0004",
+    })
+
+    const createArgs = jobMock.create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(createArgs.data.provider).toBe("byteplus-seedance")
+    expect(createArgs.data.model).toBe("seedance-2-5-edit")
+
+    await vi.waitFor(() => {
+      expect(auditMock.mock.calls.some((call) => call[0].action === AuditAction.GROWTH_JOB_SUCCEED)).toBe(true)
+    })
+    vi.unstubAllGlobals()
+    delete process.env.BYTEPLUS_ARK_API_KEY
   })
 })

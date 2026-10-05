@@ -1,9 +1,6 @@
-import GenerationJobsClient from "./page-client";
+import { redirect } from "next/navigation";
 
-export const metadata = {
-  title: "生成队列",
-};
-
+/** 生成队列已并入项目管理（2026-09-30 重组）：旧路由重定向到对应页签 */
 export default function GrowthGenerationJobsPage() {
-  return <GenerationJobsClient />;
+  redirect("/growth/projects?tab=jobs");
 }
