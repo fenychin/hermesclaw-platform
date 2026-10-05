@@ -15,9 +15,14 @@ import {
   createTemplate,
   createTemplateSchema,
 } from "@/lib/server/content-factory/template-service"
+// 2026-10-06：首启系统模板种子（工作区模板数为 0 时按 industry-packs YAML
+// 事实源幂等 upsert；此前种子只跑 prisma seed 的 ws-admin，真实工作区列表为空）
+import { ensureContentFactoryTemplatesSeeded } from "@/lib/server/content-factory/template-seed-ensure"
 
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const params = new URL(request.url).searchParams
+  // 首启 fallback：空工作区先种系统模板（fail-open，不阻断列表）
+  await ensureContentFactoryTemplatesSeeded(ctx.workspaceId)
   const rows = await listTemplates(ctx.workspaceId, {
     includeArchived: params.get("includeArchived") === "true",
     category: params.get("category") ?? undefined,
