@@ -565,6 +565,11 @@ export function buildConnectorConfigFromDef(
   c: RealConnectorDef,
 ): Prisma.InputJsonValue {
   return {
+    // 模板溯源 ID（≠ 行主键）：模板创建的行用全新随机 UUID 做主键，
+    // 冲突检查按 workspaceId + config.templateId 判定（2026-10-05 修复跨
+    // workspace 主键碰撞 —— conn-real-* 曾被直接用作全局 @id，导致
+    // 「其他工作区已创建 → 本工作区 409 但列表看不到」）
+    templateId: c.id,
     authType: c.authType,
     riskLevel:
       c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4"

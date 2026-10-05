@@ -54,17 +54,27 @@ export const POST = withRBAC(async (request, ctx) => {
     const actor = await actorFromSession()
 
     // 2026-10-05：从模板创建 —— 按 REAL_CONNECTORS 模板写入完整 config JSON
-    //（registryType / credentialKind / envVars / applyUrl），修复裸新建连接器
-    //  config 为空导致前端误判「无需凭据」、OAuth 通道不可用的死胡同。
-    //  模板连接器 id 沿用模板 id（与首启 seed 一致，便于 config 刷新与去重）；
-    //  名称 / 描述 / 自动化等级可由用户覆盖，其余字段（分类/权限/来源）以模板为准。
-    //  幂等保护：模板连接器已存在（未被删除）时返回 409，提示直接使用现有卡片。
+    //（registryType / credentialKind / envVars / applyUrl / templateId），修复裸新建
+    //  连接器 config 为空导致前端误判「无需凭据」、OAuth 通道不可用的死胡同。
+    //  行主键一律用全新随机 UUID（模板 id 仅存于 config.templateId 溯源）——
+    //  首启 seed 的 conn-real-* 行是「首个触发 seed 的 workspace」的单例，
+    //  直接复用作主键会造成跨 workspace 碰撞（他区已建 → 本区 409 但列表看不到）。
+    //  冲突检查按 **当前 workspace** 范围判定（同区已有同模板或同 id 行才拦截）。
     const template = body.templateId ? REAL_CONNECTORS_BY_ID[body.templateId] : undefined;
     if (body.templateId && !template) {
       return errorResponse("模板不存在或已下线", 400)
     }
     if (template) {
-      const existing = await prisma.connector.findUnique({ where: { id: template.id } })
+      const existing = await prisma.connector.findFirst({
+        where: {
+          workspaceId: ctx.workspaceId,
+          OR: [
+            { id: template.id },
+            { config: { path: ["templateId"], equals: template.id } },
+          ],
+        },
+        select: { id: true, name: true },
+      })
       if (existing) {
         return errorResponse(`「${template.name}」连接器已存在，请直接使用列表中的现有卡片（或先删除再重建）`, 409)
       }
@@ -84,7 +94,7 @@ export const POST = withRBAC(async (request, ctx) => {
     })
 
     const connector = await prisma.connector.create({ data: {
-      id: template ? template.id : crypto.randomUUID(),
+      id: crypto.randomUUID(),
       workspaceId: ctx.workspaceId,
       name: body.name,
       iconEmoji: template && !body.iconEmoji?.trim() ? template.iconEmoji : body.iconEmoji,

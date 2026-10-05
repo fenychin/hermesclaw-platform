@@ -53,17 +53,22 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 }
 
 /**
- * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等 upsert。
+ * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等建档。
  * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
  * —— config JSON 构造统一走 buildConnectorConfigFromDef（real-connectors.ts 单一真相源）。
+ *
+ * 2026-10-05 修复（跨 workspace 主键碰撞）：行主键一律用全新随机 UUID，
+ * 模板溯源存 config.templateId。此前 create/upsert 直接以 conn-real-* 为全局 @id：
+ *   - 第二个空 workspace 触发 seed 时 upsert 命中他区行 → 本区一张卡都建不出来；
+ *   - 模板创建的冲突检查若不按 workspace 过滤会误判「已存在」（409 但列表看不到）。
  */
 async function ensureRealConnectorsSeeded(workspaceId: string) {
   const count = await prisma.connector.count({ where: { workspaceId } });
   const isFirstSeed = count === 0;
 
   // 元数据刷新策略：
-  // - 空库 → 全量 create（首启 seed）
-  // - 非空库 → 只 update 已存在的行（刷 applyUrl/docsUrl/envVars 等 config JSON），
+  // - 空库 → 全量 create（首启 seed；每行独立 UUID，与其它 workspace 互不冲突）
+  // - 非空库 → 只 update 本 workspace 已存在的模板行（id 或 config.templateId 匹配），
   //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
   //   （新增模板（如 Zoho）通过「新建 → 从模板创建」手动补建，尊重删除决策。）
   // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
@@ -71,21 +76,9 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
   for (const c of REAL_CONNECTORS) {
     const cfg = buildConnectorConfigFromDef(c);
     if (isFirstSeed) {
-      await prisma.connector.upsert({
-        where: { id: c.id },
-        update: {
-          name: c.name,
-          iconEmoji: c.iconEmoji,
-          description: c.description,
-          category: c.category,
-          source: c.source,
-          packId: c.packId ?? null,
-          requiredAutomationLevel: c.requiredAutomationLevel,
-          permissions: JSON.stringify(c.permissions),
-          config: cfg,
-        },
-        create: {
-          id: c.id,
+      await prisma.connector.create({
+        data: {
+          id: crypto.randomUUID(),
           workspaceId,
           name: c.name,
           iconEmoji: c.iconEmoji,
@@ -101,9 +94,21 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
         },
       });
     } else {
-      // update-only：行不存在（已被删除）时跳过，避免复活
-      const updated = await prisma.connector.updateMany({
-        where: { id: c.id, workspaceId },
+      // update-only：本 workspace 内按 id（老 seed 行）或 config.templateId
+      //（模板创建行）匹配；行不存在（已被删除）时跳过，避免复活
+      const existing = await prisma.connector.findFirst({
+        where: {
+          workspaceId,
+          OR: [
+            { id: c.id },
+            { config: { path: ["templateId"], equals: c.id } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!existing) continue;
+      await prisma.connector.update({
+        where: { id: existing.id },
         data: {
           name: c.name,
           iconEmoji: c.iconEmoji,
@@ -114,7 +119,6 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
           config: cfg,
         },
       });
-      void updated;
     }
   }
 
