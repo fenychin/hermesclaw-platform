@@ -33,6 +33,7 @@
  */
 
 import type { ConnectorCategory, ConnectorSource } from "@/types/connector"
+import type { Prisma } from "@/generated/prisma-v3/client"
 
 /** 凭据来源类型 */
 export type CredentialKind = "env-vars" | "oauth2" | "public-api" | "none"
@@ -108,6 +109,9 @@ export interface RealConnectorDef {
     | "stripe"
     | "sendgrid"
     | "hubspot"
+    // 2026-10-05 Zoho 接入（OAuth2 一键授权双通道）
+    | "zoho-crm"
+    | "zoho-mail"
   /** 关联行业包 ID（用于 industry-pack 过滤） */
   packId?: string
   /** 默认状态：available = 待配置 / connected = 已接入 */
@@ -454,7 +458,74 @@ const HUBSPOT: RealConnectorDef = {
 }
 
 // =====================================================================
-// 总目录（13 条 = 6 真实 + 7 真实可申请）
+// Zoho 接入（2026-10-05，用户反馈修复）
+//
+// 背景：Zoho 企业邮箱 / Zoho CRM 此前无法接入 —— 既无预置模板，也无 OAuth 通道，
+// 且 UI 不展示回调地址，用户在 Zoho API Console 登记 Authorized Redirect URI 时
+// 无从下手。以下两条模板 + zoho-oauth.ts provider + Config 页回调地址展示共同修复。
+//
+// Zoho Client 说明：
+//   - 在 https://api-console.zoho.com 创建「Server-based Applications」Client
+//   - Authorized Redirect URI 填 {origin}/api/connectors/{connectorId}/oauth/callback
+//     （连接器 Config 页已提供一键复制）
+//   - 一个 Client 同时服务 CRM 与 Mail（scope 授权时按次请求）
+//   - 数据中心非 US 时需在服务端配 ZOHO_OAUTH_ACCOUNTS_URL（如 accounts.zoho.eu）
+// =====================================================================
+
+const ZOHO_CRM: RealConnectorDef = {
+  id: "conn-real-zoho-crm",
+  name: "Zoho CRM",
+  iconEmoji: "🟣",
+  description: "Zoho CRM 连接器，支持客户、联系人、交易与模块记录读写。OAuth2 一键授权，也可手动填 Client 凭据。",
+  category: "crm",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["contacts", "deals", "modules", "search"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "ZOHO_CRM_CLIENT_ID", label: "Zoho Client ID（API Console 创建）", required: true, placeholder: "1000.XXXXXXXXXXXXXX" },
+      { key: "ZOHO_CRM_CLIENT_SECRET", label: "Zoho Client Secret", required: true, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+      { key: "ZOHO_CRM_REFRESH_TOKEN", label: "Refresh Token（授权后获得）", required: true, placeholder: "1000.xxxxxxxxxxxxxx.xxxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://api-console.zoho.com/",
+    docsUrl: "https://www.zoho.com/crm/developer/api/api-introduction/",
+    applyHint: "在 Zoho API Console 创建 Server-based Application，Authorized Redirect URI 填本页「OAuth 回调地址」；管理员配置 ZOHO_OAUTH_CLIENT_ID/SECRET 后可一键授权。",
+  },
+  registryType: "zoho-crm",
+  defaultStatus: "available",
+}
+
+const ZOHO_MAIL: RealConnectorDef = {
+  id: "conn-real-zoho-mail",
+  name: "Zoho Mail（企业邮箱）",
+  iconEmoji: "📮",
+  description: "Zoho 企业邮箱连接器，支持邮件收发、文件夹与账户信息。OAuth2 一键授权，也可手动填 Client 凭据。",
+  category: "email",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["read", "send", "folders", "accounts"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "ZOHO_MAIL_CLIENT_ID", label: "Zoho Client ID（API Console 创建）", required: true, placeholder: "1000.XXXXXXXXXXXXXX" },
+      { key: "ZOHO_MAIL_CLIENT_SECRET", label: "Zoho Client Secret", required: true, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+      { key: "ZOHO_MAIL_REFRESH_TOKEN", label: "Refresh Token（授权后获得）", required: true, placeholder: "1000.xxxxxxxxxxxxxx.xxxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://api-console.zoho.com/",
+    docsUrl: "https://www.zoho.com/mail/help/api/",
+    applyHint: "在 Zoho API Console 创建 Server-based Application（可与 Zoho CRM 共用），Authorized Redirect URI 填本页「OAuth 回调地址」；邮箱账户需开启 IMAP/SMTP API 访问权限。",
+  },
+  registryType: "zoho-mail",
+  defaultStatus: "available",
+}
+
+// =====================================================================
+// 总目录（15 条 = 6 真实 + 7 真实可申请 + 2 Zoho）
 // =====================================================================
 
 export const REAL_CONNECTORS: readonly RealConnectorDef[] = Object.freeze([
@@ -473,12 +544,43 @@ export const REAL_CONNECTORS: readonly RealConnectorDef[] = Object.freeze([
   STRIPE,
   SENDGRID,
   HUBSPOT,
+  // 2026-10-05 Zoho 接入（CRM / 企业邮箱）
+  ZOHO_CRM,
+  ZOHO_MAIL,
 ])
 
 /** 按 ID 索引查找 */
 export const REAL_CONNECTORS_BY_ID: Readonly<Record<string, RealConnectorDef>> = Object.freeze(
   Object.fromEntries(REAL_CONNECTORS.map((c) => [c.id, c])),
 )
+
+/**
+ * 由模板定义构造 Connector.config JSON（首启 seed 与「从模板新建」共用，单一真相源）。
+ *
+ * 消费方：
+ *   - /api/brain/connectors GET ensureRealConnectorsSeeded
+ *   - POST /api/connectors（templateId 按模板建档，2026-10-05）
+ */
+export function buildConnectorConfigFromDef(
+  c: RealConnectorDef,
+): Prisma.InputJsonValue {
+  return {
+    authType: c.authType,
+    riskLevel:
+      c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4"
+        ? "high"
+        : c.requiredAutomationLevel === "L2"
+          ? "medium"
+          : "low",
+    requiresApproval: c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4",
+    applyUrl: c.credentialSource.applyUrl ?? null,
+    docsUrl: c.credentialSource.docsUrl,
+    applyHint: c.credentialSource.applyHint,
+    envVars: c.credentialSource.envVars as unknown as Prisma.InputJsonValue,
+    registryType: c.registryType ?? null,
+    credentialKind: c.credentialSource.kind,
+  }
+}
 
 /** 按 category 分组（用于 page.tsx 的 grouped 字段） */
 export function groupByCategory(): Record<ConnectorCategory, RealConnectorDef[]> {

@@ -52,6 +52,9 @@ export type ConnectorType =
   | "stripe"
   | "sendgrid"
   | "hubspot"
+  // 2026-10-05 Zoho 接入（OAuth2 一键授权，CRM / 企业邮箱双通道共用一对 Client 凭据）
+  | "zoho-crm"
+  | "zoho-mail"
 
 /** 统一的 connector 输入 schema（所有 connector 共用） */
 export interface UnifiedConnectorInput {
@@ -229,6 +232,24 @@ export function buildConnectorInputSchema(connectorType: ConnectorType): Record<
         email: { type: "string" },
       },
     },
+    "zoho-crm": {
+      type: "object",
+      properties: {
+        module: { type: "string" },
+        recordId: { type: "string" },
+        query: { type: "string" },
+        properties: { type: "object" },
+      },
+    },
+    "zoho-mail": {
+      type: "object",
+      properties: {
+        to: { type: "array", items: { type: "string" } },
+        subject: { type: "string" },
+        bodyHtml: { type: "string" },
+        folderId: { type: "string" },
+      },
+    },
   }
 
   return {
@@ -382,6 +403,23 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
     capabilityType: "connector",
     defaultVersion: "1.0.0",
     tags: ["connector", "hubspot", "oauth2", "crm"],
+  },
+  // 2026-10-05 Zoho 接入（用户反馈：Zoho CRM / Zoho 企业邮箱无法绑定，回调地址无处可查）
+  "zoho-crm": {
+    connectorType: "zoho-crm",
+    displayName: "Zoho CRM Connector",
+    description: "Zoho CRM 连接器 — 客户、联系人、交易、模块记录读写（OAuth2 一键授权）",
+    capabilityType: "connector",
+    defaultVersion: "1.0.0",
+    tags: ["connector", "zoho", "oauth2", "crm"],
+  },
+  "zoho-mail": {
+    connectorType: "zoho-mail",
+    displayName: "Zoho Mail Connector",
+    description: "Zoho 企业邮箱连接器 — 邮件收发、文件夹、账户信息（OAuth2 一键授权）",
+    capabilityType: "connector",
+    defaultVersion: "1.0.0",
+    tags: ["connector", "zoho", "oauth2", "email"],
   },
 }
 

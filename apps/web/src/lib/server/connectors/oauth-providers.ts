@@ -1,12 +1,12 @@
 /**
  * 连接器 OAuth provider 分发器（服务端专用）
  *
- * 用途：把各家 OAuth 平台（GitHub / Google / Microsoft）的「是否配置、构造授权 URL、
+ * 用途：把各家 OAuth 平台（GitHub / Google / Microsoft / Zoho）的「是否配置、构造授权 URL、
  * code 换 token、获取用户信息」统一包装成一份 provider 契约，供 oauth/start 与
  * oauth/callback 两个路由按连接器的 registryType 分发复用。
  *
  * 设计：
- *   - 一份 provider 对应一类 registryType（github / gmail / outlook）。
+ *   - 一份 provider 对应一类 registryType（github / gmail / outlook / zoho-crm / zoho-mail）。
  *   - start 路由只需调用 getOAuthProvider(registryType)，拿到 isConfigured + buildAuthorizeUrl。
  *   - callback 路由只需调用 exchangeCodeForToken + getUserInfo，并统一把 access_token
  *     与 refresh_token（若有）连同加密后的字段一起写入 ConnectorSetup。
@@ -42,9 +42,33 @@ import {
   type MicrosoftUserInfo,
   type MicrosoftTokenInfo,
 } from "./microsoft-oauth";
+import {
+  getZohoOAuthConfig,
+  isZohoOAuthConfigured,
+  getZohoRedirectUri,
+  buildZohoAuthorizeUrl,
+  exchangeZohoCodeForToken,
+  getZohoUserInfo,
+  DEFAULT_ZOHO_CRM_SCOPES,
+  DEFAULT_ZOHO_MAIL_SCOPES,
+  type ZohoUserInfo,
+  type ZohoTokenInfo,
+} from "./zoho-oauth";
 
-/** 已接入 OAuth 一键授权的 registryType 集合 */
-export const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook"] as const;
+/**
+ * 已接入 OAuth 一键授权的 registryType 集合
+ *
+ * 2026-10-05 Zoho 接入：zoho-crm / zoho-mail 两条通道共用同一对
+ * ZOHO_OAUTH_CLIENT_ID/SECRET（一个 Zoho Server-based Client 可按 scope 分别授权 CRM 与 Mail）。
+ * 前端 page.tsx 的 OAUTH_REGISTRY_TYPES 白名单必须与本列表保持一致。
+ */
+export const OAUTH_REGISTRY_TYPES = [
+  "github",
+  "gmail",
+  "outlook",
+  "zoho-crm",
+  "zoho-mail",
+] as const;
 export type OAuthRegistryType = (typeof OAUTH_REGISTRY_TYPES)[number];
 
 /** 是否已接入 OAuth 一键授权通道（供 start 路由前置校验） */
@@ -83,15 +107,16 @@ export interface OAuthProvider {
 }
 
 function toOAuthUserInfo(
-  u: GitHubUserInfo | GoogleUserInfo | MicrosoftUserInfo,
+  u: GitHubUserInfo | GoogleUserInfo | MicrosoftUserInfo | ZohoUserInfo,
 ): OAuthUserInfo {
   return {
     login: (u as GitHubUserInfo).login,
-    email: (u as GoogleUserInfo).email,
+    email: (u as GoogleUserInfo).email ?? (u as ZohoUserInfo).email,
     name:
       (u as GitHubUserInfo).name ??
       (u as GoogleUserInfo).name ??
-      (u as MicrosoftUserInfo).displayName,
+      (u as MicrosoftUserInfo).displayName ??
+      (u as ZohoUserInfo).name,
     avatarUrl: (u as GitHubUserInfo).avatarUrl,
   };
 }
@@ -154,10 +179,52 @@ const MICROSOFT_PROVIDER: OAuthProvider = {
   },
 };
 
+/**
+ * Zoho provider 工厂：zoho-crm / zoho-mail 共用同一套 env 配置，
+ * 仅默认 scope 与展示名不同（Zoho 的 scope 在授权时按次请求，单 Client 可多 scope 集合）。
+ */
+function createZohoProvider(opts: {
+  displayName: string;
+  defaultScopes: string;
+}): OAuthProvider {
+  return {
+    displayName: opts.displayName,
+    isConfigured: isZohoOAuthConfigured,
+    getRedirectUri: getZohoRedirectUri,
+    buildAuthorizeUrl: (params) =>
+      buildZohoAuthorizeUrl({ ...params, defaultScopes: opts.defaultScopes }),
+    async exchangeCodeForToken(code, redirectUri) {
+      const t: ZohoTokenInfo = await exchangeZohoCodeForToken(code, redirectUri);
+      return {
+        accessToken: t.accessToken,
+        refreshToken: t.refreshToken,
+        tokenType: t.tokenType,
+        scope: t.scope,
+        expiresIn: t.expiresIn,
+      };
+    },
+    async getUserInfo(accessToken) {
+      return toOAuthUserInfo(await getZohoUserInfo(accessToken));
+    },
+  };
+}
+
+const ZOHO_CRM_PROVIDER = createZohoProvider({
+  displayName: "Zoho CRM",
+  defaultScopes: DEFAULT_ZOHO_CRM_SCOPES,
+});
+
+const ZOHO_MAIL_PROVIDER = createZohoProvider({
+  displayName: "Zoho Mail",
+  defaultScopes: DEFAULT_ZOHO_MAIL_SCOPES,
+});
+
 const PROVIDERS: Record<OAuthRegistryType, OAuthProvider> = {
   github: GITHUB_PROVIDER,
   gmail: GOOGLE_PROVIDER,
   outlook: MICROSOFT_PROVIDER,
+  "zoho-crm": ZOHO_CRM_PROVIDER,
+  "zoho-mail": ZOHO_MAIL_PROVIDER,
 };
 
 /** 按 registryType 取 provider；非 OAuth registryType 抛错（调用方应先校验 isOAuthRegistryType） */
@@ -177,6 +244,9 @@ export function getOAuthConfig(registryType: string) {
       return getGoogleOAuthConfig();
     case "outlook":
       return getMicrosoftOAuthConfig();
+    case "zoho-crm":
+    case "zoho-mail":
+      return getZohoOAuthConfig();
     default:
       return null;
   }

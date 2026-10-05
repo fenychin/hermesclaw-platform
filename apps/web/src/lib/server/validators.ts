@@ -203,6 +203,13 @@ export const ConnectorCreateSchema = z.object({
    * 设计依据：AGENTS.md §5.2 高危必须审批 + §6.6 物理写连接器租约回校验
    */
   requiredAutomationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional().default("L1"),
+  /**
+   * 2026-10-05：从模板创建（REAL_CONNECTORS_BY_ID 索引）。
+   * 传入时服务端按模板写入完整 config JSON（registryType / credentialKind /
+   * envVars / applyUrl 等），名称/描述仍可由用户覆盖。
+   * 修复背景：裸新建的连接器 config 为空 → 前端误判「无需凭据」、OAuth 通道不可用。
+   */
+  templateId: z.string().max(100).optional(),
 });
 
 export const ConnectorUpdateSchema = z.object({

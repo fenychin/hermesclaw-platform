@@ -172,6 +172,9 @@ export async function registerAllConnectors(
     "stripe",
     "sendgrid",
     "hubspot",
+    // 2026-10-05 Zoho 接入（CRM / 企业邮箱，OAuth2 一键授权）
+    "zoho-crm",
+    "zoho-mail",
   ]
 
   const results = await Promise.all(

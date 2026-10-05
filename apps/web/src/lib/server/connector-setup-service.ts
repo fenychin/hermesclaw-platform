@@ -45,7 +45,23 @@ async function resolveConnectorConfig(
   workspaceId: string,
 ): Promise<ConnectorConfig> {
   const config = await getConnectorConfig(connectorId, workspaceId);
-  if (config) return config;
+  if (config) {
+    // 2026-10-05：模板连接器（real-connectors seed / templateId 创建）的 config 写入
+    // 结构化 envVars（{key,label,required}）而非行业包的 requiredEnvVars 字符串数组。
+    // 此前 setup 校验只认后者 → 模板连接器（Gmail/Outlook/Zoho 等）可凭空凭据
+    // 通过校验并假激活。此处与前端 connector-form-metadata.ts 的统一逻辑对齐：
+    // requiredEnvVars 缺省时按结构化 envVars 的 required 项派生。
+    if (
+      (!config.requiredEnvVars || config.requiredEnvVars.length === 0) &&
+      config.formEnvVars &&
+      config.formEnvVars.length > 0
+    ) {
+      config.requiredEnvVars = config.formEnvVars
+        .filter((v) => v.required)
+        .map((v) => v.key);
+    }
+    return config;
+  }
 
   const row = await prisma.connector.findFirst({
     where: {

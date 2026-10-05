@@ -5,6 +5,8 @@ import { ConnectorCreateSchema, validateBody } from "@/lib/server/validators"
 import { requireWritable } from "@/lib/workspace"
 import { getEnrichedConnectors } from "@/lib/server/connectors"
 import { withRBAC } from "@/lib/server/api-handler"
+// 2026-10-05：从模板创建（REAL_CONNECTORS 单一真相源，含 Zoho CRM / Zoho Mail）
+import { REAL_CONNECTORS_BY_ID, buildConnectorConfigFromDef } from "@/lib/server/connectors/real-connectors"
 // R-02 修复（2026-07-19）：L3/L4 新建连接器创建 ApprovalCheckpoint + 审计
 import { requestConnectorActivationApproval } from "@/lib/server/connector-automation"
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
@@ -51,6 +53,23 @@ export const POST = withRBAC(async (request, ctx) => {
     if (parsed instanceof Response) return parsed; const body = parsed
     const actor = await actorFromSession()
 
+    // 2026-10-05：从模板创建 —— 按 REAL_CONNECTORS 模板写入完整 config JSON
+    //（registryType / credentialKind / envVars / applyUrl），修复裸新建连接器
+    //  config 为空导致前端误判「无需凭据」、OAuth 通道不可用的死胡同。
+    //  模板连接器 id 沿用模板 id（与首启 seed 一致，便于 config 刷新与去重）；
+    //  名称 / 描述 / 自动化等级可由用户覆盖，其余字段（分类/权限/来源）以模板为准。
+    //  幂等保护：模板连接器已存在（未被删除）时返回 409，提示直接使用现有卡片。
+    const template = body.templateId ? REAL_CONNECTORS_BY_ID[body.templateId] : undefined;
+    if (body.templateId && !template) {
+      return errorResponse("模板不存在或已下线", 400)
+    }
+    if (template) {
+      const existing = await prisma.connector.findUnique({ where: { id: template.id } })
+      if (existing) {
+        return errorResponse(`「${template.name}」连接器已存在，请直接使用列表中的现有卡片（或先删除再重建）`, 409)
+      }
+    }
+
     // P2-2：配置与边界变更二阶段审计（AGENTS.md §3.5 v3.28）
     // 阶段一：预记录 pending
     auditEntry = await createAuditEntry({
@@ -58,13 +77,28 @@ export const POST = withRBAC(async (request, ctx) => {
       action: "connector.create",
       targetType: "connector",
       targetId: "pending",
-      detail: `创建连接器: ${body.name}`,
+      detail: `创建连接器: ${body.name}${template ? `（模板: ${template.name}）` : ""}`,
       riskLevel: "medium",
       workspaceId: ctx.workspaceId,
       triggeredBy: "user",
     })
 
-    const connector = await prisma.connector.create({ data: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, name: body.name, iconEmoji: body.iconEmoji, description: body.description, status: body.status, category: body.category, source: body.source, version: body.version, health: body.health, permissions: stringifyJsonField(body.permissions), usedByAgents: stringifyJsonField(body.usedByAgents), requiredAutomationLevel: body.requiredAutomationLevel } })
+    const connector = await prisma.connector.create({ data: {
+      id: template ? template.id : crypto.randomUUID(),
+      workspaceId: ctx.workspaceId,
+      name: body.name,
+      iconEmoji: template && !body.iconEmoji?.trim() ? template.iconEmoji : body.iconEmoji,
+      description: body.description,
+      status: template ? template.defaultStatus : body.status,
+      category: template ? template.category : body.category,
+      source: template ? template.source : body.source,
+      version: body.version,
+      health: body.health,
+      permissions: stringifyJsonField(template ? template.permissions : body.permissions),
+      usedByAgents: stringifyJsonField(body.usedByAgents),
+      requiredAutomationLevel: template ? template.requiredAutomationLevel : body.requiredAutomationLevel,
+      config: template ? buildConnectorConfigFromDef(template) : undefined,
+    } })
 
     // 阶段二：标记成功
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `创建连接器 ${body.name} (id=${connector.id})` })
@@ -88,7 +122,11 @@ export const POST = withRBAC(async (request, ctx) => {
     //     并写审计 connector.create.approval_requested（riskLevel=high），
     //     返回 approvalCheckpointId 给前端，前端跳转 /approvals?checkpoint=...
     let approvalCheckpointId: string | undefined;
-    const automationLevel = body.requiredAutomationLevel as AutomationLevel;
+    // 模板路径：等级以模板为准（如 Zoho CRM/Mail 均为 L3，必须触发审批 checkpoint），
+    // 避免前端默认 L1 绕过高危门禁
+    const automationLevel = (template
+      ? template.requiredAutomationLevel
+      : body.requiredAutomationLevel) as AutomationLevel;
     if (automationLevel === "L3" || automationLevel === "L4") {
       const checkpoint = await requestConnectorActivationApproval({
         workspaceId: ctx.workspaceId,

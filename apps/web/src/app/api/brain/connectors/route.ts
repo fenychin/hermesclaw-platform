@@ -14,14 +14,13 @@
  * PATCH：连接器状态切换（激活/停用），内置连接器保护，含完整审计日志
  */
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v3/client";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
 import { getEnrichedConnectors, expireStaleLeases } from "@/lib/server/connectors";
 import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
 import { checkConnectorActivationGate } from "@/lib/server/connector-automation";
-import { REAL_CONNECTORS } from "@/lib/server/connectors/real-connectors";
+import { REAL_CONNECTORS, buildConnectorConfigFromDef } from "@/lib/server/connectors/real-connectors";
 // 凭据表单元数据解析（行业包 requiredEnvVars → 结构化 envVars）
 import { resolveFormEnvVars } from "@/lib/server/connector-form-metadata";
 import type { WorkspaceContext } from "@/lib/workspace";
@@ -56,26 +55,8 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 /**
  * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等 upsert。
  * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
+ * —— config JSON 构造统一走 buildConnectorConfigFromDef（real-connectors.ts 单一真相源）。
  */
-function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): Prisma.InputJsonValue {
-  return {
-    authType: c.authType,
-    riskLevel:
-      c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4"
-        ? "high"
-        : c.requiredAutomationLevel === "L2"
-          ? "medium"
-          : "low",
-    requiresApproval: c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4",
-    applyUrl: c.credentialSource.applyUrl ?? null,
-    docsUrl: c.credentialSource.docsUrl,
-    applyHint: c.credentialSource.applyHint,
-    envVars: c.credentialSource.envVars as unknown as Prisma.InputJsonValue,
-    registryType: c.registryType ?? null,
-    credentialKind: c.credentialSource.kind,
-  };
-}
-
 async function ensureRealConnectorsSeeded(workspaceId: string) {
   const count = await prisma.connector.count({ where: { workspaceId } });
   const isFirstSeed = count === 0;
@@ -84,10 +65,11 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
   // - 空库 → 全量 create（首启 seed）
   // - 非空库 → 只 update 已存在的行（刷 applyUrl/docsUrl/envVars 等 config JSON），
   //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
+  //   （新增模板（如 Zoho）通过「新建 → 从模板创建」手动补建，尊重删除决策。）
   // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
   // 导致前端「去官网授权」按钮与凭据表单完全不渲染（表现为按钮无响应/假链接）。
   for (const c of REAL_CONNECTORS) {
-    const cfg = buildConnectorConfig(c);
+    const cfg = buildConnectorConfigFromDef(c);
     if (isFirstSeed) {
       await prisma.connector.upsert({
         where: { id: c.id },
@@ -226,9 +208,24 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 
     const grouped = groupBy(formatted, (c) => c.category || "other");
 
+    // 2026-10-05：模板摘要 —— 供「新建 → 从模板创建」下拉使用（§8.2：brain 页面数据
+    // 统一走 api/brain/* 管道，不另开接口）。含全部 REAL_CONNECTORS（含用户已删除、
+    // 需要重建的模板）。
+    const templates = REAL_CONNECTORS.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      iconEmoji: c.iconEmoji,
+      description: c.description,
+      registryType: c.registryType ?? null,
+      credentialKind: c.credentialSource.kind,
+      requiredAutomationLevel: c.requiredAutomationLevel,
+    }));
+
     return ApiResponse.ok({
       connectors: formatted,
       grouped,
+      templates,
       totalCount: formatted.length,
     });
   } catch (error) {

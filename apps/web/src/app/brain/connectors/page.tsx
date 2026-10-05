@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -374,6 +374,72 @@ function ConnectorCredentialPanel({
   );
 }
 
+/**
+ * OAuth 回调地址面板（2026-10-05，用户反馈修复）
+ *
+ * 背景：Zoho（及 Google / Microsoft 等）在第三方开发者后台创建 OAuth Client 时，
+ * 强制要求登记「Authorized Redirect URI / Callback URL」。此前 UI 全程不展示本系统的
+ * 回调地址，用户在 Zoho API Console 无从填写，导致「绑定不了、不给我 callback url」。
+ *
+ * 展示条件：credentialKind / authType 为 oauth2 的连接器（含自定义连接器）。
+ */
+function OAuthCallbackPanel({ connector }: { connector: Connector }) {
+  // 读取浏览器 origin（SSR 阶段返回空串，客户端水合后出真实值；
+  // useSyncExternalStore 是 React 官方推荐的客户端专属值读取方式，无 hydration 抖动）
+  const origin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => "",
+  );
+
+  const callbackUrl = origin
+    ? `${origin}/api/connectors/${connector.id}/oauth/callback`
+    : "";
+
+  if (!callbackUrl) return null;
+
+  const isZoho = /zoho/i.test(connector.name);
+
+  return (
+    <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-2.5">
+      <div className="flex items-center gap-2">
+        <ShieldAlert className="size-4 text-brand" />
+        <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+          OAuth 回调地址（Callback URL）
+        </h3>
+      </div>
+      <p className="text-muted-foreground text-xs leading-relaxed">
+        在
+        {isZoho ? (
+          <>
+            <span className="text-foreground font-medium">Zoho API Console → Client 管理 → Authorized Redirect URI</span>
+          </>
+        ) : (
+          "第三方平台开发者后台的「Authorized Redirect URI / 回调地址」"
+        )}
+        中登记以下地址（须完全一致，含 https 与路径）：
+      </p>
+      <div className="bg-accent/40 border-border/60 flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+        <code className="text-foreground font-mono text-[11px] break-all select-all">
+          {callbackUrl}
+        </code>
+        <button
+          type="button"
+          onClick={() => copyToClipboard(callbackUrl, "回调地址")}
+          className="text-brand hover:bg-brand/10 inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+        >
+          <Copy className="size-3" />
+          复制
+        </button>
+      </div>
+      <p className="text-hint text-[11px] leading-relaxed">
+        登记后回到此页发起授权，平台会把授权结果重定向回该地址完成自动连接。
+        {isZoho && " Zoho 数据中心非美国区时，需管理员在服务端配置 ZOHO_OAUTH_ACCOUNTS_URL（如 https://accounts.zoho.eu）。"}
+      </p>
+    </div>
+  );
+}
+
 /** 连接器详情 Drawer */
 function ConnectorDrawer({
   connector,
@@ -418,16 +484,23 @@ function ConnectorDrawer({
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
 
-  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook；Gateway 邮箱等仍走手动填 client id/secret）
+  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook / Zoho CRM / Zoho Mail）
   // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType 命中白名单）
   // 注意：白名单需与后端 lib/server/connectors/oauth-providers.ts 的 OAUTH_REGISTRY_TYPES 保持一致
-  const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook"];
+  const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook", "zoho-crm", "zoho-mail"];
   const isOAuth2 =
     ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
       (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
     OAUTH_REGISTRY_TYPES.includes(
       (connector as Connector & { registryType?: string | null }).registryType ?? "",
     );
+
+  // 广义 OAuth2 连接器（2026-10-05）：含未接入一键授权通道的自定义连接器。
+  // 此类连接器必须在第三方后台登记回调地址（Zoho 尤其强制），Config 页展示回调 URL；
+  // 且不再渲染「无需凭据直接连接」—— 避免写入空凭据产生假 connected（空壳连接器）。
+  const isOAuth2Kind =
+    (connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
+    (connector as Connector & { authType?: string | null }).authType === "oauth2";
 
   // 第一步动作：有官方授权页则直接新开真实 URL，并切到配置 Tab 填凭据
   const goToCredentialStep = () => {
@@ -1348,11 +1421,16 @@ function ConnectorDrawer({
                 </div>
               )}
 
+              {/* OAuth 回调地址展示（2026-10-05 修复「不给我 callback url」）：
+                  所有 OAuth2 连接器均展示（含未接入一键授权通道的自定义连接器） */}
+              {isOAuth2Kind && <OAuthCallbackPanel connector={connector} />}
+
               {/* 第一步：去官方授权 / 拿 API（真实官网 URL），或直接看文档 */}
               <ConnectorCredentialPanel connector={connector as Connector & { applyUrl?: string | null; docsUrl?: string | null; applyHint?: string | null; envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>; registryType?: string | null; credentialKind?: string | null }} />
 
-              {/* 无凭据兜底：既无官网授权入口也无环境变量时，说明可直接连接 */}
-              {formEnvVars.length === 0 && !applyUrl && (
+              {/* 无凭据兜底：既无官网授权入口也无环境变量时，说明可直接连接
+                  （OAuth2 类连接器除外 —— 它们必须走授权/凭据，直接连接只会产生空壳假状态） */}
+              {formEnvVars.length === 0 && !applyUrl && !isOAuth2Kind && (
                 <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-3">
                   <p className="text-muted-foreground text-xs leading-relaxed">
                     此连接器为开放接口，无需官网授权、无需填写凭据，
@@ -1379,6 +1457,21 @@ function ConnectorDrawer({
                   {setupError && (
                     <p className="text-danger text-xs">{setupError}</p>
                   )}
+                </div>
+              )}
+
+              {/* OAuth2 自定义连接器（无模板 config、无凭据字段）：
+                  引导走模板重建，拒绝「直接连接」产生空凭据假状态（2026-10-05） */}
+              {formEnvVars.length === 0 && !applyUrl && isOAuth2Kind && (
+                <div className="bg-warning/5 border-warning/30 rounded-lg border p-4 mt-3 space-y-2">
+                  <p className="text-warning text-xs font-semibold leading-relaxed">
+                    此自定义连接器未绑定预设授权通道
+                  </p>
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    OAuth2 类连接器需要 Client 凭据与回调地址才能真实接入，「直接连接」不会产生可用能力。
+                    建议删除后点右上角「新建 → 从模板创建」选择对应平台模板（如 Zoho CRM / Zoho Mail），
+                    模板会自动带上凭据表单与一键授权通道；上方回调地址仍可先行在平台后台登记。
+                  </p>
                 </div>
               )}
 
@@ -1842,10 +1935,23 @@ function ConnectorDrawer({
   );
 }
 
+/** 从模板创建的可选项（GET /api/brain/connectors templates 字段） */
+interface ConnectorTemplateOption {
+  id: string;
+  name: string;
+  category: ConnectorCategory;
+  iconEmoji: string;
+  description: string;
+  registryType: string | null;
+  credentialKind: string;
+  requiredAutomationLevel: "L1" | "L2" | "L3" | "L4";
+}
+
 /** 新建连接器弹窗 */
 function CreateConnectorModal({
   onClose,
   onCreated,
+  templates,
 }: {
   onClose: () => void;
   // R-02/R-03 修复（2026-07-19）：onCreated 回调携带完整结果，由父组件决定后续动作
@@ -1856,6 +1962,8 @@ function CreateConnectorModal({
     approvalCheckpointId?: string;
     automationLevel: "L1" | "L2" | "L3" | "L4";
   }) => void;
+  // 2026-10-05：从模板创建（REAL_CONNECTORS 目录；修复裸新建 config 为空的死胡同）
+  templates: ConnectorTemplateOption[];
 }) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ConnectorCategory>("email");
@@ -1863,6 +1971,10 @@ function CreateConnectorModal({
   const [iconEmoji, setIconEmoji] = useState("🔌");
   const [source] = useState<"custom" | "industry-pack">("custom");
   const [submitting, setSubmitting] = useState(false);
+  // 2026-10-05：模板选择 —— 选中后按模板写入完整 config（registryType/envVars/applyUrl），
+  // 自动化等级以模板为准（Zoho CRM / Zoho Mail 为 L3，创建后自动发起审批）
+  const [templateId, setTemplateId] = useState<string>("");
+  const selectedTemplate = templates.find((t) => t.id === templateId);
   // R-02 修复（2026-07-19）：新建连接器时显式声明自动化等级
   //   - L1/L2：直接创建，无需审批
   //   - L3/L4：后端自动创建 ApprovalCheckpoint，前端跳转审批中心
@@ -1870,7 +1982,23 @@ function CreateConnectorModal({
     "L1" | "L2" | "L3" | "L4"
   >("L1");
 
-  const isHighRisk = automationLevel === "L3" || automationLevel === "L4";
+  // 模板路径下等级由模板决定，展示与审批判断都用模板值
+  const effectiveLevel = selectedTemplate
+    ? selectedTemplate.requiredAutomationLevel
+    : automationLevel;
+  const isHighRisk = effectiveLevel === "L3" || effectiveLevel === "L4";
+
+  /** 选择模板：自动回填名称/分类/描述/图标（用户仍可修改） */
+  const handleTemplateChange = (nextId: string) => {
+    setTemplateId(nextId);
+    const t = templates.find((x) => x.id === nextId);
+    if (t) {
+      setName(t.name);
+      setCategory(t.category);
+      setDescription(t.description);
+      setIconEmoji(t.iconEmoji);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!name.trim() || !category) {
@@ -1885,21 +2013,22 @@ function CreateConnectorModal({
         description: description.trim(),
         iconEmoji: iconEmoji || "🔌",
         source,
-        requiredAutomationLevel: automationLevel,
+        requiredAutomationLevel: effectiveLevel,
+        templateId: templateId || undefined,
       });
       const connector = result.connector as Connector;
       if (result.approvalCheckpointId) {
         toast.success(
-          `${automationLevel} 连接器已创建，已发起审批（请在审批中心放行后激活）`,
+          `${effectiveLevel} 连接器已创建，已发起审批（请在审批中心放行后激活）`,
         );
         onCreated({
           connector,
           approvalCheckpointId: result.approvalCheckpointId,
-          automationLevel,
+          automationLevel: effectiveLevel,
         });
       } else {
         toast.success("连接器创建成功");
-        onCreated({ connector, automationLevel });
+        onCreated({ connector, automationLevel: effectiveLevel });
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -1930,8 +2059,35 @@ function CreateConnectorModal({
               <Plug className="text-hint mt-0.5 size-3.5 shrink-0" />
               <p className="text-hint text-[11px] leading-relaxed">
                 连接器 = 授权接入的外部数据源（区别于给 Agent 装技能的「插件」）。
-                创建后需前往官网授权并填写凭据才能激活。
+                推荐从模板创建（自带凭据表单与 OAuth 授权通道）；创建后需前往官网授权并填写凭据才能激活。
               </p>
+            </div>
+            <div>
+              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                从模板创建
+                <span className="text-hint ml-1 font-normal">（推荐）</span>
+              </label>
+              <select
+                value={templateId}
+                onChange={(e) => handleTemplateChange(e.target.value)}
+                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
+              >
+                <option value="">自定义（空白连接器）</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.iconEmoji} {t.name} · {CATEGORY_LABEL[t.category] || t.category}
+                    {t.requiredAutomationLevel === "L3" || t.requiredAutomationLevel === "L4"
+                      ? " · 需审批"
+                      : ""}
+                  </option>
+                ))}
+              </select>
+              {selectedTemplate && (
+                <p className="text-hint mt-1.5 text-[11px] leading-relaxed">
+                  模板将自动配置凭据表单{selectedTemplate.credentialKind === "oauth2" ? "与 OAuth 一键授权通道" : ""}
+                  ，名称 / 分类 / 描述可修改，自动化等级以模板为准（{selectedTemplate.requiredAutomationLevel}）。
+                </p>
+              )}
             </div>
             <div>
               <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
@@ -1997,14 +2153,15 @@ function CreateConnectorModal({
                 </span>
               </label>
               <select
-                value={automationLevel}
+                value={effectiveLevel}
                 onChange={(e) =>
                   setAutomationLevel(
                     e.target.value as "L1" | "L2" | "L3" | "L4",
                   )
                 }
+                disabled={!!selectedTemplate}
                 className={cn(
-                  "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50",
+                  "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60",
                   isHighRisk
                     ? "border-danger/50"
                     : "border-border",
@@ -2023,7 +2180,7 @@ function CreateConnectorModal({
                   <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
                   <p className="text-danger text-[11px] leading-relaxed">
                     <span className="font-semibold">
-                      {automationLevel} 高风险连接器
+                      {effectiveLevel} 高风险连接器
                     </span>
                     ：创建后将自动发起审批工单，审批通过前连接器无法激活。
                     请在审批中心放行后，系统将自动跳转回此页并激活。
@@ -2087,6 +2244,11 @@ export default function ConnectorsPage() {
 
   const connectors: Connector[] = (connectorsData?.connectors ||
     []) as Connector[];
+
+  // 2026-10-05：模板目录（REAL_CONNECTORS 摘要，含被删除可重建的模板）
+  const connectorTemplates: ConnectorTemplateOption[] = (
+    connectorsData?.templates ?? []
+  ) as ConnectorTemplateOption[];
 
   const toggleMutation = useMutation({
     mutationFn: async ({ id, status, approvalCheckpointId }: { id: string; status: string; approvalCheckpointId?: string }) => {
@@ -2399,7 +2561,8 @@ export default function ConnectorsPage() {
         {showCreateModal && (
           <CreateConnectorModal
             onClose={() => setShowCreateModal(false)}
-            onCreated={({ connector, approvalCheckpointId }) => {
+            templates={connectorTemplates}
+            onCreated={async ({ connector, approvalCheckpointId }) => {
               setShowCreateModal(false);
               queryClient.invalidateQueries({
                 queryKey: ["brain-connectors"],
@@ -2415,7 +2578,16 @@ export default function ConnectorsPage() {
                 router.push(url);
               } else {
                 // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
-                setDrawerConnector(connector);
+                // 2026-10-05：POST 返回的是裸行（缺 envVars/applyUrl/registryType 等
+                // config 派生字段），用富化后的最新数据开抽屉，否则凭据表单不渲染
+                const list = await apiClient
+                  .getBrainConnectors()
+                  .catch(() => null);
+                const enriched =
+                  (list?.connectors?.find(
+                    (c: any) => c.id === connector.id,
+                  ) as Connector | undefined) ?? connector;
+                setDrawerConnector(enriched);
                 setDrawerInitialTab("config");
               }
             }}

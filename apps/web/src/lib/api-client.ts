@@ -597,6 +597,12 @@ export const apiClient = {
      *   - L1/L2 直接创建；L3/L4 返回 approvalCheckpointId，前端跳转审批中心
      */
     requiredAutomationLevel?: "L1" | "L2" | "L3" | "L4"
+    /**
+     * 2026-10-05：从模板创建（REAL_CONNECTORS_BY_ID）。
+     * 服务端按模板写入完整 config（registryType/envVars/applyUrl 等），
+     * 自动化等级以模板为准（如 Zoho 为 L3，创建后自动发起审批）。
+     */
+    templateId?: string
   }) =>
     apiFetch<{ connector: unknown; approvalCheckpointId?: string }>("/api/connectors", {
       method: "POST",
@@ -619,9 +625,13 @@ export const apiClient = {
 
   /** Brain 连接器列表（含分组、VIEWER RBAC） */
   getBrainConnectors: () =>
-    apiFetch<{ connectors: unknown[]; grouped: Record<string, unknown[]>; totalCount: number }>(
-      "/api/brain/connectors",
-    ),
+    apiFetch<{
+      connectors: unknown[];
+      grouped: Record<string, unknown[]>;
+      /** 2026-10-05：模板目录摘要（REAL_CONNECTORS，供「新建 → 从模板创建」） */
+      templates?: unknown[];
+      totalCount: number;
+    }>("/api/brain/connectors"),
 
   /** Brain 连接器激活/停用 */
   toggleBrainConnector: (id: string, status: string, approvalCheckpointId?: string) =>

@@ -15,6 +15,12 @@ export interface ConnectorConfig {
   healthCheckUrl: string | null
   endpointEnvVar?: string
   requiredEnvVars?: string[]
+  /**
+   * 2026-10-05：结构化凭据表单元数据（模板连接器 config.envVars）。
+   * setup 校验在 requiredEnvVars 缺省时据此派生必填凭据键（防空凭据空壳激活）；
+   * 自检 / 健康路由不消费此字段（它们面向 process.env 语义）。
+   */
+  formEnvVars?: Array<{ key: string; required: boolean }>
   dataAccess?: {
     read?: string[]
     write?: string[]
@@ -65,6 +71,15 @@ export async function getConnectorConfig(
   const configObj = conn.config as Record<string, unknown> | null
   if (!configObj) return null
 
+  // 2026-10-05：结构化 envVars（real-connectors 模板连接器写入的凭据表单元数据）
+  // 仅透出给 setup 校验派生必填项使用（connector-setup-service）；自检 / 健康路由
+  // 仍以 requiredEnvVars（行业包 mapping.yaml 字符串数组 / process.env）为准，语义不变。
+  const structuredEnvVars = Array.isArray(configObj.envVars)
+    ? (configObj.envVars as Array<Record<string, unknown>>).filter(
+        (v) => v && typeof v.key === "string",
+      )
+    : []
+
   return {
     id: conn.id,
     name: conn.name,
@@ -80,6 +95,10 @@ export async function getConnectorConfig(
     healthCheckUrl: typeof configObj.healthCheckUrl === "string" ? configObj.healthCheckUrl : null,
     endpointEnvVar: typeof configObj.endpointEnvVar === "string" ? configObj.endpointEnvVar : undefined,
     requiredEnvVars: Array.isArray(configObj.requiredEnvVars) ? (configObj.requiredEnvVars as string[]) : [],
+    formEnvVars: structuredEnvVars.map((v) => ({
+      key: v.key as string,
+      required: v.required === true,
+    })),
     dataAccess: typeof configObj.dataAccess === "object" && configObj.dataAccess !== null
       ? (configObj.dataAccess as { read?: string[]; write?: string[] })
       : undefined,
