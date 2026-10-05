@@ -39,4 +39,6 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     metadata: { source: "api", version: row.version },
   })
   return successResponse(row, 201)
-}, "ADMIN")
+  // MEMBER：素材上传是工作室成员的日常内容生产动作（复刻弹窗产品图直传/素材中心上传共用），
+  // ADMIN 门禁会把 MEMBER 的上传链路整个打断（数据链闭环修复）；改/删仍保持 ADMIN 治理门禁。
+}, "MEMBER")

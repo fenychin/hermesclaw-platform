@@ -1053,3 +1053,18 @@ export type CronContinuitySnapshot = Prisma.CronContinuitySnapshotModel
  * （交接 = 跨实例数据出口，隐私 precheck 强制关卡；交接后原快照置 handed-off 终态）
  */
 export type CronHandoffRecord = Prisma.CronHandoffRecordModel
+/**
+ * Model StudioTemplateFavorite
+ * 营销工作室 · 模板收藏（用户级）：画廊收藏按钮落库，供「收藏」筛选快速调用
+ */
+export type StudioTemplateFavorite = Prisma.StudioTemplateFavoriteModel
+/**
+ * Model StudioMediaFavorite
+ * 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+ */
+export type StudioMediaFavorite = Prisma.StudioMediaFavoriteModel
+/**
+ * Model StudioTemplateStat
+ * 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
+ */
+export type StudioTemplateStat = Prisma.StudioTemplateStatModel

@@ -16,7 +16,7 @@
  *     故不做可点选的假控件，仅以只读芯片 + tooltip 说明。
  * 配色沿用设计系统（--brand 紫做主 CTA），不引入新 token。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -35,6 +35,8 @@ import {
   MinusIcon,
   MonitorIcon,
   PackageIcon,
+  PencilIcon,
+  Trash2Icon,
   PaletteIcon,
   PlusIcon,
   Search as SearchIcon,
@@ -79,6 +81,7 @@ import {
   type StudioResolution,
 } from "@/lib/studio-models";
 import { STYLE_MEDIUM_GROUPS } from "@/lib/studio-styles";
+import { formatCny, quoteStudioBilling } from "@/lib/studio-billing";
 import { refUrl, useMarketingReference } from "@/hooks/use-marketing-reference";
 import { contentFactoryFetch, type Asset, type Product } from "@/components/content-factory/client";
 import type { StudioAspectRatio } from "./client";
@@ -169,6 +172,10 @@ interface StudioComposerProps {
   onMediaPanelOpenChange?: (open: boolean) => void;
   panelScope?: UploadScope;
   onPanelScopeChange?: (scope: UploadScope) => void;
+  /** 素材中心初始 tab（首页直生成后定位「生成」tab） */
+  mediaInitialTab?: MediaInitialTab;
+  /** 生成 tab「在结果对话框查看」：把当前产物任务集交给统一结果对话框（判优/抽卡/保存发布） */
+  onOpenResults?: (jobs: Array<{ id: string; jobType: string }>, label: string) => void;
 }
 
 export function StudioComposer({
@@ -183,6 +190,8 @@ export function StudioComposer({
   onMediaPanelOpenChange,
   panelScope,
   onPanelScopeChange,
+  mediaInitialTab,
+  onOpenResults,
 }: StudioComposerProps) {
   // 面板开关/范围：外部受控（factory-home 直生成后自动打开）或内部状态（独立使用/测试）
   const [internalPanelOpen, setInternalPanelOpen] = useState(false);
@@ -214,9 +223,9 @@ export function StudioComposer({
 
   /** 已选参考小图点击 → 打开素材中心并定位到对应列表 */
   const openMediaPanel = useCallback((scope: UploadScope) => {
-    setPanelScope(scope);
+    changeScope(scope);
     setPanelOpen(true);
-  }, []);
+  }, [changeScope, setPanelOpen]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -444,6 +453,9 @@ export function StudioComposer({
           <MediaSourcePanel
             key={activeScope}
             initialScope={activeScope}
+            initialTab={mediaInitialTab}
+            onOpenResults={onOpenResults}
+            onBriefChange={onBriefChange}
             selectedProductId={brief.productId}
             selectedAvatarId={brief.avatarAssetId}
             selectedBrandId={brief.brandAssetId}
@@ -593,7 +605,7 @@ function ModelPickerPopover({
     id: m.id,
     name: m.name,
     vendor: m.vendor,
-    creditsLabel: `${m.creditsPerImage} 积分/张`,
+    creditsLabel: `${formatCny(quoteStudioBilling({ modelId: m.id, count: 1 })?.unitCny ?? 0)}/张`,
     description: m.description,
   }));
 
@@ -613,7 +625,7 @@ function ModelPickerPopover({
       />
       <PopoverContent align="start" side="top" className="w-80 p-1">
         <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          出图模型 · 积分制（1 积分 = $0.01 官方指导价/张）
+          出图模型 · 人民币结算价
         </p>
         <ModelOptionList models={models} value={value} onPick={(id) => { onChange(id); setOpen(false); }} />
       </PopoverContent>
@@ -636,7 +648,7 @@ function VideoModelPickerPopover({
     id: m.id,
     name: m.name,
     vendor: m.vendor,
-    creditsLabel: `${m.creditsPerVideo} 积分/条`,
+    creditsLabel: `${formatCny(quoteStudioBilling({ modelId: m.id, count: 1 })?.unitCny ?? 0)}/条 · 5 秒档`,
     description: m.description,
   }));
 
@@ -656,7 +668,7 @@ function VideoModelPickerPopover({
       />
       <PopoverContent align="start" side="top" className="w-80 p-1">
         <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          视频模型 · 积分制（1 积分 = $0.01 官方指导价/条 · 5 秒 1080p）
+          视频模型 · 人民币结算价（按 5 秒档计）
         </p>
         <ModelOptionList models={models} value={value} onPick={(id) => { onChange(id); setOpen(false); }} />
       </PopoverContent>
@@ -835,7 +847,7 @@ function CountPickerPopover({
             >
               <span className="w-12 shrink-0 tabular-nums">{count} 张</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                预计 {estimateCredits(modelId, count)} 积分/镜头
+                预计 {formatCny((quoteStudioBilling({ modelId, count: 1 })?.unitCny ?? 0) * count)}/镜头（含损耗）
               </span>
               {active ? <CheckIcon className="size-3.5 shrink-0 text-brand" /> : null}
             </button>
@@ -1024,61 +1036,44 @@ function BrandSystemPickerBody({
       </div>
 
       <div className="max-h-72 overflow-y-auto p-1">
-        {assets === null ? (
-          <div className="flex flex-col gap-1 p-1">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Skeleton key={index} className="h-14 w-full rounded-md" />
+        <MediaCardGrid
+          loading={assets === null}
+          empty={
+            visible.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                {keyword.trim() || statusFilter !== "all"
+                  ? "没有匹配的品牌资产"
+                  : "知识库暂无品牌设计系统资产：请先在知识中心上传 Design Token / Style Dictionary / 组件文档"}
+              </p>
+            ) : null
+          }
+        >
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {visible.map((asset) => (
+              <MediaSquareCard
+                key={asset.assetId}
+                name={asset.title}
+                placeholder={<PaletteIcon className="size-6" />}
+                badge={
+                  <span
+                    className={cn(
+                      "rounded px-1 py-px text-[9px] font-medium",
+                      asset.isOfficial
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+                    )}
+                  >
+                    {asset.isOfficial ? "官方" : "草稿"}
+                  </span>
+                }
+                footerLabel={`${asset.kind} · Token ${asset.derivatives.filter((d) => d.kind === "design_token").length}`}
+                selected={asset.assetId === selectedId}
+                selectLabel="选为品牌参考"
+                onSelect={() => onSelect(asset)}
+              />
             ))}
           </div>
-        ) : visible.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-            {keyword.trim() || statusFilter !== "all"
-              ? "没有匹配的品牌资产"
-              : "知识库暂无品牌设计系统资产：请先在知识中心上传 Design Token / Style Dictionary / 组件文档"}
-          </p>
-        ) : (
-          visible.map((asset) => {
-            const active = asset.assetId === selectedId;
-            const tokens = asset.derivatives.filter((d) => d.kind === "design_token").length;
-            const components = asset.derivatives.filter((d) => d.kind === "component").length;
-            const rules = asset.derivatives.filter((d) => d.kind === "brand_rule").length;
-            return (
-              <button
-                key={asset.assetId}
-                type="button"
-                onClick={() => onSelect(asset)}
-                className={cn(
-                  "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
-                  active && "bg-accent/70",
-                )}
-              >
-                <PaletteIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{asset.title}</span>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded px-1 py-px text-[10px] font-medium",
-                        asset.isOfficial
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-                      )}
-                    >
-                      {asset.isOfficial ? "官方" : "草稿"}
-                    </span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {asset.kind} · 敏感级 {asset.sensitivity} · 审批 {asset.approvalStatus}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Token {tokens} · 组件 {components} · 规则 {rules}
-                  </span>
-                </span>
-                {active ? <CheckIcon className="mt-1 size-3.5 shrink-0 text-brand" /> : null}
-              </button>
-            );
-          })
-        )}
+        </MediaCardGrid>
       </div>
 
       <div className="flex items-center justify-between border-t border-border px-2 py-2">
@@ -1353,39 +1348,40 @@ function StylePickerBody({
 
 type MediaSourceTab = "upload" | "generations" | "favorites";
 
+/** 素材中心初始 tab（首页直生成后自动定位「生成」tab 用）；导出供首页状态类型引用 */
+export type MediaInitialTab = MediaSourceTab;
+
+/** 媒体收藏（数据库 studio_media_favorites，与页面模板收藏同一套用户级收藏体系） */
 interface FavoriteMediaItem {
-  /** `${jobId}:${assetId}`，防跨任务重复 */
+  /** = assetId（数据库按 workspace+user+asset 唯一，天然防跨任务重复） */
   key: string;
   assetId: string;
   jobType: string;
   favoritedAt: string;
+  fileName?: string | null;
+  fileType?: string | null;
 }
 
-const MEDIA_FAV_KEY = "studio:media-favorites";
-
-function readFavoriteMedia(): FavoriteMediaItem[] {
-  try {
-    const raw = window.localStorage.getItem(MEDIA_FAV_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (item): item is FavoriteMediaItem =>
-            !!item &&
-            typeof (item as FavoriteMediaItem).key === "string" &&
-            typeof (item as FavoriteMediaItem).assetId === "string",
-        )
-      : [];
-  } catch {
-    return [];
-  }
+/** 拉取当前用户媒体收藏（服务端已惰性清理死链：资产删除/归档的行连带删除） */
+async function listMediaFavorites(): Promise<FavoriteMediaItem[]> {
+  const data = await contentFactoryFetch<{ favorites: FavoriteMediaItem[] }>(
+    "/api/growth/studio/media-favorites",
+  );
+  return data.favorites ?? [];
 }
 
-function writeFavoriteMedia(items: FavoriteMediaItem[]): void {
-  window.localStorage.setItem(MEDIA_FAV_KEY, JSON.stringify(items));
+/** 切换收藏（已收藏则取消），返回最新状态 */
+async function toggleMediaFavorite(assetId: string, jobType: string): Promise<boolean> {
+  const data = await contentFactoryFetch<{ favorited: boolean }>(
+    "/api/growth/studio/media-favorites",
+    { method: "POST", body: JSON.stringify({ assetId, jobType }) },
+  );
+  return data.favorited;
 }
 
 function MediaSourcePanel({
   initialScope,
+  initialTab,
   selectedProductId,
   selectedAvatarId,
   selectedBrandId,
@@ -1393,8 +1389,14 @@ function MediaSourcePanel({
   onPickProduct,
   onPickAvatar,
   onPickBrand,
+  onOpenResults,
+  onBriefChange,
 }: {
   initialScope?: UploadScope;
+  /** 初始 tab（缺省「上传」）：首页直生成后传 "generations" 直接定位生成结果 */
+  initialTab?: MediaSourceTab;
+  /** 生成 tab「在结果对话框查看」入口 */
+  onOpenResults?: (jobs: Array<{ id: string; jobType: string }>, label: string) => void;
   selectedProductId?: string | null;
   selectedAvatarId?: string | null;
   selectedBrandId?: string | null;
@@ -1402,8 +1404,10 @@ function MediaSourcePanel({
   onPickProduct: (product: Product) => void;
   onPickAvatar: (asset: Asset) => void;
   onPickBrand: (asset: BrandAssetView) => void;
+  /** 删除资产后清空悬空引用（出镜头像），保持选择态与素材库一致（数据闭环） */
+  onBriefChange?: (patch: Partial<StudioBrief>) => void;
 }) {
-  const [tab, setTab] = useState<MediaSourceTab>("upload");
+  const [tab, setTab] = useState<MediaSourceTab>(initialTab ?? "upload");
 
   const TABS: Array<{ key: MediaSourceTab; label: string }> = [
     { key: "upload", label: "上传" },
@@ -1446,10 +1450,183 @@ function MediaSourcePanel({
             onPickBrand={onPickBrand}
           />
         )}
-        {tab === "generations" && <GenerationsTabBody />}
+        {tab === "generations" && <GenerationsTabBody onOpenResults={onOpenResults} />}
         {tab === "favorites" && <FavoritesTabBody />}
       </div>
     </div>
+  );
+}
+
+/* ────────────────── 统一素材卡（正方形可预览抽屉卡片，素材中心全部视图共用） ────────────────── */
+
+/** 资产预览媒介形态（image/video，供预览 overlay 与下载名推断） */
+function assetPreviewJobType(fileType: string | null | undefined): "image" | "video" {
+  return typeof fileType === "string" && fileType.startsWith("video/") ? "video" : "image";
+}
+
+interface MediaCardAction {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  /** 危险动作（删除）红色提示 */
+  danger?: boolean;
+}
+
+/**
+ * 七视图统一正方形卡（与「最近的」同版式）：
+ * 封面图/图标占位 + 底部渐变名称条 + hover 中心「选用」 + hover 右上动作列。
+ * 单击卡面 = 预览（可预览素材）或直接选用（品牌等不可预览物）。
+ */
+function MediaSquareCard({
+  name,
+  imageUrl,
+  placeholder,
+  badge,
+  footerLabel,
+  selected = false,
+  selectLabel,
+  onSelect,
+  onPreview,
+  actions = [],
+}: {
+  name: string;
+  /** 封面图 URL；缺省用 placeholder 图标占位 */
+  imageUrl?: string | null;
+  placeholder?: ReactNode;
+  /** 右上角徽章（官方/草稿等） */
+  badge?: React.ReactNode;
+  /** 底部第二行说明（SKU/时间等，可省） */
+  footerLabel?: string | null;
+  selected?: boolean;
+  /** hover 中心选用按钮文案；无则不显示 */
+  selectLabel?: string;
+  onSelect?: () => void;
+  /** 单击卡面预览；缺省时单击 = 选用 */
+  onPreview?: () => void;
+  /** hover 右上动作列（下载/收藏/改名/删除…） */
+  actions?: MediaCardAction[];
+}) {
+  return (
+    <div
+      className={cn(
+        "group relative aspect-square overflow-hidden rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+        selected ? "border-brand ring-2 ring-brand/30" : "border-border hover:border-ring/50",
+      )}
+    >
+      {onPreview ? (
+        <button
+          type="button"
+          title={`预览 ${name}`}
+          onClick={onPreview}
+          className="absolute inset-0 size-full"
+        >
+          <CardVisual imageUrl={imageUrl} placeholder={placeholder} name={name} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          title={selectLabel ? `${selectLabel} ${name}` : name}
+          onClick={onSelect}
+          className="absolute inset-0 size-full"
+        >
+          <CardVisual imageUrl={imageUrl} placeholder={placeholder} name={name} />
+        </button>
+      )}
+      {badge}
+      {selectLabel && onSelect ? (
+        <button
+          type="button"
+          onClick={onSelect}
+          className="absolute inset-0 hidden items-center justify-center bg-black/40 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:flex"
+        >
+          <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur-sm">{selectLabel}</span>
+        </button>
+      ) : null}
+      {actions.length > 0 ? (
+        <div className="absolute top-1 right-1 z-10 hidden flex-col gap-1 group-hover:flex">
+          {actions.map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              title={action.label}
+              aria-label={action.label}
+              onClick={action.onClick}
+              className={cn(
+                "flex size-6 items-center justify-center rounded-full bg-background/85 shadow-sm transition-colors hover:bg-background",
+                action.danger ? "text-destructive hover:text-destructive" : "text-foreground/80 hover:text-foreground",
+              )}
+            >
+              {action.icon}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** 卡面视觉：封面图（hover 微缩放）或居中图标占位；底部渐变名称条（可选第二行） */
+function CardVisual({
+  imageUrl,
+  placeholder,
+  name,
+  footerLabel,
+}: {
+  imageUrl?: string | null;
+  placeholder?: ReactNode;
+  name: string;
+  footerLabel?: string | null;
+}) {
+  return (
+    <>
+      {imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageUrl}
+          alt={name}
+          loading="lazy"
+          className="size-full object-cover transition-transform group-hover:scale-105"
+        />
+      ) : (
+        <span className="flex size-full items-center justify-center bg-muted text-muted-foreground">
+          {placeholder ?? <ImageIcon className="size-6" />}
+        </span>
+      )}
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 pt-5 pb-1 text-white">
+        <span className="block truncate text-[10px]">{name}</span>
+        {footerLabel ? <span className="block truncate text-[9px] text-white/70">{footerLabel}</span> : null}
+      </span>
+    </>
+  );
+}
+
+/** 统一网格容器：滚动 + 骨架 + 空态（全部视图同一版式） */
+function MediaCardGrid({
+  loading,
+  empty,
+  children,
+  cols = 4,
+}: {
+  loading: boolean;
+  empty: ReactNode;
+  children: ReactNode;
+  cols?: 3 | 4;
+}) {
+  if (loading) {
+    return (
+      <div className={cn("mt-3 grid gap-3", cols === 3 ? "grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
+        {Array.from({ length: 8 }).map((_, index) => (
+          <Skeleton key={index} className="aspect-square rounded-lg" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <>
+      {children}
+      {empty}
+    </>
   );
 }
 
@@ -1464,6 +1641,7 @@ function UploadTabBody({
   onPickProduct,
   onPickAvatar,
   onPickBrand,
+  onBriefChange,
 }: {
   initialScope?: UploadScope;
   selectedProductId?: string | null;
@@ -1473,11 +1651,18 @@ function UploadTabBody({
   onPickProduct: (product: Product) => void;
   onPickAvatar: (asset: Asset) => void;
   onPickBrand: (asset: BrandAssetView) => void;
+  /** 删除资产后清空悬空引用（出镜头像），保持选择态与素材库一致（数据闭环） */
+  onBriefChange?: (patch: Partial<StudioBrief>) => void;
 }) {
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [scope, setScope] = useState<UploadScope>(initialScope ?? "recent");
   const [sortBy, setSortBy] = useState<"recent" | "name">("recent");
   const [uploading, setUploading] = useState(false);
+  const [renaming, setRenaming] = useState<Asset | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [archiving, setArchiving] = useState<Asset | null>(null);
+  const [crudBusy, setCrudBusy] = useState(false);
+  const [preview, setPreview] = useState<{ assetId: string; name: string; jobType: "image" | "video" } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -1548,12 +1733,23 @@ function UploadTabBody({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: "brand_design_system",
-            title: `品牌参考媒体 · ${rec.name ?? file.name}`,
+            title: "品牌参考媒体 · " + (rec.name ?? file.name),
             mimeType: "text/plain",
             businessDomain: "brand",
             sensitivity: "internal",
             sourceRef: rec.url,
-            content: `品牌参考媒体：${rec.name ?? file.name}（${rec.mimeType ?? file.type}，${Math.max(1, Math.round((rec.size ?? file.size) / 1024))}KB）。经营销工作室「素材中心」上传，素材库 ID ${asset.id}，源文件 ${rec.url}。自动共享至知识库品牌系统。`,
+            content:
+              "品牌参考媒体：" +
+              (rec.name ?? file.name) +
+              "（" +
+              (rec.mimeType ?? file.type) +
+              "，" +
+              Math.max(1, Math.round((rec.size ?? file.size) / 1024)) +
+              "KB）。经营销工作室「素材中心」上传，素材库 ID " +
+              asset.id +
+              "，源文件 " +
+              rec.url +
+              "。自动共享至知识库品牌系统。",
           }),
         });
       }
@@ -1566,6 +1762,77 @@ function UploadTabBody({
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
+
+  /** CRUD「改」：重命名（PATCH fileName；归档态由后端 409 兜底） */
+  async function handleRename() {
+    if (!renaming) return;
+    const name = renameValue.trim();
+    if (!name || name === renaming.fileName) {
+      setRenaming(null);
+      return;
+    }
+    setCrudBusy(true);
+    try {
+      await contentFactoryFetch<Asset>(`/api/content-factory/assets/${encodeURIComponent(renaming.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ fileName: name }),
+      });
+      toast.success(`已重命名为「${name}」`);
+      setRenaming(null);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "重命名失败");
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  /** CRUD「删」：归档（软删除，审计留痕）；同步清空悬空头像引用与收藏死链（数据闭环） */
+  async function handleArchive() {
+    if (!archiving) return;
+    setCrudBusy(true);
+    try {
+      await contentFactoryFetch<Asset>(`/api/content-factory/assets/${encodeURIComponent(archiving.id)}`, {
+        method: "DELETE",
+      });
+      toast.success(`已删除「${archiving.fileName}」（归档留痕）`);
+      if (selectedAvatarId === archiving.id) {
+        onBriefChange?.({ avatarAssetId: null, avatarAssetName: null });
+      }
+      // 媒体收藏行由 DELETE /assets 服务端级联清理（数据闭环，前端不再手工对账）
+      setArchiving(null);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  const assetActions = (asset: Asset): MediaCardAction[] => [
+    {
+      key: "download",
+      label: "下载",
+      icon: <DownloadIcon className="size-3" />,
+      onClick: () => window.open(ASSET_FILE_URL(asset.id), "_blank"),
+    },
+    {
+      key: "rename",
+      label: "重命名",
+      icon: <PencilIcon className="size-3" />,
+      onClick: () => {
+        setRenaming(asset);
+        setRenameValue(asset.fileName);
+      },
+    },
+    {
+      key: "delete",
+      label: "删除",
+      icon: <Trash2Icon className="size-3" />,
+      danger: true,
+      onClick: () => setArchiving(asset),
+    },
+  ];
 
   return (
     <div className="p-4">
@@ -1630,9 +1897,18 @@ function UploadTabBody({
       </div>
 
       {scope === "products" ? (
-        <ProductsListBody selectedId={selectedProductId} onSelect={onPickProduct} />
+        <ProductsListBody selectedId={selectedProductId} onSelect={onPickProduct} assets={assets} />
       ) : scope === "avatars" ? (
-        <AvatarsListBody selectedId={selectedAvatarId} onSelect={onPickAvatar} />
+        <AvatarsListBody
+          loading={assets === null}
+          assets={assets}
+          selectedId={selectedAvatarId}
+          onSelect={onPickAvatar}
+          onPreview={(asset) =>
+            setPreview({ assetId: asset.id, name: asset.fileName, jobType: assetPreviewJobType(asset.fileType) })
+          }
+          actionsFor={assetActions}
+        />
       ) : scope === "brand" ? (
         <div className="mt-3">
           <BrandSystemPickerBody
@@ -1642,7 +1918,16 @@ function UploadTabBody({
           />
         </div>
       ) : (
-        <>
+        <MediaCardGrid
+          loading={assets === null}
+          empty={
+            assets !== null && visible.length === 0 ? (
+              <p className="mt-6 text-center text-xs text-muted-foreground">
+                {scope === "recent" ? "最近暂无上传，点击上方「上传媒体」开始" : "尚无上传媒体"}
+              </p>
+            ) : null
+          }
+        >
           <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4">
             <button
               type="button"
@@ -1658,33 +1943,21 @@ function UploadTabBody({
               上传媒体
             </button>
             {visible.map((asset) => (
-              <button
+              <MediaSquareCard
                 key={asset.id}
-                type="button"
-                title={`${asset.fileName} · 点击设为出镜头像`}
-                onClick={() => onPickAvatarMedia(asset)}
-                className="group relative aspect-square overflow-hidden rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ASSET_FILE_URL(asset.id)}
-                  alt={asset.fileName}
-                  loading="lazy"
-                  className="size-full object-cover transition-transform group-hover:scale-105"
-                />
-                <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-[10px] text-white">
-                  {asset.fileName}
-                </span>
-              </button>
+                name={asset.fileName}
+                imageUrl={ASSET_FILE_URL(asset.id)}
+                selected={selectedAvatarId === asset.id}
+                selectLabel="设为出镜头像"
+                onSelect={() => onPickAvatarMedia(asset)}
+                onPreview={() =>
+                  setPreview({ assetId: asset.id, name: asset.fileName, jobType: assetPreviewJobType(asset.fileType) })
+                }
+                actions={assetActions(asset)}
+              />
             ))}
           </div>
-
-          {assets !== null && visible.length === 0 ? (
-            <p className="mt-6 text-center text-xs text-muted-foreground">
-              {scope === "recent" ? "最近暂无上传，点击上方「上传媒体」开始" : "尚无上传媒体"}
-            </p>
-          ) : null}
-        </>
+        </MediaCardGrid>
       )}
 
       <input
@@ -1695,6 +1968,58 @@ function UploadTabBody({
         className="hidden"
         onChange={(event) => void handleUpload(event.target.files)}
       />
+
+      {preview ? (
+        <GenerationPreviewOverlay
+          item={{ assetId: preview.assetId, fileName: preview.name, jobType: preview.jobType }}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
+
+      {/* CRUD「改」：重命名 */}
+      <Dialog open={renaming !== null} onOpenChange={(open) => { if (!open) setRenaming(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogTitle>重命名素材</DialogTitle>
+          <DialogDescription>改名仅影响显示名称，不影响文件内容与既有引用。</DialogDescription>
+          <input
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void handleRename();
+            }}
+            autoFocus
+            aria-label="素材名称"
+            className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setRenaming(null)} disabled={crudBusy}>
+              取消
+            </Button>
+            <Button size="sm" onClick={() => void handleRename()} disabled={crudBusy || !renameValue.trim()}>
+              {crudBusy ? <Loader2Icon className="size-4 animate-spin" /> : "保存"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* CRUD「删」：归档确认（软删除，审计留痕） */}
+      <Dialog open={archiving !== null} onOpenChange={(open) => { if (!open) setArchiving(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogTitle>删除素材</DialogTitle>
+          <DialogDescription>
+            「{archiving?.fileName ?? ""}」将从素材中心移除（归档留痕，审计可溯）。
+            若它正被设为出镜头像，引用将同步清空；收藏中的对应项也会一并移除。此操作不可撤销。
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setArchiving(null)} disabled={crudBusy}>
+              取消
+            </Button>
+            <Button variant="destructive" size="sm" onClick={() => void handleArchive()} disabled={crudBusy}>
+              {crudBusy ? <Loader2Icon className="size-4 animate-spin" /> : "确认删除"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1704,12 +2029,16 @@ function UploadTabBody({
 function ProductsListBody({
   selectedId,
   onSelect,
+  assets,
 }: {
   selectedId?: string | null;
   onSelect: (product: Product) => void;
+  /** 上传 tab 已加载的素材（用于产品首图展示，与素材库同源） */
+  assets: Asset[] | null;
 }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [preview, setPreview] = useState<{ assetId: string; name: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1727,6 +2056,17 @@ function ProductsListBody({
       cancelled = true;
     };
   }, []);
+
+  /** productId → 首张产品图（素材库同源；产品图直传/复刻弹窗上传统一在此呈现） */
+  const productImage = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of assets ?? []) {
+      if (row.archivedAt || !row.productId) continue;
+      if (typeof row.fileType !== "string" || !row.fileType.startsWith("image/")) continue;
+      if (!map.has(row.productId)) map.set(row.productId, row.id);
+    }
+    return map;
+  }, [assets]);
 
   const visible = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -1748,45 +2088,41 @@ function ProductsListBody({
           className="h-8 w-full rounded-md bg-accent/40 px-3 pl-8 text-sm outline-none placeholder:text-muted-foreground"
         />
       </div>
-      <div className="mt-2 max-h-72 overflow-y-auto">
-        {products === null ? (
-          <div className="flex flex-col gap-1">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Skeleton key={index} className="h-10 w-full rounded-md" />
-            ))}
-          </div>
-        ) : visible.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted-foreground">
-            {keyword.trim() ? "没有匹配的产品" : "尚无产品，请先在「产品」页添加"}
-          </p>
-        ) : (
-          visible.map((product) => {
-            const active = product.id === selectedId;
+      <MediaCardGrid
+        loading={products === null}
+        empty={
+          visible.length === 0 ? (
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              {keyword.trim() ? "没有匹配的产品" : "尚无产品，请先在「产品」页添加"}
+            </p>
+          ) : null
+        }
+      >
+        <div className="mt-3 grid max-h-80 grid-cols-3 gap-3 overflow-y-auto sm:grid-cols-4">
+          {visible.map((product) => {
+            const imageId = productImage.get(product.id) ?? null;
             return (
-              <button
+              <MediaSquareCard
                 key={product.id}
-                type="button"
-                onClick={() => onSelect(product)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
-                  active && "bg-accent/70",
-                )}
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted">
-                  <PackageIcon className="size-4 text-muted-foreground" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{product.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {product.sku ? `SKU ${product.sku}` : "推广产品"}
-                  </span>
-                </span>
-                {active ? <CheckIcon className="size-4 shrink-0 text-brand" /> : null}
-              </button>
+                name={product.name}
+                imageUrl={imageId ? ASSET_FILE_URL(imageId) : null}
+                placeholder={<PackageIcon className="size-6" />}
+                footerLabel={product.sku ? `SKU ${product.sku}` : "推广产品"}
+                selected={product.id === selectedId}
+                selectLabel="选为推广产品"
+                onSelect={() => onSelect(product)}
+                onPreview={imageId ? () => setPreview({ assetId: imageId, name: product.name }) : undefined}
+              />
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      </MediaCardGrid>
+      {preview ? (
+        <GenerationPreviewOverlay
+          item={{ assetId: preview.assetId, fileName: preview.name, jobType: "image" }}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1794,31 +2130,21 @@ function ProductsListBody({
 /* ── 上传 tab 子列表：头像（图片素材网格） ── */
 
 function AvatarsListBody({
+  loading,
+  assets,
   selectedId,
   onSelect,
+  onPreview,
+  actionsFor,
 }: {
+  loading: boolean;
+  /** 上传 tab 已加载的素材（同源单份加载，避免重复请求） */
+  assets: Asset[] | null;
   selectedId?: string | null;
   onSelect: (asset: Asset) => void;
+  onPreview: (asset: Asset) => void;
+  actionsFor: (asset: Asset) => MediaCardAction[];
 }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    contentFactoryFetch<Asset[]>("/api/content-factory/assets")
-      .then((rows) => {
-        if (!cancelled) setAssets(rows);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setAssets([]);
-          toast.error(err instanceof Error ? err.message : "素材加载失败");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const images = useMemo(
     () =>
       (assets ?? []).filter(
@@ -1832,46 +2158,31 @@ function AvatarsListBody({
 
   return (
     <div className="mt-3">
-      {assets === null ? (
-        <div className="grid grid-cols-4 gap-3">
-          {Array.from({ length: 8 }).map((_, index) => (
-            <Skeleton key={index} className="aspect-square rounded-lg" />
+      <MediaCardGrid
+        loading={loading}
+        empty={
+          images.length === 0 ? (
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              尚无图片素材：在「最近的」页签上传，或在「素材库」添加
+            </p>
+          ) : null
+        }
+      >
+        <div className="grid max-h-80 grid-cols-3 gap-3 overflow-y-auto sm:grid-cols-4">
+          {images.map((asset) => (
+            <MediaSquareCard
+              key={asset.id}
+              name={asset.fileName}
+              imageUrl={ASSET_FILE_URL(asset.id)}
+              selected={asset.id === selectedId}
+              selectLabel="设为出镜头像"
+              onSelect={() => onSelect(asset)}
+              onPreview={() => onPreview(asset)}
+              actions={actionsFor(asset)}
+            />
           ))}
         </div>
-      ) : images.length === 0 ? (
-        <p className="py-8 text-center text-xs text-muted-foreground">
-          尚无图片素材：在「最近的」页签上传，或在「素材库」添加
-        </p>
-      ) : (
-        <div className="grid max-h-80 grid-cols-4 gap-3 overflow-y-auto">
-          {images.slice(0, 32).map((asset) => {
-            const active = asset.id === selectedId;
-            return (
-              <button
-                key={asset.id}
-                type="button"
-                title={`${asset.fileName} · 点击设为出镜头像`}
-                onClick={() => onSelect(asset)}
-                className={cn(
-                  "relative aspect-square overflow-hidden rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
-                  active ? "border-brand ring-2 ring-brand/30" : "border-border hover:border-ring/50",
-                )}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ASSET_FILE_URL(asset.id)}
-                  alt={asset.fileName}
-                  loading="lazy"
-                  className="size-full object-cover"
-                />
-                {active ? (
-                  <CheckIcon className="absolute right-1.5 top-1.5 size-4 rounded-full bg-background/80 p-0.5 text-brand" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      </MediaCardGrid>
     </div>
   );
 }
@@ -1940,7 +2251,11 @@ function GenerationPreviewOverlay({
   );
 }
 
-function GenerationsTabBody() {
+function GenerationsTabBody({
+  onOpenResults,
+}: {
+  onOpenResults?: (jobs: Array<{ id: string; jobType: string }>, label: string) => void;
+}) {
   const [jobs, setJobs] = useState<
     Array<{
       id: string;
@@ -1951,7 +2266,7 @@ function GenerationsTabBody() {
     }> | null
   >(null);
   const [assets, setAssets] = useState<Asset[] | null>(null);
-  const [favorites, setFavorites] = useState<FavoriteMediaItem[]>(() => readFavoriteMedia());
+  const [favorites, setFavorites] = useState<FavoriteMediaItem[] | null>(null);
   const [preview, setPreview] = useState<GenerationMediaItem | null>(null);
 
   useEffect(() => {
@@ -1977,6 +2292,13 @@ function GenerationsTabBody() {
           if (!cancelled) setAssets(rows);
         })
         .catch(() => undefined);
+      void listMediaFavorites()
+        .then((rows) => {
+          if (!cancelled) setFavorites(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setFavorites([]);
+        });
     };
     fetchAll();
     // 生成 tab 激活期间 8s 轮询：任务完成后产物自动出现
@@ -2014,95 +2336,103 @@ function GenerationsTabBody() {
     return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [jobs, fileNameById]);
 
-  function toggleFavorite(item: GenerationMediaItem) {
-    setFavorites((prev) => {
-      const exists = prev.some((f) => f.key === item.key);
-      const next = exists
-        ? prev.filter((f) => f.key !== item.key)
-        : [
-            ...prev,
+  /** 收藏切换（落库）：按服务端返回更新本地态 */
+  async function toggleFavorite(item: GenerationMediaItem) {
+    try {
+      const favorited = await toggleMediaFavorite(item.assetId, item.jobType);
+      setFavorites((prev) => {
+        const base = prev ?? [];
+        if (favorited) {
+          if (base.some((f) => f.assetId === item.assetId)) return base;
+          return [
+            ...base,
             {
-              key: item.key,
+              key: item.assetId,
               assetId: item.assetId,
               jobType: item.jobType,
               favoritedAt: new Date().toISOString(),
+              fileName: item.fileName,
             },
           ];
-      writeFavoriteMedia(next);
-      return next;
-    });
+        }
+        return base.filter((f) => f.assetId !== item.assetId);
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "收藏操作失败");
+    }
   }
+
+  /** 去重任务集（统一结果对话框按 jobIds 轮询） */
+  const mediaJobs = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ id: string; jobType: string }> = [];
+    for (const item of media) {
+      const jobId = item.key.split(":")[0];
+      if (seen.has(jobId)) continue;
+      seen.add(jobId);
+      out.push({ id: jobId, jobType: item.jobType });
+    }
+    return out;
+  }, [media]);
 
   return (
     <div className="p-4">
-      {jobs === null ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <Skeleton key={index} className="h-24 w-full rounded-lg" />
-          ))}
+      {mediaJobs.length > 0 && onOpenResults ? (
+        <div className="mb-2 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => onOpenResults(mediaJobs, "生成结果")}
+            className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <SparklesIcon className="size-3" />
+            在结果对话框查看（判优 / 抽卡 / 保存发布）
+          </button>
         </div>
-      ) : media.length === 0 ? (
-        <p className="py-14 text-center text-sm text-muted-foreground">
-          您的图像生成结果将显示在此处。
-          <br />
-          生成图像即可在此处查看。
-        </p>
-      ) : (
-        <div className="flex max-h-[26rem] flex-col gap-2.5 overflow-y-auto pr-1">
+      ) : null}
+      <MediaCardGrid
+        loading={jobs === null}
+        empty={
+          media.length === 0 ? (
+            <p className="py-14 text-center text-sm text-muted-foreground">
+              您的图像生成结果将显示在此处。
+              <br />
+              生成图像即可在此处查看。
+            </p>
+          ) : null
+        }
+      >
+        <div className="grid max-h-[26rem] grid-cols-3 gap-3 overflow-y-auto pr-1 sm:grid-cols-4">
           {media.map((item) => {
-            const faved = favorites.some((f) => f.key === item.key);
+            const faved = (favorites ?? []).some((f) => f.assetId === item.assetId);
             const name = fileNameById.get(item.assetId) ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
             return (
-              <div
+              <MediaSquareCard
                 key={item.key}
-                className="flex items-center gap-3 rounded-lg border border-border bg-card p-2.5 transition-colors hover:border-ring/50"
-              >
-                <button
-                  type="button"
-                  title="点击预览"
-                  onClick={() => setPreview(item)}
-                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border border-border"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={ASSET_FILE_URL(item.assetId)}
-                    alt={name}
-                    loading="lazy"
-                    className="size-full object-cover"
-                  />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{name}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {item.jobType === "compose" ? "成片" : item.jobType === "cover" ? "封面图" : "分镜图片"} ·{" "}
-                    {item.createdAt ? new Date(item.createdAt).toLocaleString() : ""}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label={faved ? "取消收藏" : "收藏"}
-                  title={faved ? "取消收藏" : "收藏"}
-                  onClick={() => toggleFavorite(item)}
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent",
-                    faved ? "text-rose-500" : "text-muted-foreground",
-                  )}
-                >
-                  <HeartIcon className={cn("size-4", faved && "fill-current")} />
-                </button>
-                <a
-                  href={ASSET_FILE_URL(item.assetId)}
-                  download={name}
-                  title="下载"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <DownloadIcon className="size-4" />
-                </a>
-              </div>
+                name={name}
+                imageUrl={ASSET_FILE_URL(item.assetId)}
+                footerLabel={`${
+                  item.jobType === "compose" ? "成片" : item.jobType === "cover" ? "封面图" : "分镜图片"
+                } · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ""}`}
+                onPreview={() => setPreview(item)}
+                actions={[
+                  {
+                    key: "fav",
+                    label: faved ? "取消收藏" : "收藏",
+                    icon: <HeartIcon className={cn("size-3", faved && "fill-current text-rose-500")} />,
+                    onClick: () => void toggleFavorite(item),
+                  },
+                  {
+                    key: "download",
+                    label: "下载",
+                    icon: <DownloadIcon className="size-3" />,
+                    onClick: () => window.open(ASSET_FILE_URL(item.assetId), "_blank"),
+                  },
+                ]}
+              />
             );
           })}
         </div>
-      )}
+      </MediaCardGrid>
       {preview ? (
         <GenerationPreviewOverlay item={preview} onClose={() => setPreview(null)} />
       ) : null}
@@ -2110,99 +2440,88 @@ function GenerationsTabBody() {
   );
 }
 
-/* ── 收藏 tab：收藏的生成产物（localStorage 持久化 + 预览/下载） ── */
+/* ── 收藏 tab：收藏的生成产物（数据库 studio_media_favorites + 预览/下载，与页面收藏同一套用户级收藏体系） ── */
 
 function FavoritesTabBody() {
-  const [favorites, setFavorites] = useState<FavoriteMediaItem[]>(() => readFavoriteMedia());
-  const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [favorites, setFavorites] = useState<FavoriteMediaItem[] | null>(null);
   const [preview, setPreview] = useState<FavoriteMediaItem | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void contentFactoryFetch<Asset[]>("/api/content-factory/assets")
+    listMediaFavorites()
       .then((rows) => {
-        if (!cancelled) setAssets(rows);
+        if (!cancelled) setFavorites(rows);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setFavorites([]);
+          toast.error(err instanceof Error ? err.message : "收藏加载失败");
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const fileNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const row of assets ?? []) map.set(row.id, row.fileName);
-    return map;
-  }, [assets]);
-
-  function removeFavorite(key: string) {
-    setFavorites((prev) => {
-      const next = prev.filter((f) => f.key !== key);
-      writeFavoriteMedia(next);
-      return next;
-    });
+  /** 取消收藏（落库删除行） */
+  async function removeFavorite(item: FavoriteMediaItem) {
+    try {
+      await toggleMediaFavorite(item.assetId, item.jobType);
+      setFavorites((prev) => (prev ?? []).filter((f) => f.assetId !== item.assetId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "取消收藏失败");
+    }
   }
 
   return (
     <div className="p-4">
-      {favorites.length === 0 ? (
-        <p className="py-14 text-center text-sm text-muted-foreground">
-          您最喜欢的生成结果将出现在这里，
-          <br />
-          把喜欢的标记起来，保存到这里。
-        </p>
-      ) : (
-        <div className="flex max-h-[26rem] flex-col gap-2.5 overflow-y-auto pr-1">
-          {favorites.map((item) => {
-            const name = fileNameById.get(item.assetId) ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
+      <MediaCardGrid
+        loading={favorites === null}
+        empty={
+          favorites !== null && favorites.length === 0 ? (
+            <p className="py-14 text-center text-sm text-muted-foreground">
+              您最喜欢的生成结果将出现在这里，
+              <br />
+              把喜欢的标记起来，保存到这里。
+            </p>
+          ) : null
+        }
+      >
+        <div className="grid max-h-[26rem] grid-cols-3 gap-3 overflow-y-auto pr-1 sm:grid-cols-4">
+          {(favorites ?? []).map((item) => {
+            const name = item.fileName ?? `${item.jobType}-${item.assetId.slice(0, 8)}`;
             return (
-              <div
+              <MediaSquareCard
                 key={item.key}
-                className="flex items-center gap-3 rounded-lg border border-border bg-card p-2.5 transition-colors hover:border-ring/50"
-              >
-                <button
-                  type="button"
-                  title="点击预览"
-                  onClick={() => setPreview(item)}
-                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border border-border"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={ASSET_FILE_URL(item.assetId)}
-                    alt={name}
-                    loading="lazy"
-                    className="size-full object-cover"
-                  />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{name}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {item.jobType} · 收藏于 {new Date(item.favoritedAt).toLocaleString()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="取消收藏"
-                  title="取消收藏"
-                  onClick={() => removeFavorite(item.key)}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-rose-500 transition-colors hover:bg-accent"
-                >
-                  <HeartIcon className="size-4 fill-current" />
-                </button>
-                <a
-                  href={ASSET_FILE_URL(item.assetId)}
-                  download={name}
-                  title="下载"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <DownloadIcon className="size-4" />
-                </a>
-              </div>
+                name={name}
+                imageUrl={ASSET_FILE_URL(item.assetId)}
+                footerLabel={`${item.jobType} · 收藏于 ${new Date(item.favoritedAt).toLocaleDateString()}`}
+                onPreview={() => setPreview(item)}
+                actions={[
+                  {
+                    key: "unfav",
+                    label: "取消收藏",
+                    icon: <HeartIcon className="size-3 fill-current text-rose-500" />,
+                    onClick: () => void removeFavorite(item),
+                  },
+                  {
+                    key: "download",
+                    label: "下载",
+                    icon: <DownloadIcon className="size-3" />,
+                    onClick: () => window.open(ASSET_FILE_URL(item.assetId), "_blank"),
+                  },
+                ]}
+              />
             );
           })}
         </div>
-      )}
-      {preview ? <GenerationPreviewOverlay item={preview} onClose={() => setPreview(null)} /> : null}
+      </MediaCardGrid>
+      {preview ? (
+        <GenerationPreviewOverlay
+          item={{ assetId: preview.assetId, fileName: preview.fileName ?? null, jobType: preview.jobType }}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }

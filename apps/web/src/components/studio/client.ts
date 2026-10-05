@@ -7,6 +7,15 @@
  */
 import { contentFactoryFetch } from "@/components/content-factory/client";
 
+/** 复刻上下文回显（「调整重现」闭环：结果面板带上下文重开复刻弹窗） */
+export interface StudioTemplateRunContext {
+  mode: "template";
+  templateId: string;
+  productId: string;
+  avatarAssetId?: string;
+  description?: string;
+}
+
 /** 与后端 studio-run-service.StudioRunResult 对齐 */
 export interface StudioRunResult {
   campaignId: string;
@@ -19,6 +28,11 @@ export interface StudioRunResult {
   generatable: boolean;
   blockers: Array<{ code: string; message: string; details?: unknown }>;
   alternativeBriefs: Array<{ id: string; briefNo: number; creativeAngle: string; hook: string }>;
+  runContext?: StudioTemplateRunContext;
+  /** 直生成任务清单（prompt 模式）：统一结果对话框按 jobIds 轮询 */
+  jobs?: Array<{ id: string; status: string }>;
+  /** 媒介形态（生成前成本预估选单价用） */
+  jobType?: "image" | "video";
 }
 
 /** 与后端 studio-run-service.StudioGenerateResult 对齐 */
@@ -107,7 +121,7 @@ export async function createStudioRun(input: StudioRunCreateInput): Promise<Stud
 /** 「生成」键：脚本整体审批（R4）+ 全镜头（× N 变体）入队（幂等键 studio:{scriptId}:{shotId}[:vN]） */
 export async function studioGenerate(
   scriptId: string,
-  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number },
+  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number; aspectRatio?: StudioAspectRatio },
 ): Promise<StudioGenerateResult> {
   const data = await contentFactoryFetch<{ result: StudioGenerateResult }>(
     `/api/growth/studio/runs/${encodeURIComponent(scriptId)}/generate`,
@@ -119,6 +133,7 @@ export async function studioGenerate(
         ...(options?.resolution ? { resolution: options.resolution } : {}),
         ...(options?.styleName ? { styleName: options.styleName } : {}),
         ...(options?.durationSec ? { durationSec: options.durationSec } : {}),
+        ...(options?.aspectRatio ? { aspectRatio: options.aspectRatio } : {}),
       }),
     },
   );

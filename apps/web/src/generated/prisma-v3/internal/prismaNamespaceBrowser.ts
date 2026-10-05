@@ -223,7 +223,10 @@ export const ModelName = {
   ImChatMapping: 'ImChatMapping',
   ImInboundMessage: 'ImInboundMessage',
   CronContinuitySnapshot: 'CronContinuitySnapshot',
-  CronHandoffRecord: 'CronHandoffRecord'
+  CronHandoffRecord: 'CronHandoffRecord',
+  StudioTemplateFavorite: 'StudioTemplateFavorite',
+  StudioMediaFavorite: 'StudioMediaFavorite',
+  StudioTemplateStat: 'StudioTemplateStat'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -3722,6 +3725,41 @@ export const CronHandoffRecordScalarFieldEnum = {
 } as const
 
 export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
+
+
+export const StudioTemplateFavoriteScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  templateId: 'templateId',
+  createdAt: 'createdAt'
+} as const
+
+export type StudioTemplateFavoriteScalarFieldEnum = (typeof StudioTemplateFavoriteScalarFieldEnum)[keyof typeof StudioTemplateFavoriteScalarFieldEnum]
+
+
+export const StudioMediaFavoriteScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  assetId: 'assetId',
+  jobType: 'jobType',
+  createdAt: 'createdAt'
+} as const
+
+export type StudioMediaFavoriteScalarFieldEnum = (typeof StudioMediaFavoriteScalarFieldEnum)[keyof typeof StudioMediaFavoriteScalarFieldEnum]
+
+
+export const StudioTemplateStatScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  templateId: 'templateId',
+  clickCount: 'clickCount',
+  lastClickedAt: 'lastClickedAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type StudioTemplateStatScalarFieldEnum = (typeof StudioTemplateStatScalarFieldEnum)[keyof typeof StudioTemplateStatScalarFieldEnum]
 
 
 export const SortOrder = {

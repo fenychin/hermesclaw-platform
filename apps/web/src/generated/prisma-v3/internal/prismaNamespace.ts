@@ -556,7 +556,10 @@ export const ModelName = {
   ImChatMapping: 'ImChatMapping',
   ImInboundMessage: 'ImInboundMessage',
   CronContinuitySnapshot: 'CronContinuitySnapshot',
-  CronHandoffRecord: 'CronHandoffRecord'
+  CronHandoffRecord: 'CronHandoffRecord',
+  StudioTemplateFavorite: 'StudioTemplateFavorite',
+  StudioMediaFavorite: 'StudioMediaFavorite',
+  StudioTemplateStat: 'StudioTemplateStat'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -572,7 +575,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "product" | "asset" | "industryPack" | "creativeTemplate" | "campaign" | "creativeBrief" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "generationJob" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "publishTask" | "exportPackage" | "performanceMetric" | "experiment" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "product" | "asset" | "industryPack" | "creativeTemplate" | "campaign" | "creativeBrief" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "generationJob" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot" | "publishTask" | "exportPackage" | "performanceMetric" | "experiment" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord" | "studioTemplateFavorite" | "studioMediaFavorite" | "studioTemplateStat"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -13378,6 +13381,228 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    StudioTemplateFavorite: {
+      payload: Prisma.$StudioTemplateFavoritePayload<ExtArgs>
+      fields: Prisma.StudioTemplateFavoriteFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.StudioTemplateFavoriteFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.StudioTemplateFavoriteFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        findFirst: {
+          args: Prisma.StudioTemplateFavoriteFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.StudioTemplateFavoriteFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        findMany: {
+          args: Prisma.StudioTemplateFavoriteFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>[]
+        }
+        create: {
+          args: Prisma.StudioTemplateFavoriteCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        createMany: {
+          args: Prisma.StudioTemplateFavoriteCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.StudioTemplateFavoriteCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>[]
+        }
+        delete: {
+          args: Prisma.StudioTemplateFavoriteDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        update: {
+          args: Prisma.StudioTemplateFavoriteUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        deleteMany: {
+          args: Prisma.StudioTemplateFavoriteDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.StudioTemplateFavoriteUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.StudioTemplateFavoriteUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>[]
+        }
+        upsert: {
+          args: Prisma.StudioTemplateFavoriteUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateFavoritePayload>
+        }
+        aggregate: {
+          args: Prisma.StudioTemplateFavoriteAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateStudioTemplateFavorite>
+        }
+        groupBy: {
+          args: Prisma.StudioTemplateFavoriteGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioTemplateFavoriteGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.StudioTemplateFavoriteCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioTemplateFavoriteCountAggregateOutputType> | number
+        }
+      }
+    }
+    StudioMediaFavorite: {
+      payload: Prisma.$StudioMediaFavoritePayload<ExtArgs>
+      fields: Prisma.StudioMediaFavoriteFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.StudioMediaFavoriteFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.StudioMediaFavoriteFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        findFirst: {
+          args: Prisma.StudioMediaFavoriteFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.StudioMediaFavoriteFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        findMany: {
+          args: Prisma.StudioMediaFavoriteFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>[]
+        }
+        create: {
+          args: Prisma.StudioMediaFavoriteCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        createMany: {
+          args: Prisma.StudioMediaFavoriteCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.StudioMediaFavoriteCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>[]
+        }
+        delete: {
+          args: Prisma.StudioMediaFavoriteDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        update: {
+          args: Prisma.StudioMediaFavoriteUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        deleteMany: {
+          args: Prisma.StudioMediaFavoriteDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.StudioMediaFavoriteUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.StudioMediaFavoriteUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>[]
+        }
+        upsert: {
+          args: Prisma.StudioMediaFavoriteUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioMediaFavoritePayload>
+        }
+        aggregate: {
+          args: Prisma.StudioMediaFavoriteAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateStudioMediaFavorite>
+        }
+        groupBy: {
+          args: Prisma.StudioMediaFavoriteGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioMediaFavoriteGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.StudioMediaFavoriteCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioMediaFavoriteCountAggregateOutputType> | number
+        }
+      }
+    }
+    StudioTemplateStat: {
+      payload: Prisma.$StudioTemplateStatPayload<ExtArgs>
+      fields: Prisma.StudioTemplateStatFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.StudioTemplateStatFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.StudioTemplateStatFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        findFirst: {
+          args: Prisma.StudioTemplateStatFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.StudioTemplateStatFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        findMany: {
+          args: Prisma.StudioTemplateStatFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>[]
+        }
+        create: {
+          args: Prisma.StudioTemplateStatCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        createMany: {
+          args: Prisma.StudioTemplateStatCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.StudioTemplateStatCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>[]
+        }
+        delete: {
+          args: Prisma.StudioTemplateStatDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        update: {
+          args: Prisma.StudioTemplateStatUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        deleteMany: {
+          args: Prisma.StudioTemplateStatDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.StudioTemplateStatUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.StudioTemplateStatUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>[]
+        }
+        upsert: {
+          args: Prisma.StudioTemplateStatUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$StudioTemplateStatPayload>
+        }
+        aggregate: {
+          args: Prisma.StudioTemplateStatAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateStudioTemplateStat>
+        }
+        groupBy: {
+          args: Prisma.StudioTemplateStatGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioTemplateStatGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.StudioTemplateStatCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.StudioTemplateStatCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -16899,6 +17124,41 @@ export const CronHandoffRecordScalarFieldEnum = {
 export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
 
 
+export const StudioTemplateFavoriteScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  templateId: 'templateId',
+  createdAt: 'createdAt'
+} as const
+
+export type StudioTemplateFavoriteScalarFieldEnum = (typeof StudioTemplateFavoriteScalarFieldEnum)[keyof typeof StudioTemplateFavoriteScalarFieldEnum]
+
+
+export const StudioMediaFavoriteScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  assetId: 'assetId',
+  jobType: 'jobType',
+  createdAt: 'createdAt'
+} as const
+
+export type StudioMediaFavoriteScalarFieldEnum = (typeof StudioMediaFavoriteScalarFieldEnum)[keyof typeof StudioMediaFavoriteScalarFieldEnum]
+
+
+export const StudioTemplateStatScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  templateId: 'templateId',
+  clickCount: 'clickCount',
+  lastClickedAt: 'lastClickedAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type StudioTemplateStatScalarFieldEnum = (typeof StudioTemplateStatScalarFieldEnum)[keyof typeof StudioTemplateStatScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -17438,6 +17698,9 @@ export type GlobalOmitConfig = {
   imInboundMessage?: Prisma.ImInboundMessageOmit
   cronContinuitySnapshot?: Prisma.CronContinuitySnapshotOmit
   cronHandoffRecord?: Prisma.CronHandoffRecordOmit
+  studioTemplateFavorite?: Prisma.StudioTemplateFavoriteOmit
+  studioMediaFavorite?: Prisma.StudioMediaFavoriteOmit
+  studioTemplateStat?: Prisma.StudioTemplateStatOmit
 }
 
 /* Types for Logging */

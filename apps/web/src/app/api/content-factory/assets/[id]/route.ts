@@ -2,6 +2,7 @@ import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
+import { prisma } from "@/lib/prisma"
 import { recordContentFactoryAudit } from "@/lib/server/content-factory/audit"
 import {
   getAsset,
@@ -50,6 +51,10 @@ export const DELETE = withRBAC<{ params: Promise<{ id: string }> }>(
   async (request, ctx, { params }) => {
     const { id } = await params
     const row = await archiveAsset(ctx.workspaceId, id)
+    // 数据闭环：归档资产的媒体收藏行级联清理（收藏 tab 不残留死链）
+    await prisma.studioMediaFavorite.deleteMany({
+      where: { workspaceId: ctx.workspaceId, assetId: id },
+    })
     await recordContentFactoryAudit({
       workspaceId: ctx.workspaceId,
       actorId: ctx.userId ?? "unknown",

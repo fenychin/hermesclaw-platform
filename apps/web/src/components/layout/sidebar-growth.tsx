@@ -5,19 +5,23 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { Clapperboard, ChevronDown, FolderKanban, Library, Layers, BarChart3, FlaskConical, ListChecks, Send } from "lucide-react";
+import { Clapperboard, ChevronDown, FolderKanban, Layers, BarChart3, FlaskConical, Send } from "lucide-react";
 
 interface SidebarGrowthProps {
   collapsed?: boolean;
   isActive?: boolean;
 }
 
+/**
+ * 二级入口（2026-09-30 重组）：
+ * - 模板库上移为工作台下方第二入口；
+ * - 素材库 / 生成队列 归类进「项目管理」内部页签（/growth/projects?tab=assets|jobs，
+ *   旧路由重定向兜底），侧边栏不再单列。
+ */
 const GROWTH_CHILDREN = [
   { href: "/growth", label: "工作台", icon: Clapperboard },
-  { href: "/growth/projects", label: "项目管理", icon: FolderKanban },
-  { href: "/growth/assets", label: "素材库", icon: Library },
   { href: "/growth/templates", label: "模板库", icon: Layers },
-  { href: "/growth/generation-jobs", label: "生成队列", icon: ListChecks },
+  { href: "/growth/projects", label: "项目管理", icon: FolderKanban },
   { href: "/growth/publishing", label: "发布中心", icon: Send },
   { href: "/growth/insights", label: "复盘中心", icon: FlaskConical },
   { href: "/growth/monitor", label: "流量监测", icon: BarChart3 },
@@ -37,13 +41,9 @@ export const SidebarGrowth = memo(function SidebarGrowth({
   const router = useRouter();
   const t = useTranslations("shell");
 
-  const childLabels: Record<string, string> = {
-    "/growth": t("growth.workspace"),
-    "/growth/projects": t("growth.projects"),
-    "/growth/assets": t("growth.assets"),
-    "/growth/publishing": t("growth.publishing"),
-    "/growth/monitor": t("growth.monitor"),
-  };
+  const childLabels: Record<string, string> = Object.fromEntries(
+    GROWTH_CHILDREN.map((child) => [child.href, child.label]),
+  );
   const [expanded, setExpanded] = useState(isActive);
 
   useEffect(() => {

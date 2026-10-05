@@ -38,6 +38,14 @@ import {
 import { enqueueGenerationJob } from "./generation-orchestrator"
 import { normalizeStoryboardRows, type StoryboardShot } from "./script-contract"
 import {
+  buildReplicationPrompt,
+  orderReferencesForShot,
+  REPLICATION_PROMPT_MARKER,
+  resolveStudioGenerationHarness,
+  stripReplicationMarker,
+} from "./studio-generation-harness"
+import { resolveProductImageAssetIds } from "./studio-references"
+import {
   DEFAULT_STUDIO_IMAGE_MODEL_ID,
   DEFAULT_STUDIO_VIDEO_MODEL_ID,
   isKnownStudioModelId,
@@ -132,6 +140,7 @@ export const studioRunCreateSchema = z.discriminatedUnion("mode", [
 export type StudioTemplateRunInput = z.infer<typeof studioTemplateRunInputSchema>
 export type StudioViralRunInput = z.infer<typeof studioViralRunInputSchema>
 export type StudioProductLinkRunInput = z.infer<typeof studioProductLinkRunInputSchema>
+export type StudioPromptRunInput = z.infer<typeof studioPromptRunInputSchema>
 export type StudioRunCreateInput = z.infer<typeof studioRunCreateSchema>
 
 export const studioGenerateSchema = z.object({
@@ -146,6 +155,8 @@ export const studioGenerateSchema = z.object({
   styleName: z.string().trim().max(120).optional(),
   /** 单条成片时长（可选，秒） */
   durationSec: z.number().int().min(5).max(60).optional(),
+  /** 画面比例（可选）：providerOptions 留痕，Provider 按 aspectRatio→size 映射出图尺寸 */
+  aspectRatio: aspectRatioSchema.optional(),
 })
 
 // ─── 生成 jobType 派生（Agent 决策） ─────────────────────────
@@ -286,8 +297,14 @@ function shotLabel(shot: StoryboardShot): string {
 type StudioScriptRow = GenerateScriptResult["script"]
 
 /**
- * 共享：脚本后处理管线（Prompt 空镜头填充 → 镜头自动批准 → 生成探针）。
+ * 共享：脚本后处理管线（Prompt 空镜头填充 → 参考图盖章 → 镜头自动批准 → 生成探针）。
  * 原则：整体审批保留给「生成」键，此处只做 Agent 侧自动决策，不抛 blockers。
+ *
+ * 参考图盖章（图生图闭环核心）：referenceContext 提供角色原料（封面/产品图/头像），
+ * 每镜头按 harness.referenceStrategy 的角色序展开（talking_head 头像优先、
+ * product_closeup 不带头像…）写入分镜契约既有字段 assetReferences，生成入队由
+ * orchestrator 统一反查解析。replication=true（模板复刻）时 prompt 重写为
+ * 角色索引化复刻指令（100% 复刻语义，幂等可重写）。
  */
 async function finalizeScriptForGeneration(params: {
   workspaceId: string
@@ -300,6 +317,14 @@ async function finalizeScriptForGeneration(params: {
   toneOfVoice: string | null
   locale: string
   aspectRatio?: string
+  /** 复刻上下文：参考图角色原料（存在任一素材即盖章） */
+  referenceContext?: {
+    coverAssetId?: string | null
+    productAssetIds: string[]
+    avatarAssetId?: string | null
+  }
+  /** 模板复刻模式：prompt 重写为角色索引化复刻指令 */
+  replication?: boolean
 }): Promise<{
   script: StudioScriptRow
   shots: StoryboardShot[]
@@ -308,26 +333,75 @@ async function finalizeScriptForGeneration(params: {
   blockers: Array<{ code: string; message: string; details?: unknown }>
 }> {
   const shots = normalizeStoryboardRows(params.script.storyboard)
+  const referenceContext = params.referenceContext
+  const hasReferences = Boolean(
+    referenceContext &&
+      (referenceContext.coverAssetId ||
+        (referenceContext.productAssetIds?.length ?? 0) > 0 ||
+        referenceContext.avatarAssetId),
+  )
+  const harness = resolveStudioGenerationHarness()
   const needsFill = shots.some((shot) => shot.generationPrompt.trim().length === 0)
+
+  // 期望态：每镜头按角色序展开参考图 + （复刻模式）角色索引化指令 prompt
+  const desired = shots.map((shot) => {
+    const ordered = hasReferences
+      ? orderReferencesForShot(
+          harness.referenceStrategy.orderByShotType[shot.shotType] ??
+            harness.referenceStrategy.defaultOrder,
+          {
+            cover: referenceContext?.coverAssetId ?? null,
+            products: referenceContext?.productAssetIds ?? [],
+            avatar: referenceContext?.avatarAssetId ?? null,
+          },
+          harness.referenceStrategy.maxReferencesPerShot,
+        )
+      : { ids: shot.assetReferences, roles: [] as Array<"cover" | "product" | "avatar"> }
+    const base = stripReplicationMarker(
+      shot.generationPrompt.trim().length > 0
+        ? shot.generationPrompt
+        : composeGenerationPrompt({
+            sceneLabel: params.sceneLabel,
+            productName: params.productName,
+            sellingPoints: params.sellingPoints,
+            hook: params.chosen.hook ?? "",
+            keyMessage: params.chosen.keyMessage ?? "",
+            cta: params.chosen.cta ?? "",
+            toneOfVoice: params.toneOfVoice,
+            locale: params.locale,
+            shot,
+            aspectRatio: params.aspectRatio,
+          }),
+    )
+    const generationPrompt =
+      params.replication && ordered.roles.length > 0
+        ? `${REPLICATION_PROMPT_MARKER}\n${buildReplicationPrompt({
+            directive: harness.replication.directive,
+            roles: ordered.roles,
+            productName: params.productName,
+            aspectRatio: params.aspectRatio,
+            shotDescription: base,
+          })}`
+        : base
+    return {
+      assetReferences: hasReferences ? ordered.ids : shot.assetReferences,
+      generationPrompt,
+    }
+  })
+
+  const needsStamp =
+    hasReferences &&
+    shots.some(
+      (shot, index) =>
+        shot.assetReferences.join("\u0000") !== desired[index].assetReferences.join("\u0000") ||
+        shot.generationPrompt !== desired[index].generationPrompt,
+    )
   let currentScript = params.script
-  if (needsFill) {
-    const filled: StoryboardShot[] = shots.map((shot) => ({
+  if (needsFill || needsStamp) {
+    const filled: StoryboardShot[] = shots.map((shot, index) => ({
       ...shot,
-      generationPrompt:
-        shot.generationPrompt.trim().length > 0
-          ? shot.generationPrompt
-          : composeGenerationPrompt({
-              sceneLabel: params.sceneLabel,
-              productName: params.productName,
-              sellingPoints: params.sellingPoints,
-              hook: params.chosen.hook ?? "",
-              keyMessage: params.chosen.keyMessage ?? "",
-              cta: params.chosen.cta ?? "",
-              toneOfVoice: params.toneOfVoice,
-              locale: params.locale,
-              shot,
-              aspectRatio: params.aspectRatio,
-            }),
+      generationPrompt: desired[index].generationPrompt,
+      assetReferences: desired[index].assetReferences,
     }))
     currentScript = await updateStoryboard(params.workspaceId, params.script.id, params.actorId, filled)
   }
@@ -347,11 +421,21 @@ async function finalizeScriptForGeneration(params: {
   try {
     await assertScriptGeneratable(params.workspaceId, currentScript)
   } catch (error) {
-    generatable = false
-    if (error instanceof AppException) {
-      blockers.push({ code: error.errorCode, message: error.message, details: error.details })
-    } else {
-      blockers.push({ code: "STUDIO_UNKNOWN_BLOCKER", message: String(error) })
+    // R4 两键语义：脚本整体审批保留给「生成」键——auto-pilot 收尾时脚本必然处于
+    // draft（等待用户「生成」键审批），这是正常前置态而非编排阻断，从探针剔除；
+    // 生成键内部先 decideScriptViaApproval 再复检六层门禁。draft 之外的真实阻断
+    //（镜头未批准/时长超预算等）照常上报。直接入队路径的 draft 硬门禁不受影响。
+    const draftPending =
+      error instanceof AppException &&
+      error.errorCode === "SCRIPT_NOT_GENERATABLE" &&
+      (error.details as { scriptStatus?: string } | undefined)?.scriptStatus === "draft"
+    if (!draftPending) {
+      generatable = false
+      if (error instanceof AppException) {
+        blockers.push({ code: error.errorCode, message: error.message, details: error.details })
+      } else {
+        blockers.push({ code: "STUDIO_UNKNOWN_BLOCKER", message: String(error) })
+      }
     }
   }
 
@@ -381,6 +465,29 @@ export interface StudioRunResult {
   blockers: Array<{ code: string; message: string; details?: unknown }>
   /** 备选角度（Agent 未选中的其余 brief，供对话框内一键换角度） */
   alternativeBriefs: Array<{ id: string; briefNo: number; creativeAngle: string; hook: string }>
+  /**
+   * 复刻上下文回显（「调整重现」闭环）：结果面板产物不满意时，
+   * 前端带此上下文重开复刻弹窗（预填产品/头像/描述），原地再跑一次。
+   */
+  runContext?: StudioTemplateRunContext
+  /**
+   * 直生成（prompt 模式）任务清单：无脚本链路，统一结果对话框按 jobIds
+   * 轮询任务状态（模板/病毒/链接模式留空，走 scriptId 轮询）
+   */
+  jobs?: Array<{ id: string; status: string }>
+  /**
+   * 媒介形态（生成前成本预估选单价用）：template 按模板类别派生；
+   * viral / product_link 恒 video；prompt = 入参 jobType
+   */
+  jobType?: "image" | "video"
+}
+
+export interface StudioTemplateRunContext {
+  mode: "template"
+  templateId: string
+  productId: string
+  avatarAssetId?: string
+  description?: string
 }
 
 // ─── 模式一：一键复刻模板（批次一，图5） ─────────────────────
@@ -424,6 +531,14 @@ export async function createStudioTemplateRun(
 
   const channels = Array.isArray(template.channels) ? (template.channels as string[]) : []
 
+  // 图生图参考图原料（复刻闭环核心）：封面 = 构图母版，产品图 = 替换主体，头像 = 人物形象；
+  // 逐镜头角色排序（talking_head 头像优先等）与复刻指令 prompt 由 finalize 按 harness 执行
+  const referenceContext = {
+    coverAssetId: template.coverAssetId ?? null,
+    productAssetIds: await resolveProductImageAssetIds(workspaceId, product.id),
+    avatarAssetId: avatarAssetId ?? null,
+  }
+
   // 2. Campaign 参数全自动派生（替代用户 8 字段表单）
   const campaign = await createCampaign(workspaceId, {
     brandKitId: brandKit.id,
@@ -456,7 +571,7 @@ export async function createStudioTemplateRun(
   })
   const script = assertScriptGenerated(scriptResult, { campaignId: campaign.id, briefId: chosen.id })
 
-  // 5-7. 共享管线：Prompt 填充 → 镜头自动批准 → 生成探针
+  // 5-7. 共享管线：Prompt 填充 → 参考图盖章 + 复刻指令重写 → 镜头自动批准 → 生成探针
   const finalize = await finalizeScriptForGeneration({
     workspaceId,
     actorId,
@@ -468,7 +583,14 @@ export async function createStudioTemplateRun(
     toneOfVoice: brandKit.toneOfVoice,
     locale,
     aspectRatio: input.aspectRatio,
+    referenceContext,
+    replication: true,
   })
+
+  // 盖章后的实际参考图（分镜反查单源，审计与 runContext 消费用）
+  const stampedReferenceIds = Array.from(
+    new Set(finalize.shots.flatMap((shot) => shot.assetReferences ?? [])),
+  )
 
   // 8. 编排事件审计（R3 专属枚举）
   await recordContentFactoryAudit({
@@ -487,6 +609,7 @@ export async function createStudioTemplateRun(
       aspectRatio: input.aspectRatio ?? null,
       modelId: input.modelId ?? null,
       imageCount: input.imageCount ?? null,
+      referenceAssetIds: stampedReferenceIds,
     },
     metadata: {
       campaignId: campaign.id,
@@ -495,9 +618,10 @@ export async function createStudioTemplateRun(
       shotCount: finalize.shots.length,
       generatable: finalize.generatable,
       autoFilledPrompts: finalize.needsFill,
+      referenceAssetIds: stampedReferenceIds,
     },
     riskLevel: "low",
-    detail: `营销工作室一键复刻：${template.name} × ${product.name}（${finalize.shots.length} 镜头，${finalize.generatable ? "可生成" : "存在阻断"}）`,
+    detail: `营销工作室一键复刻：${template.name} × ${product.name}（${finalize.shots.length} 镜头 · ${stampedReferenceIds.length} 张参考图，${finalize.generatable ? "可生成" : "存在阻断"}）`,
   })
 
   return {
@@ -511,6 +635,14 @@ export async function createStudioTemplateRun(
     generatable: finalize.generatable,
     blockers: finalize.blockers,
     alternativeBriefs: toAlternativeBriefs(briefResult.briefs),
+    runContext: {
+      mode: "template",
+      templateId: template.id,
+      productId: product.id,
+      ...(avatarAssetId ? { avatarAssetId } : {}),
+      ...(input.description ? { description: input.description } : {}),
+    },
+    jobType: CATEGORY_JOB_TYPE[template.category] ?? "image",
   }
 }
 
@@ -582,6 +714,13 @@ export async function createStudioViralRun(
     toneOfVoice: brandKit.toneOfVoice,
     locale,
     aspectRatio: input.aspectRatio ?? "9:16",
+    // 图生图参考：产品图作为视觉主体（无模板封面 → 无复刻指令重写，保留创意 prompt）
+    referenceContext: {
+      coverAssetId: null,
+      productAssetIds: await resolveProductImageAssetIds(workspaceId, product.id),
+      avatarAssetId: null,
+    },
+    replication: false,
   })
 
   await recordContentFactoryAudit({
@@ -621,6 +760,7 @@ export async function createStudioViralRun(
     generatable: finalize.generatable,
     blockers: finalize.blockers,
     alternativeBriefs: toAlternativeBriefs(briefResult.briefs),
+    jobType: "video",
   }
 }
 
@@ -731,6 +871,13 @@ export async function createStudioProductLinkRun(
     toneOfVoice: brandKit.toneOfVoice,
     locale,
     aspectRatio: input.aspectRatio ?? "9:16",
+    // 图生视频参考：产品图作为视觉主体（产品链接视频为图生视频主链路）
+    referenceContext: {
+      coverAssetId: null,
+      productAssetIds: await resolveProductImageAssetIds(workspaceId, product.id),
+      avatarAssetId: null,
+    },
+    replication: false,
   })
 
   await recordContentFactoryAudit({
@@ -770,6 +917,7 @@ export async function createStudioProductLinkRun(
     generatable: finalize.generatable,
     blockers: finalize.blockers,
     alternativeBriefs: toAlternativeBriefs(briefResult.briefs),
+    jobType: "video",
   }
 }
 
@@ -874,12 +1022,17 @@ export async function createStudioPromptRun(
 
   return {
     campaignId: "",
+    campaignStatus: "",
+    briefId: "",
+    briefAngle: "营销工作室直生成",
     scriptId: "",
     scriptStatus: "approved",
     shotCount: jobs.length,
     generatable: true,
     blockers: [],
     alternativeBriefs: [],
+    jobs: jobs.map((job) => ({ id: job.id, status: job.status })),
+    jobType,
   }
 }
 
@@ -920,7 +1073,7 @@ export async function studioGenerate(
   workspaceId: string,
   actorId: string,
   scriptId: string,
-  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number },
+  options?: { modelId?: string; imageCount?: number; resolution?: string; styleName?: string; durationSec?: number; aspectRatio?: string },
 ): Promise<StudioGenerateResult> {
   const script = await prisma.videoScript.findFirst({
     where: { id: scriptId, workspaceId, status: { not: null } },
@@ -942,14 +1095,22 @@ export async function studioGenerate(
   await assertScriptGeneratable(workspaceId, fresh)
 
   // jobType 派生：有模板按模板类别；无模板（病毒改编/产品链接）默认视频（图3/图4 均为短视频链路）
+  // 模板复刻保真真相源：模板自身 aspectRatio / durationSec 优先于 Command Bar 透传值
   let jobType: "image" | "video" = "video"
+  let effectiveAspectRatio: string | null | undefined = options?.aspectRatio ?? null
+  let effectiveDurationSec: number | null | undefined = options?.durationSec ?? null
   if (fresh.templateId) {
     const template = await prisma.creativeTemplate.findFirst({
       where: { id: fresh.templateId, workspaceId },
-      select: { category: true },
+      select: { category: true, aspectRatio: true, durationSec: true },
     })
     if (template) {
       jobType = CATEGORY_JOB_TYPE[template.category] ?? "image"
+      const templateRatio = aspectRatioSchema.safeParse(template.aspectRatio ?? "")
+      if (templateRatio.success) effectiveAspectRatio = templateRatio.data
+      if (template.durationSec != null && template.durationSec > 0) {
+        effectiveDurationSec = template.durationSec
+      }
     }
   }
 
@@ -958,18 +1119,23 @@ export async function studioGenerate(
   const modelId =
     options?.modelId && isKnownStudioModelId(options.modelId) ? options.modelId : undefined
   const providerOptions =
-    modelId || options?.resolution || options?.styleName || options?.durationSec
+    modelId || options?.resolution || options?.styleName || effectiveDurationSec || effectiveAspectRatio
       ? {
           ...(modelId ? { model: modelId } : {}),
           ...(options?.resolution ? { resolution: options.resolution } : {}),
           ...(options?.styleName ? { style: options.styleName } : {}),
-          ...(options?.durationSec ? { durationSec: options.durationSec } : {}),
+          ...(effectiveDurationSec ? { durationSec: effectiveDurationSec } : {}),
+          ...(effectiveAspectRatio ? { aspectRatio: effectiveAspectRatio } : {}),
         }
       : undefined
 
   // 全镜头入队（幂等键：首变体 studio:{scriptId}:{shotId}，N 变体 :v2..:vN；
-  // 重复点击重放不重复扣费；providerOptions.model 进 inputSnapshot 不可变留痕）
+  // 重复点击重放不重复扣费；providerOptions.model 进 inputSnapshot 不可变留痕；
+  // 参考图由 orchestrator 从分镜 assetReferences 单点自动解析，此处不重复传递）
   const shots = normalizeStoryboardRows(fresh.storyboard)
+  const referenceAssetIds = Array.from(
+    new Set(shots.flatMap((shot) => shot.assetReferences ?? [])),
+  )
   const jobs: StudioGenerateResult["jobs"] = []
   for (const shot of shots) {
     for (let variant = 1; variant <= imageCount; variant++) {
@@ -1007,11 +1173,17 @@ export async function studioGenerate(
       modelId: modelId ?? null,
       resolution: options?.resolution ?? null,
       styleName: options?.styleName ?? null,
-      durationSec: options?.durationSec ?? null,
+      durationSec: effectiveDurationSec ?? null,
+      aspectRatio: effectiveAspectRatio ?? null,
+      referenceAssetIds,
     },
-    metadata: { jobType, jobs: jobs.map((job) => ({ id: job.id, shotId: job.shotId })) },
+    metadata: {
+      jobType,
+      jobs: jobs.map((job) => ({ id: job.id, shotId: job.shotId })),
+      referenceAssetIds,
+    },
     riskLevel: "medium",
-    detail: `营销工作室一键生成：${shots.length} 镜头 × ${imageCount} 变体入队（jobType=${jobType}${modelId ? `，model=${modelId}` : ""}，含脚本整体审批）`,
+    detail: `营销工作室一键生成：${shots.length} 镜头 × ${imageCount} 变体入队（jobType=${jobType}${modelId ? `，model=${modelId}` : ""}，参考图 ${referenceAssetIds.length} 张，含脚本整体审批）`,
   })
 
   return { scriptId, jobType, jobs }

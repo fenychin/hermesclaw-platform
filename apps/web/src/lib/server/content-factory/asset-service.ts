@@ -23,10 +23,15 @@ export const createAssetSchema = assetContextSchema.extend({
   fileName: z.string().trim().min(1, "Asset 文件名不能为空").max(255),
 })
 
-export const updateAssetSchema = assetContextSchema.refine(
-  (data) => Object.keys(data).length > 0,
-  { message: "PATCH 必须至少提供一个待更新字段" },
-)
+export const updateAssetSchema = assetContextSchema
+  .extend({
+    /** 改名（素材中心 CRUD「改」）：可选，提供即更新 */
+    fileName: z.string().trim().min(1, "Asset 文件名不能为空").max(255).optional(),
+  })
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    { message: "PATCH 必须至少提供一个待更新字段" },
+  )
 
 export interface AssetContextInput {
   fileType?: string
@@ -41,7 +46,7 @@ export interface AssetContextInput {
 }
 
 export type CreateAssetInput = { fileName: string } & AssetContextInput
-export type UpdateAssetInput = AssetContextInput
+export type UpdateAssetInput = AssetContextInput & { fileName?: string }
 
 /**
  * 无授权硬门禁（P4/P5 校验链输入）：
@@ -191,6 +196,7 @@ export async function updateAsset(workspaceId: string, id: string, input: Update
   }
 
   const data: Record<string, unknown> = { version: { increment: 1 } }
+  if (input.fileName !== undefined) data.fileName = input.fileName
   if (input.fileType !== undefined) data.fileType = input.fileType
   if (input.fileSize !== undefined) data.fileSize = input.fileSize
   if (input.fileUrl !== undefined) data.fileUrl = input.fileUrl

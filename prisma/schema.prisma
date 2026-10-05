@@ -5402,6 +5402,21 @@ model StudioTemplateFavorite {
   @@map("studio_template_favorites")
 }
 
+/// 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+model StudioMediaFavorite {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  assetId     String
+  /// 收藏对象类型快照（image/video，展示用；资产行删除时本行级联清理）
+  jobType     String   @default("image")
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, userId, assetId])
+  @@index([workspaceId, userId])
+  @@map("studio_media_favorites")
+}
+
 /// 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
 model StudioTemplateStat {
   id            String    @id @default(cuid())
