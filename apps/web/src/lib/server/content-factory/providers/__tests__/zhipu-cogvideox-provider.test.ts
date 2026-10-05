@@ -106,7 +106,7 @@ describe("zhipu-cogvideox provider（P9-2）", () => {
   it("契约：video 专属 + 默认模型 cogvideox-3 + 轮询窗口小于编排层 600s 超时", () => {
     expect(zhipuCogVideoXProvider.name).toBe(ZHIPU_COGVIDEOX_PROVIDER_ID)
     expect(zhipuCogVideoXProvider.name).toBe("zhipu-cogvideox")
-    expect(zhipuCogVideoXProvider.providerVersion).toBe("1")
+    expect(zhipuCogVideoXProvider.providerVersion).toBe("2")
     expect(zhipuCogVideoXProvider.supportedJobTypes).toEqual(["video"])
     expect(zhipuCogVideoXProvider.defaultModels).toEqual({ video: COGVIDEOX_DEFAULT_MODEL })
     expect(COGVIDEOX_DEFAULT_MODEL).toBe("cogvideox-3")
@@ -215,6 +215,131 @@ describe("zhipu-cogvideox provider（P9-2）", () => {
     expect(body.duration).toBe(10)
     expect(body.quality).toBe("quality")
     expect(body.with_audio).toBe(true)
+  })
+
+  it("图生视频：referenceImages 首张作 image_url（data URL 原样透传），无参考图不带该字段", async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init })
+        if (isPollCall(String(input))) return jsonResponse(pollPayload())
+        if (isCreateCall(String(input))) return jsonResponse(createPayload())
+        return videoDownload()
+      }),
+    )
+    const dataUrl = "data:image/png;base64,aGVsbG8="
+    const fallback = "data:image/jpeg;base64,Zm9v"
+
+    await zhipuCogVideoXProvider.generate(
+      makeInput({
+        referenceImages: [
+          { assetId: "asset-cover", kind: "template_cover", dataUrl },
+          { assetId: "asset-product", kind: "product", dataUrl: fallback },
+        ],
+      }),
+    )
+
+    const body = JSON.parse(String(calls[0]?.init?.body)) as Record<string, unknown>
+    expect(body.image_url).toBe(dataUrl)
+
+    // 无参考图：请求体不含 image_url（纯文生视频行为逐字节不变）
+    const plainCalls: { url: string; init?: RequestInit }[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        plainCalls.push({ url: String(input), init })
+        if (isPollCall(String(input))) return jsonResponse(pollPayload())
+        if (isCreateCall(String(input))) return jsonResponse(createPayload())
+        return videoDownload()
+      }),
+    )
+    await zhipuCogVideoXProvider.generate(makeInput())
+    const plainBody = JSON.parse(String(plainCalls[0]?.init?.body)) as Record<string, unknown>
+    expect("image_url" in plainBody).toBe(false)
+  })
+
+  it("模型透传：providerOptions.model cogvideox* 生效，未知前缀回落 cogvideox-3", async () => {
+    const createBodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (isCreateCall(String(input))) {
+          createBodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse(createPayload())
+        }
+        if (isPollCall(String(input))) return jsonResponse(pollPayload())
+        return videoDownload()
+      }),
+    )
+
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { model: "cogvideox-3-plus" } } }),
+    )
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { model: "not-a-video-model" } } }),
+    )
+
+    expect(createBodies[0]?.model).toBe("cogvideox-3-plus")
+    expect(createBodies[1]?.model).toBe("cogvideox-3")
+  })
+
+  it("时长兼容：durationSec（studio 链路字段）生效，显式 duration 优先", async () => {
+    const createBodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (isCreateCall(String(input))) {
+          createBodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse(createPayload())
+        }
+        if (isPollCall(String(input))) return jsonResponse(pollPayload())
+        return videoDownload()
+      }),
+    )
+
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { durationSec: 15 } } }),
+    )
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { duration: 10, durationSec: 15 } } }),
+    )
+    await zhipuCogVideoXProvider.generate(makeInput())
+
+    expect(createBodies[0]?.duration).toBe(15)
+    expect(createBodies[1]?.duration).toBe(10)
+    expect(createBodies[2]?.duration).toBe(5)
+  })
+
+  it("比例映射：size 缺省时按 providerOptions.aspectRatio 映射官方分辨率；显式 size 优先", async () => {
+    const createBodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (isCreateCall(String(input))) {
+          createBodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse(createPayload())
+        }
+        if (isPollCall(String(input))) return jsonResponse(pollPayload())
+        return videoDownload()
+      }),
+    )
+
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { aspectRatio: "16:9" } } }),
+    )
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { aspectRatio: "21:9" } } }),
+    )
+    await zhipuCogVideoXProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { aspectRatio: "16:9", size: "720x480" } } }),
+    )
+
+    expect(createBodies[0]?.size).toBe("1920x1080")
+    // 未知比例回落默认竖版
+    expect(createBodies[1]?.size).toBe("1080x1920")
+    // 显式 size 不被比例覆盖
+    expect(createBodies[2]?.size).toBe("720x480")
   })
 
   it("ZHIPU_BASE_URL 覆盖端点（与 llm-provider / cogview 同一约定）", async () => {

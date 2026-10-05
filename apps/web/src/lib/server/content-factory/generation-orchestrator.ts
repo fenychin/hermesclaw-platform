@@ -35,6 +35,14 @@ import {
   type GenerationJobType,
 } from "./generation-provider"
 import { NEGATIVE_PROMPT_BASE } from "./prompt-compiler"
+import { quoteStudioBilling } from "@/lib/studio-billing"
+import { loadReferenceDataUrls, REFERENCE_MAX_COUNT } from "./studio-references"
+import {
+  hasProviderCredentials,
+  resolveStudioGenerationHarness,
+  resolveStudioModelRoute,
+} from "./studio-generation-harness"
+import type { GenerationReferenceImage } from "./generation-provider"
 
 // ─── 常量与校验 ──────────────────────────────────────────────────────────
 
@@ -58,6 +66,9 @@ export const GENERATION_JOB_TIMEOUT_SECONDS: Record<GenerationJobType, number> =
   compose: 900,
 }
 
+/** 消费参考图的 jobType（图生图/图生视频；voice/subtitle/compose 不附加） */
+const REFERENCE_JOB_TYPES: readonly GenerationJobType[] = ["image", "video", "cover"]
+
 /** 入队请求体（路由层 safeParse 后传入；prompt 缺省时按 jobType 从 script 派生） */
 export const enqueueGenerationJobSchema = z.object({
   jobType: z.string().refine(isGenerationJobType, {
@@ -70,10 +81,15 @@ export const enqueueGenerationJobSchema = z.object({
   providerOptions: z.record(z.string(), z.unknown()).optional(),
   components: z
     .array(
-      z.object({
-        fileUrl: z.string().trim().min(1).max(2048),
-        kind: z.string().optional(),
-      }),
+      z
+        .object({
+          fileUrl: z.string().trim().min(1).max(2048).optional(),
+          assetId: z.string().trim().min(1).max(64).optional(),
+          kind: z.string().trim().max(40).optional(),
+        })
+        .refine((item) => Boolean(item.fileUrl ?? item.assetId), {
+          message: "components 项须提供 fileUrl 或 assetId 之一",
+        }),
     )
     .min(1)
     .max(20)
@@ -88,10 +104,11 @@ export type EnqueueGenerationJobInput = z.infer<typeof enqueueGenerationJobSchem
 
 // ─── prompt 派生（显式参数优先，缺省按 jobType 从 script 内容派生） ──────
 
-/** storyboard Json 行的最小读取面（行字段：shotId / generationPrompt，无独立分镜表） */
+/** storyboard Json 行的最小读取面（行字段：shotId / generationPrompt / assetReferences，无独立分镜表） */
 interface StoryboardShotRow {
   shotId: string
   generationPrompt: string
+  assetReferences: string[]
 }
 
 function readStoryboardRows(storyboard: unknown): StoryboardShotRow[] {
@@ -101,7 +118,10 @@ function readStoryboardRows(storyboard: unknown): StoryboardShotRow[] {
     const record = row as Record<string, unknown>
     const shotId = typeof record.shotId === "string" ? record.shotId : ""
     const prompt = typeof record.generationPrompt === "string" ? record.generationPrompt.trim() : ""
-    return shotId ? [{ shotId, generationPrompt: prompt }] : []
+    const assetReferences = Array.isArray(record.assetReferences)
+      ? record.assetReferences.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : []
+    return shotId ? [{ shotId, generationPrompt: prompt, assetReferences }] : []
   })
 }
 
@@ -216,8 +236,9 @@ export async function enqueueGenerationJob(
   // 2. script 门禁（P5 唯一前置断言链）+ prompt 定稿（显式参数 > script 派生）
   let prompt = input.prompt ?? ""
   let scriptVersionSnapshot: Record<string, unknown> = {}
+  let script: Awaited<ReturnType<typeof prisma.videoScript.findFirst>> = null
   if (input.scriptId) {
-    const script = await prisma.videoScript.findFirst({
+    script = await prisma.videoScript.findFirst({
       where: { id: input.scriptId, workspaceId },
     })
     if (!script) {
@@ -275,9 +296,67 @@ export async function enqueueGenerationJob(
     )
   }
 
-  // 3. Provider 路由 + 成本估算 + 熔断（checkBudget 单源 @foreign-trade/growth-content）
-  // P9-1：显式 providerId > GENERATION_PROVIDER_{JOBTYPE} env 开关 > deterministic-mock（缺省回滚态）
-  const provider = resolveProviderForJobType(jobType, input.provider)
+  // 2.5 图生图参考图：显式 components 优先；缺省时从分镜 assetReferences 自动解析。
+  // 单点兜底覆盖全部调用路径（studioGenerate 生成键 / 结果面板失败重试 / 手动入队）——
+  // 复刻模板的分镜在编排期已盖章 [模板封面, 产品图…, 头像]（studio-run-service）。
+  let components = input.components
+  if (
+    !components &&
+    script &&
+    input.shotId &&
+    (REFERENCE_JOB_TYPES as readonly string[]).includes(jobType)
+  ) {
+    const shot = readStoryboardRows(script.storyboard).find((row) => row.shotId === input.shotId)
+    const refs = shot?.assetReferences ?? []
+    if (refs.length > 0) {
+      components = refs
+        .slice(0, REFERENCE_MAX_COUNT)
+        .map((assetId) => ({ assetId, kind: "reference" }))
+    }
+  }
+
+  // 3. Provider 路由（harness 模型感知，四级优先）+ 成本估算 + 熔断：
+  //   显式 providerId（单任务级覆写）> 目录模型路由（providerOptions.model 前缀 →
+  //   harness.modelRouting）> GENERATION_PROVIDER_{JOBTYPE} env 开关 > deterministic-mock。
+  //   模型路由命中但凭据缺失时按 harness.gates 降级回落 env/mock 链（快照留
+  //   fallbackReason，dev 无 key 不破坏演示流；关闭门控则 fail-fast 由执行层抛 503）。
+  const harness = resolveStudioGenerationHarness()
+  const requestedModel =
+    input.providerOptions && typeof input.providerOptions === "object"
+      ? (input.providerOptions as Record<string, unknown>).model
+      : undefined
+  const requestedModelId = typeof requestedModel === "string" && requestedModel.trim().length > 0
+    ? requestedModel.trim()
+    : null
+  let provider: ReturnType<typeof getGenerationProvider> | null = null
+  let routedModelApplied = false
+  let modelFallbackReason: string | null = null
+  if (input.provider) {
+    provider = resolveProviderForJobType(jobType, input.provider)
+  } else if (requestedModelId) {
+    const route = resolveStudioModelRoute(requestedModelId, harness)
+    if (route) {
+      const target = getGenerationProvider(route.providerId)
+      if (!target.supportedJobTypes.includes(jobType)) {
+        throw new AppException(
+          "PROVIDER_UNSUPPORTED_JOB_TYPE",
+          `模型 ${requestedModelId} 路由到供应商 ${route.providerId}，其不支持任务类型 ${jobType}`,
+          400,
+        )
+      }
+      if (hasProviderCredentials(route.providerId) || !harness.gates.fallbackOnMissingCredentials) {
+        provider = target
+        routedModelApplied = true
+      } else {
+        modelFallbackReason = "credentials-missing"
+      }
+    } else {
+      modelFallbackReason = "unknown-family"
+    }
+  }
+  if (!provider) {
+    provider = resolveProviderForJobType(jobType)
+  }
   if (!provider.supportedJobTypes.includes(jobType)) {
     throw new AppException(
       "PROVIDER_UNSUPPORTED_JOB_TYPE",
@@ -291,7 +370,7 @@ export async function enqueueGenerationJob(
     jobType,
     prompt,
     negativePrompt: NEGATIVE_PROMPT_BASE,
-    inputSnapshot: {},
+    inputSnapshot: { providerOptions: input.providerOptions ?? null },
     idempotencyKey: input.idempotencyKey,
   })
   const budget = checkBudget(1, 1, costEstimate, input.maxCostPerRun ?? GENERATION_DEFAULT_MAX_COST_PER_RUN)
@@ -304,6 +383,7 @@ export async function enqueueGenerationJob(
   }
 
   // 4. 建行：inputSnapshot 建行时定稿（此后无更新路径）；快照列写后禁 update
+  //    model 落库口径：目录模型路由命中 = 所选目录模型（账目/追溯真源）；否则 Provider 默认模型
   const inputSnapshot = {
     jobType,
     scriptId: input.scriptId ?? null,
@@ -313,11 +393,34 @@ export async function enqueueGenerationJob(
     provider: provider.name,
     providerVersion: provider.providerVersion,
     providerOptions: input.providerOptions ?? null,
-    components: input.components ?? null,
+    components: components ?? null,
     campaignId: input.campaignId ?? null,
     templateId: input.templateId ?? null,
     maxCostPerRun: budget.maxCost,
     scriptVersionSnapshot,
+    harnessVersion: harness.version,
+    modelRouting: {
+      requested: requestedModelId,
+      routed: routedModelApplied ? requestedModelId : null,
+      fallbackReason: modelFallbackReason,
+    },
+    // RMB 计费快照（写后禁 update）：目录基准价 × 汇率 × (1+损耗)，每任务 1 张/条；
+    // 历史任务与降级任务无快照时由 billing summary 按同口径回补换算
+    billing: routedModelApplied && requestedModelId
+      ? (() => {
+          const quote = quoteStudioBilling({ modelId: requestedModelId, count: 1 })
+          return quote
+            ? {
+                fxRate: quote.fxRate,
+                overheadRate: quote.overheadRate,
+                unitOfficialUsd: quote.unitOfficialUsd,
+                unitCny: quote.unitCny,
+                count: quote.count,
+                totalCny: quote.totalCny,
+              }
+            : null
+        })()
+      : null,
   }
   const created = await prisma.generationJob.create({
     data: {
@@ -328,7 +431,7 @@ export async function enqueueGenerationJob(
       templateId: input.templateId ?? null,
       jobType,
       provider: provider.name,
-      model: provider.defaultModels[jobType] ?? MOCK_GENERATION_MODEL,
+      model: routedModelApplied && requestedModelId ? requestedModelId : provider.defaultModels[jobType] ?? MOCK_GENERATION_MODEL,
       inputSnapshot: inputSnapshot as unknown as Prisma.InputJsonValue,
       status: "QUEUED",
       costEstimate,
@@ -349,8 +452,12 @@ export async function enqueueGenerationJob(
     metadata: {
       idempotencyKey: input.idempotencyKey,
       provider: provider.name,
+      model: routedModelApplied && requestedModelId ? requestedModelId : null,
+      modelRouting: { requested: requestedModelId, routed: routedModelApplied ? requestedModelId : null, fallbackReason: modelFallbackReason },
+      harnessVersion: harness.version,
       costEstimate,
       maxCostPerRun: budget.maxCost,
+      referenceCount: components?.length ?? 0,
     },
     riskLevel: "low",
   })
@@ -384,6 +491,29 @@ function toErrorMeta(error: unknown): { errorCode: string; errorMessage: string 
     errorCode: "GENERATION_INTERNAL_ERROR",
     errorMessage: error instanceof Error ? error.message : String(error),
   }
+}
+
+/**
+ * 执行期参考图解析：inputSnapshot.components 中 assetId 项 → data URL。
+ * 封送失败单项跳过（studio-references 内 console.warn 留痕），不阻断生成主链路；
+ * 空数组 = Provider 回落纯文生图/文生视频（向后兼容既有任务快照）。
+ */
+async function resolveSnapshotReferenceImages(
+  workspaceId: string,
+  snapshot: Record<string, unknown>,
+): Promise<GenerationReferenceImage[]> {
+  const raw = snapshot.components
+  if (!Array.isArray(raw)) return []
+  const assetIds: string[] = []
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue
+    const assetId = (item as Record<string, unknown>).assetId
+    if (typeof assetId === "string" && assetId.trim().length > 0) {
+      assetIds.push(assetId.trim())
+    }
+  }
+  if (assetIds.length === 0) return []
+  return loadReferenceDataUrls(workspaceId, assetIds)
 }
 
 /**
@@ -424,6 +554,8 @@ export async function runGenerationJob(jobId: string): Promise<void> {
   const negativePrompt = typeof snapshot.negativePrompt === "string" ? snapshot.negativePrompt : ""
 
   try {
+    // 参考图解析置于 try 内：DB/storage 抖动按执行期失败走重试链，不留 RUNNING 僵尸
+    const referenceImages = await resolveSnapshotReferenceImages(job.workspaceId, snapshot)
     const providerOutput = await provider.generate({
       jobId,
       workspaceId: job.workspaceId,
@@ -432,6 +564,7 @@ export async function runGenerationJob(jobId: string): Promise<void> {
       negativePrompt,
       inputSnapshot: snapshot,
       idempotencyKey: job.idempotencyKey,
+      referenceImages,
     })
 
     // 落盘（Provider 只产 buffer；put 由 orchestrator 统一经 media-storage）

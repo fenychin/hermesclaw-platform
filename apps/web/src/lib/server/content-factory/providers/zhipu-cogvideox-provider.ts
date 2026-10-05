@@ -1,5 +1,6 @@
 import { AppException } from "@/lib/server/exceptions"
 
+import { readReferenceImages } from "../generation-provider"
 import type {
   GenerationProvider,
   GenerationProviderInput,
@@ -17,7 +18,13 @@ import type {
  * - 端点覆盖：ZHIPU_BASE_URL（与 llm-provider / cogview 同一约定）
  * - 计价：官方公开价 1 元/次（cogvideox-3 speed 档）；estimateCost 为常数
  * - 参数：prompt 官方上限 512 字符钳制；providerOptions.size/fps/duration/quality/
- *   with_audio 透传覆盖（缺省 1080x1920 / 30 / 5 / speed / false）
+ *   with_audio 透传覆盖（缺省 1080x1920 / 30 / 5 / speed / false）；
+ *   duration 兼容读取 studio 链路的 durationSec（Command Bar 时长选择器字段名）；
+ *   size 缺省时按 providerOptions.aspectRatio 映射官方支持分辨率（复刻比例选择生效）
+ * - 图生视频（I2V）：referenceImages 非空时取首张 data URL 传官方 image_url 参数
+ *   （复刻模板主参考 = 模板封面，作首帧构图引导）；无参考图保持纯文生视频不变
+ * - 模型：providerOptions.model 以 cogvideox 前缀开头时透传（目录内显式选择），
+ *   其余回落 cogvideox-3
  * - 错误语义：凭据缺失 PROVIDER_CREDENTIALS_MISSING 503（不发网络请求）；不支持
  *   jobType PROVIDER_UNSUPPORTED_JOB_TYPE 400；创建/轮询/下载失败与 task_status=FAIL、
  *   轮询超时 PROVIDER_UPSTREAM_FAILED 502（消息含状态码与响应摘要）
@@ -38,12 +45,26 @@ export const COGVIDEOX_POLL_TIMEOUT_MS = 480_000
 const COGVIDEOX_DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
 const RESPONSE_EXCERPT_MAX = 500
 
+/** aspectRatio → 官方支持分辨率（CogVideoX-3 支持档：720x480/1024x1024/1280x960/960x1280/1920x1080/1080x1920） */
+const COGVIDEOX_ASPECT_SIZE: Record<string, string> = {
+  "9:16": "1080x1920",
+  "16:9": "1920x1080",
+  "1:1": "1024x1024",
+  "3:4": "960x1280",
+  "4:3": "1280x960",
+}
+
 interface CogVideoXProviderOptions {
   size?: unknown
   fps?: unknown
   duration?: unknown
+  /** studio 链路时长字段（Command Bar 时长选择器；与 duration 同义，后者优先） */
+  durationSec?: unknown
   quality?: unknown
   with_audio?: unknown
+  model?: unknown
+  /** studio 链路比例选择（"9:16" 等）；size 缺省时映射官方支持分辨率 */
+  aspectRatio?: unknown
 }
 
 interface CogVideoXTaskPayload {
@@ -95,7 +116,7 @@ function sleep(ms: number): Promise<void> {
 
 export const zhipuCogVideoXProvider: GenerationProvider = {
   name: ZHIPU_COGVIDEOX_PROVIDER_ID,
-  providerVersion: "1",
+  providerVersion: "2",
   supportedJobTypes: ["video"],
   defaultModels: { video: COGVIDEOX_DEFAULT_MODEL },
 
@@ -115,11 +136,22 @@ export const zhipuCogVideoXProvider: GenerationProvider = {
 
     const baseUrl = process.env.ZHIPU_BASE_URL?.trim() || COGVIDEOX_DEFAULT_BASE_URL
     const options = readProviderOptions(input.inputSnapshot)
-    const size = readSnapshotString(options.size) ?? COGVIDEOX_DEFAULT_SIZE
+    const aspectRatio = readSnapshotString(options.aspectRatio)
+    const size =
+      readSnapshotString(options.size) ??
+      (aspectRatio ? COGVIDEOX_ASPECT_SIZE[aspectRatio] : undefined) ??
+      COGVIDEOX_DEFAULT_SIZE
     const fps = readPositiveNumber(options.fps) ?? COGVIDEOX_DEFAULT_FPS
-    const duration = readPositiveNumber(options.duration) ?? COGVIDEOX_DEFAULT_DURATION
+    const duration =
+      readPositiveNumber(options.duration) ??
+      readPositiveNumber(options.durationSec) ??
+      COGVIDEOX_DEFAULT_DURATION
     const quality = options.quality === "quality" ? "quality" : "speed"
     const withAudio = options.with_audio === true
+    const modelOption = readSnapshotString(options.model)
+    const model =
+      modelOption && modelOption.startsWith("cogvideox") ? modelOption : COGVIDEOX_DEFAULT_MODEL
+    const primaryReference = readReferenceImages(input)[0] ?? null
 
     const createResponse = await fetch(`${baseUrl}/videos/generations`, {
       method: "POST",
@@ -128,7 +160,7 @@ export const zhipuCogVideoXProvider: GenerationProvider = {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: COGVIDEOX_DEFAULT_MODEL,
+        model,
         prompt: input.prompt.slice(0, COGVIDEOX_PROMPT_MAX_CHARS),
         quality,
         with_audio: withAudio,
@@ -136,6 +168,8 @@ export const zhipuCogVideoXProvider: GenerationProvider = {
         fps,
         duration,
         request_id: input.idempotencyKey,
+        // 图生视频（官方 image_url 参数）：参考图作首帧/主体引导
+        ...(primaryReference ? { image_url: primaryReference.dataUrl } : {}),
       }),
       signal: AbortSignal.timeout(COGVIDEOX_REQUEST_TIMEOUT_MS),
     }).catch((error: unknown) => {

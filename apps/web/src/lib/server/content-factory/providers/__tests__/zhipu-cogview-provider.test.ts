@@ -73,7 +73,7 @@ describe("zhipu-cogview provider（P9-1）", () => {
   it("契约：id/jobTypes/defaultModels 符合 P9-1 方案（image/cover → cogview-4）", () => {
     expect(zhipuCogViewProvider.name).toBe(ZHIPU_COGVIEW_PROVIDER_ID)
     expect(zhipuCogViewProvider.name).toBe("zhipu-cogview-4")
-    expect(zhipuCogViewProvider.providerVersion).toBe("1")
+    expect(zhipuCogViewProvider.providerVersion).toBe("2")
     expect(zhipuCogViewProvider.supportedJobTypes).toEqual(["image", "cover"])
     expect(zhipuCogViewProvider.defaultModels).toEqual({ image: "cogview-4", cover: "cogview-4" })
   })
@@ -154,6 +154,88 @@ describe("zhipu-cogview provider（P9-1）", () => {
 
     expect(bodies[0]).toMatchObject({ size: "1344x768" })
     expect(bodies[1]).toMatchObject({ size: "1024x1024" })
+  })
+
+  it("图生图：referenceImages 首张作 image_url + prompt 前置参考语义行；无参考图请求体与 prompt 原样", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/images/generations")) {
+          bodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse({ data: [{ url: IMAGE_URL }] })
+        }
+        return imageDownload()
+      }),
+    )
+    const dataUrl = "data:image/png;base64,aGVsbG8="
+
+    await zhipuCogViewProvider.generate(
+      makeInput({
+        referenceImages: [{ assetId: "asset-cover", kind: "template_cover", dataUrl }],
+      }),
+    )
+    expect(bodies[0]?.image_url).toBe(dataUrl)
+    expect(String(bodies[0]?.prompt)).toContain("参考图模式")
+    expect(String(bodies[0]?.prompt)).toContain("一只戴贝雷帽的橘猫")
+
+    await zhipuCogViewProvider.generate(makeInput())
+    expect("image_url" in (bodies[1] ?? {})).toBe(false)
+    expect(bodies[1]?.prompt).toBe("一只戴贝雷帽的橘猫，扁平插画")
+  })
+
+  it("模型透传：providerOptions.model cogview* 生效，未知前缀回落 cogview-4", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/images/generations")) {
+          bodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse({ data: [{ url: IMAGE_URL }] })
+        }
+        return imageDownload()
+      }),
+    )
+
+    await zhipuCogViewProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { model: "cogview-4-plus" } } }),
+    )
+    await zhipuCogViewProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { model: "gpt-image-2-5" } } }),
+    )
+
+    expect(bodies[0]?.model).toBe("cogview-4-plus")
+    expect(bodies[1]?.model).toBe("cogview-4")
+  })
+
+  it("比例映射：providerOptions.aspectRatio 映射官方分辨率（snapshot.size 与显式档优先）", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/images/generations")) {
+          bodies.push(JSON.parse(String(init?.body)))
+          return jsonResponse({ data: [{ url: IMAGE_URL }] })
+        }
+        return imageDownload()
+      }),
+    )
+
+    await zhipuCogViewProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { aspectRatio: "9:16" } } }),
+    )
+    await zhipuCogViewProvider.generate(
+      makeInput({ inputSnapshot: { size: "1440x720", providerOptions: { aspectRatio: "9:16" } } }),
+    )
+    await zhipuCogViewProvider.generate(
+      makeInput({ inputSnapshot: { providerOptions: { aspectRatio: "21:9" } } }),
+    )
+
+    expect(bodies[0]?.size).toBe("768x1344")
+    // 显式 snapshot.size 不被比例覆盖
+    expect(bodies[1]?.size).toBe("1440x720")
+    // 未知比例回落默认
+    expect(bodies[2]?.size).toBe("1024x1024")
   })
 
   it("ZHIPU_BASE_URL 覆盖生效（与 llm-provider 同一约定）", async () => {

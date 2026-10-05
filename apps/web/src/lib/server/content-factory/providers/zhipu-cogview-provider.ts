@@ -1,5 +1,6 @@
 import { AppException } from "@/lib/server/exceptions"
 
+import { readReferenceImages } from "../generation-provider"
 import type {
   GenerationProvider,
   GenerationProviderInput,
@@ -14,7 +15,13 @@ import type {
  * - 凭据：ZHIPU_API_KEY（与 llm-provider 复用同一变量，.env 单源）
  * - 端点覆盖：ZHIPU_BASE_URL（与 llm-provider 的 ZHIPU_CHAT_URL 同一约定）
  * - 计价：官方公开价 0.06 元/张（cogview-4 无水印）；estimateCost 为常数
- * - 尺寸：inputSnapshot.size 透传（如 1344x768），缺省 1024x1024
+ * - 尺寸：inputSnapshot.size 透传（如 1344x768），缺省 1024x1024；
+ *   size 缺省时按 providerOptions.aspectRatio 映射官方支持分辨率（复刻比例选择生效）
+ * - 图生图（复刻模板闭环）：referenceImages 非空时请求体附 image_url（首张主参考，
+ *   data URL），并前置参考语义 prompt 行（保持构图/替换主体/人物形象）。上游支持
+ *   该参数即生效图生图；不支持时该字段被忽略，prompt 语义行仍收窄产出，不劣化文生图。
+ * - 模型：providerOptions.model 以 cogview 前缀开头时透传（目录内显式选择），
+ *   其余回落 cogview-4
  * - 错误语义：凭据缺失 PROVIDER_CREDENTIALS_MISSING 503（不发网络请求）；
  *   上游失败 PROVIDER_UPSTREAM_FAILED 502（消息含状态码与响应摘要）
  */
@@ -23,6 +30,14 @@ export const ZHIPU_COGVIEW_PROVIDER_ID = "zhipu-cogview-4"
 
 const COGVIEW_DEFAULT_MODEL = "cogview-4"
 const COGVIEW_DEFAULT_SIZE = "1024x1024"
+/** aspectRatio → 官方支持分辨率（CogView-4 支持档：1024x1024/768x1344/864x1152/1344x768/1152x864/1440x720/720x1440） */
+const COGVIEW_ASPECT_SIZE: Record<string, string> = {
+  "9:16": "768x1344",
+  "16:9": "1344x768",
+  "1:1": "1024x1024",
+  "3:4": "864x1152",
+  "4:3": "1152x864",
+}
 const COGVIEW_PRICE_PER_IMAGE = 0.06
 const COGVIEW_TIMEOUT_MS = 30_000
 const COGVIEW_DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
@@ -89,9 +104,17 @@ function upstreamFailure(message: string): AppException {
   return new AppException("PROVIDER_UPSTREAM_FAILED", message, 502)
 }
 
+/** 参考图语义 prompt 行（无参考图不注入，幂等） */
+const REFERENCE_PROMPT_LINE =
+    "参考图模式：保持首张参考图的构图与镜头语言，主体替换为提示词描述的产品/人物，其余参考图提供产品外观与人物形象。"
+
+function buildReferenceAwarePrompt(prompt: string, referenceCount: number): string {
+  return referenceCount > 0 ? `${REFERENCE_PROMPT_LINE}\n${prompt}` : prompt
+}
+
 export const zhipuCogViewProvider: GenerationProvider = {
   name: ZHIPU_COGVIEW_PROVIDER_ID,
-  providerVersion: "1",
+  providerVersion: "2",
   supportedJobTypes: ["image", "cover"],
   defaultModels: { image: COGVIEW_DEFAULT_MODEL, cover: COGVIEW_DEFAULT_MODEL },
 
@@ -110,7 +133,19 @@ export const zhipuCogViewProvider: GenerationProvider = {
     const apiKey = requireCredentials()
 
     const baseUrl = process.env.ZHIPU_BASE_URL?.trim() || COGVIEW_DEFAULT_BASE_URL
-    const size = readSnapshotString(input.inputSnapshot.size) ?? COGVIEW_DEFAULT_SIZE
+    const options =
+      input.inputSnapshot.providerOptions &&
+      typeof input.inputSnapshot.providerOptions === "object"
+        ? (input.inputSnapshot.providerOptions as Record<string, unknown>)
+        : {}
+    const aspectRatio = readSnapshotString(options.aspectRatio)
+    const size =
+      readSnapshotString(input.inputSnapshot.size) ??
+      (aspectRatio ? COGVIEW_ASPECT_SIZE[aspectRatio] : undefined) ??
+      COGVIEW_DEFAULT_SIZE
+    const references = readReferenceImages(input)
+    const modelOption = readSnapshotString(options.model)
+    const model = modelOption && modelOption.startsWith("cogview") ? modelOption : COGVIEW_DEFAULT_MODEL
 
     const createResponse = await fetch(`${baseUrl}/images/generations`, {
       method: "POST",
@@ -119,10 +154,12 @@ export const zhipuCogViewProvider: GenerationProvider = {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: COGVIEW_DEFAULT_MODEL,
-        prompt: input.prompt,
+        model,
+        prompt: buildReferenceAwarePrompt(input.prompt, references.length),
         size,
         watermark: false,
+        // 图生图：首张主参考（data URL）；上游不支持时该字段被忽略，回落实力文生图
+        ...(references[0] ? { image_url: references[0].dataUrl } : {}),
       }),
       signal: AbortSignal.timeout(COGVIEW_TIMEOUT_MS),
     }).catch((error: unknown) => {

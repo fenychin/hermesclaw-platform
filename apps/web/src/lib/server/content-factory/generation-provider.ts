@@ -1,8 +1,10 @@
 import { AppException } from "@/lib/server/exceptions"
 
 import { NEGATIVE_PROMPT_BASE } from "./prompt-compiler"
+import { BYTEPLUS_SEEDANCE_PROVIDER_ID, byteplusSeedanceProvider } from "./providers/byteplus-seedance-provider"
 import { FFMPEG_COMPOSE_PROVIDER_ID, ffmpegComposeProvider } from "./providers/ffmpeg-compose-provider"
 import { MINIMAX_T2A_PROVIDER_ID, minimaxT2aProvider } from "./providers/minimax-t2a-provider"
+import { OPENAI_IMAGES_PROVIDER_ID, openaiImagesProvider } from "./providers/openai-images-provider"
 import { ZHIPU_COGVIDEOX_PROVIDER_ID, zhipuCogVideoXProvider } from "./providers/zhipu-cogvideox-provider"
 import { ZHIPU_COGVIEW_PROVIDER_ID, zhipuCogViewProvider } from "./providers/zhipu-cogview-provider"
 import { ZHIPU_SMART_CAPTION_PROVIDER_ID, zhipuSmartCaptionProvider } from "./providers/zhipu-smart-caption-provider"
@@ -63,6 +65,24 @@ export interface GenerationProviderInput {
   /** GenerationJob.inputSnapshot 原样透传（不可变快照） */
   inputSnapshot: Record<string, unknown>
   idempotencyKey: string
+  /**
+   * 图生图/图生视频参考图（执行期由 orchestrator 从 inputSnapshot.components
+   * 解析 assetId → data URL 后注入；空数组 = 纯文生图/文生视频）。
+   * 首张为主参考（视频侧作 image_url 首帧引导）。
+   */
+  referenceImages?: GenerationReferenceImage[]
+}
+
+export interface GenerationReferenceImage {
+  assetId: string
+  kind: string
+  /** base64 data URL（data:image/...;base64,...） */
+  dataUrl: string
+}
+
+/** Provider 侧统一读取参考图（缺省空数组，向后兼容所有 Provider 实现） */
+export function readReferenceImages(input: GenerationProviderInput): GenerationReferenceImage[] {
+  return Array.isArray(input.referenceImages) ? input.referenceImages : []
 }
 
 export interface GenerationProviderOutput {
@@ -302,13 +322,18 @@ export const deterministicMockProvider: GenerationProvider = {
     const shotId = readString(input.inputSnapshot.shotId)
     const templateId = readString(input.inputSnapshot.templateId)
     const fallbackNegative = input.negativePrompt || NEGATIVE_PROMPT_BASE
+    const referenceCount = readReferenceImages(input).length
 
     switch (input.jobType) {
       case "image":
       case "cover":
       case "video": {
         const headline = input.jobType === "cover" ? "COVER" : input.jobType.toUpperCase()
-        const extra = [shotId ? `shot: ${shotId}` : "", templateId ? `template: ${templateId}` : ""]
+        const extra = [
+          shotId ? `shot: ${shotId}` : "",
+          templateId ? `template: ${templateId}` : "",
+          referenceCount > 0 ? `refs: ${referenceCount}` : "",
+        ]
           .filter((line) => line.length > 0)
         return {
           buffer: buildMockFrameSvg({ ...input, negativePrompt: fallbackNegative }, headline, extra),
@@ -330,7 +355,7 @@ export const deterministicMockProvider: GenerationProvider = {
   },
 }
 
-/** 供应商注册表（P9：确定性 Mock + 智谱 CogView-4/CogVideoX/GLM 字幕 + MiniMax T2A + ffmpeg 合成；后续供应商在此扩展） */
+/** 供应商注册表（P9：确定性 Mock + 智谱 CogView-4/CogVideoX/GLM 字幕 + MiniMax T2A + ffmpeg 合成 + OpenAI GPT Image + 字节 Seedance；后续供应商在此扩展） */
 const GENERATION_PROVIDER_REGISTRY: Readonly<Record<string, GenerationProvider>> = {
   [DETERMINISTIC_MOCK_PROVIDER_ID]: deterministicMockProvider,
   [ZHIPU_COGVIEW_PROVIDER_ID]: zhipuCogViewProvider,
@@ -338,6 +363,8 @@ const GENERATION_PROVIDER_REGISTRY: Readonly<Record<string, GenerationProvider>>
   [ZHIPU_COGVIDEOX_PROVIDER_ID]: zhipuCogVideoXProvider,
   [ZHIPU_SMART_CAPTION_PROVIDER_ID]: zhipuSmartCaptionProvider,
   [FFMPEG_COMPOSE_PROVIDER_ID]: ffmpegComposeProvider,
+  [OPENAI_IMAGES_PROVIDER_ID]: openaiImagesProvider,
+  [BYTEPLUS_SEEDANCE_PROVIDER_ID]: byteplusSeedanceProvider,
 }
 
 /** 供应商路由：按 provider id 取供应商（未知 id fail-fast；编排层按落库 id 回查依赖此兼容） */
