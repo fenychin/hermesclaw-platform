@@ -29,6 +29,11 @@ vi.mock("../audit", () => ({
   recordContentFactoryAudit: (...args: unknown[]) => mockRecordAudit(...args),
 }))
 
+const mockStoreReceipt = vi.fn()
+vi.mock("@/lib/server/receipt-store", () => ({
+  storeReceipt: (...args: unknown[]) => mockStoreReceipt(...args),
+}))
+
 const JSON_NULL_MARKER = vi.hoisted(() => ({ __prismaJsonNull: "JsonNull" }) as const)
 vi.mock("@/generated/prisma-v3/client", () => ({ Prisma: { JsonNull: JSON_NULL_MARKER } }))
 
@@ -565,6 +570,16 @@ describe("发布链流转函数", () => {
     expect(mockRecordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: AuditAction.GROWTH_PUBLISH_TASK_SUCCEED }),
     )
+    // §3.4 发布回执：social.publish.<channel> 前缀（流量监测过滤口径）+ retryCount 幂等键
+    expect(mockStoreReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        receiptId: "receipt-publish-pt-1:r0",
+        connectorId: "social.publish.export",
+        idempotencyKey: "publish-receipt:pt-1:r0",
+        outcome: "success",
+        workflowRunId: "publish-task-pt-1",
+      }),
+    )
   })
 
   it("failPublishTask：SCHEDULED → FAILED（结构化 failureReason + medium 审计）", async () => {
@@ -575,6 +590,16 @@ describe("发布链流转函数", () => {
       code: "MOCK_PUBLISH_FAILED",
       message: "Mock 发布失败",
     })
+
+    // 失败也落回执（monitor 失败轮次可见 + §3.4 中间失败留证据）
+    expect(mockStoreReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        receiptId: "receipt-publish-pt-1:fail:r0",
+        outcome: "failure",
+        failureReason: "Mock 发布失败",
+        retryable: true,
+      }),
+    )
 
     const data = prismaMock.publishTask.update.mock.calls[0][0].data
     expect(data.status).toBe("FAILED")

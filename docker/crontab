@@ -78,3 +78,7 @@
 # /api/cron/browser-session-reaper — 每 5 分钟（vercel: "*/5 * * * *"）
 # 动态浏览器会话回收：过期会话先回写登录态再关闭并标 expired，清理 registry 僵尸句柄
 */5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/browser-session-reaper" || true
+
+# /api/cron/growth-metrics-sync — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
+# 营销工作室发布表现指标回流：PUBLISHED 任务 → PerformanceMetric（幂等 upsert，复盘归因/画廊表现分单源）
+0 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/growth-metrics-sync" || true

@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma"
 import { AppException } from "@/lib/server/exceptions"
 import { AuditAction, type ApprovalChecklistItem } from "@orrix/agent-os/event-contracts"
 import { recordContentFactoryAudit, type GrowthAuditAction } from "./audit"
+import { storeReceipt } from "@/lib/server/receipt-store"
 import { assertAssetUsable, getAsset } from "./asset-service"
 import { checkBrandCompliance } from "./brand-compliance"
 import { getBrandKit } from "./brand-service"
@@ -544,13 +545,43 @@ export async function completePublishTask(
   await assertPublishApprovalApproved(task)
 
   const provider = typeof externalReference.provider === "string" ? externalReference.provider : "unknown"
-  return transitionPublishTask(task, "PUBLISHED", {
+  const updated = await transitionPublishTask(task, "PUBLISHED", {
     actorId,
     auditAction: AuditAction.GROWTH_PUBLISH_TASK_SUCCEED,
     detail: `发布成功：SCHEDULED → PUBLISHED（provider: ${provider}）`,
     data: { externalReference: externalReference as Prisma.InputJsonValue },
     metadata: { provider },
   })
+
+  // §3.4 发布回执落库（流量监测/复盘归因的证据链单源）：
+  // connectorId 对齐 monitor-service 的 social.publish.* 前缀过滤；
+  // 幂等键含 retryCount（FAILED → SCHEDULED 重试后再发布不撞 receiptId 唯一约束）。
+  try {
+    await storeReceipt({
+    receiptId: `receipt-publish-${task.id}:r${task.retryCount}`,
+    taskId: task.id,
+    workflowRunId: `publish-task-${task.id}`,
+    connectorId: `social.publish.${task.channel}`,
+    idempotencyKey: `publish-receipt:${task.id}:r${task.retryCount}`,
+    outcome: "success",
+    executedAt: new Date().toISOString(),
+    response: {
+      url: typeof externalReference.postedUrl === "string" ? externalReference.postedUrl : undefined,
+      provider,
+      receiptId:
+        typeof externalReference.receiptId === "string" ? externalReference.receiptId : undefined,
+    },
+    version: "publish-v1",
+    workspaceId,
+    })
+  } catch (error: unknown) {
+    // 回执写入失败不回滚已提交的发布状态，但必须留痕供排查
+    console.error(
+      `[publish-service] 发布回执写入失败 task=${task.id}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+
+  return updated
 }
 
 /** 发布失败：SCHEDULED → FAILED（Mock Connector 调用；结构化 failureReason 落库） */
@@ -563,7 +594,7 @@ export async function failPublishTask(
   const task = await getPublishTask(workspaceId, id)
   await assertPublishApprovalApproved(task)
 
-  return transitionPublishTask(task, "FAILED", {
+  const updated = await transitionPublishTask(task, "FAILED", {
     actorId,
     auditAction: AuditAction.GROWTH_PUBLISH_TASK_FAIL,
     detail: `发布失败：SCHEDULED → FAILED（${typeof failureReason.message === "string" ? failureReason.message : "详见 failureReason"}）`,
@@ -571,6 +602,32 @@ export async function failPublishTask(
     metadata: { failureReason },
     riskLevel: "medium",
   })
+
+  // 失败回执（对齐 §3.4：中间失败也留证据；monitor 失败轮次可见）
+  try {
+    await storeReceipt({
+    receiptId: `receipt-publish-${task.id}:fail:r${task.retryCount}`,
+    taskId: task.id,
+    workflowRunId: `publish-task-${task.id}`,
+    connectorId: `social.publish.${task.channel}`,
+    idempotencyKey: `publish-receipt-fail:${task.id}:r${task.retryCount}`,
+    outcome: "failure",
+    executedAt: new Date().toISOString(),
+    errorCode:
+      typeof failureReason.code === "string" ? failureReason.code : "PUBLISH_UPSTREAM_FAILED",
+    failureReason:
+      typeof failureReason.message === "string" ? failureReason.message : "发布上游失败",
+    retryable: true,
+    version: "publish-v1",
+    workspaceId,
+    })
+  } catch (error: unknown) {
+    console.error(
+      `[publish-service] 发布失败回执写入失败 task=${task.id}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+
+  return updated
 }
 
 /** 失败重试：FAILED → SCHEDULED（唯一重试路径；审批 approved 门禁保持） */

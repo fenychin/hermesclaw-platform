@@ -36,6 +36,10 @@ export interface MonitorRunCard {
   cost: number;
   snapshots: MonitorPlatformSnapshot[];
   receipts: MonitorRunReceipt[];
+  /** 数据来源：workflow=旧 growth 管线；studio=营销工作室发布任务（闭环批次 A） */
+  source?: "workflow" | "studio";
+  /** studio 来源时的发布任务标题（战役/广告名） */
+  label?: string;
 }
 
 export interface MonitorPlatformRow {
@@ -61,8 +65,77 @@ export interface MonitorOverview {
 const PUBLISH_CONNECTOR_PREFIX = "social.publish.";
 const MAX_RUNS = 20;
 
+/**
+ * Studio 发布轮次（内容工厂域，闭环批次 A）：
+ * PublishTask(PUBLISHED/FAILED) → run 卡。回执已由 publish-service 落库
+ * （connectorId = social.publish.<channel>），此处直接从任务行构造展示字段；
+ * 平台快照由批次 D 的回流 cron 补齐（PerformanceSnapshot 回写后自动聚合）。
+ */
+async function getStudioPublishedRuns(workspaceId: string): Promise<MonitorRunCard[]> {
+  const tasks = await prisma.publishTask.findMany({
+    where: { workspaceId, status: { in: ["PUBLISHED", "FAILED"] } },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_RUNS,
+  });
+  if (tasks.length === 0) return [];
+
+  const scriptIds = Array.from(
+    new Set(tasks.map((task) => task.scriptId).filter((id): id is string => Boolean(id))),
+  );
+  const [scripts, costGroups] = await Promise.all([
+    scriptIds.length
+      ? prisma.videoScript.findMany({
+          where: { id: { in: scriptIds } },
+          select: { id: true, cta: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; cta: string }>),
+    scriptIds.length
+      ? prisma.generationJob.groupBy({
+          by: ["scriptId"],
+          where: { workspaceId, scriptId: { in: scriptIds } },
+          _sum: { actualCost: true },
+        })
+      : Promise.resolve([] as Array<{ scriptId: string | null; _sum: { actualCost: number | null } }>),
+  ]);
+  const ctaByScript = new Map(scripts.map((script) => [script.id, script.cta]));
+  const costByScript = new Map(
+    costGroups
+      .filter((group) => group.scriptId)
+      .map((group) => [group.scriptId as string, group._sum.actualCost ?? 0]),
+  );
+
+  return tasks.map((task) => {
+    const external = (task.externalReference ?? null) as { postedUrl?: unknown } | null;
+    return {
+      workflowRunId: `publish-task-${task.id}`,
+      createdAt: task.updatedAt.toISOString(),
+      cta: task.scriptId ? ctaByScript.get(task.scriptId) ?? undefined : undefined,
+      cost: task.scriptId ? (costByScript.get(task.scriptId) ?? 0) : 0,
+      snapshots: [],
+      receipts: [
+        {
+          platform: task.channel,
+          outcome: task.status === "PUBLISHED" ? "success" : "failure",
+          url:
+            typeof external?.postedUrl === "string"
+              ? external.postedUrl
+              : task.exportPackageUrl ?? undefined,
+          failureReason:
+            task.status === "FAILED"
+              ? ((task.failureReason as { message?: unknown } | null)?.message ?? undefined) as
+                  | string
+                  | undefined
+              : undefined,
+        },
+      ],
+      source: "studio" as const,
+      label: task.title,
+    };
+  });
+}
+
 export async function getMonitorOverview(workspaceId: string): Promise<MonitorOverview> {
-  const [masters, scripts, snapshots, receipts, costRows] = await Promise.all([
+  const [masters, scripts, snapshots, receipts, costRows, studioRuns] = await Promise.all([
     prisma.masterVideo.findMany({
       where: { workspaceId },
       orderBy: { createdAt: "desc" },
@@ -88,6 +161,7 @@ export async function getMonitorOverview(workspaceId: string): Promise<MonitorOv
       where: { workspaceId },
       select: { scriptId: true, cost: true },
     }),
+    getStudioPublishedRuns(workspaceId),
   ]);
 
   // 成本按 scriptId 汇总（ShotCandidate 无 workflowRunId，经 VideoScript 间接关联）
@@ -180,9 +254,22 @@ export async function getMonitorOverview(workspaceId: string): Promise<MonitorOv
     }))
     .sort((a, b) => b.views - a.views);
 
+  // 双域合并（闭环批次 A）：studio 发布轮 + legacy workflow 轮，时间倒序，封顶 MAX_RUNS
+  const mergedRuns = [...studioRuns, ...runs]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MAX_RUNS);
+  const studioCost = studioRuns.reduce((sum, run) => sum + run.cost, 0);
+  const mergedTotalCost = totalCost + studioCost;
+
   return {
-    kpi: { totalViews, avgCompletionRate, totalConversions, totalCost, runCount: runs.length },
+    kpi: {
+      totalViews,
+      avgCompletionRate,
+      totalConversions,
+      totalCost: mergedTotalCost,
+      runCount: mergedRuns.length,
+    },
     platforms,
-    runs,
+    runs: mergedRuns,
   };
 }

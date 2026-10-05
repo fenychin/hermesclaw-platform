@@ -27,6 +27,12 @@ export interface FactoryProjectRow {
   errorMessage?: string;
   publishedPlatforms: string[];
   totalViews: number;
+  /** 数据来源：workflow=旧 growth 管线；studio=营销工作室战役（闭环批次 B） */
+  source?: "workflow" | "studio";
+  /** studio 来源时的展示名（脚本标题/战役名） */
+  label?: string;
+  /** studio 来源时的脚本锚点 id（详情钻入用） */
+  scriptId?: string;
 }
 
 export interface FactoryProjectsOverview {
@@ -42,15 +48,122 @@ export interface FactoryProjectsOverview {
 const PUBLISH_CONNECTOR_PREFIX = "social.publish.";
 const MAX_PROJECTS = 50;
 
+/**
+ * Studio 战役项目行（内容工厂域，闭环批次 B）：
+ * 域判别（prisma 注释）：VideoScript.status 非 null 即 content-factory 域脚本。
+ * 聚合链：Script → GenerationJob（候选数/成本/成功镜数）→ PublishTask（发布/失败状态）。
+ * 平台浏览由批次 D 的指标回流补齐（PerformanceMetric 回写 PerformanceSnapshot 后自然聚合）。
+ */
+async function getStudioProjectRows(workspaceId: string): Promise<FactoryProjectRow[]> {
+  const scripts = await prisma.videoScript.findMany({
+    where: { workspaceId, status: { not: null } },
+    orderBy: { createdAt: "desc" },
+    take: MAX_PROJECTS,
+    select: { id: true, cta: true, storyboard: true, createdAt: true, campaignId: true, status: true },
+  });
+  if (scripts.length === 0) return [];
+
+  const scriptIds = scripts.map((script) => script.id);
+  const campaignIds = Array.from(
+    new Set(scripts.map((script) => script.campaignId).filter((id): id is string => Boolean(id))),
+  );
+  const [jobGroups, publishTasks, campaigns] = await Promise.all([
+    prisma.generationJob.groupBy({
+      by: ["scriptId", "status"],
+      where: { workspaceId, scriptId: { in: scriptIds } },
+      _count: { _all: true },
+      _sum: { actualCost: true },
+    }),
+    campaignIds.length
+      ? prisma.publishTask.findMany({
+          where: { workspaceId, campaignId: { in: campaignIds } },
+          select: { id: true, campaignId: true, channel: true, status: true, failureReason: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; campaignId: string | null; channel: string; status: string; failureReason: unknown }>),
+    campaignIds.length
+      ? prisma.campaign.findMany({
+          where: { id: { in: campaignIds } },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+  ]);
+
+  const campaignNameById = new Map(campaigns.map((campaign) => [campaign.id, campaign.name]));
+  // 按 scriptId 汇总：候选数（全部任务）、成功镜数（SUCCEEDED）、成本
+  const aggByScript = new Map<string, { candidates: number; succeeded: number; cost: number; failed: boolean; running: boolean }>();
+  for (const group of jobGroups) {
+    if (!group.scriptId) continue;
+    const agg = aggByScript.get(group.scriptId) ?? { candidates: 0, succeeded: 0, cost: 0, failed: false, running: false };
+    agg.candidates += group._count._all;
+    if (group.status === "SUCCEEDED") agg.succeeded += group._count._all;
+    if (group.status === "FAILED") agg.failed = true;
+    if (group.status === "QUEUED" || group.status === "RUNNING") agg.running = true;
+    agg.cost += group._sum.actualCost ?? 0;
+    aggByScript.set(group.scriptId, agg);
+  }
+  // 按 campaignId 汇总发布状态
+  const publishedChannelsByCampaign = new Map<string, Set<string>>();
+  const failedPublishByCampaign = new Map<string, string>();
+  for (const task of publishTasks) {
+    if (!task.campaignId) continue;
+    if (task.status === "PUBLISHED") {
+      const set = publishedChannelsByCampaign.get(task.campaignId) ?? new Set<string>();
+      set.add(task.channel);
+      publishedChannelsByCampaign.set(task.campaignId, set);
+    }
+    if (task.status === "FAILED" && !failedPublishByCampaign.has(task.campaignId)) {
+      const reason = (task.failureReason as { message?: unknown } | null)?.message;
+      failedPublishByCampaign.set(task.campaignId, typeof reason === "string" ? reason : "发布失败");
+    }
+  }
+
+  return scripts.map((script) => {
+    const agg = aggByScript.get(script.id);
+    const published = script.campaignId ? (publishedChannelsByCampaign.get(script.campaignId) ?? new Set()) : new Set<string>();
+    const publishFailed = script.campaignId ? failedPublishByCampaign.has(script.campaignId) : false;
+    // 状态推断：发布失败 → failed；已发布 → completed；脚本 draft/有任务在跑 → running
+    const runStatus = publishFailed
+      ? "failed"
+      : published.size > 0
+        ? "completed"
+        : script.status === "draft" || agg?.running
+          ? "running"
+          : "running";
+    const label =
+      campaignNameById.get(script.campaignId ?? "") ?? `脚本 ${script.id.slice(0, 10)}`;
+    return {
+      workflowRunId: script.id,
+      createdAt: script.createdAt.toISOString(),
+      cta: script.cta,
+      shots: Array.isArray(script.storyboard)
+        ? (script.storyboard as unknown[]).filter((sh) => (sh as StoryboardShot | null)?.shotId).length
+        : 0,
+      selectedShots: agg?.succeeded ?? 0,
+      candidates: agg?.candidates ?? 0,
+      masterDurationSec: null,
+      cost: agg?.cost ?? 0,
+      runStatus,
+      errorMessage: publishFailed
+        ? failedPublishByCampaign.get(script.campaignId ?? "")
+        : undefined,
+      publishedPlatforms: Array.from(published),
+      totalViews: 0,
+      source: "studio" as const,
+      label,
+      scriptId: script.id,
+    };
+  });
+}
+
 /** storyboard Json 条目（与 use-content-factory / pipeline 约定一致） */
 interface StoryboardShot {
   shotId: string;
 }
 
 export async function listFactoryProjects(workspaceId: string): Promise<FactoryProjectsOverview> {
-  const [scripts, masters, costRows, selections, receipts, snapshots] = await Promise.all([
+  const [scripts, masters, costRows, selections, receipts, snapshots, studioRows] = await Promise.all([
     prisma.videoScript.findMany({
-      where: { workspaceId },
+      where: { workspaceId, workflowRunId: { not: "" } },
       orderBy: { createdAt: "desc" },
       take: MAX_PROJECTS,
       select: { id: true, workflowRunId: true, cta: true, storyboard: true, createdAt: true },
@@ -77,6 +190,7 @@ export async function listFactoryProjects(workspaceId: string): Promise<FactoryP
       orderBy: { snapshotAt: "desc" },
       select: { workflowRunId: true, platform: true, snapshotAt: true, views: true },
     }),
+    getStudioProjectRows(workspaceId),
   ]);
 
   // 成本 / 选片数按 scriptId 汇总
@@ -156,18 +270,17 @@ export async function listFactoryProjects(workspaceId: string): Promise<FactoryP
     }];
   });
 
-  const running = projects.filter((p) => ["pending", "running", "waiting"].includes(p.runStatus)).length;
-  const failed = projects.filter((p) => ["failed", "cancelled"].includes(p.runStatus)).length;
-  const completed = projects.filter((p) => p.runStatus === "completed").length;
+  // 双域合并（闭环批次 B）：studio 战役 + legacy 管线，时间倒序
+  const merged = [...studioRows, ...projects].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return {
-    total: projects.length,
-    running,
-    completed,
-    failed,
-    totalCost: projects.reduce((sum, p) => sum + p.cost, 0),
-    publishedCount: projects.filter((p) => p.publishedPlatforms.length > 0).length,
-    projects,
+    total: merged.length,
+    running: merged.filter((p) => ["pending", "running", "waiting"].includes(p.runStatus)).length,
+    completed: merged.filter((p) => p.runStatus === "completed").length,
+    failed: merged.filter((p) => ["failed", "cancelled"].includes(p.runStatus)).length,
+    totalCost: merged.reduce((sum, p) => sum + p.cost, 0),
+    publishedCount: merged.filter((p) => p.publishedPlatforms.length > 0).length,
+    projects: merged,
   };
 }
 
@@ -415,6 +528,136 @@ export async function getProjectDetail(workspaceId: string, runId: string): Prom
       engagement: s.engagement,
       conversions: s.conversions,
     })),
+    cost,
+  };
+}
+
+/* ==================== Studio 战役详情（闭环批次 B） ==================== */
+
+/**
+ * Studio 战役详情：脚本分镜 + 生成任务产物 + 发布任务状态（内容工厂域）。
+ * 与 getProjectDetail 同返回契约（FactoryProjectDetail），master/covers/snapshots
+ * 暂为空（studio 域成片以 GenerationJob 产物 Asset 表示；平台快照由批次 D 回流后接入）。
+ */
+export async function getStudioProjectDetail(
+  workspaceId: string,
+  scriptId: string,
+): Promise<FactoryProjectDetail | null> {
+  const scriptRow = await prisma.videoScript.findFirst({
+    where: { workspaceId, id: scriptId, status: { not: null } },
+    select: { id: true, cta: true, storyboard: true, createdAt: true, campaignId: true, status: true },
+  });
+  if (!scriptRow) return null;
+
+  const [jobs, publishTasks] = await Promise.all([
+    prisma.generationJob.findMany({
+      where: { workspaceId, scriptId },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        jobType: true,
+        status: true,
+        model: true,
+        actualCost: true,
+        outputAssetIds: true,
+        inputSnapshot: true,
+        createdAt: true,
+      },
+    }),
+    scriptRow.campaignId
+      ? prisma.publishTask.findMany({
+          where: { workspaceId, campaignId: scriptRow.campaignId },
+          orderBy: { updatedAt: "desc" },
+          select: { id: true, channel: true, status: true, updatedAt: true, failureReason: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; channel: string; status: string; updatedAt: Date; failureReason: unknown }>),
+  ]);
+
+  // 产物 Asset → CDN url（image/video 同口径）
+  const outputAssetIds = Array.from(
+    new Set(jobs.flatMap((job) => (Array.isArray(job.outputAssetIds) ? job.outputAssetIds.filter((a): a is string => typeof a === "string") : []))),
+  );
+  const assetRows = outputAssetIds.length
+    ? await prisma.asset.findMany({
+        where: { workspaceId, id: { in: outputAssetIds } },
+        select: { id: true, fileType: true },
+      })
+    : [];
+  const assetTypeById = new Map(assetRows.map((a) => [a.id, a.fileType ?? ""]));
+
+  const shots: FactoryProjectDetailShot[] = (Array.isArray(scriptRow.storyboard) ? (scriptRow.storyboard as unknown[]) : []).map(
+    (raw, idx) => {
+      const sh = (raw ?? {}) as StoryboardShotFull & { visualDescription?: unknown; dialogue?: unknown };
+      const shotId = typeof sh.shotId === "string" ? sh.shotId : `shot-${idx + 1}`;
+      return {
+        shotId,
+        durationSec: typeof sh.durationSec === "number" ? sh.durationSec : null,
+        visualPrompt: typeof sh.visualDescription === "string" ? sh.visualDescription : typeof sh.visualPrompt === "string" ? sh.visualPrompt : "",
+        voiceover: typeof sh.dialogue === "string" ? sh.dialogue : typeof sh.voiceover === "string" ? sh.voiceover : "",
+        selectedProvider: null,
+      };
+    },
+  );
+
+  const cost = jobs.reduce((sum, job) => sum + (job.actualCost ?? 0), 0);
+  const hasPublished = publishTasks.some((task) => task.status === "PUBLISHED");
+  const failedTask = publishTasks.find((task) => task.status === "FAILED");
+  const runningJob = jobs.some((job) => job.status === "QUEUED" || job.status === "RUNNING");
+  const runStatus = failedTask
+    ? "failed"
+    : hasPublished
+      ? "completed"
+      : "running";
+
+  return {
+    run: {
+      runId: scriptId,
+      status: runStatus,
+      errorMessage: failedTask
+        ? (((failedTask.failureReason as { message?: unknown } | null)?.message as string | undefined) ?? "发布失败")
+        : runningJob
+          ? null
+          : scriptRow.status === "draft"
+            ? "脚本待整体审批（生成键）"
+            : null,
+      createdAt: scriptRow.createdAt.toISOString(),
+    },
+    script: {
+      id: scriptRow.id,
+      cta: scriptRow.cta,
+      createdAt: scriptRow.createdAt.toISOString(),
+      shots,
+    },
+    master: null,
+    covers: [],
+    images: jobs
+      .filter((job) => job.jobType === "image" || job.jobType === "cover" || job.jobType === "video")
+      .flatMap((job) => {
+        const ids = Array.isArray(job.outputAssetIds) ? job.outputAssetIds.filter((a): a is string => typeof a === "string") : [];
+        return ids.map((assetId) => ({
+          id: `${job.id}:${assetId}`,
+          prompt:
+            (job.inputSnapshot as { prompt?: unknown } | null)?.prompt && typeof (job.inputSnapshot as { prompt?: unknown }).prompt === "string"
+              ? ((job.inputSnapshot as { prompt: string }).prompt.slice(0, 120))
+              : `${job.jobType} · ${job.model}`,
+          model: job.model,
+          selected: job.status === "SUCCEEDED",
+          url: assetUrl(assetId, assetTypeById.get(assetId)?.startsWith("video/") ? "video" : "image"),
+          createdAt: job.createdAt.toISOString(),
+        }));
+      }),
+    receipts: publishTasks.map((task) => ({
+      receiptId: task.id,
+      connectorId: `social.publish.${task.channel}`,
+      outcome: task.status === "PUBLISHED" ? "success" : task.status === "FAILED" ? "failure" : "pending",
+      executedAt: task.updatedAt.toISOString(),
+      failureReason:
+        task.status === "FAILED"
+          ? (((task.failureReason as { message?: unknown } | null)?.message as string | undefined) ?? "发布失败")
+          : null,
+      traceId: null,
+    })),
+    snapshots: [],
     cost,
   };
 }

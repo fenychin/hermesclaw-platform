@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/hooks/use-user";
+import { cnyFromUsdBase, formatCny } from "@/lib/studio-billing";
 import type { MonitorOverview, MonitorRunCard } from "@/lib/server/growth/monitor-service";
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -86,7 +87,7 @@ export default function MonitorClient() {
             <KpiCard icon={Eye} label="总浏览" value={fmtNum(data.kpi.totalViews)} />
             <KpiCard icon={TrendingUp} label="平均完播" value={`${(data.kpi.avgCompletionRate * 100).toFixed(0)}%`} />
             <KpiCard icon={Target} label="总转化" value={fmtNum(data.kpi.totalConversions)} />
-            <KpiCard icon={Coins} label="累计成本" value={`$${data.kpi.totalCost.toFixed(2)}`} />
+            <KpiCard icon={Coins} label="累计成本" value={formatCny(cnyFromUsdBase(data.kpi.totalCost))} />
             <KpiCard icon={Clapperboard} label="生产轮次" value={String(data.kpi.runCount)} />
           </div>
 
@@ -170,9 +171,18 @@ function RunCard({ run }: { run: MonitorRunCard }) {
     <div className="rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
-          <span className="font-mono text-xs text-muted-foreground">{run.workflowRunId.slice(0, 18)}…</span>
+          {run.source === "studio" ? (
+            <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-brand">
+              工作室{run.label ? ` · ${run.label}` : ""}
+            </span>
+          ) : null}
+          {run.source === "studio" ? (
+            <span className="text-xs">{run.receipts[0]?.url ? "已发布" : "发布失败"}</span>
+          ) : (
+            <span className="font-mono text-xs text-muted-foreground">{run.workflowRunId.slice(0, 18)}…</span>
+          )}
           {run.durationSec != null && <span className="text-xs text-muted-foreground">· {run.durationSec}s 成片</span>}
-          <span className="text-xs text-muted-foreground">· 成本 ${run.cost.toFixed(2)}</span>
+          <span className="text-xs text-muted-foreground">· 成本 {formatCny(cnyFromUsdBase(run.cost))}</span>
         </div>
         <span className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString("zh-CN")}</span>
       </div>
