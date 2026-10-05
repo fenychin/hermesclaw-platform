@@ -94,8 +94,16 @@ export function validateManifest(manifest: unknown): ManifestValidationResult {
     errors.push('packVersion is required and must be a valid semver string')
   }
 
-  if (!Array.isArray(m.capabilities) || m.capabilities.length === 0) {
-    errors.push('capabilities must be a non-empty array')
+  // 2026-10-06：纯资产模板包（asset-only pack，如 ecommerce-performance /
+  // marketing-reference）合法 —— 仅声明 templates/ 资产、由 content-factory
+  // template-pack-loader 独立加载，capabilities 为空数组降为警告（不再阻断安装）。
+  // capabilities 缺失或非数组仍是错误（结构性违规）。
+  if (!Array.isArray(m.capabilities)) {
+    errors.push('capabilities must be an array')
+  } else if (m.capabilities.length === 0) {
+    warnings.push(
+      'capabilities is an empty array (asset-only pack: no skills/workflows/connectors registered to CapabilityRegistry)',
+    )
   } else {
     // 3. 检查所有 capability.version 为合法 semver，且存在 id
     const capIds = new Set<string>()
