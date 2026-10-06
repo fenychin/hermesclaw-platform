@@ -570,6 +570,14 @@ function ConnectorDrawer({
   const handleOAuthConnect = async () => {
     setOauthLoading(true);
     setOauthError(null);
+    // 2026-10-07 修复弹窗拦截：必须在用户点击的同步调用栈内先开窗占位
+    // （await fetch 会消耗 user activation，之后再 window.open 会被浏览器
+    // 拦截），拿到 authorizeUrl 后再导航。占位窗失败（真被拦截）时提示。
+    const popup = window.open(
+      "about:blank",
+      `connector-oauth-${connector.id}`,
+      "width=520,height=680",
+    );
     try {
       const res = await fetch(`/api/connectors/${connector.id}/oauth/start`, {
         method: "POST",
@@ -577,14 +585,18 @@ function ConnectorDrawer({
       });
       const data = await res.json();
       if (!res.ok) {
+        popup?.close();
         setOauthError(data?.message || data?.error || "发起授权失败");
         return;
       }
-      const w = window.open(data.authorizeUrl, "_blank", "noopener,noreferrer");
-      if (!w) {
+      // 注意：不可带 noopener——回调页需要 window.opener.postMessage 通知本页，
+      // 且带 noopener 时 window.open 恒返回 null（此前的"拦截"误报根因之一）。
+      // 占位窗为同源 about:blank → 导航到同源授权回调，opener 链路安全。
+      if (!popup || popup.closed) {
         setOauthError("浏览器拦截了弹窗，请允许弹窗后重试");
         return;
       }
+      popup.location.href = data.authorizeUrl;
       // 监听 OAuth 回调成功通知（同源 postMessage）
       const onMessage = (e: MessageEvent) => {
         if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
