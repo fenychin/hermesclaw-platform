@@ -124,6 +124,13 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
 
+      # ── OAuth（Zoho 一键授权，CRM/Mail 共用 Server-based Client；2026-10-07）──
+      # 未配置时值为空，zoho-oauth.ts 降级为手动填凭据模式（安全向后兼容）
+      ZOHO_OAUTH_CLIENT_ID: ${ZOHO_OAUTH_CLIENT_ID:-}
+      ZOHO_OAUTH_CLIENT_SECRET: ${ZOHO_OAUTH_CLIENT_SECRET:-}
+      ZOHO_OAUTH_ACCOUNTS_URL: ${ZOHO_OAUTH_ACCOUNTS_URL:-}
+      ZOHO_OAUTH_REDIRECT_URI: ${ZOHO_OAUTH_REDIRECT_URI:-}
+
       # ── OpenClaw Gateway 认证（仅 env 注入，不写 config）──
       OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}
