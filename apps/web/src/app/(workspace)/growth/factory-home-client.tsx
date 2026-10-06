@@ -56,6 +56,67 @@ import {
 const ASSET_FILE_URL = (assetId: string) =>
   `/api/content-factory/assets/${encodeURIComponent(assetId)}/file`;
 
+/**
+ * 画廊悬停播放视频卡（2026-10-06 卡顿修复）
+ *
+ * 原实现所有卡片 <video autoPlay loop> 并发播放（25+ 路解码 + 多 MB mp4 全量
+ * 下载）导致页面严重卡顿。改为标准 hover-to-play 模式：
+ *   - 默认仅渲染轻量 jpg poster（preload="none"，页面加载零视频流量）；
+ *   - 鼠标悬浮才挂载 src 并播放，离开即暂停并归零；
+ *   - muted 经 ref 强制（React 不写 muted attribute，Chrome autoplay 策略会拦截）。
+ */
+function HoverPreviewVideo({
+  src,
+  poster,
+  className,
+}: {
+  src: string;
+  poster?: string;
+  className?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [active, setActive] = useState(false);
+
+  const start = () => {
+    setActive(true);
+    const el = videoRef.current;
+    if (el) {
+      el.muted = true;
+      el.defaultMuted = true;
+      void el.play()?.catch(() => {});
+    }
+  };
+  const stop = () => {
+    setActive(false);
+    const el = videoRef.current;
+    if (el) {
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // metadata 未加载时 currentTime 不可写，忽略
+      }
+    }
+  };
+
+  return (
+    <video
+      ref={videoRef}
+      src={active ? src : undefined}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="none"
+      onMouseEnter={start}
+      onMouseLeave={stop}
+      onFocus={start}
+      onBlur={stop}
+      className={className}
+    />
+  );
+}
+
 interface TemplateRow extends StudioTemplateLite {
   code: string;
   status: string;
@@ -285,18 +346,29 @@ export default function FactoryHomeClient() {
       });
   }, [galleryItems, category, favoriteIds, replicaCounts, clickCounts, performanceScores, dailyHash]);
 
+  /**
+   * 画廊渲染去重（2026-10-06 用户反馈「重复显示」）：
+   * manifest 中 12 个参考素材被 2 个模板共用（如 unboxing.mp4 → mr-sty-ugc-unboxing
+   * + ec-ugc-unbox-01），相邻两卡渲染同一视频被感知为 bug。同一素材文件只由
+   * 首张卡承载（video/poster 均算），后续共用卡回退到「无参考」占位样式；
+   * 点击复刻等行为不受影响（仅渲染层去重，不改数据）。
+   */
+  const dedupedGalleryItems = useMemo(() => {
+    const seen = new Set<string>();
+    return visibleGalleryItems.map((item) => {
+      if (item.kind !== "template") return item;
+      const ref = item.reference;
+      const key = ref ? (ref.videoFile ?? ref.file ?? "") : "";
+      if (!key) return item;
+      if (seen.has(key)) return { ...item, reference: null };
+      seen.add(key);
+      return item;
+    });
+  }, [visibleGalleryItems]);
+
   const handleBriefChange = useCallback((patch: Partial<StudioBrief>) => {
     setBrief((prev) => ({ ...prev, ...patch }));
   }, []);
-
-  /** 画廊视频自动循环播放：React 不写 muted attribute，Chrome 首帧策略评估会拦截 autoplay，必须 ref 强制 */
-  const autoPlayVideoRef = useCallback((el: HTMLVideoElement | null) => {
-    if (!el) return;
-    el.muted = true;
-    el.defaultMuted = true;
-    void el.play()?.catch(() => {});
-  }, []);
-
   /** 「开始」= 直生成输出结果按钮：prompt + 所选模型/风格/分辨率/数量直接出图/视频 */
   const [startBusy, setStartBusy] = useState(false);
   const handleStart = useCallback(async () => {
@@ -567,7 +639,7 @@ export default function FactoryHomeClient() {
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7">
-            {visibleGalleryItems.map((item) => {
+            {dedupedGalleryItems.map((item) => {
               if (item.kind === "style") {
                 const styleItem = item.item;
                 const mappedTemplate = styleItem.templateCode
@@ -595,15 +667,10 @@ export default function FactoryHomeClient() {
                   >
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
                       {styleItem.videoFile ? (
-                        <video
-                          ref={autoPlayVideoRef}
+                        <HoverPreviewVideo
                           src={refUrl(styleItem.videoFile)}
-                          autoPlay
-                          muted
-                          loop
-                          playsInline
-                          preload="metadata"
-                          className="absolute inset-0 size-full object-cover"
+                          poster={styleItem.file ? refUrl(styleItem.file) : undefined}
+                          className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -679,15 +746,9 @@ export default function FactoryHomeClient() {
                         className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : videoFile ? (
-                      <video
-                        ref={autoPlayVideoRef}
+                      <HoverPreviewVideo
                         src={refUrl(videoFile)}
                         poster={reference?.file ? refUrl(reference.file) : undefined}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="metadata"
                         className="absolute inset-0 size-full object-cover"
                       />
                     ) : reference?.file ? (
