@@ -10,8 +10,8 @@
 
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import { encryptCredential } from "@/lib/server/crypto"
-import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry"
+import { getConnectorConfig } from "@/lib/server/connector-registry"
+import { storeReceipt } from "@/lib/server/receipt-store"
 import type { AuditRiskLevel } from "@/types"
 
 export class ConnectorSetupExecutionError extends Error {
@@ -258,28 +258,30 @@ export async function executeApprovedConnectorSetup(
   })
 
   // 10. 创建 ActionReceipt
+  // 2026-10-06 修复：此前直接 prisma.actionReceipt.create 不生成 receiptHash
+  // （schema 可空），导致连接器自检「回执正确性」对 L3 连接器（Zoho CRM/Mail 等）
+  // 永远核验失败（receiptHash 缺失）。改走 storeReceipt 单一真相源：canonical
+  // 哈希 + receipt.stored 审计（与 P0-6「禁止绕过 storeReceipt 直写回执」同款约定）。
   const receiptId = `rcpt-conn-setup-${connectorId}-${Date.now()}`
-  await prisma.actionReceipt.create({
-    data: {
-      receiptId,
-      taskId,
-      workflowRunId,
+  await storeReceipt({
+    receiptId,
+    taskId,
+    workflowRunId,
+    connectorId,
+    idempotencyKey,
+    outcome: healthCheckPassed ? "success" : "failure",
+    executedAt: new Date().toISOString(),
+    response: {
       connectorId,
-      idempotencyKey,
-      outcome: healthCheckPassed ? "success" : "failure",
-      executedAt: new Date(),
-      response: {
-        connectorId,
-        status: healthCheckPassed ? "active" : "failed",
-        healthCheckPassed,
-      },
-      errorCode: healthCheckPassed ? undefined : "HEALTH_CHECK_FAILED",
-      failureReason: healthCheckError,
-      retryable: true,
-      compensationStrategy: "set_status_to_pending_approval",
-      version: "1.0.0",
-      workspaceId,
+      status: healthCheckPassed ? "active" : "failed",
+      healthCheckPassed,
     },
+    errorCode: healthCheckPassed ? undefined : "HEALTH_CHECK_FAILED",
+    failureReason: healthCheckError,
+    retryable: true,
+    compensationStrategy: "set_status_to_pending_approval",
+    version: "1.0.0",
+    workspaceId,
   })
 
   // 11. 更新 WorkflowRun 终态

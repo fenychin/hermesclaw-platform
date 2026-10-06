@@ -27,6 +27,7 @@ import {
 } from "@/lib/server/connectors/github-connector";
 import { executeDeepResearch } from "@/lib/server/search/deep-research-engine";
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
+import { generateReceiptHash } from "@/lib/server/receipt-store";
 import { logger } from "@/lib/logger";
 
 // ─── 执行器输入类型 ──────────────────────────────────────────
@@ -138,11 +139,26 @@ export async function executeChatConnectorAction(
   const durationMs = Date.now() - executeStart;
 
   // 3. 计算 receiptHash
+  // 2026-10-06 修复：此前自造拼接哈希算法（sha256(receiptId+taskId+outcome+ts) 全量
+  // 64 位），与 receipt-store 的 verifyReceiptHash canonical/legacy 双算法均不匹配，
+  // 导致连接器自检「回执正确性」对本执行器产出的回执永远核验失败。
+  // 改用 generateReceiptHash 单一真相源（canonical、jsonb 键序重排免疫）。
   const outcome = success ? "success" : "failure";
-  const receiptHash = crypto
-    .createHash("sha256")
-    .update(`${receiptId}${taskId}${outcome}${executionTimestamp.toISOString()}`)
-    .digest("hex");
+  const executedAt = new Date();
+  const receiptResponse = success
+    ? { action, durationMs, resultPreview: resultText.substring(0, 500) }
+    : { action, error: failureReason };
+  const receiptErrorCode = success ? undefined : "CONNECTOR_EXECUTION_ERROR";
+  const receiptHash = generateReceiptHash({
+    receiptId,
+    taskId,
+    workflowRunId,
+    connectorId,
+    outcome,
+    executedAt,
+    response: receiptResponse,
+    errorCode: receiptErrorCode,
+  })
 
   // 4. 写入 ExecutionEvent(completed/failed)
   const finalEventId = `evt_${connectorId}_${crypto.randomUUID()}`;
@@ -176,6 +192,8 @@ export async function executeChatConnectorAction(
   }
 
   // 5. 持久化 ActionReceipt — 外部动作回执（AGENTS.md §3.4）
+  // 注意：executedAt / response / errorCode 必须与第 3 步哈希输入逐字段一致，
+  // 否则读后核验（verifyReceiptHash）会失败
   try {
     await prisma.actionReceipt.create({
       data: {
@@ -186,11 +204,9 @@ export async function executeChatConnectorAction(
         connectorId,
         idempotencyKey,
         outcome,
-        executedAt: new Date(),
-        response: success
-          ? { action, durationMs, resultPreview: resultText.substring(0, 500) }
-          : { action, error: failureReason },
-        errorCode: success ? undefined : "CONNECTOR_EXECUTION_ERROR",
+        executedAt,
+        response: receiptResponse,
+        errorCode: receiptErrorCode,
         failureReason: success ? undefined : failureReason,
         retryable: false,
         durationMs,

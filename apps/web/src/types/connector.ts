@@ -139,11 +139,11 @@ export interface ConnectorEvent {
   latencyMs?: number
 }
 
-/** 连接器自检项 */
+/** 连接器自检项（skip = 该连接器不适用此项检查，不计失败，如 SMTP 无 HTTP ping） */
 export interface ConnectorSelfCheck {
   label: string
   key: string
-  status: 'pending' | 'running' | 'pass' | 'fail'
+  status: 'pending' | 'running' | 'pass' | 'fail' | 'skip'
   detail?: string
 }
 

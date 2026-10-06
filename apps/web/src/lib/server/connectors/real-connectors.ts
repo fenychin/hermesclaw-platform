@@ -112,6 +112,12 @@ export interface RealConnectorDef {
     // 2026-10-05 Zoho 接入（OAuth2 一键授权双通道）
     | "zoho-crm"
     | "zoho-mail"
+  /**
+   * 免认证 HTTP GET 探针端点（2xx 视为可达），供自检/健康路由 ping。
+   * 省略 = 该连接器不适用 HTTP ping（如 SMTP 协议连接器），自检跳过该项。
+   * 支持 ${ENV_VAR} 占位符（沿用 health 路由解析约定）。
+   */
+  healthCheckUrl?: string
   /** 关联行业包 ID（用于 industry-pack 过滤） */
   packId?: string
   /** 默认状态：available = 待配置 / connected = 已接入 */
@@ -495,6 +501,8 @@ const ZOHO_CRM: RealConnectorDef = {
     applyHint: "在 Zoho API Console 创建 Server-based Application，Authorized Redirect URI 填本页「OAuth 回调地址」；管理员配置 ZOHO_OAUTH_CLIENT_ID/SECRET 后可一键授权。",
   },
   registryType: "zoho-crm",
+  // OAuth 账号服务器免认证探针（GET 跟随重定向 200）；CRM/Mail 共用同一 accounts 域
+  healthCheckUrl: "https://accounts.zoho.com/oauth/v2/auth",
   defaultStatus: "available",
 }
 
@@ -521,6 +529,8 @@ const ZOHO_MAIL: RealConnectorDef = {
     applyHint: "在 Zoho API Console 创建 Server-based Application（可与 Zoho CRM 共用），Authorized Redirect URI 填本页「OAuth 回调地址」；邮箱账户需开启 IMAP/SMTP API 访问权限。",
   },
   registryType: "zoho-mail",
+  // OAuth 账号服务器免认证探针（GET 跟随重定向 200）；CRM/Mail 共用同一 accounts 域
+  healthCheckUrl: "https://accounts.zoho.com/oauth/v2/auth",
   defaultStatus: "available",
 }
 
@@ -584,6 +594,9 @@ export function buildConnectorConfigFromDef(
     envVars: c.credentialSource.envVars as unknown as Prisma.InputJsonValue,
     registryType: c.registryType ?? null,
     credentialKind: c.credentialSource.kind,
+    // 2026-10-06：透传免认证探针端点；未声明（如 SMTP 等不适用 HTTP ping 的连接器）
+    // 保持 null，自检路由对该情况判 skip 而非 fail（与 health 路由 unconfigured 语义对齐）
+    healthCheckUrl: c.healthCheckUrl ?? null,
   }
 }
 

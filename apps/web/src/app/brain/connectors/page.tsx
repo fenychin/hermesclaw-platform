@@ -1218,31 +1218,47 @@ function ConnectorDrawer({
                     {checkStatus.map((item) => (
                       <div
                         key={item.key}
-                        className="flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-accent/30"
+                        className="py-1.5 px-2 rounded-lg hover:bg-accent/30"
                       >
-                        <span className="text-foreground text-xs">
-                          {item.label}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-xs font-semibold",
-                            item.status === "pass"
-                              ? "text-success"
+                        <div className="flex items-center justify-between">
+                          <span className="text-foreground text-xs">
+                            {item.label}
+                          </span>
+                          <span
+                            className={cn(
+                              "text-xs font-semibold",
+                              item.status === "pass"
+                                ? "text-success"
+                                : item.status === "fail"
+                                  ? "text-danger"
+                                  : item.status === "skip"
+                                    ? "text-hint"
+                                    : item.status === "running"
+                                      ? "text-brand animate-pulse"
+                                      : "text-hint",
+                            )}
+                          >
+                            {item.status === "pass"
+                              ? "✓ 通过"
                               : item.status === "fail"
-                                ? "text-danger"
-                                : item.status === "running"
-                                  ? "text-brand animate-pulse"
-                                  : "text-hint",
-                          )}
-                        >
-                          {item.status === "pass"
-                            ? "✓ 通过"
-                            : item.status === "fail"
-                              ? "✗ 失败"
-                              : item.status === "running"
-                                ? "检测中"
-                                : "待检测"}
-                        </span>
+                                ? "✗ 失败"
+                                : item.status === "skip"
+                                  ? "－ 跳过"
+                                  : item.status === "running"
+                                    ? "检测中"
+                                    : "待检测"}
+                          </span>
+                        </div>
+                        {item.detail && (
+                          <p
+                            className={cn(
+                              "text-[10px] mt-0.5 leading-4",
+                              item.status === "fail" ? "text-danger" : "text-hint",
+                            )}
+                          >
+                            {item.detail}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
