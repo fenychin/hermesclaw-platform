@@ -691,7 +691,16 @@ export default function FactoryHomeClient() {
               const row = item.row;
               const coverId = row.coverAssetId;
               const reference = item.reference;
-              const videoFile = reference?.videoFile;
+              // 次级参考映射只渲染静态封面帧（2026-10-06 重复显示治理）：
+              // manifest 中仍共享素材的模板（templateCodes[0] 之外的次级 code，
+              // 素材池 224 < 模板 230 的硬缺口），相邻主模板播视频、本卡定格，
+              // 动静可区分；素材池补齐后随 manifest 重映射自然消失
+              const isPrimaryReference =
+                !reference?.templateCodes?.length ||
+                reference.templateCodes[0] === row.code;
+              const videoFile = isPrimaryReference
+                ? reference?.videoFile
+                : undefined;
               return (
                 <div
                   key={row.id}

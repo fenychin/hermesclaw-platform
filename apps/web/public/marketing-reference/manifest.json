@@ -21,7 +21,7 @@
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-Ads",
-      "templateCode": null,
+      "templateCode": "ec-ad-promo-01",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-ads.webp",
@@ -35,13 +35,16 @@
       "videoFileBytes": 207830,
       "videoFileSha256": "d94d3e9b39baf6580c823b26673272a5c5230d7c6c63ea9cac941eaab6e3facf",
       "bytes": 7478,
-      "sha256": "90605910ca08b1d55ff1c2c083aff7c23f4e4f5a49e5f614019ca30260da820a"
+      "sha256": "90605910ca08b1d55ff1c2c083aff7c23f4e4f5a49e5f614019ca30260da820a",
+      "templateCodes": [
+        "ec-ad-promo-01"
+      ]
     },
     {
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-Marketplace",
-      "templateCode": null,
+      "templateCode": "ft-product-scene-02",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-marketplace.webp",
@@ -55,13 +58,16 @@
       "videoFileBytes": 178878,
       "videoFileSha256": "ab78eae398ed5243ebe6de728c0bd6c39b6d3cefa2668e7c57f2bc4354004f8c",
       "bytes": 1266,
-      "sha256": "8a35f7a12ec67209e40c4f7a22a35d8fdd8f3ed5f568e0659d9595e2a0ac477a"
+      "sha256": "8a35f7a12ec67209e40c4f7a22a35d8fdd8f3ed5f568e0659d9595e2a0ac477a",
+      "templateCodes": [
+        "ft-product-scene-02"
+      ]
     },
     {
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-Motion",
-      "templateCode": null,
+      "templateCode": "ft-product-video-04",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-motion.webp",
@@ -75,13 +81,16 @@
       "videoFileBytes": 1006749,
       "videoFileSha256": "3f0ebcc5f1c22f23b9935058ef58684625caf015b46e13e6d3f4e84b90379bac",
       "bytes": 5290,
-      "sha256": "2440e8cb1c147774bee80e9b994ad911adae2adc2144cad39553d172b02ddf00"
+      "sha256": "2440e8cb1c147774bee80e9b994ad911adae2adc2144cad39553d172b02ddf00",
+      "templateCodes": [
+        "ft-product-video-04"
+      ]
     },
     {
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-poster",
-      "templateCode": null,
+      "templateCode": "ec-ad-feature-02",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-poster.webp",
@@ -95,13 +104,16 @@
       "videoFileBytes": 192171,
       "videoFileSha256": "9d69d54292993e8800493027e6eb8f7fa4a112dfb7433310cf896a6cd17e62da",
       "bytes": 6432,
-      "sha256": "e297e2477404d11189170ab684f06b5b07747b670a848324c871b0f09adcf542"
+      "sha256": "e297e2477404d11189170ab684f06b5b07747b670a848324c871b0f09adcf542",
+      "templateCodes": [
+        "ec-ad-feature-02"
+      ]
     },
     {
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-Product",
-      "templateCode": null,
+      "templateCode": "ft-product-hero-01",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-product.webp",
@@ -115,13 +127,16 @@
       "videoFileBytes": 632505,
       "videoFileSha256": "1d2d8c733330132ab904f387b9726404005f7040a671cfad6c11c00c39ef33f5",
       "bytes": 3154,
-      "sha256": "3e7372c832d0218b2eb966594e0c25d1f6783d3cd0e933ff6e32f94c0dea260f"
+      "sha256": "3e7372c832d0218b2eb966594e0c25d1f6783d3cd0e933ff6e32f94c0dea260f",
+      "templateCodes": [
+        "ft-product-hero-01"
+      ]
     },
     {
       "group": "hero",
       "category": null,
       "name": "marketing-studio-slider-poster-UGC",
-      "templateCode": null,
+      "templateCode": "ec-ugc-unbox-01",
       "width": null,
       "height": null,
       "file": "hero/_/marketing-studio-slider-poster-ugc.webp",
@@ -135,7 +150,10 @@
       "videoFileBytes": 769706,
       "videoFileSha256": "8c220c9408865c87cfa6b656a69be2b15318ae5e678442a10a3fa46cb22cbb98",
       "bytes": 4122,
-      "sha256": "91c44d84aa3ca6b98ded5246cc0aab147a31bd11e9ce55c92dd14fb343be35a8"
+      "sha256": "91c44d84aa3ca6b98ded5246cc0aab147a31bd11e9ce55c92dd14fb343be35a8",
+      "templateCodes": [
+        "ec-ugc-unbox-01"
+      ]
     },
     {
       "group": "presets",
@@ -389,8 +407,7 @@
       "bytes": 78979,
       "sha256": "88898b04c3e70c6a8b1bd1bbf1b30fb13fee2160675d4bec6c91a4a50420396e",
       "templateCodes": [
-        "mr-sty-ads-comparison",
-        "ec-ad-promo-01"
+        "mr-sty-ads-comparison"
       ]
     },
     {
@@ -409,8 +426,7 @@
       "bytes": 73281,
       "sha256": "1d29fde180c0e2400dcbe41cd34125b463fc90699d346e9f518309951fc5ce23",
       "templateCodes": [
-        "mr-sty-ads-problem-solution",
-        "ec-ad-feature-02"
+        "mr-sty-ads-problem-solution"
       ]
     },
     {
@@ -3914,8 +3930,7 @@
       "bytes": 47282,
       "sha256": "bacb6afdf8c1d14ba617dea4164608d1a87b6007f5c68bf67c878d401e579b7e",
       "templateCodes": [
-        "mr-sty-hypermotion-general",
-        "ft-product-video-04"
+        "mr-sty-hypermotion-general"
       ]
     },
     {
@@ -4093,8 +4108,7 @@
       "bytes": 136509,
       "sha256": "de664de573d36f95884d4d470acfaa6ee5cae378a3bd17691f8f564acd53c2b7",
       "templateCodes": [
-        "mr-sty-product-shots-natural",
-        "ft-product-scene-02"
+        "mr-sty-product-shots-natural"
       ]
     },
     {
@@ -4113,8 +4127,7 @@
       "bytes": 102907,
       "sha256": "f175f5dae667cca3a123e62ad8f2f19bfd2f0397e286c18dd7a3e5d2730fae85",
       "templateCodes": [
-        "mr-sty-product-shots-studio-white",
-        "ft-product-hero-01"
+        "mr-sty-product-shots-studio-white"
       ]
     },
     {
@@ -4325,8 +4338,7 @@
       "bytes": 41055,
       "sha256": "27b69bdb456fd4ad09fe958b13477fe80f33621f5870059f997e74556c69a11d",
       "templateCodes": [
-        "mr-sty-ugc-unboxing",
-        "ec-ugc-unbox-01"
+        "mr-sty-ugc-unboxing"
       ]
     }
   ]
