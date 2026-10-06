@@ -57,15 +57,17 @@ const ASSET_FILE_URL = (assetId: string) =>
   `/api/content-factory/assets/${encodeURIComponent(assetId)}/file`;
 
 /**
- * 画廊悬停播放视频卡（2026-10-06 卡顿修复）
+ * 视口门控自动播放视频卡（2026-10-06 第二轮卡顿修复）
  *
- * 原实现所有卡片 <video autoPlay loop> 并发播放（25+ 路解码 + 多 MB mp4 全量
- * 下载）导致页面严重卡顿。改为标准 hover-to-play 模式：
- *   - 默认仅渲染轻量 jpg poster（preload="none"，页面加载零视频流量）；
- *   - 鼠标悬浮才挂载 src 并播放，离开即暂停并归零；
- *   - muted 经 ref 强制（React 不写 muted attribute，Chrome autoplay 策略会拦截）。
+ * 首轮 hover-to-play 方案因「用户视觉感知不足」被否决，恢复自动播放；
+ * 但旧版卡顿的根源是整页 25 个视频卡不分屏内外全部 autoPlay（并发全量
+ * 下载 + 解码）。本组件用 IntersectionObserver 做视口门控：
+ *   - 滚入视口（≥25% 可见）→ 挂载 src 自动播放（muted 经 ref 强制，绕过
+ *     Chrome 对 React muted attribute 的 autoplay 策略误判）；
+ *   - 滚出视口 → 暂停、归零并卸载 src（释放解码器与网络，poster 保帧）；
+ *   - 并发播放数天然被视口大小限制（一屏 4~10 张），不再随画廊总量增长。
  */
-function HoverPreviewVideo({
+function InViewAutoplayVideo({
   src,
   poster,
   className,
@@ -75,21 +77,29 @@ function HoverPreviewVideo({
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [active, setActive] = useState(false);
+  const [inView, setInView] = useState(false);
 
-  const start = () => {
-    setActive(true);
+  useEffect(() => {
     const el = videoRef.current;
-    if (el) {
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) setInView(entry.isIntersecting);
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (inView) {
       el.muted = true;
       el.defaultMuted = true;
       void el.play()?.catch(() => {});
-    }
-  };
-  const stop = () => {
-    setActive(false);
-    const el = videoRef.current;
-    if (el) {
+    } else {
       el.pause();
       try {
         el.currentTime = 0;
@@ -97,21 +107,17 @@ function HoverPreviewVideo({
         // metadata 未加载时 currentTime 不可写，忽略
       }
     }
-  };
+  }, [inView]);
 
   return (
     <video
       ref={videoRef}
-      src={active ? src : undefined}
+      src={inView ? src : undefined}
       poster={poster}
       muted
       loop
       playsInline
-      preload="none"
-      onMouseEnter={start}
-      onMouseLeave={stop}
-      onFocus={start}
-      onBlur={stop}
+      preload="metadata"
       className={className}
     />
   );
@@ -346,25 +352,10 @@ export default function FactoryHomeClient() {
       });
   }, [galleryItems, category, favoriteIds, replicaCounts, clickCounts, performanceScores, dailyHash]);
 
-  /**
-   * 画廊渲染去重（2026-10-06 用户反馈「重复显示」）：
-   * manifest 中 12 个参考素材被 2 个模板共用（如 unboxing.mp4 → mr-sty-ugc-unboxing
-   * + ec-ugc-unbox-01），相邻两卡渲染同一视频被感知为 bug。同一素材文件只由
-   * 首张卡承载（video/poster 均算），后续共用卡回退到「无参考」占位样式；
-   * 点击复刻等行为不受影响（仅渲染层去重，不改数据）。
-   */
-  const dedupedGalleryItems = useMemo(() => {
-    const seen = new Set<string>();
-    return visibleGalleryItems.map((item) => {
-      if (item.kind !== "template") return item;
-      const ref = item.reference;
-      const key = ref ? (ref.videoFile ?? ref.file ?? "") : "";
-      if (!key) return item;
-      if (seen.has(key)) return { ...item, reference: null };
-      seen.add(key);
-      return item;
-    });
-  }, [visibleGalleryItems]);
+  // 2026-10-06 管理员反馈修订：上一轮「按素材文件去重」会让共用参考素材的
+  // 模板卡退化为空占位卡（12 个素材被多模板共用），视觉感知更差 —— 撤销
+  // 渲染层去重，共用素材的模板卡与其他卡一致正常显示参考（自动播放由
+  // InViewAutoplayVideo 的视口门控保证资源可控）。
 
   const handleBriefChange = useCallback((patch: Partial<StudioBrief>) => {
     setBrief((prev) => ({ ...prev, ...patch }));
@@ -639,7 +630,7 @@ export default function FactoryHomeClient() {
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7">
-            {dedupedGalleryItems.map((item) => {
+            {visibleGalleryItems.map((item) => {
               if (item.kind === "style") {
                 const styleItem = item.item;
                 const mappedTemplate = styleItem.templateCode
@@ -667,7 +658,7 @@ export default function FactoryHomeClient() {
                   >
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
                       {styleItem.videoFile ? (
-                        <HoverPreviewVideo
+                        <InViewAutoplayVideo
                           src={refUrl(styleItem.videoFile)}
                           poster={styleItem.file ? refUrl(styleItem.file) : undefined}
                           className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -746,7 +737,7 @@ export default function FactoryHomeClient() {
                         className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : videoFile ? (
-                      <HoverPreviewVideo
+                      <InViewAutoplayVideo
                         src={refUrl(videoFile)}
                         poster={reference?.file ? refUrl(reference.file) : undefined}
                         className="absolute inset-0 size-full object-cover"
