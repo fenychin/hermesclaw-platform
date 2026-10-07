@@ -54,8 +54,11 @@ function pageHtml(title: string, bodyHtml: string): Response {
 /** 构造公网 origin（与 start 路由一致，用 agent 统一解析） */
 function buildPublicOrigin(req: Request): string {
   const h = req.headers;
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? "https";
+  // 2026-10-07 修复：多级反代叠加 X-Forwarded-Host 为逗号串 → 取第一个值，
+  // 保证此处计算的 redirect_uri 与 start 时完全一致（Zoho 换 token 强校验）
+  const rawHost = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const host = rawHost.split(",")[0]?.trim() || "localhost:3000";
+  const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? "https";
   return `${proto}://${host}`;
 }
 

@@ -36,10 +36,12 @@ function lanIpv4(): string | null {
  */
 function buildScanOrigin(req: Request): string {
   const h = req.headers;
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  // 2026-10-07 修复：多级反代叠加 X-Forwarded-Host 为逗号串 → 取第一个值
+  const rawHost = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const host = rawHost.split(",")[0]?.trim() || "localhost:3000";
   const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
-  // 反代场景传了 x-forwarded-proto 就直接用；本地访问默认 http，非本地（部署域名）默认 https
-  const proto = h.get("x-forwarded-proto") ?? (isLocal ? "http" : "https");
+  // 反代场景传了 x-forwarded-proto 就直接用（同样可能是逗号串，取第一个）；本地访问默认 http，非本地（部署域名）默认 https
+  const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? (isLocal ? "http" : "https");
   let hostname = host;
   if (isLocal) {
     const lan = lanIpv4();

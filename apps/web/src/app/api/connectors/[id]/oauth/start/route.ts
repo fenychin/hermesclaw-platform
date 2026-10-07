@@ -28,8 +28,12 @@ export const runtime = "nodejs";
 /** 按请求头构造本应用对外可访问的 origin（OAuth 需回跳，必须是非局域网公网地址） */
 function buildPublicOrigin(req: Request): string {
   const h = req.headers;
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? "https";
+  // 2026-10-07 修复：多级反代（129 宝塔 → 源站 Nginx）会把 X-Forwarded-Host
+  // 叠加为 "a, b" 逗号串，整串拼进 origin 会污染 OAuth redirect_uri
+  // （Zoho 回跳校验失败，授权静默中断）。按规范取第一个（最外层客户端可见）主机。
+  const rawHost = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const host = rawHost.split(",")[0]?.trim() || "localhost:3000";
+  const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? "https";
   return `${proto}://${host}`;
 }
 
