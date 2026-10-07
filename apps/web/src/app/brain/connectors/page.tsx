@@ -589,6 +589,16 @@ function ConnectorDrawer({
         setOauthError(data?.message || data?.error || "发起授权失败");
         return;
       }
+      // 2026-10-07 修复：successResponse 返回 { success, data } 包装，
+      // 此前直接取 data.authorizeUrl（undefined）→ 弹窗导航到字面量
+      // /undefined → ORRIX 404。兼容直返与包装两种形状。
+      const authorizeUrl: string | undefined =
+        data?.data?.authorizeUrl ?? data?.authorizeUrl;
+      if (!authorizeUrl) {
+        popup?.close();
+        setOauthError(data?.message || data?.error || "发起授权失败：未获得授权链接");
+        return;
+      }
       // 注意：不可带 noopener——回调页需要 window.opener.postMessage 通知本页，
       // 且带 noopener 时 window.open 恒返回 null（此前的"拦截"误报根因之一）。
       // 占位窗为同源 about:blank → 导航到同源授权回调，opener 链路安全。
@@ -596,7 +606,7 @@ function ConnectorDrawer({
         setOauthError("浏览器拦截了弹窗，请允许弹窗后重试");
         return;
       }
-      popup.location.href = data.authorizeUrl;
+      popup.location.href = authorizeUrl;
       // 监听 OAuth 回调成功通知（同源 postMessage）
       const onMessage = (e: MessageEvent) => {
         if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
