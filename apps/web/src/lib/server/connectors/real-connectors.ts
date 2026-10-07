@@ -494,11 +494,11 @@ const ZOHO_CRM: RealConnectorDef = {
     envVars: [
       { key: "ZOHO_CRM_CLIENT_ID", label: "Zoho Client ID（API Console 创建）", required: true, placeholder: "1000.XXXXXXXXXXXXXX" },
       { key: "ZOHO_CRM_CLIENT_SECRET", label: "Zoho Client Secret", required: true, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
-      { key: "ZOHO_CRM_REFRESH_TOKEN", label: "Refresh Token（授权后获得）", required: true, placeholder: "1000.xxxxxxxxxxxxxx.xxxxxxxxxxxxxx" },
+      { key: "ZOHO_CRM_REFRESH_TOKEN", label: "Refresh Token（保存后点「跳转授权」自动获取，无需手填）", required: false, placeholder: "自动获取" },
     ],
     applyUrl: "https://api-console.zoho.com/",
     docsUrl: "https://www.zoho.com/crm/developer/api/api-introduction/",
-    applyHint: "在 Zoho API Console 创建 Server-based Application，Authorized Redirect URI 填本页「OAuth 回调地址」；管理员配置 ZOHO_OAUTH_CLIENT_ID/SECRET 后可一键授权。",
+    applyHint: "在 Zoho API Console 创建 Server-based Application，Authorized Redirect URI 填本页「OAuth 回调地址」；保存 Client ID/Secret 后点「跳转授权」即可自动完成授权，无需手动获取 Refresh Token。",
   },
   registryType: "zoho-crm",
   // OAuth 账号服务器免认证探针（GET 跟随重定向 200）；CRM/Mail 共用同一 accounts 域
@@ -522,11 +522,11 @@ const ZOHO_MAIL: RealConnectorDef = {
     envVars: [
       { key: "ZOHO_MAIL_CLIENT_ID", label: "Zoho Client ID（API Console 创建）", required: true, placeholder: "1000.XXXXXXXXXXXXXX" },
       { key: "ZOHO_MAIL_CLIENT_SECRET", label: "Zoho Client Secret", required: true, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
-      { key: "ZOHO_MAIL_REFRESH_TOKEN", label: "Refresh Token（授权后获得）", required: true, placeholder: "1000.xxxxxxxxxxxxxx.xxxxxxxxxxxxxx" },
+      { key: "ZOHO_MAIL_REFRESH_TOKEN", label: "Refresh Token（保存后点「跳转授权」自动获取，无需手填）", required: false, placeholder: "自动获取" },
     ],
     applyUrl: "https://api-console.zoho.com/",
     docsUrl: "https://www.zoho.com/mail/help/api/",
-    applyHint: "在 Zoho API Console 创建 Server-based Application（可与 Zoho CRM 共用），Authorized Redirect URI 填本页「OAuth 回调地址」；邮箱账户需开启 IMAP/SMTP API 访问权限。",
+    applyHint: "在 Zoho API Console 创建 Server-based Application（可与 Zoho CRM 共用），Authorized Redirect URI 填本页「OAuth 回调地址」；保存 Client ID/Secret 后点「跳转授权」即可自动完成授权，无需手动获取 Refresh Token。",
   },
   registryType: "zoho-mail",
   // OAuth 账号服务器免认证探针（GET 跟随重定向 200）；CRM/Mail 共用同一 accounts 域

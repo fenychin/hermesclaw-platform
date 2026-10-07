@@ -91,6 +91,12 @@ export interface OAuthUserInfo {
   avatarUrl?: string;
 }
 
+/** 用户级凭据 override（Zoho：ConnectorSetup 解密出的 Client ID/Secret；其他平台忽略） */
+export interface OAuthCredOverride {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}
+
 export interface OAuthProvider {
   /** 平台显示名（用于成功页 / 文案） */
   displayName: string;
@@ -99,9 +105,19 @@ export interface OAuthProvider {
   /** 计算回调 URL：优先平台 REDIRECT_URI，否则 origin + 连接器回调路径 */
   getRedirectUri(origin: string, connectorId: string): string;
   /** 构造授权链接 */
-  buildAuthorizeUrl(params: { redirectUri: string; state: string; scopes?: string }): string;
+  buildAuthorizeUrl(params: {
+    redirectUri: string;
+    state: string;
+    scopes?: string;
+    /** 用户级凭据 override（仅 Zoho 消费） */
+    override?: OAuthCredOverride;
+  }): string;
   /** code 换 access_token（+ refresh_token，视平台而定） */
-  exchangeCodeForToken(code: string, redirectUri: string): Promise<OAuthTokenInfo>;
+  exchangeCodeForToken(
+    code: string,
+    redirectUri: string,
+    override?: OAuthCredOverride,
+  ): Promise<OAuthTokenInfo>;
   /** 获取用户展示信息（失败抛出，由外层兜底） */
   getUserInfo(accessToken: string): Promise<OAuthUserInfo>;
 }
@@ -182,6 +198,8 @@ const MICROSOFT_PROVIDER: OAuthProvider = {
 /**
  * Zoho provider 工厂：zoho-crm / zoho-mail 共用同一套 env 配置，
  * 仅默认 scope 与展示名不同（Zoho 的 scope 在授权时按次请求，单 Client 可多 scope 集合）。
+ * 2026-10-07：支持用户级凭据 override（ConnectorSetup 解密的 Client ID/Secret 优先于服务端 env）
+ * —— 服务端未配 env 时用户填 2 个字段即可完成一键授权，Refresh Token 由回调自动换取。
  */
 function createZohoProvider(opts: {
   displayName: string;
@@ -193,8 +211,8 @@ function createZohoProvider(opts: {
     getRedirectUri: getZohoRedirectUri,
     buildAuthorizeUrl: (params) =>
       buildZohoAuthorizeUrl({ ...params, defaultScopes: opts.defaultScopes }),
-    async exchangeCodeForToken(code, redirectUri) {
-      const t: ZohoTokenInfo = await exchangeZohoCodeForToken(code, redirectUri);
+    async exchangeCodeForToken(code, redirectUri, override) {
+      const t: ZohoTokenInfo = await exchangeZohoCodeForToken(code, redirectUri, override);
       return {
         accessToken: t.accessToken,
         refreshToken: t.refreshToken,
@@ -235,7 +253,7 @@ export function getOAuthProvider(registryType: string): OAuthProvider {
   return PROVIDERS[registryType];
 }
 
-/** 读取某平台 OAuth 配置（用于向 start 路由返回缺哪个环境变量的提示文案），未配置返回 null */
+/** 按 registryType 读取某平台 OAuth 配置（用于向 start 路由返回缺哪个环境变量的提示文案），未配置返回 null */
 export function getOAuthConfig(registryType: string) {
   switch (registryType) {
     case "github":
@@ -249,5 +267,51 @@ export function getOAuthConfig(registryType: string) {
       return getZohoOAuthConfig();
     default:
       return null;
+  }
+}
+
+// ─── 用户级凭据 override（2026-10-07 简化配置流程）─────────────────────────
+//
+// 服务端 env 未配置 Zoho OAuth 时，允许用户在连接器表单只填 Client ID/Secret
+// （Refresh Token 由回调自动换取），实现「填 2 个字段 + 点按钮」的极简授权。
+
+import { prisma } from "@/lib/prisma";
+import { decryptCredential } from "@/lib/server/crypto";
+
+/** registryType → ConnectorSetup 加密凭据中的 Client 凭据键名 */
+const ZOHO_CRED_KEYS: Record<string, { id: string; secret: string }> = {
+  "zoho-crm": { id: "ZOHO_CRM_CLIENT_ID", secret: "ZOHO_CRM_CLIENT_SECRET" },
+  "zoho-mail": { id: "ZOHO_MAIL_CLIENT_ID", secret: "ZOHO_MAIL_CLIENT_SECRET" },
+};
+
+/**
+ * 从 ConnectorSetup 读取用户已保存的 Zoho Client 凭据（解密）。
+ * 无记录 / 无凭据 / 非 Zoho registryType → 返回 {}（调用方回退服务端 env）。
+ */
+export async function getZohoUserCredentialsOverride(
+  workspaceId: string,
+  connectorId: string,
+  registryType: string,
+): Promise<OAuthCredOverride> {
+  const keys = ZOHO_CRED_KEYS[registryType];
+  if (!keys) return {};
+  try {
+    const setup = await prisma.connectorSetup.findUnique({
+      where: { workspaceId_connectorId: { workspaceId, connectorId } },
+      select: { encryptedCredentials: true },
+    });
+    if (!setup?.encryptedCredentials) return {};
+    const encrypted = JSON.parse(setup.encryptedCredentials) as Record<string, string>;
+    const encId = encrypted[keys.id];
+    const encSecret = encrypted[keys.secret];
+    if (!encId || !encSecret) return {};
+    const [clientId, clientSecret] = await Promise.all([
+      decryptCredential(encId),
+      decryptCredential(encSecret),
+    ]);
+    return { clientId, clientSecret };
+  } catch {
+    // 凭据读取/解密失败一律静默回退服务端 env（不让辅助路径阻断主流程）
+    return {};
   }
 }

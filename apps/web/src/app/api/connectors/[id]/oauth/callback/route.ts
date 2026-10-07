@@ -18,6 +18,7 @@ import { encryptCredential } from "@/lib/server/crypto";
 import {
   getOAuthProvider,
   isOAuthRegistryType,
+  getZohoUserCredentialsOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { consumeConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
 
@@ -113,9 +114,20 @@ export async function GET(
     const provider = getOAuthProvider(registryType);
 
     // 2. code 换 access_token（+ refresh_token）
+    // 2026-10-07：与 start 路由同款用户级凭据兜底 —— 服务端 env 未配置时用
+    // ConnectorSetup 里用户保存的 Client ID/Secret 换 token。
     const origin = buildPublicOrigin(req);
     const redirectUri = provider.getRedirectUri(origin, id);
-    const tokenInfo = await provider.exchangeCodeForToken(code, redirectUri);
+    const userOverride = await getZohoUserCredentialsOverride(
+      session.workspaceId,
+      id,
+      registryType,
+    );
+    const tokenInfo = await provider.exchangeCodeForToken(
+      code,
+      redirectUri,
+      userOverride.clientId && userOverride.clientSecret ? userOverride : undefined,
+    );
 
     // 3. 加密写入 ConnectorSetup，标记 connected
     const encryptedAccess = await encryptCredential(tokenInfo.accessToken);

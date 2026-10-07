@@ -67,6 +67,33 @@ export function getZohoOAuthConfig(): ZohoOAuthConfig | null {
   };
 }
 
+/**
+ * 2026-10-07 用户级凭据兜底：服务端 env 未配置 Zoho OAuth 时，允许使用用户在
+ * 连接器配置表单里填写的 Client ID/Secret（ConnectorSetup 解密后）完成一键授权
+ * —— 用户只需填 2 个字段 + 点按钮，Refresh Token 由回调自动换取，无需手动拼接
+ * 授权 URL / 复制 code / curl 换 token。
+ *
+ * 优先级：显式 override（用户级） > 服务端 env（全局）。均缺失返回 null。
+ */
+export function getZohoOAuthConfigWithOverride(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): ZohoOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.ZOHO_OAUTH_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.ZOHO_OAUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+  const accountsUrl = (
+    process.env.ZOHO_OAUTH_ACCOUNTS_URL?.trim() || DEFAULT_ZOHO_ACCOUNTS_URL
+  ).replace(/\/+$/, "");
+  return {
+    clientId,
+    clientSecret,
+    accountsUrl,
+    redirectUri: process.env.ZOHO_OAUTH_REDIRECT_URI?.trim() || undefined,
+  };
+}
+
 /** 是否已配置 Zoho OAuth（决定前端渲染「一键授权」还是手动填凭据） */
 export function isZohoOAuthConfigured(): boolean {
   return getZohoOAuthConfig() !== null;
@@ -86,11 +113,13 @@ export function buildZohoAuthorizeUrl(params: {
   scopes?: string;
   /** 未在 env 覆盖时使用的默认 scope（逗号分隔） */
   defaultScopes?: string;
+  /** 用户级凭据 override（ConnectorSetup 解密后），优先于服务端 env */
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getZohoOAuthConfig();
+  const cfg = getZohoOAuthConfigWithOverride(params.override);
   if (!cfg) {
     throw new Error(
-      "Zoho OAuth 未配置 ZOHO_OAUTH_CLIENT_ID/ZOHO_OAUTH_CLIENT_SECRET",
+      "Zoho OAuth 未配置：缺少服务端 ZOHO_OAUTH_CLIENT_ID/SECRET，且该连接器未保存 Client 凭据",
     );
   }
   const qs = new URLSearchParams({
@@ -120,11 +149,12 @@ export interface ZohoTokenInfo {
 export async function exchangeZohoCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<ZohoTokenInfo> {
-  const cfg = getZohoOAuthConfig();
+  const cfg = getZohoOAuthConfigWithOverride(override);
   if (!cfg) {
     throw new Error(
-      "Zoho OAuth 未配置 ZOHO_OAUTH_CLIENT_ID/ZOHO_OAUTH_CLIENT_SECRET",
+      "Zoho OAuth 未配置：缺少服务端 ZOHO_OAUTH_CLIENT_ID/SECRET，且该连接器未保存 Client 凭据",
     );
   }
   const resp = await fetch(`${cfg.accountsUrl}/oauth/v2/token`, {

@@ -18,6 +18,7 @@ import { actorFromSession } from "@/lib/server/audit";
 import {
   getOAuthProvider,
   isOAuthRegistryType,
+  getZohoUserCredentialsOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { startConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
 
@@ -64,9 +65,17 @@ export const POST = withRBAC(
       }
 
       const provider = getOAuthProvider(registryType);
-      if (!provider.isConfigured()) {
+      // 2026-10-07 简化配置流程：服务端 env 未配置时，用户在表单填了 Client ID/Secret
+      // （ConnectorSetup 已保存）也可一键授权 —— Refresh Token 由回调自动换取。
+      const userOverride = await getZohoUserCredentialsOverride(
+        ctx.workspaceId,
+        connector.id,
+        registryType,
+      );
+      const hasUserCredentials = Boolean(userOverride.clientId && userOverride.clientSecret);
+      if (!provider.isConfigured() && !hasUserCredentials) {
         return errorResponse(
-          `${provider.displayName} OAuth 未配置（缺少相应服务端环境变量），暂无法一键授权，请手动填写凭据`,
+          `${provider.displayName} OAuth 未配置：请在下方表单填写 Client ID 与 Client Secret 并保存后重试（Refresh Token 无需手填，授权时自动获取），或由管理员配置服务端环境变量`,
           503,
         );
       }
@@ -79,7 +88,11 @@ export const POST = withRBAC(
         connectorId: connector.id,
         userId,
       });
-      const authorizeUrl = provider.buildAuthorizeUrl({ redirectUri, state });
+      const authorizeUrl = provider.buildAuthorizeUrl({
+        redirectUri,
+        state,
+        override: hasUserCredentials ? userOverride : undefined,
+      });
 
       return successResponse({
         authorizeUrl,
