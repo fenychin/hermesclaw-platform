@@ -117,7 +117,12 @@ export async function handleOAuthCallback(
     // 2026-10-07：与 start 路由同款用户级凭据兜底 —— 服务端 env 未配置时用
     // ConnectorSetup 里用户保存的 Client ID/Secret 换 token。
     const origin = buildPublicOrigin(req);
-    const redirectUri = provider.getRedirectUri(origin, connectorId);
+    // 2026-10-07：与 start 路由的 redirectUri 计算保持逐字一致（Zoho 换 token
+    // 强校验一致性）—— zoho 走统一回调，其他平台按实例回调
+    const isZoho = registryType === "zoho-crm" || registryType === "zoho-mail";
+    const redirectUri = isZoho
+      ? `${origin}/api/connectors/zoho-oauth/callback`
+      : provider.getRedirectUri(origin, connectorId);
     const userOverride = await getZohoUserCredentialsOverride(
       session.workspaceId,
       connectorId,
