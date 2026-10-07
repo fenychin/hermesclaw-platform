@@ -68,23 +68,27 @@ export function getZohoOAuthConfig(): ZohoOAuthConfig | null {
 }
 
 /**
- * 2026-10-07 用户级凭据兜底：服务端 env 未配置 Zoho OAuth 时，允许使用用户在
- * 连接器配置表单里填写的 Client ID/Secret（ConnectorSetup 解密后）完成一键授权
- * —— 用户只需填 2 个字段 + 点按钮，Refresh Token 由回调自动换取，无需手动拼接
- * 授权 URL / 复制 code / curl 换 token。
+ * 2026-10-07 用户级凭据兜底 + 实例级数据中心：
+ * 服务端 env 未配置 Zoho OAuth 时，允许使用用户在连接器配置表单里填写的
+ * Client ID/Secret（ConnectorSetup 解密后）完成一键授权；ZOHO_DC（CN/COM）
+ * 支持国际版与中国版全打通（accountsUrlOverride 优先于 env 的 ACCOUNTS_URL）。
  *
  * 优先级：显式 override（用户级） > 服务端 env（全局）。均缺失返回 null。
  */
 export function getZohoOAuthConfigWithOverride(override?: {
   clientId?: string | null;
   clientSecret?: string | null;
+  /** 实例级数据中心端点（如 https://accounts.zoho.com.cn），优先于 env */
+  accountsUrlOverride?: string | null;
 }): ZohoOAuthConfig | null {
   const clientId = override?.clientId?.trim() || process.env.ZOHO_OAUTH_CLIENT_ID?.trim();
   const clientSecret =
     override?.clientSecret?.trim() || process.env.ZOHO_OAUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   const accountsUrl = (
-    process.env.ZOHO_OAUTH_ACCOUNTS_URL?.trim() || DEFAULT_ZOHO_ACCOUNTS_URL
+    override?.accountsUrlOverride?.trim() ||
+    process.env.ZOHO_OAUTH_ACCOUNTS_URL?.trim() ||
+    DEFAULT_ZOHO_ACCOUNTS_URL
   ).replace(/\/+$/, "");
   return {
     clientId,
@@ -114,7 +118,11 @@ export function buildZohoAuthorizeUrl(params: {
   /** 未在 env 覆盖时使用的默认 scope（逗号分隔） */
   defaultScopes?: string;
   /** 用户级凭据 override（ConnectorSetup 解密后），优先于服务端 env */
-  override?: { clientId?: string | null; clientSecret?: string | null };
+  override?: {
+    clientId?: string | null;
+    clientSecret?: string | null;
+    accountsUrlOverride?: string | null;
+  };
 }): string {
   const cfg = getZohoOAuthConfigWithOverride(params.override);
   if (!cfg) {
@@ -149,7 +157,11 @@ export interface ZohoTokenInfo {
 export async function exchangeZohoCodeForToken(
   code: string,
   redirectUri: string,
-  override?: { clientId?: string | null; clientSecret?: string | null },
+  override?: {
+    clientId?: string | null;
+    clientSecret?: string | null;
+    accountsUrlOverride?: string | null;
+  },
 ): Promise<ZohoTokenInfo> {
   const cfg = getZohoOAuthConfigWithOverride(override);
   if (!cfg) {

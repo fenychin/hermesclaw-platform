@@ -90,3 +90,34 @@ describe("buildZohoAuthorizeUrl / exchangeZohoCodeForToken — override 透传",
     );
   });
 });
+
+describe("accountsUrlOverride — 实例级数据中心（国际版/中国版全打通）", () => {
+  const REDIRECT = "https://os.acadai.cn/api/connectors/x/oauth/callback";
+
+  it("[长期红线] DC=COM override → 授权 URL 打到 accounts.zoho.com（即使 env 指向 .com.cn）", () => {
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "");
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "");
+    vi.stubEnv("ZOHO_OAUTH_ACCOUNTS_URL", "https://accounts.zoho.com.cn");
+    const url = buildZohoAuthorizeUrl({
+      redirectUri: REDIRECT,
+      state: "s",
+      defaultScopes: "ZohoMail.accounts.READ",
+      override: { ...USER, accountsUrlOverride: "https://accounts.zoho.com" },
+    });
+    expect(url.startsWith("https://accounts.zoho.com/oauth/v2/auth")).toBe(true);
+    expect(url).not.toContain("zoho.com.cn");
+  });
+
+  it("[长期红线] 无 accountsUrlOverride → 回退 env（中国版端点）", () => {
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "");
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "");
+    vi.stubEnv("ZOHO_OAUTH_ACCOUNTS_URL", "https://accounts.zoho.com.cn");
+    const url = buildZohoAuthorizeUrl({
+      redirectUri: REDIRECT,
+      state: "s",
+      defaultScopes: "ZohoMail.accounts.READ",
+      override: USER,
+    });
+    expect(url.startsWith("https://accounts.zoho.com.cn/oauth/v2/auth")).toBe(true);
+  });
+});

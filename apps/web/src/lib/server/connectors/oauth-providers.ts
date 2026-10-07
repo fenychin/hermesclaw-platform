@@ -91,10 +91,12 @@ export interface OAuthUserInfo {
   avatarUrl?: string;
 }
 
-/** 用户级凭据 override（Zoho：ConnectorSetup 解密出的 Client ID/Secret；其他平台忽略） */
+/** 用户级凭据 override（Zoho：ConnectorSetup 解密出的 Client ID/Secret + 实例级数据中心；其他平台忽略） */
 export interface OAuthCredOverride {
   clientId?: string | null;
   clientSecret?: string | null;
+  /** 实例级 accounts 端点（ZOHO_DC 映射），优先于服务端 env 的 ACCOUNTS_URL */
+  accountsUrlOverride?: string | null;
 }
 
 export interface OAuthProvider {
@@ -284,8 +286,16 @@ const ZOHO_CRED_KEYS: Record<string, { id: string; secret: string }> = {
   "zoho-mail": { id: "ZOHO_MAIL_CLIENT_ID", secret: "ZOHO_MAIL_CLIENT_SECRET" },
 };
 
+/** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn） */
+function mapZohoDcToAccountsUrl(dc: string | undefined): string {
+  return dc?.trim().toUpperCase() === "COM"
+    ? "https://accounts.zoho.com"
+    : "https://accounts.zoho.com.cn";
+}
+
 /**
- * 从 ConnectorSetup 读取用户已保存的 Zoho Client 凭据（解密）。
+ * 从 ConnectorSetup 读取用户已保存的 Zoho Client 凭据（解密）+ 实例级数据中心
+ * （ZOHO_DC：CN=中国版默认 / COM=国际版，实现国际版与中国区全打通）。
  * 无记录 / 无凭据 / 非 Zoho registryType → 返回 {}（调用方回退服务端 env）。
  */
 export async function getZohoUserCredentialsOverride(
@@ -309,7 +319,12 @@ export async function getZohoUserCredentialsOverride(
       decryptCredential(encId),
       decryptCredential(encSecret),
     ]);
-    return { clientId, clientSecret };
+    return {
+      clientId,
+      clientSecret,
+      // 实例级数据中心：setup 里存了 ZOHO_DC 就跟随实例；未存则回退服务端 env（不传 accountsUrlOverride）
+      accountsUrlOverride: encrypted["ZOHO_DC"] != null ? mapZohoDcToAccountsUrl(encrypted["ZOHO_DC"]) : null,
+    };
   } catch {
     // 凭据读取/解密失败一律静默回退服务端 env（不让辅助路径阻断主流程）
     return {};
