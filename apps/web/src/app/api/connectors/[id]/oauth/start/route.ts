@@ -85,7 +85,13 @@ export const POST = withRBAC(
       }
 
       const origin = buildPublicOrigin(req);
-      const redirectUri = provider.getRedirectUri(origin, connector.id);
+      // 2026-10-07：Zoho 统一回调 —— 固定路径（state 反查 connectorId），用户在
+      // Zoho API Console 终身只登记一条，CRM/Mail/新实例全部复用零登记；
+      // 其他平台维持按实例回调不变。
+      const isZoho = registryType === "zoho-crm" || registryType === "zoho-mail";
+      const redirectUri = isZoho
+        ? `${origin}/api/connectors/zoho-oauth/callback`
+        : provider.getRedirectUri(origin, connector.id);
       const userId = await actorFromSession().catch(() => undefined);
       const state = startConnectorOAuth({
         workspaceId: ctx.workspaceId,

@@ -392,13 +392,18 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
     () => "",
   );
 
+  // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）——
+  // 用户在 Zoho API Console 终身只登记一条，CRM/Mail/新实例全部复用零登记；
+  // 其他平台维持按实例回调不变。
+  const isZohoConnector =
+    connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
   const callbackUrl = origin
-    ? `${origin}/api/connectors/${connector.id}/oauth/callback`
+    ? isZohoConnector
+      ? `${origin}/api/connectors/zoho-oauth/callback`
+      : `${origin}/api/connectors/${connector.id}/oauth/callback`
     : "";
 
   if (!callbackUrl) return null;
-
-  const isZoho = /zoho/i.test(connector.name);
 
   return (
     <div className="bg-card rounded-lg border border-border p-4 mt-3 space-y-2.5">
@@ -410,7 +415,7 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
       </div>
       <p className="text-muted-foreground text-xs leading-relaxed">
         在
-        {isZoho ? (
+        {isZohoConnector ? (
           <>
             <span className="text-foreground font-medium">Zoho API Console → Client 管理 → Authorized Redirect URI</span>
           </>
@@ -434,7 +439,7 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
       </div>
       <p className="text-hint text-[11px] leading-relaxed">
         登记后回到此页发起授权，平台会把授权结果重定向回该地址完成自动连接。
-        {isZoho && " Zoho 数据中心非美国区时，需管理员在服务端配置 ZOHO_OAUTH_ACCOUNTS_URL（如 https://accounts.zoho.eu）。"}
+        {isZohoConnector && " Zoho 数据中心非美国区时，需管理员在服务端配置 ZOHO_OAUTH_ACCOUNTS_URL（如 https://accounts.zoho.eu）。"}
       </p>
     </div>
   );

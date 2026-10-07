@@ -216,6 +216,8 @@ describe("Zoho provider（zoho-crm / zoho-mail）", () => {
   it("授权 URL 指向 accounts.zoho.com 且 scope 按通道区分（逗号分隔）", () => {
     vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "1000.TESTCLIENT");
     vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "secret");
+    // 隔离本机/生产 env 的数据中心覆盖（.env.local 可能配 .com.cn），锁定默认区断言
+    vi.stubEnv("ZOHO_OAUTH_ACCOUNTS_URL", "");
     const state = "co_test123";
     const redirectUri = "https://os.acadai.cn/api/connectors/conn-real-zoho-crm/oauth/callback";
 

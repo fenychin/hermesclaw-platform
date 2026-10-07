@@ -73,6 +73,8 @@ export interface Connector {
   lastReceiptAt?: string
   /** 调用此连接器所需的最低自动化等级 */
   requiredAutomationLevel?: AutomationLevel
+  /** 执行器类型（config.registryType 透传，如 zoho-crm/zoho-mail/email； brain API 返回） */
+  registryType?: string | null
   /** 租用状态 */
   leaseStatus?: LeaseStatus
   /** 最后心跳时间 */
