@@ -120,4 +120,36 @@ describe("accountsUrlOverride — 实例级数据中心（国际版/中国版全
     });
     expect(url.startsWith("https://accounts.zoho.com.cn/oauth/v2/auth")).toBe(true);
   });
+
+  it("[长期红线] ZOHO_DC 加密存储后读取必须解密再映射（密文直判回归锚点）", async () => {
+    vi.stubEnv("SECRETS_ENCRYPTION_KEY", "test-encryption-key-0123456789abcdef-32!");
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "");
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "");
+    vi.stubEnv("ZOHO_OAUTH_ACCOUNTS_URL", "https://accounts.zoho.com.cn");
+    // 模拟 setup 统一加密：COM 落库为密文
+    const { encryptCredential } = await import("@/lib/server/crypto");
+    const encCom = await encryptCredential("COM");
+    expect(encCom).not.toBe("COM"); // 确认确实被加密
+
+    const { getZohoUserCredentialsOverride } = await import(
+      "@/lib/server/connectors/oauth-providers"
+    );
+    // ConnectorSetup mock：返回加密后的 COM（与生产写入形态一致）
+    const prisma = (await import("@/lib/prisma")).prisma as any;
+    const prev = prisma.connectorSetup.findUnique;
+    prisma.connectorSetup.findUnique = async () => ({
+      encryptedCredentials: JSON.stringify({
+        ZOHO_MAIL_CLIENT_ID: await encryptCredential(USER.clientId),
+        ZOHO_MAIL_CLIENT_SECRET: await encryptCredential(USER.clientSecret),
+        ZOHO_DC: encCom,
+      }),
+    });
+    try {
+      const override = await getZohoUserCredentialsOverride("ws", "conn", "zoho-mail");
+      expect(override.clientId).toBe(USER.clientId);
+      expect(override.accountsUrlOverride).toBe("https://accounts.zoho.com");
+    } finally {
+      prisma.connectorSetup.findUnique = prev;
+    }
+  });
 });

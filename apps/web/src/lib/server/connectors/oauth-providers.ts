@@ -319,11 +319,18 @@ export async function getZohoUserCredentialsOverride(
       decryptCredential(encId),
       decryptCredential(encSecret),
     ]);
+    // ZOHO_DC 与其他字段一样被加密存储（setup 统一加密），读取后必须解密再判断，
+    // 否则拿密文匹配 "COM" 永远失败 → 回退错误数据中心（2026-10-07 生产实证）
+    let accountsUrlOverride: string | null = null;
+    const encDc = encrypted["ZOHO_DC"];
+    if (encDc) {
+      const dc = await decryptCredential(encDc).catch(() => "");
+      accountsUrlOverride = dc ? mapZohoDcToAccountsUrl(dc) : null;
+    }
     return {
       clientId,
       clientSecret,
-      // 实例级数据中心：setup 里存了 ZOHO_DC 就跟随实例；未存则回退服务端 env（不传 accountsUrlOverride）
-      accountsUrlOverride: encrypted["ZOHO_DC"] != null ? mapZohoDcToAccountsUrl(encrypted["ZOHO_DC"]) : null,
+      accountsUrlOverride,
     };
   } catch {
     // 凭据读取/解密失败一律静默回退服务端 env（不让辅助路径阻断主流程）
