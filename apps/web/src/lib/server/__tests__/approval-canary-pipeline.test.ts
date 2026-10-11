@@ -118,8 +118,9 @@ describe("Approvals ↔ HarnessProposal ↔ Canary 数据链", () => {
       status: "pending",
     };
 
-    it("riskLevel=high → status=canary", async () => {
-      mockProposalUpdate.mockResolvedValue({ ...baseExisting, status: "canary" });
+    it("riskLevel=high → status=approved + pre-canary 快照 + startCanary 物理启动（v3.44.08-dev 契约）", async () => {
+      mockProposalUpdate.mockResolvedValue({ ...baseExisting, status: "approved" });
+      mockGetLatestSnapshot.mockResolvedValue({ snapshotId: "snap-1" });
 
       await decideProposal({
         existing: baseExisting,
@@ -129,24 +130,31 @@ describe("Approvals ↔ HarnessProposal ↔ Canary 数据链", () => {
         workspaceId: "ws-1",
       });
 
+      // 修复前直接置 canary 但不创建 HarnessCanary 行，提案卡死、变更永不应用；
+      // 修复后先置 approved，由 startCanary 在事务内推进为 canary（canary.ts:216）
       expect(mockProposalUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: "proposal-1" },
           data: expect.objectContaining({
-            status: "canary",
+            status: "approved",
             reviewedBy: "admin@example.com",
             reviewedAt: expect.any(Date),
           }),
         }),
       );
+      expect(mockStartCanary).toHaveBeenCalledWith(
+        expect.objectContaining({
+          proposalId: "proposal-1",
+          workspaceId: "ws-1",
+          snapshotId: "snap-1",
+          startedBy: "admin@example.com",
+        }),
+      );
     });
 
-    it("riskLevel=critical → status=canary", async () => {
-      mockProposalUpdate.mockResolvedValue({
-        ...baseExisting,
-        proposedChange: { ...baseExisting.proposedChange, riskLevel: "critical" },
-        status: "canary",
-      });
+    it("riskLevel=critical → status=approved + startCanary 物理启动（v3.44.08-dev 契约）", async () => {
+      mockProposalUpdate.mockResolvedValue({ ...baseExisting, status: "approved" });
+      mockGetLatestSnapshot.mockResolvedValue({ snapshotId: "snap-1" });
 
       await decideProposal({
         existing: {
@@ -161,8 +169,11 @@ describe("Approvals ↔ HarnessProposal ↔ Canary 数据链", () => {
 
       expect(mockProposalUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ status: "canary" }),
+          data: expect.objectContaining({ status: "approved" }),
         }),
+      );
+      expect(mockStartCanary).toHaveBeenCalledWith(
+        expect.objectContaining({ proposalId: "proposal-1", snapshotId: "snap-1" }),
       );
     });
 

@@ -16,8 +16,10 @@
  *   - 一个 Server-based Client 可同时服务 CRM / Mail：scope 在授权时按次请求
  *   - 数据中心（DC）不同则 accounts 域名不同：.com（默认）/ .eu / .in / .com.cn /
  *     .com.au / .jp / .sa / .ca —— 通过 ZOHO_OAUTH_ACCOUNTS_URL 覆盖
- *   - 创建 Client 时必须在 Zoho API Console 登记 Authorized Redirect URI，
- *     即 {origin}/api/connectors/{connectorId}/oauth/callback（前端 Config 页已展示）
+ *   - 2026-10-07 统一回调：Zoho 连接器固定走 /api/connectors/zoho-oauth/callback
+ *     （state 反查 connectorId），见 lib/connectors/zoho-oauth-callback.ts；
+ *     每个发起授权的访问入口（本地/生产）都须在 Zoho API Console 把该入口的
+ *     完整回调地址逐字登记进 Authorized Redirect URIs，缺一条即报「无效的重定向URL」
  *
  * 环境变量（.env.example 有同步说明）：
  *   ZOHO_OAUTH_CLIENT_ID / ZOHO_OAUTH_CLIENT_SECRET  —— 必填（缺省时前端降级为手动填凭据）
@@ -28,6 +30,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
 
 /** 默认 Zoho Accounts 端点（US 数据中心；.eu/.in/.com.cn 等通过 env 覆盖） */
 const DEFAULT_ZOHO_ACCOUNTS_URL = "https://accounts.zoho.com";
@@ -103,11 +106,19 @@ export function isZohoOAuthConfigured(): boolean {
   return getZohoOAuthConfig() !== null;
 }
 
-/** 计算 Zoho OAuth 回调 URL：优先 ZOHO_OAUTH_REDIRECT_URI，否则 origin + 连接器回调路径 */
-export function getZohoRedirectUri(origin: string, connectorId: string): string {
+/**
+ * 计算 Zoho OAuth 回调 URL：优先 ZOHO_OAUTH_REDIRECT_URI（部署侧显式登记的固定
+ * 地址），否则 origin + 统一回调路径（与发起侧/回调侧/前端展示共用同一常量，
+ * 见 lib/connectors/zoho-oauth-callback.ts，结构上保证三处逐字一致）。
+ *
+ * 2026-10-12 修复：f21bda83 起 start/callback 两侧绕开本函数内联拼接统一路径，
+ * 本函数的 env 覆盖契约被架空（.env.example 已文档化）且回退值仍指向已废弃的
+ * 按实例路径 —— 现重新作为 Zoho redirect_uri 的唯一实现，start/callback 均调用。
+ */
+export function getZohoRedirectUri(origin: string, _connectorId: string): string {
   const cfg = getZohoOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  return buildZohoUnifiedCallbackUri(origin);
 }
 
 /** 构造 Zoho 网页授权 URL（defaultScopes 由 zoho-crm / zoho-mail 分别注入） */

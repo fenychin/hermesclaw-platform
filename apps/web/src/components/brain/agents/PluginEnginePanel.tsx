@@ -231,6 +231,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [mountedOnly, setMountedOnly] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirmInstall, setConfirmInstall] = useState<MarketPlugin | null>(null);
 
@@ -249,7 +250,16 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
     () => new Set(bindings.filter((b) => b.approvalStatus === "pending").map((b) => b.skillId)),
     [bindings],
   );
-  const hookBound = (id: string) => boundSkillIds.has(id);
+  // v3.44.10-dev 修复：hook id（岗位外挂声明域）与 Skill UUID（SkillBinding 域）是两个
+  // 不相交的 id 空间，原实现直接 boundSkillIds.has(h.id) 永远为 false，「已挂载」标记
+  // 永不点亮。改为经插件市场条目桥接：hook 与 plugin 按 id 或名称匹配，再查其 skillId 是否绑定。
+  const hookBound = (hook: ExternalPluginHook) =>
+    plugins.some(
+      (p) =>
+        (p.id === hook.id || p.name === hook.name) &&
+        !!p.skillId &&
+        boundSkillIds.has(p.skillId),
+    );
 
   const fetchPlugins = useCallback(async () => {
     try {
@@ -286,6 +296,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
 
   const q = searchQuery.trim().toLowerCase();
   const filteredPlugins = plugins.filter((p) => {
+    if (mountedOnly && !(p.skillId && boundSkillIds.has(p.skillId))) return false;
     if (category !== "all" && p.category !== category) return false;
     if (!q) return true;
     return (
@@ -307,8 +318,35 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j?.error || "安装失败");
-      toast.success(`「${plugin.name}」已安装为技能`);
+      const skillId: string | undefined = j?.data?.skillId;
+      // v3.44.10-dev 闭环修复：在本智能体的插件 tab 里「安装」语义 = 安装为技能并添加到当前
+      // 智能体。安装成功后立即提交挂载提案（走治理审批），消除「装完停留在可挂载态、
+      // 与智能体无关联」的断层。挂载提案失败不阻断安装本身（卡片回退为可挂载态，可手动挂载）。
+      let mountSubmitted = false;
+      if (skillId) {
+        try {
+          const bindRes = await fetchWithWorkspace(`/api/brain/agents/${agent.id}/skill-bindings`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ skillBindings: [{ skillId, enabled: true }] }),
+          });
+          const bindJson = await bindRes.json();
+          mountSubmitted = bindRes.ok && bindJson?.success;
+        } catch {
+          mountSubmitted = false;
+        }
+      }
+      if (mountSubmitted) {
+        toast.success(`「${plugin.name}」已安装并提交挂载提案`, {
+          description: "治理审批通过后即添加到当前智能体",
+        });
+      } else {
+        toast.success(`「${plugin.name}」已安装为技能`, {
+          description: "可点击「挂载」提交治理审批后添加到当前智能体",
+        });
+      }
       await fetchPlugins();
+      await fetchBindings();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "安装失败");
     } finally {
@@ -419,7 +457,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
               <Download className="size-4 text-muted-foreground mt-0.5 shrink-0" />
               <div className="min-w-0">
                 <p className="text-foreground text-xs font-medium">① 安装</p>
-                <p className="text-muted-foreground text-[11px] leading-relaxed">在卡片点击「安装」，插件注入技能库</p>
+                <p className="text-muted-foreground text-[11px] leading-relaxed">点击「安装」，插件注入技能库并自动提交挂载提案</p>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-card border border-border/60 p-2.5">
@@ -468,7 +506,7 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
                   >
                     {AUTONOMY_LABELS[h.autonomyLevel]}
                   </span>
-                  {hookBound(h.id) && (
+                  {hookBound(h) && (
                     <span className="inline-flex items-center gap-0.5 text-[10px] text-success">
                       <CheckCircle2 className="size-3" />
                       已挂载
@@ -516,6 +554,18 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
                 {CATEGORY_LABELS[c] || c}
               </button>
             ))}
+            {/* v3.44.10-dev：新增「已挂载」筛选 —— 直接查看已添加到当前智能体的外挂 */}
+            <button
+              type="button"
+              onClick={() => setMountedOnly((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors",
+                mountedOnly ? "border-success/40 bg-success/10 text-success" : "border-border text-muted-foreground hover:bg-accent",
+              )}
+            >
+              <Plug className="size-3" />
+              已挂载 ({boundCount})
+            </button>
           </div>
         </div>
 

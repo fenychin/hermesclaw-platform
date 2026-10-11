@@ -38,7 +38,9 @@ export function serializeProposal(p: HarnessProposal) {
   }
 
   // Validate enum values with fallbacks
-  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器", "harness_config"]
+  // v3.44.08-dev: 追加 connector_policy（连接器绑定提案，历史值「连接器策略」保留兼容），
+  // 与 TargetComponentSchema 枚举扩展保持一致，避免序列化被降级为「工具接入」
+  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器", "harness_config", "connector_policy", "连接器策略"]
   const validRiskLevels = ["low", "medium", "high", "critical"]
   const validAutomationLevels = ["L1", "L2", "L3", "L4"]
 
@@ -139,15 +141,19 @@ export async function decideProposal(opts: { existing: HarnessProposal; action: 
     if (!gate.ok) return { ok: false as const, response: gate.response }
   }
   // ── 修复 v3.00.07-beta：按 riskLevel 决定下游状态，与 kernel `shouldEnterCanary` 对齐
-  //    - riskLevel ∈ {high, critical} → "canary"（进入灰度观察期，HarnessCanary 由后续 evaluate 触发）
+  //    - riskLevel ∈ {high, critical} → "approved"（先置 approved；v3.44.08-dev：由
+  //      linkProposalDecisionToApply 捕获 pre-canary 快照后 startCanary 物理启动灰度，
+  //      startCanary 强校验 approved 且在事务内自行把提案推进为 canary。
+  //      修复前本路径直接置 "canary" 但不创建 HarnessCanary 行，提案永远卡死在
+  //      canary 状态：巡检只扫 running canary → 永不晋级 → 变更永不应用）
   //    - riskLevel ∈ {low, medium}    → "active"（直接激活，跳过 canary）
   //    - reject                         → "rejected"
   // 提前到 audit 之前定义，避免 TDZ
   // status 列类型为 HarnessProposalStatus 枚举，显式标注字面量联合防止推断放宽为 string
-  const approveStatus: 'canary' | 'active' | 'rejected' =
+  const approveStatus: 'canary' | 'active' | 'approved' | 'rejected' =
     opts.action === "approve"
       ? (propChange?.riskLevel === "high" || propChange?.riskLevel === "critical"
-          ? "canary"
+          ? "approved"
           : "active")
       : "rejected"
   const entry = await createAuditEntry({
@@ -173,6 +179,13 @@ export async function decideProposal(opts: { existing: HarnessProposal; action: 
   const proposal = await prisma.harnessProposal.update({ where: { id: opts.existing.id }, data })
   await updateAuditEntry({ auditId: entry.auditId, status: "success" })
   if (opts.action === "reject") void writeAgentLog({ workspaceId: opts.workspaceId, source: 'human-correction', taskName: `提案已拒绝：${opts.existing.proposalId}`, status: 'success', duration: '0s', detail: `提案已被拒绝`, riskLevel: 'medium' })
+
+  // ── v3.44.08-dev P0 闭环修复：PATCH 审批路径补齐「批准 → 应用」后半环 ────────
+  // 修复前：本路径只推进 HarnessProposal.status，既不联动关联的 ApprovalCheckpoint，
+  // 也不执行 applyProposalChangesIfAny——skill_binding / connector_policy / harness_config
+  // 提案经前端审批详情页（reviewProposal → PATCH）批准后永不落地（与连接器绑定断点同源）。
+  await linkProposalDecisionToApply(opts, proposal, approveStatus)
+
   return { ok: true as const, proposal }
 }
 
@@ -199,6 +212,14 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: Prisma.T
   if (proposedChange && proposedChange.targetComponent === 'skill_binding') {
     const { agentId, skillBindings } = proposedChange
     if (agentId && Array.isArray(skillBindings)) {
+      // v3.44.10-dev 提案时效性守卫：已被更新的同类型提案取代 / 已 deprecated 的提案
+      // 禁止应用（过期全量快照会覆盖更新状态——实测旧提案批准把已解除挂载的技能写回）
+      const { checkProposalCurrency } = await import('./harness/proposal-currency')
+      const currency = await checkProposalCurrency({
+        proposalDbId: proposal.id, workspaceId: proposal.workspaceId,
+        proposalType: 'skill_binding', agentId,
+      })
+      if (!currency.applicable) return
       // 1. 更新 Agent 中的 bindSkills 字段
       await tx.agent.update({
         where: { id: agentId },
@@ -266,6 +287,141 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: Prisma.T
         where: { id: agentId },
         data: { harnessConfigJson: JSON.stringify(harnessConfig.after) }
       })
+    }
+  }
+
+  // v3.44.08-dev: 连接器绑定提案（connector_policy）落地分支。
+  // 修复「审批通过后绑定不生效」闭环断点：把 proposedChange.connectorBindings
+  // （最终绑定列表）落盘 Agent.bindConnectors，并同步 Connector.usedByAgents 反向索引。
+  // 幂等：重复应用写入相同列表。targetComponent 兼容历史值「连接器策略」与规范值 connector_policy。
+  if (
+    proposedChange &&
+    (proposedChange.targetComponent === 'connector_policy' ||
+      proposedChange.targetComponent === '连接器策略')
+  ) {
+    const { agentId, connectorBindings } = proposedChange
+    if (agentId && Array.isArray(connectorBindings)) {
+      // v3.44.10-dev 提案时效性守卫：同 skill_binding 分支（canary 晋级路径的过期快照防护）
+      const { checkProposalCurrency } = await import('./harness/proposal-currency')
+      const currency = await checkProposalCurrency({
+        proposalDbId: proposal.id, workspaceId: proposal.workspaceId,
+        proposalType: 'connector_policy', agentId,
+      })
+      if (!currency.applicable) return
+      // 动态导入：connector-binding-proposal-service 静态依赖 approval.ts，避免形成静态环
+      const { applyConnectorBindingsToAgent } = await import(
+        './connector-binding-proposal-service'
+      )
+      await applyConnectorBindingsToAgent(tx, {
+        workspaceId: proposal.workspaceId,
+        agentId,
+        connectorIds: connectorBindings,
+      })
+    }
+  }
+}
+
+/**
+ * v3.44.08-dev：PATCH 审批决策后的联动应用（对齐 POST /approve 路由 P0-1 语义）。
+ *
+ * 1) 有关联 pending 检查点 → decideApprovalCheckpoint 统一落批准/拒绝后钩子
+ *    （技能绑定激活 / 连接器绑定落盘 Agent.bindConnectors / APPROVAL_* 审计 / 拒绝侧
+ *    SkillBinding 驳回），runL3Gate 直接放行（入口已过 checkAutomationGate，避免
+ *    confirmed 透传丢失，与 approve 路由同款）；
+ * 2) 无检查点且直接激活（low/medium → active）→ 事务内执行 applyProposalChangesIfAny
+ *    兜底（覆盖评估引擎/人工直建的无检查点提案）；
+ * 3) 高危（→ 先置 approved）→ 捕获 pre-canary 快照并 startCanary 物理启动灰度
+ *    （修复前直接置 "canary" 但无 HarnessCanary 行，提案卡死、变更永不应用）。
+ *
+ * 联动失败不阻断提案决策本身（提案状态已持久化），仅写 approval.link_failed 降级审计。
+ */
+async function linkProposalDecisionToApply(
+  opts: { existing: HarnessProposal; action: "approve" | "reject"; reviewedBy: string; workspaceId: string },
+  proposal: HarnessProposal,
+  approveStatus: "canary" | "active" | "approved" | "rejected",
+): Promise<void> {
+  try {
+    const linkedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+      where: {
+        proposalId: opts.existing.id,
+        workspaceId: opts.workspaceId,
+        decision: "pending", // 只处理 pending 状态（幂等防御）
+      },
+      orderBy: { requestedAt: "desc" },
+    })
+
+    if (linkedCheckpoint) {
+      const { decideApprovalCheckpoint } = await import("./approval")
+      await decideApprovalCheckpoint(
+        linkedCheckpoint.checkpointId,
+        opts.action === "approve" ? "approved" : "rejected",
+        opts.reviewedBy,
+        `提案 ${opts.existing.proposalId} 经 PATCH 审批路由联动决策`,
+        {
+          // decideProposal 入口已过 checkAutomationGate（含 L4 拒绝 + L3 二次确认），
+          // 此处直接放行，避免重复 gate 导致 confirmed 透传丢失；
+          // writeAuditLog 走默认依赖（ApprovalDeps 必填成员，占位以满足类型）
+          runL3Gate: async () => ({ ok: true as const }),
+          writeAuditLog: async () => {},
+        },
+      )
+    } else if (opts.action === "approve" && approveStatus === "active") {
+      // 无检查点提案：直接激活时在事务内兜底执行变更应用
+      await prisma.$transaction((tx) => applyProposalChangesIfAny(proposal.id, tx))
+    }
+
+    if (opts.action === "approve" && approveStatus === "approved") {
+      // 高危提案（high/critical）：对齐 approve 路由——捕获 pre-canary 快照 + 物理启动 Canary
+      const { captureSnapshot, getLatestSnapshot } = await import("@/lib/server/harness-snapshot")
+      const { startCanary } = await import("@/lib/server/canary")
+
+      // update 返回行优先，异常环境下回退入参 existing（affectedAgents 结构一致）
+      const sourceRow = (proposal ?? opts.existing) as HarnessProposal
+      let agentIds: string[] = []
+      try {
+        agentIds = typeof sourceRow.affectedAgents === "string"
+          ? JSON.parse(sourceRow.affectedAgents) || []
+          : Array.isArray(sourceRow.affectedAgents) ? sourceRow.affectedAgents : []
+      } catch {}
+
+      for (const agentId of agentIds.length > 0 ? agentIds : ["default"]) {
+        await captureSnapshot({
+          workspaceId: sourceRow.workspaceId,
+          agentId,
+          proposalId: sourceRow.id,
+          snapshotType: "pre-canary",
+          createdBy: "system",
+        })
+      }
+
+      const targetAgentId = agentIds.length > 0 ? agentIds[0] : "default"
+      const snapshot = await getLatestSnapshot(sourceRow.workspaceId, targetAgentId)
+      if (snapshot) {
+        await startCanary({
+          proposalId: sourceRow.id,
+          workspaceId: sourceRow.workspaceId,
+          agentId: targetAgentId,
+          snapshotId: snapshot.snapshotId,
+          startedBy: opts.reviewedBy,
+        })
+      }
+    }
+  } catch (linkErr) {
+    console.error("[decideProposal] 审批联动（checkpoint/apply/canary）失败（不阻断提案决策）:", linkErr)
+    try {
+      await writeAuditLog({
+        workspaceId: opts.workspaceId,
+        actor: "system",
+        action: "approval.link_failed",
+        targetType: "proposal",
+        targetId: proposal.id,
+        detail: `PATCH 审批后联动失败: ${linkErr instanceof Error ? linkErr.message : String(linkErr)}`,
+        riskLevel: "high",
+        triggeredBy: "system",
+        contextSnapshot: { proposalId: proposal.id, errorCode: "APPROVAL_LINK_FAILED" },
+      })
+    } catch {
+      // 审计失败不掩盖原始错误
     }
   }
 }

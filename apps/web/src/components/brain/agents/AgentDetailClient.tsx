@@ -341,9 +341,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     async (skillId: string) => {
       setSkillSubmitting(true);
       try {
-        const patches = Array.from(boundSkillIds)
-          .filter((id) => id !== skillId)
-          .map((id) => ({ skillId: id, enabled: true }));
+        // v3.44.10-dev 移除断链修复（前端层）：解绑必须显式发送 { skillId, enabled: false }。
+        // 原实现只发送「剩余技能」的 enabled:true patch —— 服务端按合并语义
+        // （boundSet = agent.bindSkills ∪ patches）计算最终列表时被移除技能仍在
+        // bindSkills 中，finalSkillIds === 原列表，提案成为 no-op，移除永不生效。
+        // 与插件外挂 tab 的 doUnbind / 连接器绑定的 enabled:false 形式对齐。
+        const patches = [{ skillId, enabled: false }];
         const res = await fetch(`/api/brain/agents/${currentAgent.id}/skill-bindings`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -354,7 +357,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         if (json.success === false) throw new Error(json.error ?? "解绑失败");
         toast.info(
           json.data?.proposalId
-            ? `技能解绑提案已提交，ID: ${json.data.proposalId}`
+            ? `技能解绑提案已提交，ID: ${json.data.proposalId}，审批通过后生效`
             : "技能解绑变更已提交",
         );
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
@@ -365,7 +368,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setSkillSubmitting(false);
       }
     },
-    [boundSkillIds, currentAgent.id, queryClient],
+    [currentAgent.id, queryClient],
   );
 
   /* ---- 连接器操作 ---- */

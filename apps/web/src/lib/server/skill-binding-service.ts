@@ -580,6 +580,66 @@ export class SkillBindingService {
     agentId: string
     finalBindSkills: string[]
   }> {
+    // 0. v3.44.10-dev 提案时效性守卫（顶部统一入口）：解析关联提案，
+    //    非技能提案 / 已被更新提案取代（superseded）/ 已 deprecated 的提案一律跳过，
+    //    禁止激活 pending 行与写 bindSkills（过期快照会覆盖更新状态）。
+    let linkedProposalId: string | null = null
+    let linkedProposalType: string | null = null
+    try {
+      const cp = await prisma.approvalCheckpoint.findUnique({
+        where: { checkpointId },
+        select: { proposalId: true },
+      })
+      linkedProposalId = cp?.proposalId ?? null
+      if (linkedProposalId) {
+        const lp = await prisma.harnessProposal.findUnique({
+          where: { id: linkedProposalId },
+          select: { proposalType: true },
+        })
+        linkedProposalType = lp?.proposalType ?? null
+      }
+    } catch (resolveErr) {
+      logger.warn("[SkillBindingService] 解析关联提案失败（继续原流程）", {
+        checkpointId,
+        error: resolveErr instanceof Error ? resolveErr.message : String(resolveErr),
+      })
+    }
+    if (linkedProposalId && linkedProposalType && linkedProposalType !== "skill_binding") {
+      // 非技能提案（连接器/记忆等）：bindSkills 与本 checkpoint 无关，绝不触碰
+      return { activatedCount: 0, agentId: "", finalBindSkills: finalSkillIds }
+    }
+    if (linkedProposalId && linkedProposalType === "skill_binding") {
+      const { checkProposalCurrency } = await import("./harness/proposal-currency")
+      // agentId 取 checkpoint.inputSnapshot（提案创建时写入）用于同 agent 取代判定
+      let agentIdForCurrency = ""
+      let workspaceIdForCurrency = ""
+      try {
+        const cp = await prisma.approvalCheckpoint.findUnique({
+          where: { checkpointId },
+          select: { workspaceId: true, inputSnapshot: true },
+        })
+        workspaceIdForCurrency = cp?.workspaceId ?? ""
+        const snap = cp?.inputSnapshot as Record<string, unknown> | null
+        if (typeof snap?.agentId === "string") agentIdForCurrency = snap.agentId
+      } catch { /* 缺失时跳过取代判定，走原流程 */ }
+      if (agentIdForCurrency && workspaceIdForCurrency) {
+        const currency = await checkProposalCurrency({
+          proposalDbId: linkedProposalId,
+          workspaceId: workspaceIdForCurrency,
+          proposalType: "skill_binding",
+          agentId: agentIdForCurrency,
+        })
+        if (!currency.applicable) {
+          logger.warn("[SkillBindingService] 提案已被更新的提案取代/废弃，跳过激活与落盘", {
+            checkpointId,
+            proposalId: linkedProposalId,
+            reason: currency.reason,
+          })
+          return { activatedCount: 0, agentId: "", finalBindSkills: finalSkillIds }
+        }
+      }
+    }
+
     // 1. 找到所有关联此 checkpoint 的 pending SkillBinding
     const pendingBindings = await prisma.skillBinding.findMany({
       where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
@@ -587,18 +647,94 @@ export class SkillBindingService {
     })
 
     if (pendingBindings.length === 0) {
-      // 2. 即使没有 pending，也要把 Agent.bindSkills 同步到最终状态（可能全为移除）
-      const binding = await prisma.skillBinding.findFirst({
-        where: { approvalCheckpointId: checkpointId },
-        select: { agentId: true },
-      })
-      if (binding?.agentId) {
-        await prisma.agent.update({
-          where: { id: binding.agentId },
-          data: { bindSkills: JSON.stringify(finalSkillIds) },
-        }).catch(() => {})
+      // 2. 即使没有 pending，也要把 Agent.bindSkills 同步到最终状态（可能全为移除）。
+      //
+      // v3.44.10-dev 移除断链修复：纯移除提案不产生任何挂本 checkpointId 的 SkillBinding 行
+      // （被移除技能的旧行在提案创建时已置 rejected 且保留旧 checkpointId，见
+      // skill-binding-proposal-service.ts 移除侧处理），原实现经
+      // findFirst(SkillBinding by checkpointId) 反查 agentId 必然落空 → agent.update 被静默
+      // 跳过 → Agent.bindSkills 永不更新，移除永不生效。
+      //
+      // v3.44.10-dev P0 类型守卫（第二层防护）：本函数会被每个批准的 checkpoint 经
+      // activateSkillBindingByApproval 调用，非 skill_binding 提案（连接器/记忆等）的
+      // finalSkillIds 是退化的空数组——0-pending 路径一旦落盘就会清空 bindSkills
+      //（实测连接器提案批准时清空了智能体全部技能）。因此落盘前必须校验关联提案类型：
+      // 仅 skill_binding 提案（含纯移除）或无提案关联的历史直绑 checkpoint 才允许写 bindSkills。
+      let linkedProposalType: string | null = null
+      let resolvedAgentId = ""
+      let resolvedWorkspaceId = ""
+      try {
+        const checkpoint = await prisma.approvalCheckpoint.findUnique({
+          where: { checkpointId },
+          select: { workspaceId: true, inputSnapshot: true, proposalId: true },
+        })
+        resolvedWorkspaceId = checkpoint?.workspaceId ?? ""
+        const snapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null
+        if (typeof snapshot?.agentId === "string") resolvedAgentId = snapshot.agentId
+        if (checkpoint?.proposalId) {
+          const proposal = await prisma.harnessProposal.findUnique({
+            where: { id: checkpoint.proposalId },
+            select: { proposalType: true, proposedChange: true },
+          })
+          linkedProposalType = proposal?.proposalType ?? null
+          if (!resolvedAgentId && proposal?.proposedChange) {
+            const change = typeof proposal.proposedChange === "string"
+              ? JSON.parse(proposal.proposedChange || "{}")
+              : (proposal.proposedChange as Record<string, unknown> | null)
+            if (typeof change?.agentId === "string") resolvedAgentId = change.agentId
+          }
+        }
+      } catch (resolveErr) {
+        logger.warn("[SkillBindingService] 从 checkpoint/proposal 解析 agentId 失败，回退旧行反查", {
+          checkpointId,
+          error: resolveErr instanceof Error ? resolveErr.message : String(resolveErr),
+        })
       }
-      return { activatedCount: 0, agentId: binding?.agentId ?? "", finalBindSkills: finalSkillIds }
+      if (linkedProposalType && linkedProposalType !== "skill_binding") {
+        // 非技能提案：bindSkills 与本 checkpoint 无关，绝不触碰
+        return { activatedCount: 0, agentId: "", finalBindSkills: finalSkillIds }
+      }
+      if (!resolvedAgentId) {
+        // 末级回退：旧行为（对存量 pending 行挂本 checkpoint 的历史数据仍有效）
+        const binding = await prisma.skillBinding.findFirst({
+          where: { approvalCheckpointId: checkpointId },
+          select: { agentId: true },
+        })
+        resolvedAgentId = binding?.agentId ?? ""
+      }
+      if (resolvedAgentId) {
+        await prisma.agent.update({
+          where: { id: resolvedAgentId },
+          data: { bindSkills: JSON.stringify(finalSkillIds) },
+        }).catch((syncErr) => {
+          logger.warn("[SkillBindingService] 纯移除提案落盘 Agent.bindSkills 失败（不阻断审批）", {
+            agentId: resolvedAgentId,
+            error: syncErr instanceof Error ? syncErr.message : String(syncErr),
+          })
+        })
+        await writeAuditLog({
+          actor: approvedBy,
+          action: "skill.binding.approved",
+          targetType: "skill_binding",
+          targetId: `batch-${checkpointId}`,
+          detail: `纯移除/无新增提案落盘：Agent.bindSkills 已同步至最终状态（${finalSkillIds.length} 项）`,
+          riskLevel: "medium",
+          workspaceId: resolvedWorkspaceId,
+          traceId: crypto.randomUUID(),
+          contextSnapshot: {
+            checkpointId,
+            finalSkillIds,
+            activatedCount: 0,
+            pureRemoval: true,
+          },
+        }).catch((err: unknown) => {
+          logger.warn("[SkillBindingService] 纯移除落盘审计写入失败", {
+            checkpointId,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        })
+      }
+      return { activatedCount: 0, agentId: resolvedAgentId, finalBindSkills: finalSkillIds }
     }
 
     const { agentId, workspaceId } = pendingBindings[0]
@@ -703,6 +839,63 @@ export class SkillBindingService {
       logger.warn("[SkillBindingService] 拒绝后清理 Agent.bindSkills 失败", {
         bindingId: binding.id,
         error: err instanceof Error ? err.message : String(err),
+      })
+    }
+
+    // v3.44.10-dev 移除一致性修复：提案创建时被移除技能的既有 SkillBinding 行会被「提前」
+    // 置为 rejected（skill-binding-proposal-service.ts 移除侧处理，先于审批发生）。
+    // 若提案最终被拒绝，这些行必须还原为 approved/pending（技能仍在 bindSkills 中，绑定仍有效），
+    // 否则 SkillBinding 表与 Agent.bindSkills 永久发散（技能 tab 显示已绑定、插件 tab 显示可挂载）。
+    // 还原规则：removedSkillIds = previousSnapshot.bindSkills − proposedChange.skillBindings；
+    //   行在提案创建前为 pending（挂更早的 checkpoint）→ 还原 pending，否则还原 approved。
+    try {
+      const checkpoint = await prisma.approvalCheckpoint.findUnique({
+        where: { checkpointId },
+        select: { proposalId: true },
+      })
+      if (checkpoint?.proposalId) {
+        const proposal = await prisma.harnessProposal.findUnique({
+          where: { id: checkpoint.proposalId },
+          select: { proposalType: true, proposedChange: true, previousSnapshot: true },
+        })
+        if (proposal?.proposalType === "skill_binding") {
+          const change = typeof proposal.proposedChange === "string"
+            ? JSON.parse(proposal.proposedChange || "{}")
+            : (proposal.proposedChange as Record<string, unknown> | null)
+          const prev = typeof proposal.previousSnapshot === "string"
+            ? JSON.parse(proposal.previousSnapshot || "{}")
+            : (proposal.previousSnapshot as Record<string, unknown> | null)
+          const finalSkillIds: string[] = Array.isArray(change?.skillBindings) ? change.skillBindings : []
+          const prevBoundIds: string[] = Array.isArray(prev?.bindSkills) ? prev.bindSkills : []
+          const prevPendingIds: string[] = Array.isArray(prev?.pendingSkillBindings)
+            ? (prev.pendingSkillBindings as Array<{ skillId?: string }>).map((b) => b?.skillId).filter((v): v is string => typeof v === "string")
+            : []
+          const removedSkillIds = prevBoundIds.filter((skillId) => !finalSkillIds.includes(skillId))
+          if (removedSkillIds.length > 0) {
+            const restoreToPending = new Set(prevPendingIds)
+            const rows = await prisma.skillBinding.findMany({
+              where: { agentId: binding.agentId, skillId: { in: removedSkillIds }, workspaceId: binding.workspaceId },
+              select: { id: true, skillId: true, approvalCheckpointId: true },
+            })
+            for (const row of rows) {
+              // 仅还原「非本提案 checkpoint」的行：还原到提案创建前的状态
+              // （pending 行保留其更早的 checkpointId；approved 行直接还原 approved）
+              if (row.approvalCheckpointId === checkpointId) continue
+              await prisma.skillBinding.update({
+                where: { id: row.id },
+                data: {
+                  approvalStatus: restoreToPending.has(row.skillId) ? "pending" : "approved",
+                  approvedBy: rejectedBy,
+                },
+              })
+            }
+          }
+        }
+      }
+    } catch (restoreErr) {
+      logger.warn("[SkillBindingService] 拒绝后还原被提前置 rejected 的移除行失败（不阻断主流程）", {
+        checkpointId,
+        error: restoreErr instanceof Error ? restoreErr.message : String(restoreErr),
       })
     }
 

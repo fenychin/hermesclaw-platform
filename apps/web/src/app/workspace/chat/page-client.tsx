@@ -317,7 +317,9 @@ function NewTopicPageInner() {
           if (json.success) {
             const agent = json.data?.agent || json.agent;
             if (agent && agent.name) {
-              const prefix = `@${agent.name} `;
+              // 英文名称后追加中文名称（role，如「Aria 竞争情报分析师」），方便中文用户辨认
+              const zhRole = agent.role && agent.role !== agent.name ? ` ${agent.role}` : "";
+              const prefix = `@${agent.name}${zhRole} `;
               setInput((prev) => {
                 if (!prev.startsWith(prefix)) {
                   return prefix + prev;
@@ -330,6 +332,15 @@ function NewTopicPageInner() {
         .catch((err) => console.error("获取智能体详情失败", err));
     }
   }, [searchParams, setInput]);
+
+  // @ 快捷调用：输入框输入 @ 弹出智能体列表（AgentMentionPopover），选中后结构化路由
+  // 与 ?agent= 机制同通道：activeAgentId 随 sendMessage 传给 /api/chat，激活边界预检与 AGENT_BOUNDARY 注入
+  const handlePickAgent = useCallback((agent: { id: string; name: string }) => {
+    setActiveAgentId(agent.id);
+    toast.success(`已调用智能体「${agent.name}」`, {
+      description: "后续消息将由该智能体处理",
+    });
+  }, []);
 
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
@@ -1070,6 +1081,7 @@ function NewTopicPageInner() {
                   onOpenLiveBrowser={handleOpenLiveBrowser}
                   deepMode={deepMode}
                   onDeepModeChange={setDeepMode}
+                  onPickAgent={handlePickAgent}
                 />
               </div>
 

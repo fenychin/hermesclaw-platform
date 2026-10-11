@@ -1,6 +1,7 @@
 import { ApiResponse } from "@/lib/server/api-response"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
+import { auth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
 import fs from "fs"
 import path from "path"
@@ -16,6 +17,12 @@ interface AvailablePackSummary {
   compatibleRuntimeApi: string
   capabilityCount: number
   agentCount: number
+  /**
+   * manifest 声明的 adminOnly 标记：营销工作室（/growth）未上线期间，
+   * 纯模板资产包（ecommerce-performance / marketing-reference）暂不对普通用户曝光。
+   * 缓存保留全量扫描结果，按请求方身份在响应前过滤。
+   */
+  adminOnly: boolean
 }
 
 // ─── 路径解析 ─────────────────────────────────────────
@@ -119,6 +126,7 @@ function scanAllPacks(packsDir: string): AvailablePackSummary[] {
       compatibleRuntimeApi: getApiVersionField(manifest.compatibleRuntimeApi),
       capabilityCount: skills + workflows + connectors,
       agentCount: agents,
+      adminOnly: manifest.adminOnly === true,
     })
   }
 
@@ -128,6 +136,15 @@ function scanAllPacks(packsDir: string): AvailablePackSummary[] {
 // ─── GET /api/industry-packs/available ─────────────────
 export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) => {
   let packsDir = ""
+
+  // adminOnly 包过滤（2026-10-07）：营销工作室（/growth）未上线期间，
+  // 纯模板资产包（manifest.adminOnly=true，如 ecommerce-performance / marketing-reference）
+  // 仅对全局管理员（User.role === "admin"）可见，判定与 /growth layout 服务端门禁同源。
+  // 缓存始终保留全量扫描结果，按请求方身份在响应前过滤，避免污染跨请求缓存。
+  const session = await auth()
+  const isGlobalAdmin = (session?.user as { role?: string } | undefined)?.role === "admin"
+  const visiblePacks = (list: AvailablePackSummary[]): AvailablePackSummary[] =>
+    isGlobalAdmin ? list : list.filter((p) => !p.adminOnly)
 
   try {
     packsDir = resolvePacksDir()
@@ -147,7 +164,7 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
         const currentMtime = statSyncSafe(packsDir)
         if (currentMtime !== null && currentMtime === cachedScan.mtimeMs) {
           return ApiResponse.ok({
-            available: cachedScan.available,
+            available: visiblePacks(cachedScan.available),
             source: cachedScan.source,
             cached: true, // 调试用：标识命中缓存
           })
@@ -158,12 +175,12 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
     }
 
     // 缓存未命中或 mtime 变化 → 完整扫描
-    const available = scanAllPacks(packsDir)
+    const scanned = scanAllPacks(packsDir)
     const mtimeMs = statSyncSafe(packsDir) ?? 0
-    cachedScan = { packsDir, mtimeMs, available, source: "filesystem" }
+    cachedScan = { packsDir, mtimeMs, available: scanned, source: "filesystem" }
 
-    logger.info(`[available-packs] 成功返回 ${available.length} 个可用包: ${available.map(p => p.packId).join(', ')}`)
-    return ApiResponse.ok({ available, source: "filesystem" })
+    logger.info(`[available-packs] 成功返回 ${scanned.length} 个可用包: ${scanned.map(p => p.packId).join(', ')}`)
+    return ApiResponse.ok({ available: visiblePacks(scanned), source: "filesystem" })
   } catch (error) {
     logger.error(`[available-packs] 未预期错误: ${(error as Error).message}`)
     return ApiResponse.error(

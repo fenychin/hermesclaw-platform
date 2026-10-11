@@ -584,6 +584,12 @@ export async function decideApprovalCheckpoint(
       // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
       await activateSkillBindingByApproval(checkpointId, decidedBy);
 
+      // v3.44.08-dev: 联动应用连接器绑定提案（connector_policy → Agent.bindConnectors）
+      await applyConnectorBindingByApproval(checkpointId, decidedBy);
+
+      // v3.44.08-dev: 联动落盘待审批的 MemoryPolicy（memory.policy.change → Workspace.memoryPolicy）
+      await syncMemoryPolicyByApproval(checkpointId, decidedBy);
+
       // M2-B: 联动同步 Brief 裁决状态（targetKind=brief → approved）
       await syncBriefDecisionByApproval(checkpointId, decidedBy, 'approved');
 
@@ -669,6 +675,12 @@ export async function decideApprovalCheckpoint(
 
     // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
     await activateSkillBindingByApproval(checkpointId, decidedBy);
+
+    // v3.44.08-dev: 联动应用连接器绑定提案（connector_policy → Agent.bindConnectors）
+    await applyConnectorBindingByApproval(checkpointId, decidedBy);
+
+    // v3.44.08-dev: 联动落盘待审批的 MemoryPolicy（memory.policy.change → Workspace.memoryPolicy）
+    await syncMemoryPolicyByApproval(checkpointId, decidedBy);
 
     // M2-B: 联动同步 Brief 裁决状态（targetKind=brief → approved）
     await syncBriefDecisionByApproval(checkpointId, decidedBy, 'approved');
@@ -762,14 +774,24 @@ async function activateSkillBindingByApproval(
     if (proposalId) {
       const proposal = await prisma.harnessProposal.findUnique({
         where: { id: proposalId },
-        select: { proposedChange: true },
+        select: { proposedChange: true, proposalType: true },
       })
+      // v3.44.10-dev 类型守卫（P0 破坏性副作用修复）：本钩子对每个批准的 checkpoint 都会
+      // 执行，但非 skill_binding 提案（connector_policy/memory_policy/…）的 proposedChange
+      // 中没有 skillBindings 字段 → finalSkillIds 退化为 []。0-pending 路径一旦落盘就会把
+      // Agent.bindSkills 清空（实测连接器提案批准时清空了智能体全部技能）。因此非技能提案
+      // 必须在此短路，绝不触碰 bindSkills。
+      if (proposal && proposal.proposalType !== 'skill_binding') {
+        return
+      }
       if (proposal?.proposedChange) {
         try {
           const proposedChange = typeof proposal.proposedChange === 'string'
             ? JSON.parse(proposal.proposedChange)
             : proposal.proposedChange
-          finalSkillIds = proposedChange?.skillBindings ?? []
+          finalSkillIds = Array.isArray(proposedChange?.skillBindings)
+            ? proposedChange.skillBindings
+            : []
         } catch {
           finalSkillIds = []
         }
@@ -787,6 +809,73 @@ async function activateSkillBindingByApproval(
         error: err instanceof Error ? err.message : String(err),
       })
     }
+  }
+}
+
+/**
+ * v3.44.08-dev: 审批通过后应用连接器绑定提案（connector_policy → Agent.bindConnectors）。
+ *
+ * 修复「连接器绑定提案已提交并批准，但智能体绑定列表永不生效」的闭环断点：
+ * 提案创建（createConnectorBindingProposal）只写 HarnessProposal + ApprovalCheckpoint，
+ * 此前审批通过后没有任何代码把 proposedChange.connectorBindings 落盘。
+ *
+ * - 仅当 checkpoint.inputSnapshot.proposalId 指向 connector_policy 提案时生效
+ * - 0 命中是合法的（绝大多数审批检查点与连接器绑定无关）
+ * - 任何错误不阻断审批主流程（best-effort 联动，仅 warn 日志）
+ */
+async function applyConnectorBindingByApproval(
+  checkpointId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { workspaceId: true, inputSnapshot: true },
+    })
+    if (!checkpoint) return
+    const inputSnapshot = checkpoint.inputSnapshot as Record<string, unknown> | null
+    const proposalRef = inputSnapshot?.proposalId
+    if (typeof proposalRef !== "string" || proposalRef.length === 0) return
+
+    // 动态导入：connector-binding-proposal-service 静态依赖本模块（createApprovalCheckpoint），
+    // 静态导入会形成循环依赖（与 activateSkillBindingByApproval 同款处理）
+    const { applyConnectorBindingProposalDecision } = await import(
+      './connector-binding-proposal-service'
+    )
+    await applyConnectorBindingProposalDecision(proposalRef, checkpoint.workspaceId, decidedBy)
+  } catch (err) {
+    console.warn('[approval] applyConnectorBindingByApproval failed (non-blocking)', {
+      checkpointId,
+      decidedBy,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
+/**
+ * v3.44.08-dev: 审批通过后落盘待生效的 MemoryPolicy（memory.policy.change 检查点）。
+ *
+ * 修复「topK 超阈值变更在提交瞬间已写入 Workspace.memoryPolicy、审批形同虚设」的
+ * 治理反转：updatePolicy 现已延迟落盘（pending_approval 不写库），本钩子在批准后
+ * 调用 MemoryPolicyService.applyByApproval 完成实际应用。
+ *
+ * - 仅当检查点 triggerReason=memory.policy.change 时生效，0 命中是合法的
+ * - 拒绝路径无需处理（策略从未被写入）
+ * - 任何错误不阻断审批主流程（best-effort 联动，仅 warn 日志）
+ */
+async function syncMemoryPolicyByApproval(
+  checkpointId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const { MemoryPolicyService } = await import('./memory-policy-service')
+    await MemoryPolicyService.applyByApproval(checkpointId, decidedBy)
+  } catch (err) {
+    console.warn('[approval] syncMemoryPolicyByApproval failed (non-blocking)', {
+      checkpointId,
+      decidedBy,
+      error: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 

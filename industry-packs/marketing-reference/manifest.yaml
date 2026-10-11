@@ -2,8 +2,11 @@
 # 定位：仅声明模板资产（templates/），不声明 src/ 运行时模块与工作流。
 # templates/ 目录由 content-factory template-pack-loader 直接探测加载，
 # 不属于 IndustryDirectory 九类清单（不侵入 agent-os manifest 契约）。
+# adminOnly: 营销工作室（/growth）未上线，本包模板资产暂不对普通用户曝光——
+# /industry-packs 可用列表仅对全局管理员（User.role === "admin"）可见。
 #
-# 内容合规说明：本包 12 条模板为「结构参考 + 本地参考封面」形态——
+# 内容合规说明：本包 218 条模板（首批 12 条精选 + 206 条全量样式 mr-sty-*）为
+# 「结构参考 + 本地参考封面」形态——
 # 仅借鉴业界量产型产品视觉的内容类型与镜头结构，不复刻任何第三方素材进行商用；
 # 封面为本地参考素材（cover.source=reference-local，指向 assets/ 与 public/marketing-reference/，
 # 由 scripts/sync-reference-assets.mjs 抓取 higgsfield.ai/marketing-studio 公开模板产出），
@@ -13,7 +16,7 @@ id: marketing-reference
 name: 营销参考模板包
 version: 1.0.0
 industry: ecommerce
-description: 面向电商产品视觉的参考占位模板包（12 条）：覆盖产品静态主视觉 / 产品动态短片 / 教程式 UGC 视频三类内容类型，封面为本地参考素材（待替换为自产素材）。
+description: 面向电商产品视觉的参考占位模板包（218 条）：首批 12 条精选（产品静态主视觉 / 产品动态短片 / 教程式 UGC 视频）+ 206 条全量样式（海报 / 市场页 / UGC / 广告等），封面为本地参考素材（待替换为自产素材）。
 author: HermesClaw Team
 compatibleHermesApi:
   min: "0.12.0"
@@ -40,6 +43,7 @@ directories:
   prompts: false
 languages:
   - zh-CN
+adminOnly: true
 status: active
 createdAt: "2026-09-19T00:00:00Z"
 updatedAt: "2026-09-19T00:00:00Z"

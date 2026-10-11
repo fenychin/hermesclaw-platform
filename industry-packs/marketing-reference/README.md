@@ -13,7 +13,8 @@ industry-packs/marketing-reference/
 │   ├── styles/<类目>/         # 全量样式目录（206 条：product_shots / poster / ugc / ads …）
 │   └── hero/                  # 页面分类横幅（图 + 视频）
 ├── scripts/sync-reference-assets.mjs   # 抓取/下载/生成 manifest/同步 public 一体化脚本
-└── templates/*.yaml           # 12 条模板合同（cover.source=reference-local 指向上述素材）
+└── templates/*.yaml           # 218 条模板合同（首批 12 条精选 + 206 条全量样式 mr-sty-*，
+                              #   cover.source=reference-local 指向上述素材）
 ```
 
 `apps/web/public/marketing-reference/` 是 `assets/` 的镜像（Next.js 静态服务根），前端经

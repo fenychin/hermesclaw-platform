@@ -56,7 +56,9 @@ export const AgentUpdateSchema = z.object({
   //           §4.2（SkillBinding 是可进化对象）、§5.4（所有提案须经审批与灰度机制生效）。
   // 配合 .strict() 模式：调用方误传 bindSkills 会被以 "unrecognized_keys" 拒绝，
   // 而非静默剥离（Zod 默认 strip 模式会放过未知字段，无法形成拦截）。
-  bindConnectors: z.array(z.string()).optional(),
+  // v3.44.10-dev：bindConnectors 同步下架（连同 patchAgent 直写一并移除）——
+  // 连接器绑定变更必须走 PUT /api/brain/agents/[id]/connectors 提案审批流，
+  // .strict() 模式下误传将被显式拒绝而非静默直写。
   memoryPermission: z.enum(["read", "read-write", "none"]).optional(),
   harnessVersion: z.string().max(20).optional(),
   automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional(),

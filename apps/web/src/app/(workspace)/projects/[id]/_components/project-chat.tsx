@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
+import { toast } from "sonner";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContext } from "@/hooks/use-project-context";
 import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
@@ -124,6 +125,15 @@ function ProjectChatInner({
   // 空状态快捷工作流表单选中的卡片（复用 /new 主对话框同一套入口模板）
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
+  // @ 快捷调用：输入框输入 @ 弹出智能体列表，选中后随 sendMessage 结构化路由（与 /new 主对话框一致）
+  const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
+  const handlePickAgent = useCallback((agent: { id: string; name: string }) => {
+    setActiveAgentId(agent.id);
+    toast.success(`已调用智能体「${agent.name}」`, {
+      description: "后续消息将由该智能体处理",
+    });
+  }, []);
+
   const input = useUiStore((s) => s.newTopicInput);
   const setInput = useUiStore((s) => s.setNewTopicInput);
   const pendingSystemPrompt = useUiStore((s) => s.newTopicPendingSystemPrompt);
@@ -219,7 +229,7 @@ function ProjectChatInner({
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
     // 技能挂载：与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
     clearNewTopicInput();
   }, [
     input,
@@ -232,6 +242,7 @@ function ProjectChatInner({
     skills,
     connections,
     deepMode,
+    activeAgentId,
   ]);
 
   /**
@@ -472,6 +483,7 @@ function ProjectChatInner({
               onOpenLiveBrowser={handleOpenLiveBrowser}
               deepMode={deepMode}
               onDeepModeChange={setDeepMode}
+              onPickAgent={handlePickAgent}
             />
           </div>
 

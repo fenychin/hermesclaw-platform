@@ -74,6 +74,10 @@ export const AuditAction = {
   CONNECTOR_LEASE_REVOKED: "connector.lease.revoked",
   CONNECTOR_EMAIL_SYNC: "connector.email.sync",
   CONNECTOR_EMAIL_SYNC_FAILED: "connector.email.sync.failed",
+  /** 连接器绑定提案创建（进入审批流；连接器绑定提案服务） */
+  CONNECTOR_BIND_PROPOSAL: "connector.bind.proposal",
+  /** 审批通过后连接器绑定落盘 Agent.bindConnectors（审批→应用闭环审计） */
+  CONNECTOR_BINDING_APPLIED: "connector.binding.applied",
   EMAIL_SENT: "email.sent",
   EMAIL_FAILED: "email.failed",
   EMAIL_TEMPLATE_WARNING: "email.template.warning",
@@ -103,6 +107,13 @@ export const AuditAction = {
 
   // ─── 自动化级别变更 ────────────────────────────────
   AUTOMATION_LEVEL_CHANGE: "automation.level.change",
+
+  // ─── 记忆策略治理 ──────────────────────────────────
+  /** MemoryPolicy 审批通过后落盘 Workspace.memoryPolicy（审批→应用闭环审计） */
+  MEMORY_POLICY_APPLIED: "memory.policy.applied",
+
+  /** 智能体资料字段直写审计（name/role/description/memoryPermission，PATCH /api/agents/[id]） */
+  AGENT_PROFILE_UPDATED: "agent.profile.updated",
 
   // ─── 行业包生命周期 ────────────────────────────────
   INDUSTRY_PACK_INSTALL: "industry.pack.install",

@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { logger } from "@/lib/logger"
-import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import { ApprovalTriggerReason, AuditAction } from "@orrix/agent-os/event-contracts"
 import type { MemoryPolicy } from "@orrix/agent-os/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
 
@@ -276,38 +276,43 @@ export class MemoryPolicyService {
     }
 
     // 4. 更新 Workspace.memoryPolicy（带失败回滚）
-    try {
-      await prisma.workspace.update({
-        where: { id: workspaceId },
-        data: { memoryPolicy: newPolicy as Prisma.InputJsonValue },
-      })
-    } catch (err) {
-      // 失败回滚：写 AuditLog memory.policy.rollback
-      logger.error("[MemoryPolicyService] 策略更新失败，执行回滚审计", {
-        workspaceId,
-        auditTraceId,
-        error: err instanceof Error ? err.message : String(err),
-      })
-      await writeAuditLog({
-        actor,
-        action: "memory.policy.rollback",
-        targetType: "memory_policy",
-        targetId: workspaceId,
-        detail: `策略更新失败，回滚到上一个值 (topK: ${previousPolicy.topK}, retrievalStrategy: ${previousPolicy.retrievalStrategy})`,
-        riskLevel: "medium",
-        workspaceId,
-        workflowRunId: input.workflowRunId,
-        traceId: auditTraceId,
-        contextSnapshot: {
-          previousPolicy,
-          attemptedPolicy: { topK: newTopK, retrievalStrategy: newRetrievalStrategy },
+    // v3.44.08-dev 治理闭环修复：topK 超阈值需审批时，策略落盘延迟到审批通过
+    // （由 approval.ts 钩子调用 applyByApproval 落盘）。修复前此处无条件立即写入，
+    // 审批形同虚设——批准/拒绝均无消费者、拒绝也不回滚（§5.2 L2 语义：人工点按后才执行）。
+    if (approvalStatus !== "pending_approval") {
+      try {
+        await prisma.workspace.update({
+          where: { id: workspaceId },
+          data: { memoryPolicy: newPolicy as Prisma.InputJsonValue },
+        })
+      } catch (err) {
+        // 失败回滚：写 AuditLog memory.policy.rollback
+        logger.error("[MemoryPolicyService] 策略更新失败，执行回滚审计", {
+          workspaceId,
+          auditTraceId,
           error: err instanceof Error ? err.message : String(err),
-        },
-      }).catch(() => {})
+        })
+        await writeAuditLog({
+          actor,
+          action: "memory.policy.rollback",
+          targetType: "memory_policy",
+          targetId: workspaceId,
+          detail: `策略更新失败，回滚到上一个值 (topK: ${previousPolicy.topK}, retrievalStrategy: ${previousPolicy.retrievalStrategy})`,
+          riskLevel: "medium",
+          workspaceId,
+          workflowRunId: input.workflowRunId,
+          traceId: auditTraceId,
+          contextSnapshot: {
+            previousPolicy,
+            attemptedPolicy: { topK: newTopK, retrievalStrategy: newRetrievalStrategy },
+            error: err instanceof Error ? err.message : String(err),
+          },
+        }).catch(() => {})
 
-      throw new Error(
-        `MemoryPolicy 更新失败，已回滚到上一个值: ${err instanceof Error ? err.message : String(err)}`,
-      )
+        throw new Error(
+          `MemoryPolicy 更新失败，已回滚到上一个值: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
     }
 
     // 5. 写审计日志 memory.policy.update
@@ -324,13 +329,17 @@ export class MemoryPolicyService {
       )
     }
     const detail = detailParts.length > 0 ? detailParts.join("; ") : "no changes"
+    const finalDetail =
+      approvalStatus === "pending_approval"
+        ? `${detail}（待审批生效，检查点 ${approvalCheckpointId}）`
+        : detail
 
     await writeAuditLog({
       actor,
       action: "memory.policy.update",
       targetType: "memory_policy",
       targetId: workspaceId,
-      detail,
+      detail: finalDetail,
       riskLevel: newTopK > TOPK_APPROVAL_THRESHOLD ? "medium" : "low",
       workspaceId,
       workflowRunId: input.workflowRunId,
@@ -355,6 +364,66 @@ export class MemoryPolicyService {
       approvalCheckpointId,
       approvalStatus,
     }
+  }
+
+  /**
+   * v3.44.08-dev：审批通过后落盘待生效的 MemoryPolicy（闭环「应用」层）。
+   *
+   * 由 approval.ts decideApprovalCheckpoint 钩子调用（triggerReason=memory.policy.change）。
+   * - 仅当检查点 triggerReason 匹配且 inputSnapshot.newTopK 合法时生效，其余情形静默返回
+   * - 从 inputSnapshot 取 newTopK / retrievalStrategy，与当前策略合并后写入
+   *   （保留 shortTermTtl 等未涉及字段）
+   * - 幂等：重复应用写入相同值
+   * - 拒绝路径无需处理：策略在提交时未被写入（updatePolicy 已延迟落盘）
+   */
+  static async applyByApproval(checkpointId: string, decidedBy: string): Promise<void> {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { workspaceId: true, triggerReason: true, inputSnapshot: true },
+    })
+    if (!checkpoint || checkpoint.triggerReason !== ApprovalTriggerReason.MEMORY_POLICY_CHANGE) {
+      return
+    }
+
+    const snapshot = checkpoint.inputSnapshot as Record<string, unknown> | null
+    const newTopK = typeof snapshot?.newTopK === "number" ? snapshot.newTopK : null
+    if (newTopK === null) return
+    const newRetrievalStrategy =
+      typeof snapshot?.retrievalStrategy === "string" ? snapshot.retrievalStrategy : null
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: checkpoint.workspaceId },
+      select: { memoryPolicy: true },
+    })
+    const currentPolicy = parseMemoryPolicy(workspace?.memoryPolicy)
+    const mergedPolicy: MemoryPolicy = {
+      ...currentPolicy,
+      topK: newTopK,
+      ...(newRetrievalStrategy
+        ? { retrievalStrategy: newRetrievalStrategy as MemoryPolicy["retrievalStrategy"] }
+        : {}),
+    }
+
+    await prisma.workspace.update({
+      where: { id: checkpoint.workspaceId },
+      data: { memoryPolicy: mergedPolicy as Prisma.InputJsonValue },
+    })
+
+    await writeAuditLog({
+      actor: decidedBy,
+      action: AuditAction.MEMORY_POLICY_APPLIED,
+      targetType: "memory_policy",
+      targetId: checkpoint.workspaceId,
+      detail: `MemoryPolicy 审批通过后落盘（topK → ${newTopK}${newRetrievalStrategy ? `，retrievalStrategy → ${newRetrievalStrategy}` : ""}）`,
+      riskLevel: "medium",
+      workspaceId: checkpoint.workspaceId,
+      traceId: typeof snapshot?.auditTraceId === "string" ? snapshot.auditTraceId : undefined,
+      contextSnapshot: {
+        checkpointId,
+        newTopK,
+        retrievalStrategy: newRetrievalStrategy,
+      },
+    })
   }
 }
 

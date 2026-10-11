@@ -13,6 +13,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { applyProposalChangesIfAny, serializeProposal } from "../harness-proposal-service";
 
+// 提案时效性守卫 mock：本文件聚焦 P0-4 应用行为，默认放行
+vi.mock("@/lib/server/harness/proposal-currency", () => ({
+  checkProposalCurrency: vi.fn().mockResolvedValue({ applicable: true }),
+}));
+
 // Mock prisma（applyProposalChangesIfAny 接收 tx 参数，直接 mock tx 对象）
 function createMockTx() {
   const mockFindUnique = vi.fn();

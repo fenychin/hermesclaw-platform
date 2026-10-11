@@ -152,6 +152,21 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
             cannotDo: stringifyJsonField(body.cannotDo),
             statsJson: stringifyJsonField(body.statsJson),
             lastActive: body.lastActive,
+            // v3.44.10-dev：创建时持久化 HarnessConfig（HarnessConfig 形状，与
+            // harness-config-propose 提案 after / HarnessEnginePanel 读取形状一致）。
+            // 修复悬空字段：原实现 buildHarnessBundle 仅用于建 Workflow，harnessConfigJson
+            // 无任何写入来源，Harness 版本 tab 显示的「评估窗口 15 / KPI 阈值」等从未入库。
+            harnessConfigJson: stringifyJsonField({
+              currentVersion: "1.0.0",
+              evolutionEnabled: true,
+              evaluationWindow: 15,
+              evaluationWindowUnit: "tasks",
+              kpiDeviationThresholds: { degradation: -0.12, breakthrough: 0.15 },
+              autoMemoryPatch: { shortTerm: true, midTerm: false, longTerm: false },
+              proposalTriggers: ["kpi_degradation", "failure_pattern", "human_override_spike", "kpi_breakthrough"],
+              maxAutoLevelUpgrade: "L3",
+              requireApprovalFor: ["upgrade_automation_level", "update_automationGate", "longTerm_memory_write"],
+            }),
           },
         }),
       ])

@@ -35,6 +35,9 @@ export const TargetComponentSchema = z.enum([
   "安全护栏",
   "进化调度器",
   "harness_config",
+  // 连接器绑定提案（connector-binding-proposal-service 创建；历史值「连接器策略」保留兼容）
+  "connector_policy",
+  "连接器策略",
 ])
 export type TargetComponent = z.infer<typeof TargetComponentSchema>
 

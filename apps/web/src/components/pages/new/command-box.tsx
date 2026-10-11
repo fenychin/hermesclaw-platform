@@ -23,6 +23,8 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
 import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
+import { detectAgentMention, applyAgentMention, type AgentMentionState } from "@/components/pages/new/agent-mention";
+import { AgentMentionPopover } from "@/components/pages/new/agent-mention-popover";
 
 /**
  * 新话题核心输入组件（3 步闭环版）
@@ -113,6 +115,12 @@ interface CommandBoxProps {
   deepMode?: boolean;
   /** 知识增强变更回调 */
   onDeepModeChange?: (enabled: boolean) => void;
+  /**
+   * @ 快捷调用智能体：用户在输入框输入 @ 选中某个智能体后回调。
+   * 页面层据此设置 activeAgentId，使后续消息结构化路由到该智能体
+   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @名称 前缀替换（装饰性）。
+   */
+  onPickAgent?: (agent: { id: string; name: string }) => void;
 }
 
 /**
@@ -137,6 +145,7 @@ export function CommandBox({
   onOpenLiveBrowser,
   deepMode = false,
   onDeepModeChange,
+  onPickAgent,
 }: CommandBoxProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -277,6 +286,48 @@ export function CommandBox({
   }, [searchModeEnabled, searchDetection.kind, userSearchMode]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // ── @ 快捷调用智能体（mention 状态机） ──
+  // mention：光标处活跃的 @ token（详见 ./agent-mention.ts 触发规则）
+  // ref 镜像：键盘选中发生在 document 捕获监听器内，须绕开闭包过期读最新值
+  const [mention, setMention] = useState<AgentMentionState | null>(null);
+  const mentionRef = useRef<AgentMentionState | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+  const updateMention = useCallback((next: AgentMentionState | null) => {
+    mentionRef.current = next;
+    setMention(next);
+  }, []);
+
+  // 从 DOM 同步 mention 状态（onChange / onSelect / 光标移动后调用，幂等）
+  const syncMention = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    updateMention(detectAgentMention(el.value, el.selectionStart ?? el.value.length));
+  }, [updateMention]);
+
+  // 选中智能体：@token → `@名称 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
+  const handleMentionPick = useCallback(
+    (agent: { id: string; name: string }) => {
+      const m = mentionRef.current;
+      if (!m) return;
+      const { value: nextValue, caret } = applyAgentMention(valueRef.current, m, agent.name);
+      onChange(nextValue);
+      updateMention(null);
+      // 受控值提交后回填光标到替换文本末尾
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
+      onPickAgent?.(agent);
+    },
+    [onChange, onPickAgent, updateMention],
+  );
+
 
   // 已上传附件状态 (不展现在 textarea 内部，以 tag 形式在上方独立展现)
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
@@ -659,12 +710,18 @@ export function CommandBox({
       <textarea
         ref={textareaRef}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          // DOM 值/光标已更新，立即同步 @ mention 状态（含粘贴 @ 触发场景）
+          syncMention();
+        }}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
-        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（点 + 可附加文件或连接器）"}
+        // onSelect 在光标移动（点击/方向键）时同样触发：光标离开 @ token 即关闭浮层
+        onSelect={syncMention}
+        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（输入 @ 调用智能体，点 + 附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(
@@ -675,6 +732,18 @@ export function CommandBox({
           isStreaming && "opacity-60 cursor-not-allowed",
         )}
       />
+
+      {/* @ 快捷调用智能体：向上展开的选择浮层（输入 @ 触发，Esc / 光标离开 token 关闭） */}
+      <AnimatePresence>
+        {mention && (
+          <AgentMentionPopover
+            anchorRef={textareaRef}
+            query={mention.query}
+            onSelect={handleMentionPick}
+            onClose={() => updateMention(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 底部工具栏 */}
       <div className="flex items-center justify-between mt-2">

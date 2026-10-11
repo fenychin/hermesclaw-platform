@@ -1,0 +1,185 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+**/node_modules/
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+**/.next/
+**/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+HermesClaw_VibeCoding_Prompts.md
+REVIEW_REPORT.md
+
+# user uploaded files
+/public/uploads/
+apps/web/public/uploads/
+apps/web/uploads/
+
+# tmp / cache
+/.tmp/
+dev.db
+dev.db-journal
+
+# OpenClaw CLI 状态目录（MCP servers 配置 openclaw.json 持久化于此，运行时产物不入仓）
+/.openclaw-state/
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+.env.local
+.env.production
+.env.test.local
+# 保留测试与服务环境变量示例文件（不含敏感信息）
+!.env.test.example
+!apps/research-service/.env.example
+!apps/vision-ocr-service/.env.example
+
+# Python local environments and generated caches
+**/.venv/
+**/__pycache__/
+*.py[cod]
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# monorepo 包构建产物（由 pnpm build 自动重建）
+packages/*/dist/
+apps/*/.next/
+apps/*/dist/
+
+# turborepo 缓存
+.turbo/
+**/.turbo/
+
+# 数据库文件（严禁提交）
+*.db
+*.db.bak
+*.db.bak-*
+*.sqlite
+*.sqlite3
+dev.db*
+prisma/*.db
+prisma/.db-
+
+# HermesClaw — AI agent artifacts & temp files (auto-generated, do not commit)
+.claude-test-output.log
+*.log
+tmp-*.ts
+tmp-*.js
+*.bak
+*.tmp
+scripts/migrate-once/
+
+# 事故应急一次性产物：预修复数据备份快照与下划线前缀临时脚本（复盘治理 2026-09-07，不入库）
+prisma/_backup-*.json
+prisma/_*.ts
+scripts/_*.sh
+
+# 代码审查导出工具的本地产物（按需生成，不入仓）
+/output/
+output/review-bundle/
+
+# Playwright 测试产物（截图/trace/video 由 CI artifact 上传，不入仓）
+apps/web/test-results/
+
+# Playwright 浏览器缓存 / 临时工作目录（本地运行产物，不入仓）
+.pw-browsers/
+.tmp-pw/
+apps/web/.tmp-pw/
+
+# 本地临时调试与度量产物（.tmp-* 目录，不入仓）
+apps/web/.tmp-*/
+.tmp-shim/
+
+# SSH 蓝绿部署一次性脚本（含服务器拓扑信息，不入仓）
+.tmp-deploy/
+
+# 临时 lint/tsc 调试输出（本地诊断用，不入仓）
+apps/web/lint_*.txt
+apps/web/tsc_*.txt
+apps/web/tsc_output.txt
+
+# 验证产物 JSON（本地按需生成，不入仓）
+artifacts/verification/lint-full-output.json
+
+# P9-1 真实供应商验证产物（真实图片/音频，本地 curl 复核用，不入仓）
+artifacts/verification/p9-real-providers/
+artifacts/verification/p92-real-providers/
+
+# Agent 工作区配置与内部日志（不入库，防凭据/隐私泄露）
+.claude/settings.json
+.workbuddy/
+.trae/
+
+# Python 测试缓存（pytest 本地运行产物，不入仓）
+.pytest_cache/
+**/.pytest_cache/
+
+# TRAE HTML 分享包（本地预览产物，源文档在 docs/，不入仓）
+.trae-html-share-packages/
+
+# 品牌迁移验收报告 HTML 渲染包（源文档在 docs/brand-migration，不入仓）
+/orrix-brand-migration-acceptance-report/
+
+# marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
+industry-packs/marketing-reference/.page-snapshot.html
+
+# ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====
+.git/
+.hg/
+.svn/
+node_modules/
+bower_components/
+jspm_packages/
+__pycache__/
+site-packages/
+venv/
+coverage/
+htmlcov/
+lcov-report/
+cmakefiles/
+cmake-build-*/
+bazel-*/
+pods/
+deriveddata/
+storybook-static/
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+cdk.out/
+*.egg-info/
+*.dist-info/
+eggs/
+pip-wheel-metadata/
+wheels/
+# ----- ↑ 以上为 ZCode 默认排除规则（自定义规则请写在本行下方，不会被同步/恢复改动）-----
+# 自定义规则写在下方（本行提示可删除）

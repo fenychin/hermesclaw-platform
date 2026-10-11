@@ -2,6 +2,8 @@
 # MVP 范围：仅声明模板资产（templates/），不声明 src/ 运行时模块与工作流。
 # templates/ 目录由 content-factory template-pack-loader 直接探测加载，
 # 不属于 IndustryDirectory 九类清单（不侵入 agent-os manifest 契约）。
+# adminOnly: 营销工作室（/growth）未上线，本包模板资产暂不对普通用户曝光——
+# /industry-packs 可用列表仅对全局管理员（User.role === "admin"）可见。
 packId: ecommerce-performance
 id: ecommerce-performance
 name: 电商效能行业包
@@ -34,6 +36,7 @@ directories:
   prompts: false
 languages:
   - zh-CN
+adminOnly: true
 status: active
 createdAt: "2026-09-16T00:00:00Z"
 updatedAt: "2026-09-16T00:00:00Z"

@@ -56,6 +56,7 @@ import {
   buildSettingsConnectorsPath,
   resolveConnectorDeepLink,
 } from "@/lib/connector-deep-link";
+import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
 
 /** 分类中文映射 */
 const CATEGORY_LABEL: Record<ConnectorCategory | "all", string> = {
@@ -392,14 +393,14 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
     () => "",
   );
 
-  // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）——
-  // 用户在 Zoho API Console 终身只登记一条，CRM/Mail/新实例全部复用零登记；
-  // 其他平台维持按实例回调不变。
+  // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）；
+  // 2026-10-12：路径改引前后端共享常量（与 oauth/start、回调路由同一实现），
+  // 杜绝三处硬编码漂移复发「无效的重定向URL」。
   const isZohoConnector =
     connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
   const callbackUrl = origin
     ? isZohoConnector
-      ? `${origin}/api/connectors/zoho-oauth/callback`
+      ? buildZohoUnifiedCallbackUri(origin)
       : `${origin}/api/connectors/${connector.id}/oauth/callback`
     : "";
 
@@ -422,7 +423,7 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
         ) : (
           "第三方平台开发者后台的「Authorized Redirect URI / 回调地址」"
         )}
-        中登记以下地址（须完全一致，含 https 与路径）：
+        中登记以下地址（须与授权时传递的地址完全一致，含协议与路径）：
       </p>
       <div className="bg-accent/40 border-border/60 flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
         <code className="text-foreground font-mono text-[11px] break-all select-all">
@@ -437,6 +438,13 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
           复制
         </button>
       </div>
+      {isZohoConnector && (
+        <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
+          同一个 Zoho Client 从多个入口发起授权时（本地开发 http://localhost:3000 与生产域名），
+          每个入口的完整回调地址都要各自登记一条 —— 只登记生产地址而本地发起授权，
+          Zoho 会报「无效的重定向URL」。
+        </p>
+      )}
       <p className="text-hint text-[11px] leading-relaxed">
         登记后回到此页发起授权，平台会把授权结果重定向回该地址完成自动连接。
         {isZohoConnector && " Zoho 数据中心非美国区时，需管理员在服务端配置 ZOHO_OAUTH_ACCOUNTS_URL（如 https://accounts.zoho.eu）。"}
@@ -611,11 +619,18 @@ function ConnectorDrawer({
         setOauthError("浏览器拦截了弹窗，请允许弹窗后重试");
         return;
       }
+      // 服务端实际使用的 redirect_uri（Zoho 可能被 ZOHO_OAUTH_REDIRECT_URI
+      // 覆盖，以响应为准），用于授权中断时给出「去登记哪条地址」的自愈指引。
+      const startRedirectUri: string | undefined =
+        data?.data?.redirectUri ?? data?.redirectUri;
+      const isZohoConnector =
+        connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
       popup.location.href = authorizeUrl;
       // 监听 OAuth 回调成功通知（同源 postMessage）
       const onMessage = (e: MessageEvent) => {
         if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
           window.removeEventListener("message", onMessage);
+          window.clearInterval(timer);
           handleOAuthSuccess();
         }
       };
@@ -624,6 +639,27 @@ function ConnectorDrawer({
       let attempts = 0;
       const timer = window.setInterval(async () => {
         attempts += 1;
+        // 2026-10-12：弹窗被用户关闭（典型场景：Zoho 报「无效的重定向URL」后
+        // 无路可走）→ 末次核验状态后给出可行动指引，不再静默转圈 120s。
+        if (popup.closed) {
+          window.clearInterval(timer);
+          window.removeEventListener("message", onMessage);
+          const list = await apiClient.getBrainConnectors().catch(() => null);
+          const found = list?.connectors?.find(
+            (c: any) => c.id === connector.id,
+          ) as { status?: string } | undefined;
+          if (found?.status === "connected") {
+            handleOAuthSuccess();
+          } else {
+            setOauthLoading(false);
+            setOauthError(
+              isZohoConnector && startRedirectUri
+                ? `授权未完成（Zoho 侧可能提示「无效的重定向URL」）：请在 Zoho API Console 该 Client 的 Authorized Redirect URIs 中登记 ${startRedirectUri} 后重试。同一 Client 从本地与生产等多个入口授权时，每个入口都要各登记一条。`
+                : "授权窗口已关闭且未完成授权，请重试",
+            );
+          }
+          return;
+        }
         if (attempts > 60) {
           window.clearInterval(timer);
           window.removeEventListener("message", onMessage);

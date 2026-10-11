@@ -245,12 +245,12 @@ describe("Zoho provider（zoho-crm / zoho-mail）", () => {
     expect(url).toContain("https://accounts.zoho.eu/oauth/v2/auth?");
   });
 
-  it("回调 URL：默认 origin + /api/connectors/{id}/oauth/callback，env 覆盖优先", () => {
+  it("回调 URL：默认 origin + 统一回调路径（2026-10-07 起，state 反查连接器），env 覆盖优先", () => {
     vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "1000.TESTCLIENT");
     vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "secret");
     const p = getOAuthProvider("zoho-mail");
     expect(p.getRedirectUri("https://os.acadai.cn", "conn-real-zoho-mail")).toBe(
-      "https://os.acadai.cn/api/connectors/conn-real-zoho-mail/oauth/callback",
+      "https://os.acadai.cn/api/connectors/zoho-oauth/callback",
     );
     vi.stubEnv("ZOHO_OAUTH_REDIRECT_URI", "https://os.acadai.cn/api/connectors/custom/oauth/callback");
     expect(p.getRedirectUri("https://os.acadai.cn", "conn-real-zoho-mail")).toBe(
