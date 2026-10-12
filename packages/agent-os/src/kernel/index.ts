@@ -29,8 +29,8 @@ export type {
 } from './policy'
 
 // Chat Handler
-export { executeChatStream, ChatHandlerError, createSseResponse, hasImageContent } from './handlers/chat-handler'
-export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback, ChatMessageContent, ChatMessageContentPart } from './handlers/chat-handler'
+export { executeChatStream, ChatHandlerError, createSseResponse, hasImageContent, parseMcpToolName, buildMcpToolsDefinition, buildMcpToolsSystemPrompt } from './handlers/chat-handler'
+export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback, ChatMessageContent, ChatMessageContentPart, McpServerToolManifest } from './handlers/chat-handler'
 
 // Task Handler
 export { handleQuickTask, TaskHandlerError } from './handlers/task-handler'

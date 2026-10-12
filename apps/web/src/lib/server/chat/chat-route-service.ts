@@ -18,7 +18,7 @@ import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReason
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
-import { createSseResponse } from "@orrix/agent-os/kernel";
+import { createSseResponse, type McpServerToolManifest } from "@orrix/agent-os/kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
@@ -520,6 +520,19 @@ export async function handleChatPost(
     }
   }
 
+  // MCP 工具清单（2026-10-12 MCP 执行面立项）：发现工作空间已注册 MCP Server 的工具。
+  // 非阻断：预算内未完成的发现走缓存/空清单 + 后台补偿，绝不拖慢对话首 token。
+  let mcpToolsManifest: McpServerToolManifest[] = [];
+  try {
+    const { getMcpToolsManifest } = await import("@/lib/server/mcp-executor");
+    mcpToolsManifest = await getMcpToolsManifest(ctx.workspaceId);
+  } catch (err) {
+    logger.warn("[chat/route] MCP 工具清单发现失败（按无 MCP 工具继续）", {
+      workspaceId: ctx.workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   return createSseResponse(
     {
       ...p, workspaceId: ctx.workspaceId, industryId: ctx.industryId,
@@ -527,6 +540,7 @@ export async function handleChatPost(
       capsuleId: resolvedCapsuleId, projectId: p.projectId ?? undefined, tenantId: ctx.workspaceId,
       liveBrowserSessionId: p.liveBrowserSessionId, agentId: p.agentId ?? undefined, agentConfig,
       deliverableIntent,
+      mcpToolsManifest,
     },
     {
       openStream: (o: any, od: any) => {
@@ -710,6 +724,21 @@ export async function handleChatPost(
           }).catch((auditErr) => { logger.warn("[chat/route] plugin install audit 失败", { error: auditErr instanceof Error ? auditErr.message : String(auditErr) }); });
           return JSON.stringify({ ok: false, stage: "installed", error: msg });
         }
+      },
+
+      // MCP 工具（2026-10-12 MCP 执行面立项）：执行已注册 MCP Server 的工具
+      // （/brain/mcp 注册面 ADMIN 把关；执行经 HermesMCPClient 门禁/审计/回执全链复用）
+      invokeMcpTool: async ({ server, toolName, args }) => {
+        console.log(`[chat-route] invokeMcpTool: server=${server}, toolName=${toolName}`)
+        const { callMcpToolForChat } = await import("@/lib/server/mcp-executor");
+        return callMcpToolForChat({
+          workspaceId: ctx.workspaceId,
+          serverName: server,
+          toolName,
+          args,
+          taskId: resolvedTaskId,
+          traceId,
+        });
       },
 
       onComplete: async (content: string) => {

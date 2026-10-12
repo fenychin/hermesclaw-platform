@@ -68,6 +68,15 @@ function formatStars(n: number): string {
   return String(n);
 }
 
+/**
+ * MCP 类插件判定（2026-10-12 文案修正）：名称含 MCP 或标签/分类为 mcp。
+ * 这类插件安装产物只是「使用说明技能」，真实数据读写还必须由管理员在
+ * /brain/mcp 注册对应 MCP Server 并配置凭据后，对话工具循环才能调用。
+ */
+function isMcpPlugin(p: { name: string; tags: string[]; category: string }): boolean {
+  return p.category === "mcp" || p.tags.some((t) => t.toLowerCase() === "mcp") || /\bmcp\b/i.test(p.name);
+}
+
 function PluginCard({
   plugin,
   bound,
@@ -98,6 +107,15 @@ function PluginCard({
               <span className="text-foreground font-semibold text-sm leading-tight truncate">
                 {plugin.name}
               </span>
+              {isMcpPlugin(plugin) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
+                  title="安装产物为使用说明技能；真实数据读写需管理员在「脑中枢 → MCP」注册对应服务并配置凭据"
+                >
+                  <Plug className="size-2.5" />
+                  需 MCP 接入
+                </span>
+              )}
               {plugin.trust &&
                 (isCommunity ? (
                   <span
@@ -628,7 +646,9 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
           open={true}
           title="确认安装"
           message={
-            confirmInstall.trust?.trust === "community"
+            isMcpPlugin(confirmInstall)
+              ? `即将安装插件「${confirmInstall.name}」。注意：安装产物是该工具的「使用说明技能」，安装挂载后智能体知道如何使用它，但不能直接读写外部数据。真实接入需要管理员前往「脑中枢 → MCP」注册 ${confirmInstall.name.replace(/\s*MCP\s*/i, " ")} 服务并配置凭据（如 Notion Integration Token），完成后对话中即可真实调用。确认继续安装？`
+              : confirmInstall.trust?.trust === "community"
               ? `即将安装社区插件「${confirmInstall.name}」。${confirmInstall.trust.hint}它将注入当前工作空间技能库（可插拔、可卸载），确认继续？`
               : `即将安装插件「${confirmInstall.name}」。它将注入当前工作空间技能库（可插拔、可卸载），供智能体调用，确认继续？`
           }

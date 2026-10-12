@@ -332,6 +332,23 @@ export interface ChatHandlerDeps {
     toolName: string;
     args: Record<string, unknown>;
   }) => Promise<string>;
+
+  /**
+   * 执行 MCP 工具调用（可选，由 apps/web chat-route-service 注入；2026-10-12 MCP 执行面立项）。
+   *
+   * 当此回调与 input.mcpToolsManifest 同时存在时，handler 启用 MCP 工具闭环：
+   *   - 工具定义来自 mcpToolsManifest（由 route 侧经 HermesMCPClient tools/list 发现并缓存）
+   *   - LLM 返回 mcp__<server>__<tool> tool_call 时调用此回调执行
+   *   - 执行面（apps/web mcp-executor）负责：注册表寻址、spawn、门禁/审计/回执（B 套既有治理）
+   *
+   * 回调返回工具结果字符串（JSON），失败时抛出异常（handler 捕获后作为错误 tool 结果降级）。
+   * 未注入或 manifest 为空时不启用 MCP 工具（向后兼容）。
+   */
+  invokeMcpTool?: (params: {
+    server: string;
+    toolName: string;
+    args: Record<string, unknown>;
+  }) => Promise<string>;
 }
 
 // ==============================
@@ -409,6 +426,14 @@ export interface ChatInput {
    * 缺失/未注入 invokeBrowserTool 时按"无工具"模式处理（向后兼容）。
    */
   liveBrowserSessionId?: string;
+
+  /**
+   * MCP 工具清单（可选，由 route 侧发现并传入；2026-10-12 MCP 执行面立项）。
+   *
+   * 与 deps.invokeMcpTool 同时存在时启用 MCP 工具闭环。kernel 不做工具发现
+   * （不依赖 apps/web 的注册表），只按清单注入 tools 定义与分发 tool_calls。
+   */
+  mcpToolsManifest?: McpServerToolManifest[];
 
   /**
    * 交付型意图信号（FIND-02 修复 2026-09-07，可选）。
@@ -1066,6 +1091,105 @@ export const PLUGIN_TOOLS_SYSTEM_PROMPT = `
 - 一个仓库链接只安装一次；工具返回 alreadyInstalled/reinstalled 时告知用户无需重复安装。
 `;
 
+// ==============================
+// MCP 工具族（外部 MCP Server 工具闭环，2026-10-12 MCP 执行面立项）
+// ==============================
+
+/** 单个已注册 MCP Server 的工具清单条目（route 侧发现后传入） */
+export interface McpServerToolManifest {
+  /** MCP Server 注册名（/brain/mcp 注册表中的 name） */
+  server: string;
+  /** 工具清单（来自 B 套 HermesMCPClient tools/list） */
+  tools: Array<{
+    name: string;
+    description?: string;
+    inputSchema?: Record<string, unknown>;
+  }>;
+}
+
+/** MCP 工具名前缀（LLM tool_call 命名空间：mcp__<server>__<tool>） */
+const MCP_TOOL_PREFIX = "mcp__";
+
+/** 解析 MCP 命名空间工具名；非 MCP 工具名返回 null */
+export function parseMcpToolName(
+  name: string,
+): { server: string; toolName: string } | null {
+  if (!name.startsWith(MCP_TOOL_PREFIX)) return null;
+  const rest = name.slice(MCP_TOOL_PREFIX.length);
+  const sep = rest.indexOf("__");
+  if (sep <= 0 || sep === rest.length - 2) return null;
+  return { server: rest.slice(0, sep), toolName: rest.slice(sep + 2) };
+}
+
+/**
+ * 按 manifest 构建 MCP 工具定义（OpenAI 兼容格式）。
+ * 工具名统一加 mcp__<server>__ 前缀避免与浏览器/插件工具及彼此冲突；
+ * 描述前缀 [server] 帮助 LLM 区分来源。
+ */
+export function buildMcpToolsDefinition(
+  manifest: McpServerToolManifest[],
+): Array<Record<string, unknown>> {
+  const defs: Array<Record<string, unknown>> = [];
+  for (const entry of manifest) {
+    for (const t of entry.tools) {
+      defs.push({
+        type: "function" as const,
+        function: {
+          name: `${MCP_TOOL_PREFIX}${entry.server}__${t.name}`,
+          description: `[MCP:${entry.server}] ${t.description ?? t.name}`,
+          parameters:
+            t.inputSchema && Object.keys(t.inputSchema).length > 0
+              ? t.inputSchema
+              : { type: "object", properties: {} },
+        },
+      });
+    }
+  }
+  return defs;
+}
+
+/** 单 Server 工具数上限（防注册表异常注入超长清单撑爆上下文） */
+const MCP_MAX_TOOLS_PER_SERVER = 30;
+
+/**
+ * MCP tools system prompt（按 manifest 动态生成）。
+ *
+ * 关键约束：
+ * - 仅用户请求涉及外部数据/动作时调用，闲聊禁止
+ * - 参数必须符合工具 schema，禁止编造必填参数
+ * - 结果必须基于工具真实返回，禁止编造；失败如实转述
+ * - 写操作（创建/更新/发送类）须在对话中已获得用户明确意图才执行
+ */
+export function buildMcpToolsSystemPrompt(
+  manifest: McpServerToolManifest[],
+): string {
+  const lines: string[] = [];
+  for (const entry of manifest) {
+    const tools = entry.tools.slice(0, MCP_MAX_TOOLS_PER_SERVER);
+    const toolLines = tools
+      .map((t) => `   - ${t.name}: ${t.description ?? "（无描述）"}`)
+      .join("\n");
+    lines.push(`${entry.server}（共 ${tools.length} 个工具）:\n${toolLines}`);
+  }
+  return `
+
+== MCP 外部工具（可用）==
+
+你可以通过 MCP 工具直接操作以下已接入的外部服务（读写真实数据）：
+
+${lines.join("\n\n")}
+
+调用方式：工具已以 mcp__<服务名>__<工具名> 形式注入，需要时直接发起工具调用。
+
+### 关键使用规则（不可违反）
+- 仅当用户的请求确实需要访问/操作上述外部服务时才调用（如查询 Notion 页面、写入会议纪要）；日常问答、与外部服务无关的任务禁止调用。
+- 参数必须符合工具的参数定义；缺少必填参数时先向用户询问，禁止编造参数值。
+- 工具返回结果后，基于真实返回回答用户；调用失败时如实转述错误原因，禁止编造成功结果。
+- 创建/更新/发送类写操作，必须在当前对话中已有用户明确意图（如"把这段写进 Notion"）才执行；先读取确认目标存在，再执行写入。
+- 用户未指明目标（页面/数据库）时，先用搜索类工具查找候选，再与用户确认，禁止盲写。
+`;
+}
+
 /**
  * HTML/演示文稿生成质量约束（始终注入 system）。
  *
@@ -1395,10 +1519,15 @@ export async function executeChatStream(
   );
   // 外部技能安装工具：注入 invokePluginTool 即启用（不依赖浏览器会话）
   const enablePluginTools = Boolean(deps.invokePluginTool);
+  // MCP 工具：invokeMcpTool + 非空 manifest 同时存在时启用（2026-10-12 MCP 执行面立项）
+  const mcpManifest = (input.mcpToolsManifest ?? []).filter(
+    (m) => m.tools.length > 0,
+  );
+  const enableMcpTools = Boolean(deps.invokeMcpTool) && mcpManifest.length > 0;
   // 任一工具启用即进入工具循环
-  const enableAnyTools = enableBrowserTools || enablePluginTools;
+  const enableAnyTools = enableBrowserTools || enablePluginTools || enableMcpTools;
   // 诊断日志（2026-07-24）：确认 enableBrowserTools 状态
-  console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
+  console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, enableMcpTools=${enableMcpTools}(servers=${mcpManifest.length}), hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
 
   // 启用工具时追加对应 tools system prompt
   // P1 修复（2026-07-26）：基于 fullSystemWithAgent 装配，保留 AGENT_BOUNDARY 块
@@ -1411,12 +1540,14 @@ export async function executeChatStream(
     fullSystemWithAgent +
     (shouldInjectHtmlGenerationPrompt(input) ? HTML_GENERATION_SYSTEM_PROMPT : "") +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
-    (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "");
+    (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "") +
+    (enableMcpTools ? buildMcpToolsSystemPrompt(mcpManifest) : "");
 
-  // 合并工具定义：浏览器工具 + 外部技能安装工具
+  // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具
   const toolsDefinition = [
     ...(enableBrowserTools ? BROWSER_TOOLS_DEFINITION : []),
     ...(enablePluginTools ? PLUGIN_TOOLS_DEFINITION : []),
+    ...(enableMcpTools ? buildMcpToolsDefinition(mcpManifest) : []),
   ];
 
   // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
@@ -1564,10 +1695,13 @@ export async function executeChatStream(
 
       // 2. 逐个执行工具并追加 tool 结果消息
       for (const tc of pendingToolCalls) {
-        // 工具分发：外部技能安装工具走 invokePluginTool；其余走 invokeBrowserTool（浏览器工具）
+        // 工具分发：外部技能安装工具走 invokePluginTool；MCP 命名空间工具走 invokeMcpTool；
+        // 其余走 invokeBrowserTool（浏览器工具）
         const isPluginTool = PLUGIN_TOOL_NAMES.has(tc.name) && deps.invokePluginTool;
+        const mcpTarget = parseMcpToolName(tc.name);
+        const isMcpTool = Boolean(mcpTarget && deps.invokeMcpTool);
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
-        if (!isPluginTool) {
+        if (!isPluginTool && !isMcpTool) {
           enqueue(`data: ${JSON.stringify({
             type: "browser_tool_start",
             tool: tc.name,
@@ -1580,11 +1714,17 @@ export async function executeChatStream(
                 toolName: tc.name,
                 args: tc.arguments,
               })
-            : await deps.invokeBrowserTool!({
-                sessionId: input.liveBrowserSessionId!,
-                toolName: tc.name,
-                args: tc.arguments,
-              });
+            : isMcpTool
+              ? await deps.invokeMcpTool!({
+                  server: mcpTarget!.server,
+                  toolName: mcpTarget!.toolName,
+                  args: tc.arguments,
+                })
+              : await deps.invokeBrowserTool!({
+                  sessionId: input.liveBrowserSessionId!,
+                  toolName: tc.name,
+                  args: tc.arguments,
+                });
           // 工具结果长度上限（2026-09-01 上下文治理）：30 轮循环 × 多工具，
           // loopMessages 中的 role:"tool" 消息无上限增长。超过总预算时把最旧的工具
           // 结果替换为截断占位（保留最新结果完整），防上下文无界膨胀推高 token 成本。
@@ -1612,7 +1752,7 @@ export async function executeChatStream(
           } as (typeof loopMessages)[number]);
         }
         // Phase 5.8：推送 browser_tool_end 帧（前端据此关闭呼吸边框）— 仅浏览器工具
-        if (!isPluginTool) {
+        if (!isPluginTool && !isMcpTool) {
           enqueue(`data: ${JSON.stringify({ type: "browser_tool_end" })}\n\n`);
         }
       }
