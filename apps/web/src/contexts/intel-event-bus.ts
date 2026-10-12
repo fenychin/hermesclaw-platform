@@ -29,6 +29,14 @@ export type IntelEventBusStatus =
   | "reconnecting"
   | "fallback-polling";
 
+// P2-3 修复：从公共模块导入重连常量
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
+} from "@/lib/streaming-constants";
+import { IntelSSEEventSchema } from "@orrix/agent-os/event-contracts";
+
 class IntelEventBus {
   private listeners = new Map<string, Set<EventHandler>>();
   private sseController: AbortController | null = null;
@@ -37,9 +45,6 @@ class IntelEventBus {
 
   // ─── 重连控制 ──────────────────────────────────────────────
   private reconnectAttempt = 0;
-  private readonly MAX_RECONNECT_ATTEMPTS = 6;
-  private readonly RECONNECT_BASE_MS = 1000;
-  private readonly RECONNECT_MAX_MS = 30_000;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ─── polling fallback ─────────────────────────────────────
@@ -78,6 +83,7 @@ class IntelEventBus {
   /** 同步连接状态到 Zustand store */
   private syncToStore(status: IntelEventBusStatus): void {
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- 规避与 store 的循环依赖，且 store 运行时可选（不可用时静默降级），必须惰性 require
       const { useIndustryIntelStore } = require("@/stores/industry-intel-store");
       const store = useIndustryIntelStore.getState?.();
       if (store?.setSSEStatus) {
@@ -213,18 +219,27 @@ class IntelEventBus {
 
             if (dataStr) {
               try {
-                const parsed = JSON.parse(dataStr);
-                const type = (parsed.eventType as string) ?? eventType;
-                if (type) {
-                  this.emit(type, parsed);
-                  // 同时发射简化别名
-                  if (type === "intel.flow.tick") this.emit("flow.tick", parsed);
-                  if (type === "intel.signal.detected") this.emit("signal", parsed);
-                  if (type === "intel.topology.updated") this.emit("topology", parsed);
-                  if (type === "intel.alert.tactical") this.emit("alert", parsed);
-                  if (type === "intel.agent.heartbeat") this.emit("heartbeat", parsed);
-                  if (type === "intel.evolution.proposal-created") this.emit("proposal", parsed);
+                const raw = JSON.parse(dataStr);
+                // P3 修复：通过 zod schema 校验 SSE 帧，防止脏数据污染前端状态
+                const result = IntelSSEEventSchema.safeParse(raw);
+                if (!result.success) {
+                  const type = (raw?.eventType as string) ?? eventType ?? "unknown";
+                  console.warn("[IntelEventBus] SSE 帧校验失败，已跳过", {
+                    eventType: type,
+                    issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+                  });
+                  continue;
                 }
+                const parsed = result.data;
+                const type = parsed.eventType;
+                this.emit(type, parsed);
+                // 同时发射简化别名
+                if (type === "intel.flow.tick") this.emit("flow.tick", parsed);
+                if (type === "intel.signal.detected") this.emit("signal", parsed);
+                if (type === "intel.topology.updated") this.emit("topology", parsed);
+                if (type === "intel.alert.tactical") this.emit("alert", parsed);
+                if (type === "intel.agent.heartbeat") this.emit("heartbeat", parsed);
+                if (type === "intel.evolution.proposal-created") this.emit("proposal", parsed);
               } catch { /* 解析失败跳过 */ }
             }
           }
@@ -245,15 +260,15 @@ class IntelEventBus {
   /** 指数退避重连 */
   private scheduleReconnect(): void {
     if (!this.mounted) return;
-    if (this.reconnectAttempt >= this.MAX_RECONNECT_ATTEMPTS) {
+    if (this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
       this.fallbackToPolling();
       return;
     }
 
     this.reconnectAttempt++;
     const delay = Math.min(
-      this.RECONNECT_BASE_MS * 2 ** (this.reconnectAttempt - 1),
-      this.RECONNECT_MAX_MS,
+      RECONNECT_BASE_MS * 2 ** (this.reconnectAttempt - 1),
+      RECONNECT_MAX_MS,
     );
     // 加随机抖动 ±25%
     const jitter = delay * (0.75 + Math.random() * 0.5);
@@ -261,7 +276,7 @@ class IntelEventBus {
     this.setStatus("reconnecting");
 
     console.log(
-      `[IntelEventBus] 重连 ${this.reconnectAttempt}/${this.MAX_RECONNECT_ATTEMPTS} ` +
+      `[IntelEventBus] 重连 ${this.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} ` +
       `— ${Math.round(jitter / 1000)}s 后`,
     );
 
@@ -272,7 +287,11 @@ class IntelEventBus {
     }, jitter);
   }
 
-  /** 降级到 polling 模式（30s 间隔） */
+  /**
+   * 降级到 polling 模式（30s 间隔）
+   * P1 修复：原实现 emit "polling-update" 无消费者订阅，且读 json.data.logs 但 route 返回 { items, total, limit }。
+   * 改为 emit "proposal" 事件（Panel5 已订阅），用 json.data.items 作为 payload。
+   */
   private fallbackToPolling(): void {
     console.warn(
       `[IntelEventBus] SSE 重连 ${this.reconnectAttempt} 次失败，降级到 polling 模式（30s）`,
@@ -285,12 +304,14 @@ class IntelEventBus {
         this.stopPolling();
         return;
       }
-      // 通过 REST API 轮询最新数据
-      fetch("/api/v1/harness/evolution-log?limit=5")
+      // P1 修复：fetch evolution-proposals，emit "proposal" 事件（Panel5 已订阅）
+      fetch("/api/v1/harness/evolution-proposals?limit=5")
         .then((r) => r.json().catch(() => null))
         .then((json) => {
-          if (json?.data?.logs?.length) {
-            this.emit("polling-update", { logs: json.data.logs });
+          const items = json?.data?.items;
+          if (Array.isArray(items) && items.length > 0) {
+            // emit "proposal" 事件，与 SSE intel.evolution.proposal-created 同一订阅通道
+            this.emit("proposal", { proposals: items, source: "polling" });
           }
         })
         .catch(() => { /* 静默 */ });

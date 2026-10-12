@@ -14,6 +14,7 @@ import {
   mockQuotations,
   mockExchangeRates,
 } from '../apps/web/src/lib/server/__mocks__/mock-data'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const adapter = new PrismaBetterSqlite3({
   url: process.env['DATABASE_URL'] ?? 'file:./dev.db',
@@ -76,7 +77,7 @@ async function main() {
       console.log(`  🔄 ${r.pair}（已更新）`)
     } else {
       await prisma.exchangeRate.create({
-        data: { id: r.id, workspaceId: 'default', pair: r.pair, value: r.value, change24h: r.change24h },
+        data: { id: r.id, workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, pair: r.pair, value: r.value, change24h: r.change24h },
       })
       console.log(`  ✅ ${r.pair}（新建）`)
     }

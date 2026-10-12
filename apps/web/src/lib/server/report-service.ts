@@ -8,26 +8,10 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { selectModel } from "@/lib/server/model-router"
-import { callAnthropicText } from "@/lib/server/llm-provider"
+import { callLlmText, type LlmProvider } from "@/lib/server/llm-provider"
 
 export type ReportType = "MORNING" | "EVENING" | "WEEKLY"
 const REPORT_TYPE_LABEL: Record<ReportType, string> = { MORNING: "晨报", EVENING: "晚报", WEEKLY: "周报" }
-const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
-
-async function callDeepSeekText(systemPrompt: string, userPrompt: string, model: string): Promise<string> {
-  const apiKey = process.env.DEEPSEEK_API_KEY
-  if (!apiKey) throw new Error("DEEPSEEK_API_KEY 未配置")
-  const res = await fetch(DEEPSEEK_CHAT_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, max_tokens: 1024, temperature: 0.7, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }] }),
-  })
-  if (!res.ok) throw new Error(`DeepSeek 请求失败 (${res.status})`)
-  const data = (await res.json()) as any
-  const content = data.choices?.[0]?.message?.content
-  if (!content) throw new Error("DeepSeek 未返回内容")
-  return content
-}
 
 export class ReportServiceError extends Error {
   constructor(public readonly httpStatus: number, message: string) { super(message); this.name = "ReportServiceError" }
@@ -58,10 +42,10 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
       prisma.workflowRun.findMany({ where: { workspaceId: input.workspaceId, startedAt: { gte: new Date(Date.now() - 7 * 86400_000) } }, select: { status: true } }),
       prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false, priority: "high" } }),
     ])
-    intelTitles = intelItems.map((i: any) => i.title)
+    intelTitles = intelItems.map((i) => i.title)
     inquiryCount = inquiries; pendingTasks = pendingTaskCount; urgentCount = urgentInquiries
-    const completed = workflowRuns.filter((r: any) => r.status === "completed").length
-    const failed = workflowRuns.filter((r: any) => r.status === "failed").length
+    const completed = workflowRuns.filter((r) => r.status === "completed").length
+    const failed = workflowRuns.filter((r) => r.status === "failed").length
     workflowSummary = `本周执行 ${workflowRuns.length} 次，成功 ${completed} 次，失败 ${failed} 次`
   } catch (e) {
     logger.error("[report-service] 数据采集失败", { error: e instanceof Error ? e.message : "未知错误" })
@@ -84,9 +68,16 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
   let content: string
   try {
     const decision = await selectModel({ taskType: "analysis", riskLevel: "low", estimatedTokens: 500, workspaceId: input.workspaceId })
-    content = decision.provider === "anthropic"
-      ? await callAnthropicText({ systemPrompt, userPrompt, model: decision.model, maxTokens: 1024 })
-      : await callDeepSeekText(systemPrompt, userPrompt, decision.model)
+    // 2026-09-01 收敛到共享层 callLlmText：此前自拼 DeepSeek fetch 无超时/无 signal，
+    // 上游挂起时可无限等待；callLlmText 各分支自带 120s AbortSignal.timeout 兜底。
+    content = await callLlmText({
+      provider: decision.provider as LlmProvider,
+      model: decision.model,
+      systemPrompt,
+      userPrompt,
+      maxTokens: 1024,
+      workspaceId: input.workspaceId,
+    })
   } catch (e) {
     logger.error("[report-service] LLM 调用失败", { error: e instanceof Error ? e.message : "未知错误" })
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `LLM 调用失败: ${e instanceof Error ? e.message : "未知错误"}` })

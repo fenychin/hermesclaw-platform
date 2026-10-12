@@ -1,0 +1,191 @@
+{
+  "shell": {
+    "sidebar": {
+      "expand": "展开侧边栏",
+      "collapse": "收起侧边栏",
+      "close": "关闭侧边栏",
+      "feedbackAria": "意见反馈",
+      "feedbackHint": "提交问题或建议"
+    },
+    "nav": {
+      "chat": { "label": "新对话", "desc": "快速发起需求、对话与任务的超级入口" },
+      "spaces": { "label": "空间", "desc": "面向客户 / 订单 / 市场的 AI 工作单元" },
+      "automations": { "label": "自动化", "desc": "定时任务、执行历史与任务模板的控制面" },
+      "agents": { "label": "智能体", "desc": "管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态" },
+      "brain": { "label": "智慧大脑", "desc": "记忆、技能与连接器的控制面中枢" },
+      "contentFactory": { "label": "营销工作室", "desc": "将任何产品转化为可直接发布的内容：模板复刻 → 生成 → 审批 → 发布" },
+      "recent": { "label": "最近", "desc": "继续最近的对话、项目、任务与文件" },
+      "approvals": { "label": "审批", "desc": "任务拦截审批与 Harness 升级提案" },
+      "settings": { "label": "设置", "desc": "企业、团队、模型路由与升级审批" }
+    },
+    "brainChildren": {
+      "memory": "记忆体",
+      "knowledgeHub": "知识中心",
+      "skills": "技能",
+      "plugins": "插件",
+      "connectors": "连接器",
+      "mcp": "MCP 服务",
+      "industryPacks": "行业包"
+    },
+    "growth": {
+      "workspace": "工作台",
+      "projects": "项目管理",
+      "assets": "素材库",
+      "publishing": "发布中心",
+      "monitor": "流量监测"
+    },
+    "recent": {
+      "title": "最近",
+      "search": "搜索历史对话",
+      "types": {
+        "conversation": "对话",
+        "task": "任务",
+        "project": "项目",
+        "file": "文件",
+        "upgrade": "报告"
+      },
+      "chipCollapse": "收起{type}记录",
+      "chipExpand": "展开{type}记录",
+      "loading": "加载中…",
+      "loadFailed": "加载失败",
+      "emptyAll": "暂无可显示的记录",
+      "emptyFiltered": "无匹配记录",
+      "seeAll": "查看全部 →",
+      "seeAllMore": "还有 {count} 条 · 查看全部 →"
+    },
+    "topbar": {
+      "openMenu": "打开菜单",
+      "retryToast": "已请求重试连接 EventStream…",
+      "dotAria": "ORRIX Edge 实时流状态：{status}（点击查看详情）",
+      "panelDialogLabel": "ORRIX Edge 实时流连接状态",
+      "panelTitle": "ORRIX Edge 实时流",
+      "panelStatusLabel": "状态：",
+      "retry": "重试连接",
+      "resetBackoff": "重置退避",
+      "manage": "管理连接",
+      "bellAria": "审批通知",
+      "bellAriaCount": "审批通知（{count} 项待处理）",
+      "bellTitle": "审批通知",
+      "bellTitleCount": "{count} 项待审批",
+      "status": {
+        "unknown": { "label": "未知", "desc": "尚未获取 ORRIX Edge 实时流状态。" },
+        "connected": { "label": "已连接", "desc": "ORRIX Edge 实时流运行中，事件正常推送。" },
+        "connecting": { "label": "连接中", "desc": "正在与 ORRIX Edge Gateway 建立事件流连接……" },
+        "reconnecting": { "label": "重连中", "desc": "连接中断后正在自动重连，事件可能延迟到达。" },
+        "fallback-polling": { "label": "轮询降级", "desc": "实时流降级为轮询模式（基础体验可保证，实时性下降）。" },
+        "disconnected": { "label": "已断开", "desc": "ORRIX Edge 实时流已断开，新事件不会主动推送，需手动检查连接。" },
+        "idle": { "label": "未激活", "desc": "当前不在 Agent 会话页面，全局事件流未激活（设置/管理类页面不依赖它）。" }
+      }
+    },
+    "account": {
+      "title": "账户菜单",
+      "freePlan": "免费版",
+      "proPlan": "专业版",
+      "enterprisePlan": "企业版",
+      "freeBadge": "免费",
+      "proBadge": "专业",
+      "enterpriseBadge": "企业",
+      "pointsText": "积分",
+      "subPoints": "订阅积分",
+      "dailyPoints": "每日奖励积分",
+      "fallbackUser": "账户",
+      "testCenter": "测试中心",
+      "inviteManagement": "邀约管理",
+      "userFeedback": "用户反馈",
+      "settings": "设置",
+      "rewards": "推荐奖励",
+      "language": "语言",
+      "docs": "文档",
+      "logout": "退出登录",
+      "login": "登录",
+      "back": "返回"
+    }
+  },
+  "settings": {
+    "title": "设置中心",
+    "close": "关闭设置",
+    "loading": "加载中...",
+    "plan": {
+      "free": "免费",
+      "pro": "专业",
+      "enterprise": "企业"
+    },
+    "groups": {
+      "account": "账户与计费",
+      "agentsIntegrations": "智能体与集成",
+      "governance": "治理与审计"
+    },
+    "items": {
+      "profile": "个人资料",
+      "preferences": "偏好设置",
+      "usage": "用量管理",
+      "billing": "订阅管理",
+      "security": "安全设置",
+      "models": "模型路由",
+      "automation": "自动化等级",
+      "connectors": "连接器授权",
+      "channels": "渠道",
+      "imChannels": "IM 渠道",
+      "mcp": "MCP Servers",
+      "capabilities": "能力注册表",
+      "industryPacks": "行业包管理",
+      "browserProfiles": "浏览器画像",
+      "kanban": "协作看版",
+      "topK": "topK 检索",
+      "skillDrafts": "自学习草稿",
+      "harness": "Harness 审批",
+      "audit": "审计日志"
+    }
+  },
+  "preferences": {
+    "title": "偏好设置",
+    "subtitle": "定制您的主题外观、默认工作空间及通知触发频率",
+    "appearance": {
+      "heading": "主题外观",
+      "dark": "深色模式",
+      "darkDesc": "经典极客深色",
+      "light": "浅色模式",
+      "lightDesc": "柔和明亮浅色",
+      "system": "跟随系统",
+      "systemDesc": "智能自适应"
+    },
+    "interface": {
+      "heading": "界面与运行域",
+      "language": "界面语言",
+      "defaultWorkspace": "默认工作空间",
+      "noWorkspace": "暂无可用工作区",
+      "selectWorkspace": "请选择默认工作区",
+      "noWorkspaceHint": "当前账号未归属任何工作区，请联系管理员或重新登录以初始化默认工作区"
+    },
+    "notifications": {
+      "heading": "通知频次",
+      "email": "邮件推送订阅",
+      "system": "系统控制台实时通知",
+      "taskCompleted": "任务完成通知",
+      "taskCompletedDesc": "当智能体结束执行向您发送汇总",
+      "workflowFailed": "工作流故障警报",
+      "workflowFailedDesc": "当节点超时、权限缺失触发中断",
+      "approvalPending": "审批待处理提示",
+      "approvalPendingDesc": "L3高危动作等待您授权时",
+      "weeklySummary": "每周运营简报",
+      "weeklySummaryDesc": "聚合KPI表现与进化成果",
+      "approvalRequest": "审批请求",
+      "approvalRequestDesc": "右侧面板闪烁",
+      "proposalGenerated": "提案生成",
+      "proposalGeneratedDesc": "Canary灰度就绪",
+      "connectorFailure": "连接器故障",
+      "connectorFailureDesc": "需要重新认证"
+    },
+    "save": "保存偏好设置",
+    "saving": "正在保存...",
+    "success": "偏好设置保存成功",
+    "saveFailed": "保存失败，请稍后重试",
+    "loadFailed": "拉取数据失败",
+    "workspaceLoadFailed": "获取工作区列表失败",
+    "languageOptions": {
+      "zh-CN": "简体中文 (Simplified Chinese)",
+      "en-US": "English (US)",
+      "zh-TW": "繁體中文 (Traditional Chinese)"
+    }
+  }
+}

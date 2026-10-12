@@ -1,0 +1,45 @@
+id: outbound
+title: 主动获客工作流
+description: ICP 定义 → 线索研究 → 评分 → 草稿 → 审批 → 测试邮件 → 评估
+steps:
+  - id: step-validate-input
+    title: 校验输入
+    description: 校验 complianceProfileId 与知识证据引用是否齐备，缺失即拒绝
+    status: pending
+    inputs:
+      - key: compliance_profile_id
+        label: 合规配置
+        type: text
+        required: true
+      - key: knowledge_evidence_refs
+        label: 知识证据引用
+        type: textarea
+        required: true
+  - id: step-research-prospects
+    title: 研究线索
+    description: 通过已批准数据源研究目标线索（≤20 条）
+    status: pending
+  - id: step-score-prospects
+    title: AI 评分
+    description: 可解释评分（分数/理由/风险标签/证据引用）
+    status: pending
+  - id: step-approve-prospect-list
+    title: 审批线索清单
+    description: 人工审批线索清单（SALES_MANAGER）
+    status: pending
+  - id: step-generate-outreach-draft
+    title: 生成外展草稿
+    description: 证据锚定的个性化外展草稿，可人工编辑 + diff
+    status: pending
+  - id: step-approve-test-send
+    title: 审批测试外发
+    description: 人工审批测试邮件发送（SALES_MANAGER）
+    status: pending
+  - id: step-send-test-email
+    title: 发送测试邮件
+    description: 经 OpenClaw 发送 1 封真实测试邮件并拿回执
+    status: pending
+  - id: step-evaluate-run
+    title: 生成评估报告
+    description: 生成 EvaluationReport
+    status: pending

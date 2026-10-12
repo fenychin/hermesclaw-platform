@@ -1,0 +1,84 @@
+# HermesClaw Docker cron — alpine crond crontab
+# D-P0-7 修复：镜像 vercel.json 中定义的 19 个 cron（schedule 与 vercel.json 完全一致）。
+# 调用 app 容器的 HTTP 端点，使用 CRON_SECRET 鉴权
+# alpine + busybox wget 替代 supercronic + curl（避免 apk add 网络依赖）
+# 用 Authorization: Bearer 头传递密钥（cron-auth.ts L-1 修复后仅接受 Bearer 头）
+# APP_URL / CRON_SECRET 由 docker-compose 注入，crond 继承容器环境。
+# 时区默认 UTC，与 Vercel cron 一致。
+
+# /api/harness/cron — 每 3 天 03:00（vercel: "0 3 */3 * *"）
+0 3 */3 * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/harness/cron" || true
+
+# /api/maintenance/cleanup — 每周日 03:00（vercel: "0 3 * * 0"）POST 端点
+0 3 * * 0 wget -q -O /dev/null --post-data='' --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/maintenance/cleanup" || true
+
+# /api/cron/canary-eval — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/canary-eval" || true
+
+# /api/cron/evaluation — 每 6 小时（vercel: "0 */6 * * *"）
+0 */6 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/evaluation" || true
+
+# /api/cron/capability-health — 每小时（vercel: "0 * * * *"）
+0 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/capability-health" || true
+
+# /api/cron/workflow-timeout — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/workflow-timeout" || true
+
+# /api/cron/intel-heartbeat — 每分钟（vercel: "* * * * *"）
+* * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/intel-heartbeat" || true
+
+# /api/cron/expire-approvals — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/expire-approvals" || true
+
+# /api/cron/expire-leases — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/expire-leases" || true
+
+# /api/cron/memory-consolidation — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
+# P0-1 修复:激活记忆体自我进化,mid → long 升格 + long 去重融合
+0 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/memory-consolidation" || true
+
+# /api/cron/memory-distill — 每天 02:30 UTC（北京 10:30）（vercel: "30 2 * * *"）
+# M11 B3:梦境提炼,启发式 findings + skill-candidate 锻造入审批链 + short→mid 晋升
+30 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/memory-distill" || true
+
+# /api/cron/cron-continuity — 每天 02:45 UTC（北京 10:45）（vercel: "45 2 * * *"）
+# M11 B4:连续性对账,快照捕获/恢复/刷新/暂停四向对账(交接/接管为实例层显式事件)
+45 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/cron-continuity" || true
+
+# ── D-P0-7 修复：补全邀约闭环 + 监控类 cron（6 个）──
+
+# /api/cron/user-cron-tick — 每分钟（vercel: "* * * * *"）
+# 用户级 consumer tick，驱动 outbox/引导进度等用户维度状态机推进
+* * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/user-cron-tick" || true
+
+# /api/cron/invite-email-outbox — 每分钟（vercel: "* * * * *"）
+# 邀约邮件 outbox 投递（幂等，idempotencyKey 防重）
+* * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/invite-email-outbox" || true
+
+# /api/cron/invite-onboarding-outbox — 每分钟（vercel: "* * * * *"）
+# 邀约引导进度 outbox 推进（工作区隔离后的引导任务派发）
+* * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/invite-onboarding-outbox" || true
+
+# /api/cron/invite-sweep-expiry — 每小时（vercel: "0 * * * *"）
+# 邀约过期清理：过期活动不可兑换，状态归档/撤销
+0 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/invite-sweep-expiry" || true
+
+# /api/cron/session-dualwrite-check — 每天 09:00 UTC（北京 17:00）（vercel: "0 9 * * *"）
+# 会话双写一致性校验（DB ↔ 工作区隔离层）
+0 9 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/session-dualwrite-check" || true
+
+# /api/cron/tavily-quota-check — 每天 08:00 UTC（北京 16:00）（vercel: "0 8 * * *"）
+# Tavily 搜索配额监控，超阈值告警
+0 8 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tavily-quota-check" || true
+
+# /api/cron/prune-render-cache — 每天 03:30 UTC（北京 11:30）（vercel: "30 3 * * *"）
+# 深度研究 HTML 渲染缓存 TTL 清理：删除 expiresAt < now 的过期行，防止表无限增长
+30 3 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/prune-render-cache" || true
+
+# /api/cron/browser-session-reaper — 每 5 分钟（vercel: "*/5 * * * *"）
+# 动态浏览器会话回收：过期会话先回写登录态再关闭并标 expired，清理 registry 僵尸句柄
+*/5 * * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/browser-session-reaper" || true
+
+# /api/cron/growth-metrics-sync — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
+# 营销工作室发布表现指标回流：PUBLISHED 任务 → PerformanceMetric（幂等 upsert，复盘归因/画廊表现分单源）
+0 2 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/growth-metrics-sync" || true

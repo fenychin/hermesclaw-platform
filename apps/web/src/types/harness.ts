@@ -11,7 +11,7 @@ import type {
   RiskLevel as ContractRiskLevel,
   ProposalStatus,
   TargetComponent,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import type { ModelProvider } from "./chat"
 
 export type { AutomationLevel }
@@ -26,7 +26,7 @@ export type { TargetComponent }
  * 从 contracts/ 导入，供需要与 DB/API 直接对齐的代码使用。
  * 大部分 UI 层代码应使用下方的 HarnessProposal（UI 兼容视图，含嵌套 proposedChange）。
  */
-export type { HarnessProposal as ContractHarnessProposal } from "@hermesclaw/event-contracts"
+export type { HarnessProposal as ContractHarnessProposal } from "@orrix/agent-os/event-contracts"
 
 /**
  * 由 riskLevel 派生 automationLevel（未显式标注时的回退规则，见 §4.7）
@@ -233,7 +233,7 @@ export interface HarnessEvaluateResult {
   /** AI 生成的 Markdown 评估报告（触发时） */
   reportMd?: string
   /** 完整的 EvaluationReport 契约对象（P0 新增：对齐 contracts/evaluation-report.ts） */
-  evaluationReport?: import('@hermesclaw/event-contracts').EvaluationReport
+  evaluationReport?: import('@orrix/agent-os/event-contracts').EvaluationReport
   /** AI 分析失败时的错误信息（P0 新增：区分"未触发"与"触发但分析失败"） */
   error?: string
 }

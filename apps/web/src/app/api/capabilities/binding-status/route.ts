@@ -15,14 +15,13 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
+import { writeAuditLog } from "@/lib/server/audit"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
+import { withDeprecation } from "@/lib/server/capability-deprecation"
 import { resolveCapabilityBinding } from "@/lib/server/capability-registry"
 import type { CapabilityBindingResolution } from "@/lib/server/capability-registry"
-import type { RuntimePoolManager } from "@hermesclaw/hermes-runtime-pool"
-
-const QuerySchema = z.object({
-  workspaceId: z.string().min(1),
-})
+import type { RuntimePoolManager } from "@orrix/agent-os/runtime-pool"
 
 /**
  * 与 RuntimePoolManager 同形的最小客户端 — 真实池化由 apps/web 集成层注入
@@ -45,26 +44,18 @@ type PoolManagerLike = {
 // M8 演示页面可以通过 worker_threads / 单例模式共享一个 pool 实例；
 // 这里仅当 poolManager 通过环境变量暴露时使用，否则返回 null（页面仍可展示）。
 const poolManager: PoolManagerLike | null =
-  (globalThis as any).__runtimePoolManager ?? null
+  (globalThis as { __runtimePoolManager?: PoolManagerLike | null }).__runtimePoolManager ?? null
 
-export async function GET(request: Request) {
+export const GET = withDeprecation(async function (request: Request) {
   try {
     const session = await auth()
     if (!session?.user) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
-    const { searchParams } = new URL(request.url)
-    const parsed = QuerySchema.safeParse({
-      workspaceId: searchParams.get("workspaceId") ?? "default",
-    })
-    if (!parsed.success) {
-      return NextResponse.json(
-        { success: false, error: "Invalid query: " + parsed.error.issues.map((i) => i.message).join(", ") },
-        { status: 400 },
-      )
-    }
-    const { workspaceId } = parsed.data
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
+    const workspaceId = ctx.workspaceId
 
     // 1. 列出所有 capabilityVersion（这是真实有数据的来源）
     const versions = await prisma.capabilityVersion.findMany({
@@ -80,7 +71,7 @@ export async function GET(request: Request) {
 
     // 3. 对每个 capability 调用 resolveCapabilityBinding
     const seenKeys = new Set<string>()
-    const capabilities: any[] = []
+    const capabilities: Array<CapabilityBindingResolution & { capabilityType?: string | null; version?: string | null }> = []
 
     // 先添加所有有版本号的能力
     for (const v of versions) {
@@ -89,7 +80,7 @@ export async function GET(request: Request) {
       const resolution: CapabilityBindingResolution = await resolveCapabilityBinding(
         v.capabilityId,
         workspaceId,
-        { prisma, writeAuditLog: require("@/lib/server/audit").writeAuditLog },
+        { prisma, writeAuditLog },
       )
       capabilities.push({
         ...resolution,
@@ -105,7 +96,7 @@ export async function GET(request: Request) {
       const resolution = await resolveCapabilityBinding(
         b.capabilityKey,
         workspaceId,
-        { prisma, writeAuditLog: require("@/lib/server/audit").writeAuditLog },
+        { prisma, writeAuditLog },
       )
       capabilities.push({
         ...resolution,
@@ -130,10 +121,11 @@ export async function GET(request: Request) {
         dataSource,
       },
     })
-  } catch (err: any) {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : typeof err === "string" ? err : "Internal error"
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: message },
       { status: 500 },
     )
   }
-}
+})

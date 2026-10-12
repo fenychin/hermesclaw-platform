@@ -19,7 +19,7 @@ export function Toaster({ ...props }: React.ComponentProps<typeof SonnerToaster>
             "!bg-card !text-foreground !border-border !shadow-lg",
           description: "!text-muted-foreground",
           actionButton:
-            "!bg-brand !text-white hover:!bg-brand/90",
+            "!bg-brand !text-brand-foreground hover:!bg-brand/90",
           cancelButton:
             "!bg-accent !text-muted-foreground hover:!bg-accent/80",
           closeButton:

@@ -9,10 +9,14 @@ const STATS = [
   { value: "V2.20", label: "当前版本" },
 ] as const
 
+type SubmitStatus = "idle" | "loading" | "success" | "error"
+
 export function CTASection() {
   const [email, setEmail] = useState("")
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
-  const [errorMsg, setErrorMsg] = useState("")
+  const [company, setCompany] = useState("")
+  const [useCase, setUseCase] = useState("")
+  const [status, setStatus] = useState<SubmitStatus>("idle")
+  const [resultMessage, setResultMessage] = useState("")
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -20,24 +24,44 @@ export function CTASection() {
     if (!trimmed) return
 
     setStatus("loading")
-    setErrorMsg("")
+    setResultMessage("")
 
     try {
       const res = await fetch("/api/marketing/early-access", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
+        body: JSON.stringify({
+          email: trimmed,
+          company: company.trim() || undefined,
+          useCase: useCase.trim() || undefined,
+        }),
       })
+      const data = await res.json().catch(() => ({}))
+
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
         throw new Error(data.error || `HTTP ${res.status}`)
       }
+
+      // 后端返回 status: PENDING | ALREADY_APPLIED | APPROVED
       setStatus("success")
+      const backendStatus = (data as { status?: string }).status
+      const message =
+        (data as { message?: string }).message
+        || (backendStatus === "ALREADY_APPLIED"
+          ? "已收到您的申请，正在审核中"
+          : backendStatus === "APPROVED"
+            ? "您的申请已通过，请查收邀约邮件"
+            : "申请已提交，等待管理员审核")
+      setResultMessage(message)
+      // 成功后清空表单
+      setEmail("")
+      setCompany("")
+      setUseCase("")
     } catch (err: unknown) {
-      setErrorMsg(
+      setStatus("error")
+      setResultMessage(
         err instanceof Error ? err.message : "提交失败，请稍后重试",
       )
-      setStatus("error")
     }
   }
 
@@ -52,7 +76,7 @@ export function CTASection() {
         padding: "128px 24px",
       }}
     >
-      {/* 光晕 — matches .cta-glow */}
+      {/* 光晕 */}
       <div
         style={{
           position: "absolute",
@@ -69,7 +93,7 @@ export function CTASection() {
             height: 600,
             borderRadius: "50%",
             background:
-              "radial-gradient(circle, rgba(245,166,35,.09) 0%, transparent 70%)",
+              "radial-gradient(circle, color-mix(in srgb, var(--brand) 9%, transparent) 0%, transparent 70%)",
           }}
         />
       </div>
@@ -82,7 +106,7 @@ export function CTASection() {
           margin: "0 auto",
         }}
       >
-        {/* 统计栏 — matches .stats-bar */}
+        {/* 统计栏 */}
         <div
           data-testid="stats-bar"
           style={{
@@ -96,19 +120,19 @@ export function CTASection() {
           {STATS.map((stat) => (
             <div key={stat.label}>
               <div
+                className="text-brand"
                 style={{
                   fontSize: "2.5rem",
                   fontWeight: 900,
-                  color: "#F5A623",
                   lineHeight: 1,
                 }}
               >
                 {stat.value}
               </div>
               <div
+                className="text-muted-foreground"
                 style={{
                   fontSize: "0.8rem",
-                  color: "rgba(255,255,255,.25)",
                   marginTop: 4,
                 }}
               >
@@ -118,8 +142,9 @@ export function CTASection() {
           ))}
         </div>
 
-        {/* 标题 — matches .cta-title */}
+        {/* 标题 */}
         <h2
+          className="text-foreground"
           style={{
             fontSize: "clamp(2rem, 5vw, 3.5rem)",
             fontWeight: 900,
@@ -129,72 +154,133 @@ export function CTASection() {
         >
           现在就建立你的
           <br />
-          <span style={{ color: "#F5A623" }}>AI 数字员工系统</span>
+          <span className="text-brand">AI 数字员工系统</span>
         </h2>
 
-        {/* 副标题 — matches .cta-sub */}
+        {/* 副标题 */}
         <p
+          className="text-muted-foreground"
           style={{
             fontSize: "1.1rem",
-            color: "rgba(255,255,255,.6)",
-            marginBottom: 40,
+            marginBottom: 24,
           }}
         >
-          申请企业内测，获得专属架构咨询 + Industry Pack 配置支持。
+          受控邀约测试中，仅向受邀企业开放专属架构咨询 + Industry Pack 配置支持。
         </p>
 
-        {/* 表单 — matches .cta-form (visible when not success) */}
+        {/* 邀约注册制提示卡片 */}
+        <div
+          data-testid="cta-invite-notice"
+          className="rounded-lg text-left"
+          style={{
+            border: "1px solid color-mix(in srgb, var(--brand) 30%, transparent)",
+            background: "color-mix(in srgb, var(--brand) 6%, transparent)",
+            padding: "16px 20px",
+            marginBottom: 24,
+            maxWidth: 560,
+            margin: "0 auto 24px",
+          }}
+        >
+          <p
+            className="text-foreground"
+            style={{
+              fontSize: "0.9rem",
+              fontWeight: 600,
+              lineHeight: 1.5,
+            }}
+          >
+            测试阶段，暂时不对外开放个人注册，实施邀约注册制。提交下方申请，管理员审核通过后将向您发送邀约邮件。
+          </p>
+        </div>
+
+        {/* 申请表单 — 仅在非 success 状态展示 */}
         {status !== "success" && (
           <form
             data-testid="cta-form"
             onSubmit={handleSubmit}
             style={{
               display: "flex",
-              flexWrap: "wrap",
+              flexDirection: "column",
               gap: 12,
-              justifyContent: "center",
-              marginBottom: 0,
+              maxWidth: 480,
+              margin: "0 auto",
             }}
           >
             <input
               type="email"
               required
               data-testid="cta-email-input"
-              placeholder="输入企业邮箱"
+              placeholder="企业邮箱 *"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              className="bg-card text-foreground border border-input rounded-lg"
               style={{
-                flex: 1,
-                minWidth: 260,
-                maxWidth: 380,
-                background: "rgba(255,255,255,.08)",
-                border: "1px solid rgba(255,255,255,.18)",
-                borderRadius: 14,
-                padding: "16px 20px",
+                padding: "14px 18px",
                 fontSize: "1rem",
-                color: "#fff",
                 outline: "none",
                 transition: "border-color .25s",
               }}
               onFocus={(e) => {
-                e.currentTarget.style.borderColor = "rgba(245,166,35,.5)"
+                e.currentTarget.style.borderColor = "color-mix(in srgb, var(--brand) 50%, transparent)"
               }}
               onBlur={(e) => {
-                e.currentTarget.style.borderColor = "rgba(255,255,255,.18)"
+                e.currentTarget.style.borderColor = "var(--input)"
+              }}
+            />
+            <input
+              type="text"
+              data-testid="cta-company-input"
+              placeholder="公司名称（可选）"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              maxLength={120}
+              className="bg-card text-foreground border border-input rounded-lg"
+              style={{
+                padding: "14px 18px",
+                fontSize: "1rem",
+                outline: "none",
+                transition: "border-color .25s",
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = "color-mix(in srgb, var(--brand) 50%, transparent)"
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = "var(--input)"
+              }}
+            />
+            <textarea
+              data-testid="cta-usecase-input"
+              placeholder="使用场景（可选，便于审批通过率）"
+              value={useCase}
+              onChange={(e) => setUseCase(e.target.value)}
+              maxLength={500}
+              rows={3}
+              className="bg-card text-foreground border border-input rounded-lg"
+              style={{
+                padding: "14px 18px",
+                fontSize: "1rem",
+                outline: "none",
+                transition: "border-color .25s",
+                resize: "vertical",
+                fontFamily: "inherit",
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = "color-mix(in srgb, var(--brand) 50%, transparent)"
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = "var(--input)"
               }}
             />
             <button
               type="submit"
               data-testid="cta-submit-btn"
               disabled={status === "loading"}
+              className="bg-brand text-brand-foreground hover:bg-brand-muted rounded-lg"
               style={{
-                background: "#F5A623",
-                color: "#000",
                 fontWeight: 800,
                 padding: "16px 32px",
-                borderRadius: 14,
                 fontSize: "1rem",
-                transition: "background .2s, transform .15s, opacity .2s",
+                transition: "transform .15s, opacity .2s",
                 whiteSpace: "nowrap",
                 cursor: status === "loading" ? "not-allowed" : "pointer",
                 opacity: status === "loading" ? 0.55 : 1,
@@ -202,12 +288,10 @@ export function CTASection() {
               }}
               onMouseEnter={(e) => {
                 if (status !== "loading") {
-                  e.currentTarget.style.background = "#e8961a"
-                  e.currentTarget.style.transform = "scale(1.04)"
+                  e.currentTarget.style.transform = "scale(1.02)"
                 }
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "#F5A623"
                 e.currentTarget.style.transform = "scale(1)"
               }}
             >
@@ -216,48 +300,49 @@ export function CTASection() {
           </form>
         )}
 
-        {/* 成功 — matches .cta-success */}
+        {/* 成功提示 */}
         {status === "success" && (
           <div
             data-testid="cta-success"
+            className="text-success rounded-lg"
             style={{
-              border: "1px solid rgba(16,185,129,.35)",
-              background: "rgba(16,185,129,.12)",
-              borderRadius: 16,
-              padding: "24px 32px",
-              color: "#6ee7b7",
-              fontSize: "1rem",
+              border: "1px solid color-mix(in srgb, var(--success) 35%, transparent)",
+              background: "color-mix(in srgb, var(--success) 12%, transparent)",
+              padding: "20px 28px",
+              fontSize: "0.95rem",
               fontWeight: 600,
+              maxWidth: 480,
+              margin: "0 auto",
             }}
           >
-            ✅ 申请成功！我们会在 24 小时内与您联系。
+            ✅ {resultMessage}
           </div>
         )}
 
-        {/* 错误 — matches .cta-error */}
+        {/* 错误提示 */}
         {status === "error" && (
           <p
             data-testid="cta-error"
+            className="text-destructive"
             style={{
               marginTop: 12,
               fontSize: "0.875rem",
-              color: "#f87171",
             }}
           >
-            {errorMsg}
+            {resultMessage}
           </p>
         )}
 
-        {/* 底部说明 — matches .cta-note */}
+        {/* 底部说明 */}
         <p
           data-testid="cta-note"
+          className="text-muted-foreground"
           style={{
             marginTop: 20,
             fontSize: "0.8rem",
-            color: "rgba(255,255,255,.25)",
           }}
         >
-          所有申请经人工审核后接入 &middot; 数据受 AuditLog 保护 &middot;
+          所有申请经人工审批后签发邀约 &middot; 数据受 AuditLog 保护 &middot;
           不用于任何第三方营销
         </p>
       </div>

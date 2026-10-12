@@ -48,7 +48,8 @@ export const GET = withRBAC(
           javaScriptEnabled: p.javaScriptEnabled,
           status: p.status,
           hasCookies: Boolean(p.encryptedCookies),
-          rotationHint: p.rotationHint,
+          // P1 修复：rotationHint 字段当前无任何前端/业务消费方，从 GET 响应剥离避免无用传输。
+          // schema 中保留该字段作为未来 Cookie 轮换调度的扩展位。
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
         })),
@@ -107,7 +108,7 @@ export const POST = withRBAC(
           userAgent: input.userAgent,
           javaScriptEnabled: input.javaScriptEnabled ?? true,
           encryptedCookies: input.encryptedCookies
-            ? encryptCookies(input.encryptedCookies, ctx.workspaceId)
+            ? encryptCookies(input.encryptedCookies, ctx.workspaceId, ctx.userId!)
             : null,
           status: "active",
         },

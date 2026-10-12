@@ -3,10 +3,17 @@
  * —— 对应 PRD 10.4 智能体中心，定义数字员工的完整数据结构
  */
 
-import type { AutomationLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
-export type AgentSource = 'builtin' | 'custom' | 'industry'
+/**
+ * 智能体来源词汇表（统一口径，2026-09-07）：
+ *   pack    —— 行业包安装产物（installPack 直写，个人账户的唯一预装来源）
+ *   custom  —— 用户自建
+ *   demo    —— seed 演示假数据，非用户真实资产，UI 单列分组、不打「官方」标
+ *   builtin / industry —— 历史遗留值，仅存量数据读取，不再有新写入
+ */
+export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'demo'
 export type { AutomationLevel }
 
 /**
@@ -25,6 +32,27 @@ export type HarnessStatusValue =
 
 /** Agent 当前风险等级 */
 export type AgentRiskLevel = 'low' | 'medium' | 'high'
+
+export interface HarnessConfig {
+  currentVersion?: string
+  evolutionEnabled?: boolean
+  evaluationWindow?: number
+  evaluationWindowUnit?: string
+  kpiDeviationThresholds?: { degradation?: number; breakthrough?: number }
+  autoMemoryPatch?: { shortTerm?: boolean; midTerm?: boolean; longTerm?: boolean }
+  proposalTriggers?: string[]
+  maxAutoLevelUpgrade?: string
+  requireApprovalFor?: string[]
+}
+
+export interface ExternalPluginHook {
+  id: string
+  name: string
+  description: string
+  pluginType: "email" | "crm" | "data" | "textmessage" | "customs" | "erp" | "search" | "other"
+  autonomyLevel: "auto" | "suggest" | "approve"
+  requiredConnector?: string
+}
 
 export interface Agent {
   id: string
@@ -75,4 +103,8 @@ export interface Agent {
   leaseStatus?: "active" | "expired" | "revoked" | "none"
   /** Runtime 实例健康度 */
   runtimeHealth?: "healthy" | "degraded" | "down" | "unknown"
+  /** Phase1 精品化（2026-08-26）：外挂插件能力声明（可空数组） */
+  externalPluginHooks?: ExternalPluginHook[]
+  /** Phase2（2026-08-26）：运行时 Harness 配置（整段快照，可空） */
+  harnessConfig?: HarnessConfig
 }

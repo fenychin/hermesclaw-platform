@@ -1,4 +1,5 @@
 "use client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -12,17 +13,21 @@ import {
   ChevronDown,
   Boxes,
   Zap,
-  Trash2,
   Sparkles,
   Clock,
   History,
   Shield,
   ArrowLeftRight,
+  Search,
+  Lock,
+  Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ============================================================
 // 类型定义
@@ -44,7 +49,7 @@ interface PackInstallation {
     | "paused";
   installedCapabilities: string;
   resolvedDependencies: string;
-  manifest?: any;
+  manifest?: PackManifestData;
   installedAt?: string | null;
   uninstalledAt?: string | null;
   errorMessage?: string | null;
@@ -72,8 +77,42 @@ interface AuditLogEntry {
   detail?: string;
   riskLevel?: string;
   status: string;
-  contextSnapshot?: any;
+  contextSnapshot?: Record<string, unknown> | null;
   createdAt: string;
+}
+
+interface PackManifestAgent {
+  id: string;
+  name?: string;
+  displayName?: string;
+  role?: string;
+  description?: string;
+}
+
+interface PackManifestCapability {
+  id: string;
+  type: string;
+  version?: string;
+  displayName?: string;
+  description?: string;
+}
+
+interface PackManifestData {
+  description?: string;
+  targetIndustry?: string;
+  industry?: string;
+  compatibleHermesApi?: string | { min?: string; version?: string };
+  compatibleRuntimeApi?: string | { min?: string; version?: string };
+  agents?: PackManifestAgent[];
+  capabilities?: PackManifestCapability[];
+}
+
+interface SdkEntry {
+  id: string;
+  name?: string;
+  title?: string;
+  version?: string;
+  description?: string;
 }
 
 // ============================================================
@@ -108,7 +147,7 @@ function formatTime(iso: string): string {
 }
 
 /** 从 manifest 原始字段中提取 API 版本字符串（{min, max} 对象 → min 值，字符串 → 原值） */
-function extractApiVersion(raw: any): string {
+function extractApiVersion(raw: string | { min?: string; version?: string } | null | undefined): string {
   if (!raw) return "";
   if (typeof raw === "string") return raw;
   if (typeof raw === "object" && raw !== null) {
@@ -118,27 +157,27 @@ function extractApiVersion(raw: any): string {
 }
 
 function getActionLabel(action: string): { label: string; color: string } {
-  if (action.includes("install.started")) return { label: "安装开始", color: "text-blue-400" };
-  if (action.includes("install.warning")) return { label: "安装警告", color: "text-yellow-400" };
+  if (action.includes("install.started")) return { label: "安装开始", color: "text-info" };
+  if (action.includes("install.warning")) return { label: "安装警告", color: "text-warning" };
   if (action.includes("install.failed") || action.includes("installation failed"))
-    return { label: "安装失败", color: "text-red-400" };
+    return { label: "安装失败", color: "text-destructive" };
   if (action.includes("installed") || action.includes("pack.installed"))
-    return { label: "安装完成", color: "text-green-400" };
-  if (action.includes("activate.started")) return { label: "激活开始", color: "text-blue-400" };
+    return { label: "安装完成", color: "text-success" };
+  if (action.includes("activate.started")) return { label: "激活开始", color: "text-info" };
   if (action.includes("activated") || action.includes("pack.activate"))
-    return { label: "激活完成", color: "text-green-400" };
-  if (action.includes("deactivate.started")) return { label: "停用开始", color: "text-orange-400" };
+    return { label: "激活完成", color: "text-success" };
+  if (action.includes("deactivate.started")) return { label: "停用开始", color: "text-warning" };
   if (action.includes("deactivated") || action.includes("pack.deactivate"))
-    return { label: "停用完成", color: "text-yellow-400" };
-  if (action.includes("rollback.started")) return { label: "回滚开始", color: "text-purple-400" };
-  if (action.includes("rollback.completed")) return { label: "回滚完成", color: "text-green-400" };
+    return { label: "停用完成", color: "text-warning" };
+  if (action.includes("rollback.started")) return { label: "回滚开始", color: "text-brand" };
+  if (action.includes("rollback.completed")) return { label: "回滚完成", color: "text-success" };
   if (action.includes("rollback.failed") || action.includes("回滚失败"))
-    return { label: "回滚失败", color: "text-red-400" };
-  if (action.includes("uninstall.started")) return { label: "卸载开始", color: "text-orange-400" };
+    return { label: "回滚失败", color: "text-destructive" };
+  if (action.includes("uninstall.started")) return { label: "卸载开始", color: "text-warning" };
   if (action.includes("uninstalled")) return { label: "卸载完成", color: "text-muted-foreground" };
-  if (action.includes("capability.registered")) return { label: "能力注册", color: "text-blue-300" };
+  if (action.includes("capability.registered")) return { label: "能力注册", color: "text-info" };
   if (action.includes("capability.deprecated")) return { label: "能力废弃", color: "text-muted-foreground" };
-  if (action.includes("capability.reactivated")) return { label: "能力恢复", color: "text-green-300" };
+  if (action.includes("capability.reactivated")) return { label: "能力恢复", color: "text-success" };
   return { label: action, color: "text-muted-foreground" };
 }
 
@@ -154,17 +193,17 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
   > = {
     installing: {
       label: "安装中",
-      className: "bg-blue-500/10 text-blue-500 border-blue-500/20",
+      className: "bg-info/10 text-info border-info/20",
       icon: <Loader2 className="size-3 animate-spin" />,
     },
     installed: {
       label: "已安装",
-      className: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+      className: "bg-success/10 text-success border-success/20",
       icon: <CheckCircle2 className="size-3" />,
     },
     uninstalling: {
       label: "卸载中",
-      className: "bg-orange-500/10 text-orange-500 border-orange-500/20",
+      className: "bg-warning/10 text-warning border-warning/20",
       icon: <Loader2 className="size-3 animate-spin" />,
     },
     uninstalled: {
@@ -174,7 +213,7 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
     },
     failed: {
       label: "失败",
-      className: "bg-red-500/10 text-red-500 border-red-500/20",
+      className: "bg-destructive/10 text-destructive border-destructive/20",
       icon: <AlertTriangle className="size-3" />,
     },
     deprecated: {
@@ -184,7 +223,7 @@ function StatusBadge({ status }: { status: PackInstallation["status"] }) {
     },
     paused: {
       label: "已停用",
-      className: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
+      className: "bg-warning/10 text-warning border-warning/20",
       icon: <XCircle className="size-3" />,
     },
   };
@@ -261,10 +300,10 @@ function PackTimeline({ packId }: { packId: string }) {
               className={cn(
                 "mt-0.5 size-1.5 rounded-full shrink-0",
                 log.status === "success"
-                  ? "bg-emerald-400"
+                  ? "bg-success"
                   : log.status === "failed"
-                    ? "bg-red-400"
-                    : "bg-yellow-400"
+                    ? "bg-destructive"
+                    : "bg-warning"
               )}
             />
             <span className={cn("font-medium shrink-0 min-w-[64px]", color)}>
@@ -284,26 +323,26 @@ function PackTimeline({ packId }: { packId: string }) {
 }
 
 /** 展开能力明细面板 */
-function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }) {
+function CapabilityPanel({ manifest, packId }: { manifest?: PackManifestData; packId: string }) {
   const agents = manifest?.agents || [];
   const capabilities = manifest?.capabilities || [];
-  const skills = capabilities.filter((c: any) => c.type === "skill");
-  const workflows = capabilities.filter((c: any) => c.type === "workflow");
-  const connectors = capabilities.filter((c: any) => c.type === "connector");
+  const skills = capabilities.filter((c) => c.type === "skill");
+  const workflows = capabilities.filter((c) => c.type === "workflow");
+  const connectors = capabilities.filter((c) => c.type === "connector");
 
   // 降级策略：如果 manifest 数据为空，从 SDK API 实时拉取
   const [sdkData, setSdkData] = useState<{
-    workflows?: any[]
-    agents?: any[]
-    skills?: any[]
-    connectors?: any[]
+    workflows?: SdkEntry[]
+    agents?: PackManifestAgent[]
+    skills?: SdkEntry[]
+    connectors?: SdkEntry[]
   } | null>(null)
   const needsFallback = capabilities.length === 0 && agents.length === 0
 
   useEffect(() => {
     if (!needsFallback || !packId) return
     let active = true
-    fetch(`/api/industry-packs/${packId}/capabilities`)
+    fetchWithWorkspace(`/api/industry-packs/${packId}/capabilities`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (active && data) setSdkData(data) })
       .catch(() => {})
@@ -312,30 +351,30 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
 
   // 降级数据优先使用 SDK 实时结果
   const displayAgents = (agents.length > 0 ? agents : sdkData?.agents) || []
-  const displaySkills = skills.length > 0
+  const displaySkills: PackManifestCapability[] = skills.length > 0
     ? skills
-    : (sdkData?.skills || []).map((s: any) => ({ ...s, type: 'skill', displayName: s.name || s.title }))
-  const displayWorkflows = workflows.length > 0
+    : (sdkData?.skills || []).map((s) => ({ ...s, type: 'skill', displayName: s.name || s.title }))
+  const displayWorkflows: PackManifestCapability[] = workflows.length > 0
     ? workflows
-    : (sdkData?.workflows || []).map((w: any) => ({ ...w, type: 'workflow', displayName: w.name || w.title }))
-  const displayConnectors = connectors.length > 0
+    : (sdkData?.workflows || []).map((w) => ({ ...w, type: 'workflow', displayName: w.name || w.title }))
+  const displayConnectors: PackManifestCapability[] = connectors.length > 0
     ? connectors
-    : (sdkData?.connectors || []).flat().map((c: any) => ({ ...c, type: 'connector', displayName: c.name || c.title }))
+    : (sdkData?.connectors || []).flat().map((c) => ({ ...c, type: 'connector', displayName: c.name || c.title }))
 
   return (
     <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
       {/* 数字员工模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Sparkles className="size-3.5 text-purple-500" />
+          <Sparkles className="size-3.5 text-brand" />
           <span>数字员工模板</span>
-          <span className="ml-auto text-[10px] bg-purple-500/10 text-purple-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-brand/10 text-brand px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayAgents.length}
           </span>
         </div>
         <div className="flex flex-col gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayAgents.length > 0 ? (
-            displayAgents.map((agent: any) => (
+            displayAgents.map((agent) => (
               <div
                 key={agent.id}
                 className="flex flex-col gap-0.5 rounded-lg bg-accent/30 px-2.5 py-1.5 border border-border/20"
@@ -358,24 +397,24 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 技能组件 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Zap className="size-3.5 text-amber-500" />
+          <Zap className="size-3.5 text-warning" />
           <span>技能组件</span>
-          <span className="ml-auto text-[10px] bg-amber-500/10 text-amber-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displaySkills.length}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displaySkills.length > 0 ? (
-            displaySkills.map((cap: any) => (
+            displaySkills.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/5 border border-amber-500/10 text-[10px] text-amber-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-warning/5 border border-warning/10 text-[10px] text-warning font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-amber-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-warning/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
@@ -385,24 +424,24 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 工作流模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Boxes className="size-3.5 text-emerald-500" />
+          <Boxes className="size-3.5 text-success" />
           <span>工作流模板</span>
-          <span className="ml-auto text-[10px] bg-emerald-500/10 text-emerald-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayWorkflows.length}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayWorkflows.length > 0 ? (
-            displayWorkflows.map((cap: any) => (
+            displayWorkflows.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/5 border border-emerald-500/10 text-[10px] text-emerald-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-success/5 border border-success/10 text-[10px] text-success font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-emerald-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-success/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
@@ -412,93 +451,29 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 系统连接器 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-          <Package className="size-3.5 text-blue-500" />
+          <Package className="size-3.5 text-info" />
           <span>系统连接器</span>
-          <span className="ml-auto text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+          <span className="ml-auto text-[10px] bg-info/10 text-info px-1.5 py-0.2 rounded-full font-mono font-semibold">
             {displayConnectors.length}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto pr-1">
           {displayConnectors.length > 0 ? (
-            displayConnectors.map((cap: any) => (
+            displayConnectors.map((cap) => (
               <span
                 key={cap.id}
                 title={`${cap.id}@v${cap.version} — ${cap.description || ""}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-blue-500/5 border border-blue-500/10 text-[10px] text-blue-600 font-medium px-2 py-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-info/5 border border-info/10 text-[10px] text-info font-medium px-2 py-1"
               >
                 <span>{cap.displayName || cap.id}</span>
-                <span className="text-[8px] text-blue-400/70 font-mono">v{cap.version}</span>
+                <span className="text-[8px] text-info/70 font-mono">v{cap.version}</span>
               </span>
             ))
           ) : (
             <span className="text-[10px] text-hint py-2 w-full text-center">暂无连接器</span>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Confirm Modal — 二次确认弹窗 */
-function ConfirmModal({
-  open,
-  title,
-  message,
-  confirmLabel,
-  danger,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean;
-  title: string;
-  message: string;
-  confirmLabel: string;
-  danger?: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card border border-border/80 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              "size-10 rounded-full flex items-center justify-center shrink-0",
-              danger ? "bg-red-500/10 text-red-500" : "bg-brand/10 text-brand"
-            )}
-          >
-            {danger ? (
-              <AlertTriangle className="size-5" />
-            ) : (
-              <Shield className="size-5" />
-            )}
-          </div>
-          <h3 className="text-foreground font-bold text-base">{title}</h3>
-        </div>
-        <p className="text-muted-foreground text-sm leading-relaxed">{message}</p>
-        <div className="flex gap-3 mt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex-1 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:bg-accent transition-colors border border-border"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={cn(
-              "flex-1 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors",
-              danger
-                ? "bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20"
-                : "bg-brand hover:bg-brand/90 shadow-lg shadow-brand/20"
-            )}
-          >
-            {confirmLabel}
-          </button>
         </div>
       </div>
     </div>
@@ -569,8 +544,8 @@ function PackCard({
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-2xl border p-5 flex flex-col gap-4 transition-all duration-200",
-        isInstalled && "border-emerald-500/20 ring-1 ring-emerald-500/10"
+        "bg-card border-border rounded-lg border p-5 flex flex-col gap-4 transition-all duration-200",
+        isInstalled && "border-success/20 ring-1 ring-success/10"
       )}
     >
       {/* 顶部：名称 + 版本 + 状态 + 兼容性 */}
@@ -608,9 +583,9 @@ function PackCard({
               {isInstalled && compatibleHermesApi && (
                 <>
                   <span className="text-hint">·</span>
-                  <span className="inline-flex items-center gap-1 text-[9px] bg-blue-500/5 border border-blue-500/10 rounded px-1.5 py-0.5 font-mono text-blue-500">
+                  <span className="inline-flex items-center gap-1 text-[9px] bg-info/5 border border-info/10 rounded px-1.5 py-0.5 font-mono text-info">
                     <Shield className="size-2.5" />
-                    Hermes API {compatibleHermesApi}
+                    ORRIX API {compatibleHermesApi}
                   </span>
                 </>
               )}
@@ -632,7 +607,7 @@ function PackCard({
               type="button"
               onClick={() => onInstall(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Sparkles className="size-3" />
               升级
@@ -645,7 +620,7 @@ function PackCard({
               type="button"
               onClick={() => onActivate(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Zap className="size-3" />
               启用
@@ -658,7 +633,7 @@ function PackCard({
               type="button"
               onClick={() => onDeactivate(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-yellow-500 hover:bg-yellow-500/10 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-warning hover:bg-warning/10 transition-colors disabled:opacity-50"
             >
               <XCircle className="size-3" />
               停用
@@ -671,7 +646,7 @@ function PackCard({
               type="button"
               onClick={() => onRollback(available.packId)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-purple-500 hover:bg-purple-500/10 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/10 transition-colors disabled:opacity-50"
             >
               <ArrowLeftRight className="size-3" />
               回滚
@@ -684,7 +659,7 @@ function PackCard({
               type="button"
               onClick={() => onUninstall(available.packId, installation!.packVersion)}
               disabled={operating || isTransitioning}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
             >
               <Trash2 className="size-3" />
               卸载
@@ -700,7 +675,7 @@ function PackCard({
               type="button"
               onClick={() => onInstall(available.packId)}
               disabled={operating}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               {operating ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -712,7 +687,7 @@ function PackCard({
           )}
 
           {isTransitioning && (
-            <Loader2 className="size-4 animate-spin text-blue-500" />
+            <Loader2 className="size-4 animate-spin text-info" />
           )}
         </div>
       </div>
@@ -727,7 +702,7 @@ function PackCard({
         <div className="flex items-center gap-4">
           {/* 智能体数 */}
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Sparkles className="size-3 text-purple-500" />
+            <Sparkles className="size-3 text-brand" />
             <span>{available.agentCount} 智能体</span>
           </div>
           {/* 能力数 */}
@@ -754,7 +729,7 @@ function PackCard({
             <button
               type="button"
               onClick={() => setTimelineExpanded(!timelineExpanded)}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-purple-500 transition-colors"
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-brand transition-colors"
             >
               <History className="size-3.5" />
               <span>事件时间线</span>
@@ -790,7 +765,7 @@ function PackCard({
       {timelineExpanded && (
         <div className="border-t border-border/30 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 mb-2">
-            <History className="size-3.5 text-purple-500" />
+            <History className="size-3.5 text-brand" />
             <span>安装 / 激活 / 回滚事件</span>
           </div>
           <PackTimeline packId={available.packId} />
@@ -804,7 +779,7 @@ function PackCard({
 
       {/* 错误消息 */}
       {isFailed && installation?.errorMessage && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <div>
             <span className="font-semibold">安装失败：</span>
@@ -824,11 +799,16 @@ export default function IndustryPacksPage() {
   const [available, setAvailable] = useState<AvailablePack[]>([]);
   const [installations, setInstallations] = useState<PackInstallation[]>([]);
   const [loading, setLoading] = useState(true);
+  // P3-2：新增 fetchError state，用于初始加载失败时展示用户可见反馈
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [operatingPackId, setOperatingPackId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: "success" | "error" | "info";
     message: string;
   } | null>(null);
+
+  // 搜索关键词
+  const [searchQuery, setSearchQuery] = useState("");
 
   // 二次确认弹窗状态
   const [confirmModal, setConfirmModal] = useState<{
@@ -846,9 +826,14 @@ export default function IndustryPacksPage() {
   const fetchAll = useCallback(async () => {
     try {
       const [instRes, availRes] = await Promise.all([
-        fetch("/api/industry-packs?pageSize=50"),
-        fetch("/api/industry-packs/available"),
+        fetchWithWorkspace("/api/industry-packs?pageSize=50"),
+        fetchWithWorkspace("/api/industry-packs/available"),
       ]);
+
+      // P3-2：HTTP 错误也需设置 fetchError（原实现仅 catch 网络错误）
+      if (!instRes.ok && !availRes.ok) {
+        throw new Error(`安装列表与可用列表均加载失败（HTTP ${instRes.status}/${availRes.status}）`);
+      }
 
       if (instRes.ok) {
         const data = await instRes.json();
@@ -859,8 +844,13 @@ export default function IndustryPacksPage() {
         const data = await availRes.json();
         setAvailable(data?.data?.available || data?.available || []);
       }
+
+      // P3-2：成功时清除错误
+      setFetchError(null);
     } catch (err) {
       console.error("[IndustryPacks] fetchAll error:", err);
+      // P3-2：设置用户可见错误反馈（替代原仅 console.error 的静默失败）
+      setFetchError(err instanceof Error ? err.message : "行业包数据加载失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -893,7 +883,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch("/api/industry-packs", {
+          const res = await fetchWithWorkspace("/api/industry-packs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ packId, confirm: true }),
@@ -915,23 +905,34 @@ export default function IndustryPacksPage() {
   };
 
   const handleActivate = async (packId: string) => {
-    setOperatingPackId(packId);
-    try {
-      const res = await fetch(`/api/industry-packs/${packId}/activate`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "激活失败");
-      showToast("success", `行业包 ${packId} 已启用`);
-      await fetchAll();
-    } catch (err: unknown) {
-      showToast(
-        "error",
-        `激活失败：${err instanceof Error ? err.message : "未知错误"}`
-      );
-    } finally {
-      setOperatingPackId(null);
-    }
+    // P2-2-1 修复：activate 增加 confirm modal（与 deactivate 对称）
+    // 行业包激活会改写能力注册表，影响在线智能体行为
+    setConfirmModal({
+      title: "确认激活",
+      message: `确认激活「${packId}」行业包？激活后将注册其能力组件，可能影响在线智能体行为。`,
+      confirmLabel: "确认激活",
+      danger: false,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        setOperatingPackId(packId);
+        try {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/activate`, {
+            method: "POST",
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "激活失败");
+          showToast("success", `行业包 ${packId} 已启用`);
+          await fetchAll();
+        } catch (err: unknown) {
+          showToast(
+            "error",
+            `激活失败：${err instanceof Error ? err.message : "未知错误"}`
+          );
+        } finally {
+          setOperatingPackId(null);
+        }
+      },
+    });
   };
 
   const handleDeactivate = async (packId: string) => {
@@ -944,7 +945,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/deactivate`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/deactivate`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ confirm: true }),
@@ -988,11 +989,12 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/rollback`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/rollback`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            // P2-3：移除硬编码 token，改用 confirm 信号；后端从 env 读取真实 token 自行校验
             body: JSON.stringify({
-              confirmationToken: "CONFIRM_INDUSTRY_ROLLBACK",
+              confirm: true,
               targetVersion: targetInst?.packVersion || undefined,
             }),
           });
@@ -1025,7 +1027,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/${version}`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/${version}`, {
             method: "DELETE",
           });
           const data = await res.json();
@@ -1051,9 +1053,84 @@ export default function IndustryPacksPage() {
   const activeIndustryPacks = installations.filter((i) => {
     if (i.status !== "installed") return false;
     const targetInd =
-      (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry;
+      i.manifest?.targetIndustry || i.manifest?.industry;
     return targetInd && targetInd !== "general";
   });
+
+  // ============================================================
+  // 分段 / 搜索 派生数据
+  // ============================================================
+
+  const q = searchQuery.trim().toLowerCase();
+
+  // 已安装分区（内部）：status === installed / paused
+  const installedPacks = installations.filter(
+    (i) => i.status === "installed" || i.status === "paused"
+  );
+
+  // 内部"可用行业包"列表（available 优先，安装记录反向派生兜底）
+  const internalCatalog: AvailablePack[] =
+    available.length > 0
+      ? available
+      : (installations
+          .filter((i, idx, arr) => arr.findIndex((x) => x.packId === i.packId) === idx)
+          .map((i) => ({
+            packId: i.packId,
+            packName: i.packName || i.packId,
+            version: i.packVersion,
+            description: i.manifest?.description || "",
+            targetIndustry:
+              i.manifest?.targetIndustry || i.manifest?.industry || "general",
+            compatibleHermesApi: extractApiVersion(i.manifest?.compatibleHermesApi),
+            compatibleRuntimeApi: extractApiVersion(i.manifest?.compatibleRuntimeApi),
+            capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
+            agentCount: (i.manifest?.agents || []).length,
+          })) as AvailablePack[]);
+
+  // 内部搜索过滤
+  const filteredInternal = q
+    ? internalCatalog.filter(
+        (p) =>
+          p.packName.toLowerCase().includes(q) ||
+          p.packId.toLowerCase().includes(q) ||
+          (p.description || "").toLowerCase().includes(q)
+      )
+    : internalCatalog;
+
+  // ============================================================
+  // 内部插件卡片渲染（PackCard 包装：解析激活安装记录）
+  // ============================================================
+
+  function renderInternalCard(pack: AvailablePack) {
+    // 取该 packId 下最新的 installed 或 paused 记录
+    const relevantInstallations = installations
+      .filter((i) => i.packId === pack.packId)
+      .sort(
+        (a, b) =>
+          new Date(b.installedAt || b.createdAt).getTime() -
+          new Date(a.installedAt || a.createdAt).getTime()
+      );
+
+    const activeInstallation =
+      relevantInstallations.find(
+        (i) => i.status === "installed" || i.status === "paused"
+      ) || relevantInstallations[0];
+
+    return (
+      <PackCard
+        key={pack.packId}
+        available={pack}
+        installation={activeInstallation}
+        allInstallations={installations}
+        onInstall={handleInstall}
+        onActivate={handleActivate}
+        onDeactivate={handleDeactivate}
+        onRollback={handleRollback}
+        onUninstall={handleUninstall}
+        operating={operatingPackId === pack.packId}
+      />
+    );
+  }
 
   // ============================================================
   // 渲染
@@ -1062,9 +1139,15 @@ export default function IndustryPacksPage() {
   return (
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
+        {installations.find((i) => i.status === "installed") && (
+          <GovernanceEvidencePanel
+            proposalId={installations.find((i) => i.status === "installed")?.packId}
+            compact
+          />
+        )}
         <PageHeader
           title="行业包"
-          description="安装、激活与回滚 Industry Pack。每个行业包包含数字员工、技能组件、工作流模板与系统连接器，安装后自动注册到能力注册表。"
+          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部插件请前往「插件」市场。"
           actions={
             <button
               type="button"
@@ -1078,9 +1161,40 @@ export default function IndustryPacksPage() {
           }
         />
 
+        {/* 搜索框 */}
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜索行业包"
+            aria-label="搜索行业包"
+            className="w-full rounded-lg border border-border bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
+          />
+        </div>
+
+        {/* P3-2：初始加载错误反馈（原实现仅 console.error，用户无可见反馈） */}
+        {fetchError && (
+          <div className="w-full p-4 border border-destructive/20 bg-destructive/5 rounded-lg flex items-start gap-2.5 text-sm text-destructive">
+            <AlertTriangle className="size-5 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <span className="font-semibold">数据加载失败：</span>
+              <span className="text-destructive/80 ml-1">{fetchError}</span>
+              <button
+                type="button"
+                onClick={() => fetchAll()}
+                className="ml-3 underline text-xs text-destructive hover:text-destructive"
+              >
+                重试
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 多 pack 同时激活警告 */}
         {activeIndustryPacks.length > 1 && (
-          <div className="w-full p-4 border border-red-500/20 bg-red-500/5 rounded-2xl flex items-center gap-2.5 text-sm text-red-500">
+          <div className="w-full p-4 border border-destructive/20 bg-destructive/5 rounded-lg flex items-center gap-2.5 text-sm text-destructive">
             <AlertTriangle className="size-5 shrink-0" />
             <div>
               <span className="font-semibold">系统警告：</span>
@@ -1095,13 +1209,13 @@ export default function IndustryPacksPage() {
         {toast && (
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
+              "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200",
               toast.type === "success" &&
-                "border-emerald-500/20 bg-emerald-500/10 text-emerald-500",
+                "border-success/20 bg-success/10 text-success",
               toast.type === "error" &&
-                "border-red-500/20 bg-red-500/5 text-red-500",
+                "border-destructive/20 bg-destructive/5 text-destructive",
               toast.type === "info" &&
-                "border-blue-500/20 bg-blue-500/5 text-blue-500"
+                "border-info/20 bg-info/5 text-info"
             )}
           >
             {toast.type === "success" ? (
@@ -1121,76 +1235,61 @@ export default function IndustryPacksPage() {
             {[1, 2].map((i) => (
               <div
                 key={i}
-                className="bg-card border-border animate-pulse rounded-2xl border p-5 h-40"
+                className="bg-card border-border animate-pulse rounded-lg border p-5 h-40"
               />
             ))}
           </div>
-        ) : available.length === 0 && installations.length === 0 ? (
+        ) : internalCatalog.length === 0 && installations.length === 0 ? (
           <EmptyState
             icon={Package}
             title="尚未启用任何数字员工岗位包"
             description="当前工作空间尚未激活行业包。您可以点击右上角“刷新”重新扫描本地资产，或联系您的系统管理员部署行业包资源。"
           />
         ) : (
-          <div className="space-y-4">
-            {/* 分组标题 */}
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
-              <ChevronRight className="size-3" />
-              可用行业包
-              <span className="text-hint ml-auto">{available.length || installations.filter(i => i.status === 'installed').length}</span>
-            </div>
+          <div className="space-y-8">
+            {/* 已安装分区 */}
+            {installedPacks.length > 0 && !q && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
+                  <ChevronRight className="size-3" />
+                  已安装
+                  <span className="text-hint ml-auto">{installedPacks.length}</span>
+                </div>
+                <div className="grid gap-4">
+                  {internalCatalog
+                    .filter((p) =>
+                      installedPacks.some((i) => i.packId === p.packId)
+                    )
+                    .map((pack) => renderInternalCard(pack))}
+                </div>
+              </div>
+            )}
 
-            <div className="grid gap-4">
-              {/* 优先展示 available 列表（文件系统扫描结果），若为空则从安装记录反向派生 */}
-              {(available.length > 0 ? available : installations
-                .filter((i, idx, arr) => arr.findIndex(x => x.packId === i.packId) === idx)
-                .map(i => ({
-                  packId: i.packId,
-                  packName: i.packName || i.packId,
-                  version: i.packVersion,
-                  description: (i.manifest as any)?.description || "",
-                  targetIndustry: (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry || "general",
-                  compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi) || "1.0.0",
-                  compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi) || "1.0.0",
-                  capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
-                  agentCount: ((i.manifest as any)?.agents || []).length,
-                })) as AvailablePack[]
-              ).map((pack) => {
-                // 取该 packId 下最新的 installed 或 paused 记录
-                const relevantInstallations = installations
-                  .filter((i) => i.packId === pack.packId)
-                  .sort(
-                    (a, b) =>
-                      new Date(b.installedAt || b.createdAt).getTime() -
-                      new Date(a.installedAt || a.createdAt).getTime()
-                  );
-
-                const activeInstallation = relevantInstallations.find(
-                  (i) => i.status === "installed" || i.status === "paused"
-                ) || relevantInstallations[0];
-
-                return (
-                  <PackCard
-                    key={pack.packId}
-                    available={pack}
-                    installation={activeInstallation}
-                    allInstallations={installations}
-                    onInstall={handleInstall}
-                    onActivate={handleActivate}
-                    onDeactivate={handleDeactivate}
-                    onRollback={handleRollback}
-                    onUninstall={handleUninstall}
-                    operating={operatingPackId === pack.packId}
+            {/* 可用行业包分区（搜索时包含已安装项，便于命中展示） */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
+                <ChevronRight className="size-3" />
+                可用行业包
+                <span className="text-hint ml-auto">{filteredInternal.length}</span>
+              </div>
+              <div className="grid gap-4">
+                {filteredInternal.length > 0 ? (
+                  filteredInternal.map((pack) => renderInternalCard(pack))
+                ) : (
+                  <EmptyState
+                    icon={Search}
+                    title="未找到匹配的行业包"
+                    description={`没有与「${searchQuery}」匹配的行业包，请更换关键词。`}
                   />
-                );
-              })}
+                )}
+              </div>
             </div>
           </div>
         )}
 
-        {/* 二次确认弹窗 */}
+        {/* 二次确认弹窗 —— P3 修复：使用共享 ConfirmModal 组件 */}
         {confirmModal && (
-          <ConfirmModal
+          <SharedConfirmModal
             open={true}
             title={confirmModal.title}
             message={confirmModal.message}

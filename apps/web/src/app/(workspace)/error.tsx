@@ -11,7 +11,7 @@ export default function WorkspaceError({
 }) {
   return (
     <div className="flex flex-col items-center justify-center h-full min-h-[400px] p-8 text-center">
-      <div className="w-12 h-12 bg-danger/15 rounded-xl flex items-center justify-center mb-4">
+      <div className="w-12 h-12 bg-danger/15 rounded-lg flex items-center justify-center mb-4">
         <AlertCircle className="w-6 h-6 text-danger" />
       </div>
       <h2 className="font-semibold text-foreground mb-1">页面加载失败</h2>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import {
   ScrollText,
   Search,
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   RefreshCw,
   AlertCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +55,11 @@ function formatTime(iso: string): string {
 }
 
 export function AuditSettings() {
+  const { data: session } = useSession();
+  // 2026-08-29 收敛：以全局管理员（User.role === "admin"）判定（与 channels 页对齐），
+  // 普通用户直接输入 ?section=audit 深链时展示无权限提示而非空壳日志页
+  const isGlobalAdmin = session?.user?.role === "admin";
+
   const [searchText, setSearchText] = useState("");
   const [filterText, setFilterText] = useState("");
   const [riskFilter, setRiskFilter] = useState<string>("all");
@@ -92,6 +99,7 @@ export function AuditSettings() {
       };
     },
     staleTime: 10_000,
+    enabled: isGlobalAdmin,
   });
 
   const logs = data?.logs ?? [];
@@ -103,10 +111,25 @@ export function AuditSettings() {
     setPage(1); // 筛选条件变更时，重置到第一页
   };
 
+  // 管理员守卫：非管理员（含 session 未加载时）不渲染任何日志内容
+  if (!isGlobalAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <div className="bg-muted mb-4 flex size-14 items-center justify-center rounded-lg">
+          <ShieldCheck className="text-muted-foreground size-7" />
+        </div>
+        <p className="text-foreground text-lg font-semibold">仅管理员可访问</p>
+        <p className="text-muted-foreground mt-1 max-w-sm text-sm">
+          审计日志包含项目构建过程等内部治理信息，仅系统管理员可查看，感谢理解。
+        </p>
+      </div>
+    );
+  }
+
   if (isError && logs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
-        <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-2xl">
+        <div className="bg-danger/10 mb-4 flex size-14 items-center justify-center rounded-lg">
           <AlertCircle className="text-danger size-7" />
         </div>
         <p className="text-foreground text-lg font-semibold">加载失败</p>
@@ -116,7 +139,7 @@ export function AuditSettings() {
         <button
           type="button"
           onClick={() => refetch()}
-          className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium text-white transition-colors"
+          className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-brand-foreground transition-colors"
         >
           <RefreshCw className="size-4" />
           重新加载
@@ -178,7 +201,7 @@ export function AuditSettings() {
       <div className="flex-1 overflow-y-auto min-h-0 space-y-2">
         {isLoading ? (
           <SkeletonList count={8}>
-            {(i) => <div key={i} className="h-14 bg-accent/40 rounded-xl animate-pulse" />}
+            {(i) => <div key={i} className="h-14 bg-accent/40 rounded-lg animate-pulse" />}
           </SkeletonList>
         ) : logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -193,7 +216,7 @@ export function AuditSettings() {
               key={log.id}
               type="button"
               onClick={() => setExpandedId(expandedId === log.id ? null : log.id)}
-              className="w-full bg-card border border-border hover:border-brand/20 rounded-xl p-4 text-left transition-all"
+              className="w-full bg-card border border-border hover:border-brand/20 rounded-lg p-4 text-left transition-all"
             >
               {/* 主行 */}
               <div className="flex items-center gap-3">

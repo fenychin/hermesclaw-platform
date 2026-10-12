@@ -79,6 +79,28 @@ export async function parseSSEStream(
         }
       }
     }
+
+    // 处理流结束后 buffer 中的剩余内容（防御性：防止最后一帧无 \n 结尾时丢失）
+    const remaining = buffer.trim()
+    if (remaining.startsWith('data: ')) {
+      const data = remaining.slice(6)
+      if (doneMarker !== null && data === doneMarker) {
+        onDone?.()
+        return
+      }
+      try {
+        const parsed = JSON.parse(data)
+        onData(parsed)
+      } catch (e) {
+        if (onParseError) {
+          onParseError(data, e)
+        } else {
+          console.warn('[SSE Parser] 尾部帧 JSON 解析失败', {
+            data: data.slice(0, 120),
+          })
+        }
+      }
+    }
   } finally {
     // 确保 reader 资源释放
     try {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import request from "supertest"
 import { createServer, IncomingMessage, ServerResponse } from "http"
@@ -29,7 +30,7 @@ vi.mock("@/lib/server/intent-service", () => {
 })
 
 // ---- Global State for Mock Session ----
-let currentMockUser = {
+const currentMockUser = {
   id: "user-admin-h",
   email: "admin-h@hermesclaw.ai",
   role: "ADMIN"
@@ -286,7 +287,7 @@ describe("E2E Integration Test: Scenario H Link", () => {
         proposalId: "HEP-test-h",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "Test",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Test problem",
         proposedChange: {},
         estimatedImpact: "High",

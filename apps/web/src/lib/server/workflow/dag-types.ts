@@ -8,7 +8,7 @@
  *   - 新增 WorkflowAgentPolicy / WorkflowSkillBinding / WorkflowRiskProfile 类型。
  */
 
-import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel, RiskLevel } from "@orrix/agent-os/event-contracts"
 
 // ---- 节点与边的种类 ----
 

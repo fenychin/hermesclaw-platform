@@ -107,7 +107,7 @@ export function DashboardFilterBar() {
   ].filter((v) => v !== "all").length;
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-4">
+    <div className="bg-card rounded-lg border border-border p-4">
       <div className="flex items-center gap-3 flex-wrap">
         {/* 筛选图标 + 标题 */}
         <div className="flex items-center gap-1.5 text-muted-foreground shrink-0">

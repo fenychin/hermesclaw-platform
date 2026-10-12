@@ -7,16 +7,39 @@
  * ★ Mock 层只负责：广播 ExecutionEvent SSE 事件 + 返回结构化 OpenClawTaskResult
  * ★ AgentLog 写入由 dag-runner 在 skill 节点执行完成后统一处理
  * ★ 禁止在 Mock 中调用任何 prisma 写操作或业务服务
+ *
+ * P1-W3 修复（2026-07-25）：
+ * - 2.3 生产硬断言：handle 入口加 NODE_ENV=production 运行时检查
+ *   模块顶层不加 throw（避免 Next.js 构建时模块加载失败），
+ *   改为在 handle 调用时检查，确保生产环境即使误 import 也不会执行 mock 逻辑
  */
 import type {
   OpenClawTaskResult,
   OpenClawConnectorStatus,
   OpenClawSyncResult,
 } from './types'
-import { emitExecutionEvent } from './event-emitter'
-import { EXECUTION_EVENT_VERSION } from '@hermesclaw/event-contracts'
+import { emitEvent } from '@orrix/agent-os/adapter'
+import { EXECUTION_EVENT_VERSION } from '@orrix/agent-os/event-contracts'
 import { logger } from '@/lib/logger'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
+
+/** Mock 请求体（/tasks/execute 与 /connectors/status 共用字段最小集，均为可选读取）。 */
+interface MockRequestBody {
+  taskId?: string
+  connectorId?: string
+  inputs?: {
+    taskName?: string
+    agentId?: string
+    workflowRunId?: string
+    parentRunId?: string
+    url?: string
+    workspaceId?: string
+    idempotencyKey?: string
+    riskLevel?: "low" | "medium" | "high" | "critical"
+    mockForceSuccess?: boolean
+    forceSuccess?: boolean
+  }
+}
 
 /** 模拟任务执行延迟范围（毫秒） */
 const MOCK_TASK_DELAY_MIN = 400
@@ -45,7 +68,7 @@ const FAILURE_REASONS = [
  * —— 已重构：移除单纯假数据 outputs 模拟，转为调用真实的 executeHttpConnector
  */
 async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
-  const req = (body || {}) as Record<string, any>
+  const req = (body || {}) as MockRequestBody
   const taskId = req.taskId ?? `mock-task-${Date.now()}`
   const taskName = (req.inputs?.taskName as string) ?? '未命名任务'
   const agentId = (req.inputs?.agentId as string) ?? 'mock-agent'
@@ -53,7 +76,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
   const parentWorkflowRunId = req.inputs?.parentRunId as string | undefined
 
   // 1. 广播任务开始事件
-  emitExecutionEvent({
+  emitEvent({
     eventId: `evt-${crypto.randomUUID()}`,
     taskId,
     workflowRunId,
@@ -86,7 +109,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
       grantedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       scope: ["write"],
-      maxRiskLevel: (req.inputs?.riskLevel || "low") as any,
+      maxRiskLevel: req.inputs?.riskLevel || "low",
       status: "active" as const,
       version: "1.0.0",
     };
@@ -107,7 +130,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
     const errorMsg = receipt?.errorCode || FAILURE_REASONS[Math.floor(Math.random() * FAILURE_REASONS.length)]
 
     try {
-      emitExecutionEvent({
+      emitEvent({
         eventId: `evt-${crypto.randomUUID()}`,
         taskId,
         workflowRunId,
@@ -142,7 +165,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
   const outputs = receipt?.response ?? { summary: `Mock task "${taskName}" completed successfully.` }
 
   try {
-    emitExecutionEvent({
+    emitEvent({
       eventId: `evt-${crypto.randomUUID()}`,
       taskId,
       workflowRunId,
@@ -180,14 +203,14 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
  */
 const mockHandlers: Record<string, (body: unknown) => unknown | Promise<unknown>> = {
   '/tasks/execute': (body) => {
-    // 外层 try/catch：确保 emitExecutionEvent 的序列化异常不会导致 handle 抛出未捕获 rejection
+    // 外层 try/catch：确保 emitEvent 的序列化异常不会导致 handle 抛出未捕获 rejection
       try {
         return mockExecuteTask(body)
       } catch (error) {
         logger.error('[OpenClaw Mock] mockExecuteTask 同步异常', {
           error: error instanceof Error ? error.message : String(error)
         })
-        const req = (body || {}) as Record<string, any>
+        const req = (body || {}) as MockRequestBody
         const taskId = req.taskId ?? `mock-task-${Date.now()}`
       return {
         taskId,
@@ -200,7 +223,7 @@ const mockHandlers: Record<string, (body: unknown) => unknown | Promise<unknown>
   },
 
   '/connectors/status': (body): OpenClawConnectorStatus => {
-    const req = (body || {}) as Record<string, any>
+    const req = (body || {}) as MockRequestBody
     return {
       connectorId: req.connectorId ?? 'mock-connector-001',
       name: '模拟数据连接器',
@@ -241,6 +264,14 @@ export const openclawMock = {
    * @returns 模拟响应数据（支持 Promise）
    */
   async handle(path: string, body: unknown): Promise<unknown> {
+    // P1-2.3 修复：生产环境硬断言，防止 mock 逻辑误执行
+    // 放在 handle 入口而非模块顶层，避免 Next.js 构建时模块加载失败
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        '[OpenClaw Mock] 生产环境禁止调用 mock handle。' +
+        '请检查 ADAPTER_CONFIG.openclaw.useMock 配置或 client.ts 的 useMock getter 是否失效。',
+      )
+    }
     const handler = mockHandlers[path]
     if (!handler) {
       throw new Error(

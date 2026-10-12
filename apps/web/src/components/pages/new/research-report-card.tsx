@@ -13,8 +13,9 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { apiClient } from "@/lib/api-client"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
+import { SafeExternalLink } from "@/components/common/external-link-guard"
 import { Button } from "@/components/ui/button"
-import type { SearchReportBody } from "@hermesclaw/event-contracts"
+import type { SearchReportBody } from "@orrix/agent-os/event-contracts"
 
 export function ResearchReportCard({ body }: { body: SearchReportBody }) {
   const [expandedSections, setExpandedSections] = useState<Set<number>>(new Set())
@@ -62,7 +63,7 @@ export function ResearchReportCard({ body }: { body: SearchReportBody }) {
   }
 
   return (
-    <div className="my-3 rounded-xl border border-border bg-card overflow-hidden" data-testid="research-report-card">
+    <div className="my-3 rounded-lg border border-border bg-card overflow-hidden" data-testid="research-report-card">
       {/* 头部：标题 + 操作 */}
       <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-border bg-accent/30">
         <div className="min-w-0 flex-1">
@@ -103,14 +104,14 @@ export function ResearchReportCard({ body }: { body: SearchReportBody }) {
       {/* 独到见解（永远展开） */}
       <div className="px-4 py-2.5 border-b border-border/50">
         <div className="flex items-center gap-1.5 mb-2">
-          <Star className="size-3.5 text-amber-500 fill-amber-500" />
+          <Star className="size-3.5 text-warning fill-warning" />
           <span className="text-xs font-semibold text-foreground">
             独到见解（{body.insights.length}）
           </span>
         </div>
         <ul className="space-y-1.5">
           {body.insights.map((insight, i) => (
-            <li key={i} className="text-xs text-foreground/85 leading-relaxed pl-3 border-l-2 border-amber-500/30">
+            <li key={i} className="text-xs text-foreground/85 leading-relaxed pl-3 border-l-2 border-warning/30">
               {insight}
             </li>
           ))}
@@ -164,14 +165,12 @@ export function ResearchReportCard({ body }: { body: SearchReportBody }) {
         <ul className="space-y-1">
           {body.sources.map((s, i) => (
             <li key={i} className="text-[11px]">
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
+              <SafeExternalLink
+                url={s.url}
                 className="text-primary hover:underline truncate block"
               >
                 {s.title}
-              </a>
+              </SafeExternalLink>
               {s.snippet && (
                 <p className="text-muted-foreground text-[10px] mt-0.5 truncate">
                   {s.snippet}

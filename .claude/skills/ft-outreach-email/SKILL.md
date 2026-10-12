@@ -1,5 +1,5 @@
 ---
-name: 自动开发信生成
+name: outreach-email
 description: 基于询盘内容与客户画像，自动生成高度个性化的外贸开发信草稿（英文），供业务员审核后发送。当用户需要撰写开发信或跟进邮件时使用。
 industry: foreign-trade
 role: 开发信撰写员

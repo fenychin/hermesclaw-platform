@@ -12,24 +12,25 @@
  * - event.receive → AgentLog
  */
 import { prisma } from "@/lib/prisma"
-import { Prisma } from "@/generated/prisma-v2/client"
+import { Prisma } from "@/generated/prisma-v3/client"
 import type {
   IndustryIntelSnapshot,
   SandboxScenarioRequest,
   ScenarioResult,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   IndustryIntelSnapshotSchema,
   SandboxScenarioRequestSchema,
   ScenarioResultSchema,
   TaskEnvelopeSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   createExecutionEvent,
   emitEvent,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { loadIndustryManifest } from "@orrix/agent-os/sdk"
 
 // ─── GET /api/v1/industry/kpi-snapshot ────────────────────────────────
 
@@ -102,12 +103,10 @@ export async function getKpiSnapshot(
     select: { outputContext: true, completedAt: true, status: true },
   })
 
-  let radarDimensions = recentLogs.length > 0
-    ? buildRadarFromLogs(recentLogs.map(l => ({ riskLevel: l.riskLevel ?? "low", source: l.source, taskName: l.taskName })))
-    : DEFAULT_RADAR_DIMENSIONS
-  // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
-  // 默认未明确；从 A1 outputContext 中提取 skill 输出的 mode 字段
-  let radarMode: "llm+tavily" | "db-fallback" | undefined
+  // 雷达维度：优先 A1 LLM 产出 → 次选 DB 日志统计 → 无数据时返回空数组
+  // P1-14 / 数据链闭环：无数据时返回空数组 + mode="no-data"，前端显示等待态而非假数据
+  let radarDimensions: Array<{ key: string; label: string; value: number; delta?: number }> = []
+  let radarMode: "llm+tavily" | "db-fallback" | "no-data" = "no-data"
 
   if (latestA1Run?.outputContext) {
     try {
@@ -115,9 +114,9 @@ export async function getKpiSnapshot(
         ? JSON.parse(latestA1Run.outputContext)
         : latestA1Run.outputContext
       const llmDims = extractRadarDimensionsFromAgentOutput(ctx)
-      if (llmDims) {
+      if (llmDims && llmDims.dimensions.length > 0) {
         radarDimensions = llmDims.dimensions
-        radarMode = llmDims.mode
+        radarMode = llmDims.mode ?? "llm+tavily"
         logger.info("[KpiSnapshot] 雷达使用 A1 LLM 输出", {
           completedAt: latestA1Run.completedAt,
           dimCount: llmDims.dimensions.length,
@@ -130,12 +129,17 @@ export async function getKpiSnapshot(
         })
       }
     } catch (err) {
-      logger.warn("[KpiSnapshot] A1 outputContext 解析失败，降级到日志统计", {
+      logger.warn("[KpiSnapshot] A1 outputContext 解析失败", {
         error: err instanceof Error ? err.message : String(err),
       })
     }
+  } else if (recentLogs.length > 0) {
+    // DB 降级路径：基于 AgentLog 风险等级统计推断维度分值
+    radarDimensions = buildRadarFromLogs(recentLogs.map(l => ({ riskLevel: l.riskLevel ?? "low", source: l.source, taskName: l.taskName })))
+    radarMode = "db-fallback"
+    logger.info("[KpiSnapshot] 无 A1 产出，使用日志统计降级")
   } else {
-    logger.info("[KpiSnapshot] 无可用 A1 WorkflowRun，使用日志统计降级")
+    logger.info("[KpiSnapshot] 无 A1 产出且无 AgentLog，雷达维度返回空")
   }
 
   // ─── 6. systemStatus ────────────────────────────────────────────
@@ -149,11 +153,18 @@ export async function getKpiSnapshot(
   const systemStatus: IndustryIntelSnapshot["systemStatus"] =
     lastHourFailures > 10 ? "DEGRADED" : lastHourFailures > 20 ? "OFFLINE" : "OPERATIONAL"
 
+  // 新问题1 修复：generatedAt 使用数据实际更新时间（A1 WorkflowRun.completedAt），
+  // 而非 API 调用时间。这样前端"更新于"显示的是数据真实时间，用户能判断数据是否过时。
+  // 如果没有 A1 产出，则用最近 AgentLog 的时间；都没有则用当前时间。
+  const dataUpdatedAt = latestA1Run?.completedAt
+    ?? recentLogs[0]?.createdAt
+    ?? new Date()
+
   const snapshot: IndustryIntelSnapshot = {
     snapshotId: `snap-${Date.now()}`,
     industryId: input.industryId,
     workspaceId: input.workspaceId,
-    generatedAt: new Date().toISOString(),
+    generatedAt: dataUpdatedAt.toISOString(),
     modelConfidence,
     evolutionGeneration,
     threatLevel,
@@ -166,17 +177,22 @@ export async function getKpiSnapshot(
   return IndustryIntelSnapshotSchema.parse(snapshot)
 }
 
-// ─── 雷达维度默认值（无 Agent 产出时使用） ──────────────────────────
+// ─── 雷达维度骨架（仅用于 DB 降级路径的初始结构，不作为前端展示默认值） ──
 
-const DEFAULT_RADAR_DIMENSIONS = [
-  { key: "market-heat", label: "市场热度", value: 50 },
-  { key: "competitor-intensity", label: "竞对强度", value: 50 },
-  { key: "policy-risk", label: "政策风险", value: 50 },
-  { key: "capital-flow", label: "资金流向", value: 50 },
-  { key: "tech-change", label: "技术变化", value: 50 },
-  { key: "sentiment", label: "舆情温度", value: 50 },
-  { key: "supply-chain", label: "供应链压力", value: 50 },
-  { key: "regulatory-density", label: "监管密度", value: 50 },
+/**
+ * 雷达维度骨架：仅在 DB 降级路径下作为累加容器的初始结构。
+ * 初始 value=0，由 buildRadarFromLogs 基于 AgentLog 风险等级累加。
+ * 数据链闭环要求：无 AgentLog 时返回空数组，前端展示等待态。
+ */
+const RADAR_DIMENSION_SKELETON = [
+  { key: "market-heat", label: "市场热度" },
+  { key: "competitor-intensity", label: "竞对强度" },
+  { key: "policy-risk", label: "政策风险" },
+  { key: "capital-flow", label: "资金流向" },
+  { key: "tech-change", label: "技术变化" },
+  { key: "sentiment", label: "舆情温度" },
+  { key: "supply-chain", label: "供应链压力" },
+  { key: "regulatory-density", label: "监管密度" },
 ]
 
 /**
@@ -241,11 +257,12 @@ function extractRadarMode(obj: Record<string, unknown>): "llm+tavily" | "db-fall
   return undefined
 }
 
-/** 从 AgentLog 中推断雷达维度分值 */
+/** 从 AgentLog 中推断雷达维度分值（DB 降级路径，仅当有 AgentLog 时调用） */
 function buildRadarFromLogs(
   logs: Array<{ riskLevel: string; source: string; taskName: string }>,
 ): Array<{ key: string; label: string; value: number; delta?: number }> {
-  const dims = DEFAULT_RADAR_DIMENSIONS.map((d) => ({ ...d, value: 50 }))
+  // 初始 value=0（不再使用 50 作为假基线），由日志风险等级累加
+  const dims = RADAR_DIMENSION_SKELETON.map((d) => ({ ...d, value: 0 }))
 
   for (const log of logs) {
     const risk = log.riskLevel === "high" ? 15 : log.riskLevel === "medium" ? 8 : 3
@@ -270,8 +287,19 @@ function buildRadarFromLogs(
       dims[7].value = Math.min(100, dims[7].value + risk)
   }
 
-  // 添加 delta（与默认值 50 比较）
-  return dims.map((d) => ({ ...d, delta: d.value - 50 }))
+  // P3 修复：若所有 dims.value 仍为 0（日志 taskName/source 均不命中关键词），
+  // 返回空数组让前端走"等待数据"分支，避免显示全 0 的"瘪多边形"误导用户
+  const allZero = dims.every((d) => d.value === 0)
+  if (allZero) {
+    logger.info("[buildRadarFromLogs] 日志关键词全部未命中，返回空数组让前端显示等待态", {
+      logCount: logs.length,
+      sampleTasks: logs.slice(0, 3).map((l) => l.taskName),
+    })
+    return []
+  }
+
+  // delta=0 表示无对比基线
+  return dims.map((d) => ({ ...d, delta: 0 }))
 }
 
 // ─── GET /api/v1/industry/knowledge-graph ─────────────────────────────
@@ -349,17 +377,50 @@ export async function getKnowledgeGraph(
     take: 30,
   })
 
-  return buildDynamicGraph(recentLogs, connectors, recentRuns)
+  return buildDynamicGraph(recentLogs, connectors, recentRuns, input.industryId)
 }
 
 const MAX_GRAPH_NODES = 500
 const MAX_GRAPH_EDGES = 2000
 
-/** 从 AgentLog/Connector/WorkflowRun 构建动态知识图谱 */
+/**
+ * 从行业包 manifest 加载图谱实体关键词配置。
+ *
+ * P3 修复（AGENTS.md §2.3 行业包不侵入核心）：
+ * - 关键词配置由行业包 manifest.yaml 声明，核心代码不硬编码公司名
+ * - manifest 加载失败或未配置时返回空对象，buildDynamicGraph 仅依靠 taskName 提取实体
+ * - 通过 SDK 的进程级缓存（manifestCache）避免每次调用都 readFileSync
+ *
+ * @param packId 行业包 ID（如 "industry-intelligence-v2"）
+ * @returns key 为实体分类，value 为关键词数组
+ */
+function loadGraphKeywordsFromManifest(packId: string): Record<string, string[]> {
+  try {
+    const manifest = loadIndustryManifest(packId)
+    const keywords = manifest.graphKeywords
+    if (keywords && Object.keys(keywords).length > 0) {
+      return keywords
+    }
+    logger.info("[loadGraphKeywordsFromManifest] manifest.graphKeywords 为空，仅依靠 taskName 提取实体", { packId })
+    return {}
+  } catch (error) {
+    logger.warn("[loadGraphKeywordsFromManifest] 加载 manifest 失败，回退到空关键词", {
+      packId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return {}
+  }
+}
+
+/** 从 AgentLog/Connector/WorkflowRun 构建动态知识图谱
+ * P3 修复：graphKeywords 从 manifest.yaml 加载（fallback 到默认值）
+ * 不再硬编码具体公司名到核心代码（AGENTS.md §2.3 行业包不侵入核心）
+ */
 function buildDynamicGraph(
   logs: Array<{ id: string; taskName: string; source: string; riskLevel: string | null; status: string; createdAt: Date }>,
   connectors: Array<{ id: string; name: string }>,
   runs: Array<{ agentId: string | null; triggerType: string }>,
+  packId: string,
 ): KnowledgeGraphResponse {
   const nodes: KnowledgeGraphResponse["nodes"] = []
   const edges: KnowledgeGraphResponse["edges"] = []
@@ -376,15 +437,10 @@ function buildDynamicGraph(
 
   // 从 AgentLog 提取实体关键词作为节点
   const entityMap = new Map<string, { count: number; category: string }>()
-  const CATEGORY_KEYWORDS: Record<string, string[]> = {
-    company: ["企业", "公司", "集团", "BYD", "华为", "阿里", "腾讯", "特斯拉", "苹果"],
-    product: ["产品", "组件", "芯片", "电池", "光伏", "新能源", "AI"],
-    policy: ["政策", "法规", "关税", "制裁", "补贴", "监管", "合规"],
-    market: ["市场", "欧盟", "美国", "东南亚", "出口", "进口", "贸易"],
-    region: ["中国", "CN", "EU", "US", "SEA", "中东", "拉美"],
-    capital: ["资金", "投资", "融资", "汇率", "利率"],
-    tech: ["技术", "5G", "AI", "区块链", "云计算", "大数据"],
-  }
+
+  // P3 修复：graphKeywords 从 manifest.yaml 加载，fallback 到空对象
+  // 行业包配置不侵入核心代码（AGENTS.md §2.3）
+  const CATEGORY_KEYWORDS = loadGraphKeywordsFromManifest(packId)
 
   for (const log of logs) {
     const text = `${log.taskName} ${log.source}`.toLowerCase()
@@ -449,19 +505,25 @@ function buildDynamicGraph(
     }
   }
 
-  // 实体间关系（同 category 或跨 category）
+  // 实体间关系：基于同 category 共现构建（不再使用随机连边）
+  // 数据链闭环：边权重来自实体 count 的几何平均，无真实共现则无边
   for (let i = 0; i < entityNodes.length && edgeIdx < MAX_GRAPH_EDGES; i++) {
     for (let j = i + 1; j < entityNodes.length && edgeIdx < MAX_GRAPH_EDGES; j++) {
       const a = entityNodes[i], b = entityNodes[j]
-      // 同 category 实体间关系更紧密
-      if (a.category === b.category && Math.random() < 0.4) {
-        edges.push({
-          id: `e-entity-${edgeIdx++}`,
-          source: a.id,
-          target: b.id,
-          relation: "related_to",
-          weight: 0.5 + Math.random() * 0.3,
-        })
+      // 同 category 实体间构建关系（基于真实分类，非随机）
+      if (a.category === b.category) {
+        const aCount = (a.metadata?.occurrenceCount as number) ?? 1
+        const bCount = (b.metadata?.occurrenceCount as number) ?? 1
+        const weight = Math.min(1, Math.sqrt((aCount * bCount)) / 10)
+        if (weight > 0) {
+          edges.push({
+            id: `e-entity-${edgeIdx++}`,
+            source: a.id,
+            target: b.id,
+            relation: "related_to",
+            weight,
+          })
+        }
       }
     }
   }
@@ -584,52 +646,93 @@ export async function submitSandbox(
   )
 
   // 调用 A4 skill-scenario-tree-build 生成真实推理结果
-  const { execScenarioTreeBuild } = await import("./agent-runtime/skill-executor")
-  const treeResult = await execScenarioTreeBuild(
-    {
-      scenario: (validated.scenarioInput as Record<string, unknown>).scenario,
-      hypothesis: (validated.scenarioInput as Record<string, unknown>).hypothesis,
-      timeHorizon: (validated.scenarioInput as Record<string, unknown>).timeHorizon,
-    },
-    { workspaceId: validated.workspaceId, industryId: validated.industryId, agentId: "A4", prisma },
-  )
+  // P1 修复：A4 调用与 paths 校验包裹在 try/catch 中，失败时创建 failed 状态的 WorkflowRun
+  // 确保失败也有 DB 痕迹（违反 §5.3 "评估输入需 WorkflowRun"——失败也是评估输入）
+  let treeResult
+  let paths: Array<{ label: "PATH_A" | "PATH_B" | "PATH_C"; description: string; winRate: number; data: Array<{ t: string; value: number }>; isRecommended: boolean }> = []
+  let a4Error: Error | null = null
 
-  // 基于推理产出构建 ScenarioResult
-  const outputData = treeResult.output as Record<string, unknown>
-  const rawPaths = (outputData.paths as Array<Record<string, unknown>>) ?? []
-  const paths = rawPaths.map((p) => ({
-    label: p.label as "PATH_A" | "PATH_B" | "PATH_C",
-    description: (p.description as string) ?? "",
-    winRate: (p.winRate as number) ?? 0.5,
-    data: (p.data as Array<{ t: string; value: number }>) ?? [],
-    isRecommended: (p.isRecommended as boolean) ?? false,
-  }))
+  try {
+    const { execScenarioTreeBuild } = await import("./agent-runtime/skill-executor")
+    treeResult = await execScenarioTreeBuild(
+      {
+        scenario: (validated.scenarioInput as Record<string, unknown>).scenario,
+        hypothesis: (validated.scenarioInput as Record<string, unknown>).hypothesis,
+        timeHorizon: (validated.scenarioInput as Record<string, unknown>).timeHorizon,
+      },
+      { workspaceId: validated.workspaceId, industryId: validated.industryId, agentId: "A4", prisma },
+    )
+
+    // 基于推理产出构建 ScenarioResult
+    // 数据链闭环：A4 skill 必须返回 3 条 paths，不足则抛错让用户重试，不填充硬编码 fallback
+    const outputData = treeResult.output as Record<string, unknown>
+    const rawPaths = (outputData.paths as Array<Record<string, unknown>>) ?? []
+    paths = rawPaths.map((p) => ({
+      label: p.label as "PATH_A" | "PATH_B" | "PATH_C",
+      description: (p.description as string) ?? "",
+      winRate: (p.winRate as number) ?? 0.5,
+      data: (p.data as Array<{ t: string; value: number }>) ?? [],
+      isRecommended: (p.isRecommended as boolean) ?? false,
+    }))
+
+    if (paths.length !== 3) {
+      throw new Error(`A4 沙盘 skill 产出 paths 数量不足（${paths.length}/3），请检查 skill-executor 或重试`)
+    }
+  } catch (err) {
+    a4Error = err instanceof Error ? err : new Error(String(err))
+    logger.error("[sandbox.submit] A4 skill 执行失败", {
+      runId,
+      error: a4Error.message,
+    })
+  }
+
+  // P1 修复：A4 失败时创建 failed 状态的 WorkflowRun，留下 DB 痕迹
+  if (a4Error) {
+    try {
+      let workflow = await prisma.workflow.findFirst({
+        where: { workspaceId: validated.workspaceId, name: "sandbox-simulation" },
+      })
+      if (!workflow) {
+        workflow = await prisma.workflow.create({
+          data: {
+            id: `wf-sandbox-${validated.workspaceId}`,
+            workspaceId: validated.workspaceId,
+            name: "sandbox-simulation",
+            description: "沙盘推演工作流（自动创建）",
+            status: "active",
+            nodes: "[]",
+            edges: "[]",
+          },
+        })
+      }
+      await prisma.workflowRun.create({
+        data: {
+          runId,
+          workspaceId: validated.workspaceId,
+          workflowId: workflow.id,
+          status: "failed",
+          mode: "sequential",
+          triggeredBy: input.actor,
+          triggerType: "manual",
+          inputContext: JSON.stringify(validated.scenarioInput),
+          agentId: "A4",
+          startedAt: new Date(),
+          completedAt: new Date(),
+          errorMessage: a4Error.message,
+        },
+      })
+    } catch (storeErr) {
+      logger.error("[sandbox.submit] failed WorkflowRun 存储失败", {
+        runId,
+        error: storeErr instanceof Error ? storeErr.message : String(storeErr),
+      })
+    }
+    throw a4Error
+  }
 
   const scenarioResult: ScenarioResult = {
     runId,
-    paths: paths.length === 3 ? paths as ScenarioResult["paths"] : [
-      {
-        label: "PATH_A",
-        description: `最优路径: ${validated.hypothesisLabel}`,
-        winRate: 0.65,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 108 }],
-        isRecommended: true,
-      },
-      {
-        label: "PATH_B",
-        description: "基准路径: 维持现状",
-        winRate: 0.45,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 103 }],
-        isRecommended: false,
-      },
-      {
-        label: "PATH_C",
-        description: `最差路径: ${validated.hypothesisLabel} — 不利连锁反应`,
-        winRate: 0.2,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 90 }],
-        isRecommended: false,
-      },
-    ],
+    paths: paths as ScenarioResult["paths"],
     recommendations: [
       {
         recommendationId: `rec-${Date.now()}-1`,
@@ -720,17 +823,14 @@ export async function getScenarioResult(
   taskIdOrRunId: string,
   workspaceId: string,
 ): Promise<ScenarioResult | null> {
-  // 兼容两种查找方式：
-  // 1. A4 沙盘场景：前端 submitSandbox 返回的 taskId
-  // 2. agent-runner 内部：runId
+  // P0 修复：WorkflowRun 表无 taskId 字段，仅有 runId。
+  // 前端 submitSandbox 现在返回 { runId, taskId }，hook 用 runId 轮询。
+  // 此处直接按 runId 查询，去掉之前重复的 OR 分支（复制粘贴 bug）。
+  // 兼容性：仍接受 taskIdOrRunId 参数名，但实际期望传入 runId。
   const run = await prisma.workflowRun.findFirst({
     where: {
       workspaceId,
-      OR: [
-        { runId: taskIdOrRunId },
-        // taskId 字段在 WorkflowRun 可能不存在于标准 Prisma 类型，用 any 绕过
-        { runId: taskIdOrRunId } as any,
-      ],
+      runId: taskIdOrRunId,
       outputContext: { not: Prisma.JsonNull },
     },
     orderBy: { completedAt: "desc" },
@@ -756,11 +856,19 @@ function parseScenarioResult(ctx: unknown): ScenarioResult | null {
   if (!ctx || typeof ctx !== "object") return null
   const top = ctx as Record<string, unknown>
 
-  // 顶层直接是 ScenarioResult
+  // P0 修复：submitSandbox 写入 DB 的真实 ScenarioResult 顶层结构
+  // { runId, paths, recommendations, disclaimer, generatedAt, version }
+  // 之前只识别 { branches, paths } 或 { treeNodes, paths }，导致永远返回 null
+  if (Array.isArray(top.paths) && top.runId && typeof top.runId === "string") {
+    return top as unknown as ScenarioResult
+  }
+
+  // 兼容历史结构 A：顶层含 branches + paths
   if (top.branches && top.paths) return top as ScenarioResult
+  // 兼容历史结构 B：顶层含 treeNodes + paths
   if (top.treeNodes && top.paths) return top as unknown as ScenarioResult
 
-  // 遍历 nodeId 嵌套
+  // 遍历 nodeId 嵌套（A4 skill 原始产出可能包在 nodeId 下）
   for (const value of Object.values(top)) {
     if (!value || typeof value !== "object") continue
     const nodeOutput = value as Record<string, unknown>
@@ -768,6 +876,10 @@ function parseScenarioResult(ctx: unknown): ScenarioResult | null {
     for (const cand of candidates) {
       if (cand && typeof cand === "object") {
         const c = cand as Record<string, unknown>
+        // 真实 ScenarioResult 结构
+        if (Array.isArray(c.paths) && c.runId && typeof c.runId === "string") {
+          return c as unknown as ScenarioResult
+        }
         if (c.treeNodes && c.paths) return c as unknown as ScenarioResult
         if (c.branches && c.paths) return c as ScenarioResult
       }
@@ -795,14 +907,18 @@ export async function getConnectorHealth(
     take: 50,
   })
 
-  // 零连接器时回退：返回已连接的 A1-A5 Agent 面板作为"实时数据源"
-  const items = generateMockConnectors(connectors)
+  // 数据链闭环：DB 无 Connector 记录时返回空数组，前端展示"暂无数据源"
+  // 不再生成 mock 连接器避免误导用户认为系统健康
+  if (connectors.length === 0) {
+    logger.info("[ConnectorHealth] 无 Connector 记录，返回空数组")
+    return []
+  }
 
   // 从 AgentLog 计算近似的连接器延迟
   const connectorLogs = await prisma.agentLog.findMany({
     where: {
       workspaceId,
-      source: { in: items.map((c) => c.id) },
+      source: { in: connectors.map((c) => c.id) },
       createdAt: { gte: new Date(Date.now() - 300_000) },
     },
     orderBy: { createdAt: "desc" },
@@ -811,7 +927,7 @@ export async function getConnectorHealth(
 
   // 按 connectorId 分组计算延迟（用最近日志的时间戳差值模拟）
   const latencyMap = new Map<string, number>()
-  for (const c of items) {
+  for (const c of connectors) {
     const logs = connectorLogs.filter((l) => l.source === c.id)
     if (logs.length >= 2) {
       // 用最近两条日志的时间间隔模拟延迟
@@ -820,11 +936,12 @@ export async function getConnectorHealth(
       )
       latencyMap.set(c.id, Math.min(500, Math.max(5, latency)))
     } else {
-      latencyMap.set(c.id, 50 + Math.floor(Math.random() * 50))
+      // 无足够日志时不伪造延迟，返回 0 让前端显示"—"
+      latencyMap.set(c.id, 0)
     }
   }
 
-  return items.map((c) => ({
+  return connectors.map((c) => ({
     connectorId: c.id,
     name: c.name,
     status:
@@ -833,7 +950,7 @@ export async function getConnectorHealth(
         : c.status === "error"
           ? ("down" as const)
           : ("degraded" as const),
-    latencyMs: latencyMap.get(c.id) ?? 50,
+    latencyMs: latencyMap.get(c.id) ?? 0,
     lastCheckedAt: new Date().toISOString(),
   }))
 }
@@ -869,26 +986,5 @@ export async function recordEventReceive(params: {
   }
 }
 
-/**
- * 零连接器回退：为每个活跃的 Agent Panel 生成一个逻辑数据源项，
- * 确保 P2 面板的"数据源健康"区域不显示空白。
- */
-function generateMockConnectors(
-  connectors: Array<{ id: string; name: string; status: string }>,
-): Array<{ id: string; name: string; status: string }> {
-  if (connectors.length > 0) return connectors
-  return [
-    { id: "sse-intel-stream", name: "SSE 情报事件流", status: "available" },
-    { id: "tavily-search", name: "Tavily 全网搜索", status: isTavilyAvailable() ? "available" : "error" },
-    { id: "deepseek-llm", name: "DeepSeek 推理引擎", status: isProviderAvailable("deepseek") ? "available" : "error" },
-    { id: "agent-a1-radar", name: "A1 战略态势感知", status: "available" },
-    { id: "agent-a2-flux", name: "A2 数据流量动力学", status: "available" },
-    { id: "agent-a3-nebula", name: "A3 行业生态星云", status: "available" },
-    { id: "agent-a4-sandbox", name: "A4 决策推演沙盘", status: "available" },
-    { id: "agent-a5-evolution", name: "A5 人机进化核心", status: "available" },
-  ]
-}
-
-// 需要这两个 detector 函数在 generateMockConnectors 中被引用
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
-import { isProviderAvailable } from "@/lib/server/llm-provider"
+// 已移除 generateMockConnectors 与相关 isTavilyAvailable / isProviderAvailable import
+// 数据链闭环：DB 无 Connector 记录时返回空数组，前端展示"暂无数据源"

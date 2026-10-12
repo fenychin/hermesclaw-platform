@@ -1,0 +1,37 @@
+code: ec-ugc-lifestyle-03
+name: 电商生活方式植入 UGC
+category: ugc_video
+objective: 15 秒场景化生活片段软植入产品，弱广告感提升完播与自然流量
+channels:
+  - instagram
+  - tiktok
+aspectRatio: "9:16"
+durationSec: 15
+cover:
+  source: placeholder
+  note: MVP 占位封面（生活场景示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: target_audience
+    label: 目标受众画像
+    description: 场景需匹配受众生活方式
+optionalSlots:
+  - key: hook
+    label: 开场钩子
+  - key: reference_style
+    label: 参考风格
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: optional
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: false
+  humanReviewRequired: true

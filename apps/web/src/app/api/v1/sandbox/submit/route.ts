@@ -4,11 +4,14 @@
  * 沙盘推演提交 —— Hermes 侧写接口。
  * 生成 TaskEnvelope → OpenClaw 执行 → 回传 run.completed。
  * automationLevel 硬锁 L1，前端不可修改。
+ *
+ * P1-W2 修复（2026-07-25）：
+ * - 1.3 补 requireWritable：沙盘提交触发 TaskEnvelope 派发（写库），VIEWER 不可执行
  */
 import { NextRequest } from "next/server"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { submitSandbox } from "@/lib/server/industry-intel-service"
-import { SandboxScenarioRequestSchema } from "@hermesclaw/event-contracts"
+import { SandboxScenarioRequestSchema } from "@orrix/agent-os/event-contracts"
 import { ApiResponse } from "@/lib/server/api-response"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
@@ -16,6 +19,8 @@ import { logger } from "@/lib/logger"
 export async function POST(req: NextRequest): Promise<Response> {
   try {
     const ctx = await buildWorkspaceContext(req)
+    // P1-1.3 修复：沙盘提交会派发 TaskEnvelope（写库），需可写权限
+    requireWritable(ctx.role)
     const actor = await actorFromSession()
 
     const raw = await req.json().catch(() => null)

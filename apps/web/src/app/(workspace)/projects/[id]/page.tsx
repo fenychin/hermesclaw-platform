@@ -11,7 +11,20 @@ import {
 import { PageTransition } from "@/components/common/PageTransition";
 import { ProjectTabs } from "./_components/project-tabs";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
+import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
+import { useEventStreamStatus } from "@/components/common/evidence-badges";
+import { useActionReceipts } from "@/hooks/use-action-receipts";
+
+/** WorkflowRun 治理元数据（从 envelopeSnapshot 提取） */
+interface WorkflowRunGovernance {
+  workflowRunId?: string;
+  automationLevel?: string;
+  riskLevel?: string;
+  approvalStatus?: string;
+  traceId?: string;
+  status?: string;
+}
 
 export default function ProjectDetailPage() {
   const params = useParams();
@@ -30,6 +43,39 @@ export default function ProjectDetailPage() {
 
   const project = detailData?.project;
 
+  // v3.44 获取项目关联的 WorkflowRun 列表（取最新一条的治理元数据）
+  const { data: workflowRuns } = useQuery({
+    queryKey: ["project-workflow-runs", id],
+    queryFn: async () => {
+      if (!id) return [] as WorkflowRunGovernance[];
+      const res = await fetchWithWorkspace(`/api/projects/${id}/workflow-runs`);
+      const json = await res.json();
+      if (!json.ok) return [];
+      const runs = (json.data?.workflowRuns ?? []) as Array<Record<string, unknown>>;
+      return runs.map((r) => {
+        const envelope = (r.envelopeSnapshot ?? {}) as Record<string, unknown>;
+        return {
+          workflowRunId: r.id as string | undefined,
+          automationLevel: envelope.automationLevel as string | undefined,
+          riskLevel: envelope.riskLevel as string | undefined,
+          approvalStatus: envelope.approvalStatus as string | undefined,
+          traceId: (r.traceId ?? envelope.traceId) as string | undefined,
+          status: r.status as string | undefined,
+        };
+      });
+    },
+    enabled: !!id,
+  });
+
+  // v3.44 SSE 状态 + ActionReceipt 查询
+  const sseStatus = useEventStreamStatus();
+  const latestRun = workflowRuns?.[0];
+  const { data: receipts } = useActionReceipts(latestRun?.workflowRunId, {
+    enabled: !!latestRun?.workflowRunId,
+  });
+  const receiptCount = receipts?.filter((r) => r.outcome === "success").length ?? 0;
+  const totalReceipts = receipts?.length ?? 0;
+
   if (isLoading) {
     return (
       <div className="flex h-[80vh] items-center justify-center">
@@ -44,7 +90,7 @@ export default function ProjectDetailPage() {
   if (error || !project) {
     return (
       <div className="flex h-[80vh] items-center justify-center p-6">
-        <div className="border border-danger/20 bg-danger/5 rounded-2xl p-8 max-w-md text-center space-y-3">
+        <div className="border border-danger/20 bg-danger/5 rounded-lg p-8 max-w-md text-center space-y-3">
           <XCircle className="size-10 text-danger mx-auto" />
           <h4 className="text-foreground text-sm font-semibold">项目加载失败</h4>
           <p className="text-muted-foreground text-xs leading-relaxed">
@@ -78,7 +124,7 @@ export default function ProjectDetailPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.push("/projects")}
-              className="text-hint hover:text-foreground text-xs flex items-center gap-1 transition-colors border border-border/20 rounded-xl px-2.5 py-1.5 bg-background shadow-2xs"
+              className="text-hint hover:text-foreground text-xs flex items-center gap-1 transition-colors border border-border/20 rounded-md px-2.5 py-1.5 bg-background shadow-2xs"
             >
               <ArrowLeft className="size-3.5" />
               返回项目大盘
@@ -104,12 +150,27 @@ export default function ProjectDetailPage() {
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              className="h-8 text-xs gap-1 rounded-xl"
+              className="h-8 text-xs gap-1 rounded-lg"
             >
               <RotateCw className="size-3" /> 刷新
             </Button>
           </div>
         </div>
+
+        {/* v3.44 执行状态栏：6 字段统一展示 */}
+        {(latestRun?.automationLevel || latestRun?.riskLevel || latestRun?.approvalStatus || latestRun?.traceId || latestRun?.workflowRunId) && (
+          <div className="px-6 py-2 border-b border-border/40 bg-muted/20">
+            <ExecutionStatusBar
+              automationLevel={latestRun?.automationLevel}
+              riskLevel={latestRun?.riskLevel}
+              approvalStatus={latestRun?.approvalStatus}
+              sseStatus={sseStatus}
+              receiptCount={receiptCount}
+              totalReceipts={totalReceipts}
+              traceId={latestRun?.traceId}
+            />
+          </div>
+        )}
 
         {/* 撑满的主体区域 */}
         <div className="flex-1 min-h-0">

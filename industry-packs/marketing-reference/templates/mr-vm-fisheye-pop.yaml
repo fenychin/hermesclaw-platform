@@ -1,0 +1,40 @@
+code: mr-vm-fisheye-pop
+name: 鱼眼夸张动效
+category: ugc_video
+objective: 鱼眼镜头夸张透视的产品动效短片，制造强视觉冲击与记忆点，适合社媒冷启动
+channels:
+  - tiktok
+  - instagram
+  - youtube
+aspectRatio: "9:16"
+durationSec: 15
+cover:
+  source: reference-local
+  note: 参考封面（Fisheye Jelly Balloon · Product motion，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/mixed_media/fisheye-jelly-balloon.jpg
+  referenceVideo: presets/mixed_media/fisheye-jelly-balloon.mp4
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: hook
+    label: 开场钩子
+    description: 前 3 秒抓取停留的视觉钩子
+optionalSlots:
+  - key: persona
+    label: 出镜人设
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: optional
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴夸张透视的表现手法，不复刻参考视频镜头序列与音效
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true

@@ -28,7 +28,6 @@ export const runtime = "nodejs"
 
 const CreateSchema = z.object({
   agentId: z.string().min(1),
-  workspaceId: z.string().min(1),
   goal: z.string().optional(),
   subAgentIds: z.array(z.string()).optional(),
   mode: z.enum(["sequential", "parallel", "conditional", "human-in-loop"]).optional(),
@@ -36,7 +35,6 @@ const CreateSchema = z.object({
 })
 
 const ListSchema = z.object({
-  workspaceId: z.string().min(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })
 
@@ -76,7 +74,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const record = await prisma.orchestrationSession.create({
       data: {
         sessionId,
-        workspaceId: input.workspaceId,
+        workspaceId: ctx.workspaceId,
         workflowRunId: `wfrun-hermes-${sessionId}`,
         orchestratorAgentId: input.agentId,
         subAgentIds: JSON.stringify(input.subAgentIds ?? []),
@@ -84,11 +82,11 @@ export async function POST(request: Request): Promise<NextResponse> {
         status: "initializing",
         goal,
         inputContext: {
-          industryId,
+          ...(industryId ? { industryId } : {}),
           createdBy: ctx.userId ?? "anonymous",
           source: "/api/hermes/sessions POST",
           requestedSource: input.source,
-        } as any,
+        },
         createdBy: ctx.userId ?? "anonymous",
       },
       select: {
@@ -113,36 +111,37 @@ export async function POST(request: Request): Promise<NextResponse> {
         facade: "hermes-sessions",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err?.message ?? "Internal Server Error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal Server Error" },
       { status: 500 },
     )
   }
 }
 
 /**
- * GET /api/hermes/sessions?workspaceId=xxx
+ * GET /api/hermes/sessions
  *
  * 列出当前 workspace 最近的 OrchestrationSession（Hermes 门面视图）。
  * 注：当前实现与 /api/sessions GET 等价；M12 将扩展为多表融合。
+ * 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId
  */
 export async function GET(request: Request): Promise<NextResponse> {
+  const ctx = await buildWorkspaceContext(request)
   const url = new URL(request.url)
   const parsed = ListSchema.safeParse({
-    workspaceId: url.searchParams.get("workspaceId") ?? "",
     limit: url.searchParams.get("limit") ?? "20",
   })
   if (!parsed.success) {
     return NextResponse.json(
-      { success: false, error: "缺少 workspaceId 或 limit 非法", issues: parsed.error.issues },
+      { success: false, error: "limit 参数非法", issues: parsed.error.issues },
       { status: 400 },
     )
   }
-  const { workspaceId, limit } = parsed.data
+  const { limit } = parsed.data
   try {
     const sessions = await prisma.orchestrationSession.findMany({
-      where: { workspaceId },
+      where: { workspaceId: ctx.workspaceId },
       orderBy: { createdAt: "desc" },
       take: limit,
       select: {
@@ -159,7 +158,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json({
       success: true,
       data: {
-        workspaceId,
+        workspaceId: ctx.workspaceId,
         sessions: sessions.map((s) => ({
           ...s,
           subAgentIds: JSON.parse(s.subAgentIds) as string[],
@@ -168,9 +167,9 @@ export async function GET(request: Request): Promise<NextResponse> {
         facade: "hermes-sessions",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err?.message ?? "Internal Server Error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal Server Error" },
       { status: 500 },
     )
   }

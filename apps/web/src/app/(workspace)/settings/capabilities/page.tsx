@@ -2,8 +2,12 @@
  * /settings/capabilities —— 能力注册页
  *
  * 数据源：GET /api/capabilities（capability-registry.ts）
- * 展示：capabilityKey、版本、状态（registered/yanked/degraded）、health 趋势
- * 高风险操作（yank/deprecate）本次仅展示入口按钮但先禁用
+ * 展示：capabilityKey、版本、状态（active/deprecated/yanked）、health 趋势
+ * 高风险操作（yank/deprecate）已接入后端真实路由，非占位
+ *
+ * 状态枚举与后端 schema.prisma `CapabilityVersion.status` 对齐：
+ *   - 'draft' | 'active' | 'deprecated' | 'yanked'
+ *   注意：'degraded' 属于 healthStatus 而非 status，不可混用。
  *
  * @module apps/web
  */
@@ -22,30 +26,46 @@ import {
   Archive,
   Shield,
   TriangleAlert,
+  Loader2,
 } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
-/** 后端 /api/capabilities 返回的能力条目 */
+/**
+ * 后端 /api/capabilities 返回的能力条目。
+ * 字段对齐 `CapabilityVersion` schema + `CapabilityRegistration` 契约。
+ */
 interface CapabilityItem {
   capabilityId: string
   capabilityType: string
   version: string
-  status: string // "registered" | "yanked" | "degraded"
-  healthStatus?: string
+  status: string // 'draft' | 'active' | 'deprecated' | 'yanked'
+  healthStatus?: string // 'healthy' | 'degraded' | 'unhealthy' | 'unknown'
   displayName?: string
   description?: string
   tags?: string[]
   publishedBy?: string
   publishedAt?: string
+  // 健康度统计（后端 listCapabilities 已返回，前端原缺失导致趋势展示不全）
+  successCount?: number
+  failureCount?: number
+  avgLatencyMs?: number
+  lastHealthCheckAt?: string
+  deprecatedAt?: string
+  deprecatedBy?: string
+  deprecationReason?: string
 }
 
-type RegistryStatus = "registered" | "yanked" | "degraded" | "all"
+type RegistryStatus = "active" | "yanked" | "deprecated" | "all"
 
 const STATUS_META: Record<
   Exclude<RegistryStatus, "all">,
   { label: string; color: string; icon: React.ElementType; description: string }
 > = {
-  registered: {
+  active: {
     label: "已注册",
     color: "bg-success/15 text-success border-success/30",
     icon: CircleCheck,
@@ -57,11 +77,11 @@ const STATUS_META: Record<
     icon: CircleX,
     description: "能力已被强制下线，调用将被阻断",
   },
-  degraded: {
-    label: "已降级",
+  deprecated: {
+    label: "已废弃",
     color: "bg-warning/15 text-warning border-warning/30",
     icon: TriangleAlert,
-    description: "能力健康度下降，部分功能可能不可用",
+    description: "能力已被废弃，调用会写入 WARNING 审计但不阻断",
   },
 }
 
@@ -77,6 +97,8 @@ export default function CapabilitiesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<RegistryStatus>("all")
+  // P1-1：记录当前正在操作的 capabilityId（deprecate/yank），用于按钮 loading 态
+  const [actionPending, setActionPending] = useState<string | null>(null)
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) {
@@ -84,18 +106,78 @@ export default function CapabilitiesPage() {
       setError(null)
     }
     try {
-      const res = await fetch("/api/capabilities?pageSize=100")
+      const res = await fetchWithWorkspace("/api/capabilities?pageSize=100")
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json()
       const caps: CapabilityItem[] = body.data?.capabilities ?? body.capabilities ?? []
       setCapabilities(caps)
       setIsLoading(false)
-    } catch (err: any) {
+    } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setError(msg)
       setIsLoading(false)
     }
   }, [])
+
+  /** P1-1：Deprecate（降级废弃）—— 需 MEMBER 权限，body 需 reason */
+  const handleDeprecate = async (cap: CapabilityItem) => {
+    const reason = prompt(`确认废弃能力「${cap.capabilityId}」v${cap.version}？\n请输入废弃原因：`)
+    if (!reason || !reason.trim()) return
+    setActionPending(cap.capabilityId)
+    try {
+      const res = await fetch(
+        `/api/capabilities/${encodeURIComponent(cap.capabilityId)}/${encodeURIComponent(cap.version)}/deprecate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // 不传 deprecatedBy，后端强制使用 ctx.userId（与 P0-1 修复一致）
+          body: JSON.stringify({ reason: reason.trim() }),
+        },
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.success) {
+        throw new Error(body.error ?? `HTTP ${res.status}`)
+      }
+      toast.success(`已废弃能力 ${cap.capabilityId} v${cap.version}`)
+      await fetchData(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "废弃操作失败")
+    } finally {
+      setActionPending(null)
+    }
+  }
+
+  /** P1-1：Yank（强制下线）—— 需 ADMIN 权限，body 需 reason + confirm=true */
+  const handleYank = async (cap: CapabilityItem) => {
+    // 第一层确认
+    if (!confirm(`⚠️ 紧急下线属于高危变更\n\n确认要强制下线能力「${cap.capabilityId}」v${cap.version}？\n下线后所有调用将被阻断。`)) return
+    // 第二层：输入原因
+    const reason = prompt(`请输入紧急下线原因：`)
+    if (!reason || !reason.trim()) return
+    setActionPending(cap.capabilityId)
+    try {
+      const res = await fetch(
+        `/api/capabilities/${encodeURIComponent(cap.capabilityId)}/${encodeURIComponent(cap.version)}/yank`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // confirm: true 满足后端 checkConfirmValue 二次确认守卫
+          // 不传 yankedBy，后端强制使用 ctx.userId
+          body: JSON.stringify({ reason: reason.trim(), confirm: true }),
+        },
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.success) {
+        throw new Error(body.error ?? `HTTP ${res.status}`)
+      }
+      toast.success(`已强制下线能力 ${cap.capabilityId} v${cap.version}`)
+      await fetchData(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "下线操作失败")
+    } finally {
+      setActionPending(null)
+    }
+  }
 
   useEffect(() => {
     fetchData()
@@ -107,27 +189,24 @@ export default function CapabilitiesPage() {
 
   const stats = {
     total: capabilities.length,
-    registered: capabilities.filter((c) => c.status === "registered").length,
+    active: capabilities.filter((c) => c.status === "active").length,
     yanked: capabilities.filter((c) => c.status === "yanked").length,
-    degraded: capabilities.filter((c) => c.status === "degraded").length,
+    deprecated: capabilities.filter((c) => c.status === "deprecated").length,
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Plug className="size-6 text-primary" />
-            能力注册
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            系统已注册的能力组件及其当前状态与健康趋势
-          </p>
-        </div>
-        <button
-          onClick={() => fetchData(false)}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="能力注册表"
+          description="系统自动注册的内置能力组件（技能 / 连接器 / 工作流）及其状态与健康趋势，仅供管理员监控"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => fetchData(false)}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -138,13 +217,13 @@ export default function CapabilitiesPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { key: "total", label: "全部", color: "text-foreground" },
-          { key: "registered", label: "已注册", color: "text-success" },
-          { key: "degraded", label: "已降级", color: "text-warning" },
+          { key: "active", label: "已注册", color: "text-success" },
+          { key: "deprecated", label: "已废弃", color: "text-warning" },
           { key: "yanked", label: "已下线", color: "text-danger" },
         ].map((s) => (
           <div
             key={s.key}
-            className="bg-card/40 border border-border rounded-xl p-3 text-center"
+            className="bg-card border border-border rounded-lg p-3 text-center"
           >
             <div className={cn("text-2xl font-bold", s.color)}>
               {stats[s.key as keyof typeof stats]}
@@ -158,8 +237,8 @@ export default function CapabilitiesPage() {
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
         {([
           { v: "all", l: "全部" },
-          { v: "registered", l: "已注册" },
-          { v: "degraded", l: "已降级" },
+          { v: "active", l: "已注册" },
+          { v: "deprecated", l: "已废弃" },
           { v: "yanked", l: "已下线" },
         ] as const).map((t) => (
           <button
@@ -168,7 +247,7 @@ export default function CapabilitiesPage() {
             className={cn(
               "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
               statusFilter === t.v
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                ? "bg-primary text-primary-foreground border-primary "
                 : "border-border text-muted-foreground hover:bg-accent/40",
             )}
           >
@@ -179,7 +258,7 @@ export default function CapabilitiesPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error}
           <button onClick={() => fetchData(false)} className="ml-3 underline">
             重试
@@ -192,12 +271,12 @@ export default function CapabilitiesPage() {
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-40 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-40 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Activity className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无能力记录</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -210,16 +289,23 @@ export default function CapabilitiesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((cap) => {
             const status = cap.status as Exclude<RegistryStatus, "all">
-            const meta = STATUS_META[status] ?? STATUS_META.registered
+            const meta = STATUS_META[status] ?? STATUS_META.active
             const Icon = meta.icon
-            const isDegradedOrYanked = status === "degraded" || status === "yanked"
+            const isDeprecatedOrYanked = status === "deprecated" || status === "yanked"
+            const hasHealthStats =
+              (cap.successCount ?? 0) > 0 || (cap.failureCount ?? 0) > 0
+            const totalCalls = (cap.successCount ?? 0) + (cap.failureCount ?? 0)
+            const successRate =
+              totalCalls > 0
+                ? ((cap.successCount ?? 0) / totalCalls) * 100
+                : null
             return (
               <div
-                key={cap.capabilityId}
+                key={`${cap.capabilityId}:${cap.version}`}
                 className={cn(
-                  "bg-card/40 border border-border rounded-xl p-4 space-y-3",
-                  "hover:border-primary/30 hover:shadow-sm transition-all",
-                  isDegradedOrYanked && "border-warning/20",
+                  "bg-card border border-border rounded-lg p-4 space-y-3",
+                  "hover:border-primary/30 hover: transition-all",
+                  isDeprecatedOrYanked && "border-warning/20",
                 )}
               >
                 {/* 顶部：capabilityKey + 版本 + 状态徽章 */}
@@ -256,10 +342,23 @@ export default function CapabilitiesPage() {
                   </div>
                 )}
 
-                {/* 健康趋势 */}
+                {/* 废弃原因（仅 deprecated/yanked 状态展示） */}
+                {isDeprecatedOrYanked && cap.deprecationReason && (
+                  <div className="text-[10px] text-warning bg-warning/5 border border-warning/20 rounded-lg px-2.5 py-1.5">
+                    <span className="font-semibold">原因：</span>
+                    {cap.deprecationReason}
+                    {cap.deprecatedBy && (
+                      <span className="ml-2 text-muted-foreground">
+                        by {cap.deprecatedBy}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* 健康趋势：成功率 + 平均延迟 + 健康状态 + 最近检查时间 */}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
-                    <span className="text-muted-foreground">健康趋势:</span>
+                    <span className="text-muted-foreground">健康状态:</span>
                     <div
                       className={cn(
                         "font-mono font-bold",
@@ -270,11 +369,35 @@ export default function CapabilitiesPage() {
                     </div>
                   </div>
                   <div>
+                    <span className="text-muted-foreground">成功率:</span>
+                    <div className="font-mono text-foreground">
+                      {hasHealthStats && successRate !== null
+                        ? `${successRate.toFixed(1)}% (${cap.successCount}/${totalCalls})`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">平均延迟:</span>
+                    <div className="font-mono text-foreground">
+                      {hasHealthStats && (cap.avgLatencyMs ?? 0) > 0
+                        ? `${Math.round(cap.avgLatencyMs ?? 0)}ms`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
                     <span className="text-muted-foreground">发布者:</span>
                     <div className="font-mono text-foreground truncate">
                       {cap.publishedBy ?? "—"}
                     </div>
                   </div>
+                  {cap.lastHealthCheckAt && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground">最近检查:</span>
+                      <span className="text-foreground ml-1">
+                        {new Date(cap.lastHealthCheckAt).toLocaleString("zh-CN")}
+                      </span>
+                    </div>
+                  )}
                   {cap.publishedAt && (
                     <div className="col-span-2">
                       <span className="text-muted-foreground">发布时间:</span>
@@ -285,29 +408,39 @@ export default function CapabilitiesPage() {
                   )}
                 </div>
 
-                {/* 高风险操作按钮（禁用） */}
+                {/* P1-1：高风险操作按钮（已接入后端 deprecate/yank 路由） */}
                 <div className="flex items-center gap-2 pt-2 border-t border-border/30">
                   <button
                     type="button"
-                    disabled
-                    title="需 ADMIN 权限，下一批次接入操作能力"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                    onClick={() => handleDeprecate(cap)}
+                    disabled={actionPending !== null || status === "yanked"}
+                    title={status === "yanked" ? "已下线能力不可再废弃" : "废弃此能力（需 MEMBER 权限）"}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-warning bg-warning/10 border border-warning/30 hover:bg-warning/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Archive className="size-3" />
+                    {actionPending === cap.capabilityId ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Archive className="size-3" />
+                    )}
                     Deprecate
                   </button>
                   <button
                     type="button"
-                    disabled
-                    title="需 ADMIN 权限，下一批次接入操作能力"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                    onClick={() => handleYank(cap)}
+                    disabled={actionPending !== null || status === "yanked"}
+                    title={status === "yanked" ? "已下线" : "强制下线（需 ADMIN 权限，高危）"}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-danger bg-danger/10 border border-danger/30 hover:bg-danger/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="size-3" />
+                    {actionPending === cap.capabilityId ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-3" />
+                    )}
                     Yank
                   </button>
                   <span className="text-[10px] text-hint ml-auto flex items-center gap-1">
                     <Shield className="size-3" />
-                    需 ADMIN 权限，下一批次接入操作能力
+                    {status === "yanked" ? "已下线" : "Deprecate: MEMBER · Yank: ADMIN"}
                   </span>
                 </div>
               </div>
@@ -318,8 +451,9 @@ export default function CapabilitiesPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Yank / Deprecate 操作需 ADMIN 权限，下一批次接入。
+        数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Deprecate 需 MEMBER 权限，Yank 需 ADMIN 权限（高危二次确认）。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }

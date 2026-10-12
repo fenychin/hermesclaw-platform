@@ -35,7 +35,7 @@ vi.mock("@/lib/server/audit", () => ({
   }),
 }))
 
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   emitEvent: vi.fn(),
   registerEventPublisher: vi.fn(),
   localSsePublisher: vi.fn(),

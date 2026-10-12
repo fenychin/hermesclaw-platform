@@ -19,8 +19,7 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"],
-      "@hermesclaw/industry-pack-sdk": ["./src/lib/industry-pack-sdk"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

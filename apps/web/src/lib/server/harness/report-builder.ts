@@ -17,7 +17,7 @@ import type {
   EvaluationTrigger,
   AnalysisTrace,
   ProposalSummary,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 export type Db = typeof prisma
 
@@ -55,6 +55,7 @@ export function buildEvaluationReport(input: {
     proposal: input.proposalSummary ?? null,
     reportMd: input.reportMd,
     logSample: input.logSample,
+    reportType: "harness",
     version: "1.0.0",
   }
 }

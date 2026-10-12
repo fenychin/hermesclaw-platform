@@ -1,0 +1,107 @@
+[
+  {
+    "file": "app/mobile/layout.tsx",
+    "reason": "themeColor 浏览器元数据（非样式用途），永久豁免",
+    "expires": "never"
+  },
+  {
+    "file": "app/layout.tsx",
+    "reason": "themeColor 浏览器元数据（非样式用途），永久豁免",
+    "expires": "never"
+  },
+  {
+    "file": "app/manifest.ts",
+    "reason": "PWA manifest 元数据（background_color / theme_color 为浏览器级字段，非 CSS）",
+    "expires": "never"
+  },
+  {
+    "file": "components/browser/screencast-browser-panel.tsx",
+    "reason": "Canvas 2D API fillStyle（视频信箱模式纯黑，非 CSS 样式）",
+    "expires": "never"
+  },
+  {
+    "file": "app/providers.tsx",
+    "reason": "Sonner Toaster theme 注入 CSS 变量（动态主题桥接层）",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "hooks/use-nebula-render.ts",
+    "reason": "3D 力导向图渲染色板（已迁移 var(--viz-N)，Three.js 不识别 Tailwind 类）",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "app/(workspace)/dashboard/_components/kpi-comparison-bar.tsx",
+    "reason": "Dashboard 数据可视化内联色，待迁移",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "app/(workspace)/dashboard/_components/predictive-panel.tsx",
+    "reason": "同上",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "app/(workspace)/dashboard/_components/world-trade-heatmap.tsx",
+    "reason": "同上",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "components/marketing/ArchitectureSection.tsx",
+    "reason": "营销页 section 内联样式（存量债务），待批量迁移为 Tailwind token",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/CTASection.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/GovernanceSection.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/HeroSection.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/IndustryPackSection.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/MarketingNav.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/marketing/ProblemSection.tsx",
+    "reason": "同上",
+    "expires": "2026-10-31"
+  },
+  {
+    "file": "components/pages/panel-3-nebula-core-map.tsx",
+    "reason": "图例色点使用动态 var(--viz-N) 变量（token 驱动，非硬编码）",
+    "expires": "2026-09-30"
+  },
+  {
+    "file": "lib/server/connectors/email-connector.ts",
+    "reason": "HTML 邮件模板内联样式（邮件客户端要求内联 CSS + hex，非 Web UI 组件）",
+    "expires": "never"
+  },
+  {
+    "file": "lib/server/invite/email-consumer.ts",
+    "reason": "HTML 邮件模板内联样式（邮件客户端要求内联 CSS + hex，非 Web UI 组件）",
+    "expires": "never"
+  },
+  {
+    "file": "lib/server/scheduler/user-cron-runner.ts",
+    "reason": "HTML 邮件模板内联样式（邮件客户端要求内联 CSS + hex，非 Web UI 组件）",
+    "expires": "never"
+  },
+  {
+    "file": "lib/server/content-factory/script-provider.ts",
+    "reason": "Mock 脚本 hashtags 内容字符串（#B2B 非 CSS 颜色，服务端领域内容非 Web UI 组件）",
+    "expires": "never"
+  }
+]

@@ -2,7 +2,7 @@
 import { expireStaleCheckpoints } from "@/lib/server/approval";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { getApprovalEvidenceBatch } from "@/lib/server/evidence-helpers";
 import ApprovalsClient from "./approvals-client";
 
@@ -16,13 +16,27 @@ export interface ApprovalCheckpoint {
   automationLevel: string;
   actionType: string;
   actionSummary: string;
-  status: "pending" | "approved" | "rejected" | "expired" | "auto-approved";
+  status: "pending" | "approved" | "rejected" | "changes_requested" | "expired" | "auto-approved";
   createdAt: string;
   expiresAt: string;
   requestedBy: string;
   remainingMs: number;
   policySnapshotVersion: string | null;
   auditTraceId: string | null;
+  /** connector 激活类审批：从 inputSnapshot 提取的连接器 ID（后端 decide 路由回跳用） */
+  connectorId?: string;
+  /** 审批请求时的输入快照（connectorId 等业务上下文） */
+  inputSnapshot?: Record<string, unknown> | null;
+  /** M4：发布前检查清单快照（三拦截机器执行结果，发布审核工单展示） */
+  checklist?: ApprovalChecklistItem[];
+}
+
+/** 发布审核检查清单项（与 @orrix/agent-os ApprovalChecklistItemSchema 对齐） */
+export interface ApprovalChecklistItem {
+  key: string;
+  label: string;
+  status: "pending" | "passed" | "failed" | "skipped";
+  detail?: string;
 }
 
 export default async function ApprovalsPage() {
@@ -30,19 +44,27 @@ export default async function ApprovalsPage() {
   const currentUser = {
     id: session?.user?.id || "unknown",
     email: session?.user?.email || "unknown",
-    role: session?.user?.role || "VIEWER",
+    // ── v3.00.07-beta 修复：客户端 role 必须取 WorkspaceMember.role（大写 OWNER/ADMIN/MEMBER/VIEWER）
+    //    而不是 session.user.role（来自 User 表，小写默认 "member"）。
+    //    否则 admin 永远看不到批准按钮。
+    role: (session?.user as any)?.workspaceRole || session?.user?.role || "VIEWER",
   };
 
-  let workspaceId = "default";
+  // default workspace 已退役：无会话/无成员关系时空字符串（服务端 fail-closed）
+  let workspaceId = "";
+  let workspaceRole = "VIEWER";
   if (session?.user?.id) {
     const member = await prisma.workspaceMember.findFirst({
       where: { userId: session.user.id },
-      select: { workspaceId: true },
+      select: { workspaceId: true, role: true },
     });
     if (member) {
       workspaceId = member.workspaceId;
+      workspaceRole = member.role || "MEMBER";
     }
   }
+  // 注入最终生效的角色（覆盖 session 自带的错误值）
+  currentUser.role = workspaceRole;
 
   // 1. 服务端先进行过期清洗（对齐 API /api/approvals 行为）
   try {
@@ -62,7 +84,7 @@ export default async function ApprovalsPage() {
   const logs = records.length > 0 ? await prisma.auditLog.findMany({
     where: { 
       action: AuditAction.APPROVAL_REQUESTED,
-      targetId: { in: records.map((r) => r.checkpointId) } 
+      targetId: { in: records.map((r: { checkpointId: string }) => r.checkpointId) } 
     },
     select: { targetId: true, actor: true }
   }) : [];
@@ -92,6 +114,11 @@ export default async function ApprovalsPage() {
       remainingMs: Math.max(0, new Date(r.expiresAt).getTime() - now),
       policySnapshotVersion: ev?.policySnapshotVersion ?? null,
       auditTraceId: ev?.auditTraceId ?? null,
+      // M4：检查清单 + 输入快照透传（与 GET /api/approvals 对齐；Json 列需经 unknown 中转）
+      checklist: Array.isArray(r.checklist)
+        ? (r.checklist as unknown as ApprovalChecklistItem[])
+        : [],
+      inputSnapshot: (r.inputSnapshot as Record<string, unknown> | null) ?? null,
     };
   });
 

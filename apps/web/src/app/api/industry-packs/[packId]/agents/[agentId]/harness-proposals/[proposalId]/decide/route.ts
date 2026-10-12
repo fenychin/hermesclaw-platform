@@ -1,4 +1,4 @@
-import { withRBAC } from "@/lib/server/api-handler"
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { z } from "zod"
@@ -8,8 +8,8 @@ const DecideSchema = z.object({
   reason: z.string().optional(),
 })
 
-export const POST = withRBAC(async (req, ctx, routeContext) => {
-  const { proposalId } = await (routeContext as any).params
+export const POST = withRBAC<RouteContext<{ proposalId: string }>>(async (req, ctx, routeContext) => {
+  const { proposalId } = await routeContext.params
   const body = DecideSchema.parse(await req.json())
 
   const proposal = await prisma.harnessProposal.findUnique({
@@ -80,7 +80,7 @@ export const POST = withRBAC(async (req, ctx, routeContext) => {
       detail: `Harness 进化提案 ${proposalId} 已批准，版本 ${currentVersion} → ${newVersion}`,
       riskLevel: "medium",
       workspaceId: ctx.workspaceId,
-      workflowRunId: proposal.workflowRunId ?? undefined, // 遵循 AGENTS.md 顶层字段要求
+      workflowRunId: undefined, // 遵循 AGENTS.md 顶层字段要求
       contextSnapshot: { proposalId, proposalType: proposal.proposalType, newVersion }
     })
 
@@ -110,7 +110,7 @@ export const POST = withRBAC(async (req, ctx, routeContext) => {
       detail: `Harness 进化提案 ${proposalId} 已拒绝：${body.reason ?? "未说明原因"}`,
       riskLevel: "low",
       workspaceId: ctx.workspaceId,
-      workflowRunId: proposal.workflowRunId ?? undefined, // 遵循 AGENTS.md 顶层字段要求
+      workflowRunId: undefined, // 遵循 AGENTS.md 顶层字段要求
     })
 
     return Response.json({

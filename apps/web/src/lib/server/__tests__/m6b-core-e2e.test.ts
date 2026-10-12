@@ -15,7 +15,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest"
 import { execSync } from "node:child_process"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { mapGatewayEventToExecutionEvent } from "../adapters/openclaw/execution-event-adapter"
 import { storeReceipt } from "../receipt-store"
 import { prisma } from "@/lib/prisma"

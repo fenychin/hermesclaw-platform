@@ -13,9 +13,23 @@ export class MemoryMutationError extends Error {
   constructor(public readonly httpStatus: number, message: string, public readonly response?: Response) { super(message); this.name = "MemoryMutationError" }
 }
 
-export async function patchMemory(id: string, body: any, actor: string) {
+interface MemoryMutationBody {
+  content?: string
+  summary?: string
+  confidence?: number
+  frozen?: boolean
+  type?: string
+  reason?: string
+  tags?: unknown
+  confirm?: unknown
+}
+
+export async function patchMemory(id: string, ctxWorkspaceId: string, body: MemoryMutationBody, actor: string) {
   const existing = await prisma.memory.findUnique({ where: { id } })
   if (!existing) throw new MemoryMutationError(404, "记忆不存在")
+  // P0 安全修复（2026-09-03）：调用方（route 层）必须先解析 workspace 上下文，
+  // 此处强制归属校验，防止跨租户 PATCH。
+  if (existing.workspaceId !== ctxWorkspaceId) throw new MemoryMutationError(403, "无权访问此记忆")
   if (existing.frozen && (body.content !== undefined || body.summary !== undefined || body.confidence !== undefined)) {
     const guard = await checkConfirmValue(body.confirm, "修改已冻结记忆需二次确认")
     if (!guard.ok) throw new MemoryMutationError(409, "需二次确认", guard.response)
@@ -26,17 +40,17 @@ export async function patchMemory(id: string, body: any, actor: string) {
   return MemoryService.updateMemory(existing.workspaceId, id, data, actor)
 }
 
-export async function putMemory(id: string, ctxWorkspaceId: string, body: any, actor: string) {
+export async function putMemory(id: string, ctxWorkspaceId: string, body: MemoryMutationBody, actor: string) {
   const existing = await prisma.memory.findUnique({ where: { id } })
   if (!existing) throw new MemoryMutationError(404, "记忆不存在")
   if (existing.workspaceId !== ctxWorkspaceId) throw new MemoryMutationError(403, "无权访问此记忆")
   const summary = body.content ? (body.content.length > 50 ? body.content.substring(0, 50) + "..." : body.content) : existing.summary
-  const updated = await MemoryService.updateMemory(existing.workspaceId, id, { content: body.content, summary, tags: body.tags, reason: body.reason || "手动编辑更新" }, actor)
+  const updated = await MemoryService.updateMemory(existing.workspaceId, id, { content: body.content, summary, tags: body.tags as string[] | undefined, reason: body.reason || "手动编辑更新" }, actor)
   void writeAuditLog({ actor, action: "memory.updated", targetType: "memory", targetId: id, detail: `更新 (v${updated.version}): ${updated.summary}`, riskLevel: "low", workspaceId: ctxWorkspaceId }).catch((err) => {
     logger.error("[memory-mutations] memory.updated 审计写入失败", { memoryId: id, error: err instanceof Error ? err.message : String(err) })
   })
   const revisionCount = await prisma.memoryRevision.count({ where: { memoryId: id } })
-  let tags: any[] = []; try { tags = JSON.parse(updated.tags || "[]") } catch {}
+  let tags: unknown[] = []; try { tags = JSON.parse(updated.tags || "[]") } catch {}
   return { id: updated.id, workspaceId: updated.workspaceId, projectId: updated.projectId, type: updated.type, content: updated.content, summary: updated.summary, source: updated.source, tags, version: updated.version, revisionCount, createdAt: updated.createdAt.toISOString(), updatedAt: updated.updatedAt.toISOString() }
 }
 

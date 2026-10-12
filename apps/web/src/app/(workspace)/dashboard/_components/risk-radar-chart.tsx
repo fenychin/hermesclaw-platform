@@ -38,7 +38,7 @@ export default function RiskRadarChart({
     return (
       <div
         className={cn(
-          "flex items-center justify-center text-hint text-xs bg-card rounded-2xl border border-border",
+          "flex items-center justify-center text-hint text-xs bg-card rounded-lg border border-border",
           className,
         )}
         style={{ minHeight: 280 }}
@@ -51,7 +51,7 @@ export default function RiskRadarChart({
   return (
     <div
       className={cn(
-        "bg-card rounded-2xl border border-border p-4",
+        "bg-card rounded-lg border border-border p-4",
         className,
       )}
     >

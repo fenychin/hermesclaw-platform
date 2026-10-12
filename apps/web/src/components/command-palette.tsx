@@ -10,7 +10,6 @@ import {
   Settings,
   Bell,
   Globe,
-  Users,
   GitBranch,
   Shield,
   PackageOpen,
@@ -48,7 +47,6 @@ const COMMANDS: CommandItem[] = [
   { id: "approvals", label: "查看审批", group: "审批与事件", href: "/approvals", icon: Bell },
 
   { id: "intel", label: "行业舆情", group: "高级视图", href: "/industry-intelligence", icon: Globe },
-  { id: "orchestration", label: "多 Agent 协同", group: "高级视图", href: "/orchestration", icon: Users },
 
   { id: "audit", label: "审计日志", group: "治理", href: "/settings/system?section=audit", icon: Shield },
   { id: "harness", label: "Harness 治理", group: "治理", href: "/settings/harness-governance", icon: GitBranch },
@@ -168,7 +166,7 @@ export function CommandPalette() {
         transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: "easeOut" as const }}
         role="dialog"
         aria-label="命令面板"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-card shadow-lg"
       >
         {/* 搜索输入 */}
         <div className="flex items-center gap-3 border-b border-border px-4">

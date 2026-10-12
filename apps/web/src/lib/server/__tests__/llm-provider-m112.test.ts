@@ -28,10 +28,12 @@ import {
 
 describe("LlmProvider M11.2 #11 扩展", () => {
   beforeEach(() => {
-    delete process.env.ANTHROPIC_API_KEY
-    delete process.env.DEEPSEEK_API_KEY
-    delete process.env.OPENAI_API_KEY
-    delete process.env.GEMINI_API_KEY
+    // 使用空字符串覆盖，避免 .env.local 注入的 key 导致 delete 无效
+    process.env.ANTHROPIC_API_KEY = ""
+    process.env.DEEPSEEK_API_KEY = ""
+    process.env.OPENAI_API_KEY = ""
+    process.env.GEMINI_API_KEY = ""
+    process.env.MINIMAX_API_KEY = ""
   })
 
   afterEach(() => {
@@ -39,7 +41,7 @@ describe("LlmProvider M11.2 #11 扩展", () => {
   })
 
   it("LlmProvider 类型枚举至少包含 4 个值", () => {
-    const ids: LlmProvider[] = ["anthropic", "deepseek", "openai", "gemini"]
+    const ids: LlmProvider[] = ["anthropic", "deepseek", "minimax", "openai", "gemini"]
     for (const id of ids) {
       expect(typeof id).toBe("string")
     }
@@ -48,6 +50,7 @@ describe("LlmProvider M11.2 #11 扩展", () => {
   it("isProviderAvailable：未配置任何 key 时全部 false", () => {
     expect(isProviderAvailable("anthropic")).toBe(false)
     expect(isProviderAvailable("deepseek")).toBe(false)
+    expect(isProviderAvailable("minimax")).toBe(false)
     expect(isProviderAvailable("openai")).toBe(false)
     expect(isProviderAvailable("gemini")).toBe(false)
   })
@@ -57,11 +60,11 @@ describe("LlmProvider M11.2 #11 扩展", () => {
     expect(isProviderAvailable("openai")).toBe(true)
   })
 
-  it("listLlmProviders 返回 4 个 provider 元数据", () => {
+  it("listLlmProviders 返回 7 个 provider 元数据（M11.2 后新增 zai/moonshot）", () => {
     const list: LlmProviderMeta[] = listLlmProviders()
-    expect(list).toHaveLength(4)
+    expect(list).toHaveLength(7)
     const ids = list.map((p) => p.id).sort()
-    expect(ids).toEqual(["anthropic", "deepseek", "gemini", "openai"])
+    expect(ids).toEqual(["anthropic", "deepseek", "gemini", "minimax", "moonshot", "openai", "zai"])
     for (const p of list) {
       expect(typeof p.displayName).toBe("string")
       expect(p.displayName.length).toBeGreaterThan(0)
@@ -72,11 +75,12 @@ describe("LlmProvider M11.2 #11 扩展", () => {
     }
   })
 
-  it("active Providers 至少标注 anthropic/deepseek", () => {
+  it("active Providers 至少标注 anthropic/deepseek/minimax", () => {
     const list = listLlmProviders()
     const active = list.filter((p) => p.status === "active").map((p) => p.id).sort()
     expect(active).toContain("anthropic")
     expect(active).toContain("deepseek")
+    expect(active).toContain("minimax")
   })
 
   it("stub providers 为 openai/gemini", () => {

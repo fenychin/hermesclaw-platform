@@ -16,7 +16,7 @@
  */
 import { Pool } from "pg"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient } from "@/generated/prisma-v2/client"
+import { PrismaClient } from "@/generated/prisma-v3/client"
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service"
 import { getReceiptsByWorkflowRun, storeReceipt } from "@/lib/server/receipt-store"
 

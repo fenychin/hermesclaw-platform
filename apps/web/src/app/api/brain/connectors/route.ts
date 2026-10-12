@@ -1,18 +1,32 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * GET/PATCH /api/brain/connectors — 智慧大脑连接器 MCP 页面 API
+ * GET/PATCH /api/brain/connectors — 智慧大脑连接器页面 API
  *
  * 三域归属：OpenClaw Execution Runtime
  *
- * GET：返回富化后的连接器列表（含 successRate / failureRate / lastReceiptAt / requiredAutomationLevel / leaseStatus）
+ * v3.44.10-dev 上线前整改：
+ * - 删除 hasSearchConnector fake 注入（旧的 mock 兼容补丁）
+ * - DB 空时按 real-connectors.ts 幂等 upsert（首启即有真实数据）
+ * - 从 prisma.connector.config JSON 透传 authType/riskLevel/applyUrl/docsUrl
+ *   到前端，Drawer Config 标签页可展示「申请官方凭据」入口
+ *
+ * GET：返回富化后的连接器列表（含 successRate / failureRate / lastReceiptAt /
+ *      requiredAutomationLevel / leaseStatus / applyUrl / docsUrl）
  * PATCH：连接器状态切换（激活/停用），内置连接器保护，含完整审计日志
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
-import { getEnrichedConnectors } from "@/lib/server/connectors";
+import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
+import { getEnrichedConnectors, expireStaleLeases } from "@/lib/server/connectors";
 import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
+import { checkConnectorActivationGate } from "@/lib/server/connector-automation";
+import { REAL_CONNECTORS, buildConnectorConfigFromDef } from "@/lib/server/connectors/real-connectors";
+// 凭据表单元数据解析（行业包 requiredEnvVars → 结构化 envVars）
+import { resolveFormEnvVars } from "@/lib/server/connector-form-metadata";
+import type { WorkspaceContext } from "@/lib/workspace";
+// R-04 修复（2026-07-19）：首次 seeding 后调用 registerAllConnectors
+//   将 13 个 connector（6 builtin + 7 OAuth/API Key）注册到 CapabilityRegistry
+import { registerAllConnectors } from "@/lib/server/connectors/connector-registry";
 
 // 辅助函数，用于分组
 function groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
@@ -38,9 +52,105 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
   }
 }
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+/**
+ * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等建档。
+ * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
+ * —— config JSON 构造统一走 buildConnectorConfigFromDef（real-connectors.ts 单一真相源）。
+ *
+ * 2026-10-05 修复（跨 workspace 主键碰撞）：行主键一律用全新随机 UUID，
+ * 模板溯源存 config.templateId。此前 create/upsert 直接以 conn-real-* 为全局 @id：
+ *   - 第二个空 workspace 触发 seed 时 upsert 命中他区行 → 本区一张卡都建不出来；
+ *   - 模板创建的冲突检查若不按 workspace 过滤会误判「已存在」（409 但列表看不到）。
+ */
+async function ensureRealConnectorsSeeded(workspaceId: string) {
+  const count = await prisma.connector.count({ where: { workspaceId } });
+  const isFirstSeed = count === 0;
+
+  // 元数据刷新策略：
+  // - 空库 → 全量 create（首启 seed；每行独立 UUID，与其它 workspace 互不冲突）
+  // - 非空库 → 只 update 本 workspace 已存在的模板行（id 或 config.templateId 匹配），
+  //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
+  //   （新增模板（如 Zoho）通过「新建 → 从模板创建」手动补建，尊重删除决策。）
+  // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
+  // 导致前端「去官网授权」按钮与凭据表单完全不渲染（表现为按钮无响应/假链接）。
+  for (const c of REAL_CONNECTORS) {
+    const cfg = buildConnectorConfigFromDef(c);
+    if (isFirstSeed) {
+      await prisma.connector.create({
+        data: {
+          id: crypto.randomUUID(),
+          workspaceId,
+          name: c.name,
+          iconEmoji: c.iconEmoji,
+          description: c.description,
+          status: c.defaultStatus,
+          category: c.category,
+          source: c.source,
+          packId: c.packId ?? null,
+          requiredAutomationLevel: c.requiredAutomationLevel,
+          permissions: JSON.stringify(c.permissions),
+          usedByAgents: JSON.stringify([]),
+          config: cfg,
+        },
+      });
+    } else {
+      // update-only：本 workspace 内按 id（老 seed 行）或 config.templateId
+      //（模板创建行）匹配；行不存在（已被删除）时跳过，避免复活
+      const existing = await prisma.connector.findFirst({
+        where: {
+          workspaceId,
+          OR: [
+            { id: c.id },
+            { config: { path: ["templateId"], equals: c.id } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!existing) continue;
+      await prisma.connector.update({
+        where: { id: existing.id },
+        data: {
+          name: c.name,
+          iconEmoji: c.iconEmoji,
+          description: c.description,
+          category: c.category,
+          requiredAutomationLevel: c.requiredAutomationLevel,
+          permissions: JSON.stringify(c.permissions),
+          config: cfg,
+        },
+      });
+    }
+  }
+
+  // 仅首次 seed（DB 从空到有）时注册 CapabilityRegistry，避免每次 GET 重复注册
+  if (isFirstSeed) {
+    // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
+    //   - 幂等：已注册的会跳过
+    //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
+    try {
+      const results = await registerAllConnectors(workspaceId, "system");
+      const registered = results.filter((r) => r.registered).length;
+      const skipped = results.length - registered;
+      console.info(
+        `[brain/connectors] 首启注册 CapabilityRegistry 完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`,
+      );
+    } catch (err) {
+      console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
+    }
+  }
+}
+
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
+
+    // §5.2 P0 修复（2026-07-13）：兜底清理当前 workspace 过期租约
+    void expireStaleLeases(workspaceId).catch((err) => {
+      console.error("[brain/connectors] 兜底清理过期租约失败", err);
+    });
+
+    // 首启 fallback：DB 无 connector 时自动按 real-connectors 元数据写入
+    await ensureRealConnectorsSeeded(workspaceId);
 
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
@@ -51,40 +161,75 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     );
 
     // 兼容旧数据：packId 为空时标记为系统级而非特定行业
+    // R-01 修复（2026-07-19）：§8.2 边界 — 富化时一并返回 linkedAgents，
+    //   避免前端 Drawer.Bindings 跨域调用 /api/agents
+    //   批量查询 Agent 表（N=1 次 findMany），按 usedByAgents JSON 反查
+    const allUsedAgentIds = new Set<string>();
+    for (const c of enriched) {
+      const list = Array.isArray(c.usedByAgents)
+        ? c.usedByAgents
+        : parseJsonField<string[]>(c.usedByAgents, []);
+      for (const id of list) allUsedAgentIds.add(id);
+    }
+    const linkedAgentsMap: Record<string, { id: string; name: string; role: string }> = {};
+    if (allUsedAgentIds.size > 0) {
+      const agents = await prisma.agent.findMany({
+        where: { id: { in: Array.from(allUsedAgentIds) } },
+        select: { id: true, name: true, role: true },
+      });
+      for (const a of agents) {
+        linkedAgentsMap[a.id] = { id: a.id, name: a.name, role: a.role };
+      }
+    }
+
     const formatted = enriched.map((c) => {
       const ev = evidenceBatch[c.id];
+      // 从 config JSON 透传官方申请 URL / 文档 / env vars / registryType
+      const cfg = (c as { config?: Record<string, unknown> | null }).config ?? null;
+      const usedList = Array.isArray(c.usedByAgents)
+        ? c.usedByAgents
+        : parseJsonField<string[]>(c.usedByAgents, []);
       return {
         ...c,
         packId: c.packId || "system",
         permissions: Array.isArray(c.permissions) ? c.permissions : parseJsonField<string[]>(c.permissions, []),
-        usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
+        usedByAgents: usedList,
         auditTraceId: ev?.auditTraceId ?? null,
         policySnapshotVersion: ev?.policySnapshotVersion ?? null,
+        applyUrl: (cfg?.applyUrl as string) ?? null,
+        docsUrl: (cfg?.docsUrl as string) ?? null,
+        applyHint: (cfg?.applyHint as string) ?? null,
+        envVars: resolveFormEnvVars(cfg),
+        requiredEnvVars: (cfg?.requiredEnvVars as string[] | undefined) ?? null,
+        registryType: (cfg?.registryType as string) ?? null,
+        credentialKind: (cfg?.credentialKind as string) ?? null,
+        // R-01：注入 linkedAgents（只包含实际存在的 agent，过滤掉孤儿 ID）
+        linkedAgents: usedList
+          .map((id) => linkedAgentsMap[id])
+          .filter((a): a is { id: string; name: string; role: string } => Boolean(a)),
       };
     });
 
-    const hasSearchConnector = formatted.some(c => c.name.includes("Web 浏览器") || c.name.includes("搜索"));
-    if (!hasSearchConnector) {
-      formatted.unshift({
-        id: 'conn-builtin-search',
-        name: 'Web 浏览器搜索',
-        description: '真实网络浏览器搜索，支持拉取最新网页数据与实时互联网搜索',
-        status: 'active',
-        category: 'api',
-        source: 'builtin',
-        permissions: ['search', 'read'],
-        usedByAgents: [],
-        requiredAutomationLevel: 'L1',
-        authScope: 'readonly',
-        packId: 'system',
-      } as any);
-    }
-
     const grouped = groupBy(formatted, (c) => c.category || "other");
+
+    // 2026-10-05：模板摘要 —— 供「新建 → 从模板创建」下拉使用（§8.2：brain 页面数据
+    // 统一走 api/brain/* 管道，不另开接口）。含全部 REAL_CONNECTORS（含用户已删除、
+    // 需要重建的模板）。
+    const templates = REAL_CONNECTORS.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      iconEmoji: c.iconEmoji,
+      description: c.description,
+      registryType: c.registryType ?? null,
+      credentialKind: c.credentialSource.kind,
+      requiredAutomationLevel: c.requiredAutomationLevel,
+    }));
 
     return ApiResponse.ok({
       connectors: formatted,
       grouped,
+      templates,
       totalCount: formatted.length,
     });
   } catch (error) {
@@ -95,11 +240,11 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER");
 
-export const PATCH = withRBAC(async (req: Request, ctx: any) => {
+export const PATCH = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const body = await req.json();
-    const { id, status } = body;
+    const { id, status, approvalCheckpointId } = body;
 
     if (!id || !status) {
       return ApiResponse.apiError("Missing id or status", 400);
@@ -108,7 +253,13 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     // 系统内置连接器保护：不允许停用
     const existing = await prisma.connector.findUnique({
       where: { id, workspaceId },
-      select: { source: true, status: true },
+      select: {
+        source: true,
+        status: true,
+        name: true,
+        category: true,
+        requiredAutomationLevel: true,
+      },
     });
     if (!existing) {
       return ApiResponse.apiError("连接器不存在", 404);
@@ -116,6 +267,22 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     const isDeactivating = status !== "active" && status !== "connected";
     if (existing.source === "builtin" && isDeactivating) {
       return ApiResponse.apiError("系统内置连接器不可停用", 403);
+    }
+
+    // §5.2 高危门禁：L3/L4 激活必须经过审批 checkpoint
+    const isActivating = status === "active" || status === "connected";
+    if (isActivating) {
+      const gate = await checkConnectorActivationGate({
+        workspaceId,
+        connectorId: id,
+        connectorName: existing.name,
+        category: existing.category,
+        source: existing.source,
+        dbAutomationLevel: existing.requiredAutomationLevel,
+        approvalCheckpointId,
+        actor: ctx.userId || "system",
+      });
+      if (!gate.ok) return gate.response;
     }
 
     // 二阶段审计：操作前 pending
@@ -144,6 +311,24 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
         status: "success",
         detail: `Successfully updated connector ${id} to ${status}`,
       });
+
+      // 写一条独立的审计行（与 connector.activate.approval_requested 形成链路）
+      await writeAuditLog({
+        actor: ctx.userId || "system",
+        action: status === "active" || status === "connected"
+          ? "connector.activate.success"
+          : "connector.deactivate.success",
+        targetType: "Connector",
+        targetId: id,
+        workspaceId,
+        riskLevel: "medium",
+        detail: `连接器「${existing.name}」状态变更为 ${status}`,
+        contextSnapshot: {
+          previousStatus: existing.status,
+          newStatus: status,
+          approvalCheckpointId,
+        },
+      }).catch(() => {});
 
       return ApiResponse.ok({ success: true });
     } catch (e) {

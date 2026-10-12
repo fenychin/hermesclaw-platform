@@ -1,0 +1,89 @@
+# followup-remind-v1 ScenarioPack — 客户跟进提醒场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: followup-remind-v1
+version: "1.0.0"
+name: "客户跟进提醒 v1"
+description: >
+  根据客户阶段与上次沟通时间，AI 分析跟进状态并
+  自动生成跟进提醒与建议话术。
+
+entrypoint: workflow
+entrypointId: followup-remind
+
+requiredWorkflows:
+  - followup-remind
+requiredSkills:
+  - project-space
+  - result-first-delivery
+requiredAgents:
+  - agent-004
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false
+
+tokenPolicy:
+  maxRealLlmCalls: 2
+  allowedLlmNodeIds:
+    - n1-analyze
+  contextBudget: 4000
+
+inputSchema:
+  type: object
+  required:
+    - customer_name
+    - current_stage
+  properties:
+    customer_name:
+      type: string
+      title: "客户名称"
+      description: "需跟进的客户"
+      ui:widget: text
+    last_contact:
+      type: string
+      title: "上次联系时间"
+      description: "如：5天前 / 2026-06-01"
+      ui:widget: text
+    current_stage:
+      type: string
+      title: "当前阶段"
+      description: "初次询盘 / 报价后跟进 / 样品阶段 / 谈判中 / 待下单"
+      enum:
+        - "initial"
+        - "quoted"
+        - "sample"
+        - "negotiation"
+        - "order-pending"
+      ui:widget: select
+
+displaySchema:
+  title: "客户跟进提醒"
+  summary: >
+    输入客户跟进信息，AI 分析当前跟进状态，
+    给出下一步跟进建议与话术参考。
+  steps:
+    - id: "input"
+      title: "输入客户信息"
+      description: "填写客户名称、阶段与上次联系时间"
+      order: 1
+    - id: "analyze"
+      title: "AI 跟进分析"
+      description: "分析跟进状态并生成建议"
+      order: 2
+
+evaluationSchema:
+  type: object
+  properties:
+    adviceUsefulness:
+      type: number
+      description: "跟进建议有效性评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - followup
+  - crm
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

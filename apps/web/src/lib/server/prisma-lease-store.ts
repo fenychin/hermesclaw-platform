@@ -30,10 +30,10 @@
  * @module apps/web
  */
 
-import type { LeaseStorePort, LeaseFilter } from "@hermesclaw/hermes-runtime-pool"
-import type { RuntimeLease, RuntimeIncident, RuntimeHeartbeatEvent } from "@hermesclaw/event-contracts"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
-import type { PrismaClient } from "@/generated/prisma-v2/client"
+import type { LeaseStorePort, LeaseFilter } from "@orrix/agent-os/runtime-pool"
+import type { RuntimeLease, RuntimeIncident, RuntimeHeartbeatEvent } from "@orrix/agent-os/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
+import type { PrismaClient } from "@/generated/prisma-v3/client"
 
 // ============================================================
 // 类型定义
@@ -375,8 +375,8 @@ export class PrismaLeaseStore implements LeaseStorePort {
         incidentId: incident.incidentId,
         runtimeId: incident.runtimeId,
         workspaceId: incident.workspaceId ?? "", // incident 可能跨 workspace
-        type: (incident.type as any) ?? "manual",
-        status: (incident.status as any) ?? "open",
+        type: incident.type ?? "manual",
+        status: incident.status ?? "open",
         severity: incident.severity,
         reason: incident.reason,
         openedAt: new Date(incident.openedAt),

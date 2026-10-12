@@ -31,7 +31,7 @@ export async function GET() {
       });
     }
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://hermesclaw.ai";
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://orrix.ai";
     return NextResponse.json({
       url: `${baseUrl}/invite/${invite.inviteCode}`,
       code: invite.inviteCode,

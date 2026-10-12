@@ -2,12 +2,18 @@
  * useAgentHeartbeat — Agent 心跳状态管理 Hook
  *
  * 初始化 Agent 心跳状态、检测离线 Agent、提供状态摘要。
- * 不发起请求——心跳状态由 useIntelStream 通过 SSE 事件更新。
+ *
+ * 数据链闭环：
+ * - P1 修复：v3.42.05 移除 IntelStreamProvider 后，页面不再挂载 useIntelStream，
+ *   导致 intelEventBus 的 heartbeat 事件无人订阅写入 store。
+ *   现在在 hook 内直接订阅 intelEventBus.on("heartbeat")，收到事件后 updateAgentHeartbeat。
+ * - isDemo 基于 store 中是否有真实心跳事件动态判断，不再硬编码为 true。
  */
 "use client"
 
 import { useEffect, useMemo } from "react"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
+import { intelEventBus } from "@/contexts/intel-event-bus"
 import type { AgentHeartbeatState } from "@/types/industry-intel"
 
 const DEFAULT_AGENTS: AgentHeartbeatState[] = [
@@ -26,6 +32,8 @@ interface UseAgentHeartbeatReturn {
   offlineAgents: AgentHeartbeatState[]
   /** 所有 Agent 心跳列表（数组形式） */
   agentList: AgentHeartbeatState[]
+  /** 是否为演示模式：store 中所有 Agent 仍为初始 offline 状态时为 true，收到任意真实心跳后为 false */
+  isDemo: boolean
 }
 
 export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
@@ -41,7 +49,41 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
     if (Object.keys(store.agentHeartbeats).length === 0) {
       store.setAgentHeartbeats(initialized)
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])  
+
+  // P1 修复：订阅 intelEventBus heartbeat 事件，写入 store
+  // v3.42.05 移除 IntelStreamProvider 后，原 useIntelStream 的订阅逻辑丢失
+  useEffect(() => {
+    const unsubscribe = intelEventBus.on("heartbeat", (event) => {
+      const store = useIndustryIntelStore.getState()
+      const payload = event as unknown as {
+        agentId: string
+        status?: string
+        heartbeatAt?: string
+        lastRunAt?: string
+        nextRunAt?: string
+      }
+      if (!payload?.agentId) return
+
+      // SSE 契约 status 枚举：running | degraded | error | idle
+      // store status 枚举：online | degraded | offline
+      // idle 表示 Agent 在线但空闲，应映射为 online（与 use-dashboard-heartbeat.ts 一致）
+      const status = payload.status === "online" || payload.status === "running" || payload.status === "idle"
+        ? "online"
+        : payload.status === "degraded" || payload.status === "error"
+          ? "degraded"
+          : "offline"
+
+      // 优先使用 heartbeatAt（SSE 契约必填字段），其次 lastRunAt，最后用当前时间
+      const lastHeartbeatAt = payload.heartbeatAt ?? payload.lastRunAt ?? new Date().toISOString()
+
+      store.updateAgentHeartbeat(payload.agentId, {
+        status,
+        lastHeartbeatAt,
+      })
+    })
+    return unsubscribe
+  }, [])
 
   // 定期检测离线 Agent（10s 检查一次）
   // PERF(v3.42.05): 使用 getState() 避免 updateAgentHeartbeat 引用变化导致 interval 重建
@@ -77,5 +119,13 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
     [agentList],
   )
 
-  return { heartbeats, onlineCount, offlineAgents, agentList }
+  // 数据链闭环：isDemo 基于 store 中是否有真实心跳事件判断
+  // 当所有 Agent 仍为初始 offline 且无 lastHeartbeatAt 时为 demo
+  // 任意 Agent 收到过心跳（lastHeartbeatAt 非空）即为非 demo 模式
+  const isDemo = useMemo(
+    () => agentList.every((a) => a.lastHeartbeatAt === null),
+    [agentList],
+  )
+
+  return { heartbeats, onlineCount, offlineAgents, agentList, isDemo }
 }

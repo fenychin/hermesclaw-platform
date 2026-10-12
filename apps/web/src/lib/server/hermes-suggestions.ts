@@ -22,6 +22,7 @@ import {
   isProviderAvailable,
   DEFAULT_ANTHROPIC_MODEL,
 } from "@/lib/server/llm-provider"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import type {
   HermesSuggestion,
   HermesSuggestionsResult,
@@ -64,7 +65,7 @@ const SUGGESTIONS_SCHEMA = {
   additionalProperties: false,
 } as const
 
-const SYSTEM_PROMPT = `你是 HermesClaw-v2 的 Hermes 智能控制面，面向中小企业外贸行业的 AI 数字员工系统核心规划引擎。
+const SYSTEM_PROMPT = `你是 ORRIX Core 智能控制面，面向中小企业外贸行业的 AI 数字员工系统核心规划引擎。
 ` + `你的职责是在用户打开工作台时，主动基于系统实时状态给出今日最该做的工作建议（AI-First：你是第一工程主体，主动规划而非被动等待）。
 
 要求：
@@ -80,13 +81,16 @@ const SYSTEM_PROMPT = `你是 HermesClaw-v2 的 Hermes 智能控制面，面向�
 async function collectSnapshot(): Promise<HermesSystemSnapshot> {
   const since = new Date(Date.now() - WINDOW_HOURS * 60 * 60 * 1000)
   const [pendingProposals, logs, atRiskCount, brainStats] = await Promise.all([
-    prisma.harnessProposal.count({ where: { status: "pending" } }),
+    prisma.harnessProposal.count({ where: { status: { in: ["draft", "pending"] } } }),
     prisma.agentLog.findMany({
       where: { createdAt: { gte: since } },
       select: { status: true },
     }),
     prisma.project.count({ where: { status: "at-risk" } }),
-    getBrainStats("default").catch(() => null),
+    // P1-8 修复: 不再硬编码 workspaceId="default"(会污染单 workspace 视图)
+    // collectSnapshot 本就是全系统快照(pendingProposals/logs/atRiskCount 均无 workspaceId 过滤),
+    // getBrainStats() 不传 workspaceId 时聚合全系统 MemoryAccessLog,语义一致
+    getBrainStats().catch(() => null),
   ])
 
   const total = logs.length
@@ -323,7 +327,7 @@ export async function generateHermesSuggestions(): Promise<HermesSuggestionsResu
     taskType: "analysis",
     riskLevel: "low",
     estimatedTokens: Math.ceil((SYSTEM_PROMPT.length + prompt.length) / 4),
-    workspaceId: "default",
+    workspaceId: SYSTEM_WORKSPACE_ID, // Hermes 平台级建议生成，模型路由审计落系统工作区
   })
 
   let generated: { suggestions: HermesSuggestion[]; model: string }
@@ -337,7 +341,7 @@ export async function generateHermesSuggestions(): Promise<HermesSuggestionsResu
   const result: HermesSuggestionsResult = {
     suggestions: generated.suggestions,
     snapshot,
-    provider: routing.provider,
+    provider: routing.provider === "anthropic" ? "anthropic" : "deepseek",
     model: generated.model,
   }
 

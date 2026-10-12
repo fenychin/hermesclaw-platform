@@ -17,7 +17,7 @@ import {
   useRuntimeApprovals,
   useRuntimeApprovalActions,
 } from "@/hooks/use-runtime-approvals"
-import { useWorkspaceData } from "@/hooks/use-workspace"
+import { useUser } from "@/hooks/use-user"
 import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
 import { toast } from "sonner"
 import {
@@ -38,6 +38,9 @@ import {
   Eye,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { BRAND, DOMAIN_LABEL } from "@/lib/branding"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 import type { RuntimeApprovalItem, RuntimeApprovalStatus } from "@/hooks/use-runtime-approvals"
 
 type Domain = "hermes" | "openclaw"
@@ -47,7 +50,7 @@ const STATUS_META: Record<RuntimeApprovalStatus, { label: string; color: string 
   approved: { label: "已批准", color: "bg-info/15 text-info border-info/30" },
   rejected: { label: "已拒绝", color: "bg-danger/15 text-danger border-danger/30" },
   expired: { label: "已过期", color: "bg-muted text-muted-foreground border-border" },
-  executing: { label: "执行中", color: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
+  executing: { label: "执行中", color: "bg-brand-blue/15 text-brand-blue border-brand-blue/30" },
   executed: { label: "已执行", color: "bg-success/15 text-success border-success/30" },
   failed: { label: "执行失败", color: "bg-danger/15 text-danger border-danger/30" },
 }
@@ -65,11 +68,11 @@ const RISK_META: Record<string, { label: string; color: string }> = {
  */
 const OPENCLAW_ROLLBACK_HINT: Record<string, string> = {
   openclaw_change_production_channel_credential:
-    "回退机制：系统在执行前会快照 .openclaw.json，失败时自动从快照恢复；旧 Token 不会保留。",
+    "回退机制：系统在执行前会快照执行运行时配置，失败时自动从快照恢复；旧 Token 不会保留。",
   openclaw_revoke_paired_device:
     "回退机制：设备撤销不可自动恢复——补偿将记录 recovery plan，需人工扫码重新配对。",
   openclaw_modify_trusted_mcp_tools:
-    "回退机制：系统在执行前会快照 .openclaw.json 的 MCP Server 段，失败时自动从快照恢复；MCP 工具白名单恢复至变更前。",
+    "回退机制：系统在执行前会快照执行运行时配置的 MCP Server 段，失败时自动从快照恢复；MCP 工具白名单恢复至变更前。",
 }
 
 function formatCountdown(ms: number): string {
@@ -84,8 +87,9 @@ function formatCountdown(ms: number): string {
 }
 
 export default function RuntimeApprovalsPage() {
-  const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // 2026-09-08 蓝端修复：workspaceId 改从 useUser Zustand store 读取（AppShell 注入）。
+  // 此前 useWorkspaceData().workspace.id 恒为空字符串，queryKey 永远相同且服务端查询隔离失效。
+  const workspaceId = useUser((s) => s.workspaceId)
 
   const [statusFilter, setStatusFilter] = useState<"pending" | "all">("pending")
   const [domainFilter, setDomainFilter] = useState<"all" | Domain>("all")
@@ -122,11 +126,13 @@ export default function RuntimeApprovalsPage() {
     id: string,
     decision: "approved" | "rejected",
   ) => {
-    // M8 关键约束：直接在控制台拒绝也是高风险行为（MEMBER），这里假设
-    // workspace 提供 role（暂时用 workspace ownerId 占位）
-    if (!workspace) return
+    // M8 关键约束：直接在控制台拒绝也是高风险行为（MEMBER）。
+    // 2026-09-08 蓝端修复：原 workspace 引用随 useWorkspaceData 移除；
+    // 服务端 decide 路由通过 actorFromSession() 自行推导操作人，
+    // decidedBy 参数服务端 BodySchema 不消费，仅作占位透传。
+    if (!workspaceId) return
     const reason = decision === "rejected" ? "M8 演示拒绝" : undefined
-    const ok = await decide(id, decision, workspace.id, reason)
+    const ok = await decide(id, decision, workspaceId, reason)
     if (ok) {
       toast.success(`Runtime 审批已${decision === "approved" ? "批准" : "拒绝"}`)
       refresh()
@@ -136,21 +142,18 @@ export default function RuntimeApprovalsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ShieldCheck className="size-6 text-primary" />
-            Runtime 审批中心
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Hermes Runtime 与 OpenClaw Gateway 高风险操作的审批与回滚追踪
-          </p>
-        </div>
-        <button
-          onClick={refresh}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime 审批中心"
+          description={`${DOMAIN_LABEL.hermes} Runtime 与 ${DOMAIN_LABEL.openclaw} 网关服务高风险操作的审批与回滚追踪`}
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={refresh}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -161,16 +164,16 @@ export default function RuntimeApprovalsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-wrap gap-1.5">
           {[
-            { v: "pending", l: "待审批" },
-            { v: "all", l: "全部" },
+            { v: "pending" as const, l: "待审批" },
+            { v: "all" as const, l: "全部" },
           ].map((t) => (
             <button
               key={t.v}
-              onClick={() => setStatusFilter(t.v as any)}
+              onClick={() => setStatusFilter(t.v)}
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm font-semibold"
+                  ? "bg-primary text-primary-foreground border-primary  font-semibold"
                   : "border-border text-muted-foreground hover:bg-accent/40",
               )}
             >
@@ -179,13 +182,13 @@ export default function RuntimeApprovalsPage() {
           ))}
           <div className="ml-3 flex gap-1.5 border-l border-border pl-3">
             {[
-              { v: "all", l: "全部域" },
-              { v: "hermes" as const, l: "Hermes" },
-              { v: "openclaw" as const, l: "OpenClaw" },
+              { v: "all" as const, l: "全部域" },
+              { v: "hermes" as const, l: DOMAIN_LABEL.hermes },
+              { v: "openclaw" as const, l: DOMAIN_LABEL.openclaw },
             ].map((t) => (
               <button
                 key={t.v}
-                onClick={() => setDomainFilter(t.v as any)}
+                onClick={() => setDomainFilter(t.v)}
                 className={cn(
                   "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
                   domainFilter === t.v
@@ -205,7 +208,7 @@ export default function RuntimeApprovalsPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error} <button onClick={refresh} className="ml-3 underline">重试</button>
         </div>
       )}
@@ -213,11 +216,11 @@ export default function RuntimeApprovalsPage() {
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+            <div key={i} className="h-32 bg-accent/30 rounded-lg animate-pulse border border-border/40" />
           ))}
         </div>
       ) : enriched.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <ShieldCheck className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Runtime 审批</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -244,7 +247,7 @@ export default function RuntimeApprovalsPage() {
                 key={a.checkpointId}
                 data-testid={`runtime-approval-${a.checkpointId}`}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3",
+                  "bg-card border rounded-lg p-4 space-y-3",
                   "hover:border-primary/20 transition-all",
                   isPending && isUrgent ? "border-danger/30" : "border-border",
                 )}
@@ -270,24 +273,24 @@ export default function RuntimeApprovalsPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {/* 域标识（区分 Hermes / OpenClaw） */}
+                    {/* 域标识（区分 ORRIX Core / ORRIX Edge） */}
                     <span
                       className={cn(
                         "text-[10px] px-2 py-0.5 rounded-full font-bold border",
                         isOpenclaw
-                          ? "bg-purple-500/15 text-purple-400 border-purple-500/30"
-                          : "bg-blue-500/15 text-blue-400 border-blue-500/30",
+                          ? "bg-brand/15 text-brand border-brand/30"
+                          : "bg-brand-blue/15 text-brand-blue border-brand-blue/30",
                       )}
                     >
                       {isOpenclaw ? (
                         <span className="flex items-center gap-1">
                           <Cloud className="size-3" />
-                          OpenClaw
+                          {BRAND.executionPlane}
                         </span>
                       ) : (
                         <span className="flex items-center gap-1">
                           <Server className="size-3" />
-                          Hermes
+                          {BRAND.controlPlane}
                         </span>
                       )}
                     </span>
@@ -338,16 +341,16 @@ export default function RuntimeApprovalsPage() {
                 </div>
 
                 {/* 操作摘要 + 发起人 */}
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-3 min-w-0">
                   <div className="space-y-1 flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono">
+                      <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono break-words">
                         {a.operationType}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">{a.actionSummary}</p>
+                    <p className="text-xs text-muted-foreground break-words">{a.actionSummary}</p>
                   </div>
-                  <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-xl border border-border/40 shrink-0">
+                  <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-lg border border-border/40 shrink-0">
                     <div className="text-hint text-[10px]">发起人</div>
                     <div className="font-mono text-foreground font-medium">
                       {a.requestedBy}
@@ -457,7 +460,7 @@ export default function RuntimeApprovalsPage() {
                       disabled={isSubmitting}
                       onClick={() => handleDecide(a.checkpointId, "approved")}
                       data-testid={`approve-btn-${a.checkpointId}`}
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs px-4 py-1.5 rounded-lg font-semibold shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs px-4 py-1.5 rounded-lg font-semibold  disabled:opacity-50 flex items-center gap-1.5"
                     >
                       <CheckCircle2 className="size-3.5" />
                       批准放行
@@ -471,7 +474,7 @@ export default function RuntimeApprovalsPage() {
       )}
 
       {/* M8 数据可信度说明 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
+      <div className="border border-info/20 bg-info/5 rounded-lg p-4 text-[11px] text-muted-foreground space-y-2">
         <div className="flex items-start gap-2">
           <Eye className="size-4 text-info shrink-0 mt-0.5" />
           <div>
@@ -483,11 +486,12 @@ export default function RuntimeApprovalsPage() {
             </p>
             <p className="mt-1">
               M8 演示期间，Runtime 处理由真实 CLI 子进程（或 DB 记录）驱动，
-              部分 OpenClaw 操作（如设备配对）需要真实硬件扫码，演示期间可能显示"无记录"。
+              部分 ORRIX Edge 操作（如设备配对）需要真实硬件扫码，演示期间可能显示&quot;无记录&quot;。
             </p>
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }

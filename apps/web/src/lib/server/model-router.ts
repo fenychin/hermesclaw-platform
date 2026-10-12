@@ -22,11 +22,14 @@ import {
 import type { AuditRiskLevel } from "@/types"
 import { parseJsonField } from "@/lib/api-utils"
 import { withTraceStep } from "./reasoning-trace"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import {
   type LlmProvider,
   DEFAULT_ANTHROPIC_MODEL,
   DEFAULT_DEEPSEEK_MODEL,
+  DEFAULT_MINIMAX_MODEL,
+  DEFAULT_ZAI_MODEL,
+  DEFAULT_MOONSHOT_MODEL,
   isProviderAvailable,
 } from "@/lib/server/llm-provider"
 
@@ -70,12 +73,13 @@ export interface RoutingDecision {
 
 /** 高风险任务使用的高能力模型 */
 const HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL
-/** 工作流等成本敏感任务使用的成本优化模型 */
-const COST_OPTIMIZED_MODEL = DEFAULT_DEEPSEEK_MODEL
-/** 兜底默认模型 */
+// 工作流等成本敏感任务使用的成本优化模型
+// 2026-08-27 最佳国内组合：工作流 → Z.AI GLM-5.3-Flash（多模态 + 1M 上下文）
+const COST_OPTIMIZED_MODEL = DEFAULT_ZAI_MODEL
+/** 兜底默认模型（对话最佳组合：deepseek-v4-flash-vision-exp 多模态） */
 const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
-/** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级） */
-const ALL_PROVIDERS: LlmProvider[] = ["anthropic", "deepseek"]
+/** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
+const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek", "zai", "moonshot"]
 
 // ==============================
 // 工作空间模型配置
@@ -92,10 +96,12 @@ export interface WorkspaceModelSettings {
   taskProviderMap: TaskProviderMap
 }
 
-/** 配置缺省值（无记录时返回） */
+/** 配置缺省值（无记录时返回；2026-08-27 最佳国内组合） */
 const DEFAULT_MODEL_SETTINGS: WorkspaceModelSettings = {
   defaultModel: FALLBACK_MODEL,
-  taskProviderMap: {},
+  // chat→deepseek-v4-flash-vision-exp、analysis→kimi-k3、generation→MiniMax-M3；
+  // workflow 由硬编码分支路由至 GLM-5.3-Flash（见 selectModel）
+  taskProviderMap: { chat: "deepseek", analysis: "moonshot", generation: "minimax" },
 }
 
 /**
@@ -131,6 +137,9 @@ export async function getWorkspaceModelSettings(
 function providerOf(model: string): LlmProvider {
   const m = model.toLowerCase()
   if (m.startsWith("claude")) return "anthropic"
+  if (m.startsWith("abab") || m.includes("minimax")) return "minimax"
+  if (m.startsWith("glm")) return "zai"
+  if (m.startsWith("kimi")) return "moonshot"
   return "deepseek"
 }
 
@@ -152,16 +161,22 @@ function reconcileAvailability(
   if (isProviderAvailable(provider)) {
     return { provider, model, degraded: false }
   }
-  
+
   // 遍历降级链中除当前 provider 外第一个可用的 Provider
-  const ALL_PROVIDERS: LlmProvider[] = ["anthropic", "deepseek"]
   for (const p of ALL_PROVIDERS) {
     if (p !== provider && isProviderAvailable(p)) {
-      const fallbackModel = p === "anthropic" ? HIGH_CAPABILITY_MODEL : COST_OPTIMIZED_MODEL
+      // 降级时必须使用目标 Provider 的默认模型，不能用原 Provider 的模型
+      // 否则会出现"降级到 deepseek 但 model 仍是 MiniMax-M3"导致 API 400
+      const fallbackModel =
+        p === "anthropic" ? HIGH_CAPABILITY_MODEL
+        : p === "minimax" ? DEFAULT_MINIMAX_MODEL
+        : p === "zai" ? DEFAULT_ZAI_MODEL
+        : p === "moonshot" ? DEFAULT_MOONSHOT_MODEL
+        : DEFAULT_DEEPSEEK_MODEL
       return { provider: p, model: fallbackModel, degraded: true }
     }
   }
-  
+
   // 均不可用：保持原决策，由调用方在实际请求时报错处理
   return { provider, model, degraded: false }
 }
@@ -175,8 +190,8 @@ function reconcileAvailability(
  *
  * 优先级：
  *   1. riskLevel === 'high'                    → 高能力模型（claude-sonnet-4-6 / anthropic）
- *   2. taskType === 'workflow' 且非 high       → 成本优化模型（deepseek-chat / deepseek）
- *   3. 其余                                     → 默认模型（WorkspaceSettings 可配置，fallback deepseek-chat）
+ *   2. taskType === 'workflow' 且非 high       → 成本优化模型（glm-5.3-flash / zai，2026-08-27 起）
+ *   3. 其余                                     → 默认模型（WorkspaceSettings 可配置，fallback deepseek-v4-flash-vision-exp）
  *
  * 决策后执行 Provider 可用性降级（§2.3），并将最终决策写入 AuditLog（§1.2）。
  */
@@ -206,8 +221,8 @@ export async function selectModel(
         model = HIGH_CAPABILITY_MODEL
         reason = "高风险任务路由至高能力模型"
       } else if (ctx.taskType === "workflow") {
-        // 2. 工作流（非高风险）→ 成本优化模型
-        provider = "deepseek"
+        // 2. 工作流（非高风险）→ 成本优化模型（2026-08-27 起：Z.AI GLM-5.3-Flash）
+        provider = "zai"
         model = COST_OPTIMIZED_MODEL
         reason = "工作流任务路由至成本优化模型"
       } else {
@@ -218,7 +233,12 @@ export async function selectModel(
         provider = settings.taskProviderMap[ctx.taskType] ?? providerOf(model)
         // 偏好 Provider 与模型不一致时，切换为该 Provider 的默认模型，保持语义连贯
         if (provider !== providerOf(model)) {
-          model = provider === "anthropic" ? HIGH_CAPABILITY_MODEL : COST_OPTIMIZED_MODEL
+          model =
+            provider === "anthropic" ? HIGH_CAPABILITY_MODEL
+            : provider === "minimax" ? DEFAULT_MINIMAX_MODEL
+            : provider === "zai" ? DEFAULT_ZAI_MODEL
+            : provider === "moonshot" ? DEFAULT_MOONSHOT_MODEL
+            : DEFAULT_DEEPSEEK_MODEL
         }
         reason = "默认策略路由（工作空间配置）"
       }

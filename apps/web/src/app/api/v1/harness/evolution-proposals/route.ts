@@ -8,9 +8,10 @@
  * 三域调用点：[控制域] — 从 Prisma HarnessProposal 映射为 EvolutionProposal 契约。
  */
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, UnauthorizedError } from "@/lib/workspace"
 
 export const runtime = "nodejs"
 export const revalidate = 30
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
     let allSources: Record<string, unknown>[] = proposals.map((p) => ({ ...p }))
     if (allSources.length === 0) {
       const latestA5 = await prisma.workflowRun.findFirst({
-        where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: null } } as any,
+        where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: Prisma.DbNull } },
         orderBy: { completedAt: "desc" },
         select: { outputContext: true, completedAt: true, runId: true },
       })
@@ -163,6 +164,7 @@ export async function GET(request: Request) {
 
     return ApiResponse.ok({ items, total: totalFromSources, limit })
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("GET /api/v1/harness/evolution-proposals 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })
@@ -170,16 +172,18 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * v3.44.x 修复（与 `/api/harness/proposals` 统一）：
+ *  原实现在 `approved/canary/active` 三档折叠为 `approved`，导致
+ *  `/api/harness/proposals` 与本端点对同一记录返回不同 `status`。
+ *  现改为「原样透传 + `rolled_back` 归一化」，与上游端点的 8 档状态完全对齐。
+ */
 function mapEvolutionStatus(dbStatus: string): string {
   switch (dbStatus) {
-    case "draft": return "draft"
-    case "pending": return "pending"
-    case "approved":
-    case "canary":
-    case "active":
-      return "approved"
-    case "rejected": return "rejected"
-    case "rolled_back": return "rolled-back"
-    default: return "pending"
+    case "rolled_back":
+      return "rolled-back";
+    default:
+      // 原样透传 draft / pending / approved / canary / active / rejected / deprecated
+      return dbStatus;
   }
 }

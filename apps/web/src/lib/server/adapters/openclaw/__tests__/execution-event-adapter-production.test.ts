@@ -17,6 +17,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { readFileSync } from "fs"
 import { resolve } from "path"
+import { WEB_ROOT } from "@/test/app-root"
 
 class MockGatewayClient {
   private handlers = new Map<string, Array<(event: string, payload: unknown) => void>>()
@@ -35,7 +36,7 @@ class MockGatewayClient {
 
 describe("ExecutionEventAdapter production 模式禁用（M11.2 #4.3 修复回归）", () => {
   const adapterPath = resolve(
-    process.cwd(),
+    WEB_ROOT,
     "src/lib/server/adapters/openclaw/execution-event-adapter.ts",
   )
   let originalNodeEnv: string | undefined

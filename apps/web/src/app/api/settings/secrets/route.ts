@@ -1,42 +1,51 @@
 /**
  * Secrets API — 加密密钥管理
  * Phase 2: 真实 AES-256-GCM 加密 + Prisma 持久化
+ *
+ * P0-10 修复：加 withRBAC 包装（GET=VIEWER，POST/DELETE=MEMBER），确保 workspace 成员身份校验
  */
-import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { NextResponse } from "next/server";
 import { listSecrets, createSecret, deleteSecret } from "@/lib/server/settings-service";
 import { writeAuditLog } from "@/lib/server/audit";
-import { buildWorkspaceContext } from "@/lib/workspace";
+import { withRBAC } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：GET 加 RBAC（VIEWER 可查看自己的密钥）
+// P0 修复：listSecrets 按 ctx.workspaceId 过滤，防止跨工作空间读取
+export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
   try {
-    const secrets = await listSecrets(session.user.id);
+    const secrets = await listSecrets(ctx.userId, ctx.workspaceId);
     return NextResponse.json(secrets);
   } catch {
     return NextResponse.json({ error: "获取密钥列表失败" }, { status: 500 });
   }
-}
+}, "VIEWER");
 
-export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：POST 加 RBAC（MEMBER 可创建密钥）
+// P0 修复：workspaceId 从 ctx 取，禁止来自 body（防跨工作空间污名化）
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
     const body = await req.json();
-    const { name, type, value, scope, workspaceId } = body;
+    const { name, type, value, scope } = body;
     if (!name || !type || !value) {
       return NextResponse.json({ error: "参数不完整" }, { status: 400 });
     }
 
-    const secret = await createSecret(session.user.id, { name, type, value, scope, workspaceId });
+    const secret = await createSecret(ctx.userId, {
+      name,
+      type,
+      value,
+      scope,
+      workspaceId: ctx.workspaceId,
+    });
 
     // 审计留痕
     try {
-      const ctx = await buildWorkspaceContext(req);
       await writeAuditLog({
-        actor: session.user.email || session.user.id,
+        actor: ctx.userId,
         action: "secret.created",
         targetType: "secret",
         targetId: secret.id,
@@ -50,23 +59,23 @@ export async function POST(req: NextRequest) {
     console.error("Failed to create secret:", error);
     return NextResponse.json({ error: "创建密钥失败" }, { status: 500 });
   }
-}
+}, "ADMIN");
 
-export async function DELETE(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：DELETE 加 RBAC；P1 安全修复（2026-09-03）：密钥属治理资产，写入/删除提权为 ADMIN
+// P0 修复：deleteSecret 校验 workspaceId 隔离
+export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "缺少密钥 ID" }, { status: 400 });
 
-    await deleteSecret(session.user.id, id);
+    await deleteSecret(ctx.userId, id, ctx.workspaceId);
 
     try {
-      const ctx = await buildWorkspaceContext(req);
       await writeAuditLog({
-        actor: session.user.email || session.user.id,
+        actor: ctx.userId,
         action: "secret.deleted",
         targetType: "secret",
         targetId: id,
@@ -80,4 +89,4 @@ export async function DELETE(req: NextRequest) {
     console.error("Failed to delete secret:", error);
     return NextResponse.json({ error: "删除失败" }, { status: 500 });
   }
-}
+}, "ADMIN");

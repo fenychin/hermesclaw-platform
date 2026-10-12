@@ -30,9 +30,13 @@ import {
   Clock,
   RotateCcw,
   Webhook,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useWorkspaceData } from "@/hooks/use-workspace"
+import { fetchWithWorkspace } from "@/lib/api-client"
+import { useUser } from "@/hooks/use-user"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 interface IncidentRecord {
   incidentId: string
@@ -46,7 +50,7 @@ interface IncidentRecord {
   alarmSentAt: string | null
   fallbackStrategy: string | null
   fallbackProviderId: string | null
-  switchResult: any
+  switchResult: unknown
   relatedLeaseId: string | null
   relatedCheckpointId: string | null
   resolvedBy: string | null
@@ -55,7 +59,7 @@ interface IncidentRecord {
   openedAt: string
 }
 
-const SEVERITY_META: Record<string, { label: string; color: string; icon: any }> = {
+const SEVERITY_META: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   low: { label: "LOW", color: "bg-success/10 text-success border-success/20", icon: Activity },
   medium: { label: "MEDIUM", color: "bg-warning/10 text-warning border-warning/20", icon: Activity },
   high: { label: "HIGH", color: "bg-danger/10 text-danger border-danger/20", icon: AlertTriangle },
@@ -84,8 +88,9 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 export default function IncidentsPage() {
-  const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // 2026-09-08 蓝端修复：workspaceId 改从 useUser Zustand store 读取（AppShell 注入）。
+  // 此前 useWorkspaceData().workspace.id 恒为空字符串，queryKey 永远相同且服务端查询隔离失效。
+  const workspaceId = useUser((s) => s.workspaceId)
 
   const [severityFilter, setSeverityFilter] = useState<"all" | "low" | "medium" | "high" | "critical">(
     "all",
@@ -104,7 +109,7 @@ export default function IncidentsPage() {
       if (statusFilter === "open") params.set("status", "open")
       else if (statusFilter === "resolved")
         params.set("status", "auto_resolved")
-      const resp = await fetch(`/api/runtime/incidents?${params.toString()}`)
+      const resp = await fetchWithWorkspace(`/api/runtime/incidents?${params.toString()}`)
       if (!resp.ok) throw new Error("加载失败")
       const json = await resp.json()
       return json.data as { incidents: IncidentRecord[]; total: number }
@@ -126,21 +131,18 @@ export default function IncidentsPage() {
   }, [incidents])
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Zap className="size-6 text-primary" />
-            Runtime Incident 可观测性
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            三类事件分类、报警与 Fallback Provider 路由的实时追踪（M9）
-          </p>
-        </div>
-        <button
-          onClick={() => refetch()}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime Incident 可观测性"
+          description="三类事件分类、报警与 Fallback Provider 路由的实时追踪（M9）"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => refetch()}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -158,18 +160,18 @@ export default function IncidentsPage() {
       {/* 筛选 */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-wrap gap-1.5">
-          {[
+          {([
             { v: "all", l: "全部" },
             { v: "open", l: "处理中" },
             { v: "resolved", l: "已解决" },
-          ].map((t) => (
+          ] as const).map((t) => (
             <button
               key={t.v}
-              onClick={() => setStatusFilter(t.v as any)}
+              onClick={() => setStatusFilter(t.v)}
               className={cn(
                 "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all border",
                 statusFilter === t.v
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm font-semibold"
+                  ? "bg-primary text-primary-foreground border-primary  font-semibold"
                   : "border-border text-muted-foreground hover:bg-accent/40",
               )}
             >
@@ -177,15 +179,15 @@ export default function IncidentsPage() {
             </button>
           ))}
           <div className="ml-3 flex gap-1.5 border-l border-border pl-3">
-            {[
+            {([
               { v: "all", l: "全严重度" },
               { v: "critical", l: "Critical" },
               { v: "high", l: "High" },
               { v: "medium", l: "Medium" },
-            ].map((t) => (
+            ] as const).map((t) => (
               <button
                 key={t.v}
-                onClick={() => setSeverityFilter(t.v as any)}
+                onClick={() => setSeverityFilter(t.v)}
                 className={cn(
                   "px-3 py-1 rounded-lg text-xs font-medium transition-all border",
                   severityFilter === t.v
@@ -202,7 +204,7 @@ export default function IncidentsPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{(error as Error).message}
         </div>
       )}
@@ -212,12 +214,12 @@ export default function IncidentsPage() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-32 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-32 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
       ) : incidents.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <Activity className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Incident</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -241,7 +243,7 @@ export default function IncidentsPage() {
                 key={i.incidentId}
                 data-testid={`incident-${i.incidentId}`}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3 transition-all hover:border-primary/20",
+                  "bg-card border rounded-lg p-4 space-y-3 transition-all hover:border-primary/20",
                   i.severity === "critical"
                     ? "border-danger/40"
                     : i.severity === "high"
@@ -329,7 +331,7 @@ export default function IncidentsPage() {
                   {isExpanded && (
                     <div className="mt-2 bg-accent/10 border border-border/50 rounded-lg p-3 space-y-3 text-[11px]">
                       {/* Fallback 切换结果 */}
-                      {i.switchResult && (
+                      {!!i.switchResult && (
                         <div>
                           <div className="text-hint mb-1">Fallback 切换结果:</div>
                           <pre className="font-mono text-[10px] bg-card px-2 py-1 rounded border border-border/30 overflow-x-auto">
@@ -380,7 +382,7 @@ export default function IncidentsPage() {
       )}
 
       {/* 三类事件分类说明 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
+      <div className="border border-info/20 bg-info/5 rounded-lg p-4 text-[11px] text-muted-foreground space-y-2">
         <div className="flex items-start gap-2">
           <AlertTriangle className="size-4 text-info shrink-0 mt-0.5" />
           <div>
@@ -399,7 +401,8 @@ export default function IncidentsPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 
@@ -411,11 +414,11 @@ function SummaryCard({
 }: {
   label: string
   value: number
-  icon: any
+  icon: LucideIcon
   color: string
 }) {
   return (
-    <div className={cn("border rounded-xl p-3 space-y-1", color)}>
+    <div className={cn("border rounded-lg p-3 space-y-1", color)}>
       <div className="flex items-center justify-between">
         <span className="text-[11px] uppercase tracking-wide">{label}</span>
         <Icon className="size-4" />

@@ -12,6 +12,8 @@ import { prisma } from "@/lib/prisma"
 export const GRANT_TTL_MS = 15 * 60 * 1000
 
 export interface IssueGrantInput {
+  /** 授权归属工作区（fail-closed：必须显式指定，且须与工具所在工作区一致） */
+  workspaceId: string
   toolId: string
   agentId: string
   scopes: string[]
@@ -43,6 +45,10 @@ export async function issueToolGrant(
 ): Promise<IssueGrantResult> {
   const tool = await prisma.toolRegistry.findUnique({ where: { id: input.toolId } })
   if (!tool) return { ok: false, error: "工具未注册" }
+  // 租户边界：只能为调用方工作区内的工具签发授权
+  if (tool.workspaceId !== input.workspaceId) {
+    return { ok: false, error: "工具不属于当前工作区" }
+  }
   if (!tool.enabled) return { ok: false, error: "工具已禁用" }
 
   // 高危工具双审批校验
@@ -59,6 +65,7 @@ export async function issueToolGrant(
   const expiresAt = new Date(now + GRANT_TTL_MS)
   const grant = await prisma.toolGrant.create({
     data: {
+      workspaceId: input.workspaceId,
       toolId: input.toolId,
       agentId: input.agentId,
       scopes: JSON.stringify(input.scopes),

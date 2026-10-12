@@ -7,10 +7,10 @@
  * 三域调用点：[控制域] — 审计日志读取。
  */
 import { prisma } from "@/lib/prisma"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext , UnauthorizedError } from "@/lib/workspace"
 
 export const runtime = "nodejs"
 export const revalidate = 30
@@ -20,10 +20,24 @@ export async function GET(request: Request) {
     const ctx = await buildWorkspaceContext(request)
 
     // 查最近一条审批/拒绝动作
+    // P2 修复：动作集扩展到包含 adopt/reject 实际写入的动作
+    // - approval.requested：adopt 发起的二阶段审计第一步（adopt/route.ts:211）
+    // - evolution.proposal.adopted：adopt 审计成功标记（adopt/route.ts:118/129/192）
+    // - evolution.proposal.rejected：reject 审计标记（reject/route.ts:64）
     const latestApproval = await prisma.auditLog.findFirst({
       where: {
         workspaceId: ctx.workspaceId,
-        action: { in: [AuditAction.APPROVAL_GRANTED, AuditAction.APPROVAL_REJECTED, "approve.harness.proposal", "reject.harness.proposal"] },
+        action: {
+          in: [
+            AuditAction.APPROVAL_GRANTED,
+            AuditAction.APPROVAL_REJECTED,
+            "approve.harness.proposal",
+            "reject.harness.proposal",
+            "approval.requested",
+            "evolution.proposal.adopted",
+            "evolution.proposal.rejected",
+          ],
+        },
       },
       orderBy: { createdAt: "desc" },
     })
@@ -62,6 +76,7 @@ export async function GET(request: Request) {
         : null,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("GET /api/v1/audit/latest-approval 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })

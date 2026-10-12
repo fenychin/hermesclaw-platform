@@ -62,7 +62,7 @@ export default function AlertTicker({
     return (
       <div
         className={cn(
-          "bg-card/60 border border-border/50 rounded-xl px-4 py-2 flex items-center gap-2 text-hint text-xs",
+          "bg-card/60 border border-border/50 rounded-lg px-4 py-2 flex items-center gap-2 text-hint text-xs",
           className,
         )}
       >
@@ -112,7 +112,7 @@ export default function AlertTicker({
   return (
     <div
       className={cn(
-        "relative bg-card/80 border border-border/40 rounded-xl overflow-hidden",
+        "relative bg-card/80 border border-border/40 rounded-lg overflow-hidden",
         className,
       )}
       onMouseEnter={() => setIsPaused(true)}

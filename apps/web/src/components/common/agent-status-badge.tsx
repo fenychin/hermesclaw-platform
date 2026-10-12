@@ -164,25 +164,25 @@ export const AUTOMATION_LEVEL_META: Record<
   L1: {
     label: "全自动执行",
     short: "L1",
-    className: "bg-muted/50 text-muted-foreground border-border",
+    className: "bg-muted/50 text-foreground border-border",
     desc: "无需审批，直接执行",
   },
   L2: {
     label: "建议执行",
     short: "L2",
-    className: "bg-muted/50 text-muted-foreground border-border",
+    className: "bg-muted/50 text-foreground border-border",
     desc: "可自动执行，系统留痕可审查",
   },
   L3: {
     label: "需人工确认",
     short: "L3",
-    className: "bg-muted/50 text-muted-foreground border-border",
+    className: "bg-warning/15 text-warning border-warning/30",
     desc: "高风险操作需人工二次确认",
   },
   L4: {
     label: "绝对禁止自动",
     short: "L4",
-    className: "bg-muted/50 text-muted-foreground border-border",
+    className: "bg-danger/15 text-danger border-danger/30",
     desc: "永不自动执行，须人工发起",
   },
 };

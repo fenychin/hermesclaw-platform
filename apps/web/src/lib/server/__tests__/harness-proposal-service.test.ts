@@ -11,7 +11,12 @@
  * 以 SkillBinding 表为真相源，包含所有引用该 skillId 的 agentId。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { applyProposalChangesIfAny } from "../harness-proposal-service";
+import { applyProposalChangesIfAny, serializeProposal } from "../harness-proposal-service";
+
+// 提案时效性守卫 mock：本文件聚焦 P0-4 应用行为，默认放行
+vi.mock("@/lib/server/harness/proposal-currency", () => ({
+  checkProposalCurrency: vi.fn().mockResolvedValue({ applicable: true }),
+}));
 
 // Mock prisma（applyProposalChangesIfAny 接收 tx 参数，直接 mock tx 对象）
 function createMockTx() {
@@ -206,5 +211,48 @@ describe("applyProposalChangesIfAny - P0-4 Skill.usedByAgents 同步验证", () 
       where: { id: "skill-A" },
       data: { usedByAgents: JSON.stringify([]) },
     });
+  });
+});
+
+/**
+ * 回归测试（2026-08-26）：harness_config 提案序列化不应抛 Zod invalid_enum_value
+ *
+ * 背景：harness-config-propose 创建 proposedChange.targetComponent = "harness_config"，
+ * 而 HarnessProposalSchema / TargetComponentSchema 枚举原先仅含六大中文组件，导致
+ * GET /api/harness/proposals 在 serializeProposal 处抛错（黑屏/接口 500）。
+ * 修复：TargetComponentSchema 追加 "harness_config"，此处自证不再抛错且保留原值。
+ */
+describe("serializeProposal - harness_config targetComponent 兼容性", () => {
+  it("harness_config 提案可通过序列化且保留 targetComponent 原值", () => {
+    const p = {
+      id: "proposal-harness-1",
+      proposalId: "HEP-123",
+      workspaceId: "ws-1",
+      triggeredBy: "manual",
+      triggerReason: "手动调整 Harness 配置",
+      problemStatement: "调整运行时 Harness 配置",
+      evidence: ["手动"],
+      proposedChange: {
+        targetComponent: "harness_config",
+        description: "整段快照变更",
+        riskLevel: "medium",
+        automationLevel: "L2",
+        agentId: "agent-1",
+        harnessConfig: { before: {}, after: {} },
+      },
+      requiresHumanApproval: true,
+      estimatedImpact: "调整运行时参数",
+      affectedAgents: JSON.stringify(["agent-1"]),
+      rollbackPlan: "恢复 before 快照",
+      status: "pending",
+      previousSnapshot: JSON.stringify({ agentId: "agent-1" }),
+      signalSnapshot: JSON.stringify({}),
+      createdAt: new Date("2026-08-26T00:00:00Z"),
+      updatedAt: new Date("2026-08-26T00:00:00Z"),
+    };
+
+    expect(() => serializeProposal(p)).not.toThrow();
+    const serialized = serializeProposal(p);
+    expect(serialized.proposedChange.targetComponent).toBe("harness_config");
   });
 });

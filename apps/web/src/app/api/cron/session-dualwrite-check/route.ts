@@ -12,21 +12,20 @@
 
 import { ApiResponse } from '@/lib/server/api-response'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import {
   getDualWriteFailureStats,
   clearDualWriteFailures,
 } from '@/lib/server/session-migration-adapter'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get('Authorization')
-    const { searchParams } = new URL(req.url)
-    const secret = process.env.CRON_SECRET || 'dev_secret'
-    if (authHeader !== `Bearer ${secret}` && searchParams.get('secret') !== secret) {
-      return ApiResponse.apiError('Unauthorized', 401, 'UNAUTHORIZED')
-    }
+    // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+    const authError = verifyCronSecret(req)
+    if (authError) return authError
 
     // 统计最近 24h 的双写失败
     const stats = getDualWriteFailureStats()
@@ -45,7 +44,7 @@ export async function GET(req: Request) {
         `涉及 workspace 数: ${workspaceIds.length}，` +
         `明细: ${JSON.stringify(stats)}`,
       riskLevel: totalFailures > 0 ? 'high' : 'low',
-      workspaceId: 'system',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     // 清空计数器（防止内存无限增长，已落审计日志可追溯）
@@ -61,23 +60,24 @@ export async function GET(req: Request) {
       workspaceCount: workspaceIds.length,
       stats,
     })
-  } catch (err: any) {
-    logger.error('[Cron] session-dualwrite-check 失败', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('[Cron] session-dualwrite-check 失败', { error: message })
 
     void writeAuditLog({
       actor: 'system',
       action: 'maintenance.session-dualwrite-check.failed',
       targetType: 'cron',
       targetId: 'session-dualwrite-check',
-      detail: `Session 双写失败计数器检查失败: ${err.message}`,
+      detail: `Session 双写失败计数器检查失败: ${message}`,
       riskLevel: 'medium',
-      workspaceId: 'system',
+      workspaceId: SYSTEM_WORKSPACE_ID,
     })
 
     return NextResponse.json(
       {
         success: false,
-        error: { code: 'CRON_DUALWRITE_CHECK_FAILED', message: err.message || 'Cron execution failed' },
+        error: { code: 'CRON_DUALWRITE_CHECK_FAILED', message: message || 'Cron execution failed' },
       },
       { status: 200 }
     )

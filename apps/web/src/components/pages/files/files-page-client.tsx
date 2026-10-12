@@ -240,7 +240,7 @@ function FileDetailDrawer({
           {file.parseSummary ? (
             <div className="space-y-1.5">
               <p className="text-hint text-[11px] font-medium uppercase tracking-wide">解析摘要</p>
-              <div className="bg-accent/50 text-muted-foreground rounded-xl border border-border px-4 py-3 text-xs leading-relaxed">
+              <div className="bg-accent/50 text-muted-foreground rounded-lg border border-border px-4 py-3 text-xs leading-relaxed">
                 {file.parseSummary}
               </div>
             </div>
@@ -459,11 +459,11 @@ function FileUploadSheet({
             onClick={() => fileInputRef.current?.click()}
             onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
             className={cn(
-              "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors",
+              "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed px-6 py-14 text-center transition-colors",
               isDragOver ? "border-brand bg-brand/10" : "border-border hover:border-brand/40 hover:bg-accent/50",
             )}
           >
-            <div className="bg-brand/10 text-brand flex size-14 items-center justify-center rounded-2xl">
+            <div className="bg-brand/10 text-brand flex size-14 items-center justify-center rounded-lg">
               <Upload className="size-7" />
             </div>
             <div>
@@ -495,7 +495,7 @@ function FileUploadSheet({
                 {selectedFiles.map((f, i) => {
                   const ext = f.name.split(".").pop()?.toLowerCase() || "";
                   return (
-                    <div key={`${f.name}-${f.size}-${i}`} className="border-border bg-accent/40 flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                    <div key={`${f.name}-${f.size}-${i}`} className="border-border bg-accent/40 flex items-center gap-3 rounded-lg border px-3 py-2.5">
                       <FileIcon type={ext} className="size-5 shrink-0 text-muted-foreground" />
                       <div className="flex-1 min-w-0">
                         <p className="text-foreground truncate text-sm font-medium">{f.name}</p>
@@ -750,11 +750,11 @@ export function FilesPageClient() {
             {/* 视图切换 */}
             <div className="bg-accent/50 flex items-center rounded-lg border border-border p-0.5">
               <button type="button" onClick={() => setViewMode("table")}
-                className={cn("flex items-center justify-center size-8 rounded-md transition-colors", viewMode === "table" ? "bg-card text-foreground shadow-sm" : "text-hint hover:text-foreground")}
+                className={cn("flex items-center justify-center size-8 rounded-md transition-colors", viewMode === "table" ? "bg-card text-foreground " : "text-hint hover:text-foreground")}
                 aria-label="表格视图"><List className="size-4" />
               </button>
               <button type="button" onClick={() => setViewMode("card")}
-                className={cn("flex items-center justify-center size-8 rounded-md transition-colors", viewMode === "card" ? "bg-card text-foreground shadow-sm" : "text-hint hover:text-foreground")}
+                className={cn("flex items-center justify-center size-8 rounded-md transition-colors", viewMode === "card" ? "bg-card text-foreground " : "text-hint hover:text-foreground")}
                 aria-label="卡片视图"><Grid3X3 className="size-4" />
               </button>
             </div>
@@ -794,7 +794,7 @@ export function FilesPageClient() {
           {loading ? (
             <div className="space-y-3">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="bg-card rounded-xl border border-border p-3 h-[52px] animate-pulse" />
+                <div key={i} className="bg-card rounded-lg border border-border p-3 h-[52px] animate-pulse" />
               ))}
             </div>
           ) : error ? (
@@ -880,7 +880,7 @@ export function FilesPageClient() {
                 <div
                   key={file.id}
                   onClick={() => handleOpenDetail(file.id)}
-                  className={cn("border-border bg-card hover:border-brand/30 hover:bg-accent/30 group relative cursor-pointer rounded-2xl border p-4 transition-all", selectedFileIds.has(file.id) && "border-brand/50 bg-accent/20")}
+                  className={cn("border-border bg-card hover:border-brand/30 hover:bg-accent/30 group relative cursor-pointer rounded-lg border p-4 transition-all", selectedFileIds.has(file.id) && "border-brand/50 bg-accent/20")}
                 >
                   <div className="flex items-start justify-between mb-3">
                     <FileIcon type={file.type} className="size-8 text-muted-foreground" />

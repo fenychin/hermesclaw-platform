@@ -17,6 +17,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { clientEventBus, ClientEvents } from "@/lib/client/event-bus";
 
 const NAME_REGEX = /^[a-z0-9-]+$/;
 
@@ -99,6 +100,8 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
       formData.append("description", description);
       await apiClient.installSkill(formData);
       toast.success(`技能「${name}」安装成功`);
+      // P2-2 修复：emit SkillCreated 事件，useSkillStore 自动 refetch
+      clientEventBus.emit(ClientEvents.SkillCreated, { skillId: "" });
       onCreated?.();
       onClose();
     } catch (err: unknown) {
@@ -110,9 +113,14 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
   }, [canSubmit, zipFile, name, description, onCreated, onClose]);
 
   // 生成 SKILL.md 模板
+  // P1-5 修复（2026-07-19）：模板字段对齐官方 .agents/skills/ft-*/SKILL.md 规范
+  //   旧模板仅 name/description/version + ## Input/## Output，缺 industry/role/allowed-tools 等治理字段
+  //   新模板：补齐 frontmatter 治理字段，正文标题改为官方中文（能力清单/约束条件/所需工具）
+  //   原因：seed-skills.ts 的 frontmatter 解析逻辑只识别中文标题，模板不匹配会导致
+  //         capabilities/constraints/toolRequirements 全部为空数组
   const generatedSkillMd = useMemo(() => {
     if (!name || !description) return "";
-    return `---\nname: ${name}\ndescription: ${description}\nversion: 1.0.0\n---\n\n# ${name}\n\n## Input\n\n## Output\n`;
+    return `---\nname: ${name}\ndescription: ${description}\nversion: 1.0.0\nindustry: custom\nrole: 技能执行者\nallowed-tools: Read, Grep\ndisable-model-invocation: false\n---\n\n# ${name}\n\n## 能力清单 (can_do)\n\n## 约束条件 (cannot_do)\n\n## 所需工具 / 连接器\n`;
   }, [name, description]);
 
   const handleCopyTemplate = useCallback(async () => {
@@ -149,7 +157,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* 弹窗 */}
-      <div className="bg-card border-border relative z-10 w-full max-w-lg rounded-2xl border shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="bg-card border-border relative z-10 w-full max-w-lg rounded-lg border shadow-lg animate-in zoom-in-95 duration-200">
         {/* 头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>
@@ -180,7 +188,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               onChange={(e) => setName(e.target.value)}
               placeholder="inquiry-sorter"
               className={cn(
-                "w-full bg-accent/50 border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors",
+                "w-full bg-accent/50 border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors",
                 nameError ? "border-danger/50 focus:border-danger" : "border-border focus:border-brand/50",
               )}
               disabled={submitting}
@@ -211,7 +219,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="描述该技能的用途、输入与输出…"
-              className="w-full bg-accent/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors resize-none h-24"
+              className="w-full bg-accent/50 border border-border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors resize-none h-24"
               disabled={submitting}
               maxLength={2000}
             />
@@ -231,7 +239,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
               onDrop={handleDrop}
               onClick={() => inputRef.current?.click()}
               className={cn(
-                "border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors",
+                "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
                 isDragOver
                   ? "border-brand bg-brand/5"
                   : zipFile
@@ -276,7 +284,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
           </div>
 
           {/* 期望目录结构预览 */}
-          <div className="bg-accent/20 border border-border rounded-xl p-3 space-y-1.5">
+          <div className="bg-accent/20 border border-border rounded-lg p-3 space-y-1.5">
             <div className="flex items-center gap-1.5 text-foreground text-xs font-medium mb-1">
               <FolderTree className="size-3.5" />
               期望目录结构
@@ -309,7 +317,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
             </button>
 
             {showTemplate && generatedSkillMd && (
-              <div className="border border-border rounded-xl overflow-hidden bg-black/30">
+              <div className="border border-border rounded-lg overflow-hidden bg-black/30">
                 <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-accent/20">
                   <span className="text-xs font-medium text-foreground flex items-center gap-1.5">
                     <FileText className="size-3.5 text-brand" />
@@ -359,7 +367,7 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
             className={cn(
               "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors",
               canSubmit
-                ? "bg-brand text-white hover:bg-brand/90"
+                ? "bg-brand text-brand-foreground hover:bg-brand/90"
                 : "bg-muted text-hint cursor-not-allowed",
             )}
           >

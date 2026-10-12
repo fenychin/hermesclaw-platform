@@ -61,7 +61,7 @@ export function SearchEntryBar({
     <div
       data-state={running ? "running" : "idle"}
       className={cn(
-        "w-full rounded-2xl border border-border bg-card transition-shadow",
+        "w-full rounded-lg border border-border bg-card transition-shadow",
         isFocused && "shadow-[0_0_0_3px_var(--ring)] border-primary/40",
         running && "border-primary/30 bg-primary/5",
       )}

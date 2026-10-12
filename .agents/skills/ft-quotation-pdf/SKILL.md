@@ -1,5 +1,5 @@
 ---
-name: 多币种报价单 PDF 生成
+name: quotation-pdf
 description: 基于成本核算结果自动生成专业格式的多币种报价单 PDF，包含产品明细、贸易术语、有效期、付款条件、公司抬头与电子签章，支持版本管理与在线审批。当用户需要生成正式外贸报价单时使用。
 industry: foreign-trade
 role: 报价代理

@@ -1,6 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
+import { BRAND } from "@/lib/branding"
 
 const NAV_LINKS = [
   { label: "架构", href: "#architecture" },
@@ -14,14 +16,14 @@ export function MarketingNav() {
   return (
     <nav
       data-testid="marketing-nav"
+      className="border-b border-border"
       style={{
         position: "fixed",
         top: 0,
         left: 0,
         right: 0,
         zIndex: 100,
-        borderBottom: "1px solid rgba(255,255,255,.094)",
-        background: "rgba(10,10,15,.8)",
+        background: "color-mix(in srgb, var(--background) 80%, transparent)",
         backdropFilter: "blur(16px)",
       }}
     >
@@ -36,22 +38,25 @@ export function MarketingNav() {
         }}
       >
         {/* Logo */}
-        <a
+        <Link
           href="/"
           data-testid="marketing-nav-logo"
+          className="text-foreground"
           style={{
             fontSize: "1.2rem",
             fontWeight: 800,
             display: "flex",
             alignItems: "center",
             gap: 8,
-            color: "#FFFFFF",
             textDecoration: "none",
           }}
         >
-          <span style={{ color: "#F5A623", fontSize: "1.4rem" }}>⚡</span>
-          {" "}HermesClaw
-        </a>
+          <img
+            src="/logos/orrix-full.png"
+            alt="ORRIX"
+            style={{ height: 22 }}
+          />
+        </Link>
 
         {/* Desktop nav links */}
         <div
@@ -66,15 +71,15 @@ export function MarketingNav() {
             <a
               key={link.label}
               href={link.href}
+              className="text-muted-foreground"
               style={{
                 fontSize: "0.875rem",
-                color: "rgba(255,255,255,.6)",
                 textDecoration: "none",
                 transition: "color .2s",
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--foreground)")}
               onMouseLeave={(e) =>
-                (e.currentTarget.style.color = "rgba(255,255,255,.6)")
+                (e.currentTarget.style.color = "var(--muted-foreground)")
               }
             >
               {link.label}
@@ -82,15 +87,15 @@ export function MarketingNav() {
           ))}
           <a
             href="/login"
+            className="text-muted-foreground"
             style={{
               fontSize: "0.875rem",
-              color: "rgba(255,255,255,.6)",
               textDecoration: "none",
               transition: "color .2s",
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--foreground)")}
             onMouseLeave={(e) =>
-              (e.currentTarget.style.color = "rgba(255,255,255,.6)")
+              (e.currentTarget.style.color = "var(--muted-foreground)")
             }
           >
             登录
@@ -98,22 +103,18 @@ export function MarketingNav() {
           <a
             href="#cta"
             data-testid="marketing-nav-cta"
+            className="bg-brand text-brand-foreground hover:bg-brand-muted rounded-md"
             style={{
-              background: "#F5A623",
-              color: "#000",
               fontWeight: 700,
               padding: "8px 20px",
-              borderRadius: 10,
               fontSize: "0.875rem",
               textDecoration: "none",
-              transition: "background .2s, transform .15s",
+              transition: "transform .15s",
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = "#e8961a"
               e.currentTarget.style.transform = "scale(1.04)"
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = "#F5A623"
               e.currentTarget.style.transform = "scale(1)"
             }}
           >
@@ -126,15 +127,14 @@ export function MarketingNav() {
           type="button"
           aria-label="菜单"
           onClick={() => setMobileOpen(!mobileOpen)}
+          className="text-foreground nav-mobile-toggle"
           style={{
             display: "none",
             fontSize: "1.5rem",
-            color: "#fff",
             background: "none",
             border: "none",
             cursor: "pointer",
           }}
-          className="nav-mobile-toggle"
         >
           ☰
         </button>
@@ -151,9 +151,9 @@ export function MarketingNav() {
       {mobileOpen && (
         <div
           data-testid="marketing-nav-mobile"
+          className="border-t border-border"
           style={{
             padding: "12px 24px 16px",
-            borderTop: "1px solid rgba(255,255,255,.094)",
           }}
         >
           {NAV_LINKS.map((link) => (
@@ -161,11 +161,11 @@ export function MarketingNav() {
               key={link.label}
               href={link.href}
               onClick={() => setMobileOpen(false)}
+              className="text-muted-foreground"
               style={{
                 display: "block",
                 padding: "10px 0",
                 fontSize: "0.9rem",
-                color: "rgba(255,255,255,.6)",
                 textDecoration: "none",
               }}
             >
@@ -175,15 +175,13 @@ export function MarketingNav() {
           <a
             href="#cta"
             onClick={() => setMobileOpen(false)}
+            className="bg-brand text-brand-foreground hover:bg-brand-muted rounded-md"
             style={{
               display: "block",
               textAlign: "center",
               marginTop: 12,
               padding: 12,
-              background: "#F5A623",
-              color: "#000",
               fontWeight: 700,
-              borderRadius: 10,
               fontSize: "0.875rem",
               textDecoration: "none",
             }}

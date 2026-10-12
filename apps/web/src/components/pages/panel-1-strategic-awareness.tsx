@@ -2,7 +2,7 @@
  * Panel1StrategicAwareness — 战略态势感知面板 (P1)
  *
  * 展示 8 维雷达 + 政策热词矩阵 + 战术信号流。
- * Phase 3 使用静态数据 + API 双轨，API 返回后自动切换。
+ * 数据链闭环：API 无数据时显示等待态（不再使用 PLACEHOLDER_RADAR 假数据）。
  */
 "use client"
 
@@ -14,19 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { RadarDimension, IntelSignalDetected } from "@/types/industry-intel"
-
-// ─── 静态占位数据（雷达无 API 数据时使用） ────────────────────────────────
-
-const PLACEHOLDER_RADAR: RadarDimension[] = [
-  { key: "policy-sensitivity", label: "政策敏感性", value: 72, delta: 5 },
-  { key: "market-volatility", label: "市场波动性", value: 58, delta: 0 },
-  { key: "competitor-activity", label: "竞对活跃度", value: 65, delta: 3 },
-  { key: "compliance-risk", label: "合规风险度", value: 43, delta: -8 },
-  { key: "tech-disruption", label: "技术变革速度", value: 81, delta: 12 },
-  { key: "supply-chain-stability", label: "供应链稳定性", value: 55, delta: 0 },
-  { key: "consumer-sentiment", label: "消费者情绪", value: 67, delta: 0 },
-  { key: "capital-liquidity", label: "资本流动性", value: 49, delta: -4 },
-]
 
 // ─── 极坐标雷达图 ────────────────────────────────────────────────────────
 
@@ -78,7 +65,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
         x={x} y={y}
         textAnchor="middle"
         dominantBaseline="middle"
-        className="fill-zinc-400 text-[6px]"
+        className="fill-muted-foreground text-[6px]"
         fontSize="6"
       >
         {dim.label.length > 4 ? dim.label.slice(0, 4) : dim.label}
@@ -95,8 +82,9 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
   const polyPoints = dataPoints.map(p => `${p.x},${p.y}`).join(" ")
 
   // 数据点圆
+  // 数据可视化配色：SVG presentation 属性不支持 CSS 变量，保留 hex（token: --chart-2）
   const dataDots = dataPoints.map((p, i) => (
-    <circle key={`dot-${i}`} cx={p.x} cy={p.y} r="2" fill="#3b82f6" />
+    <circle key={`dot-${i}`} cx={p.x} cy={p.y} r="2" fill="var(--viz-1)" />
   ))
 
   // 数值标签
@@ -113,7 +101,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
         x={x + offsetX} y={y + offsetY}
         textAnchor="middle"
         dominantBaseline="middle"
-        className="fill-zinc-300 text-[5px]"
+        className="fill-muted-foreground text-[5px]"
         fontSize="5"
       >
         {dim.value}
@@ -125,10 +113,11 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
     <svg viewBox="0 0 160 160" className="w-full h-40" aria-label="雷达图">
       {gridCircles}
       {gridLines}
+      {/* 数据可视化配色：SVG 不支持 CSS 变量，保留 hex/rgba（token: --chart-2） */}
       <polygon
         points={polyPoints}
         fill="rgba(59,130,246,0.12)"
-        stroke="#3b82f6"
+        stroke="var(--viz-1)"
         strokeWidth="1"
         strokeLinejoin="round"
       />
@@ -142,18 +131,18 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
 function SignalItem({ signal }: { signal: IntelSignalDetected }) {
   const levelColor =
     signal.threatLevel === "L3"
-      ? "border-red-500/50 bg-red-500/10"
+      ? "border-destructive/50 bg-destructive/10"
       : signal.threatLevel === "L2"
-        ? "border-orange-500/50 bg-orange-500/10"
-        : "border-zinc-700 bg-zinc-900/50"
+        ? "border-warning/50 bg-warning/10"
+        : "border-border bg-muted/50"
 
   return (
     <div className={`border rounded px-2.5 py-1.5 text-xs ${levelColor}`} role="listitem">
       <div className="flex items-center justify-between">
-        <span className="text-zinc-300 truncate">{signal.title}</span>
-        <span className="text-zinc-600 font-mono text-[10px]">{signal.threatLevel}</span>
+        <span className="text-foreground truncate">{signal.title}</span>
+        <span className="text-muted-foreground/70 font-mono text-[10px]">{signal.threatLevel}</span>
       </div>
-      <div className="flex items-center gap-2 mt-0.5 text-zinc-500">
+      <div className="flex items-center gap-2 mt-0.5 text-muted-foreground">
         <span>{signal.source ?? "—"}</span>
         <span>{(signal.confidence * 100).toFixed(0)}%</span>
       </div>
@@ -173,24 +162,20 @@ export function Panel1StrategicAwareness() {
     React.startTransition(() => setSignals((prev) => [e as IntelSignalDetected, ...prev].slice(0, 50)))
   }), [])
 
-  const radar = snapshot?.radarSection?.dimensions ?? PLACEHOLDER_RADAR
+  // 数据链闭环：API 无数据时 radar 为空数组，显示等待态（不再 fallback 到 PLACEHOLDER_RADAR）
+  const radar = snapshot?.radarSection?.dimensions ?? []
+  const hasRadarData = radar.length > 0
   // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
   // mode === "db-fallback" → Tavily/LLM 不可用，走 DB 统计降级路径
+  // mode === "no-data" → 无 A1 产出且无 AgentLog，雷达无数据
   const radarMode = snapshot?.radarSection?.mode
   const isDbFallback = radarMode === "db-fallback"
+  const isNoData = radarMode === "no-data" || !hasRadarData
 
   // 热词：从 SSE signals 中提取 title 做词频统计
+  // 数据链闭环：无信号时返回空数组，UI 显示空态（不再使用硬编码默认热词）
   const hotWords = useMemo(() => {
-    if (signals.length === 0) {
-      // 无信号时使用默认热词
-      return [
-        { word: "AI监管", heat: 94 },
-        { word: "碳关税", heat: 87 },
-        { word: "供应链回流", heat: 82 },
-        { word: "数字人民币", heat: 76 },
-        { word: "RCEP", heat: 71 },
-      ]
-    }
+    if (signals.length === 0) return []
     // 从信号 title 中提取关键词
     const wordCount = new Map<string, number>()
     for (const s of signals.slice(0, 20)) {
@@ -210,12 +195,12 @@ export function Panel1StrategicAwareness() {
     : null
 
   return (
-    <Card className="h-full border-zinc-800 bg-zinc-950/60 flex flex-col" aria-label="战略态势感知面板">
+    <Card className="h-full border-border bg-background flex flex-col" aria-label="战略态势感知面板">
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between">
           <span>战略态势感知</span>
           {snapshotTime && (
-            <span className="text-[10px] text-zinc-600 font-normal">
+            <span className="text-[10px] text-muted-foreground/70 font-normal">
               更新于 {snapshotTime}
             </span>
           )}
@@ -225,7 +210,7 @@ export function Panel1StrategicAwareness() {
         {/* 8 维极坐标雷达 */}
         <section aria-label="8维雷达得分">
           <div className="flex items-center justify-between mb-1.5">
-            <h4 className="text-[11px] text-zinc-500">雷达得分</h4>
+            <h4 className="text-[11px] text-muted-foreground">雷达得分</h4>
             {/* P1-14: 展示 skill 输出的 db-fallback 降级状态徽章（AGENTS.md §9.4） */}
             {isDbFallback && (
               <Badge
@@ -239,49 +224,66 @@ export function Panel1StrategicAwareness() {
             {radarMode === "llm+tavily" && (
               <Badge
                 variant="outline"
-                className="h-4 px-1.5 text-[9px] font-medium border-emerald-500/40 text-emerald-400 bg-emerald-500/5"
+                className="h-4 px-1.5 text-[9px] font-medium border-success/40 text-success bg-success/5"
                 title="雷达评分由 Tavily + LLM 实时生成，数据可信度高"
               >
                 LLM·实时
+              </Badge>
+            )}
+            {isNoData && !isLoading && (
+              <Badge
+                variant="outline"
+                className="h-4 px-1.5 text-[9px] font-medium border-border text-muted-foreground"
+                title="等待 A1 Agent 产出雷达评分"
+              >
+                等待数据
               </Badge>
             )}
           </div>
           {isLoading ? (
             <div className="space-y-1.5">
               {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-4 w-full bg-zinc-800" />
+                <Skeleton key={i} className="h-4 w-full bg-muted" />
               ))}
             </div>
-          ) : (
+          ) : hasRadarData ? (
             <PolarRadar dimensions={radar} />
+          ) : (
+            <div className="h-40 flex items-center justify-center text-[10px] text-muted-foreground/70 italic">
+              等待 A1 Agent 产出
+            </div>
           )}
         </section>
 
         {/* 政策热词矩阵 */}
         <section aria-label="政策热词矩阵">
-          <h4 className="text-[11px] text-zinc-500 mb-1.5">政策热词</h4>
+          <h4 className="text-[11px] text-muted-foreground mb-1.5">政策热词</h4>
           <div className="flex flex-wrap gap-1.5" role="list">
-            {hotWords.map((hw) => (
-              <span
-                key={hw.word}
-                className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-zinc-800 text-zinc-300"
-                role="listitem"
-                aria-label={`${hw.word} 热度${hw.heat}`}
-              >
-                {hw.word}
-                <span className="ml-1 text-zinc-600">{hw.heat}</span>
-              </span>
-            ))}
+            {hotWords.length === 0 ? (
+              <p className="text-[10px] text-muted-foreground/70 italic">等待信号事件…</p>
+            ) : (
+              hotWords.map((hw) => (
+                <span
+                  key={hw.word}
+                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-muted text-muted-foreground"
+                  role="listitem"
+                  aria-label={`${hw.word} 热度${hw.heat}`}
+                >
+                  {hw.word}
+                  <span className="ml-1 text-muted-foreground/70">{hw.heat}</span>
+                </span>
+              ))
+            )}
           </div>
         </section>
 
         {/* 战术信号流 */}
         <section aria-label="战术信号流">
-          <h4 className="text-[11px] text-zinc-500 mb-1.5">
+          <h4 className="text-[11px] text-muted-foreground mb-1.5">
             战术信号 {displaySignals.length > 0 && `(${displaySignals.length})`}
           </h4>
           {displaySignals.length === 0 ? (
-            <p className="text-xs text-zinc-600 italic">等待信号事件…</p>
+            <p className="text-xs text-muted-foreground/70 italic">等待信号事件…</p>
           ) : (
             <div className="space-y-1 max-h-48 overflow-auto" role="list">
               {displaySignals.map((s, i) => (

@@ -12,6 +12,18 @@ import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 
 const MAX_TICKER_ITEMS = 10
 
+/** flow.tick 事件负载（仅声明 Ticker 用到的可选字段） */
+type FlowTickEvent = {
+  capitalFlowIndex?: number
+  timestamp?: string
+}
+
+/** signal 事件负载（仅声明 Ticker 用到的可选字段） */
+type SignalEvent = {
+  title?: string
+  detectedAt?: string
+}
+
 function TickerLine({ text, timestamp }: { text: string; timestamp: string }) {
   const time = new Date(timestamp).toLocaleTimeString("zh-CN", {
     hour: "2-digit",
@@ -19,27 +31,27 @@ function TickerLine({ text, timestamp }: { text: string; timestamp: string }) {
     second: "2-digit",
   })
   return (
-    <span className="inline-flex items-center gap-2 text-[11px] text-zinc-500 font-mono whitespace-nowrap mx-4">
-      <span className="text-zinc-700">{time}</span>
-      <span className="text-zinc-400">{text}</span>
-      <span className="text-zinc-700">|</span>
+    <span className="inline-flex items-center gap-2 text-[11px] text-muted-foreground font-mono whitespace-nowrap mx-4">
+      <span className="text-muted-foreground/60">{time}</span>
+      <span className="text-muted-foreground">{text}</span>
+      <span className="text-muted-foreground/60">|</span>
     </span>
   )
 }
 
 export function CommandTicker() {
   // PERF(v3.42.05): 独立订阅事件总线——只收 flow.tick + signal
-  const [flowTicks, setFlowTicks] = useState<any[]>([])
-  const [signals, setSignals] = useState<any[]>([])
+  const [flowTicks, setFlowTicks] = useState<FlowTickEvent[]>([])
+  const [signals, setSignals] = useState<SignalEvent[]>([])
   useEffect(() => {
     const u1 = intelEventBus.on("flow.tick", (e) => {
       React.startTransition(() => {
-        setFlowTicks(p => [...p.slice(-299), e])
+        setFlowTicks(p => [...p.slice(-299), e as FlowTickEvent])
       })
     })
     const u2 = intelEventBus.on("signal", (e) => {
       // PERF(L3): startTransition 标记为低优先级，与 flow.tick 保持一致
-      React.startTransition(() => setSignals(p => [e, ...p].slice(0, 50)))
+      React.startTransition(() => setSignals(p => [e as SignalEvent, ...p].slice(0, 50)))
     })
     return () => { u1(); u2() }
   }, [])
@@ -93,7 +105,7 @@ export function CommandTicker() {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 h-7 bg-zinc-950/90 backdrop-blur border-t border-zinc-800 overflow-hidden z-40"
+      className="fixed bottom-0 left-0 right-0 h-7 bg-background/90 backdrop-blur border-t border-border overflow-hidden z-40"
       aria-label="全局命令滚动条"
       role="marquee"
     >

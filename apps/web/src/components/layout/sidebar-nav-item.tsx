@@ -13,12 +13,15 @@ interface SidebarNavItemProps {
   collapsed?: boolean;
   /** 当前路由是否激活（由父组件传入，避免子组件自行 usePathname 导致全部 re-render） */
   isActive: boolean;
+  /** 数量 badge（用于审批等需要显示未读计数的导航项） */
+  count?: number;
 }
 
 export const SidebarNavItem = memo(function SidebarNavItem({
   item,
   collapsed = false,
   isActive,
+  count,
 }: SidebarNavItemProps) {
   const router = useRouter();
   const Icon = item.icon;
@@ -28,7 +31,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
     prewarmWorkspaceRoute(item.href);
   };
 
-  const isAgents = item.href === "/workspace/agents";
+  const isAgents = item.href === "/brain/agents";
 
   return (
     <Link
@@ -39,7 +42,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       onPointerEnter={prewarm}
       onFocus={prewarm}
       className={cn(
-        "flex items-center rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
+        "flex items-center rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
         "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
         isActive ? "bg-accent text-foreground" : (isAgents && "text-foreground/90 font-medium"),
         collapsed ? "gap-0 justify-center px-0" : "gap-3",
@@ -48,7 +51,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       <Icon
         className={cn(
           "size-[18px] shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-          (isActive || isAgents) ? "text-[#6D5EF9]" : "text-muted-foreground",
+          (isActive || isAgents) ? "text-brand" : "text-muted-foreground",
           isAgents && "animate-pulse"
         )}
       />
@@ -61,8 +64,18 @@ export const SidebarNavItem = memo(function SidebarNavItem({
         {item.label}
       </span>
       {isAgents && !collapsed && (
-        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none shadow-sm shadow-primary/5 shrink-0 ml-auto">
+        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none  shadow-primary/5 shrink-0 ml-auto">
           CORE
+        </span>
+      )}
+      {!collapsed && count !== undefined && count > 0 && (
+        <span className="text-[10px] font-bold text-danger bg-danger/10 rounded px-1.5 py-0.5 shrink-0 ml-auto">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+      {collapsed && count !== undefined && count > 0 && (
+        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-foreground ring-2 ring-sidebar">
+          {count > 99 ? "99+" : count}
         </span>
       )}
     </Link>

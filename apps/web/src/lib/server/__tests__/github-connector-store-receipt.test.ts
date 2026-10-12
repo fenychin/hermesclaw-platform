@@ -10,7 +10,7 @@
  * 实现策略：vi.mock 替换 storeReceipt 捕获入参（不依赖真实 GitHub API 调用结果）。
  */
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import type { ConnectorLease } from "@hermesclaw/event-contracts"
+import type { ConnectorLease } from "@orrix/agent-os/event-contracts"
 
 // === Mock storeReceipt ===
 const storeReceiptCalls: Array<Record<string, unknown>> = []

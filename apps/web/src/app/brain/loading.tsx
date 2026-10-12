@@ -8,7 +8,7 @@ export default function BrainLoading() {
       <div className="h-7 w-40 bg-accent/40 rounded animate-pulse" />
       <div className="space-y-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="bg-card rounded-2xl border border-border p-5 h-[80px] animate-pulse" />
+          <div key={i} className="bg-card rounded-lg border border-border p-5 h-[80px] animate-pulse" />
         ))}
       </div>
     </div>

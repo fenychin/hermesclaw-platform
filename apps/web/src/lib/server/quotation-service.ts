@@ -4,15 +4,16 @@
 import { prisma } from "@/lib/prisma"
 import { auditedWrite } from "@/lib/server/audited-write"
 import { actorFromSession } from "@/lib/server/audit"
+import type { Prisma, Quotation } from "@/generated/prisma-v3/client"
 
 export class QuotationServiceError extends Error {
   constructor(public readonly httpStatus: number, message: string) { super(message); this.name = "QuotationServiceError" }
 }
 
-export function serializeQuotation(q: any) { return { ...q, createdAt: q.createdAt.toISOString() } }
+export function serializeQuotation(q: Quotation) { return { ...q, createdAt: q.createdAt.toISOString() } }
 
 export async function listQuotations(workspaceId: string, inquiryId: string | null) {
-  const where: any = { workspaceId }; if (inquiryId) where.projectId = inquiryId
+  const where: Prisma.QuotationWhereInput = { workspaceId }; if (inquiryId) where.projectId = inquiryId
   const quotations = await prisma.quotation.findMany({ where, orderBy: inquiryId ? { version: "desc" } : { createdAt: "desc" } })
   return quotations.map(serializeQuotation)
 }

@@ -1,180 +1,71 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
-import bcrypt from "bcryptjs";
-import { z } from "zod";
+import { getClientIp } from "@/lib/rate-limit";
+import { createAuditEntry } from "@/lib/server/audit";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
+import { fingerprintEmail } from "@/lib/server/invite/token-hash";
+import { AuditAction } from "@orrix/agent-os/event-contracts";
 
-const registerSchema = z.object({
-  email: z.string().email("请输入有效的邮箱地址"),
-  password: z.string().min(6, "密码长度不能少于 6 位"),
-  confirmPassword: z.string(),
-  turnstileToken: z.string().optional(),
-  inviteCode: z.string().optional(), // 接收可选的邀请码
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "两次输入的密码不一致",
-  path: ["confirmPassword"],
-});
-
-async function validateTurnstile(token: string): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) {
-    if (process.env.NODE_ENV === "development") return true; // 开发环境免检
-    throw new Error("TURNSTILE_SECRET_KEY is required");
-  }
-  try {
-    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: `secret=${encodeURIComponent(secret)}&response=${encodeURIComponent(token)}`,
-    });
-    const data = await res.json();
-    return !!data.success;
-  } catch (err) {
-    console.error("Cloudflare Turnstile verification failed:", err);
-    return false;
-  }
-}
-
+/**
+ * 邀约注册制：注册 API 已完全关闭
+ *
+ * I-P2-1 修复：原 register API 保留了完整的用户创建逻辑（创建 User + Workspace +
+ * WorkspaceMember + seedUserOnboardingInTx），即使前端 register 页面已移除表单，
+ * 攻击者仍可直接 POST /api/auth/register 携带有效 inviteToken 绕过审批流程自行注册。
+ *
+ * 邀约制下用户创建已全部由 approve 路由处理（管理员审批通过→创建用户→初始密码→
+ * 强制改密码），register API 不再承担用户创建职责，直接返回 403。
+ *
+ * 保留 rate limit + 审计日志，记录所有尝试调用此端点的行为（可识别探测攻击）。
+ */
 export async function POST(req: NextRequest) {
   try {
-    // Rate limit: 每分钟 3 次注册尝试（防批量注册）
-    const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "127.0.0.1";
-    if (!rateLimit(`register:${ip}`, 3, 60_000)) {
-      return NextResponse.json({ error: "注册请求过于频繁，请稍后重试" }, { status: 429 });
+    const ip = getClientIp(req);
+
+    // Rate limit: 每分钟 3 次（防探测）
+    // 复用 register rate limit key 保持与旧逻辑一致
+    const { rateLimitDistributed } = await import("@/lib/rate-limit");
+    if (!(await rateLimitDistributed(`register:${ip}`, 3, 60_000))) {
+      return NextResponse.json({ error: "请求过于频繁，请稍后重试" }, { status: 429 });
     }
 
-    const body = await req.json();
-    
-    // Zod 数据格式校验
-    const validation = registerSchema.safeParse(body);
-    if (!validation.success) {
-      const firstError = validation.error.issues[0]?.message || "输入校验失败";
-      return NextResponse.json({ error: firstError }, { status: 400 });
+    // 尝试解析 body 获取 email（用于审计），但不做任何处理
+    let email = "unknown";
+    try {
+      const body = await req.json();
+      if (typeof body?.email === "string") email = body.email;
+    } catch {
+      // 非 JSON body，忽略
     }
 
-    const { email, password, turnstileToken, inviteCode } = validation.data;
-
-    // Turnstile 验证：生产环境强制验证；开发/测试环境可通过 DISABLE_TURNSTILE=true 跳过
-    let isTurnstileValid = false;
-    if (process.env.NODE_ENV === "development" && process.env.DISABLE_TURNSTILE === "true") {
-      isTurnstileValid = true;
-    } else if (turnstileToken) {
-      isTurnstileValid = await validateTurnstile(turnstileToken);
+    // 审计：记录注册尝试（邀约注册制下所有注册请求都是可疑的）
+    try {
+      await createAuditEntry({
+        workspaceId: SYSTEM_WORKSPACE_ID,
+        actor: email,
+        action: AuditAction.INVITE_TOKEN_REDEEM,
+        targetType: "InviteToken",
+        targetId: "register-blocked",
+        detail: "注册被拒绝: 邀约注册制下注册 API 已关闭",
+        riskLevel: "medium",
+        triggeredBy: "user",
+        contextSnapshot: {
+          emailFingerprint: email !== "unknown" ? fingerprintEmail(email) : null,
+          ip,
+          reason: "register_api_disabled",
+        },
+      });
+    } catch {
+      // 审计失败不阻断主流程
     }
 
-    if (!isTurnstileValid) {
-      return NextResponse.json({ error: "人机验证失败，请重新验证" }, { status: 400 });
-    }
-
-    // 检查邮箱冲突
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    });
-
-    if (existingUser) {
-      return NextResponse.json({ error: "该邮箱已被注册" }, { status: 400 });
-    }
-
-    // 密码哈希（salt rounds 可通过 BCRYPT_SALT_ROUNDS 环境变量配置，默认 10）
-    const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || "10", 10);
-    const hashedPassword = await bcrypt.hash(password, saltRounds);
-
-    // 写入数据库
-    const user = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        role: process.env.DEFAULT_USER_ROLE || "member",
+    return NextResponse.json(
+      {
+        error: "邀约注册制下，注册功能已关闭。请通过管理员审批获取账号。",
       },
-    });
-
-    // 如果带有邀请码，进行营销激励归因
-    if (inviteCode) {
-      try {
-        const invite = await prisma.invite.findFirst({
-          where: { inviteCode, status: "pending" },
-        });
-
-        if (invite) {
-          // 获取邀请人所属的主工作空间 ID
-          const inviterMember = await prisma.workspaceMember.findFirst({
-            where: { userId: invite.inviterId },
-            select: { workspaceId: true },
-          });
-          const workspaceId = inviterMember?.workspaceId || "default";
-
-          // 1. 创建二阶段审计日志预记录：邀请积分发放
-          const auditEntry = await createAuditEntry({
-            actor: "system",
-            action: "invite.bonus.awarded",
-            targetType: "invite",
-            targetId: invite.id,
-            detail: `受邀用户 ${email} 注册成功，发起增发邀请人与被邀请人积分`,
-            workspaceId,
-            riskLevel: "medium",
-          });
-
-          // 2. 在 Prisma 事务中原子化发放双方积分与状态变更
-          await prisma.$transaction([
-            // 给邀请人 +50 积分
-            prisma.creditLedger.create({
-              data: {
-                userId: invite.inviterId,
-                workspaceId,
-                amount: 50,
-                type: "invite_bonus",
-                description: `邀请奖励：受邀人 ${email} 注册成功`,
-                referenceId: invite.id,
-              },
-            }),
-            // 给被邀请人 +20 积分
-            prisma.creditLedger.create({
-              data: {
-                userId: user.id,
-                workspaceId,
-                amount: 20,
-                type: "invite_bonus",
-                description: "受邀注册新人礼包积分",
-                referenceId: invite.id,
-              },
-            }),
-            // 更新邀请关系状态为已注册
-            prisma.invite.update({
-              where: { id: invite.id },
-              data: {
-                status: "registered",
-                pointsAwarded: 50,
-                registeredAt: new Date(),
-                inviteeEmail: email,
-              },
-            }),
-          ]);
-
-          // 更新审计日志为成功
-          await updateAuditEntry({
-            auditId: auditEntry.auditId,
-            status: "success",
-            detail: `成功向邀请人(${invite.inviterId})发放 50 积分，向受邀人(${user.id})发放 20 积分`,
-          });
-        }
-      } catch (inviteErr) {
-        console.error("Failed to process invite referral:", inviteErr);
-        // 归因失败不应阻断注册主流程
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-      },
-    });
+      { status: 403 }
+    );
   } catch (error) {
     console.error("Register API error:", error);
-    return NextResponse.json({ error: "注册失败，请稍后重试" }, { status: 500 });
+    return NextResponse.json({ error: "请求处理失败" }, { status: 500 });
   }
 }

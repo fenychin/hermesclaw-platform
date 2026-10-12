@@ -90,15 +90,15 @@ export function WorkflowCard({
         }
       }}
       className={cn(
-        "bg-card rounded-2xl border border-border p-4",
-        "hover:border-primary/40 hover:shadow-sm",
+        "bg-card rounded-lg border border-border p-4",
+        "hover:border-primary/40 ",
         "cursor-pointer transition-all duration-200",
         "group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
         isTriggering && "opacity-70 pointer-events-none",
       )}
     >
       {/* 图标区 */}
-      <div className="bg-primary/10 inline-flex rounded-xl p-2">
+      <div className="bg-primary/10 inline-flex rounded-lg p-2">
         <Icon className="size-5 text-primary" />
       </div>
 
@@ -131,7 +131,7 @@ export function WorkflowCard({
 
       {/* 错误提示 */}
       {error && (
-        <div className="mt-2 flex items-start gap-1.5 text-red-500 text-xs leading-snug">
+        <div className="mt-2 flex items-start gap-1.5 text-destructive text-xs leading-snug">
           <AlertCircle className="size-3 shrink-0 mt-px" />
           <span>{error}</span>
         </div>

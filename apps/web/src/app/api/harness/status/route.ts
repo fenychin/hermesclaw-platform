@@ -13,7 +13,7 @@ import { logger } from '@/lib/logger';
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { EVAL_WINDOW_HOURS } from "@/lib/server/harness-eval"
 import { buildWorkspaceContext } from "@/lib/workspace"
-import { getHarnessStatus } from "@hermesclaw/hermes-kernel"
+import { getHarnessStatus } from "@orrix/agent-os/kernel"
 
 export const runtime = "nodejs"
 

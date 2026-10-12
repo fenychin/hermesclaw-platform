@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Stealth",
+  "version": "1.0.0",
+  "incognito": "split",
+  "description": "Anti-detection — removes bot fingerprints. Works in incognito mode.",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["stealth.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["stealth.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "permissions": [],
+  "host_permissions": []
+}

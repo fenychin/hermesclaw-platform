@@ -44,7 +44,7 @@ async function fetchSilenceAlerts(): Promise<SilenceAlert[]> {
  * —— queryKey: ['silence-alerts', workspaceId]，staleTime: 5min
  * —— 沉默数据变化缓慢，较长 staleTime 减少重复请求
  */
-export function useSilenceAlerts(workspaceId = "default") {
+export function useSilenceAlerts(workspaceId: string) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["silence-alerts", workspaceId],
     queryFn: fetchSilenceAlerts,

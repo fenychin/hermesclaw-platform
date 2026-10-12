@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { useCreateTask, type TaskPriority } from "@/hooks/use-tasks"
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role"
+import { useUser } from "@/hooks/use-user"
 import { cn } from "@/lib/utils"
 import type { MarketIntelligence, ImpactLevel } from "@/types/trade"
 
@@ -70,7 +71,9 @@ export function CreateTaskDialog({
   intelligence,
 }: CreateTaskDialogProps) {
   const { isViewer } = useCurrentWorkspaceRole()
-  const createTask = useCreateTask()
+  // default workspace 已退役：显式传入 workspaceId（未注入时为空字符串，服务端 fail-closed）
+  const user = useUser()
+  const createTask = useCreateTask(user.workspaceId)
 
   // 表单状态（随 intelligence 变化重建，由 Dialog key 控制）
   const [title, setTitle] = useState(

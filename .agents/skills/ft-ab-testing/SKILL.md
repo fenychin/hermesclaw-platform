@@ -1,5 +1,5 @@
 ---
-name: 开发信 A/B 测试版本管理
+name: ab-testing
 description: 为同一目标客户群体自动生成开发信 A/B 版本变体，按规则分流发送、自动追踪打开率与回复率，生成统计报告并推荐优胜版本。当用户需要优化开发信效果或进行邮件 A/B 测试时使用。
 industry: foreign-trade
 role: 开发信撰写员

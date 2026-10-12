@@ -17,6 +17,13 @@ vi.mock("@/lib/server/connectors/email-connector", async (importOriginal) => {
   }
 })
 
+// ---- Mock channel-config (lease token validation bypass for email connector) ----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
+
 // ---- Mock LLM Provider & Intent Parsing ----
 const mockLLMResult = {
   subject: "E2E Development Email Subject",
@@ -26,9 +33,20 @@ vi.mock("@/lib/server/llm-provider", () => {
   return {
     DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
     DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+    DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
     isProviderAvailable: vi.fn(() => true),
     callAnthropicStructured: vi.fn(async () => mockLLMResult),
-    callDeepSeekJson: vi.fn(async () => mockLLMResult)
+    callDeepSeekJson: vi.fn(async () => mockLLMResult),
+    callLlmText: vi.fn(async () => ""),
+    callDeepSeekText: vi.fn(async () => ""),
+    callMiniMaxText: vi.fn(async () => ""),
+    callAnthropicText: vi.fn(async () => ""),
+    resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
+    listLlmProviders: vi.fn(() => []),
+    recordLlmUsage: vi.fn(),
+    getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+    resetLlmUsageStats: vi.fn(),
+    classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
   }
 })
 

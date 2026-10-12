@@ -1,0 +1,33 @@
+code: ec-ad-feature-02
+name: 电商功能卖点广告图
+category: ad_image
+objective: 单点功能卖点广告图（对比式/标注式），用于再营销与详情页头图
+channels:
+  - meta_ads
+  - google_ads
+  - shopify
+aspectRatio: "1:1"
+cover:
+  source: placeholder
+  note: MVP 占位封面（功能标注图示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+    description: 单一功能点，配可量化证据
+optionalSlots:
+  - key: cta
+    label: 行动号召
+  - key: target_audience
+    label: 目标受众画像
+outputContract:
+  deliverables:
+    - image_jpg
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

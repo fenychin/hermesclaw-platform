@@ -1,0 +1,19 @@
+# P1-9 修复：conn-email-blast connector stub
+connectorId: conn-email-blast
+displayName: 外贸邮件群发器
+description: 外贸开发信群发连接器，支持批量高发信率和模板变量替换
+category: 邮件
+provider: sendgrid-adapter
+authType: apikey
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - email.template.read
+  - recipient.list.read
+  - email.send.batch.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

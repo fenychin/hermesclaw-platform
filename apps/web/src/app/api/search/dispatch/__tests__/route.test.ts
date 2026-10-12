@@ -29,7 +29,7 @@ vi.mock("@/lib/workspace", () => ({
 }))
 
 // mock hermes-kernel —— 仅桩出 POST 用到的入口
-vi.mock("@hermesclaw/hermes-kernel", () => ({
+vi.mock("@orrix/agent-os/kernel", () => ({
   createSearchIntentRouter: vi.fn(() => ({
     route: vi.fn(() => ({
       type: "direct_url_fetch",
@@ -187,7 +187,7 @@ describe("POST /api/search/dispatch — traceId 必填校验", () => {
       envelope: { taskId: string; approvalStatus: string }
       workspaceId: string
     }
-    expect(args.taskId).toMatch(/^search-/)
+    expect(args.taskId).toMatch(/^task-/)
     expect(args.envelope.taskId).toBe(args.taskId)
     expect(args.workspaceId).toBe("ws-test-123")
   })

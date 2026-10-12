@@ -1,9 +1,9 @@
 import { ApiResponse } from '@/lib/server/api-response'
-import { withRBAC } from '@/lib/server/api-handler'
+import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
 import { getOrchestrationSession } from '@/lib/server/orchestrator'
 
-export const GET = withRBAC(
-  async (req: Request, ctx: any, routeCtx: any) => {
+export const GET = withRBAC<RouteContext<{ sessionId: string }>>(
+  async (req, ctx, routeCtx) => {
     const { sessionId } = await routeCtx.params
 
     try {
@@ -12,8 +12,9 @@ export const GET = withRBAC(
         return ApiResponse.error("Session not found", 404)
       }
       return ApiResponse.ok(session)
-    } catch (err: any) {
-      return ApiResponse.error(err.message, 400)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return ApiResponse.error(message, 400)
     }
   },
   'MEMBER'

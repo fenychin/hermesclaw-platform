@@ -1,0 +1,103 @@
+# content-factory-v1 ScenarioPack — IP 内容工厂场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: content-factory-v1
+version: "1.0.0"
+name: "IP 内容工厂 v1"
+description: >
+  反拆参考视频（仅学结构节奏）→ 脚本与分镜 → 声音克隆 →
+  分镜候选生成与抽卡 → FFmpeg 合成 → 人工终审 → 平台草稿分发 → 数据监控。
+  全程 DRAFT_ONLY，不直接对外发布。
+
+entrypoint: workflow
+entrypointId: content-factory
+
+requiredWorkflows:
+  - content-factory
+requiredSkills:
+  - project-space
+  - result-first-delivery
+requiredAgents:
+  - agent-001
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L3
+riskLevel: medium
+requiresApproval: true   # 脚本/分镜与成片终审均需人工审批（CONTENT_OWNER）
+
+tokenPolicy:
+  maxRealLlmCalls: 8
+  allowedLlmNodeIds:
+    - deconstruct-reference
+    - generate-script
+    - generate-cover
+  contextBudget: 12000
+
+inputSchema:
+  type: object
+  required:
+    - license_note
+  properties:
+    reference_url:
+      type: string
+      title: "参考视频链接"
+      description: "用于反拆结构节奏的参考视频（可选）"
+      default: ""
+      ui:widget: text
+    license_note:
+      type: string
+      title: "授权声明"
+      description: "确认对参考素材的使用授权与原创性承诺"
+      ui:widget: textarea
+
+displaySchema:
+  title: "IP 内容工厂"
+  summary: >
+    从参考视频反拆结构节奏（不复制内容），AI 生成脚本/分镜，
+    经人工审批后自动完成声音、画面、合成与平台草稿分发。
+  steps:
+    - id: "input"
+      title: "接入参考视频"
+      description: "粘贴链接 + 必填授权声明"
+      order: 1
+    - id: "deconstruct"
+      title: "反拆学习"
+      description: "只抽取结构节奏，输出 originalityCheck"
+      order: 2
+    - id: "script"
+      title: "脚本与分镜"
+      description: "台词 + 分镜表 + 证据引用，人工审批"
+      order: 3
+    - id: "produce"
+      title: "生成与抽卡"
+      description: "声音克隆 → 分镜候选 → 每镜选 1"
+      order: 4
+    - id: "compose"
+      title: "合成与终审"
+      description: "FFmpeg 合成 30s 成片，人工终审"
+      order: 5
+    - id: "distribute"
+      title: "平台分发与监控"
+      description: "DRAFT_ONLY 上传草稿，24h/72h/7d 数据快照"
+      order: 6
+
+evaluationSchema:
+  type: object
+  properties:
+    originalityScore:
+      type: number
+      description: "原创性检查评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    scriptQuality:
+      type: number
+      description: "脚本质量评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - content
+  - video
+  - ip
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

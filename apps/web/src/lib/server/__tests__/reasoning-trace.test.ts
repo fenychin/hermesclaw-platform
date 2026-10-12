@@ -1,5 +1,20 @@
-import { createTrace, withTraceStep, finalizeTrace } from '../reasoning-trace'
-import { describe, test, expect } from 'vitest'
+import { createTrace, withTraceStep, finalizeTrace, saveReasoningTrace, getReasoningTrace } from '../reasoning-trace'
+import { prisma } from '@/lib/prisma'
+import { describe, test, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    reasoningTrace: {
+      upsert: vi.fn(),
+      findUnique: vi.fn(),
+    },
+  },
+}))
+
+beforeEach(() => {
+  vi.mocked(prisma.reasoningTrace.upsert).mockReset()
+  vi.mocked(prisma.reasoningTrace.findUnique).mockReset()
+})
 
 describe('withTraceStep', () => {
 
@@ -76,4 +91,118 @@ describe('withTraceStep', () => {
     expect(trace.steps[0].blockedReason).toBe('超出 L3 自动化等级，需要人工审批')
   })
 
+})
+
+describe('createTrace —— UX-3 Trace ID 对齐', () => {
+  test('未指定 traceId 时随机生成', () => {
+    const trace = createTrace({ conversationId: 'c1', workspaceId: 'w1' })
+    expect(trace.traceId).toBeTruthy()
+    expect(trace.traceId).not.toBe('external-trace')
+  })
+
+  test('支持外部传入 traceId，保证前后端 ID 一致', () => {
+    const trace = createTrace({
+      conversationId: 'c1',
+      workspaceId: 'w1',
+      traceId: 'trace-external-123',
+    })
+    expect(trace.traceId).toBe('trace-external-123')
+    expect(trace.conversationId).toBe('c1')
+    expect(trace.workspaceId).toBe('w1')
+  })
+})
+
+describe('saveReasoningTrace —— UX-3 trace 持久化', () => {
+  test('使用 upsert 写入 trace，包含所有必填字段', async () => {
+    const trace = createTrace({
+      conversationId: 'conv-1',
+      workspaceId: 'ws-1',
+      messageId: 'msg-1',
+      traceId: 'trace-1',
+    })
+    trace.steps = [{ id: 'step-1', type: 'llm.generate', label: '生成', status: 'passed', startedAt: new Date().toISOString() }]
+    finalizeTrace(trace)
+
+    vi.mocked(prisma.reasoningTrace.upsert).mockResolvedValueOnce({} as any)
+
+    await saveReasoningTrace(trace)
+
+    expect(prisma.reasoningTrace.upsert).toHaveBeenCalledWith({
+      where: { traceId: 'trace-1' },
+      create: {
+        traceId: 'trace-1',
+        conversationId: 'conv-1',
+        messageId: 'msg-1',
+        workspaceId: 'ws-1',
+        agentId: null,
+        steps: trace.steps,
+        totalDurationMs: expect.any(Number),
+      },
+      update: {
+        steps: trace.steps,
+        totalDurationMs: expect.any(Number),
+      },
+    })
+  })
+
+  test('幂等：同一 traceId 重复保存时更新 steps', async () => {
+    const trace = createTrace({ conversationId: 'c1', workspaceId: 'w1', traceId: 'trace-idem' })
+    trace.steps = [{ id: 'step-1', type: 'intent.parse', label: '解析', status: 'passed', startedAt: new Date().toISOString() }]
+
+    vi.mocked(prisma.reasoningTrace.upsert).mockResolvedValueOnce({} as any)
+    await saveReasoningTrace(trace)
+    expect(prisma.reasoningTrace.upsert).toHaveBeenCalledTimes(1)
+
+    vi.mocked(prisma.reasoningTrace.upsert).mockResolvedValueOnce({} as any)
+    trace.steps[0].status = 'failed'
+    await saveReasoningTrace(trace)
+    expect(prisma.reasoningTrace.upsert).toHaveBeenCalledTimes(2)
+    const lastCall = vi.mocked(prisma.reasoningTrace.upsert).mock.calls[1] as any
+    expect(lastCall[0].where.traceId).toBe('trace-idem')
+    expect(lastCall[0].update.steps[0].status).toBe('failed')
+  })
+})
+
+describe('getReasoningTrace —— UX-3 trace 回放查询', () => {
+  test('存在且 workspace 匹配时返回完整 trace', async () => {
+    vi.mocked(prisma.reasoningTrace.findUnique).mockResolvedValueOnce({
+      traceId: 'trace-1',
+      conversationId: 'conv-1',
+      messageId: 'msg-1',
+      workspaceId: 'ws-1',
+      agentId: 'agent-1',
+      steps: [{ id: 's1', type: 'llm.generate', label: '生成' }],
+      totalDurationMs: 1234,
+      createdAt: new Date('2024-01-01T00:00:00Z'),
+    } as any)
+
+    const result = await getReasoningTrace('trace-1', 'ws-1')
+
+    expect(result).not.toBeNull()
+    expect(result?.traceId).toBe('trace-1')
+    expect(result?.workspaceId).toBe('ws-1')
+    expect(result?.steps).toHaveLength(1)
+    expect(result?.totalDurationMs).toBe(1234)
+  })
+
+  test('记录不存在时返回 null', async () => {
+    vi.mocked(prisma.reasoningTrace.findUnique).mockResolvedValueOnce(null)
+
+    const result = await getReasoningTrace('trace-missing', 'ws-1')
+
+    expect(result).toBeNull()
+  })
+
+  test('workspace 不匹配时返回 null（RBAC 隔离）', async () => {
+    vi.mocked(prisma.reasoningTrace.findUnique).mockResolvedValueOnce({
+      traceId: 'trace-1',
+      workspaceId: 'ws-other',
+      steps: [],
+      createdAt: new Date(),
+    } as any)
+
+    const result = await getReasoningTrace('trace-1', 'ws-1')
+
+    expect(result).toBeNull()
+  })
 })

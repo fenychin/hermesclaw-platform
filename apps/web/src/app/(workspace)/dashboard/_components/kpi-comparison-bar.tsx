@@ -76,7 +76,7 @@ export default function KpiComparisonBar({
   return (
     <div
       className={cn(
-        "bg-card rounded-2xl border border-border p-4",
+        "bg-card rounded-lg border border-border p-4",
         className,
       )}
     >

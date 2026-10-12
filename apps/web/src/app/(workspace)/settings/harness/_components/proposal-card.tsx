@@ -69,7 +69,7 @@ export function ProposalCard({
   onReject,
 }: ProposalCardProps) {
   const { proposedChange, status } = proposal;
-  const isPending = status === "pending";
+  const isPending = status === "draft" || status === "pending";
 
   // 解析自动化授权等级（AGENTS.md §4.7）—— L4 禁用审批按钮
   const automationLevel = resolveAutomationLevel(
@@ -93,7 +93,7 @@ export function ProposalCard({
   return (
     <div
       className={cn(
-        "bg-card rounded-2xl border border-border p-5 mb-3 transition-colors hover:border-border/80",
+        "bg-card rounded-lg border border-border p-5 mb-3 transition-colors hover:border-border/80",
         /* 待审批卡片：左侧高亮条 */
         isPending && "border-l-2 border-l-warning/60",
       )}
@@ -170,7 +170,7 @@ export function ProposalCard({
                         size="xs"
                         disabled
                         aria-disabled="true"
-                        className="bg-muted/30 text-hint rounded-xl cursor-not-allowed"
+                        className="bg-muted/30 text-hint rounded-lg cursor-not-allowed"
                       >
                         <ShieldOff className="size-3" />
                         批准
@@ -186,7 +186,7 @@ export function ProposalCard({
               <Button
                 size="xs"
                 onClick={handleApprove}
-                className="bg-success/20 text-success hover:bg-success/30 rounded-xl"
+                className="bg-success/20 text-success hover:bg-success/30 rounded-lg"
               >
                 <Check className="size-3" />
                 批准
@@ -195,7 +195,7 @@ export function ProposalCard({
             <Button
               size="xs"
               onClick={handleReject}
-              className="bg-danger/20 text-danger hover:bg-danger/30 rounded-xl"
+              className="bg-danger/20 text-danger hover:bg-danger/30 rounded-lg"
             >
               <X className="size-3" />
               拒绝

@@ -1,18 +1,38 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useParams } from "next/navigation";
 import { CommandBox } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
+import { QuickCards } from "@/components/pages/new/quick-cards";
+import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
+import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
-import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
-import { useModelPreference } from "@/hooks/use-model-preference";
-import { useProjectContextStore } from "@/stores/project-context-store";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useModelPreference } from "@/hooks/use-model-preference";
+import { useProjectContext } from "@/hooks/use-project-context";
+import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
+import { cn } from "@/lib/utils";
+import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
+// 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
+import {
+  createPptGenerateHandler,
+  type PptGenerationRequest,
+} from "@/lib/ppt-generation";
+// 深度研究实时过程（SSE）消费
+import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
+import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
+import {
+  PanelLeftOpen,
+  PanelLeftClose,
+  PanelRightOpen,
+  PanelRightClose,
+} from "lucide-react";
 
 
 
@@ -21,24 +41,52 @@ import { toast } from "sonner";
  * —— 复用 CommandBox + useChat + ConversationArea，与 /new 页面保持一致
  * —— 支持 ?load=conversationId 自动加载从 /new 关联的对话
  */
-export function ProjectChat() {
+export function ProjectChat({
+  leftCollapsed,
+  setLeftCollapsed,
+  rightCollapsed,
+  setRightCollapsed,
+}: {
+  leftCollapsed?: boolean;
+  setLeftCollapsed?: (c: boolean) => void;
+  rightCollapsed?: boolean;
+  setRightCollapsed?: (c: boolean) => void;
+}) {
   return (
     <Suspense fallback={null}>
-      <ProjectChatInner />
+      <ProjectChatInner
+        leftCollapsed={leftCollapsed}
+        setLeftCollapsed={setLeftCollapsed}
+        rightCollapsed={rightCollapsed}
+        setRightCollapsed={setRightCollapsed}
+      />
     </Suspense>
   );
 }
 
-function ProjectChatInner() {
+function ProjectChatInner({
+  leftCollapsed = false,
+  setLeftCollapsed,
+  rightCollapsed = false,
+  setRightCollapsed,
+}: {
+  leftCollapsed?: boolean;
+  setLeftCollapsed?: (c: boolean) => void;
+  rightCollapsed?: boolean;
+  setRightCollapsed?: (c: boolean) => void;
+}) {
   const params = useParams();
   const projectId = params?.id as string;
-  const store = useProjectContextStore();
-  const { instruction, files, skills, connections } = store.getProjectContext(projectId);
+  const { context } = useProjectContext(projectId);
+  // P1-8：instruction/files 不再在前端构造 projectContext，由后端 Context Broker 注入
+  // 仅解构 skills/connections 用于 enhancedSystemPrompt 的技能清单与 user message 末尾 URL 追加
+  const { skills, connections } = context;
 
   const {
     messages,
     isStreaming,
     streamingContent,
+    streamingReasoning,
     error,
     conversationId,
     sendMessage,
@@ -46,7 +94,45 @@ function ProjectChatInner() {
     clearMessages,
     loadConversation,
     currentTrace,
+    addAssistantMessage,
+    addUserMessage,
   } = useChat();
+
+  // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
+  // owner="project"：浏览器会话归属项目空间页面，不占用主对话框（chat）的浏览器状态
+  const { handleOpenLiveBrowser } = useOpenLiveBrowser("project");
+  // 动态浏览器面板状态：本页归属的浏览器打开时右侧「项目上下文」面板已被浏览器接管，
+  // 顶部折叠按钮隐藏，避免出现无效按钮（与主对话框行为一致）
+  const { isOpen: isLiveBrowserOpen, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "project";
+
+  // Phase E：持有 handleUpgradeToDeepResearch 的稳定引用，
+  // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
+  // 避免 useCallback 之间的顺序依赖。
+  const handleUpgradeToDeepResearchRef = useRef<
+    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+  >(() => {});
+
+  // 深度研究实时过程（SSE 消费）：取代旧的假阶段 spinner
+  const {
+    live: deepResearchLive,
+    start: startResearchStream,
+    cancel: cancelResearchStream,
+  } = useDeepResearchStream();
+
+  // B 阶段双速路由：知识增强开关（L1 显式触发，默认关闭）— 与 /new 主对话框一致
+  const [deepMode, setDeepMode] = useState(false);
+  // 空状态快捷工作流表单选中的卡片（复用 /new 主对话框同一套入口模板）
+  const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
+
+  // @ 快捷调用：输入框输入 @ 弹出智能体列表，选中后随 sendMessage 结构化路由（与 /new 主对话框一致）
+  const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
+  const handlePickAgent = useCallback((agent: { id: string; name: string }) => {
+    setActiveAgentId(agent.id);
+    toast.success(`已调用智能体「${agent.name}」`, {
+      description: "后续消息将由该智能体处理",
+    });
+  }, []);
 
   const input = useUiStore((s) => s.newTopicInput);
   const setInput = useUiStore((s) => s.setNewTopicInput);
@@ -74,18 +160,17 @@ function ProjectChatInner() {
     prevLoadIdRef.current = loadId;
   }, [loadId, loadConversation, projectId, clearMessages]);
 
-  // 1. 构建该项目的系统级上下文 (Project Context) —— 打通右侧配置面板
-  // 抽到 useMemo 让 handleSend 和 handleSearchSend 都能读取（避免重复字符串拼接）
-  const projectContextPrompt = useMemo(() => {
-    let s = `你目前正在协助用户处理该项目。以下是当前项目的配置和上下文信息，它是指导你本次会话的最高规则与规范：\n`;
-    if (instruction?.content) s += `【项目指令】\n${instruction.content}\n\n`;
-    if (files && files.length > 0) s += `【项目文件】\n${files.map((f) => `- ${f.name} (大小: ${f.size}B, 类型: ${f.type})`).join("\n")}\n\n`;
-    if (skills && skills.length > 0) s += `【绑定技能】\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}\n\n`;
-    if (connections && connections.length > 0) s += `【优先连接】\n${connections.map((c) => `- ${c.title} (${c.url})`).join("\n")}\n\n`;
-    return s;
-  }, [instruction, files, skills, connections]);
+  // 1. 项目上下文构建已移除（P1-8 清理死参数）
+  // 原因：后端 /api/chat/route.ts 已显式设置 `projectContext: undefined`（P0 上下文安全边界），
+  // 前端构造的 projectContext 在后端被全部丢弃，造成带宽浪费（每次最多 45KB）与认知负担。
+  // 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展），无需前端传递。
+  // 4 类资源（指令/文件/技能/优先链接）由后端 projectContextDispatcher 统一检索。
+  //
+  // 保留 enhancedSystemPrompt 构造（pendingSystemPrompt / 命令 / @提及 / #项目引用 / 技能清单）
+  // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
+  // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
-  const handleSend = useCallback((finalPrompt?: string) => {
+  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
     const apiModelId = getApiModelId();
@@ -95,8 +180,9 @@ function ProjectChatInner() {
     const projectRefs = activePrompt.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
     const slashCommands = activePrompt.match(/\/ft-\S+/g) ?? [];
 
-    // 2. 构建增强的 system prompt（合并项目上下文、命令、智能体上下文、项目引用）
-    let enhancedSystemPrompt = projectContextPrompt;
+    // 2. 构建增强的 system prompt（合并命令、智能体上下文、项目引用）
+    // P1-8：项目上下文不再通过 projectContext 参数传递，由后端 Context Broker 受控注入
+    let enhancedSystemPrompt = "";
     if (pendingSystemPrompt) {
       enhancedSystemPrompt += `${pendingSystemPrompt}\n\n`;
     }
@@ -110,8 +196,40 @@ function ProjectChatInner() {
       enhancedSystemPrompt += `用户引用了以下项目空间: ${projectRefs.join(", ")}。请将结果关联至对应项目。\n\n`;
     }
 
-    // 调用 useChat sendMessage 并透传 projectId
-    sendMessage(activePrompt, enhancedSystemPrompt, apiModelId, undefined, undefined, projectId);
+    // Fix 4: 技能真正生效 — 绑定技能注入为可调用指令，明确告知模型使用方式
+    // 注：此 systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback
+    // 真实项目上下文（含技能清单）经 Context Broker projectSkillRetriever 受控注入
+    if (skills && skills.length > 0) {
+      enhancedSystemPrompt += `\n【项目绑定技能 — 以下技能可直接调用】\n${skills.map((sk) => `- /${sk.name}：${sk.description}`).join("\n")}\n`;
+      enhancedSystemPrompt += `当用户需求与上述技能匹配时，请主动建议用户使用 /技能名 触发，或在回答中按技能职责进行处理。\n\n`;
+    }
+
+    // 修复（2026-08-04）：恢复临时上传文件内容注入 LLM 上下文
+    // P1-8 清理 projectContext 时错误地连 filesContextForSystem 一起忽略，但 Context Broker
+    // 的 projectFileRetriever 只查 relatedProjectId = projectId 的文件，对话临时上传的文件无 projectId，
+    // 永远不会被注入。现将 filesContextForSystem 拼接到 systemPrompt，确保 LLM 能看到文件内容。
+    const finalSystemPrompt = filesContextForSystem
+      ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContextForSystem}`
+      : enhancedSystemPrompt;
+
+    // Fix 4: 优先连接真正生效 — 追加到用户消息，让服务端 injectExternalContext 自动抓取
+    // 注：优先链接同时也由后端 projectPriorityLinkRetriever 经 Context Broker 注入 system prompt
+    // 这里保留 user message 末尾追加作为补充路径（双轨制，向后兼容）
+    let finalUserPrompt = activePrompt;
+    if (connections && connections.length > 0) {
+      const validConns = connections.filter(c => c.url && c.url !== "https://" && c.url !== "https://example.com");
+      if (validConns.length > 0) {
+        finalUserPrompt = `${activePrompt}\n\n[项目优先连接 — 系统已自动读取以下链接内容作为参考]\n${validConns.map(c => c.url).join("\n")}`;
+      }
+    }
+
+    // P1-8：调用 useChat sendMessage 时不再传 projectContext（后端已显式丢弃该字段）
+    // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
+    // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
+    const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
+    // 技能挂载：与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
+    const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
     clearNewTopicInput();
   }, [
     input,
@@ -120,149 +238,189 @@ function ProjectChatInner() {
     pendingSystemPrompt,
     getApiModelId,
     clearNewTopicInput,
-    projectContextPrompt,
     projectId,
+    skills,
+    connections,
+    deepMode,
+    activeAgentId,
   ]);
 
   /**
    * 联网搜索模式发送（与 /new 页面 handleSearchSend 等价，额外透传 projectId）
    * —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
+   *
+   * Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
+   * 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
+   * 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue) => {
+    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || isStreaming) return;
-      const apiModelId = getApiModelId();
-      const traceId = crypto.randomUUID();
-      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
 
-      try {
-        const dispatchRes = await fetch("/api/search/dispatch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: finalPrompt,
-            mode: searchMode.fine || undefined,
-            depth: searchMode.depth,
-            traceId,
-          }),
-        });
-        const json = await dispatchRes.json();
-        if (!dispatchRes.ok || !json.success || !json.data) {
-          toast.dismiss(dispatchToastId);
-          toast.error("搜索任务派发失败", {
-            description: json.error || `派发失败 (HTTP ${dispatchRes.status})`,
-          });
-          return;
-        }
-        const { taskId, policy, approvalCheckpointId } = json.data as {
-          taskId: string;
-          policy: { riskLevel: string; requiresApproval: boolean };
-          approvalCheckpointId?: string;
-        };
-
-        if (policy.requiresApproval) {
-          toast.dismiss(dispatchToastId);
-          toast.warning("该搜索任务需要您审批", {
-            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
-            action: approvalCheckpointId
-              ? { label: "前往审批", onClick: () => window.location.assign(`/approvals/${approvalCheckpointId}`) }
-              : undefined,
-          });
-          return;
-        }
-
-        // 轮询 status
-        const maxAttempts = 20;
-        const pollIntervalMs = 3_000;
-        let finalStatus: string | null = null;
-        let finalSourceUrls: string[] = [];
-        let finalRiskLevel: string | null = policy.riskLevel;
-        let lastError: string | null = null;
-
-        for (let i = 0; i < maxAttempts; i += 1) {
-          await new Promise((r) => setTimeout(r, pollIntervalMs));
-          try {
-            const statusRes = await fetch(`/api/search/status/${encodeURIComponent(taskId)}`);
-            if (!statusRes.ok) continue;
-            const statusJson = await statusRes.json();
-            if (!statusJson.success || !statusJson.data) continue;
-            const d = statusJson.data;
-            finalStatus = d.executionStatus;
-            finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
-            finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed") break;
-            if (finalStatus === "failed" || finalStatus === "cancelled") {
-              lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
-              break;
-            }
-          } catch {
-            // ignore single poll failure
-          }
-        }
-
-        if (finalStatus !== "completed") {
-          toast.dismiss(dispatchToastId);
-          toast.error("联网搜索未完成", {
-            description: lastError || "等待搜索结果超时，请稍后重试。",
-          });
-          return;
-        }
-
-        toast.dismiss(dispatchToastId);
-        toast.success("联网搜索完成，正在生成回答");
-
-        const evidenceBlock = [
-          "\n\n[系统提示：联网搜索结果]",
-          `【用户查询】: ${finalPrompt}`,
-          `【任务 ID】: ${taskId}`,
-          `【风险等级】: ${finalRiskLevel ?? "L2"}`,
-          `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
-        ].join("\n");
-
-        const INJECT_BUDGET = 9_000;
-        const truncated = evidenceBlock.length > INJECT_BUDGET
-          ? evidenceBlock.substring(0, INJECT_BUDGET) + "\n…（已截断）"
-          : evidenceBlock;
-        const injected = `${finalPrompt}${truncated}`;
-
-        const searchSystemPrompt =
-          projectContextPrompt +
-          (pendingSystemPrompt ? `\n\n${pendingSystemPrompt}\n\n` : "\n\n") +
-          "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
-
-        const searchTaskId = `search-task-${crypto.randomUUID()}`;
-        const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
-        sendMessage(
-          injected,
-          searchSystemPrompt,
-          apiModelId,
-          searchTaskId,
-          searchWorkflowRunId,
-          projectId,
-        );
+      // Phase E：双路径修复 —— 用户选"深度研究"时直接走 deep-research API
+      if (searchMode.primary === "deep_research") {
+        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
         clearNewTopicInput();
-      } catch (err) {
-        toast.dismiss(dispatchToastId);
-        toast.error("联网搜索失败", {
-          description: err instanceof Error ? err.message : String(err),
-        });
+        return;
+      }
+
+      const apiModelId = getApiModelId();
+
+      const result = await runSearchChatHandoff({
+        query: finalPrompt,
+        searchMode,
+        baseSystemPrompt: pendingSystemPrompt,
+        navigateToApproval: (checkpointId) => window.location.assign(`/approvals/${checkpointId}`),
+        // Fix 4: 技能注入 — 搜索路径同样告知模型可用技能
+        extendSystemPrompt: (base) =>
+          skills && skills.length > 0
+            ? `${base}\n\n【项目绑定技能 — 可调用指令】\n${skills.map((sk) => `- /${sk.name}：${sk.description}`).join("\n")}`
+            : base,
+        // Fix 4: 优先连接注入 — 搜索路径追加连接 URL 到注入消息
+        extendContent: (injected) => {
+          if (!connections || connections.length === 0) return injected;
+          const validConns = connections.filter(
+            (c) => c.url && c.url !== "https://" && c.url !== "https://example.com",
+          );
+          return validConns.length > 0
+            ? `${injected}\n\n[项目优先连接]\n${validConns.map((c) => c.url).join("\n")}`
+            : injected;
+        },
+        sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
+          // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
+          // P1-8：移除 searchProjectContext 构造与截断逻辑（后端已显式丢弃 projectContext 字段）
+          // 项目上下文经 Context Broker 受控路径注入，搜索路径同样适用
+          // Phase 5.7：搜索路径同样透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+          const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
+          sendMessage(
+            content,
+            systemPrompt,
+            apiModelId,
+            taskId,
+            workflowRunId,
+            projectId,
+            deepMode ? "deep_mode" : frontendPrimary,
+            undefined,
+            liveBrowserSessionId,
+          );
+        },
+      });
+
+      if (result.ok) {
+        clearNewTopicInput();
       }
     },
-    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId],
+    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, skills, connections, deepMode],
   );
+
+  // ─── 空状态快捷工作流入口（复用 /new 主对话框同一套入口模板） ───
+  // 与 page-client 保持一致：4 个快捷卡片本质是带表单字段的增强 prompt，
+  // 直接 sendMessage 走普通 chat，不经过 Hermes Task 派发链路。
+  const handleWorkflowSelect = useCallback((cardKey: string) => {
+    setActiveWorkflowKey(cardKey);
+  }, []);
+
+  const handleWorkflowBack = useCallback(() => {
+    setActiveWorkflowKey(null);
+  }, []);
+
+  const handleWorkflowSubmit = useCallback(
+    async (prompt: string, systemPrompt?: string) => {
+      if (!prompt.trim() || isStreaming) return;
+      const apiModelId = getApiModelId();
+      setActiveWorkflowKey(null);
+      // 复用项目对话链路：透传 projectId + liveBrowserSessionId（与 handleSend 同构）
+      const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
+      sendMessage(
+        prompt.trim(),
+        systemPrompt,
+        apiModelId,
+        undefined,
+        undefined,
+        projectId,
+        deepMode ? "deep_mode" : undefined,
+        undefined,
+        liveBrowserSessionId,
+      );
+    },
+    [isStreaming, getApiModelId, setActiveWorkflowKey, sendMessage, projectId, deepMode],
+  );
+
+  /**
+   * 深度研究报告底部 PPT 指引卡片确认后的生成处理。
+   * 直接 sendMessage（普通对话通道，绕开 dispatch/研究路由），userContent 内嵌报告摘录，
+   * systemPrompt 明确"演示文稿生成"，避免误判为研究主题/丢失上下文。
+   */
+  const handleGeneratePpt = useCallback(
+    async (req: PptGenerationRequest) => {
+      await createPptGenerateHandler({
+        isStreaming,
+        getModelId: getApiModelId,
+        sendMessage,
+        getProjectId: () => projectId,
+        getLiveBrowserSessionId: () => useLiveBrowserSessionStore.getState().sessionId ?? undefined,
+      })(req);
+    },
+    [isStreaming, getApiModelId, sendMessage, projectId],
+  );
+
+  /**
+   * 升级到深度研究：接入 GPT Researcher SSE 实时过程流。
+   * 替代旧「阻塞 POST + 假阶段轮播转圈」；实时过程由 DeepResearchLiveCard 呈现，
+   * aggregator_done 到达后把完整报告 Markdown 推入对话。
+   */
+  const handleUpgradeToDeepResearch = useCallback(
+    (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
+      if (!query.trim() || isStreaming) return;
+      // 仅持久化用户输入；实时过程由 DeepResearchLiveCard 呈现，报告在 aggregator_done 时推入
+      void addUserMessage(query);
+      startResearchStream(query, getApiModelId(), (result) => {
+        void addAssistantMessage(buildDeepResearchReportMarkdown(query, result));
+      });
+    },
+    [isStreaming, addUserMessage, addAssistantMessage, getApiModelId, startResearchStream],
+  );
+
+  // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
+  //（在 effect 中写入，避免 render 期写 ref 触发 react-hooks/refs 告警）
+  useEffect(() => {
+    handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
+  });
 
   const hasMessages = messages.length > 0;
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto relative bg-background">
-      {/* 顶部操作控制栏（常驻） */}
-      <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
-        {/* 左侧：模型选择器 */}
-        <ModelSelectorInline
-          value={selectedModelId}
-          onChange={handleModelChange}
-          disabled={isStreaming}
-        />
+      {/* 顶部操作控制栏（常驻） — 修复 v3.44.03-dev：移除 backdrop-blur
+          避免 sticky 元素 + backdrop-filter 合成层 hit-test 错位 bug。
+          修复 v3.44.05-dev：移除 border-b（用户反馈线框干扰视觉），
+          视觉分层仅靠 bg-background/90 半透明背景。
+          注：底部 sticky 输入框 line 322 仍保留 border-t，因为输入框
+          本身没有 bg-card 边框，需要 border-t 与对话历史分层。 */}
+      <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
+        {/* 左侧：折叠按钮（模型选择器已移入 CommandBox 工具栏，与 /new 主对话框一致） */}
+        <div className="flex items-center gap-2">
+          {setLeftCollapsed && (
+            <button
+              onClick={() => setLeftCollapsed(!leftCollapsed)}
+              className="p-1.5 rounded-lg border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
+              title={leftCollapsed ? "展开会话列表" : "收起会话列表"}
+            >
+              {leftCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </button>
+          )}
+        </div>
+
+        {/* 右侧：折叠按钮（本页归属的动态浏览器打开时隐藏 — 右栏已被浏览器接管） */}
+        {setRightCollapsed && !isLiveBrowserOwned && (
+          <button
+            onClick={() => setRightCollapsed(!rightCollapsed)}
+            className="p-1.5 rounded-lg border border-border/30 bg-background hover:bg-accent text-hint hover:text-foreground shadow-2xs transition-all duration-150 active:scale-95 cursor-pointer flex items-center justify-center"
+            title={rightCollapsed ? "展开项目配置" : "收起项目配置"}
+          >
+            {rightCollapsed ? <PanelRightOpen className="size-4" /> : <PanelRightClose className="size-4" />}
+          </button>
+        )}
       </div>
 
       {/* 对话历史 — 移除内部滚动，改为由外层容器滚动 */}
@@ -273,52 +431,95 @@ function ProjectChatInner() {
               messages={messages}
               isStreaming={isStreaming}
               streamingContent={streamingContent}
+              streamingReasoning={streamingReasoning}
               currentTrace={currentTrace}
               conversationId={conversationId}
               onClearMessages={clearMessages}
               onEditMessage={setInput}
+              deepResearchLive={deepResearchLive}
+              onCancelDeepResearch={cancelResearchStream}
+              onGeneratePpt={handleGeneratePpt}
             />
           </div>
         </div>
       )}
 
-      {/* 空状态引导 */}
-      {!hasMessages && (
-        <div className="flex-1 flex flex-col items-center justify-center px-4 md:px-8">
-          <div className="w-full max-w-2xl text-center space-y-3">
-            <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto">
-              <span className="text-primary text-sm font-bold">H</span>
-            </div>
-            <p className="text-foreground text-sm font-semibold">
-              在此项目空间开始会话
-            </p>
-            <p className="text-muted-foreground text-xs max-w-[280px] mx-auto leading-relaxed">
-              下方输入框与【新话题】完全一致，支持文件上传、语音、URL 解析、@智能体、#项目、/命令。
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* 输入框 — 固定在底部，与 /new 完全一致 */}
+      {/* 输入区 — 与 /new 主对话框完全一致：
+          空状态 = greeting 标题 + CommandBox + 快捷入口卡片（QuickCards/QuickWorkflowForm）
+          有消息 = sticky 底部仅保留 CommandBox
+          修复 v3.44.03-dev：移除 `backdrop-blur`，避免 sticky 元素
+          + backdrop-filter 已知 CSS bug（sticky 合成层 hit-test 错位，
+          工具栏底部 8-16px 区域点击穿透）。
+          修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉），
+          视觉分层由 CommandBox 自身 bg-card rounded-lg border 提供。 */}
       <div
         className={cn(
           "px-4 md:px-8 w-full",
           hasMessages
-            ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/95 backdrop-blur z-10"
-            : "shrink-0 pb-4 pt-2",
+            ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
+            : "flex-1 flex flex-col items-center justify-center min-h-full",
         )}
       >
-        <div className="max-w-2xl mx-auto">
-          <CommandBox
-            value={input}
-            onChange={setInput}
-            onSubmit={handleSend}
-            onSearchSubmit={handleSearchSend}
-            onStop={stopStreaming}
-            isStreaming={isStreaming}
-            error={error}
-          />
-        </div>
+        <>
+          <div className="w-full max-w-2xl mx-auto">
+            {!hasMessages && (
+              <h1
+                className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
+                style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
+              >
+                在此项目空间，有什么可以帮你的？
+              </h1>
+            )}
+            <CommandBox
+              value={input}
+              onChange={setInput}
+              onSubmit={handleSend}
+              onSearchSubmit={handleSearchSend}
+              onStop={stopStreaming}
+              isStreaming={isStreaming}
+              error={error}
+              selectedModelId={selectedModelId}
+              onModelChange={handleModelChange}
+              onOpenLiveBrowser={handleOpenLiveBrowser}
+              deepMode={deepMode}
+              onDeepModeChange={setDeepMode}
+              onPickAgent={handlePickAgent}
+            />
+          </div>
+
+          {/* 快捷入口：仅空状态展示，置于输入框下方（与 /new 主对话框同一套模板） */}
+          {!hasMessages && (
+            <div className="w-full max-w-2xl mx-auto mt-5 space-y-4">
+              <AnimatePresence mode="wait">
+                {activeWorkflowKey ? (
+                  <motion.div
+                    key="workflow-form"
+                    initial={{ opacity: 0, y: 16, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <QuickWorkflowForm
+                      cardKey={activeWorkflowKey}
+                      onSubmit={handleWorkflowSubmit}
+                      onBack={handleWorkflowBack}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="quick-cards"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <QuickCards onWorkflowSelect={handleWorkflowSelect} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+        </>
       </div>
     </div>
   );

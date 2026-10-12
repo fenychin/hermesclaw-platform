@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { assertWithinBoundary } from "@/lib/server/boundary"
@@ -20,10 +21,20 @@ vi.mock('next-auth/providers/credentials', () => ({ default: vi.fn() }))
 vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   isProviderAvailable: vi.fn(() => true),
   resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
-  callAnthropicStructured: vi.fn(),
-  callDeepSeekJson: vi.fn(),
+  callAnthropicStructured: vi.fn(async () => ({ allowed: true, violation: null })),
+  callDeepSeekJson: vi.fn(async () => ({ allowed: true, violation: null })),
+  callLlmText: vi.fn(async () => ""),
+  callDeepSeekText: vi.fn(async () => ""),
+  callMiniMaxText: vi.fn(async () => ""),
+  callAnthropicText: vi.fn(async () => ""),
+  listLlmProviders: vi.fn(() => []),
+  recordLlmUsage: vi.fn(),
+  getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+  resetLlmUsageStats: vi.fn(),
+  classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
 }))
 
 vi.mock("@/lib/server/audit", async (importOriginal) => {
@@ -59,6 +70,68 @@ describe("Sprint D E2E: 跨租户越权隔离验证 (Cross-Tenant Rejection)", (
     }
     await cleanWorkspace(WS_A)
     await cleanWorkspace(WS_B)
+
+    // 显式创建 Workspace 记录，确保 HarnessProposal.workspaceId 外键约束满足（CT-1 修复）。
+    // 此前仅依赖 setupWorkspace 的 upsert，当 seed 顺序异常或 helper 静默失败时，
+    // workspace 缺失导致 CT-1 触发 HarnessProposal_workspaceId_fkey 约束违反。
+    await prisma.workspace.create({
+      data: {
+        id: WS_A,
+        name: `E2E CT Workspace - ${WS_A}`,
+        automationLevel: "L2",
+        plan: "free",
+      },
+    })
+    await prisma.workspace.create({
+      data: {
+        id: WS_B,
+        name: `E2E CT Workspace - ${WS_B}`,
+        automationLevel: "L2",
+        plan: "free",
+      },
+    })
+
+    // 显式创建 Agent 记录，确保 CT-4 回归场景 prisma.agent.findUnique 能取到 agentA（CT-4 修复）。
+    // cannotDo 字段需为合法 JSON 数组字符串，供 assertWithinBoundary 关键词匹配读取。
+    await prisma.agent.create({
+      data: {
+        id: agentIdA,
+        workspaceId: WS_A,
+        name: `E2E CT Agent - ${agentIdA}`,
+        role: "assistant",
+        description: "Cross-tenant E2E test agent A",
+        status: "idle",
+        source: "custom",
+        category: JSON.stringify(["test"]),
+        bindSkills: JSON.stringify([]),
+        bindConnectors: JSON.stringify([]),
+        canDo: JSON.stringify(["execute workflows"]),
+        cannotDo: JSON.stringify(["make financial decisions"]),
+        statsJson: JSON.stringify({}),
+        automationLevel: "L2",
+      },
+    })
+    await prisma.agent.create({
+      data: {
+        id: agentIdB,
+        workspaceId: WS_B,
+        name: `E2E CT Agent - ${agentIdB}`,
+        role: "assistant",
+        description: "Cross-tenant E2E test agent B",
+        status: "idle",
+        source: "custom",
+        category: JSON.stringify(["test"]),
+        bindSkills: JSON.stringify([]),
+        bindConnectors: JSON.stringify([]),
+        canDo: JSON.stringify(["execute workflows"]),
+        cannotDo: JSON.stringify(["make financial decisions"]),
+        statsJson: JSON.stringify({}),
+        automationLevel: "L2",
+      },
+    })
+
+    // 补充创建 WorkspaceSettings / Workflow（setupWorkspace 内部使用 upsert，
+    // 对已显式 create 的 workspace/agent 执行 update，不会产生唯一键冲突）。
     await setupWorkspace(WS_A, { agentId: agentIdA, agentAutomationLevel: "L2" })
     await setupWorkspace(WS_B, { agentId: agentIdB, agentAutomationLevel: "L2" })
   })
@@ -77,7 +150,7 @@ describe("Sprint D E2E: 跨租户越权隔离验证 (Cross-Tenant Rejection)", (
         proposalId,
         workspaceId: WS_A,
         triggeredBy: "auto",
-        triggerReason: "E2E cross-tenant test",
+        triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
         problemStatement: "Test proposal for cross-tenant rejection",
         evidence: [],
         proposedChange: {

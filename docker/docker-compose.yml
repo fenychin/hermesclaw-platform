@@ -32,7 +32,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # M-8 修复：移除弱默认密码（postgres），强制显式配置
+      # —— 启动时若未设置 POSTGRES_PASSWORD 环境变量，docker compose 会因
+      #    ${POSTGRES_PASSWORD:?} 语法直接报错并阻止启动，避免弱密码默认值进入生产
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD 环境变量（生成方式：openssl rand -hex 32）}
       POSTGRES_DB: hermesclaw
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -43,6 +46,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # D-P2-8 修复：dev compose 资源限制
+    # —— 防止本地开发环境 Postgres 因异常查询/大量连接耗尽宿主机资源
+    # —— 预留 (reservations) 保证关键服务低负载时也有资源可用
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
 
   # ── HermesClaw Web（Next.js + OpenClaw Gateway 双进程）────────────────
   # M6b 决议：同容器运行，与本地 dev 拓扑一致。
@@ -66,7 +80,7 @@ services:
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/hermesclaw
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD 环境变量}@postgres:5432/hermesclaw
 
       # ── 应用认证 ──
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
@@ -87,8 +101,154 @@ services:
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置（生成方式：openssl rand -hex 32）}
 
     volumes:
-      - openclaw_state:/root/.openclaw
+      # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
+      # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
+      - openclaw_state:/home/hermes/.openclaw
+    # D-P2-8 修复：app 容器资源限制
+    # —— Next.js + OpenClaw Gateway 双进程，2 vCPU / 2G RAM 满足开发负载
+    # —— 与 docker-compose.prod.yml 的 cpus=4, mem=2G 保持同级别（prod 可调高）
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ── Cron sidecar（supercronic）──────────────────────────────────────────
+  # Docker 部署无 Vercel cron，用 supercronic 定时调用 app 的 HTTP 端点。
+  # crontab（./crontab）镜像 vercel.json 中 9 个 cron 的 schedule（UTC，
+  # 与 Vercel 一致）。鉴权：CRON_SECRET Bearer token，与 app 同源。
+  # 注：本服务使用 latest tag —— M10 Task 1「不使用 latest」决议的例外，
+  # 因 supercronic 官方仅以 latest 滚动发布，且为纯二进制无运行时依赖。
+  cron:
+    image: supercronic/supercronic:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:-}
+    volumes:
+      - ./crontab:/etc/crontab:ro
+    command: ["supercronic", "/etc/crontab"]
+    # D-P2-8 修复：cron sidecar 资源限制
+    # —— supercronic 为纯二进制，仅触发 HTTP 请求，资源占用极低
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+
+  # ── Research Service（GPT Researcher Python 子服务）──────────────────────
+  # Phase R: 深度研究能力外置，封装 GPT Researcher 为 FastAPI 服务。
+  # app（Next.js）通过 /api/search/deep-research 路由 HTTP 代理到本服务。
+  #
+  # 架构边界：
+  #   - LLM: DeepSeek（deepseek-chat）via OpenAI-compatible LangChain Adapter
+  #   - 搜索源: DuckDuckGo（无需 API key，用户要求"先用其中一个，连接器暂不启用"）
+  #   - 报告类型: research_report（长篇 Markdown 报告，2K+ words）
+  #
+  # 资源占用：4 vCPU / 8 GB RAM 即可（与 app 同级别）
+  # 健康检查：curl /health 端点
+  research-service:
+    build:
+      context: ../apps/research-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${RESEARCH_SERVICE_PORT:-8100}:8100"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      # ── LLM Provider（DeepSeek via OpenAI-compatible 接口）──
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LLM_PROVIDER: openai
+      LLM_MODEL: ${RESEARCH_LLM_MODEL:-deepseek-chat}
+      LLM_BASE_URL: ${RESEARCH_LLM_BASE_URL:-https://api.deepseek.com/v1}
+
+      # ── 搜索源（DuckDuckGo 无需 API key）──
+      SEARCH_PROVIDER: ${RESEARCH_SEARCH_PROVIDER:-duckduckgo}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+
+      # ── 报告配置 ──
+      REPORT_TYPE: research_report
+      REPORT_SOURCE: web
+      REPORT_LANGUAGE: ""
+
+      # ── 行为配置 ──
+      MAX_RESULTS: "20"
+      RESEARCH_TIMEOUT_SECONDS: "300"
+
+      # ── HTTP 服务配置 ──
+      RESEARCH_SERVICE_HOST: "0.0.0.0"
+      RESEARCH_SERVICE_PORT: "8100"
+
+      # ── 上游调用方标识 ──
+      UPSTREAM_CALLER: hermesclaw
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    # D-P2-8 修复：research-service 资源限制
+    # —— GPT Researcher + lxml/C 扩展 + LangChain，内存占用较高
+    # —— 4G RAM 覆盖深度研究报告生成峰值（与注释中「4 vCPU / 8 GB RAM」对齐为开发档位）
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  # ─────────────────────────────────────────────────────────────
+  # 图像识别（OCR）子服务（2026-08-23 Phase 1）
+  # LLM 前置插件层：用户上传图片先经本服务提取文字再注入上下文
+  # 引擎：RapidOCR（ONNX Runtime CPU 推理，完全离线，数据不出服务器）
+  # app 通过 VISION_OCR_URL=http://vision-ocr-service:8101 访问
+  vision-ocr-service:
+    build:
+      context: ../apps/vision-ocr-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${VISION_OCR_PORT:-8101}:8101"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      VISION_OCR_HOST: "0.0.0.0"
+      VISION_OCR_PORT: "8101"
+      VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+      VISION_OCR_MAX_IMAGE_MB: "10"
+      VISION_OCR_MODEL_TYPE: ${VISION_OCR_MODEL_TYPE:-tiny}
+    volumes:
+      - vision_ocr_models:/app/.models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
 
 volumes:
   pgdata:
   openclaw_state:
+  vision_ocr_models:

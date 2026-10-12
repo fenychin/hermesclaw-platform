@@ -18,8 +18,8 @@ import type { WorkspaceContext } from "@/lib/workspace"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
-import { mapAutomationToAuditRisk } from "@/types"
 import { logger } from "@/lib/logger"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 
 // ==============================
 // 输入校验
@@ -213,6 +213,16 @@ export const POST = withRBAC(
           },
         })
         proposalDbId = created.id
+
+        // B1' 修复：提案创建后同步 Agent 表的 latestProposalId / latestProposalStatus
+        await prisma.agent.update({
+          where: { id: agentId },
+          data: {
+            latestProposalId: proposalId,
+            latestProposalStatus: targetOrder >= 2 ? "pending" : "approved",
+            harnessStatus: targetOrder >= 2 ? "pending_proposal" : (agent.harnessStatus ?? "active"),
+          },
+        })
       } catch (createErr) {
         await updateAuditEntry({
           auditId: auditEntry.auditId,
@@ -228,7 +238,7 @@ export const POST = withRBAC(
           await createApprovalCheckpoint({
             proposalId: proposalDbId,
             workspaceId: ctx.workspaceId,
-            triggerReason: "automation.level.l3_l4",
+            triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
             riskLevel,
             automationLevel: targetAutomationLevel as Parameters<typeof createApprovalCheckpoint>[0]["automationLevel"],
             actionSummary: title,
@@ -250,6 +260,19 @@ export const POST = withRBAC(
           // 不阻断主流程——提案已创建，审批检查点可后续补建
         }
       }
+
+      // C1 修复（2026-07-20，审查报告 §六 P1-B9 设计冲突修正）：
+      //   原 B9 修复在 propose 路由内同步触发 captureSnapshot + startCanary，
+      //   但 L3/L4 升级提案创建了 ApprovalCheckpoint，必须等待人工审批通过后才能进入灰度阶段。
+      //   原实现导致：提案刚创建（status=pending）就启动 Canary，违反
+      //   AGENTS.md §4.3 标准生命周期「提案 → 审批 → 快照 → Canary → 生效」，
+      //   且与 /api/approvals/[id]/decide 的 triggerCanary 回调重复触发。
+      //
+      //   现修正：propose 路由仅创建 Proposal + ApprovalCheckpoint，不启动 Canary。
+      //   captureSnapshot + startCanary 由 /api/approvals/[id]/decide 在审批通过时触发
+      //   （参见该路由 recordProposalSnapshot + triggerCanary 回调）。
+      //   L1→L2 等低风险升级（targetOrder < 2）无需审批，直接 approved 状态，
+      //   由 /api/harness/proposals/[id]/approve 或后续运维流程按需启动 Canary。
 
       // 9. 审计：成功
       await updateAuditEntry({

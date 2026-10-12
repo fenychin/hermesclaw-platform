@@ -3,6 +3,8 @@
 import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Brain, ChevronDown } from "lucide-react";
 import { brainNav } from "@/config/navigation";
@@ -27,6 +29,28 @@ export const SidebarBrain = memo(function SidebarBrain({
 }: SidebarBrainProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { data: session } = useSession();
+  const isGlobalAdmin = session?.user?.role === "admin";
+  const t = useTranslations("shell");
+  // href → brainChildren 翻译键映射（配置文件中的 label 为中文兜底）
+  const childLabels: Record<string, string> = {
+    "/knowledge": t("brainChildren.memory"),
+    "/knowledge-hub": t("brainChildren.knowledgeHub"),
+    "/brain/skills": t("brainChildren.skills"),
+    "/plugins": t("brainChildren.plugins"),
+    "/brain/connectors": t("brainChildren.connectors"),
+    "/brain/mcp": t("brainChildren.mcp"),
+    "/industry-packs": t("brainChildren.industryPacks"),
+  };
+  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）
+  const visibleBrainNav = brainNav.filter(
+    (item) => !item.roles || item.roles.includes(isGlobalAdmin ? "admin" : "user"),
+  );
+  // 插件管理是「插件」的子集路由，避免在 /plugins/admin 时「插件」误高亮
+  const isChildActive = (childHref: string) =>
+    childHref === "/plugins"
+      ? pathname === "/plugins"
+      : pathname === childHref || pathname.startsWith(`${childHref}/`);
 
   // 是否展开子菜单 (初次渲染或在大脑相关路由时，默认展开)
   const [expanded, setExpanded] = useState(isActive);
@@ -58,31 +82,31 @@ export const SidebarBrain = memo(function SidebarBrain({
         <Link
           href="/brain/memory"
           className={cn(
-            "w-full h-10 flex items-center justify-center rounded-xl transition-all duration-150",
+            "w-full h-10 flex items-center justify-center rounded-lg transition-all duration-150",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="智慧大脑"
+          title={t("nav.brain.label")}
           onPointerEnter={() => prewarm("/brain/memory")}
           onFocus={() => prewarm("/brain/memory")}
         >
-          <Brain className={cn("size-[18px]", isActive && "text-[#6D5EF9]")} />
+          <Brain className={cn("size-[18px]", isActive && "text-brand")} />
         </Link>
       ) : (
         <button
           type="button"
           onClick={toggleExpanded}
           className={cn(
-            "w-full flex items-center gap-3 rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
+            "w-full flex items-center gap-3 rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title="智慧大脑控制面"
+          title={t("nav.brain.desc")}
         >
-          <Brain className={cn("size-[18px] shrink-0", isActive && "text-[#6D5EF9]")} />
-          <span className="truncate flex-1 text-left">智慧大脑</span>
+          <Brain className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
+          <span className="truncate flex-1 text-left">{t("nav.brain.label")}</span>
           <span
             className={cn(
               "shrink-0 flex items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
@@ -103,9 +127,12 @@ export const SidebarBrain = memo(function SidebarBrain({
       >
         <div className="min-h-0">
           <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/40 pl-2">
-            {brainNav.map((child) => {
+            {/* §L.18：协作看版入口已从侧栏收回至【设置 → 智能体与集成】分组，
+                合适时再提炼为独立分区；本块暂保留以便回滚 */}
+
+            {visibleBrainNav.map((child) => {
               const ChildIcon = child.icon;
-              const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
+              const isChildActiveState = isChildActive(child.href);
               return (
                 <Link
                   key={child.href}
@@ -114,7 +141,7 @@ export const SidebarBrain = memo(function SidebarBrain({
                   onFocus={() => prewarm(child.href)}
                   className={cn(
                     "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
-                    isChildActive
+                    isChildActiveState
                       ? "bg-accent/80 text-foreground font-semibold"
                       : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                   )}
@@ -122,10 +149,10 @@ export const SidebarBrain = memo(function SidebarBrain({
                   <ChildIcon
                     className={cn(
                       "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isChildActive ? "text-[#6D5EF9]" : "text-muted-foreground",
+                      isChildActiveState ? "text-brand" : "text-muted-foreground",
                     )}
                   />
-                  <span className="truncate flex-1 text-left">{child.label}</span>
+                  <span className="truncate flex-1 text-left">{childLabels[child.href] ?? child.label}</span>
                 </Link>
               );
             })}

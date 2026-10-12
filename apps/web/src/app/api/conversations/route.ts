@@ -10,7 +10,9 @@ import { writeAgentLog } from "@/lib/server/agent-log"
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
-    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { updatedAt: "desc" }, include: { _count: { select: { messages: true } } } })
+    // 关键修复：按 userId 隔离，每个用户只能看到自己创建的对话（数据主权原则）
+    // 性能修复（2026-09-03）：列表无分页会随历史增长无限膨胀，按最近更新截取前 100 条
+    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) }, orderBy: { updatedAt: "desc" }, take: 100, include: { _count: { select: { messages: true } } } })
 
     // ETag：基于记录数 + 最新 updatedAt，计算代价极低（无需序列化整个列表）
     const latestUpdatedAt = conversations[0]?.updatedAt?.toISOString() ?? "empty"
@@ -33,23 +35,37 @@ export async function POST(request: Request) {
     const parsed = validateBody(rawBody, ConversationCreateSchema)
     if (parsed instanceof Response) return parsed; const { title, projectId, initialMessage, messages } = parsed
     const conversationId = crypto.randomUUID(); const actor = await actorFromSession()
-    const messagesWithId = messages?.map((m: any) => ({ id: crypto.randomUUID(), role: m.role, content: m.content, trace: m.trace }))
+    const messagesWithId = messages?.map((m) => ({ id: crypto.randomUUID(), role: m.role, content: m.content, trace: m.trace, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null }))
     const conversation = await auditedWrite({ actor, action: "conversation.create", targetType: "conversation", targetId: conversationId, riskLevel: "low", automationLevel: "L2", triggeredBy: "user", workspaceId: ctx.workspaceId, detail: `创建对话: ${title}` }, async () => {
-      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m: any) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
+      // 关键修复：创建对话时必须设置 userId，实现用户级数据隔离
+      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, userId: ctx.userId!, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content, taskId: m.taskId ?? null, workflowRunId: m.workflowRunId ?? null, traceId: m.traceId ?? null })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
       return created
-    }, { onSuccess: (c: any) => ({ detail: `对话已创建: ${c.id}` }) })
+    }, { onSuccess: (c) => ({ detail: `对话已创建: ${c.id}` }) })
     if (messagesWithId) {
       for (const m of messagesWithId) {
-        if (m.trace) {
+        if (m.trace?.traceId) {
+          // ReasoningTrace.traceId 是 @unique；同 traceId 在多轮持久化（pending 重放 / SSE 重连重发）
+          // 中可能重复到达，改用 upsert 保证幂等，避免唯一键冲突导致整条消息丢失。
           try {
-            await prisma.reasoningTrace.create({ data: { traceId: m.trace.traceId, conversationId, messageId: m.id, workspaceId: ctx.workspaceId, steps: m.trace.steps, totalDurationMs: m.trace.totalDurationMs || null } })
+            await prisma.reasoningTrace.upsert({
+              where: { traceId: m.trace.traceId },
+              create: { traceId: m.trace.traceId, conversationId, messageId: m.id, workspaceId: ctx.workspaceId, steps: m.trace.steps, totalDurationMs: m.trace.totalDurationMs || null },
+              update: {},
+            })
           } catch (traceErr) {
             logger.warn(`[conversations] 保存 reasoningTrace 失败 (非致命错误):`, { error: traceErr instanceof Error ? traceErr.message : String(traceErr) })
           }
         }
       }
     }
-    void writeAgentLog({ source: "conversation", taskName: "对话创建", status: "success", duration: elapsed(), detail: conversation.title, riskLevel: "low" })
+    void writeAgentLog({ workspaceId: ctx.workspaceId, source: "conversation", taskName: "对话创建", status: "success", duration: elapsed(), detail: conversation.title, riskLevel: "low" })
     return successResponse({ conversation }, 201)
-  } catch (error) { if (error instanceof ForbiddenError) return errorResponse(error.message, 403); logger.error('POST /api/conversations: 失败', { error: error instanceof Error ? error.message : error }); return errorResponse("服务器内部错误") }
+  } catch (error) {
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403);
+    logger.error('POST /api/conversations: 失败', { error: error instanceof Error ? error.message : error, stack: error instanceof Error ? error.stack : undefined });
+    // CLAUDE.md §14.4：三段式错误，至少在非生产环境暴露原始原因便于排查；
+    // 生产环境仍隐藏真实异常，避免泄露内部细节。
+    const isProd = process.env.NODE_ENV === "production";
+    return errorResponse(isProd ? "服务器内部错误" : `服务器内部错误：${error instanceof Error ? error.message : String(error)}`)
+  }
 }

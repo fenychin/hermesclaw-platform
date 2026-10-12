@@ -1,0 +1,19 @@
+# P1-9 修复：conn-whatsapp connector stub
+connectorId: conn-whatsapp
+displayName: WhatsApp Bulk Sender
+description: 外贸 WhatsApp 消息批量发送连接器，用于快速触达海外客户
+category: 即时通讯
+provider: whatsapp-business-api
+authType: oauth2
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - contact.phone.read
+  - message.send.write
+  - template.send.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

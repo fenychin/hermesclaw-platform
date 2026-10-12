@@ -26,13 +26,14 @@ describe("ADAPTER_CONFIG useMock", () => {
     expect(config.openclaw.useMock).toBe(false);
   });
 
-  it("开发环境默认启用 Mock", async () => {
+  it("开发环境默认不启用 Mock（P0-002：需显式 HERMES_USE_MOCK=true）", async () => {
     process.env.NODE_ENV = "development";
     delete process.env.HERMES_USE_MOCK;
     delete process.env.OPENCLAW_USE_MOCK;
     const config = await loadConfig();
-    expect(config.hermes.useMock).toBe(true);
-    expect(config.openclaw.useMock).toBe(true);
+    // P0-002: 非生产环境默认 false，需显式设置 'true' 才启用
+    expect(config.hermes.useMock).toBe(false);
+    expect(config.openclaw.useMock).toBe(false);
   });
 
   it("开发环境显式关闭 Mock 应生效", async () => {

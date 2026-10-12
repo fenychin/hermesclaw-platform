@@ -1,8 +1,8 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { checkAutomationGate } from '@/lib/server/guardrail'
-import { installPack, listInstalledPacks, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError } from '@/lib/server/industry-pack-loader'
+import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError, PackAssetConflictError } from '@/lib/server/industry-pack-loader'
 // P1-7 修复（AGENTS.md §2.3）：compilePackManifest 迁移至 Industry Pack SDK 层
-import { compilePackManifest, clearCache } from '@hermesclaw/industry-pack-sdk'
+import { compilePackManifest, clearCache } from '@orrix/agent-os/sdk'
 import type { WorkspaceContext } from '@/lib/workspace'
 
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
@@ -26,9 +26,20 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     const result = await installPack(manifest, ctx.workspaceId, ctx.userId || "system")
     return ApiResponse.ok(result)
   } catch (error) {
-    if (error instanceof PackAlreadyInstalledError) return ApiResponse.error(error.message, 409)
+    // 幂等处理：已安装时返回当前安装记录，而不是 409 错误
+    // —— 解决"安装失败但实际已安装"的不一致体验：
+    //   第一次安装可能因网络波动/Fast Refresh 导致前端收到错误，
+    //   但后端实际已完成安装。重试时返回成功，前端显示"已安装"。
+    if (error instanceof PackAlreadyInstalledError) {
+      const body = await request.clone().json().catch(() => ({}))
+      const packId = body.packId || body.id
+      const existing = await getPackInstallation(packId, ctx.workspaceId)
+      return ApiResponse.ok(existing)
+    }
     if (error instanceof PackManifestInvalidError) return ApiResponse.error(error.message, 400)
     if (error instanceof PackDependencyNotMetError || error instanceof PackCoreVersionIncompatibleError) return ApiResponse.error(error.message, 400)
+    // P0-1 修复：安装期资产冲突（同名 Skill 与 workspace 现有 CUSTOM/BUILTIN 资产冲突）fail-fast → 409
+    if (error instanceof PackAssetConflictError) return ApiResponse.error(error.message, 409)
     return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500)
   }
 }, 'ADMIN')

@@ -10,7 +10,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ProposalStatus } from "@hermesclaw/event-contracts";
+import type { ProposalStatus } from "@orrix/agent-os/event-contracts";
 
 /** 移动端审批卡片（UI 展示用，非合约层 HarnessProposal） */
 interface MobileApprovalCard {
@@ -134,7 +134,7 @@ export default function MobileApprovalsPage() {
       ? proposals
       : proposals.filter((p) => p.status === filter);
 
-  const pendingCount = proposals.filter((p) => p.status === "pending").length;
+  const pendingCount = proposals.filter((p) => p.status === "draft" || p.status === "pending").length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -204,7 +204,7 @@ export default function MobileApprovalsPage() {
                 key={proposal.id}
                 type="button"
                 className={cn(
-                  "bg-card rounded-2xl p-4 text-left w-full",
+                  "bg-card rounded-lg p-4 text-left w-full",
                   "border border-border/50 transition-colors",
                   "active:bg-accent touch-manipulation",
                 )}
@@ -213,7 +213,7 @@ export default function MobileApprovalsPage() {
                 <div className="flex items-start gap-3 mb-3">
                   <div
                     className={cn(
-                      "shrink-0 rounded-xl p-2",
+                      "shrink-0 rounded-md p-2",
                       proposal.riskLevel === "high"
                         ? "bg-danger/10"
                         : proposal.riskLevel === "medium"
@@ -258,7 +258,7 @@ export default function MobileApprovalsPage() {
                 </div>
 
                 {/* 变更清单 */}
-                <div className="bg-accent/50 rounded-xl p-3 mb-3">
+                <div className="bg-accent/50 rounded-lg p-3 mb-3">
                   <p className="text-muted-foreground text-[10px] font-medium mb-1.5 uppercase tracking-wider">
                     变更内容
                   </p>
@@ -266,10 +266,10 @@ export default function MobileApprovalsPage() {
                     {proposal.changes.map((change, idx) => (
                       <li
                         key={idx}
-                        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0"
                       >
                         <ArrowUpRight className="size-3 text-primary shrink-0" />
-                        {change}
+                        <span className="break-words">{change}</span>
                       </li>
                     ))}
                   </ul>
@@ -298,27 +298,28 @@ export default function MobileApprovalsPage() {
                 </div>
 
                 {/* 待审批状态下显示快捷操作按钮 */}
-                {proposal.status === "pending" && (
+                {(proposal.status === "draft" || proposal.status === "pending") && (
                   <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border/50">
+                    {/* P2-6 修复：移动端审批按钮暂未接入 API，禁用避免误导用户 */}
                     <button
                       type="button"
+                      disabled
                       onClick={(e) => {
                         e.stopPropagation();
-                        // TODO: 驳回逻辑
                       }}
-                      className="flex-1 bg-danger/10 text-danger rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center active:bg-danger/20 transition-colors touch-manipulation"
+                      className="flex-1 bg-danger/10 text-danger/50 rounded-md py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
-                      驳回
+                      驳回（暂未开放）
                     </button>
                     <button
                       type="button"
+                      disabled
                       onClick={(e) => {
                         e.stopPropagation();
-                        // TODO: 通过逻辑
                       }}
-                      className="flex-1 bg-success/10 text-success rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center active:bg-success/20 transition-colors touch-manipulation"
+                      className="flex-1 bg-success/10 text-success/50 rounded-md py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
-                      批准
+                      批准（暂未开放）
                     </button>
                   </div>
                 )}

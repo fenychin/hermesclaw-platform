@@ -1,0 +1,86 @@
+# order-push-v1 ScenarioPack — 订单推进场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: order-push-v1
+version: "1.0.0"
+name: "订单推进 v1"
+description: >
+  监控订单进度并在关键节点（备料/排产/验货/出运）自动生成提醒任务，
+  降低延期风险。
+
+entrypoint: workflow
+entrypointId: order-push
+
+requiredWorkflows:
+  - order-push
+requiredSkills:
+  - project-space
+  - result-first-delivery
+requiredAgents:
+  - agent-007
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: false   # 仅生成内部提醒任务，不对外发送
+
+tokenPolicy:
+  maxRealLlmCalls: 3
+  allowedLlmNodeIds:
+    - n1-status
+    - n2-check
+  contextBudget: 4000
+
+inputSchema:
+  type: object
+  required:
+    - order_no
+  properties:
+    order_no:
+      type: string
+      title: "订单号"
+      description: "需推进监控的订单编号"
+      ui:widget: text
+    current_stage:
+      type: string
+      title: "当前阶段"
+      description: "订单当前所处阶段（备料/排产/验货/出运）"
+      ui:widget: text
+
+displaySchema:
+  title: "订单推进"
+  summary: >
+    定期快照订单状态，自动检查关键节点并生成提醒任务，
+    确保备料、排产、验货、出运按期推进。
+  steps:
+    - id: "input"
+      title: "输入订单信息"
+      description: "填写订单号与当前阶段"
+      order: 1
+    - id: "status"
+      title: "订单状态快照"
+      description: "记录订单当前进度"
+      order: 2
+    - id: "check"
+      title: "关键节点检查"
+      description: "自动检查是否临近关键节点"
+      order: 3
+    - id: "remind"
+      title: "生成提醒任务"
+      description: "为风险节点生成跟进提醒"
+      order: 4
+
+evaluationSchema:
+  type: object
+  properties:
+    reminderUsefulness:
+      type: number
+      description: "提醒任务有效性评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - order
+  - supply-chain
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

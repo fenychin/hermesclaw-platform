@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkflowNode, WorkflowEdge } from "@/lib/server/workflow/dag-types";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ---- 类型定义 ----
 
@@ -53,7 +54,7 @@ async function generateWorkflowApi(
   intent: string,
   industryContext: string,
 ): Promise<GenerateResult> {
-  const res = await fetch("/api/workflows/generate", {
+  const res = await fetchWithWorkspace("/api/workflows/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ intent, industryContext }),
@@ -81,7 +82,7 @@ function NodePreviewCard({ node, index }: { node: WorkflowNode; index: number })
   return (
     <div
       className={cn(
-        "bg-card rounded-xl border border-border p-3.5",
+        "bg-card rounded-lg border border-border p-3.5",
         "hover:border-primary/30 transition-colors duration-150",
       )}
     >
@@ -192,7 +193,7 @@ export function WorkflowGeneratorPanel() {
   const result = mutation.data;
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-5 space-y-4">
+    <div className="bg-card rounded-lg border border-border p-5 space-y-4">
       {/* ---- 标题 ---- */}
       <div className="flex items-center gap-2.5">
         <div className="bg-primary/10 rounded-lg p-1.5">
@@ -217,7 +218,7 @@ export function WorkflowGeneratorPanel() {
           onKeyDown={handleKeyDown}
           placeholder="描述您需要的工作流，例如：当收到新询盘时，先对客户背景做分析，再根据分析结果自动评分，高分客户生成开发信草稿……"
           className={cn(
-            "w-full bg-background border border-border rounded-xl px-3.5 py-2.5",
+            "w-full bg-background border border-border rounded-lg px-3.5 py-2.5",
             "text-foreground text-sm placeholder:text-hint",
             "focus:outline-none focus:border-primary/60 transition-colors",
             "resize-none",
@@ -229,8 +230,8 @@ export function WorkflowGeneratorPanel() {
           onClick={handleGenerate}
           disabled={!intent.trim() || mutation.isPending}
           className={cn(
-            "w-full flex items-center justify-center gap-2 py-2.5 rounded-xl",
-            "bg-primary text-white text-sm font-medium",
+            "w-full flex items-center justify-center gap-2 py-2.5 rounded-lg",
+            "bg-primary text-primary-foreground text-sm font-medium",
             "hover:bg-primary/90 active:scale-[0.99] transition-all",
             "disabled:opacity-50 disabled:cursor-not-allowed",
           )}
@@ -251,7 +252,7 @@ export function WorkflowGeneratorPanel() {
 
       {/* ---- 错误提示 ---- */}
       {mutation.isError && (
-        <div className="flex items-start gap-2 bg-danger/10 rounded-xl p-3">
+        <div className="flex items-start gap-2 bg-danger/10 rounded-lg p-3">
           <AlertCircle className="size-4 text-danger mt-0.5 shrink-0" />
           <p className="text-danger text-xs leading-relaxed">
             {mutation.error instanceof Error
@@ -303,7 +304,7 @@ export function WorkflowGeneratorPanel() {
           <MetadataCard metadata={result.metadata} />
 
           {/* 提示：需人工审核 */}
-          <div className="flex items-start gap-2 bg-warning/10 rounded-xl p-3">
+          <div className="flex items-start gap-2 bg-warning/10 rounded-lg p-3">
             <AlertCircle className="size-3.5 text-warning mt-0.5 shrink-0" />
             <p className="text-warning text-xs leading-relaxed">
               此工作流状态为「草稿」，需在管理后台完成 Review

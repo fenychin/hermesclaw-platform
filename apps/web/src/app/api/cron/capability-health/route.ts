@@ -6,18 +6,13 @@ import {
 } from '@/lib/server/capability-registry'
 import { logger } from '@/lib/logger'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(request: Request) {
-  // 1. 验证 CRON_SECRET (回退 dev_secret 防止空密钥绕过)
-  const authHeader = request.headers.get('authorization')
-  const cronSecret = process.env.CRON_SECRET || 'dev_secret'
-
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
-      { status: 401 }
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   try {
     // ─── 原有逻辑：基于 UsageLog 的健康度刷新 ───
@@ -32,7 +27,7 @@ export async function GET(request: Request) {
     // 在 cron 上下文中，RuntimePoolManager 仅在 app 内存中存在（非独立进程），
     // 因此此处 resolveCapabilityBinding 不传入 runtimePoolManager，
     // 依赖 Prisma RuntimeBinding 记录的完整性做降级判断。
-    let bindingHealthStats = { checked: 0, degraded: 0, unresolved: 0 }
+    const bindingHealthStats = { checked: 0, degraded: 0, unresolved: 0 }
 
     try {
       // 遍历所有 workspace 的绑定记录（通过 CapabilityVersion 反向获取 workspace 列表）
@@ -109,7 +104,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh completed. Stats: ${JSON.stringify(stats)}. Binding health: ${JSON.stringify(bindingHealthStats)}`,
       riskLevel: 'low',
-      workspaceId: 'system'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return NextResponse.json({
@@ -117,7 +112,7 @@ export async function GET(request: Request) {
       ...stats,
       bindingHealth: bindingHealthStats,
     })
-  } catch (error: any) {
+  } catch (error) {
     logger.error('CRON capability-health: execution failed', {
       service: 'cron-capability-health',
       action: 'cron.capability-health.failed',
@@ -134,7 +129,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: 'medium',
-      workspaceId: 'system'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
     const msg = error instanceof Error ? error.message : '未知错误'
     return NextResponse.json(
@@ -156,28 +151,36 @@ async function listBoundCapabilitiesWithWorkspaces(): Promise<
 > {
   const { prisma } = await import('@/lib/prisma')
 
-  const bindings = await prisma.runtimeBinding.findMany()
+  // 性能修复（2026-09-03）：原先无界 findMany + 循环内逐条 findFirst（N+1），
+  // 随租户×能力数量线性增长。现改为：绑定表设扫描上限 + 存在性校验合并为单条 OR 批量查询。
+  const MAX_BINDINGS_SCAN = 1000
+  const bindings = await prisma.runtimeBinding.findMany({ take: MAX_BINDINGS_SCAN })
 
-  // 对每个绑定验证其 capability 是否仍存在
+  const existingCaps = bindings.length
+    ? await prisma.capabilityVersion.findMany({
+        where: {
+          OR: bindings.map((b) => ({
+            capabilityId: b.capabilityKey,
+            workspaceId: b.workspaceId,
+            status: { in: ['active', 'deprecated'] },
+          })),
+        },
+        select: { capabilityId: true, workspaceId: true },
+      })
+    : []
+  const existingKeys = new Set(existingCaps.map((c) => `${c.workspaceId}::${c.capabilityId}`))
+
   const results: Array<{ capabilityKey: string; workspaceId: string; bindingId: string; runtimeId: string | null }> = []
 
   for (const b of bindings) {
-    const cap = await prisma.capabilityVersion.findFirst({
-      where: {
-        capabilityId: b.capabilityKey,
-        workspaceId: b.workspaceId,
-        status: { in: ['active', 'deprecated'] }
-      }
+    if (!existingKeys.has(`${b.workspaceId}::${b.capabilityKey}`)) continue
+    const policy = b.routingPolicy as Record<string, unknown> | null
+    results.push({
+      capabilityKey: b.capabilityKey,
+      workspaceId: b.workspaceId,
+      bindingId: b.bindingId,
+      runtimeId: (policy?.runtimeId as string) ?? null,
     })
-    if (cap) {
-      const policy = b.routingPolicy as Record<string, unknown> | null
-      results.push({
-        capabilityKey: b.capabilityKey,
-        workspaceId: b.workspaceId,
-        bindingId: b.bindingId,
-        runtimeId: (policy?.runtimeId as string) ?? null,
-      })
-    }
   }
 
   return results

@@ -9,7 +9,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { validateBody } from "@/lib/server/validators"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { HarnessSpecGenerateSchema } from "@hermesclaw/event-contracts"
+import { HarnessSpecGenerateSchema } from "@orrix/agent-os/event-contracts"
 import { generateHarnessSpec } from "@/lib/server/harness/harness-spec-generator"
 import { prisma } from "@/lib/prisma"
 import { callLlmText } from "@/lib/server/llm-provider"
@@ -25,7 +25,7 @@ function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
     return callLlmText({
       provider: "deepseek",
-      model: "deepseek-chat",
+      model: "deepseek-v4-flash-vision-exp",
       systemPrompt,
       userPrompt,
     })

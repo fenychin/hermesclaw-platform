@@ -48,7 +48,7 @@ export class PanelErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="border border-destructive/20 bg-destructive/5 rounded-xl p-4 space-y-2">
+        <div className="border border-destructive/20 bg-destructive/5 rounded-lg p-4 space-y-2">
           <div className="flex items-center gap-2 text-destructive text-xs">
             <AlertCircle className="size-3.5 shrink-0" />
             <span className="font-medium">{this.props.title} 加载异常</span>

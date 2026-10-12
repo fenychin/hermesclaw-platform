@@ -1,35 +1,311 @@
 name: CI — 测试与边界检查
 on: [push, pull_request]
 
+# D-P0-6 修复：添加 concurrency group，同 PR 多次 push 时取消旧的运行
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# FIND-04 修复（2026-09-07）：全部第三方 Action 按 commit SHA 锁定——tag/分支引用可被
+# 上游仓库覆盖或劫持，SHA 不可变；版本升级改由 dependabot（.github/dependabot.yml）
+# 以 PR 形式提议、经评审合入。服务容器镜像同样按 registry digest 锁定（floating tag
+# 每次拉取内容可变，供应链不可控）。
+
 jobs:
   # ── 三域边界检查 ────────────────────────────────
   domain-boundary:
     name: 三域边界检查
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
-          node-version: 20
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
-      - name: 验证契约包零运行时依赖
+      # RT-501 行业无关性检查：底座 4 包禁止硬编码行业语义
+      # （2026-08-24 豁免清单已清零删除，达成零豁免终态，实施记录见 docs/phase-1-5-coupling-fix-plan.md）
+      - run: pnpm check:industry-agnostic
+      # RT-505 底座独立打包检查：@orrix/agent-os（kernel/SDK/adapter）禁止依赖 apps/web 与 Next.js，
+      # 保证底座可独立打包发布为 npm 包（实施记录见 docs/pack-runtime-context-design.md）
+      - run: pnpm check:base-standalone
+      - name: 验证伞包自包含（无 @hermesclaw 私有依赖）
         run: |
-          cd packages/event-contracts
-          node -e "const pkg=require('./package.json'); const deps=Object.keys(pkg.dependencies||{}); if(deps.filter(d=>d!=='zod').length>0) { console.error('❌ event-contracts 有非 zod 依赖！'); process.exit(1); } console.log('✅ 契约包依赖检查通过')"
+          cd packages/agent-os
+          node -e "const pkg=require('./package.json'); const deps=Object.keys({...pkg.dependencies,...pkg.peerDependencies}); if(deps.some(d=>d.startsWith('@hermesclaw/'))) { console.error('❌ @orrix/agent-os 仍依赖 @hermesclaw/* 私有作用域！'); process.exit(1); } console.log('✅ @orrix/agent-os 自包含检查通过')"
+
+  # ── D-P0-6 修复：TypeScript 类型检查 ────────────────────────────────
+  typecheck:
+    name: TypeScript 类型检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  # ── D-P0-6 修复：ESLint 检查 ────────────────────────────────
+  lint:
+    name: ESLint 检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      # 基线 diff：apps/web 历史 no-explicit-any 债走基线（EX-LINT-001），其他包必须 0 error
+      - run: node scripts/lint-baseline-check.mjs
+
+  # ── D-P0-6 修复：Next.js 生产构建验证 ────────────────────────────────
+  build:
+    name: Next.js 生产构建
+    runs-on: ubuntu-latest
+    env:
+      # 构建需要 DATABASE_URL 才能 prisma generate，使用占位符
+      DATABASE_URL: "postgresql://placeholder:placeholder@localhost:5432/placeholder"
+      AUTH_SECRET: "ci-build-secret-not-used-in-runtime"
+      NODE_ENV: "production"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: Build (turbo：先构建 workspace 依赖再 next build)
+        run: pnpm build
+      - name: 上传构建产物（失败诊断用）
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-logs
+          path: |
+            apps/web/.next/build-manifest.json
+            apps/web/tsc-full.txt
+          retention-days: 7
 
   # ── 全局测试 ─────────────────────────────────────
   test:
     name: 全局测试 (vitest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
         with:
-          node-version: 20
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  # ── G1+G2 Release Gate: Fresh PG Migration + Full Vitest ──
+  # 关闭 EX-6(G1)→ EX-1(G2)→ EX-2/3/4(顺带)
+  # 依赖:docker/test/docker-compose.test.yml + scripts/verification/g1-fresh-migration.mjs
+  release-gate-g1-g2:
+    name: G1 Fresh PG + G2 Full Vitest (Release Gate)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # FIND-04 修复（2026-09-07）：按 digest 锁定 postgres:15-bookworm（多架构 index），
+        # 防止 floating tag 背后的镜像内容变更
+        image: postgres:15-bookworm@sha256:5d1d70e254e3c5d7d76847a9deebb18478cd518df37abf6b278d4bdb1fe5d96c
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # ── G1: Fresh PG Migration Smoke (关闭 EX-6) ──
+      - name: G1.1 prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: G1.2 prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy
+      - name: G1.3 prisma migrate status (无 drift)
+        run: pnpm -F @hermesclaw/web exec prisma migrate status
+      - name: G1.4 fresh PG smoke (8 对象写入 + SQL JOIN)
+        run: node scripts/verification/g1-fresh-migration.mjs
+
+      # ── G2: Full Vitest with PG (关闭 EX-1 + EX-2/3/4) ──
+      - name: G2 apps/web full vitest
+        run: pnpm -F @hermesclaw/web test
+        env:
+          OPENCLAW_USE_MOCK: "true"
+
+      # ── G1.5: migration rollback 策略验证 ──
+      # forward-fix 策略:prisma migrate resolve --rolled-back 仅改状态
+      # 真正回滚用新 forward-fix migration(release owner + DBA 双签)
+      - name: G1.5 rollback 策略验证
+        run: |
+          echo "rollback 策略:forward-fix migration(不可逆 migration 需 release owner + DBA 双签 + 备份 + 恢复演练)"
+          echo "prisma migrate resolve --rolled-back 仅改状态,不回滚 schema"
+
+  # ── M6 注入③：内容工厂 E2E 全链路入 CI ──
+  # 覆盖：fixtures 幂等种子 → NextAuth 真实登录（三身份）→ 行业包/模板五禁 →
+  #       locale 注入（campaign.locale → language_rule 编译留证）→ brief/脚本审批链 →
+  #       发布门禁（异人审批）→ mock-publish → CSV 归因 → RBAC → UI 冒烟
+  # 生产构建 + next start 回环验证，不依赖任何 mock 开关：
+  #   - 脚本链路默认注入 mockScriptProvider（script-factory-service.ts provider 默认值）
+  #   - 本 spec 不触发图像/语音/视频真实供应商调用（素材由 seed 直接落库）
+  #   - verifyRequiredEnv 生产必需项用占位值满足（E2E 链路不真实调用这些凭据）
+  e2e-content-factory:
+    name: 内容工厂 E2E (prod build + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # FIND-04：与 release-gate-g1-g2 同一 digest 锁定镜像（floating tag 供应链不可控）
+        image: postgres:15-bookworm@sha256:5d1d70e254e3c5d7d76847a9deebb18478cd518df37abf6b278d4bdb1fe5d96c
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      # verifyRequiredEnv 生产 fail-fast 必需项（CI 占位值）
+      ANTHROPIC_API_KEY: ci-e2e-placeholder
+      DEEPSEEK_API_KEY: ci-e2e-placeholder
+      AUTH_SECRET: ci-e2e-content-factory-secret-0123456789abcdef
+      GOOGLE_CLIENT_ID: google-oauth-not-configured
+      GOOGLE_CLIENT_SECRET: google-oauth-not-configured
+      TURNSTILE_SECRET_KEY: ci-e2e-placeholder
+      INVITE_DEFAULT_PASSWORD: ci-e2e-invite-pass
+      INVITE_RECIPIENT_KEY: ci-e2e-invite-recipient-key-0123456789abcdef
+      # localhost http 回环：NextAuth 信任 Host + 关闭 Secure cookie（auth.ts 显式支持的部署开关）
+      AUTH_TRUST_HOST: "true"
+      AUTH_COOKIE_SECURE: "false"
+      BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # ── Schema 就绪（与 G1 同序）──
+      - name: prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy
+
+      # ── 生产构建 + 起服（E2E 目标进程）──
+      - name: pnpm build
+        run: pnpm build
+      - name: Playwright 安装 chromium（含系统依赖）
+        run: pnpm -F @hermesclaw/web exec playwright install --with-deps chromium
+      - name: 启动生产 server 并等待就绪
+        run: |
+          nohup pnpm -F @hermesclaw/web start > /tmp/next-e2e-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000/; then
+              echo "server ready (attempt $i)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::server 120s 内未就绪"
+          cat /tmp/next-e2e-server.log
+          exit 1
+
+      # ── M6 E2E（fixtures 种子由 spec beforeAll 幂等执行）──
+      - name: 内容工厂 E2E (chromium-content-factory)
+        run: pnpm -F @hermesclaw/web e2e:content-factory
+
+      - name: 上传 E2E 失败证据（trace/screenshot/video）
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-content-factory-artifacts
+          path: apps/web/test-results/playwright/
+          retention-days: 7
+
+  # ── 凭据扫描（防明文密码/密钥/生产 SSH 命令入历史）──
+  # 2026-08-13 事故复盘：public 仓库曾泄露生产密码，接入 gitleaks 阻断复发
+  secret-scan:
+    name: 凭据扫描 (gitleaks)
+    runs-on: ubuntu-latest
+    # gitleaks-action 在 PR 事件需读取 PR commits（/pulls/{n}/commits），缺 pull-requests: read 会 403
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── FIND-04 修复（2026-09-07）：依赖漏洞审计门禁 ──
+  # 门禁等级：--audit-level=high（critical/high 阻断合并与发布；moderate/low 仅输出不阻断，
+  # 避免噪声疲劳）。审计只需 pnpm-lock.yaml，无需 node_modules 安装，秒级完成。
+  # 显式 --registry=npmjs：CI runner 默认即官方源，此处显式声明以防组织/全局 npmrc
+  # 注入镜像源（部分镜像无 audit 端点，会假失败）。
+  dependency-audit:
+    name: 依赖漏洞审计 (pnpm audit ≥high 阻断)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+          cache: 'pnpm'
+      - name: pnpm audit（critical/high 阻断）
+        run: pnpm --registry=https://registry.npmjs.org audit --audit-level=high

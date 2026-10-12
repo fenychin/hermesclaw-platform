@@ -12,8 +12,12 @@
 import { prisma } from "@/lib/prisma";
 import { serializeConnector } from "@/lib/api-utils";
 import type { Connector, ConnectorHealth, ConnectorLease } from "@/types";
-import type { ActionReceipt } from "@hermesclaw/event-contracts";
+import type { ActionReceipt } from "@orrix/agent-os/event-contracts";
 import { randomUUID } from "crypto";
+import { normalizeConnectorHealth } from "@/lib/server/connector-automation";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { CONNECTOR_LEASE_CONTRACT_VERSION } from "@/lib/server/contract-versions";
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
 
 export interface ConnectorsDeps {
   prisma: typeof prisma;
@@ -358,12 +362,24 @@ export async function acquireLease(params: {
       status,
       grantedAt: new Date(),
       expiresAt,
-      version: "1.0.0",
+      version: CONNECTOR_LEASE_CONTRACT_VERSION,
       traceId,
       approvalSnapshotId,
       policySnapshotVersion,
     },
   });
+
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.acquire",
+    targetType: "connector-lease",
+    targetId: leaseId,
+    detail: `租约授予: connector=${connectorId}, scope=${scope.join(",")}, maxRisk=${maxRiskLevel}, ttl=${ttlMinutes}m`,
+    riskLevel: maxRiskLevel === "high" || maxRiskLevel === "critical" ? "high" : "low",
+    workspaceId,
+    traceId: traceId ?? undefined,
+  }).catch(() => {})
 
   return mapLeaseRow(row);
 }
@@ -377,6 +393,17 @@ export async function releaseLease(leaseId: string): Promise<ConnectorLease | nu
     where: { leaseId },
     data: { status: "revoked" },
   });
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.release",
+    targetType: "connector-lease",
+    targetId: leaseId,
+    detail: `租约释放: connector=${existing.connectorId}`,
+    riskLevel: "low",
+    workspaceId: existing.workspaceId,
+    traceId: existing.traceId ?? undefined,
+  }).catch(() => {})
   return mapLeaseRow(row);
 }
 
@@ -393,6 +420,16 @@ export async function revokeAllLeases(
     },
     data: { status: "revoked" },
   });
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.revoke_all",
+    targetType: "connector-lease",
+    targetId: connectorId,
+    detail: `批量吊销租约: connector=${connectorId}, count=${result.count}`,
+    riskLevel: "medium",
+    workspaceId,
+  }).catch(() => {})
   return result.count;
 }
 
@@ -424,23 +461,74 @@ export function checkLeaseValid(
 }
 
 /** 自动清理过期租约（定时任务调用） */
-export async function expireStaleLeases(workspaceId: string): Promise<number> {
+export async function expireStaleLeases(
+  workspaceId?: string,
+): Promise<{ expired: number; scanned: number }> {
+  const now = new Date();
+  // §5.2 P0 修复（2026-07-13）：先扫后改 + 返回双计数
+  //   - scanned: 被查询到的过期候选租约（用于可观测性）
+  //   - expired: 实际 updateMany 影响行数（含 race-condition 中已被改的，updateMany 返回 count 是真实写入）
+  const staleLeases = await prisma.connectorLease.findMany({
+    where: {
+      status: "active",
+      expiresAt: { lt: now },
+      ...(workspaceId ? { workspaceId } : {}),
+    },
+    select: { leaseId: true, workspaceId: true, connectorId: true },
+  });
+
+  if (staleLeases.length === 0) {
+    return { expired: 0, scanned: 0 };
+  }
+
   const result = await prisma.connectorLease.updateMany({
     where: {
-      workspaceId,
       status: "active",
-      expiresAt: { lt: new Date() },
+      expiresAt: { lt: now },
+      ...(workspaceId ? { workspaceId } : {}),
     },
     data: { status: "expired" },
   });
-  return result.count;
+
+  // P0-16 修复：补 AuditLog（批量过期）
+  if (result.count > 0) {
+    void writeAuditLog({
+      actor: "system",
+      action: "lease.expire_stale",
+      targetType: "connector-lease",
+      targetId: "batch",
+      detail: `批量过期租约: expired=${result.count}, scanned=${staleLeases.length}`,
+      riskLevel: "low",
+      workspaceId: workspaceId ?? SYSTEM_WORKSPACE_ID,
+    }).catch(() => {})
+  }
+
+  return { expired: result.count, scanned: staleLeases.length };
+}
+
+/** ConnectorLease DB 行（mapLeaseRow 所需字段子集，兼容 Prisma 行） */
+interface ConnectorLeaseRow {
+  leaseId: string;
+  connectorId: string;
+  workspaceId: string;
+  taskId: string | null;
+  runtimeId: string;
+  grantedAt: Date | string;
+  expiresAt: Date | string;
+  scope: string | string[];
+  maxRiskLevel: string;
+  status: string;
+  version: string;
+  traceId: string | null;
+  approvalSnapshotId: string | null;
+  policySnapshotVersion: string | null;
 }
 
 /** DB 行 → ConnectorLease 前端类型 */
-function mapLeaseRow(row: any): ConnectorLease {
+function mapLeaseRow(row: ConnectorLeaseRow): ConnectorLease {
   let scope: string[] = [];
   try {
-    scope = typeof row.scope === "string" ? JSON.parse(row.scope) : row.scope ?? [];
+    scope = (typeof row.scope === "string" ? JSON.parse(row.scope) : row.scope) ?? [];
   } catch { /* keep default */ }
 
   return {
@@ -541,6 +629,8 @@ export async function getEnrichedConnectors(
       requiredAutomationLevel,
       leaseStatus,
       lastHeartbeatAt: c.lastHeartbeatAt?.toISOString(),
+      // §5.9：DB 老字段（healthy/degraded/down/unknown）→ UI 4 档枚举归一化
+      health: normalizeConnectorHealth(c.health, { status: c.status }),
       // ── 安全状态层字段：优先从 config JSON 读取，config=null 时启发式推断 ──
       authType: (configObj?.authType as Connector['authType']) ?? inferAuthType(c.category, c.name),
       riskLevel: (configObj?.riskLevel as Connector['riskLevel']) ?? inferRiskLevel(requiredAutomationLevel),

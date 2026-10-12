@@ -1,11 +1,15 @@
 /** 站点级常量配置 */
+import { BRAND } from "@/lib/branding";
+
 export const siteConfig = {
   /** 品牌名 */
-  name: "HermesClaw",
+  name: BRAND.product,
   /** 版本标识 */
   version: "v2",
   /** 一句话定位（PRD 17） */
-  tagline: "面向中小企业的 AI 数字员工基础平台",
+  tagline: BRAND.positioning,
+  /** 定位语 */
+  positioning: BRAND.tagline,
   /** 根路由默认落地页（PRD：新话题为超级入口） */
   defaultRoute: "/workspace/chat",
 } as const;

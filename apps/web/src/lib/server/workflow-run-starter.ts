@@ -5,10 +5,15 @@
  */
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { dispatchEnvelope, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
+import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import crypto from "crypto"
 
 const idempotencyMap = new Map<string, { taskId?: string; workflowRunId?: string; checkpointId?: string; status: 'running' | 'pending_approval'; timestamp: number }>()
@@ -18,7 +23,7 @@ export class StartWorkflowRunError extends Error {
 }
 export async function startAgentWorkflowRun(opts: {
   agentId: string
-  input: any
+  input: unknown
   idempotencyKey?: string
   workspaceId: string
   userId?: string
@@ -37,13 +42,24 @@ export async function startAgentWorkflowRun(opts: {
   if (!agent) throw new StartWorkflowRunError(404, "Agent not found", "NOT_FOUND")
   if (agent.status === 'rolled-back') throw new StartWorkflowRunError(409, "Agent 不可用 (rolled-back)", "AGENT_ROLLED_BACK")
 
-  let envelope: any
+  // P1-6 修复：从共享服务获取真实 active policy snapshot version，禁止硬编码 fallback
+  let policySnapshotVersion: string
+  try {
+    policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(opts.workspaceId)
+  } catch (err) {
+    if (err instanceof PolicySnapshotMissingError) {
+      throw new StartWorkflowRunError(400, `无 active policy snapshot，无法启动工作流: ${err.message}`, "POLICY_SNAPSHOT_MISSING")
+    }
+    throw new StartWorkflowRunError(500, `策略快照读取失败: ${err instanceof Error ? err.message : String(err)}`, "POLICY_SNAPSHOT_READ_FAILED")
+  }
+
+  let envelope: TaskEnvelope
   if (opts.actionType) {
     const taskId = opts.taskId || `task-${crypto.randomUUID()}`
     const workflowRunId = `run-${crypto.randomUUID()}`
     const idempotencyKey = opts.idempotencyKey || `idem-${crypto.randomUUID()}`
-    const automationLevel = (opts.automationLevel || agent.automationLevel || "L1") as any
-    const riskLevel = (opts.riskLevel || "low") as any
+    const automationLevel = (opts.automationLevel || agent.automationLevel || "L1") as 'L1' | 'L2' | 'L3' | 'L4'
+    const riskLevel = (opts.riskLevel || "low") as 'low' | 'medium' | 'high' | 'critical'
 
     envelope = {
       taskId,
@@ -52,25 +68,27 @@ export async function startAgentWorkflowRun(opts: {
       industryId: agent.industryId || "default",
       agentId: agent.id,
       actionType: opts.actionType,
-      input: opts.input,
+      input: opts.input as Record<string, unknown>,
       automationLevel,
       riskLevel,
       idempotencyKey,
       callbackTarget: "workflow-callback",
-      // P1-6 修复：从 agent.harnessVersion 获取真实策略快照版本，禁止硬编码（AGENTS.md §3.3 必备字段）
-      policySnapshotVersion: agent.harnessVersion || "v1.0.0",
+      // P1-6: policySnapshotVersion 来自共享服务，fail-closed
+      policySnapshotVersion,
       version: opts.version || "1.0",
     }
   } else {
     const hasHighRisk = typeof opts.input === "string" ? /发送|发信|邮件|email|删除|delete|修改|更新|update|高危|high/i.test(opts.input) : false
-    let riskLevel: any = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
+    const riskLevel: 'low' | 'medium' | 'high' | 'critical' = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
     const automationLevel = (agent.automationLevel || 'L2') as 'L1' | 'L2' | 'L3' | 'L4'
-    envelope = await parseIntentToTaskEnvelope(opts.input, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
+    envelope = await parseIntentToTaskEnvelope(opts.input as string, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
+    // P1-6: 确保 intent-service 返回的 envelope 也有真实 policySnapshotVersion
+    envelope.policySnapshotVersion = policySnapshotVersion
   }
 
   try { await validateTaskAutomationLevel(envelope, opts.userId || 'system') }
-  catch (err: any) {
-    if (err.name === 'GuardrailViolationError' || err.message?.includes('安全护栏拦截')) {
+  catch (err) {
+    if (err instanceof Error && (err.name === 'GuardrailViolationError' || err.message?.includes('安全护栏拦截'))) {
       const checkpoint = await prisma.approvalCheckpoint.findFirst({ where: { workflowRunId: envelope.workflowRunId, decision: 'pending' }, orderBy: { createdAt: 'desc' } })
       let checkpointId: string
       if (checkpoint) {
@@ -78,7 +96,7 @@ export async function startAgentWorkflowRun(opts: {
       } else {
         // P1-6 修复：移除 catch{} 吞错（AGENTS.md §3.5 禁止静默执行）；创建失败必须抛错，禁止返回伪造 checkpointId
         try {
-          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion: envelope.policySnapshotVersion ?? 'v1.0.0', expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
+          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH, riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion, expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
           checkpointId = created.checkpointId
         } catch (e) {
           throw new StartWorkflowRunError(500, `创建审批检查点失败: ${e instanceof Error ? e.message : String(e)}`, "CHECKPOINT_CREATE_FAILED")
@@ -95,7 +113,7 @@ export async function startAgentWorkflowRun(opts: {
   if (!workflow) workflow = await prisma.workflow.findFirst({ where: { workspaceId: opts.workspaceId } })
   if (!workflow) workflow = await prisma.workflow.create({ data: { id: `wf-auto-${crypto.randomUUID()}`, workspaceId: opts.workspaceId, name: agent.name || 'Auto', status: 'active', nodes: '[]', edges: '[]' } })
 
-  if (opts.idempotencyKey) { (envelope as any).input = { ...(envelope as any).input, idempotencyKey: opts.idempotencyKey } }
+  if (opts.idempotencyKey) { envelope.input = { ...envelope.input, idempotencyKey: opts.idempotencyKey } }
 
   const { run } = await dispatchEnvelope(
     {
@@ -117,12 +135,12 @@ export async function startAgentWorkflowRun(opts: {
       industryId: (envelope as Record<string, unknown>).industryId as string | null || null,
       agentId: opts.agentId || null,
       actionType: envelope.actionType || 'workflow',
-      input: envelope.input as any,
+      input: envelope.input as Prisma.InputJsonValue,
       automationLevel: envelope.automationLevel,
       riskLevel: envelope.riskLevel,
       idempotencyKey: opts.idempotencyKey || `task-${envelope.taskId}`,
       callbackTarget: envelope.callbackTarget || null,
-      policySnapshotVersion: envelope.policySnapshotVersion || '1.0',
+      policySnapshotVersion,
       version: '1.0',
       status: 'dispatched',
     },
@@ -137,8 +155,11 @@ export async function startAgentWorkflowRun(opts: {
   // [空间落地] Agent 下发的任务自动创建/关联 Project，
   // 确保【项目空间】板块可见。workspace 下无 project 时自动创建默认空间。
   try {
-    const taskTitle = typeof envelope.input === "string"
-      ? (envelope.input.length > 120 ? `${envelope.input.slice(0, 120)}…` : envelope.input)
+    // TaskEnvelope.input 契约类型为 Record<string, unknown>，但历史调用方可能传入字符串
+    // 文本；先经 unknown 中转再做 typeof 收窄，避免类型直接塌缩为 never。
+    const rawTaskInput: unknown = envelope.input
+    const taskTitle = typeof rawTaskInput === "string"
+      ? (rawTaskInput.length > 120 ? `${rawTaskInput.slice(0, 120)}…` : rawTaskInput)
       : (envelope.actionType || "Agent 任务")
 
     // 查找或创建 project
@@ -196,12 +217,55 @@ export async function startAgentWorkflowRun(opts: {
     console.warn("[startAgentWorkflowRun] Task auto-create failed:", e)
   }
 
+  // P0-3 修复：预执行审计 — 在 executeWorkflowRun 前写入（AGENTS.md §3.5 预执行审计约定）
+  const auditResult = await createAuditEntry({
+    actor: opts.userId || "system",
+    action: "workflow.run.started",
+    targetType: "workflowRun",
+    targetId: run.runId,
+    detail: `工作流运行启动: ${envelope.actionType || "workflow"}，agentId=${opts.agentId}`,
+    // 审计 riskLevel 值域不含 'critical'（AuditRiskLevel 上限为 high），按仓库惯例映射
+    riskLevel: envelope.riskLevel === "critical" ? "high" : envelope.riskLevel,
+    workspaceId: opts.workspaceId,
+    workflowRunId: run.runId,
+    contextSnapshot: {
+      taskId: envelope.taskId,
+      workflowRunId: run.runId,
+      agentId: opts.agentId,
+      actionType: envelope.actionType,
+      automationLevel: envelope.automationLevel,
+      riskLevel: envelope.riskLevel,
+      idempotencyKey: opts.idempotencyKey ?? null,
+    },
+  })
+
+  // P0-3 修复：idempotencyKey 持久化 — 写入审计日志以确保重启后仍可追溯
+  if (opts.idempotencyKey && auditResult.ok) {
+    updateAuditEntry({
+      auditId: auditResult.auditId,
+      status: "success",
+      detail: `idempotencyKey=${opts.idempotencyKey} 已记录，防止重复执行`,
+      workspaceId: opts.workspaceId,
+    }).catch((e) => logger.error("[workflow-run-starter] idempotencyKey 审计更新失败", { error: String(e) }))
+  }
+
   executeWorkflowRun(run.runId, opts.workspaceId).catch((err) => {
+    const errorMessage = err instanceof Error ? err.message : String(err)
     logger.error("[workflow-run-starter] WorkflowRun 异步执行失败", {
       runId: run.runId,
       workspaceId: opts.workspaceId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage,
     })
+    // P0-3 修复：异步执行失败时更新审计状态为 failed
+    if (auditResult.ok) {
+      updateAuditEntry({
+        auditId: auditResult.auditId,
+        status: "failed",
+        detail: `工作流运行异步执行失败: ${errorMessage}`,
+        contextSnapshot: { error: errorMessage },
+        workspaceId: opts.workspaceId,
+      }).catch((e) => logger.error("[workflow-run-starter] 审计失败更新失败", { error: String(e) }))
+    }
   })
   if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, workflowRunId: run.runId, status: 'running', timestamp: Date.now() })
   return { workflowRunId: run.runId, status: 'running', taskId: envelope.taskId }

@@ -7,8 +7,20 @@
   "description": "负责外贸客户从冷开发触达、报价、样品、试单到长账期复购全生命周期的AI职业经理。精通跟进节奏设计、沉默客激活、流失信号预测和复购提升策略，致力于最大化客户终身价值（LTV）。",
   "status": "running",
   "source": "builtin",
-  "category": ["客户管理", "生命周期运营", "销售跟进"],
+  "category": [
+    "售后",
+    "客户管理",
+    "生命周期运营",
+    "销售跟进"
+  ],
   "bindSkills": [
+    "customer-profile",
+    "dev-letter",
+    "write-development-letter",
+    "agent-dispatch",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-followup-sequence",
     "skill-churn-predictor",
     "skill-upsell-detector"
@@ -23,9 +35,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前客户跟进进度", "上次交互反馈", "最近封发日志"],
-    "midTerm": ["客户当前生命周期阶段", "客户历史流失信号记录", "互动率与打开率基准"],
-    "longTerm": ["客户大额交易习惯", "买家关键决策人变动图谱", "往期成功激活模板"]
+    "shortTerm": [
+      "当前客户跟进进度",
+      "上次交互反馈",
+      "最近封发日志"
+    ],
+    "midTerm": [
+      "客户当前生命周期阶段",
+      "客户历史流失信号记录",
+      "互动率与打开率基准"
+    ],
+    "longTerm": [
+      "客户大额交易习惯",
+      "买家关键决策人变动图谱",
+      "往期成功激活模板"
+    ]
   },
   "automationLevel": "L2",
   "automationGate": {
@@ -38,7 +62,8 @@
     "根据邮件追踪反馈动态微调跟进时间",
     "识别大客户流失的警示信号并提出干预",
     "智能挖掘潜在大客的交叉销售与增值销售机会",
-    "自动撰写展会后跟进与沉默客户激活邮件"
+    "自动撰写展会后跟进与沉默客户激活邮件",
+    "可外挂 CRM 生命周期联动插件，实时读取客户阶段与互动足迹驱动跟进节奏"
   ],
   "cannotDo": [
     "直接修改CRM客户评级或销售归属",
@@ -65,9 +90,18 @@
     }
   ],
   "evalRules": {
-    "kpi": ["churnRate", "followupResponseRate", "customerLtvIncrease"],
-    "baseline": { "churnRate": 0.15, "followupResponseRate": 0.25 },
-    "alertThreshold": { "churnRate": 0.22 }
+    "kpi": [
+      "churnRate",
+      "followupResponseRate",
+      "customerLtvIncrease"
+    ],
+    "baseline": {
+      "churnRate": 0.15,
+      "followupResponseRate": 0.25
+    },
+    "alertThreshold": {
+      "churnRate": 0.22
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -76,15 +110,15 @@
   "harnessConfig": {
     "currentVersion": "2.2.0",
     "evolutionEnabled": true,
-    "evaluationWindow": 20,
+    "evaluationWindow": 30,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.2,
-      "breakthrough": 0.25
+      "degradation": -0.1,
+      "breakthrough": 0.2
     },
     "autoMemoryPatch": {
       "shortTerm": true,
-      "midTerm": true,
+      "midTerm": false,
       "longTerm": false
     },
     "proposalTriggers": [
@@ -93,10 +127,12 @@
       "human_override_spike",
       "kpi_breakthrough"
     ],
-    "maxAutoLevelUpgrade": "L3",
+    "maxAutoLevelUpgrade": "L2",
     "requireApprovalFor": [
       "upgrade_automation_level",
-      "longTerm_memory_write"
+      "update_automationGate",
+      "longTerm_memory_write",
+      "update_canDo"
     ]
   },
   "evolutionHistory": [
@@ -104,17 +140,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：客户生命周期阶段与流失信号识别能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为客户生命周期经理定位，全周期跟进排程",
+        "新增沉默客激活、流失预警与复购提升策略"
       ]
     },
     {
@@ -122,15 +158,21 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],
   "lastEvaluationAt": null,
   "pendingProposalId": null,
   "evolutionStatus": "active",
-  "upgradeNote": "v2.0: 升级为客户生命周期经理，新增生命周期跟进引擎、激活序列与流失预测模型"
+  "upgradeNote": "v2.0: 升级为客户生命周期经理，新增生命周期跟进引擎、激活序列与流失预测模型",
+  "externalPluginHooks": [
+    {
+      "id": "ext-crm",
+      "name": "CRM 生命周期联动",
+      "description": "CRM 客户阶段·互动足迹外挂，驱动跟进节奏",
+      "pluginType": "crm",
+      "autonomyLevel": "suggest"
+    }
+  ]
 }

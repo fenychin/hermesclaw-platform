@@ -23,7 +23,7 @@ import {
   ChannelMetadataSchema,
   CHANNEL_METADATA_SCHEMA_VERSION,
   type ChannelMetadata,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   writeDeliverySessionDual,
   writeCognitiveSessionDual,

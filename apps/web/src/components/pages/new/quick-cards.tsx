@@ -55,14 +55,14 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
   const cards = actions ?? DEFAULT_ACTIONS;
   if (loading) {
     return (
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2 mx-auto w-fit max-w-2xl">
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="flex flex-row items-center gap-3 px-4 py-3.5 rounded-xl bg-card border border-border"
+            className="flex flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-card border border-border"
           >
-            <Skeleton className="size-5 rounded-full shrink-0" />
-            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="size-3.5 rounded-full shrink-0" />
+            <Skeleton className="h-3 w-14" />
           </div>
         ))}
       </div>
@@ -70,7 +70,7 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-2 mx-auto w-fit max-w-2xl">
       {cards.map((card, i) => {
         const Icon = iconMap[card.id] || Workflow;
         const colorClass = colorMap[card.id] || "text-muted-foreground";
@@ -96,18 +96,18 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
             }}
             onClick={handleClick}
             className={cn(
-              "flex flex-row items-center gap-3 px-4 py-3.5 rounded-xl",
+              "inline-flex flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg whitespace-nowrap",
               "bg-card border border-border",
-              "cursor-pointer text-left",
+              "cursor-pointer",
               "hover:bg-accent hover:border-muted-foreground/20",
               "transition-colors",
             )}
           >
             {/* 图标 */}
-            <Icon className={cn("size-5 shrink-0", colorClass)} />
+            <Icon className={cn("size-3.5 shrink-0", colorClass)} />
 
             {/* 标题 */}
-            <span className="text-foreground text-sm font-medium leading-tight truncate">
+            <span className="text-foreground text-xs font-medium leading-tight">
               {card.label}
             </span>
           </motion.button>

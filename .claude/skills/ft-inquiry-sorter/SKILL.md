@@ -1,5 +1,5 @@
 ---
-name: 邮件解析与询盘分拣
+name: inquiry-sorter
 description: 自动解析入站邮件，提取询盘关键信息（产品、数量、交期、目标价），按行业规则分类并过滤虚假询盘。当用户需要处理外贸入站邮件、分拣询盘或过滤垃圾邮件时使用。
 industry: foreign-trade
 role: 询盘分拣员

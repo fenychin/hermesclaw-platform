@@ -23,6 +23,7 @@ directories:
   dashboards: true
   evalRules: true
   prompts: true
+  scenarios: true
 directory:
   agents:
     - foreign-trade-tracker
@@ -47,6 +48,8 @@ directory:
     - followup-remind
     - intelligent-response-v2
     - company-research
+    - outbound
+    - content-factory
   skills:
     - write-development-letter
     - generate-quotation
@@ -85,6 +88,37 @@ directory:
 criticalActionTypes:
   - trade.send-quotation
   - trade.sign-contract
+
+# src/ 运行时模块契约声明（Phase 6 P6-4，IndustryManifest 契约 v1.1.0）
+# Hermes 控制平面经能力缝动态 import 调用以下模块，
+# 模块别名约定：@<packId>/<module> → industry-packs/<packId>/src/<module>.ts。
+# 安装期（installPack）校验文件存在性：缺失即拒绝安装（fail-fast）；
+# 运行期模块不可用由能力缝 503 降级兜底。
+runtimeModules:
+  - module: handlers/inquiry-handler
+    kind: handler
+    consumer: "/api/inquiries（能力缝：@${packId}/handlers/inquiry-handler）"
+    description: 询盘列表/创建业务 handler
+  - module: handlers/dashboard-stats-handler
+    kind: handler
+    consumer: "/api/dashboard/stats（能力缝：@${packId}/handlers/dashboard-stats-handler）"
+    description: 仪表盘行业 KPI handler
+  - module: growth-schemas
+    kind: growth
+    consumer: "pack-modules.loadGrowthSchemas（@foreign-trade/growth-schemas）"
+    description: 行业实体 Zod schema（IcpProfile 等）
+  - module: growth-logic
+    kind: growth
+    consumer: "pack-modules.loadGrowthLogic（@foreign-trade/growth-logic）"
+    description: 获客纯逻辑（validateProspectImport / computeDraftDiff 等）
+  - module: growth-content
+    kind: growth
+    consumer: "pack-modules.loadGrowthContent（@foreign-trade/growth-content）"
+    description: 内容工厂纯逻辑（generateIpScript / checkBudget 等）
+  - module: output-extractors
+    kind: view-helper
+    consumer: "前端安全入口（工作流输出提取器）"
+    description: 工作流输出提取器纯函数（dev-letter / grade）
 
 languages:
   - zh-CN

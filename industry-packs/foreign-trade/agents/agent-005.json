@@ -7,8 +7,18 @@
   "description": "精通国际贸易合规、出口管制与制裁名单核查、双边合同审核以及多国海关监管证书认证的AI跨境法务顾问。能在数十秒内完成敏感物项管制排查与复杂法律条款审查，筑起外贸风控防火墙。",
   "status": "running",
   "source": "builtin",
-  "category": ["合规审查", "贸易法务", "出口管制"],
+  "category": [
+    "售中",
+    "合规审查",
+    "贸易法务",
+    "出口管制"
+  ],
   "bindSkills": [
+    "company-intelligence",
+    "customer-profile",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-contract-review",
     "skill-sanction-check",
     "skill-hs-code-lookup"
@@ -23,9 +33,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前交易主体名称", "产品HS编码", "待审合同文本"],
-    "midTerm": ["最新出口管制敏感物项清单", "受制裁国家与实体名单", "合同避险条款模版"],
-    "longTerm": ["联合国与多国制裁法规底册", "企业历史合规审查记录", "主要目的港海关特殊准入规定"]
+    "shortTerm": [
+      "当前交易主体名称",
+      "产品HS编码",
+      "待审合同文本"
+    ],
+    "midTerm": [
+      "最新出口管制敏感物项清单",
+      "受制裁国家与实体名单",
+      "合同避险条款模版"
+    ],
+    "longTerm": [
+      "联合国与多国制裁法规底册",
+      "企业历史合规审查记录",
+      "主要目的港海关特殊准入规定"
+    ]
   },
   "automationLevel": "L3",
   "automationGate": {
@@ -65,9 +87,18 @@
     }
   ],
   "evalRules": {
-    "kpi": ["complianceCheckAccuracy", "falsePositiveRate", "contractRiskDetectionRate"],
-    "baseline": { "complianceCheckAccuracy": 0.999, "falsePositiveRate": 0.03 },
-    "alertThreshold": { "complianceCheckAccuracy": 0.995 }
+    "kpi": [
+      "complianceCheckAccuracy",
+      "falsePositiveRate",
+      "contractRiskDetectionRate"
+    ],
+    "baseline": {
+      "complianceCheckAccuracy": 0.999,
+      "falsePositiveRate": 0.03
+    },
+    "alertThreshold": {
+      "complianceCheckAccuracy": 0.995
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -79,12 +110,12 @@
     "evaluationWindow": 20,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.05,
-      "breakthrough": 0.05
+      "degradation": -0.08,
+      "breakthrough": 0.1
     },
     "autoMemoryPatch": {
       "shortTerm": true,
-      "midTerm": true,
+      "midTerm": false,
       "longTerm": false
     },
     "proposalTriggers": [
@@ -93,14 +124,13 @@
       "human_override_spike",
       "kpi_breakthrough"
     ],
-    "maxAutoLevelUpgrade": "L1",
+    "maxAutoLevelUpgrade": "L2",
     "requireApprovalFor": [
       "upgrade_automation_level",
       "update_automationGate",
       "longTerm_memory_write",
       "update_canDo",
-      "update_baseline",
-      "add_skill",
+      "update_cannotDo",
       "remove_skill"
     ]
   },
@@ -109,17 +139,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：外贸合同与制裁名单基础审查能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为跨境法务合规官定位，出口管制与制裁核查",
+        "新增 OFAC/BIS/UN 名单筛选与 L/C 条款审查"
       ]
     },
     {
@@ -127,10 +157,7 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],

@@ -1,0 +1,14 @@
+{
+  "name": "browser-orchestrator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "per-profile 浏览器容器编排服务（动态浏览器改造 Phase 1）",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test index.test.js"
+  },
+  "dependencies": {
+    "dockerode": "^4.0.2"
+  }
+}

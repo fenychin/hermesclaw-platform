@@ -1,0 +1,132 @@
+# dev-letter-v1 ScenarioPack — 开发信生成场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: dev-letter-v1
+version: "1.0.0"
+name: "开发信生成 v1"
+description: >
+  基于客户信息与产品特点，生成个性化外贸开发信：
+  客户信息填写 → 产品推介选择 → AI 生成初稿 → 人工审阅编辑。
+
+entrypoint: workflow
+entrypointId: dev-letter
+
+requiredWorkflows:
+  - dev-letter
+requiredSkills:
+  - write-development-letter
+  - dev-letter
+requiredAgents:
+  - agent-001
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: true   # 开发信发送前需人工审批
+
+tokenPolicy:
+  maxRealLlmCalls: 5
+  allowedLlmNodeIds:
+    - generate-letter
+  contextBudget: 8000
+
+inputSchema:
+  type: object
+  required:
+    - company_name
+    - country
+    - business_type
+    - product_name
+    - key_advantages
+    - tone
+  properties:
+    company_name:
+      type: string
+      title: "客户公司名"
+      description: "目标客户公司名称"
+      ui:widget: text
+    country:
+      type: string
+      title: "所在国家"
+      description: "客户所在国家或地区"
+      ui:widget: text
+    business_type:
+      type: string
+      title: "业务类型"
+      description: "客户业务类型"
+      enum:
+        - importer
+        - brand
+        - retailer
+        - engineer
+      ui:widget: select
+    pain_points:
+      type: string
+      title: "客户痛点/需求"
+      description: "已了解到的客户需求或痛点（可选）"
+      default: ""
+      ui:widget: textarea
+    product_name:
+      type: string
+      title: "产品名称"
+      description: "拟推介的产品名称"
+      ui:widget: text
+    key_advantages:
+      type: string
+      title: "核心优势"
+      description: "产品核心优势，每行一条"
+      ui:widget: textarea
+    tone:
+      type: string
+      title: "邮件语气"
+      description: "开发信整体语气"
+      enum:
+        - formal
+        - friendly
+        - concise
+      default: formal
+      ui:widget: select
+
+displaySchema:
+  title: "开发信生成"
+  summary: >
+    AI 将基于客户画像与产品核心优势，生成个性化的外贸开发信初稿，
+    您可以审阅编辑后批准使用。
+  steps:
+    - id: "customer-info"
+      title: "填写客户信息"
+      description: "输入客户公司、国家与业务类型"
+      order: 1
+    - id: "product-select"
+      title: "选择推介产品"
+      description: "填写产品名称、核心优势与邮件语气"
+      order: 2
+    - id: "generate"
+      title: "AI 生成开发信"
+      description: "系统自动生成邮件主题与正文初稿"
+      order: 3
+    - id: "review"
+      title: "审阅与编辑"
+      description: "人工审阅编辑开发信正文"
+      order: 4
+
+evaluationSchema:
+  type: object
+  properties:
+    letterQuality:
+      type: number
+      description: "开发信质量评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    personalization:
+      type: number
+      description: "个性化程度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - dev-letter
+  - outreach
+  - email
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

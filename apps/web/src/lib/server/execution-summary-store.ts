@@ -7,7 +7,7 @@
  * 独立 DB 实体写入。写入点在 WorkflowRun 终态（completed/failed/cancelled）时调用。
  */
 import { prisma } from "@/lib/prisma"
-import { ExecutionSummarySchema } from "@hermesclaw/event-contracts"
+import { ExecutionSummarySchema } from "@orrix/agent-os/event-contracts"
 
 export interface StoreExecutionSummaryInput {
   summaryId: string
@@ -119,6 +119,19 @@ export async function getExecutionSummaryByTask(taskId: string) {
   return prisma.executionSummary.findFirst({
     where: { taskId },
     orderBy: { createdAt: "desc" },
+  })
+}
+
+/**
+ * 按 summaryId 精确查询 ExecutionSummary（PR-1B 修正 2：验证 summaryId 真实性）。
+ *
+ * 投影服务返回的 summaryId 必须能通过此函数反向查询到真实记录。
+ * 若查不到，说明 summaryId 不指向真实持久化的 ExecutionSummary，
+ * 前端应显示 pending/unavailable，不能用 workflowRunId 冒充 summaryId。
+ */
+export async function getExecutionSummaryBySummaryId(summaryId: string) {
+  return prisma.executionSummary.findUnique({
+    where: { summaryId },
   })
 }
 

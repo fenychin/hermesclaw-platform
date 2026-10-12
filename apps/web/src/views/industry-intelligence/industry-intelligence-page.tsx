@@ -6,6 +6,10 @@
  * PERF(v3.42.05): 移除 IntelStreamProvider Context 推送模式。
  * 改用 IntelEventBus 事件总线——各面板独立订阅自己关心的 SSE 事件，
  * 互不触发对方重渲染。彻底消除"一个 flow tick → 8 个面板全重渲染"问题。
+ *
+ * 数据链闭环：移除 DEFAULT_INDUSTRIES 单元素占位（行业切换下拉只有 1 个选项 = 虚拟入口）。
+ * 当前 packId 由 store 直接初始化为 industry-intelligence-v2，避免单选项下拉误导用户。
+ * 当未来支持多行业包时，从行业包列表 API 动态加载 industryOptions。
  */
 "use client"
 
@@ -21,33 +25,30 @@ import { CommandTicker } from "@/components/pages/command-ticker"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import { useAgentHeartbeat } from "@/hooks/use-agent-heartbeat"
 
-const DEFAULT_INDUSTRIES = [
-  { id: "industry-intelligence-v2", name: "跨行业舆情", packId: "industry-intelligence-v2", isIntelCenter: true },
-]
+// 当前仅支持单一行业包（industry-intelligence-v2），不暴露单选项下拉（虚拟入口）
+// 未来支持多行业包时，从 /api/industry-packs 动态加载 options
+const ACTIVE_INDUSTRY_PACK_ID = "industry-intelligence-v2"
 
 export default function IndustryIntelligencePage() {
   const setActiveIndustry = useIndustryIntelStore((s) => s.setActiveIndustry)
-  const setIndustryOptions = useIndustryIntelStore((s) => s.setIndustryOptions)
-  const industryOptions = useIndustryIntelStore((s) => s.industryOptions)
   const activeIndustryId = useIndustryIntelStore((s) => s.activeIndustryId)
 
   useEffect(() => {
-    if (industryOptions.length === 0) setIndustryOptions(DEFAULT_INDUSTRIES)
-    if (!activeIndustryId) setActiveIndustry(DEFAULT_INDUSTRIES[0].id)
+    if (!activeIndustryId) setActiveIndustry(ACTIVE_INDUSTRY_PACK_ID)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useAgentHeartbeat()
 
   return (
-    <div className="flex flex-col h-screen bg-zinc-950 text-zinc-300" role="main" aria-label="行业舆情">
+    <div className="flex flex-col h-[calc(100dvh-3rem)] bg-background text-foreground" role="main" aria-label="行业舆情">
       <IntelTopBar />
 
-      <div className="flex-1 flex gap-2 px-4 py-3 overflow-hidden pb-8">
-        <div className="flex-[16] min-w-0"><Panel1StrategicAwareness /></div>
-        <div className="flex-[20] min-w-0"><Panel2DataFlux /></div>
-        <div className="flex-[28] min-w-0"><Panel3NebulaCoreMap /></div>
-        <div className="flex-[20] min-w-0"><Panel4SimulationSandbox /></div>
-        <div className="flex-[16] min-w-0"><Panel5EvolutionCore /></div>
+      <div className="flex-1 min-h-0 flex gap-2 px-4 py-3 overflow-hidden pb-8">
+        <div className="flex-[16] min-w-0 min-h-0"><Panel1StrategicAwareness /></div>
+        <div className="flex-[20] min-w-0 min-h-0"><Panel2DataFlux /></div>
+        <div className="flex-[28] min-w-0 min-h-0"><Panel3NebulaCoreMap /></div>
+        <div className="flex-[20] min-w-0 min-h-0"><Panel4SimulationSandbox /></div>
+        <div className="flex-[16] min-w-0 min-h-0"><Panel5EvolutionCore /></div>
       </div>
 
       <ThreatAlertModal />

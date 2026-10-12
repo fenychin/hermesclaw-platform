@@ -105,7 +105,7 @@ export async function sendEmail(
   input: SendEmailInput,
 ): Promise<SendEmailResult> {
   try {
-    const fromName = input.fromName ?? "HermesClaw"
+    const fromName = input.fromName ?? "ORRIX"
     const user = process.env["EMAIL_USER"] ?? ""
 
     const info = await transporter.sendMail({

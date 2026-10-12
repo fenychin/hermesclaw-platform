@@ -10,9 +10,9 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
       prisma.marketIntelligence.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { publishedAt: "desc" }, take: limit }),
       prisma.agentLog.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { createdAt: "desc" }, take: limit }),
     ])
-    const intelFeed = intelItems.map((i: any) => ({ id: i.id, type: "intelligence", title: i.title, summary: i.summary, timestamp: i.publishedAt.toISOString(), meta: { impactLevel: i.impactLevel } }))
-    const agentFeed = agentItems.map((a: any) => ({ id: a.id, type: "agent", title: a.taskName, summary: a.detail ?? "", timestamp: a.createdAt.toISOString(), meta: { status: a.status } }))
-    const feed = [...intelFeed, ...agentFeed].sort((a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, limit)
+    const intelFeed = intelItems.map((i) => ({ id: i.id, type: "intelligence", title: i.title, summary: i.summary, timestamp: i.publishedAt.toISOString(), meta: { impactLevel: i.impactLevel } }))
+    const agentFeed = agentItems.map((a) => ({ id: a.id, type: "agent", title: a.taskName, summary: a.detail ?? "", timestamp: a.createdAt.toISOString(), meta: { status: a.status } }))
+    const feed = [...intelFeed, ...agentFeed].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, limit)
     void writeAuditLog({ actor: await actorFromSession(), action: "dashboard.feed.read", targetType: "dashboard", targetId: "activity-feed", detail: `活动流 ${feed.length} 条`, riskLevel: "low", workspaceId: ctx.workspaceId })
     return successResponse({ feed })
   } catch (error) { logger.error("GET /api/dashboard/activity-feed: 失败"); return errorResponse("服务器内部错误") }

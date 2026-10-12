@@ -10,12 +10,21 @@
  *  3. 返回汇总：{ checked, promoted, rolledBack, pending, results[] }
  *
  * 兼容性：保留 evaluateOnly 兜底 — 当传 ?evaluate=1 时同步触发新一轮评估。
+ *
+ * P0-7 修复：
+ *  - CRON_SECRET 未配置时拒绝调用（不再跳过校验）
+ *  - route 层补 AuditLog（每个 promote/rollback 决策留痕 + 整体运行留痕）
  */
 import { NextRequest } from "next/server"
 import { logger } from "@/lib/logger"
 import { prisma } from "@/lib/prisma"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { promoteCanaryToActive } from "@hermesclaw/hermes-kernel"
+import { promoteCanaryToActive } from "@orrix/agent-os/kernel"
+// P0-7 修复：补 route 层 AuditLog
+import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
+// P1-11 修复：接入集中鉴权（时序安全比较）
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -29,13 +38,27 @@ interface CanaryCheckResult {
 }
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (
-    secret &&
-    request.headers.get("authorization") !== `Bearer ${secret}`
-  ) {
-    return errorResponse("未授权的定时任务调用", 401)
-  }
+  // P1-11 修复：使用 verifyCronSecret 集中鉴权（生产环境强制 CRON_SECRET + 时序安全比较）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
+
+  const traceId = `trace-cron-${Date.now()}`
+  const startedAt = new Date().toISOString()
+
+  // P0-7 修复：route 层预执行审计
+  await writeAuditLog({
+    actor: "cron",
+    action: "harness.cron.started",
+    targetType: "harness",
+    targetId: traceId,
+    detail: `Harness Canary cron 调度启动`,
+    riskLevel: "medium",
+    workspaceId: SYSTEM_WORKSPACE_ID,
+    traceId,
+    contextSnapshot: { startedAt, trigger: "vercel-cron" },
+  }).catch((err) => {
+    logger.error("[harness/cron] started 审计写入失败", { error: err instanceof Error ? err.message : String(err) })
+  })
 
   try {
     // 一次拉取所有 canary 提案，比按 workspace 循环更高效（cron 调用频率低）
@@ -73,6 +96,30 @@ export async function GET(request: NextRequest) {
           message: result.message,
           metrics: result.metrics,
         })
+
+        // P0-7 修复：每个 promote/rollback 决策写 AuditLog（pending 不写，减少噪音）
+        if (result.outcome === "promoted" || result.outcome === "rolled-back") {
+          await writeAuditLog({
+            actor: "cron",
+            action: result.outcome === "promoted" ? "harness.canary.promoted" : "harness.canary.rolled-back",
+            targetType: "harnessProposal",
+            targetId: proposal.proposalId,
+            detail: `Canary 提案 ${result.outcome}: ${result.message}`,
+            riskLevel: result.outcome === "rolled-back" ? "high" : "medium",
+            workspaceId: proposal.workspaceId,
+            traceId,
+            contextSnapshot: {
+              proposalId: proposal.proposalId,
+              outcome: result.outcome,
+              metrics: result.metrics,
+            },
+          }).catch((err) => {
+            logger.error("[harness/cron] canary 决策审计写入失败", {
+              proposalId: proposal.proposalId,
+              error: err instanceof Error ? err.message : String(err),
+            })
+          })
+        }
       } catch (err) {
         logger.warn("Harness cron: canary 评估失败", {
           proposalId: proposal.proposalId,
@@ -85,8 +132,46 @@ export async function GET(request: NextRequest) {
           outcome: "skipped",
           message: err instanceof Error ? err.message : "评估异常",
         })
+
+        // P0-7 修复：评估异常也写审计
+        await writeAuditLog({
+          actor: "cron",
+          action: "harness.canary.eval.failed",
+          targetType: "harnessProposal",
+          targetId: proposal.proposalId,
+          detail: `Canary 评估异常: ${err instanceof Error ? err.message : "未知错误"}`,
+          riskLevel: "high",
+          workspaceId: proposal.workspaceId,
+          traceId,
+          contextSnapshot: {
+            proposalId: proposal.proposalId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        }).catch(() => {})
       }
     }
+
+    // P0-7 修复：route 层完成审计
+    await writeAuditLog({
+      actor: "cron",
+      action: "harness.cron.completed",
+      targetType: "harness",
+      targetId: traceId,
+      detail: `Harness Canary cron 调度完成: checked=${canaryProposals.length}, promoted=${promoted}, rolledBack=${rolledBack}, pending=${pending}`,
+      riskLevel: "low",
+      workspaceId: SYSTEM_WORKSPACE_ID,
+      traceId,
+      contextSnapshot: {
+        startedAt,
+        completedAt: new Date().toISOString(),
+        checked: canaryProposals.length,
+        promoted,
+        rolledBack,
+        pending,
+      },
+    }).catch((err) => {
+      logger.error("[harness/cron] completed 审计写入失败", { error: err instanceof Error ? err.message : String(err) })
+    })
 
     return successResponse({
       checked: canaryProposals.length,
@@ -95,8 +180,26 @@ export async function GET(request: NextRequest) {
       pending,
       details,
       evaluatedAt: new Date().toISOString(),
+      traceId,
     })
   } catch (error) {
+    // P0-7 修复：整体失败审计
+    await writeAuditLog({
+      actor: "cron",
+      action: "harness.cron.failed",
+      targetType: "harness",
+      targetId: traceId,
+      detail: `Harness Canary cron 调度失败: ${error instanceof Error ? error.message : "未知错误"}`,
+      riskLevel: "high",
+      workspaceId: SYSTEM_WORKSPACE_ID,
+      traceId,
+      contextSnapshot: {
+        startedAt,
+        failedAt: new Date().toISOString(),
+        error: error instanceof Error ? error.message : String(error),
+      },
+    }).catch(() => {})
+
     logger.error("Harness cron: 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })

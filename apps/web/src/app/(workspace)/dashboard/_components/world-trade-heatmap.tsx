@@ -116,7 +116,7 @@ export default function WorldTradeHeatmap({
     return (
       <div
         className={cn(
-          "flex items-center justify-center text-hint text-xs bg-card rounded-2xl border border-border",
+          "flex items-center justify-center text-hint text-xs bg-card rounded-lg border border-border",
           className,
         )}
         style={{ minHeight }}
@@ -132,7 +132,7 @@ export default function WorldTradeHeatmap({
     <div
       ref={containerRef}
       className={cn(
-        "relative bg-card rounded-2xl border border-border p-4 overflow-hidden",
+        "relative bg-card rounded-lg border border-border p-4 overflow-hidden",
         className,
       )}
       style={{ minHeight }}

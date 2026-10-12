@@ -1,0 +1,235 @@
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { BindCodeError, consumeBindCode, type ImBindingSummary } from "./binding-codes"
+import { getOrCreateChatMapping } from "./chat-mappings"
+
+const BIND_COMMAND_RE = /^\/bind\s+(\d{6})\s*$/i
+const HELP_COMMAND_RE = /^\/(?:help|帮助)\s*$/i
+// P3：任务与审批命令（/task、/approve、/reject）
+const TASK_COMMAND_RE = /^\/task(?:\s+([\s\S]+))?$/i
+const APPROVE_COMMAND_RE = /^\/(?:approve|批准)\s+([A-Za-z0-9_-]+)\s*$/
+const REJECT_COMMAND_RE = /^\/(?:reject|拒绝)\s+([A-Za-z0-9_-]+)\s*$/
+
+const HELP_TEXT = [
+  "HermesClaw IM 通道命令：",
+  "· /bind <6位绑定码> —— 绑定 IM 账号（绑定码在 Web 端生成，10 分钟内有效）",
+  "· /task <任务描述> —— 下发任务给 Agent 执行，完成后在此通知结果",
+  "· /approve <审批ID> —— 批准待审批任务（/approve acp-xxxx）",
+  "· /reject <审批ID> —— 拒绝待审批任务",
+  "· /help —— 查看帮助",
+].join("\n")
+
+const BIND_PROMPT_TEXT = [
+  "你的 IM 账号尚未绑定 ORRIX 用户：",
+  "1. 登录 Web 端，在「IM 绑定」页生成 6 位绑定码；",
+  "2. 10 分钟内在本会话回复：/bind <绑定码>。",
+  "发送 /help 查看可用命令。",
+].join("\n")
+
+// P2：chat_routed 的快速 ACK 文案 —— webhook 同步回执仅用于受理告知，
+// 真实 Agent 回复由 chat-turn-consumer 异步投递
+const CHAT_ACK_TEXT = "🤔 已收到，Agent 正在生成回复…"
+
+// P3：task_dispatch / approval_decision 的快速 ACK 文案 ——
+// 真实下发/决策结果由对应异步服务回执
+const TASK_ACK_TEXT = "📋 任务指令已受理，正在下发…"
+const APPROVAL_ACK_TEXT = "📨 审批指令已受理，正在处理…"
+const TASK_USAGE_TEXT =
+  "用法：/task <任务描述>\n例如：/task 整理本周询盘并生成报价草稿"
+
+export interface RouteInboundInput {
+  channel: string
+  messageId: string
+  chatId: string
+  senderId: string
+  senderName?: string | null
+  msgType: string
+  text: string | null
+  traceId?: string | null
+}
+
+export type RouteInboundAction =
+  | { kind: "bind_success"; binding: ImBindingSummary; reply: string }
+  | { kind: "bind_error"; reply: string }
+  | { kind: "bind_prompt"; reply: string }
+  | { kind: "help"; reply: string }
+  | {
+      kind: "chat_routed"
+      bindingId: string
+      workspaceId: string
+      userId: string
+      conversationId: string
+      chatCreated: boolean
+      reply: string
+    }
+  | {
+      kind: "task_dispatch"
+      bindingId: string
+      workspaceId: string
+      userId: string
+      taskText: string
+      reply: string
+    }
+  | {
+      kind: "approval_decision"
+      bindingId: string
+      workspaceId: string
+      userId: string
+      checkpointId: string
+      decision: "approved" | "rejected"
+      reply: string
+    }
+  | { kind: "command_reply"; reply: string }
+  | { kind: "ignored"; reason: string }
+
+// 入站消息分发：/help → 帮助；/bind <code> → 消费绑定码；
+// 已绑定 → /task、/approve、/reject 指令派发（异步执行），普通消息建立/复用会话映射
+// 并返回 chat_routed（真实回合由 chat-turn-consumer 异步执行）；未绑定 → 绑定引导
+export async function routeInboundMessage(
+  input: RouteInboundInput
+): Promise<RouteInboundAction> {
+  const text = (input.text ?? "").trim()
+
+  if (!text) {
+    return { kind: "ignored", reason: `非文本消息类型: ${input.msgType || "unknown"}` }
+  }
+
+  if (HELP_COMMAND_RE.test(text)) {
+    return { kind: "help", reply: HELP_TEXT }
+  }
+
+  const codeMatch = BIND_COMMAND_RE.exec(text)
+  if (codeMatch) {
+    return consumeBindCommand(input, codeMatch[1])
+  }
+
+  const binding = await prisma.imUserBinding.findUnique({
+    where: {
+      channel_platformUserId: { channel: input.channel, platformUserId: input.senderId },
+    },
+  })
+
+  if (!binding || binding.status !== "active") {
+    logger.info("[im/im-router] 未绑定用户消息，返回绑定引导", {
+      channel: input.channel,
+      chatId: input.chatId,
+      senderId: input.senderId,
+      traceId: input.traceId ?? null,
+    })
+    return { kind: "bind_prompt", reply: BIND_PROMPT_TEXT }
+  }
+
+  // P3：审批指令（在会话映射之前处理，指令型消息不产生对话记录）
+  const approveMatch = APPROVE_COMMAND_RE.exec(text)
+  if (approveMatch) {
+    return {
+      kind: "approval_decision",
+      bindingId: binding.id,
+      workspaceId: binding.workspaceId,
+      userId: binding.userId,
+      checkpointId: approveMatch[1],
+      decision: "approved",
+      reply: APPROVAL_ACK_TEXT,
+    }
+  }
+
+  const rejectMatch = REJECT_COMMAND_RE.exec(text)
+  if (rejectMatch) {
+    return {
+      kind: "approval_decision",
+      bindingId: binding.id,
+      workspaceId: binding.workspaceId,
+      userId: binding.userId,
+      checkpointId: rejectMatch[1],
+      decision: "rejected",
+      reply: APPROVAL_ACK_TEXT,
+    }
+  }
+
+  // P3：任务下发指令
+  const taskMatch = TASK_COMMAND_RE.exec(text)
+  if (taskMatch) {
+    const taskText = (taskMatch[1] ?? "").trim()
+    if (!taskText) {
+      return { kind: "command_reply", reply: TASK_USAGE_TEXT }
+    }
+    return {
+      kind: "task_dispatch",
+      bindingId: binding.id,
+      workspaceId: binding.workspaceId,
+      userId: binding.userId,
+      taskText,
+      reply: TASK_ACK_TEXT,
+    }
+  }
+
+  const { mapping, created } = await getOrCreateChatMapping({
+    workspaceId: binding.workspaceId,
+    bindingId: binding.id,
+    userId: binding.userId,
+    channel: input.channel,
+    chatId: input.chatId,
+  })
+  logger.info("[im/im-router] 消息已路由到会话", {
+    channel: input.channel,
+    chatId: input.chatId,
+    bindingId: binding.id,
+    conversationId: mapping.conversationId,
+    chatCreated: created,
+    traceId: input.traceId ?? null,
+  })
+  return {
+    kind: "chat_routed",
+    bindingId: binding.id,
+    workspaceId: binding.workspaceId,
+    userId: binding.userId,
+    conversationId: mapping.conversationId,
+    chatCreated: created,
+    reply: CHAT_ACK_TEXT,
+  }
+}
+
+async function consumeBindCommand(
+  input: RouteInboundInput,
+  code: string
+): Promise<RouteInboundAction> {
+  try {
+    const binding = await consumeBindCode({
+      channel: input.channel,
+      platformUserId: input.senderId,
+      platformName: input.senderName ?? null,
+      code,
+    })
+    // 绑定成功即建立会话映射，保证下一条普通消息直接进入对话链路
+    await getOrCreateChatMapping({
+      workspaceId: binding.workspaceId,
+      bindingId: binding.id,
+      userId: binding.userId,
+      channel: input.channel,
+      chatId: input.chatId,
+    })
+    logger.info("[im/im-router] /bind 绑定成功", {
+      channel: input.channel,
+      senderId: input.senderId,
+      bindingId: binding.id,
+      chatId: input.chatId,
+      traceId: input.traceId ?? null,
+    })
+    return {
+      kind: "bind_success",
+      binding,
+      reply: "✅ 绑定成功！现在可以直接发送消息与 Agent 对话。",
+    }
+  } catch (err) {
+    if (err instanceof BindCodeError) {
+      logger.warn("[im/im-router] /bind 绑定失败", {
+        channel: input.channel,
+        senderId: input.senderId,
+        code: err.code,
+        traceId: input.traceId ?? null,
+      })
+      return { kind: "bind_error", reply: err.message }
+    }
+    throw err
+  }
+}

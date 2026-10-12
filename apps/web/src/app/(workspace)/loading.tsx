@@ -9,7 +9,7 @@ export default function WorkspaceLoading() {
       {Array.from({ length: 3 }).map((_, i) => (
         <div
           key={i}
-          className="bg-accent/40 rounded-2xl border border-border/30 h-[120px] animate-pulse"
+          className="bg-accent/40 rounded-lg border border-border/30 h-[120px] animate-pulse"
         />
       ))}
     </div>

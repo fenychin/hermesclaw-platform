@@ -7,8 +7,18 @@
   "description": "精通外贸定价策略、汇率风险对冲与全球关税计算的AI报价策略师。能基于供应链成本、实时汇率与竞品报价进行动态定价，设计合理的阶梯报价与有效期机制。",
   "status": "running",
   "source": "builtin",
-  "category": ["外贸报价", "定价策略", "成本核算"],
+  "category": [
+    "售中",
+    "外贸报价",
+    "定价策略",
+    "成本核算"
+  ],
   "bindSkills": [
+    "quote-gen",
+    "generate-quotation",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-price-strategy",
     "skill-margin-calculator",
     "skill-competitor-price-tracker"
@@ -23,9 +33,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前询盘详情", "即时汇率", "原材料最新价格"],
-    "midTerm": ["阶梯折扣基准", "竞品历史价位", "目标毛利率要求"],
-    "longTerm": ["年度框架协议条款", "汇率波动应对历史", "重要国家关税基准"]
+    "shortTerm": [
+      "当前询盘详情",
+      "即时汇率",
+      "原材料最新价格"
+    ],
+    "midTerm": [
+      "阶梯折扣基准",
+      "竞品历史价位",
+      "目标毛利率要求"
+    ],
+    "longTerm": [
+      "年度框架协议条款",
+      "汇率波动应对历史",
+      "重要国家关税基准"
+    ]
   },
   "automationLevel": "L3",
   "automationGate": {
@@ -38,7 +60,8 @@
     "动态阶梯报价设计与MOQ配置",
     "汇率波动风险评估与加成定价",
     "全球关税自动查询（HTS/TARIC）",
-    "基于竞品价格调整报价溢价策略"
+    "基于竞品价格调整报价溢价策略",
+    "可外挂汇率与关税引擎插件，动态拉取实时汇率/关税辅助 DDP 报价与利润核算"
   ],
   "cannotDo": [
     "直接向客户做出长期价格承诺",
@@ -65,9 +88,19 @@
     }
   ],
   "evalRules": {
-    "kpi": ["quoteAcceptanceRate", "marginProtectionRate", "quoteResponseTime"],
-    "baseline": { "quoteAcceptanceRate": 0.32, "marginProtectionRate": 0.18, "quoteResponseTime": "15m" },
-    "alertThreshold": { "quoteAcceptanceRate": 0.22 }
+    "kpi": [
+      "quoteAcceptanceRate",
+      "marginProtectionRate",
+      "quoteResponseTime"
+    ],
+    "baseline": {
+      "quoteAcceptanceRate": 0.32,
+      "marginProtectionRate": 0.18,
+      "quoteResponseTime": "15m"
+    },
+    "alertThreshold": {
+      "quoteAcceptanceRate": 0.22
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -79,12 +112,12 @@
     "evaluationWindow": 20,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.1,
+      "degradation": -0.08,
       "breakthrough": 0.1
     },
     "autoMemoryPatch": {
       "shortTerm": true,
-      "midTerm": true,
+      "midTerm": false,
       "longTerm": false
     },
     "proposalTriggers": [
@@ -93,13 +126,12 @@
       "human_override_spike",
       "kpi_breakthrough"
     ],
-    "maxAutoLevelUpgrade": "L2",
+    "maxAutoLevelUpgrade": "L3",
     "requireApprovalFor": [
       "upgrade_automation_level",
       "update_automationGate",
       "longTerm_memory_write",
-      "update_canDo",
-      "update_baseline"
+      "update_canDo"
     ]
   },
   "evolutionHistory": [
@@ -107,17 +139,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：FOB/CIF/DDP 基础成本核算能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为动态报价策略师定位，阶梯报价与 MOQ",
+        "新增汇率对冲、HTS 关税查询与竞品价监测"
       ]
     },
     {
@@ -125,15 +157,21 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],
   "lastEvaluationAt": null,
   "pendingProposalId": null,
   "evolutionStatus": "active",
-  "upgradeNote": "v2.0: 升级为动态报价策略师，新增定价策略引擎、关税查询、汇率风险对冲知识绑定"
+  "upgradeNote": "v2.0: 升级为动态报价策略师，新增定价策略引擎、关税查询、汇率风险对冲知识绑定",
+  "externalPluginHooks": [
+    {
+      "id": "ext-rate",
+      "name": "汇率与关税引擎",
+      "description": "实时汇率·关税外挂，支撑动态报价与 DDP 核算",
+      "pluginType": "data",
+      "autonomyLevel": "approve"
+    }
+  ]
 }

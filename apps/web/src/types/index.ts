@@ -10,6 +10,8 @@ export type {
   AgentSource,
   HarnessStatusValue,
   AgentRiskLevel,
+  ExternalPluginHook,
+  HarnessConfig,
 } from './agent'
 
 // ---- Project 项目空间 ----

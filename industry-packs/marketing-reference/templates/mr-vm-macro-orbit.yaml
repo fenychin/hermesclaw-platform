@@ -1,0 +1,39 @@
+code: mr-vm-macro-orbit
+name: 微距环绕运镜
+category: ugc_video
+objective: 微距环绕运镜的产品动态短片，用连续位移展现细节与体积感（对应「产品动态」内容类型，在本项目冻结类别下归入视频类）
+channels:
+  - tiktok
+  - instagram
+  - youtube
+aspectRatio: "9:16"
+durationSec: 15
+cover:
+  source: reference-local
+  note: 参考封面（Green Tea Macro · Product motion，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/hypermotion/green-tea-macro.jpg
+  referenceVideo: presets/hypermotion/green-tea-macro.mp4
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: reference_style
+    label: 参考风格
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: optional
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴运镜轨迹与节奏，不复刻参考视频画面与配乐
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true

@@ -16,9 +16,16 @@ import {
   unsubscribeIntelStream,
   sendIntelHeartbeat,
   sendFlowTickCompensation,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 import { logger } from "@/lib/logger"
-import { startHeartbeatScheduler, stopHeartbeatScheduler, isSchedulerRunning } from "@/lib/server/agent-runtime/heartbeat-scheduler"
+import {
+  startHeartbeatScheduler,
+  stopHeartbeatScheduler,
+  isSchedulerRunning,
+  getInstalledWorkspaceIds,
+  resolveInstalledPackId,
+} from "@/lib/server/agent-runtime/heartbeat-scheduler"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 const SANDBOX_PORT = process.env.INTEL_SANDBOX_PORT ?? "3001"
 const SANDBOX_STREAM_URL = `http://localhost:${SANDBOX_PORT}/stream`
@@ -41,13 +48,18 @@ async function isSandboxAvailable(): Promise<boolean> {
 }
 
 /** 沙盒模式：代理沙盒的 SSE 流到客户端 */
-function sandboxProxyStream(packId: string): { stream: ReadableStream; headers: HeadersInit } {
-  let sandboxHeaders: HeadersInit = {}
+function sandboxProxyStream(packId: string, workspaceId: string | undefined): { stream: ReadableStream; headers: HeadersInit } {
+  const sandboxHeaders: HeadersInit = {}
 
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        const res = await fetch(`${SANDBOX_STREAM_URL}?packId=${encodeURIComponent(packId)}`)
+        // 2026-08-10 安全加固：把登录 ctx 的 workspaceId 透传给沙盒，
+        // 让沙盒按实际租户订阅事件流，不再硬编码 "default"。
+        const query = new URLSearchParams()
+        if (packId) query.set("packId", packId)
+        if (workspaceId) query.set("workspaceId", workspaceId)
+        const res = await fetch(`${SANDBOX_STREAM_URL}?${query.toString()}`)
         if (!res.ok || !res.body) {
           throw new Error(`Sandbox stream 返回 ${res.status}`)
         }
@@ -84,6 +96,7 @@ function sandboxProxyStream(packId: string): { stream: ReadableStream; headers: 
 function inlineFallbackStream(
   workspaceId: string | undefined,
   industryId: string | undefined,
+  schedulerPackId: string | null,
 ): ReadableStream {
   const connectionId = `intel-${crypto.randomUUID()}`
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null
@@ -96,8 +109,13 @@ function inlineFallbackStream(
       })
 
       // 开发/测试阶段：启动内联 Agent 心跳调度
-      if (process.env.NODE_ENV !== "production" && !isSchedulerRunning()) {
-        startHeartbeatScheduler(industryId ?? "industry-intelligence-v2", true)
+      // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
+      // 未设置 INTEL_ENABLE_MOCK 时默认使用真实 Agent（enableMock=false）
+      // P0-2 修复：仅在 GET 层已通过安装记录准入（schedulerPackId 非空）时启动，
+      // 禁止任何硬编码默认 pack（AGENTS.md L1119 红线）。
+      if (process.env.NODE_ENV !== "production" && schedulerPackId && !isSchedulerRunning()) {
+        const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
+        startHeartbeatScheduler(schedulerPackId, enableMock)
       }
 
       // 连接确认
@@ -125,9 +143,12 @@ function inlineFallbackStream(
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
+  // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId
+  const ctx = await buildWorkspaceContext(req)
   const { searchParams } = new URL(req.url)
-  const workspaceId = searchParams.get("workspaceId") ?? undefined
+  const _noUse = searchParams.get("workspaceId") // 忽略，始终使用 ctx.workspaceId
   const industryId = searchParams.get("packId") ?? searchParams.get("industryId") ?? undefined
+  const workspaceId = ctx.workspaceId
 
   // 尝试使用沙盒
   const sandboxAvailable = await isSandboxAvailable()
@@ -141,7 +162,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     logger.info("[Intel SSE] 使用沙盒代理模式")
-    const { stream, headers: sandboxHeaders } = sandboxProxyStream(industryId ?? "")
+    const { stream, headers: sandboxHeaders } = sandboxProxyStream(industryId ?? "", workspaceId)
     return new Response(stream, {
       status: 200,
       headers: {
@@ -157,8 +178,29 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // 降级：内联模式
   logger.warn("[Intel SSE] 沙盒不可用，降级到内联模式")
-  const isInlineMock = process.env.NODE_ENV !== "production"
-  return new Response(inlineFallbackStream(workspaceId, industryId), {
+  // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
+  // 未设置 INTEL_ENABLE_MOCK 时默认为 real（使用真实 Agent 心跳数据）
+  const isInlineMock = process.env.INTEL_ENABLE_MOCK === "true"
+  // P0-2 修复：内联降级模式的调度准入由安装记录决定——URL 显式传入 packId 时
+  // 要求该租户已安装，未传入时从该租户最近 installed 记录派生；无安装记录则
+  // 只订阅事件流、不启动调度器，禁止任何硬编码默认 pack。
+  let schedulerPackId: string | null = null
+  if (process.env.NODE_ENV !== "production") {
+    if (industryId) {
+      const installed = await getInstalledWorkspaceIds(industryId)
+      if (installed.has(workspaceId)) {
+        schedulerPackId = industryId
+      } else {
+        logger.warn("[Intel SSE] 请求的行业包在该租户未安装，内联调度器不启动", {
+          industryId,
+          workspaceId,
+        })
+      }
+    } else {
+      schedulerPackId = await resolveInstalledPackId(workspaceId)
+    }
+  }
+  return new Response(inlineFallbackStream(workspaceId, industryId, schedulerPackId), {
     status: 200,
     headers: {
       "Content-Type": "text/event-stream",
@@ -166,7 +208,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
       "X-Intel-Sandbox": "fallback",
-      // v3.43: 数据源模式标识 — 降级内联模式非生产环境均为 mock
+      // v3.43: 数据源模式标识 — 由 INTEL_ENABLE_MOCK 显式控制
       "X-Intel-Data-Mode": isInlineMock ? "mock" : "real",
     },
   })

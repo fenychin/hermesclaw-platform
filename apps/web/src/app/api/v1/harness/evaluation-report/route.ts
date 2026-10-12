@@ -10,10 +10,11 @@
  * 三域调用点：[控制域] — 通过 Hermes kernel 适配层读取评估状态。
  */
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
-import { EvaluationReportSchema, AuditAction } from "@hermesclaw/event-contracts"
+import { buildWorkspaceContext , UnauthorizedError } from "@/lib/workspace"
+import { EvaluationReportSchema, AuditAction } from "@orrix/agent-os/event-contracts"
 
 export const runtime = "nodejs"
 export const revalidate = 60
@@ -36,13 +37,13 @@ export async function GET(request: Request) {
 
     // 同时从 WorkflowRun 表（A5）读取最近的评测输出，补充 HarnessProposal 缺失时的数据
     const latestA5Run = await prisma.workflowRun.findFirst({
-      where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: null } } as any,
+      where: { workspaceId: ctx.workspaceId, agentId: "A5", outputContext: { not: Prisma.DbNull } },
       orderBy: { completedAt: "desc" },
       select: { outputContext: true, completedAt: true, status: true },
     })
 
     let parsedEval: { proposalType?: string; title?: string; rationale?: string; estimatedImpact?: string; confidence?: number } = {}
-    let a5RunCount = 0
+    const a5RunCount = 0
     if (latestA5Run?.outputContext) {
       try {
         const oc = typeof latestA5Run.outputContext === "string"
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
       },
       analysis: {
         provider: "deepseek",
-        model: "deepseek-chat",
+        model: "deepseek-v4-flash-vision-exp",
       },
       proposal: latestProposal
         ? {
@@ -147,6 +148,7 @@ export async function GET(request: Request) {
         : null,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("GET /api/v1/harness/evaluation-report 失败", {
       error: error instanceof Error ? error.message : "未知错误",
     })

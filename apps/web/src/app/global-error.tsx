@@ -20,7 +20,7 @@ export default function GlobalError({
     <html lang="zh-CN" className="dark">
       <body className="bg-background text-foreground min-h-screen flex items-center justify-center">
         <div className="text-center max-w-md mx-auto px-6">
-          <div className="w-16 h-16 bg-danger/15 rounded-2xl flex items-center justify-center mx-auto mb-6">
+          <div className="w-16 h-16 bg-danger/15 rounded-lg flex items-center justify-center mx-auto mb-6">
             <AlertTriangle className="w-8 h-8 text-danger" />
           </div>
           <h1 className="text-2xl font-bold mb-2">出现了一点问题</h1>
@@ -35,14 +35,14 @@ export default function GlobalError({
           <div className="flex gap-3 justify-center">
             <button
               onClick={reset}
-              className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-xl text-sm transition-colors"
+              className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-md text-sm transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               重试
             </button>
             <Link
               href="/workspace/chat"
-              className="flex items-center gap-2 bg-accent hover:bg-accent/80 text-foreground px-4 py-2 rounded-xl text-sm transition-colors"
+              className="flex items-center gap-2 bg-accent hover:bg-accent/80 text-foreground px-4 py-2 rounded-md text-sm transition-colors"
             >
               <Home className="w-4 h-4" />
               回到首页

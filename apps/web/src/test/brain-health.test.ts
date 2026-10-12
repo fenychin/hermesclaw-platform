@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 
+// Mock server-only 以避免 Cannot find package 'server-only' 错误
+// （brain/skills/connectors 等模块间接 import @/lib/env → server-only）
+vi.mock("server-only", () => ({}));
+
 // Mock harness-eval 避免导入大模型 SDK 以及 next-auth
 vi.mock("@/lib/server/harness-eval", () => ({
   isErrorStatus: (status: string) =>
@@ -18,10 +22,11 @@ import type { prisma } from "@/lib/prisma";
 describe("智慧大脑 (Brain) 模块健康度测试", () => {
   describe("getBrainStats - 脑指标聚合服务", () => {
     it("在没有日志或异常时能安全降级并输出预设的基准数据", async () => {
-      // 模拟 Prisma 报错
+      // P1-8 修复: mock 从 agentLog.count 改为 memoryAccessLog.groupBy 抛错
+      // 新实现基于 MemoryAccessLog.hit 真实聚合,groupBy 抛错时进入 catch 降级路径
       const mockPrismaError = {
-        agentLog: {
-          count: vi.fn().mockRejectedValue(new Error("Database connection timeout")),
+        memoryAccessLog: {
+          groupBy: vi.fn().mockRejectedValue(new Error("Database connection timeout")),
         },
         memory: {
           count: vi.fn().mockRejectedValue(new Error("Database connection timeout")),
@@ -35,24 +40,15 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
       expect(stats.knowledgeGaps[0].resolved).toBe(false);
     });
 
-    it("在日志丰富时能通过数据库 COUNT 计算正确的命中率", async () => {
+    it("P1-8: 基于 MemoryAccessLog.hit 真实聚合计算命中率", async () => {
+      // P1-8 修复: mock 从 agentLog.count 改为 memoryAccessLog.groupBy
+      // 模拟 70 次命中 + 30 次未命中,期望 hitRate = 70.0
       const mockPrismaSuccess = {
-        agentLog: {
-          count: vi.fn().mockImplementation(({ where }) => {
-            if (!where.OR) {
-              // totalLogs
-              return Promise.resolve(100);
-            }
-            if (where.OR.some((cond: any) => cond.status)) {
-              // errorLogsCount
-              return Promise.resolve(10);
-            }
-            if (where.OR.some((cond: any) => cond.detail)) {
-              // hitLogsCount
-              return Promise.resolve(70);
-            }
-            return Promise.resolve(0);
-          }),
+        memoryAccessLog: {
+          groupBy: vi.fn().mockResolvedValue([
+            { hit: true, _count: { id: 70 } },
+            { hit: false, _count: { id: 30 } },
+          ]),
         },
         memory: {
           count: vi.fn().mockImplementation(({ where }) => {
@@ -72,16 +68,36 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
       } as unknown as typeof prisma;
 
       const stats = await getBrainStats("default", { prisma: mockPrismaSuccess });
-      // totalLogs = 100, errorLogsCount = 10 -> successRate = 0.9
-      // hitLogsCount = 70 -> rawRate = 70%
-      // hitRate = Math.min(98.5, Math.max(65.0, 70 + 0.9 * 20)) = Math.min(98.5, 88.0) = 88.0%
-      expect(stats.hitRate).toBe(88);
+      // hitRate = 70 / (70 + 30) * 100 = 70.0%
+      // P1-8 修复后不再有 successRate 修正 + Math.max(65.0) 钳制,直接呈现真实值
+      expect(stats.hitRate).toBe(70);
+      // tokensSaved = hitCount * 850 = 70 * 850 = 59500
+      expect(stats.tokensSaved).toBe(59500);
       // 知识盲区中包含关键字 "沙特" 和 "关税" 的 gap-001 应该被标为 resolved: true
       const gapSaudiTariff = stats.knowledgeGaps.find((g) => g.id === "gap-001");
       expect(gapSaudiTariff?.resolved).toBe(true);
       // gap-002 "沙特 D/P 托收" 应该为 resolved: false
       const gapSaudiDP = stats.knowledgeGaps.find((g) => g.id === "gap-002");
       expect(gapSaudiDP?.resolved).toBe(false);
+    });
+
+    it("P1-8: MemoryAccessLog 无数据时返回 hitRate=0(透明呈现,不造假)", async () => {
+      // P1-8 修复: 无数据时不再返回 84.6 假数据,改为 0 透明呈现
+      const mockPrismaEmpty = {
+        memoryAccessLog: {
+          groupBy: vi.fn().mockResolvedValue([]), // 无任何访问记录
+        },
+        memory: {
+          count: vi.fn().mockResolvedValue(0),
+        },
+      } as unknown as typeof prisma;
+
+      const stats = await getBrainStats("default", { prisma: mockPrismaEmpty });
+      expect(stats.hitRate).toBe(0);
+      expect(stats.tokensSaved).toBe(0);
+      // hitRateTrend 应该用 0 填充 6 个 + 当前 0,长度 7
+      expect(stats.hitRateTrend).toHaveLength(7);
+      expect(stats.hitRateTrend.every((v) => v === 0)).toBe(true);
     });
   });
 

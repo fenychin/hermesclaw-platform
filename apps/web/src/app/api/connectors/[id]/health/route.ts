@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { getConnectorConfig } from "@/lib/server/connector-registry"
+import { normalizeConnectorHealth } from "@/lib/server/connector-automation"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const GET = withRBAC(async (
@@ -52,7 +53,7 @@ export const GET = withRBAC(async (
         method: "GET",
         signal: controller.signal,
         headers: {
-          "User-Agent": "HermesClaw-HealthCheck/1.0",
+          "User-Agent": "ORRIX-HealthCheck/1.0",
           "Accept": "application/json",
         },
       })
@@ -70,12 +71,12 @@ export const GET = withRBAC(async (
         status = "unreachable"
         errorMessage = `服务器错误：HTTP ${response.status}`
       }
-    } catch (err: any) {
+    } catch (err) {
       latency = Date.now() - startTime
       status = "unreachable"
-      errorMessage = err.name === "AbortError"
+      errorMessage = err instanceof Error && err.name === "AbortError"
         ? "连接超时（>5s）"
-        : `网络错误：${err.message}`
+        : `网络错误：${err instanceof Error ? err.message : "未知错误"}`
     }
   } else if (config.channel === "webhook") {
     // webhook 模式无主动 ping，检查 secret 是否配置
@@ -96,6 +97,10 @@ export const GET = withRBAC(async (
   return NextResponse.json({
     connectorId,
     status,
+    // §5.9：归一化为 4 档 ConnectorHealth（active/degraded/disabled/error），与 UI 枚举对齐
+    normalizedStatus: normalizeConnectorHealth(status, {
+      missingEnvVars: missingEnvVars.length,
+    }),
     latency,
     statusCode,
     errorMessage,

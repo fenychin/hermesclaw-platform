@@ -1,0 +1,101 @@
+id: outbound
+name: 主动获客工作流
+description: ICP 定义 → 合规线索导入/研究 → AI 评分（带证据）→ 个性化外展草稿 → 人工审批 → 测试邮件发送 → 评估报告。
+templateId: growth-outbound-v1
+automationLevel: L3
+riskLevel: high
+requiredSkills: []
+nodes:
+  - id: validate-input
+    kind: task
+    name: 校验任务输入
+    config:
+      nodeType: task
+      action: validate-task-envelope
+      automationLevel: L3
+      riskLevel: high
+  - id: resolve-evidence
+    kind: skill
+    name: 解析知识证据引用
+    config:
+      skillId: skill-resolve-knowledge-evidence
+      automationLevel: L3
+  - id: research-prospects
+    kind: task
+    name: 研究目标线索
+    config:
+      nodeType: connector-call
+      capabilityKey: approved-prospect-source.search
+      receiptRequired: true
+      automationLevel: L3
+      riskLevel: high
+  - id: dedupe-and-minimize
+    kind: skill
+    name: 去重与字段最小化
+    config:
+      skillId: skill-prospect-dedupe
+      automationLevel: L3
+  - id: score-prospects
+    kind: skill
+    name: ICP 可解释评分
+    config:
+      skillId: skill-score-against-icp
+      automationLevel: L3
+  - id: approve-prospect-list
+    kind: noop
+    name: 审批线索清单
+    config:
+      nodeType: human-approval
+      checkpointId: approve-prospect-list
+      approverRole: SALES_MANAGER
+      riskLevel: high
+  - id: generate-outreach-draft
+    kind: skill
+    name: 生成外展草稿
+    config:
+      skillId: skill-draft-evidence-grounded-email
+      automationLevel: L3
+  - id: approve-test-send
+    kind: noop
+    name: 审批测试外发
+    config:
+      nodeType: human-approval
+      checkpointId: approve-test-send
+      approverRole: SALES_MANAGER
+      riskLevel: high
+  - id: send-test-email
+    kind: task
+    name: 发送测试邮件
+    config:
+      nodeType: connector-call
+      capabilityKey: email.send
+      receiptRequired: true
+      externalWrite: true
+      automationLevel: L3
+      riskLevel: high
+  - id: evaluate-run
+    kind: task
+    name: 生成评估报告
+    config:
+      nodeType: task
+      action: generate-evaluation-report
+      automationLevel: L3
+edges:
+  - from: validate-input
+    to: resolve-evidence
+  - from: resolve-evidence
+    to: research-prospects
+  - from: research-prospects
+    to: dedupe-and-minimize
+  - from: dedupe-and-minimize
+    to: score-prospects
+  - from: score-prospects
+    to: approve-prospect-list
+  - from: approve-prospect-list
+    to: generate-outreach-draft
+  - from: generate-outreach-draft
+    to: approve-test-send
+  - from: approve-test-send
+    to: send-test-email
+  - from: send-test-email
+    to: evaluate-run

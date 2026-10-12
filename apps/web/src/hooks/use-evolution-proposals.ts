@@ -64,8 +64,8 @@ export interface ApprovalSignature {
 }
 
 export interface UseEvolutionProposalsReturn {
-  /** 进化 DNA 指标 */
-  dna: EvolutionDnaMetrics
+  /** 进化 DNA 指标（加载前为 null，UI 处理等待态） */
+  dna: EvolutionDnaMetrics | null
   /** 提案列表 */
   proposals: EvolutionProposalItem[]
   /** 待审批计数 */
@@ -86,19 +86,11 @@ export interface UseEvolutionProposalsReturn {
   approvalCenterUrl: string
 }
 
-// ─── 默认 DNA ──────────────────────────────────────────────────────────
-
-const DEFAULT_DNA: EvolutionDnaMetrics = {
-  generation: 1,
-  decisionAlignment: 0,
-  weightStability: 1,
-  policyEffectiveness: 0,
-}
-
 // ─── Hook ──────────────────────────────────────────────────────────────
 
 export function useEvolutionProposals(): UseEvolutionProposalsReturn {
-  const [dna, setDna] = useState<EvolutionDnaMetrics>(DEFAULT_DNA)
+  // 数据链闭环：dna 初始为 null，加载前 UI 显示等待态而非假数据
+  const [dna, setDna] = useState<EvolutionDnaMetrics | null>(null)
   const [proposals, setProposals] = useState<EvolutionProposalItem[]>([])
   const [pendingCount, setPendingCount] = useState(0)
   const [totalCount, setTotalCount] = useState(0)
@@ -199,7 +191,8 @@ export function useEvolutionProposals(): UseEvolutionProposalsReturn {
   }, [loadAll])
 
   // 审批中心 URL（跳转用，不在大盘直接批准）
-  const approvalCenterUrl = "/settings/harness?tab=proposals"
+  // API2.0.md §2.6 约定审批跳转 /approval-center，项目实际路由为 /approvals
+  const approvalCenterUrl = "/approvals"
 
   return {
     dna,

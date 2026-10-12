@@ -5,12 +5,12 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { HarnessProposal } from "@/types";
 import { resolveAutomationLevel } from "@/types";
-import { PageHeader } from "@/components/common/page-header";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProposalCard } from "./_components/proposal-card";
 import { L3ApproveAlert } from "./_components/l3-approve-alert";
 import { ProposalDetailSheet } from "./_components/proposal-detail-sheet";
 import { useTradeStore } from "@/stores/trade-store";
+import { apiClient } from "@/lib/api-client";
 import {
   ShieldCheck,
   Clock,
@@ -19,6 +19,16 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+
+/** EvolutionLog 摘要（与 /api/harness/evolution-log 返回字段对齐） */
+type EvolutionLogSummary = {
+  id: string;
+  triggeredBy: string;
+  evaluatedAt: string;
+  triggered: boolean;
+  proposalId?: string | null;
+  reason?: string | null;
+};
 
 /** 懒加载审批概览环形图（recharts 体积大且仅客户端渲染） */
 const ApprovalDonutChart = dynamic(
@@ -41,10 +51,23 @@ function filterByTab(
   proposals: HarnessProposal[],
   tab: TabValue,
 ): HarnessProposal[] {
-  if (tab === "pending") return proposals.filter((p) => p.status === "pending");
+  if (tab === "pending") return proposals.filter((p) => p.status === "draft" || p.status === "pending");
   if (tab === "processed")
-    return proposals.filter((p) => p.status !== "pending");
+    return proposals.filter((p) => p.status !== "draft" && p.status !== "pending");
   return proposals;
+}
+
+/** 计算已处理提案的平均审批耗时（小时），无数据返回 null */
+function calcAvgApprovalHours(proposals: HarnessProposal[]): number | null {
+  const reviewed = proposals.filter(
+    (p) => p.status !== "draft" && p.status !== "pending" && p.reviewedAt && p.createdAt,
+  );
+  if (reviewed.length === 0) return null;
+  const totalMs = reviewed.reduce(
+    (sum, p) => new Date(p.reviewedAt!).getTime() - new Date(p.createdAt).getTime(),
+    0,
+  );
+  return totalMs > 0 ? Number((totalMs / reviewed.length / 3600000).toFixed(1)) : null;
 }
 
 /**
@@ -56,13 +79,24 @@ export default function HarnessApprovalPage() {
   // v3.0 性能优化（CLAUDE.md §11.3 L3）：精准 selector 替代宽泛解构，避免无关状态变更触发重渲染
   const proposals = useTradeStore((s) => s.harnessProposals) ?? [];
   const fetchProposals = useTradeStore((s) => s.loadProposals);
-  const approveProposal = useTradeStore((s) => s.approveProposal);
-  const rejectProposal = useTradeStore((s) => s.rejectProposal);
   const [activeTab, setActiveTab] = useState<TabValue>("pending");
+
+  /* v3.44.x 数据链修复：拉取真实 EvolutionLog 数据，替代复用 proposals 的虚假展示 */
+  const [evolutionLogs, setEvolutionLogs] = useState<EvolutionLogSummary[]>([]);
+  const refreshEvolutionLogs = useCallback(async () => {
+    try {
+      const data = await apiClient.getEvolutionLog(50);
+      setEvolutionLogs(((data.logs ?? []) as unknown) as EvolutionLogSummary[]);
+    } catch {
+      // 静默失败，不影响主流程
+      setEvolutionLogs([]);
+    }
+  }, []);
 
   useEffect(() => {
     fetchProposals();
-  }, [fetchProposals]);
+    refreshEvolutionLogs();
+  }, [fetchProposals, refreshEvolutionLogs]);
 
   /* 详情弹窗状态 */
   const [detailTarget, setDetailTarget] = useState<HarnessProposal | null>(
@@ -76,7 +110,12 @@ export default function HarnessApprovalPage() {
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  /* 真实 approve API 调用（TanStack Query 承载服务端状态，CLAUDE.md §7） */
+  /* 真实 approve API 调用（TanStack Query 承载服务端状态，CLAUDE.md §7）
+   * v3.44.x 数据链修复：
+   *  - 补传 confirm: true，与后端 checkAutomationGate L3 校验对齐
+   *  - 成功后不再调用 store.approveProposal 二次 PATCH，改为 loadProposals() 拉取最新状态
+   *  - reviewedBy 由后端 actorFromSession() 解析，前端不再传硬编码字符串
+   */
   const approveMutation = useMutation({
     mutationFn: async ({
       proposal,
@@ -91,6 +130,7 @@ export default function HarnessApprovalPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            confirm: confirmed,
             confirmText: confirmed ? "确认执行" : undefined,
           }),
         },
@@ -103,7 +143,8 @@ export default function HarnessApprovalPage() {
       return body;
     },
     onSuccess: (_data, { proposal }) => {
-      approveProposal(proposal.id, "当前用户");
+      // 单一写入：仅刷新服务端状态，避免双重 PATCH 造成审计日志重复
+      void fetchProposals();
       toast.success(`提案 ${proposal.proposalId} 已批准`);
       setConfirmOpen(false);
       setConfirmTarget(null);
@@ -113,7 +154,9 @@ export default function HarnessApprovalPage() {
     },
   });
 
-  /* 真实 reject API 调用（AGENTS.md §4.11 所有写操作须经 RBAC 门禁） */
+  /* 真实 reject API 调用（AGENTS.md §4.11 所有写操作须经 RBAC 门禁）
+   * v3.44.x 数据链修复：成功后改为 loadProposals() 刷新，避免双写
+   */
   const rejectMutation = useMutation({
     mutationFn: async (proposal: HarnessProposal) => {
       const res = await fetch(
@@ -130,7 +173,7 @@ export default function HarnessApprovalPage() {
       return body;
     },
     onSuccess: (_data, proposal) => {
-      rejectProposal(proposal.id, "当前用户");
+      void fetchProposals();
       toast.success(`提案 ${proposal.proposalId} 已拒绝`);
     },
     onError: (error: Error) => {
@@ -138,12 +181,13 @@ export default function HarnessApprovalPage() {
     },
   });
 
-  /* 统计数据 */
+  /* 统计数据 —— v3.44.x 移除"本月"硬编码标签，统计全量真实数据 */
   const stats = useMemo(() => {
-    const pending = proposals.filter((p) => p.status === "pending").length;
-    const approved = proposals.filter((p) => p.status === "approved").length;
+    const pending = proposals.filter((p) => p.status === "draft" || p.status === "pending").length;
+    const approved = proposals.filter((p) => p.status === "approved" || p.status === "active" || p.status === "canary").length;
     const rejected = proposals.filter((p) => p.status === "rejected").length;
-    return { pending, approved, rejected, total: proposals.length };
+    const avgHours = calcAvgApprovalHours(proposals);
+    return { pending, approved, rejected, total: proposals.length, avgHours };
   }, [proposals]);
 
   /* 按 Tab 过滤 */
@@ -201,14 +245,26 @@ export default function HarnessApprovalPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold flex items-center gap-2">
-          <GitBranch className="size-6 text-[#6D5EF9]" />
-          Harness 升级审批中心
+      <div className="space-y-1.5 border-b border-border pb-5 select-none">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+              <GitBranch className="size-6 text-brand" />
+              Harness 升级审批中心
+            </div>
+            <p className="text-muted-foreground text-sm">
+              管理动态 Harness 自演化系统的升级提案，所有变更须经人工审批
+            </p>
+          </div>
+          {/* MVP 合并：治理面板入口（灰度观察 / 回滚） */}
+          <Link
+            href="/settings/harness-governance"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground shrink-0"
+          >
+            <ShieldCheck className="size-3.5" />
+            治理面板
+          </Link>
         </div>
-        <p className="text-[#B3B3B3] text-sm">
-          管理动态 Harness 自演化系统的升级提案，所有变更须经人工审批
-        </p>
       </div>
 
       <div className="flex gap-6 items-start">
@@ -264,28 +320,30 @@ export default function HarnessApprovalPage() {
       {/* 右侧面板：审批统计与规则说明 */}
       <aside className="w-80 shrink-0 space-y-4 overflow-y-auto">
         {/* 审批统计卡片 */}
-        <div className="bg-card rounded-2xl border border-border p-5 mb-4">
+        <div className="bg-card rounded-lg border border-border p-5 mb-4">
           <h2 className="text-foreground text-sm font-medium mb-4 flex items-center gap-1.5">
             <ShieldCheck className="size-4" />
             审批概览
           </h2>
           
           <div className="grid grid-cols-2 gap-3 mb-4">
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">待审批</div>
               <div className="text-warning font-semibold text-lg">{stats.pending} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
-              <div className="text-muted-foreground text-xs mb-1">本月已批准</div>
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
+              <div className="text-muted-foreground text-xs mb-1">累计已批准</div>
               <div className="text-success font-semibold text-lg">{stats.approved} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
-              <div className="text-muted-foreground text-xs mb-1">本月已拒绝</div>
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
+              <div className="text-muted-foreground text-xs mb-1">累计已拒绝</div>
               <div className="text-danger font-semibold text-lg">{stats.rejected} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">平均审批耗时</div>
-              <div className="text-foreground font-semibold text-lg">2.4 小时</div>
+              <div className="text-foreground font-semibold text-lg">
+                {stats.avgHours !== null ? `${stats.avgHours} 小时` : "—"}
+              </div>
             </div>
           </div>
 
@@ -303,7 +361,7 @@ export default function HarnessApprovalPage() {
         </div>
 
         {/* 自动化等级说明卡片 */}
-        <div className="bg-card rounded-2xl border border-border p-5 mb-4">
+        <div className="bg-card rounded-lg border border-border p-5 mb-4">
           <h3 className="text-foreground text-sm font-medium flex items-center gap-1.5 mb-4">
             <BookOpen className="size-4" />
             自动化等级规则
@@ -331,48 +389,41 @@ export default function HarnessApprovalPage() {
           </p>
         </div>
 
-        {/* 最近进化日志入口卡片 */}
-        <div className="bg-card rounded-2xl border border-border p-5">
+        {/* 最近进化日志卡片 —— v3.44.x 数据链修复：消费真实 EvolutionLog API，移除虚拟入口链接 */}
+        <div className="bg-card rounded-lg border border-border p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-foreground text-sm font-medium flex items-center gap-1.5">
               <Clock className="size-4" />
               进化日志
             </h3>
-            <Link
-              href="/settings/harness/evolution-log"
-              className="text-brand-blue hover:text-brand-blue/80 text-xs transition-colors"
-            >
-              查看全部
-            </Link>
+            <span className="text-hint text-xs">
+              近 {evolutionLogs.length} 条
+            </span>
           </div>
-          
+
           <div className="space-y-3">
-            {proposals
-              .filter((p) => p.status !== "pending")
-              .slice(0, 3)
-              .map((p) => (
-                <div key={p.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
+            {evolutionLogs.length === 0 ? (
+              <div className="text-center py-4 text-xs text-hint">
+                暂无评估记录
+              </div>
+            ) : (
+              evolutionLogs.slice(0, 3).map((log) => (
+                <div key={log.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-muted-foreground truncate max-w-[100px]">
-                      {p.proposalId}
+                      {log.proposalId ?? "—"}
                     </span>
-                    {p.status === "approved" ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success">已通过</span>
-                    ) : p.status === "rejected" ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/10 text-danger">已驳回</span>
+                    {log.triggered ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success">已触发</span>
                     ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{p.status}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">未触发</span>
                     )}
                   </div>
                   <span className="text-hint">
-                    {new Date(p.createdAt).toLocaleDateString()}
+                    {new Date(log.evaluatedAt).toLocaleDateString()}
                   </span>
                 </div>
-              ))}
-            {proposals.filter((p) => p.status !== "pending").length === 0 && (
-              <div className="text-center py-4 text-xs text-hint">
-                暂无已处理记录
-              </div>
+              ))
             )}
           </div>
         </div>

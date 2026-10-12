@@ -68,7 +68,7 @@ export function L3ApproveAlert({
 
         <div className="space-y-3 text-sm">
           {/* 风险描述 */}
-          <section className="rounded-xl bg-destructive/5 border border-destructive/20 p-3">
+          <section className="rounded-lg bg-destructive/5 border border-destructive/20 p-3">
             <div className="flex items-center gap-1.5 text-danger text-xs font-medium">
               <ShieldAlert className="size-3.5" />
               风险描述

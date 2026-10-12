@@ -18,6 +18,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ApprovalTriggerReason } from '@orrix/agent-os/event-contracts'
 
 // ============================================================
 // Mock 基础设施
@@ -406,7 +407,7 @@ describe('[E2E] 全链路串联测试：session → memory → skill → learned
     expect(approvalCheckpointStore.size).toBeGreaterThanOrEqual(1)
     const checkpoint = Array.from(approvalCheckpointStore.values())[0]
     expect(checkpoint.workspaceId).toBe(workspaceId)
-    expect(checkpoint.triggerReason).toBe('skill_draft_review')
+    expect(checkpoint.triggerReason).toBe(ApprovalTriggerReason.SKILL_DRAFT_REVIEW)
     expect(checkpoint.automationLevel).toBe('L2')
   })
 

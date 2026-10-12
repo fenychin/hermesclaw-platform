@@ -21,10 +21,10 @@ export class AppException extends Error {
   }
 }
 
-/** 远程 Hermes API 网络或协议异常 (502 Bad Gateway) */
-export class HermesApiError extends AppException {
+/** 远程上游 API 网络或协议异常 (502 Bad Gateway) */
+export class UpstreamApiError extends AppException {
   constructor(message: string, details: Record<string, unknown> | null = null) {
-    super("HERMES_API_ERROR", message, 502, details);
+    super("UPSTREAM_API_ERROR", message, 502, details);
   }
 }
 

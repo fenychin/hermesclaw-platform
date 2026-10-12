@@ -129,10 +129,12 @@ describe("MCPRegistryAdapter — M11.2 #7 调用契约", () => {
       expect(result).toBeNull()
     })
 
-    it("解析后无 name 字段 → 返回 null", async () => {
+    it("解析后无 name 字段 → 用入参回填 name（CLI mcp show 不回显 name）", async () => {
       stub.showMCPServer.mockResolvedValue(JSON.stringify({ transport: "stdio" }))
       const result = await adapter.getServer("noname")
-      expect(result).toBeNull()
+      expect(result).not.toBeNull()
+      expect(result?.name).toBe("noname")
+      expect(result?.transport).toBe("stdio")
     })
 
     it("CLI 抛错 → 返回 null + 错误日志", async () => {
@@ -295,7 +297,7 @@ describe("MCPRegistryAdapter — M11.2 #7 调用契约", () => {
       expect(result?.tools[0].name).toBe("fetch_url")
       expect(result?.resources).toHaveLength(1)
       expect(result?.resources[0].uri).toBe("file:///tmp/data.json")
-      expect(stub.probeMCPServer).toHaveBeenCalledWith("alpha", 30000)
+      expect(stub.probeMCPServer).toHaveBeenCalledWith("alpha", 60000)
     })
 
     it("stdout 为空 → 返回 name + 空清单（容错）", async () => {

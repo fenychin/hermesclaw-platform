@@ -7,11 +7,19 @@
  * 判定策略（务实，先关键词/规则匹配，LLM 语义判定留作后续增强）：
  *   - 将 cannotDo 每条拆为关键词，若动作文本命中任一关键词 → 越界。
  *   - 同时内置一批高危动作词（删除生产数据、绕过审批等）作为兜底红线。
+ *
+ * P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 C）：
+ *   - 二级 LLM 语义判定失败时的降级策略由 Fail-Open 改为 Fail-Closed
+ *   - 原行为：LLM 调用失败 → 记录警告日志 → 放行（allowed: true）
+ *   - 新行为：LLM 调用失败 → 记录错误日志 + 审计 → 拒绝（allowed: false）
+ *   - 理由：安全组件失败时必须拒绝访问，不得 Fail-Open（用户规范 §G）
+ *   - 影响范围：仅当 cannotDo 非空 + 关键词未命中 + LLM 二级判定失败时触发
+ *           cannotDo 为空或关键词命中时不触发（保持原行为）
  */
 import { prisma } from "@/lib/prisma"
 import { parseJsonField } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
-import { enforceBoundary } from "@hermesclaw/hermes-kernel"
+import { enforceBoundary } from "@orrix/agent-os/kernel"
 import {
   resolveLlmProvider,
   callAnthropicStructured,
@@ -48,7 +56,7 @@ function toKeywords(rule: string): string[] {
  * 校验某动作是否在智能体边界内。
  * @param agentId     智能体 ID
  * @param action      本次请求的动作描述（自然语言）
- * @param workspaceId 工作空间 ID（AGENTS.md §4.11 多租户隔离），默认 "default"
+ * @param workspaceId 工作空间 ID（AGENTS.md §4.11 多租户隔离），必填，禁止默认值
  */
 export async function assertWithinBoundary(
   agentId: string,
@@ -177,16 +185,37 @@ ${HARD_REDLINES.map((red, idx) => `${idx + 1}. ${red}`).join("\n")}
       const violation = allowed ? undefined : (llmResult.violation || "违反任务边界（语义拦截）")
       return { allowed, violation }
     }
-  } catch (error: any) {
-    // NOTE: 防爆降级。
-    // 当没有配置大模型 API Key，或者 LLM 接口调用超时/失败时，记录警告日志，
-    // 并采用第一级硬过滤的放行判定结果，避免因安全层失效导致主流程阻断。
-    logger.warn(`[Boundary LLM Check Failed] 二级 LLM 语义判定失败，安全降级至一级硬过滤放行结果。`, {
+  } catch (error) {
+    const errMessage = error instanceof Error ? error.message : String(error)
+    // P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 C）：
+    //   Fail-Closed 降级 — LLM 二级判定失败时拒绝执行，不得放行。
+    //
+    // 原行为（Fail-Open）：记录警告日志后返回 { allowed: true }
+    //   风险：LLM 服务不可用时，所有 cannotDo 非空但关键词未命中的动作被放行，
+    //        可能导致智能体执行越界动作（如生产环境数据删除、绕过审批等）。
+    //
+    // 新行为（Fail-Closed）：记录错误日志后返回 { allowed: false }
+    //   代价：LLM 服务不可用时，依赖二级判定的智能体执行路径全部被拒绝
+    //        （但硬过滤 + 关键词匹配仍正常工作，仅无法做语义判定）
+    //   收益：避免安全层失效导致越界动作被执行
+    //
+    // 影响范围：仅当 cannotDo 非空 + 关键词未命中 + LLM 二级判定失败时触发
+    // 不影响：cannotDo 为空（直接放行）/ 关键词命中（直接拒绝）/ 硬红线命中（直接拒绝）
+    logger.error(`[Boundary LLM Check Failed] 二级 LLM 语义判定失败，按 Fail-Closed 策略拒绝执行。`, {
       agentId,
       action,
-      error: error.message || error,
+      error: errMessage,
     })
+    return {
+      allowed: false,
+      violation: `二级语义判定失败（Fail-Closed）：${errMessage || "LLM 服务不可用"}`,
+    }
   }
 
-  return { allowed: true }
+  // 理论上不可达：上述 try 块在 llmResult 合法时已 return，catch 块也已 return。
+  // 保留兜底以防代码改动遗漏，同样按 Fail-Closed 拒绝。
+  return {
+    allowed: false,
+    violation: "边界判定异常：未到达任何判定分支（Fail-Closed 兜底）",
+  }
 }

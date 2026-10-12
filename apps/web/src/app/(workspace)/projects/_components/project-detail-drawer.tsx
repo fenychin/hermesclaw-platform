@@ -31,7 +31,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
-import type { MockProject } from "../_data/mock-projects";
+import type { ProjectListItem } from "../_data/types";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /** 后端 ActionReceipt 字段子集（对齐 GET /api/connectors/[id]/receipts） */
 interface Receipt {
@@ -43,6 +44,13 @@ interface Receipt {
   retryable?: boolean | null;
   durationMs?: number | null;
   executedAt?: string;
+}
+
+/** 后端 serializeProject 透传的扩展字段（不在 ProjectListItem 基类，抽屉按需读取）。 */
+interface ProjectExtraFields {
+  riskLevel?: string;
+  automationLevel?: string;
+  workflowRunCount?: number;
 }
 
 /** 类 ExecutionEvent 结构（对齐 GET /api/projects/[id]/events） */
@@ -59,10 +67,10 @@ interface ProjectEvent {
 }
 
 interface ProjectDetailDrawerProps {
-  project: MockProject | null;
+  project: ProjectListItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpdate: (id: string, fields: any) => void;
+  onUpdate: (id: string, fields: Record<string, unknown>) => void;
   onDelete: (id: string) => void;
 }
 
@@ -104,12 +112,12 @@ export function ProjectDetailDrawer({
   // 项目级回执聚合查询：基于 /api/projects/[id]/receipts
   // 后端按 project.id → workflowRuns → ActionReceipt 聚合，天然支持多 connector
   const projectId = project?.id;
-  const workflowRunCount = (project as any)?.workflowRunCount ?? 0;
+  const workflowRunCount = (project as (ProjectListItem & ProjectExtraFields) | null)?.workflowRunCount ?? 0;
 
   const { data: receiptsData, isLoading: receiptsLoading, isError: receiptsError } = useQuery({
     queryKey: ["project-receipts", projectId],
     queryFn: async (): Promise<Receipt[]> => {
-      const res = await fetch(`/api/projects/${projectId}/receipts?limit=20`);
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/receipts?limit=20`);
       if (!res.ok) throw new Error("加载执行回执失败");
       const json = await res.json();
       return (json.data?.receipts || []) as Receipt[];
@@ -130,7 +138,7 @@ export function ProjectDetailDrawer({
       workflowRunCount: number;
       hasStandardEvents: boolean;
     }> => {
-      const res = await fetch(`/api/projects/${projectId}/events?limit=50`);
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/events?limit=50`);
       if (!res.ok) throw new Error("加载事件流失败");
       const body = await res.json();
       return body.data ?? body;
@@ -163,8 +171,8 @@ export function ProjectDetailDrawer({
 
   if (!project) return null;
 
-  const riskLevel = (project as any)?.riskLevel;
-  const automationLevel = (project as any)?.automationLevel;
+  const riskLevel = (project as ProjectListItem & ProjectExtraFields).riskLevel;
+  const automationLevel = (project as ProjectListItem & ProjectExtraFields).automationLevel;
 
   return (
     <>
@@ -244,7 +252,7 @@ export function ProjectDetailDrawer({
 
                 <div className="grid grid-cols-2 gap-3">
                   {project.relatedClient && (
-                    <div className="bg-card border border-border rounded-xl p-3">
+                    <div className="bg-card border border-border rounded-lg p-3">
                       <div className="flex items-center gap-1.5 text-hint text-[10px] mb-1">
                         <User className="size-3" />
                         关联客户
@@ -253,7 +261,7 @@ export function ProjectDetailDrawer({
                     </div>
                   )}
                   {project.country && (
-                    <div className="bg-card border border-border rounded-xl p-3">
+                    <div className="bg-card border border-border rounded-lg p-3">
                       <div className="flex items-center gap-1.5 text-hint text-[10px] mb-1">
                         <MapPin className="size-3" />
                         目标国家
@@ -262,7 +270,7 @@ export function ProjectDetailDrawer({
                     </div>
                   )}
                   {project.productLine && (
-                    <div className="bg-card border border-border rounded-xl p-3">
+                    <div className="bg-card border border-border rounded-lg p-3">
                       <div className="flex items-center gap-1.5 text-hint text-[10px] mb-1">
                         <Package className="size-3" />
                         产品线
@@ -270,7 +278,7 @@ export function ProjectDetailDrawer({
                       <p className="text-sm text-foreground truncate">{project.productLine}</p>
                     </div>
                   )}
-                  <div className="bg-card border border-border rounded-xl p-3">
+                  <div className="bg-card border border-border rounded-lg p-3">
                     <div className="flex items-center gap-1.5 text-hint text-[10px] mb-1">
                       <Clock className="size-3" />
                       更新时间
@@ -308,7 +316,7 @@ export function ProjectDetailDrawer({
             {/* 执行记录 Tab：默认折叠摘要，展开后显示子 Tab（回执 / 事件流） */}
             <TabsContent value="exec" className="flex-1 overflow-y-auto p-5 m-0">
               {/* 摘要（始终展示） */}
-              <div className="bg-card border border-border rounded-xl p-3 mb-3">
+              <div className="bg-card border border-border rounded-lg p-3 mb-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">执行摘要</span>
                   <button
@@ -380,7 +388,7 @@ export function ProjectDetailDrawer({
                   {execSubTab === "receipts" && (
                     <div className="space-y-2">
                       {!projectId ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-4">
                           <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm text-muted-foreground">执行数据暂不可用</p>
@@ -395,7 +403,7 @@ export function ProjectDetailDrawer({
                           正在加载执行回执…
                         </div>
                       ) : receiptsError ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4">
                           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm text-danger">执行回执加载失败</p>
@@ -403,7 +411,7 @@ export function ProjectDetailDrawer({
                           </div>
                         </div>
                       ) : receipts.length === 0 ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-4">
                           <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
                           <p className="text-sm text-muted-foreground">暂无执行回执记录</p>
                         </div>
@@ -411,7 +419,7 @@ export function ProjectDetailDrawer({
                         receipts.map((r, i) => (
                           <div
                             key={`${r.receiptHash}-${i}`}
-                            className="bg-card border border-border rounded-xl p-3 space-y-2"
+                            className="bg-card border border-border rounded-lg p-3 space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 min-w-0">
@@ -475,7 +483,7 @@ export function ProjectDetailDrawer({
                   {execSubTab === "events" && (
                     <div className="space-y-2">
                       {!projectId ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-4">
                           <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
                           <p className="text-sm text-muted-foreground">执行数据暂不可用</p>
                         </div>
@@ -485,7 +493,7 @@ export function ProjectDetailDrawer({
                           正在加载事件流…
                         </div>
                       ) : eventsError ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4">
                           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm text-danger">事件流加载失败</p>
@@ -493,7 +501,7 @@ export function ProjectDetailDrawer({
                           </div>
                         </div>
                       ) : !eventsResult.hasStandardEvents ? (
-                        <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+                        <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
                           <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm text-warning font-medium">该项目暂未产生标准执行事件</p>
@@ -506,7 +514,7 @@ export function ProjectDetailDrawer({
                         eventsResult.events.map((evt) => (
                           <div
                             key={evt.eventId}
-                            className="bg-card border border-border rounded-xl overflow-hidden"
+                            className="bg-card border border-border rounded-lg overflow-hidden"
                           >
                             {/* 事件摘要行 */}
                             <button
@@ -585,7 +593,7 @@ export function ProjectDetailDrawer({
                   {execSubTab === "orchestration" && (
                     <div className="space-y-2">
                       {/* 待新增 API 路由提示 */}
-                      <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+                      <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
                         <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
                         <div>
                           <p className="text-sm text-warning font-medium">
@@ -599,7 +607,7 @@ export function ProjectDetailDrawer({
                       </div>
 
                       {/* 暂无编排会话 */}
-                      <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                      <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-4">
                         <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
                         <p className="text-sm text-muted-foreground">
                           该项目未使用多智能体编排

@@ -24,6 +24,7 @@ import {
   useEventStreamStatus,
   EvidenceBadges,
 } from "@/components/common/evidence-badges";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface WorkflowRunItem {
   id: string;
@@ -49,7 +50,7 @@ export default function RunsPage() {
   const { data, isLoading, refetch, isRefetching } = useQuery<{ runs: WorkflowRunItem[] }>({
     queryKey: ["workflow-runs"],
     queryFn: async () => {
-      const res = await fetch("/api/workflow-runs/list");
+      const res = await fetchWithWorkspace("/api/workflow-runs/list");
       const json = await res.json();
       return json.data;
     },
@@ -152,7 +153,7 @@ export default function RunsPage() {
           size="sm"
           onClick={() => refetch()}
           disabled={isLoading || isRefetching}
-          className="rounded-xl gap-1.5 h-9"
+          className="rounded-md gap-1.5 h-9"
         >
           <RefreshCw className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`} />
           刷新
@@ -166,7 +167,7 @@ export default function RunsPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="bg-card/40 border border-border/40 rounded-xl p-4 flex items-center justify-between"
+              className="bg-card border border-border/40 rounded-lg p-4 flex items-center justify-between"
             >
               <div className="space-y-2">
                 <Skeleton className="h-4 w-32" />
@@ -180,7 +181,7 @@ export default function RunsPage() {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center py-16 bg-card/20 border border-dashed border-border rounded-2xl flex flex-col items-center justify-center gap-4"
+          className="text-center py-16 bg-card/20 border border-dashed border-border rounded-lg flex flex-col items-center justify-center gap-4"
         >
           <div className="size-12 rounded-full bg-muted/40 flex items-center justify-center text-muted-foreground">
             <Play className="size-5 text-muted-foreground/60 rotate-45" />
@@ -194,7 +195,7 @@ export default function RunsPage() {
           <Button
             size="sm"
             onClick={() => router.push("/workspace/chat")}
-            className="rounded-xl gap-1.5 mt-2 bg-primary text-primary-foreground"
+            className="rounded-md gap-1.5 mt-2 bg-primary text-primary-foreground"
           >
             去开启首个任务
             <ArrowRight className="size-3.5" />
@@ -209,7 +210,7 @@ export default function RunsPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, delay: i * 0.03 }}
               onClick={() => router.push(`/workspace/runs/${run.runId}`)}
-              className="bg-card/30 hover:bg-card/80 border border-border/50 hover:border-primary/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-all group"
+              className="bg-card/30 hover:bg-card/80 border border-border/50 hover:border-primary/20 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-all group"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center gap-2.5">

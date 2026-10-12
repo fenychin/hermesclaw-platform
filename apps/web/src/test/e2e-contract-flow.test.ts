@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import {
   TaskEnvelopeSchema,
   ExecutionEventSchema,
@@ -6,7 +7,7 @@ import {
   ExecutionSummarySchema,
   EvaluationReportSchema,
   HarnessProposalSchema,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 // 定义用于测试的本地 fixtures，解决无对应 JSON 文件的问题，并确保向后兼容与稳定性
 const fixtures = {
@@ -50,7 +51,7 @@ const fixtures = {
     workspaceId: "test-workspace",
     proposalId: "HEP-20260613120000",
     triggeredBy: "auto" as const,
-    triggerReason: "测试原因",
+    triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
     problemStatement: "Agent 上下文窗口频繁溢出导致任务失败率上升",
     evidence: ["日志 #1：context overflow at step 3"],
     proposedChange: {

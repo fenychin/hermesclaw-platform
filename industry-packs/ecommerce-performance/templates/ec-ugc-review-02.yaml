@@ -1,0 +1,39 @@
+code: ec-ugc-review-02
+name: 电商痛点测评 UGC 视频
+category: ugc_video
+objective: 痛点-方案-证据三段式测评口播，建立信任推动加购
+channels:
+  - tiktok
+  - instagram
+  - youtube
+aspectRatio: "9:16"
+durationSec: 45
+cover:
+  source: placeholder
+  note: MVP 占位封面（测评口播示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+    description: 测评要证明的使用效果
+  - key: hook
+    label: 开场钩子
+optionalSlots:
+  - key: persona
+    label: 出镜人设
+  - key: brand_voice
+    label: 品牌语调
+  - key: cta
+    label: 行动号召
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

@@ -3,10 +3,10 @@ import { logger } from '@/lib/logger'
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { MemoryCreateSchema, validateBody } from "@/lib/server/validators"
-import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { guardOutput } from "@/lib/server/output-guard"
 import { MemoryService } from "@/lib/server/memory-service"
-import { memoryRead, memoryWrite } from "@hermesclaw/hermes-kernel"
+import { memoryRead, memoryWrite } from "@orrix/agent-os/kernel"
 
 export async function GET(request: Request) {
   try {
@@ -16,7 +16,11 @@ export async function GET(request: Request) {
       page: parseInt(searchParams.get("page") || "1", 10), limit: parseInt(searchParams.get("limit") || "30", 10),
     })
     return successResponse(result)
-  } catch (error) { logger.error('GET /api/memory: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return errorResponse("服务器内部错误") }
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return errorResponse("未登录或会话已过期", 401)
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    logger.error('GET /api/memory: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return errorResponse("服务器内部错误")
+  }
 }
 
 export async function POST(request: Request) {
@@ -36,5 +40,9 @@ export async function POST(request: Request) {
     })
     const parsedTags = (() => { try { return JSON.parse(memory.tags || "[]") } catch { return [] } })()
     return successResponse({ memory: { id: memory.id, workspaceId: memory.workspaceId, projectId: memory.projectId, type: memory.type, content: memory.content, summary: memory.summary, source: memory.source, tags: parsedTags, version: memory.version, revisionCount: 1, createdAt: memory.createdAt.toISOString(), updatedAt: memory.updatedAt.toISOString() } }, 201)
-  } catch (error) { logger.error('POST /api/memory: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return errorResponse("服务器内部错误") }
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return errorResponse("未登录或会话已过期", 401)
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    logger.error('POST /api/memory: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return errorResponse("服务器内部错误")
+  }
 }

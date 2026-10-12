@@ -1,0 +1,4 @@
+# browser-use —— 开源 LLM 浏览器自主控制框架（上游复用，非自研）
+browser-use>=0.8.0
+# langchain-openai —— 自定义 OpenAI 兼容端点（对接生产 LLM 网关 ZHIPU）
+langchain-openai>=0.3.0

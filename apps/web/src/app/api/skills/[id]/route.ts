@@ -11,13 +11,41 @@ import * as path from "path"
 
 type RouteParams = { params: Promise<{ id: string }> }
 
-function getSkillDirectory(skillName: string): string {
-  return path.join(process.cwd(), ".agents", "skills", skillName)
+// P1-2 修复（2026-07-19）：与 file-content/route.ts 的 getSkillDirectory 策略统一
+//   旧实现：单一路径 `path.join(process.cwd(), ".agents", "skills", skillName)`
+//   新实现：多候选路径 + skillId → commandName 剥离 skill- 前缀 + SKILLS_ROOT 环境变量
+//   原因：file-content 用 8 候选路径，本路由只用 1 条，导致 fileTree 与文件内容读取行为不一致
+function getSkillDirectory(skillId: string, skillName: string): string | null {
+  const commandName = skillId.startsWith("skill-") ? skillId.substring(6) : skillId
+  const candidates = [
+    path.join(process.cwd(), ".agents", "skills", skillName),
+    path.join(process.cwd(), "..", ".agents", "skills", skillName),
+    path.join(process.cwd(), ".agents", "skills", commandName),
+    path.join(process.cwd(), "..", ".agents", "skills", commandName),
+    path.join(process.cwd(), ".claude", "skills", commandName),
+    path.join(process.cwd(), "..", ".claude", "skills", commandName),
+  ]
+  const skillsRoot = process.env.SKILLS_ROOT
+  if (skillsRoot) {
+    candidates.push(path.join(skillsRoot, skillName))
+    candidates.push(path.join(skillsRoot, commandName))
+  }
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate
+    }
+  }
+  return null
 }
 
-function buildFileTree(dir: string, baseDir: string): any[] {
+interface FileTreeItem {
+  path: string
+  type: "file" | "directory"
+}
+
+function buildFileTree(dir: string, baseDir: string): FileTreeItem[] {
   const files = fs.readdirSync(dir)
-  const result: any[] = []
+  const result: FileTreeItem[] = []
   for (const file of files) {
     if (file === "node_modules" || file === ".git") continue
     const fullPath = path.join(dir, file)
@@ -40,9 +68,10 @@ export const GET = withRBAC<RouteParams>(async (_request: Request, ctx: Workspac
   if (!skill) return errorResponse("技能不存在", 404)
   if (skill.workspaceId !== ctx.workspaceId) return errorResponse("无权访问该技能", 403)
 
-  let fileTree: any[] = []
-  const skillDir = getSkillDirectory(skill.name)
-  if (fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {
+  let fileTree: FileTreeItem[] = []
+  // P1-2 修复：getSkillDirectory 现在返回 string | null（多候选路径）
+  const skillDir = getSkillDirectory(skill.id, skill.name)
+  if (skillDir && fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {
     try {
       fileTree = buildFileTree(skillDir, skillDir)
     } catch (err) {
@@ -79,7 +108,7 @@ export const PUT = withRBAC<RouteParams>(async (request: Request, ctx: Workspace
   // 校验 skillMdContent (P1)
   let skillMdWarnings: string[] = []
   if (parsed.skillMdContent) {
-    const { validateSkillMd, parseFrontmatter } = await import("@hermesclaw/industry-pack-sdk")
+    const { validateSkillMd, parseFrontmatter } = await import("@orrix/agent-os/sdk")
     const validation = validateSkillMd(parsed.skillMdContent)
     if (!validation.valid) {
       return errorResponse(`SKILL.md 校验失败: ${validation.errors.join("; ")}`, 400)
@@ -141,7 +170,7 @@ export const DELETE = withRBAC<RouteParams>(async (request: Request, ctx: Worksp
         const { uninstallPack } = await import("@/lib/server/industry-pack-loader")
         await uninstallPack(`pack-${skill.name}`, "1.0.0", ctx.workspaceId, ctx.userId || "system")
       } catch (packErr) {
-        logger.warn(`联动卸载外部技能 [${skill.name}] 关联的行业包失败`, { error: String(packErr) })
+        logger.warn(`联动卸载插件 [${skill.name}] 关联的行业包失败`, { error: String(packErr) })
       }
     }
     await deleteSkillRecord(id, force)

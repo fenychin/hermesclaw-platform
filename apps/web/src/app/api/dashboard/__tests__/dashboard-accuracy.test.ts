@@ -5,7 +5,7 @@ import { createServer, IncomingMessage, ServerResponse } from "http"
 import crypto from "crypto"
 
 // ---- Global State for Mock Session ----
-let currentMockUser = {
+const currentMockUser = {
   id: "user-admin-f",
   email: "admin-f@hermesclaw.ai",
   role: "ADMIN"

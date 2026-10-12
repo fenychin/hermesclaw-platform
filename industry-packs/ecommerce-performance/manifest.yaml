@@ -1,0 +1,43 @@
+# ecommerce-performance 行业包：M2-A 内容工厂模板合同载体（Prompt 2 §1）
+# MVP 范围：仅声明模板资产（templates/），不声明 src/ 运行时模块与工作流。
+# templates/ 目录由 content-factory template-pack-loader 直接探测加载，
+# 不属于 IndustryDirectory 九类清单（不侵入 agent-os manifest 契约）。
+# adminOnly: 营销工作室（/growth）未上线，本包模板资产暂不对普通用户曝光——
+# /industry-packs 可用列表仅对全局管理员（User.role === "admin"）可见。
+packId: ecommerce-performance
+id: ecommerce-performance
+name: 电商效能行业包
+version: 1.0.0
+industry: ecommerce
+description: 面向跨境电商效能场景的行业包，提供内容工厂 UGC/广告图/创始人 IP 创意模板合同资产。
+author: HermesClaw Team
+compatibleHermesApi:
+  min: "0.12.0"
+  max: "4.0.0"
+compatibleRuntimeApi:
+  min: "0.12.0"
+  max: "4.0.0"
+dependencies: []
+migrationRules:
+  - fromVersion: "0.9.0"
+    toVersion: "1.0.0"
+    description: "初始化电商效能行业包（内容工厂模板合同资产）"
+    breaking: false
+    rollbackStrategy: "无需回滚"
+directories:
+  agents: false
+  workflows: false
+  skills: false
+  knowledge: false
+  connectors: false
+  schemas: false
+  dashboards: false
+  evalRules: false
+  prompts: false
+languages:
+  - zh-CN
+adminOnly: true
+status: active
+createdAt: "2026-09-16T00:00:00Z"
+updatedAt: "2026-09-16T00:00:00Z"
+version_field: "1.0.0"

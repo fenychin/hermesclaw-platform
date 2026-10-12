@@ -35,6 +35,7 @@ import type {
   RunStatus,
 } from './dag-types'
 import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { topoSortLayers, TopoNode, TopoEdge } from './utils/topo-sort'
 
 // ---- 内部常量 ----
@@ -61,7 +62,7 @@ async function safeHook(
         targetId: context?.hookName || 'unknown-hook',
         detail: `safeHook caught error: ${message}`,
         riskLevel: 'high',
-        workspaceId: context?.workspaceId || 'system',
+        workspaceId: context?.workspaceId || SYSTEM_WORKSPACE_ID,
         contextSnapshot: { hookName: context?.hookName, errorMessage: message }
       })
     } catch (auditError) {
@@ -285,7 +286,7 @@ export async function runDag(
           trueBranch: 'no-risk',
           falseBranch: 'has-risk'
         }
-      } as any
+      }
     }
     return node
   })

@@ -1,8 +1,62 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# 网络抓取稳定性（2026-09-05 镜像 tgz 下载频繁 reset）：提高重试、放宽超时、降低并发
+fetchRetries: 12
+fetchTimeout: 300000
+fetchRetryMaxtimeout: 300000
+networkConcurrency: 6
+
+# 注意：playwright-core 版本统一通过 playwright-session.ts 的 executablePath 探测逻辑解决
+# 不用 pnpm overrides，因为 openclaw 全局包是 npm install -g 安装的，不受 pnpm overrides 影响
+# 代码中已加 executablePath 自动探测 chromium-*/chrome-linux64/chrome，兼容不同版本
+
+# pnpm 11.5+ 构建脚本白名单：allowBuilds 为 map，值必须为布尔 true/false。
+# 切勿写成占位文本（pnpm 11.5 检测到旧键 onlyBuiltDependencies 时自动写入
+# "set this to true or false" 占位符，非布尔会导致 ERR_PNPM_IGNORED_BUILDS 阻断安装）。
+
+# 部署前依赖安全批次（2026-09-05）：同主版本线内升至审计修复版本。
+# 依据 docs/pre-deploy-healthcheck-2026-09-04.md §四 audit 分类。升级后必须重跑
+# typecheck + next build + pnpm audit 验证（回归已在体检会话执行）。
+overrides:
+  semver@<5.7.2: 5.7.2
+  brace-expansion@^1: 1.1.18
+  brace-expansion@^2: 5.0.9
+  brace-expansion@^3: 5.0.9
+  brace-expansion@^4: 5.0.9
+  brace-expansion@^5: 5.0.9
+  js-yaml@<4.3.0: 4.3.1
+  fast-uri: 3.1.6
+  sharp@<0.35.0: 0.35.0
+  ip-address@<10.3.1: 10.3.1
+  nanoid: 3.3.18
+  deepmerge-ts@<8.0.0: 8.0.0
+  browserslist@<4.28.7: 4.28.7
+  mysql2@<3.22.0: 3.23.1
+  nodemailer@<9.0.1: 9.0.1
+  hono@<4.12.34: 4.12.34
+  '@hono/node-server@<1.19.13': 1.19.15
+  valibot@<1.4.2: 1.4.2
+  dompurify@<3.4.13: 3.4.13
+  qs@<6.15.4: 6.16.0
+  '@xmldom/xmldom@<0.8.15': 0.8.15
+  fast-csv@<4.3.6: 4.3.6
+  '@fast-csv/parse@<4.3.6': 4.3.6
+  postcss@<8.5.12: 8.5.23
+  shell-quote@<=1.8.4: 1.10.0
+  undici: 7.29.0
+  mermaid@<11.16.1: 11.16.1
+
 allowBuilds:
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
+  '@embedded-postgres/linux-arm64': true
+  '@embedded-postgres/linux-x64': true
+  '@parcel/watcher': true
   '@prisma/engines': true
+  '@swc/core': true
+  agent-browser: true
   better-sqlite3: true
   esbuild: true
   msw: true

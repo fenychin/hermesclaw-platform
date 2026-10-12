@@ -1,17 +1,18 @@
 /**
  * IntelTopBar — 情报中心顶栏
  *
- * 显示：系统状态、SSE 连接/mock 标识、五个 Agent 心跳点、GEN-N 代数、行业切换。
+ * 显示：系统状态、SSE 连接/mock 标识、五个 Agent 心跳点、研究报告入口、行业切换。
  * 不在此组件做任何威胁等级判定——只展示服务端结果。
  *
  * v3.43 升级：添加 MOCK DATA 红色 badge + 重连中 badge + 数据源模式检测
  */
 "use client"
 
+import Link from "next/link"
 import React, { useEffect, useState } from "react"
+import { FileText } from "lucide-react"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import { useAgentHeartbeat } from "@/hooks/use-agent-heartbeat"
-import { useIntelSnapshot } from "@/hooks/use-intel-snapshot"
 import { intelEventBus, type SSEDataMode, type IntelEventBusStatus } from "@/contexts/intel-event-bus"
 import type { AgentHeartbeatState } from "@/types/industry-intel"
 import {
@@ -22,18 +23,20 @@ import {
 
 /** 威胁等级配色 */
 const THREAT_COLORS: Record<string, string> = {
-  LOW: "bg-emerald-500",
-  MEDIUM: "bg-amber-500",
-  HIGH: "bg-orange-500",
-  CRITICAL: "bg-red-500 animate-pulse",
+  LOW: "bg-success",
+  MEDIUM: "bg-warning",
+  HIGH: "bg-warning",
+  CRITICAL: "bg-destructive animate-pulse",
 }
 
 /** Agent 心跳状态配色 */
 function heartbeatColor(status: AgentHeartbeatState["status"]): string {
   switch (status) {
-    case "online": return "bg-emerald-500"
-    case "degraded": return "bg-amber-500"
-    case "offline": return "bg-zinc-600"
+    case "online": return "bg-success"
+    case "degraded": return "bg-warning"
+    case "offline": return "bg-muted"
+    // 兜底：未知 status 值显示灰色，防止 switch 未命中导致样式丢失
+    default: return "bg-muted"
   }
 }
 
@@ -48,7 +51,7 @@ function HeartbeatDot({ agent }: { agent: AgentHeartbeatState }) {
         className={`inline-block h-2 w-2 rounded-full ${heartbeatColor(agent.status)}`}
         aria-hidden="true"
       />
-      <span className="text-[11px] text-zinc-500 font-mono">{agent.agentId}</span>
+      <span className="text-[11px] text-muted-foreground font-mono">{agent.agentId}</span>
     </div>
   )
 }
@@ -59,7 +62,6 @@ export function IntelTopBar() {
   const industryOptions = useIndustryIntelStore((s) => s.industryOptions)
   const setActiveIndustry = useIndustryIntelStore((s) => s.setActiveIndustry)
   const { onlineCount, agentList } = useAgentHeartbeat()
-  const { snapshot } = useIntelSnapshot({ packId: activeIndustryId })
 
   // ─── SSE 连接状态 + 数据源模式（从 IntelEventBus 订阅） ─────
   const [busStatus, setBusStatus] = useState<IntelEventBusStatus>("disconnected")
@@ -99,9 +101,6 @@ export function IntelTopBar() {
     }
   }, [])
 
-  // GEN-N 从 KPI 快照动态读取
-  const genN = snapshot?.evolutionGeneration ?? 2
-
   // ─── 连接状态文本 ──────────────────────────────────────────────
   const statusLabel = (() => {
     switch (busStatus) {
@@ -115,11 +114,11 @@ export function IntelTopBar() {
 
   const statusColor = (() => {
     switch (busStatus) {
-      case "connected": return "bg-emerald-500"
+      case "connected": return "bg-success"
       case "connecting":
-      case "reconnecting": return "bg-amber-500 animate-pulse"
-      case "fallback-polling": return "bg-blue-500"
-      case "disconnected": return "bg-zinc-600"
+      case "reconnecting": return "bg-warning animate-pulse"
+      case "fallback-polling": return "bg-info"
+      case "disconnected": return "bg-muted"
     }
   })()
 
@@ -128,7 +127,7 @@ export function IntelTopBar() {
 
   return (
     <header
-      className="flex items-center justify-between px-6 py-2.5 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur"
+      className="flex items-center justify-between px-6 py-2.5 border-b border-border bg-background/80 backdrop-blur"
       role="banner"
       aria-label="舆情中心顶栏"
     >
@@ -139,39 +138,39 @@ export function IntelTopBar() {
             className={`inline-block h-2.5 w-2.5 rounded-full ${statusColor}`}
             aria-label={`SSE 连接状态: ${busStatus}`}
           />
-          <span className="text-xs text-zinc-400 font-medium">
+          <span className="text-xs text-muted-foreground font-medium">
             {statusLabel}
           </span>
 
           {/* 重连中 badge */}
           {showReconnectingBadge && (
-            <span className="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-0.5 font-mono animate-pulse">
+            <span className="text-[10px] text-warning bg-warning/10 border border-warning/20 rounded px-1.5 py-0.5 font-mono animate-pulse">
               重连中...
             </span>
           )}
 
           {/* MOCK DATA 红色 badge */}
           {showMockBadge && (
-            <span className="text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 rounded px-1.5 py-0.5 font-mono font-bold">
+            <span className="text-[10px] text-destructive bg-destructive/10 border border-destructive/20 rounded px-1.5 py-0.5 font-mono font-bold">
               MOCK DATA
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5" aria-label={`全局威胁等级: ${globalThreatLevel}`}>
-          <span className={`inline-block h-2.5 w-2.5 rounded-full ${THREAT_COLORS[globalThreatLevel] ?? "bg-zinc-600"}`} />
-          <span className="text-xs text-zinc-400 font-medium">
+          <span className={`inline-block h-2.5 w-2.5 rounded-full ${THREAT_COLORS[globalThreatLevel] ?? "bg-muted"}`} />
+          <span className="text-xs text-muted-foreground font-medium">
             威胁 {globalThreatLevel}
           </span>
         </div>
 
         <div className="flex items-center gap-1" aria-label={`在线 Agent: ${onlineCount}/5`}>
-          <span className="text-xs text-zinc-500">AGENT</span>
-          <span className="text-xs text-emerald-400 font-mono">{onlineCount}/5</span>
+          <span className="text-xs text-muted-foreground">AGENT</span>
+          <span className="text-xs text-success font-mono">{onlineCount}/5</span>
         </div>
 
         {/* C.11.2: Runtime 健康度 + 审计追踪 */}
-        <div className="flex items-center gap-2 pl-3 border-l border-zinc-800">
+        <div className="flex items-center gap-2 pl-3 border-l border-border">
           <RuntimeHealthBadge health={runtimeHealth} className="text-[10px]" />
           <AuditTraceId traceId={auditTraceId} className="text-[10px]" />
         </div>
@@ -192,11 +191,13 @@ export function IntelTopBar() {
         ))}
       </nav>
 
-      {/* 右侧：行业切换 + GEN-N */}
+      {/* 右侧：行业标识 + 研究报告入口
+          数据链闭环：当前仅单一行业包 industry-intelligence-v2，不暴露单选项下拉（虚拟入口）。
+          当 industryOptions.length > 1 时才渲染下拉切换器，否则仅展示当前行业名。 */}
       <div className="flex items-center gap-4">
-        {industryOptions.length > 0 && (
+        {industryOptions.length > 1 ? (
           <select
-            className="bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1 text-xs text-zinc-300 focus:outline-none focus:border-zinc-500"
+            className="bg-background border border-border rounded px-2.5 py-1 text-xs text-foreground focus:outline-none focus:border-foreground/50"
             value={activeIndustryId ?? ""}
             onChange={(e) => setActiveIndustry(e.target.value)}
             aria-label="切换行业"
@@ -207,11 +208,21 @@ export function IntelTopBar() {
               </option>
             ))}
           </select>
+        ) : (
+          <span className="text-xs text-muted-foreground" aria-label="当前行业">
+            跨行业舆情
+          </span>
         )}
 
-        <span className="text-[11px] text-zinc-600 font-mono tracking-wider" aria-label="进化代数">
-          GEN-{genN}
-        </span>
+        <Link
+          href="/workspace/research"
+          className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="研究报告资料库"
+          title="深度研究报告资料库 —— 市场分析 / 竞品对标 / 行业趋势"
+        >
+          <FileText className="h-3.5 w-3.5" />
+          研究报告
+        </Link>
       </div>
     </header>
   )

@@ -84,7 +84,7 @@ export function SearchEvidenceDrawer({
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
               "fixed right-0 top-0 z-50 h-full w-full sm:w-[420px]",
-              "bg-card border-l border-border shadow-2xl",
+              "bg-card border-l border-border shadow-lg",
               "flex flex-col",
             )}
             aria-label="搜索证据抽屉"

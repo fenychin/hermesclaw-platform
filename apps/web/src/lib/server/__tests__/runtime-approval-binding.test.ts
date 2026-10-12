@@ -232,7 +232,8 @@ describe("M7 Runtime 审批绑定", () => {
       )
 
       expect(request.status).toBe("pending")
-      expect(request.checkpointId).toMatch(/^racp-/)
+      // P0-F.1 修复后：checkpointId 由 createApprovalCheckpoint 统一入口生成（acp-{uuid}），不再使用 racp- 前缀
+      expect(request.checkpointId).toMatch(/^acp-/)
       expect(request.operationType).toBe(RuntimeRiskyOperation.FORCE_PREEMPT_EXCLUSIVE_LEASE)
       expect(request.domain).toBe("hermes")
       expect(request.workspaceId).toBe(TEST_WS)
@@ -540,7 +541,7 @@ describe("M7 Runtime 审批绑定", () => {
       const execResult = await executeApprovedRuntimeAction(request.checkpointId)
       expect(execResult.success).toBe(true)
       expect(execResult.result?.operationType).toBe(RuntimeRiskyOperation.MANUAL_TERMINATE_HEALTHY_RUNTIME)
-      expect(execResult.result?.note).toContain("Hermes 默认占位执行")
+      expect(execResult.result?.note).toContain("ORRIX Core 默认占位执行")
     })
 
     it("未传 executor 时：OpenClaw 操作应自动 dispatch 到默认 executor 并推进到 executed", async () => {
@@ -556,7 +557,7 @@ describe("M7 Runtime 审批绑定", () => {
       const execResult = await executeApprovedRuntimeAction(request.checkpointId)
       expect(execResult.success).toBe(true)
       expect(execResult.result?.operationType).toBe(RuntimeRiskyOperation.CHANGE_PRODUCTION_CHANNEL_CREDENTIAL)
-      expect(execResult.result?.note).toContain("OpenClaw 默认占位执行")
+      expect(execResult.result?.note).toContain("ORRIX Edge 默认占位执行")
     })
 
     it("approved → executing → executed 状态机真实推进（DB 持久化验证）", async () => {

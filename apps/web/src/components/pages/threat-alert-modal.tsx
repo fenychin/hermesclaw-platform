@@ -11,17 +11,17 @@ import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import type { TacticalAlert } from "@/types/industry-intel"
 
 const THREAT_BORDER: Record<string, string> = {
-  LOW: "border-emerald-500/40",
-  MEDIUM: "border-amber-500/40",
-  HIGH: "border-orange-500/40",
-  CRITICAL: "border-red-500/40",
+  LOW: "border-success/40",
+  MEDIUM: "border-warning/40",
+  HIGH: "border-warning/40",
+  CRITICAL: "border-destructive/40",
 }
 
 const THREAT_BG: Record<string, string> = {
-  LOW: "bg-emerald-500/10",
-  MEDIUM: "bg-amber-500/10",
-  HIGH: "bg-orange-500/10",
-  CRITICAL: "bg-red-500/10",
+  LOW: "bg-success/10",
+  MEDIUM: "bg-warning/10",
+  HIGH: "bg-warning/10",
+  CRITICAL: "bg-destructive/10",
 }
 
 function AlertCard({
@@ -46,31 +46,31 @@ function AlertCard({
           <div className="flex items-center gap-2 mb-1">
             <span
               className={`inline-block h-2 w-2 rounded-full ${
-                threatLevel === "CRITICAL" ? "bg-red-500 animate-pulse" : "bg-amber-500"
+                threatLevel === "CRITICAL" ? "bg-destructive animate-pulse" : "bg-warning"
               }`}
             />
-            <span className="text-xs font-medium text-zinc-200">{p.title ?? "战术告警"}</span>
-            <span className="text-[10px] text-zinc-500 font-mono">{threatLevel}</span>
+            <span className="text-xs font-medium text-foreground">{p.title ?? "战术告警"}</span>
+            <span className="text-[10px] text-muted-foreground font-mono">{threatLevel}</span>
           </div>
           {p.description && (
-            <p className="text-xs text-zinc-400 mb-1">{p.description}</p>
+            <p className="text-xs text-muted-foreground mb-1">{p.description}</p>
           )}
           {p.impactAnalysis && (
-            <p className="text-[10px] text-zinc-600">
+            <p className="text-[10px] text-muted-foreground/70">
               影响: {p.impactAnalysis}
             </p>
           )}
         </div>
         <button
           onClick={onAcknowledge}
-          className="shrink-0 px-2.5 py-1 text-[10px] bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded transition-colors"
+          className="shrink-0 px-2.5 py-1 text-[10px] bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded transition-colors"
           aria-label="确认此告警"
         >
           确认
         </button>
       </div>
       {alert.timestamp && (
-        <p className="text-[9px] text-zinc-600 mt-2">
+        <p className="text-[9px] text-muted-foreground/70 mt-2">
           {new Date(alert.timestamp).toLocaleTimeString("zh-CN")}
         </p>
       )}
@@ -114,7 +114,7 @@ export function ThreatAlertModal() {
         />
       ))}
       {unacknowledged.length > 3 && (
-        <p className="text-[10px] text-zinc-500 text-center">
+        <p className="text-[10px] text-muted-foreground text-center">
           还有 {unacknowledged.length - 3} 条告警
         </p>
       )}

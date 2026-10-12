@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma"
 import { installPack, uninstallPack } from "@/lib/server/industry-pack-loader"
 // P1-7 修复：compilePackManifest 从 SDK 包导入，移除内联副本（AGENTS.md §2.3）
-import { compilePackManifest, clearCache } from "@hermesclaw/industry-pack-sdk"
+import { compilePackManifest, clearCache } from "@orrix/agent-os/sdk"
+import { ADMIN_SANDBOX_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 async function run() {
-  const workspaceId = "default" // 默认 workspaceId
+  const workspaceId = ADMIN_SANDBOX_WORKSPACE_ID // admin 个人沙箱（default 共享工作区已退役）
   console.log("🚀 开始卸载已存在的「foreign-trade」行业包...")
   try {
     await uninstallPack("foreign-trade", "1.1.0", workspaceId, "admin")

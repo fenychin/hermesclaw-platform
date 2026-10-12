@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,12 +19,14 @@ import {
   ShieldCheck,
   Monitor,
   Trash2,
+  Search,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { formatTime } from "@/lib/date-utils";
 import {
   useRecentRecords,
@@ -32,7 +34,6 @@ import {
   type RecentRecordEnriched,
   type TimeFilter,
 } from "@/hooks/use-recent-records";
-import { ScheduleStatusGroup } from "@/components/layout/schedule-status-group";
 import type { RecentRecordItem } from "@/lib/api-client";
 
 // ============================================================
@@ -117,7 +118,8 @@ function getRecordHref(record: RecentRecordEnriched): string {
 // 常量
 // ============================================================
 
-const TIME_GROUPS = ["今天", "昨天", "本周", "更早"] as const;
+// v0.2 — 2026-07-21：时间分组从 4 档扩展为 5 档（新增"本月"）
+const TIME_GROUPS = ["今天", "昨天", "本周", "本月", "更早"] as const;
 
 const FILTER_TABS: { key: RecentType | "all"; label: string }[] = [
   { key: "all", label: "全部" },
@@ -131,13 +133,18 @@ const FILTER_TABS: { key: RecentType | "all"; label: string }[] = [
   { key: "approval", label: "审批" },
 ];
 
+// v0.2 — 新增"本月"时间筛选选项
 const TIME_FILTERS: { key: TimeFilter; label: string }[] = [
   { key: "all", label: "全部时间" },
   { key: "today", label: "今天" },
   { key: "yesterday", label: "昨天" },
   { key: "week", label: "本周" },
+  { key: "month", label: "本月" },
   { key: "earlier", label: "更早" },
 ];
+
+/** v0.2 — 搜索输入防抖延迟（ms） */
+const SEARCH_DEBOUNCE_MS = 300;
 
 // ============================================================
 // 组件
@@ -148,9 +155,58 @@ export function RecentPageClient() {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+
+  // v0.2 — 搜索状态
+  // - searchInput: 用户输入框实时值
+  // - debouncedSearch: 防抖后值（实际触发查询的）
+  // - 从 URL ?q= 初始化
+  const initialQ = searchParams.get("q") ?? "";
+  const [searchInput, setSearchInput] = useState<string>(initialQ);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialQ);
+
+  // 防抖：300ms 后将输入值同步到 debouncedSearch
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // URL 同步：debouncedSearch 变化时更新 URL ?q=（不触发历史栈增长）
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (debouncedSearch) {
+      params.set("q", debouncedSearch);
+    } else {
+      params.delete("q");
+    }
+    const newUrl = `/recent?${params.toString()}`;
+    router.replace(newUrl, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  // 清空搜索
+  const handleClearSearch = useCallback(() => {
+    setSearchInput("");
+    setDebouncedSearch("");
+  }, []);
 
   // 跟踪哪个会话正在进行项目关联编辑
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
+
+  // URL ?types= 多选过滤：侧栏跳转过来时携带的预选 type
+  // 治理型 type（workflow / connector / approval / system）即使出现在 URL 中也会被排除
+  // 例：/recent?types=conversation,project → 仅展示对话 + 项目
+  const allowedTypes = useMemo<Set<RecentType>>(() => {
+    const raw = searchParams.get("types")?.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!raw || raw.length === 0) return new Set(); // 空集 = 不限制
+    const VALID: RecentType[] = [
+      "conversation", "task", "project", "file", "upgrade",
+    ];
+    const filtered = raw.filter((t): t is RecentType => VALID.includes(t as RecentType));
+    return new Set(filtered);
+  }, [searchParams]);
 
   // 获取所有项目列表用于转存选择
   const { data: projectsData } = useQuery({
@@ -201,28 +257,34 @@ export function RecentPageClient() {
   };
 
   // TanStack Query：聚合最近记录，staleTime 30s
+  // v0.2 — 透传 debouncedSearch 作为 searchTerm
   const {
     data: apiRecords = [],
     isLoading,
     isError,
-  } = useRecentRecords("all");
+  } = useRecentRecords("all", true, debouncedSearch || undefined);
 
   // 客户端侧按类型 + 时间筛选
   const allRecords = useMemo(() => {
     let filtered = apiRecords;
 
-    // 类型筛选
+    // 1) URL ?types= 预选（侧栏跳转过来时携带的治理型过滤后白名单）
+    if (allowedTypes.size > 0) {
+      filtered = filtered.filter((r) => allowedTypes.has(r.type));
+    }
+
+    // 2) 用户手动选择的 tab
     if (activeFilter !== "all") {
       filtered = filtered.filter((r) => r.type === activeFilter);
     }
 
-    // 时间筛选
+    // 3) 时间筛选
     if (timeFilter !== "all") {
       filtered = filtered.filter((r) => matchTimeFilter(r.timeGroup, timeFilter));
     }
 
     return filtered;
-  }, [apiRecords, activeFilter, timeFilter]);
+  }, [apiRecords, allowedTypes, activeFilter, timeFilter]);
 
   // 按时间组归组
   const groupedRecords = useMemo(() => {
@@ -237,20 +299,50 @@ export function RecentPageClient() {
   }, [allRecords]);
 
   return (
-    <div className="flex flex-col h-full p-6">
+    <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
       {/* 页头 */}
       <PageHeader title="最近" description="继续你的工作" />
 
-      {/* 定时任务状态卡片（⏰ 分组） */}
-      <div className="mb-4">
-        <ScheduleStatusGroup
-          href="/foreign-trade/schedules"
-          label="定时任务"
-        />
+      {/* v0.2 — 搜索输入框（带防抖 300ms + 清空按钮） */}
+      <div>
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="搜索对话标题、任务详情、项目名称..."
+            className="w-full pl-10 pr-10 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-colors"
+            aria-label="搜索最近记录"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+              title="清空搜索"
+              aria-label="清空搜索"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+        {/* 搜索状态指示器 */}
+        {debouncedSearch && (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            正在搜索包含 <span className="font-medium text-foreground">「{debouncedSearch}」</span> 的记录
+            {isLoading && (
+              <span className="ml-1.5 inline-flex items-center gap-1">
+                <Loader2 className="size-3 animate-spin" />
+                搜索中…
+              </span>
+            )}
+          </p>
+        )}
       </div>
 
       {/* 第一行：类型筛选 Tabs */}
-      <div className="flex items-center gap-1 mb-3 overflow-x-auto">
+      <div className="flex items-center gap-1 overflow-x-auto">
         {FILTER_TABS.map((tab) => (
           <button
             key={tab.key}
@@ -269,14 +361,14 @@ export function RecentPageClient() {
       </div>
 
       {/* 第二行：时间 + 行业筛选器 */}
-      <div className="flex items-center gap-3 mb-5 flex-wrap">
+      <div className="flex items-center gap-3 flex-wrap">
         {/* 时间筛选 */}
         <div className="flex items-center gap-1">
           <Filter className="size-3.5 text-muted-foreground shrink-0" />
           <select
             value={timeFilter}
             onChange={(e) => setTimeFilter(e.target.value as TimeFilter)}
-            className="text-xs bg-transparent border border-border rounded-lg px-2 py-1.5 text-muted-foreground hover:text-foreground focus:outline-none focus:border-primary cursor-pointer appearance-none"
+            className="text-xs bg-background border border-border rounded-lg px-2 py-1.5 text-foreground focus:outline-none focus:border-primary cursor-pointer appearance-none"
           >
             {TIME_FILTERS.map((tf) => (
               <option key={tf.key} value={tf.key}>
@@ -296,7 +388,7 @@ export function RecentPageClient() {
       </div>
 
       {/* 记录列表 */}
-      <div className="flex-1 overflow-y-auto space-y-6">
+      <div className="space-y-6">
         {isLoading && apiRecords.length === 0 ? (
           /* 首次加载中 */
           <div className="flex items-center justify-center py-20">
@@ -310,11 +402,15 @@ export function RecentPageClient() {
             description="暂时无法获取最近记录，请稍后重试。"
           />
         ) : groupedRecords.length === 0 ? (
-          /* 空结果 */
+          /* 空结果 — 区分搜索态与无数据态 */
           <EmptyState
             icon={Clock}
-            title="暂无最近记录"
-            description="您的最近对话、任务、项目、文件或升级建议将显示在这里。"
+            title={debouncedSearch ? "无匹配记录" : "暂无最近记录"}
+            description={
+              debouncedSearch
+                ? `没有找到包含「${debouncedSearch}」的记录，请尝试其他关键词。`
+                : "您的最近对话、任务、项目、文件或升级建议将显示在这里。"
+            }
           />
         ) : (
           groupedRecords.map(({ group, items }) => (
@@ -342,7 +438,7 @@ export function RecentPageClient() {
                         ease: "easeOut",
                       }}
                       className={cn(
-                        "relative flex items-center gap-3 p-3 rounded-xl hover:bg-accent transition-colors group",
+                        "relative flex items-center gap-3 p-3 rounded-lg hover:bg-accent transition-colors group",
                         isUpgrade && "border-l-2 border-l-warning pl-[10px]",
                       )}
                     >
@@ -371,7 +467,7 @@ export function RecentPageClient() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                router.push(`/workspace/workflows/runs/${record.workflowRunId}`);
+                                router.push(`/workspace/runs/${record.workflowRunId}`);
                               }}
                             >
                               run:{(record.workflowRunId as string).slice(-8)}
@@ -384,7 +480,7 @@ export function RecentPageClient() {
                             onClick={(e) => {
                               e.stopPropagation();
                               e.preventDefault();
-                              router.push(`/workspace/settings?section=audit`);
+                              router.push(`/settings/system?section=audit`);
                             }}
                           >
                             trace:{record.traceId.slice(-8)}
@@ -443,7 +539,7 @@ export function RecentPageClient() {
                         </span>
 
                         {/* 操作栏：固定宽度，右对齐 */}
-                        <div className="w-24 flex justify-end shrink-0">
+                        <div className="w-28 flex justify-end shrink-0">
                           {record.type === "conversation" ? (
                             <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                               {/* 转存项目选择 */}
@@ -481,10 +577,10 @@ export function RecentPageClient() {
                                     e.preventDefault();
                                     setEditingConvId(record.targetId);
                                   }}
-                                  className="px-2 py-1 rounded-lg bg-card border border-border hover:bg-accent text-[10px] font-medium flex items-center gap-1 transition-colors cursor-pointer select-none"
+                                  className="px-2 py-1 rounded-lg bg-card border border-border hover:bg-accent text-foreground text-[10px] font-medium whitespace-nowrap flex items-center gap-1 transition-colors cursor-pointer select-none"
                                   title="转存至指定项目空间"
                                 >
-                                  <FolderKanban className="size-3 text-muted-foreground" />
+                                  <FolderKanban className="size-3" />
                                   {record.projectId ? "重新关联" : "转存项目"}
                                 </button>
                               )}
@@ -497,7 +593,7 @@ export function RecentPageClient() {
                                   e.preventDefault();
                                   handleDeleteConversation(record.targetId);
                                 }}
-                                className="p-1.5 rounded-lg text-hint hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer select-none"
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer select-none"
                                 title="删除此历史对话"
                               >
                                 <Trash2 className="size-3.5" />

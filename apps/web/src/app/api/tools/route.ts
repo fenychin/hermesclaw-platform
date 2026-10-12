@@ -3,12 +3,13 @@ import { parseJsonField, stringifyJsonField, successResponse, errorResponse } fr
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { ToolCreateSchema, validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
+import type { ToolRegistry } from "@/generated/prisma-v3/client"
 export const runtime = "nodejs"
 
-function serializeTool(tool: any) { return { ...tool, scopes: parseJsonField(tool.scopes, []) } }
+function serializeTool(tool: ToolRegistry) { return { ...tool, scopes: parseJsonField(tool.scopes, []) } }
 
 export async function GET(request: Request) {
-  try { const ctx = await buildWorkspaceContext(request); const tools = await prisma.toolRegistry.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { createdAt: "desc" } }); return successResponse({ tools: tools.map((t: any) => serializeTool(t)) }) }
+  try { const ctx = await buildWorkspaceContext(request); const tools = await prisma.toolRegistry.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { createdAt: "desc" } }); return successResponse({ tools: tools.map((t) => serializeTool(t)) }) }
   catch (error) { logger.error('GET /api/tools: 失败'); return errorResponse("服务器内部错误") }
 }
 

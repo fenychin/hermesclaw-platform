@@ -1,0 +1,95 @@
+# intelligent-response-v2 ScenarioPack — 智能响应自进化场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: intelligent-response-v2
+version: "1.0.0"
+name: "智能响应自进化 v2"
+description: >
+  整合知识库检索 + Agent 团队协作 + 结果优先交付的核心工作流：
+  知识库优先检索 → 意图解析 → Agent 调度（撰写/分析/报价/方案）→
+  结果优先交付 → 自进化日志与记忆固化。
+
+entrypoint: workflow
+entrypointId: intelligent-response-v2
+
+requiredWorkflows:
+  - intelligent-response-v2
+requiredSkills:
+  - agent-dispatch
+  - result-first-delivery
+  - project-space
+requiredAgents:
+  - agent-002
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: medium
+requiresApproval: false   # 内部协作响应，不直接对外发送
+
+tokenPolicy:
+  maxRealLlmCalls: 8
+  allowedLlmNodeIds:
+    - knowledge-retrieval
+    - intent-parse
+    - agent-dispatch
+    - compose-agent
+  contextBudget: 12000
+
+inputSchema:
+  type: object
+  required:
+    - user_message
+  properties:
+    user_message:
+      type: string
+      title: "用户请求"
+      description: "请输入您的任务请求（如：帮我给德国客户写一封开发信）"
+      ui:widget: textarea
+
+displaySchema:
+  title: "智能响应自进化"
+  summary: >
+    知识库优先检索为回答奠定证据基础，Agent 团队协作完成
+    撰写 / 分析 / 报价 / 方案，结果优先交付，并根据反馈自进化。
+  steps:
+    - id: "input"
+      title: "提交请求"
+      description: "描述您的任务请求"
+      order: 1
+    - id: "retrieval"
+      title: "知识库优先检索"
+      description: "从企业知识库检索相关上下文，识别知识缺口"
+      order: 2
+    - id: "dispatch"
+      title: "Agent 团队协作"
+      description: "意图解析后调度撰写/分析/报价/方案 Agent"
+      order: 3
+    - id: "delivery"
+      title: "结果优先交付"
+      description: "优先输出可执行结果，附决策路径与证据"
+      order: 4
+    - id: "evolution"
+      title: "自进化"
+      description: "记录进化日志并固化记忆，持续优化响应质量"
+      order: 5
+
+evaluationSchema:
+  type: object
+  properties:
+    resultFirstness:
+      type: number
+      description: "结果优先交付评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    knowledgeGrounding:
+      type: number
+      description: "知识库证据支撑度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - intelligent-response
+  - agent-collaboration
+  - self-evolution
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

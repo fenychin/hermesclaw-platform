@@ -71,7 +71,7 @@ vi.mock('@/lib/server/audit', () => ({
 }))
 
 // mock openclaw-adapter emitEvent
-vi.mock('@hermesclaw/openclaw-adapter', () => ({
+vi.mock('@orrix/agent-os/adapter', () => ({
   emitEvent: vi.fn(),
 }))
 
@@ -157,11 +157,11 @@ describe('[绿测试] Memory 修复后契约一致性验证', () => {
   // ------------------------------------------------------------
   // 修复点3：MemoryRevision 契约在 event-contracts 中存在
   // ------------------------------------------------------------
-  it('修复点3: MemoryRevision 契约在 @hermesclaw/event-contracts 中存在', async () => {
+  it('修复点3: MemoryRevision 契约在 @orrix/agent-os/event-contracts 中存在', async () => {
     // 尝试导入 MemoryRevision 契约
     let contractExists = false
     try {
-      const contracts = await import('@hermesclaw/event-contracts')
+      const contracts = await import('@orrix/agent-os/event-contracts')
       contractExists = 'MemoryRevisionSchema' in contracts || 'MemoryRevisionCreateInputSchema' in contracts
     } catch {
       contractExists = false

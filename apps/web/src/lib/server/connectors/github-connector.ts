@@ -1,14 +1,48 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { exec } from "child_process";
-import { promisify } from "util";
+import { spawn } from "child_process";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
-import type { ConnectorLease } from "@hermesclaw/event-contracts";
-import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
+import { decryptCredential } from "@/lib/server/crypto";
+import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
+import { ACTION_RECEIPT_VERSION } from "@orrix/agent-os/event-contracts";
+import { checkSsrf } from "@orrix/agent-os/adapter/browser";
 
-const execAsync = promisify(exec);
+/** spawn 包装 — 参数数组执行，杜绝 shell 命令注入 */
+function spawnAsync(
+  cmd: string,
+  args: string[],
+  maxBuffer = 10 * 1024 * 1024,
+): Promise<{ stdout: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    child.stdout.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxBuffer) {
+        child.kill();
+        reject(new Error(`stdout maxBuffer exceeded (${size} > ${maxBuffer})`));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    let errMsg = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      errMsg += chunk.toString();
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve({ stdout: Buffer.concat(chunks).toString("utf-8") });
+      } else {
+        reject(new Error(errMsg || `进程退出码 ${code}`));
+      }
+    });
+  });
+}
 
 export interface FetchExternalUrlInput {
   url: string;
@@ -142,7 +176,24 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
   });
 
   let token: string | null = null;
-  if (connector && connector.config) {
+  // 优先从加密 ConnectorSetup 读取 OAuth/PAT token（OAuth App 一键授权写入）
+  if (connector) {
+    try {
+      const setup = await prisma.connectorSetup.findUnique({
+        where: {
+          workspaceId_connectorId: { workspaceId, connectorId: connector.id },
+        },
+      });
+      if (setup?.encryptedCredentials) {
+        const creds = JSON.parse(setup.encryptedCredentials) as Record<string, string>;
+        if (creds.accessToken) token = await decryptCredential(creds.accessToken);
+      }
+    } catch {
+      // 解密失败降级到下方明文 config
+    }
+  }
+  // 兜底：兼容旧的明文 config.accessToken
+  if (!token && connector && connector.config) {
     const config = connector.config as Record<string, any>;
     token = config?.accessToken || null;
   }
@@ -152,7 +203,7 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
   
   const headers: Record<string, string> = {
     "Accept": "application/vnd.github.v3+json",
-    "User-Agent": "HermesClaw-Workspace-App",
+    "User-Agent": "ORRIX-Workspace-App",
   };
 
   if (token) {
@@ -198,6 +249,36 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
     logger.warn("[github-connector] ActionReceipt 存库失败", { error: err instanceof Error ? err.message : String(err) });
   }
 
+  // P0-12 修复：补 AuditLog + ExecutionEvent（effectiveTaskId/effectiveWorkflowRunId/effectiveConnectorId/effectiveTraceId 在上方 try 块内声明，作用域不出，这里重新计算）
+  const effectiveTaskIdPost = lease?.taskId ?? `task-github-${crypto.randomUUID()}`;
+  const effectiveWorkflowRunIdPost = workflowRunId ?? `run-github-${Date.now()}`;
+  const effectiveConnectorIdPost = lease?.connectorId ?? connector?.id ?? connectorId ?? "github-connector";
+  const effectiveTraceIdPost = lease?.traceId ?? undefined;
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "connector.execute.github",
+    targetType: "connector",
+    targetId: effectiveConnectorIdPost,
+    detail: `GitHub API 调用: ${repoOwner}/${repoName}/${path || "(root)"}@${branch}`,
+    riskLevel: "low",
+    workspaceId,
+    traceId: effectiveTraceIdPost,
+  }).catch(() => {});
+  void prisma.executionEvent.create({
+    data: {
+      eventId: `evt-github-${crypto.randomUUID()}`,
+      taskId: effectiveTaskIdPost,
+      workflowRunId: effectiveWorkflowRunIdPost,
+      runtimeId: "github-connector",
+      eventType: "run.completed",
+      status: "completed",
+      timestamp: new Date(),
+      payload: { repoOwner, repoName, branch, path },
+      version: "1.0",
+      workspaceId,
+    },
+  }).catch(() => {});
+
   return data;
 }
 
@@ -211,66 +292,137 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
  * 并强制使用 TLS 1.2 以规避 Windows schannel 库的 TLS 1.3 协商握手失败问题。
  */
 export async function fetchWithCurl(url: string): Promise<string> {
-  const parsedUrl = new URL(url);
-  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
-  if (isInternal) {
-    throw new Error("Access Denied: Internal network access is blocked.");
+  // P0 修复：复用 OpenClaw SSRF 网关替代手工正则（覆盖 169.254、IPv6、元数据 hostname、DNS rebinding）
+  const ssrfCheck = checkSsrf(url);
+  if (!ssrfCheck.ok) {
+    throw new Error(`Access Denied: ${ssrfCheck.reason}`);
   }
 
-  // 1. 自动从注册表读取系统代理设置
-  let proxyServer = "";
+  // SEARCH-V3-#C3：先尝试 curl.exe，失败后降级到 Node.js native fetch
+  // 这保障了在 serverless/cron 环境中 curl.exe 不可用时仍有可靠抓取能力
   try {
-    const { stdout: regOut } = await execAsync(
-      'reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" /v ProxyServer',
-      { timeout: 3000 }
-    );
-    const proxyMatch = regOut.match(/ProxyServer\s+REG_SZ\s+(.+)/);
-    if (proxyMatch) {
-      proxyServer = proxyMatch[1].trim();
+    return await fetchWithCurlExe(url);
+  } catch (curlErr) {
+    console.warn(`[Scraper] curl.exe 抓取失败，降级到 Node.js fetch: ${curlErr instanceof Error ? curlErr.message : String(curlErr)}`);
+    try {
+      return await fetchWithNodeFetch(url);
+    } catch (fetchErr) {
+      throw new Error(`curl.exe 和 Node.js fetch 均失败。curl: ${curlErr instanceof Error ? curlErr.message : String(curlErr)}; fetch: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}`);
     }
-  } catch {
-    // 忽略注册表读取失败
   }
+}
 
-  // 解析并构建代理列表：优先使用 socks5h (远程 DNS 解析防 DNS 污染)，其次使用 http 代理，最后直连
-  const proxyAttempts: string[] = [];
-  if (proxyServer) {
-    if (proxyServer.includes(";")) {
-      const parts = proxyServer.split(";");
-      const socksPart = parts.find(p => p.startsWith("socks="));
-      const httpPart = parts.find(p => p.startsWith("http=") || p.startsWith("https="));
-      if (socksPart) {
-        const addr = socksPart.replace("socks=", "");
-        proxyAttempts.push(`socks5h://${addr}`);
-      }
-      if (httpPart) {
-        const addr = httpPart.replace(/^(http|https)=/, "");
-        proxyAttempts.push(`http://${addr}`);
-      }
+/**
+ * 使用 Node.js native fetch 抓取 URL（curl 不可用时的降级方案）。
+ *
+ * SEARCH-V3-#C3：保障在 serverless/cron 环境中搜索功能可用。
+ * Node.js 18+ 内置 fetch API，无需外部依赖。
+ *
+ * 如果设置了 OUTBOUND_PROXY 且为 HTTP 代理，使用 undici ProxyAgent。
+ * SOCKS5 代理由 curl 命令行处理（fetchWithCurlExe），此处不支持。
+ */
+async function fetchWithNodeFetch(url: string): Promise<string> {
+  const outboundProxy = process.env.OUTBOUND_PROXY?.trim();
+  const isHttpProxy = outboundProxy && (outboundProxy.startsWith("http://") || outboundProxy.startsWith("https://"));
+
+  const controller = new AbortController();
+  const timeoutMs = 15_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+  const headers = {
+    "User-Agent": ua,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+  };
+
+  try {
+    let response: Response;
+
+    if (isHttpProxy) {
+      // HTTP 代理：用 undici ProxyAgent（require 动态加载，避免 TS 类型声明问题）
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const undici = require("undici");
+      const { ProxyAgent, fetch: undiciFetch } = undici;
+      const dispatcher = new ProxyAgent({ uri: outboundProxy! });
+      response = await undiciFetch(url, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+        redirect: "follow",
+        dispatcher,
+      } as Parameters<typeof undiciFetch>[1]) as Response;
     } else {
-      // 默认尝试 socks5h 和 http 两种协议
-      proxyAttempts.push(`socks5h://${proxyServer}`);
-      proxyAttempts.push(`http://${proxyServer}`);
+      // 直连（或 SOCKS5 代理由 curl 处理）
+      response = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+        redirect: "follow",
+      });
     }
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const text = await response.text();
+    if (!text || text.trim().length === 0) {
+      throw new Error("Empty response body");
+    }
+
+    console.log(`[Scraper] Node.js fetch 成功抓取 URL: ${url} (${text.length} 字节)${isHttpProxy ? " [via OUTBOUND_PROXY]" : ""})`);
+    return text;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * 使用系统 curl 抓取 URL（原 fetchWithCurl 实现）。
+ *
+ * 代理优先级：
+ * 1. OUTBOUND_PROXY 环境变量（显式配置，最高优先级，Linux/Windows 通用）
+ * 2. 直连（最后降级）
+ * 注：不读取 Windows 注册表系统代理（本机 VPN 泄漏源），出站代理统一走 OUTBOUND_PROXY。
+ */
+async function fetchWithCurlExe(url: string): Promise<string> {
+
+  // 0. 检查 OUTBOUND_PROXY 环境变量（最高优先级，用于阿里云服务器访问被墙网站）
+  const outboundProxy = process.env.OUTBOUND_PROXY?.trim();
+
+  // 构建代理列表：OUTBOUND_PROXY（阿里云宿主机 VPN）→ 直连。
+  // 不读取 Windows 注册表系统代理（本机 VPN 泄漏源）。
+  const proxyAttempts: string[] = [];
+
+  if (outboundProxy) {
+    proxyAttempts.push(outboundProxy);
   }
 
   // 始终尝试直连作为最后的降级方案
   proxyAttempts.push("");
 
+  // Linux 上用 curl，Windows 上用 curl.exe
+  const curlCmd = process.platform === "win32" ? "curl.exe" : "curl";
   const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-  
+
   let lastError: any = null;
   for (const proxy of proxyAttempts) {
     try {
-      const proxyParam = proxy ? `-x ${proxy}` : "";
-      // 对代理通道，设置连接超时 --connect-timeout 3 秒，防止被死代理卡死
-      const timeoutParam = proxy ? "--connect-timeout 3 --max-time 8" : "--max-time 12";
-      // 核心参数：-k 允许不安全证书，-L 跟随重定向，--tlsv1.2 强制 TLS 1.2，--max-time 12 限制单次时长
-      const command = `curl.exe ${proxyParam} -k -L ${timeoutParam} --tlsv1.2 -A "${ua}" "${url}"`;
-      
-      const { stdout } = await execAsync(command, { maxBuffer: 10 * 1024 * 1024 });
+      // P0 修复：spawn 参数数组替代 shell 字符串，杜绝 $(cmd) 命令注入
+      const args = ["-k", "-L", "--tlsv1.2", "-A", ua];
+      if (proxy) {
+        args.push("-x", proxy, "--connect-timeout", "5", "--max-time", "15");
+      } else {
+        args.push("--max-time", "12");
+      }
+      args.push(url);
+
+      const { stdout } = await spawnAsync(curlCmd, args);
       if (stdout && stdout.trim().length > 0) {
-        console.log(`[Scraper] 成功通过 [${proxy || "直连"}] 抓取 URL: ${url} (${stdout.length} 字节)`);
+        const proxyLabel = proxy === outboundProxy ? `OUTBOUND_PROXY` : (proxy || "直连");
+        console.log(`[Scraper] 成功通过 [${proxyLabel}] 抓取 URL: ${url} (${stdout.length} 字节)`);
         return stdout;
       }
     } catch (err: any) {
@@ -417,10 +569,10 @@ export async function fetchExternalUrl(input: FetchExternalUrlInput | string): P
   } = input;
 
   const parsedUrl = new URL(url);
-  // 防止 SSRF 漏洞，不准读取内网
-  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
-  if (isInternal) {
-    throw new Error("Access Denied: Internal network access is blocked.");
+  // P0 修复：复用 OpenClaw SSRF 网关替代手工正则
+  const ssrfCheck = checkSsrf(url);
+  if (!ssrfCheck.ok) {
+    throw new Error(`Access Denied: ${ssrfCheck.reason}`);
   }
 
   const effectiveTaskId = lease?.taskId ?? `task-web-${crypto.randomUUID()}`;
@@ -534,59 +686,106 @@ export async function searchDuckDuckGo(input: SearchDuckDuckGoInput | string): P
   const effectiveConnectorId = lease?.connectorId ?? connectorId;
   const effectiveTraceId = traceId ?? lease?.traceId ?? undefined;
 
-  try {
-    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-    let html = "";
+  /** 通用 fetch：先 PowerShell（走系统代理），再原生 fetch 降级 */
+  async function tryFetch(url: string): Promise<string> {
     try {
-      // 1. 优先使用 PowerShell（自动走系统代理）
-      html = await fetchWithPowerShell(searchUrl);
+      return await fetchWithPowerShell(url);
     } catch {
-      // 2. 降级使用原生 fetch（对国内可直连站点有效）
-      try {
-        const res = await fetch(searchUrl, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept-Language": "zh-CN,zh;q=0.9",
-          },
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!res.ok) throw new Error(`Search request failed: HTTP ${res.status}`);
-        html = await res.text();
-      } catch (fetchErr) {
-        throw new Error(`检索完全失败: ${(fetchErr instanceof Error ? fetchErr.message : String(fetchErr))}`);
-      }
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
     }
+  }
 
+  /** 从 DDG lite HTML 中提取结果（<table> 结构，更稳定） */
+  function parseDdgLite(html: string): Array<{ title: string; link: string; snippet: string }> {
     const results: Array<{ title: string; link: string; snippet: string }> = [];
-    const resultBlocks = html.split('<div class="result').slice(1, 5); // 提取前 4 个搜索块
+    // DDG lite 使用 <tr class="result-link"> 或 <a class="result-link"> 结构
+    const rows = html.match(/<tr[^>]*>([\s\S]*?)<\/tr>/gi) ?? [];
+    for (const row of rows) {
+      const linkMatch = row.match(/<a[^>]*class="result-link"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!linkMatch) continue;
+      const rawLink = linkMatch[1];
+      let link = rawLink;
+      if (link.includes("uddg=")) {
+        const urlParam = link.split("uddg=")[1];
+        if (urlParam) link = decodeURIComponent(urlParam.split("&")[0]);
+      }
+      const title = linkMatch[2].replace(/<[^>]+>/g, "").trim();
+      if (title && link && !link.includes("duckduckgo.com")) {
+        results.push({ title, link, snippet: "" });
+      }
+      if (results.length >= 5) break;
+    }
+    return results;
+  }
 
-    for (const block of resultBlocks) {
-      const titleLinkMatch = block.match(/<a\s+class="result__a"\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+  /** 从 DDG HTML 端点提取结果（支持新旧两种 DOM 结构） */
+  function parseDdgHtml(html: string): Array<{ title: string; link: string; snippet: string }> {
+    const results: Array<{ title: string; link: string; snippet: string }> = [];
+    // 新结构: <article class="result"> 或 <div class="result">
+    const blocks = html.split(/<article[^>]*class="result|<div[^>]*class="result/gi).slice(1, 6);
+    for (const block of blocks) {
+      const titleLinkMatch =
+        block.match(/<a\s+class="result__a"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<a[^>]*class="[^"]*result-title[^"]*"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
       if (!titleLinkMatch) continue;
 
       const rawLink = titleLinkMatch[1];
       let link = rawLink;
       if (rawLink.includes("uddg=")) {
         const urlParam = rawLink.split("uddg=")[1];
-        if (urlParam) {
-          link = decodeURIComponent(urlParam.split("&")[0]);
-        }
+        if (urlParam) link = decodeURIComponent(urlParam.split("&")[0]);
       }
-
       const title = titleLinkMatch[2].replace(/<[^>]+>/g, "").trim();
 
-      const snippetMatch = block.match(/<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i);
-      const snippet = snippetMatch 
-        ? snippetMatch[1].replace(/<[^>]+>/g, "").trim()
-        : "";
+      const snippetMatch =
+        block.match(/<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<p[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/p>/i)
+        ?? block.match(/<div[^>]*class="[^"]*result-body[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+      const snippet = snippetMatch ? snippetMatch[1].replace(/<[^>]+>/g, "").trim() : "";
 
-      results.push({ title, link, snippet });
+      if (title && link && !link.includes("duckduckgo.com")) {
+        results.push({ title, link, snippet });
+      }
+    }
+    return results;
+  }
+
+  try {
+    let results: Array<{ title: string; link: string; snippet: string }> = [];
+
+    // 策略1: DDG lite 端点（HTML 结构更简单稳定，更适合程序化解析）
+    try {
+      const liteUrl = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
+      const liteHtml = await tryFetch(liteUrl);
+      results = parseDdgLite(liteHtml);
+    } catch {
+      // lite 失败 → 策略2: 标准 DDG HTML 端点
+    }
+
+    // 策略2: 如果 lite 无结果，尝试标准 HTML 端点
+    if (results.length === 0) {
+      try {
+        const htmlUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+        const htmlContent = await tryFetch(htmlUrl);
+        results = parseDdgHtml(htmlContent);
+      } catch {
+        // 两个端点都失败
+      }
     }
 
     const outputText =
       results.length === 0
-        ? "未搜索到相关的互联网页面。"
-        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+        ? `未搜索到相关的互联网页面。（查询词: "${query}"）可能原因：1) 网络限制导致无法访问 DuckDuckGo；2) 搜索词过于宽泛；3) DuckDuckGo 反爬虫机制触发。建议配置 TAVILY_API_KEY 使用专业搜索 API。`
+        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\n链接: ${r.link}${r.snippet ? `\n摘要: ${r.snippet}` : ""}`).join("\n\n");
 
     if (workspaceId) {
       await storeConnectorReceipt({
@@ -635,7 +834,7 @@ export async function fetchGitHubRawFallback(
   let branch: string;
   let path: string;
   let workspaceId: string | undefined;
-  let connectorId = "conn-010";
+  let connectorId = "conn-real-github";
   let lease: ConnectorLease | undefined;
   let idempotencyKey: string | undefined;
   let workflowRunId: string | undefined;

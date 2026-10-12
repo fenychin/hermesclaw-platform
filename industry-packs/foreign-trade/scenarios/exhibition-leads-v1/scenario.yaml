@@ -1,0 +1,83 @@
+# exhibition-leads-v1 ScenarioPack — 展会线索整理场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: exhibition-leads-v1
+version: "1.0.0"
+name: "展会线索整理 v1"
+description: >
+  整理展会收集的名片与线索：AI 自动分类分级 →
+  按优先级生成分天跟进计划。
+
+entrypoint: workflow
+entrypointId: exhibition-leads
+
+requiredWorkflows:
+  - exhibition-leads
+requiredSkills:
+  - inquiry-grade
+  - result-first-delivery
+requiredAgents:
+  - lead-qualifier
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false
+
+tokenPolicy:
+  maxRealLlmCalls: 3
+  allowedLlmNodeIds:
+    - n1-sort
+    - n2-plan
+  contextBudget: 4000
+
+inputSchema:
+  type: object
+  required:
+    - leads_text
+  properties:
+    leads_text:
+      type: string
+      title: "线索内容"
+      description: "粘贴展会收集的名片信息 / 客户需求记录"
+      ui:widget: textarea
+    exhibition_name:
+      type: string
+      title: "展会名称"
+      description: "如：广交会第137届（可选）"
+      default: ""
+      ui:widget: text
+
+displaySchema:
+  title: "展会线索整理"
+  summary: >
+    将展会收集的原始线索交给 AI 自动分类分级，
+    并按优先级生成分天跟进计划，避免线索流失。
+  steps:
+    - id: "input"
+      title: "录入展会线索"
+      description: "粘贴名片信息与需求记录"
+      order: 1
+    - id: "sort"
+      title: "线索分类分级"
+      description: "AI 自动按意向强度分级"
+      order: 2
+    - id: "plan"
+      title: "生成跟进计划"
+      description: "按优先级生成分天跟进计划"
+      order: 3
+
+evaluationSchema:
+  type: object
+  properties:
+    gradingAccuracy:
+      type: number
+      description: "线索分级准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - exhibition
+  - leads
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

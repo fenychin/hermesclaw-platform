@@ -11,13 +11,13 @@ import { test, expect } from "@playwright/test"
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000"
 
-test.describe("HermesClaw Marketing Page", () => {
+test.describe("ORRIX Marketing Page", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(BASE_URL)
   })
 
-  test("1. page title contains HermesClaw", async ({ page }) => {
-    await expect(page).toHaveTitle(/HermesClaw/)
+  test("1. page title contains ORRIX", async ({ page }) => {
+    await expect(page).toHaveTitle(/ORRIX/)
   })
 
   test("2. marketing-nav visible", async ({ page }) => {
@@ -94,41 +94,19 @@ test.describe("HermesClaw Marketing Page", () => {
     await expect(page.getByText("全自动")).toBeVisible()
   })
 
-  test("9. CTA form submit with mocked 201 shows success", async ({ page }) => {
-    // Mock the API response
-    await page.route("**/api/marketing/early-access", (route) => {
-      route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({ ok: true }),
-      })
-    })
-
+  test("9. CTA section shows invite-only notice (no personal registration form)", async ({ page }) => {
     const ctaSection = page.getByTestId("cta-section")
     await ctaSection.scrollIntoViewIfNeeded()
 
-    await page.getByTestId("cta-email-input").fill("test@company.com")
-    await page.getByTestId("cta-submit-btn").click()
-
-    await expect(page.getByTestId("cta-success")).toBeVisible({ timeout: 5000 })
-  })
-
-  test("10. CTA form submit with mocked 500 shows error", async ({ page }) => {
-    await page.route("**/api/marketing/early-access", (route) => {
-      route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "服务器内部错误" }),
-      })
-    })
-
-    const ctaSection = page.getByTestId("cta-section")
-    await ctaSection.scrollIntoViewIfNeeded()
-
-    await page.getByTestId("cta-email-input").fill("test@company.com")
-    await page.getByTestId("cta-submit-btn").click()
-
-    await expect(page.getByTestId("cta-error")).toBeVisible({ timeout: 5000 })
+    // 邀约注册制提示卡片可见
+    await expect(page.getByTestId("cta-invite-notice")).toBeVisible({ timeout: 5000 })
+    // 个人注册入口已关闭：不再渲染邮箱输入框与提交按钮
+    await expect(page.getByTestId("cta-email-input")).toHaveCount(0)
+    await expect(page.getByTestId("cta-submit-btn")).toHaveCount(0)
+    // 必备文案：测试阶段 + 邀约注册制 + 联系管理员
+    await expect(page.getByTestId("cta-invite-notice")).toContainText("测试阶段")
+    await expect(page.getByTestId("cta-invite-notice")).toContainText("邀约注册制")
+    await expect(page.getByTestId("cta-invite-notice")).toContainText("管理员")
   })
 
   test("11. footer visible after scroll to bottom", async ({ page }) => {

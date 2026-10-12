@@ -16,8 +16,19 @@ function parseJsonArray(raw: unknown): string[] {
   try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
 }
 
-export async function patchConnector(id: string, workspaceId: string, body: any) {
-  const existing = await prisma.connector.findUnique({ where: { id } })
+/** PATCH /api/connectors/[id] 请求体（与 ConnectorUpdateSchema 对齐，兼容内部调用扩展字段） */
+interface PatchConnectorBody {
+  status?: "connected" | "available" | "disconnected" | "error"
+  name?: string
+  description?: string
+  source?: string
+  version?: string
+  health?: string | null
+}
+
+export async function patchConnector(id: string, workspaceId: string, body: PatchConnectorBody) {
+  // P0-2 修复：必须同时按 workspaceId 过滤，防止跨工作空间写入越权
+  const existing = await prisma.connector.findFirst({ where: { id, workspaceId } })
   if (!existing) throw new ConnectorMutationError(404, "连接器不存在")
 
   // 内置连接器只读保护
@@ -43,13 +54,12 @@ export async function patchConnector(id: string, workspaceId: string, body: any)
 }
 
 export async function deleteConnector(id: string, workspaceId: string, request: Request) {
-  const existing = await prisma.connector.findUnique({ where: { id } })
+  // P0-3 修复：必须同时按 workspaceId 过滤，防止跨工作空间删除越权
+  const existing = await prisma.connector.findFirst({ where: { id, workspaceId } })
   if (!existing) throw new ConnectorMutationError(404, "连接器不存在")
 
-  // 系统内置连接器不可删除
-  if (existing.source === "builtin") {
-    throw new ConnectorMutationError(403, "系统内置连接器不可删除")
-  }
+  // 2026-08-27：按用户要求放开 builtin 删除限制（内置连接器也可删除；
+  // 删除后不会被 brain/connectors GET 的 update-only 元数据刷新复活）
 
   // 检查是否有智能体依赖此连接器
   const usedByAgents = parseJsonArray(existing.usedByAgents)

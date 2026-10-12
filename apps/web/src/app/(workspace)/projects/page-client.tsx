@@ -15,7 +15,28 @@ import { ProjectCard } from "./_components/project-card";
 import { ProjectKanbanCard } from "./_components/project-kanban-card";
 import { ProjectDetailDrawer } from "./_components/project-detail-drawer";
 import { NewProjectDialog } from "./_components/new-project-dialog";
-import type { MockProject } from "./_data/mock-projects";
+import type { ProjectListItem } from "./_data/types";
+
+interface BackendProject {
+  id: string;
+  name: string;
+  description?: string;
+  status?: string;
+  activeAgents?: string | string[];
+  updatedAt?: string;
+  tags?: string[];
+  type?: string;
+  relatedClient?: string;
+  country?: string;
+  productLine?: string;
+  riskLevel?: unknown;
+  automationLevel?: unknown;
+  pendingApproval?: unknown;
+  hasPendingApproval?: unknown;
+  pendingTaskId?: string;
+  workflowRunCount?: number;
+  workflowRunIds?: string[];
+}
 
 /** 分类筛选维度 */
 const FILTER_CATEGORIES = [
@@ -42,10 +63,10 @@ export default function ProjectsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"card" | "kanban">("card");
-  const [detailProject, setDetailProject] = useState<MockProject | null>(null);
+  const [detailProject, setDetailProject] = useState<ProjectListItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const handleOpenDetail = useCallback((project: MockProject) => {
+  const handleOpenDetail = useCallback((project: ProjectListItem) => {
     setDetailProject(project);
     setDrawerOpen(true);
   }, []);
@@ -56,37 +77,37 @@ export default function ProjectsPage() {
     queryFn: () => apiClient.getProjects(),
   });
 
-  const projects = projectData?.projects || [];
+  const projects = (projectData?.projects || []) as BackendProject[];
 
   // 按类型过滤项目 (前端内存中进行过滤，响应速度极快)
   const filteredProjects = useMemo(() => {
     if (activeFilter === "all") return projects;
     // 物理的 type 可能是 product-line 或 exhibition 或 customer 或 order
-    return projects.filter((p: any) => p.type === activeFilter);
+    return projects.filter((p) => p.type === activeFilter);
   }, [projects, activeFilter]);
 
   // 2. 新建项目空间 Mutation
   const createMutation = useMutation({
-    mutationFn: (body: any) => apiClient.createProject(body),
+    mutationFn: (body: Record<string, unknown>) => apiClient.createProject(body),
     onSuccess: () => {
       toast.success("项目空间创建成功，已初始化专属中期记忆");
       queryClient.invalidateQueries({ queryKey: ["projects-list"] });
       setDialogOpen(false);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "创建失败");
     },
   });
 
   // 3. 更新项目 Mutation
   const updateMutation = useMutation({
-    mutationFn: ({ id, fields }: { id: string; fields: any }) =>
+    mutationFn: ({ id, fields }: { id: string; fields: Record<string, unknown> }) =>
       apiClient.updateProject(id, fields),
     onSuccess: () => {
       toast.success("项目更新成功");
       queryClient.invalidateQueries({ queryKey: ["projects-list"] });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "更新失败");
     },
   });
@@ -98,7 +119,7 @@ export default function ProjectsPage() {
       toast.success("项目已成功删除，关联记忆已自动解绑");
       queryClient.invalidateQueries({ queryKey: ["projects-list"] });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "删除失败");
     },
   });
@@ -117,7 +138,7 @@ export default function ProjectsPage() {
     });
   };
 
-  const handleUpdateProject = (id: string, updatedFields: any) => {
+  const handleUpdateProject = (id: string, updatedFields: Record<string, unknown>) => {
     updateMutation.mutate({ id, fields: updatedFields });
   };
 
@@ -129,7 +150,7 @@ export default function ProjectsPage() {
 
   return (
     <PageTransition>
-      <div className="flex h-full flex-col p-6 overflow-y-auto">
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         {/* 顶部栏：使用通用 PageHeader */}
         <PageHeader
           title="项目空间"
@@ -137,7 +158,7 @@ export default function ProjectsPage() {
           actions={
             <Button
               onClick={() => setDialogOpen(true)}
-              className="bg-primary hover:bg-primary/95 text-white rounded-xl px-4 py-2 flex items-center gap-1.5 h-10 shadow-sm"
+              className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-md px-4 py-2 flex items-center gap-1.5 h-10 "
             >
               <Plus className="size-4" />
               新建空间
@@ -146,7 +167,7 @@ export default function ProjectsPage() {
         />
 
         {/* 分类筛选栏 + 视图切换控件 */}
-        <div className="flex items-center justify-between gap-2 pb-4">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {FILTER_CATEGORIES.map((cat) => (
               <button
@@ -165,7 +186,7 @@ export default function ProjectsPage() {
           </div>
 
           {/* Segmented Control：卡片 | 看板 */}
-          <div className="flex items-center rounded-lg border border-border bg-card/50 p-0.5 shrink-0">
+          <div className="flex items-center rounded-lg border border-border bg-card p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode("card")}
@@ -202,7 +223,7 @@ export default function ProjectsPage() {
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-40 bg-accent/20 border border-border/30 rounded-2xl animate-pulse" />
+                <div key={i} className="h-40 bg-accent/20 border border-border/30 rounded-lg animate-pulse" />
               ))}
             </div>
           ) : filteredProjects.length === 0 ? (
@@ -224,12 +245,12 @@ export default function ProjectsPage() {
           ) : viewMode === "card" ? (
             /* 卡片视图 */
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredProjects.map((project: any) => {
+              {filteredProjects.map((project) => {
                 const adaptedProject = adaptProject(project);
                 return (
                   <ProjectCard
                     key={project.id}
-                    project={adaptedProject as any}
+                    project={adaptedProject}
                     onOpenDetail={handleOpenDetail}
                   />
                 );
@@ -240,13 +261,13 @@ export default function ProjectsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 min-h-[400px]">
               {KANBAN_COLUMNS.map((col) => {
                 const colProjects = filteredProjects
-                  .map((p: any) => adaptProject(p))
-                  .filter((p: MockProject) => p.status === col.status);
+                  .map((p) => adaptProject(p))
+                  .filter((p: ProjectListItem) => p.status === col.status);
 
                 return (
                   <div
                     key={col.key}
-                    className="flex flex-col gap-2 bg-accent/10 border border-border/40 rounded-xl p-2.5 min-h-[200px]"
+                    className="flex flex-col gap-2 bg-accent/10 border border-border/40 rounded-lg p-2.5 min-h-[200px]"
                   >
                     <div className="flex items-center justify-between px-1 py-1">
                       <span className="text-xs font-semibold text-foreground">{col.label}</span>
@@ -297,10 +318,10 @@ export default function ProjectsPage() {
 }
 
 /**
- * 将后端 project 对象适配为 MockProject 形态（卡片/看板视图共用）。
+ * 将后端 project 对象适配为 ProjectListItem 形态（卡片/看板视图共用）。
  * 同一数据源 → 视图切换时数据保持一致。
  */
-function adaptProject(project: any): MockProject {
+function adaptProject(project: BackendProject): ProjectListItem {
   return {
     id: project.id,
     name: project.name,
@@ -314,12 +335,12 @@ function adaptProject(project: any): MockProject {
             ? "on-hold"
             : project.status === "failed"
               ? "failed"
-              : "on-hold") as MockProject["status"],
+              : "on-hold") as ProjectListItem["status"],
     agents: (() => {
       const activeAgents = project.activeAgents
         ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
         : ["Quincy", "Leon"];
-      const colors = ["bg-primary text-white", "bg-brand-blue text-white", "bg-success text-white"];
+      const colors = ["bg-primary text-primary-foreground", "bg-brand-blue text-brand-foreground", "bg-success text-success-foreground"];
       return activeAgents.map((name: string, index: number) => ({
         id: `agent-${index}`,
         name,
@@ -343,6 +364,6 @@ function adaptProject(project: any): MockProject {
       pendingTaskId: project.pendingTaskId,
       workflowRunCount: project.workflowRunCount,
       workflowRunIds: project.workflowRunIds,
-    } as any),
-  } as MockProject;
+    }),
+  } as ProjectListItem;
 }

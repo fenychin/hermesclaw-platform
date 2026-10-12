@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest"
-import { TaskEnvelope } from "@hermesclaw/event-contracts"
-import { ExecutionEventSchema, type ExecutionEvent } from "@hermesclaw/event-contracts"
+import { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { ExecutionEventSchema, type ExecutionEvent } from "@orrix/agent-os/event-contracts"
 import { dispatchTaskEnvelope, subscribeExecutionEvents } from "../execution-bus"
 import { prisma } from "@/lib/prisma"
 
@@ -15,6 +15,24 @@ vi.mock("@/lib/server/audit", () => ({
   actorFromSession: vi.fn(() => Promise.resolve("system")),
   createAuditEntry: vi.fn().mockResolvedValue({ auditId: "audit-123", ok: true }),
   updateAuditEntry: vi.fn().mockResolvedValue(undefined),
+}));
+
+// ---- Mock channel-config（http-connector 内部调用的租约/渠道校验，避免依赖 openclaw CLI）----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn(() => Promise.resolve(true)),
+  validateLeaseToken: vi.fn(() => Promise.resolve(undefined)),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}));
+
+// ---- Mock guardrail（validateTaskAutomationLevel 编排校验）----
+vi.mock("@/lib/server/guardrail", () => ({
+  validateTaskAutomationLevel: vi.fn(() => Promise.resolve(undefined)),
+  checkAutomationGate: vi.fn(() => Promise.resolve({ ok: true, response: null })),
+}));
+
+// ---- Mock receipt-store（避免真实 DB 写入 ActionReceipt，聚焦总线编排逻辑）----
+vi.mock("@/lib/server/connectors/receipt-store", () => ({
+  storeReceipt: vi.fn(() => Promise.resolve(undefined)),
 }));
 
 // ---- Mock fetch 防止测试中产生跨网物理调用 ----

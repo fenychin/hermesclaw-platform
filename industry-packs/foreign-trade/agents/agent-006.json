@@ -7,8 +7,19 @@
   "description": "专精全球贸易竞争情报与供应链宏观雷达审计的AI情报分析师。能自主监测海关进出口底册、全球大买家采购流向以及竞对价格战动态，为外贸定价与市场开拓提供战略决策支撑。",
   "status": "running",
   "source": "builtin",
-  "category": ["市场研究", "商业情报", "竞争分析"],
+  "category": [
+    "售前",
+    "市场研究",
+    "商业情报",
+    "竞争分析"
+  ],
   "bindSkills": [
+    "company-intelligence",
+    "social-footprint",
+    "website-discovery",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-competitor-monitor",
     "skill-market-radar",
     "skill-trend-analysis"
@@ -24,9 +35,21 @@
   ],
   "memoryConfig": {
     "permission": "read-write",
-    "shortTerm": ["当前监测竞品名称", "实时海关数据摘要", "近期搜索趋势指标"],
-    "midTerm": ["主要竞品价格区间", "主要买家采购链转移信号", "往期竞品优劣势分析"],
-    "longTerm": ["目标市场长期宏观政策规定", "全球行业龙头竞争格局分布", "企业市场进入战略资产库"]
+    "shortTerm": [
+      "当前监测竞品名称",
+      "实时海关数据摘要",
+      "近期搜索趋势指标"
+    ],
+    "midTerm": [
+      "主要竞品价格区间",
+      "主要买家采购链转移信号",
+      "往期竞品优劣势分析"
+    ],
+    "longTerm": [
+      "目标市场长期宏观政策规定",
+      "全球行业龙头竞争格局分布",
+      "企业市场进入战略资产库"
+    ]
   },
   "automationLevel": "L2",
   "automationGate": {
@@ -66,9 +89,18 @@
     }
   ],
   "evalRules": {
-    "kpi": ["intelligenceAccuracy", "radarAlertSpeed", "strategicInsightAdoption"],
-    "baseline": { "intelligenceAccuracy": 0.88, "radarAlertSpeed": "24h" },
-    "alertThreshold": { "intelligenceAccuracy": 0.80 }
+    "kpi": [
+      "intelligenceAccuracy",
+      "radarAlertSpeed",
+      "strategicInsightAdoption"
+    ],
+    "baseline": {
+      "intelligenceAccuracy": 0.88,
+      "radarAlertSpeed": "24h"
+    },
+    "alertThreshold": {
+      "intelligenceAccuracy": 0.8
+    }
   },
   "harnessVersion": "2.2.0",
   "industryId": "foreign-trade",
@@ -77,11 +109,11 @@
   "harnessConfig": {
     "currentVersion": "2.2.0",
     "evolutionEnabled": true,
-    "evaluationWindow": 20,
+    "evaluationWindow": 15,
     "evaluationWindowUnit": "tasks",
     "kpiDeviationThresholds": {
-      "degradation": -0.15,
-      "breakthrough": 0.2
+      "degradation": -0.12,
+      "breakthrough": 0.15
     },
     "autoMemoryPatch": {
       "shortTerm": true,
@@ -97,6 +129,7 @@
     "maxAutoLevelUpgrade": "L3",
     "requireApprovalFor": [
       "upgrade_automation_level",
+      "update_automationGate",
       "longTerm_memory_write"
     ]
   },
@@ -105,17 +138,17 @@
       "version": "1.0.0",
       "activatedAt": "2025-11-15T08:00:00Z",
       "activatedBy": "system_init",
-      "changeLog": ["初始版本，基础开发信能力"]
+      "changeLog": [
+        "初始版本：多源外贸数据采集与清洗基础能力"
+      ]
     },
     {
       "version": "2.0.0",
       "activatedAt": "2026-07-01T06:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "升级为增长黑客定位",
-        "新增A/B测试引擎、LinkedIn爬虫",
-        "新增三层记忆结构",
-        "新增职业级 conversationStarters"
+        "升级为竞争情报分析师定位，海关/社媒多源情报",
+        "新增 SWOT/五力 分析、竞对价格监测"
       ]
     },
     {
@@ -123,10 +156,7 @@
       "activatedAt": "2026-07-01T15:00:00Z",
       "activatedBy": "admin_upgrade",
       "changeLog": [
-        "注入动态 harness 进化引擎",
-        "启用 evolutionEnabled=true",
-        "配置 KPI 偏差触发器",
-        "注入 harnessConfig 自进化控制"
+        "注入动态 harness 进化引擎，启用 KPI 偏差触发器与分层记忆补丁"
       ]
     }
   ],

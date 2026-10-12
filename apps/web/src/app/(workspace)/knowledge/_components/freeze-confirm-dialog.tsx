@@ -38,7 +38,7 @@ export const FreezeConfirmDialog = memo(function FreezeConfirmDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Shield className={frozen ? "size-5 text-amber-500" : "size-5 text-brand"} />
+            <Shield className={frozen ? "size-5 text-warning" : "size-5 text-brand"} />
             {frozen ? "冻结此记忆" : "解冻此记忆"}
           </DialogTitle>
           <DialogDescription className="text-left" render={<div />}>
@@ -47,9 +47,9 @@ export const FreezeConfirmDialog = memo(function FreezeConfirmDialog({
                 <p className="text-sm text-foreground">
                   冻结后，AI 将<span className="font-semibold text-danger">无法自动覆写</span>此记忆。
                 </p>
-                <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 flex items-start gap-2">
-                  <AlertTriangle className="size-4 text-amber-500 shrink-0 mt-0.5" />
-                  <div className="text-xs text-amber-600 dark:text-amber-400">
+                <div className="bg-warning/10 border border-warning/20 rounded-lg p-3 flex items-start gap-2">
+                  <AlertTriangle className="size-4 text-warning shrink-0 mt-0.5" />
+                  <div className="text-xs text-warning">
                     <p className="font-medium">需 ADMIN 权限</p>
                     <p>冻结操作将写入 AuditLog，可在审计日志中追溯。</p>
                   </div>

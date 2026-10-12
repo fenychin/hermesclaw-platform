@@ -33,31 +33,36 @@
 -- ============================================================
 -- Section 1: RuntimeIncident 字段恢复（13 列）
 -- ============================================================
+-- F-1 修复（2026-07-24）：使用 IF NOT EXISTS 使 migration 幂等
+--   根因：之前的 m9_complete_runtime_pool_tables / m10_schema_alignment_fix
+--   在全新数据库上已创建 RuntimeIncident 表的完整字段（因 schema.prisma 已声明），
+--   本 migration 假设字段缺失而直接 ADD COLUMN，导致 P3018 重复列错误。
+--   改为 ADD COLUMN IF NOT EXISTS 后，无论前序 migration 是否已建列都可安全执行。
 
 -- AlterTable: type + status 是 schema.prisma 必填列，使用 DEFAULT 兼容空表/历史行
-ALTER TABLE "RuntimeIncident" ADD COLUMN "type" TEXT NOT NULL DEFAULT 'manual';
-ALTER TABLE "RuntimeIncident" ADD COLUMN "status" TEXT NOT NULL DEFAULT 'open';
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "type" TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'open';
 
 -- AlterTable: 其余 11 字段在 schema.prisma 中均为可空
-ALTER TABLE "RuntimeIncident" ADD COLUMN "alarmChannel" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "alarmSentAt" TIMESTAMP(3);
-ALTER TABLE "RuntimeIncident" ADD COLUMN "alarmPayload" JSONB;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "fallbackStrategy" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "fallbackProviderId" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "switchResult" JSONB;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "relatedLeaseId" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "relatedCheckpointId" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "resolvedBy" TEXT;
-ALTER TABLE "RuntimeIncident" ADD COLUMN "resolution" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "alarmChannel" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "alarmSentAt" TIMESTAMP(3);
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "alarmPayload" JSONB;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "fallbackStrategy" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "fallbackProviderId" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "switchResult" JSONB;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "relatedLeaseId" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "relatedCheckpointId" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "resolvedBy" TEXT;
+ALTER TABLE "RuntimeIncident" ADD COLUMN IF NOT EXISTS "resolution" TEXT;
 
 -- ============================================================
 -- Section 2: 索引恢复（与 schema.prisma 的 @@index 对齐）
 -- ============================================================
 
--- CreateIndex
-CREATE INDEX "RuntimeIncident_status_idx" ON "RuntimeIncident"("status");
-CREATE INDEX "RuntimeIncident_workspaceId_status_idx" ON "RuntimeIncident"("workspaceId", "status");
-CREATE INDEX "RuntimeIncident_workspaceId_severity_status_idx" ON "RuntimeIncident"("workspaceId", "severity", "status");
+-- CreateIndex（IF NOT EXISTS 保证幂等）
+CREATE INDEX IF NOT EXISTS "RuntimeIncident_status_idx" ON "RuntimeIncident"("status");
+CREATE INDEX IF NOT EXISTS "RuntimeIncident_workspaceId_status_idx" ON "RuntimeIncident"("workspaceId", "status");
+CREATE INDEX IF NOT EXISTS "RuntimeIncident_workspaceId_severity_status_idx" ON "RuntimeIncident"("workspaceId", "severity", "status");
 
 -- 注意：resolvedAt 字段已存在于 DB（步骤 1 诊断确认）；不再 ADD COLUMN。
 -- RuntimeIncident.severity 已存在（schema.prisma 也是 NOT NULL 无默认 → DB 历史为 NOT NULL）。

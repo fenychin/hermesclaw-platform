@@ -43,9 +43,12 @@ function decrypt(encrypted: string): string {
   return decrypted;
 }
 
-export async function listSecrets(userId: string) {
+export async function listSecrets(userId: string, workspaceId?: string) {
+  // P0 修复：按 workspaceId 过滤，防止跨工作空间读取
+  const where: { userId: string; workspaceId?: string } = { userId };
+  if (workspaceId) where.workspaceId = workspaceId;
   return prisma.secret.findMany({
-    where: { userId },
+    where,
     select: {
       id: true,
       name: true,
@@ -84,11 +87,11 @@ export async function createSecret(
   };
 }
 
-export async function deleteSecret(userId: string, secretId: string): Promise<void> {
-  // 先验证所有权
-  const secret = await prisma.secret.findFirst({
-    where: { id: secretId, userId },
-  });
+export async function deleteSecret(userId: string, secretId: string, workspaceId?: string): Promise<void> {
+  // P0 修复：先验证所有权 + workspaceId 隔离
+  const where: { id: string; userId: string; workspaceId?: string } = { id: secretId, userId };
+  if (workspaceId) where.workspaceId = workspaceId;
+  const secret = await prisma.secret.findFirst({ where });
   if (!secret) throw new Error("Secret not found or access denied");
   await prisma.secret.delete({ where: { id: secretId } });
 }
@@ -97,9 +100,12 @@ export async function deleteSecret(userId: string, secretId: string): Promise<vo
 // API Keys (一次性明文展示 + bcrypt 哈希存储)
 // ============================================================
 
-export async function listApiKeys(userId: string) {
+export async function listApiKeys(userId: string, workspaceId?: string) {
+  // P0 修复：按 workspaceId 过滤，防止跨工作空间读取
+  const where: { userId: string; workspaceId?: string } = { userId };
+  if (workspaceId) where.workspaceId = workspaceId;
   return prisma.apiKey.findMany({
-    where: { userId },
+    where,
     select: {
       id: true,
       name: true,
@@ -144,10 +150,11 @@ export async function createApiKey(
   };
 }
 
-export async function deleteApiKey(userId: string, keyId: string): Promise<void> {
-  const key = await prisma.apiKey.findFirst({
-    where: { id: keyId, userId },
-  });
+export async function deleteApiKey(userId: string, keyId: string, workspaceId?: string): Promise<void> {
+  // P0 修复：workspaceId 隔离
+  const where: { id: string; userId: string; workspaceId?: string } = { id: keyId, userId };
+  if (workspaceId) where.workspaceId = workspaceId;
+  const key = await prisma.apiKey.findFirst({ where });
   if (!key) throw new Error("API Key not found or access denied");
   await prisma.apiKey.delete({ where: { id: keyId } });
 }
@@ -159,7 +166,8 @@ export async function deleteApiKey(userId: string, keyId: string): Promise<void>
 const DEFAULT_PREFERENCES = {
   theme: "dark" as const,
   language: "zh-CN" as const,
-  defaultWorkspace: "default",
+  // 不再硬编码 "default"；空字符串表示未选择，由前端基于真实工作区列表引导用户选择
+  defaultWorkspace: "",
   emailNotifications: {
     taskCompleted: true,
     workflowFailed: true,
@@ -185,7 +193,11 @@ export async function getUserPreferences(userId: string) {
         userId,
         theme: DEFAULT_PREFERENCES.theme,
         language: DEFAULT_PREFERENCES.language,
-        notificationSettings: JSON.stringify(DEFAULT_PREFERENCES),
+        // 快照只存通知配置：混入 theme/language 会导致 GET 返回时旧值回灌覆盖实时列
+        notificationSettings: JSON.stringify({
+          emailNotifications: DEFAULT_PREFERENCES.emailNotifications,
+          systemNotifications: DEFAULT_PREFERENCES.systemNotifications,
+        }),
       },
     });
     return DEFAULT_PREFERENCES;
@@ -194,10 +206,13 @@ export async function getUserPreferences(userId: string) {
   // 合并通知设置
   const savedNotifications = JSON.parse(pref.notificationSettings || "{}");
   return {
+    // 快照先展开、实时列后置：列值永远优先，兼容历史快照中残留的 theme/language
+    ...savedNotifications,
     theme: pref.theme,
     language: pref.language,
-    defaultWorkspace: pref.defaultWorkspaceId || "default",
-    ...savedNotifications,
+    // 数据链闭环：defaultWorkspaceId 在 schema 中为 nullable，
+    // 未设置时返回空字符串而非虚拟 "default"，避免伪造工作区引用
+    defaultWorkspace: pref.defaultWorkspaceId ?? "",
   };
 }
 
@@ -216,19 +231,25 @@ export async function updateUserPreferences(
     systemNotifications: data.systemNotifications || {},
   };
 
+  // 数据链闭环：defaultWorkspaceId 为 nullable，统一将空字符串归一化为 undefined
+  // 避免在 DB 中残留 "" 或虚拟 "default" 字符串
+  const normalizedWorkspaceId = data.defaultWorkspace && data.defaultWorkspace.trim() !== ""
+    ? data.defaultWorkspace
+    : undefined;
+
   await prisma.userPreference.upsert({
     where: { userId },
     create: {
       userId,
       theme: data.theme || DEFAULT_PREFERENCES.theme,
       language: data.language || DEFAULT_PREFERENCES.language,
-      defaultWorkspaceId: data.defaultWorkspace,
+      defaultWorkspaceId: normalizedWorkspaceId,
       notificationSettings: JSON.stringify(notificationSettings),
     },
     update: {
       theme: data.theme || undefined,
       language: data.language || undefined,
-      defaultWorkspaceId: data.defaultWorkspace || undefined,
+      defaultWorkspaceId: normalizedWorkspaceId,
       notificationSettings: JSON.stringify(notificationSettings),
     },
   });

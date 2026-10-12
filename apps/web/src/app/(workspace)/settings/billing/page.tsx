@@ -1,631 +1,725 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+/**
+ * 订阅管理（/settings/billing）——「升级权限」重构
+ *
+ * 参考图 1（暗色会员卡 + 微信/支付宝扫码收银台）：
+ * 1. 权益方案 → 计划卡片网格（6 档，含末尾「企业专属会员 ¥7000/月」），
+ *    卡片展示一句话卖点 + 核心权益 + 月价/月赠积分，当前档显示徽标。
+ * 2. 升级/加量包 → 走真实支付链路：创建订单 → 生成二维码 → 微信/支付宝扫码 →
+ *    轮询状态 → 确认入账（PaymentOrder → Invoice + CreditLedger + Subscription）。
+ *    （当前为「网关缝 + 模拟通道」，接入真实 SDK 后流程与前端不变。）
+ * 3. 数据与用量管理（/settings/usage）完全同源：
+ *    getCurrentPlan / getCreditBalance，余额与本期额度两页必然一致。
+ *
+ * 接口契约（与 /api/billing/* 一一对应）：
+ * - GET  /api/billing/overview
+ * - POST /api/billing/payment（创建订单）
+ * - GET  /api/billing/payment?orderNo=（查询订单）
+ * - POST /api/billing/payment/confirm（支付确认入账）
+ * - POST /api/billing/invoices/:id/download（开票 PDF）
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { 
-  Sparkles, 
-  Calendar, 
-  CreditCard, 
-  Wallet, 
-  Minus, 
-  Plus, 
-  Loader2, 
-  Download, 
-  CheckCircle2, 
-  AlertCircle, 
-  FileText,
-  HelpCircle,
-  ExternalLink
+import qrcode from "qrcode-generator";
+import {
+  AlertCircle,
+  Check,
+  Crown,
+  Loader2,
+  ShieldCheck,
+  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+import { useSession } from "next-auth/react";
+import { useWorkspaceData } from "@/hooks/use-workspace";
 
-// 自动重试的动态导入包装函数，解决 HMR 编译或网络瞬时抖动导致的 ChunkLoadError
-const loadComponentWithRetry = <T,>(importFn: () => Promise<T>, retries = 3, interval = 1000): Promise<T> => {
-  return new Promise((resolve, reject) => {
-    importFn()
-      .then(resolve)
-      .catch((error) => {
-        // 如果是 ChunkLoadError，尝试重新加载
-        if (retries === 0) {
-          reject(error);
-          return;
-        }
-        setTimeout(() => {
-          loadComponentWithRetry(importFn, retries - 1, interval).then(resolve, reject);
-        }, interval);
+// ─── 接口类型（与 GET /api/billing/overview 响应一一对应）────────────
+
+interface OverviewPlan {
+  planId: string;
+  label: string;
+  billingMode: string;
+  status: string;
+  expiresAt: string | null;
+  monthlyCredits: number;
+  priceCny: number;
+}
+
+interface PlanOption {
+  planId: string;
+  label: string;
+  priceCny: number;
+  monthlyCredits: number;
+  billingMode: string;
+  tagline: string;
+  features: string[];
+  current: boolean;
+}
+
+interface TopupPack {
+  id: string;
+  label: string;
+  credits: number;
+  priceCny: number;
+  validityDays: number;
+}
+
+interface PurchaseRow {
+  id: string;
+  name: string;
+  amountCny: number;
+  currency: string;
+  paidAt: string;
+  expiresAt: string;
+  invoiceUrl: string | null;
+  invoicePdf: string | null;
+}
+
+interface OverviewApiResponse {
+  plan: OverviewPlan;
+  credits: { balance: number };
+  plans: PlanOption[];
+  packs: TopupPack[];
+  purchases: PurchaseRow[];
+}
+
+// ─── 支付相关类型 ────────────────────────────────────────────────────
+
+type PaymentChannel = "wechat" | "alipay";
+
+interface PayTarget {
+  type: "subscription" | "topup";
+  targetId: string;
+  label: string;
+  priceCny: number;
+  monthlyCredits: number;
+  billingMode?: string;
+}
+
+interface PayOrder {
+  orderNo: string;
+  amount: number;
+  qrContent: string;
+  expiresAt: string;
+}
+
+type PayStatus = "creating" | "pending" | "paid" | "failed";
+
+// ─── 展示格式化 ──────────────────────────────────────────────────────
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatCny(amount: number): string {
+  return `¥${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+}
+
+function formatCredits(value: number): string {
+  return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+}
+
+/** 用 qrcode-generator 把支付内容渲染成 SVG 二维码 */
+function QrImage({ text }: { text: string }) {
+  const svg = useMemo(() => {
+    try {
+      const qr = qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+    } catch {
+      return null;
+    }
+  }, [text]);
+
+  if (!svg) {
+    return <p className="text-sm text-muted-foreground">二维码生成失败</p>;
+  }
+  return <div className="rounded-lg bg-white p-2 " dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+// ─── 页面 ────────────────────────────────────────────────────────────
+
+export default function BillingPage() {
+  const { data: session } = useSession();
+  const { isLoading: membersLoading } = useWorkspaceData();
+  // 2026-08-28 绕过修复：以全局管理员（User.role === "admin"）判定，
+  // workspace 角色可被个人 ws-user-* workspace 的 OWNER 身份绕过
+  const isAdminUser = session?.user?.role === "admin";
+
+  const [data, setData] = useState<OverviewApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+
+  // 支付收银台状态
+  const [payOpen, setPayOpen] = useState(false);
+  const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+  const [payChannel, setPayChannel] = useState<PaymentChannel>("wechat");
+  const [payOrder, setPayOrder] = useState<PayOrder | null>(null);
+  const [payStatus, setPayStatus] = useState<PayStatus>("creating");
+  const paySeqRef = useRef(0);
+
+  const refresh = useCallback(async () => {
+    // 等角色判定完成且为管理员后再拉取，避免非管理员请求被后端 403 拦截
+    if (!session || membersLoading || !isAdminUser) return;
+    const seq = ++requestSeqRef.current;
+    try {
+      const res = await fetchWithWorkspace("/api/billing/overview");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: OverviewApiResponse = await res.json();
+      if (seq === requestSeqRef.current) setData(json);
+    } catch {
+      toast.error("加载订阅数据失败，请重试");
+    } finally {
+      if (seq === requestSeqRef.current) setLoading(false);
+    }
+  }, [session, membersLoading, isAdminUser]);
+
+  useEffect(() => {
+    if (!session || membersLoading || !isAdminUser) return;
+    let cancelled = false;
+    const seq = ++requestSeqRef.current;
+    (async () => {
+      try {
+        const res = await fetchWithWorkspace("/api/billing/overview");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json: OverviewApiResponse = await res.json();
+        if (!cancelled && seq === requestSeqRef.current) setData(json);
+      } catch {
+        if (!cancelled) toast.error("加载订阅数据失败，请重试");
+      } finally {
+        if (!cancelled && seq === requestSeqRef.current) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh, session, membersLoading, isAdminUser]);
+
+  /** 打开收银台并创建订单 */
+  async function createOrder(target: PayTarget, channel: PaymentChannel) {
+    const seq = ++paySeqRef.current;
+    setPayStatus("creating");
+    setPayOrder(null);
+    try {
+      const res = await fetchWithWorkspace("/api/billing/payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: target.type, targetId: target.targetId, channel }),
       });
-  });
-};
-
-// 异步 SSR-safe 导入折线图组件，加载过程中渲染 Skeleton，包含重试容错与泛型类型保留
-const UsageChart = dynamic(() => loadComponentWithRetry(() => import("./_components/usage-chart")), {
-  ssr: false,
-  loading: () => <Skeleton className="h-[300px] w-full bg-[#111111] border border-[#262626] rounded-[16px] animate-pulse" />
-});
-
-// React 错误边界，防止图表渲染或加载崩溃导致整个账单主页面白屏
-class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+      if (seq !== paySeqRef.current) return;
+      setPayOrder(json.order);
+      setPayStatus("pending");
+    } catch (err) {
+      if (seq !== paySeqRef.current) return;
+      setPayStatus("failed");
+      toast.error(err instanceof Error && err.message ? `下单失败：${err.message}` : "下单失败，请重试");
+    }
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  function openPayment(target: PayTarget) {
+    setPayTarget(target);
+    setPayChannel("wechat");
+    setPayOrder(null);
+    setPayStatus("creating");
+    setPayOpen(true);
+    void createOrder(target, "wechat");
   }
 
-  override componentDidCatch(error: any, errorInfo: any) {
-    console.error("UsageChart load failed:", error, errorInfo);
+  async function handleConfirmPay(orderNo: string) {
+    try {
+      const res = await fetchWithWorkspace("/api/billing/payment/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNo }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+      toast.success(`支付成功，已入账 ${formatCredits(json.credits?.balance ?? 0)} 积分`);
+      setPayOpen(false);
+      setPayTarget(null);
+      setPayOrder(null);
+      setPayStatus("creating");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? `支付确认失败：${err.message}` : "支付确认失败");
+      setPayStatus("pending");
+    }
   }
 
-  override render() {
-    if (this.state.hasError) {
-      return (
-        <div className="w-full h-[300px] bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col items-center justify-center text-center select-none">
-          <AlertCircle className="size-8 text-[#EF4444] mb-2" />
-          <div className="text-[#F5F5F5] text-sm font-semibold mb-1">使用量图表加载失败</div>
-          <p className="text-[#B3B3B3] text-xs max-w-xs mb-4">
-            可能是网络抖动或组件热重载所致，点击下方按钮尝试重新加载。
+  // 轮询订单状态
+  useEffect(() => {
+    if (!payOpen || !payOrder || payStatus !== "pending") return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      if (cancelled) return;
+      try {
+        const res = await fetchWithWorkspace(`/api/billing/payment?orderNo=${encodeURIComponent(payOrder.orderNo)}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json.status === "paid") {
+          setPayStatus("paid");
+          await handleConfirmPay(payOrder.orderNo);
+        } else if (json.status === "failed" || json.status === "closed") {
+          setPayStatus("failed");
+          toast.error("订单已关闭，请重新发起支付");
+        }
+      } catch {
+        // 忽略瞬时网络错误
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payOrder, payStatus]);
+
+  function switchChannel(channel: PaymentChannel) {
+    if (payStatus === "creating") return;
+    setPayChannel(channel);
+    if (payTarget) void createOrder(payTarget, channel);
+  }
+
+  async function handleDownloadInvoice(row: PurchaseRow) {
+    setDownloadingId(row.id);
+    try {
+      const res = await fetchWithWorkspace(`/api/billing/invoices/${row.id}/download`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${row.name}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("发票下载失败，请重试");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  // ─── 权限守卫：邀约测试阶段仅管理员可访问 ───────────────────────────
+  if (!session || membersLoading) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-6 py-10 space-y-8 animate-pulse">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <Skeleton className="h-40 w-full rounded-lg" />
+      </div>
+    );
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-6 py-10">
+        <div className="p-10 bg-card border border-border rounded-lg text-center space-y-3">
+          <ShieldCheck className="size-8 text-muted-foreground mx-auto" />
+          <div className="text-sm font-semibold">仅管理员可访问</div>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            订阅管理当前处于邀约测试阶段，仅工作空间管理员可查看与操作，感谢理解。
           </p>
-          <Button 
-            size="sm"
-            onClick={() => {
-              this.setState({ hasError: false });
-            }}
-            className="h-8 rounded-lg bg-[#1F1F1F] text-[#F5F5F5] border border-[#262626] hover:bg-[#2A2A2A] text-xs cursor-pointer"
-          >
+        </div>
+      </div>
+    );
+  }
+
+  const plan = data?.plan;
+  const cards = data?.plans ?? [];
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-6 py-10">
+      {/* 页头 */}
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">订阅管理</h1>
+        <p className="mt-2 text-sm text-muted-foreground">升级权限、管理积分与购买记录</p>
+      </div>
+
+      {loading && !data ? (
+        <div className="mt-10 space-y-8">
+          <div>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-3 h-28 w-full rounded-lg" />
+          </div>
+          <div>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-3 h-64 w-full rounded-lg" />
+          </div>
+        </div>
+      ) : !data ? (
+        <div className="mt-10 rounded-lg border border-dashed px-6 py-16 text-center">
+          <p className="text-sm text-muted-foreground">订阅数据加载失败</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={() => void refresh()}>
             重试
           </Button>
         </div>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
-interface BillingOverview {
-  plan: {
-    name: string;
-    active: boolean;
-    nextBillingDate: string | null;
-    amount: number;
-    paymentMethod: {
-      last4: string;
-      brand: string;
-    } | null;
-  };
-  credits: {
-    used: number;
-    total: number;
-    subscription: number;
-    dailyReward: number;
-    resetDate: string;
-  };
-  invoices: Array<{
-    id: string;
-    date: string;
-    planName: string;
-    amount: number;
-    status: string;
-  }>;
-}
-
-interface UsageDataItem {
-  date: string;
-  credits: number;
-}
-
-// 格式化日期为 "xxxx年x月x日"
-const formatDateToChinese = (dateStr: string | null | undefined) => {
-  if (!dateStr) return "无即将到来的收费";
-  const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return dateStr;
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-};
-
-// 渲染卡品牌图标
-const renderCardBrandIcon = (brand: string) => {
-  const normalized = brand.toLowerCase();
-  if (normalized === "visa") {
-    return (
-      <svg className="size-6 text-[#1A1F71]" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m5.2 12.8H15L16.2 9h2.2L17.2 14.8m-6-5.8 1 3.5.4-2.1c.1-.8-.4-1.4-1.2-1.4H8.8L8.7 9l2.1.2c.4 0 .4.2.4.6l-1.3 5h2.2L14.7 9h-3.5M6.2 9H4.1L4 9.2c1.7.4 2.8 1.1 3.2 2.2l.8-4H6.2m-1.2 5.8h.4l.6-2.9 2-2.9H6l-1 5.8z"/>
-      </svg>
-    );
-  }
-  return <CreditCard className="size-4 text-[#B3B3B3]" />;
-};
-
-export default function BillingSettingsPage() {
-  const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<BillingOverview | null>(null);
-  const [usageData, setUsageData] = useState<UsageDataItem[]>([]);
-  
-  // Stripe portal 重定向加载态
-  const [redirectingPortal, setRedirectingPortal] = useState(false);
-  
-  // 积分购买状态
-  const [purchaseAmount, setPurchaseAmount] = useState(100);
-  const [purchasing, setPurchasing] = useState(false);
-
-  // 下载发票中的状态记录
-  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
-
-  // 1. 初始化拉取数据
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [overviewRes, usageRes] = await Promise.all([
-          fetch("/api/billing/overview"),
-          fetch("/api/billing/usage?range=current_cycle")
-        ]);
-
-        if (overviewRes.ok && usageRes.ok) {
-          const overviewJson = await overviewRes.json();
-          const usageJson = await usageRes.json();
-          setOverview(overviewJson);
-          setUsageData(usageJson);
-        }
-      } catch (err) {
-        toast.error("加载账单信息失败，请重试");
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  const handleManagePayment = async () => {
-    setRedirectingPortal(true);
-    try {
-      const res = await fetch("/api/billing/portal");
-      const data = await res.json();
-      if (res.ok) {
-        if (data.url) {
-          toast.success("正在安全前往支付方式管理中心...");
-          window.location.href = data.url;
-        } else {
-          throw new Error("无法拉取支付管理入口");
-        }
-      } else {
-        throw new Error(data.error || "拉取支付管理入口失败");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "无法拉取支付管理入口，请联系客服");
-      setRedirectingPortal(false);
-    }
-  };
-
-  // 3. 积分包购买计算
-  const isDiscounted = purchaseAmount >= 250;
-  const unitPrice = isDiscounted ? 0.105 : 0.15; // 30% 折扣后为 0.105
-  const originalPrice = purchaseAmount * 0.15;
-  const finalPrice = purchaseAmount * unitPrice;
-
-  const handleQuickSelect = (val: number) => {
-    setPurchaseAmount(val);
-  };
-
-  const handleIncrement = () => {
-    setPurchaseAmount((prev) => prev + 10);
-  };
-
-  const handleDecrement = () => {
-    setPurchaseAmount((prev) => Math.max(10, prev - 10));
-  };
-
-  const handlePurchase = async () => {
-    setPurchasing(true);
-    try {
-      const idempotencyKey = `idemp_credits_purchase_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/billing/credits/purchase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credits: purchaseAmount, idempotencyKey })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast.success(`成功充值了 ${purchaseAmount} 积分！`);
-        // 本地更新积分量提供 WOW 级别的即时交互
-        if (overview) {
-          setOverview({
-            ...overview,
-            credits: {
-              ...overview.credits,
-              total: overview.credits.total + purchaseAmount
-            }
-          });
-        }
-      } else {
-        throw new Error(data.error || "充值交易失败");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "充值交易失败，请核实支付账户");
-    } finally {
-      setPurchasing(false);
-    }
-  };
-
-  // 4. 下载 PDF 发票
-  const handleDownloadInvoice = async (invoiceId: string) => {
-    setDownloadingInvoiceId(invoiceId);
-    try {
-      const res = await fetch(`/api/billing/invoices/${invoiceId}/download`);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `invoice_${invoiceId}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        toast.success(`发票 ${invoiceId} 下载成功`);
-      } else {
-        throw new Error();
-      }
-    } catch {
-      toast.error("发票下载失败");
-    } finally {
-      setDownloadingInvoiceId(null);
-    }
-  };
-
-  // 骨架屏加载态呈现
-  if (loading || !overview) {
-    return (
-      <div className="space-y-8 select-none font-sans animate-pulse">
-        {/* 标题 */}
-        <div className="space-y-1.5 pb-5 border-b border-[#262626]">
-          <Skeleton className="h-7 w-28 bg-[#262626]" />
-          <Skeleton className="h-4 w-72 bg-[#262626]" />
-        </div>
-        {/* 4格卡片骨架 */}
-        <div className="grid grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 bg-[#111111] rounded-[16px] border border-[#262626]" />
-          ))}
-        </div>
-        {/* 积分详情双卡片骨架 */}
-        <div className="grid grid-cols-2 gap-4">
-          <Skeleton className="h-48 bg-[#111111] rounded-[16px] border border-[#262626]" />
-          <Skeleton className="h-48 bg-[#111111] rounded-[16px] border border-[#262626]" />
-        </div>
-        {/* 图表骨架 */}
-        <Skeleton className="h-[300px] w-full bg-[#111111] rounded-[16px] border border-[#262626]" />
-      </div>
-    );
-  }
-
-  // 计算积分进度百分比
-  const usedCredits = overview.credits.used;
-  const totalCredits = overview.credits.total;
-  const usagePercentage = Math.min(100, parseFloat(((usedCredits / totalCredits) * 100).toFixed(1)));
-  
-  // 超出 90% 变警告橙 #F59E0B，否则是品牌紫 #6D5EF9
-  const isExceededWarning = usagePercentage >= 90;
-  const progressColor = isExceededWarning ? "bg-[#F59E0B]" : "bg-[#6D5EF9]";
-  const progressTextColor = isExceededWarning ? "text-[#F59E0B]" : "text-[#6D5EF9]";
-
-  return (
-    <div className="space-y-8 font-sans">
-      {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold">账单管理</div>
-        <p className="text-[#B3B3B3] text-sm">
-          查看您的订阅套餐，充值账户积分，并管理支付方式与发票
-        </p>
-      </div>
-
-      {/* ==========================================
-          区块1：账单概览（4格信息卡）
-         ========================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 select-none">
-        {/* 卡1：当前套餐 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm relative group hover:border-[#333333] transition-all">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">当前套餐</span>
-              <div className="text-[#F5F5F5] text-base font-bold flex items-center gap-1.5">
-                {overview.plan.name}
-                {overview.plan.active && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 leading-none">
-                    Active
+      ) : (
+        <div className="mt-10 space-y-10">
+          {/* 当前方案概览 */}
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border bg-card px-5 py-4">
+              <div className="text-xs text-muted-foreground">当前方案</div>
+              <div className="mt-1.5 flex items-center gap-2 text-lg font-semibold">
+                {plan?.label}
+                {plan?.billingMode ? (
+                  <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-xs font-medium text-brand">
+                    {plan.billingMode}
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#6D5EF9]">
-              <Sparkles className="size-4" />
-            </div>
-          </div>
-          <button
-            onClick={() => window.location.href = "/billing/plans"}
-            className="text-[11px] text-[#6D5EF9] font-semibold hover:text-[#6D5EF9]/90 text-left mt-2 flex items-center gap-0.5 group cursor-pointer"
-          >
-            升级套餐
-            <ExternalLink className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </button>
-        </div>
-
-        {/* 卡2：下次续费 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">下次续费</span>
-              <div className="text-[#F5F5F5] text-sm font-bold mt-0.5 leading-snug">
-                {formatDateToChinese(overview.plan.nextBillingDate)}
+            <div className="rounded-lg border bg-card px-5 py-4">
+              <div className="text-xs text-muted-foreground">到期时间</div>
+              <div className="mt-1.5 text-lg font-semibold tabular-nums">
+                {formatDateTime(plan?.expiresAt ?? null)}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
-              <Calendar className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-[#B3B3B3]/50">
-            自动按月结账
-          </div>
-        </div>
-
-        {/* 卡3：金额 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">下次账单金额</span>
-              <div className="text-[#F5F5F5] text-lg font-mono font-bold mt-0.5">
-                ${overview.plan.amount.toFixed(2)}
+            <div className="rounded-lg border bg-card px-5 py-4">
+              <div className="text-xs text-muted-foreground">可用积分</div>
+              <div
+                className="mt-1.5 text-lg font-semibold tabular-nums"
+                title="与用量管理页「总可用积分」同源"
+              >
+                {formatCredits(data.credits.balance)}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
-              <Wallet className="size-4" />
-            </div>
-          </div>
-          <div className="text-[10px] text-[#B3B3B3]/50">
-            含应纳税款金额
-          </div>
-        </div>
+          </section>
 
-        {/* 卡4：支付方式 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">支付方式</span>
-              {overview.plan.paymentMethod ? (
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  {renderCardBrandIcon(overview.plan.paymentMethod.brand)}
-                  <span className="text-[#F5F5F5] text-xs font-mono font-bold">
-                    •••• {overview.plan.paymentMethod.last4}
-                  </span>
-                </div>
-              ) : (
-                <div className="text-[#B3B3B3]/50 text-xs mt-1">未设置支付方式</div>
-              )}
+          {/* 升级权限：计划卡片网格 */}
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">升级权限</h2>
+              <span className="text-xs text-muted-foreground">
+                微信 / 支付宝扫码支付，即时生效
+              </span>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
-              <CreditCard className="size-4" />
-            </div>
-          </div>
-          <button
-            onClick={handleManagePayment}
-            disabled={redirectingPortal}
-            className="text-[11px] text-[#B3B3B3] hover:text-[#F5F5F5] font-semibold text-left mt-2 flex items-center gap-1 cursor-pointer"
-          >
-            {redirectingPortal && <Loader2 className="size-3 animate-spin" />}
-            管理支付方式
-          </button>
-        </div>
-      </div>
-
-      {/* ==========================================
-          区块2：积分使用与积分包购买 (双卡)
-         ========================================== */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 左卡：套餐积分 */}
-        <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
-          <div className="space-y-3.5">
-            <div className="flex justify-between items-end">
-              <div className="space-y-0.5">
-                <span className="text-xs text-[#B3B3B3] font-medium">账户积分使用</span>
-                <div className="text-[#F5F5F5] text-2xl font-bold font-mono">
-                  {usedCredits} <span className="text-xs text-[#B3B3B3]/50 font-normal">/ {totalCredits}</span>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className={`text-[10px] font-bold ${progressTextColor}`}>
-                  已使用 {usagePercentage}%
-                </span>
-                <div className="text-[9px] text-[#B3B3B3]/40 mt-0.5">积分剩余</div>
-              </div>
-            </div>
-
-            {/* 横向进度条 (超出 90% 变橙色) */}
-            <div className="w-full h-2.5 bg-[#262626] rounded-full overflow-hidden border border-[#333333]/30">
-              <div 
-                className={`h-full transition-all duration-500 rounded-full ${progressColor}`}
-                style={{ width: `${usagePercentage}%` }}
-              />
-            </div>
-
-            {/* 积分构成明细 */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="flex items-center gap-2 text-xs text-[#B3B3B3]">
-                <span className="size-2 rounded-full bg-[#6D5EF9]" />
-                <span className="truncate">订阅积分: {overview.credits.subscription}</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs text-[#B3B3B3]">
-                <span className="size-2 rounded-full bg-[#4da3ff]" />
-                <span className="truncate">每日奖励积分: {overview.credits.dailyReward}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 底部重置时间 */}
-          <div className="border-t border-[#262626] pt-3 text-[10px] text-[#B3B3B3]/60 flex items-center gap-1">
-            <span>🔄 积分重置于 {formatDateToChinese(overview.credits.resetDate)}</span>
-          </div>
-        </div>
-
-        {/* 右卡：积分包购买 */}
-        <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-xs text-[#F5F5F5] font-semibold">快速充值额外积分</span>
-              {isDiscounted && (
-                <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                  超值 7 折优惠已激活
-                </span>
-              )}
-            </div>
-
-            {/* 步进器及快捷数值 */}
-            <div className="flex gap-2">
-              <div className="flex items-center bg-[#171717] border border-[#262626] rounded-xl h-10 px-2 shrink-0">
-                <button
-                  onClick={handleDecrement}
-                  type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
-                >
-                  <Minus className="size-3.5" />
-                </button>
-                <input
-                  type="text"
-                  value={purchaseAmount}
-                  onChange={(e) => setPurchaseAmount(Math.max(10, parseInt(e.target.value.replace(/\D/g, "")) || 10))}
-                  className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-[#F5F5F5]"
-                />
-                <button
-                  onClick={handleIncrement}
-                  type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
-              <div className="flex gap-1.5 flex-1 overflow-x-auto no-scrollbar">
-                {[50, 100, 250, 500].map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => handleQuickSelect(val)}
-                    className={`flex-1 min-w-[40px] h-10 rounded-xl border text-xs font-semibold font-mono transition-all ${
-                      purchaseAmount === val
-                        ? "bg-[#6D5EF9]/10 border-[#6D5EF9] text-[#F5F5F5]"
-                        : "bg-[#171717] border-[#262626] text-[#B3B3B3] hover:border-[#333333]"
-                    }`}
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {cards.map((p) => {
+                const isEnterprise = p.planId === "enterprise";
+                const isCurrent = p.current;
+                const isFree = p.planId === "free";
+                return (
+                  <div
+                    key={p.planId}
+                    className={cn(
+                      "flex flex-col rounded-lg border p-5 transition-colors",
+                      isCurrent
+                        ? "border-brand bg-brand/5"
+                        : isEnterprise
+                          ? "border-brand/40 bg-gradient-to-b from-brand/10 to-transparent"
+                          : "bg-card",
+                    )}
                   >
-                    {val}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold">{p.label}</span>
+                      {isCurrent ? (
+                        <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
+                          当前方案
+                        </span>
+                      ) : isEnterprise ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
+                          <Crown className="h-3 w-3" />
+                          企业专属
+                        </span>
+                      ) : null}
+                    </div>
 
-            {/* 30% 折扣批量购买区 */}
-            <div className="flex items-center justify-between text-xs pt-1.5 min-h-[22px]">
-              {isDiscounted ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-[#B3B3B3]/40 line-through font-mono">${originalPrice.toFixed(2)}</span>
-                  <span className="text-emerald-500 font-bold font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[10px] px-1 bg-emerald-500/10 text-emerald-500 rounded border border-emerald-500/20 leading-none py-0.5 font-semibold">
-                    每积分$0.105
-                  </span>
+                    <div className="mt-3 flex items-baseline gap-1">
+                      <span className="text-2xl font-bold tabular-nums">{formatCny(p.priceCny)}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {p.billingMode || (isFree ? "/长期" : "/月")}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {formatCredits(p.monthlyCredits)} 积分/期
+                    </div>
+
+                    <p className="mt-3 text-xs text-muted-foreground">{p.tagline}</p>
+
+                    <ul className="mt-3 flex-1 space-y-1.5">
+                      {(p.features ?? []).map((f) => (
+                        <li key={f} className="flex items-start gap-1.5 text-xs text-foreground/80">
+                          <Check className="mt-0.5 h-3 w-3 shrink-0 text-brand" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-4">
+                      {isCurrent ? (
+                        <Button variant="outline" className="w-full" disabled>
+                          当前方案
+                        </Button>
+                      ) : isFree ? (
+                        <Button variant="outline" className="w-full" disabled>
+                          免费版
+                        </Button>
+                      ) : (
+                        <Button
+                          className="w-full bg-success text-success-foreground hover:bg-success/90"
+                          onClick={() =>
+                            openPayment({
+                              type: "subscription",
+                              targetId: p.planId,
+                              label: p.label,
+                              priceCny: p.priceCny,
+                              monthlyCredits: p.monthlyCredits,
+                              billingMode: p.billingMode,
+                            })
+                          }
+                        >
+                          升级
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 积分加量包：走同一支付链路 */}
+          <section>
+            <h2 className="text-sm font-semibold">积分加量包</h2>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {(data.packs ?? []).map((pack) => (
+                <div
+                  key={pack.id}
+                  className="flex items-center justify-between rounded-lg border bg-card px-4 py-3"
+                >
+                  <div>
+                    <div className="text-sm font-medium">{pack.label}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      +{formatCredits(pack.credits)} 积分 · 有效期 {pack.validityDays} 天
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold tabular-nums">{formatCny(pack.priceCny)}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        openPayment({
+                          type: "topup",
+                          targetId: pack.id,
+                          label: pack.label,
+                          priceCny: pack.priceCny,
+                          monthlyCredits: pack.credits,
+                        })
+                      }
+                    >
+                      扫码购买
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* 购买记录 */}
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">购买记录</h2>
+              <Button variant="outline" size="sm" onClick={() => setInvoiceOpen(true)}>
+                开票管理
+              </Button>
+            </div>
+            <div className="mt-3 overflow-hidden rounded-lg border bg-card">
+              {data.purchases.length === 0 ? (
+                <div className="px-5 py-12 text-center">
+                  <p className="text-sm text-muted-foreground">暂无购买记录</p>
+                  <p className="mt-1 text-xs text-muted-foreground/70">
+                    升级权益或购买积分加量包后将展示在这里
+                  </p>
                 </div>
               ) : (
-                <div className="text-[#B3B3B3]/60 flex items-center gap-1.5">
-                  <span className="font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[9px] text-[#B3B3B3]/40">单价: $0.15/积分 (满250打7折)</span>
-                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                      <th className="px-5 py-3 font-medium">权益名称</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">金额</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">支付时间</th>
+                      <th className="border-l border-border/60 px-5 py-3 font-medium">权益到期时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.purchases.map((row) => (
+                      <tr key={row.id} className="border-b border-border/50 last:border-0">
+                        <td className="px-5 py-4">{row.name}</td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">{formatCny(row.amountCny)}</td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">
+                          {formatDateTime(row.paidAt)}
+                        </td>
+                        <td className="border-l border-border/60 px-5 py-4 tabular-nums">
+                          {formatDateTime(row.expiresAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
-          </div>
-
-          {/* 购买按钮 */}
-          <Button
-            onClick={handlePurchase}
-            disabled={purchasing}
-            className="w-full h-10 rounded-[12px] bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-          >
-            {purchasing && <Loader2 className="size-3.5 animate-spin" />}
-            购买 {purchaseAmount} 积分
-          </Button>
+          </section>
         </div>
-      </div>
+      )}
 
-      {/* ==========================================
-          区块3：本周期每日使用量（折线图）
-         ========================================== */}
-      <ChartErrorBoundary>
-        <UsageChart data={usageData} />
-      </ChartErrorBoundary>
+      {/* 微信 / 支付宝扫码收银台 */}
+      <Dialog open={payOpen} onOpenChange={(open) => !open && setPayOpen(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              扫码支付
+              <ShieldCheck className="h-4 w-4 text-brand" />
+            </DialogTitle>
+            <DialogDescription>
+              {payTarget
+                ? `${payTarget.label} · ${formatCny(payTarget.priceCny)} · +${formatCredits(payTarget.monthlyCredits)} 积分`
+                : "请选择支付方式"}
+            </DialogDescription>
+          </DialogHeader>
 
-      {/* ==========================================
-          区块4：发票记录
-         ========================================== */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none flex items-center gap-1.5">
-          <FileText className="size-4 text-[#6D5EF9]" />
-          历史付款发票
-        </div>
-
-        {overview.invoices.length === 0 ? (
-          /* 发票空态 */
-          <div className="p-10 border border-[#262626] border-dashed rounded-xl text-center flex flex-col items-center justify-center space-y-3.5 select-none">
-            <div className="size-10 rounded-full bg-[#171717] border border-[#262626] flex items-center justify-center text-[#B3B3B3]">
-              <HelpCircle className="size-5" />
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-xs text-[#F5F5F5] font-semibold">暂无发票</div>
-              <p className="text-[10px] text-[#B3B3B3]/50">您的发票将在首次付款后显示在此处</p>
-            </div>
+          {/* 支付渠道切换 */}
+          <div className="grid grid-cols-2 gap-2">
+            {(["wechat", "alipay"] as PaymentChannel[]).map((ch) => {
+              const isActive = payChannel === ch;
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={payStatus === "creating"}
+                  onClick={() => switchChannel(ch)}
+                  className={cn(
+                    "flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? ch === "wechat"
+                        ? "border-success/60 bg-success/10 text-success"
+                        : "border-info/60 bg-info/10 text-info"
+                      : "hover:bg-muted/50",
+                  )}
+                >
+                  <Smartphone className="h-4 w-4" />
+                  {ch === "wechat" ? "微信支付" : "支付宝"}
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          /* 发票表格 */
-          <div className="overflow-x-auto border border-[#262626] rounded-xl select-none">
-            <table className="w-full text-left border-collapse text-xs text-[#B3B3B3]">
-              <thead>
-                <tr className="bg-[#171717] border-b border-[#262626] text-[#F5F5F5] font-semibold">
-                  <th className="p-3">发票日期</th>
-                  <th className="p-3">订阅套餐</th>
-                  <th className="p-3">付款金额</th>
-                  <th className="p-3">付款状态</th>
-                  <th className="p-3 text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-[#262626]/50 hover:bg-[#171717]/40 transition-colors">
-                    <td className="p-3">{inv.date}</td>
-                    <td className="p-3 text-[#F5F5F5] font-medium">{inv.planName}</td>
-                    <td className="p-3 font-mono font-semibold">${inv.amount.toFixed(2)}</td>
-                    <td className="p-3">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-500">
-                        <span className="size-1.5 rounded-full bg-emerald-500" />
-                        已付清
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      <button
-                        onClick={() => handleDownloadInvoice(inv.id)}
-                        disabled={downloadingInvoiceId === inv.id}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#B3B3B3] hover:text-[#F5F5F5] cursor-pointer bg-transparent border-none outline-none"
-                      >
-                        {downloadingInvoiceId === inv.id ? (
-                          <Loader2 className="size-3 animate-spin" />
-                        ) : (
-                          <Download className="size-3" />
-                        )}
-                        下载 PDF
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          {/* 二维码 / 状态 */}
+          <div className="flex flex-col items-center justify-center py-4">
+            {payStatus === "creating" && !payOrder ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin" />
+                <span className="text-sm">正在创建订单…</span>
+              </div>
+            ) : payStatus === "failed" && !payOrder ? (
+              <div className="flex flex-col items-center gap-3 py-10">
+                <AlertCircle className="h-6 w-6 text-destructive" />
+                <p className="text-sm text-muted-foreground">下单失败，请重试</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void createOrder(payTarget!, payChannel)}
+                >
+                  重新下单
+                </Button>
+              </div>
+            ) : payOrder ? (
+              <>
+                <QrImage text={payOrder.qrContent} />
+                <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                  {payStatus === "paid" ? (
+                    <>
+                      <Check className="h-4 w-4 text-success" />
+                      <span className="font-medium text-success">支付成功</span>
+                    </>
+                  ) : (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>请使用{matchMedia("(pointer:coarse)").matches ? "手机" : payChannel === "wechat" ? "微信" : "支付宝"}扫码支付</span>
+                    </>
+                  )}
+                </div>
+                <div className="mt-2 text-xs text-muted-foreground">
+                  订单号 {payOrder.orderNo} · {formatCny(payOrder.amount)}
+                </div>
+              </>
+            ) : null}
           </div>
-        )}
-      </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPayOpen(false)} disabled={payStatus === "creating"}>
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 开票管理对话框 */}
+      <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>开票管理</DialogTitle>
+            <DialogDescription>对已支付记录下载电子发票（PDF）</DialogDescription>
+          </DialogHeader>
+          {data && data.purchases.length > 0 ? (
+            <div className="max-h-80 space-y-2 overflow-y-auto">
+              {data.purchases.map((row) => (
+                <div key={row.id} className="flex items-center justify-between rounded-lg border px-4 py-3">
+                  <div>
+                    <div className="text-sm font-medium">{row.name}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {formatCny(row.amountCny)} · {formatDateTime(row.paidAt)}
+                    </div>
+                  </div>
+                  {row.invoicePdf ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={downloadingId !== null}
+                      onClick={() => void handleDownloadInvoice(row)}
+                    >
+                      {downloadingId === row.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        "下载 PDF"
+                      )}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">暂无电子发票</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-8 text-center text-sm text-muted-foreground">暂无已支付记录</div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

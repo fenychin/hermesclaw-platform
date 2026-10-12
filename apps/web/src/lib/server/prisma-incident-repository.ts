@@ -8,14 +8,20 @@
  */
 
 import { prisma } from "../prisma"
+import { AlarmChannel } from "@orrix/agent-os/runtime-pool"
+import type { Prisma } from "@/generated/prisma-v3/client"
+import type {
+  RuntimeIncidentType,
+  RuntimeIncidentSeverity,
+  RuntimeIncidentStatus,
+} from "@orrix/agent-os/event-contracts"
 import type {
   IncidentRepositoryPort,
   AlarmDispatcherPort,
-  AlarmChannel,
   CreateIncidentInput,
   UpdateIncidentInput,
   RuntimeIncident,
-} from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/runtime-pool"
 
 /**
  * Prisma 实现的 Incident 仓库。
@@ -41,7 +47,7 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
     },
 
     async updateIncident(incidentId, patch) {
-      const data: any = {}
+      const data: Prisma.RuntimeIncidentUpdateInput = {}
       if (patch.status !== undefined) data.status = patch.status
       if (patch.alarmChannel !== undefined)
         data.alarmChannel =
@@ -49,7 +55,7 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
       if (patch.alarmSentAt !== undefined) data.alarmSentAt = patch.alarmSentAt
       if (patch.fallbackStrategy !== undefined) data.fallbackStrategy = patch.fallbackStrategy
       if (patch.fallbackProviderId !== undefined) data.fallbackProviderId = patch.fallbackProviderId
-      if (patch.switchResult !== undefined) data.switchResult = patch.switchResult
+      if (patch.switchResult !== undefined) data.switchResult = patch.switchResult as Prisma.InputJsonValue
       if (patch.resolvedBy !== undefined) data.resolvedBy = patch.resolvedBy
       if (patch.resolution !== undefined) data.resolution = patch.resolution
       if (patch.resolvedAt !== undefined) data.resolvedAt = patch.resolvedAt
@@ -61,7 +67,7 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
     },
 
     async listIncidents(filter) {
-      const where: any = {}
+      const where: Prisma.RuntimeIncidentWhereInput = {}
       if (filter.workspaceId) where.workspaceId = filter.workspaceId
       if (filter.status) where.status = filter.status
       if (filter.severity) where.severity = filter.severity
@@ -79,12 +85,12 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
         incidentId: r.incidentId,
         runtimeId: r.runtimeId,
         workspaceId: r.workspaceId,
-        type: (r.type ?? "manual") as any,
-        severity: r.severity as any,
+        type: (r.type ?? "manual") as RuntimeIncidentType,
+        severity: r.severity as RuntimeIncidentSeverity,
         reason: r.reason,
-        status: r.status as any,
+        status: r.status as RuntimeIncidentStatus,
         alarmChannel: r.alarmChannel ?? undefined,
-        alarmSentAt: r.alarmSentAt ?? undefined,
+        alarmSentAt: r.alarmSentAt?.toISOString() ?? undefined,
         fallbackStrategy: r.fallbackStrategy ?? undefined,
         fallbackProviderId: r.fallbackProviderId ?? undefined,
         switchResult: (r.switchResult as Record<string, unknown>) ?? undefined,
@@ -92,8 +98,8 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
         relatedCheckpointId: r.relatedCheckpointId ?? undefined,
         resolvedBy: r.resolvedBy ?? undefined,
         resolution: r.resolution ?? undefined,
-        resolvedAt: r.resolvedAt ?? undefined,
-        openedAt: r.openedAt,
+        resolvedAt: r.resolvedAt?.toISOString() ?? undefined,
+        openedAt: r.openedAt.toISOString(),
         version: "1.0.0",
       }))
     },

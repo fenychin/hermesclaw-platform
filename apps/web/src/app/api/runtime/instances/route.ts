@@ -18,9 +18,10 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 const QuerySchema = z.object({
-  workspaceId: z.string().min(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 
 /**
@@ -47,27 +48,33 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
     const { searchParams } = new URL(request.url)
     const parsed = QuerySchema.safeParse({
-      workspaceId: searchParams.get("workspaceId") ?? "default",
+      limit: searchParams.get("limit") ?? "50",
     })
     if (!parsed.success) {
       return NextResponse.json({ success: false, error: "Invalid query" }, { status: 400 })
     }
-    const { workspaceId } = parsed.data
 
     // 1. 列出活跃租约
     const activeLeases = await prisma.runtimeLease.findMany({
-      where: { workspaceId, status: "granted" },
+      where: { workspaceId: ctx.workspaceId, status: "granted" },
       orderBy: { grantedAt: "desc" },
+      take: parsed.data.limit,
     })
 
     // 2. 读取心跳记录
+    // 性能修复（2026-09-03）：心跳表只增不减，原先全量拉取后在内存按 runtimeId 去重。
+    // 现改为 orderBy desc + distinct 按 runtimeId 取最新一条，并设 take 上限。
     const runtimeIds = Array.from(new Set(activeLeases.map((l) => l.runtimeId)))
     const heartbeats = runtimeIds.length > 0
       ? await prisma.runtimeHeartbeat.findMany({
           where: { runtimeId: { in: runtimeIds } },
-          orderBy: { lastProgressAt: "desc" },
+          orderBy: { recordedAt: "desc" },
+          distinct: ["runtimeId"],
+          take: parsed.data.limit,
         })
       : []
     const heartbeatMap = new Map<string, typeof heartbeats[number]>()
@@ -128,9 +135,9 @@ export async function GET(request: Request) {
         note: "Runtime 实例状态从 RuntimeLease + RuntimeHeartbeat + RuntimeBinding 三张 DB 表组合得出。M8 演示期间 PoolManager 内存态数据未注入到 apps/web。",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 },
     )
   }

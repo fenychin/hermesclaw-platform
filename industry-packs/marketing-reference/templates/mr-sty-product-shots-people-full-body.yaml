@@ -1,0 +1,36 @@
+code: mr-sty-product-shots-people-full-body
+name: "Full body"
+category: product_shot
+objective: "参考风格复刻模板：复刻「Full body」的构图、光影与节奏，替换为自有产品素材（产品拍摄）"
+channels:
+  - shopify
+  - meta_ads
+  - instagram
+aspectRatio: "3:4"
+cover:
+  source: reference-local
+  note: "参考封面（Full body · Product shot，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）"
+  referenceAsset: styles/product_shots_people/full-body.jpg
+  sourceUrl: https://cdn.higgsfield.ai/cdn-cgi/image/width=1080,quality=80,format=auto/marketing-studio-v2-product-shots-people/2450c7f8-8b0c-4149-a6dd-d011ba48625e.webp
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: brand_voice
+    label: 品牌语气
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1443
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴参考素材的构图与打光思路，不复刻任何参考素材的画面元素与品牌标识
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

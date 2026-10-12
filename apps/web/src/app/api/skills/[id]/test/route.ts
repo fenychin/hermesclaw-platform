@@ -5,7 +5,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { loadSkillForExecution } from "@/lib/server/skills"
-import { validateSkillConfig } from "@hermesclaw/openclaw-adapter"
+import { validateSkillConfig } from "@orrix/agent-os/adapter"
 
 export const POST = withRBAC<{ params: Promise<{ id: string }> }>(async (request: Request, ctx: WorkspaceContext, { params }) => {
   const { id } = await params

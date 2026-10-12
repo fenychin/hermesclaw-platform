@@ -14,7 +14,7 @@ export default function IndustryPacksLoading() {
         {[1, 2].map((i) => (
           <div
             key={i}
-            className="bg-card border-border animate-pulse rounded-2xl border p-5 h-44"
+            className="bg-card border-border animate-pulse rounded-lg border p-5 h-44"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">

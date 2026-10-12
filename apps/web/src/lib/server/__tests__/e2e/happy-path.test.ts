@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { startWorkflowRun, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
-import { subscribeExecutionEvents } from "@hermesclaw/openclaw-adapter"
+import { subscribeExecutionEvents } from "@orrix/agent-os/adapter"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"
 
 // ---- Mock next-auth 避免模块解析失败（G-2） ----
@@ -20,6 +20,8 @@ vi.mock('next-auth/providers/credentials', () => ({ default: vi.fn() }))
 vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
+  DEFAULT_ZAI_MODEL: "glm-5.3-flash",
   isProviderAvailable: vi.fn(() => true),
   callAnthropicStructured: vi.fn(),
   callDeepSeekJson: vi.fn(async () => ({
@@ -30,8 +32,25 @@ vi.mock("@/lib/server/llm-provider", () => ({
       content: "请跟进这些询盘"
     },
     callbackTarget: "workflow-callback"
-  }))
+  })),
+  callLlmText: vi.fn(async () => ""),
+  callDeepSeekText: vi.fn(async () => ""),
+  callMiniMaxText: vi.fn(async () => ""),
+  callAnthropicText: vi.fn(async () => ""),
+  resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
+  listLlmProviders: vi.fn(() => []),
+  recordLlmUsage: vi.fn(),
+  getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+  resetLlmUsageStats: vi.fn(),
+  classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
 }));
+
+// ---- Mock channel-config (lease token validation bypass for email connector) ----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
 
 // ---- Mock Session Actor ----
 vi.mock("@/lib/server/audit", async (importOriginal) => {
@@ -62,6 +81,33 @@ describe("E2E Integration Link 1: Happy Path Complete Closed-Loop", () => {
       workflowEdges: [
         { from: "node-1", to: "node-2" }
       ]
+    })
+
+    // Create active HarnessSnapshot (policy snapshot version required by workflow-run-starter)
+    await prisma.harnessSnapshot.upsert({
+      where: { snapshotId: `snap-${workspaceId}-active` },
+      update: {
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      },
+      create: {
+        snapshotId: `snap-${workspaceId}-active`,
+        workspaceId,
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      }
     })
   })
 
@@ -126,8 +172,8 @@ describe("E2E Integration Link 1: Happy Path Complete Closed-Loop", () => {
         expect(inputData.followupData).toBe("本周高价值询盘清单")
         
         // 构造并广播一个 ExecutionEvent 执行事件
-        const { emitBusEvent } = await import("@hermesclaw/openclaw-adapter")
-        const { generateReceiptHash } = await import("@hermesclaw/event-contracts")
+        const { emitBusEvent } = await import("@orrix/agent-os/adapter")
+        const { generateReceiptHash } = await import("@orrix/agent-os/event-contracts")
         
         const receiptId = `rcpt-happy-${Math.random().toString(36).substring(2, 7)}`
         const receiptHash = generateReceiptHash({

@@ -3,29 +3,23 @@ import { isIP } from "node:net"
 import {
   ActionReceiptSchema,
   type ActionReceipt,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import {
   ConnectorLeaseSchema,
   HttpConnectorInputSchema,
   type ConnectorLease,
   type HttpConnectorInput,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { actorFromSession } from "@/lib/server/audit"
+import { assertDnsResolvedSafe } from "@orrix/agent-os/adapter/browser"
 import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
 import { ZodError } from "zod"
 import { logger } from "@/lib/logger"
+import { validateChannelConfig, validateLeaseToken, LeaseTokenValidationError } from "@/lib/server/adapters/openclaw/channel-config"
 
 // ─── SSRF 防护：内网 IP 黑名单 ──────────────────────────────────────────
-const SSRF_BLOCKED_CIDRS = [
-  { prefix: "127.", label: "loopback" },
-  { prefix: "10.", label: "private-class-a" },
-  { prefix: "0.", label: "zero-network" },
-  { prefix: "169.254.", label: "link-local" },
-  { prefix: "100.64.", label: "cgnat" },
-]
-
 const SSRF_BLOCKED_HOSTNAMES = new Set([
   "localhost",
   "metadata.google.internal",
@@ -34,21 +28,34 @@ const SSRF_BLOCKED_HOSTNAMES = new Set([
 
 function isPrivateIPv4(hostname: string): boolean {
   if (SSRF_BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) return true
-  if (isIP(hostname) !== 4) return false
-  for (const cidr of SSRF_BLOCKED_CIDRS) {
-    if (hostname.startsWith(cidr.prefix)) return true
-  }
-  // 172.16.0.0/12
-  const ip = isIP(hostname)
-  if (ip === 4) {
+  const family = isIP(hostname)
+  if (family === 4) {
+    // P0 SSRF 修复（2026-09-03）：补全 0.0.0.0/8 与完整 CGNAT 100.64.0.0/10 段
+    const blockedPrefixes = ["127.", "10.", "0.", "169.254."]
+    if (blockedPrefixes.some((p) => hostname.startsWith(p))) return true
     const parts = hostname.split(".").map(Number)
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true
     if (parts[0] === 192 && parts[1] === 168) return true
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true
+  }
+  // IPv6 字面量：阻断 loopback / link-local / ULA / unspecified（防 [::1] 绕过）
+  if (family === 6) {
+    const lower = hostname.toLowerCase()
+    if (lower === "::1" || lower === "::") return true
+    if (/^f[cd]/.test(lower)) return true // fc00::/7 ULA
+    if (/^fe[89ab]/.test(lower)) return true // fe80::/10 link-local
   }
   return false
 }
 
-function validateUrlForSSRF(rawUrl: string): void {
+/**
+ * SSRF 校验（静态结构 + DNS 解析后 IP 校验）。
+ * P0 SSRF 修复（2026-09-03）：原先仅做 IPv4 字面量前缀检查，
+ * IPv6 字面量（[::1]）、十进制 IP（http://2130706433/）、DNS rebinding 均可绕过。
+ * 现复用 openclaw-adapter 统一护栏（checkSsrf 含数值 IP 简写识别 + IPv6 组阻断），
+ * 并在 fetch 前主动解析 hostname 校验所有解析结果。
+ */
+async function validateUrlForSSRF(rawUrl: string): Promise<void> {
   let parsed: URL
   try {
     parsed = new URL(rawUrl)
@@ -58,8 +65,12 @@ function validateUrlForSSRF(rawUrl: string): void {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`[http-connector] SSRF blocked: unsupported protocol "${parsed.protocol}"`)
   }
-  if (isPrivateIPv4(parsed.hostname)) {
+  if (isPrivateIPv4(parsed.hostname.replace(/^\[|\]$/g, ""))) {
     throw new Error(`[http-connector] SSRF blocked: target is internal/private IP (${parsed.hostname})`)
+  }
+  const dnsCheck = await assertDnsResolvedSafe(parsed.hostname.replace(/^\[|\]$/g, ""))
+  if (!dnsCheck.ok) {
+    throw new Error(`[http-connector] SSRF blocked: ${dnsCheck.reason ?? "DNS 解析命中私网范围"}`)
   }
 }
 
@@ -109,10 +120,7 @@ export async function executeHttpConnector(
         ? (input as { url?: unknown }).url
         : undefined;
     if (typeof fallbackUrl !== "string" || fallbackUrl.length === 0) {
-      throw new Error(
-        "[http-connector] input.url is required. " +
-          "For IM/messaging channels, use executeOpenClawGateway() instead of executeHttpConnector()."
-      );
+      throw new Error("[http-connector] input.url is required.");
     }
     resolvedInput = {
       category: "http",
@@ -129,37 +137,26 @@ export async function executeHttpConnector(
   }
 
   // 2. 提取输入参数
-  // TD-SPRINT-C-001: 移除 httpbin 兜底；IM/消息类通道请改用 executeOpenClawGateway()
+  // TD-SPRINT-C-001: 移除 httpbin 兜底
   const url = resolvedInput.url;
   const body = (resolvedInput.body as Record<string, unknown>) || {};
 
-  // 1.5 高危租约校验（AGENTS.md §3.5 高危租约校验约定）
-  if (lease.leaseId.startsWith('acp-')) {
-    const { prisma } = await import("@/lib/prisma");
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId: lease.leaseId }
-    });
-    if (!checkpoint || checkpoint.decision !== 'approved') {
-      throw new Error(`[http-connector] ConnectorLease token is invalid or expired: ${lease.leaseId}`);
-    }
-    if (checkpoint.expiresAt.getTime() < Date.now()) {
-      throw new Error(`[http-connector] ConnectorLease token is invalid or expired: ${lease.leaseId}`);
-    }
-    if (checkpoint.workspaceId !== lease.workspaceId) {
-      throw new Error(`[http-connector] ConnectorLease does not match workspace: ${lease.leaseId}`);
-    }
-    // 写入对账审计日志（M11.1：透传 traceId 以建立"审批-租约-物理执行"可追溯链条）
-    await writeAuditLog({
-      actor: lease.runtimeId || 'system',
-      action: 'approval.verified',
-      targetType: 'approval',
-      targetId: lease.leaseId,
-      detail: `Verified and consumed approval checkpoint token ${lease.leaseId} for HTTP Connector POST execution.`,
-      riskLevel: 'low',
-      workspaceId: lease.workspaceId,
-      workflowRunId: workflowRunId,
+  // 1.5 高危租约校验（AGENTS.md §3.5 / §6.6 物理写连接器租约回校验）
+  // v3.44：委托给 ChannelConfigAdapter.validateLeaseToken（统一 channel registry 与 connector executor）
+  if (lease.leaseId.startsWith('acp-') || lease.leaseId.startsWith('lease-')) {
+    await validateLeaseToken(lease.leaseId, lease.workspaceId, {
+      workflowRunId,
       traceId: lease.traceId ?? undefined,
+      actor: lease.runtimeId || 'system',
     });
+  }
+
+  // 1.6 渠道注册校验（v3.44 — 确保 channelId 有活跃的 ConnectorLease）
+  const isChannelRegistered = await validateChannelConfig(lease.connectorId, lease.workspaceId);
+  if (!isChannelRegistered) {
+    throw new LeaseTokenValidationError(
+      `[http-connector] Channel ${lease.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`
+    );
   }
 
   // 3. 预执行审计（AGENTS.md §3.5 连接器预执行审计约定）
@@ -180,22 +177,57 @@ export async function executeHttpConnector(
     traceId: lease.traceId ?? undefined,
   });
 
-  // 3.5 SSRF 防护：校验目标 URL 非内网地址
-  validateUrlForSSRF(url);
+  // 3.5 SSRF 防护：校验目标 URL 非内网地址（静态 + DNS 解析后校验）
+  await validateUrlForSSRF(url);
 
   // 4. 执行真实 HTTP POST 交互
+  // P0 SSRF/稳定性修复（2026-09-03）：
+  //   a) redirect 改为 manual 逐跳校验（自动跟随会绕过 SSRF 校验重定向到内网）；
+  //   b) 增加 30s AbortSignal 超时（原先无超时，挂死目标会占住 serverless 并发）。
   let outcome: "success" | "failure" = "success";
   let responseData: Record<string, unknown> = {};
   let errorCode: string | undefined = undefined;
 
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
+    let res: Response | undefined = undefined;
+    let currentUrl = url;
+    let pendingBody: string | undefined = JSON.stringify(body);
+    let isGetFollow = false;
+    const MAX_HTTP_REDIRECTS = 3;
+    for (let hop = 0; hop <= MAX_HTTP_REDIRECTS; hop++) {
+      const hopRes = await fetch(currentUrl, {
+        method: isGetFollow ? "GET" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: pendingBody,
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (hopRes.status >= 300 && hopRes.status < 400) {
+        const location = hopRes.headers.get("location");
+        if (!location) { res = hopRes; break; }
+        try { await hopRes.arrayBuffer() } catch { /* ignore */ }
+        const nextUrl = new URL(location, currentUrl).toString();
+        // 每一跳重新执行完整 SSRF 校验（静态 + DNS）
+        await validateUrlForSSRF(nextUrl);
+        if (hop === MAX_HTTP_REDIRECTS) {
+          throw new Error("[http-connector] SSRF blocked: too many redirects");
+        }
+        currentUrl = nextUrl;
+        // 307/308 保持 POST + body 重发；301/302/303 按 fetch 语义降级为 GET
+        if (hopRes.status === 307 || hopRes.status === 308) {
+          pendingBody = JSON.stringify(body);
+        } else {
+          pendingBody = undefined;
+          isGetFollow = true;
+        }
+        continue;
+      }
+      res = hopRes;
+      break;
+    }
+    if (!res) throw new Error("[http-connector] redirect loop exited unexpectedly");
 
     if (!res.ok) {
       outcome = "failure";

@@ -2,13 +2,16 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { callLlmText } from '@/lib/server/llm-provider'
-import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@hermesclaw/hermes-kernel'
+import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@orrix/agent-os/kernel'
+import { writeAuditLog } from '@/lib/server/audit'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
     return callLlmText({
       provider: 'deepseek',
-      model: 'deepseek-chat',
+      model: 'deepseek-v4-flash-vision-exp',
       systemPrompt,
       userPrompt,
     })
@@ -16,14 +19,9 @@ function makeCallLlmAdapter() {
 }
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get('authorization')
-  const cronSecret = process.env.CRON_SECRET || 'dev_secret'
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
-      { status: 401 },
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   try {
     const workspaces = await prisma.workspace.findMany({
@@ -51,10 +49,24 @@ export async function GET(request: Request) {
       totalAnomalies += anomalies
 
       if (results.length > 0) {
+        // P0-I2 修复：生产调用方传入 writeAuditLog（经 DI 注入统一审计入口）
         const { created } = await writeProposalsFromEvaluation({
           workspaceId: ws.id,
           results,
           prisma,
+          writeAudit: async (input) => {
+            await writeAuditLog({
+              workspaceId: input.workspaceId,
+              actor: input.actor,
+              action: input.action,
+              targetType: input.targetType,
+              targetId: input.targetId,
+              detail: input.detail,
+              riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+              triggeredBy: input.triggeredBy ?? "system",
+              contextSnapshot: input.contextSnapshot,
+            })
+          },
         })
         totalProposals += created
       }
@@ -82,14 +94,14 @@ export async function GET(request: Request) {
 
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.completed 审计
     const { writeAuditLog: wAudit } = await import('@/lib/server/audit')
-    void wAudit({ actor: 'system', action: 'maintenance.evaluation.completed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation completed. Workspaces: ${workspaces.length}, Proposals: ${totalProposals}, Anomalies: ${totalAnomalies}`, riskLevel: 'low', workspaceId: 'system' })
+    void wAudit({ actor: 'system', action: 'maintenance.evaluation.completed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation completed. Workspaces: ${workspaces.length}, Proposals: ${totalProposals}, Anomalies: ${totalAnomalies}`, riskLevel: 'low', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json({
       success: true,
       workspacesProcessed: workspaces.length,
       totalProposals,
       totalAnomalies,
     })
-  } catch (error: any) {
+  } catch (error) {
     logger.error('CRON evaluation: execution failed', {
       service: 'cron-evaluation',
       action: 'cron.evaluation.failed',
@@ -102,7 +114,7 @@ export async function GET(request: Request) {
     const msg = error instanceof Error ? error.message : '未知错误'
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.failed 审计
     const { writeAuditLog: wAuditFail } = await import('@/lib/server/audit')
-    void wAuditFail({ actor: 'system', action: 'maintenance.evaluation.failed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation failed: ${msg}`, riskLevel: 'medium', workspaceId: 'system' })
+    void wAuditFail({ actor: 'system', action: 'maintenance.evaluation.failed', targetType: 'cron', targetId: 'evaluation', detail: `Harness evaluation failed: ${msg}`, riskLevel: 'medium', workspaceId: SYSTEM_WORKSPACE_ID })
     return NextResponse.json(
       { success: false, error: { code: 'CRON_EVALUATION_FAILED', message: msg } },
       { status: 200 },

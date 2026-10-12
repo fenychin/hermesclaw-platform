@@ -8,6 +8,13 @@
  *
  * 对齐 MCP 规范 2025-06-18（JSON-RPC 2.0 over stdio）。
  *
+ * ## v3.44 增强：callTool 审计 + ActionReceipt
+ *
+ * - callTool 增加 workflowRunId/taskId/traceId 绑定
+ * - 成功/失败均写 AuditLog `mcp.tool.called`
+ * - 成功/失败均写 ActionReceipt（通过 storeReceipt）
+ * - 符合 AGENTS.md §3.4（所有外部动作必须产生 ActionReceipt）
+ *
  * ## 已知限制
  *
  * - 当前 hermes mcp serve 只暴露约 10 个"消息类"工具
@@ -28,7 +35,9 @@
  */
 
 import type { ChildProcess } from "child_process"
+import crypto from "crypto"
 import { Writable } from "stream"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // JSON-RPC 2.0 类型
@@ -122,6 +131,16 @@ export interface McpClientOptions {
   defaultTimeoutMs?: number
   /** 是否在 stdout 上输出调试日志。 */
   debug?: boolean
+  /** v3.44 工作空间 ID（用于 AuditLog + ActionReceipt 租户隔离）。 */
+  workspaceId: string
+  /** v3.44 关联任务 ID（§3.4 所有执行操作必须绑定 taskId）。 */
+  taskId?: string
+  /** v3.44 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
+  workflowRunId?: string
+  /** v3.44 端到端追踪 ID。 */
+  traceId?: string
+  /** v3.44 连接器 ID（用于 ActionReceipt.connectorId）。 */
+  connectorId?: string
 }
 
 // ============================================================
@@ -132,6 +151,11 @@ export class HermesMCPClient {
   private readonly child: ChildProcess
   private readonly defaultTimeoutMs: number
   private readonly debug: boolean
+  private readonly workspaceId: string
+  private readonly taskId?: string
+  private readonly workflowRunId?: string
+  private readonly traceId?: string
+  private readonly connectorId?: string
   private nextId = 1
   private readonly pending = new Map<number | string, PendingRequest>()
   private buffer = ""
@@ -140,10 +164,15 @@ export class HermesMCPClient {
   /** stdout 可读流（用于直接 pipe 到 SSE 等场景）。 */
   readonly stdout: ReadableStream<Uint8Array> | null
 
-  constructor(child: ChildProcess, options: McpClientOptions = {}) {
+  constructor(child: ChildProcess, options: McpClientOptions) {
     this.child = child
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000
     this.debug = options.debug ?? false
+    this.workspaceId = options.workspaceId
+    this.taskId = options.taskId
+    this.workflowRunId = options.workflowRunId
+    this.traceId = options.traceId
+    this.connectorId = options.connectorId
     this.stdout = child.stdout
       ? new ReadableStream({
           start: (controller) => {
@@ -216,11 +245,16 @@ export class HermesMCPClient {
   }
 
   // ============================================================
-  // 公开 API：callTool —— 调用 MCP 工具
+  // 公开 API：callTool —— 调用 MCP 工具（v3.44 含审计 + ActionReceipt）
   // ============================================================
 
   /**
    * 调用一个 MCP 工具。
+   *
+   * v3.44 增强：
+   * - 成功/失败均写 AuditLog `mcp.tool.called`
+   * - 成功/失败均写 ActionReceipt（通过 storeReceipt）
+   * - 绑定 workflowRunId/taskId/traceId（§3.4 + §v3.28）
    *
    * @param toolName - 工具名称（如 "messages_send"）
    * @param args - 工具参数
@@ -233,11 +267,107 @@ export class HermesMCPClient {
     args: Record<string, unknown>,
     deadlineMs?: number,
   ): Promise<unknown> {
-    return this.request(
-      "tools/call",
-      { name: toolName, arguments: args },
-      deadlineMs,
-    )
+    const startMs = Date.now()
+    const callTraceId = this.traceId ?? crypto.randomUUID()
+    const wsId = this.workspaceId
+    const tId = this.taskId ?? "mcp-standalone"
+    const wfRunId = this.workflowRunId ?? "mcp-standalone"
+    const connId = this.connectorId ?? `mcp:${toolName}`
+
+    try {
+      // ── A3 护栏：workspace 自动化等级门禁（§5.2，复用 validateTaskAutomationLevel）──
+      // 对齐 action-receipt-service / registerMcpServerInstance 的治理模式：
+      // - 声明 automationLevel=L2（半自动）+ riskLevel=medium（外部工具调用）
+      // - workspace 允许等级 ≥ L2 → 放行（现有调用路径无 workspaceId → 默认 L2 → 零行为变化）
+      // - workspace 允许等级 < L2 → GuardrailViolationError 拦截（治理缺口修复）
+      // - riskLevel=high/critical 时 guardrail 内部自动创建 ApprovalCheckpoint（阻塞式）
+      await this.enforceCallToolGate({ toolName, mcpArgs: args, wsId, tId, wfRunId, traceId: callTraceId })
+
+      const result = await this.request(
+        "tools/call",
+        { name: toolName, arguments: args },
+        deadlineMs,
+      )
+
+      const durationMs = Date.now() - startMs
+
+      // 1. 写 AuditLog mcp.tool.called (success)
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit")
+        await writeAuditLog({
+          actor: "system",
+          action: "mcp.tool.called",
+          targetType: "mcp_tool",
+          targetId: toolName,
+          detail: `MCP tool ${toolName} called successfully (duration=${durationMs}ms)`,
+          riskLevel: "low",
+          workspaceId: wsId,
+          traceId: callTraceId,
+          workflowRunId: wfRunId,
+        })
+      } catch { /* 审计失败不阻断 */ }
+
+      // 2. 写 ActionReceipt (success)
+      try {
+        const { storeReceipt } = await import("@/lib/server/receipt-store")
+        await storeReceipt({
+          receiptId: `rcpt-${crypto.randomUUID()}`,
+          taskId: tId,
+          workflowRunId: wfRunId,
+          connectorId: connId,
+          idempotencyKey: `mcp-${toolName}-${callTraceId}`,
+          outcome: "success",
+          executedAt: new Date().toISOString(),
+          response: result as Record<string, unknown>,
+          durationMs,
+          workspaceId: wsId,
+          traceId: callTraceId,
+        })
+      } catch { /* Receipt 失败不阻断 */ }
+
+      return result
+    } catch (err) {
+      const durationMs = Date.now() - startMs
+      const errMsg = err instanceof Error ? err.message : String(err)
+
+      // 1. 写 AuditLog mcp.tool.called (failure)
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit")
+        await writeAuditLog({
+          actor: "system",
+          action: "mcp.tool.called",
+          targetType: "mcp_tool",
+          targetId: toolName,
+          detail: `MCP tool ${toolName} call failed: ${errMsg}`,
+          riskLevel: "medium",
+          workspaceId: wsId,
+          traceId: callTraceId,
+          workflowRunId: wfRunId,
+        })
+      } catch { /* 审计失败不阻断 */ }
+
+      // 2. 写 ActionReceipt (failure)
+      try {
+        const { storeReceipt } = await import("@/lib/server/receipt-store")
+        await storeReceipt({
+          receiptId: `rcpt-${crypto.randomUUID()}`,
+          taskId: tId,
+          workflowRunId: wfRunId,
+          connectorId: connId,
+          idempotencyKey: `mcp-${toolName}-${callTraceId}`,
+          outcome: "failure",
+          executedAt: new Date().toISOString(),
+          failureReason: errMsg,
+          retryable: !errMsg.includes("超时"),
+          durationMs,
+          compensationStrategy: "none",
+          workspaceId: wsId,
+          traceId: callTraceId,
+        })
+      } catch { /* Receipt 失败不阻断 */ }
+
+      throw err
+    }
   }
 
   // ============================================================
@@ -258,6 +388,49 @@ export class HermesMCPClient {
   // ============================================================
   // 内部方法
   // ============================================================
+
+  /**
+   * A3（方案 A）：MCP 工具调用前置护栏 —— workspace 自动化等级门禁（§5.2）。
+   *
+   * 复用 guardrail.validateTaskAutomationLevel（与 action-receipt-service /
+   * registerMcpServerInstance 完全同一套治理逻辑）：
+   * - 该函数内部读取 workspace.automationLevel（DB），并比对任务声明的等级；
+   * - 超出允许等级 → 写 guardrail.violation 审计；riskLevel=high/critical 时
+   *   内部自动创建 ApprovalCheckpoint（阻塞式审批）→ 抛 GuardrailViolationError；
+   * - 调用方（callTool）捕获后走失败审计 + ActionReceipt，且不发送 tools/call。
+   *
+   * 默认声明：automationLevel=L2（半自动，与连接器 email/api/crm/erp 类一致）、
+   * riskLevel=medium（外部工具调用）。workspace 允许等级 ≥ L2 时零行为变化；
+   * wsId 由调用方显式提供（TaskEnvelope 契约必填），guardrail 不再回退共享 workspace。
+   */
+  private async enforceCallToolGate(args: {
+    toolName: string
+    mcpArgs: Record<string, unknown>
+    wsId: string
+    tId: string
+    wfRunId: string
+    traceId: string
+  }): Promise<void> {
+    const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
+    await validateTaskAutomationLevel(
+      {
+        taskId: args.tId,
+        workflowRunId: args.wfRunId,
+        workspaceId: args.wsId,
+        industryId: "default",
+        agentId: "hermes",
+        actionType: `mcp.call.${args.toolName}`,
+        input: { toolName: args.toolName, arguments: args.mcpArgs },
+        automationLevel: "L2",
+        riskLevel: "medium",
+        idempotencyKey: `mcp-${args.toolName}-${args.traceId}`,
+        callbackTarget: "workflow-callback",
+        policySnapshotVersion: "1.0.0",
+        version: "1.0",
+      } as TaskEnvelope,
+      "system",
+    )
+  }
 
   /** 发送 JSON-RPC 请求并等待响应。 */
   private async request(

@@ -10,7 +10,7 @@ import {
   MemoryCreateSchema,
   AgentLogCreateSchema,
 } from '@/lib/server/validators'
-import { HarnessProposalUpdateSchema } from '@hermesclaw/event-contracts'
+import { HarnessProposalUpdateSchema } from '@orrix/agent-os/event-contracts'
 
 // ==============================
 // AgentCreateSchema

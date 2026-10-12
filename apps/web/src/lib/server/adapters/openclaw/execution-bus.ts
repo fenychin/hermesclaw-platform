@@ -1,25 +1,40 @@
 /**
- * ⚠️ DEPRECATED — 兼容层，已迁移至 @hermesclaw/openclaw-adapter
+ * OpenClaw Execution Bus —— Hermes Kernel 编排层（v3.44.08-dev 修正标注）
  *
- * - subscribeExecutionEvents / emitBusEvent 现 re-export 自 @hermesclaw/openclaw-adapter
- * - dispatchTaskEnvelope 暂留（含 HTTP connector + audit 域逻辑），将于 2026-07-01 前迁移至 createOpenClawAdapter().dispatch()
+ * - subscribeExecutionEvents / emitBusEvent：re-export 自 @hermesclaw/openclaw-adapter（纯传输层）
+ * - dispatchTaskEnvelope：Hermes Kernel 编排逻辑（保留，不迁移到 packages）
+ *   - 含 validateTaskAutomationLevel guardrail 校验
+ *   - 含 writeAuditLog 审计写入
+ *   - 含 executeHttpConnector 连接器调用
+ *   - 含 ExecutionEvent 广播 + ExecutionSummary 构造
+ *
+ * v3.44.08-dev 修正：原标注"DEPRECATED 兼容层"错误。经 UIRR 审查（决策 #009），
+ * dispatchTaskEnvelope 是编排逻辑，与 packages 的 dispatchTask（纯传输层）职责不同。
+ * 详见 MIGRATION.md §3.1。
  */
 
 import crypto from 'crypto'
-import { ExecutionEventSchema, type ExecutionEvent, TaskEnvelopeSchema, type TaskEnvelope } from '@hermesclaw/event-contracts'
+import { ExecutionEventSchema, type ExecutionEvent, TaskEnvelopeSchema, type TaskEnvelope } from '@orrix/agent-os/event-contracts'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
 import { validateTaskAutomationLevel } from '@/lib/server/guardrail'
 
 // ── 事件订阅/广播：直接 re-export ──
-export { subscribeExecutionEvents, emitBusEvent } from '@hermesclaw/openclaw-adapter'
+export { subscribeExecutionEvents, emitBusEvent } from '@orrix/agent-os/adapter'
 
 // ── 仅本地保留：dispatchTaskEnvelope（HTTP connector + audit 域逻辑）──
-import { emitBusEvent as _emitBus } from '@hermesclaw/openclaw-adapter'
+import { emitBusEvent as _emitBus } from '@orrix/agent-os/adapter'
 
 /**
- * 分发并执行任务封包（旧实现）
+ * 分发并执行任务封包（Hermes Kernel 编排层）
  *
- * @deprecated 请逐步迁移至 createOpenClawAdapter(config).dispatch(envelope)
+ * 编排职责（不迁移到 packages）：
+ * - guardrail 校验（validateTaskAutomationLevel）
+ * - audit 写入（writeAuditLog task.dispatch）
+ * - 连接器执行（executeHttpConnector）
+ * - ExecutionEvent 广播 + ExecutionSummary 构造
+ *
+ * packages 的 dispatchTask 是纯传输层（仅事件广播 + executor 回调委托），
+ * 不含上述编排逻辑，故不能直接替换。
  */
 export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void> {
   TaskEnvelopeSchema.parse(envelope)
@@ -34,7 +49,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
       targetId: envelope.taskId,
       detail: `任务被派发至执行总线，ActionType: ${envelope.actionType}`,
       riskLevel: envelope.riskLevel === 'critical' ? 'high' : envelope.riskLevel,
-      workspaceId: envelope.workspaceId || 'default',
+      workspaceId: envelope.workspaceId,
     })
   } catch (error) {
     console.error('Failed to write task.dispatch audit log:', error)
@@ -90,7 +105,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
       quality: 'high',
     })
 
-    const { ExecutionSummarySchema } = await import('@hermesclaw/event-contracts')
+    const { ExecutionSummarySchema } = await import('@orrix/agent-os/event-contracts')
     ExecutionSummarySchema.parse({
       summaryId: `sum-${crypto.randomUUID()}`,
       taskId,
@@ -106,7 +121,7 @@ export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void
     const errMsg = err instanceof Error ? err.message : String(err)
     broadcast('run.failed', 'failed', { error: errMsg, message: `Task ${taskId} execution failed` })
     try {
-      const { ExecutionSummarySchema } = await import('@hermesclaw/event-contracts')
+      const { ExecutionSummarySchema } = await import('@orrix/agent-os/event-contracts')
       ExecutionSummarySchema.parse({
         summaryId: `sum-${crypto.randomUUID()}`,
         taskId,

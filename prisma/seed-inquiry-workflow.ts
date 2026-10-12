@@ -19,6 +19,7 @@ import {
 } from './seed-skills'
 import { stringifyJsonField } from '../apps/web/src/lib/api-utils'
 import { loadIndustryWorkflowDag } from '../apps/web/src/lib/industry-pack-sdk'
+import { ADMIN_SANDBOX_WORKSPACE_ID } from '../apps/web/src/lib/server/system-workspace'
 
 const prisma = createSeedPrisma()
 
@@ -63,7 +64,7 @@ async function main() {
       await prisma.skill.update({ where: { id: skillId }, data })
       console.log(`  🔄 ${cmdName} → ${skillId}（已更新）`)
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: ADMIN_SANDBOX_WORKSPACE_ID, ...data } })
       console.log(`  ✅ ${cmdName} → ${skillId}（新建）`)
     }
   }
@@ -89,7 +90,7 @@ async function main() {
     await prisma.workflow.create({
       data: {
         id: workflowId,
-        workspaceId: 'default',
+        workspaceId: ADMIN_SANDBOX_WORKSPACE_ID,
         ...workflowData,
       },
     })

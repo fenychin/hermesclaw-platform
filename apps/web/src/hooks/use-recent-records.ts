@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { apiClient, type RecentRecordItem } from "@/lib/api-client";
 import { classifyTimeGroup, type TimeGroup } from "@/lib/date-utils";
 
@@ -10,10 +11,10 @@ export interface RecentRecordEnriched extends RecentRecordItem {
   source: string;
 }
 
-/** 时间筛选选项 */
-export type TimeFilter = "all" | "today" | "yesterday" | "week" | "earlier";
+/** 时间筛选选项（v0.2 — 新增 "month"） */
+export type TimeFilter = "all" | "today" | "yesterday" | "week" | "month" | "earlier";
 
-/** 根据时间组匹配筛选 */
+/** 根据时间组匹配筛选（v0.2 — 新增 "month" 分支） */
 export function matchTimeFilter(
   timeGroup: TimeGroup,
   filter: TimeFilter,
@@ -26,6 +27,8 @@ export function matchTimeFilter(
       return timeGroup === "昨天";
     case "week":
       return timeGroup === "本周";
+    case "month":
+      return timeGroup === "本月";
     case "earlier":
       return timeGroup === "更早";
     default:
@@ -40,8 +43,8 @@ export const INDUSTRY_OPTIONS = [
 
 /** action → 来源描述 */
 const ACTION_INFER_MAP: Record<string, string> = {
-  "conversation.create": "Hermes 对话 · 新建",
-  "conversation.message": "Hermes 对话 · 新消息",
+  "conversation.create": "ORRIX 对话 · 新建",
+  "conversation.message": "ORRIX 对话 · 新消息",
   "task.create": "任务 · 新建",
   "task.dispatch": "任务 · 已派发",
   "task.cancel": "任务 · 已取消",
@@ -74,7 +77,7 @@ function inferSource(record: RecentRecordItem): string {
   // fallback：旧版兼容
   switch (record.type) {
     case "conversation":
-      return "Hermes 对话";
+      return "ORRIX 对话";
     case "task": {
       const status = record.meta?.status as string | undefined;
       const statusLabel =
@@ -111,12 +114,39 @@ function inferSource(record: RecentRecordItem): string {
  * 共享 Hook：从 /api/recent 获取聚合最近记录（AuditLog 真相源）
  * —— TanStack Query 缓存，staleTime 5s，refetchInterval 10s
  * —— enabled 参数控制是否发起查询（侧边栏折叠时禁用）
+ * —— 监听 conversation-saved 事件即时刷新（解决新对话创建后延时 10s 才可见的问题）
+ *
+ * v0.2 — 2026-07-21
+ *  - TimeFilter 增加 "month"（对应 date-utils.ts 的"本月"档）
+ *  - useRecentRecords 新增 searchTerm 参数，作为 queryKey 一部分
+ *  - 调用 apiClient.getRecent 时透传 searchTerm
  */
-export function useRecentRecords(type = "all", enabled = true) {
+export function useRecentRecords(
+  type = "all",
+  enabled = true,
+  searchTerm?: string,
+) {
+  const queryClient = useQueryClient();
+  // v0.2 — 规范化 searchTerm：trim + 空字符串视为未提供
+  const normalizedSearch = searchTerm?.trim() || undefined;
+
+  // 监听对话保存事件 → 即时 invalidate 缓存，无需等待轮询
+  useEffect(() => {
+    if (!enabled) return;
+    const onConversationSaved = () => {
+      queryClient.invalidateQueries({
+        queryKey: ["recent-records", type, normalizedSearch],
+      });
+    };
+    window.addEventListener("conversation-saved", onConversationSaved);
+    return () =>
+      window.removeEventListener("conversation-saved", onConversationSaved);
+  }, [enabled, type, normalizedSearch, queryClient]);
+
   return useQuery({
-    queryKey: ["recent-records", type],
+    queryKey: ["recent-records", type, normalizedSearch],
     queryFn: async () => {
-      const { records } = await apiClient.getRecent(type);
+      const { records } = await apiClient.getRecent(type, normalizedSearch);
       return records.map(
         (r): RecentRecordEnriched => ({
           ...r,

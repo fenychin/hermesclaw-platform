@@ -171,7 +171,7 @@ export default function MobileNotificationsPage() {
                 type="button"
                 onClick={() => markRead(notification.id)}
                 className={cn(
-                  "flex items-start gap-3 p-3 rounded-2xl text-left w-full",
+                  "flex items-start gap-3 p-3 rounded-lg text-left w-full",
                   "transition-colors active:bg-accent touch-manipulation",
                   !notification.read && "bg-accent/50",
                 )}
@@ -179,7 +179,7 @@ export default function MobileNotificationsPage() {
                 {/* 图标 */}
                 <div
                   className={cn(
-                    "shrink-0 rounded-xl p-2 mt-0.5",
+                    "shrink-0 rounded-md p-2 mt-0.5",
                     config.bgClass,
                   )}
                 >

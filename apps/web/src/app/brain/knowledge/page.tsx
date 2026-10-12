@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { getKnowledgePacks } from "@/lib/api/brain";
 import { useBrainFetch } from "@/hooks/use-brain-fetch";
+import { useUser } from "@/hooks/use-user";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonCard } from "@/components/common/skeleton-card";
@@ -21,11 +22,13 @@ interface KnowledgeItem {
 
 export default function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const user = useUser();
 
   // 使用封装好的公共中枢 Hook，完全物理隔离 workspace store
+  // default workspace 已退役：user.workspaceId 未注入时为空字符串（服务端 fail-closed）
   const { data, loading, error } = useBrainFetch<{ knowledge: KnowledgeItem[] }>(
     getKnowledgePacks,
-    "default"
+    user.workspaceId
   );
 
   const knowledgeList = data?.knowledge || [];
@@ -50,19 +53,19 @@ export default function KnowledgePage() {
         />
 
         {/* 顶部检索与分析卡 */}
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/50 border border-border/60 p-4 rounded-2xl backdrop-blur-sm">
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card border border-border/60 p-4 rounded-lg">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
               type="text"
               placeholder="搜索知识条目、SOP、标签..."
-              className="pl-9 bg-background/50 border-border focus:border-[#6D5EF9]/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-md"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
           <div className="flex gap-2 items-center text-xs text-muted-foreground bg-accent/30 px-3 py-1.5 rounded-lg border border-border/30">
-            <Database className="size-3.5 text-[#6D5EF9]" />
+            <Database className="size-3.5 text-brand" />
             <span>已同步 {knowledgeList.length} 项知识库规则以驱动大模型路由与 SOP 编排</span>
           </div>
         </div>
@@ -74,12 +77,12 @@ export default function KnowledgePage() {
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-12 bg-card/30 border border-border rounded-2xl backdrop-blur-sm">
+          <div className="text-center py-12 bg-card border border-border rounded-lg">
             <p className="text-destructive text-sm font-medium">数据加载失败</p>
             <p className="text-muted-foreground text-xs mt-1">{error}</p>
           </div>
         ) : filteredKnowledge.length === 0 ? (
-          <div className="text-center py-12 bg-card/30 border border-dashed border-border rounded-2xl backdrop-blur-sm">
+          <div className="text-center py-12 bg-card border border-dashed border-border rounded-lg">
             <span className="text-muted-foreground text-xs">未搜索到相关知识条目</span>
           </div>
         ) : (
@@ -87,20 +90,20 @@ export default function KnowledgePage() {
             {filteredKnowledge.map((item) => (
               <div
                 key={item.id}
-                className="bg-card/40 hover:bg-card/60 border border-border/50 hover:border-border/80 rounded-2xl p-6 transition-all duration-200 flex flex-col justify-between relative overflow-hidden group shadow-sm backdrop-blur-sm"
+                className="bg-card/40 hover:bg-card/60 border border-border/50 hover:border-border/80 rounded-lg p-6 transition-all duration-200 flex flex-col justify-between relative overflow-hidden group backdrop-blur-sm"
               >
                 <div className="flex justify-between items-start mb-2.5">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] bg-[#6D5EF9]/10 text-[#6D5EF9] px-2 py-0.5 rounded-full font-semibold">
+                      <span className="text-[10px] bg-brand/10 text-brand px-2 py-0.5 rounded-full font-semibold">
                         {item.category}
                       </span>
                       <span className="text-[10px] text-muted-foreground font-mono">
                         {item.id}
                       </span>
                     </div>
-                    <h3 className="text-foreground font-semibold text-xs group-hover:text-[#6D5EF9] transition-colors flex items-center gap-1.5">
-                      <FileText className="size-4 shrink-0 text-muted-foreground group-hover:text-[#6D5EF9]" />
+                    <h3 className="text-foreground font-semibold text-xs group-hover:text-brand transition-colors flex items-center gap-1.5">
+                      <FileText className="size-4 shrink-0 text-muted-foreground group-hover:text-brand" />
                       {item.title}
                     </h3>
                   </div>
@@ -123,9 +126,9 @@ export default function KnowledgePage() {
                     </span>
                   </div>
                   <div className="flex gap-1.5 font-medium">
-                    <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <span className="bg-success/10 text-success border border-success/20 text-[9px] px-2 py-0.5 rounded-md flex items-center gap-1">
                       <CheckCircle2 className="size-3" />
-                      已映射至 Hermes 控制核
+                      已映射至 ORRIX Core 控制核
                     </span>
                   </div>
                 </div>

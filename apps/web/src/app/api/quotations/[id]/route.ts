@@ -1,4 +1,4 @@
-﻿import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
 import { errorResponse } from "@/lib/api-utils";
 import { type WorkspaceContext } from "@/lib/workspace";
 import { withRBAC } from "@/lib/server/api-handler";
@@ -8,10 +8,12 @@ import { prisma } from "@/lib/prisma";
 import { auditedWrite } from "@/lib/server/audited-write";
 import { actorFromSession } from "@/lib/server/audit";
 import { serializeQuotation } from "@/lib/server/quotation-service";
+import { checkConfirmValue } from "@/lib/server/guardrail";
 
 const QuotationStatusUpdateSchema = z.object({
   status: z.enum(["draft", "sent", "accepted", "rejected"]),
   reason: z.string().max(500).optional(),
+  confirm: z.boolean().optional(),
 });
 
 /**
@@ -38,6 +40,12 @@ export const PATCH = withRBAC(
       if (!existing) return ApiResponse.error("Quotation not found", 404);
 
       const { status, reason } = body.data;
+
+      // P0-14 修复：accepted 状态变更须 L2 confirm 二次确认
+      if (status === "accepted") {
+        const confirmResult = await checkConfirmValue(body.data.confirm, "报价 accepted 状态变更影响订单履约，需二次确认")
+        if (!confirmResult.ok) return confirmResult.response
+      }
 
       const updated = await auditedWrite(
         {

@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest"
+// P6-2：转发层已删除，测试直接导入行业包提取器（对齐 src/test/industry-pack 惯例）
 import {
-  extractDevLetter,
-  extractGradeInfo,
-} from "../workflow-output-extractors"
+  extractWorkflowDevLetter as extractDevLetter,
+  extractWorkflowGradeInfo as extractGradeInfo,
+} from "@foreign-trade/output-extractors"
 
 describe("extractDevLetter", () => {
   it("从 nodeId → result.{subject,body} 中能取到草稿", () => {

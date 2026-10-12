@@ -18,9 +18,10 @@ import { validateBody } from "@/lib/server/validators";
 import {
   runHarnessEvaluation,
   generateHarnessProposals,
-} from "@hermesclaw/hermes-kernel";
+} from "@orrix/agent-os/kernel";
 import { callLlmText } from "@/lib/server/llm-provider";
 import { logger } from "@/lib/logger";
+import { writeAuditLog } from "@/lib/server/audit";
 
 const HarnessEvaluateSchema = z.object({
   agentId: z.string().optional(),
@@ -37,7 +38,7 @@ function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
     return callLlmText({
       provider: "deepseek",
-      model: "deepseek-chat",
+      model: "deepseek-v4-flash-vision-exp",
       systemPrompt,
       userPrompt,
     });
@@ -62,7 +63,23 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     // Step 2: 提案生成 — severity≥medium 的结果写入 DB
     const proposalResult = await generateHarnessProposals(
       { workspaceId: ctx.workspaceId, windowHours },
-      { prisma, callLlm },
+      {
+        prisma,
+        callLlm,
+        writeAudit: async (input) => {
+          await writeAuditLog({
+            workspaceId: input.workspaceId,
+            actor: input.actor,
+            action: input.action,
+            targetType: input.targetType,
+            targetId: input.targetId,
+            detail: input.detail,
+            riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+            triggeredBy: input.triggeredBy ?? "system",
+            contextSnapshot: input.contextSnapshot,
+          });
+        },
+      },
     );
 
     logger.info("Harness 评估完成", {

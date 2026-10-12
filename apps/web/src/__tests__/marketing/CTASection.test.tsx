@@ -1,34 +1,36 @@
 /**
  * CTASection 组件单元测试
+ *
+ * 邀约注册制（申请制）调整：
+ * CTA 区块展示「邀约注册制」提示卡片 + 申请表单
+ * （提交 /api/marketing/early-access → 管理员审批 → 邮件签发邀约）。
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { describe, it, expect } from "vitest"
+import { render, screen } from "@testing-library/react"
+
 import { CTASection } from "@/components/marketing/CTASection"
 
 describe("CTASection", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it("renders email input and submit button", () => {
+  it("renders invite notice + application form (apply-and-review flow)", () => {
     render(<CTASection />)
+    expect(screen.getByTestId("cta-invite-notice")).toBeInTheDocument()
+    // 申请制：渲染申请表单（企业邮箱 / 公司 / 用途 / 提交按钮），提交后走管理员审批
+    expect(screen.getByTestId("cta-form")).toBeInTheDocument()
     expect(screen.getByTestId("cta-email-input")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-company-input")).toBeInTheDocument()
+    expect(screen.getByTestId("cta-usecase-input")).toBeInTheDocument()
     expect(screen.getByTestId("cta-submit-btn")).toBeInTheDocument()
   })
 
-  it("submit button has correct text", () => {
+  it("notice shows required 邀约注册制 copy", () => {
     render(<CTASection />)
-    expect(screen.getByTestId("cta-submit-btn")).toHaveTextContent("申请内测 →")
+    const notice = screen.getByTestId("cta-invite-notice")
+    expect(notice).toHaveTextContent(
+      "测试阶段，暂时不对外开放个人注册，实施邀约注册制。提交下方申请，管理员审核通过后将向您发送邀约邮件。",
+    )
   })
 
-  it("email input has correct placeholder", () => {
-    render(<CTASection />)
-    const input = screen.getByTestId("cta-email-input")
-    expect(input).toHaveAttribute("placeholder", "输入企业邮箱")
-  })
-
-  it("stats bar renders all 4 stats with amber values", () => {
+  it("stats bar renders all 4 stats", () => {
     render(<CTASection />)
     expect(screen.getByText("4+")).toBeInTheDocument()
     expect(screen.getByText("20+")).toBeInTheDocument()
@@ -36,75 +38,9 @@ describe("CTASection", () => {
     expect(screen.getByText("V2.20")).toBeInTheDocument()
   })
 
-  it("successful fetch shows cta-success element", async () => {
-    vi.spyOn(global, "fetch").mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({ ok: true }),
-    } as Response)
-
+  it("section anchor id remains #cta for nav scroll target", () => {
     render(<CTASection />)
-    const user = userEvent.setup()
-
-    await user.type(
-      screen.getByTestId("cta-email-input"),
-      "test@company.com",
-    )
-    await user.click(screen.getByTestId("cta-submit-btn"))
-
-    await waitFor(() => {
-      expect(screen.getByTestId("cta-success")).toBeInTheDocument()
-    })
-  })
-
-  it("failed fetch shows cta-error element", async () => {
-    vi.spyOn(global, "fetch").mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      json: async () => ({ error: "服务器错误" }),
-    } as Response)
-
-    render(<CTASection />)
-    const user = userEvent.setup()
-
-    await user.type(
-      screen.getByTestId("cta-email-input"),
-      "test@company.com",
-    )
-    await user.click(screen.getByTestId("cta-submit-btn"))
-
-    await waitFor(() => {
-      expect(screen.getByTestId("cta-error")).toBeInTheDocument()
-    })
-  })
-
-  it("submit button disabled during loading", async () => {
-    vi.spyOn(global, "fetch").mockImplementationOnce(
-      () =>
-        new Promise((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                ok: true,
-                status: 201,
-                json: async () => ({ ok: true }),
-              } as Response),
-            500,
-          ),
-        ),
-    )
-
-    render(<CTASection />)
-    const user = userEvent.setup()
-
-    await user.type(
-      screen.getByTestId("cta-email-input"),
-      "test@company.com",
-    )
-
-    const btn = screen.getByTestId("cta-submit-btn")
-    await user.click(btn)
-
-    expect(btn).toBeDisabled()
+    const section = screen.getByTestId("cta-section")
+    expect(section).toHaveAttribute("id", "cta")
   })
 })

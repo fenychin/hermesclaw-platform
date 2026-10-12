@@ -1,12 +1,13 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC } from '@/lib/server/api-handler'
 import { resumeOrchestrationSession } from '@/lib/server/orchestrator'
+import type { WorkspaceContext } from '@/lib/workspace'
 
 export const POST = withRBAC(
-  async (req: Request, ctx: any, routeCtx: any) => {
+  async (req: Request, ctx: WorkspaceContext, routeCtx: { params: Promise<{ sessionId: string }> }) => {
     const { sessionId } = await routeCtx.params
 
-    let body: any = {}
+    let body: { approved?: boolean } = {}
     try {
       const text = await req.text()
       if (text) {
@@ -28,8 +29,8 @@ export const POST = withRBAC(
         ctx.userId || 'system'
       )
       return ApiResponse.ok(session)
-    } catch (err: any) {
-      return ApiResponse.error(err.message, 400)
+    } catch (err) {
+      return ApiResponse.error(err instanceof Error ? err.message : String(err), 400)
     }
   },
   'MEMBER'

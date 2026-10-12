@@ -1,0 +1,119 @@
+# 自动构建 Docker 镜像并推送到 GitHub Container Registry (ghcr.io)
+#
+# 解决的问题（2026-08-04）：
+#   之前在服务器上 docker build，存在 3 个根本缺陷：
+#   1. 镜像无标签（Repository: <none>），无法追溯 commit
+#   2. 服务器构建耗时 8-10 分钟，改一行代码就要全量构建
+#   3. 本地 macOS 与服务器 Linux 构建环境不一致
+#
+# 本 workflow 改为 GitHub Actions 构建：
+#   - 依赖于 CI workflow 全部通过后才触发（测试门禁）
+#   - 镜像标签 = commit SHA，可追溯
+#   - BuildKit cache (gha) 加速后续构建
+#   - 构建产物推到 ghcr.io，服务器只 docker pull
+#
+# 部署方式：
+#   ./scripts/deploy-quick.sh  # 自动读取当前 commit SHA，拉对应镜像
+name: Build and Push to ghcr.io
+
+on:
+  # 直接 push 触发（快速迭代）：CI 测试通过后自动构建镜像
+  # 热修复场景：push 后约 3-5 分钟镜像就绪，即可执行 deploy-quick.sh
+  # BuildKit gha cache 使增量构建仅需 30-60 秒（首次构建约 3-5 分钟）
+  push:
+    branches: [V3.00.18.09-MVP, V3.00.20.01-MVP, V3.00.21.00-MVP, V3.00.21.01-MVP, V3.00.23.00-Beta, main]
+
+  # 手动触发（紧急热修复，跳过 CI 等待）
+  workflow_dispatch:
+
+# 同分支多次 push 取消旧运行
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-push:
+    name: Build and Push Docker Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        run: |
+          echo "sha=${GITHUB_SHA}" >> $GITHUB_OUTPUT
+          echo "short_sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Build and Push
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            GIT_SHA=${{ steps.meta.outputs.sha }}
+            BUILD_TIME=${{ github.run_id }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'https://os.acadai.cn' }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA' }}
+            NEXT_PUBLIC_GIT_SHA=${{ steps.meta.outputs.sha }}
+
+      - name: Verify yt-dlp and ffmpeg in image
+        env:
+          IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+        run: |
+          echo "拉取刚构建的镜像用于工具验证..."
+          docker pull "$IMAGE"
+          echo ""
+          echo "=== yt-dlp 版本 ==="
+          docker run --rm --entrypoint yt-dlp "$IMAGE" --version
+          echo ""
+          echo "=== ffmpeg 版本 ==="
+          docker run --rm --entrypoint ffmpeg "$IMAGE" -version | head -n 1
+
+      # D-P0 修复（2026-08-28）：部署前 openclaw 冒烟校验
+      # 背景：运行镜像曾用 COPY --from=builder /usr/local/bin/openclaw 把符号链接
+      #     解引用为普通文件，launcher 以 import.meta.url 相对自身解析 ./dist/entry.js
+      #     失败，抛 "missing dist/entry.(m)js" → 渠道页 Gateway 不可达。
+      # 判别信号：坏副本跑 --version 走 help fast-path 不 import dist，退出码仍为 0，
+      #     仅版本退化为 "0.0.0"；好链接输出真实版本。故校验版本字符串，而非退出码。
+      - name: Verify openclaw in image (smoke)
+        env:
+          IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+        run: |
+          echo "=== openclaw 版本（部署前 smoke，防符号链接被 COPY 解引用导致 Gateway 不可达）==="
+          VERSION=$(docker run --rm --entrypoint openclaw "$IMAGE" --version)
+          echo "openclaw --version => $VERSION"
+          echo "$VERSION" | grep -qE '^OpenClaw [0-9]+\.'
+          if echo "$VERSION" | grep -q '0\.0\.0'; then
+            echo "❌ openclaw 版本退化为 0.0.0，符号链接被 COPY 解引用（Gateway 将不可达）"
+            exit 1
+          fi
+          echo "✅ openclaw 可用：$VERSION"
+
+      - name: Summary
+        run: |
+          echo "### 镜像构建完成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- 镜像: \`ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit: \`${{ steps.meta.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- 部署命令: \`./scripts/deploy-quick.sh\`" >> $GITHUB_STEP_SUMMARY

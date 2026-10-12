@@ -4,10 +4,14 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog } from "@/lib/server/audit";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
+export const GET = withRBAC(async (req: Request, ctx) => {
   try {
     const { searchParams } = new URL(req.url);
-    const wsId = searchParams.get("workspaceId") || ctx.workspaceId || "default";
+    // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId（防止跨工作区污染）
+    const wsId = ctx.workspaceId;
+    if (!wsId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403);
+    }
     const type = (searchParams.get("type") as "short" | "mid" | "long") || "long";
     const page = parseInt(searchParams.get("page") || "1", 10);
     const pageSize = parseInt(searchParams.get("pageSize") || "20", 10);
@@ -34,9 +38,9 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
         tags,
         version: m.version,
         status: m.status,
-        taskId: (m as any).taskId ?? null,
-        workflowRunId: (m as any).workflowRunId ?? null,
-        projectId: (m as any).projectId ?? null,
+        taskId: m.taskId ?? null,
+        workflowRunId: m.workflowRunId ?? null,
+        projectId: m.projectId ?? null,
         createdAt: m.createdAt.toISOString(),
         updatedAt: m.updatedAt.toISOString(),
         revisions: (m.revisions || []).map(r => ({
@@ -61,9 +65,12 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "VIEWER");
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403);
+    }
     const body = await req.json();
     const actor = ctx.userId || "system";
 
@@ -102,9 +109,12 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "MEMBER");
 
-export const PATCH = withRBAC(async (req: Request, ctx: any) => {
+export const PATCH = withRBAC(async (req: Request, ctx) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403);
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     const body = await req.json();
@@ -150,9 +160,12 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
   }
 }, "MEMBER");
 
-export const DELETE = withRBAC(async (req: Request, ctx: any) => {
+export const DELETE = withRBAC(async (req: Request, ctx) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403);
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     const actor = ctx.userId || "system";

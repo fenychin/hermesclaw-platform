@@ -8,6 +8,6 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_request: Reque
     const { id: projectId } = await routeCtx.params
     const project = await findProjectOrThrow(projectId, ctx); if (project instanceof Response) return project
     const memories = await prisma.memory.findMany({ where: { workspaceId: ctx.workspaceId, projectId }, orderBy: { createdAt: "desc" } })
-    return successResponse({ memories: memories.map((m: any) => serializeMemory(m as any)) })
+    return successResponse({ memories: memories.map((m) => serializeMemory(m)) })
   } catch (error) { logger.error("GET /api/projects/[id]/memory: 失败"); return errorResponse("服务器内部错误") }
 }, "VIEWER")

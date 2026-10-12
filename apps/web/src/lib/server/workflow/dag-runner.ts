@@ -39,8 +39,8 @@ import { runHarnessEvaluation } from '@/lib/server/harness-eval'
 import { guardOutput } from '@/lib/server/output-guard'
 import { executeSkillNode } from '@/lib/server/workflow/skill-executor'
 import { executeDataWriteNode } from '@/lib/server/workflow/data-write-executor'
-import { emitEvent, createExecutionEvent } from '@hermesclaw/openclaw-adapter'
-import { EXECUTION_EVENT_VERSION } from '@hermesclaw/event-contracts'
+import { emitEvent, createExecutionEvent } from '@orrix/agent-os/adapter'
+import { EXECUTION_EVENT_VERSION } from '@orrix/agent-os/event-contracts'
 import { createSubworkflowHandler } from './subworkflow-executor'
 import { WorkflowNotFoundError, MaxDepthExceededError } from '@/lib/server/exceptions'
 import type {
@@ -158,6 +158,7 @@ export async function runWorkflow(
         data: {
           id: nodeRunMap.get(node.id)!,
           runId,
+          workspaceId: workflow.workspaceId,
           nodeId: node.id,
           kind: node.kind,
           status: 'pending',
@@ -204,7 +205,7 @@ export async function runWorkflow(
     nodeOutputs: {},
     actor,
     depth,
-    workspaceId: workflow.workspaceId ?? 'default',
+    workspaceId: workflow.workspaceId,
     // P1-5.1：从已加载的 workflow 一次性注入，消除 skill 节点逐个查库的 N+1
     industryId: workflow.industryId ?? null,
   }
@@ -258,6 +259,7 @@ export async function runWorkflow(
     // 无日志禁止静默执行：AgentLog 不依赖 DB 事务成功，始终写入
     const node = nodeMap.get(nodeId)
     await writeAgentLog({
+      workspaceId: workflow.workspaceId,
       agentId: null,
       source: 'workflow',
       taskName: `[${def.name}] ${node?.name ?? nodeId}`,
@@ -293,7 +295,7 @@ export async function runWorkflow(
           targetId: nodeId,
           detail: `节点「${nodeName}」输出被校验层拦截：${guard.reason}`,
           riskLevel: 'medium',
-          workspaceId: runCtx.workspaceId ?? 'default',
+          workspaceId: runCtx.workspaceId,
         })
       }
     }
@@ -317,6 +319,7 @@ export async function runWorkflow(
 
     // 无日志禁止静默执行：AgentLog（Skill 节点带入 result.riskLevel）
     await writeAgentLog({
+      workspaceId: workflow.workspaceId,
       agentId: null,
       source: 'workflow',
       taskName: `[${def.name}] ${nodeName}`,
@@ -343,7 +346,7 @@ export async function runWorkflow(
         targetId: nodeId,
         detail: `工作流「${def.name}」节点「${nodeName}」执行失败：${result.error ?? '未知错误'}`,
         riskLevel: auditRisk,
-        workspaceId: runCtx.workspaceId ?? 'default',
+        workspaceId: runCtx.workspaceId,
       })
 
       // 节点失败 → 触发 Harness 降级评估（fire-and-forget，不阻断主流程）
@@ -375,7 +378,7 @@ export async function runWorkflow(
               : '状态变更'
         }`,
         riskLevel: auditRisk,
-        workspaceId: runCtx.workspaceId ?? 'default',
+        workspaceId: runCtx.workspaceId,
       })
     }
   }
@@ -429,6 +432,7 @@ export async function runWorkflow(
         // 状态写入失败不阻断
       }
       await writeAgentLog({
+        workspaceId: workflow.workspaceId,
         agentId: null,
         source: 'workflow',
         taskName: `[${def.name}] ${node.name}`,
@@ -443,7 +447,7 @@ export async function runWorkflow(
         targetId: node.id,
         detail: `工作流「${def.name}」因引擎致命错误终止：${errorMsg}`,
         riskLevel: 'high',
-        workspaceId: workflow.workspaceId ?? 'default',
+        workspaceId: workflow.workspaceId,
       })
     }
 
@@ -500,7 +504,7 @@ export async function runWorkflow(
       finalStatus === 'completed' ? '执行完成' : '执行失败'
     }（runId=${runId}，共 ${nodes.length} 个节点）`,
     riskLevel: finalStatus === 'completed' ? 'low' : 'high',
-    workspaceId: workflow.workspaceId ?? 'default',
+    workspaceId: workflow.workspaceId,
   })
 
   logger.info(`[dag-runner] WorkflowRun ${runId} 结束，终态：${finalStatus}`, {

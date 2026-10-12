@@ -35,7 +35,7 @@ export function assembleHermesPrompt(
   const levelNote = req.maxAutomationLevel
     ? `\n当前自动化授权上限：${req.maxAutomationLevel}。不得执行超出此等级的自动化动作。`
     : ""
-  const system = `你是 HermesClaw-v2 的智能体，负责执行用户指派的工作流与任务。${levelNote}`
+  const system = `你是 ORRIX 的智能体，负责执行用户指派的工作流与任务。${levelNote}`
 
   // 用户 Prompt：意图 + 上下文策略 + 记忆
   const contextParts: string[] = [req.intent]

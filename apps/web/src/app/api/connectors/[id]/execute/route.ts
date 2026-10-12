@@ -11,24 +11,26 @@
  * - 返回完整 ActionReceipt（含真实 HTTP response）
  *
  * 治理约定（AGENTS.md §3.5）：
- * - workflowRunId 作为顶层字段传递（四层日志链贯通）
+ * - workflowRunId 作为顶层字段传递（四层日志链贯通）— P0-5 修复：必填，拒绝伪造
  * - traceId 贯穿 lease → connector.execute → ActionReceipt → AuditLog
  * - 预执行审计 connector.execute 在 IO 发送前写入
+ * - P0-5 修复：添加 checkAutomationGate 审批门禁
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { executeHttpConnector } from "@/lib/server/connectors/http-connector";
+import { checkAutomationGate } from "@/lib/server/guardrail";
 import {
   HttpConnectorInputSchema,
   type HttpConnectorInput,
   type ConnectorLease,
-} from "@hermesclaw/event-contracts";
+} from "@orrix/agent-os/event-contracts";
 import { ZodError } from "zod";
 import crypto from "crypto";
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+export const POST = withRBAC(async (req: Request, ctx) => {
+  const workspaceId = ctx.workspaceId;
 
   // 解析路径参数（与 [id]/test/route.ts 同模式）
   const url = new URL(req.url);
@@ -40,9 +42,6 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
   const body = await req.json().catch(() => ({}));
 
   // M11.2 #1：在解构前用 HttpConnectorInputSchema（zod）校验 input 字段。
-  // —— 不通过：返回 400 + 业务语言描述，不泄露内部错误码。
-  // —— 兼容旧调用：调用方可能传 { input: {...} } 或直接传 { url, body, ... } 顶层字段。
-  //    为避免破坏现有调用方，从 body 中提取 input 字段后再合并。
   const rawBody = body as Record<string, unknown>;
   const nestedInput = (rawBody.input as Record<string, unknown> | undefined) ?? {};
   let input: HttpConnectorInput;
@@ -54,7 +53,6 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     });
   } catch (err) {
     if (err instanceof ZodError) {
-      // 业务语言翻译（CLAUDE.md §14.2 / §14.4）
       const issue = err.issues?.[0]?.message ?? "input 字段不合法";
       return ApiResponse.apiError(
         `请求参数校验失败：${issue}。请确认包含合法的 url 字段。`,
@@ -71,13 +69,33 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     idempotencyKey,
     traceId: traceIdInput,
     policySnapshotVersion = "1.0.0",
+    confirm,
   } = body as {
     taskId?: string;
     workflowRunId?: string;
     idempotencyKey?: string;
     traceId?: string;
     policySnapshotVersion?: string;
+    confirm?: boolean;
   };
+
+  // P0-5 修复：workflowRunId 必填，拒绝伪造的假 ID
+  if (!workflowRunId || typeof workflowRunId !== "string" || workflowRunId.length === 0) {
+    return ApiResponse.apiError(
+      "缺少必填字段 workflowRunId。请通过 TaskEnvelope → WorkflowRun 链路传入真实的 workflowRunId。",
+      400,
+      "WORKFLOW_RUN_ID_REQUIRED",
+    );
+  }
+
+  // P0-5 修复：审批门禁 — 所有 HTTP 连接器写操作必须过自动化门禁
+  const gate = await checkAutomationGate({
+    automationLevel: "L2",
+    riskLevel: "medium",
+    confirmed: confirm === true,
+    actionName: `HTTP 连接器执行: ${input.url}`,
+  });
+  if (!gate.ok) return gate.response;
 
   // 查找连接器（确认存在 + 租户隔离）
   const connector = await prisma.connector.findUnique({
@@ -91,8 +109,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       ? traceIdInput
       : `trace_${crypto.randomUUID()}`;
 
-  // 构造 ConnectorLease（内存对象，经 ConnectorLeaseSchema.parse 校验）
-  // —— 与 execution-bus.ts dispatchTaskEnvelope 中的 lease 构造方式一致
+  // 构造 ConnectorLease
   const resolvedTaskId = taskId || `task-${crypto.randomUUID()}`;
   const lease: ConnectorLease = {
     leaseId: `lease-${crypto.randomUUID()}`,
@@ -111,24 +128,21 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     policySnapshotVersion,
   };
 
-  // workflowRunId 顶层字段（AGENTS.md §3.5 四层日志链约定）
-  const resolvedWorkflowRunId =
-    workflowRunId || `wf-run-${crypto.randomUUID()}`;
+  // P0-5 修复：使用真实 workflowRunId（非伪造），确保四层日志链贯通
   const resolvedIdempotencyKey =
     idempotencyKey || `idem-${crypto.randomUUID()}`;
 
   // 执行真实 HTTP POST（内部会：预执行审计 → fetch → storeReceipt → 返回 receipt）
-  // —— 将 zod 校验后的 input 透传给 executeHttpConnector（其内部也使用 HttpConnectorInputSchema 做二次校验）
   const receipt = await executeHttpConnector(
     lease,
     input,
-    resolvedWorkflowRunId,
+    workflowRunId,
     resolvedIdempotencyKey,
   );
 
   return ApiResponse.ok({
     receipt,
     traceId,
-    workflowRunId: resolvedWorkflowRunId,
+    workflowRunId,
   });
 }, "ADMIN");

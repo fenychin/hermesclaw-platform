@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAgentConfigStore } from "@/stores/agent-config-store";
-import { updateSkillBindings } from "@/lib/api/workspace";
+import { updateSkillBindings, type AgentTemplateSummary } from "@/lib/api/workspace";
 import { Bot, X, ShieldAlert, Check, Loader2, Play, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -38,11 +38,11 @@ export function AgentConfigDrawer({ onClose }: AgentConfigDrawerProps) {
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* 抽屉面板 */}
-      <div className="w-[400px] h-full bg-card/95 border-l border-border relative z-10 flex flex-col backdrop-blur-md shadow-2xl overflow-hidden animate-in slide-in-from-right duration-200">
+      <div className="w-[400px] h-full bg-card/95 border-l border-border relative z-10 flex flex-col backdrop-blur-md shadow-lg overflow-hidden animate-in slide-in-from-right duration-200">
         {/* 头部 */}
         <div className="flex h-14 items-center justify-between px-4 border-b border-border shrink-0">
           <span className="text-foreground font-semibold text-xs uppercase tracking-wider flex items-center gap-2">
-            <Bot className="size-4 text-[#6D5EF9]" />
+            <Bot className="size-4 text-brand" />
             Agent 库 (配置面板)
           </span>
           <button
@@ -101,8 +101,15 @@ export function AgentConfigDrawer({ onClose }: AgentConfigDrawerProps) {
   );
 }
 
+/** /api/skills 列表元素（本组件仅消费这三个字段用于绑定展示） */
+interface SkillOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
 interface SelectorProps {
-  agents: any[];
+  agents: AgentTemplateSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
@@ -118,9 +125,9 @@ function AgentTemplateSelector({ agents, selectedId, onSelect }: SelectorProps) 
             key={agent.id}
             onClick={() => onSelect(agent.id)}
             className={cn(
-              "border rounded-xl p-3 cursor-pointer transition-all duration-200 flex justify-between items-center",
+              "border rounded-lg p-3 cursor-pointer transition-all duration-200 flex justify-between items-center",
               isSelected
-                ? "border-[#6D5EF9]/40 bg-[#6D5EF9]/5 shadow-sm"
+                ? "border-brand/40 bg-brand/5 "
                 : "border-border hover:border-border/80 bg-background/40 hover:bg-background/60"
             )}
           >
@@ -136,7 +143,7 @@ function AgentTemplateSelector({ agents, selectedId, onSelect }: SelectorProps) 
                 className={cn(
                   "size-4 rounded-full border flex items-center justify-center transition-all",
                   isSelected
-                    ? "border-[#6D5EF9] bg-[#6D5EF9] text-white"
+                    ? "border-brand bg-brand text-brand-foreground"
                     : "border-border bg-background"
                 )}
               >
@@ -159,10 +166,10 @@ interface PolicyCardProps {
 /** 只读策略摘要卡片 */
 function PolicySummaryCard({ agentName, automationLevelLabel, skillCount }: PolicyCardProps) {
   return (
-    <div className="bg-background/50 border border-border rounded-xl p-4 space-y-3 relative overflow-hidden">
-      <div className="absolute -right-6 -bottom-6 w-16 h-16 bg-[#6D5EF9]/5 rounded-full blur-lg" />
+    <div className="bg-background/50 border border-border rounded-lg p-4 space-y-3 relative overflow-hidden">
+      <div className="absolute -right-6 -bottom-6 w-16 h-16 bg-brand/5 rounded-full blur-lg" />
       <h3 className="text-foreground font-semibold text-[11px] uppercase tracking-wider flex items-center gap-1.5 border-b border-border/40 pb-2">
-        <ShieldAlert className="size-4 text-[#6D5EF9]" />
+        <ShieldAlert className="size-4 text-brand" />
         策略摘要 (Policy Summary)
       </h3>
       <div className="space-y-2 text-xs">
@@ -172,7 +179,7 @@ function PolicySummaryCard({ agentName, automationLevelLabel, skillCount }: Poli
         </div>
         <div className="flex justify-between items-center">
           <span className="text-muted-foreground text-[11px]">自动化等级:</span>
-          <span className="text-amber-500 font-semibold bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full text-[9px]">
+          <span className="text-warning font-semibold bg-warning/10 border border-warning/20 px-2 py-0.5 rounded-full text-[9px]">
             {automationLevelLabel}
           </span>
         </div>
@@ -201,7 +208,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
   // 从 `/api/skills` 拉取全量技能库，用以提供绑定/解绑的选择
   const { data: allSkills, isLoading } = useQuery({
     queryKey: ["all-skills-list"],
-    queryFn: async (): Promise<any[]> => {
+    queryFn: async (): Promise<SkillOption[]> => {
       const res = await fetch("/api/skills");
       if (!res.ok) throw new Error("获取技能库失败");
       const json = await res.json();
@@ -254,7 +261,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-6">
-        <Loader2 className="size-4 animate-spin text-[#6D5EF9]" />
+        <Loader2 className="size-4 animate-spin text-brand" />
         <span className="text-muted-foreground text-xs ml-2">正在载入可用技能库...</span>
       </div>
     );
@@ -271,15 +278,15 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
       </div>
 
       <div className="space-y-2">
-        {list.map((skill: any) => {
+        {list.map((skill) => {
           const isChecked = selectedSkills.includes(skill.id);
           return (
             <div
               key={skill.id}
               onClick={() => toggleSkill(skill.id)}
               className={cn(
-                "border rounded-xl p-3 cursor-pointer flex justify-between items-center transition-all",
-                isChecked ? "border-[#6D5EF9]/20 bg-[#6D5EF9]/5" : "border-border bg-background/20"
+                "border rounded-lg p-3 cursor-pointer flex justify-between items-center transition-all",
+                isChecked ? "border-brand/20 bg-brand/5" : "border-border bg-background/20"
               )}
             >
               <div className="min-w-0 flex-1">
@@ -291,7 +298,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
                   type="checkbox"
                   checked={isChecked}
                   onChange={() => {}} // 由外部 div 的 onClick 统一处理
-                  className="rounded border-border text-[#6D5EF9] focus:ring-[#6D5EF9] cursor-pointer size-4"
+                  className="rounded border-border text-brand focus:ring-brand cursor-pointer size-4"
                 />
               </div>
             </div>
@@ -303,7 +310,7 @@ function SkillBindingEditor({ agentId, currentSkills, onSubmit }: EditorProps) {
         <Button
           onClick={handleApply}
           disabled={submitting}
-          className="w-full bg-[#6D5EF9] hover:bg-[#5B4EE0] text-white h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm shadow-[#6D5EF9]/10"
+          className="w-full bg-brand hover:bg-brand-muted text-brand-foreground h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5  shadow-brand/10"
         >
           {submitting ? (
             <Loader2 className="size-3.5 animate-spin" />

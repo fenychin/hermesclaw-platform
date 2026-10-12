@@ -1,105 +1,48 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { ChatMessageSchema, validateBody } from "@/lib/server/validators";
 import { buildWorkspaceContext } from "@/lib/workspace";
-import { selectModel } from "@/lib/server/model-router";
-import { openChatStream } from "@/lib/server/llm-provider";
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk";
-import { getGovernanceClause } from "@/lib/server/agents-md";
-import { createTrace, addTraceStep, completeTraceStep } from "@/lib/server/reasoning-trace";
-import { writeAgentLog } from "@/lib/server/agent-log";
-import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
-import { createSseResponse } from "@hermesclaw/hermes-kernel";
-import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
-import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
+import { handleChatPost } from "@/lib/server/chat/chat-route-service";
 
 export const runtime = "nodejs";
 
+/**
+ * 请求体大小上限（字节）。
+ * 稳定性修复（2026-09-03）：多模态消息以 base64 内嵌图片，validator 仅限制单张
+ * 图片字符数，理论上消息数组可携带 ~GB 级 JSON 直接打满内存。此处按原始
+ * Content-Length / 实际文本长度硬限 25MB（约等于 20 张合法上限图片）。
+ */
+const MAX_CHAT_BODY_BYTES = 25 * 1024 * 1024;
+
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "unknown";
+  // 2026-09-01 限流防伪造：原始 x-forwarded-for 可被客户端伪造绕过限流。
+  // getClientIp 按 TRUSTED_PROXY_HOPS 从可信代理侧提取真实客户端 IP
+  //（生产拓扑 129 反代 + Nginx router-3000 建议 TRUSTED_PROXY_HOPS=1）。
+  const ip = getClientIp(req);
   if (!rateLimit(ip, 20, 60_000))
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
 
-  const p = validateBody(await req.json(), ChatMessageSchema);
-  if (p instanceof Response) return p;
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_CHAT_BODY_BYTES) {
+    return Response.json({ error: "请求体过大" }, { status: 413 });
+  }
+
+  const rawText = await req.text();
+  if (rawText.length > MAX_CHAT_BODY_BYTES) {
+    return Response.json({ error: "请求体过大" }, { status: 413 });
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    return Response.json({ error: "请求体不是合法 JSON" }, { status: 400 });
+  }
+
+  const body = validateBody(parsedJson, ChatMessageSchema);
+  if (body instanceof Response) return body;
 
   const ctx = await buildWorkspaceContext(req);
-
-  const lastMessage = p.messages[p.messages.length - 1];
-  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
-    const injected = await injectExternalContext({
-      content: lastMessage.content,
-      workspaceId: ctx.workspaceId,
-      industryId: ctx.industryId,
-      taskId: p.taskId,
-      workflowRunId: p.workflowRunId,
-      actor: await actorFromSession(),
-      ctx,
-    });
-    if (injected) {
-      const CHAT_CONTENT_HARD_LIMIT = 9500;
-      const SYS_PROMPT_PREFIX =
-        "\n\n[系统提示：大模型已通过底层连接器 Tool 自动读取了外部网络的物理内容。请针对以下读取到的真实网页/GitHub/互联网检索结果给出精准分析回答。]";
-      const reservedForUser = lastMessage.content.length + SYS_PROMPT_PREFIX.length;
-      const injectBudget = Math.max(0, CHAT_CONTENT_HARD_LIMIT - reservedForUser);
-      let truncated = injected;
-      let truncatedNotice = "";
-      if (truncated.length > injectBudget) {
-        truncated = truncated.substring(0, injectBudget);
-        truncatedNotice = `\n\n…（已截断：抓取的网页内容过长，仅保留前 ${injectBudget} 字符）`;
-      }
-      lastMessage.content = `${lastMessage.content}${SYS_PROMPT_PREFIX}${truncated}${truncatedNotice}`;
-    }
-  }
-
-  if (p.taskId) {
-    writeAuditLog({
-      actor: await actorFromSession(),
-      action: "chat.started",
-      targetType: "task",
-      targetId: p.taskId,
-      detail: `Chat 会话已启动，关联任务: ${p.taskId}`,
-      riskLevel: "low",
-      workspaceId: ctx.workspaceId,
-      workflowRunId: p.workflowRunId ?? undefined,
-      contextSnapshot: {
-        taskId: p.taskId,
-        workflowRunId: p.workflowRunId ?? null,
-      },
-    }).catch((err) => {
-      console.error("[chat/route] chat.started 审计写入失败:", err);
-    });
-  }
-
-  const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
-
-  return createSseResponse(
-    { ...p, workspaceId: ctx.workspaceId, industryId: ctx.industryId },
-    {
-      openStream: (o: any, od: any) => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od),
-      loadPrompt: (_id: any, k: any) => loadIndustryPrompt(ctx.industryId ?? "default", k),
-      loadGovernance: () => getGovernanceClause(),
-      promptKey: chatPromptKey,
-      selectModel: (c: any, t: any) =>
-        selectModel(
-          {
-            taskType: c.taskType as "chat",
-            riskLevel: c.riskLevel as "low",
-            estimatedTokens: c.estimatedTokens,
-            workspaceId: c.workspaceId,
-          },
-          t as any,
-        ),
-      createTrace: (tp: any) => createTrace({ workspaceId: tp.workspaceId, conversationId: tp.conversationId }),
-      addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),
-      completeTraceStep: (st: any, u: any) => completeTraceStep(st as any, u),
-      writeLog: (i: any) => writeAgentLog(i),
-      loadLogsSummary: buildLogsSummaryLoader(ctx.workspaceId),
-      detectContentType: (content: string) => {
-        return isDeliveryReportContent(content) ? "delivery-report" : null;
-      },
-      SSE_DONE: "data: [DONE]\n\n",
-    },
-  );
+  // req.signal：客户端断开/点停止时中止上游 LLM 流与工具循环（停止计费）
+  return handleChatPost(body, ctx, { signal: req.signal });
 }

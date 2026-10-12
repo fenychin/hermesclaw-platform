@@ -24,6 +24,7 @@ import {
   startHeartbeatScheduler,
   stopHeartbeatScheduler,
   getSchedulerStatus,
+  resolveInstalledPackId,
 } from "../agent-runtime/heartbeat-scheduler"
 import {
   subscribeIntelStream,
@@ -31,7 +32,7 @@ import {
   sendIntelHeartbeat,
   sendFlowTickCompensation,
   isIntelMockRunning,
-} from "@hermesclaw/openclaw-adapter"
+} from "@orrix/agent-os/adapter"
 
 // ─── 配置 ──────────────────────────────────────────────────────────────
 
@@ -69,10 +70,13 @@ const sseConnections = new Map<string, SseConnection>()
 function addSseConnection(
   connectionId: string,
   controller: ReadableStreamDefaultController,
+  workspaceId?: string,
 ): void {
   // 注册到 openclaw-adapter 的事件总线
+  // 2026-08-10 安全加固：workspaceId 由 web proxy 从登录 ctx 传入，
+  // 禁止硬编码 "default" —— 否则所有租户共享同一事件流，新用户可看到管理员数据。
   subscribeIntelStream(connectionId, controller, {
-    workspaceId: "default",
+    workspaceId,
     industryId: "industry-intelligence-v2",
   })
 
@@ -119,6 +123,10 @@ function handleHealth(_req: IncomingMessage, res: ServerResponse): void {
 function handleStream(req: IncomingMessage, res: ServerResponse): void {
   const connectionId = `sse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const isMock = isIntelMockRunning()
+  // 2026-08-10 安全加固：workspaceId 由 web proxy（已登录 ctx）经 query 传入。
+  // 沙盒仅监听 localhost，且 web proxy 已做登录鉴权，此处按实际租户订阅事件流。
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`)
+  const workspaceId = url.searchParams.get("workspaceId") ?? undefined
 
   // 安全：校验 Origin 头，拒绝跨域非授权请求
   const allowedOrigin = getAllowedOrigin(req)
@@ -163,7 +171,7 @@ function handleStream(req: IncomingMessage, res: ServerResponse): void {
     },
   }
 
-  addSseConnection(connectionId, streamController)
+  addSseConnection(connectionId, streamController, workspaceId)
 
   // 客户端断开时清理
   req.on("close", () => {
@@ -209,12 +217,23 @@ export function startSandbox(): void {
   // 2. 启动 Agent 心跳调度器（含 Mock 数据发生器，开发环境）
   // P2-6：禁止依赖 NODE_ENV 隐式推断，改为显式环境变量 INTEL_ENABLE_MOCK 控制。
   // 仅当 INTEL_ENABLE_MOCK="true" 时启用 Mock，其余值（含未设置）一律禁用。
+  // P0-2 修复：packId 不再硬编码，从最近一条 installed 安装记录派生；
+  // 数据库无任何已安装行业包时不启动调度，避免对未安装租户写入数据。
   const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
-  startHeartbeatScheduler("industry-intelligence-v2", enableMock)
-  logger.info("[Sandbox] Agent 心跳调度器已启动", {
-    packId: "industry-intelligence-v2",
-    enableMock,
-  })
+  resolveInstalledPackId()
+    .then((packId) => {
+      if (!packId) {
+        logger.warn("[Sandbox] 数据库无处于 installed 状态的行业包，心跳调度器未启动")
+        return
+      }
+      startHeartbeatScheduler(packId, enableMock)
+      logger.info("[Sandbox] Agent 心跳调度器已启动", { packId, enableMock })
+    })
+    .catch((err: unknown) => {
+      logger.error("[Sandbox] 派生 packId 失败，心跳调度器未启动", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
 
   // 3. 启动 HTTP 服务
   const server = createServer((req, res) => {
@@ -239,7 +258,7 @@ export function startSandbox(): void {
     }
   })
 
-  server.listen(PORT, () => {
+  server.listen(PORT, "127.0.0.1", () => {
     logger.info(`[Sandbox] 情报中心沙盒已启动`, {
       port: PORT,
       pid: process.pid,

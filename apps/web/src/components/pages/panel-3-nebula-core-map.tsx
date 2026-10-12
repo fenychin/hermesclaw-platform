@@ -26,19 +26,19 @@ const NodeDetailPopover = dynamic(
   { ssr: false },
 )
 
-// ─── 分类颜色 ──────────────────────────────────────────────────────────
+// ─── 分类颜色（3D 数据可视化节点配色，需保持 10 色相互区分；token 体系无对应多色板，故保留 hex 并标注最近 token）───
 
 const CATEGORY_COLORS: Record<string, string> = {
-  company: "#3b82f6",
-  product: "#10b981",
-  policy: "#f59e0b",
-  market: "#8b5cf6",
-  region: "#ec4899",
-  capital: "#06b6d4",
-  tech: "#6366f1",
-  energy: "#84cc16",
-  trade: "#f97316",
-  unknown: "#6b7280",
+  company: "var(--viz-1)",  /* token: --chart-2 */
+  product: "var(--viz-2)",  /* token: --success */
+  policy: "var(--viz-3)",   /* token: --warning */
+  market: "var(--viz-4)",   /* token: --brand */
+  region: "var(--viz-5)",   /* 无对应 token（粉），保留数据可视化配色 */
+  capital: "var(--viz-6)",  /* token: --chart-1（近似青） */
+  tech: "var(--viz-7)",     /* token: --brand（近似靛） */
+  energy: "var(--viz-8)",   /* 无对应 token（黄绿），保留数据可视化配色 */
+  trade: "var(--viz-9)",    /* 无对应 token（橙），保留数据可视化配色 */
+  unknown: "var(--viz-10)",  /* token: --muted-foreground */
 }
 
 // ─── 主组件 ────────────────────────────────────────────────────────────
@@ -142,16 +142,16 @@ export function Panel3NebulaCoreMap() {
 
   return (
     <Card
-      className="h-full border-zinc-800 bg-zinc-950/60 flex flex-col relative overflow-hidden"
+      className="h-full border-border bg-background/60 flex flex-col relative overflow-hidden"
       aria-label="行业生态全景星云面板"
     >
       <CardHeader className="pb-2 shrink-0">
-        <CardTitle className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between">
           <span>行业生态全景星云</span>
           <div className="flex items-center gap-2">
             <span
               className={`text-[10px] font-mono ${
-                perf.fps < 30 ? "text-amber-400" : "text-zinc-500"
+                perf.fps < 30 ? "text-warning" : "text-muted-foreground"
               }`}
               title={`节点:${perf.nodeCount} 边:${perf.edgeCount} 帧时间:${perf.frameTimeMs}ms`}
             >
@@ -160,7 +160,7 @@ export function Panel3NebulaCoreMap() {
             {renderMode === "three-3d" && perf.fps < 45 && (
               <button
                 onClick={forceDegrade}
-                className="text-[10px] text-amber-400 hover:text-amber-300 underline"
+                className="text-[10px] text-warning hover:text-foreground underline"
                 title="手动降级到 2D 渲染"
               >
                 降级
@@ -173,25 +173,25 @@ export function Panel3NebulaCoreMap() {
       <CardContent className="flex-1 relative overflow-hidden pt-0">
         {/* 加载态 */}
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center z-10 bg-zinc-950/80">
+          <div className="absolute inset-0 flex items-center justify-center z-10 bg-background/80">
             <div className="flex flex-col items-center gap-3">
-              <div className="h-8 w-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs text-zinc-500">加载知识图谱…</p>
+              <div className="h-8 w-8 border-2 border-chart-2 border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs text-muted-foreground">加载知识图谱…</p>
             </div>
           </div>
         )}
 
         {/* 错误态 */}
         {error && (
-          <div className="absolute inset-0 flex items-center justify-center z-10 bg-zinc-950/80">
-            <p className="text-xs text-red-400">{error}</p>
+          <div className="absolute inset-0 flex items-center justify-center z-10 bg-background/80">
+            <p className="text-xs text-destructive">{error}</p>
           </div>
         )}
 
         {/* 空态 */}
         {!isLoading && !error && nodes.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <p className="text-xs text-zinc-600">暂无图谱数据</p>
+            <p className="text-xs text-muted-foreground">暂无图谱数据</p>
           </div>
         )}
 
@@ -211,13 +211,13 @@ export function Panel3NebulaCoreMap() {
 
         {/* 已联动指示 */}
         {sandboxLinked && (
-          <div className="absolute bottom-2 left-2 text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-1">
+          <div className="absolute bottom-2 left-2 text-[10px] text-success bg-success/10 border border-success/20 rounded px-2 py-1">
             ← 已联动沙盘推演
           </div>
         )}
 
         {/* 图例 */}
-        <div className="absolute bottom-2 right-2 flex flex-wrap gap-1.5 text-[9px] text-zinc-500">
+        <div className="absolute bottom-2 right-2 flex flex-wrap gap-1.5 text-[9px] text-muted-foreground">
           {Object.entries(CATEGORY_COLORS).slice(0, 6).map(([cat, color]) => (
             <span key={cat} className="flex items-center gap-1">
               <span

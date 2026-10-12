@@ -1,12 +1,26 @@
 /**
  * 时间格式化工具（共享）
- * —— recent-page-client 使用
+ * —— recent-page-client / sidebar-recent / recent-panel 使用
+ *
+ * v0.2 — 2026-07-21
+ *  - 时间分组从 4 档扩展为 5 档：今天 / 昨天 / 本周 / 本月 / 更早
+ *  - "本周" 改为 ISO 周语义（本周一 00:00 至今），而非 rolling 7 天
+ *  - "本月" 新增档位（本月 1 日 00:00 至今）
+ *  - 超过本月的记录归为"更早"
  */
 
-/** 时间组分类 */
-export type TimeGroup = "今天" | "昨天" | "本周" | "更早";
+/** 时间组分类（v0.2 — 5 档） */
+export type TimeGroup = "今天" | "昨天" | "本周" | "本月" | "更早";
 
-/** 根据时间戳推算时间组 */
+/** 返回给定日期所在周的周一 00:00（本地时区） */
+function startOfWeek(date: Date): Date {
+  const day = date.getDay(); // 0=周日, 1=周一, ..., 6=周六
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - diffToMonday);
+  return monday;
+}
+
+/** 根据时间戳推算时间组（v0.2 — 5 档，ISO 周语义） */
 export function classifyTimeGroup(isoStr: string): TimeGroup {
   const now = new Date();
   const d = new Date(isoStr);
@@ -14,8 +28,10 @@ export function classifyTimeGroup(isoStr: string): TimeGroup {
   const yesterdayStart = new Date(todayStart.getTime() - 86400000);
   if (d >= todayStart) return "今天";
   if (d >= yesterdayStart) return "昨天";
-  const weekAgo = new Date(todayStart.getTime() - 7 * 86400000);
-  if (d >= weekAgo) return "本周";
+  const thisWeekStart = startOfWeek(now);
+  if (d >= thisWeekStart) return "本周";
+  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (d >= thisMonthStart) return "本月";
   return "更早";
 }
 

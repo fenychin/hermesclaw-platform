@@ -1,12 +1,13 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const LEVELS = [
   {
     label: "L1",
     title: "完全人工",
-    color: "#EF4444",
+    color: "var(--destructive)",
     desc: "AI 仅生成建议，所有动作由人工确认执行。",
     actions: [
       "生成执行计划",
@@ -17,7 +18,7 @@ const LEVELS = [
   {
     label: "L2",
     title: "低风险自动",
-    color: "#F59E0B",
+    color: "var(--warning)",
     desc: "低风险动作自动执行，中高风险触发 Approval Gate。",
     actions: [
       "自动执行低风险动作",
@@ -28,7 +29,7 @@ const LEVELS = [
   {
     label: "L3",
     title: "高度自动",
-    color: "#10B981",
+    color: "var(--success)",
     desc: "仅最高风险动作（资金/数据删除）需要人工审批。",
     actions: [
       "批量自动执行",
@@ -39,7 +40,7 @@ const LEVELS = [
   {
     label: "L4",
     title: "全自动",
-    color: "#00B4D8",
+    color: "var(--chart-2)",
     desc: "在预设策略边界内完全自主运行，异常时自动回滚。",
     actions: [
       "策略边界内全自动",
@@ -53,43 +54,43 @@ const AUDIT_EVENTS = [
   {
     time: "13:42:01",
     label: "TaskEnvelope 创建",
-    domain: "Hermes",
-    color: "#F5A623",
+    domain: BRAND.controlPlane,
+    color: "var(--brand)",
     done: true,
   },
   {
     time: "13:42:03",
     label: "WorkflowRun 启动",
-    domain: "Hermes",
-    color: "#F5A623",
+    domain: BRAND.controlPlane,
+    color: "var(--brand)",
     done: true,
   },
   {
     time: "13:42:05",
     label: "发送报价邮件",
-    domain: "OpenClaw",
-    color: "#00B4D8",
+    domain: BRAND.executionPlane,
+    color: "var(--chart-2)",
     done: true,
   },
   {
     time: "13:42:06",
     label: "ActionReceipt 写入",
-    domain: "OpenClaw",
-    color: "#00B4D8",
+    domain: BRAND.executionPlane,
+    color: "var(--chart-2)",
     done: true,
   },
   {
     time: "13:42:08",
     label: "AuditLog 记录",
     domain: "Governance",
-    color: "#A78BFA",
+    color: "var(--chart-3)",
     done: true,
   },
   {
     time: "13:42:30",
     label: "EvaluationReport 生成",
-    domain: "Hermes",
-    color: "#F5A623",
+    domain: BRAND.controlPlane,
+    color: "var(--brand)",
     done: false,
   },
 ] as const
@@ -137,6 +138,7 @@ export function GovernanceSection() {
           }}
         >
           <h2
+            className="text-foreground"
             style={{
               fontSize: "clamp(2rem, 4vw, 3rem)",
               fontWeight: 800,
@@ -145,7 +147,7 @@ export function GovernanceSection() {
           >
             治理即产品
           </h2>
-          <p style={{ fontSize: "1.1rem", color: "rgba(255,255,255,.6)" }}>
+          <p className="text-muted-foreground" style={{ fontSize: "1.1rem" }}>
             自动化等级可调，审批可追溯，偏差自动回滚。
           </p>
         </div>
@@ -162,20 +164,18 @@ export function GovernanceSection() {
           {/* 左：自动化等级控制器 — matches .gov-card */}
           <div
             data-testid="automation-level-controller"
-            className="fade-in"
+            className="fade-in border border-border bg-card"
             style={{
-              border: "1px solid rgba(255,255,255,.094)",
-              background: "rgba(255,255,255,.05)",
               borderRadius: 20,
               padding: 32,
             }}
           >
             <h3
+              className="text-foreground"
               style={{
                 fontSize: "1.1rem",
                 fontWeight: 800,
                 marginBottom: 24,
-                color: "#fff",
               }}
             >
               自动化等级控制器
@@ -199,14 +199,14 @@ export function GovernanceSection() {
                     data-testid={`level-btn-${l.label}`}
                     type="button"
                     onClick={() => setActiveIdx(i)}
+                    className="rounded-lg"
                     style={{
-                      border: `1px solid ${isActive ? l.color : "rgba(255,255,255,.12)"}`,
-                      borderRadius: 12,
+                      border: `1px solid ${isActive ? l.color : "var(--border)"}`,
                       padding: "12px 0",
                       fontSize: "0.875rem",
                       fontWeight: 800,
-                      color: isActive ? l.color : "rgba(255,255,255,.35)",
-                      background: isActive ? `${l.color}22` : "transparent",
+                      color: isActive ? l.color : "color-mix(in srgb, var(--foreground) 35%, transparent)",
+                      background: isActive ? `color-mix(in srgb, ${l.color} 13%, transparent)` : "transparent",
                       transition: "all .25s",
                       cursor: "pointer",
                     }}
@@ -220,11 +220,11 @@ export function GovernanceSection() {
             {/* Level detail — matches .level-detail */}
             <div
               data-testid="level-detail"
+              className="rounded-lg"
               style={{
-                border: `1px solid ${lvl.color}58`,
-                borderRadius: 14,
+                border: `1px solid color-mix(in srgb, ${lvl.color} 35%, transparent)`,
                 padding: 20,
-                background: `${lvl.color}1A`,
+                background: `color-mix(in srgb, ${lvl.color} 10%, transparent)`,
               }}
             >
               <div
@@ -240,24 +240,24 @@ export function GovernanceSection() {
                 {lvl.label} &mdash; {lvl.title}
               </div>
               <p
+                className="text-muted-foreground"
                 style={{
                   fontSize: "0.875rem",
-                  color: "rgba(255,255,255,.6)",
                   marginBottom: 14,
                 }}
               >
                 {lvl.desc}
               </p>
               <ul className="level-actions" style={{ listStyle: "none" }}>
-                {lvl.actions.map((a) => (
+                {lvl.actions.map((a, idx) => (
                   <li
-                    key={a}
+                    key={idx}
+                    className="text-muted-foreground"
                     style={{
                       display: "flex",
                       alignItems: "center",
                       gap: 8,
                       fontSize: "0.85rem",
-                      color: "rgba(255,255,255,.7)",
                       marginBottom: 8,
                     }}
                   >
@@ -273,7 +273,7 @@ export function GovernanceSection() {
               style={{
                 marginTop: 14,
                 fontSize: "0.75rem",
-                color: "rgba(255,255,255,.25)",
+                color: "color-mix(in srgb, var(--foreground) 25%, transparent)",
               }}
             >
               * 自动化等级由 AgentPolicy 控制，变更需通过 Proposal + Approval 流程
@@ -283,20 +283,18 @@ export function GovernanceSection() {
           {/* 右：执行审计时间轴 — matches .gov-card + audit log */}
           <div
             data-testid="audit-log-timeline"
-            className="fade-in"
+            className="fade-in border border-border bg-card"
             style={{
-              border: "1px solid rgba(255,255,255,.094)",
-              background: "rgba(255,255,255,.05)",
               borderRadius: 20,
               padding: 32,
             }}
           >
             <h3
+              className="text-foreground"
               style={{
                 fontSize: "1.1rem",
                 fontWeight: 800,
                 marginBottom: 24,
-                color: "#fff",
               }}
             >
               执行审计时间轴
@@ -307,14 +305,12 @@ export function GovernanceSection() {
               {AUDIT_EVENTS.map((ev) => (
                 <div
                   key={`${ev.time}-${ev.label}`}
-                  className="audit-event"
+                  className="audit-event border border-border rounded-md"
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 12,
-                    border: "1px solid rgba(255,255,255,.06)",
-                    background: "rgba(0,0,0,.25)",
-                    borderRadius: 10,
+                    background: "color-mix(in srgb, var(--background) 60%, transparent)",
                     padding: "12px 16px",
                     marginBottom: 10,
                   }}
@@ -322,7 +318,7 @@ export function GovernanceSection() {
                   <span
                     style={{
                       fontSize: "0.75rem",
-                      color: "rgba(255,255,255,.25)",
+                      color: "color-mix(in srgb, var(--foreground) 25%, transparent)",
                       fontFamily: "monospace",
                       whiteSpace: "nowrap",
                     }}
@@ -330,22 +326,22 @@ export function GovernanceSection() {
                     {ev.time}
                   </span>
                   <span
+                    className="text-muted-foreground"
                     style={{
                       flex: 1,
                       fontSize: "0.875rem",
-                      color: "rgba(255,255,255,.8)",
                     }}
                   >
                     {ev.label}
                   </span>
                   <span
+                    className="rounded-sm"
                     style={{
                       fontSize: "0.7rem",
                       fontWeight: 600,
                       padding: "2px 8px",
-                      borderRadius: 4,
                       color: ev.color,
-                      background: `${ev.color}18`,
+                      background: `color-mix(in srgb, ${ev.color} 9%, transparent)`,
                     }}
                   >
                     {ev.domain}
@@ -356,7 +352,7 @@ export function GovernanceSection() {
                       height: 8,
                       borderRadius: "50%",
                       flexShrink: 0,
-                      background: ev.done ? "#10B981" : "#FBBF24",
+                      background: ev.done ? "var(--success)" : "var(--warning)",
                       animation: ev.done ? "none" : "pulse 1.2s infinite",
                     }}
                   />
@@ -369,7 +365,7 @@ export function GovernanceSection() {
               style={{
                 marginTop: 12,
                 fontSize: "0.75rem",
-                color: "rgba(255,255,255,.25)",
+                color: "color-mix(in srgb, var(--foreground) 25%, transparent)",
               }}
             >
               * 每条记录绑定 auditTraceId，可完整回放执行链路

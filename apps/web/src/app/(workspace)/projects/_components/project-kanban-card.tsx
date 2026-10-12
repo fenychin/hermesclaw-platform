@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { MapPin, User, Package, Settings, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { MockProject } from "../_data/mock-projects";
+import type { ProjectListItem } from "../_data/types";
 
 interface ProjectKanbanCardProps {
-  project: MockProject;
-  onOpenDetail?: (project: MockProject) => void;
+  project: ProjectListItem;
+  onOpenDetail?: (project: ProjectListItem) => void;
   className?: string;
 }
 
@@ -27,10 +27,16 @@ export function ProjectKanbanCard({
   const router = useRouter();
 
   // 仅当后端在 project 数据中提供 pendingApproval / hasPendingApproval 标记时才视为待审批
+  // 说明：审批字段不属于 ProjectListItem 契约，此处用带可选字段的交叉类型收窄 wire 差异（运行时行为不变）
+  const approvalProject = project as ProjectListItem & {
+    pendingApproval?: boolean;
+    hasPendingApproval?: boolean;
+    pendingTaskId?: string;
+  };
   const pendingApproval =
-    (project as any)?.pendingApproval === true ||
-    (project as any)?.hasPendingApproval === true;
-  const pendingTaskId = (project as any)?.pendingTaskId as string | undefined;
+    approvalProject.pendingApproval === true ||
+    approvalProject.hasPendingApproval === true;
+  const pendingTaskId = approvalProject.pendingTaskId;
 
   const handleBadgeClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -45,7 +51,7 @@ export function ProjectKanbanCard({
     <div
       onClick={() => onOpenDetail?.(project)}
       className={cn(
-        "relative bg-card rounded-xl border border-border p-3.5 hover:border-primary/40 transition-all cursor-pointer flex flex-col gap-2 group",
+        "relative bg-card rounded-lg border border-border p-3.5 hover:border-primary/40 transition-all cursor-pointer flex flex-col gap-2 group",
         className,
       )}
     >
@@ -55,7 +61,7 @@ export function ProjectKanbanCard({
           type="button"
           onClick={handleBadgeClick}
           title="存在高风险未审批任务，点击查看"
-          className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-danger text-white px-1.5 py-0.5 text-[9px] font-semibold shadow-sm hover:bg-danger/90"
+          className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-danger text-destructive-foreground px-1.5 py-0.5 text-[9px] font-semibold  hover:bg-danger/90"
         >
           <AlertCircle className="size-2.5" />
           待审批

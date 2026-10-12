@@ -1,0 +1,36 @@
+code: mr-ps-metal-texture
+name: 金属质感特写
+category: product_shot
+objective: 金属/拉丝材质微距特写，强调工艺与高端定位，适合详情页卖点图与广告图
+channels:
+  - shopify
+  - instagram
+  - meta_ads
+aspectRatio: "1:1"
+cover:
+  source: reference-local
+  note: 参考封面（Brushed Tin · Product shot，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/product_shots_people/brushed-tin.jpg
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: reference_style
+    label: 参考风格
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴材质特写的打光与景深思路，不复刻参考图构图与后期风格
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

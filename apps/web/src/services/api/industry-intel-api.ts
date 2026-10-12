@@ -10,6 +10,14 @@ import type {
   SandboxSubmitInput,
   ConnectorHealthItem,
 } from "@/types/industry-intel"
+import {
+  IntelFlowTickSchema,
+  IntelSignalDetectedSchema,
+  IntelTopologyUpdatedSchema,
+  IntelAlertTacticalSchema,
+  IntelEvolutionProposalCreatedSchema,
+  IntelAgentHeartbeatSchema,
+} from "@orrix/agent-os/event-contracts"
 
 const BASE = "/api/v1"
 
@@ -37,10 +45,13 @@ export async function fetchKnowledgeGraph(packId: string): Promise<{
   return json.data
 }
 
-/** 提交沙盘推演请求 */
+/** 提交沙盘推演请求
+ * P0 修复：返回完整 { runId, taskId, status, idempotencyKey }，前端用 runId 轮询结果
+ * 之前只返回 { taskId }，导致轮询 /api/v1/sandbox/scenario-results/:id 永远查不到（service 按 runId 查询）
+ */
 export async function submitSandbox(
   request: SandboxSubmitInput,
-): Promise<{ taskId: string }> {
+): Promise<{ runId: string; taskId: string; status: string; idempotencyKey: string }> {
   const res = await fetch(`${BASE}/sandbox/submit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -49,7 +60,7 @@ export async function submitSandbox(
   if (!res.ok) throw new Error(`Sandbox submit 失败: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error ?? "未知错误")
-  return json.data as { taskId: string }
+  return json.data as { runId: string; taskId: string; status: string; idempotencyKey: string }
 }
 
 /** 获取沙盘推演结果 */
@@ -61,13 +72,16 @@ export async function fetchScenarioResult(resultId: string): Promise<ScenarioRes
   return json.data as ScenarioResult
 }
 
-/** 获取连接器健康状态 */
+/** 获取连接器健康状态
+ * P0 修复：route 返回 ApiResponse.ok(health)，json.data 直接是 ConnectorHealthItem[] 数组
+ * 不再访问 json.data.connectors（该字段不存在，导致永远返回空数组）
+ */
 export async function fetchConnectorHealth(): Promise<ConnectorHealthItem[]> {
   const res = await fetch(`${BASE}/runtime/connector-health`)
   if (!res.ok) throw new Error(`Connector health 请求失败: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error ?? "未知错误")
-  return (json.data?.connectors ?? []) as ConnectorHealthItem[]
+  return (json.data ?? []) as ConnectorHealthItem[]
 }
 
 /** 获取进化提案列表 */
@@ -265,30 +279,82 @@ export function subscribeIntelSSE(
   return controller
 }
 
-/** 按 eventType 分发 SSE 事件到对应 handler */
+/** 按 eventType 分发 SSE 事件到对应 handler
+ *
+ * P3 修复：每个事件在分发前通过 zod schema 校验。
+ * 校验失败的帧被记录并跳过，防止脏数据污染前端状态。
+ */
 function dispatchSSEEvent(
   event: Record<string, unknown>,
   handlers: Parameters<typeof subscribeIntelSSE>[1],
 ): void {
   const eventType = (event.eventType as string) ?? ""
   switch (eventType) {
-    case "intel.flow.tick":
-      handlers.onFlowTick?.(event)
+    case "intel.flow.tick": {
+      const result = IntelFlowTickSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.flow.tick 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onFlowTick?.(result.data)
       break
-    case "intel.signal.detected":
-      handlers.onSignalDetected?.(event)
+    }
+    case "intel.signal.detected": {
+      const result = IntelSignalDetectedSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.signal.detected 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onSignalDetected?.(result.data)
       break
-    case "intel.topology.updated":
-      handlers.onTopologyUpdated?.(event)
+    }
+    case "intel.topology.updated": {
+      const result = IntelTopologyUpdatedSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.topology.updated 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onTopologyUpdated?.(result.data)
       break
-    case "intel.alert.tactical":
-      handlers.onAlertTactical?.(event)
+    }
+    case "intel.alert.tactical": {
+      const result = IntelAlertTacticalSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.alert.tactical 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onAlertTactical?.(result.data)
       break
-    case "intel.evolution.proposal-created":
-      handlers.onEvolutionProposal?.(event)
+    }
+    case "intel.evolution.proposal-created": {
+      const result = IntelEvolutionProposalCreatedSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.evolution.proposal-created 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onEvolutionProposal?.(result.data)
       break
-    case "intel.agent.heartbeat":
-      handlers.onAgentHeartbeat?.(event)
+    }
+    case "intel.agent.heartbeat": {
+      const result = IntelAgentHeartbeatSchema.safeParse(event)
+      if (!result.success) {
+        console.warn("[subscribeIntelSSE] intel.agent.heartbeat 校验失败，已跳过", {
+          issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+        })
+        return
+      }
+      handlers.onAgentHeartbeat?.(result.data)
       break
+    }
   }
 }

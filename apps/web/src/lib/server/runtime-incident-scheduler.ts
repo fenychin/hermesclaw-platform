@@ -9,6 +9,8 @@
  * - 扫描间隔默认 10s（与心跳超时 30s 配套，保证有 3 次心跳机会）
  * - 真实场景下应注入 RuntimePoolManager 的活跃实例列表；当前使用 mock 便于演示
  *
+ * P1-002 修复：添加 maintenance.runtime-incident-scheduler.completed/failed 审计日志（AGENTS.md §3.5）
+ *
  * @module apps/web
  */
 
@@ -17,7 +19,10 @@ import {
   IncidentClassification,
   type IncidentRepositoryPort,
   type AlarmDispatcherPort,
-} from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/runtime-pool"
+import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
+import { logger } from "@/lib/logger"
 
 export interface IncidentSchedulerOptions {
   /** 扫描间隔（毫秒）。默认 10 秒。 */
@@ -77,6 +82,7 @@ export function startIncidentScheduler(
     if (stopped) return
     try {
       const snapshots = await heartbeatSource.listRuntimeSnapshots()
+      let incidentCount = 0
       for (const snap of snapshots) {
         // 仅处理心跳超时 / 进程不存活的情况
         const elapsed = snap.lastHeartbeatAt
@@ -95,9 +101,43 @@ export function startIncidentScheduler(
           // 候选 provider 默认空数组，后续接入真实 catalog 时填充
           candidates: [],
         })
+        incidentCount++
+      }
+
+      // P1-002 修复：写入审计日志（AGENTS.md §3.5）
+      if (incidentCount > 0) {
+        void writeAuditLog({
+          actor: "system",
+          action: "maintenance.runtime-incident-scheduler.completed",
+          targetType: "system",
+          targetId: "runtime-incident-scheduler",
+          detail: `Incident scan completed: scanned ${snapshots.length} runtimes, generated ${incidentCount} incidents`,
+          riskLevel: "low",
+          workspaceId: SYSTEM_WORKSPACE_ID, // 平台级运行时巡检审计
+          contextSnapshot: {
+            scanned: snapshots.length,
+            incidents: incidentCount,
+          },
+        }).catch(() => {})
       }
     } catch (err) {
-      console.error("[IncidentScheduler] 扫描异常:", err)
+      logger.error("[IncidentScheduler] 扫描异常", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+
+      // P1-002 修复：写入失败审计日志
+      void writeAuditLog({
+        actor: "system",
+        action: "maintenance.runtime-incident-scheduler.failed",
+        targetType: "system",
+        targetId: "runtime-incident-scheduler",
+        detail: `Incident scan failed: ${err instanceof Error ? err.message : String(err)}`,
+        riskLevel: "medium",
+        workspaceId: SYSTEM_WORKSPACE_ID,
+        contextSnapshot: {
+          error: err instanceof Error ? err.message : String(err),
+        },
+      }).catch(() => {})
     }
   }, scanIntervalMs)
 

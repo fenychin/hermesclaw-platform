@@ -50,8 +50,9 @@ function makeRequest(body: unknown): Request {
 }
 
 // 用与 route 同一模块的 decryptCookies 做 round-trip 验证
-function decrypt(cipher: string, wsId: string): string {
-  return decryptCookies(cipher, wsId)
+// （v3.44+ key 派生含 ownerUserId：sha256(`profile-${workspaceId}-${ownerUserId}`)）
+function decrypt(cipher: string, wsId: string, ownerUserId: string): string {
+  return decryptCookies(cipher, wsId, ownerUserId)
 }
 
 describe("GET /api/browser/profiles", () => {
@@ -103,6 +104,8 @@ describe("GET /api/browser/profiles", () => {
     expect(p.targetSites).toEqual(["alibaba.com"])
     expect(p.hasCookies).toBe(true)
     expect("encryptedCookies" in p).toBe(false)
+    // P1 修复：rotationHint 当前无消费方，GET 响应应剥离
+    expect("rotationHint" in p).toBe(false)
   })
 
   it("DB 异常时返回 500", async () => {
@@ -147,10 +150,10 @@ describe("POST /api/browser/profiles", () => {
     const createArgs = mockCreate.mock.calls[0][0] as { data: { encryptedCookies: string } }
     const cipherText = createArgs.data.encryptedCookies
     expect(cipherText).not.toContain(plaintext)
-    // 同样 workspaceId 应能解密
-    expect(decrypt(cipherText, "ws-test-123")).toBe(plaintext)
+    // 同 workspace + 同 owner 应能解密（route 用 ctx.userId = u-test-123 派生 key）
+    expect(decrypt(cipherText, "ws-test-123", "u-test-123")).toBe(plaintext)
     // 不同 workspaceId 解密会失败（验证 key 隔离）
-    expect(() => decrypt(cipherText, "ws-other")).toThrow()
+    expect(() => decrypt(cipherText, "ws-other", "u-test-123")).toThrow()
   })
 
   it("缺 name 时返回 400", async () => {

@@ -13,15 +13,13 @@
 
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { auth } from "@/lib/auth"
-import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext, UnauthorizedError } from "@/lib/workspace"
 import {
   listRuntimeApprovalsByWorkspace,
   type RuntimeApprovalRequest,
 } from "@/lib/server/runtime-approval-binding"
 
 const QuerySchema = z.object({
-  workspaceId: z.string().min(1),
   status: z
     .enum(["pending", "approved", "rejected", "expired", "executing", "executed", "failed"])
     .optional(),
@@ -32,14 +30,12 @@ const QuerySchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
-    }
+    // P1 租户隔离修复（2026-09-03）：workspaceId 一律取会话解析结果，
+    // 不再信任查询串（原先任何登录用户可枚举任意 workspace 的待审批清单）。
+    const ctx = await buildWorkspaceContext(request)
 
     const { searchParams } = new URL(request.url)
     const parsed = QuerySchema.safeParse({
-      workspaceId: searchParams.get("workspaceId") ?? "default",
       status: searchParams.get("status") ?? undefined,
       domain: searchParams.get("domain") ?? undefined,
       page: searchParams.get("page") ?? 1,
@@ -52,7 +48,7 @@ export async function GET(request: Request) {
       )
     }
 
-    const result = await listRuntimeApprovalsByWorkspace(parsed.data.workspaceId, {
+    const result = await listRuntimeApprovalsByWorkspace(ctx.workspaceId, {
       status: parsed.data.status,
       domain: parsed.data.domain,
       page: parsed.data.page,
@@ -69,9 +65,13 @@ export async function GET(request: Request) {
         dataSource: "db-persistent",
       },
     })
-  } catch (err: any) {
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
+    const message = err instanceof Error ? err.message : "Internal error"
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: message },
       { status: 500 },
     )
   }

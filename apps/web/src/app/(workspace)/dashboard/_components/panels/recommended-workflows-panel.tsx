@@ -15,6 +15,7 @@ import {
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { PanelContainer } from "./panel-container"
+import { fetchWithWorkspace } from "@/lib/api-client"
 
 // ============================================================
 // Panel 数据投影类型
@@ -55,7 +56,7 @@ const WorkflowCard = memo(function WorkflowCard({
   isRunning: boolean
 }) {
   return (
-    <div className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2">
+    <div className="bg-card border border-border/50 rounded-lg p-3 space-y-2">
       {/* 标题 */}
       <p className="text-foreground text-xs font-medium leading-tight">
         {wf.name}
@@ -132,7 +133,7 @@ export function RecommendedWorkflowsPanel({
       const params = new URLSearchParams()
       if (industryId) params.set("industryId", industryId)
       params.set("limit", "5")
-      const res = await fetch(`/api/dashboard/workflows?${params.toString()}`)
+      const res = await fetchWithWorkspace(`/api/dashboard/workflows?${params.toString()}`)
       if (!res.ok) {
         const text = await res.text().catch(() => "未知错误")
         throw new Error(`获取工作流失败 (${res.status}): ${text.slice(0, 100)}`)
@@ -153,14 +154,14 @@ export function RecommendedWorkflowsPanel({
   // ── 运行 mutation ──
   const runMutation = useMutation({
     mutationFn: async (workflowId: string) => {
-      const res = await fetch("/api/workflows/run", {
+      const res = await fetchWithWorkspace("/api/workflows/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workflowId, inputs: {} }),
       })
       if (!res.ok) {
         const json = await res.json().catch(() => ({ error: "运行请求失败" }))
-        throw new Error((json as any).error ?? `运行失败 (${res.status})`)
+        throw new Error(json.error ?? `运行失败 (${res.status})`)
       }
       return res.json()
     },
@@ -211,7 +212,7 @@ export function RecommendedWorkflowsPanel({
       >
         <div className="space-y-3">
           {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2 animate-pulse">
+            <div key={i} className="bg-background/40 border border-border/50 rounded-lg p-3 space-y-2 animate-pulse">
               <div className="h-3 w-24 bg-accent rounded" />
               <div className="h-3 w-full bg-accent rounded" />
               <div className="flex gap-2">

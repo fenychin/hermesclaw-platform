@@ -19,10 +19,23 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
-import { emitEvent } from "@hermesclaw/openclaw-adapter"
-import type { HandoffEvidence, HandoffResult } from "@hermesclaw/openclaw-adapter"
-import type { SearchTaskEnvelope, SearchFailureReason } from "@hermesclaw/event-contracts"
+import { createApprovalCheckpoint } from "@/lib/server/approval"
+import { emitEvent } from "@orrix/agent-os/adapter"
+import type { HandoffEvidence, HandoffResult } from "@orrix/agent-os/adapter"
+import type { SearchTaskEnvelope, SearchFailureReason } from "@orrix/agent-os/event-contracts"
 import crypto from "crypto"
+import { ApprovalTriggerReason, type RiskLevel } from "@orrix/agent-os/event-contracts"
+
+/**
+ * P0-C2 修复：SearchRiskLevel (L1_low/L2_medium/L3_high/L4_critical) → RiskLevel (low/medium/high/critical)
+ * 去掉 L\d_ 前缀，使 SearchTaskEnvelope.riskLevel 对齐 HumanApprovalCheckpoint.riskLevel 契约类型。
+ */
+const SEARCH_RISK_TO_APPROVAL_RISK: Record<string, RiskLevel> = {
+  L1_low: "low",
+  L2_medium: "medium",
+  L3_high: "high",
+  L4_critical: "critical",
+}
 
 /** 人工接管短窗口：等用户在 UI 上确认或拒绝 */
 // SEARCH-P2-#101：扩展到 60s（让用户在接管窗口手动完成验证）
@@ -108,31 +121,38 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
       }
 
       // 4. 同步创建 ApprovalCheckpoint（待审批），24h 过期
-      const checkpointId = `cp-${crypto.randomUUID()}`
+      // 边界修复 P0-C2：集成层禁止直写 prisma.approvalCheckpoint，必须经 createApprovalCheckpoint 统一入口
+      //   - 统一入口内部自动写 AuditAction.APPROVAL_REQUESTED 审计（原直写漏写）
+      //   - 统一入口内置 checkpointId 幂等查重（自动生成 acp-${uuid}）
+      //   - triggerReason 必须用 ApprovalTriggerReason 枚举（原自由字符串违反契约类型）
+      //   - riskLevel 需从 SearchRiskLevel (L1_low..L4_critical) 映射为 RiskLevel (low..critical)
+      //   - waitForHandoffDecision 按 taskId + actionSummary(startsWith "search.handoff:") 查询，不依赖 checkpointId 前缀
+      const handoffReasonText = `搜索任务人工接管：${describeReason(reason)}（${evidence.url ?? "no url"}）`
       try {
-        await prisma.approvalCheckpoint.create({
-          data: {
-            checkpointId,
-            workspaceId: searchTask.workspaceId,
-            taskId: searchTask.taskId,
-            workflowRunId: searchTask.workflowRunId,
-            decision: "pending",
-            triggerReason: `搜索任务人工接管：${describeReason(reason)}（${evidence.url ?? "no url"}）`,
-            riskLevel: task.riskLevel,
-            automationLevel: "L3",
-            actionSummary: `search.handoff: ${task.target.query.slice(0, 60)}`,
-            inputSnapshot: {
-              taskId: task.taskId,
-              reason,
-              evidence: {
-                url: evidence.url,
-                hasScreenshot: Boolean(evidence.screenshot),
-                hasHtml: Boolean(evidence.htmlSnapshot),
-              },
-            } as never,
-            policySnapshotVersion: task.version,
-            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        await createApprovalCheckpoint({
+          workspaceId: searchTask.workspaceId,
+          taskId: searchTask.taskId,
+          workflowRunId: searchTask.workflowRunId ?? undefined,
+          // 枚举值 manual.escalation：人工升级接管（描述性文本移至 actionSummary/inputSnapshot）
+          triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
+          // SearchRiskLevel → RiskLevel 映射；未知值降级为 high（保守策略）
+          riskLevel: SEARCH_RISK_TO_APPROVAL_RISK[task.riskLevel] ?? "high",
+          automationLevel: "L3",
+          // 描述性信息合并到 actionSummary，保留可溯源性
+          actionSummary: `search.handoff: ${task.target.query.slice(0, 60)} | ${handoffReasonText}`.slice(0, 200),
+          inputSnapshot: {
+            taskId: task.taskId,
+            reason,
+            handoffReasonText,
+            evidence: {
+              url: evidence.url,
+              hasScreenshot: Boolean(evidence.screenshot),
+              hasHtml: Boolean(evidence.htmlSnapshot),
+            },
           },
+          policySnapshotVersion: task.version,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          creator: "system",
         })
       } catch (err) {
         logger.error("[captcha-handoff] ApprovalCheckpoint 写入失败", {
@@ -169,6 +189,35 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
       }
 
       if (!handled) {
+        // handoff 60s 超时未响应：自动 reject 对应的 pending checkpoint，避免留下无意义的待审批
+        try {
+          const staleCheckpoint = await prisma.approvalCheckpoint.findFirst({
+            where: {
+              taskId: searchTask.taskId,
+              actionSummary: { startsWith: "search.handoff:" },
+              decision: "pending",
+            },
+            orderBy: { createdAt: "desc" },
+            select: { checkpointId: true },
+          })
+          if (staleCheckpoint) {
+            const { decideApprovalCheckpoint } = await import("@/lib/server/approval")
+            await decideApprovalCheckpoint(
+              staleCheckpoint.checkpointId,
+              "rejected",
+              "system",
+              "搜索人工接管 60s 超时未响应，自动拒绝",
+            )
+            logger.info("[captcha-handoff] 超时后已自动 reject checkpoint", {
+              checkpointId: staleCheckpoint.checkpointId,
+              taskId: searchTask.taskId,
+            })
+          }
+        } catch (err) {
+          logger.warn("[captcha-handoff] 超时后自动 reject checkpoint 失败", {
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
         return {
           handled: false,
           message: "等待用户接管超时",

@@ -5,7 +5,7 @@
  * 三域归属：OpenClaw Execution Runtime（连接器健康状态 / ActionReceipt / ConnectorLease）
  */
 
-import type { AutomationLevel } from "@hermesclaw/event-contracts"
+import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
 
 export type ConnectorStatus = 'connected' | 'available' | 'error' | 'connecting'
 export type ConnectorCategory = 'email' | 'im' | 'crm' | 'erp' | 'document' | 'data' | 'api'
@@ -73,6 +73,8 @@ export interface Connector {
   lastReceiptAt?: string
   /** 调用此连接器所需的最低自动化等级 */
   requiredAutomationLevel?: AutomationLevel
+  /** 执行器类型（config.registryType 透传，如 zoho-crm/zoho-mail/email； brain API 返回） */
+  registryType?: string | null
   /** 租用状态 */
   leaseStatus?: LeaseStatus
   /** 最后心跳时间 */
@@ -100,6 +102,13 @@ export interface Connector {
   auditTraceId?: string | null
   /** 策略快照版本（AGENTS.md §3.3 / §6.2 审计可追溯） */
   policySnapshotVersion?: string | null
+
+  // ======================== R-01 修复（2026-07-19）：§8.2 边界 ========================
+  // Drawer.Bindings Tab 数据源：富化时由 /api/brain/connectors 一并返回
+  //   旧实现调用 /api/agents 绕过脑页面专用 API 管道（违反 §8.2）
+  //   新实现：富化端批量查询 Agent 表，按 usedByAgents JSON 反查，注入到 linkedAgents
+  /** 关联智能体列表（富化时由脑页面 API 一并返回，避免前端跨域调用 /api/agents） */
+  linkedAgents?: Array<{ id: string; name: string; role: string }>
 }
 
 /** 连接器测试结果 */
@@ -132,11 +141,11 @@ export interface ConnectorEvent {
   latencyMs?: number
 }
 
-/** 连接器自检项 */
+/** 连接器自检项（skip = 该连接器不适用此项检查，不计失败，如 SMTP 无 HTTP ping） */
 export interface ConnectorSelfCheck {
   label: string
   key: string
-  status: 'pending' | 'running' | 'pass' | 'fail'
+  status: 'pending' | 'running' | 'pass' | 'fail' | 'skip'
   detail?: string
 }
 

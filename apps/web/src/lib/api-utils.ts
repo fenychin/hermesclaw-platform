@@ -101,11 +101,77 @@ export function serializeMemory(m: Record<string, unknown>): Memory {
   } as unknown as Memory
 }
 
-/** 序列化 Connector，将 JSON 字符串字段反序列化 */
+/**
+ * 敏感字段名匹配模式（用于连接器 config 脱敏）。
+ * 命中以下任意子串（大小写不敏感）的字段值将被替换为 "***REDACTED***"。
+ */
+const SENSITIVE_FIELD_PATTERNS = [
+  "password",
+  "passwd",
+  "secret",
+  "token",
+  "credential",
+  "apikey",
+  "api_key",
+  "accesstoken",
+  "access_token",
+  "refreshtoken",
+  "refresh_token",
+  "clientsecret",
+  "client_secret",
+  "privatekey",
+  "private_key",
+  "authorization",
+  "auth",
+  "cookie",
+  "session",
+];
+
+const REDACTED_VALUE = "***REDACTED***";
+
+/**
+ * 递归脱敏对象中的敏感字段（基于字段名匹配）。
+ * - 字符串/数字/布尔值原样返回
+ * - 数组逐项递归
+ * - 对象逐字段递归，命中敏感模式的字段值替换为 REDACTED_VALUE
+ */
+function maskSensitiveFields<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(maskSensitiveFields) as unknown as T;
+
+  const result: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    const lowerKey = key.toLowerCase();
+    const isSensitive = SENSITIVE_FIELD_PATTERNS.some((p) => lowerKey.includes(p));
+    if (isSensitive && typeof val === "string") {
+      result[key] = REDACTED_VALUE;
+    } else if (isSensitive && typeof val === "number") {
+      result[key] = REDACTED_VALUE;
+    } else if (typeof val === "object" && val !== null) {
+      result[key] = maskSensitiveFields(val);
+    } else {
+      result[key] = val;
+    }
+  }
+  return result as unknown as T;
+}
+
+/** 序列化 Connector，将 JSON 字符串字段反序列化，并对 config 中的敏感凭据脱敏 */
 export function serializeConnector(connector: Record<string, unknown>): Connector {
   const serialized = serializeDates(connector, ["createdAt", "updatedAt"])
+  // P0 修复：对 config 字段脱敏，防止 SMTP/OAuth 等凭据明文返回前端
+  // config 可能是 JSON 字符串或已解析对象，统一解析后递归脱敏
+  let safeConfig: unknown = serialized.config;
+  if (typeof safeConfig === "string") {
+    safeConfig = parseJsonField(safeConfig, {});
+  }
+  if (safeConfig && typeof safeConfig === "object") {
+    safeConfig = maskSensitiveFields(safeConfig);
+  }
   return {
     ...serialized,
+    config: safeConfig,
     source: (serialized.source as Connector["source"]) || "custom",
     permissions: parseJsonField(serialized.permissions as string, []),
     usedByAgents: parseJsonField(serialized.usedByAgents as string, []),

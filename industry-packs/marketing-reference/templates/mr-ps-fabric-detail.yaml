@@ -1,0 +1,36 @@
+code: mr-ps-fabric-detail
+name: 织物细节特写
+category: product_shot
+objective: 服装/家纺面料的纹理与垂坠细节特写，传递手感与用料，适合服装与家居类目
+channels:
+  - shopify
+  - instagram
+  - meta_ads
+aspectRatio: "3:4"
+cover:
+  source: reference-local
+  note: 参考封面（Emerald Pajamas · Product shot，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/product_shots_people/emerald-pajamas.jpg
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: target_audience
+    label: 目标受众画像
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1440
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴纹理特写的构图与光线，不复刻参考素材的面料图案与模特形象
+  brandPresence:
+    product_logo_visible: true
+  humanReviewRequired: true

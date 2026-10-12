@@ -5,8 +5,8 @@ vi.mock("@/lib/server/agent-log", () => ({
   writeAgentLog: vi.fn().mockResolvedValue(undefined),
 }))
 
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
-import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts"
+import type { TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { ACTION_RECEIPT_VERSION } from "@orrix/agent-os/event-contracts"
 
 describe("OpenClaw HTTP Client", () => {
   let openclawClient: any

@@ -1,0 +1,32 @@
+# FIND-04 修复配套（2026-09-07）：依赖与 Action 的自动更新通道
+#
+# 背景：全部 GitHub Actions 已按 commit SHA 锁定（SHA 不可变，防上游 tag 覆盖劫持），
+# 但锁死后版本不会自行更新——dependabot 是与之配套的"安全更新通道"：
+# 它会以 PR 形式提议升级（SHA + 注释里的新版本号），经 CI 全绿 + 人工评审后合入。
+#
+# 注意：npm 生态组内不含 security updates（dependabot 行为），安全修复始终独立 PR、
+# 不受分组限流；配合 ci.yml 的 dependency-audit job（pnpm audit ≥high 阻断），
+# 形成"已知漏洞有门禁、版本升级有通道"的闭环。
+version: 2
+updates:
+  # GitHub Actions：每周一检查新版本（含 SHA 重定位）
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # npm 依赖：每周一检查（pnpm-lock.yaml 驱动）
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

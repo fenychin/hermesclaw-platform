@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const PROBLEMS = [
   {
@@ -8,19 +9,19 @@ const PROBLEMS = [
     icon: "🔄",
     pain: "没有稳定执行闭环",
     painDesc: "问答之后谁来执行？执行结果如何沉淀？",
-    backColor: "rgba(245,166,35,.08)",
-    accentColor: "#F5A623",
-    solutionTitle: "HermesClaw 解法",
-    solutionDesc: "Hermes 编排 WorkflowRun，OpenClaw 回传 ActionReceipt，形成可验证闭环。",
+    backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
+    accentColor: "var(--brand)",
+    solutionTitle: `${BRAND.product} 解法`,
+    solutionDesc: `${BRAND.controlPlane} 编排 WorkflowRun，${BRAND.executionPlane} 回传 ActionReceipt，形成可验证闭环。`,
   },
   {
     id: "no-memory",
     icon: "🧠",
     pain: "没有组织级记忆",
     painDesc: "知识散落在微信、文档、邮箱，无法沉淀。",
-    backColor: "rgba(245,166,35,.08)",
-    accentColor: "#F5A623",
-    solutionTitle: "HermesClaw 解法",
+    backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
+    accentColor: "var(--brand)",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "三层记忆（会话 / 项目 / 组织），自动写入 AuditLog，永久可查。",
   },
   {
@@ -28,19 +29,19 @@ const PROBLEMS = [
     icon: "🏭",
     pain: "没有行业模板",
     painDesc: "每家企业都要从零配置，成本高昂。",
-    backColor: "rgba(0,180,216,.08)",
-    accentColor: "#00B4D8",
-    solutionTitle: "HermesClaw 解法",
-    solutionDesc: "Industry Pack 一键装载：外贸 / 医疗 / 教育 / 金融，开箱即用。",
+    backColor: "color-mix(in srgb, var(--chart-2) 8%, transparent)",
+    accentColor: "var(--chart-2)",
+    solutionTitle: `${BRAND.product} 解法`,
+    solutionDesc: `${BRAND.industryLayer} 一键装载：外贸 / 医疗 / 教育 / 金融，开箱即用。`,
   },
   {
     id: "no-governance",
     icon: "🛡️",
     pain: "没有可治理的执行面",
     painDesc: "AI 执行结果无法追溯，风控和安全无保障。",
-    backColor: "rgba(167,139,250,.08)",
-    accentColor: "#A78BFA",
-    solutionTitle: "HermesClaw 解法",
+    backColor: "color-mix(in srgb, var(--chart-3) 8%, transparent)",
+    accentColor: "var(--chart-3)",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "L1-L4 自动化等级 + Approval Gate + Rollback，每步可审计。",
   },
   {
@@ -48,9 +49,9 @@ const PROBLEMS = [
     icon: "📈",
     pain: "没有自进化机制",
     painDesc: "系统不会从成功与失败中学习，永远需要人工干预。",
-    backColor: "rgba(245,166,35,.08)",
-    accentColor: "#F5A623",
-    solutionTitle: "HermesClaw 解法",
+    backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
+    accentColor: "var(--brand)",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "Evaluation Engine → Proposal Engine → Canary 灰度，系统持续进化。",
   },
 ] as const
@@ -82,9 +83,9 @@ export function ProblemSection() {
       ref={sectionRef}
       id="problems"
       data-testid="problem-section"
+      className="bg-background"
       style={{
         padding: "96px 24px",
-        background: "#0D0D14",
       }}
     >
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
@@ -97,6 +98,7 @@ export function ProblemSection() {
           }}
         >
           <h2
+            className="text-foreground"
             style={{
               fontSize: "clamp(2rem, 4vw, 3rem)",
               fontWeight: 800,
@@ -104,9 +106,9 @@ export function ProblemSection() {
             }}
           >
             中小企业用 AI 的{" "}
-            <span style={{ color: "#f87171" }}>5 个核心障碍</span>
+            <span className="text-destructive">5 个核心障碍</span>
           </h2>
-          <p style={{ fontSize: "1.1rem", color: "rgba(255,255,255,.6)" }}>
+          <p className="text-muted-foreground" style={{ fontSize: "1.1rem" }}>
             问题不是模型不够强——而是缺少系统性支撑。
           </p>
         </div>
@@ -123,25 +125,23 @@ export function ProblemSection() {
             <div
               key={p.id}
               data-testid={`problem-card-${p.id}`}
-              className="problem-card fade-in"
+              className="problem-card fade-in border border-border bg-card"
               style={{
                 position: "relative",
                 overflow: "hidden",
-                border: "1px solid rgba(255,255,255,.094)",
-                background: "rgba(255,255,255,.05)",
                 borderRadius: 18,
                 padding: 28,
                 minHeight: 160,
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "rgba(255,255,255,.2)"
+                e.currentTarget.style.borderColor = "var(--input)"
                 const front = e.currentTarget.querySelector(".problem-front") as HTMLElement
                 const back = e.currentTarget.querySelector(".problem-back") as HTMLElement
                 if (front) front.style.opacity = "0"
                 if (back) back.style.opacity = "1"
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "rgba(255,255,255,.094)"
+                e.currentTarget.style.borderColor = "var(--border)"
                 const front = e.currentTarget.querySelector(".problem-front") as HTMLElement
                 const back = e.currentTarget.querySelector(".problem-back") as HTMLElement
                 if (front) front.style.opacity = "1"
@@ -157,10 +157,10 @@ export function ProblemSection() {
                 }}
               >
                 <div style={{ fontSize: "2rem", marginBottom: 12 }}>{p.icon}</div>
-                <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "#f87171", marginBottom: 8 }}>
+                <h3 className="text-destructive" style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8 }}>
                   {p.pain}
                 </h3>
-                <p style={{ fontSize: "0.875rem", color: "rgba(255,255,255,.6)" }}>
+                <p className="text-muted-foreground" style={{ fontSize: "0.875rem" }}>
                   {p.painDesc}
                 </p>
               </div>
@@ -187,7 +187,7 @@ export function ProblemSection() {
                 <h4 style={{ fontSize: "0.9rem", fontWeight: 700, color: p.accentColor, marginBottom: 8 }}>
                   {p.solutionTitle}
                 </h4>
-                <p style={{ fontSize: "0.85rem", color: "rgba(255,255,255,.75)" }}>
+                <p className="text-muted-foreground" style={{ fontSize: "0.85rem" }}>
                   {p.solutionDesc}
                 </p>
               </div>

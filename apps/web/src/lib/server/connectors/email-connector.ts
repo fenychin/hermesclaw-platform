@@ -6,37 +6,35 @@
  *   本文件是"邮件发送（send）"路径的连接器实现。
  *   业务用途：外贸批量发信（事务性邮件、营销邮件、询盘回复）。
  *
- * @deprecated_no_rename
- *   本文件与 `apps/web/src/lib/server/connectors/email/email-connector.ts`
- *   （sync 路径：IMAP 收信 + SMTP 发信）同名不同实现，业务边界如下：
+ * §5.5 P1 修复（2026-07-13）：sync 文件已重命名为 `email/sync-connector.ts`
+ * 消除命名冲突。本文件保留，承担 send 路径的 SMTP 外发 + ActionReceipt 持久化。
  *
- *   | 文件路径                                      | 路径 | 实现           | 路由             |
- *   |-----------------------------------------------|------|----------------|------------------|
- *   | connectors/email-connector.ts（本文件）        | send | SMTP 原生 + 速率限制 + ActionReceipt | POST /api/connectors/email/send |
- *   | connectors/email/email-connector.ts           | sync | IMAPFlow + nodemailer            | POST /api/connectors/email/sync |
+ * 文件分工：
  *
- *   二者命名冲突，但业务不同、错误类不同、依赖不同，重写合并成本极高（CLAUDE §3.2 目录边界）。
- *   此处保留两套实现，但在两个文件头都加 JSDoc 互相指明，避免误 import。
+ *   | 文件路径                                  | 路径 | 实现                          | 路由                       |
+ *   |-------------------------------------------|------|-------------------------------|----------------------------|
+ *   | connectors/email-connector.ts（本文件）   | send | SMTP 原生 + ActionReceipt    | /api/connectors/email/send  |
+ *   | connectors/email/sync-connector.ts        | sync | IMAPFlow + nodemailer (ToolRegistry) | /api/connectors/email/sync |
  *
- *   ⚠️ 外部 import 必须明确指定相对路径：
- *     - send 业务 → `import from "@/lib/server/connectors/email-connector"`（本文件）
- *     - sync 业务 → `import from "@/lib/server/connectors/email/email-connector"`（另一文件）
+ * 外部 import 必须明确指定路径，避免再发生同名冲突：
+ *   - send 业务 → `import from "@/lib/server/connectors/email-connector"`（本文件）
+ *   - sync 业务 → `import from "@/lib/server/connectors/email/sync-connector"`
  *
- *   TODO(M11+)：将 sync 文件重命名为 `email-sync-connector.ts` 以消除歧义。
- *
- * @see connectors/email/email-connector.ts  ← sync 路径
- * @see /api/connectors/email/send/route.ts  ← send 路径唯一调用方
- * @see AGENTS.md §3.4 / §6                   ← 契约与治理约定
+ * @see connectors/email/sync-connector.ts      ← sync 路径
+ * @see /api/connectors/email/send/route.ts      ← send 路径唯一调用方
+ * @see AGENTS.md §3.4 / §6                     ← 契约与治理约定
+ * @see CLAUDE.md §16.3.4                       ← 三套并行实现必须统一
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { registerCapability, recordCapabilityUsage } from "../capability-registry"
-import type { Prisma, EmailSendLog } from "@/generated/prisma-v2/client"
+import type { Prisma, EmailSendLog } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 import net from "net"
 import tls from "tls"
 import { logger } from "@/lib/logger"
+import { validateChannelConfig, validateLeaseToken } from "@/lib/server/adapters/openclaw/channel-config"
 
 // 邮件速率限制（顶层常量，不得内联）
 export const EMAIL_DEFAULT_RATE_LIMIT_PER_HOUR = 100
@@ -48,7 +46,8 @@ export const EMAIL_RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 1 : 5000  
 
 // Capability Registry 注册信息（顶层常量）
 export const EMAIL_CONNECTOR_CAPABILITY_ID = 'built-in.email'
-export const EMAIL_CONNECTOR_VERSION = '1.0.0'
+import { EMAIL_CONNECTOR_CONTRACT_VERSION as EMAIL_CONNECTOR_VERSION } from "@/lib/server/contract-versions"
+export { EMAIL_CONNECTOR_VERSION }
 
 // 错误类型
 export class RateLimitExceededError extends Error {
@@ -348,8 +347,13 @@ export async function renderEmailTemplate(
   const replaceAll = (text: string) => {
     let result = text
     for (const [key, value] of Object.entries(variables)) {
+      // P2 安全修复（2026-09-03）：变量 key 未转义直接拼入 RegExp，
+      // 形如 `(a+)+$` 的 key 会触发灾难性回溯（同步渲染路径挂死事件循环）。
+      // 现对 key 做 RegExp 元字符转义，并跳过命名不合法的 key。
+      if (!/^[A-Za-z0-9_.-]+$/.test(key)) continue
       const escaped = escapeHtml(value)
-      result = result.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), escaped)
+      const pattern = new RegExp(`\\{\\{\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\}\\}`, 'g')
+      result = result.replace(pattern, escaped)
     }
     return result
   }
@@ -589,6 +593,7 @@ export async function sendEmail(
   }
 
   // 2. 若为高风险批量发送，校验 leaseToken
+  // v3.44：委托给 ChannelConfigAdapter.validateLeaseToken（统一 channel registry 与 connector executor）
   if (input.to.length > 10) {
     if (!input.leaseToken) {
       await activeWriteAuditLog({
@@ -604,81 +609,43 @@ export async function sendEmail(
       })
       throw new LeaseTokenValidationError('Batch sending requires a valid ConnectorLease leaseToken')
     }
-    if (input.leaseToken.startsWith('lease-')) {
-      // 内存临时租约，格式校验放行
-    } else if (input.leaseToken.startsWith('acp-')) {
-      // 审批检查点授权，查询数据库状态
-      const checkpoint = await activePrisma.approvalCheckpoint.findUnique({
-        where: { checkpointId: input.leaseToken }
-      })
-      if (!checkpoint || checkpoint.decision !== 'approved') {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} not found or not approved.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
-      }
-      if (checkpoint.expiresAt.getTime() < Date.now()) {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} has expired.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
-      }
-      if (checkpoint.workspaceId !== input.workspaceId) {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} workspace mismatch.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease does not match connector or workspace')
-      }
-      // 写入审计对账日志 (AGENTS.md §3.5；M11.1：透传 traceId 建立"审批-租约-物理执行"链条)
-      await activeWriteAuditLog({
-        actor: input.agentId || 'system',
-        action: 'approval.verified',
-        targetType: 'approval',
-        targetId: input.leaseToken,
-        detail: `Verified and consumed approval checkpoint token ${input.leaseToken} for batch email sending.`,
-        riskLevel: 'low',
-        workspaceId: input.workspaceId,
+    try {
+      await validateLeaseToken(input.leaseToken, input.workspaceId, {
         workflowRunId: input.workflowRunId,
-        traceId: input.traceId
+        traceId: input.traceId,
+        actor: input.agentId || 'system',
       })
-    } else {
+    } catch (err) {
       await activeWriteAuditLog({
         actor: input.agentId || 'system',
         action: 'email.failed',
         targetType: 'email',
         targetId: sendId,
-        detail: 'Rejected batch email sending: Invalid leaseToken format.',
+        detail: `Rejected batch email sending: ${(err as Error).message}`,
         riskLevel: 'high',
         workspaceId: input.workspaceId,
         workflowRunId: input.workflowRunId,
         traceId: input.traceId
       })
-      throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
+      throw new LeaseTokenValidationError((err as Error).message)
     }
+  }
+
+  // 2.5 渠道注册校验（v3.44 — 确保 connectorId 有活跃的 ConnectorLease）
+  const isChannelRegistered = await validateChannelConfig(input.connectorId, input.workspaceId)
+  if (!isChannelRegistered) {
+    await activeWriteAuditLog({
+      actor: input.agentId || 'system',
+      action: 'email.failed',
+      targetType: 'email',
+      targetId: sendId,
+      detail: `Rejected email sending: Channel ${input.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`,
+      riskLevel: 'high',
+      workspaceId: input.workspaceId,
+      workflowRunId: input.workflowRunId,
+      traceId: input.traceId
+    })
+    throw new LeaseTokenValidationError(`Channel ${input.connectorId} has no active ConnectorLease`)
   }
 
   let finalSubject = input.subject

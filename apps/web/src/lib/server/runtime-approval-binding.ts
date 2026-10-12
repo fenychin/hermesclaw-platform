@@ -10,10 +10,13 @@
  * @module apps/web
  */
 import crypto from "crypto"
-import type { RuntimeApprovalPort } from "@hermesclaw/hermes-runtime-pool"
-import type { RuntimeLeaseRequest } from "@hermesclaw/event-contracts"
+import type { RuntimeApprovalPort } from "@orrix/agent-os/runtime-pool"
+import { ApprovalTriggerReason, type RuntimeLeaseRequest } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
+// P0-F 修复：统一审批入口（替代 3 处 prisma.approvalCheckpoint.create 直写）
+import { createApprovalCheckpoint } from "@/lib/server/approval"
+import type { Prisma, RuntimeCompensationStatus } from "@/generated/prisma-v3/client"
 
 /** 默认每 workspace 最大并发租约数（无 DB 字段时的 fallback） */
 const DEFAULT_MAX_CONCURRENT_LEASES = parseInt(
@@ -128,6 +131,32 @@ export interface RuntimeApprovalRequest {
   checkpoint: Record<string, unknown>
 }
 
+type RuntimeExecutionRecord = {
+  executionStatus: string
+  executionResult: Prisma.JsonValue | Record<string, unknown> | null
+  executionError: string | null
+  compensationStatus: string | null
+  compensationError: string | null
+  executedAt: Date | null
+  completedAt: Date | null
+}
+
+type ApprovalCheckpointRecord = {
+  checkpointId: string
+  workspaceId: string
+  decision: string
+  requestedAt: Date
+  expiresAt: Date
+  riskLevel: string
+  automationLevel: string
+  actionSummary: string
+  inputSnapshot: unknown
+  decidedBy?: string | null
+  decidedAt?: Date | null
+  rejectionReason?: string | null
+  runtimeExecution?: RuntimeExecutionRecord | null
+}
+
 // ============================================================
 // 内存态执行器注册表
 // ============================================================
@@ -170,13 +199,13 @@ function parseInputSnapshot(inputSnapshot: unknown): {
   return { operationType, domain, requestedBy, payload }
 }
 
-function getOperationTypeFromCheckpoint(cp: any): string {
+function getOperationTypeFromCheckpoint(cp: ApprovalCheckpointRecord): string {
   return parseInputSnapshot(cp.inputSnapshot).operationType
 }
 
 function computeRequestStatus(
-  cp: any,
-  exec: any | null
+  cp: ApprovalCheckpointRecord,
+  exec: RuntimeExecutionRecord | null
 ): string {
   const decision = cp.decision
   if (decision === "rejected" || decision === "expired") return decision
@@ -188,8 +217,8 @@ function computeRequestStatus(
 }
 
 function mapToRuntimeApprovalRequest(
-  cp: any,
-  exec: any | null,
+  cp: ApprovalCheckpointRecord,
+  exec: RuntimeExecutionRecord | null,
   source: "db"
 ): RuntimeApprovalRequest {
   const parsed = parseInputSnapshot(cp.inputSnapshot)
@@ -226,8 +255,8 @@ async function defaultExecutor(
 ): Promise<RuntimeApprovalExecutorResult> {
   const note =
     request.domain === "openclaw"
-      ? "OpenClaw 默认占位执行"
-      : "Hermes 默认占位执行"
+      ? "ORRIX Edge 默认占位执行"
+      : "ORRIX Core 默认占位执行"
   return {
     success: true,
     result: {
@@ -260,7 +289,6 @@ export async function requestRuntimeApproval(
     throw new Error(`不在高风险操作清单中: ${operationType}`)
   }
 
-  const checkpointId = generateCheckpointId()
   const domain = getExecutionDomain(operationType)
   const riskLevel = deriveRiskLevel(operationType)
   const automationLevel = "L3"
@@ -273,20 +301,21 @@ export async function requestRuntimeApproval(
     payload,
   }
 
-  const cp = await prisma.approvalCheckpoint.create({
-    data: {
-      checkpointId,
-      workspaceId,
-      decision: "pending",
-      triggerReason: `Runtime 操作审批: ${operationType} by ${requestedBy}`,
-      riskLevel,
-      automationLevel,
-      actionSummary,
-      inputSnapshot: inputSnapshot as any,
-      policySnapshotVersion: "1.0.0",
-      expiresAt,
-    },
+  // P0-F.1 修复：经 createApprovalCheckpoint 统一入口（补全 APPROVAL_REQUESTED 审计 + 幂等查重）
+  //   - triggerReason 用 ApprovalTriggerReason 枚举（manual.escalation）；描述文本移至 actionSummary
+  //   - 统一入口内部自动写 AuditAction.APPROVAL_REQUESTED 审计（原直写后手动 writeAuditLog 已移除，避免重复）
+  const cp = await createApprovalCheckpoint({
+    workspaceId,
+    riskLevel,
+    automationLevel,
+    actionSummary: `${actionSummary} | ${operationType} by ${requestedBy}`.slice(0, 200),
+    triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
+    inputSnapshot,
+    policySnapshotVersion: "1.0.0",
+    expiresAt,
+    creator: requestedBy,
   })
+  const checkpointId = cp.checkpointId
 
   const exec = await prisma.runtimeApprovalExecution.create({
     data: {
@@ -298,16 +327,6 @@ export async function requestRuntimeApproval(
 
   const request = mapToRuntimeApprovalRequest(cp, exec, "db")
   handlerRegistry.set(checkpointId, { request, executor, compensator })
-
-  await writeAuditLog({
-    actor: requestedBy,
-    action: "approval.requested",
-    targetType: "runtime_approval",
-    targetId: checkpointId,
-    detail: actionSummary,
-    riskLevel: riskLevel === "critical" ? "high" : (riskLevel as "low" | "medium" | "high"),
-    workspaceId,
-  })
 
   return request
 }
@@ -396,8 +415,8 @@ export async function executeApprovedRuntimeAction(
 
   // 优先读取 DB 执行记录；若不存在（如 mock 场景或进程重启后注册表仍保留），
   // 从内存注册表重建合成执行记录。
-  // 显式 any 类型：后续 if (!exec) 分支会保证非空，避免 TS strict-null 误报。
-  let exec: any = await prisma.runtimeApprovalExecution.findUnique({
+  // 显式可空联合类型：后续 if (!exec) 分支会保证非空，避免 TS strict-null 误报。
+  let exec: RuntimeExecutionRecord | null = await prisma.runtimeApprovalExecution.findUnique({
     where: { checkpointId },
   })
   if (!exec) {
@@ -406,14 +425,14 @@ export async function executeApprovedRuntimeAction(
       return { success: false, error: `未找到执行记录: ${checkpointId}` }
     }
     exec = {
-      executionStatus: registered.request.status as any,
-      executionResult: (registered.request.executionResult as any) ?? null,
+      executionStatus: registered.request.status,
+      executionResult: registered.request.executionResult ?? null,
       executionError: registered.request.executionError ?? null,
-      compensationStatus: (registered.request.compensationStatus as any) ?? "not_needed",
+      compensationStatus: registered.request.compensationStatus ?? "not_needed",
       compensationError: registered.request.compensationError ?? null,
       executedAt: registered.request.executedAt ?? null,
       completedAt: registered.request.completedAt ?? null,
-    } as any
+    }
   }
 
   if (exec.executionStatus === "executed") {
@@ -469,7 +488,7 @@ export async function executeApprovedRuntimeAction(
       where: { checkpointId },
       data: {
         executionStatus: "executed",
-        executionResult: (result.result ?? {}) as any,
+        executionResult: (result.result ?? {}) as Prisma.InputJsonValue,
         completedAt,
       },
     })
@@ -485,7 +504,7 @@ export async function executeApprovedRuntimeAction(
     return { success: true, operationType, result: result.result }
   }
 
-  let compensationStatus: string = "not_needed"
+  let compensationStatus: RuntimeCompensationStatus = "not_needed"
   let compensationError: string | null = null
   if (registered) {
     registered.request.status = "failed"
@@ -511,8 +530,8 @@ export async function executeApprovedRuntimeAction(
     data: {
       executionStatus: "failed",
       executionError: result.error ?? "执行失败",
-      compensationStatus: compensationStatus as any,
-      compensationError: compensationError as any,
+      compensationStatus,
+      compensationError,
       completedAt,
     },
   })
@@ -603,19 +622,17 @@ export function listPendingRuntimeApprovals(): RuntimeApprovalRequest[] {
 
 export const runtimeApprovalPort: RuntimeApprovalPort = {
   async requestApproval(params) {
-    const checkpoint = await prisma.approvalCheckpoint.create({
-      data: {
-        checkpointId: `acp-runtime-${Date.now()}`,
-        workspaceId: params.workspaceId,
-        decision: "pending",
-        triggerReason: `Runtime 操作审批: ${params.operationType} by ${params.requestedBy}`,
-        riskLevel: "medium",
-        automationLevel: "L2",
-        actionSummary: `Runtime ${params.operationType} 需要审批`,
-        inputSnapshot: JSON.stringify(params.payload) as any,
-        policySnapshotVersion: "1.0.0",
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
+    // P0-F.2 修复：经 createApprovalCheckpoint 统一入口（补全 APPROVAL_REQUESTED 审计 + 幂等查重）
+    const checkpoint = await createApprovalCheckpoint({
+      workspaceId: params.workspaceId,
+      triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
+      riskLevel: "medium",
+      automationLevel: "L2",
+      actionSummary: `Runtime ${params.operationType} 需要审批 | by ${params.requestedBy}`.slice(0, 200),
+      inputSnapshot: params.payload,
+      policySnapshotVersion: "1.0.0",
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      creator: params.requestedBy,
     })
     return { checkpointId: checkpoint.checkpointId, status: "pending" }
   },
@@ -632,24 +649,22 @@ export const runtimeApprovalPort: RuntimeApprovalPort = {
     })
 
     if (activeCount >= DEFAULT_MAX_CONCURRENT_LEASES) {
-      const checkpoint = await prisma.approvalCheckpoint.create({
-        data: {
-          checkpointId: `acp-runtime-${Date.now()}`,
-          workspaceId,
-          decision: "pending",
-          triggerReason: `工作区 ${workspaceId} 并发租约数 ${activeCount} >= 配额 ${DEFAULT_MAX_CONCURRENT_LEASES}（system 触发，需审批）`,
-          riskLevel: "medium",
-          automationLevel: "L2",
-          actionSummary: `Runtime 配额审批: 活跃 ${activeCount}/${DEFAULT_MAX_CONCURRENT_LEASES}`,
-          inputSnapshot: JSON.stringify({
-            capabilityKey: request.capabilityKey,
-            leaseMode: request.leaseMode,
-            activeCount,
-            quota: DEFAULT_MAX_CONCURRENT_LEASES,
-          }) as any,
-          policySnapshotVersion: "1.0.0",
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      // P0-F.3 修复：经 createApprovalCheckpoint 统一入口（补全 APPROVAL_REQUESTED 审计 + 幂等查重）
+      const checkpoint = await createApprovalCheckpoint({
+        workspaceId,
+        triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
+        riskLevel: "medium",
+        automationLevel: "L2",
+        actionSummary: `Runtime 配额审批: 活跃 ${activeCount}/${DEFAULT_MAX_CONCURRENT_LEASES}`.slice(0, 200),
+        inputSnapshot: {
+          capabilityKey: request.capabilityKey,
+          leaseMode: request.leaseMode,
+          activeCount,
+          quota: DEFAULT_MAX_CONCURRENT_LEASES,
         },
+        policySnapshotVersion: "1.0.0",
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        creator: "system",
       })
 
       return {

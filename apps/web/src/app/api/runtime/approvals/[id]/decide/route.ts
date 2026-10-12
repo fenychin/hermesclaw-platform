@@ -12,21 +12,24 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
 import { actorFromSession, writeAuditLog } from '@/lib/server/audit'
-import { decideApprovalCheckpoint } from '@/lib/server/approval'
+import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from '@/lib/server/approval'
+import { checkAutomationGate } from '@/lib/server/guardrail'
 import {
   resolveRuntimeApproval,
   executeApprovedRuntimeAction,
   getRuntimeApprovalRequest,
 } from '@/lib/server/runtime-approval-binding'
 import { z } from 'zod'
+import type { WorkspaceContext } from '@/lib/workspace'
 
 const BodySchema = z.object({
   decision: z.enum(['approved', 'rejected']),
   reason: z.string().optional(),
+  confirm: z.boolean().optional(),
 })
 
 export const POST = withRBAC<RouteContext<{ id: string }>>(
-  async (request: Request, ctx: any, routeCtx: RouteContext<{ id: string }>) => {
+  async (request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
     const { id: checkpointId } = await routeCtx.params
     if (!checkpointId) {
       return ApiResponse.error('Missing checkpointId', 400)
@@ -65,18 +68,31 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(
     }
 
     // 1. 调用通用审批服务做决策（写入 ApprovalCheckpoint 表）
-    const checkpoint = await decideApprovalCheckpoint(
-      checkpointId,
-      parsed.data.decision,
-      actor,
-      parsed.data.reason,
-      {
-        writeAuditLog: async (input) => {
-          const { writeAuditLog } = await import('@/lib/server/audit')
-          await writeAuditLog(input)
+    let checkpoint;
+    try {
+      checkpoint = await decideApprovalCheckpoint(
+        checkpointId,
+        parsed.data.decision,
+        actor,
+        parsed.data.reason,
+        {
+          runL3Gate: async (input) => {
+            const gate = await checkAutomationGate(input);
+            return gate.ok ? { ok: true } : { ok: false, response: gate.response };
+          },
+          writeAuditLog: async (input) => {
+            const { writeAuditLog } = await import('@/lib/server/audit')
+            await writeAuditLog(input)
+          },
         },
-      },
-    )
+        { confirmed: parsed.data.confirm === true },
+      )
+    } catch (err) {
+      if (err instanceof ApprovalConfirmationRequiredError) {
+        return err.response
+      }
+      throw err
+    }
 
     // 2. 同步更新 RuntimeApprovalExecution 表 + 自动触发执行
     let executionSummary: {

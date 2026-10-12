@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
 
 // ==============================
 // Mocks
@@ -33,6 +34,19 @@ vi.mock("@/lib/prisma", () => ({
     harnessProposal: {
       create: vi.fn(),
     },
+    // v3.44.x 修复：补齐 connectorLease / connectorSetup / skillBinding 的 mock，
+    // 否则 decideApprovalCheckpoint 副作用链路 activateConnectorLeaseByApproval 会抛 TypeError。
+    connectorLease: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    connectorSetup: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    skillBinding: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   },
 }));
 
@@ -65,11 +79,12 @@ import {
   ApprovalNotFoundError,
   ApprovalAlreadyDecidedError,
   ApprovalExpiredError,
+  ApprovalConfirmationRequiredError,
 } from "../approval";
 import { validateTaskAutomationLevel } from "../guardrail";
 import { generateProposal } from "../proposal-engine";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 describe("Approval Engine Tests", () => {
   beforeEach(() => {
@@ -82,7 +97,7 @@ describe("Approval Engine Tests", () => {
       const input = {
         taskId: "task-1",
         workspaceId: "ws-1",
-        triggerReason: "risk.level.high" as const,
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high" as const,
         automationLevel: "L3" as const,
         actionSummary: "High risk task execution",
@@ -99,7 +114,7 @@ describe("Approval Engine Tests", () => {
         workflowRunId: null,
         proposalId: null,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "High risk task execution",
@@ -123,7 +138,7 @@ describe("Approval Engine Tests", () => {
           workflowRunId: null,
           proposalId: null,
           decision: "pending",
-          triggerReason: "risk.level.high",
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel: "high",
           automationLevel: "L3",
           actionSummary: "High risk task execution",
@@ -152,7 +167,7 @@ describe("Approval Engine Tests", () => {
       const input = {
         taskId: "task-1",
         workspaceId: "ws-1",
-        triggerReason: "risk.level.high" as const,
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high" as const,
         automationLevel: "L3" as const,
         actionSummary: "High risk task execution",
@@ -170,7 +185,7 @@ describe("Approval Engine Tests", () => {
         workflowRunId: null,
         proposalId: null,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "High risk task execution",
@@ -201,7 +216,7 @@ describe("Approval Engine Tests", () => {
         checkpointId: "acp-123",
         workspaceId: "ws-1",
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "summary",
@@ -248,7 +263,7 @@ describe("Approval Engine Tests", () => {
         checkpointId: "acp-123",
         workspaceId: "ws-1",
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "summary",
@@ -340,7 +355,7 @@ describe("Approval Engine Tests", () => {
       const input = {
         taskId: "task-1",
         workspaceId: "ws-1",
-        triggerReason: "risk.level.high" as const,
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high" as const,
         automationLevel: "L3" as const,
         actionSummary: "Multi signer action",
@@ -358,7 +373,7 @@ describe("Approval Engine Tests", () => {
         signedList: JSON.stringify([]),
         inputSnapshot: {},
         expiresAt,
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Multi signer action",
@@ -388,7 +403,7 @@ describe("Approval Engine Tests", () => {
         signedList: JSON.stringify([]),
         inputSnapshot: {},
         expiresAt: new Date(Date.now() + 100000),
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Multi signer action",
@@ -411,7 +426,7 @@ describe("Approval Engine Tests", () => {
         signedList: JSON.stringify([]),
         inputSnapshot: {},
         expiresAt: new Date(Date.now() + 100000),
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Multi signer action",
@@ -449,7 +464,7 @@ describe("Approval Engine Tests", () => {
         signedList: JSON.stringify(["signer1@example.com"]),
         inputSnapshot: {},
         expiresAt: new Date(Date.now() + 100000),
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Multi signer action",
@@ -509,7 +524,7 @@ describe("Approval Engine Tests", () => {
         signedList: JSON.stringify(["signer1@example.com"]),
         inputSnapshot: {},
         expiresAt: new Date(Date.now() + 100000),
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Multi signer action",
@@ -531,6 +546,7 @@ describe("Approval Engine Tests", () => {
           decision: "rejected",
           decidedAt: expect.any(Date),
           decidedBy: "signer2@example.com",
+          reviewComment: "Veto reason",
         },
       });
       expect(result.decision).toBe("rejected");
@@ -539,6 +555,162 @@ describe("Approval Engine Tests", () => {
         actor: "signer2@example.com",
         detail: expect.stringContaining("拒绝原因: Veto reason"),
       }));
+    });
+  });
+
+  // M4：changes_requested 退回修订分支（发布审核场景）
+  describe("decideApprovalCheckpoint — changes_requested", () => {
+    it("以 changes_requested 终结审批点并落库 reviewComment + 审计 approval.decision", async () => {
+      const dbRecord = {
+        checkpointId: "acp-publish-1",
+        workspaceId: "ws-1",
+        decision: "pending",
+        requiredSigners: null,
+        signedList: null,
+        inputSnapshot: { targetKind: "publish" },
+        expiresAt: new Date(Date.now() + 100000),
+        triggerReason: ApprovalTriggerReason.PUBLISH_REVIEW,
+        riskLevel: "high",
+        automationLevel: "L2",
+        actionSummary: "Publish task review",
+        policySnapshotVersion: "v1.0",
+        workflowRunId: null,
+      };
+
+      mockFindUnique.mockResolvedValue(dbRecord);
+      mockUpdate.mockResolvedValue({
+        ...dbRecord,
+        decision: "changes_requested",
+        decidedBy: "reviewer@example.com",
+      });
+
+      const result = await decideApprovalCheckpoint(
+        "acp-publish-1",
+        "changes_requested",
+        "reviewer@example.com",
+        "封面图与品牌色不一致，请修订",
+      );
+
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { checkpointId: "acp-publish-1" },
+        data: {
+          decision: "changes_requested",
+          decidedAt: expect.any(Date),
+          decidedBy: "reviewer@example.com",
+          reviewComment: "封面图与品牌色不一致，请修订",
+        },
+      });
+      expect(result.decision).toBe("changes_requested");
+      expect(mockWriteAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+        action: "approval.decision",
+        actor: "reviewer@example.com",
+        detail: expect.stringContaining("修订意见: 封面图与品牌色不一致，请修订"),
+      }));
+    });
+
+    it("已决 changes_requested 审批点同向幂等返回，不重复落库", async () => {
+      const dbRecord = {
+        checkpointId: "acp-publish-2",
+        workspaceId: "ws-1",
+        decision: "changes_requested",
+        requiredSigners: null,
+        signedList: null,
+        inputSnapshot: {},
+        expiresAt: new Date(Date.now() + 100000),
+        triggerReason: ApprovalTriggerReason.PUBLISH_REVIEW,
+        riskLevel: "high",
+        automationLevel: "L2",
+        actionSummary: "Publish task review",
+        policySnapshotVersion: "v1.0",
+      };
+
+      mockFindUnique.mockResolvedValue(dbRecord);
+
+      const result = await decideApprovalCheckpoint("acp-publish-2", "changes_requested", "reviewer@example.com");
+
+      expect(result.decision).toBe("changes_requested");
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  // v3.44.x：L3 二次确认门禁测试
+  describe("decideApprovalCheckpoint — L3 confirmation gate", () => {
+    const baseDbRecord = () => ({
+      checkpointId: "acp-gate-1",
+      workspaceId: "ws-1",
+      decision: "pending",
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
+      riskLevel: "high",
+      automationLevel: "L3",
+      actionSummary: "high-risk action summary",
+      inputSnapshot: {},
+      policySnapshotVersion: "v1.0",
+      expiresAt: new Date(Date.now() + 100000),
+    });
+
+    it("throws ApprovalConfirmationRequiredError when runL3Gate returns ok=false", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      const fakeResponse = new Response(
+        JSON.stringify({ success: false, error: "需要二次确认", requiresConfirmation: true }),
+        { status: 409, headers: { "Content-Type": "application/json" } }
+      );
+      const runL3Gate = vi.fn(async () => ({ ok: false as const, response: fakeResponse }));
+
+      await expect(
+        decideApprovalCheckpoint("acp-gate-1", "approved", "user-1", undefined, {
+          runL3Gate,
+          writeAuditLog: async () => undefined,
+        })
+      ).rejects.toBeInstanceOf(ApprovalConfirmationRequiredError);
+
+      // 不应触发任何 DB 写操作（先校验后写库）
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(runL3Gate).toHaveBeenCalledWith(expect.objectContaining({
+        automationLevel: "L3",
+        riskLevel: "high",
+        confirmed: false,
+      }));
+    });
+
+    it("passes through and updates DB when runL3Gate returns ok=true with confirmed=true", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      mockUpdate.mockResolvedValue({
+        ...baseDbRecord(),
+        decision: "approved",
+        decidedAt: new Date(),
+        decidedBy: "user-1",
+      });
+      const runL3Gate = vi.fn(async () => ({ ok: true as const }));
+
+      const result = await decideApprovalCheckpoint(
+        "acp-gate-1",
+        "approved",
+        "user-1",
+        undefined,
+        {
+          runL3Gate,
+          writeAuditLog: async () => undefined,
+        },
+        { confirmed: true }
+      );
+
+      expect(runL3Gate).toHaveBeenCalledWith(expect.objectContaining({ confirmed: true }));
+      expect(result.decision).toBe("approved");
+      expect(mockUpdate).toHaveBeenCalled();
+    });
+
+    it("skips L3 gate entirely when runL3Gate is not injected (backward compatible)", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      mockUpdate.mockResolvedValue({
+        ...baseDbRecord(),
+        decision: "approved",
+        decidedAt: new Date(),
+        decidedBy: "user-1",
+      });
+
+      const result = await decideApprovalCheckpoint("acp-gate-1", "approved", "user-1");
+      expect(result.decision).toBe("approved");
+      expect(mockUpdate).toHaveBeenCalled();
     });
   });
 
@@ -632,7 +804,7 @@ describe("Approval Engine Tests", () => {
         expect.objectContaining({
           taskId: "task-001",
           workspaceId: "ws-test",
-          triggerReason: "risk.level.high",
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel: "high",
           automationLevel: "L3",
           creator: "admin",
@@ -664,7 +836,7 @@ describe("Approval Engine Tests", () => {
         proposalId: "HEP-test",
         workspaceId: "ws-test",
         triggeredBy: "auto",
-        triggerReason: "test",
+        triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
         problemStatement: "test",
         evidence: "[]",
         proposedChange: { riskLevel: "high", description: "High risk proposal test" } as unknown as Prisma.JsonValue,
@@ -696,7 +868,7 @@ describe("Approval Engine Tests", () => {
         expect.objectContaining({
           proposalId: "proposal-test",
           workspaceId: "ws-test",
-          triggerReason: "eval.proposal.generated",
+          triggerReason: ApprovalTriggerReason.EVAL_PROPOSAL_GENERATED,
           riskLevel: "high",
           automationLevel: "L3",
         })

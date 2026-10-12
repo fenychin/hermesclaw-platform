@@ -275,7 +275,7 @@ function MembersSkeleton() {
   return (
     <div className="space-y-3">
       {[...Array(3)].map((_, i) => (
-        <div key={i} className="flex items-center gap-4 p-4 bg-card rounded-xl border border-border">
+        <div key={i} className="flex items-center gap-4 p-4 bg-card rounded-lg border border-border">
           <Skeleton className="size-10 rounded-full" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-32" />
@@ -314,20 +314,20 @@ export default function TeamPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="flex justify-between items-start border-b border-[#262626] pb-5 select-none">
+      <div className="flex justify-between items-start border-b border-border pb-5 select-none">
         <div className="space-y-1.5">
-          <div className="text-[#F5F5F5] text-2xl font-bold flex items-center gap-2">
-            <Users className="size-6 text-[#6D5EF9]" />
+          <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+            <Users className="size-6 text-brand" />
             团队与权限
           </div>
-          <p className="text-[#B3B3B3] text-sm">
+          <p className="text-muted-foreground text-sm">
             管理工作空间成员、角色与访问控制
           </p>
         </div>
         {canManage && (
           <Button
             onClick={() => setInviteOpen(true)}
-            className="h-10 px-4 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white rounded-[12px] font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+            className="h-10 px-4 bg-brand hover:bg-brand-muted text-brand-foreground rounded-lg font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <UserPlus className="size-4" />
             邀请成员
@@ -337,8 +337,8 @@ export default function TeamPage() {
 
       {/* 工作空间信息卡片 */}
       {workspace && (
-        <div className="flex items-center gap-4 mb-6 p-4 bg-card rounded-2xl border border-border">
-          <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-4 mb-6 p-4 bg-card rounded-lg border border-border">
+          <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <Shield className="size-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
@@ -365,7 +365,7 @@ export default function TeamPage() {
             <p className="text-sm">暂无成员</p>
           </div>
         ) : (
-          <div className="bg-card rounded-2xl border border-border overflow-hidden">
+          <div className="bg-card rounded-lg border border-border overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -402,10 +402,8 @@ export default function TeamPage() {
                         {/* OWNER 不可操作，当前用户自身不可操作 */}
                         {member.role !== "OWNER" && !isCurrentUser(member) && (
                           <DropdownMenu>
-                            <DropdownMenuTrigger>
-                              <Button variant="ghost" size="icon-sm">
-                                <MoreVertical className="size-4" />
-                              </Button>
+                            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />}>
+                              <MoreVertical className="size-4" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => setChangeRoleTarget(member)}>

@@ -1,62 +1,96 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import {
   Paperclip,
+  Plus,
   Mic,
-  AtSign,
   ArrowUp,
   Square,
   X,
   AlertCircle,
-  ChevronDown,
-  Sparkles,
-  Plus,
   Plug,
-  GitBranch,
-  Mail,
-  ShoppingBag,
+  Brain,
+  Store,
+  Sparkles,
 } from "lucide-react";
-import { useAgentStore } from "@/stores/agent-store";
-import type { Agent } from "@/types";
 import { toast } from "sonner";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
+import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
+import { detectAgentMention, applyAgentMention, type AgentMentionState } from "@/components/pages/new/agent-mention";
+import { AgentMentionPopover } from "@/components/pages/new/agent-mention-popover";
 
-// 模型配置由 page-client 默认路由，输入框不再暴露模型选择器
-
-interface ConnectedConnector {
-  id: string;
-  name: string;
-  category: string;
-  status?: string;
-  icon?: string;
-}
-
-/** 下拉弹窗类型（search 已迁出 —— 改为模式开关，参考 SearchModeStrip） */
-type DropdownType = "agent" | "plusMenu" | "connector" | null;
-
+/**
+ * 新话题核心输入组件（3 步闭环版）
+ * —— 简约居中：单一输入 + 底部工具栏（`+` 菜单 / 搜索模式 / 模型 / 语音 / 发送）
+ * —— `+` 按钮触发的二级菜单：上传文件或照片 / 连接器（= 智慧大脑连接器列表）
+ * —— 自动路由智能体（不再暴露 @ 选择器）；下拉菜单仅保留上传与连接器入口
+ * —— 底部面包屑（footerBreadcrumb）用于展示项目上下文：`本地 >> 项目名称 >>`
+ */
 interface UploadedFile {
   name: string;
   url: string;
   size: string;
   content?: string;
+  /** 图片文件的 base64 data URI（vision 直通用，Phase 3） */
+  dataUri?: string;
+}
+
+/** 发送时可携带的图片（base64 data URI），供后端多模态直通 */
+export interface ChatImagePart {
+  url: string; // data:image/...;base64,...
+}
+
+/** 读取图片尺寸（Phase 3：大图压缩判断用） */
+function getImageDimensions(dataUri: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => reject(new Error("图片解码失败"));
+    img.src = dataUri;
+  });
+}
+
+/**
+ * 压缩 data URI 图片：等比缩放到 maxSide，输出 JPEG q0.85。
+ * 用于 vision 直通前的客户端降采样（Phase 3）。
+ */
+async function compressImageDataUri(dataUri: string, maxSide: number): Promise<string> {
+  const dim = await getImageDimensions(dataUri);
+  const ratio = Math.min(1, maxSide / Math.max(dim.w, dim.h));
+  if (ratio >= 1) return dataUri;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(dim.w * ratio);
+  canvas.height = Math.round(dim.h * ratio);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUri;
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("图片解码失败"));
+    img.src = dataUri;
+  });
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  // 白底填充防止透明区域变黑
+  return canvas.toDataURL("image/jpeg", 0.85);
 }
 
 interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
-  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt） */
-  onSubmit?: (finalPrompt: string) => void;
+  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表；pluginSkillIds 为挂载插件对应 Skill ID；selectedSkillIds 为挂载的工作空间技能 ID） */
+  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => void;
   /**
-   * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式
+   * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
    */
-  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue) => void;
+  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => void;
   /** 停止流式输出回调 */
   onStop?: () => void;
   /** 是否正在流式接收中 */
@@ -65,18 +99,34 @@ interface CommandBoxProps {
   error?: string | null;
   /** 外部触发聚焦（值变化时 focus textarea） */
   focusKey?: number;
-  /** 触发智能体引导向导回调 */
-  onStartWizard?: (initialPrompt: string) => void;
   /** 动态输入框 Placeholder */
   placeholder?: string;
   /** 头部右侧额外渲染的元素（如模式标签） */
   headerExtra?: React.ReactNode;
+  /** 当前选中的模型 ID（受控） */
+  selectedModelId?: string;
+  /** 模型变更回调 */
+  onModelChange?: (modelId: string) => void;
+  /** 底部面包屑（如 `本地 >> 项目名称 >>`，渲染于输入框下边沿） */
+  footerBreadcrumb?: React.ReactNode;
+  /** 点击「+ → 动态浏览器」时回调（由 page-client / project-chat 透传，调 openLiveSession + openViewer） */
+  onOpenLiveBrowser?: () => void;
+  /** B 阶段双速路由：知识增强开关（L1 显式触发） */
+  deepMode?: boolean;
+  /** 知识增强变更回调 */
+  onDeepModeChange?: (enabled: boolean) => void;
+  /**
+   * @ 快捷调用智能体：用户在输入框输入 @ 选中某个智能体后回调。
+   * 页面层据此设置 activeAgentId，使后续消息结构化路由到该智能体
+   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @名称 前缀替换（装饰性）。
+   */
+  onPickAgent?: (agent: { id: string; name: string }) => void;
 }
 
 /**
  * 新话题核心输入组件
- * —— 支持文本输入、@智能体、#项目空间、/命令，
- *    流式对话中发送按钮切换为停止按钮，聚焦时带品牌光晕。
+ * —— 支持文本输入、附件上传、联网搜索模式、模型选择、流式发送。
+ *    智能体路由由后端按意图自动决策（@ 选择器已移除），结果导向优先。
  */
 export function CommandBox({
   value,
@@ -87,18 +137,120 @@ export function CommandBox({
   isStreaming = false,
   error = null,
   focusKey,
-  onStartWizard,
   placeholder,
   headerExtra,
+  selectedModelId,
+  onModelChange,
+  footerBreadcrumb,
+  onOpenLiveBrowser,
+  deepMode = false,
+  onDeepModeChange,
+  onPickAgent,
 }: CommandBoxProps) {
-  const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
 
   const [isFocused, setIsFocused] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<DropdownType>(null);
-  const [agentSearch, setAgentSearch] = useState("");
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+
+  // ── 本轮对话已勾选的连接器（= 注入上下文的连接器） ──
+  // 真实使用：未来随 submit 注入到 TaskEnvelope.connectorContext 字段
+  // 当前阶段：仅作 UI 状态展示，等待后端契约就绪后再串联
+  const [selectedConnectorIds, setSelectedConnectorIds] = useState<string[]>([]);
+  // Phase UX-7.2 修复：获取连接器名称映射，用于在 textarea 上方显示已选 chips
+  // 之前用户选了连接器后无视觉反馈，不知道是否选中
+  const [connectorNameMap, setConnectorNameMap] = useState<Record<string, { name: string; iconEmoji?: string }>>({});
+  const handleToggleConnector = useCallback((id: string) => {
+    setSelectedConnectorIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+    // 事件驱动拉取名称：toggle 时若该 id 名称未知，立即拉取（不在 effect 中 setState）
+    setConnectorNameMap((prev) => {
+      if (prev[id]) return prev; // 已有名称，跳过
+      // 异步拉取，不阻塞 UI
+      fetch("/api/connectors")
+        .then((res) => res.json())
+        .then((json) => {
+          if (!json?.success || !Array.isArray(json?.data)) return;
+          const found = json.data.find((c: { id: string }) => c.id === id);
+          if (found) {
+            setConnectorNameMap((p) => ({
+              ...p,
+              [id]: { name: found.name, iconEmoji: found.iconEmoji },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
+  }, []);
+
+  // ── 本轮对话已挂载的插件（skillId 列表 = + 菜单插件子菜单勾选项） ──
+  // 发送时以 pluginSkillIds 传给 /api/chat，后端注入完整 SKILL.md（P1 显式挂载通道）
+  const [selectedPluginIds, setSelectedPluginIds] = useState<string[]>([]);
+  // skillId → 插件名称/图标/信任分级 映射（chips 回显用，对齐连接器 UX-7.2 模式）
+  const [pluginNameMap, setPluginNameMap] = useState<
+    Record<string, { name: string; icon?: string; trust?: "trusted" | "community" }>
+  >({});
+  const handleTogglePlugin = useCallback((skillId: string) => {
+    setSelectedPluginIds((prev) =>
+      prev.includes(skillId) ? prev.filter((x) => x !== skillId) : [...prev, skillId],
+    );
+    // 事件驱动拉取名称：toggle 时若该 skillId 名称未知，立即拉取（不在 effect 中 setState）
+    setPluginNameMap((prev) => {
+      if (prev[skillId]) return prev;
+      fetch("/api/plugins/external")
+        .then((res) => res.json())
+        .then((json) => {
+          const list = json?.data?.plugins;
+          if (!Array.isArray(list)) return;
+          const found = list.find((p: { skillId?: string | null }) => p.skillId === skillId);
+          if (found) {
+            setPluginNameMap((p) => ({
+              ...p,
+              [skillId]: {
+                name: found.name,
+                icon: found.icon,
+                trust: found.trust?.trust,
+              },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
+  }, []);
+
+  // ── 本轮对话已挂载的工作空间技能（id 列表 = + 菜单技能子菜单勾选项） ──
+  // 发送时以 selectedSkillIds 传给 /api/chat，后端注入完整 SKILL.md（独立于插件的技能挂载通道）
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  // id → 技能名称/来源 映射（chips 回显用）
+  const [skillNameMap, setSkillNameMap] = useState<Record<string, { name: string; sourceLabel?: string }>>({});
+  const handleToggleSkill = useCallback((skillId: string) => {
+    setSelectedSkillIds((prev) =>
+      prev.includes(skillId) ? prev.filter((x) => x !== skillId) : [...prev, skillId],
+    );
+    setSkillNameMap((prev) => {
+      if (prev[skillId]) return prev;
+      fetchWithWorkspace("/api/skills/list")
+        .then((res) => res.json())
+        .then((json) => {
+          const list = json?.data?.skills;
+          if (!Array.isArray(list)) return;
+          const found = list.find((s: { id?: string }) => s.id === skillId);
+          if (found) {
+            setSkillNameMap((sm) => ({
+              ...sm,
+              [skillId]: { name: found.name, sourceLabel: found.sourceLabel },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
+  }, []);
 
   // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
   // 嗅探态（pure derived）：从 value 实时计算 detectSearchIntent(value)
@@ -106,12 +258,12 @@ export function CommandBox({
   // searchMode：一级 + 精细 + depth 三件套，由 SearchModeStrip 维护
   const searchDetection = useMemo(() => detectSearchIntent(value), [value]);
   const [searchModeEnabled, setSearchModeEnabled] = useState(false);
-  const [userSearchMode, setUserSearchMode] =  useState<SearchModeValue>({
+  const [userSearchMode, setUserSearchMode] = useState<SearchModeValue>({
     primary: "search",
     depth: "standard",
   });
 
-  // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」
+  // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」；深度研究 → 「深度研究 + 深入」
   // 仅在激活时生效，避免与用户主动配置打架；使用 useMemo 派生，避免在 effect 中 setState
   const searchMode = useMemo<SearchModeValue>(() => {
     if (!searchModeEnabled) return userSearchMode;
@@ -119,6 +271,11 @@ export function CommandBox({
       return userSearchMode.fine === "direct_url_fetch" && userSearchMode.depth === "quick"
         ? userSearchMode
         : { ...userSearchMode, fine: "direct_url_fetch", depth: "quick" };
+    }
+    if (searchDetection.kind === "deep_research") {
+      return userSearchMode.primary === "deep_research" && userSearchMode.depth === "deep"
+        ? userSearchMode
+        : { ...userSearchMode, primary: "deep_research", depth: "deep" };
     }
     if (searchDetection.kind === "keyword") {
       return !userSearchMode.fine && userSearchMode.depth === "standard"
@@ -130,26 +287,52 @@ export function CommandBox({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // ── @ 快捷调用智能体（mention 状态机） ──
+  // mention：光标处活跃的 @ token（详见 ./agent-mention.ts 触发规则）
+  // ref 镜像：键盘选中发生在 document 捕获监听器内，须绕开闭包过期读最新值
+  const [mention, setMention] = useState<AgentMentionState | null>(null);
+  const mentionRef = useRef<AgentMentionState | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+  const updateMention = useCallback((next: AgentMentionState | null) => {
+    mentionRef.current = next;
+    setMention(next);
+  }, []);
+
+  // 从 DOM 同步 mention 状态（onChange / onSelect / 光标移动后调用，幂等）
+  const syncMention = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    updateMention(detectAgentMention(el.value, el.selectionStart ?? el.value.length));
+  }, [updateMention]);
+
+  // 选中智能体：@token → `@名称 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
+  const handleMentionPick = useCallback(
+    (agent: { id: string; name: string }) => {
+      const m = mentionRef.current;
+      if (!m) return;
+      const { value: nextValue, caret } = applyAgentMention(valueRef.current, m, agent.name);
+      onChange(nextValue);
+      updateMention(null);
+      // 受控值提交后回填光标到替换文本末尾
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
+      onPickAgent?.(agent);
+    },
+    [onChange, onPickAgent, updateMention],
+  );
+
+
   // 已上传附件状态 (不展现在 textarea 内部，以 tag 形式在上方独立展现)
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
-
-  // 已关联连接器状态
-  const [connectedConnectors, setConnectedConnectors] = useState<ConnectedConnector[]>([]);
-  const [connectors, setConnectors] = useState<ConnectedConnector[]>([]);
-  const [connectorLoading, setConnectorLoading] = useState(false);
-
-  const loadConnectors = () => {
-    setConnectorLoading(true);
-    fetch("/api/brain/connectors")
-      .then((r) => r.json())
-      .then((res) => {
-        setConnectors(res.data?.connectors || []);
-      })
-      .catch(() => {})
-      .finally(() => {
-        setConnectorLoading(false);
-      });
-  };
+  /** 拖拽悬停高亮（Phase 3：拖拽文件直传） */
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // ---- 自动调整 textarea 高度 ----
   const autoResize = useCallback(() => {
@@ -172,116 +355,54 @@ export function CommandBox({
     }
   }, [focusKey]);
 
-  // ---- 点击外部关闭下拉弹窗 ----
-  useEffect(() => {
-    if (!activeDropdown) return;
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current?.contains(e.target as Node)) return;
-      setActiveDropdown(null);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [activeDropdown]);
-
-  // ---- 在光标位置插入文本 ----
-  const insertAtCursor = (text: string) => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const before = value.slice(0, start);
-    const after = value.slice(end);
-    const newValue = `${before}${text} ${after}`;
-    onChange(newValue);
-    // 恢复焦点并将光标放到插入文本后
-    requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + text.length + 1;
-      el.setSelectionRange(pos, pos);
-    });
-  };
-
-  // ---- 监听输入框变化 ----
-  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    onChange(val);
-
-    const selectionStart = e.target.selectionStart;
-    const beforeCursor = val.slice(0, selectionStart);
-    const match = beforeCursor.match(/@(\S*)$/);
-    if (match) {
-      setActiveDropdown("agent");
-      setAgentSearch(match[1] || "");
-      if (storeAgents.length === 0 && !agentLoading) {
-        loadAgents();
-      }
-    } else {
-      if (activeDropdown === "agent") {
-        setActiveDropdown(null);
-      }
-    }
-  };
-
-  // ---- 点击 AtSign 按钮 ----
-  const handleAtClick = () => {
-    insertAtCursor("@");
-    setActiveDropdown("agent");
-    if (storeAgents.length === 0 && !agentLoading) {
-      loadAgents();
-    }
-  };
-
-  // ---- 选择智能体 ----
-  const selectAgent = (agent: Agent) => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const before = value.slice(0, start);
-    const after = value.slice(start);
-    const lastAtIdx = before.lastIndexOf("@");
-    if (lastAtIdx !== -1) {
-      const newValue = `${before.slice(0, lastAtIdx)}@${agent.name} ${after}`;
-      onChange(newValue);
-      requestAnimationFrame(() => {
-        el.focus();
-        const pos = lastAtIdx + agent.name.length + 2;
-        el.setSelectionRange(pos, pos);
-      });
-    } else {
-      insertAtCursor(`@${agent.name}`);
-    }
-    setActiveDropdown(null);
-    setAgentSearch("");
-  };
-
   // ---- 最终拼接并发送 ----
   const handleSendPrompt = useCallback(() => {
     if (!value.trim() || isStreaming) return;
-    let finalPrompt = value.trim();
+    const cleanPrompt = value.trim();
+    let filesContextForSystem = "";
+    let filesContextForUser = "";
+
     if (uploadedFiles.length > 0) {
-      const filesContext = uploadedFiles.map(file => {
-        let text = `[📎 关联文件: ${file.name} (${file.size})](${file.url})`;
+      // 用于用户气泡展示：仅显示文件名和大小标记
+      filesContextForUser = uploadedFiles.map(file => {
+        return `[📎 关联文件: ${file.name} (${file.size})](${file.url})`;
+      }).join("\n\n");
+
+      // 用于系统 prompt 注入：包含文件完整内容
+      filesContextForSystem = uploadedFiles.map(file => {
+        let text = `文件名称: ${file.name}\n文件路径: ${file.url}\n`;
         if (file.content) {
-          text += `\n\`\`\`\n${file.content}\n\`\`\``;
+          text += `文件内容:\n\`\`\`\n${file.content}\n\`\`\``;
         }
         return text;
       }).join("\n\n");
-      finalPrompt = `${finalPrompt}\n\n${filesContext}`;
     }
-    if (connectedConnectors.length > 0) {
-      const connContext = `[🔌 关联连接器: ${connectedConnectors.map(c => `${c.name} (${c.category})`).join(", ")}]`;
-      finalPrompt = `${finalPrompt}\n\n${connContext}`;
-    }
-    // 搜索模式激活 → 走 onSearchSubmit（page-client 派发搜索后再走对话）
+
+    // Phase 3：图片附件以 data URI 收集，随消息多模态直通（上限 4 张）
+    const imageParts: ChatImagePart[] = uploadedFiles
+      .filter((f) => f.dataUri)
+      .slice(0, 4)
+      .map((f) => ({ url: f.dataUri! }));
+
+    const userPrompt = filesContextForUser ? `${cleanPrompt}\n\n${filesContextForUser}` : cleanPrompt;
+
+    // 搜索模式激活或用户已选择非默认搜索模式 → 走 onSearchSubmit
     // 否则 → 走 onSubmit（标准对话流）
-    if (searchModeEnabled) {
-      onSearchSubmit?.(finalPrompt, searchMode);
+    // 修复：用户选择"深度研究"等模式后 setSearchModeEnabled(false) 关闭了下拉面板，
+    //   但 userSearchMode.primary 仍为 "deep_research"。之前只检查 searchModeEnabled，
+    //   导致深度研究不被触发，走了 onSubmit → handleSend → LLM 回答。
+    //   现在额外检查 searchMode.primary，确保用户选择的非默认模式能正确触发搜索路径。
+    const shouldUseSearchPath = searchModeEnabled || searchMode.primary !== "search";
+    if (shouldUseSearchPath) {
+      onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
-      onSubmit?.(finalPrompt);
+      // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
+      // pluginSkillIds：+ 菜单勾选的挂载插件（后端注入完整 SKILL.md）
+      // selectedSkillIds：+ 菜单勾选的工作空间技能（后端注入完整 SKILL.md）
+      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts, selectedPluginIds, selectedSkillIds);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
-    setConnectedConnectors([]); // 发送后清空已连接连接器
-  }, [value, isStreaming, uploadedFiles, connectedConnectors, onSubmit, onSearchSubmit, searchModeEnabled, searchMode]);
+  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds, selectedPluginIds, selectedSkillIds]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -293,15 +414,33 @@ export function CommandBox({
   };
 
   // ---- 文件上传（真实上传到服务端） ----
-  const handleFileUpload = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Phase 3：抽取共用函数，供文件选择 / 粘贴 / 拖拽三个入口复用
+  const uploadAndAttachFile = useCallback(async (file: File) => {
     const fileName = file.name;
     const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+    const isImage = file.type.startsWith("image/");
+
+    // 图片先在本地读取 base64 data URI（vision 直通用，不增加服务端往返）。
+    // 大图自动降采样压缩（>1.5MB 或最长边 >2048px → JPEG q0.85），
+    // 控制请求体体积并降低多模态模型 token 消耗
+    let dataUri: string | undefined;
+    if (isImage) {
+      try {
+        let rawDataUri = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(new Error("读取图片失败"));
+          reader.readAsDataURL(file);
+        });
+        const dim = await getImageDimensions(rawDataUri);
+        if (file.size > 1.5 * 1024 * 1024 || Math.max(dim.w, dim.h) > 2048) {
+          rawDataUri = await compressImageDataUri(rawDataUri, 2048);
+        }
+        dataUri = rawDataUri;
+      } catch {
+        dataUri = undefined;
+      }
+    }
 
     // 1. 上传文件到服务端（含自动文本提取）
     const toastId = toast.loading(`上传中: ${fileName}…`);
@@ -341,9 +480,10 @@ export function CommandBox({
         name: fileName,
         url: uploaded.url,
         size: `${sizeMB}MB`,
-        content: extracted?.ok && extracted.content ? extracted.content : undefined
+        content: extracted?.ok && extracted.content ? extracted.content : undefined,
+        dataUri,
       }]);
-      toast.success(`已成功上传并关联知识库: ${fileName}`);
+      toast.success(isImage ? `已上传图片并完成识别: ${fileName}` : `已成功上传并关联知识库: ${fileName}`);
     } catch (err) {
       toast.dismiss(toastId);
       toast.error("文件上传失败", {
@@ -353,11 +493,57 @@ export function CommandBox({
       setUploadedFiles(prev => [...prev, {
         name: fileName,
         url: "#",
-        size: `${sizeMB}MB`
+        size: `${sizeMB}MB`,
+        dataUri,
       }]);
     }
+  }, []);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadAndAttachFile(file);
     e.target.value = "";
   };
+
+  // ---- 粘贴图片直传（Phase 3：截图粘贴后自动上传识别） ----
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void uploadAndAttachFile(new File([file], file.name || `paste-${Date.now()}.png`, { type: item.type }));
+        }
+        return; // 只处理第一张粘贴图片
+      }
+    }
+  }, [uploadAndAttachFile]);
+
+  // ---- 拖拽图片/文件直传（Phase 3） ----
+  const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    const files = e.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    // 最多取前 4 个文件
+    for (const file of Array.from(files).slice(0, 4)) {
+      void uploadAndAttachFile(file);
+    }
+  }, [uploadAndAttachFile]);
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  }, []);
 
   // ---- 语音录入占位：当前仅提示开发中 ----
   const toggleRecording = () => {
@@ -365,19 +551,6 @@ export function CommandBox({
       description: "下一版本将接入专业级 AI 语音大模型，提供精准的高速语音解析。",
     });
   };
-
-  // ---- 筛选列表（从 store 获取，首开下拉时自动触发加载） ----
-  const agentLoading = useAgentStore((s) => s.loading);
-  const storeAgents = useAgentStore((s) => s.agents);
-  const loadAgents = useAgentStore((s) => s.loadAgents);
-
-  const filteredAgents = storeAgents.filter(
-    (a) =>
-      (a.status === "running" || a.status === "idle") &&
-      (!agentSearch ||
-        a.name.toLowerCase().includes(agentSearch.toLowerCase()) ||
-        a.role.includes(agentSearch)),
-  );
 
   // ---- 聚焦光晕 ----
   const ringClass = isFocused
@@ -392,175 +565,21 @@ export function CommandBox({
       initial={{ y: 16, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
       className={cn(
-        "bg-card rounded-2xl border p-4 transition-all relative",
+        "bg-card rounded-lg border p-4 transition-all relative",
         ringClass,
+        isDragOver && "ring-2 ring-primary/50 border-primary/40",
       )}
     >
-      {/* Popover 下拉菜单 */}
-      <AnimatePresence>
-        {activeDropdown === "agent" && (
-          <Popover>
-            <div className="p-2 border-b border-border bg-muted/20">
-              <input
-                type="text"
-                value={agentSearch}
-                onChange={(e) => setAgentSearch(e.target.value)}
-                placeholder="搜索智能体..."
-                className="w-full bg-background border border-border rounded px-2 py-1 text-xs outline-none text-foreground"
-                autoFocus
-              />
-            </div>
-            <div className="max-h-60 overflow-y-auto p-1">
-              {agentLoading ? (
-                <div className="text-xs text-muted-foreground p-3 text-center">加载中...</div>
-              ) : filteredAgents.length === 0 ? (
-                <div className="text-xs text-muted-foreground p-3 text-center">未找到智能体</div>
-              ) : (
-                filteredAgents.map((agent) => (
-                  <button
-                    key={agent.id}
-                    onClick={() => selectAgent(agent)}
-                    className="w-full flex items-center justify-between p-2 hover:bg-accent rounded-lg text-left text-xs transition-colors"
-                  >
-                    <div className="flex flex-col">
-                      <span className="font-medium text-foreground">{agent.name}</span>
-                      <span className="text-[10px] text-muted-foreground">{agent.role}</span>
-                    </div>
-                    <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
-                      {agent.industryId === "foreign-trade" ? "外贸" : "自定义"}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </Popover>
-        )}
-        {activeDropdown === "plusMenu" && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute bottom-[44px] left-4 w-48 bg-popover border border-border rounded-xl shadow-2xl z-50 overflow-hidden py-1"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDropdown(null);
-                handleFileUpload();
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors"
-            >
-              <Paperclip className="size-3.5 text-muted-foreground" />
-              <span>添加文件或照片</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDropdown("connector");
-                loadConnectors();
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors cursor-pointer"
-            >
-              <Plug className="size-3.5 text-muted-foreground" />
-              <span>添加连接器</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDropdown(null);
-                router.push("/foreign-trade");
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors"
-            >
-              <GitBranch className="size-3.5 text-muted-foreground" />
-              <span>添加工作流</span>
-            </button>
-          </motion.div>
-        )}
-        {activeDropdown === "connector" && (
-          <Popover>
-            <div className="p-2 border-b border-border bg-muted/20 flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">一键绑定连接器</span>
-              {connectorLoading && <span className="text-[10px] text-muted-foreground animate-pulse">加载中...</span>}
-            </div>
-            <div className="max-h-60 overflow-y-auto p-1">
-              {connectorLoading && connectors.length === 0 ? (
-                <div className="text-xs text-muted-foreground p-3 text-center">加载中...</div>
-              ) : connectors.length === 0 ? (
-                <div className="text-xs text-muted-foreground p-3 text-center">暂无可用连接器</div>
-              ) : (
-                connectors.map((conn) => {
-                  const isAlreadyConnected = connectedConnectors.some(c => c.id === conn.id);
-                  const ConnIcon = conn.category === "email" ? Mail : conn.category === "ecommerce" ? ShoppingBag : Plug;
-                  return (
-                    <button
-                      key={conn.id}
-                      type="button"
-                      disabled={isAlreadyConnected}
-                      onClick={async () => {
-                        // 1. 确定连接器真实可用（已配置授权）
-                        if (conn.status !== "active" && conn.status !== "connected") {
-                          toast.error(`连接失败：该连接器尚未配置，请先前往【智慧大脑】连接器管理页完成配置授权。`);
-                          return;
-                        }
-
-                        // 2. 静默发送 PATCH 激活请求
-                        try {
-                          await fetch("/api/brain/connectors", {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ id: conn.id, status: "active" })
-                          });
-                        } catch {
-                          // 异常降级
-                        }
-                        
-                        // 3. 加入已连接状态并关闭
-                        setConnectedConnectors(prev => [...prev, {
-                          id: conn.id,
-                          name: conn.name,
-                          category: conn.category || "other",
-                          status: conn.status
-                        }]);
-                        toast.success(`已成功连接：${conn.name}`);
-                        setActiveDropdown(null);
-                      }}
-                      className={cn(
-                        "w-full flex items-center justify-between p-2 rounded-lg text-left text-xs transition-colors",
-                        isAlreadyConnected 
-                          ? "opacity-50 bg-accent/20 cursor-not-allowed" 
-                          : "hover:bg-accent cursor-pointer"
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <ConnIcon className="size-3.5 text-muted-foreground" />
-                        <div className="flex flex-col">
-                          <span className="font-medium text-foreground">{conn.name}</span>
-                          <span className="text-[10px] text-muted-foreground">{conn.category || "其它"}</span>
-                        </div>
-                      </div>
-                      {isAlreadyConnected ? (
-                        <span className="text-[10px] text-success font-medium">已添加</span>
-                      ) : (conn.status !== "active" && conn.status !== "connected") ? (
-                        <span className="text-[10px] text-warning bg-warning/10 px-1.5 py-0.5 rounded font-medium">
-                          未配置授权
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
-                          一键连接
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </Popover>
-        )}
-      </AnimatePresence>
-
+      {/* 拖拽覆盖提示 */}
+      {isDragOver && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-background/80 text-sm text-hint pointer-events-none">
+          松开以添加文件（图片将自动识别）
+        </div>
+      )}
       {/* 顶部提示行 */}
       {headerExtra && (
         <div className="flex items-center justify-end mb-2 select-none">
@@ -590,14 +609,119 @@ export function CommandBox({
         </div>
       )}
 
+      {/* Phase UX-7.2 修复：已选连接器 chips 反馈
+          之前用户选了连接器后 textarea 上方无任何视觉反馈，不知道是否选中 */}
+      {selectedConnectorIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-connectors-chips">
+          {selectedConnectorIds.map((id) => {
+            const info = connectorNameMap[id];
+            return (
+              <div
+                key={`conn-${id}`}
+                className="flex items-center gap-1.5 bg-primary/10 text-xs px-2.5 py-1 rounded-lg border border-primary/30 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Plug className="size-3 text-primary shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.iconEmoji ? `${info.iconEmoji} ` : ""}{info?.name ?? id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleConnector(id)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="移除连接器"
+                  aria-label={`移除连接器 ${info?.name ?? id}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 已挂载插件 chips 回馈（对齐连接器 UX-7.2 模式：勾选后立即可见） */}
+      {selectedPluginIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-plugins-chips">
+          {selectedPluginIds.map((skillId) => {
+            const info = pluginNameMap[skillId];
+            return (
+              <div
+                key={`plugin-${skillId}`}
+                className="flex items-center gap-1.5 bg-brand/10 text-xs px-2.5 py-1 rounded-lg border border-brand/30 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Store className="size-3 text-brand shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.icon ? `${info.icon} ` : ""}{info?.name ?? "插件"}
+                </span>
+                {info?.trust === "community" && (
+                  <span className="text-[9px] text-muted-foreground bg-muted/50 border border-border/60 rounded-full px-1 py-px shrink-0">
+                    未验证
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTogglePlugin(skillId)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="取消挂载插件"
+                  aria-label={`取消挂载插件 ${info?.name ?? skillId}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 已挂载技能 chips 回馈（对齐插件/连接器 UX） */}
+      {selectedSkillIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-skills-chips">
+          {selectedSkillIds.map((skillId) => {
+            const info = skillNameMap[skillId];
+            return (
+              <div
+                key={`skill-${skillId}`}
+                className="flex items-center gap-1.5 bg-brand/10 text-xs px-2.5 py-1 rounded-lg border border-brand/25 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Sparkles className="size-3 text-brand shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.name ?? "技能"}
+                </span>
+                {info?.sourceLabel && (
+                  <span className="text-[9px] text-brand bg-brand/10 border border-brand/20 rounded-full px-1 py-px shrink-0">
+                    {info.sourceLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleToggleSkill(skillId)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="取消挂载技能"
+                  aria-label={`取消挂载技能 ${info?.name ?? skillId}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <textarea
         ref={textareaRef}
         value={value}
-        onChange={handleTextareaChange}
+        onChange={(e) => {
+          onChange(e.target.value);
+          // DOM 值/光标已更新，立即同步 @ mention 状态（含粘贴 @ 触发场景）
+          syncMention();
+        }}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={handleKeyDown}
-        placeholder={placeholder || "输入需求、粘贴询盘、@调用智能体…"}
+        onPaste={handlePaste}
+        // onSelect 在光标移动（点击/方向键）时同样触发：光标离开 @ token 即关闭浮层
+        onSelect={syncMention}
+        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（输入 @ 调用智能体，点 + 附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(
@@ -609,33 +733,71 @@ export function CommandBox({
         )}
       />
 
+      {/* @ 快捷调用智能体：向上展开的选择浮层（输入 @ 触发，Esc / 光标离开 token 关闭） */}
+      <AnimatePresence>
+        {mention && (
+          <AgentMentionPopover
+            anchorRef={textareaRef}
+            query={mention.query}
+            onSelect={handleMentionPick}
+            onClose={() => updateMention(null)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* 底部工具栏 */}
       <div className="flex items-center justify-between mt-2">
-        {/* 左侧图标按钮组 */}
+        {/* 左侧：+ 下拉菜单（上传 / 连接器）+ 联网搜索 */}
         <div className="flex items-center gap-1">
-          {/* 上传附件的 + 号下拉菜单触发器 */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveDropdown(activeDropdown === "plusMenu" ? null : "plusMenu");
-            }}
-            className={cn(
-              "text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors cursor-pointer",
-              activeDropdown === "plusMenu" && "text-primary bg-primary/10"
-            )}
-            title="添加内容"
-          >
-            <Plus className="size-4" />
-          </button>
+          {/* + 触发的二级下拉菜单
+              - 一级：上传文件或照片 / 连接器（hover 展开子菜单 = 智慧大脑连接器列表）
+              - 详见 ./add-menu-popover.tsx */}
+          <div className="relative">
+            <button
+              ref={addBtnRef}
+              type="button"
+              onClick={() => setAddMenuOpen((v) => !v)}
+              data-testid="add-menu-btn"
+              aria-label="附件与连接器"
+              aria-expanded={addMenuOpen}
+              className={cn(
+                "size-7 flex items-center justify-center rounded-full transition-colors",
+                "text-hint hover:text-foreground hover:bg-accent",
+                addMenuOpen && "bg-accent text-foreground",
+              )}
+              title="附件与连接器"
+            >
+              <Plus className="size-4" />
+            </button>
+            <AnimatePresence>
+              {addMenuOpen && (
+                <AddMenuDropdown
+                  anchorRef={addBtnRef}
+                  onPickFile={() => fileInputRef.current?.click()}
+                  onClose={() => setAddMenuOpen(false)}
+                  selectedConnectorIds={selectedConnectorIds}
+                  onToggleConnector={handleToggleConnector}
+                  selectedPluginIds={selectedPluginIds}
+                  onTogglePlugin={handleTogglePlugin}
+                  selectedSkillIds={selectedSkillIds}
+                  onToggleSkill={handleToggleSkill}
+                  onOpenLiveBrowser={() => {
+                    onOpenLiveBrowser?.();
+                  }}
+                />
+              )}
+            </AnimatePresence>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
             onChange={handleFileChange}
+            accept="image/png,image/jpeg,image/webp,image/bmp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.md,.json"
             className="hidden"
             aria-hidden="true"
           />
 
-          {/* 联网搜索 —— 单层下拉菜单（参考图 1）
+          {/* 联网搜索 —— 单层下拉菜单
               - 嗅探态（detectSearchIntent 命中）→ Globe 文字 + 浅底
               - 激活态（用户点击）→ 持续高亮
               - 菜单展开 4 个一级 mode，点击即选中并关闭 */}
@@ -667,11 +829,9 @@ export function CommandBox({
                 const m = getActiveSearchMode(searchMode.primary);
                 const Icon = m.icon;
                 return (
-                  <>
-                    <Icon className="size-3.5" />
-                    <span>{m.label}</span>
-                    <ChevronDown className="size-3" />
-                  </>
+                  // 修复 v2：最小化触发图标，移除 ChevronDown 与 label，
+                  // 仅保留 Icon + tooltip。SearchModeDropdown 保持不动（用户点击后瞬时下拉选择）。
+                  <Icon className="size-3.5" />
                 );
               })()}
             </button>
@@ -691,60 +851,48 @@ export function CommandBox({
               )}
             </AnimatePresence>
           </div>
-
-          {/* 调用智能体 */}
-          <button
-            type="button"
-            onClick={handleAtClick}
-            className={cn(
-              "text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors",
-              activeDropdown === "agent" && "text-primary bg-primary/10"
-            )}
-            title="调用智能体"
-          >
-            <AtSign className="size-4" />
-          </button>
-
-          {/* 已连接连接器列表 (渲染在 @ 按钮后面) */}
-          {connectedConnectors.length > 0 && (
-            <div className="flex items-center gap-1.5 ml-2">
-              {connectedConnectors.map((conn, idx) => {
-                const ConnIcon = conn.category === "email" ? Mail : conn.category === "ecommerce" ? ShoppingBag : Plug;
-                return (
-                  <div key={`conn-${idx}`} className="flex items-center gap-1.5 bg-[#222222]/90 text-[10px] px-2.5 py-1 rounded-lg border border-border text-foreground select-none max-w-[150px] shrink-0 shadow-sm">
-                    <ConnIcon className="size-3 text-muted-foreground shrink-0" />
-                    <span className="truncate max-w-[80px] font-medium text-foreground/90">{conn.name}</span>
-                    <span className="text-[8px] bg-accent text-muted-foreground px-1 rounded shrink-0 scale-90 origin-center">已连接</span>
-                    <button
-                      type="button"
-                      onClick={() => setConnectedConnectors(prev => prev.filter((_, i) => i !== idx))}
-                      className="text-muted-foreground hover:text-danger transition-colors ml-0.5 shrink-0"
-                      title="断开连接"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-
-
         </div>
 
-        {/* 右侧：模型选择器 + 语音输入 + 发送 / 停止按钮 */}
+        {/* 右侧：模型选择器（语音左侧，参考图 1）+ 语音输入 + 发送 / 停止按钮 */}
         <div className="flex items-center gap-2">
+          {/* B 阶段双速路由：知识增强开关（L1 显式触发） */}
+          {onDeepModeChange && (
+            <button
+              type="button"
+              onClick={() => onDeepModeChange(!deepMode)}
+              disabled={isStreaming}
+              className={cn(
+                "inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors shrink-0",
+                deepMode
+                  ? "bg-primary/10 text-primary border border-primary/30"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent",
+              )}
+              title={deepMode ? "知识增强已开启：知识库 + 证据增强" : "开启知识增强"}
+            >
+              <Brain className="size-3.5" />
+              <span className="hidden sm:inline">知识增强</span>
+            </button>
+          )}
 
-          {/* 语音输入按钮（置于中间，突出重要性） */}
+          {/* 模型选择器（参考图 1 布局：置于语音图标左侧） */}
+          {selectedModelId !== undefined && onModelChange && (
+            <ModelSelectorInline
+              value={selectedModelId}
+              onChange={onModelChange}
+              disabled={isStreaming}
+            />
+          )}
+
+          {/* 语音输入按钮 */}
           <button
             type="button"
             onClick={toggleRecording}
             className={cn(
-              "size-8 flex items-center justify-center rounded-lg transition-colors shrink-0",
+              "size-8 flex items-center justify-center rounded-full transition-colors shrink-0",
               "text-hint hover:text-foreground hover:bg-accent",
             )}
             title="语音输入"
+            aria-label="语音输入"
           >
             <Mic className="size-4" />
           </button>
@@ -752,7 +900,7 @@ export function CommandBox({
           {isStreaming ? (
             <Button
               size="icon"
-              className="size-8 rounded-lg bg-danger hover:bg-danger/80 text-primary-foreground"
+              className="size-8 rounded-full bg-danger hover:bg-danger/80 text-primary-foreground"
               onClick={onStop}
               title="停止生成"
             >
@@ -761,7 +909,7 @@ export function CommandBox({
           ) : (
             <Button
               size="icon"
-              className="size-8 rounded-lg bg-primary hover:bg-primary/80 text-primary-foreground"
+              className="size-8 rounded-full bg-primary hover:bg-primary/80 text-primary-foreground"
               disabled={!canSend}
               onClick={handleSendPrompt}
               title="发送"
@@ -771,6 +919,13 @@ export function CommandBox({
           )}
         </div>
       </div>
+
+      {/* 底部面包屑 —— 输入框下边沿项目上下文引导（如 `本地 >> 项目名称 >>`） */}
+      {footerBreadcrumb && (
+        <div className="mt-3 -mx-4 -mb-4 px-4 py-2.5 border-t border-border/60 rounded-b-2xl bg-accent/10 select-none">
+          {footerBreadcrumb}
+        </div>
+      )}
 
       {/* 错误提示条 */}
       <AnimatePresence>
@@ -787,52 +942,6 @@ export function CommandBox({
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* 新建智能体入口底座 */}
-      {onStartWizard && (
-        <div className={cn(
-          "border-t border-border/60 mt-4 pt-3 mx-[-16px] mb-[-16px] px-4 py-2.5 bg-accent/10 rounded-b-2xl",
-          "flex items-center justify-between text-xs select-none"
-        )}>
-          <button
-            type="button"
-            onClick={() => onStartWizard(value)}
-            className="text-[10px] font-semibold text-primary hover:text-white bg-primary/10 hover:bg-primary border border-primary/30 rounded-lg px-2.5 py-1 flex items-center gap-1 transition-all shadow-sm shrink-0"
-          >
-            <Sparkles className="size-3" />
-            <span>新建智能体</span>
-          </button>
-        </div>
-      )}
-
-    </motion.div>
-  );
-}
-
-
-
-// ============================================================
-// 微型 Popover 组件
-// ============================================================
-
-interface PopoverProps {
-  children: React.ReactNode;
-}
-
-/**
- * 命令框下拉弹窗
- * —— 从底部工具栏向上弹出，含搜索与列表
- */
-function Popover({ children }: PopoverProps) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 8, scale: 0.96 }}
-      transition={{ duration: 0.15, ease: "easeOut" }}
-      className="absolute bottom-full left-0 mb-2 w-64 bg-popover border border-border rounded-xl shadow-2xl z-50 overflow-hidden"
-    >
-      {children}
     </motion.div>
   );
 }

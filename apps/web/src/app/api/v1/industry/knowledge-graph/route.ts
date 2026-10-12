@@ -5,7 +5,7 @@
  * 前端 P3 初始化时拉取（最大 500 节点），后续通过 SSE 差量更新。
  */
 import { NextRequest } from "next/server"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, UnauthorizedError } from "@/lib/workspace"
 import { getKnowledgeGraph } from "@/lib/server/industry-intel-service"
 import { ApiResponse } from "@/lib/server/api-response"
 import { logger } from "@/lib/logger"
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     return ApiResponse.ok(graph)
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("[knowledge-graph] 获取失败", {
       error: error instanceof Error ? error.message : String(error),
     })

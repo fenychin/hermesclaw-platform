@@ -23,6 +23,7 @@ import {
   EventStreamStatusBadge,
   useEventStreamStatus,
 } from "@/components/common/evidence-badges";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface SessionItem {
   sessionId: string;
@@ -107,7 +108,7 @@ export default function SessionsPage() {
   }>({
     queryKey: ["workspace-sessions"],
     queryFn: async () => {
-      const res = await fetch("/api/sessions/list");
+      const res = await fetchWithWorkspace("/api/sessions/list");
       if (!res.ok) throw new Error("获取会话列表失败");
       const json = await res.json();
       return json.data;
@@ -139,7 +140,7 @@ export default function SessionsPage() {
               size="sm"
               onClick={() => refetch()}
               disabled={isLoading || isRefetching}
-              className="rounded-xl gap-1.5 h-9"
+              className="rounded-md gap-1.5 h-9"
             >
               <RefreshCw
                 className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`}
@@ -154,7 +155,7 @@ export default function SessionsPage() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="bg-card/40 border border-border/40 rounded-xl p-4 flex items-center justify-between"
+                className="bg-card border border-border/40 rounded-lg p-4 flex items-center justify-between"
               >
                 <div className="space-y-2">
                   <Skeleton className="h-4 w-32" />
@@ -165,7 +166,7 @@ export default function SessionsPage() {
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-16 bg-card/20 border border-dashed border-border rounded-2xl flex flex-col items-center justify-center gap-4">
+          <div className="text-center py-16 bg-card/20 border border-dashed border-border rounded-lg flex flex-col items-center justify-center gap-4">
             <div className="size-12 rounded-full bg-muted/40 flex items-center justify-center text-muted-foreground">
               <Activity className="size-5 text-danger/60" />
             </div>
@@ -180,7 +181,7 @@ export default function SessionsPage() {
             <Button
               size="sm"
               onClick={() => refetch()}
-              className="rounded-xl gap-1.5 mt-2"
+              className="rounded-md gap-1.5 mt-2"
             >
               <RefreshCw className="size-3.5" />
               重试
@@ -190,7 +191,7 @@ export default function SessionsPage() {
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="text-center py-16 bg-card/20 border border-dashed border-border rounded-2xl flex flex-col items-center justify-center gap-4"
+            className="text-center py-16 bg-card/20 border border-dashed border-border rounded-lg flex flex-col items-center justify-center gap-4"
           >
             <EmptyState
               icon={MessagesSquare}
@@ -200,7 +201,7 @@ export default function SessionsPage() {
             <Button
               size="sm"
               onClick={() => router.push("/workspace/chat")}
-              className="rounded-xl gap-1.5 mt-2 bg-primary text-primary-foreground"
+              className="rounded-md gap-1.5 mt-2 bg-primary text-primary-foreground"
             >
               去开启首个会话
               <ArrowRight className="size-3.5" />
@@ -217,7 +218,7 @@ export default function SessionsPage() {
                 onClick={() =>
                   router.push(`/workspace/runs/${session.workflowRunId}`)
                 }
-                className="bg-card/30 hover:bg-card/80 border border-border/50 hover:border-primary/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-all group"
+                className="bg-card/30 hover:bg-card/80 border border-border/50 hover:border-primary/20 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-all group"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center gap-2.5">

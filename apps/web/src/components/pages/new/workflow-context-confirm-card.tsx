@@ -20,7 +20,7 @@ export function WorkflowContextConfirmCard({
   return (
     <div className="px-4 md:px-8 pt-4 pb-1">
       <div className="max-w-2xl mx-auto">
-        <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 flex flex-col gap-3">
+        <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 flex flex-col gap-3">
           {/* 第一行：标题 + runId 标签 */}
           <div className="flex items-center gap-2.5">
             <div className="bg-primary/20 rounded-lg p-1.5">

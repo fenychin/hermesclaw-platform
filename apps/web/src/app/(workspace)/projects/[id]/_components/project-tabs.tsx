@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,11 +12,33 @@ import {
   Clock,
   Trash2,
   Calendar,
+  PanelRightOpen,
+  PanelRightClose,
+  Settings as SettingsIcon,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProjectChat } from "./project-chat";
 import { ProjectContextPanel } from "./project-context-panel";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui-store";
+import { fetchWithWorkspace } from "@/lib/api-client";
+// 动态浏览器面板（与 /workspace/chat 主对话框同构）：
+// - LiveBrowserPanel 为 img 轮询模式（Playwright 截图）
+// - VncBrowserPanel / ScreencastBrowserPanel 需 ssr:false（依赖 DOM/WebSocket）
+import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
+import {
+  useLiveBrowserPanel,
+  useLiveBrowserViewerStore,
+} from "@/hooks/use-live-browser-panel";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+const VncBrowserPanel = dynamic(
+  () => import("@/components/browser/vnc-browser-panel").then((m) => m.VncBrowserPanel),
+  { ssr: false },
+);
+const ScreencastBrowserPanel = dynamic(
+  () => import("@/components/browser/screencast-browser-panel").then((m) => m.ScreencastBrowserPanel),
+  { ssr: false },
+);
 
 interface ProjectTask {
   id: string;
@@ -49,7 +72,13 @@ const STATUS_LABELS: Record<string, string> = {
 // ============================================================
 // 任务 Tab —— 真实接线，展示项目关联的任务列表
 // ============================================================
-function TasksTabContent() {
+function TasksTabContent({
+  rightCollapsed,
+  setRightCollapsed,
+}: {
+  rightCollapsed: boolean;
+  setRightCollapsed: (c: boolean) => void;
+}) {
   const { id: projectId } = useParams();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -69,7 +98,7 @@ function TasksTabContent() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["project-tasks", projectId],
     queryFn: async () => {
-      const res = await fetch(`/api/tasks?projectId=${projectId}`);
+      const res = await fetchWithWorkspace(`/api/tasks?projectId=${projectId}`);
       if (!res.ok) throw new Error("获取项目任务失败");
       const json = await res.json();
       return json.data?.tasks || json.tasks || [];
@@ -91,7 +120,7 @@ function TasksTabContent() {
     if (!newTitle.trim()) return;
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/tasks", {
+      const res = await fetchWithWorkspace("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -122,7 +151,7 @@ function TasksTabContent() {
   // 修改任务属性
   const handleUpdate = async (taskId: string, updates: { status?: string; priority?: string }) => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}`, {
+      const res = await fetchWithWorkspace(`/api/tasks/${taskId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
@@ -143,7 +172,7 @@ function TasksTabContent() {
   const handleDelete = async (taskId: string) => {
     if (!confirm("确定要取消并删除此任务吗？")) return;
     try {
-      const res = await fetch(`/api/tasks/${taskId}`, {
+      const res = await fetchWithWorkspace(`/api/tasks/${taskId}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("删除任务失败");
@@ -155,69 +184,69 @@ function TasksTabContent() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="max-w-3xl mx-auto space-y-4">
+    <div className="flex-1 overflow-y-auto p-3 flex flex-col min-h-0 select-none scrollbar-thin">
+      <div className="space-y-3.5">
         {/* 顶栏 */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-foreground text-sm font-semibold">项目任务 ({tasks.length})</h3>
-            <span className="text-hint text-[10px]">从项目空间关联的任务库中实时读取</span>
+        <div className="flex items-center justify-between pb-1 border-b border-border/20">
+          <div className="flex items-center gap-1.5">
+            <ListTodoIcon className="size-3.5 text-hint" />
+            <h3 className="text-foreground text-xs font-bold">项目任务 ({tasks.length})</h3>
           </div>
           <button
             type="button"
             onClick={() => setShowAddForm(!showAddForm)}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors cursor-pointer select-none active:scale-[0.98]"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-primary-foreground text-[10px] font-bold hover:bg-primary/90 transition-all select-none cursor-pointer active:scale-95"
           >
-            <Plus className="size-3.5" />
-            {showAddForm ? "收起面板" : "创建任务"}
+            <Plus className="size-3" />
+            {showAddForm ? "收起" : "创建"}
           </button>
         </div>
 
-        {/* 伸缩式新建表单卡片 */}
+        {/* 伸缩式新建表单卡片 (侧边栏优化版) */}
         {showAddForm && (
-          <form onSubmit={handleCreate} className="bg-card border border-border p-4 rounded-xl space-y-3 shadow-sm animate-in slide-in-from-top-2 duration-150">
+          <form onSubmit={handleCreate} className="bg-card border border-border/60 p-3 rounded-lg space-y-2.5 shadow-xs animate-in slide-in-from-top-2 duration-150">
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">任务标题 *</label>
+              <label className="text-[9px] font-bold text-muted-foreground uppercase">任务标题 *</label>
               <input
                 type="text"
                 required
                 placeholder="例如：发信给客户确认订单细节"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary/50"
+                className="w-full bg-background border border-border/60 rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary/50"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">执行细节</label>
+              <label className="text-[9px] font-bold text-muted-foreground uppercase">执行细节</label>
               <textarea
-                placeholder="在此输入需要执行的步骤或备注信息..."
+                placeholder="输入备注信息..."
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 rows={2}
-                className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary/50 resize-none"
+                className="w-full bg-background border border-border/60 rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary/50 resize-none"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">优先级</label>
+                <label className="text-[9px] font-bold text-muted-foreground uppercase">优先级</label>
                 <select
                   value={newPriority}
                   onChange={(e) => setNewPriority(e.target.value)}
-                  className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs text-foreground focus:outline-none"
+                  className="w-full bg-background border border-border/60 rounded-lg px-1.5 py-1 text-xs text-foreground focus:outline-none"
                 >
-                  <option value="LOW">低 (LOW)</option>
-                  <option value="MEDIUM">中 (MEDIUM)</option>
-                  <option value="HIGH">高 (HIGH)</option>
-                  <option value="URGENT">紧急 (URGENT)</option>
+                  <option value="LOW">低</option>
+                  <option value="MEDIUM">中</option>
+                  <option value="HIGH">高</option>
+                  <option value="URGENT">紧急</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">截止日期</label>
+                <label className="text-[9px] font-bold text-muted-foreground uppercase">截止日期</label>
                 <input
                   type="date"
                   value={newDueAt}
                   onChange={(e) => setNewDueAt(e.target.value)}
-                  className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs text-foreground focus:outline-none"
+                  className="w-full bg-background border border-border/60 rounded-lg px-1 py-1 text-[10px] text-foreground focus:outline-none"
                 />
               </div>
             </div>
@@ -225,7 +254,7 @@ function TasksTabContent() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/95 transition-all disabled:opacity-50 select-none active:scale-[0.98]"
+                className="px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/95 transition-all disabled:opacity-50 select-none active:scale-[0.98] cursor-pointer"
               >
                 {isSubmitting ? "创建中..." : "确认创建"}
               </button>
@@ -234,84 +263,78 @@ function TasksTabContent() {
         )}
 
         {/* 状态筛选 */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none shrink-0">
           {[
             { value: null, label: "全部", count: tasks.length },
-            { value: "OPEN", label: "未开始", count: statusCounts["OPEN"] || 0 },
+            { value: "OPEN", label: "待办", count: statusCounts["OPEN"] || 0 },
             { value: "IN_PROGRESS", label: "进行中", count: statusCounts["IN_PROGRESS"] || 0 },
             { value: "DONE", label: "已完成", count: statusCounts["DONE"] || 0 },
-            { value: "CANCELLED", label: "已取消", count: statusCounts["CANCELLED"] || 0 },
           ].map((opt) => (
             <button
               key={opt.value ?? "all"}
               onClick={() => setStatusFilter(opt.value)}
               className={cn(
-                "text-[10px] px-2 py-0.5 rounded-lg border whitespace-nowrap transition-colors cursor-pointer select-none",
+                "text-[9px] px-2 py-0.5 rounded-lg border whitespace-nowrap transition-colors cursor-pointer select-none",
                 statusFilter === opt.value
                   ? "bg-primary/10 text-primary border-primary/30 font-medium"
                   : "bg-accent/30 text-muted-foreground border-border/30 hover:border-border/50",
               )}
             >
               {opt.label}
-              {opt.count > 0 && <span className="ml-1 text-[9px] opacity-70">({opt.count})</span>}
+              {opt.count > 0 && <span className="ml-0.5 text-[8px] opacity-75">({opt.count})</span>}
             </button>
           ))}
         </div>
 
         {isLoading ? (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-20 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+              <div key={i} className="h-16 bg-accent/20 rounded-lg animate-pulse border border-border/20" />
             ))}
           </div>
         ) : error ? (
-          <div className="border border-danger/20 bg-danger/5 text-danger text-xs rounded-xl p-4 text-center">
+          <div className="border border-danger/20 bg-danger/5 text-danger text-[10px] rounded-lg p-3 text-center">
             加载失败: {error instanceof Error ? error.message : "未知错误"}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="border border-dashed border-border rounded-xl p-8 text-center bg-card/10">
-            <ListTodoIcon className="size-8 text-hint mx-auto mb-2 opacity-50" />
-            <p className="text-muted-foreground text-sm">
-              {statusFilter ? `暂无 "${STATUS_LABELS[statusFilter] || statusFilter}" 状态的任务` : "该项目空间暂无任务记录"}
-            </p>
-            <p className="text-hint text-xs mt-1">
-              {statusFilter
-                ? "切换筛选条件查看其他状态的任务"
-                : "关联智能体在执行流程中将自动在此派发任务"}
+          <div className="border border-dashed border-border/40 rounded-lg p-6 text-center bg-card/10">
+            <ListTodoIcon className="size-6 text-hint mx-auto mb-1.5 opacity-40" />
+            <p className="text-muted-foreground text-xs">
+              {statusFilter ? `暂无 "${STATUS_LABELS[statusFilter] || statusFilter}" 任务` : "空间暂无任务记录"}
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-0.5 scrollbar-thin">
             {filtered.map((task) => (
               <div
                 key={task.id}
-                className="bg-card/45 border border-border rounded-xl p-4 hover:border-primary/20 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 relative group"
+                className="bg-card border border-border/50 rounded-lg p-3 hover:border-primary/20 transition-all flex flex-col gap-2 relative group"
               >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-foreground text-sm font-semibold truncate">{task.title}</span>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span className="text-foreground text-xs font-semibold leading-snug break-all">{task.title}</span>
                     
-                    {/* 优先级内联切换 */}
-                    <div className="relative">
+                    {/* 优先级切换 */}
+                    <div className="relative shrink-0">
                       {editingPriorityId === task.id ? (
                         <select
                           autoFocus
                           value={task.priority}
                           onChange={(e) => handleUpdate(task.id, { priority: e.target.value })}
                           onBlur={() => setEditingPriorityId(null)}
-                          className="text-[10px] bg-background border border-border rounded px-1 py-0.5 text-foreground focus:outline-none"
+                          className="text-[9px] bg-background border border-border rounded px-0.5 py-0.5 text-foreground focus:outline-none"
                         >
-                          <option value="LOW">低 (LOW)</option>
-                          <option value="MEDIUM">中 (MEDIUM)</option>
-                          <option value="HIGH">高 (HIGH)</option>
-                          <option value="URGENT">紧急 (URGENT)</option>
+                          <option value="LOW">低</option>
+                          <option value="MEDIUM">中</option>
+                          <option value="HIGH">高</option>
+                          <option value="URGENT">紧急</option>
                         </select>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setEditingPriorityId(task.id)}
                           className={cn(
-                            "text-[10px] px-2 py-0.5 rounded-full font-semibold border shrink-0 hover:brightness-95 transition-all cursor-pointer select-none",
+                            "text-[8px] px-1.5 py-0.5 rounded-full font-bold border shrink-0 hover:brightness-95 transition-all cursor-pointer select-none",
                             PRIORITY_COLORS[task.priority] || "bg-accent text-muted-foreground"
                           )}
                         >
@@ -321,60 +344,62 @@ function TasksTabContent() {
                     </div>
                   </div>
                   {task.description && (
-                    <p className="text-muted-foreground text-xs leading-relaxed max-w-xl line-clamp-2">
+                    <p className="text-muted-foreground text-[10px] leading-relaxed line-clamp-2 break-all">
                       {task.description}
                     </p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0 text-xs flex-wrap md:flex-nowrap">
+                <div className="flex items-center justify-between gap-2 text-[10px] mt-0.5 pt-1.5 border-t border-border/10">
                   {/* 截止时间 */}
-                  <span className="text-hint font-mono text-[10px] flex items-center gap-1">
-                    <Calendar className="size-3 text-hint/60" />
-                    {task.dueAt ? new Date(task.dueAt).toLocaleDateString() : "无截止"}
+                  <span className="text-hint font-mono text-[9px] flex items-center gap-0.5 shrink-0">
+                    <Calendar className="size-2.5 text-hint/50" />
+                    {task.dueAt ? new Date(task.dueAt).toLocaleDateString("zh-CN", {month: "2-digit", day: "2-digit"}) : "无截止"}
                   </span>
                   
-                  {/* 状态内联切换 */}
-                  <div className="relative">
-                    {editingStatusId === task.id ? (
-                      <select
-                        autoFocus
-                        value={task.status}
-                        onChange={(e) => handleUpdate(task.id, { status: e.target.value })}
-                        onBlur={() => setEditingStatusId(null)}
-                        className="text-xs bg-background border border-border rounded px-1.5 py-0.5 text-foreground focus:outline-none"
-                      >
-                        <option value="OPEN">未开始</option>
-                        <option value="IN_PROGRESS">进行中</option>
-                        <option value="DONE">已完成</option>
-                        <option value="CANCELLED">已取消</option>
-                      </select>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditingStatusId(task.id)}
-                        className={cn(
-                          "px-2 py-1 rounded-lg font-medium hover:brightness-95 transition-all cursor-pointer select-none",
-                          task.status === "DONE" ? "bg-success/15 text-success" :
-                          task.status === "IN_PROGRESS" ? "bg-warning/15 text-warning" :
-                          task.status === "CANCELLED" ? "bg-muted text-muted-foreground" :
-                          "bg-accent text-foreground"
-                        )}
-                      >
-                        {STATUS_LABELS[task.status] || task.status}
-                      </button>
-                    )}
-                  </div>
+                  <div className="flex items-center gap-1">
+                    {/* 状态内联切换 */}
+                    <div className="relative">
+                      {editingStatusId === task.id ? (
+                        <select
+                          autoFocus
+                          value={task.status}
+                          onChange={(e) => handleUpdate(task.id, { status: e.target.value })}
+                          onBlur={() => setEditingStatusId(null)}
+                          className="text-[10px] bg-background border border-border rounded px-1 py-0.5 text-foreground focus:outline-none"
+                        >
+                          <option value="OPEN">待办</option>
+                          <option value="IN_PROGRESS">执行中</option>
+                          <option value="DONE">已完成</option>
+                          <option value="CANCELLED">取消</option>
+                        </select>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEditingStatusId(task.id)}
+                          className={cn(
+                            "px-1.5 py-0.5 rounded-md font-bold text-[9px] hover:brightness-95 transition-all cursor-pointer select-none",
+                            task.status === "DONE" ? "bg-success/15 text-success" :
+                            task.status === "IN_PROGRESS" ? "bg-warning/15 text-warning" :
+                            task.status === "CANCELLED" ? "bg-muted text-muted-foreground" :
+                            "bg-accent text-foreground"
+                          )}
+                        >
+                          {STATUS_LABELS[task.status] || task.status}
+                        </button>
+                      )}
+                    </div>
 
-                  {/* 删除/软取消任务按钮 */}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(task.id)}
-                    className="p-1.5 rounded-lg text-hint hover:text-danger hover:bg-danger/10 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 active:scale-95 cursor-pointer select-none"
-                    title="取消并删除任务"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                    {/* 删除按钮 */}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(task.id)}
+                      className="p-1 rounded-md text-hint hover:text-danger hover:bg-danger/10 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 active:scale-95 cursor-pointer select-none shrink-0"
+                      title="删除任务"
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -385,7 +410,11 @@ function TasksTabContent() {
   );
 }
 
-function ProjectConversationsSidebar() {
+function ProjectConversationsSidebar({
+  onNewConversation,
+}: {
+  onNewConversation?: () => void;
+}) {
   const { id: projectId } = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -394,7 +423,7 @@ function ProjectConversationsSidebar() {
   const { data: conversations, isLoading } = useQuery({
     queryKey: ["recent-conversations"],
     queryFn: async () => {
-      const res = await fetch("/api/conversations");
+      const res = await fetchWithWorkspace("/api/conversations");
       if (!res.ok) throw new Error("获取会话列表失败");
       const json = await res.json();
       return json.data?.conversations || json.conversations || [];
@@ -407,12 +436,16 @@ function ProjectConversationsSidebar() {
     : [];
 
   return (
-    <aside className="hidden md:flex w-[240px] shrink-0 border-r border-border bg-sidebar flex-col h-full select-none">
+    <div className="flex flex-col w-full h-full select-none">
       {/* 新对话按钮 */}
       <div className="p-3 shrink-0">
         <button
           type="button"
-          onClick={() => router.push(`/projects/${projectId}`)}
+          onClick={() => {
+            // 先清空 Zustand 输入态 + 触发 ProjectChat 重置，再做 URL 导航
+            onNewConversation?.();
+            router.push(`/projects/${projectId}`);
+          }}
           className={cn(
             "w-full flex items-center justify-center gap-2 h-9 px-3 rounded-lg border border-border text-xs font-medium bg-card hover:bg-accent hover:text-foreground text-muted-foreground transition-all duration-150 active:scale-[0.98]"
           )}
@@ -460,7 +493,7 @@ function ProjectConversationsSidebar() {
           })
         )}
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -476,6 +509,55 @@ export function ProjectTabs() {
 
   const tabFromUrl = searchParams.get("tab");
   const activeTab = tabFromUrl === "tasks" ? "tasks" : "chat";
+
+  // v3.44 手动收缩按键状态：左侧会话栏与右侧配置栏
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
+  const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
+
+  // 右栏面板固定为「项目上下文」（动态浏览器已从项目空间移除，避免污染项目数据）
+  const rightPanelTab = "context";
+
+  // 动态浏览器面板状态（与 /workspace/chat 主对话框同构）：
+  // 打开时折叠右侧「项目上下文」面板，把空间让给动态浏览器
+  // 【页面级隔离】仅渲染归属本页面（owner="project"）的浏览器面板，
+  //   主对话框（owner="chat"）打开的浏览器不会被项目空间复用/同时显示
+  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl, owner: liveBrowserOwner } = useLiveBrowserPanel();
+  const isLiveBrowserOwned = isLiveBrowserOpen && liveBrowserOwner === "project";
+
+  // 【项目级隔离】浏览器 session 与对话透传不得跨项目污染：
+  //   1) 切换到不同项目时清空全局浏览器状态（会话归属上一个项目）
+  //   2) 离开项目空间（卸载）时同样清空，避免残留到主对话框
+  // 注意：/projects/[id] 的 [id] 变化时组件不卸载（App Router 复用），
+  //   必须依赖 projectId 变化 effect 显式清理，仅靠卸载 cleanup 不够。
+  useEffect(() => {
+    return () => {
+      useLiveBrowserViewerStore.getState().closeViewer();
+      useLiveBrowserSessionStore.getState().clearLiveBrowserSession();
+    };
+  }, [projectId]);
+
+  // 根据 viewerUrl 协议 + query 判断模式（与主对话框 page-client 完全一致）
+  //   - ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
+  //   - /api/browser/screencast/ws 开头 → Screencast 模式（相对路径，前端自动转 wss://）
+  //   - 带 ?sessionId= query → Screencast 模式（CDP 双向转发）
+  //   - 不带 query 的 ws:// → VNC 模式（noVNC RFB）
+  // 其他 → img 轮询模式（原有 Playwright 截图）
+  const isWsMode =
+    isLiveBrowserOwned &&
+    !!liveViewerUrl &&
+    (liveViewerUrl.startsWith("ws://") ||
+      liveViewerUrl.startsWith("wss://") ||
+      liveViewerUrl.startsWith("/api/browser/screencast/ws"));
+  const isScreencastMode = isWsMode && liveViewerUrl.includes("sessionId=");
+  const isVncMode = isWsMode && !isScreencastMode;
+
+  // Fix: "开启新对话" 用 key 强制 ProjectChat 重新挂载，配合清空 Zustand 输入态
+  const [chatKey, setChatKey] = useState(0);
+  const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
+  const handleNewConversation = useCallback(() => {
+    clearNewTopicInput();
+    setChatKey((k) => k + 1);
+  }, [clearNewTopicInput]);
 
   const handleTabChange = useCallback(
     (value: string) => {
@@ -494,51 +576,92 @@ export function ProjectTabs() {
   );
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-background">
-      {/* Tabs 主区域 */}
-      <Tabs
-        value={activeTab}
-        onValueChange={handleTabChange}
-        className="flex-1 min-w-0 flex flex-col h-full gap-0"
-        orientation="horizontal"
-      >
-        {/* 标签导航栏 */}
-        <div className="shrink-0 border-b border-border bg-sidebar/50 px-4">
-          <TabsList className="bg-transparent border-0 p-0 gap-1 h-10" variant="line">
-            <TabsTrigger value="chat" className="text-xs gap-1.5 px-3 data-active:text-primary">
-              <MessageSquare className="size-3.5" />
-              聊天
-            </TabsTrigger>
-            <TabsTrigger value="tasks" className="text-xs gap-1.5 px-3 data-active:text-primary">
-              <ListTodo className="size-3.5" />
-              任务
-            </TabsTrigger>
-          </TabsList>
+    <div className="flex h-full w-full overflow-hidden bg-background flex-col">
+      {/* 标签导航栏 */}
+      <div className="shrink-0 border-b border-border bg-sidebar/50 px-4 flex items-center h-10 select-none">
+        <div className="flex gap-1 h-full">
+          <button
+            type="button"
+            onClick={() => handleTabChange("chat")}
+            className={cn(
+              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
+              activeTab === "chat"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <MessageSquare className="size-3.5" />
+            聊天
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("tasks")}
+            className={cn(
+              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
+              activeTab === "tasks"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <ListTodo className="size-3.5" />
+            任务
+          </button>
         </div>
+      </div>
 
-        {/* 聊天 Tab */}
-        <TabsContent value="chat" className="flex-1 min-h-0 overflow-hidden flex">
-          <ProjectConversationsSidebar />
-
-          <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-background">
-            <ProjectChat />
-          </main>
-
-          <aside className="hidden md:block w-[320px] shrink-0 h-full overflow-y-auto">
-            <ProjectContextPanel />
+      {/* 主视图区域：三栏布局 */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* 左侧边栏（宽度 240px，支持折叠） */}
+        {!leftSidebarCollapsed && (
+          <aside className="w-[240px] shrink-0 border-r border-border/40 bg-sidebar flex flex-col h-full overflow-hidden">
+            {activeTab === "chat" ? (
+              <ProjectConversationsSidebar onNewConversation={handleNewConversation} />
+            ) : (
+              <TasksTabContent
+                rightCollapsed={rightSidebarCollapsed}
+                setRightCollapsed={setRightSidebarCollapsed}
+              />
+            )}
           </aside>
-        </TabsContent>
+        )}
 
-        {/* 任务 Tab */}
-        <TabsContent value="tasks" className="flex-1 min-h-0 overflow-hidden flex">
-          <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-background">
-            <TasksTabContent />
-          </main>
-          <aside className="hidden md:block w-[320px] shrink-0 h-full overflow-y-auto">
-            <ProjectContextPanel />
+        {/* 中间聊天主视区 */}
+        <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-background">
+          <ProjectChat
+            key={chatKey}
+            leftCollapsed={leftSidebarCollapsed}
+            setLeftCollapsed={setLeftSidebarCollapsed}
+            rightCollapsed={rightSidebarCollapsed}
+            setRightCollapsed={setRightSidebarCollapsed}
+          />
+        </main>
+
+        {/* 右侧面板：本页归属的动态浏览器打开时折叠「项目上下文」，把空间让给浏览器
+            与 /workspace/chat 主对话框同构（Screencast / VNC / img 轮询三种模式） */}
+        {isLiveBrowserOwned ? (
+          <aside className="hidden md:flex w-[360px] xl:w-[420px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-background">
+            {isScreencastMode ? (
+              <ScreencastBrowserPanel className="w-full h-full" />
+            ) : isVncMode ? (
+              <VncBrowserPanel className="w-full h-full" />
+            ) : (
+              <LiveBrowserPanel className="w-full h-full" />
+            )}
           </aside>
-        </TabsContent>
-      </Tabs>
+        ) : (
+          !rightSidebarCollapsed && (
+            <aside className="hidden md:flex w-[320px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-card/10">
+              <div className="flex shrink-0 border-b border-border/40 px-3 py-2 text-xs font-medium text-foreground/80">
+                <SettingsIcon className="size-3.5 mr-1.5" />
+                项目上下文
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <ProjectContextPanel />
+              </div>
+            </aside>
+          )
+        )}
+      </div>
     </div>
   );
 }

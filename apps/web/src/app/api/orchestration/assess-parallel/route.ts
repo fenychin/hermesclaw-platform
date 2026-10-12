@@ -7,9 +7,10 @@
  * 输出：{ parallelGroups, sequentialChains, advice, hasHighRiskConflict }
  */
 import { withRBAC } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
 import { assessParallelizability } from "@/lib/server/orchestrator";
 
-export const POST = withRBAC(async (request: any, ctx: any) => {
+export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const body = await request.json().catch(() => ({ tasks: [] }));
   const tasks = Array.isArray(body.tasks) ? body.tasks : [];
 

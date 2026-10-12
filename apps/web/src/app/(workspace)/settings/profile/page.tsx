@@ -1,369 +1,537 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { MessageSquare, Upload, Loader2, RefreshCw } from "lucide-react";
+import { signIn, signOut } from "next-auth/react";
+import {
+  Mail,
+  Upload,
+  LogOut,
+  Trash2,
+  Loader2,
+  Save,
+  Smartphone,
+  ShieldCheck,
+  Check,
+  Link2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-const TwitterIcon = ({ className }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-  </svg>
-);
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogClose,
-} from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
-interface ConnectedAccount {
-  connected: boolean;
-  username: string;
-  connectedAt?: string;
+/**
+ * 个人资料数据结构（与 GET /api/settings/profile 响应对齐）
+ * —— 单一数据源：API → DB（Prisma User 表），不再混用 session 兜底
+ */
+interface ProfileData {
+  name?: string | null;
+  email?: string | null;
+  avatar?: string | null;
+  joinedAt?: string | null;
+  connections?: {
+    google: { connected: boolean };
+    twitter: { connected: boolean };
+    discord: { connected: boolean };
+  };
 }
 
-interface ProfileState {
-  twitter: ConnectedAccount;
-  discord: ConnectedAccount;
+// 自定义精美 Switch 开关组件（与偏好设置页一致，避免重复引入全局开关）
+function Switch({ checked, onChange }: { checked: boolean; onChange: (val: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
+        checked ? "bg-brand" : "bg-muted"
+      }`}
+    >
+      <span
+        className={`pointer-events-none inline-block size-4 transform rounded-full bg-foreground shadow-lg transition duration-200 ease-in-out ${
+          checked ? "translate-x-4" : "translate-x-0"
+        }`}
+      />
+    </button>
+  );
 }
+
+// 第三方账号配置（仅展示真实可用的 provider，不含抖音 / Apple ID）
+const OAUTH_PROVIDERS = [
+  { key: "google" as const, label: "Google", desc: "使用 Google 账号快速登录" },
+  { key: "twitter" as const, label: "X（Twitter）", desc: "使用 X 账号快速登录" },
+  { key: "discord" as const, label: "Discord", desc: "使用 Discord 账号快速登录" },
+];
 
 export default function ProfileSettingsPage() {
-  const { data: session } = useSession();
   const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState<ProfileState>({
-    twitter: { connected: false, username: "" },
-    discord: { connected: false, username: "" },
+  const [profile, setProfile] = useState<ProfileData>({});
+  const [nameValue, setNameValue] = useState("");
+  const [nameDirty, setNameDirty] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("privacy-mode") === "true";
   });
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 二次确认对话框状态
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [targetDisconnect, setTargetDisconnect] = useState<"twitter" | "discord" | null>(null);
-  const [disconnecting, setDisconnecting] = useState(false);
-
-  // 头像状态
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-
-  // 1. 初始化拉取数据
+  // 初始化拉取数据 —— API 为唯一数据源
   useEffect(() => {
     async function fetchProfile() {
       try {
-        const res = await fetch("/api/settings/profile");
+        const res = await fetchWithWorkspace("/api/settings/profile");
         if (res.ok) {
           const data = await res.json();
-          if (data && data.connections) {
-            setProfile({
-              twitter: data.connections.twitter || { connected: false, username: "" },
-              discord: data.connections.discord || { connected: false, username: "" },
-            });
-          }
+          setProfile({
+            name: data.name,
+            email: data.email,
+            avatar: data.avatar,
+            joinedAt: data.joinedAt,
+            connections: data.connections,
+          });
+          setNameValue(data.name || "");
         }
-      } catch (err) {
+      } catch {
         toast.error("拉取个人资料失败");
       } finally {
         setLoading(false);
       }
     }
     fetchProfile();
-    if (session?.user?.image) {
-      setAvatarUrl(session.user.image);
+  }, []);
+
+  const userEmail = profile.email || "";
+  const userAvatar = profile.avatar || null;
+  const userInitial = userEmail ? userEmail.charAt(0).toUpperCase() : "?";
+  const connections = profile.connections;
+
+  const handleNameSave = async () => {
+    const trimmed = nameValue.trim();
+    if (!trimmed) {
+      toast.error("昵称不能为空");
+      return;
     }
-  }, [session]);
-
-  // 2. 连接第三方账户
-  const handleConnect = async (platform: "twitter" | "discord") => {
-    toast.info(`正在前往 ${platform === "twitter" ? "X (Twitter)" : "Discord"} 授权页面...`);
-    // 模拟 1.5 秒后绑定成功
-    setTimeout(() => {
-      setProfile((prev) => ({
-        ...prev,
-        [platform]: {
-          connected: true,
-          username: platform === "twitter" ? "@HermesAgent" : "HermesClawDev#8888",
-          connectedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
-        },
-      }));
-      toast.success(`${platform === "twitter" ? "X (Twitter)" : "Discord"} 绑定成功`);
-    }, 1500);
-  };
-
-  // 3. 断开连接流程 (弹出 Dialog 确认)
-  const triggerDisconnect = (platform: "twitter" | "discord") => {
-    setTargetDisconnect(platform);
-    setConfirmOpen(true);
-  };
-
-  const handleDisconnectConfirm = async () => {
-    if (!targetDisconnect) return;
-    setDisconnecting(true);
+    setSavingName(true);
     try {
-      const res = await fetch("/api/settings/profile", {
+      const res = await fetchWithWorkspace("/api/settings/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "disconnect", platform: targetDisconnect }),
+        body: JSON.stringify({ name: trimmed }),
       });
       if (res.ok) {
-        setProfile((prev) => ({
-          ...prev,
-          [targetDisconnect]: { connected: false, username: "" },
-        }));
-        toast.success(`已成功断开与 ${targetDisconnect === "twitter" ? "X (Twitter)" : "Discord"} 的连接`);
+        setProfile((prev) => ({ ...prev, name: trimmed }));
+        setNameValue(trimmed);
+        setNameDirty(false);
+        toast.success("昵称已更新");
       } else {
-        throw new Error();
+        toast.error("更新昵称失败");
       }
     } catch {
-      toast.error("断开连接失败");
+      toast.error("更新昵称失败，请稍后重试");
     } finally {
-      setDisconnecting(false);
-      setConfirmOpen(false);
-      setTargetDisconnect(null);
+      setSavingName(false);
     }
   };
 
-  // 4. 头像上传模拟 (裁剪至 1:1)
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    // 格式及大小校验
-    if (!["image/jpeg", "image/png"].includes(file.type)) {
-      toast.error("仅支持 JPG 或 PNG 格式图片");
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("图片大小不能超过 2MB");
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("请选择图片文件");
+      e.target.value = "";
       return;
     }
 
-    setUploading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      // 模拟上传
-      setTimeout(() => {
-        setAvatarUrl(reader.result as string);
-        setUploading(false);
-        toast.success("头像上传并裁剪成功（1:1）");
-      }, 1200);
-    };
-    reader.readAsDataURL(file);
+    setUploadingAvatar(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("autoParse", "false");
+
+      const uploadRes = await fetchWithWorkspace("/api/files/upload", {
+        method: "POST",
+        body: form,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error("upload failed");
+      }
+
+      const uploadData = await uploadRes.json();
+      const url = uploadData?.file?.url;
+      if (!url) {
+        throw new Error("no url");
+      }
+
+      const saveRes = await fetchWithWorkspace("/api/settings/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar: url }),
+      });
+      if (!saveRes.ok) {
+        throw new Error("save profile failed");
+      }
+
+      setProfile((prev) => ({ ...prev, avatar: url }));
+      toast.success("头像已更新");
+    } catch {
+      toast.error("上传头像失败，请稍后重试");
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleBind = async (platform: "google" | "twitter" | "discord") => {
+    if (platform === "google") {
+      try {
+        // 登录态下调用 OAuth，完成当前账户与 Google 的关联绑定
+        await signIn("google", { callbackUrl: "/settings/profile" });
+      } catch {
+        toast.error("绑定失败，请稍后重试");
+      }
+      return;
+    }
+    // X / Discord 未配置为新绑定 provider，仅支持已绑定账户的解绑
+    toast.info("该平台暂未开放绑定");
+  };
+
+  const handleDisconnect = async (platform: "google" | "twitter" | "discord") => {
+    setDisconnecting(platform);
+    try {
+      const res = await fetchWithWorkspace("/api/settings/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disconnect", platform }),
+      });
+      if (res.ok) {
+        setProfile((prev) => {
+          const next = prev.connections
+            ? { ...prev.connections, [platform]: { connected: false } }
+            : prev.connections;
+          return { ...prev, connections: next };
+        });
+        toast.success(`已解绑 ${OAUTH_PROVIDERS.find((p) => p.key === platform)?.label}`);
+      } else {
+        toast.error("解绑失败，请稍后重试");
+      }
+    } catch {
+      toast.error("解绑失败，请稍后重试");
+    } finally {
+      setDisconnecting(null);
+    }
+  };
+
+  const handlePrivacyToggle = (val: boolean) => {
+    setPrivacyMode(val);
+    localStorage.setItem("privacy-mode", String(val));
+    if (val) {
+      toast.info("隐私模式已开启");
+    } else {
+      toast.info("隐私模式已关闭");
+    }
   };
 
   if (loading) {
     return (
       <div className="space-y-8 select-none font-sans">
         <div className="space-y-1.5">
-          <Skeleton className="h-7 w-28 bg-[#262626]" />
-          <Skeleton className="h-4 w-72 bg-[#262626]" />
+          <Skeleton className="h-7 w-28 bg-muted" />
+          <Skeleton className="h-4 w-72 bg-muted" />
         </div>
         <div className="space-y-6">
-          <Skeleton className="h-28 w-full bg-[#111111] rounded-[16px]" />
-          <Skeleton className="h-40 w-full bg-[#111111] rounded-[16px]" />
-          <Skeleton className="h-36 w-full bg-[#111111] rounded-[16px]" />
+          <Skeleton className="h-32 w-full bg-card rounded-lg" />
+          <Skeleton className="h-40 w-full bg-card rounded-lg" />
         </div>
       </div>
     );
   }
 
-  const userEmail = session?.user?.email || "guest@hermesclaw.ai";
-
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold">个人资料</div>
-        <p className="text-[#B3B3B3] text-sm">
-          个性化设置他人在 HermesClaw 上如何查看与你互动
+      <div className="space-y-1.5 border-b border-border pb-5 select-none">
+        <div className="text-foreground text-2xl font-bold">个人资料</div>
+        <p className="text-muted-foreground text-sm">
+          个性化设置他人在 ORRIX 上如何查看与你互动
         </p>
       </div>
 
-      {/* 区块 1: 头像 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">个人头像</div>
+      {/* 区块 1: 基本资料 —— 头像(上传) + 昵称(编辑) + 邮箱(只读) */}
+      <div className="bg-card border border-border rounded-lg p-5 space-y-5">
+        <div className="text-foreground text-sm font-semibold select-none">基本资料</div>
+
+        {/* 头像 */}
         <div className="flex items-center gap-5">
-          <div className="size-16 rounded-full bg-[#171717] border border-[#262626] flex items-center justify-center overflow-hidden shrink-0 relative">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="Avatar" className="size-full object-cover" />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="relative size-16 rounded-full bg-card border border-border flex items-center justify-center overflow-hidden shrink-0 group cursor-pointer hover:ring-2 hover:ring-brand/40 transition-all"
+            title="点击上传头像"
+          >
+            {uploadingAvatar ? (
+              <Loader2 className="size-5 text-muted-foreground animate-spin" />
+            ) : userAvatar ? (
+              <img src={userAvatar} alt="Avatar" className="size-full object-cover" />
             ) : (
-              <span className="text-[#B3B3B3] text-lg font-bold">
-                {userEmail.charAt(0).toUpperCase()}
-              </span>
+              <span className="text-muted-foreground text-lg font-bold">{userInitial}</span>
             )}
-            {uploading && (
-              <div className="absolute inset-0 bg-[#050505]/70 flex items-center justify-center">
-                <Loader2 className="size-4 animate-spin text-[#6D5EF9]" />
-              </div>
-            )}
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center gap-3">
-              <label className="h-9 px-3.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-[#262626] rounded-[12px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors select-none">
-                <Upload className="size-3.5" />
-                上传头像
-                <input
-                  type="file"
-                  accept="image/png, image/jpeg"
-                  onChange={handleAvatarUpload}
-                  className="hidden"
-                  disabled={uploading}
-                />
-              </label>
-            </div>
-            <p className="text-[#B3B3B3] text-[10px] select-none">
-              仅支持 JPG, PNG。建议尺寸 1:1，大小不超过 2MB。
+            <span className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Upload className="size-4 text-white" />
+            </span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAvatarChange}
+          />
+          <div className="space-y-1.5">
+            <p className="text-foreground text-sm font-medium select-none">个人头像</p>
+            <p className="text-muted-foreground text-[11px] select-none leading-relaxed">
+              支持 PNG / JPG / GIF / WEBP / SVG，点击头像即可上传
             </p>
           </div>
         </div>
-      </div>
 
-      {/* 区块 2: 邮箱 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">账号邮箱</div>
-        <div className="flex gap-3 max-w-md">
-          <div className="flex-1">
+        <div className="h-px bg-border/60" />
+
+        {/* 昵称 */}
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3">
+          <div className="flex-1 flex flex-col gap-1.5">
+            <label className="text-muted-foreground text-xs font-medium select-none">昵称</label>
             <Input
-              type="email"
-              value={userEmail}
-              readOnly
-              className="bg-transparent border-[#262626] text-[#B3B3B3] h-10 select-all cursor-not-allowed focus-visible:ring-0 focus-visible:border-[#262626]"
+              type="text"
+              value={nameValue}
+              maxLength={40}
+              onChange={(e) => {
+                setNameValue(e.target.value);
+                setNameDirty(true);
+              }}
+              placeholder="请输入昵称"
+              className="bg-transparent border-border text-foreground h-10"
             />
           </div>
           <Button
             type="button"
+            variant="brand"
+            className="h-10 px-4 rounded-lg"
+            disabled={savingName || !nameDirty}
+            onClick={handleNameSave}
+          >
+            {savingName ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            保存昵称
+          </Button>
+        </div>
+
+        <div className="h-px bg-border/60" />
+
+        {/* 邮箱 */}
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3">
+          <div className="flex-1 flex flex-col gap-1.5">
+            <label className="text-muted-foreground text-xs font-medium select-none">账号邮箱</label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Input
+                type="email"
+                value={userEmail}
+                readOnly
+                className="bg-transparent border-border text-muted-foreground h-10 pl-9 select-all cursor-not-allowed focus-visible:ring-0 focus-visible:border-border"
+              />
+            </div>
+          </div>
+          <Button
+            type="button"
             variant="outline"
-            className="h-10 px-4 rounded-[12px] bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-[#262626]"
+            className="h-10 px-4 rounded-lg bg-card hover:bg-accent text-foreground border border-border"
             onClick={() => toast.info("更改邮箱功能需联系系统管理员")}
           >
             更改邮箱
           </Button>
         </div>
+
+        {profile.joinedAt && (
+          <p className="text-muted-foreground text-[10px] select-none">
+            账号创建于 {profile.joinedAt}
+          </p>
+        )}
       </div>
 
-      {/* 区块 3: 已连接账号 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">已连接的第三方账户</div>
-        <div className="space-y-3.5">
-          {/* X (Twitter) 行 */}
-          <div className="flex items-center justify-between p-3.5 bg-[#171717] border border-[#262626] rounded-xl">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-[#262626] text-[#F5F5F5] shrink-0 border border-[#333333]">
-                <TwitterIcon className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[#F5F5F5] text-sm font-semibold">X (Twitter)</div>
-                <div className="text-xs text-[#B3B3B3] mt-0.5 truncate max-w-[200px] select-all">
-                  {profile.twitter.connected
-                    ? profile.twitter.connectedAt
-                      ? `${profile.twitter.username} (连接于 ${profile.twitter.connectedAt})`
-                      : profile.twitter.username
-                    : "未连接"}
+      {/* 区块 2: 第三方账号绑定 —— 真实 provider（不含抖音 / Apple ID） */}
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none">账号绑定</div>
+        <p className="text-muted-foreground text-[11px] select-none leading-relaxed">
+          绑定第三方账号后可一键登录，不影响当前密码登录方式
+        </p>
+
+        <div className="space-y-3">
+          {OAUTH_PROVIDERS.map((provider) => {
+            const connected = connections?.[provider.key]?.connected;
+            return (
+              <div
+                key={provider.key}
+                className="flex items-center justify-between gap-3 border border-border rounded-lg px-4 py-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex size-9 items-center justify-center rounded-md bg-brand/10 text-brand shrink-0">
+                    <Link2 className="size-4" />
+                  </div>
+                  <div className="min-w-0 select-none">
+                    <div className="text-foreground text-sm font-medium">{provider.label}</div>
+                    <div className="text-[10px] text-muted-foreground/60 mt-0.5 truncate">
+                      {provider.desc}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {connected ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-brand font-semibold select-none">
+                        <Check className="size-3" />
+                        已绑定
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-7 px-3 rounded-md text-destructive border-destructive/30 hover:bg-destructive/10 bg-card"
+                        disabled={disconnecting === provider.key}
+                        onClick={() => handleDisconnect(provider.key)}
+                      >
+                        {disconnecting === provider.key ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          "解绑"
+                        )}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[10px] text-muted-foreground/60 select-none">
+                        未绑定
+                      </span>
+                      {provider.key === "google" ? (
+                        <Button
+                          type="button"
+                          variant="brand"
+                          size="xs"
+                          className="h-7 px-3 rounded-md"
+                          onClick={() => handleBind("google")}
+                        >
+                          <Link2 className="size-3" />
+                          绑定
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground/40 select-none">
+                          暂未开放绑定
+                        </span>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 区块 3: 账号安全 —— 手机号占位 + 退出登录 */}
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none">账号安全</div>
+
+        {/* 手机号占位（无后端字段，诚实降级） */}
+        <div className="flex items-center justify-between gap-3 border border-border rounded-lg px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 items-center justify-center rounded-md bg-muted text-muted-foreground shrink-0">
+              <Smartphone className="size-4" />
             </div>
-            <div>
-              {profile.twitter.connected ? (
-                <Button
-                  variant="destructive"
-                  className="h-8 rounded-[12px] px-3 text-xs"
-                  onClick={() => triggerDisconnect("twitter")}
-                >
-                  断开
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  className="h-8 rounded-[12px] px-3 text-xs border-[#262626] bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
-                  onClick={() => handleConnect("twitter")}
-                >
-                  连接
-                </Button>
-              )}
+            <div className="min-w-0 select-none">
+              <div className="text-foreground text-sm font-medium">手机号</div>
+              <div className="text-[10px] text-muted-foreground/60 mt-0.5">
+                用于接收安全提醒与账号找回
+              </div>
             </div>
           </div>
+          <span className="text-[10px] text-muted-foreground/40 select-none shrink-0">
+            暂未支持
+          </span>
+        </div>
 
-          {/* Discord 行 */}
-          <div className="flex items-center justify-between p-3.5 bg-[#171717] border border-[#262626] rounded-xl">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-[#262626] text-[#F5F5F5] shrink-0 border border-[#333333]">
-                <MessageSquare className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[#F5F5F5] text-sm font-semibold">Discord</div>
-                <div className="text-xs text-[#B3B3B3] mt-0.5 truncate max-w-[200px] select-all">
-                  {profile.discord.connected
-                    ? profile.discord.connectedAt
-                      ? `${profile.discord.username} (连接于 ${profile.discord.connectedAt})`
-                      : profile.discord.username
-                    : "未连接"}
-                </div>
+        <div className="h-px bg-border/60" />
+
+        {/* 退出登录 */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 items-center justify-center rounded-md bg-muted text-muted-foreground shrink-0">
+              <LogOut className="size-4" />
+            </div>
+            <div className="min-w-0 select-none">
+              <div className="text-foreground text-sm font-medium">退出登录</div>
+              <div className="text-[10px] text-muted-foreground/60 mt-0.5">
+                退出后需重新登录才能使用
               </div>
             </div>
-            <div>
-              {profile.discord.connected ? (
-                <Button
-                  variant="destructive"
-                  className="h-8 rounded-[12px] px-3 text-xs"
-                  onClick={() => triggerDisconnect("discord")}
-                >
-                  断开
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  className="h-8 rounded-[12px] px-3 text-xs border-[#262626] bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
-                  onClick={() => handleConnect("discord")}
-                >
-                  连接
-                </Button>
-              )}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 px-3 rounded-md border-border bg-card text-foreground hover:bg-accent"
+            onClick={async () => {
+              await signOut({ callbackUrl: "/login" });
+            }}
+          >
+            <LogOut className="size-3.5" />
+            退出登录
+          </Button>
+        </div>
+      </div>
+
+      {/* 区块 4: 隐私模式（纯前端 localStorage 占位降级） */}
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 items-center justify-center rounded-md bg-brand/10 text-brand shrink-0">
+              <ShieldCheck className="size-4" />
             </div>
+            <div className="min-w-0 select-none">
+              <div className="text-foreground text-sm font-medium">隐私模式</div>
+              <div className="text-[10px] text-muted-foreground/60 mt-0.5">
+                开启后隐藏头像与在线状态，避免他人打扰
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="text-[10px] text-muted-foreground/60 select-none">
+              {privacyMode ? "已开启" : "已关闭"}
+            </span>
+            <Switch checked={privacyMode} onChange={handlePrivacyToggle} />
           </div>
         </div>
       </div>
 
-      {/* 危险操作二次确认 Dialog */}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="bg-[#111111] border border-[#262626] rounded-[16px] max-w-sm p-5">
-          <DialogHeader>
-            <DialogTitle className="text-[#EF4444] text-base font-bold">
-              断开三方账户连接？
-            </DialogTitle>
-            <DialogDescription className="text-[#B3B3B3] text-xs leading-relaxed pt-1.5">
-              您确定要断开与 {targetDisconnect === "twitter" ? "X (Twitter)" : "Discord"} 的关联吗？断开后智能体将暂时无法通过该平台采集您的互动上下文。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4 flex gap-2 justify-end">
-            <DialogClose
-              render={
-                <Button
-                  variant="outline"
-                  className="h-9 rounded-[12px] text-xs border-[#262626] bg-transparent text-[#B3B3B3] hover:bg-[#1F1F1F]"
-                  disabled={disconnecting}
-                />
-              }
-            >
-              取消
-            </DialogClose>
-            <Button
-              className="h-9 rounded-[12px] text-xs bg-[#EF4444] hover:bg-[#EF4444]/90 text-white flex items-center gap-1"
-              onClick={handleDisconnectConfirm}
-              disabled={disconnecting}
-            >
-              {disconnecting && <RefreshCw className="size-3 animate-spin" />}
-              断开连接
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* 区块 5: 注销账号（无后端接口，诚实降级为提示） */}
+      <div className="bg-card border border-destructive/30 rounded-lg p-5 space-y-4">
+        <div className="text-destructive text-sm font-semibold select-none">注销账号</div>
+        <p className="text-muted-foreground text-[11px] select-none leading-relaxed">
+          注销后将无法恢复，您的工作区数据、智能体与历史记录将被永久删除。此功能暂未开放，如需注销请联系系统管理员。
+        </p>
+        <Button
+          type="button"
+          variant="destructive"
+          className="h-9 px-4 rounded-lg"
+          disabled
+        >
+          <Trash2 className="size-3.5" />
+          注销账号（暂未开放）
+        </Button>
+      </div>
     </div>
   );
 }

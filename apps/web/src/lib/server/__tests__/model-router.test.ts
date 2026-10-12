@@ -3,7 +3,7 @@
  *
  * 覆盖要点：
  *   - 高风险 → Anthropic 高能力模型
- *   - 工作流 → DeepSeek 成本优化模型
+ *   - 工作流 → Z.AI GLM 成本优化模型
  *   - 默认路由 → 工作空间配置
  *   - Provider 不可用降级
  *   - 审计日志写入
@@ -42,7 +42,10 @@ const mockIsAvailable = vi.fn<(provider: string) => boolean>(() => true);
 vi.mock("@/lib/server/llm-provider", () => ({
   isProviderAvailable: (provider: string) => mockIsAvailable(provider),
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
-  DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_DEEPSEEK_MODEL: "deepseek-v4-flash-vision-exp",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
+  DEFAULT_ZAI_MODEL: "glm-5.3-flash",
+  DEFAULT_MOONSHOT_MODEL: "kimi-k3",
 }));
 
 import { selectModel } from "@/lib/server/model-router";
@@ -79,10 +82,10 @@ describe("selectModel — 基本路由决策", () => {
     expect(decision.reason).toContain("高风险");
   });
 
-  it("工作流任务路由至 DeepSeek 成本优化模型", async () => {
+  it("工作流任务路由至 Z.AI GLM 成本优化模型", async () => {
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
-    expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    expect(decision.provider).toBe("zai");
+    expect(decision.model).toBe("glm-5.3-flash");
     expect(decision.reason).toContain("工作流");
   });
 
@@ -95,21 +98,22 @@ describe("selectModel — 基本路由决策", () => {
 
   it("默认路由使用缺省工作空间配置", async () => {
     const decision = await selectModel(ctx());
-    // 无工作空间配置 → 默认 deepseek-chat
+    // 无工作空间配置 → 最佳国内组合：chat → deepseek / deepseek-v4-flash-vision-exp
     expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    expect(decision.model).toBe("deepseek-v4-flash-vision-exp");
     expect(decision.reason).toContain("默认策略路由");
   });
 
   it("工作空间配置了自定义默认模型", async () => {
     mockFindUnique.mockResolvedValue({
       workspaceId: "ws-test-001",
-      defaultModel: "claude-haiku-4-5",
+      defaultModel: "gpt-5.6-luna",
       taskProviderMap: "{}",
     });
     const decision = await selectModel(ctx());
-    expect(decision.model).toBe("claude-haiku-4-5");
-    expect(decision.provider).toBe("anthropic");
+    expect(decision.model).toBe("gpt-5.6-luna");
+    // providerOf 对未知模型回退至 deepseek
+    expect(decision.provider).toBe("deepseek");
   });
 
   it("工作空间配置了 taskType Provider 偏好", async () => {
@@ -130,19 +134,21 @@ describe("selectModel — 基本路由决策", () => {
 // ==========================================
 
 describe("selectModel — Provider 可用性降级", () => {
-  it("Anthropic 不可用时高风险任务降级至 DeepSeek", async () => {
+  it("Anthropic 不可用时高风险任务降级至 MiniMax", async () => {
     mockIsAvailable.mockImplementation((p: string) => p !== "anthropic");
     const decision = await selectModel(ctx({ riskLevel: "high" }));
-    expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    // 降级链 ALL_PROVIDERS=["minimax","anthropic","deepseek"]，首个可用非 anthropic 为 minimax
+    expect(decision.provider).toBe("minimax");
+    expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("降级");
   });
 
-  it("DeepSeek 不可用时工作流降级至 Anthropic", async () => {
-    mockIsAvailable.mockImplementation((p: string) => p !== "deepseek");
+  it("Z.AI 不可用时工作流降级至 MiniMax", async () => {
+    mockIsAvailable.mockImplementation((p: string) => p !== "zai");
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
-    expect(decision.provider).toBe("anthropic");
-    expect(decision.model).toBe("claude-sonnet-4-6");
+    // 工作流首选 zai/glm-5.3-flash，不可用时降级链首个可用为 minimax
+    expect(decision.provider).toBe("minimax");
+    expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("降级");
   });
 

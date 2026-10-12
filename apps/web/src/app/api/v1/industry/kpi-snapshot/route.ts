@@ -5,7 +5,7 @@
  * 由 A1 战略态势感知 Agent 定时心跳产出，前端 TopBar/P1/P5 消费。
  */
 import { NextRequest } from "next/server"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext , UnauthorizedError } from "@/lib/workspace"
 import { getKpiSnapshot } from "@/lib/server/industry-intel-service"
 import { ApiResponse } from "@/lib/server/api-response"
 import { logger } from "@/lib/logger"
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     return ApiResponse.ok(snapshot)
   } catch (error) {
+    if (error instanceof UnauthorizedError) return ApiResponse.error("未登录或会话已过期", 401)
     logger.error("[kpi-snapshot] 获取失败", {
       error: error instanceof Error ? error.message : String(error),
     })

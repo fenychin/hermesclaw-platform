@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { logger } from '@/lib/logger'
@@ -9,7 +10,7 @@ import { parseJsonField } from '@/lib/api-utils'
 import { parseJsonLoose } from '@/lib/server/harness-llm'
 import { mapAutomationToRouteRisk } from '@/types'
 import { writeAgentLog } from '@/lib/server/agent-log'
-import type { TaskEnvelope } from '@hermesclaw/event-contracts'
+import type { TaskEnvelope } from '@orrix/agent-os/event-contracts'
 import type { OpenClawTaskResult } from './types'
 
 const FALLBACK_SKILL_CONSTRAINTS = [
@@ -35,13 +36,15 @@ export async function executeLocalTask(
   const inputs = envelope.input as Record<string, unknown>
   const variables = inputs.variables || {}
   const nodeOutputs = inputs.nodeOutputs || {}
-  const config = inputs.config || {}
+  // inputs.config 为 unknown，|| {} 后会被推导为 {}；显式标注为可索引对象以供 config.skillId 读取
+  const config = (inputs.config || {}) as Record<string, unknown>
 
   // 1. 查询数据库 Skill（多重尝试：按 ID + 按名称 + 跨 workspace 兜底）
-  const skillIdFromInput = (config as any).skillId as string | undefined
+  const skillIdFromInput = config.skillId as string | undefined
   let skill: {
     id: string; name: string; description: string; version: string
     category: string; automationLevel: string; status: string
+    skillMdContent: string | null
   } | null = skillIdFromInput
     ? await prisma.skill.findFirst({ where: { OR: [{ id: skillIdFromInput }, { id: { contains: skillIdFromInput } }] } })
     : null
@@ -50,16 +53,16 @@ export async function executeLocalTask(
       where: { name: skillName, workspaceId }
     })
   }
-  // 跨 workspace 兜底（installPack 写入 default workspace 的技能）
-  if (!skill && workspaceId !== 'default') {
+  // 平台技能库兜底（installPack 写入系统工作区 ws-system 的行业包技能，属平台资产合法共享）
+  if (!skill && workspaceId !== SYSTEM_WORKSPACE_ID) {
     skill = await prisma.skill.findFirst({
-      where: { name: skillName, workspaceId: 'default' }
+      where: { name: skillName, workspaceId: SYSTEM_WORKSPACE_ID }
     })
   }
-  // 最后尝试：按 name 模糊匹配，不限 workspace（开发/测试环境下的自愈）
+  // 最后尝试：按 name 模糊匹配系统技能库（开发/测试环境下的自愈，仍限定平台资产，不触碰其他租户沙箱）
   if (!skill) {
     skill = await prisma.skill.findFirst({
-      where: { name: { contains: skillName }, workspaceId: 'default' },
+      where: { name: { contains: skillName }, workspaceId: SYSTEM_WORKSPACE_ID },
       orderBy: { createdAt: 'desc' }
     })
   }
@@ -67,32 +70,40 @@ export async function executeLocalTask(
     throw new Error(`[OpenClaw Local Executor] 技能不存在或工作区不匹配: ${skillName}`)
   }
 
-  // 2. 读取 SKILL.md
-  const skillMdPath = join(process.cwd(), '.claude', 'skills', skill.name, 'SKILL.md')
+  // 2. 读取 SKILL.md —— v3.45.x 真源统一：Skill 表 skillMdContent 优先（单一真源：
+  //    clawhub 同步 / 技能创建 / 详情面板编辑保存均落库，DB 不会落后于磁盘），
+  //    磁盘 .claude/skills/<name>/SKILL.md 仅作历史技能兜底（v3.45 前的技能可能只有文件）；
+  //    两者皆缺时回退描述+通用约束并写知识缺口警告。
   let skillMdContent: string
-  try {
-    skillMdContent = await readFile(skillMdPath, 'utf8')
-  } catch {
-    // 知识缺口警告
-    void writeAgentLog({
-      source: 'knowledge-gap',
-      taskName: `Skill「${skill.name}」缺少 SKILL.md`,
-      status: 'warning',
-      duration: '0s',
-      detail: `SKILL.md 文件缺失：${skillMdPath}，已使用描述+通用约束作为回退`,
-      riskLevel: 'high',
-    })
-    skillMdContent = [
-      `# ${skill.name}`,
-      ``,
-      skill.description,
-      ``,
-      `版本：${skill.version}`,
-      `分类：${skill.category}`,
-      ``,
-      `## 约束条件（cannot_do — 运行时回退通用约束）`,
-      `- ${FALLBACK_SKILL_CONSTRAINTS}`,
-    ].join('\n')
+  if (skill.skillMdContent && skill.skillMdContent.trim()) {
+    skillMdContent = skill.skillMdContent
+  } else {
+    const skillMdPath = join(process.cwd(), '.claude', 'skills', skill.name, 'SKILL.md')
+    try {
+      skillMdContent = await readFile(skillMdPath, 'utf8')
+    } catch {
+      // 知识缺口警告（DB skillMdContent 为空且磁盘无文件）
+      void writeAgentLog({
+        workspaceId,
+        source: 'knowledge-gap',
+        taskName: `Skill「${skill.name}」缺少 SKILL.md`,
+        status: 'warning',
+        duration: '0s',
+        detail: `SKILL.md 缺失（DB skillMdContent 为空且磁盘无文件：${skillMdPath}），已使用描述+通用约束作为回退`,
+        riskLevel: 'high',
+      })
+      skillMdContent = [
+        `# ${skill.name}`,
+        ``,
+        skill.description,
+        ``,
+        `版本：${skill.version}`,
+        `分类：${skill.category}`,
+        ``,
+        `## 约束条件（cannot_do — 运行时回退通用约束）`,
+        `- ${FALLBACK_SKILL_CONSTRAINTS}`,
+      ].join('\n')
+    }
   }
 
   // 3. 加载治理规则
@@ -208,7 +219,7 @@ export async function executeLocalTask(
         `Looking forward to your reply and the opportunity to work together.`,
         '',
         `Best regards,`,
-        `Hermes Foreign Trade Team`
+        `ORRIX Foreign Trade Team`
       ].join('\n')
       llmOutput = {
         result: {

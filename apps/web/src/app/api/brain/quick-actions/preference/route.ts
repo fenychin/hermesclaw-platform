@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 
 export const POST = withRBAC(async (req, ctx) => {
   const { userId } = ctx
-  let body: any = {}
+  let body: Record<string, unknown> = {}
   try {
     body = await req.json()
   } catch {}

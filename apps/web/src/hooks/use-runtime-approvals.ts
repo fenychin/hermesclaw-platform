@@ -57,6 +57,8 @@ export interface RuntimeInstanceStatus {
   openIncidentCount?: number | null
   grantedAt?: string | null
   expiresAt?: string | null
+  /** §L.3.1：M11 新增 — 当前活跃 leaseId（用于断开/终止 API 路径参数） */
+  leaseId?: string | null
 }
 
 export type RuntimeApprovalStatus =
@@ -131,15 +133,20 @@ export function useCapabilityStatus(
           throw new Error(`HTTP error! status: ${res.status}`)
         }
         const body = await res.json()
-        const capabilities: CapabilityStatus[] = (body.data?.capabilities ?? []).map(
-          (c: any) => ({
+        const capabilities: CapabilityStatus[] = (
+          (body.data?.capabilities ?? []) as Array<Omit<CapabilityStatus, "lastHeartbeatAt" | "boundAt"> & {
+            lastHeartbeatAt?: string | null
+            boundAt?: string | null
+          }>
+        ).map(
+          (c) => ({
             ...c,
             lastHeartbeatAt: c.lastHeartbeatAt ? new Date(c.lastHeartbeatAt) : null,
             boundAt: c.boundAt ? new Date(c.boundAt) : null,
           }),
         )
         setData({ capabilities, isLoading: false, error: null })
-      } catch (err: any) {
+      } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         setData({ capabilities: [], isLoading: false, error: message })
       }
@@ -189,14 +196,18 @@ export function useRuntimeInstances(
           throw new Error(`HTTP error! status: ${res.status}`)
         }
         const body = await res.json()
-        const instances: RuntimeInstanceStatus[] = (body.data?.instances ?? []).map(
-          (i: any) => ({
+        const instances: RuntimeInstanceStatus[] = (
+          (body.data?.instances ?? []) as Array<Omit<RuntimeInstanceStatus, "lastHeartbeatAt"> & {
+            lastHeartbeatAt?: string | null
+          }>
+        ).map(
+          (i) => ({
             ...i,
             lastHeartbeatAt: i.lastHeartbeatAt ? new Date(i.lastHeartbeatAt) : null,
           }),
         )
         setData({ instances, isLoading: false, error: null })
-      } catch (err: any) {
+      } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         setData({ instances: [], isLoading: false, error: message })
       }
@@ -264,7 +275,7 @@ export function useRuntimeApprovals(
         const approvals: RuntimeApprovalItem[] = body.data?.approvals ?? []
         const total: number = body.data?.total ?? 0
         setData({ approvals, total, isLoading: false, error: null })
-      } catch (err: any) {
+      } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         setData({ approvals: [], total: 0, isLoading: false, error: message })
       }
@@ -402,7 +413,7 @@ export function useRuntimeApprovalActions(workspaceId: string) {
           throw new Error(body.message ?? body.error ?? `审批失败 (${res.status})`)
         }
         return true
-      } catch (err: any) {
+      } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         setError(message)
         return false

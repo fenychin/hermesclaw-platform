@@ -9,20 +9,26 @@ export async function POST(
   try {
     const { sessionId } = await params;
     const ctx = await buildWorkspaceContext(request);
-    let body: any = {};
+    let body: { input?: unknown; agentId?: string } = {};
     try {
       body = await request.json();
     } catch {}
 
-    const { input, agentId, workspaceId } = body;
-    if (!input || !agentId || !workspaceId) {
-      return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
+    const { input, agentId } = body;
+    // H-1 修复：workspaceId 必须来自认证上下文，不接受 body 越权传入
+    // 原代码 `const { input, agentId, workspaceId } = body; ... !workspaceId` 允许
+    // 用户在 body 中伪造 workspaceId 访问其他租户资源
+    if (!input || !agentId) {
+      return NextResponse.json({ success: false, error: "Missing required fields (input, agentId)" }, { status: 400 });
+    }
+    if (!ctx.workspaceId) {
+      return NextResponse.json({ success: false, error: "Unauthorized: no workspace context" }, { status: 401 });
     }
 
     const result = await startAgentWorkflowRun({
       agentId,
       input,
-      workspaceId,
+      workspaceId: ctx.workspaceId, // 强制使用认证上下文
       userId: ctx.userId,
     });
 
@@ -33,7 +39,7 @@ export async function POST(
       taskId,
       ...rest
     });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || "Internal Server Error" }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Internal Server Error" }, { status: 500 });
   }
 }

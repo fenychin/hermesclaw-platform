@@ -1,23 +1,36 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { prisma } from '@/lib/prisma'
 import { writeAuditLog } from '@/lib/server/audit'
-import { MAX_WORKFLOW_RUN_DURATION_MS, DEFAULT_STEP_TIMEOUT_MS } from '@/lib/server/workflow/runtime-engine'
+import { SYSTEM_WORKSPACE_ID } from '@/lib/server/system-workspace'
+import { MAX_WORKFLOW_RUN_DURATION_MS, DEFAULT_STEP_TIMEOUT_MS, RUN_HEARTBEAT_STALE_MS } from '@/lib/server/workflow/runtime-engine'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get('Authorization')
-    const { searchParams } = new URL(req.url)
-    const secret = process.env.CRON_SECRET || 'dev_secret'
-    if (authHeader !== `Bearer ${secret}` && searchParams.get('secret') !== secret) {
-      return ApiResponse.apiError('Unauthorized', 401, 'UNAUTHORIZED')
-    }
+    // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+    const authError = verifyCronSecret(req)
+    if (authError) return authError
 
-    // 1. 扫描整体超时的 WorkflowRun (30 分钟)
-    const timeoutThreshold = new Date(Date.now() - MAX_WORKFLOW_RUN_DURATION_MS)
+    // 1. 扫描整体超时的 WorkflowRun
+    // T-C2 修复（心跳判死）：判死条件从「仅凭 startedAt 超时」改为
+    //   a) 心跳停更：lastHeartbeatAt 超过 RUN_HEARTBEAT_STALE_MS 未续期
+    //      （历史数据无心跳值时回退比较 startedAt）
+    //   b) 绝对时长上限：startedAt 超过 MAX_WORKFLOW_RUN_DURATION_MS（即使心跳仍在）
+    // 仅凭 startedAt 判死会击落仍存活的 run（空中击落竞态），且执行体可能把
+    // 判死结果覆盖回 completed；心跳 + 引擎侧自检 + 条件化回写三重闭环解决。
+    const heartbeatCutoff = new Date(Date.now() - RUN_HEARTBEAT_STALE_MS)
+    const durationCutoff = new Date(Date.now() - MAX_WORKFLOW_RUN_DURATION_MS)
     const runningTimedOut = await prisma.workflowRun.findMany({
-      where: { status: 'running', startedAt: { lt: timeoutThreshold } }
+      where: {
+        status: 'running',
+        OR: [
+          { lastHeartbeatAt: { lt: heartbeatCutoff } },
+          { lastHeartbeatAt: null, startedAt: { lt: heartbeatCutoff } },
+          { startedAt: { lt: durationCutoff } },
+        ],
+      }
     })
     let timedOutCount = 0
     for (const run of runningTimedOut) {
@@ -96,24 +109,25 @@ export async function GET(req: Request) {
       targetId: 'workflow-timeout',
       detail: `Timeout sweep done. Runs: ${timedOutCount}, Steps: ${timedOutSteps.length}`,
       riskLevel: 'low',
-      workspaceId: 'system'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
 
     return ApiResponse.ok({ timedOutCount, timedOutStepsCount: timedOutSteps.length })
-  } catch (err: any) {
-    logger.error('CRON workflow-timeout: failed', { error: err.message })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : undefined
+    logger.error('CRON workflow-timeout: failed', { error: message })
     void writeAuditLog({
       actor: 'system',
       action: 'maintenance.workflow-timeout.failed',
       targetType: 'cron',
       targetId: 'workflow-timeout',
-      detail: `Timeout sweep failed: ${err.message || 'Unknown error'}`,
+      detail: `Timeout sweep failed: ${message || 'Unknown error'}`,
       riskLevel: 'medium',
-      workspaceId: 'system'
+      workspaceId: SYSTEM_WORKSPACE_ID
     })
     return NextResponse.json({
       success: false,
-      error: { code: 'CRON_TIMEOUT_FAILED', message: err.message || 'Cron execution failed' }
+      error: { code: 'CRON_TIMEOUT_FAILED', message: message || 'Cron execution failed' }
     }, { status: 200 })
   }
 }

@@ -91,9 +91,9 @@ const REPORTS_KEY = ["reports"] as const
  * —— staleTime: 5min（报告内容静态，无需频繁刷新）
  */
 export function useReports(
+  workspaceId: string,
   type?: ReportType,
   limit = 5,
-  workspaceId = "default",
 ) {
   const { data, isLoading, error } = useQuery({
     queryKey: [...REPORTS_KEY, workspaceId, type ?? "all", limit],
@@ -115,7 +115,7 @@ export function useReports(
  * —— 成功后自动刷新报告列表缓存
  * —— 支持指定报告类型（MORNING / EVENING / WEEKLY）
  */
-export function useGenerateReport(workspaceId = "default") {
+export function useGenerateReport(workspaceId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({

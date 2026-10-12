@@ -36,7 +36,7 @@ export function LetterPreview({
 
   if (isCompleted) {
     return (
-      <div className="bg-success/10 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-4 border border-success/20">
+      <div className="bg-success/10 rounded-lg p-6 flex flex-col items-center justify-center text-center space-y-4 border border-success/20">
         <CheckCircle className="size-10 text-success" />
         <div className="space-y-1">
           <p className="text-success font-medium text-lg">开发信已就绪，可直接复制发送</p>
@@ -44,7 +44,7 @@ export function LetterPreview({
         </div>
         <button
           onClick={() => copyBody(body)}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-success text-white hover:bg-success/90 transition-colors text-sm font-medium shadow-sm"
+          className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-success text-success-foreground hover:bg-success/90 transition-colors text-sm font-medium"
         >
           {bodyCopied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {bodyCopied ? '已复制' : '复制全文'}
@@ -54,7 +54,7 @@ export function LetterPreview({
   }
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-6 space-y-4 shadow-sm mb-4">
+    <div className="bg-card rounded-lg border border-border p-6 space-y-4 mb-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <p className="text-hint text-[10px] font-semibold uppercase tracking-wider mb-1">邮件主题</p>
@@ -76,7 +76,7 @@ export function LetterPreview({
           rows={15}
           value={body}
           onChange={(e) => onChangeBody?.(e.target.value)}
-          className="w-full bg-background rounded-xl p-5 text-foreground text-sm leading-7 font-mono border border-border focus:outline-none focus:border-primary/50 transition-colors resize-y"
+          className="w-full bg-background rounded-lg p-5 text-foreground text-sm leading-7 font-mono border border-border focus:outline-none focus:border-primary/50 transition-colors resize-y"
           placeholder="正在生成邮件正文..."
         />
       </div>
@@ -118,7 +118,7 @@ export function LetterPreview({
 
         <button
           onClick={onConfirm}
-          className="px-6 py-2 rounded-xl bg-primary text-white text-sm font-medium hover:bg-primary/90 active:scale-95 transition-all shadow-sm shrink-0 ml-4"
+          className="px-6 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 active:scale-95 transition-all shrink-0 ml-4"
         >
           确认使用
         </button>

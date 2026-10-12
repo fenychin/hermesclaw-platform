@@ -1,5 +1,5 @@
 ---
-name: 竞品分析与市场画像
+name: competitor-analysis
 description: 自动采集竞品动态、海关进出口数据、行业报告、社交媒体情报，生成目标市场画像与竞品格局分析报告，输出行业动态摘要与可执行建议。当用户需要研究海外市场、分析竞品或制定市场进入策略时使用。
 industry: foreign-trade
 role: 市场研究员

@@ -1,8 +1,10 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
+import { resolveWorkflowRunId } from "@/lib/server/workflow-run-resolver"
 
 // ==============================
 // 顶层常量
@@ -172,22 +174,24 @@ export async function executeRollback(
     where: { snapshotId }
   })
   if (!snapshot) {
-    // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-    const snapshotMissingCheckpoint = await prisma.approvalCheckpoint.findFirst({
-      where: { proposalId, workspaceId },
-      select: { workflowRunId: true },
-      orderBy: { requestedAt: 'desc' },
+    // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+    const snapshotMissingRunId = await resolveWorkflowRunId({
+      proposalId,
+      workspaceId,
+      context: `rollback.snapshot_missing (canaryId: ${canaryId})`,
+      actor: triggeredBy,
+      createGovernanceRunIfMissing: true,
     })
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'harness.rollback.failed',
+      action: AuditAction.HARNESS_ROLLBACK_FAILED,
       targetType: 'canary',
       targetId: canaryId,
       detail: `快照不存在，无法回滚。快照ID: ${snapshotId}`,
       riskLevel: 'high',
       workspaceId,
       contextSnapshot: { rollbackId: undefined, snapshotId, trigger: triggerType, reason: 'snapshot_missing' },
-      workflowRunId: snapshotMissingCheckpoint?.workflowRunId ?? undefined
+      workflowRunId: snapshotMissingRunId
     })
     throw new SnapshotMissingForRollbackError(snapshotId)
   }
@@ -228,8 +232,18 @@ export async function executeRollback(
   }
 
   // 3. 创建 HarnessRollback 记录 (status='pending')
+  // P1-9: 持久化 workflowRunId
   const rollbackId = `hrb-${crypto.randomUUID()}`
-  
+
+  // P1-9: 解析 workflowRunId（在创建 rollback 记录前解析，用于持久化）
+  const rollbackWorkflowRunId = await resolveWorkflowRunId({
+    proposalId,
+    workspaceId,
+    context: `rollback.execute (rollbackId: ${rollbackId})`,
+    actor: triggeredBy,
+    createGovernanceRunIfMissing: true,
+  })
+
   await prisma.harnessRollback.create({
     data: {
       rollbackId,
@@ -242,7 +256,8 @@ export async function executeRollback(
       triggerType,
       status: 'pending',
       triggeredBy,
-      restoredFields: [] as unknown as Prisma.InputJsonValue
+      restoredFields: [] as unknown as Prisma.InputJsonValue,
+      workflowRunId: rollbackWorkflowRunId,
     }
   })
 
@@ -250,6 +265,50 @@ export async function executeRollback(
   await prisma.harnessRollback.update({
     where: { rollbackId },
     data: { status: 'in-progress' }
+  })
+
+  // P0-008: 写入 harness.rollback.started 审计（统一审计动作）
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+  let startedWorkflowRunId: string
+  try {
+    startedWorkflowRunId = await resolveWorkflowRunId({
+      proposalId,
+      workspaceId,
+      context: `rollback.started (rollbackId: ${rollbackId})`,
+      actor: triggeredBy,
+      createGovernanceRunIfMissing: true,
+    })
+  } catch (lookupError) {
+    logger.error("[executeRollback] Failed to resolve workflowRunId for started audit", {
+      service: 'rollback',
+      action: 'rollback.workflowRunId.resolve.failed',
+      traceId: rollbackId,
+      workspaceId,
+      errorCode: 'WORKFLOW_RUN_RESOLVE_FAILED',
+      errorMessage: lookupError instanceof Error ? lookupError.message : String(lookupError),
+    })
+    // 即使解析失败也继续写审计（workflowRunId 为空但不中断回滚）
+    startedWorkflowRunId = ""
+  }
+  await activeDeps.writeAuditLog({
+    actor: triggeredBy,
+    action: AuditAction.HARNESS_ROLLBACK_STARTED,
+    targetType: 'canary',
+    targetId: canaryId,
+    detail: `Rollback started for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType})`,
+    riskLevel: 'high',
+    workspaceId,
+    contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
+    workflowRunId: startedWorkflowRunId || undefined
+  }).catch((auditErr) => {
+    logger.error("[executeRollback] Failed to write started audit log", {
+      service: 'rollback',
+      action: 'rollback.audit.started.failed',
+      traceId: rollbackId,
+      workspaceId,
+      errorCode: 'AUDIT_WRITE_FAILED',
+      errorMessage: auditErr instanceof Error ? auditErr.message : String(auditErr),
+    })
   })
 
   const restoredFields: RestoredFieldDiff[] = []
@@ -584,23 +643,84 @@ export async function executeRollback(
     })
 
     // 9. 写入 AuditLog 审计日志（AGENTS.md §4.5.1）
-    // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-    const completedCheckpoint = await prisma.approvalCheckpoint.findFirst({
-      where: { proposalId, workspaceId },
-      select: { workflowRunId: true },
-      orderBy: { requestedAt: 'desc' },
-    })
+    // P1-9: 使用持久化的 rollbackWorkflowRunId（已在创建 rollback 记录时解析）
+    const completedRunId = rollbackWorkflowRunId
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'harness.rollback.completed',
+      action: AuditAction.HARNESS_ROLLBACK_COMPLETED,
       targetType: 'canary',
       targetId: canaryId,
       detail: `Rollback completed for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType}, restored fields: ${restoredFields.length})`,
       riskLevel: 'high',
       workspaceId,
       contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
-      workflowRunId: completedCheckpoint?.workflowRunId ?? undefined
+      workflowRunId: completedRunId
     })
+
+    // P0-G6 修复：补写 ExecutionEvent，与 manual-rollback-service.ts 对齐
+    // 自动回滚路径此前仅写 AuditLog + ExecutionSummary，缺 ExecutionEvent 导致"假执行"
+    // 必须在 ExecutionSummary.count 之前创建，保证 eventCount >= 1
+    try {
+      await prisma.executionEvent.create({
+        data: {
+          eventId: `evt_rollback_${rollbackId}_${Date.now()}`,
+          taskId: `rollback-${canaryId}`,
+          workflowRunId: completedRunId,
+          runtimeId: 'hermes-rollback',
+          eventType: 'run.rollback',
+          status: 'completed',
+          timestamp: new Date(),
+          payload: {
+            canaryId,
+            rollbackId,
+            reason,
+            triggerType,
+            restoredFieldsCount: restoredFields.length,
+          },
+          version: '1.0',
+          workspaceId,
+        },
+      })
+    } catch (eventErr) {
+      logger.error('[executeRollback] Failed to write ExecutionEvent', {
+        service: 'rollback',
+        action: 'rollback.execution_event.write_failed',
+        traceId: rollbackId,
+        workspaceId,
+        errorCode: 'EXECUTION_EVENT_WRITE_FAILED',
+        errorMessage: eventErr instanceof Error ? eventErr.message : String(eventErr),
+      })
+    }
+
+    // P1-3 补齐：生成 ExecutionSummary（成功路径）
+    const rollbackSummaryId = `sum-rollback-${rollbackId}-${Date.now()}`
+    try {
+      const rollbackEventCount = await prisma.executionEvent.count({
+        where: { workspaceId, workflowRunId: completedRunId },
+      })
+      await prisma.executionSummary.create({
+        data: {
+          summaryId: rollbackSummaryId,
+          taskId: `rollback-${canaryId}`,
+          workflowRunId: completedRunId,
+          workspaceId,
+          finalStatus: 'completed',
+          startedAt: completedRecord.startedAt,
+          completedAt: completedRecord.completedAt || new Date(),
+          eventCount: rollbackEventCount,
+          receiptHashes: JSON.stringify([]),
+          version: '1.0.0',
+        },
+      })
+    } catch (summaryErr) {
+      logger.error("[executeRollback] Failed to write ExecutionSummary", {
+        service: 'rollback',
+        action: 'rollback.summary.write_failed',
+        traceId: rollbackId,
+        workspaceId,
+        errorMessage: summaryErr instanceof Error ? summaryErr.message : String(summaryErr),
+      })
+    }
 
     // 10. 返回完整 HarnessRollback 对象
     return {
@@ -646,31 +766,12 @@ export async function executeRollback(
 
     // snapshot_missing 路径已在上方单独记录 harness.rollback.failed，避免重复审计
     if (!(error instanceof SnapshotMissingForRollbackError)) {
-      // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-      // catch 块中查找 checkpoint 必须容错，避免在错误处理路径中再次抛出
-      let catchWorkflowRunId: string | undefined
-      try {
-        const catchCheckpoint = await prisma.approvalCheckpoint.findFirst({
-          where: { proposalId, workspaceId },
-          select: { workflowRunId: true },
-          orderBy: { requestedAt: 'desc' },
-        })
-        catchWorkflowRunId = catchCheckpoint?.workflowRunId ?? undefined
-      } catch (lookupError) {
-        logger.error("[executeRollback] Failed to lookup ApprovalCheckpoint for workflowRunId in catch block", {
-          service: 'rollback',
-          action: 'rollback.checkpoint.lookup.failed',
-          traceId: rollbackId,
-          workspaceId,
-          errorCode: 'CHECKPOINT_LOOKUP_FAILED',
-          errorMessage: lookupError instanceof Error ? lookupError.message : String(lookupError),
-          errorStack: lookupError instanceof Error ? lookupError.stack : undefined
-        })
-      }
+      // P1-9: 使用持久化的 rollbackWorkflowRunId（已在创建 rollback 记录时解析）
+      const catchWorkflowRunId: string | undefined = rollbackWorkflowRunId
       try {
         await activeDeps.writeAuditLog({
           actor: triggeredBy,
-          action: 'harness.rollback.failed',
+          action: AuditAction.HARNESS_ROLLBACK_FAILED,
           targetType: 'canary',
           targetId: canaryId,
           detail: `Rollback failed for canary ${canaryId}. Error: ${errorMessage}`,
@@ -679,17 +780,49 @@ export async function executeRollback(
           contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
           workflowRunId: catchWorkflowRunId
         })
-       } catch (auditError) {
-      logger.error("[executeRollback] Failed to write failure audit log", {
-        service: 'rollback',
-        action: 'rollback.audit.failed',
-        traceId: rollbackId,
-        workspaceId,
-        errorCode: 'AUDIT_WRITE_FAILED',
-        errorMessage: auditError instanceof Error ? auditError.message : String(auditError),
-        errorStack: auditError instanceof Error ? auditError.stack : undefined
-      })
-     }
+      } catch (auditError) {
+        logger.error("[executeRollback] Failed to write failure audit log", {
+          service: 'rollback',
+          action: 'rollback.audit.failed',
+          traceId: rollbackId,
+          workspaceId,
+          errorCode: 'AUDIT_WRITE_FAILED',
+          errorMessage: auditError instanceof Error ? auditError.message : String(auditError),
+        })
+      }
+
+      // P1-3 补齐：失败路径也生成 ExecutionSummary
+      if (catchWorkflowRunId) {
+        try {
+          const failedSummaryId = `sum-rollback-failed-${rollbackId}-${Date.now()}`
+          const failedEventCount = await prisma.executionEvent.count({
+            where: { workspaceId, workflowRunId: catchWorkflowRunId },
+          })
+          await prisma.executionSummary.create({
+            data: {
+              summaryId: failedSummaryId,
+              taskId: `rollback-${canaryId}`,
+              workflowRunId: catchWorkflowRunId,
+              workspaceId,
+              finalStatus: 'failed',
+              startedAt: new Date(),
+              completedAt: new Date(),
+              eventCount: failedEventCount,
+              receiptHashes: JSON.stringify([]),
+              error: errorMessage,
+              version: '1.0.0',
+            },
+          })
+        } catch (summaryErr) {
+          logger.error("[executeRollback] Failed to write failure ExecutionSummary", {
+            service: 'rollback',
+            action: 'rollback.summary.failed.write_failed',
+            traceId: rollbackId,
+            workspaceId,
+            errorMessage: summaryErr instanceof Error ? summaryErr.message : String(summaryErr),
+          })
+        }
+      }
     }
 
     throw error
@@ -702,12 +835,18 @@ export async function executeRollback(
 export async function retryFailedRollback(
   rollbackId: string,
   retriedBy: string,
+  ctxWorkspaceId?: string,
   deps?: RollbackDeps
 ): Promise<HarnessRollback> {
   const record = await prisma.harnessRollback.findUnique({
     where: { rollbackId }
   })
   if (!record) {
+    throw new RollbackNotFoundError(rollbackId)
+  }
+  // P1 租户隔离修复（2026-09-03）：显式传入调用方 workspace 时强制归属校验，
+  // 防止 A 租户 ADMIN 重试 B 租户的回滚（此前 findUnique 仅按 rollbackId 全局查找）。
+  if (ctxWorkspaceId && record.workspaceId !== ctxWorkspaceId) {
     throw new RollbackNotFoundError(rollbackId)
   }
 

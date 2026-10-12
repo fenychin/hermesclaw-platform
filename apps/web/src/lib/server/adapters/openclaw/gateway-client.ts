@@ -4,21 +4,23 @@
  * 与真实 OpenClaw Gateway (2026.6.11) 建立通信，
  * 通过 openclaw CLI 子进程调用实现 health check、status query 和 Channel 管理。
  *
- * ## 为什么是 CLI Bridge 而不是 WebSocket 直连
+ * ## 为什么读路径是 RPC 直连优先 + CLI 降级（2026-09 改造）
  *
- * OpenClaw Gateway 的 WebSocket 协议使用 connect.challenge 握手，
- * 该握手需要客户端持有 Gateway token 或运行在已认证的上下文中。
- * openclaw CLI 作为官方客户端已实现完整握手协议和 token 管理，
- * 在当前阶段（M6b）通过 CLI 桥接是务实的方案：
- *   - 避免在 HermesClaw 中重复实现 OpenClaw 的 token 存储和握手逻辑
- *   - token 安全由 openclaw CLI 自身的加密存储管理
- *   - M7+ 若需要长连接事件推送，可升级为 WebSocket 直连
+ * 读路径（health / status / skills）已改为经 GatewayWsClient 单例直连常驻
+ * Gateway 的 WS RPC（同容器 loopback，实测 health 24ms / status 251ms /
+ * skills.status 211ms）。此前 CLI bridge 每次调用 spawn 双进程结构（launcher
+ * → 真实执行进程），子进程冷加载 272 包模块图付出 ~10s 纯 CPU 税，是
+ * /brain/mcp 等管理页响应慢的根因。
+ *
+ * - RPC 失败/未就绪时自动回退 CLI 子进程路径（功能不中断，仅变慢）
+ * - 一键回滚开关：OPENCLAW_RPC_READS=false 强制走 CLI
+ * - 写路径（channels/devices/mcp 管理）仍走 CLI：详见各方法注释
  *
  * ## 与 M5 Hermes Adapter 的协议差异（已确认）
  *
  * | 维度       | Hermes Agent (M5)              | OpenClaw Gateway (M6b)         |
  * |-----------|-------------------------------|--------------------------------|
- * | 传输层     | child_process.spawn + stdio    | child_process.spawnSync (CLI)  |
+ * | 传输层     | child_process.spawn + stdio    | child_process.spawn (CLI)     |
  * | 消息格式   | MCP JSON-RPC 2.0               | openclaw CLI args + stdout     |
  * | 握手机制   | MCP initialize/initialized      | CLI 自身的 config/state 管理   |
  * | 进程模型   | 每 workspace+runtimeId 一进程   | 单 Gateway 进程 + 多 Agent      |
@@ -28,7 +30,7 @@
  * ## 凭据安全（M7 前置任务 2 加固）
  *
  * - **禁止** Token 等敏感信息以命令行参数明文形式出现（此前为 execSync + 字符串拼接）
- * - 统一使用 child_process.spawnSync + 参数数组 + 环境变量注入
+ * - 统一使用 child_process.spawn + 参数数组 + 环境变量注入
  * - 所有凭据相关环境变量通过 options.env 传入，不拼接到命令字符串中
  * - Token 值不会出现在子进程 argv 中（进程列表中不可见）
  * - 与 M5 的 SecretsProvider 模式对齐：凭据只出现在进程环境变量中
@@ -42,7 +44,12 @@
  * @module apps/web
  */
 
-import { spawnSync, type SpawnSyncOptions } from "node:child_process"
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
+
+import {
+  ensureGatewayWsStarted,
+  type GatewayWsClient,
+} from "./gateway-ws-client"
 
 // ============================================================
 // 错误类型
@@ -50,15 +57,72 @@ import { spawnSync, type SpawnSyncOptions } from "node:child_process"
 
 export class GatewayUnreachableError extends Error {
   constructor(reason: string) {
-    super(`OpenClaw Gateway 不可达: ${reason}`)
+    super(`Orrix Gateway 不可达: ${reason}`)
     this.name = "GatewayUnreachableError"
   }
 }
 
 export class GatewayCommandError extends Error {
   constructor(command: string, stderr: string) {
-    super(`openclaw ${command} 执行失败: ${stderr}`)
+    super(`网关命令执行失败: ${sanitizeGatewayText(stderr)}`)
     this.name = "GatewayCommandError"
+  }
+}
+
+/**
+ * 隐藏网关输出中的 openclaw 品牌字样（含二进制路径 / 可执行文件后缀）。
+ * 仅用于用户可见的错误信息，避免向普通用户暴露底层 CLI 关联。
+ */
+function sanitizeGatewayText(text: string): string {
+  if (!text) return text
+  return text.replace(/openclaw/gi, "网关命令")
+}
+
+// ============================================================
+// CLI 全局并发闸门（v3.46 P0 修复）
+// ============================================================
+//
+// 现场复盘（2026-09-10「MCP 添加后又消失」）：页面一次 GET 并发触发
+// listServers + listServerStatus + N 个 probeServer，8+ 个 CLI 子进程
+// 同时冷启动（单次需初始化 SQLite 状态库，实测 12s+），竞争下单次调用
+// 超过超时阈值被 kill → listServers 返回 [] → 前端误显示「全部消失」。
+//
+// CLI bridge 每次调用都是完整冷启动，并发只会互相拖慢而非加速，
+// 因此在进程级用信号量限流：默认最多 2 个 CLI 子进程同时执行，
+// 其余 FIFO 排队（排队等待不占用超时预算，超时只衡量真实执行时长）。
+
+const DEFAULT_CLI_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.OPENCLAW_CLI_TIMEOUT_MS)
+  return Number.isFinite(raw) && raw >= 5000 ? Math.floor(raw) : 60000
+})()
+
+const CLI_MAX_CONCURRENCY = (() => {
+  const raw = Number(process.env.OPENCLAW_CLI_MAX_CONCURRENCY)
+  return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 2
+})()
+
+let cliActiveCount = 0
+const cliWaitQueue: Array<() => void> = []
+
+function acquireCliSlot(): Promise<void> {
+  if (cliActiveCount < CLI_MAX_CONCURRENCY) {
+    cliActiveCount++
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    cliWaitQueue.push(() => {
+      cliActiveCount++
+      resolve()
+    })
+  })
+}
+
+function releaseCliSlot(): void {
+  const next = cliWaitQueue.shift()
+  if (next) {
+    next()
+  } else {
+    cliActiveCount = Math.max(0, cliActiveCount - 1)
   }
 }
 
@@ -73,7 +137,7 @@ export interface GatewayClientConfig {
   cliNode?: string
   /** openclaw JS 入口模块路径（与 cliNode 配合使用） */
   cliModule?: string
-  /** 命令超时（毫秒），默认 30000 */
+  /** 命令超时（毫秒），默认 60000（可用环境变量 OPENCLAW_CLI_TIMEOUT_MS 覆盖） */
   timeoutMs?: number
 }
 
@@ -98,27 +162,148 @@ export interface GatewayStatus {
   eventLoop: { degraded: boolean; utilization: number }
 }
 
+// ============================================================
+// Skills（OpenClaw skills CLI 桥接类型，Phase 0 实测契约）
+// ============================================================
+
+/** `openclaw skills list --json` 单条技能元数据 */
+export interface ClawhubSkillMeta {
+  name: string
+  description: string
+  emoji?: string
+  /** 依赖是否齐备（缺 bin/env/config/os 时为 false） */
+  eligible: boolean
+  disabled: boolean
+  blockedByAllowlist?: boolean
+  blockedByAgentFilter?: boolean
+  modelVisible?: boolean
+  userInvocable?: boolean
+  commandVisible?: boolean
+  /** 上游来源标识（agents-skills-personal / openclaw-bundled / openclaw-workspace 等） */
+  source?: string
+  bundled?: boolean
+  homepage?: string
+  missing?: {
+    bins?: string[]
+    anyBins?: string[]
+    env?: string[]
+    config?: string[]
+    os?: string[]
+  }
+}
+
+/** `openclaw skills list --json` 顶层结构 */
+export interface OpenClawSkillsListResult {
+  workspaceDir?: string
+  managedSkillsDir?: string
+  skills: ClawhubSkillMeta[]
+}
+
+/** `openclaw skills info <name> --json` 返回结构（含 SKILL.md 物理路径） */
+export interface OpenClawSkillInfo {
+  name: string
+  description?: string
+  /** SKILL.md 绝对路径（由同步服务读取全文） */
+  filePath?: string
+  /** 技能目录绝对路径 */
+  baseDir?: string
+  source?: string
+  [key: string]: unknown
+}
+
 /**
  * Gateway 客户端状态。
  *
  * ⚠️ "connected" 不表示 WebSocket 长连接存在。
  * 它仅表示"最近一次 CLI health 调用成功"——每次 RPC 都是独立的
- * spawnSync 子进程，不存在跨请求复用的网络连接。
+ * spawn 子进程，不存在跨请求复用的网络连接。
  */
 export type GatewayClientState = "disconnected" | "connected" | "degraded" | "error"
 
 // ============================================================
+// 读路径 RPC 直连辅助（2026-09 改造）
+// ============================================================
+
+/** RPC 读路径超时：同容器 loopback WS 实测 health 24ms / status 251ms / skills.status 211ms，8s 已富余 */
+const GATEWAY_RPC_READ_TIMEOUT_MS = 8000
+
+/** 等待 WS 连接就绪的窗口：超时即回退 CLI 降级路径（快速失败优先于长等待） */
+const GATEWAY_WS_READY_WAIT_MS = 5000
+
+/** 一键回滚开关：OPENCLAW_RPC_READS=false/0 时读路径强制走 CLI */
+export function isGatewayRpcReadsEnabled(): boolean {
+  const raw = process.env.OPENCLAW_RPC_READS
+  if (raw != null && raw !== "") {
+    const normalized = raw.trim().toLowerCase()
+    if (normalized === "false" || normalized === "0") return false
+  }
+  return true
+}
+
+/**
+ * 等待 WS 单例连接就绪。
+ *
+ * - 未配置 OPENCLAW_GATEWAY_TOKEN（isGatewayWsEnabled=false）→ null（回退 CLI）
+ * - 已连接 → 立即返回
+ * - 连接中 → 最多等 GATEWAY_WS_READY_WAIT_MS，超时 null（回退 CLI）
+ */
+async function waitForGatewayWsReady(): Promise<GatewayWsClient | null> {
+  const client = ensureGatewayWsStarted()
+  if (!client) return null
+  if (client.isConnected()) return client
+
+  return new Promise<GatewayWsClient | null>((resolve) => {
+    let settled = false
+    const finish = (result: GatewayWsClient | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      off()
+      resolve(result)
+    }
+    const timer = setTimeout(() => finish(null), GATEWAY_WS_READY_WAIT_MS)
+    const off = client.onStateChange((state) => {
+      if (state === "connected") finish(client)
+      else if (state === "stopped") finish(null)
+    })
+  })
+}
+
+/**
+ * 尝试经 WS 单例直连调用一个只读 Gateway 方法。
+ *
+ * 任何失败（未启用 / 未就绪 / 超时 / 请求错误）一律返回 null，
+ * 由调用方回退 CLI 降级路径——RPC 是快路径，绝不放大错误。
+ */
+async function tryGatewayRpcRead<T>(
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<T | null> {
+  if (!isGatewayRpcReadsEnabled()) return null
+  try {
+    const client = await waitForGatewayWsReady()
+    if (!client) return null
+    return await client.request<T>(method, params, {
+      timeoutMs: GATEWAY_RPC_READ_TIMEOUT_MS,
+    })
+  } catch {
+    return null
+  }
+}
+
+// ============================================================
 // GatewayClient
 //
-// ⚠️ 整体架构：CLI Bridge 模式（非 WebSocket RPC）
+// ⚠️ 整体架构：RPC 直连优先（读路径）+ CLI Bridge 降级/写路径
 //
-// 本模块所有"RPC"调用（health / status / channels / mcp / devices）
-// 均通过 child_process.spawnSync 启动独立的 openclaw CLI 子进程完成。
-// 不存在 WebSocket 长连接，不存在 connect.challenge 握手，
-// 不存在事件推送订阅。class 命名中的 "Gateway" 指"与 OpenClaw Gateway
-// 通信的客户端"，通信介质是 CLI 子进程而非网络套接字。
+// 读路径（health / status / skills）经 GatewayWsClient 单例直连常驻
+// Gateway 的 WebSocket RPC（长连接复用，毫秒级响应）；RPC 未就绪或
+// 失败时自动回退 CLI 子进程路径。
 //
-// M7+ 如需 WebSocket 直连，需完全重新实现此模块的传输层。
+// 写路径（channels add/remove、mcp add/remove/probe、device 管理）
+// 仍走 CLI 子进程：这些命令需要本地状态库写入与交互式确认语义。
+//
+// class 命名中的 "Gateway" 指"与 OpenClaw Gateway 通信的客户端"。
 // ============================================================
 
 export class GatewayClient {
@@ -129,17 +314,26 @@ export class GatewayClient {
   private state: GatewayClientState = "disconnected"
   private lastError: string | null = null
 
+  // dev mock 注册表：addMCPServer 的 mock 分支写入，listMCPServers 的
+  // mock 分支读回——修复「mock 添加成功但 mock 列表永远为空」的不对称。
+  // 模块级共享（多个 GatewayClient 实例间可见），仅 dev mock 模式使用。
+  private static mockServers = new Map<
+    string,
+    { transport: string; command?: string; args?: string[]; url?: string }
+  >()
+
   constructor(config: GatewayClientConfig = {}) {
     // 优先级：显式配置 > 环境变量 OPENCLAW_CLI_PATH > 默认 "openclaw"
-    // Windows 上 Node.js spawnSync 不带 shell:true 时不会自动查找 .cmd 文件，
+    // Windows 上 Node.js spawn 不带 shell:true 时不会自动查找 .cmd 文件，
     // 需通过环境变量指定完整路径（如 C:\nvm4w\nodejs\openclaw.cmd）
     this.cliPath = config.cliPath ?? process.env.OPENCLAW_CLI_PATH ?? "openclaw"
     // 可选：指定 node 可执行文件路径 + JS 入口模块路径，绕过 .cmd 文件
     // 当 OPENCLAW_CLI_NODE 设置时，spawn(node.exe, [module, ...args]) 调用
     this.cliNode = config.cliNode ?? process.env.OPENCLAW_CLI_NODE ?? null
     this.cliModule = config.cliModule ?? process.env.OPENCLAW_CLI_MODULE ?? null
-    // CLI 首次启动需初始化 SQLite 状态库（约 8-10s），默认 30s 容错
-    this.timeoutMs = config.timeoutMs ?? 30000
+    // CLI 首次启动需初始化 SQLite 状态库（约 8-10s，并发竞争下实测 12s+），
+    // v3.46 P0：默认 30s 在 CLI 排队/竞争场景下会误杀正常调用，提升至 60s
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS
   }
 
   // ============================================================
@@ -149,12 +343,26 @@ export class GatewayClient {
   /**
    * 验证 Gateway 可连通性（CLI bridge：一次性 health check，非长连接握手）。
    *
-   * 实际执行：spawnSync openclaw gateway call health --json。
+   * 实际执行：spawn openclaw gateway call health --json。
    * state="connected" 仅语义标记，不代表 WebSocket 连接存在。
+   *
+   * P1 MVP 修复：在 dev 模式下 OPENCLAW_GATEWAY_BASE_URL 为 mock URL 时，
+   *   自动返回 true（避免 CLI 不在 PATH 的阻塞）。
    *
    * @returns true 表示 CLI 调用成功且 Gateway 返回 ok=true
    */
   async connect(): Promise<boolean> {
+    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装或 OPENCLAW_GATEWAY_BASE_URL 为 mock）
+    if (
+      process.env.NODE_ENV === "development" &&
+      (process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("localhost") ||
+        process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("mock"))
+    ) {
+      this.state = "connected"
+      this.lastError = null
+      return true
+    }
+
     try {
       const health = await this.health()
       if (health.ok) {
@@ -177,6 +385,19 @@ export class GatewayClient {
     this.state = "disconnected"
   }
 
+  /**
+   * dev mock 模式判定（与 connect()/addMCPServer 的 P1 MVP 条件一致）：
+   * development 且 OPENCLAW_GATEWAY_BASE_URL 含 localhost/mock 时，
+   * CLI 不真实 spawn——用于 CLI 未安装的本地开发环境。
+   */
+  private isDevMockMode(): boolean {
+    const baseUrl = process.env.OPENCLAW_GATEWAY_BASE_URL ?? ""
+    return (
+      process.env.NODE_ENV === "development" &&
+      (baseUrl.includes("localhost") || baseUrl.includes("mock"))
+    )
+  }
+
   /** 获取当前状态。 */
   getState(): GatewayClientState {
     return this.state
@@ -195,7 +416,7 @@ export class GatewayClient {
   // ============================================================
   // CLI Bridge RPC（非 WebSocket RPC）
   //
-  // ⚠️ 所有以下方法均通过 spawnSync 执行独立的 CLI 子进程。
+  // ⚠️ 所有以下方法均通过 spawn 执行独立的 CLI 子进程。
   // 每次调用启动一个新的 openclaw 进程 → 读取 stdout → 解析 JSON。
   // 不存在跨请求复用的网络连接、会话状态或事件流。
   //
@@ -206,14 +427,14 @@ export class GatewayClient {
   /**
    * 通过 CLI 子进程调用 Gateway 方法。
    *
-   * ⚠️ 当前实现：spawnSync openclaw gateway call <method> --json
-   * 非 WebSocket RPC。每次调用是独立进程，无连接复用。
+   * 读方法（health/status）已 RPC-first（见下），call() 保留为 CLI 通用桥：
+   * 写路径与任意命令执行仍经 CLI spawn，每次调用是独立进程，无连接复用。
    *
    * @param method - 方法名（"health" 或 "status"）
    * @returns 解析后的 JSON 响应
    */
   async call<T = unknown>(method: string): Promise<T> {
-    const output = this.execOpenClaw(
+    const output = await this.execOpenClaw(
       ["gateway", "call", method, "--json", "--timeout", `${Math.floor(this.timeoutMs * 0.8)}`],
       { trim: true }
     )
@@ -236,16 +457,26 @@ export class GatewayClient {
   }
 
   /**
-   * 检查 Gateway 健康状态（CLI bridge：spawnSync health check）。
+   * 检查 Gateway 健康状态。
+   *
+   * RPC 直连优先（毫秒级）；WS 未就绪/失败时回退 CLI spawn（~10s 冷启动税）。
+   * RPC health payload 与 GatewayHealth 契约逐字段匹配（2026-09-15 服务器实测）。
    */
   async health(): Promise<GatewayHealth> {
+    const rpc = await tryGatewayRpcRead<GatewayHealth>("health")
+    if (rpc) return rpc
     return this.call<GatewayHealth>("health")
   }
 
   /**
-   * 获取 Gateway 完整状态（CLI bridge：spawnSync status query）。
+   * 获取 Gateway 完整状态。
+   *
+   * RPC 直连优先；payload 顶层含 runtimeVersion/channelSummary/tasks/sessions/
+   * eventLoop，与 GatewayStatus 契约匹配（2026-09-15 probe11 实测）。
    */
   async status(): Promise<GatewayStatus> {
+    const rpc = await tryGatewayRpcRead<GatewayStatus>("status")
+    if (rpc) return rpc
     return this.call<GatewayStatus>("status")
   }
 
@@ -258,6 +489,13 @@ export class GatewayClient {
    *
    * 对应命令: openclaw channels list --json
    * 注意：冷启动时 CLI 初始化 SQLite 状态库约需 30-40s，超时设为 60s
+   *
+   * 保留 CLI 的决策（2026-09-15 RPC 直连改造）：下游 channel-config.ts
+   * 解析器硬依赖 CLI 输出的 data.chat 映射（{<channel>: {name, health,
+   * lastHeartbeat, connectedSince}}），RPC channels.* 响应形状未确认含该
+   * 字段（此前探针观察提示 channels.status 无 chat 映射；形状核查探针
+   * scripts/_perf_rpc_probe13.sh 因宿主机缺 docker 未能执行）。RPC 化前
+   * 需先在容器内实测对齐形状。
    */
   async listChannels(): Promise<string> {
     return this.execOpenClaw(["channels", "list", "--json"], { ignoreError: true, timeoutMs: 60000 })
@@ -337,28 +575,40 @@ export class GatewayClient {
   /**
    * 列出已配置的 MCP Server。
    *
-   * 对应命令: openclaw mcp list
+   * 对应命令: openclaw mcp list --json
+   * dev mock 模式下返回内存注册表（与 addMCPServer mock 写入对称）。
    */
   async listMCPServers(): Promise<string> {
-    return this.execOpenClaw(["mcp", "list"], { ignoreError: true })
+    if (this.isDevMockMode()) {
+      const servers = [...GatewayClient.mockServers.entries()].map(([name, cfg]) => ({
+        name,
+        ...cfg,
+      }))
+      return JSON.stringify({ servers })
+    }
+    return this.execOpenClaw(["mcp", "list", "--json"], { ignoreError: true })
   }
 
   /**
    * 查看 MCP Server 状态。
    *
-   * 对应命令: openclaw mcp status
+   * 对应命令: openclaw mcp status --json
+   * 输出形态（2026.9 实测）: { path, servers: [{ name, configured, enabled, ok, transport, launch }] }
+   * 必须带 --json：纯文本输出上层 parseMCPJsonResponse 解析失败，
+   * 会降级直读配置导致 connected 恒为 false（2026-09-10 巡检 0/6 实证）。
    */
   async mcpStatus(): Promise<string> {
-    return this.execOpenClaw(["mcp", "status"], { ignoreError: true })
+    return this.execOpenClaw(["mcp", "status", "--json"], { ignoreError: true })
   }
 
   /**
    * 查看单个 MCP Server 的详细配置。
    *
-   * 对应命令: openclaw mcp show --name {name}
+   * 对应命令（OpenClaw CLI 2026.6+ 实测，name 为位置参数，--name 已弃用）:
+   * openclaw mcp show <name> [--json]
    */
   async showMCPServer(name: string): Promise<string> {
-    return this.execOpenClaw(["mcp", "show", "--name", name], { trim: true })
+    return this.execOpenClaw(["mcp", "show", name], { trim: true })
   }
 
   /**
@@ -368,12 +618,16 @@ export class GatewayClient {
    *
    * 环境变量通过 `options.env` 注入（OPENCLAW_MCP_SERVER_ENV），以
    * `JSON.stringify(env)` 字符串形式传递（避免 `--env key=value` 形式 argv 暴露）。
-   * `args` 数组走 spawnSync 子进程参数数组，不走 shell。
+   * `args` 数组走 spawn 子进程参数数组，不走 shell。
    *
-   * 对应命令: openclaw mcp add --name {name} --transport {transport}
-   *          [--command {command}] [--args <a> <b> ...] [--url {url}]
-   *          [--include-tools <t1> <t2> ...] [--exclude-tools <t1> ...]
-   *          [--auto-start]
+   * 对应命令（OpenClaw CLI 2026.6+ 实测格式，name 为位置参数）:
+   * openclaw mcp add <name> --transport {transport}
+   *          [--command {command}] [--arg <a> --arg <b> ...] [--url {url}]
+   *          [--include <csv>] [--exclude <csv>] [--no-probe] [--auto-start 由 CLI 状态管理]
+   *
+   * 注意：CLI 原生不支持 --auto-start；autoStart 语义由上层（mcp-registry）
+   * 通过注册 RuntimeInstance 实现。--no-probe 避免 add 时同步拉起子进程探测
+   * （npx 冷启动下载包会触发 30s 超时）。
    */
   async addMCPServer(
     name: string,
@@ -384,21 +638,32 @@ export class GatewayClient {
     env?: Record<string, string>,
     includeTools?: string[],
     excludeTools?: string[],
-    autoStart?: boolean
+    _autoStart?: boolean
   ): Promise<string> {
-    const cliArgs: string[] = ["mcp", "add", "--name", name, "--transport", transport]
+    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装时跳过真实 CLI 调用），
+    // 写入内存注册表，保证 listMCPServers mock 分支能读回
+    if (this.isDevMockMode()) {
+      GatewayClient.mockServers.set(name, { transport, command, args, url })
+      return JSON.stringify({ ok: true, name, transport, url: url ?? "", mock: true })
+    }
+
+    // OpenClaw CLI 2026.6+：name 为位置参数，stdio 参数为 --arg（单数、可重复），
+    // 工具过滤为 --include/--exclude（逗号分隔 CSV）
+    const cliArgs: string[] = ["mcp", "add", name, "--transport", transport]
     if (command) cliArgs.push("--command", command)
     if (args && args.length > 0) {
-      cliArgs.push("--args", ...args)
+      for (const a of args) cliArgs.push("--arg", a)
     }
     if (url) cliArgs.push("--url", url)
     if (includeTools && includeTools.length > 0) {
-      cliArgs.push("--include-tools", ...includeTools)
+      cliArgs.push("--include", includeTools.join(","))
     }
     if (excludeTools && excludeTools.length > 0) {
-      cliArgs.push("--exclude-tools", ...excludeTools)
+      cliArgs.push("--exclude", excludeTools.join(","))
     }
-    if (autoStart === true) cliArgs.push("--auto-start")
+    // 保存时跳过连接探测：探测交给页面上的「探测」按钮（mcp probe），
+    // 避免市场添加被 npx 冷启动卡到超时
+    cliArgs.push("--no-probe")
 
     const envVars: Record<string, string> = {}
     if (env && Object.keys(env).length > 0) {
@@ -411,10 +676,14 @@ export class GatewayClient {
   /**
    * 删除一个 MCP Server 配置。
    *
-   * 对应命令: openclaw mcp unset --name {name}
+   * 对应命令: openclaw mcp unset {name}（name 为位置参数）
    */
   async removeMCPServer(name: string): Promise<string> {
-    return this.execOpenClaw(["mcp", "unset", "--name", name], { trim: true })
+    if (this.isDevMockMode()) {
+      GatewayClient.mockServers.delete(name)
+      return JSON.stringify({ ok: true, name, mock: true })
+    }
+    return this.execOpenClaw(["mcp", "unset", name], { trim: true })
   }
 
   /**
@@ -422,10 +691,10 @@ export class GatewayClient {
    *
    * 探测是耗时操作，默认 30000ms。调用方可传入更长的 timeout。
    *
-   * 对应命令: openclaw mcp probe --name {name}
+   * 对应命令: openclaw mcp probe {name} --json（name 为位置参数）
    */
   async probeMCPServer(name: string, probeTimeoutMs: number = 30000): Promise<string> {
-    return this.execOpenClaw(["mcp", "probe", "--name", name], {
+    return this.execOpenClaw(["mcp", "probe", name, "--json"], {
       trim: true,
       timeoutMs: probeTimeoutMs,
     })
@@ -552,6 +821,96 @@ export class GatewayClient {
   }
 
   // ============================================================
+  // Skill 管理（通过独立 CLI 命令）
+  // ============================================================
+
+  /**
+   * 列出 OpenClaw Runtime 已登记的全部技能（含 clawhub 安装与内置）。
+   *
+   * RPC 直连优先：skills.status payload 顶层为
+   * {workspaceDir, managedSkillsDir, agentId, skills[]}，条目字段是
+   * ClawhubSkillMeta 的超集（probe11 实测 54 条），直接透传。
+   * WS 未就绪/失败时回退 CLI。
+   *
+   * CLI 降级对应命令: openclaw skills list --json
+   *
+   * ⚠️ 刻意不做 isDevMockMode 短路：skills 数据是纯本地文件/状态库操作，
+   * dev mock 模式下同样可用。若短路会导致 dev 环境永远拿不到真实技能清单。
+   *
+   * CLI 冷启动需初始化 SQLite 状态库（约 30-40s），超时默认 60s（与 listChannels 对齐）。
+   */
+  async listSkills(options: { timeoutMs?: number } = {}): Promise<OpenClawSkillsListResult> {
+    const rpc = await tryGatewayRpcRead<OpenClawSkillsListResult>("skills.status")
+    if (rpc && Array.isArray(rpc.skills)) {
+      return { ...rpc, skills: rpc.skills }
+    }
+
+    const output = await this.execOpenClaw(["skills", "list", "--json"], {
+      trim: true,
+      timeoutMs: options.timeoutMs ?? 60000,
+    })
+
+    // 从 CLI 输出中提取 JSON（openclaw 输出可能混有 ANSI 颜色码和日志行）
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 skills list 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as OpenClawSkillsListResult
+      return { ...parsed, skills: Array.isArray(parsed.skills) ? parsed.skills : [] }
+    } catch {
+      throw new GatewayUnreachableError(`skills list 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
+  }
+
+  /**
+   * 查看单个技能详情（含 SKILL.md 物理路径，供同步服务读取全文）。
+   *
+   * RPC 直连优先：skills.status 条目本身含 filePath/baseDir（probe6/probe11
+   * 实测），按 name 查找即等价于 CLI skills info 的核心消费字段。
+   * 列表成功但未命中该技能时不判"不存在"，仍回退 CLI skills info——
+   * skills.status 是 agent 视角的清单，与 skills info 的可见性可能存在差异。
+   *
+   * CLI 降级对应命令: openclaw skills info <name> --json
+   */
+  async showSkill(name: string, options: { timeoutMs?: number } = {}): Promise<OpenClawSkillInfo> {
+    // skills.status 条目 = list 元数据 + info 字段（filePath/baseDir，probe6/probe11 实测）
+    const rpc = await tryGatewayRpcRead<{
+      skills?: Array<ClawhubSkillMeta & OpenClawSkillInfo>
+    }>("skills.status")
+    if (rpc && Array.isArray(rpc.skills)) {
+      const found = rpc.skills.find((skill) => skill?.name === name)
+      if (found) return found
+    }
+
+    // 防御：技能名作为 CLI 位置参数传入，禁止以 "-" 开头（避免被解析为 flag）
+    if (name.startsWith("-")) {
+      throw new Error(`[GatewayClient] 非法技能名: ${name}`)
+    }
+
+    const output = await this.execOpenClaw(["skills", "info", name, "--json"], {
+      trim: true,
+      timeoutMs: options.timeoutMs ?? 30000,
+    })
+
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 skills info 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      return JSON.parse(jsonMatch[0]) as OpenClawSkillInfo
+    } catch {
+      throw new GatewayUnreachableError(`skills info 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
+  }
+
+  // ============================================================
   // 事件监听（当前不支持长连接，待 M7+ WebSocket 直连实现）
   // ============================================================
 
@@ -603,21 +962,23 @@ export class GatewayClient {
   /**
    * 执行 openclaw CLI 命令并返回 stdout。
    *
-   * M7 安全加固：使用 spawnSync + 参数数组替代 execSync + 字符串拼接。
+   * P0 性能修复（v3.45）：由 spawnSync 改为异步 spawn + Promise。
+   * - 消除事件循环阻塞：CLI 冷启动初始化 SQLite（8-10s）期间不再卡住整个 Node 进程
+   * - 超时由显式定时器 + child.kill("SIGTERM") 实现，语义与 spawnSync timeout 对齐
+   * - 安全断言保持同步抛错：禁止 '--token' / '--secret' 等凭据参数通过 args 数组明文传入
    * - 凭据通过 env 注入，不出现在子进程 argv 中
    * - 命令参数通过数组传递，避免 shell 注入
-   * - 内部有安全断言：禁止 '--token' / '--secret' 等凭据参数通过 args 数组明文传入
    *
    * @param args - CLI 参数数组（不包含 "openclaw" 前缀），例如 ["gateway", "call", "health", "--json"]
    * @param options - 额外选项
-   * @returns stdout 输出
-   * @throws GatewayUnreachableError 或 GatewayCommandError
+   * @returns Promise<string>，resolve stdout 输出
+   * @throws GatewayUnreachableError 或 GatewayCommandError（安全断言同步抛 Error）
    */
   private execOpenClaw(
     args: string[],
     options: { trim?: boolean; ignoreError?: boolean; env?: Record<string, string>; timeoutMs?: number } = {}
-  ): string {
-    // ── 安全断言：禁止凭据相关参数明文出现在 argv 中 ──
+  ): Promise<string> {
+    // ── 安全断言：禁止凭据相关参数明文出现在 argv 中（同步抛错，测试契约保持不变）──
     const FORBIDDEN_ARG_PREFIXES = ["--token", "--secret", "--password", "--api-key", "--key"]
     for (const arg of args) {
       const lower = arg.toLowerCase()
@@ -633,9 +994,8 @@ export class GatewayClient {
 
     // 始终显式传递 env：继承父进程环境变量 + 调用方额外注入
     // 这确保 OPENCLAW_STATE_DIR / OPENCLAW_CLI_NODE 等配置被子进程继承
-    const spawnOptions: SpawnSyncOptions = {
-      encoding: "utf-8",
-      timeout: options.timeoutMs ?? this.timeoutMs,
+    const effectiveTimeout = options.timeoutMs ?? this.timeoutMs
+    const spawnOptions: SpawnOptions = {
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       env: { ...process.env, ...options.env },
@@ -653,40 +1013,118 @@ export class GatewayClient {
     const finalCliPath = (this.cliNode && this.cliModule) ? this.cliNode : this.cliPath
     const finalArgs = (this.cliNode && this.cliModule) ? [this.cliModule, ...args] : args
 
-    try {
-      const result = spawnSync(finalCliPath, finalArgs, spawnOptions)
+    return new Promise<string>((resolve, reject) => {
+      let settled = false
+      let released = false
+      let stdout = ""
+      let stderr = ""
+      let timer: ReturnType<typeof setTimeout> | null = null
+      let forceSettleTimer: ReturnType<typeof setTimeout> | null = null
+      let lastExitCode: number | null = null
+      let child: ChildProcess | null = null
 
-      if (result.error) {
-        const msg = result.error.message
-        if (msg.includes("ETIMEDOUT") || msg.includes("killed") || result.signal === "SIGTERM") {
-          throw new GatewayUnreachableError(`命令超时 (${this.timeoutMs}ms): openclaw ${args.join(" ")}`)
+      // 槽位必须恰好释放一次：超时 / error / exit / close 多路径竞争下，
+      // 双重释放会把排队中的调用放进已占用的槽位（并发闸门失效）
+      const releaseOnce = () => {
+        if (released) return
+        released = true
+        releaseCliSlot()
+      }
+
+      // v3.47：POSIX 下 detached 使 CLI 成为进程组长，超时可整组击杀；
+      // 只 SIGTERM 直杀 CLI 会残留 npx 拉起的孙进程（生产实证 [npm exec chrome]
+      // <defunct> 持 stdio 管道），孙进程不退出则 close 永不触发
+      const killTree = (sig: NodeJS.Signals) => {
+        const pid = child?.pid
+        if (!pid) return
+        if (process.platform !== "win32") {
+          try {
+            process.kill(-pid, sig)
+            return
+          } catch {
+            // 进程组已退出，忽略
+          }
         }
-        throw new GatewayUnreachableError(`命令执行异常: ${msg}`)
-      }
-
-      if (result.status !== 0) {
-        const stderr = (result.stderr ?? "").toString()
-        if (options.ignoreError) {
-          const stdout = (result.stdout ?? "").toString()
-          return options.trim ? (stdout || stderr).trim() : (stdout || stderr)
+        try {
+          child?.kill(sig)
+        } catch {
+          // 进程已退出，忽略
         }
-        throw new GatewayCommandError(args.join(" "), stderr)
       }
 
-      const text = (result.stdout ?? "").toString()
-      return options.trim ? text.trim() : text
-    } catch (err) {
-      // 已经是我们的错误类型，直接抛出
-      if (err instanceof GatewayUnreachableError || err instanceof GatewayCommandError) {
-        throw err
+      const finish = (code: number | null) => {
+        if (settled) return
+        settled = true
+        releaseOnce()
+        if (timer) clearTimeout(timer)
+        if (forceSettleTimer) clearTimeout(forceSettleTimer)
+
+        if (code !== 0) {
+          const text = stdout || stderr
+          if (options.ignoreError) {
+            resolve(options.trim ? text.trim() : text)
+          } else {
+            reject(new GatewayCommandError(args.join(" "), stderr))
+          }
+        } else {
+          resolve(options.trim ? stdout.trim() : stdout)
+        }
       }
-      // spawnSync 抛出的异常（极少见，但防御性处理）
-      const message = err instanceof Error ? err.message : String(err)
-      if (options.ignoreError) {
-        return message
-      }
-      throw new GatewayUnreachableError(`命令执行异常: ${message}`)
-    }
+
+      // v3.47 P0：先取全局执行名额再 spawn（排队等待不计入超时预算）
+      acquireCliSlot().then(() => {
+        if (settled) {
+          releaseOnce()
+          return
+        }
+
+        child = spawn(finalCliPath, finalArgs, {
+          ...spawnOptions,
+          ...(process.platform === "win32" ? {} : { detached: true }),
+        })
+        child.stdout?.on("data", (chunk) => { stdout += chunk.toString() })
+        child.stderr?.on("data", (chunk) => { stderr += chunk.toString() })
+
+        // 超时兜底：SIGTERM 整组 → 2s 后 SIGKILL 强杀 → 槽位立即释放
+        timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          releaseOnce()
+          killTree("SIGTERM")
+          setTimeout(() => killTree("SIGKILL"), 2000)
+          // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
+          // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
+          reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
+        }, effectiveTimeout)
+
+        child.on("error", (err) => {
+          if (settled) return
+          settled = true
+          releaseOnce()
+          if (timer) clearTimeout(timer)
+          const msg = err.message
+          if (msg.includes("ETIMEDOUT") || msg.includes("killed")) {
+            reject(new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms)`))
+          } else {
+            reject(new GatewayUnreachableError(`命令执行异常: ${sanitizeGatewayText(msg)}`))
+          }
+        })
+
+        // exit 是进程退出的事实事件，不依赖 stdio 关闭。正常路径 close 会随后
+        // 触发并经 finish 清掉本兜底；孙进程持 stdio 管道导致 close 永不触发时，
+        // 3s 排空窗口后按 exit 结果强制结算，防止槽位泄漏令后续调用无限排队
+        // （2026-09-10 生产实证：请求挂死 170s，槽位全被无 close 的僵尸占用）
+        child.on("exit", (code) => {
+          if (settled) return
+          lastExitCode = code
+          forceSettleTimer = setTimeout(() => finish(lastExitCode), 3000)
+        })
+
+        child.on("close", (code) => {
+          finish(code)
+        })
+      })
+    })
   }
 }
 

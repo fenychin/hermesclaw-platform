@@ -9,7 +9,7 @@ import {
   loadIndustryDashboards,
   loadIndustrySchemas,
   loadIndustryEvalRules,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 export const GET = withRBAC<RouteContext<{ packId: string }>>(async (_req: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ packId: string }>) => {
   let packId = "unknown"
@@ -27,8 +27,9 @@ export const GET = withRBAC<RouteContext<{ packId: string }>>(async (_req: Reque
       evalRules: loadIndustryEvalRules(packId),
     }
     return Response.json(data)
-  } catch (error: any) {
-    logger.error("[API] 获取行业包能力失败", { packId, error: error.message })
-    return Response.json({ error: error.message }, { status: 500 })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "获取行业包能力失败"
+    logger.error("[API] 获取行业包能力失败", { packId, error: message })
+    return Response.json({ error: message }, { status: 500 })
   }
 }, "VIEWER")

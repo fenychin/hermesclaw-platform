@@ -15,9 +15,10 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { SKILL_EXEC_MAP, type SkillExecContext } from "@/lib/server/agent-runtime/skill-executor"
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
+import { isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { isProviderAvailable } from "@/lib/server/llm-provider"
 import { logger } from "@/lib/logger"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
 export async function POST(
   _req: Request,
@@ -51,7 +52,7 @@ export async function POST(
   }
 
   const ctx: SkillExecContext = {
-    workspaceId: "default",
+    workspaceId: SYSTEM_WORKSPACE_ID, // dev 诊断端点无用户会话，落系统工作区
     industryId: "industry-intelligence-v2",
     agentId: "A1",
     prisma,

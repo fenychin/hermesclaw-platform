@@ -4,3 +4,5 @@ description: 根据采买意向与报价术语（FOB/CIF等），自动算数生
 version: 1.0.0
 category: foreign-trade
 status: active
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []

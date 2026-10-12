@@ -8,7 +8,7 @@
 import {
   getAllCriticalActionTypes,
   isCriticalActionTypeRegistered,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 
 /**
  * 判断指定 actionType 是否属于高危动作。

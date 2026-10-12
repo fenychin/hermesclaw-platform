@@ -151,8 +151,8 @@ vi.mock("@/lib/workspace", async () => {
 // ============================================================
 
 const mockEmittedEvents: any[] = []
-vi.mock("@hermesclaw/openclaw-adapter", async () => {
-  const actual = await vi.importActual<any>("@hermesclaw/openclaw-adapter")
+vi.mock("@orrix/agent-os/adapter", async () => {
+  const actual = await vi.importActual<any>("@orrix/agent-os/adapter")
   return {
     ...actual,
     emitEvent: vi.fn((event: any) => {

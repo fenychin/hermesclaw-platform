@@ -6,7 +6,10 @@
 
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
+import type { WriteAuditLogInput } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import type { Prisma, WorkflowRun, StepRun } from "@/generated/prisma-v3/client"
+import type { EmailAddress, EmailAttachment } from "@/lib/server/connectors/email-connector"
 import { randomUUID } from 'crypto'
 import { topoSortFlat } from './utils/topo-sort'
 import {
@@ -14,7 +17,8 @@ import {
   GuardrailError,
   GuardrailViolationError
 } from "@/lib/server/exceptions"
-import { emitEvent, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
+import { BudgetExhaustedError } from "@/lib/server/invite/budget-guard"
+import { emitEvent, createExecutionEvent } from "@orrix/agent-os/adapter"
 
 function resolveEngineDeps(deps?: RuntimeEngineDeps) {
   const activeDeps = deps || defaultDeps
@@ -23,13 +27,16 @@ function resolveEngineDeps(deps?: RuntimeEngineDeps) {
 }
 
 // 1. 顶层常量
-export const RUNTIME_ENGINE_VERSION = '1.0'
+export { RUNTIME_ENGINE_CONTRACT_VERSION as RUNTIME_ENGINE_VERSION } from "@/lib/server/contract-versions"
 export const DEFAULT_STEP_TIMEOUT_MS = 60 * 1000          // 单步默认 60s 超时
 export const MAX_PARALLEL_STEPS = 10                       // 并行最多 10 个步骤
 export const MAX_WORKFLOW_RUN_DURATION_MS = 30 * 60 * 1000 // 单次 Run 最长 30 分钟
 export const STEP_RETRY_DELAY_MS = 3000                    // 步骤重试间隔 3s
 export const MAX_STEP_RETRIES = 3                          // 步骤最大重试次数
 export const WORKFLOW_HEARTBEAT_INTERVAL_MS = 10 * 1000    // 心跳检测间隔 10s
+// T-C2: 心跳停更判死阈值 —— 超过该时长未续期即视为执行体死亡（cron 侧击落依据）。
+// 取心跳间隔的 12 倍，容忍瞬时 DB 抖动；引擎侧每轮循环 + 长步骤内定时器双路续期。
+export const RUN_HEARTBEAT_STALE_MS = 120 * 1000
 
 // 支持的节点类型列表
 export const SUPPORTED_NODE_TYPES = [
@@ -51,6 +58,11 @@ export function mapNodeType(rawType: string): string {
   if (rawType === 'skill') return 'skill-call'
   if (rawType === 'agent') return 'agent-call'
   if (rawType === 'connector') return 'connector-call'
+  // data-write（如抽卡选片落库）：数据写入由对应 REST API 承载（shots/select），
+  // DAG 节点仅作流程声明 → 映射 noop 直通
+  // task（内部动作声明，如 schedule-performance-snapshots）：执行引擎无对应 executor，
+  // 动作由 REST API 层承载（analytics/fetch、feedback/evaluate）→ 同样 noop 直通
+  if (rawType === 'data-write' || rawType === 'task') return 'noop'
   return rawType
 }
 
@@ -97,9 +109,17 @@ export class WorkflowRunAlreadyCompletedError extends Error {
   }
 }
 
+// T-C2: run 已被 cron 判死（或人工取消）后，执行体检测到状态漂移并自我终止
+export class WorkflowRunKilledError extends Error {
+  constructor(runId: string, status: string) {
+    super(`Workflow run ${runId} was externally terminated (status: ${status})`)
+    this.name = 'WorkflowRunKilledError'
+  }
+}
+
 // 3. 依赖接口
 export interface RuntimeEngineDeps {
-  writeAuditLog: (input: any) => Promise<void>
+  writeAuditLog: (input: WriteAuditLogInput) => Promise<void>
   callAgent?: (agentId: string, input: Record<string, unknown>, opts?: {
     workspaceId: string
     timeoutMs?: number
@@ -129,6 +149,15 @@ export const defaultDeps: RuntimeEngineDeps = {
     if (!agentExists) {
       throw new Error(`智能体 ${agentId} 不存在。请在「行业包管理」页面重新安装行业包。`)
     }
+    // P1-8 增强：workspace 归属校验 — 禁止跨 workspace 调用 agent
+    const expectedWorkspaceId = opts?.workspaceId || ''
+    if (expectedWorkspaceId && agentExists.workspaceId !== expectedWorkspaceId) {
+      throw new Error(`智能体 ${agentId} 不属于 workspace ${expectedWorkspaceId}，跨 workspace 调用被拒绝`)
+    }
+    // P1-8 增强：agent status 校验 — inactive/rolled-back/draft 状态不可执行
+    if (agentExists.status === 'rolled-back' || agentExists.status === 'inactive') {
+      throw new Error(`智能体 ${agentId} 当前状态为 ${agentExists.status}，不可执行`)
+    }
     const result = await executeAgentAction({
       agentId,
       workspaceId: opts?.workspaceId || '',
@@ -139,9 +168,9 @@ export const defaultDeps: RuntimeEngineDeps = {
   callCapability: async (capabilityId, input, opts) => {
     // 兼容 scoped / unscoped ID：依次尝试多种匹配模式
     let isSkill = await prisma.skill.findUnique({ where: { id: capabilityId } })
-    if (!isSkill && !capabilityId.includes(':')) {
-      // 尝试 scoped 版本：workspaceId:capabilityId
-      const scopedId = `${opts?.workspaceId || 'default'}:${capabilityId}`
+    if (!isSkill && !capabilityId.includes(':') && opts?.workspaceId) {
+      // 尝试 scoped 版本：workspaceId:capabilityId（无 workspaceId 时 fail-closed，不猜默认值）
+      const scopedId = `${opts.workspaceId}:${capabilityId}`
       isSkill = await prisma.skill.findUnique({ where: { id: scopedId } })
     }
     if (!isSkill && capabilityId.includes(':')) {
@@ -162,7 +191,7 @@ export const defaultDeps: RuntimeEngineDeps = {
       // 构建完整的 WorkflowRunContext，确保 executeSkillNode 需要的所有字段都有值
       // 修复 "Cannot read properties of undefined (reading 'agentId')" 错误
       const ctx = {
-        workspaceId: opts?.workspaceId || 'default',
+        workspaceId: opts?.workspaceId || '',
         industryId: resolvedIndustryId,
         runId: (input.workflowRunId as string) || `run-temp-${capabilityId}`,
         workflowId: (input.workflowId as string) || capabilityId,
@@ -172,7 +201,8 @@ export const defaultDeps: RuntimeEngineDeps = {
         actor: 'system',
         depth: 0,
       }
-      const result = await executeSkillNode(node as any, ctx as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- temp-node 缺少 WorkflowNode 必填的 kind/name 字段，属临时节点形态
+      const result = await executeSkillNode(node as any, ctx)
       if (result.status === 'failed') {
         throw new Error(result.error || 'Skill execution failed')
       }
@@ -191,16 +221,16 @@ export const defaultDeps: RuntimeEngineDeps = {
     const { sendEmail } = await import('../connectors/email-connector')
     const emailInput = {
       connectorId: capabilityId,
-      workspaceId: opts?.workspaceId || 'default',
-      from: (input.from as any),
-      to: (input.to as any),
-      cc: (input.cc as any),
+      workspaceId: opts?.workspaceId || '',
+      from: (input.from as EmailAddress),
+      to: (input.to as EmailAddress[]),
+      cc: (input.cc as EmailAddress[]),
       subject: (input.subject as string) || '',
       bodyHtml: (input.bodyHtml as string) || '',
       bodyText: (input.bodyText as string),
-      attachments: (input.attachments as any),
+      attachments: (input.attachments as EmailAttachment[]),
       templateId: (input.templateId as string),
-      templateVariables: (input.templateVariables as any),
+      templateVariables: (input.templateVariables as Record<string, string>),
       agentId: (input.agentId as string),
       taskId: (input.taskId as string),
       leaseToken: (input.leaseToken as string),
@@ -209,6 +239,7 @@ export const defaultDeps: RuntimeEngineDeps = {
       workflowRunId: (input.workflowRunId as string),
     }
     const result = await sendEmail(emailInput)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SendEmailResult 为 interface，缺 Record 索引签名，无法直接断言为 Record<string, unknown>
     return result as any
   }
 }
@@ -221,11 +252,13 @@ async function failWorkflowRunAndAudit(
   errorMessage: string,
   errorCode: string,
   failedStepId: string | undefined,
-  activeWriteAuditLog: any
+  activeWriteAuditLog: (input: WriteAuditLogInput) => Promise<void>
 ) {
   try {
-    await prisma.workflowRun.update({
-      where: { runId },
+    // T-C2: 条件化回写 —— 仅当 run 仍处于活跃态时才标记失败，
+    // 防止执行体把已被 cron 判死 / 人工取消的 run 复活（空中击落竞态）
+    await prisma.workflowRun.updateMany({
+      where: { runId, status: { in: ['running', 'waiting'] } },
       data: {
         status: 'failed',
         errorMessage,
@@ -253,6 +286,55 @@ async function failWorkflowRunAndAudit(
   }
 }
 
+// T-C2 心跳辅助：run / step 存活续期。
+// updateMany 均带 status 过滤 —— 对已判死的 run/step 写心跳是 no-op，
+// 保证心跳永远不会让已死亡的记录"复活"。
+async function touchRunHeartbeat(runId: string): Promise<void> {
+  try {
+    await prisma.workflowRun.updateMany({
+      where: { runId, status: 'running' },
+      data: { lastHeartbeatAt: new Date() },
+    })
+  } catch {
+    // 心跳失败不阻断业务执行（判死由 cron 侧的 stale 阈值兜底）
+  }
+}
+
+async function touchStepHeartbeat(step: { stepId: string; runId: string }): Promise<void> {
+  try {
+    await prisma.stepRun.updateMany({
+      where: { stepId: step.stepId, status: 'running' },
+      data: { lastHeartbeatAt: new Date() },
+    })
+    await touchRunHeartbeat(step.runId)
+  } catch {
+    // 同上，静默
+  }
+}
+
+// 运行时节点/边形态（Workflow.nodes / Workflow.edges JSON 反序列化）
+interface RuntimeWorkflowNode {
+  id: string
+  kind?: string
+  name?: string
+  config?: Record<string, unknown>
+}
+
+/** agent-call 节点的 config 形态（多 Agent 协同编排分支使用） */
+type AgentCallNodeConfig = {
+  subAgentIds?: string[]
+  agentId?: string
+  orchestrationMode?: 'sequential' | 'parallel' | 'conditional' | 'human-in-loop'
+  goal?: string
+}
+
+/** condition 节点的 config 形态（内置条件匹配分支使用） */
+type ConditionNodeConfig = {
+  variable?: string
+  expected?: string
+  expression?: string
+}
+
 // 4. startWorkflowRun
 export async function startWorkflowRun(
   input: {
@@ -267,11 +349,11 @@ export async function startWorkflowRun(
     workflowRunId?: string
   },
   deps?: RuntimeEngineDeps
-): Promise<any> {
+): Promise<WorkflowRun> {
   const { activeDeps, activeWriteAuditLog } = resolveEngineDeps(deps)
 
   // 0. 幂等查重：检查是否已存在该 taskId 的运行记录
-  const taskId = (input as any).taskId || (input.inputContext?.taskId as string)
+  const taskId = (input as { taskId?: string }).taskId || (input.inputContext?.taskId as string)
   // 需要使用实际 DB 中的 workflow ID（可能是 scoped 格式如 default:xxx），
   // 而非前端传入的原始 ID（如 inquiry-followup）
   const resolvedWorkflowId = `${input.workspaceId}:${input.workflowId}`
@@ -292,7 +374,7 @@ export async function startWorkflowRun(
           return existing
         }
       } catch {}
-      const contextObj = existing.inputContext as Record<string, any>
+      const contextObj = existing.inputContext as Record<string, unknown>
       if (contextObj && contextObj.taskId === taskId) {
         return existing
       }
@@ -312,8 +394,8 @@ export async function startWorkflowRun(
     throw new Error(`Workflow not found: ${input.workflowId}`)
   }
 
-  let nodes = JSON.parse(workflow.nodes) as any[]
-  const edges = JSON.parse(workflow.edges) as any[]
+  let nodes = JSON.parse(workflow.nodes) as RuntimeWorkflowNode[]
+  const edges = JSON.parse(workflow.edges) as { from: string; to: string; when?: string }[]
   // P1-8 修复：移除硬编码 'foreign-trade'（AGENTS.md §2.3），使用 'default' 兜底
   const workflowIndustryId = workflow.industryId || 'default'
 
@@ -338,8 +420,10 @@ export async function startWorkflowRun(
   // 在内存中动态补全，确保执行链路不因字段缺失而断路。
   nodes = nodes.map(node => {
     const updated = { ...node, config: { ...node.config } }
-    const rawType = updated.config?.nodeType || updated.kind
-    const nodeType = mapNodeType(rawType)
+    // config 为 Record<string, unknown>，nodeType 读值先收窄为 string 再参与 ||，
+    // 否则 unknown 的 truthy 分支会被推导为 {} 导致 mapNodeType 入参塌缩
+    const rawType = (updated.config?.nodeType as string | undefined) || updated.kind
+    const nodeType = mapNodeType(rawType as string)
 
     // skill / agent / connector 类型的节点：补全缺失 ID
     if (nodeType === 'skill-call' || nodeType === 'connector-call') {
@@ -369,8 +453,8 @@ export async function startWorkflowRun(
 
   // 2. 校验所有的 nodeType (或者 kind)
   for (const node of nodes) {
-    const rawType = node.config?.nodeType || node.kind
-    const nodeType = mapNodeType(rawType)
+    const rawType = (node.config?.nodeType as string | undefined) || node.kind
+    const nodeType = mapNodeType(rawType as string)
     if (!SUPPORTED_NODE_TYPES.includes(nodeType)) {
       throw new WorkflowNodeNotSupportedError(nodeType)
     }
@@ -387,6 +471,9 @@ export async function startWorkflowRun(
   // 3. 创建 WorkflowRun 记录
   // 使用 workflow.id（DB 实际 ID，可能为 scoped）而非 input.workflowId（可能为非 scoped）
   // 修复外键约束 WorkflowRun_workflowId_fkey 违反的问题
+  // R-02: 同步写入显式 projectId（从 inputContext.projectId 提取，消除弱关联）
+  const projectIdFromContext =
+    (input.inputContext?.projectId as string | undefined) ?? null
   const run = await prisma.workflowRun.create({
     data: {
       runId,
@@ -396,9 +483,11 @@ export async function startWorkflowRun(
       mode: input.mode || 'sequential',
       triggeredBy: input.triggeredBy || 'system',
       triggerType: input.triggerType || 'manual',
-      inputContext: (input.inputContext || {}) as any,
+      inputContext: (input.inputContext || {}) as Prisma.InputJsonValue,
       agentId: input.agentId || null,
       sessionId: input.sessionId || null,
+      // R-02: 显式 projectId 外键（可空：非项目触发的 run 不关联项目）
+      projectId: projectIdFromContext,
       // 旧字段兼容
       trigger: input.triggerType || 'manual',
       input: JSON.stringify(input.inputContext || {}),
@@ -414,8 +503,8 @@ export async function startWorkflowRun(
 
   for (const node of sortedNodes) {
     const stepId = stepIdMap.get(node.id)!
-    const rawType = node.config?.nodeType || node.kind
-    const nodeType = mapNodeType(rawType)
+    const rawType = (node.config?.nodeType as string | undefined) || node.kind
+    const nodeType = mapNodeType(rawType as string)
 
     // 寻找 parent 和 child
     const parentEdges = edges.filter(e => e.to === node.id)
@@ -432,11 +521,11 @@ export async function startWorkflowRun(
         nodeId: node.id,
         nodeType,
         status: 'pending',
-        inputData: node.config?.inputData || {},
+        inputData: (node.config?.inputData as Prisma.InputJsonValue | undefined) || {},
         parentStepId,
         childStepIds: JSON.stringify(childStepIds),
-        agentId: node.config?.agentId || null,
-        capabilityId: node.config?.capabilityId || node.config?.skillId || node.config?.connectorId || null,
+        agentId: (node.config?.agentId as string | undefined) || null,
+        capabilityId: ((node.config?.capabilityId || node.config?.skillId || node.config?.connectorId) as string | undefined) || null,
       }
     })
   }
@@ -446,7 +535,8 @@ export async function startWorkflowRun(
     where: { runId },
     data: {
       status: 'running',
-      startedAt: new Date()
+      startedAt: new Date(),
+      lastHeartbeatAt: new Date() // T-C2: 心跳起点
     }
   })
 
@@ -474,7 +564,7 @@ export async function executeWorkflowRun(
   runId: string,
   workspaceId: string,
   deps?: RuntimeEngineDeps
-): Promise<any> {
+): Promise<WorkflowRun> {
   const { activeDeps, activeWriteAuditLog } = resolveEngineDeps(deps)
 
   // 1. 读取 WorkflowRun
@@ -492,11 +582,31 @@ export async function executeWorkflowRun(
   }
 
   return (async () => {
-    let currentInput = { ...(run.inputContext as Record<string, any>) }
+    let currentInput = { ...(run.inputContext as Record<string, unknown>) }
 
     // 开始执行
     try {
       while (true) {
+        // ── T-C2: Run 级存活自检（每轮循环执行）──────────────────────
+        // 1) 心跳续期（updateMany 带 status 过滤，已判死的 run 写不进去）
+        await touchRunHeartbeat(runId)
+
+        // 2) 空中击落竞态防护：run 已被 cron 判死 / 人工取消 → 执行体自我终止，
+        //    不再继续推进任何步骤（running / waiting 均为合法存活态）
+        const liveRun = await prisma.workflowRun.findUnique({
+          where: { runId },
+          select: { status: true, startedAt: true }
+        })
+        if (!liveRun || !['running', 'waiting'].includes(liveRun.status)) {
+          throw new WorkflowRunKilledError(runId, liveRun?.status ?? 'missing')
+        }
+
+        // 3) Run 级时长上限：执行体内部主动超时，不再完全依赖 cron 外部清扫
+        const elapsedMs = Date.now() - (liveRun.startedAt?.getTime() ?? Date.now())
+        if (elapsedMs > MAX_WORKFLOW_RUN_DURATION_MS) {
+          throw new WorkflowRunTimeoutError(runId)
+        }
+
         // 动态加载最新的 steps 状态
         const steps = await prisma.stepRun.findMany({
           where: { runId }
@@ -537,7 +647,7 @@ export async function executeWorkflowRun(
               where: { runId },
               data: { status: 'waiting' }
             })
-            return await prisma.workflowRun.findUnique({ where: { runId } })
+            return (await prisma.workflowRun.findUnique({ where: { runId } }))!
           }
           // 否则就是死锁或无路可走，直接退出
           break
@@ -551,7 +661,7 @@ export async function executeWorkflowRun(
           if (step.parentStepId) {
             const parent = steps.find(p => p.stepId === step.parentStepId)
             if (parent && parent.outputData) {
-              currentInput = { ...currentInput, ...(parent.outputData as Record<string, any>) }
+              currentInput = { ...currentInput, ...(parent.outputData as Record<string, unknown>) }
             }
           }
           try {
@@ -585,7 +695,7 @@ export async function executeWorkflowRun(
               if (step.parentStepId) {
                 const parent = steps.find(p => p.stepId === step.parentStepId)
                 if (parent && parent.outputData) {
-                  stepInput = { ...stepInput, ...(parent.outputData as Record<string, any>) }
+                  stepInput = { ...stepInput, ...(parent.outputData as Record<string, unknown>) }
                 }
               }
               return {
@@ -625,7 +735,7 @@ export async function executeWorkflowRun(
 
       // 聚合所有步骤输出
       const finalSteps = await prisma.stepRun.findMany({ where: { runId } })
-      const stepOutputs: Record<string, any> = {}
+      const stepOutputs: Record<string, unknown> = {}
       for (const s of finalSteps) {
         if (s.status === 'completed' && s.outputData) {
           stepOutputs[s.nodeId] = s.outputData
@@ -635,11 +745,13 @@ export async function executeWorkflowRun(
       const durationMs = Date.now() - (run.startedAt ? run.startedAt.getTime() : Date.now())
 
       // 更新 WorkflowRun 为 completed
-      const finalRun = await prisma.workflowRun.update({
-        where: { runId },
+      // T-C2: 条件化回写 —— 若执行期间 run 已被 cron 判死 / 人工取消（status 漂移），
+      // 此处不再覆盖终态，避免"已判死的 run 被执行体复活"
+      const completeResult = await prisma.workflowRun.updateMany({
+        where: { runId, status: 'running' },
         data: {
           status: 'completed',
-          outputContext: stepOutputs as any,
+          outputContext: stepOutputs as Prisma.InputJsonValue,
           completedAt: new Date(),
           durationMs,
           // 旧字段兼容
@@ -647,6 +759,16 @@ export async function executeWorkflowRun(
           finishedAt: new Date()
         }
       })
+
+      if (completeResult.count === 0) {
+        logger.warn('[runtime-engine] WorkflowRun 已被外部终态化，放弃回写 completed', {
+          runId,
+          workspaceId,
+        })
+        return (await prisma.workflowRun.findUnique({ where: { runId } }))!
+      }
+
+      const finalRun = (await prisma.workflowRun.findUnique({ where: { runId } }))!
 
       // 写入 AuditLog
       const successCount = finalSteps.filter(s => s.status === 'completed').length
@@ -666,7 +788,7 @@ export async function executeWorkflowRun(
       // [Hermes 闭环] 完成后自动写入 ExecutionSummary + Memory，确保结果可查
       try {
         const { storeExecutionSummary, saveExecutionSummaryToMemory, computeExecutionSummaryAggregates } = await import("../execution-summary-store")
-        const taskId = (run.inputContext as any)?.taskId || (run.envelopeSnapshot as any)?.taskId || undefined
+        const taskId = (run.inputContext as Record<string, unknown> | null)?.taskId as string | undefined || (run.envelopeSnapshot as Record<string, unknown> | null)?.taskId as string | undefined || undefined
         const summaryText = finalSteps
           .filter(s => s.status === 'completed' && s.outputData)
           .map(s => `${s.nodeId}: ${JSON.stringify(s.outputData)}`)
@@ -695,7 +817,7 @@ export async function executeWorkflowRun(
             workspaceId,
             workflowRunId: runId,
             taskId,
-            agentId: (run as any).agentId || undefined,
+            agentId: run.agentId || undefined,
             summaryText: summaryText.slice(0, 1000),
             outputData: stepOutputs,
           })
@@ -768,7 +890,8 @@ export async function executeStep(
     data: {
       status: 'running',
       startedAt: new Date(),
-      inputData: inputData as any
+      lastHeartbeatAt: new Date(), // T-C2: 步骤心跳起点
+      inputData: inputData as Prisma.InputJsonValue
     }
   })
 
@@ -778,17 +901,24 @@ export async function executeStep(
     let output: Record<string, unknown> = {}
     let retries = 0
 
+    // T-C2: 长步骤心跳定时器 —— 深度执行（如 research 300s）期间主循环不会迭代，
+    // 需在步骤执行期间独立续期 run/step 心跳，否则会被 cron 的 stale 判死误杀。
+    const heartbeatTimer = setInterval(() => {
+      void touchStepHeartbeat(step)
+    }, WORKFLOW_HEARTBEAT_INTERVAL_MS)
+
+    try {
     while (true) {
       try {
         if (step.nodeType === 'agent-call') {
-          const nodeConfig = (step.inputData || {}) as any
+          const nodeConfig = (step.inputData || {}) as AgentCallNodeConfig
           if (nodeConfig.subAgentIds && Array.isArray(nodeConfig.subAgentIds) && nodeConfig.subAgentIds.length > 0) {
             // 多 Agent 协同场景
             const { runOrchestration } = await import('../orchestrator')
             const session = await runOrchestration({
               workflowRunId: step.runId,
               workspaceId: step.workspaceId,
-              orchestratorAgentId: step.agentId || nodeConfig.agentId,
+              orchestratorAgentId: (step.agentId || nodeConfig.agentId)!,
               subAgentIds: nodeConfig.subAgentIds,
               mode: nodeConfig.orchestrationMode || 'sequential',
               goal: nodeConfig.goal || step.nodeId,
@@ -832,14 +962,14 @@ export async function executeStep(
         } else if (step.nodeType === 'condition') {
           if (!activeDeps.evaluateCondition) {
             // 内置条件匹配
-            const config = (inputData.conditionConfig || {}) as any
+            const config = (inputData.conditionConfig || {}) as ConditionNodeConfig
             const varName = config.variable
             const expected = config.expected
-            const actual = inputData[varName]
+            const actual = varName ? inputData[varName] : undefined
             const matched = String(actual) === String(expected)
             output = { result: matched }
           } else {
-            const config = (inputData.conditionConfig || {}) as any
+            const config = (inputData.conditionConfig || {}) as ConditionNodeConfig
             const matched = activeDeps.evaluateCondition(config.expression || '', inputData)
             output = { result: matched }
           }
@@ -876,8 +1006,8 @@ export async function executeStep(
           }
         } else if (step.nodeType === 'merge') {
           // 合并输入
-          const results = (inputData.results || []) as any[]
-          const merged: Record<string, any> = {}
+          const results = (inputData.results || []) as unknown[]
+          const merged: Record<string, unknown> = {}
           for (const res of results) {
             if (res && typeof res === 'object') {
               Object.assign(merged, res)
@@ -915,7 +1045,7 @@ export async function executeStep(
           where: { stepId },
           data: {
             status: 'completed',
-            outputData: output as any,
+            outputData: output as Prisma.InputJsonValue,
             completedAt: new Date(),
             durationMs
           }
@@ -932,6 +1062,7 @@ export async function executeStep(
           err instanceof ToolGrantMissingException ||
           err instanceof GuardrailError ||
           err instanceof GuardrailViolationError ||
+          err instanceof BudgetExhaustedError ||
           err.name.includes('Grant') ||
           err.name.includes('Policy')
         )
@@ -981,6 +1112,9 @@ export async function executeStep(
         }
       }
     }
+    } finally {
+      clearInterval(heartbeatTimer)
+    }
   })()
 }
 
@@ -1015,7 +1149,7 @@ export async function resumeWorkflowRun(
   approved: boolean,
   resumedBy: string,
   deps?: RuntimeEngineDeps
-): Promise<any> {
+): Promise<WorkflowRun | null> {
   const { activeDeps, activeWriteAuditLog } = resolveEngineDeps(deps)
 
   const run = await prisma.workflowRun.findUnique({
@@ -1082,8 +1216,9 @@ export async function resumeWorkflowRun(
         workspaceId,
         error: errorMessage,
       })
-      // 审批恢复失败必须同时写入 approval.resume.failed 审计（AGENTS.md §3.5 审批链强关联）
-      await activeWriteAuditLog({
+      // 审批恢复失败必须同时写入 approval.resume.failed 审计（AGENTS.md §3.5 审计链强关联）
+      // Promise.resolve 包装：防御 deps.writeAuditLog 返回非 Promise 的实现
+      await Promise.resolve(activeWriteAuditLog({
         actor: resumedBy,
         action: 'approval.resume.failed',
         targetType: 'approval',
@@ -1092,14 +1227,14 @@ export async function resumeWorkflowRun(
         riskLevel: 'high',
         workspaceId,
         workflowRunId: runId,
-      }).catch((auditErr) => {
+      })).catch((auditErr) => {
         logger.error('[runtime-engine] approval.resume.failed 审计写入失败', {
           runId,
           workspaceId,
           error: auditErr instanceof Error ? auditErr.message : String(auditErr),
         })
       })
-      await activeWriteAuditLog({
+      await Promise.resolve(activeWriteAuditLog({
         actor: resumedBy,
         action: 'workflow.run.failed',
         targetType: 'workflow',
@@ -1108,7 +1243,7 @@ export async function resumeWorkflowRun(
         riskLevel: 'high',
         workspaceId,
         workflowRunId: runId,
-      }).catch((auditErr) => {
+      })).catch((auditErr) => {
         logger.error('[runtime-engine] workflow.run.failed 审计写入失败', {
           runId,
           workspaceId,
@@ -1149,7 +1284,7 @@ export async function cancelWorkflowRun(
   workspaceId: string,
   cancelledBy: string,
   deps?: RuntimeEngineDeps
-): Promise<any> {
+): Promise<WorkflowRun> {
   const activeDeps = deps || defaultDeps
   const activeWriteAuditLog = activeDeps.writeAuditLog || writeAuditLog
 
@@ -1197,13 +1332,15 @@ export async function cancelWorkflowRun(
     await prisma.executionEvent.create({
       data: {
         eventId: `evt_cancel_${runId}_${Date.now()}`,
-        taskId: run.taskId ?? '',
+        // WorkflowRun 模型无 taskId 字段（taskId 在 Memory/ConversationMessage 等其他实体上），
+        // ExecutionEvent.taskId 可空，这里传空字符串占位。
+        taskId: '',
         workflowRunId: runId,
         runtimeId: 'hermes-engine',
         eventType: 'run.cancelled',
         status: 'cancelled',
         timestamp: new Date(),
-        payload: { cancelledBy, runId } as any,
+        payload: { cancelledBy, runId } as Prisma.InputJsonValue,
         version: '1.0',
         workspaceId,
       },
@@ -1231,8 +1368,8 @@ export async function getWorkflowRunStatus(
   runId: string,
   workspaceId: string
 ): Promise<{
-  run: any
-  steps: any[]
+  run: WorkflowRun
+  steps: StepRun[]
   summary: {
     total: number
     pending: number
@@ -1304,13 +1441,18 @@ export interface DispatchEnvelopeInput {
 export async function dispatchEnvelope(
   input: DispatchEnvelopeInput,
   deps?: RuntimeEngineDeps,
-): Promise<{ run: any; envelopeTaskId: string }> {
+): Promise<{ run: WorkflowRun; envelopeTaskId: string }> {
   const { envelope, ...runInput } = input
 
   const { activeWriteAuditLog } = resolveEngineDeps(deps)
 
   const rawRisk = envelope.riskLevel as string
-  const auditRiskLevel: any = rawRisk === 'critical' ? 'high' : (['low', 'medium', 'high'].includes(rawRisk) ? rawRisk : 'low')
+  // 审计 riskLevel 值域不含 'critical'（AuditRiskLevel = low|medium|high），显式映射
+  const auditRiskLevel = rawRisk === "critical" || rawRisk === "high"
+    ? "high"
+    : rawRisk === "medium"
+      ? "medium"
+      : "low"
 
   await activeWriteAuditLog({
     actor: envelope.agentId || 'system',
@@ -1355,7 +1497,7 @@ export async function dispatchEnvelope(
   await prisma.workflowRun.update({
     where: { runId: run.runId },
     data: {
-      envelopeSnapshot: envelope as any,  // Json field — safe cast, no business logic
+      envelopeSnapshot: envelope as Prisma.InputJsonValue,  // Json field — safe cast, no business logic
     },
   })
 

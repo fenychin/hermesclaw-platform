@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { HarnessProposal } from "@hermesclaw/event-contracts"
-import type { EvaluationReport } from "@hermesclaw/event-contracts"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { HarnessProposal } from "@orrix/agent-os/event-contracts"
+import type { EvaluationReport } from "@orrix/agent-os/event-contracts"
+import { ApprovalTriggerReason, ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 
 /**
@@ -13,7 +14,8 @@ import crypto from "crypto"
  * @returns 组装好的且已写入数据库的 HarnessProposal
  */
 export async function generateProposal(evaluationReport: EvaluationReport): Promise<HarnessProposal> {
-  const workspaceId = evaluationReport.workspaceId || "default"
+  // EvaluationReportSchema.workspaceId 为必填（契约层已移除 default("default")），fail-closed
+  const workspaceId = evaluationReport.workspaceId
   const errorRate = evaluationReport.metrics.errorRate
   
   // 智能决策分流
@@ -42,8 +44,9 @@ export async function generateProposal(evaluationReport: EvaluationReport): Prom
     let memoryContext: string | undefined = undefined
     try {
       const stats = await getBrainStats(workspaceId)
+      // P1-8 修复: stats.hitRate 已是 0-100 范围,旧代码 *100 导致显示 8800% 的 BUG
       memoryContext = `智慧大脑记忆状态快照：
-- 记忆检索命中率：${(stats.hitRate * 100).toFixed(1)}%
+- 记忆检索命中率：${stats.hitRate.toFixed(1)}%
 - 节省 Token 数：${stats.tokensSaved}
 - 发现的知识缺口（盲区）：
 ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] ${g.description} (建议: ${g.suggestedAction})`).join("\n")}`
@@ -68,26 +71,27 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
 
     if (analysis && analysis.draft) {
       const draft = analysis.draft
-      targetComponent = (draft.targetComponent || "任务边界") as any
+      targetComponent = (draft.targetComponent || "任务边界") as "任务边界" | "上下文供给" | "工具接入"
       proposedChangeText = draft.proposedChange
       problemStatement = draft.problemStatement
       estimatedImpact = draft.estimatedImpact
-      proposalRiskLevel = draft.riskLevel as any
+      proposalRiskLevel = draft.riskLevel as 'low' | 'medium' | 'high' | 'critical'
       automationLevel = "L2" // 智能提案默认以 L2 安全等级进行灰度
     }
-  } catch (err: any) {
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err)
     // 【必须】写入 AuditLog，降级事件不能静默
     await writeAuditLog({
       actor: "system",
       action: "proposal.generation.fallback",
       targetType: "proposal",
       targetId: `eval:${evaluationReport.workspaceId}`,
-      detail: `AI 提案生成失败，降级至硬编码规则。错误: ${err.message}`,
+      detail: `AI 提案生成失败，降级至硬编码规则。错误: ${errMsg}`,
       riskLevel: "medium",
       workspaceId: evaluationReport.workspaceId,
     })
     // 柔性降级（保底）：若大模型调用异常或无密钥，安全降级至硬编码规则分流引擎
-    console.warn("[generateProposal] AI 提案生成失败，降级至硬编码规则分流:", err.message)
+    console.warn("[generateProposal] AI 提案生成失败，降级至硬编码规则分流:", errMsg)
     if (errorRate > 0.3) {
       targetComponent = "任务边界"
       proposedChangeText = "WorkflowTemplate 调整：工作流节点路由与超时机制重构"
@@ -133,12 +137,12 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     snapshotAt: new Date().toISOString()
   }
 
-  const dbData: any = {
+  const dbData = {
     id,
     proposalId,
     workspaceId,
     triggeredBy: "auto",
-    triggerReason: "评估窗口指标触发自适应优化规则",
+    triggerReason: ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE,
     problemStatement,
     evidence: JSON.stringify(evidence),
     proposedChange: proposedChange as unknown as Prisma.InputJsonValue,
@@ -147,7 +151,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     estimatedImpact,
     affectedAgents: JSON.stringify([]),
     rollbackPlan: "一键恢复关联 Agent 至之前的 Harness 快照版本",
-    status: "draft", // 初始状态为 draft
+    status: "draft" as const, // 初始状态为 draft
     previousSnapshot: snapshot
   }
 
@@ -173,15 +177,15 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     workspaceId: created.workspaceId,
     proposalId: created.proposalId,
     triggeredBy: created.triggeredBy as "auto" | "manual",
-    triggerReason: created.triggerReason,
-    problemStatement: created.problemStatement,
+    triggerReason: created.triggerReason ?? "",
+    problemStatement: created.problemStatement ?? "",
     evidence: JSON.parse(created.evidence as string) as string[],
     proposedChange: created.proposedChange as unknown as HarnessProposal["proposedChange"],
     targetSkillId: created.targetSkillId,
     requiresHumanApproval: created.requiresHumanApproval,
     estimatedImpact: created.estimatedImpact,
     affectedAgents: JSON.parse(created.affectedAgents as string) as string[],
-    rollbackPlan: created.rollbackPlan,
+    rollbackPlan: created.rollbackPlan ?? "",
     status: (created.status === "rolled_back" ? "rolled-back" : created.status) as unknown as HarnessProposal["status"],
     reviewedBy: created.reviewedBy,
     reviewedAt: created.reviewedAt ? new Date(created.reviewedAt) : null,
@@ -196,15 +200,37 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
   // 在 generateProposal 返回前追加（使用动态 import 防止循环依赖）
   if (proposal.proposedChange && (proposal.proposedChange.riskLevel === 'high' || proposal.proposedChange.riskLevel === 'critical')) {
     const { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } = await import('./approval')
+    const { getWorkspaceActivePolicySnapshotVersion } = await import('./policy-snapshot-service')
+
+    // v3.44.x P0-2 复盘修复:policySnapshotVersion 必须从 HarnessSnapshot 表读取
+    // 修复前:policySnapshotVersion: snapshot.agentId || 'unknown' —— 类型错用,把 agentId 当版本号
+    // 修复后:调用 getWorkspaceActivePolicySnapshotVersion,fail-closed 抛错时降级到 'unknown' 并写审计
+    let policySnapshotVersion = 'unknown'
+    try {
+      policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(proposal.workspaceId)
+    } catch (err) {
+      // PolicySnapshotMissingError / PolicySnapshotReadFailedError —— fail-closed 但不阻断提案创建
+      // 写降级审计,policySnapshotVersion 用 'unknown' 占位(后续 approve 时会再次校验)
+      await writeAuditLog({
+        actor: 'system',
+        action: 'proposal.policy_snapshot_fallback',
+        targetType: 'proposal',
+        targetId: id,
+        detail: `生成提案时读取 policySnapshotVersion 失败,降级为 'unknown': ${err instanceof Error ? err.message : String(err)}`,
+        riskLevel: 'high',
+        workspaceId: proposal.workspaceId,
+      }).catch(() => { /* 审计失败不掩盖原始错误 */ })
+    }
+
     await createApprovalCheckpoint({
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
-      triggerReason: 'eval.proposal.generated',
+      triggerReason: ApprovalTriggerReason.EVAL_PROPOSAL_GENERATED,
       riskLevel: proposal.proposedChange.riskLevel,
       automationLevel: 'L3',
       actionSummary: `自动进化提案待审批：${proposal.proposedChange.description ?? proposal.id}`,
       inputSnapshot: proposal as unknown as Record<string, unknown>,
-      policySnapshotVersion: snapshot.agentId || 'unknown',
+      policySnapshotVersion,
       expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
     })
   }

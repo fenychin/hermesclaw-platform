@@ -20,8 +20,18 @@ export const POST = withRBAC(async (request, ctx) => {
     try { body = await request.json(); } catch { return Response.json({ success: false, error: "请求体必须为 JSON" }, { status: 400 }); }
     const confirmResult = await checkConfirmValue(body.confirm, "手动触发回滚属于高危变更，需要二次确认");
     if (!confirmResult.ok) return confirmResult.response;
+    // B10 修复：同时支持 canaryId 与 snapshotId（二选一）
+    const canaryId = body.canaryId as string | undefined;
+    const snapshotId = body.snapshotId as string | undefined;
+    if (!canaryId && !snapshotId) {
+      return Response.json(
+        { success: false, error: "必须提供 canaryId 或 snapshotId 之一" },
+        { status: 400 },
+      );
+    }
     const result = await triggerManualRollback({
-      canaryId: body.canaryId as string,
+      canaryId,
+      snapshotId,
       workspaceId: ctx.workspaceId,
       reason: body.reason as string,
       triggeredBy: (confirmResult.actor || body.triggeredBy || "system") as string,

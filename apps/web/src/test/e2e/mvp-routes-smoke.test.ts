@@ -15,7 +15,12 @@
  *
  * 全局 setup.ts mock 了 global.fetch → 测试中不通过 fetch 链路，绕过该 mock
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest"
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
+
+// Mock server-only 以避免 Cannot find package 'server-only' 错误
+// （route handler 间接 import @/lib/env → server-only）
+vi.mock("server-only", () => ({}));
+
 import { prisma } from "@/lib/prisma"
 
 // ==============================
@@ -320,6 +325,7 @@ describe("测试 4 — RP-06 审批联动（超额度 lease → pending_approval
         decision: "approved",
         decidedBy: TEST_USER_ID,
         reason: "M11.1 e2e 批准",
+        confirm: true,
       }),
       { params: Promise.resolve({ id: checkpointId }) },
     )

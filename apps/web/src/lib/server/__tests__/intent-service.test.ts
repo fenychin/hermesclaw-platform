@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { TaskEnvelopeSchema, HarnessBundleSchema } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, HarnessBundleSchema } from "@orrix/agent-os/event-contracts"
 import { GuardrailError } from "@/lib/server/exceptions"
 
 // ---- Mock Audit ----
@@ -26,7 +26,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
 
 // ---- Mock OpenClaw Adapter ----
 const mockIsTavilyAvailable = vi.fn();
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
+vi.mock("@orrix/agent-os/adapter", () => ({
   isTavilyAvailable: () => mockIsTavilyAvailable(),
 }));
 
@@ -57,7 +57,92 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 // ---- Import intent service under test ----
-import { parseIntentToTaskEnvelope, generateHarnessBundle, parseWizardIntent } from "@/lib/server/intent-service"
+import { parseIntentToTaskEnvelope, generateHarnessBundle, parseWizardIntent, classifyChatIntent } from "@/lib/server/intent-service"
+
+describe("classifyChatIntent — schedule.create 讨论/确认阶段识别 (v3.00.18.04-beta 修复)", () => {
+  // 修复背景:用户点击【在对话中创建】后预填提示词包含"创建定时任务",
+  // 被 DELIVERABLE_PATTERNS 匹配后误判为 deliverable,导致 dispatchTaskFromChat
+  // 创建空 Task+WorkflowRun,LLM 从未被调用,用户看不到方案也无确认入口。
+  // 修复后:识别讨论/确认模式,统一走 answer 让 LLM 生成方案 + onComplete 创建 UserSchedule。
+
+  it("规划请求(预填提示词)→ answer,不触发 deliverable 派发", () => {
+    const input = "我要创建定时任务。请给3个方案（含 cron 表达式和优势说明），并在末尾明确告知我如何确认执行。"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("answer")
+    expect(result.actionType).toBe("chat.answer")
+    expect(result.rationale).toContain("schedule.create 讨论阶段")
+  })
+
+  it("规划请求(简短)→ answer", () => {
+    const input = "请给我3个定时任务方案"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("answer")
+  })
+
+  it("确认执行请求 → answer(由 LLM 输出 [SCHEDULE_JSON] + onComplete 创建)", () => {
+    // 用户确认时不一定包含"创建定时任务"原文,但 confirm 类关键词命中讨论模式
+    const input = "确认执行方案1"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("answer")
+  })
+
+  it("采纳方案请求(含创建定时任务)→ answer", () => {
+    // 命中 schedule.create + "我决定"讨论模式 → 走 answer 让 LLM 输出 JSON
+    const input = "我决定采纳方案2,请创建定时任务"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("answer")
+    expect(result.rationale).toContain("schedule.create 讨论阶段")
+  })
+
+  it("直接给出 schedule 参数(无讨论关键词)→ deliverable,保留原行为", () => {
+    // 用户直接给出完整参数,不经过讨论阶段 → 仍走 deliverable 派发链路
+    // 注意:DELIVERABLE_PATTERNS 中 schedule.create 要求"创建"与"定时/任务"相邻
+    const input = "创建定时任务,cron=0 9 * * *,任务名=每日新闻摘要"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("deliverable")
+    expect(result.actionType).toBe("schedule.create")
+  })
+
+  it("非 schedule.create 意图不受影响 → deliverable(email.send)", () => {
+    const input = "帮我发送邮件给 user@example.com"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("deliverable")
+    expect(result.actionType).toBe("email.send")
+  })
+
+  it("纯问答不受影响 → answer", () => {
+    const input = "什么是 MOE 架构?"
+    const result = classifyChatIntent(input, { automationLevel: "L2" })
+    expect(result.decision).toBe("answer")
+    expect(result.rationale).toBe("未命中交付型意图关键词，判定为纯问答")
+  })
+
+  it("L4 自动化等级下 schedule.create 讨论仍走 answer(不触发 L4 阻断)", () => {
+    const input = "请给3个定时任务方案"
+    const result = classifyChatIntent(input, { automationLevel: "L4" })
+    expect(result.decision).toBe("answer")
+    expect(result.riskLevel).toBe("low")
+  })
+
+  it("P2 语义倒置修复：同一高风险动作在不同授权等级下 riskLevel 一致为 high", () => {
+    // 高危动作（发送邮件）风险由动作本身判定，不随工作区授权等级漂移
+    const input = "帮我发送邮件给所有客户"
+    ;(["L1", "L3", "L4"] as const).forEach((level) => {
+      const result = classifyChatIntent(input, { automationLevel: level })
+      expect(result.decision).toBe("deliverable")
+      expect(result.riskLevel).toBe("high")
+    })
+  })
+
+  it("P2 语义倒置修复：普通动作在 L4 下不再被误标 critical，riskLevel 为 low", () => {
+    // 普通写代码动作不含高风险模式 → riskLevel=low（原实现 L4 下会被误判为 critical）
+    const result = classifyChatIntent("帮我写代码生成一个脚本", { automationLevel: "L4" })
+    expect(result.decision).toBe("deliverable")
+    expect(result.riskLevel).toBe("low")
+    // 但 L4 工作区仍要求审批（授权等级独立决定）
+    expect(result.requiresApproval).toBe(true)
+  })
+})
 
 describe("parseIntentToTaskEnvelope", () => {
   beforeEach(() => {

@@ -1,5 +1,5 @@
 ---
-name: 询盘优先级智能评估
+name: inquiry-priority
 description: 基于客户画像、历史成交数据、询盘内容质量、市场行情四个维度，对入站询盘进行优先级评分，辅助业务员决策跟进顺序。当用户需要评估询盘质量或排序跟进优先级时使用。
 industry: foreign-trade
 role: 询盘分拣员

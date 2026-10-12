@@ -36,8 +36,8 @@ describe("ArchitectureSection", () => {
 
   it("renders full domain card titles", () => {
     render(<ArchitectureSection />)
-    expect(screen.getByText("Hermes Control Kernel")).toBeInTheDocument()
-    expect(screen.getByText("OpenClaw Execution Runtime")).toBeInTheDocument()
-    expect(screen.getByText("Industry Pack Layer")).toBeInTheDocument()
+    expect(screen.getByText("ORRIX Core — 控制内核")).toBeInTheDocument()
+    expect(screen.getByText("ORRIX Edge — 执行运行时")).toBeInTheDocument()
+    expect(screen.getByText("ORRIX Pack — 行业插件层")).toBeInTheDocument()
   })
 })

@@ -1,0 +1,110 @@
+# company-research-v1 ScenarioPack — 企业情报研究场景（P6-5 workflow 对齐）
+packId: foreign-trade
+scenarioId: company-research-v1
+version: "1.0.0"
+name: "企业情报研究 v1"
+description: >
+  输入一家公司名，AI 自动执行：官网发现 → 浏览器抓取 →
+  结构化抽取（企业画像 + 社媒足迹）→ 摘要汇总落库。
+
+entrypoint: workflow
+entrypointId: company-research
+
+requiredWorkflows:
+  - company-research
+requiredSkills:
+  - website-discovery
+  - company-intelligence
+  - social-footprint
+requiredAgents:
+  - agent-006
+
+minEngineVersion: "1.0.0"
+
+automationLevel: L2
+riskLevel: low
+requiresApproval: false   # 仅采集公开信息，不对外发送
+
+tokenPolicy:
+  maxRealLlmCalls: 6
+  allowedLlmNodeIds:
+    - discover
+    - extract-company
+    - extract-social
+    - summary
+  contextBudget: 10000
+
+inputSchema:
+  type: object
+  required:
+    - companyName
+  properties:
+    companyName:
+      type: string
+      title: "公司名"
+      description: "如：Müller Technik GmbH"
+      ui:widget: text
+    knownDomains:
+      type: string
+      title: "已知域名 hint"
+      description: "可填多个，逗号分隔（可选）"
+      default: ""
+      ui:widget: text
+    region:
+      type: string
+      title: "国家/地区 (ISO-3166)"
+      description: "US / DE / BR / ..."
+      default: ""
+      ui:widget: text
+    depth:
+      type: string
+      title: "抓取深度"
+      description: "快速（仅静态抓取）/ 标准（推荐）/ 深度（含浏览器渲染 + 社媒扫描）"
+      enum:
+        - "quick"
+        - "standard"
+        - "deep"
+      default: "standard"
+      ui:widget: select
+
+displaySchema:
+  title: "企业情报研究"
+  summary: >
+    AI 自动发现目标公司官网并抓取公开信息，
+    输出结构化企业画像与社媒足迹。
+  steps:
+    - id: "input"
+      title: "输入企业信息"
+      description: "公司名 + 可选域名 hint / 区域 / 抓取深度"
+      order: 1
+    - id: "discover"
+      title: "官网发现"
+      description: "公开搜索引擎 + 启发式评分给出候选官网"
+      order: 2
+    - id: "fetch"
+      title: "浏览器抓取"
+      description: "抓取官网 HTML / 截图 / 文本快照"
+      order: 3
+    - id: "extract"
+      title: "公开情报抽取"
+      description: "并行抽取企业画像 + 社媒足迹"
+      order: 4
+    - id: "save"
+      title: "摘要汇总与落库"
+      description: "合并结果并保存研究档案"
+      order: 5
+
+evaluationSchema:
+  type: object
+  properties:
+    profileCompleteness:
+      type: number
+      description: "企业画像完整度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+tags:
+  - research
+  - intelligence
+  - foreign-trade
+createdAt: "2026-08-24T00:00:00Z"

@@ -56,7 +56,9 @@ export const AgentUpdateSchema = z.object({
   //           §4.2（SkillBinding 是可进化对象）、§5.4（所有提案须经审批与灰度机制生效）。
   // 配合 .strict() 模式：调用方误传 bindSkills 会被以 "unrecognized_keys" 拒绝，
   // 而非静默剥离（Zod 默认 strip 模式会放过未知字段，无法形成拦截）。
-  bindConnectors: z.array(z.string()).optional(),
+  // v3.44.10-dev：bindConnectors 同步下架（连同 patchAgent 直写一并移除）——
+  // 连接器绑定变更必须走 PUT /api/brain/agents/[id]/connectors 提案审批流，
+  // .strict() 模式下误传将被显式拒绝而非静默直写。
   memoryPermission: z.enum(["read", "read-write", "none"]).optional(),
   harnessVersion: z.string().max(20).optional(),
   automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional(),
@@ -152,6 +154,10 @@ export const ConversationCreateSchema = z.object({
           })
           .optional()
           .nullable(),
+        /** Phase 1: 消息关联的 taskId/workflowRunId/traceId（可查询关联） */
+        taskId: z.string().max(100).optional().nullable(),
+        workflowRunId: z.string().max(100).optional().nullable(),
+        traceId: z.string().max(120).optional().nullable(),
       }),
     )
     .max(100)
@@ -169,6 +175,10 @@ export const ConversationMessageSchema = z.object({
     })
     .optional()
     .nullable(),
+  /** Phase 1: 消息关联的 taskId/workflowRunId/traceId（可查询关联） */
+  taskId: z.string().max(100).optional().nullable(),
+  workflowRunId: z.string().max(100).optional().nullable(),
+  traceId: z.string().max(120).optional().nullable(),
 });
 
 // ==============================
@@ -188,6 +198,20 @@ export const ConnectorCreateSchema = z.object({
   source: z.string().max(50).optional(),
   version: z.string().max(50).nullable().optional(),
   health: z.string().max(50).nullable().optional(),
+  /**
+   * R-02 修复（2026-07-19）：新建连接器时显式声明自动化等级。
+   *   - L1/L2：直接创建，无需审批
+   *   - L3/L4：写入 Connector 后立即创建 ApprovalCheckpoint，返回 approvalCheckpointId 给前端
+   * 设计依据：AGENTS.md §5.2 高危必须审批 + §6.6 物理写连接器租约回校验
+   */
+  requiredAutomationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional().default("L1"),
+  /**
+   * 2026-10-05：从模板创建（REAL_CONNECTORS_BY_ID 索引）。
+   * 传入时服务端按模板写入完整 config JSON（registryType / credentialKind /
+   * envVars / applyUrl 等），名称/描述仍可由用户覆盖。
+   * 修复背景：裸新建的连接器 config 为空 → 前端误判「无需凭据」、OAuth 通道不可用。
+   */
+  templateId: z.string().max(100).optional(),
 });
 
 export const ConnectorUpdateSchema = z.object({
@@ -209,6 +233,14 @@ export const ToolCreateSchema = z.object({
   enabled: z.boolean().optional().default(true),
 });
 
+export const ToolUpdateSchema = z.object({
+  description: z.string().max(500).optional(),
+  category: z.string().max(50).optional(),
+  scopes: z.array(z.string()).optional(),
+  riskLevel: z.enum(["low", "medium", "high"]).optional(),
+  enabled: z.boolean().optional(),
+});
+
 export const ToolGrantSchema = z.object({
   toolId: z.string().min(1),
   agentId: z.string().min(1),
@@ -221,27 +253,104 @@ export const ToolGrantSchema = z.object({
 // 聊天 / 快捷任务
 // ==============================
 
+// 多模态 content part（Phase 3，2026-08-23：用户上传图片原生 vision 直通）
+const ChatContentPartSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: z.string().max(100000) }),
+  z.object({
+    type: z.literal("image_url"),
+    image_url: z.object({
+      // 支持 base64 data URI 或 /uploads/... 相对路径。
+      // 上限 15M 字符 ≈ 11MB 原始图片（base64 膨胀 4/3），与前端压缩后尺寸对齐
+      url: z.string().min(1).max(15000000),
+      detail: z.enum(["auto", "low", "high"]).optional(),
+    }),
+  }),
+]);
+
 export const ChatMessageSchema = z.object({
   messages: z
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(10000),
-      }),
+        // P0 修复（2026-07-24）：assistant 消息 content 允许空字符串。
+        //   工具调用场景下 assistant 可能只返回 tool_calls 无文本内容，
+        //   前端消息历史中这类 assistant 消息 content 为空，
+        //   如果强制 min(1) 会导致后续对话全部 400 校验失败。
+        //   user 消息仍要求 min(1)，assistant 放宽为允许空。
+        // Phase 3（2026-08-23）：content 支持 string | 多模态 parts 数组（向后兼容 union）。
+        content: z.union([z.string().max(100000), z.array(ChatContentPartSchema).max(20)]),
+      }).refine(
+        (m) => {
+          if (m.role !== "user") return true;
+          if (typeof m.content === "string") return m.content.length >= 1;
+          // 数组 content：至少含一个非空 text part 或一个 image part
+          return m.content.some(
+            (part) =>
+              part.type === "image_url" ||
+              (part.type === "text" && part.text.trim().length >= 1),
+          );
+        },
+        { message: "user 消息 content 不能为空（文本或图片至少其一）", path: ["content"] },
+      ),
     )
     .min(1)
     .max(50),
-  systemPrompt: z.string().max(5000).optional(),
+  // Phase UX-7.3 修复：放宽到 20000，支持深度研究 evidenceBlock 注入
+  // 之前 max(5000) 导致含 evidenceBlock 的 enhancedSystemPrompt 被截断
+  systemPrompt: z.string().max(20000).optional(),
   /** 客户端模型偏好（如 "claude-sonnet-4-6"），用于覆写策略路由的默认模型 */
   modelId: z.string().max(100).optional(),
   /** 关联的 TaskEnvelope ID（Chat → Task 审计链路） */
-  taskId: z.string().max(100).optional(),
+  taskId: z.string().max(100).nullish(),
   /** 关联的 WorkflowRun ID（Chat → WorkflowRun → Task 全链路审计） */
-  workflowRunId: z.string().max(100).optional(),
+  workflowRunId: z.string().max(100).nullish(),
   /** 关联的项目 ID */
-  projectId: z.string().max(100).optional(),
+  projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
-  frontendPrimary: z.enum(["search", "deep_research"]).optional(),
+  // B 阶段双速路由：新增 "deep_mode" 作为 L1 显式触发标识
+  frontendPrimary: z.enum(["search", "deep_research", "deep_mode"]).optional(),
+  // C1 死字段清理（第三波 2026-07-20）：删除 projectContext 字段
+  //   - 后端 /api/chat/route.ts 已显式设置 projectContext: undefined（P0 上下文安全边界）
+  //   - 前端 useChat.ts / page-client.tsx 已删除 projectContext 参数（P1-9 修复）
+  //   - chat-handler.ts ChatInput.projectContext 同步删除
+  //   - 项目上下文经 Context Broker 受控路径注入：capsuleId → consumeCapsule → 【UNTRUSTED_DATA】块
+  /**
+   * R-01 方案 A：ContextCapsule ID（由后端 route.ts 生产端通过 buildCapsuleForChat 获得）。
+   * 前端不传此字段，由后端在 createSseResponse 前注入。
+   * handler 端通过 deps.consumeCapsule(capsuleId, tenantId, projectId) 取出受控上下文。
+   */
+  capsuleId: z.string().max(200).optional(),
+  /** 租户 ID（capsule 消费时用于隔离校验；由后端注入，前端不传） */
+  tenantId: z.string().max(100).optional(),
+  /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
+  traceId: z.string().max(120).nullish(),
+  /**
+   * Phase 5.7：当前活跃的 LiveBrowserSession ID（可选）。
+   *
+   * 前端从 useLiveBrowserSessionStore 读取并通过 sendMessage 传入。
+   * 后端 route.ts 把它注入 ChatInput.liveBrowserSessionId，激活 chat-handler 工具调用闭环。
+   * 缺失时走纯文本对话（向后兼容）。
+   */
+  liveBrowserSessionId: z.string().max(200).optional(),
+  /**
+   * P1 修复（2026-07-26）：当前对话绑定的智能体 ID（可选）。
+   *
+   * 前端从 URL ?agent= 读取并通过 sendMessage 传入。
+   * 后端 route.ts 加载 agent 配置（canDo/cannotDo/role/name）+ 执行边界预检，
+   * 然后注入 ChatInput.agentConfig，由 chat-handler 拼接到 system prompt。
+   * 缺失时按"无智能体绑定"模式处理（向后兼容）。
+   */
+  agentId: z.string().max(100).nullish(),
+  /**
+   * 插件/技能挂载（P1 显式通道）：用户在对话框 `+` 菜单勾选的技能 ID 列表。
+   *
+   * v3.45.x：前端把「插件子菜单」（EXTERNAL 插件）与「技能子菜单」（全部来源 active 技能，
+   * 含 clawhub 同步的 EXTERNAL）合并传本字段；后端 chat-route-service 校验
+   * （workspace 隔离 + status=active，覆盖全部来源）后注入完整 SKILL.md。
+   * 上限 20：单轮 SKILL.md 注入数量防御（每份可达数十 KB），兼顾 clawhub 同步后
+   * EXTERNAL 池扩容（精选插件 + clawhub 技能）的勾选空间。
+   */
+  pluginSkillIds: z.array(z.string().max(100)).max(20).optional(),
 });
 
 export const TaskExecuteSchema = z.object({
@@ -254,7 +363,11 @@ export const TaskExecuteSchema = z.object({
 // ==============================
 
 export const SkillCreateSchema = z.object({
-  name: z.string().min(1).max(100),
+  // P0-3 修复（2026-07-19）：与 industry-pack-sdk validateSkillMd 的 NAME_REGEX 对齐
+  //   旧实现 z.string().min(1).max(100) 允许中文，与 SDK 强校验 ^[a-z0-9-]+$ 冲突，
+  //   导致 skillMdContent 缺失路径能写中文、skillMdContent 存在路径被 SDK 拒，
+  //   两条校验路径产出不一致的 DB 记录。
+  name: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/, "name 必须为英文小写字母/数字/中横线 (kebab-case)"),
   description: z.string().min(1).max(1000),
   version: z.string().max(20).optional(),
   category: z.string().max(100).optional(),
@@ -318,11 +431,13 @@ export const WorkflowRunSchema = z.object({
 export const TaskDispatchSchema = z.object({
   inputText: z.string().min(1).max(5000),
   industryId: z.string().max(100).optional(),
-  automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional(),
+  // P1-1 安全修复：automationLevel / confirmed 不再接受客户端传入——
+  // 等级唯一真相源是 workspace 配置（服务端读取），确认唯一权威通道是 ApprovalCheckpoint 审批。
   idempotencyKey: z.string().max(120).optional(),
-  confirmed: z.boolean().optional(),
   taskId: z.string().max(120).optional(),
   workflowRunId: z.string().max(120).optional(),
+  /** Phase 1: 端到端 traceId（审计/消息关联） */
+  traceId: z.string().max(120).optional(),
 });
 
 // ==============================

@@ -8,9 +8,19 @@
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
+import type { WorkspaceContext } from "@/lib/workspace";
 
-export const GET = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+/** 从 AuditLog.contextSnapshot（JsonValue）安全读取 latencyMs 数值字段 */
+function extractLatencyMs(contextSnapshot: unknown): number | undefined {
+  if (contextSnapshot && typeof contextSnapshot === "object" && !Array.isArray(contextSnapshot)) {
+    const latencyMs = (contextSnapshot as { latencyMs?: unknown }).latencyMs
+    return typeof latencyMs === "number" ? latencyMs : undefined
+  }
+  return undefined
+}
+
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
   const segments = url.pathname.split("/");
@@ -119,7 +129,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     ) as "success" | "failed" | "pending",
     timestamp: l.createdAt.toISOString(),
     detail: l.detail || "",
-    latencyMs: (l.contextSnapshot as any)?.latencyMs ?? undefined,
+    latencyMs: extractLatencyMs(l.contextSnapshot),
   }));
 
   // 合并去重（receipt 优先）
@@ -134,7 +144,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   const lastTestResult = lastTestLog
     ? {
         success: lastTestLog.status === "success",
-        latencyMs: (lastTestLog.contextSnapshot as any)?.latencyMs || 0,
+        latencyMs: extractLatencyMs(lastTestLog.contextSnapshot) || 0,
         timestamp: lastTestLog.createdAt.toISOString(),
         error:
           lastTestLog.status === "failed"

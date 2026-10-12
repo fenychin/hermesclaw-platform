@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // 版本对比函数
 function compareVersion(v1: string, v2: string): number {
@@ -18,9 +19,14 @@ function compareVersion(v1: string, v2: string): number {
   return 0;
 }
 
-const LATEST_VERSIONS: Record<string, string> = {
-  "foreign-trade": "1.1.0",
-};
+interface InstalledPack {
+  packId: string;
+  packName?: string;
+  packVersion: string;
+  /** manifest 编译出的最新版本（P6-3：服务端 listInstalledPacks 附加） */
+  latestVersion?: string;
+  status: string;
+}
 
 export function PackUpgradeModal() {
   const router = useRouter();
@@ -33,36 +39,36 @@ export function PackUpgradeModal() {
   } | null>(null);
 
   useEffect(() => {
-    // 检查 localStorage，如果本版本已被忽略，则不再弹窗
-    const dismissedVersion = localStorage.getItem("upgrade_dismissed_foreign-trade");
-    if (dismissedVersion === LATEST_VERSIONS["foreign-trade"]) {
-      return;
-    }
-
     async function checkUpgrades() {
       try {
-        const res = await fetch("/api/industry-packs?pageSize=50");
+        const res = await fetchWithWorkspace("/api/industry-packs?pageSize=50");
         if (!res.ok) return;
         const data = await res.json();
-        const packs = Array.isArray(data?.data?.packs) ? data.data.packs : [];
+        const packs = (Array.isArray(data?.data?.packs) ? data.data.packs : []) as InstalledPack[];
 
-        // 查找外贸行业包的已安装记录
-        const activePack = packs.find(
-          (p: any) => p.packId === "foreign-trade" && p.status === "installed"
+        // P6-3 版本 bug 修复：最新版本由服务端 manifest 编译结果驱动
+        // （此前硬编码 LATEST_VERSIONS=1.1.0，与 manifest 实际版本脱节，升级提示永不触发）
+        const outdated = packs.find(
+          (p) =>
+            p.status === "installed" &&
+            typeof p.latestVersion === "string" &&
+            compareVersion(p.packVersion, p.latestVersion) < 0,
         );
 
-        if (activePack) {
-          const latest = LATEST_VERSIONS["foreign-trade"];
-          if (compareVersion(activePack.packVersion, latest) < 0) {
-            setTargetPack({
-              id: "foreign-trade",
-              name: activePack.packName || "外贸行业包",
-              currentVersion: activePack.packVersion,
-              latestVersion: latest,
-            });
-            // 延迟一点弹出，以保证页面加载体验更平滑
-            setTimeout(() => setIsOpen(true), 1500);
+        if (outdated?.latestVersion) {
+          // 如果本版本已被忽略，则不再弹窗
+          const dismissedVersion = localStorage.getItem(`upgrade_dismissed_${outdated.packId}`);
+          if (dismissedVersion === outdated.latestVersion) {
+            return;
           }
+          setTargetPack({
+            id: outdated.packId,
+            name: outdated.packName || "行业包",
+            currentVersion: outdated.packVersion,
+            latestVersion: outdated.latestVersion,
+          });
+          // 延迟一点弹出，以保证页面加载体验更平滑
+          setTimeout(() => setIsOpen(true), 1500);
         }
       } catch (err) {
         console.error("[UpgradeModal] check upgrade failed:", err);
@@ -91,13 +97,13 @@ export function PackUpgradeModal() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm transition-opacity duration-300">
       <div 
         className={cn(
-          "relative w-full max-w-md overflow-hidden rounded-3xl border border-brand/20 bg-card p-6 shadow-2xl transition-all duration-300",
+          "relative w-full max-w-md overflow-hidden rounded-lg border border-brand/20 bg-card p-6 shadow-lg transition-all duration-300",
           "animate-in fade-in zoom-in-95"
         )}
       >
         {/* 顶部拟态渐变底纹 */}
         <div className="absolute -right-16 -top-16 size-36 rounded-full bg-brand/10 blur-2xl" />
-        <div className="absolute -left-16 -bottom-16 size-36 rounded-full bg-purple-500/10 blur-2xl" />
+        <div className="absolute -left-16 -bottom-16 size-36 rounded-full bg-brand/10 blur-2xl" />
 
         {/* 关闭按钮 */}
         <button
@@ -110,9 +116,9 @@ export function PackUpgradeModal() {
         {/* 内容布局 */}
         <div className="flex flex-col items-center text-center gap-4 mt-2">
           {/* 精美拟态图标环 */}
-          <div className="relative flex size-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-brand to-purple-500 text-white shadow-lg shadow-brand/20">
+          <div className="relative flex size-14 items-center justify-center rounded-lg bg-gradient-to-tr from-brand to-brand/80 text-brand-foreground shadow-lg shadow-brand/20">
             <Sparkles className="size-7 animate-bounce" />
-            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-success text-[10px] font-bold border-2 border-card text-white">
+            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-success text-[10px] font-bold border-2 border-card text-success-foreground">
               v2
             </span>
           </div>
@@ -127,7 +133,7 @@ export function PackUpgradeModal() {
           </div>
 
           {/* 版本对比拟态卡片 */}
-          <div className="flex items-center justify-center gap-6 rounded-2xl border border-border/60 bg-accent/30 w-full py-3 px-4 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]">
+          <div className="flex items-center justify-center gap-6 rounded-lg border border-border/60 bg-accent/30 w-full py-3 px-4 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]">
             <div className="text-center">
               <span className="text-[10px] text-hint block uppercase font-medium">当前版本</span>
               <span className="text-sm font-semibold text-muted-foreground font-mono">v{targetPack.currentVersion}</span>
@@ -140,7 +146,7 @@ export function PackUpgradeModal() {
           </div>
 
           {/* 新版特性介绍 */}
-          <div className="text-left w-full rounded-2xl border border-border/40 p-3.5 space-y-2 bg-card/50">
+          <div className="text-left w-full rounded-lg border border-border/40 p-3.5 space-y-2 bg-card">
             <span className="text-[11px] font-bold text-foreground/80 flex items-center gap-1.5">
               🚢 升级特性概要：
             </span>
@@ -161,13 +167,13 @@ export function PackUpgradeModal() {
           <div className="flex w-full gap-3 mt-2">
             <button
               onClick={handleClose}
-              className="flex-1 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent transition-colors"
+              className="flex-1 rounded-md border border-border bg-card px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent transition-colors"
             >
               稍后处理
             </button>
             <button
               onClick={handleUpgradeRedirect}
-              className="flex-1 rounded-xl bg-gradient-to-r from-brand to-purple-600 px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 shadow-md shadow-brand/10 transition-opacity"
+              className="flex-1 rounded-md bg-gradient-to-r from-brand to-brand/80 px-4 py-2.5 text-xs font-semibold text-brand-foreground hover:opacity-95  shadow-brand/10 transition-opacity"
             >
               立即升级
             </button>

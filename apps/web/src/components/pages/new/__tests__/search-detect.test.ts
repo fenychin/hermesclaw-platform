@@ -43,4 +43,34 @@ describe("detectSearchIntent", () => {
     // 此处剩余仅为「一」单字，应返回 none（与 chat/route.ts:131 行为一致）
     expect(detectSearchIntent("搜索一")).toEqual({ kind: "none" });
   });
+
+  // ── 深度研究门槛放宽（2026-09-02 UX 修复）──
+  // 旧实现：剥离关键词后剩余 ≤1 字不返回 deep_research，落到普通关键词分支——
+  // 而 KEYWORD_REGEX 同样含「深度研究」且其剥离列表没有它，于是被误判为
+  // kind:"keyword" 普通搜索（图标亮成普通搜索态，发送后走普通搜索路径）。
+  it("仅输入「深度研究」四字即刻命中 deep_research（旧实现误判 keyword 的核心回归）", () => {
+    expect(detectSearchIntent("深度研究")).toEqual({ kind: "deep_research", query: "" });
+  });
+
+  it("「深度研究」后仅跟标点也即刻命中", () => {
+    expect(detectSearchIntent("深度研究：")).toEqual({ kind: "deep_research", query: "：" });
+  });
+
+  it("「深度研究 + 主题」命中并剥离触发词", () => {
+    expect(detectSearchIntent("深度研究 特斯拉 2026 销量")).toEqual({
+      kind: "deep_research",
+      query: "特斯拉 2026 销量",
+    });
+  });
+
+  it("「研究一下」单独输入即刻命中 deep_research（同为旧门槛受害者）", () => {
+    expect(detectSearchIntent("研究一下")).toEqual({ kind: "deep_research", query: "" });
+  });
+
+  it("主题词出现在触发词之前的混合句式仍命中 deep_research", () => {
+    expect(detectSearchIntent("帮我深度研究一下欧盟碳关税对中国出口的影响")).toEqual({
+      kind: "deep_research",
+      query: "帮我一下欧盟碳关税对中国出口的影响",
+    });
+  });
 });

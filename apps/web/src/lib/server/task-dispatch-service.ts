@@ -15,36 +15,55 @@
 import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
-import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
-import { checkAutomationGate } from "@/lib/server/guardrail"
-import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { parseIntentToTaskEnvelope, classifyChatIntent, type IntentDecision } from "@/lib/server/intent-service"
+import { createDeliveryPlan, type DeliveryPlanPayload } from "@/lib/server/delivery-plan-service"
+import { checkAutomationGate, validateTaskAutomationLevel } from "@/lib/server/guardrail"
+import { GuardrailViolationError } from "@/lib/server/exceptions"
+import { createAuditEntry, updateAuditEntry, actorFromSession, writeAuditLog } from "@/lib/server/audit"
 import { dispatchEnvelope } from "@/lib/server/workflow/runtime-engine"
 import { storeExecutionSummary, computeExecutionSummaryAggregates } from "@/lib/server/execution-summary-store"
 import { mapAutomationToAuditRisk } from "@/types"
-import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
-import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import { TaskEnvelopeSchema } from "@orrix/agent-os/event-contracts"
 
 export interface DispatchTaskInput {
   inputText: string
   workspaceId: string
   userId?: string
   industryId?: string
-  automationLevel?: AutomationLevel
+  // P1-1 安全修复：automationLevel / confirmed 已从输入契约移除——
+  // 等级由服务端从 workspace 配置读取（防提权），确认由 ApprovalCheckpoint 审批承载（防确认旁路）
   idempotencyKey?: string
-  confirmed?: boolean
   taskId?: string
   workflowRunId?: string
+  /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
+  traceId?: string
 }
 
 export interface DispatchTaskResult {
-  taskId: string
+  /** 意图决策（answer | deliverable + actionType/riskLevel/requiresApproval/rationale） */
+  intent: IntentDecision
+  /** 是否实际派发了任务（answer=false, deliverable=true） */
+  dispatched: boolean
+  taskId: string | null
   workflowRunId: string | null
-  status: "pending" | "running" | "pending_approval" | "failed"
+  status: "pending" | "running" | "pending_approval" | "failed" | "answer" | "blocked"
   automationLevel: AutomationLevel
   riskLevel: RiskLevel
   actionType: string
   fallback: boolean
   checkpointId?: string
+  /** Phase 2: 交付计划信息（deliverable 路径返回） */
+  plan?: {
+    planId: string
+    version: number
+    status: string
+    approvalCheckpointId: string | null
+    requiresApproval: boolean
+    blocked: boolean
+    blockReason?: string
+  }
 }
 
 export class TaskDispatchError extends Error {
@@ -56,16 +75,6 @@ export class TaskDispatchError extends Error {
     super(message)
     this.name = "TaskDispatchError"
   }
-}
-
-const HIGH_RISK_KEYWORDS = /发送|发信|邮件|email|删除|delete|修改|更新|update|付款|支付|转账|取消订单|退款|高危|high|pay|transfer|cancel order|refund/i
-
-function deriveRiskLevel(automationLevel: AutomationLevel, inputText: string): RiskLevel {
-  const hasHighRiskKeyword = HIGH_RISK_KEYWORDS.test(inputText)
-  if (automationLevel === "L4") return "critical"
-  if (automationLevel === "L3") return hasHighRiskKeyword ? "high" : "medium"
-  if (automationLevel === "L2") return hasHighRiskKeyword ? "medium" : "low"
-  return "low"
 }
 
 function truncateTitle(text: string, maxLen = 120): string {
@@ -97,8 +106,15 @@ function buildFallbackTaskEnvelope(
   input: DispatchTaskInput,
   agentId: string,
 ): TaskEnvelope {
-  const taskId = input.taskId || `task-${crypto.randomUUID()}`
-  const workflowRunId = input.workflowRunId || `run-${crypto.randomUUID()}`
+  // 修复 v2：AGENTS.md §3.2 治理真相源必须是 Hermes 服务端。
+  // 客户端传 taskId / workflowRunId 仅作幂等键引用，绝不能作为权威 taskId 写入数据库。
+  // 若客户端未提供或提供的是临时占位（task- / run- 前缀），一律由服务端派生。
+  const clientProvidedTaskId = input.taskId && !input.taskId.startsWith("task-") ? input.taskId : null
+  const clientProvidedWorkflowRunId =
+    input.workflowRunId && !input.workflowRunId.startsWith("run-") ? input.workflowRunId : null
+
+  const taskId = clientProvidedTaskId || `task-${crypto.randomUUID()}`
+  const workflowRunId = clientProvidedWorkflowRunId || `run-${crypto.randomUUID()}`
   const idempotencyKey = input.idempotencyKey || `idem-${crypto.randomUUID()}`
 
   return TaskEnvelopeSchema.parse({
@@ -209,40 +225,204 @@ async function envelopeToWorkflowRun(
 }
 
 /**
- * 核心调度函数：聊天输入 → TaskEnvelope → Task 记录 → WorkflowRun → AuditLog
+ * 核心调度函数：聊天输入 → 意图分类 → (answer 短路 | deliverable: TaskEnvelope → Task → WorkflowRun → AuditLog)
+ *
+ * Phase 1：先 classifyChatIntent 判定 answer/deliverable；
+ * - answer：不创建任务，返回 intent 决策，前端走纯 chat 流
+ * - deliverable：复用现有派发链路（门禁 → 意图解析 → Task → WorkflowRun → 审计）
  */
 export async function dispatchTaskFromChat(
   input: DispatchTaskInput,
 ): Promise<DispatchTaskResult> {
-  const { inputText, workspaceId, industryId, confirmed = false } = input
+  const { inputText, workspaceId, industryId } = input
 
   // 1. 获取 workspace 默认自动化等级
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } })
   const workspaceAutomationLevel = (workspace?.automationLevel as AutomationLevel) || "L2"
-  const automationLevel = input.automationLevel || workspaceAutomationLevel
+  // P1-1 安全修复：等级强制封顶为 workspace 配置值——客户端无法通过请求体提权或降级
+  const automationLevel = workspaceAutomationLevel
 
-  // 2. 查找可用 Agent
+  // 2. 意图分类（Industry Pack 层，规则型，零 LLM 延迟）
+  const intent = classifyChatIntent(inputText, { automationLevel, workspaceAutomationLevel })
+
+  // 写入 task.intent.classified 审计（所有请求都写，answer/deliverable 均留痕）
+  const classifyActor = await actorFromSession()
+  await writeAuditLog({
+    actor: classifyActor,
+    action: AuditAction.TASK_INTENT_CLASSIFIED,
+    targetType: "task",
+    targetId: input.taskId || `intent-${Date.now()}`,
+    detail: `意图分类: ${intent.decision} (${intent.actionType}) — ${intent.rationale}`,
+    riskLevel: (intent.riskLevel === "critical" ? "high" : intent.riskLevel) as "low" | "medium" | "high",
+    workspaceId,
+    traceId: input.traceId,
+    contextSnapshot: {
+      decision: intent.decision,
+      actionType: intent.actionType,
+      automationLevel: intent.automationLevel,
+      riskLevel: intent.riskLevel,
+      requiresApproval: intent.requiresApproval,
+      inputText: inputText.slice(0, 500),
+    },
+  }).catch((err) => {
+    logger.error("[task-dispatch] task.intent.classified 审计写入失败", { error: err instanceof Error ? err.message : String(err) })
+  })
+
+  // 3. answer 短路：纯问答不创建任务，直接返回
+  if (intent.decision === "answer") {
+    return {
+      intent,
+      dispatched: false,
+      taskId: null,
+      workflowRunId: null,
+      status: "answer",
+      automationLevel: intent.automationLevel,
+      riskLevel: intent.riskLevel,
+      actionType: intent.actionType,
+      fallback: false,
+    }
+  }
+
+  // 4. deliverable：幂等检查 — 同一 taskId 已存在 Task 则不重复派发
+  if (input.taskId) {
+    const existingTask = await prisma.task.findFirst({
+      where: { id: input.taskId, workspaceId },
+      select: { id: true, relatedId: true, status: true },
+    })
+    if (existingTask) {
+      // 幂等命中：返回已有结果，不重复创建 Task/WorkflowRun
+      const existingRunId = existingTask.relatedId || null
+      await writeAuditLog({
+        actor: classifyActor,
+        action: AuditAction.TASK_DISPATCH,
+        targetType: "task",
+        targetId: existingTask.id,
+        detail: `幂等命中: taskId=${existingTask.id} 已存在，跳过重复派发`,
+        riskLevel: "low",
+        workspaceId,
+        traceId: input.traceId,
+        contextSnapshot: { idempotent: true, existingRunId },
+      }).catch(() => {})
+      return {
+        intent,
+        dispatched: true,
+        taskId: existingTask.id,
+        workflowRunId: existingRunId,
+        status: existingTask.status === "DONE" ? "pending" : (existingTask.status === "CANCELLED" ? "failed" : "running"),
+        automationLevel: intent.automationLevel,
+        riskLevel: intent.riskLevel,
+        actionType: intent.actionType,
+        fallback: false,
+      }
+    }
+  }
+
+  // 5. 写入 chat.delivery.requested 审计（仅 deliverable，派发前留痕）
+  await writeAuditLog({
+    actor: classifyActor,
+    action: AuditAction.CHAT_DELIVERY_REQUESTED,
+    targetType: "task",
+    targetId: input.taskId || `delivery-${Date.now()}`,
+    detail: `交付型请求已发起: actionType=${intent.actionType}, requiresApproval=${intent.requiresApproval}`,
+    riskLevel: (intent.riskLevel === "critical" ? "high" : intent.riskLevel) as "low" | "medium" | "high",
+    workspaceId,
+    traceId: input.traceId,
+    contextSnapshot: {
+      actionType: intent.actionType,
+      riskLevel: intent.riskLevel,
+      requiresApproval: intent.requiresApproval,
+      inputText: inputText.slice(0, 500),
+    },
+  }).catch((err) => {
+    logger.error("[task-dispatch] chat.delivery.requested 审计写入失败", { error: err instanceof Error ? err.message : String(err) })
+  })
+
+  // 6. 生成交付计划（Phase 2：Hermes 唯一裁定，L1/L2 dispatched / L3 proposed+ApprovalCheckpoint / L4 cancelled）
+  //    计划内部调用 checkAutomationGate 门禁判定；L3/L4 阻断实际执行，不创建 Task/WorkflowRun
+  const planPayload: DeliveryPlanPayload = {
+    goal: truncateTitle(inputText),
+    scope: intent.actionType,
+    steps: [
+      {
+        id: "step-1",
+        label: "执行交付动作",
+        actionType: intent.actionType,
+        hasExternalSideEffect: ["email.send", "data.write", "deploy", "connector.call"].includes(intent.actionType),
+      },
+    ],
+    acceptanceCriteria: [`动作 ${intent.actionType} 执行成功且 AuditLog 留痕`],
+    risks: intent.riskLevel === "high" || intent.riskLevel === "critical"
+      ? [{ description: `${intent.actionType} 属高风险动作`, severity: "high" }]
+      : [{ description: `${intent.actionType} 常规风险`, severity: intent.riskLevel === "medium" ? "medium" : "low" }],
+    automationLevel,
+    rollbackPlan: intent.actionType === "data.write" ? "通过数据库事务回滚" : "无副作用，无需回滚",
+  }
+
+  const planResult = await createDeliveryPlan({
+    workspaceId,
+    taskId: input.taskId || `task-${crypto.randomUUID()}`,
+    workflowRunId: input.workflowRunId,
+    inputText,
+    goal: planPayload.goal,
+    scope: planPayload.scope,
+    steps: planPayload.steps,
+    acceptanceCriteria: planPayload.acceptanceCriteria,
+    risks: planPayload.risks,
+    automationLevel,
+    riskLevel: intent.riskLevel,
+    rollbackPlan: planPayload.rollbackPlan,
+    policySnapshotVersion: "1.0.0",
+    traceId: input.traceId,
+    // P1-1：confirmed 不再由客户端请求携带；L3 拦截后用户经 ApprovalCheckpoint 审批确认
+  })
+
+  // 7. L3/L4 阻断：返回 blocked 结果，不创建 Task/WorkflowRun，等待审批或人工处理
+  if (planResult.blocked) {
+    return {
+      intent,
+      dispatched: false,
+      taskId: input.taskId || null,
+      workflowRunId: input.workflowRunId || null,
+      status: "blocked",
+      automationLevel,
+      riskLevel: intent.riskLevel,
+      actionType: intent.actionType,
+      fallback: false,
+      checkpointId: planResult.approvalCheckpointId || undefined,
+      plan: {
+        planId: planResult.planId,
+        version: planResult.version,
+        status: planResult.status,
+        approvalCheckpointId: planResult.approvalCheckpointId,
+        requiresApproval: planResult.requiresApproval,
+        blocked: planResult.blocked,
+        blockReason: planResult.blockReason,
+      },
+    }
+  }
+
+  // 8. L1/L2 放行：继续现有派发链路（findActiveAgent → parseIntent → Task → WorkflowRun → 审计）
   const agent = await findActiveAgent(workspaceId)
   if (!agent) {
     throw new TaskDispatchError(400, "当前工作空间没有可用智能体，无法调度任务", "NO_ACTIVE_AGENT")
   }
 
-  // 3. 风险等级派生
-  const riskLevel = deriveRiskLevel(automationLevel, inputText)
+  // 9. 风险等级派生（复用意图分类结果）
+  const riskLevel = intent.riskLevel
 
-  // 4. 自动化门禁（AGENTS.md §4.7）
+  // 10. 自动化门禁（AGENTS.md §4.7）— L1/L2 放行；L3 已在 createDeliveryPlan 创建 checkpoint 短路；L4 已在 plan 阶段取消
   const gate = await checkAutomationGate(
     {
       automationLevel,
       riskLevel,
-      confirmed,
+      confirmed: false,
       actionName: "调度任务",
     },
     undefined,
   )
 
   if (!gate.ok) {
-    // 将门禁拦截当作一次失败的 task.dispatch 预记录
+    // 防御性兜底：理论上 L1/L2 不会走到这里；若走到则记审计并抛错
     const actor = await actorFromSession()
     await createAuditEntry({
       actor,
@@ -262,7 +442,6 @@ export async function dispatchTaskFromChat(
       },
     })
 
-    // L4 返回 403，L3 返回 409，与 guardrail 语义保持一致
     if (automationLevel === "L4") {
       throw new TaskDispatchError(
         403,
@@ -277,7 +456,7 @@ export async function dispatchTaskFromChat(
     )
   }
 
-  // 5. 意图解析（可能失败，失败则 fallback）
+  // 11. 意图解析（可能失败，失败则 fallback）
   let envelope: TaskEnvelope
   let fallback = false
   let parseError: Error | undefined
@@ -301,6 +480,19 @@ export async function dispatchTaskFromChat(
     parseError = err instanceof Error ? err : new Error(String(err))
     envelope = buildFallbackTaskEnvelope(input, agent.id)
     fallback = true
+  }
+
+  // P1-2 安全修复：主派发链挂载 envelope 等级封顶校验（纵深防御）——
+  // 即使上游（意图解析 / fallback / 未来新增路径）产生超出 workspace 等级的 envelope，
+  // 在落库与派发前统一拦截：guardrail 内部写 guardrail.violation 审计 + 高危时创建 ApprovalCheckpoint
+  try {
+    const envelopeActor = await actorFromSession()
+    await validateTaskAutomationLevel(envelope, envelopeActor)
+  } catch (err) {
+    if (err instanceof GuardrailViolationError) {
+      throw new TaskDispatchError(403, err.message, "AUTOMATION_LEVEL_EXCEEDED")
+    }
+    throw err
   }
 
   // 6. 创建 Task 数据库记录（自动关联 Project，使空间板块可见）
@@ -425,6 +617,8 @@ export async function dispatchTaskFromChat(
     })
     // Task 已创建，但 WorkflowRun 失败；返回失败状态，前端可重试或展示
     return {
+      intent,
+      dispatched: true,
       taskId: envelope.taskId,
       workflowRunId: null,
       status: "failed",
@@ -432,6 +626,14 @@ export async function dispatchTaskFromChat(
       riskLevel: envelope.riskLevel,
       actionType: envelope.actionType,
       fallback,
+      plan: {
+        planId: planResult.planId,
+        version: planResult.version,
+        status: planResult.status,
+        approvalCheckpointId: planResult.approvalCheckpointId,
+        requiresApproval: planResult.requiresApproval,
+        blocked: planResult.blocked,
+      },
     }
   }
 
@@ -455,6 +657,8 @@ export async function dispatchTaskFromChat(
   })
 
   return {
+    intent,
+    dispatched: true,
     taskId: envelope.taskId,
     workflowRunId: runResult.runId,
     status: runResult.status,
@@ -462,5 +666,13 @@ export async function dispatchTaskFromChat(
     riskLevel: envelope.riskLevel,
     actionType: envelope.actionType,
     fallback,
+    plan: {
+      planId: planResult.planId,
+      version: planResult.version,
+      status: planResult.status,
+      approvalCheckpointId: planResult.approvalCheckpointId,
+      requiresApproval: planResult.requiresApproval,
+      blocked: planResult.blocked,
+    },
   }
 }

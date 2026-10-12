@@ -26,6 +26,8 @@ import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { DOMAIN_LABEL, CAPABILITY_LABEL } from "@/lib/branding";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
 import { TodoPanel } from "./_components/todo-panel";
 import { useRuntimeInstances } from "@/hooks/use-runtime-approvals";
@@ -43,27 +45,32 @@ const WorkflowDonutChart = dynamic(() => import("./_components/workflow-donut-ch
   loading: () => <div className="h-[220px] flex items-center justify-center text-hint text-xs">图表加载中...</div>,
 });
 
+interface PlatformKpiData {
+  activeWorkspaces: number;
+  avgDailyTasks: number;
+  installedPackCount: number;
+  proposalApprovalRate: number;
+  rollbackRate: number;
+}
+
+interface ExecutionKpiData {
+  taskCompletionRate: number;
+  connectorSuccessRate: number;
+  avgEventLatencyMs: number;
+  humanInterventionRate: number;
+  receiptCompletenessRate: number;
+}
+
+interface EvolutionKpiData {
+  proposalAdoptionRate: number;
+  canarySuccessRate: number;
+  avgMemoryHitRate: number;
+}
+
 export interface DashboardData {
-  platform: {
-    activeWorkspaces: number;
-    avgDailyTasks: number;
-    workflowRunsByStatus: { completed: number; failed: number; running: number; cancelled: number };
-    installedPackCount: number;
-    proposalApprovalRate: number;
-    rollbackRate: number;
-  };
-  execution: {
-    taskCompletionRate: number;
-    connectorSuccessRate: number;
-    avgEventLatencyMs: number;
-    humanInterventionRate: number;
-    receiptCompletenessRate: number;
-  };
-  evolution: {
-    proposalAdoptionRate: number;
-    canarySuccessRate: number;
-    avgMemoryHitRate: number;
-  };
+  platform: PlatformKpiData & { workflowRunsByStatus: { completed: number; failed: number; running: number; cancelled: number } };
+  execution: ExecutionKpiData;
+  evolution: EvolutionKpiData;
   prev: {
     platform: Record<string, number>;
     execution: Record<string, number>;
@@ -159,7 +166,7 @@ function KpiCard({
     ? "border-danger/30 hover:border-danger/50 bg-danger/5"
     : color === "orange"
       ? "border-warning/30 hover:border-warning/50 bg-warning/5"
-      : "border-border hover:border-primary/20 bg-card/40";
+      : "border-border hover:border-primary/20 bg-card";
 
   const textColor = color === "red" ? "text-danger" : color === "orange" ? "text-warning" : "text-success";
 
@@ -168,7 +175,7 @@ function KpiCard({
     color === "orange" ? "border-warning/20 text-warning" : "border-success/20 text-success";
 
   return (
-    <div className={cn("border backdrop-blur-md rounded-2xl p-4 transition-all flex items-center justify-between gap-4", cardStyle)}>
+    <div className={cn("border backdrop-blur-md rounded-lg p-4 transition-all flex items-center justify-between gap-4", cardStyle)}>
       <div className="space-y-1 min-w-0">
         <span className="text-muted-foreground text-xs font-medium truncate block" title={kpi.desc}>
           {kpi.label}
@@ -180,7 +187,7 @@ function KpiCard({
           <TrendBadge curr={currVal} prev={prevVal} />
         </div>
       </div>
-      <div className={cn("rounded-xl p-2 shrink-0 border bg-background/40", iconColor)}>
+      <div className={cn("rounded-lg p-2 shrink-0 border bg-card", iconColor)}>
         <kpi.icon className="size-4" />
       </div>
     </div>
@@ -218,7 +225,7 @@ export default function DashboardClient({
   const { data: installedPacksData } = useQuery<InstalledPack[]>({
     queryKey: ["installed-packs"],
     queryFn: async () => {
-      const res = await fetch("/api/industry-packs");
+      const res = await fetchWithWorkspace("/api/industry-packs");
       const json = (await res.json()) as {
         packs?: InstalledPack[];
         data?: { packs?: InstalledPack[] };
@@ -245,7 +252,7 @@ export default function DashboardClient({
   } = useQuery<DashboardData>({
     queryKey: ["dashboard", period],
     queryFn: async () => {
-      const res = await fetch(`/api/dashboard?period=${period}`);
+      const res = await fetchWithWorkspace(`/api/dashboard?period=${period}`);
       if (!res.ok) throw new Error("获取指标失败");
       return res.json();
     },
@@ -279,7 +286,7 @@ export default function DashboardClient({
     return (
       <div className="p-6 h-[80vh] flex flex-col items-center justify-center gap-4">
         <p className="text-hint text-sm">正在初始化数据库…</p>
-        <p className="text-xs text-zinc-600">首次连接 Neon PostgreSQL，请稍候刷新页面</p>
+        <p className="text-xs text-muted-foreground">首次连接 Neon PostgreSQL，请稍候刷新页面</p>
       </div>
     );
   }
@@ -304,7 +311,7 @@ export default function DashboardClient({
 
         {/* 多个行业包同时激活的冲突阻断 Banner 警告 */}
         {activePacks.length > 1 && (
-          <div className="w-full p-4 border border-destructive/20 bg-destructive/10 rounded-2xl flex items-center justify-between text-sm text-destructive backdrop-blur-sm shadow-sm select-none animate-pulse">
+          <div className="w-full p-4 border border-destructive/20 bg-destructive/10 rounded-lg flex items-center justify-between text-sm text-destructive backdrop-blur-sm  select-none animate-pulse">
             <div className="flex items-center gap-2.5">
               <span>⚠️</span>
               <span className="font-semibold">
@@ -321,9 +328,9 @@ export default function DashboardClient({
         )}
         {/* 待审批入口：仅在存在 pending checkpoint 时展示 */}
         {pendingApprovalCount > 0 && (
-          <div className="w-full p-4 border border-warning/30 bg-warning/5 rounded-2xl flex items-center justify-between backdrop-blur-sm shadow-sm">
+          <div className="w-full p-4 border border-warning/30 bg-warning/5 rounded-lg flex items-center justify-between backdrop-blur-sm ">
             <div className="flex items-center gap-3">
-              <div className="size-9 rounded-xl bg-warning/10 border border-warning/20 flex items-center justify-center shrink-0">
+              <div className="size-9 rounded-lg bg-warning/10 border border-warning/20 flex items-center justify-center shrink-0">
                 <AlertTriangle className="size-4 text-warning" />
               </div>
               <div>
@@ -337,7 +344,7 @@ export default function DashboardClient({
             </div>
             <button
               onClick={() => router.push("/workspace/approvals")}
-              className="bg-warning hover:bg-warning/90 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm shrink-0 ml-4"
+              className="bg-warning hover:bg-warning/90 text-warning-foreground text-xs font-bold px-4 py-2 rounded-md flex items-center gap-1.5 transition-colors  shrink-0 ml-4"
             >
               <ClipboardCheck className="size-3.5" />
               立即处理
@@ -349,7 +356,7 @@ export default function DashboardClient({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-3">
           <PageHeader
             title="动态大盘"
-            description="HermesClaw 控制内核与运行时监控大盘"
+            description="ORRIX 控制内核与运行时监控大盘"
           />
 
           <div className="flex items-center gap-3 self-start md:self-auto">
@@ -358,7 +365,7 @@ export default function DashboardClient({
                 数据刷新于：{new Date(m.updatedAt).toLocaleTimeString()}
               </span>
             )}
-            <div className="flex items-center gap-1 bg-accent/50 rounded-xl p-1 border border-border/40">
+            <div className="flex items-center gap-1 bg-accent/50 rounded-lg p-1 border border-border/40">
               {PERIODS.map((t) => (
                 <button
                   key={t.value}
@@ -367,7 +374,7 @@ export default function DashboardClient({
                   className={cn(
                     "text-xs font-semibold px-4 py-1.5 rounded-lg transition-all",
                     period === t.value
-                      ? "bg-primary text-primary-foreground shadow-sm font-bold"
+                      ? "bg-primary text-primary-foreground  font-bold"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -380,14 +387,14 @@ export default function DashboardClient({
 
         {/* 3 列 KPI 指标网格 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <KpiColumn title="平台治理指标 (Platform)" icon={Layers} color="text-primary" kpis={platformKpis} data={m.platform} prev={m.prev.platform} />
-          <KpiColumn title="执行可靠指标 (Execution)" icon={Zap} color="text-warning" kpis={executionKpis} data={m.execution} prev={m.prev.execution} />
-          <KpiColumn title="进化演化指标 (Evolution)" icon={Cpu} color="text-success" kpis={evolutionKpis} data={m.evolution} prev={m.prev.evolution} />
+          <KpiColumn title="平台治理指标 (Platform)" icon={Layers} color="text-primary" kpis={platformKpis} data={m.platform as unknown as Record<string, number>} prev={m.prev.platform as Record<string, number>} />
+          <KpiColumn title="执行可靠指标 (Execution)" icon={Zap} color="text-warning" kpis={executionKpis} data={m.execution as unknown as Record<string, number>} prev={m.prev.execution as Record<string, number>} />
+          <KpiColumn title="进化演化指标 (Evolution)" icon={Cpu} color="text-success" kpis={evolutionKpis} data={m.evolution as unknown as Record<string, number>} prev={m.prev.evolution as Record<string, number>} />
         </div>
 
         {/* 下方图表网格 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-5 lg:col-span-2">
+          <div className="bg-card border border-border rounded-lg p-5 lg:col-span-2">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-foreground font-semibold text-sm">运行任务量趋势</h3>
@@ -406,7 +413,7 @@ export default function DashboardClient({
             )}
           </div>
 
-          <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-5">
+          <div className="bg-card border border-border rounded-lg p-5">
             <div>
               <h3 className="text-foreground font-semibold text-sm">任务状态分布</h3>
               <p className="text-[10px] text-hint mt-0.5">反映运行时各执行状态所占的比重</p>
@@ -511,7 +518,8 @@ const HEALTH_STYLE: Record<string, { bg: string; text: string; border: string; i
 
 function RuntimeHealthSection() {
   const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // default workspace 已退役：未加载时空字符串（服务端 fail-closed，仅作查询标识）
+  const workspaceId = workspace?.id ?? ""
   const { instances, isLoading, error, refresh } = useRuntimeInstances(workspaceId, {
     autoRefresh: true,
     refreshIntervalMs: 15000,
@@ -548,7 +556,7 @@ function RuntimeHealthSection() {
       </div>
 
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           Runtime 数据加载失败：{error}
           <button onClick={refresh} className="ml-3 underline text-xs">
             重试
@@ -561,16 +569,16 @@ function RuntimeHealthSection() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-28 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-28 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
       ) : instances.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-8 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-8 text-center bg-card/10">
           <Server className="size-8 text-muted-foreground opacity-50 mb-2 mx-auto" />
           <p className="text-sm text-muted-foreground">暂无活跃 Runtime 实例</p>
           <p className="text-xs text-hint mt-1">
-            当前工作区未检测到运行中的 Hermes 或 OpenClaw 实例
+            当前工作区未检测到运行中的 ORRIX Core 或 ORRIX Edge 实例
           </p>
         </div>
       ) : (
@@ -585,7 +593,7 @@ function RuntimeHealthSection() {
               <div
                 key={inst.runtimeId}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3 transition-all",
+                  "bg-card border rounded-lg p-4 space-y-3 transition-all",
                   isAnomaly
                     ? "border-warning/40 bg-warning/5 hover:border-warning/60"
                     : "border-border hover:border-primary/20",
@@ -598,12 +606,12 @@ function RuntimeHealthSection() {
                         {inst.runtimeId}
                       </span>
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-accent/40 text-muted-foreground font-mono uppercase">
-                        {inst.executionDomain ?? "—"}
+                        {inst.executionDomain ? (DOMAIN_LABEL[inst.executionDomain] ?? inst.executionDomain) : "—"}
                       </span>
                     </div>
                     {inst.capabilityKey && (
                       <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
-                        {inst.capabilityKey}
+                        {CAPABILITY_LABEL[inst.capabilityKey] ?? inst.capabilityKey}
                       </div>
                     )}
                   </div>

@@ -1,7 +1,7 @@
 import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
-import { TaskEnvelopeSchema, type TaskEnvelope } from "@hermesclaw/event-contracts"
-import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import type { AutomationLevel, RiskLevel } from "@orrix/agent-os/event-contracts"
 import type {
   HarnessBundle,
   WorkflowTemplate,
@@ -11,19 +11,143 @@ import type {
   MemoryPolicy,
   ConnectorPolicy,
   EvalRuleSet,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 import { selectModel, type RouteRiskLevel } from "@/lib/server/model-router"
 import { callAnthropicStructured, callDeepSeekJson, callLlmText, resolveLlmProvider, isProviderAvailable } from "@/lib/server/llm-provider"
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
+import { isTavilyAvailable } from "@orrix/agent-os/adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 import { actorFromSession } from "@/lib/server/audit"
 import { GuardrailError } from "@/lib/server/exceptions"
 import { withTraceStep } from "./reasoning-trace"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import { loadManifest } from "@/lib/server/industry-pack-loader"
-import type { IndustryPackManifest, PackCapabilityEntry } from "@hermesclaw/event-contracts"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import type { IndustryPackManifest, PackCapabilityEntry } from "@orrix/agent-os/event-contracts"
+
+// ============================================================
+// 聊天意图分流（Phase 1）— Industry Pack 层
+// 纯规则分类器：快速、可审计、无 LLM 延迟。
+// 决策结果 IntentDecision 由 Hermes 控制面消费，决定是否创建任务。
+// ============================================================
+
+/** 意图决策结果：answer=纯问答（不建任务）；deliverable=交付型请求（经 Hermes 建任务） */
+export interface IntentDecision {
+  decision: "answer" | "deliverable"
+  /** answer → "chat.answer"；deliverable → 推导的动作类型（如 email.send / code.modify / deploy） */
+  actionType: string
+  automationLevel: AutomationLevel
+  riskLevel: RiskLevel
+  /** 是否需要审批（riskLevel∈{high,critical} 或 automationLevel∈{L3,L4}） */
+  requiresApproval: boolean
+  /** 分类理由（审计可追溯） */
+  rationale: string
+}
+
+/**
+ * 交付型意图关键词集合（Industry Pack 语义层）。
+ * 命中任一即判为 deliverable；未命中则 answer。
+ * 覆盖：代码修改 / 文件生成 / 研究 / 外部动作 / 数据写入 / 部署。
+ */
+const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: string }> = [
+  // ─── 代码 / 文件生成 ───
+  { pattern: /(写|生成|修改|重构|创建|实现|开发)(代码|脚本|函数|组件|页面|文件|接口|API)/i, actionType: "code.modify", label: "代码/文件生成" },
+  { pattern: /(edit|write|create|refactor|implement|generate)\s+(code|file|script|function|component|page|api)/i, actionType: "code.modify", label: "代码/文件生成" },
+  // ─── 部署 / 发布 ───
+  { pattern: /部署|发布上线|上线|publish|deploy|rollout/i, actionType: "deploy", label: "部署/发布" },
+  // ─── 外部动作（邮件/消息/通知） ───
+  { pattern: /发送(邮件|消息|通知|信)|发信|发邮件|send\s+(email|message|notification)/i, actionType: "email.send", label: "外部动作" },
+  // ─── 数据写入 / 删除 ───
+  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|报价)/i, actionType: "data.write", label: "数据写入" },
+  { pattern: /(write|update|delete|insert|modify|clear)\s+(database|data|record|order|customer|quotation)/i, actionType: "data.write", label: "数据写入" },
+  // ─── 研究型交付（深度研究/调研/竞品分析 → 需产出交付物） ───
+  { pattern: /(深度研究|deep\s*research|帮我研究|调研一下|竞品分析|市场分析|市场调研)/i, actionType: "research.deliverable", label: "研究型交付" },
+  // ─── 连接器 / API 调用 ───
+  { pattern: /调用(连接器|API|接口)|connector\s+call|call\s+api|触发(工作流|任务)/i, actionType: "connector.call", label: "连接器调用" },
+  // ─── 安排 / 预定（自动化任务） ───
+  { pattern: /(安排|预定|设置|创建)(定时|周期|自动化|cron|任务|提醒)/i, actionType: "schedule.create", label: "自动化安排" },
+]
+
+/** 高风险动作关键词（用于 deliverable 路径的风险等级派生） */
+const HIGH_RISK_DELIVERABLE_PATTERN = /发送|发信|邮件|email|删除|delete|付款|支付|转账|取消订单|退款|pay|transfer|cancel\s+order|refund|部署|deploy/i
+
+/**
+ * schedule.create 讨论/确认阶段识别（v3.00.18.04-beta 修复）。
+ *
+ * 背景：用户点击【在对话中创建】后预填提示词 "我要创建定时任务。请给3个方案..."
+ * 会被 DELIVERABLE_PATTERNS 匹配 "创建定时任务" 误判为 deliverable，
+ * 触发 dispatchTaskFromChat 创建空 Task+WorkflowRun，导致 LLM 从未被调用，
+ * 用户既看不到方案也无确认入口。
+ *
+ * 修复：识别 schedule.create 上下文中的两类讨论阶段，统一走 answer 路径，让 LLM
+ *   1. 生成方案（planning）— 用户请求 N 个方案/选项
+ *   2. 提取 JSON 并输出 [SCHEDULE_JSON] 块（confirmation）— 用户选定方案后
+ * 由 chat/route.ts 的 onComplete 回调复用 extractAutomationJson + createScheduleViaOpenClaw
+ * 完成实际 UserSchedule 创建（OpenClaw Cron 适配器）。
+ *
+ * 仅当用户直接给出完整 schedule 参数（无讨论意图）时才走 deliverable。
+ */
+const SCHEDULE_DISCUSSION_PATTERN =
+  /(?:请给|给我|提供|列出|展示|给出)\s*\d*\s*个?\s*(?:方案|选项|建议)|我选定后|供我选择|供选择|确认执行|确认创建|选定方案|选择方案|采纳方案|我选方案|我决定/
+
+/**
+ * 聊天意图分类器（规则型，Industry Pack 层）。
+ *
+ * - 命中 DELIVERABLE_PATTERNS → deliverable，并派生 actionType/riskLevel
+ * - 未命中 → answer（纯问答，不创建任务）
+ * - schedule.create 命中讨论/确认模式 → answer（由 LLM 生成方案 + onComplete 创建 UserSchedule）
+ *
+ * 不调用 LLM，零额外延迟；分类理由写入 rationale 供审计追溯。
+ */
+export function classifyChatIntent(
+  inputText: string,
+  opts: { automationLevel?: AutomationLevel; workspaceAutomationLevel?: AutomationLevel } = {},
+): IntentDecision {
+  const automationLevel: AutomationLevel = opts.automationLevel || opts.workspaceAutomationLevel || "L2"
+  const matched = DELIVERABLE_PATTERNS.find((p) => p.pattern.test(inputText))
+
+  if (!matched) {
+    return {
+      decision: "answer",
+      actionType: "chat.answer",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: "未命中交付型意图关键词，判定为纯问答",
+    }
+  }
+
+  // schedule.create 讨论/确认阶段修复：识别规划请求或确认执行请求，
+  // 走 answer 路径让 LLM 生成方案 + 输出 [SCHEDULE_JSON]，
+  // 复用 chat/route.ts onComplete 的 extractAutomationJson + createScheduleViaOpenClaw 闭环。
+  if (matched.actionType === "schedule.create" && SCHEDULE_DISCUSSION_PATTERN.test(inputText)) {
+    return {
+      decision: "answer",
+      actionType: "chat.answer",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: "schedule.create 讨论阶段（请求方案或确认执行），由 LLM 生成方案并通过 onComplete 创建 UserSchedule",
+    }
+  }
+
+  // P2 修复：riskLevel 只反映动作的内在风险，与工作区授权等级解耦——
+  // 同一动作在 L1~L4 下风险判定应一致；授权等级仅决定该等级下的放行/拦截（requiresApproval + 门禁）。
+  // 此前 riskLevel 随 automationLevel 漂移（L4→critical / L3→high / L2→medium），
+  // 导致"高危动作在低等级工作区被降级判中风险"，语义倒置。
+  const isHighRisk = HIGH_RISK_DELIVERABLE_PATTERN.test(inputText)
+  const riskLevel: RiskLevel = isHighRisk ? "high" : "low"
+
+  const requiresApproval = riskLevel === "high" || automationLevel === "L3" || automationLevel === "L4"
+
+  return {
+    decision: "deliverable",
+    actionType: matched.actionType,
+    automationLevel,
+    riskLevel,
+    requiresApproval,
+    rationale: `命中交付型意图: ${matched.label} (actionType=${matched.actionType})`,
+  }
+}
 
 /** 意图提取 JSON Schema（供 task-dispatch-service 等模块复用） */
 export const INTENT_EXTRACT_SCHEMA = {
@@ -360,7 +484,7 @@ async function classifyGoalWithLlm(
     return defaultActionType
   }
 
-  const systemPrompt = `你是 HermesClaw 的行业意图分类器。请根据用户目标，从以下候选动作类型中选出最匹配的一个。
+  const systemPrompt = `你是 ORRIX 的行业意图分类器。请根据用户目标，从以下候选动作类型中选出最匹配的一个。
 候选动作类型（来自 ${industryId} Industry Pack）：
 ${candidateTypes.map((t) => `- ${t}`).join("\n")}
 
@@ -684,6 +808,7 @@ export async function generateHarnessBundle(
     midTermTtl: 86400,
     longTermRetention: "forever",
     retrievalStrategy: "hybrid",
+    topK: 20,
     version: "1.0.0",
   }
 
@@ -733,7 +858,7 @@ function buildWizardSystemPrompt(
   actions: string[],
   humanGates: string[]
 ): string {
-  return `你是 HermesClaw 的 AI 数字员工，服务于「${industryId}」行业。
+  return `你是 ORRIX 的 AI 数字员工，服务于「${industryId}」行业。
 核心任务：${goal}
 可自动执行动作：${actions.join("、") || "无"}
 必须人工审批的决策：${humanGates.join("、") || "无"}

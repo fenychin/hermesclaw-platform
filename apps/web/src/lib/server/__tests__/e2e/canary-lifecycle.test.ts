@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
-import { startCanary, activateProposal } from "@hermesclaw/hermes-kernel"
+import { startCanary, activateProposal } from "@orrix/agent-os/kernel"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"
 
 // ---- Mock next-auth 避免模块解析失败（G-2） ----
@@ -42,7 +43,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-001",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Canary Lifecycle",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Need to test canary lifecycle path",
         evidence: JSON.stringify(["test data"]),
         proposedChange: {
@@ -126,7 +127,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-002",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Duplicate Canary",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Need to test duplicate canary rejection",
         evidence: JSON.stringify(["test data"]),
         proposedChange: {
@@ -165,7 +166,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-003",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Duplicate Activate",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Need to test duplicate activate rejection",
         evidence: JSON.stringify(["test data"]),
         proposedChange: {
@@ -204,7 +205,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-004",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Canary Metrics Failure",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Need to test canary metrics rejection",
         evidence: JSON.stringify(["test data"]),
         proposedChange: {
@@ -237,7 +238,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-supersede-01",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Supersede",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Old proposal 1",
         evidence: JSON.stringify(["test"]),
         proposedChange: {} as any,
@@ -253,7 +254,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-supersede-02",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Supersede",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Old proposal 2",
         evidence: JSON.stringify(["test"]),
         proposedChange: {} as any,
@@ -271,7 +272,7 @@ describe("E2E Integration Link 6: Canary Lifecycle Complete Path", () => {
         proposalId: "HEP-e2e-canary-supersede-03",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Supersede New",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "New proposal that supersedes old ones",
         evidence: JSON.stringify(["test"]),
         proposedChange: {} as any,

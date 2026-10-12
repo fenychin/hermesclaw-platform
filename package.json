@@ -1,5 +1,5 @@
 {
-  "name": "hermesclaw-v2",
+  "name": "hermesclaw-platform",
   "version": "3.00.00",
   "packageManager": "pnpm@11.5.2",
   "private": true,
@@ -9,20 +9,29 @@
   ],
   "scripts": {
     "dev": "turbo dev",
-    "dev:sandbox": "cd apps/web && tsx --tsconfig tsconfig.json src/lib/server/sandbox/server.ts",
-    "dev:all": "concurrently -n web,sandbox -c cyan,green \"pnpm dev\" \"pnpm dev:sandbox\"",
+    "dev:sandbox": "cd apps/web && tsx --tsconfig tsconfig.sandbox.json src/lib/server/sandbox/server.ts",
+    "dev:research": "pwsh -NoProfile -ExecutionPolicy Bypass -File apps/research-service/run.ps1",
+    "dev:all": "concurrently -n web,sandbox,research -c cyan,green,yellow \"pnpm dev\" \"pnpm dev:sandbox\" \"pnpm dev:research\"",
     "build": "turbo build",
     "lint": "turbo lint",
     "test": "turbo run test",
-    "test:kernel": "vitest run --project '@hermesclaw/hermes-kernel'",
+    "typecheck": "turbo run typecheck",
+    "test:kernel": "vitest run --project '@orrix/agent-os'",
     "test:e2e": "vitest run --project '@hermesclaw/web' --reporter=verbose",
     "test:smoke": "vitest run apps/web/src/test/e2e/foreign-trade-smoke.test.ts",
     "test:boundary": "vitest run --project '@hermesclaw/web' -t \"boundary|Boundary|Cross-Tenant\"",
     "lint:domains": "eslint packages",
     "check:boundaries": "pnpm -w lint:domains && echo '✅ 三域边界检查通过'",
+    "check:industry-agnostic": "node scripts/industry-agnostic-check.mjs",
+    "check:brand": "node scripts/brand-leak-check.mjs",
+    "check:base-standalone": "node scripts/base-standalone-check.mjs",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
-    "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main"
+    "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",
+    "perf:baseline": "tsx --tsconfig tsconfig.scripts.json scripts/perf/baseline.ts",
+    "perf:report": "tsx --tsconfig tsconfig.scripts.json scripts/perf/report.ts",
+    "seed:auto-workflow": "tsx scripts/seed-auto-workflow.ts",
+    "scan:ui": "node scripts/scan-ui-debt.mjs"
   },
   "devDependencies": {
     "@types/cookiejar": "^2.1.5",
@@ -38,12 +47,7 @@
     "turbo": "latest",
     "vitest": "^4.1.8"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@prisma/engines",
-      "better-sqlite3",
-      "prisma",
-      "esbuild"
-    ]
+  "dependencies": {
+    "zod": "^4.4.3"
   }
 }

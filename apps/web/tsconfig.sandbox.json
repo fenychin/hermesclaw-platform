@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@orrix/agent-os/*": [
+        "../../packages/agent-os/dist/*"
+      ],
+      "@foreign-trade/*": [
+        "../../industry-packs/foreign-trade/src/*"
+      ],
+      "server-only": [
+        "./src/test/stubs/server-only.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/lib/server/sandbox/**/*.ts",
+    "src/lib/**/*.ts",
+    "src/generated/**/*.ts"
+  ]
+}

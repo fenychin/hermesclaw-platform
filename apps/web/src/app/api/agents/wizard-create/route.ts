@@ -14,7 +14,7 @@ function handleErr(e: unknown) {
   return ApiResponse.apiError("服务器内部错误", 500)
 }
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   const parsedBody = validateBody(await req.json(), AgentWizardCreateSchema)
   if (parsedBody instanceof Response) return parsedBody
 

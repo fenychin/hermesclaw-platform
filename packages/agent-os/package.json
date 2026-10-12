@@ -1,0 +1,94 @@
+{
+  "name": "@orrix/agent-os",
+  "version": "0.1.0",
+  "private": false,
+  "description": "ORRIX AI Agent OS 底座统一发布包：kernel / sdk / adapter / event-contracts / runtime-pool",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./event-contracts": {
+      "types": "./dist/event-contracts.d.ts",
+      "import": "./dist/event-contracts.mjs",
+      "require": "./dist/event-contracts.js"
+    },
+    "./kernel": {
+      "types": "./dist/kernel.d.ts",
+      "import": "./dist/kernel.mjs",
+      "require": "./dist/kernel.js"
+    },
+    "./sdk": {
+      "types": "./dist/sdk.d.ts",
+      "import": "./dist/sdk.mjs",
+      "require": "./dist/sdk.js"
+    },
+    "./adapter": {
+      "types": "./dist/adapter.d.ts",
+      "import": "./dist/adapter.mjs",
+      "require": "./dist/adapter.js"
+    },
+    "./adapter/browser": {
+      "types": "./dist/adapter/browser.d.ts",
+      "import": "./dist/adapter/browser.mjs",
+      "require": "./dist/adapter/browser.js"
+    },
+    "./kernel/policy": {
+      "types": "./dist/kernel/policy.d.ts",
+      "import": "./dist/kernel/policy.mjs",
+      "require": "./dist/kernel/policy.js"
+    },
+    "./kernel/orchestration": {
+      "types": "./dist/kernel/orchestration.d.ts",
+      "import": "./dist/kernel/orchestration.mjs",
+      "require": "./dist/kernel/orchestration.js"
+    },
+    "./runtime-pool": {
+      "types": "./dist/runtime-pool.d.ts",
+      "import": "./dist/runtime-pool.mjs",
+      "require": "./dist/runtime-pool.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "example": "node examples/standalone.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.48.0",
+    "yaml": "^2.9.0",
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "patchright": "^1.46.0",
+    "playwright-extra": "^4.3.6",
+    "playwright-extra-plugin-stealth": "^0.0.1"
+  },
+  "peerDependenciesMeta": {
+    "patchright": {
+      "optional": true
+    },
+    "playwright-extra": {
+      "optional": true
+    },
+    "playwright-extra-plugin-stealth": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.3",
+    "tsup": "^8.5.1",
+    "typescript": "^5",
+    "vitest": "^4.1.8"
+  }
+}

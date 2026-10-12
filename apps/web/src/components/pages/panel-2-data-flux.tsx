@@ -3,6 +3,7 @@
  *
  * 展示资金流向曲线 + 市场趋势 + 数据源健康。
  * 使用环形缓冲区：本地保留最近 300 条 flow tick。
+ * 数据链闭环：tick buffer ≤ 5 时显示等待态，不再使用 PLACEHOLDER_CURVE 假数据。
  */
 "use client"
 
@@ -14,21 +15,6 @@ import { fetchConnectorHealth } from "@/services/api/industry-intel-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { IntelFlowTick, ConnectorHealthItem } from "@/types/industry-intel"
-
-// ─── 静态占位曲线 ──────────────────────────────────────────────────────
-
-function generatePlaceholderCurve(): number[] {
-  const points: number[] = []
-  let val = 50
-  for (let i = 0; i < 60; i++) {
-    val += (Math.random() - 0.5) * 8
-    val = Math.max(0, Math.min(100, val))
-    points.push(Math.round(val))
-  }
-  return points
-}
-
-const PLACEHOLDER_CURVE = generatePlaceholderCurve()
 
 // ─── 子组件 ────────────────────────────────────────────────────────────
 
@@ -69,7 +55,7 @@ function MiniCurve({
 
   return (
     <div className="flex-1 min-w-0" aria-label={`${label} 趋势曲线`}>
-      <span className="text-[10px] text-zinc-500 block mb-0.5">{label}</span>
+      <span className="text-[10px] text-muted-foreground block mb-0.5">{label}</span>
       <svg
         viewBox="0 0 100 60"
         className="w-full h-12"
@@ -103,10 +89,10 @@ function MiniCurve({
 function ConnectorStatusBadge({ item }: { item: ConnectorHealthItem }) {
   const statusColor =
     item.status === "healthy"
-      ? "bg-emerald-500/20 text-emerald-400"
+      ? "bg-success/15 text-success"
       : item.status === "degraded"
-        ? "bg-amber-500/20 text-amber-400"
-        : "bg-red-500/20 text-red-400"
+        ? "bg-warning/15 text-warning"
+        : "bg-destructive/15 text-destructive"
 
   return (
     <div className={`flex items-center justify-between px-2 py-1 rounded text-[10px] ${statusColor}`} aria-label={`${item.name}: ${item.status}`}>
@@ -137,41 +123,51 @@ export function Panel2DataFlux() {
   }, [flowTicks])
 
   // 用 tick 数据生成曲线
+  // 数据链闭环：tick buffer ≤ 5 时返回空数组，UI 显示等待态
+  const hasEnoughTicks = tickBuffer.length > 5
   const capitalFlowData = useMemo(() => {
-    if (tickBuffer.length > 5) {
+    if (hasEnoughTicks) {
       return tickBuffer.map((t) => {
         const tick = t as unknown as Record<string, number>
         return tick.capitalFlowIndex ?? 50
       })
     }
-    return PLACEHOLDER_CURVE
-  }, [tickBuffer])
+    return []
+  }, [tickBuffer, hasEnoughTicks])
 
   const volumeData = useMemo(() => {
-    if (tickBuffer.length > 5) {
+    if (hasEnoughTicks) {
       return tickBuffer.map((t) => {
         const tick = t as unknown as Record<string, number>
         return tick.volumeIndex ?? 50
       })
     }
-    return PLACEHOLDER_CURVE.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 20)))
-  }, [tickBuffer])
+    return []
+  }, [tickBuffer, hasEnoughTicks])
 
   // 拉取连接器健康状态
+  // API2.0.md §4.1 约定 10s 轮询（DataSourceHealthRow refreshInterval=10s）
   useEffect(() => {
     fetchConnectorHealth()
       .then(setConnectorHealth)
       .catch(() => { /* 静默降级 */ })
+
+    const interval = setInterval(() => {
+      fetchConnectorHealth()
+        .then(setConnectorHealth)
+        .catch(() => { /* 静默降级 */ })
+    }, 10_000)
+    return () => clearInterval(interval)
   }, [setConnectorHealth])
 
   const systemStatus = snapshot?.systemStatus
 
   return (
-    <Card className="h-full border-zinc-800 bg-zinc-950/60 flex flex-col" aria-label="数据流量与动力学面板">
+    <Card className="h-full border-border bg-background flex flex-col" aria-label="数据流量与动力学面板">
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between">
           <span>数据流量动力学</span>
-          <span className="text-[10px] text-zinc-600 font-mono">
+          <span className="text-[10px] text-muted-foreground font-mono">
             BUFFER {tickBuffer.length}/300
           </span>
         </CardTitle>
@@ -179,13 +175,27 @@ export function Panel2DataFlux() {
       <CardContent className="flex-1 space-y-3 overflow-auto pt-0">
         {/* 资金流向曲线 */}
         <section aria-label="资金流向曲线">
-          <h4 className="text-[11px] text-zinc-500 mb-1">资金流向</h4>
-          {snapshotLoading && tickBuffer.length === 0 ? (
-            <Skeleton className="h-14 w-full bg-zinc-800" />
-          ) : (
+          <h4 className="text-[11px] text-muted-foreground mb-1">资金流向</h4>
+          {hasEnoughTicks ? (
             <div className="flex gap-2">
-              <MiniCurve data={capitalFlowData} label="资本流动指数" color="#10b981" />
-              <MiniCurve data={volumeData} label="成交量指数" color="#3b82f6" />
+              {/* 数据可视化配色：MiniCurve 用 SVG presentation 属性，不支持 CSS 变量，保留 hex（token: --success / --chart-2） */}
+              <MiniCurve data={capitalFlowData} label="资本流动指数" color="var(--viz-2)" />
+              <MiniCurve data={volumeData} label="成交量指数" color="var(--viz-1)" />
+            </div>
+          ) : (
+            <div className="h-14 flex items-center justify-center">
+              {snapshotLoading ? (
+                <Skeleton className="h-14 w-full bg-muted" />
+              ) : (
+                <div className="text-center">
+                  <p className="text-[10px] text-muted-foreground italic">
+                    等待 A2 Agent 产出 flow tick 事件…
+                  </p>
+                  <p className="text-[9px] text-muted-foreground mt-0.5">
+                    已缓冲 {tickBuffer.length}/6 条，需 6 条以上才绘制曲线
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -194,15 +204,15 @@ export function Panel2DataFlux() {
         {systemStatus && (
           <section aria-label="系统运行状态">
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              <div className="flex justify-between px-2 py-1 bg-zinc-900/50 rounded">
-                <span className="text-zinc-500">状态</span>
-                <span className={`${systemStatus === "OPERATIONAL" ? "text-emerald-400" : systemStatus === "DEGRADED" ? "text-amber-400" : "text-red-400"}`}>
+              <div className="flex justify-between px-2 py-1 bg-muted/50 rounded">
+                <span className="text-muted-foreground">状态</span>
+                <span className={`${systemStatus === "OPERATIONAL" ? "text-success" : systemStatus === "DEGRADED" ? "text-warning" : "text-destructive"}`}>
                   {systemStatus}
                 </span>
               </div>
-              <div className="flex justify-between px-2 py-1 bg-zinc-900/50 rounded">
-                <span className="text-zinc-500">置信度</span>
-                <span className="text-zinc-300">{snapshot?.modelConfidence?.toFixed(1) ?? "-"}%</span>
+              <div className="flex justify-between px-2 py-1 bg-muted/50 rounded">
+                <span className="text-muted-foreground">置信度</span>
+                <span className="text-foreground">{snapshot?.modelConfidence?.toFixed(1) ?? "-"}%</span>
               </div>
             </div>
           </section>
@@ -210,10 +220,10 @@ export function Panel2DataFlux() {
 
         {/* 数据源连接器健康 */}
         <section aria-label="连接器健康状态">
-          <h4 className="text-[11px] text-zinc-500 mb-1">数据源健康</h4>
+          <h4 className="text-[11px] text-muted-foreground mb-1">数据源健康</h4>
           <div className="space-y-1">
             {connectorHealth.length === 0 ? (
-              <p className="text-[10px] text-zinc-500 italic">检测中…</p>
+              <p className="text-[10px] text-muted-foreground italic">暂无数据源，请前往连接器配置</p>
             ) : (
               connectorHealth.map((item) => (
                 <ConnectorStatusBadge key={item.connectorId} item={item} />

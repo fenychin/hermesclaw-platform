@@ -27,6 +27,7 @@ import type {
 } from './types'
 import { hermesMock } from './mock'
 import { assembleHermesPrompt } from './prompt-assembler'
+import { reportHermesUnreachable } from './degradation-audit'
 
 /**
  * Hermes 统一 HTTP 客户端
@@ -41,13 +42,13 @@ class HermesClient {
 
   /**
    * 动态读取 Mock 模式开关（每次请求时读取，支持运行时切换）。
-   * 🔄 P2 整改（问题5.1）：getter 替代构造时固化，集成测试可临时关闭 Mock。
+   * P0-002: 与 adapter-config resolveUseMock 一致 — 不再 dev 默认 true。
+   * 仅非生产环境显式 HERMES_USE_MOCK=true 时启用。
    */
   private get useMock(): boolean {
     if (process.env.NODE_ENV === 'production') return false
     if (process.env.HERMES_USE_MOCK === 'true') return true
-    if (process.env.HERMES_USE_MOCK === 'false') return false
-    return process.env.NODE_ENV === 'development'
+    return false
   }
 
   /**
@@ -64,20 +65,28 @@ class HermesClient {
 
     const url = `${this.config.baseUrl}/v${this.config.version}${path}`
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Hermes-Version': this.config.version,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.config.timeout),
-    })
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Hermes-Version': this.config.version,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.config.timeout),
+      })
+    } catch (err) {
+      // P3-3：fetch 级失败（连接拒绝/DNS/超时）= 服务不可达，写审计后按原语义抛出，
+      // 由上层 adapter 降级协议转为 error + degradedTo
+      reportHermesUnreachable(path, err)
+      throw err
+    }
 
     if (!res.ok) {
       const errorBody = await res.text().catch(() => '无法读取错误响应体')
       throw new Error(
-        `[Hermes API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
+        `[ORRIX Core API 错误] ${res.status} ${res.statusText} — ${url}\n${errorBody}`
       )
     }
 

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma, CapabilityVersion } from "@/generated/prisma-v2/client"
+import type { Prisma, CapabilityVersion } from "@/generated/prisma-v3/client"
 import type {
   CapabilityRegistration,
   CapabilityDescriptor,
@@ -8,8 +8,8 @@ import type {
   CapabilityType,
   CapabilityStatus,
   HealthStatus
-} from "@hermesclaw/event-contracts"
-import type { RuntimePoolManager, RuntimeBindingSnapshot } from "@hermesclaw/hermes-runtime-pool"
+} from "@orrix/agent-os/event-contracts"
+import type { RuntimePoolManager, RuntimeBindingSnapshot } from "@orrix/agent-os/runtime-pool"
 
 // 健康度计算阈值（顶层常量，不得内联）
 export const HEALTH_SUCCESS_RATE_HEALTHY = 0.95     // 成功率 >= 95% → healthy
@@ -17,7 +17,7 @@ export const HEALTH_SUCCESS_RATE_DEGRADED = 0.80    // 成功率 >= 80% → degr
 export const HEALTH_MAX_LATENCY_DEGRADED_MS = 3000  // 平均延迟 > 3s → degraded
 export const HEALTH_MAX_LATENCY_UNHEALTHY_MS = 8000 // 平均延迟 > 8s → unhealthy
 export const HEALTH_CHECK_WINDOW_MS = 24 * 60 * 60 * 1000  // 滚动 24h 统计窗口
-export const CAPABILITY_REGISTRY_VERSION = '1.0'
+export { CAPABILITY_REGISTRY_CONTRACT_VERSION as CAPABILITY_REGISTRY_VERSION } from "@/lib/server/contract-versions"
 
 // 错误类型
 export class CapabilityNotFoundError extends Error {
@@ -93,14 +93,38 @@ export async function registerCapability(
       const dbSkill = await activePrisma.skill.findUnique({ where: { id: input.capabilityId } })
       if (dbSkill) exists = true
     } else if (input.capabilityType === 'connector') {
-      const dbConn = await activePrisma.connector.findUnique({ where: { id: input.capabilityId } })
-      if (dbConn) exists = true
+      // R-04 修复（2026-07-19）：扩展 connector 查找方式以支持 REAL_CONNECTORS 注册
+      //   capabilityId 形如 "connector:${connectorType}"（如 "connector:email"）
+      //   1. 旧路径：按 id == capabilityId 查（兼容测试创建的 stub 记录）
+      //   2. 新路径：按 config JSON 中的 registryType 字段查（REAL_CONNECTORS 实际存储方式）
+      //      registryType 存储在 Connector.config JSON 中（见 real-connectors.ts）
+      const dbConnById = await activePrisma.connector.findUnique({ where: { id: input.capabilityId } })
+      if (dbConnById) {
+        exists = true
+      } else {
+        // 新路径：从 capabilityId 提取 connectorType，按 config.registryType 反查
+        const connectorType = input.capabilityId.startsWith('connector:')
+          ? input.capabilityId.slice('connector:'.length)
+          : null
+        if (connectorType) {
+          // PostgreSQL JSON path 查询：config->>'registryType' == connectorType
+          const dbConnByRegistry = await activePrisma.connector.findFirst({
+            where: {
+              workspaceId: input.workspaceId,
+              config: { path: ['registryType'], equals: connectorType },
+            },
+          })
+          if (dbConnByRegistry) exists = true
+        }
+      }
     } else if (input.capabilityType === 'workflow') {
       const dbWorkflow = await activePrisma.workflow.findUnique({ where: { id: input.capabilityId } })
       if (dbWorkflow) exists = true
     }
 
-    if (!exists) {
+    // 'mcp' 类型无底层关联表（A 套 OpenClaw MCP registry 桥接，M12/B.2），
+    // capabilityId 形如 "mcp:${serverName}"，注册来源即权威，不要求关联记录
+    if (!exists && input.capabilityType !== 'mcp') {
       throw new CapabilityNotFoundError(input.capabilityId)
     }
   }
@@ -710,10 +734,10 @@ function isPartialCapability(capabilityKey: string): boolean {
 /** 返回指定 partial capability 的原因说明。 */
 function getPartialCapabilityReason(capabilityKey: string): string {
   if (capabilityKey === "hermes.memory") {
-    return `当前 hermes mcp serve 版本未暴露 memory 读写 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+    return `Phase 3 D1-a 桥接器已承载精确 key 记忆读写（经 hermes.memory remote-call 可 success），pattern 检索上游暂不支持，整体维持 partial；调用方按降级协议回退 hermes.kernel.memory（Prisma MemoryService 兜底）`
   }
   if (capabilityKey === "hermes.skill") {
-    return `当前 hermes mcp serve 版本未暴露通用 skill 执行 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+    return `当前 Runtime MCP 服务未暴露通用 skill 执行 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
   }
   return `capability ${capabilityKey} 当前不可用，原因待确认`
 }

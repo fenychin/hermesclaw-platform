@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ProposalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { captureSnapshot } from "@/lib/server/harness-snapshot"
 import { startCanary, evaluateCanaryHealth } from "@/lib/server/canary"
@@ -44,7 +45,7 @@ describe("E2E Integration Link 5: Canary Rollback Complete Path", () => {
         proposalId: "HEP-e2e-rollback-001",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Test Upgrade",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "Need to test rollback path",
         evidence: JSON.stringify(["test data"]),
         proposedChange: {

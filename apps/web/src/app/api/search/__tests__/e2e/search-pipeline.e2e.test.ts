@@ -41,7 +41,7 @@ vi.mock("@/lib/logger", () => ({
 // SEARCH-P2-#100：route 返回值补充 frontendPrimary 字段（type 是 SearchIntent）
 //   buildSearchTaskEnvelope 也读 intent.frontendPrimary 透传
 // ==============================
-vi.mock("@hermesclaw/hermes-kernel", () => ({
+vi.mock("@orrix/agent-os/kernel", () => ({
   createSearchIntentRouter: vi.fn(() => ({
     route: vi.fn((input: { frontendPrimary?: string }) => ({
       type: "direct_url_fetch",
@@ -85,7 +85,7 @@ vi.mock("@hermesclaw/hermes-kernel", () => ({
 // ==============================
 // Mock openclaw-adapter —— 注入 fakeEngine
 // ==============================
-vi.mock("@hermesclaw/openclaw-adapter", () => {
+vi.mock("@orrix/agent-os/adapter", () => {
   const fakeEngine = {
     id: "static-fast-path",
     async execute() {
@@ -423,7 +423,7 @@ describe("Search B+ 端到端链路", () => {
     const dispatchBody = await dispatchRes.json()
     expect(dispatchBody.success).toBe(true)
     const taskId: string = dispatchBody.data.taskId
-    expect(taskId).toMatch(/^search-/)
+    expect(taskId).toMatch(/^task-/)
 
     // Step 2: dispatch 已 fire-and-forget 调用 executeSearchTask —— 等待它完成
     // 由于 mock 立即返回 promise，我们需要等待 microtask 链

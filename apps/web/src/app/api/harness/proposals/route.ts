@@ -1,15 +1,18 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { prisma } from '@/lib/prisma'
 import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
 import type { WorkspaceContext } from '@/lib/workspace'
-import { HarnessProposalSchema } from '@hermesclaw/event-contracts'
+import type { Prisma } from '@/generated/prisma-v3/client'
+import { serializeProposal } from '@/lib/server/harness-proposal-service'
 
-function serializeP(p: any) { return HarnessProposalSchema.parse({ id: p.id, proposalId: p.proposalId, workspaceId: p.workspaceId, triggeredBy: p.triggeredBy, triggerReason: p.triggerReason, problemStatement: p.problemStatement, evidence: p.evidence ?? [], proposedChange: p.proposedChange, requiresHumanApproval: p.requiresHumanApproval, estimatedImpact: p.estimatedImpact, affectedAgents: p.affectedAgents ?? [], rollbackPlan: p.rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status, reviewedBy: p.reviewedBy ?? null, reviewedAt: p.reviewedAt?.toISOString() ?? null, previousSnapshot: p.previousSnapshot ?? null, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(), version: "1.0.0" }) }
+// HarnessProposal.status 枚举值白名单（与 prisma/schema.prisma 对齐），避免字符串直传 Prisma 枚举字段
+const HARNESS_PROPOSAL_STATUSES = ['draft', 'pending', 'approved', 'canary', 'active', 'deprecated', 'rejected', 'rolled_back'] as const
 
 export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext, _routeCtx: RouteContext) => {
   try {
-    const status = new URL(req.url).searchParams.get('status')
-    const where = status ? ({ workspaceId: ctx.workspaceId, status } as any) : { workspaceId: ctx.workspaceId }
+    const rawStatus = new URL(req.url).searchParams.get('status')
+    const status = HARNESS_PROPOSAL_STATUSES.find((s) => s === rawStatus)
+    const where: Prisma.HarnessProposalWhereInput = status ? { workspaceId: ctx.workspaceId, status } : { workspaceId: ctx.workspaceId }
     const proposals = await prisma.harnessProposal.findMany({ where, orderBy: { createdAt: 'desc' } })
-    return ApiResponse.ok({ proposals: proposals.map(serializeP) })
+    return ApiResponse.ok({ proposals: proposals.map(serializeProposal) })
   } catch (error) { return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500) }
 }, 'VIEWER')

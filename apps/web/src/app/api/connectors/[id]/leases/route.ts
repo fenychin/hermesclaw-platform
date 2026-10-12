@@ -13,6 +13,8 @@
  *   - policySnapshotVersion：策略快照版本（缺省 "1.0.0"）
  */
 import { withRBAC } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
+import type { RiskLevel } from "@orrix/agent-os/event-contracts";
 import { ApiResponse } from "@/lib/server/api-response";
 import {
   getActiveLease,
@@ -21,6 +23,7 @@ import {
   revokeAllLeases,
   releaseLease,
 } from "@/lib/server/connectors";
+import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
 import { createApprovalCheckpoint } from "@/lib/server/approval";
 import crypto from "crypto";
@@ -29,8 +32,8 @@ import crypto from "crypto";
 const HIGH_RISK_LEVELS = new Set(["high", "critical"]);
 
 /** GET — 获取租约（?history=true 获取历史列表，默认返回当前活跃租约） */
-export const GET = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  const workspaceId = ctx.workspaceId;
 
   const url = new URL(req.url);
   const segments = url.pathname.split("/");
@@ -60,8 +63,8 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 }, "VIEWER");
 
 /** POST — 申请租约（需 ADMIN 权限，高风险连接器需 confirm=true） */
-export const POST = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext & { actor?: string }) => {
+  const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 
   const url = new URL(req.url);
@@ -69,7 +72,18 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
   const id = segments[segments.indexOf("connectors") + 1];
   if (!id) return ApiResponse.apiError("缺少连接器 ID", 400);
 
-  let body: any;
+  // 请求体解析：声明最小字段契约（字段均为可选，缺省值在解构处补齐），保留原透传语义
+  let body: {
+    taskId?: string
+    runtimeId?: string
+    scope?: string[]
+    maxRiskLevel?: string
+    ttlMinutes?: number
+    confirm?: boolean
+    traceId?: string
+    approvalSnapshotId?: string
+    policySnapshotVersion?: string
+  };
   try {
     body = await req.json();
   } catch {
@@ -117,8 +131,8 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       const checkpoint = await createApprovalCheckpoint({
         workspaceId,
         taskId: taskId ?? undefined,
-        triggerReason: "high_risk_connector_lease",
-        riskLevel: maxRiskLevel as any,
+        triggerReason: maxRiskLevel === "critical" ? "risk.level.critical" : "risk.level.high",
+        riskLevel: maxRiskLevel as RiskLevel,
         automationLevel: "L3",
         actionSummary: `ConnectorLease acquire for ${id} (scope=${(scope as string[]).join(",")}, ttl=${ttlMinutes}m)`,
         inputSnapshot: {
@@ -163,7 +177,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       maxRiskLevel: maxRiskLevel as string,
       ttlMinutes: ttlMinutes as number,
       traceId,
-      approvalSnapshotId: resolvedApprovalSnapshotId,
+      approvalSnapshotId: resolvedApprovalSnapshotId ?? undefined,
       policySnapshotVersion,
       status: resolvedStatus,
     });
@@ -212,8 +226,8 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
 }, "ADMIN");
 
 /** DELETE — 吊销所有活跃租约（需 ADMIN 权限 + confirm=true） */
-export const DELETE = withRBAC(async (req: Request, ctx: any) => {
-  const workspaceId = ctx.workspaceId || "default";
+export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext & { actor?: string }) => {
+  const workspaceId = ctx.workspaceId;
   const actor = ctx.actor || "system";
 
   const url = new URL(req.url);
@@ -233,6 +247,17 @@ export const DELETE = withRBAC(async (req: Request, ctx: any) => {
 
   try {
     if (leaseId) {
+      // 2026-08-10 安全加固：吊销单租约前先校验租约归属当前 workspace，
+      // 防止 ADMIN 凭他租户的 leaseId 越权吊销他人租约。
+      // 原实现直接 releaseLease(leaseId) 仅按 leaseId 查，无 workspace 校验。
+      const owned = await prisma.connectorLease.findFirst({
+        where: { leaseId, workspaceId },
+        select: { leaseId: true },
+      });
+      if (!owned) {
+        return ApiResponse.apiError("租约不存在或无权访问", 404);
+      }
+
       // 吊销单个租约
       const lease = await releaseLease(leaseId);
       if (!lease) {

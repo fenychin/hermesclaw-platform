@@ -1,0 +1,237 @@
+# ─── P2 蓝绿部署 override（与 docker-compose.prod.yml 叠加使用）─────────────────
+#
+# 用途：实现「零停机部署」——双实例 app-blue / app-green，定向于 docker-compose.prod.yml，
+#       复用其后置服务（postgres / cron / research-service / vision-ocr-service / browser-vnc）。
+#
+# 使用方式（叠加合并，latest 值为合并后的完整配置）：
+#   docker compose -f docker-compose.prod.yml -f docker-compose.bluegreen.yml \
+#     up -d app-blue app-green
+#
+# 活跃色（承接 Nginx 流量）由 /opt/hermesclaw/active-color 记录，部署脚本据此决定目标色：
+#   - app-blue  → 127.0.0.1:3000（保持现状，Nginx 现配置无需改）
+#   - app-green → 127.0.0.1:3001
+# Nginx upstream 切换由 deploy-quick.sh --promote / --rollback 调用 switch-upstream.sh 完成。
+#
+# ⚠️ 与 prod.yml 的 app 单实例不同：
+#   - 两实例各自指定 IMAGE_TAG_BLUE / IMAGE_TAG_GREEN（旧版/新版镜像可不同 tag）
+#   - 仅暴露容器内 Next.js 3000/3001 到宿主机 loopback；
+#     移除 prod 版的 18789 宿主机映射 —— Gateway WS 由容器内自连（OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789）
+#   - stop_grace_period: 10m 与 server.js 优雅停机（SHUTDOWN_GRACE_MS=9m）配套，等存量 SSE 排空
+#
+# 说明：本项目不等同于数据卷 split —— app-blue/app-green 共享同一 openclaw_state 与 uploads_data 卷，
+#       mysql/pg 为共享数据库，天然支持多客户端。
+# ───────────────────────────────────────────────────────────────────────────────────
+
+# 双实例公共定义（同文件 YAML anchor 复用，避免环境变量重复维护）
+# 注意：不含 image / container_name / ports / stop_grace_period（双色差异字段，各实例单独声明）
+x-app-common: &app-common
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &app-env
+    NODE_ENV: production
+    NEXT_TELEMETRY_DISABLED: "1"
+
+    # ── 数据库 ──
+    DATABASE_URL: ${DATABASE_URL:?DATABASE_URL 必须设置}
+
+    # ── 应用认证 ──
+    AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
+    CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
+
+    # ── LLM Provider ──
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+    ZHIPU_API_KEY: ${ZHIPU_API_KEY:-}
+    MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+
+    # ── 双速路由（E 阶段放量开关，默认关闭）──
+    SLOW_LANE_L2_AUTO_ENABLED: ${SLOW_LANE_L2_AUTO_ENABLED:-false}
+
+    # ── OAuth（Google）──
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+    # ── OAuth（Zoho 一键授权，CRM/Mail 共用 Server-based Client；2026-10-07）──
+    # 未配置时值为空，zoho-oauth.ts 降级为手动填凭据模式（安全向后兼容）
+    ZOHO_OAUTH_CLIENT_ID: ${ZOHO_OAUTH_CLIENT_ID:-}
+    ZOHO_OAUTH_CLIENT_SECRET: ${ZOHO_OAUTH_CLIENT_SECRET:-}
+    ZOHO_OAUTH_ACCOUNTS_URL: ${ZOHO_OAUTH_ACCOUNTS_URL:-}
+    ZOHO_OAUTH_REDIRECT_URI: ${ZOHO_OAUTH_REDIRECT_URI:-}
+
+    # ── 飞书 OAuth（通知渠道扫码授权，可选）──
+    # 配置后自动化页面的飞书二维码指向飞书开放平台官方授权页，扫码授权后走 user_access_token 推送
+    FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+    FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+    FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-}
+    FEISHU_SCOPES: ${FEISHU_SCOPES:-}
+
+    # ── 企业微信 OAuth（通知渠道扫码授权，可选）──
+    # 配置后自动化页面的企微二维码指向企微官方扫码登录页（qrConnect），
+    # 扫码授权后走自建应用消息（message/send + touser=userid）推送。
+    # 前置：企微后台「设置可信域名」已完成 os.acadai.cn 域名归属校验。
+    WECOM_CORP_ID: ${WECOM_CORP_ID:-}
+    WECOM_AGENT_ID: ${WECOM_AGENT_ID:-}
+    WECOM_SECRET: ${WECOM_SECRET:-}
+    WECOM_REDIRECT_URI: ${WECOM_REDIRECT_URI:-}
+
+    # ── OpenClaw Gateway 认证（容器内自连，18789 不暴露宿主机）──
+    OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
+    OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}
+
+    # ── 生产速率限制（Upstash Redis，未配置降级内存并告警）──
+    UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+    UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+
+    # ── 生产 bcrypt salt rounds（性能/安全权衡）──
+    BCRYPT_SALT_ROUNDS: ${BCRYPT_SALT_ROUNDS:-12}
+
+    # ── 服务监听地址（健康检查修复：绑定 0.0.0.0，容器内 HOSTNAME 恒为容器 ID）──
+    HOSTNAME: "0.0.0.0"
+
+    # ── 域名 / HTTPS（CORS、回调 URL）──
+    NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?NEXT_PUBLIC_APP_URL 必须设置}
+    AUTH_URL: ${AUTH_URL:?AUTH_URL 必须设置（如 https://os.acadai.cn/api/auth）}
+    NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL 必须设置（如 https://os.acadai.cn/api/auth）}
+    AUTH_TRUST_HOST: "true"
+    AUDIT_HMAC_SECRET: ${AUDIT_HMAC_SECRET:?AUDIT_HMAC_SECRET 必须设置}
+    # 连接器凭据 AES 加密密钥（32+ 字符，connector setup 必需）
+    SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?SECRETS_ENCRYPTION_KEY 必须设置（32+ 字符）}
+
+    # ── VNC 浏览器密码（运行时环境变量，不暴露到客户端 JS）──
+    VNC_PASSWORD: ${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
+
+    # ── Cloudflare Turnstile ──
+    TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?TURNSTILE_SECRET_KEY 必须设置}
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?NEXT_PUBLIC_TURNSTILE_SITE_KEY 必须设置}
+
+    # ── 邀约系统 ──
+    INVITE_DEFAULT_PASSWORD: ${INVITE_DEFAULT_PASSWORD:?INVITE_DEFAULT_PASSWORD 必须设置}
+    INVITE_RECIPIENT_KEY: ${INVITE_RECIPIENT_KEY:?INVITE_RECIPIENT_KEY 必须设置}
+
+    # ── 系统邮件（SMTP）──
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-465}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_TLS: ${SMTP_TLS:-false}
+    SMTP_SSL: ${SMTP_SSL:-true}
+    # FIND-01 逃生门：仅自签名证书 SMTP 服务器场景设为 true（存在 MITM 风险，运维显式接受）
+    SMTP_ALLOW_INSECURE_TLS: ${SMTP_ALLOW_INSECURE_TLS:-false}
+    EMAILS_FROM_NAME: ${EMAILS_FROM_NAME:-HermesClaw}
+
+    # ── Agent 行为开关（FIND-05 补齐注入链：此前样例有值但容器收不到）──
+    # 布尔值必须为字面量 true/false（env.ts verifyRequiredEnv 启动期校验严格语义，
+    # "1"/"yes" 等值会启动失败而非静默失效）
+    HTML_PROMPT_ALWAYS_ON: ${HTML_PROMPT_ALWAYS_ON:-false}
+    VENDORED_SKILL_SYNC_ENABLED: ${VENDORED_SKILL_SYNC_ENABLED:-false}
+    # 可选：vendored 技能磁盘目录覆盖；设置时目录必须存在（启动期校验）
+    SKILLS_ROOT: ${SKILLS_ROOT:-}
+
+    # ── 管理员密码 ──
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 必须设置}
+
+    # ── 深度研究服务 / OCR 子服务 ──
+    RESEARCH_SERVICE_URL: ${RESEARCH_SERVICE_URL:-http://research-service:8100}
+    VISION_OCR_URL: ${VISION_OCR_URL:-http://vision-ocr-service:8101}
+    VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+
+    # ── Hermes 记忆桥接（P3-2，hermes 服务定义于 docker-compose.prod.yml）──
+    HERMES_API_URL: ${HERMES_API_URL:-http://hermes:8000}
+
+    # ── 反向代理 IP 透传（P1-1：信任 1 跳 XFF）──
+    TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+
+    # ── 动态浏览器配置 ──
+    # vnc-profile（2026-09-13）：每画像独立容器，对齐 creao 原理；两色都注入
+    # BROWSER_ORCHESTRATOR_*（回滚色不读取不报错，保证软回滚只切 env）
+    LIVE_BROWSER_MODE: ${LIVE_BROWSER_MODE:-img}
+    BROWSER_VNC_CDP_ENDPOINT: ${BROWSER_VNC_CDP_ENDPOINT:-http://browser-vnc:9222}
+    BROWSER_VNC_WS_URL: ${BROWSER_VNC_WS_URL:-ws://browser-vnc:6080}
+    BROWSER_SCREENCAST_WS_PORT: ${BROWSER_SCREENCAST_WS_PORT:-7001}
+    BROWSER_CDP_ENDPOINT: ${BROWSER_CDP_ENDPOINT:-}
+    # ── browser-vnc 隔离服务（clear/lock）地址与令牌（2026-09-10 安全加固）──
+    # 与 docker-compose.prod.yml 的 browser-vnc 服务注入同一变量，两侧必须一致
+    BROWSER_VNC_CLEAR_URL: ${BROWSER_VNC_CLEAR_URL:-http://browser-vnc:8081}
+    BROWSER_VNC_CLEAR_TOKEN: ${BROWSER_VNC_CLEAR_TOKEN:-}
+    # ── per-profile 浏览器编排（2026-09-13，LIVE_BROWSER_MODE=vnc-profile 使用）──
+    # 与 docker-compose.prod.yml 的 browser-orchestrator 服务注入同一变量，两侧必须一致
+    BROWSER_ORCHESTRATOR_URL: ${BROWSER_ORCHESTRATOR_URL:-http://browser-orchestrator:8090}
+    BROWSER_ORCHESTRATOR_TOKEN: ${BROWSER_ORCHESTRATOR_TOKEN:-}
+    # ── Browser Use 自主浏览器控制（2026-09-08：LLM 全智能操控执行服务）──
+    BROWSER_USE_SVC_URL: ${BROWSER_USE_SVC_URL:-http://browser-use-svc:8101}
+
+    # ── 生产安全门禁 ──
+    DEV_BYPASS_AUTH: "false"
+    HERMES_USE_MOCK: "false"
+    OPENCLAW_USE_MOCK: "false"
+    DISABLE_TURNSTILE: "false"
+
+    # ── 出站代理 / 视频归档 / yt-dlp cookie ──
+    OUTBOUND_PROXY: ${OUTBOUND_PROXY:-}
+    VIDEO_ARCHIVE_STORAGE: ${VIDEO_ARCHIVE_STORAGE:-local}
+    OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+    OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+    OSS_BUCKET: ${OSS_BUCKET:-}
+    OSS_REGION: ${OSS_REGION:-}
+    OSS_CDN_DOMAIN: ${OSS_CDN_DOMAIN:-}
+    YTDLP_COOKIES: ${YTDLP_COOKIES:-}
+
+  volumes:
+    # D-P0-3：卷路径 /home/hermes/.openclaw（non-root hermes 用户 home）
+    - openclaw_state:/home/hermes/.openclaw
+    # 文件上传持久化卷（应与 docker-compose.prod.yml 的 app 一致）
+    - uploads_data:/app/apps/web/public/uploads
+
+  healthcheck:
+    test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+    interval: 10s
+    timeout: 10s
+    retries: 3
+    start_period: 20s
+
+  # P2/R2 缓解（2026-08-24）：单机内存仅 7G，蓝绿窗口期双实例并存必须压内存。
+  # 各 2.5G → 窗口期约 5G + sidecar ≈ 6G ≤ 7G；cgroup 限制避免单实例吃满导致宿主 OOM。
+  # ⚠️ 短期缓解：Chromium 渲染复杂大页面在 2.5G 下可能被 OOM；上线后请尽快升级内存到 ≥16G。
+  # memswap 上限（2026-09-08）：2.5G 内存 + 最多 512M swap，与 prod.yml app 服务配额对齐，
+  #   防双实例把宿主 swap 吃穿（当日 swap 风暴事故的容器级封堵）
+  memswap_limit: 3g
+  deploy:
+    resources:
+      limits:
+        cpus: "2.0"
+        memory: 2.5G
+      reservations:
+        cpus: "0.5"
+        memory: 1G
+
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  # ── 旧版实例（初始活跃色 app-blue → 0.0.0.0:3000）──
+  app-blue:
+    image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG_BLUE:?IMAGE_TAG_BLUE 必须设置（如 IMAGE_TAG_BLUE=6be0445）}
+    <<: *app-common
+    container_name: hermesclaw-app-blue
+    ports:
+      # 绑 0.0.0.0（超集）：兼容「前置反代公网直连源站:3000」+「本机 Nginx 反代 127.0.0.1:3000」。
+      # ⚠️ 若公网入口后续改经源站 Nginx（前置反代 → 源站 443），可收紧回 127.0.0.1。
+      - "127.0.0.1:3002:3000"
+    # P2：优雅停机 —— 与 server.js SHUTDOWN_GRACE_MS=9m 配套，等存量 SSE 排空后 SIGKILL
+    stop_grace_period: 10m
+
+  # ── 新版实例（候选色 app-green → 127.0.0.1:3001，管理员验证后 promote）──
+  app-green:
+    image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG_GREEN:?IMAGE_TAG_GREEN 必须设置（如 IMAGE_TAG_GREEN=7a1bc2d）}
+    <<: *app-common
+    container_name: hermesclaw-app-green
+    ports:
+      # 2026-08-25 起公网流量经 router-3000(0.0.0.0:3000) 路径路由，green 仅绑定本机 3001。
+      - "127.0.0.1:3001:3000"
+    stop_grace_period: 10m

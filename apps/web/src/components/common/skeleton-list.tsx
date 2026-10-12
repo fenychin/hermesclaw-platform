@@ -14,7 +14,7 @@ interface SkeletonListProps {
  *
  * @example
  *   <SkeletonList count={5}>
- *     {(i) => <Skeleton key={i} className="h-12 w-full rounded-xl mb-2" />}
+ *     {(i) => <Skeleton key={i} className="h-12 w-full rounded-lg mb-2" />}
  *   </SkeletonList>
  */
 export function SkeletonList({ count, children }: SkeletonListProps) {

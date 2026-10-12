@@ -29,6 +29,8 @@ import {
   ChevronDown,
   ChevronUp,
   Activity,
+  MessageCircle,
+  Store,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -39,6 +41,9 @@ import {
   AUTOMATION_LEVEL_META_V2,
 } from "./AutomationLevelBadge";
 import { GovernanceTab } from "./GovernanceTab";
+import { HarnessEnginePanel } from "./HarnessEnginePanel";
+import { PluginEnginePanel } from "./PluginEnginePanel";
+import { OutboundConversationFlow } from "@/components/growth/outbound-conversation-flow";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,7 +52,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { Agent } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -74,7 +79,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
-          className="bg-card border-border rounded-xl border p-4 animate-pulse"
+          className="bg-card border-border rounded-lg border p-4 animate-pulse"
         >
           <div className="h-4 w-3/4 rounded bg-accent" />
           <div className="mt-2 h-3 w-1/2 rounded bg-accent" />
@@ -91,7 +96,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
 const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
   completed: { label: "完成", className: "bg-success/10 text-success" },
   failed: { label: "失败", className: "bg-danger/10 text-danger" },
-  running: { label: "运行中", className: "bg-blue-500/10 text-blue-500" },
+  running: { label: "运行中", className: "bg-muted text-muted-foreground" },
   cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
   pending: { label: "等待中", className: "bg-warning/10 text-warning" },
 };
@@ -99,6 +104,18 @@ const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
 /* ------------------------------------------------------------------ */
 /* Snapshots 类型                                                       */
 /* ------------------------------------------------------------------ */
+
+interface AgentLogItem {
+  id: string;
+  taskName: string;
+  status: string;
+  duration: string;
+  detail?: string;
+  riskLevel?: string;
+  workflowRunId?: string;
+  traceId?: string;
+  createdAt: string;
+}
 
 interface SnapshotItem {
   snapshotId: string;
@@ -116,6 +133,17 @@ interface SnapshotItem {
     cannotDoCount: number;
     automationLevel: string;
   };
+  /** B8 修复：关联的 Canary 信息（仅 pre-canary 快照通常会有） */
+  canary?: {
+    canaryId: string;
+    status: string;
+    trafficPercent: number;
+    startedAt: string;
+    endsAt: string;
+    promotedAt: string | null;
+    rolledBackAt: string | null;
+    rollbackReason: string | null;
+  } | null;
 }
 
 const SNAPSHOT_STATUS_META: Record<string, { label: string; className: string; icon: typeof CheckCircle2 }> = {
@@ -159,16 +187,24 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const { data: agent } = useQuery({
     queryKey: ["agent", initialAgent.id],
     queryFn: async () => {
-      const res = await fetch(`/api/agents/${initialAgent.id}`);
+      // D2 修复：/brain 子页面 fetch 改走 /api/brain/* 管道（§8.2 三域 Store 隔离）
+      const res = await fetch(`/api/brain/agents/${initialAgent.id}`);
       if (!res.ok) throw new Error("加载失败");
       const json = await res.json();
       return (json.data?.agent ?? json.agent ?? initialAgent) as Agent;
     },
     placeholderData: initialAgent,
     staleTime: 30_000,
+    // 审批即时反馈：connectors/skills 标签读取本查询，审批在 /approvals 通过后返回本页
+    // 必须强制重校验，禁止在 staleTime 窗口内展示旧 bindConnectors（须手动刷新两次才可见）
+    refetchOnMount: "always",
+    // 覆盖「另开标签页完成审批 → 切回本页」场景：本页未重挂载，靠窗口聚焦强制重拉
+    refetchOnWindowFocus: "always",
   });
 
   const currentAgent = agent ?? initialAgent;
+  // P2：获客智能体（category 含 acquisition）显示「对话」tab 为首选入口
+  const isAcquisitionAgent = (currentAgent.category ?? []).includes("acquisition");
 
   /* ---- 全部技能 (用于选择器) ---- */
   const { data: allSkills } = useQuery({
@@ -185,14 +221,23 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
-  /* ---- 全部连接器 ---- */
+  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ----
+   * 事故修复（2026-09-10，生产 agent-004/006/008/010 详情页整页报错）：
+   *   原 queryKey 与 /brain/connectors 页面、知识库上传视图共用 ["brain-connectors"]，
+   *   但那两处 queryFn 直接把接口信封对象 { connectors, grouped, totalCount } 写进
+   *   同一 key（React Query 只按 key 共享缓存，不校验形状）。本页首帧因此可能拿到
+   *   对象而非数组，`allConnectors?.find(...)` 抛 "?.find is not a function"
+   *   （可选链只对 null/undefined 短路，对对象不短路）→ 触发 app/error.tsx 整页报错。
+   *   修复：① 本页改用子 key，形状只由本页决定（invalidateQueries 前缀匹配依旧生效）；
+   *         ② queryFn 加数组兜底，接口返回非数组时退化为空列表而非崩溃。
+   *   回归测试：__tests__/agent-detail-connectors-cache.test.tsx
+   */
   const { data: allConnectors } = useQuery({
-    queryKey: ["brain-connectors"],
+    queryKey: ["brain-connectors", "agent-detail"],
     queryFn: async () => {
-      const res = await fetch("/api/brain/connectors");
-      if (!res.ok) throw new Error("加载连接器失败");
-      const json = await res.json();
-      return (json.data?.connectors ?? []) as Array<{
+      const json = await apiClient.getBrainConnectors();
+      const list = json?.connectors;
+      return (Array.isArray(list) ? list : []) as Array<{
         id: string; name: string; description: string; iconEmoji: string;
         category: string; status: string;
       }>;
@@ -200,24 +245,25 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
+  // 渲染期兜底：缓存里的形状不可全信（历史遗留 key 别名仍可能写入信封对象），
+  // 非数组一律按空列表处理 —— `obj?.find(...)` 不会因可选链短路而报
+  // "?.find is not a function"，这正是 2026-09-10 生产事故的崩溃点。
+  const connectorOptions = Array.isArray(allConnectors) ? allConnectors : [];
+
   /* ---- 运行日志 ---- */
   const { data: logs, isLoading: logsLoading, isError: logsError } = useQuery({
     queryKey: ["agent-logs", currentAgent.id],
     queryFn: async () => {
-      const res = await fetch(`/api/agents/${currentAgent.id}/logs`);
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/logs`);
       if (!res.ok) throw new Error("加载日志失败");
       const json = await res.json();
-      return (json.data?.logs ?? []) as Array<{
-        id: string; taskName: string; status: string; duration: string;
-        detail?: string; riskLevel?: string; workflowRunId?: string;
-        createdAt: string;
-      }>;
+      return (json.data?.logs ?? []) as AgentLogItem[];
     },
   });
 
-  /* ---- 记忆权限本地状态 ---- */
+  /* ---- 记忆权限本地状态（B4 修复：Toggle 改为只读展示，编辑入口移至概览页） ---- */
   const memoryPerm = currentAgent.memoryPermission ?? "read";
-  const [memToggles, setMemToggles] = useState({
+  const [memToggles] = useState({
     short: memoryPerm !== "none",
     mid: memoryPerm === "read-write",
     long: memoryPerm === "read-write",
@@ -225,13 +271,35 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   });
 
   useEffect(() => {
-    setMemToggles({
-      short: memoryPerm !== "none",
-      mid: memoryPerm === "read-write",
-      long: memoryPerm === "read-write",
-      frozen: false,
-    });
+    // B4 修复：memToggles 仅作为只读派生展示，不再支持本地切换
+    // 实际权限由 memoryPerm 派生，编辑通过概览页 PATCH /api/agents/[id]
   }, [memoryPerm]);
+
+  const [memPermSubmitting, setMemPermSubmitting] = useState(false);
+
+  const handleMemoryPermChange = useCallback(
+    async (next: "read" | "read-write" | "none") => {
+      if (next === memoryPerm) return;
+      setMemPermSubmitting(true);
+      try {
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ memoryPermission: next }),
+        });
+        if (!res.ok) throw new Error("更新失败");
+        const json = await res.json();
+        if (json.success === false) throw new Error(json.error ?? "更新失败");
+        toast.success(`记忆权限已更新为：${next === "read-write" ? "读写" : next === "read" ? "只读" : "无权限"}`);
+        queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "更新记忆权限失败");
+      } finally {
+        setMemPermSubmitting(false);
+      }
+    },
+    [memoryPerm, currentAgent.id, queryClient],
+  );
 
   /* ---- 技能绑定操作 ---- */
   const boundSkillIds = new Set(currentAgent.bindSkills ?? []);
@@ -250,7 +318,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           skillId: id,
           enabled: true,
         }));
-        const res = await fetch(`/api/agents/${currentAgent.id}/skill-bindings`, {
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}/skill-bindings`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ skillBindings: patches }),
@@ -278,10 +346,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     async (skillId: string) => {
       setSkillSubmitting(true);
       try {
-        const patches = Array.from(boundSkillIds)
-          .filter((id) => id !== skillId)
-          .map((id) => ({ skillId: id, enabled: true }));
-        const res = await fetch(`/api/agents/${currentAgent.id}/skill-bindings`, {
+        // v3.44.10-dev 移除断链修复（前端层）：解绑必须显式发送 { skillId, enabled: false }。
+        // 原实现只发送「剩余技能」的 enabled:true patch —— 服务端按合并语义
+        // （boundSet = agent.bindSkills ∪ patches）计算最终列表时被移除技能仍在
+        // bindSkills 中，finalSkillIds === 原列表，提案成为 no-op，移除永不生效。
+        // 与插件外挂 tab 的 doUnbind / 连接器绑定的 enabled:false 形式对齐。
+        const patches = [{ skillId, enabled: false }];
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}/skill-bindings`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ skillBindings: patches }),
@@ -291,7 +362,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         if (json.success === false) throw new Error(json.error ?? "解绑失败");
         toast.info(
           json.data?.proposalId
-            ? `技能解绑提案已提交，ID: ${json.data.proposalId}`
+            ? `技能解绑提案已提交，ID: ${json.data.proposalId}，审批通过后生效`
             : "技能解绑变更已提交",
         );
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
@@ -302,25 +373,36 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setSkillSubmitting(false);
       }
     },
-    [boundSkillIds, currentAgent.id, queryClient],
+    [currentAgent.id, queryClient],
   );
 
   /* ---- 连接器操作 ---- */
   const [connectorSubmitting, setConnectorSubmitting] = useState(false);
   const currentConnectors = currentAgent.bindConnectors ?? [];
 
+  // D3 修复（2026-07-20）：连接器绑定变更必须经 Proposal 审批生效，
+  // 禁止 PATCH /api/brain/agents/[id] 直写 bindConnectors（违反 AGENTS.md §4 治理闭环）
   const handleRemoveConnector = useCallback(
     async (connectorId: string) => {
       setConnectorSubmitting(true);
       try {
-        const next = currentConnectors.filter((c) => c !== connectorId);
-        const res = await fetch(`/api/agents/${currentAgent.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bindConnectors: next }),
+        const res = await fetch(
+          `/api/brain/agents/${currentAgent.id}/connectors`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              connectorBindings: [
+                { connectorId, enabled: false },
+              ],
+            }),
+          },
+        );
+        if (!res.ok) throw new Error("提交移除提案失败");
+        const json = await res.json();
+        toast.success("连接器解绑提案已提交", {
+          description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
         });
-        if (!res.ok) throw new Error("移除连接器失败");
-        toast.success("连接器已移除");
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "操作失败");
@@ -328,7 +410,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setConnectorSubmitting(false);
       }
     },
-    [currentConnectors, currentAgent.id, queryClient],
+    [currentAgent.id, queryClient],
   );
 
   const handleAddConnector = useCallback(
@@ -336,14 +418,23 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       if (currentConnectors.includes(connectorId)) return;
       setConnectorSubmitting(true);
       try {
-        const next = [...currentConnectors, connectorId];
-        const res = await fetch(`/api/agents/${currentAgent.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bindConnectors: next }),
+        const res = await fetch(
+          `/api/brain/agents/${currentAgent.id}/connectors`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              connectorBindings: [
+                { connectorId, enabled: true },
+              ],
+            }),
+          },
+        );
+        if (!res.ok) throw new Error("提交绑定提案失败");
+        const json = await res.json();
+        toast.success("连接器绑定提案已提交", {
+          description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
         });
-        if (!res.ok) throw new Error("添加连接器失败");
-        toast.success("连接器已绑定");
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "操作失败");
@@ -358,7 +449,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["harness-snapshots", currentAgent.id],
     queryFn: async (): Promise<SnapshotItem[]> => {
-      const res = await fetch(`/api/agents/${currentAgent.id}/harness`);
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/harness`);
       if (!res.ok) throw new Error("加载快照失败");
       const json = await res.json();
       return (json.data?.snapshots ?? []) as SnapshotItem[];
@@ -411,6 +502,59 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     setConfirmTarget(null);
   }, []);
 
+  /* ---- B18 修复：快速执行入口（P0 修复：改走 /api/brain/agents/[id]/execute §8.2 三域隔离） ---- */
+  const [executeAction, setExecuteAction] = useState("");
+  const [executing, setExecuting] = useState(false);
+  const [executeResult, setExecuteResult] = useState<
+    { ok: boolean; message: string; detail?: string } | null
+  >(null);
+
+  const handleExecuteAction = useCallback(async () => {
+    const trimmed = executeAction.trim();
+    if (!trimmed) {
+      toast.error("请输入要执行的动作描述");
+      return;
+    }
+    setExecuting(true);
+    setExecuteResult(null);
+    try {
+      // P0 修复（2026-07-26）：改走 /api/brain/agents/* 管道（§8.2 三域 Store 隔离）
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/execute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: trimmed }),
+      });
+      const json = await res.json().catch(() => ({ success: false }));
+      if (!res.ok || json.success === false) {
+        const message = json.error ?? json.message ?? "执行失败";
+        setExecuteResult({
+          ok: false,
+          message,
+          detail: json.data?.error,
+        });
+        toast.error(message);
+      } else {
+        setExecuteResult({
+          ok: true,
+          message: "执行成功",
+          detail: json.data
+            ? typeof json.data === "string"
+              ? json.data
+              : JSON.stringify(json.data).slice(0, 500)
+            : undefined,
+        });
+        toast.success("动作已执行");
+        queryClient.invalidateQueries({ queryKey: ["agent-logs", currentAgent.id] });
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "执行失败";
+      setExecuteResult({ ok: false, message });
+      toast.error(message);
+    } finally {
+      setExecuting(false);
+    }
+  }, [executeAction, currentAgent.id, queryClient]);
+
   /* ---- 导出 ---- */
   const level = currentAgent.automationLevel ?? "L2";
   const levelMeta = AUTOMATION_LEVEL_META_V2[level] ?? AUTOMATION_LEVEL_META_V2["L2"];
@@ -421,11 +565,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       <div className="w-full max-w-5xl mx-auto py-6 px-6 space-y-6">
         {/* 面包屑 */}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link href="/brain/memory" className="hover:text-foreground transition-colors">
-            智慧大脑
-          </Link>
-          <span>/</span>
-          <Link href="/brain/agents" className="hover:text-foreground transition-colors">
+          <Link href="/brain/agents" className="hover:text-foreground transition-colors flex items-center gap-1">
+            <ChevronLeft className="size-3.5" />
             智能体
           </Link>
           <span>/</span>
@@ -435,11 +576,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         </div>
 
         {/* ---- 顶部信息卡 ---- */}
-        <div className="bg-card border-border rounded-2xl border p-5">
+        <div className="bg-card border-border rounded-lg border p-5">
           <div className="flex items-start gap-4">
             <div
               className={cn(
-                "flex size-14 shrink-0 items-center justify-center rounded-2xl text-xl font-bold",
+                "flex size-14 shrink-0 items-center justify-center rounded-lg text-xl font-bold",
                 "bg-accent text-accent-foreground",
               )}
             >
@@ -502,8 +643,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         </div>
 
         {/* =========================== Tab 区域 =========================== */}
-        <Tabs defaultValue="overview">
+        <Tabs defaultValue={isAcquisitionAgent ? "chat" : "overview"}>
           <TabsList variant="line" className="mb-5">
+            {isAcquisitionAgent && (
+              <TabsTrigger value="chat">
+                <MessageCircle className="size-4 mr-1.5" />对话
+              </TabsTrigger>
+            )}
             <TabsTrigger value="overview">
               <Info className="size-4 mr-1.5" />概览
             </TabsTrigger>
@@ -512,6 +658,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </TabsTrigger>
             <TabsTrigger value="connectors">
               <Plug className="size-4 mr-1.5" />连接器
+            </TabsTrigger>
+            <TabsTrigger value="plugins">
+              <Store className="size-4 mr-1.5" />插件外挂
             </TabsTrigger>
             <TabsTrigger value="memory">
               <Brain className="size-4 mr-1.5" />记忆权限
@@ -527,9 +676,16 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </TabsTrigger>
           </TabsList>
 
+          {/* ======================== 对话（获客智能体） ======================== */}
+          {isAcquisitionAgent && (
+            <TabsContent value="chat" className="space-y-6">
+              <OutboundConversationFlow agentName={currentAgent.name} />
+            </TabsContent>
+          )}
+
           {/* ======================== 概览 ======================== */}
           <TabsContent value="overview" className="space-y-6">
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 能力范围（canDo）
               </h3>
@@ -550,7 +706,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               )}
             </div>
 
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 能力边界（cannotDo）
               </h3>
@@ -571,7 +727,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               )}
             </div>
 
-            <div className={cn("bg-card border rounded-2xl p-5", levelMeta.className)}>
+            <div className={cn("bg-card border rounded-lg p-5", levelMeta.className)}>
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 自动化授权等级
               </h3>
@@ -583,7 +739,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                     <div
                       key={l}
                       className={cn(
-                        "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                        "flex items-start gap-3 rounded-lg border p-3 transition-colors",
                         isCurrent
                           ? cn(m.className, "border-2")
                           : "border-border bg-card",
@@ -603,7 +759,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
                               当前等级
                             </span>
                           )}
@@ -614,6 +770,130 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   );
                 })}
               </div>
+            </div>
+
+            {/* B4 修复：概览页 — 记忆权限编辑卡片 */}
+            <div className="bg-card border-border rounded-lg border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-foreground text-sm font-semibold">记忆权限</h3>
+                {memPermSubmitting && (
+                  <span className="text-hint text-xs flex items-center gap-1">
+                    <Loader2 className="size-3 animate-spin" />
+                    更新中…
+                  </span>
+                )}
+              </div>
+              <p className="text-hint text-xs">
+                控制智能体访问记忆体的范围。修改后将通过 PATCH /api/brain/agents/[id] 直接生效。
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { value: "read-write", label: "读写", desc: "可读可写记忆体", icon: CheckCircle2 },
+                  { value: "read", label: "只读", desc: "仅可读不可写", icon: Brain },
+                  { value: "none", label: "无权限", desc: "完全屏蔽记忆体", icon: XCircle },
+                ] as const).map((opt) => {
+                  const Icon = opt.icon;
+                  const isActive = memoryPerm === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={memPermSubmitting || isActive}
+                      onClick={() => handleMemoryPermChange(opt.value)}
+                      className={cn(
+                        "flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors",
+                        isActive
+                          ? "border-info bg-info/10 cursor-default"
+                          : "border-border bg-card hover:border-info/50 hover:bg-accent/30",
+                        !isActive && !memPermSubmitting && "cursor-pointer",
+                        memPermSubmitting && !isActive && "opacity-50 cursor-not-allowed",
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Icon className={cn("size-4", isActive ? "text-info" : "text-muted-foreground")} />
+                        <span className="text-foreground text-sm font-medium">{opt.label}</span>
+                      </div>
+                      <span className="text-hint text-[11px]">{opt.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* B18 修复：快速执行入口（P0 修复：对接 /api/brain/agents/[id]/execute §8.2 三域隔离） */}
+            <div className="bg-card border-border rounded-lg border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
+                    <Zap className="size-4 text-muted-foreground" />
+                    快速执行
+                  </h3>
+                  <p className="text-hint text-xs mt-1">
+                    向智能体发送一条动作描述，由 agent-execute-service 调用 LLM 执行并写入 §3.5 四层日志链。
+                  </p>
+                </div>
+                {executing && (
+                  <span className="text-hint text-xs flex items-center gap-1">
+                    <Loader2 className="size-3 animate-spin" />
+                    执行中…
+                  </span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={executeAction}
+                  onChange={(e) => setExecuteAction(e.target.value)}
+                  placeholder="例如：总结今日客户跟进进展"
+                  className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-1 focus:ring-info"
+                  disabled={executing}
+                  maxLength={2000}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !executing) {
+                      e.preventDefault();
+                      handleExecuteAction();
+                    }
+                  }}
+                />
+                <Button
+                  onClick={handleExecuteAction}
+                  disabled={executing || !executeAction.trim()}
+                  size="sm"
+                >
+                  {executing ? (
+                    <Loader2 className="size-3.5 animate-spin mr-1" />
+                  ) : (
+                    <Zap className="size-3.5 mr-1" />
+                  )}
+                  执行
+                </Button>
+              </div>
+              {executeResult && (
+                <div
+                  className={cn(
+                    "mt-3 rounded-lg border p-3 text-xs",
+                    executeResult.ok
+                      ? "border-success/30 bg-success/5 text-success"
+                      : "border-danger/30 bg-danger/5 text-danger",
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    {executeResult.ok ? (
+                      <CheckCircle2 className="size-3.5 mt-0.5 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{executeResult.message}</p>
+                      {executeResult.detail && (
+                        <pre className="mt-1 text-[10px] whitespace-pre-wrap break-words opacity-80 font-mono">
+                          {executeResult.detail}
+                        </pre>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </TabsContent>
 
@@ -630,11 +910,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 {boundSkills.map((skill) => (
                   <div
                     key={skill.id}
-                    className="bg-card border-border hover:border-brand/30 rounded-xl border p-4 transition-colors group"
+                    className="bg-card border-border hover:border-foreground/20 rounded-lg border p-4 transition-colors group"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
-                        <Puzzle className="size-4 text-brand" />
+                      <div className="size-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                        <Puzzle className="size-4 text-muted-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-foreground text-sm font-medium truncate">
@@ -647,10 +927,10 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           <span className={cn(
                             "rounded text-[10px] px-1.5 py-px",
                             skill.source === "BUILTIN"
-                              ? "bg-blue-500/10 text-blue-400"
+                              ? "bg-muted/50 text-muted-foreground"
                               : skill.source === "CUSTOM"
-                                ? "bg-green-500/10 text-green-400"
-                                : "bg-purple-500/10 text-purple-400",
+                                ? "bg-info/10 text-info"
+                                : "bg-brand/10 text-brand",
                           )}>
                             {skill.source === "BUILTIN" ? "内置" : skill.source === "CUSTOM" ? "自定义" : "外部"}
                           </span>
@@ -679,7 +959,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
             {/* 技能选择器 */}
             {availableSkills.length > 0 && (
-              <div className="bg-accent/10 border-border rounded-xl border p-4 space-y-3">
+              <div className="bg-accent/10 border-border rounded-lg border p-4 space-y-3">
                 <h4 className="text-foreground text-xs font-semibold">
                   可用技能 ({availableSkills.length})
                 </h4>
@@ -728,15 +1008,15 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             {currentConnectors.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {currentConnectors.map((connId, i) => {
-                  const conn = allConnectors?.find((c) => c.id === connId);
+                  const conn = connectorOptions.find((c) => c.id === connId);
                   return (
                     <div
                       key={connId}
-                      className="bg-card border-border rounded-xl border p-4 hover:border-brand-blue/30 transition-colors group"
+                      className="bg-card border-border rounded-lg border p-4 hover:border-foreground/20 transition-colors group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-brand-blue/10 flex items-center justify-center shrink-0 text-sm">
-                          {conn?.iconEmoji ?? <Plug className="size-4 text-brand-blue" />}
+                        <div className="size-8 rounded-lg bg-muted flex items-center justify-center shrink-0 text-sm">
+                          {conn?.iconEmoji ?? <Plug className="size-4 text-muted-foreground" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-foreground text-sm font-medium truncate">
@@ -769,13 +1049,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             )}
 
             {/* 连接器选择器 */}
-            {allConnectors && allConnectors.length > 0 && (
-              <div className="bg-accent/10 border-border rounded-xl border p-4 space-y-3">
+            {connectorOptions.length > 0 && (
+              <div className="bg-accent/10 border-border rounded-lg border p-4 space-y-3">
                 <h4 className="text-foreground text-xs font-semibold">
                   已安装连接器
                 </h4>
                 <div className="max-h-48 overflow-y-auto space-y-2">
-                  {allConnectors
+                  {connectorOptions
                     .filter((c) => !currentConnectors.includes(c.id))
                     .map((conn) => (
                       <div
@@ -813,20 +1093,26 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             )}
           </TabsContent>
 
-          {/* ======================== 记忆权限 ======================== */}
+          {/* ======================== 记忆权限（B4 修复：只读展示，编辑入口在概览页） ======================== */}
           <TabsContent value="memory" className="space-y-6">
-            <div className="bg-card border-border rounded-2xl border p-5">
-              <h3 className="text-foreground text-sm font-semibold mb-4">
-                当前记忆权限:{" "}
-                <span className={cn(
-                  "font-mono px-2 py-0.5 rounded text-xs",
-                  memoryPerm === "read-write" && "bg-success/10 text-success",
-                  memoryPerm === "read" && "bg-brand-blue/10 text-brand-blue",
-                  memoryPerm === "none" && "bg-muted/50 text-muted-foreground",
-                )}>
-                  {memoryPerm === "read-write" ? "读写" : memoryPerm === "read" ? "只读" : "无权限"}
+            <div className="bg-card border-border rounded-lg border p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-foreground text-sm font-semibold">
+                  当前记忆权限:{" "}
+                  <span className={cn(
+                    "font-mono px-2 py-0.5 rounded text-xs",
+                    memoryPerm === "read-write" && "bg-success/10 text-success",
+                    memoryPerm === "read" && "bg-muted/50 text-muted-foreground",
+                    memoryPerm === "none" && "bg-muted/50 text-muted-foreground",
+                  )}>
+                    {memoryPerm === "read-write" ? "读写" : memoryPerm === "read" ? "只读" : "无权限"}
+                  </span>
+                </h3>
+                <span className="text-hint text-[11px] flex items-center gap-1">
+                  <Info className="size-3" />
+                  编辑请前往「概览」Tab
                 </span>
-              </h3>
+              </div>
 
               <div className="space-y-3">
                 {[
@@ -860,7 +1146,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   return (
                     <div
                       key={item.key}
-                      className="bg-accent/20 border-border flex items-center justify-between rounded-xl border p-4"
+                      className="bg-accent/20 border-border flex items-center justify-between rounded-lg border p-4"
                     >
                       <div className="flex items-start gap-3">
                         <div className="size-8 rounded-lg bg-muted/50 flex items-center justify-center shrink-0">
@@ -873,32 +1159,27 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       </div>
                       <Tooltip>
                         <TooltipTrigger>
+                          {/* B4 修复：Toggle 改为 disabled 只读展示，不再支持本地切换 */}
                           <div
                             className={cn(
-                              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors",
+                              "relative inline-flex h-5 w-9 shrink-0 cursor-not-allowed items-center rounded-full border-2 transition-colors opacity-80",
                               checked
-                                ? "border-brand bg-brand"
+                                ? "border-transparent bg-primary"
                                 : "border-muted-foreground/30 bg-muted",
-                              memoryPerm === "none" && item.key !== "short" && "opacity-40 pointer-events-none",
+                              memoryPerm === "none" && item.key !== "short" && "opacity-40",
                             )}
-                            onClick={() =>
-                              setMemToggles((prev) => ({
-                                ...prev,
-                                [item.key]: !checked,
-                              }))
-                            }
+                            aria-disabled
                           >
                             <span
                               className={cn(
-                                "size-3.5 rounded-full bg-white shadow-sm transition-transform",
+                                "size-3.5 rounded-full bg-background transition-transform",
                                 checked ? "translate-x-4" : "translate-x-0.5",
                               )}
                             />
                           </div>
                         </TooltipTrigger>
                         <TooltipContent side="left" className="text-xs">
-                          {checked ? "已启用" : "已禁用"} — 此开关展示记忆分级概念，
-                          实际权限由后端 Agent.memoryPermission 字段控制
+                          {checked ? "已启用" : "已禁用"} — 只读展示，由 memoryPermission 字段派生
                         </TooltipContent>
                       </Tooltip>
                     </div>
@@ -907,9 +1188,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </div>
 
               <p className="text-hint text-[11px] mt-4 border-t border-border/40 pt-3">
-                提示：以上 Toggle 用于展示记忆分级概念，实际权限由智能体的{" "}
+                B4 修复：以上 Toggle 仅展示记忆分级概念（由{" "}
                 <code className="bg-accent px-1 py-0.5 rounded text-[10px]">memoryPermission</code>{" "}
-                字段控制（"read" / "read-write" / "none"）。
+                字段派生），不可在此编辑。如需修改，请前往「概览」Tab 的「记忆权限」卡片。
               </p>
             </div>
           </TabsContent>
@@ -919,12 +1200,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             {logsLoading ? (
               <TabSkeleton rows={5} />
             ) : logsError ? (
-              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
                 <AlertTriangle className="text-danger size-4 shrink-0" />
                 <p className="text-danger text-sm">运行日志加载失败，请稍后重试</p>
               </div>
             ) : logs && logs.length > 0 ? (
-              <div className="border-border overflow-hidden rounded-xl border">
+              <div className="border-border overflow-hidden rounded-lg border">
                 {logs.map((log, i) => {
                   const statusMeta =
                     LOG_STATUS_META[log.status] ?? {
@@ -973,12 +1254,22 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       )}
                       {log.workflowRunId && (
                         <Link
-                          href={`/workspace/agents/${currentAgent.id}`}
-                          className="text-brand hover:underline shrink-0 text-[10px]"
+                          href={`/workspace/runs/${log.workflowRunId}`}
+                          className="text-muted-foreground hover:underline shrink-0 text-[10px]"
+                          title="查看工作流运行详情"
                         >
                           <ExternalLink className="size-3 inline mr-0.5" />
                           {log.workflowRunId.slice(0, 8)}…
                         </Link>
+                      )}
+                      {/* A3 修复：显示 traceId（§3.5 四层日志链顶层关联） */}
+                      {log.traceId && (
+                        <span
+                          className="text-muted-foreground/70 shrink-0 text-[10px] font-mono"
+                          title={`traceId: ${log.traceId}`}
+                        >
+                          #{log.traceId.slice(0, 8)}
+                        </span>
                       )}
                       <span className="text-hint w-16 shrink-0 text-right tabular-nums">
                         {log.duration}
@@ -998,7 +1289,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
           {/* ======================== Harness 版本 ======================== */}
           <TabsContent value="harness" className="space-y-5">
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <HarnessEnginePanel agentId={currentAgent.id} agentName={currentAgent.name} config={currentAgent.harnessConfig} />
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-foreground text-sm font-semibold">
@@ -1011,7 +1303,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 </div>
                 <div className="flex items-center gap-3">
                   <AutomationLevelBadge level={level} />
-                  <span className="bg-brand/10 text-brand rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
+                  <span className="bg-muted text-muted-foreground rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
                     v{currentAgent.harnessVersion}
                   </span>
                 </div>
@@ -1019,7 +1311,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             </div>
 
             {/* Harness 六大组件 */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-4">
                 自动化授权等级（AGENTS.md §5.2）
               </h3>
@@ -1031,7 +1323,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                     <div
                       key={l}
                       className={cn(
-                        "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                        "flex items-start gap-3 rounded-lg border p-3 transition-colors",
                         isCurrent
                           ? cn(m.className, "border-2")
                           : "border-border bg-card",
@@ -1051,7 +1343,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
                               当前等级
                             </span>
                           )}
@@ -1064,35 +1356,51 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </div>
             </div>
 
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">
                 Harness 六大组件
               </h3>
               <div className="space-y-2">
                 {[
-                  { name: "任务边界", desc: "canDo / cannotDo 声明", ver: "v1.0.0" },
-                  { name: "上下文供给链", desc: "知识版本化与 KCL 记录", ver: "v1.0.0" },
-                  { name: "受控工具接入", desc: "ToolRegistry + 短期 Token", ver: "v1.0.0" },
-                  { name: "闭环反馈", desc: "AgentLog + AuditLog 留痕", ver: "v1.0.0" },
-                  { name: "安全护栏", desc: "置信度/高危门禁/L1-L4 授权", ver: "v1.0.0" },
-                  { name: "进化调度器", desc: "72h 自动评估 + HEP 提案", ver: "v1.0.0" },
-                ].map((comp) => (
-                  <div
-                    key={comp.name}
-                    className="flex items-center justify-between py-2 border-b border-border last:border-0"
-                  >
-                    <div>
-                      <span className="text-foreground text-sm">{comp.name}</span>
-                      <span className="text-hint text-xs ml-2">{comp.desc}</span>
+                  { name: "任务边界", desc: "canDo / cannotDo 声明" },
+                  { name: "上下文供给链", desc: "知识版本化与 KCL 记录" },
+                  { name: "受控工具接入", desc: "ToolRegistry + 短期 Token" },
+                  { name: "闭环反馈", desc: "AgentLog + AuditLog 留痕" },
+                  { name: "安全护栏", desc: "置信度/高危门禁/L1-L4 授权" },
+                  { name: "进化调度器", desc: "72h 自动评估 + HEP 提案" },
+                ].map((comp) => {
+                  // B7 修复：版本号从最新 Harness 快照读取，回退到 harnessVersion
+                  const activeSnapshot = (snapshots ?? []).find(
+                    (s) => s.status === "active",
+                  );
+                  const compVer =
+                    currentAgent.policySnapshotVersion ??
+                    activeSnapshot?.policySnapshotVersion ??
+                    currentAgent.harnessVersion ??
+                    "v1.0.0";
+                  return (
+                    <div
+                      key={comp.name}
+                      className="flex items-center justify-between py-2 border-b border-border last:border-0"
+                    >
+                      <div>
+                        <span className="text-foreground text-sm">{comp.name}</span>
+                        <span className="text-hint text-xs ml-2">{comp.desc}</span>
+                      </div>
+                      <span
+                        className="text-hint text-xs font-mono"
+                        title="从最新 Harness 快照派生"
+                      >
+                        v{compVer}
+                      </span>
                     </div>
-                    <span className="text-hint text-xs font-mono">{comp.ver}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
             {/* ---- 快照时间线 ---- */}
-            <div className="bg-card border-border rounded-2xl border p-5">
+            <div className="bg-card border-border rounded-lg border p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-foreground text-sm font-semibold flex items-center gap-2">
                   <History className="size-4 text-muted-foreground" />
@@ -1139,12 +1447,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
 
                         <div
                           className={cn(
-                            "bg-card rounded-xl border p-4 transition-colors",
+                            "bg-card rounded-lg border p-4 transition-colors",
                             isActive
                               ? "border-success/40 bg-success/5"
                               : snap.status === "rolled-back-to"
                                 ? "border-warning/30 bg-warning/5"
-                                : "border-border hover:border-brand/30",
+                                : "border-border hover:border-foreground/20",
                           )}
                         >
                           {/* 头部 */}
@@ -1166,7 +1474,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                                 {typeLabel}
                               </span>
                             </div>
-                            {!isActive && (
+                            {/* A1 修复：仅对 pre-canary 快照且有关联 canary 的展示回滚按钮（manual-rollback-service 要求 canaryId） */}
+                            {!isActive && snap.snapshotType === "pre-canary" && snap.canary && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1177,6 +1486,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                                 <RotateCcw className="size-3 mr-1" />
                                 回滚至此
                               </Button>
+                            )}
+                            {!isActive && !(snap.snapshotType === "pre-canary" && snap.canary) && (
+                              <span className="shrink-0 text-[10px] text-hint italic">
+                                非灰度前快照，不可回滚
+                              </span>
                             )}
                           </div>
 
@@ -1209,7 +1523,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             )}
                           </div>
 
-                          {/* Canary 进度 (snapshotType 包含 canary 时展示示意进度条) */}
+                          {/* B8 修复：Canary 进度从 HarnessCanary 真实数据派生
+                              （trafficPercent 决定进度条宽度，status 决定状态文案） */}
                           {snap.snapshotType === "pre-canary" && !isActive && (
                             <div className="mt-2 bg-accent/30 rounded-lg p-2 border border-border/50">
                               <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
@@ -1217,12 +1532,41 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                                   <Activity className="size-3" />
                                   Canary 灰度评估
                                 </span>
-                                <span>已取代（由后续快照覆盖）</span>
+                                <span>
+                                  {snap.canary
+                                    ? snap.canary.status === "promoted"
+                                      ? `已晋级（流量 ${snap.canary.trafficPercent}%）`
+                                      : snap.canary.status === "rolled-back" ||
+                                          snap.canary.status === "rolling-back"
+                                        ? `已回滚（流量 ${snap.canary.trafficPercent}%）`
+                                        : snap.canary.status === "failed"
+                                          ? "失败"
+                                          : `运行中（流量 ${snap.canary.trafficPercent}%）`
+                                    : "已取代（由后续快照覆盖）"}
+                                </span>
                               </div>
                               <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
                                 <div
-                                  className="bg-muted-foreground/40 h-full rounded-full"
-                                  style={{ width: "100%" }}
+                                  className={cn(
+                                    "h-full rounded-full transition-all",
+                                    snap.canary?.status === "promoted"
+                                      ? "bg-success/60"
+                                      : snap.canary?.status === "rolled-back" ||
+                                          snap.canary?.status === "rolling-back"
+                                        ? "bg-warning/60"
+                                        : snap.canary?.status === "failed"
+                                          ? "bg-danger/60"
+                                          : "bg-muted-foreground/40",
+                                  )}
+                                  style={{
+                                    width: `${Math.min(
+                                      Math.max(
+                                        snap.canary?.trafficPercent ?? 100,
+                                        1,
+                                      ),
+                                      100,
+                                    )}%`,
+                                  }}
                                 />
                               </div>
                             </div>
@@ -1250,9 +1594,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   onClick={handleRollbackCancel}
                 />
                 {/* 弹窗 */}
-                <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
+                <div className="relative z-10 bg-card border border-border rounded-lg shadow-lg w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="size-10 rounded-xl bg-warning/10 flex items-center justify-center shrink-0">
+                    <div className="size-10 rounded-lg bg-warning/10 flex items-center justify-center shrink-0">
                       <RotateCcw className="size-5 text-warning" />
                     </div>
                     <div>
@@ -1266,7 +1610,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   </div>
 
                   {/* Diff 摘要 */}
-                  <div className="bg-accent/20 border border-border rounded-xl p-4 space-y-2 mb-4">
+                  <div className="bg-accent/20 border border-border rounded-lg p-4 space-y-2 mb-4">
                     <h4 className="text-foreground text-xs font-semibold flex items-center gap-1.5">
                       <GitBranch className="size-3.5" />
                       目标快照 v{confirmTarget.policySnapshotVersion}
@@ -1342,6 +1686,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           </TabsContent>
 
           {/* ======================== 治理 ======================== */}
+          <TabsContent value="plugins" className="space-y-5">
+            <PluginEnginePanel agent={currentAgent} />
+          </TabsContent>
           <TabsContent value="governance">
             <GovernanceTab agentId={currentAgent.id} />
           </TabsContent>

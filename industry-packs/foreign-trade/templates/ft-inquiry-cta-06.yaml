@@ -1,0 +1,49 @@
+code: ft-inquiry-cta-06
+name: 外贸工厂实力询盘引导视频
+category: ugc_video
+objective: 45 秒工厂实力展示（产线/质检/出货）+ 强 CTA，建立信任并催询盘
+channels:
+  - linkedin
+  - website
+  - instagram
+aspectRatio: "9:16"
+durationSec: 45
+cover:
+  source: placeholder
+  note: MVP 占位封面（工厂实拍首帧示意），真实封面 AI 生成属 P9-2
+requiredSlots:
+  - key: product_asset
+    label: 产品与工厂素材
+    description: 工厂产线/质检/仓库照片或视频片段
+  - key: hook
+    label: 开场钩子
+  - key: cta
+    label: 询盘引导语
+optionalSlots:
+  - key: target_audience
+    label: 目标买家画像
+  - key: brand_voice
+    label: 品牌语调
+  - key: locale
+    label: 输出语言区域
+    description: 旁白与字幕语言，外贸默认英文（en-US）
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+  brandPresence:
+    product_logo_visible: true
+    factory_name_visible: true
+  humanReviewRequired: true
+  compliance:
+    prohibitedFabrications:
+      - 认证资质（ISO/CE/FDA 等未持有的认证）
+      - 客户案例与合作伙伴背书
+      - 产能数据
+      - 物流时效承诺
+      - 产品功效与检测数据
+    notes: 外贸合规五禁（Prompt 8 正文①）：工厂实力展示中的产线/质检/出货画面与数据不得虚构摆拍冒充。

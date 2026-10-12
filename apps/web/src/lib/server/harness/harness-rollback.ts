@@ -245,6 +245,7 @@ export async function rollbackHarnessProposal(
 
     // 4. 事务成功后：写入 AgentLog（AGENTS.md §5 #3 硬性要求，写入失败不阻断主流程）
     void writeAgentLog({
+      workspaceId: proposal.workspaceId,
       agentId: snapshot.agentId,
       source: "agent",
       taskName: `Harness 回滚: ${hepId}`,

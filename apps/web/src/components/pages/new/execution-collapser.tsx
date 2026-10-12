@@ -66,7 +66,7 @@ export function ExecutionCollapser({
   return (
     <div
       className={cn(
-        "rounded-xl border border-border bg-muted/30 overflow-hidden",
+        "rounded-lg border border-border bg-muted/30 overflow-hidden",
         className,
       )}
     >

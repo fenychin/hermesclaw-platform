@@ -15,6 +15,10 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel"
 import {
   GitBranch,
   RefreshCw,
@@ -96,8 +100,8 @@ export default function HarnessGovernancePage() {
     }
     try {
       const [proposalsRes, rollbacksRes] = await Promise.all([
-        fetch("/api/harness/proposals"),
-        fetch("/api/rollbacks"),
+        fetchWithWorkspace("/api/harness/proposals"),
+        fetchWithWorkspace("/api/rollbacks"),
       ])
       if (!proposalsRes.ok) throw new Error(`Proposals HTTP ${proposalsRes.status}`)
       if (!rollbacksRes.ok) throw new Error(`Rollbacks HTTP ${rollbacksRes.status}`)
@@ -110,7 +114,7 @@ export default function HarnessGovernancePage() {
         rollbacksData.data?.rollbacks ?? rollbacksData.data ?? rollbacksData.rollbacks ?? [],
       )
       setIsLoading(false)
-    } catch (err: any) {
+    } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setIsLoading(false)
     }
@@ -136,7 +140,7 @@ export default function HarnessGovernancePage() {
     setOperatingId(proposalId)
     setActionResult(null)
     try {
-      const res = await fetch("/api/rollbacks", {
+      const res = await fetchWithWorkspace("/api/rollbacks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -151,10 +155,10 @@ export default function HarnessGovernancePage() {
       }
       setActionResult({ type: "success", message: "harness.rollback.completed — 回滚已成功执行" })
       await fetchData(true)
-    } catch (err: any) {
+    } catch (err) {
       setActionResult({
         type: "error",
-        message: `harness.rollback.failed — ${err.message}`,
+        message: `harness.rollback.failed — ${err instanceof Error ? err.message : String(err)}`,
       })
     } finally {
       setOperatingId(null)
@@ -166,7 +170,7 @@ export default function HarnessGovernancePage() {
     setOperatingId(rollbackId)
     setActionResult(null)
     try {
-      const res = await fetch(`/api/rollbacks/${rollbackId}/retry`, {
+      const res = await fetchWithWorkspace(`/api/rollbacks/${rollbackId}/retry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),
@@ -177,8 +181,11 @@ export default function HarnessGovernancePage() {
       }
       setActionResult({ type: "success", message: "回滚重试已提交" })
       await fetchData(true)
-    } catch (err: any) {
-      setActionResult({ type: "error", message: `重试失败：${err.message}` })
+    } catch (err) {
+      setActionResult({
+        type: "error",
+        message: `重试失败：${err instanceof Error ? err.message : String(err)}`,
+      })
     } finally {
       setOperatingId(null)
     }
@@ -189,21 +196,21 @@ export default function HarnessGovernancePage() {
   const rolledBackProposals = proposals.filter((p) => p.status === "rolled-back")
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <GitBranch className="size-6 text-primary" />
-            Harness 治理中心
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Harness Bundle 生命周期管理、Canary 灰度观察与回滚控制
-          </p>
-        </div>
-        <button
-          onClick={() => fetchData(false)}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        {activeProposals.length > 0 && (
+          <GovernanceEvidencePanel proposalId={activeProposals[0].proposalId} compact />
+        )}
+        <PageHeader
+          title="Harness 治理中心"
+          description="Harness Bundle 生命周期管理、Canary 灰度观察与回滚控制"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => fetchData(false)}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -214,7 +221,7 @@ export default function HarnessGovernancePage() {
       {actionResult && (
         <div
           className={cn(
-            "border rounded-xl p-3 text-sm",
+            "border rounded-lg p-3 text-sm",
             actionResult.type === "success"
               ? "border-success/30 bg-success/5 text-success"
               : "border-danger/30 bg-danger/5 text-danger",
@@ -231,7 +238,7 @@ export default function HarnessGovernancePage() {
 
       {/* 错误 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error}
           <button onClick={() => fetchData(false)} className="ml-3 underline">
             重试
@@ -243,11 +250,11 @@ export default function HarnessGovernancePage() {
       {isLoading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+            <div key={i} className="h-32 bg-accent/30 rounded-lg animate-pulse border border-border/40" />
           ))}
         </div>
       ) : proposals.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
+        <div className="border border-dashed border-border rounded-lg p-12 text-center bg-card/10">
           <GitBranch className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
           <h3 className="text-sm font-semibold">暂无 Harness 提案</h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -325,7 +332,7 @@ export default function HarnessGovernancePage() {
               </h3>
             </div>
             {rollbacks.length === 0 ? (
-              <div className="text-xs text-muted-foreground text-center py-4 border border-dashed border-border rounded-xl">
+              <div className="text-xs text-muted-foreground text-center py-4 border border-dashed border-border rounded-lg">
                 暂无回滚记录
               </div>
             ) : (
@@ -333,7 +340,7 @@ export default function HarnessGovernancePage() {
                 {rollbacks.map((r) => (
                   <div
                     key={r.id}
-                    className="bg-card/40 border border-border rounded-xl p-3 flex items-center justify-between text-xs"
+                    className="bg-card border border-border rounded-lg p-3 flex items-center justify-between text-xs"
                   >
                     <div>
                       <span className="font-mono font-bold">{r.id}</span>
@@ -372,8 +379,8 @@ export default function HarnessGovernancePage() {
 
       {/* 回滚二次确认弹窗 */}
       {rollbackConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
+          <div className="bg-card border border-border rounded-lg shadow-lg p-6 max-w-md w-full mx-4 space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertTriangleIcon className="size-5" />
               <h3 className="font-bold text-sm">确认回滚 Harness Bundle</h3>
@@ -382,15 +389,15 @@ export default function HarnessGovernancePage() {
               你即将回滚提案 <span className="font-mono font-bold text-warning">{rollbackConfirm.proposalId}</span>。
               此操作为 critical 级别，将恢复 Harness 配置到上一个快照状态。
             </p>
-            <div className="bg-warning/5 border border-warning/20 rounded-xl p-3 text-[11px] text-warning">
+            <div className="bg-warning/5 border border-warning/20 rounded-lg p-3 text-[11px] text-warning">
               <strong>回滚路径：</strong>若回滚操作失败，前端将展示
-              harness.rollback.failed 结果，并可通过"重试"按钮重新提交。
+              harness.rollback.failed 结果，并可通过&quot;重试&quot;按钮重新提交。
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setRollbackConfirm(null)}
-                className="flex-1 py-2 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-accent/40 transition-colors"
+                className="flex-1 py-2 rounded-lg text-xs font-medium text-muted-foreground border border-border hover:bg-accent/40 transition-colors"
               >
                 取消
               </button>
@@ -398,7 +405,7 @@ export default function HarnessGovernancePage() {
                 type="button"
                 onClick={handleRollback}
                 disabled={operatingId !== null}
-                className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-danger hover:bg-danger/90 transition-colors disabled:opacity-50"
+                className="flex-1 py-2 rounded-lg text-xs font-bold text-destructive-foreground bg-danger hover:bg-danger/90 transition-colors disabled:opacity-50"
               >
                 {operatingId !== null ? "执行中..." : "确认回滚"}
               </button>
@@ -411,7 +418,8 @@ export default function HarnessGovernancePage() {
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
         数据源：Harness Proposals (GET /api/harness/proposals) · Rollbacks (GET /api/rollbacks, POST /api/rollbacks)。回滚操作为 critical 级别，需 confirm=true 二次确认。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 
@@ -446,7 +454,7 @@ function CanaryProposalCard({
   return (
     <div
       className={cn(
-        "bg-card/40 border rounded-xl p-4 space-y-3",
+        "bg-card border rounded-lg p-4 space-y-3",
         isErrorHigh || isSuccessLow
           ? "border-warning/40 bg-warning/5"
           : "border-warning/20",
@@ -555,7 +563,7 @@ function ProposalCard({ proposal }: { proposal: HarnessProposal }) {
   const Icon = status.icon
 
   return (
-    <div className="bg-card/40 border border-border rounded-xl p-3 space-y-2 hover:border-primary/20 transition-all">
+    <div className="bg-card border border-border rounded-lg p-3 space-y-2 hover:border-primary/20 transition-all">
       <div className="flex items-center justify-between">
         <span className="font-mono font-bold text-xs">{proposal.proposalId}</span>
         <span

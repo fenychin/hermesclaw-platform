@@ -23,7 +23,8 @@ export function WorkspaceSidebar() {
     try {
       const agentId = selectedAgentId ?? "default";
       // 每次新建对话都创建新 Session（CLAUDE.md §2.4 前缀缓存保护）
-      await initSession(agentId, context?.workspaceId ?? "default");
+      // default workspace 已退役：context 未加载时空字符串（服务端 fail-closed）
+      await initSession(agentId, context?.workspaceId ?? "");
       router.push("/workspace/chat");
     } catch (err) {
       console.error("Failed to initialize session:", err);
@@ -37,7 +38,7 @@ export function WorkspaceSidebar() {
       {/* 品牌头部 */}
       <div className="flex h-14 items-center px-4 shrink-0 border-b border-sidebar-border">
         <Link href="/workspace" className="text-foreground font-bold text-sm tracking-wide flex items-center gap-2">
-          <Sparkles className="size-4 text-[#6D5EF9]" />
+          <Sparkles className="size-4 text-brand" />
           AI 工作台
         </Link>
       </div>
@@ -49,7 +50,7 @@ export function WorkspaceSidebar() {
           <Button
             onClick={handleNewChat}
             disabled={initLoading}
-            className="w-full bg-[#6D5EF9] hover:bg-[#5B4EE0] text-white h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm shadow-[#6D5EF9]/10"
+            className="w-full bg-brand hover:bg-brand-muted text-brand-foreground h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-2  shadow-brand/10"
           >
             {initLoading ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -62,7 +63,7 @@ export function WorkspaceSidebar() {
           <Button
             variant="outline"
             onClick={() => setShowAgentPanel(true)}
-            className="w-full bg-card hover:bg-accent border-border h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
+            className="w-full bg-card hover:bg-accent border-border h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-2"
           >
             <Bot className="size-3.5 text-muted-foreground" />
             <span>⚙ Agent 库</span>

@@ -110,11 +110,25 @@ vi.mock("../harness-snapshot", () => ({
   markSnapshotAsRestoredTo: vi.fn().mockResolvedValue({ status: "rolled-back-to" })
 }))
 
+// F-2 修复（2026-07-24）：mock workflow-run-resolver 避免 resolveWorkflowRunId 访问空 prisma
+const mockResolveWorkflowRunId = vi.fn()
+vi.mock("@/lib/server/workflow-run-resolver", () => ({
+  resolveWorkflowRunId: (...args: any[]) => mockResolveWorkflowRunId(...args),
+  WorkflowRunRequiredError: class WorkflowRunRequiredError extends Error {
+    constructor(public readonly workspaceId: string, public readonly context: string) {
+      super(`WORKFLOW_RUN_REQUIRED: ${context}`)
+      this.name = "WorkflowRunRequiredError"
+    }
+  },
+}))
+
 describe("Harness Rollback Service Tests", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const mockPrisma = (prisma as any)
     mockPrisma.$transaction.mockImplementation((cb: any) => cb(mockPrisma))
+    // F-2：默认返回固定 governance runId，避免 fail-closed
+    mockResolveWorkflowRunId.mockResolvedValue("run-gov-test-stub")
   })
 
   describe("executeRollback", () => {

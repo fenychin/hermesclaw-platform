@@ -172,7 +172,6 @@ describe("IndustryIntelligencePage 渲染", () => {
     expect(screen.getByLabelText("舆情中心顶栏")).toBeDefined()
     expect(screen.getByLabelText("全局威胁等级: LOW")).toBeDefined()
     expect(screen.getByLabelText("Agent 心跳状态")).toBeDefined()
-    expect(screen.getByLabelText("进化代数")).toBeDefined()
   })
 
   it("渲染各面板 aria-label", async () => {
@@ -185,6 +184,8 @@ describe("IndustryIntelligencePage 渲染", () => {
     expect(screen.getByLabelText("行业生态全景星云面板")).toBeDefined()
     expect(screen.getByLabelText("决策推演沙盘面板")).toBeDefined()
     expect(screen.getByLabelText("人机进化核心面板")).toBeDefined()
+    // GEN-N 代数展示已从顶栏迁至人机进化核心面板（panel-5），aria-label 为动态值
+    expect(screen.getAllByLabelText(/^进化代数/).length).toBeGreaterThan(0)
   })
 })
 

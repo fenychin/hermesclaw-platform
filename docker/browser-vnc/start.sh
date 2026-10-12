@@ -1,0 +1,185 @@
+#!/bin/bash
+# =============================================================================
+# Browser VNC Container 启动脚本
+#
+# 启动顺序：
+#   1. Xvfb（虚拟显示 :99，分辨率由环境变量控制）
+#   2. fluxbox（窗口管理器，让 Chromium 窗口能正常渲染）
+#   3. x11vnc（VNC 服务器，绑定 :99）
+#   4. websockify（VNC → WebSocket 桥接，监听 6080）
+#   5. Chromium（非 headless，DISPLAY=:99，CDP 监听 9222）
+#
+# 所有进程由 supervisor 守护，容器不会自动退出。
+# =============================================================================
+
+set -e
+
+echo "[start.sh] 启动 Browser VNC 容器..."
+echo "[start.sh] DISPLAY=${DISPLAY}"
+echo "[start.sh] 分辨率: ${SCREEN_WIDTH}x${SCREEN_HEIGHT}x${SCREEN_DEPTH}"
+
+# 清理 Chromium profile 锁文件（容器重启时旧锁会残留，导致 Chromium 无法启动）
+# 根因：Chromium 用 SingletonLock 防止多实例同时使用同一 profile，
+#   容器被 force-recreate 时旧进程没机会清理锁，新进程启动时检测到锁就退出（exit 21）
+rm -f /root/.chromium-profile/SingletonLock \
+      /root/.chromium-profile/SingletonSocket \
+      /root/.chromium-profile/SingletonCookie 2>/dev/null || true
+
+# ── fbsetbg 弹窗根治 v2（2026-09-17，取证 [DEBUG-fb01~07]）─────────────────
+# 现象：VNC 画面不断堆积「fbsetbg: I can't find an app to set the wallpaper
+#   with」xmessage 弹窗；容器每重启一次（空闲回收/CDP 自愈/recreate）叠加一个。
+# 根因一（v1，[DEBUG-fb01~03]）：Debian 默认样式 Squared_for_Debian/theme.cfg
+#   含 `background: fullscreen` + `background.pixmap: debian-squared.jpg`，
+#   fluxbox 每次启动加载样式都会调 fbsetbg 设壁纸；镜像内没有任何壁纸设置器
+#   （Esetroot/feh 等）→ fbsetbg 以 xmessage 弹窗报错且永远无人点掉。
+# 根因二（v2，[DEBUG-fb07] E1/E2 对照实证）：v1 向 overlay 写入
+#   `background: none` 反而是残余弹窗元凶——fluxbox 1.3.5 启动解析 overlay 的
+#   background 资源时内部调用 `fbsetbg -z`（二进制编译字符串，[DEBUG-fb05]），
+#   无壁纸设置器依旧弹 xmessage。对照组：无 overlay 零调用零弹窗，有 overlay
+#   必弹（pid 前后对照证明重启真实发生，排除 fb06 pkill 自杀假象）。
+# 修复（v2；本脚本 bind-mount 进所有 browser-vnc 容器，recreate 即生效，
+#   无需重建镜像，并天然覆盖旧镜像的存量容器）：
+#   1) 剥离全部样式文件的 background*/rootCommand 指令 → fluxbox 回退内部
+#      纯色背景，不再发起 fbsetbg 调用；
+#   2) 反向处理 overlay：确保其中不含任何 background/rootCommand 行
+#      （v1 存量容器若 overlay 已被写入 background: none，同样在本步剥离）。
+for style_file in $(find /usr/share/fluxbox/styles -type f 2>/dev/null); do
+  sed -i -e '/^background/d' -e '/^rootCommand/d' "$style_file" 2>/dev/null || true
+done
+if [ -f /root/.fluxbox/overlay ]; then
+  sed -i -e '/^background/d' -e '/^rootCommand/d' /root/.fluxbox/overlay 2>/dev/null || true
+fi
+echo "[start.sh] fbsetbg 弹窗根治 v2：样式与 overlay 的背景指令均已剥离（不再向 overlay 写入 background）"
+
+# ── per-profile 模式（2026-09-13，creao/browser-use 同款架构）──────────────
+#   每个浏览器画像（BrowserProfile）一个独立容器 + 独立 named volume，
+#   登录态（Cookie/localStorage/IndexedDB）由 Chromium 原生持久化。
+#   ⚠️ 绝不能删除 Cookie/登录数据（那会摧毁持久化，等于回到旧架构的丢失问题），
+#   也不执行共享模式的任何清理。共享模式（默认）行为与本改动前完全一致。
+if [ "${PER_PROFILE_MODE:-0}" = "1" ]; then
+  echo "[start.sh] PER_PROFILE_MODE=1：per-profile 容器，保留全部浏览器持久化状态（不清 Cookie）"
+  # per-profile 随机 VNC 密码（RFB 层认证）：由 orchestrator 生成并经 VNC_PASSWORD 注入。
+  # 写入 /root/.vnc/passwd 供 x11vnc -rfbauth 使用；失败或未设置则回退 -nopw
+  # （共享模式一直如此，认证仍由 apps/web 的 /vnc 代理五层鉴权兜底）。
+  if [ -n "$VNC_PASSWORD" ]; then
+    mkdir -p /root/.vnc
+    if x11vnc -storepasswd "$VNC_PASSWORD" /root/.vnc/passwd 2>/dev/null; then
+      export X11VNC_AUTH_ARGS="-rfbauth /root/.vnc/passwd"
+      echo "[start.sh] 已启用 per-profile VNC 密码认证（-rfbauth）"
+    else
+      export X11VNC_AUTH_ARGS="-nopw"
+      echo "[start.sh] 警告：VNC 密码写入失败，回退 -nopw（仍有 /vnc 代理层鉴权）"
+    fi
+  else
+    export X11VNC_AUTH_ARGS="-nopw"
+    echo "[start.sh] VNC_PASSWORD 未设置，x11vnc 走 -nopw（/vnc 代理层鉴权兜底）"
+  fi
+
+  # ── 清理标签页/session 恢复文件（2026-09-14「登出后建会话超时 + 画面卡顿」修复）──
+  # 现象：在动态浏览器里打开 TikTok/YouTube 等重 SPA 后，关闭面板再重开，
+  #   `browserType.connectOverCDP: Timeout 15000ms exceeded`，且 VNC 画面严重卡顿。
+  # 根因（取证确认）：Chromium 会把上次打开的标签页写入 Default/Current Session、
+  #   Default/Current Tabs 与 Default/Sessions/Session_*；容器被 OOM 击杀或重启后，
+  #   这些文件让 Chromium **自动恢复那些僵死的重 SPA 标签页**（实测 volume 内
+  #   存在 Sessions/Session_13433825977930326，206KB）。僵死渲染器在 1 核容器里
+  #   持续抢 CPU → 新标签页也卡；Playwright 连接时对每个既有 page target 发
+  #   Page.enable/Runtime.enable，僵死 target 永不回复 → 15s 超时。
+  # 处置：只删恢复类文件，**绝不碰 Cookies / Local Storage / IndexedDB 等登录态**
+  #   （登录持久化是本架构核心，删了等于回到旧架构的丢登录问题）。
+  # set -e 下必须全部 || true 容错：文件不存在或权限异常都不得阻断容器启动。
+  rm -f "/root/.chromium-profile/Default/Current Session" \
+        "/root/.chromium-profile/Default/Current Tabs" \
+        "/root/.chromium-profile/Default/Last Session" \
+        "/root/.chromium-profile/Default/Last Tabs" 2>/dev/null || true
+  rm -rf /root/.chromium-profile/Default/Sessions 2>/dev/null || true
+  echo "[start.sh] 已清理标签页/session 恢复文件（保留 Cookie 等登录态）"
+else
+  # 共享模式（旧行为）：2026-08-10 隐私隔离修复 —— 删除持久化 Cookie 文件。
+  # VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
+  # CDP Network.clearBrowserCookies 只能清内存 Cookie，磁盘上的
+  # SQLite Cookies 文件会在页面刷新后重新加载，导致跨用户登录态泄漏。
+  # 每次容器重建时彻底删除 Cookies/Cookies-journal，确保无存量残留。
+  rm -f /root/.chromium-profile/Default/Cookies \
+        /root/.chromium-profile/Default/Cookies-journal 2>/dev/null || true
+  echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
+  export X11VNC_AUTH_ARGS="-nopw"
+fi
+
+# ── nginx CDP ws 别名自愈（2026-09-14，per-profile 建会话 404 修复）──────────
+# 根因：镜像内 nginx-cdp.conf 的 sub_filter 旧版把 CDP 返回的 ws 地址写死为
+#   ws://browser-vnc:9222。共享容器下 browser-vnc 正是自身别名 → 正常；
+#   per-profile 容器（hermes-browser-<id>）别名只有自己 → 被改写到共享旧容器
+#   → Playwright connectOverCDP 拿 404 Not Found。
+#
+# 为什么在这里而不是只改 nginx-cdp.conf：该文件未做 bind mount（compose 与
+#   orchestrator 的 Binds 只挂 supervisord.conf / start.sh / clear-cookies.py 三件），
+#   改它必须重建镜像（约 30 分钟）；而 start.sh 在两种拓扑中都被挂载 → recreate 即生效。
+#
+# 处置：把写死的别名就地改写为 $host 变量（与仓库版 nginx-cdp.conf 一致）。
+#   用 $host 而非具体主机名：$host = 请求头 Host（app 调 http://<容器名>:9222），
+#   因此对共享容器与 per-profile 容器都天然自洽，且不依赖容器 hostname 取值。
+# 幂等：新版镜像里已无该字面量，grep 失配则整段跳过 —— 可安全长期保留。
+NGINX_CDP_CONF=/etc/nginx/sites-available/default
+if [ -f "$NGINX_CDP_CONF" ] && grep -qF 'ws://browser-vnc:9222/' "$NGINX_CDP_CONF" 2>/dev/null; then
+  if sed -i 's|ws://browser-vnc:9222/|ws://$host:9222/|g' "$NGINX_CDP_CONF" 2>/dev/null; then
+    echo "[start.sh] nginx CDP ws 别名已自愈为 \$host（per-profile 404 修复）"
+  else
+    echo "[start.sh] 警告：nginx CDP conf 改写失败，per-profile 建会话可能仍 404"
+  fi
+fi
+
+# 替换 supervisord.conf 中的 VNC 密码占位符
+# 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，
+# VNC 认证失败。改用 sed 在 supervisord 启动前直接替换占位符。
+#
+# 2026-09-10：该文件现在由 compose 以 **只读** bind mount 挂入（便于免重建调整 x11vnc 参数），
+#   sed -i 在只读文件系统上必然失败；而 start.sh 顶部是 set -e，会把整个容器启动带崩。
+#   故此处必须容错：当前 conf 已不含占位符（x11vnc 走 -nopw，认证由 apps/web 的 /vnc 代理层负责），
+#   替换失败无副作用。
+if [ -n "$VNC_PASSWORD" ]; then
+  if sed -i "s/__VNC_PASSWORD__/$VNC_PASSWORD/" /etc/supervisor/conf.d/supervisord.conf 2>/dev/null; then
+    echo "[start.sh] 已注入 VNC 密码到 supervisord.conf"
+  else
+    echo "[start.sh] supervisord.conf 为只读挂载或无需替换，跳过密码注入（不影响启动）"
+  fi
+else
+  echo "[start.sh] 警告：VNC_PASSWORD 未设置，VNC 认证将失败"
+fi
+
+# 注入浏览器代理配置（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
+# Chromium --proxy-server 支持 socks5:// 和 http:// 协议
+#
+# 2026-09-10 内部主机旁路修复（与 research-service 的 NO_PROXY 事故同源）：
+#   设了 --proxy-server 后，Chromium 仅隐式旁路 localhost/127.0.0.1，
+#   对 Docker 内部 hostname（app-blue/app-green、research-service、browser-vnc…）并不旁路，
+#   这些内部请求会经出站代理发出，而出站代理对内部地址返回 503。
+#   故显式给出 --proxy-bypass-list（分号分隔），可用 BROWSER_PROXY_BYPASS 覆盖默认值。
+# 注意：supervisord 用 shlex 解析 command（非 shell），分号不会被当作命令分隔符，安全。
+if [ -n "$BROWSER_PROXY" ]; then
+  BROWSER_PROXY_BYPASS="${BROWSER_PROXY_BYPASS:-app;app-blue;app-green;localhost;127.0.0.1;browser-vnc;browser-use-svc;research-service;vision-ocr-service;hermes;postgres;*.internal}"
+  # ── 代理探活降级（2026-09-15，动态浏览器整页卡死根因：xray 节点出境链路劣化）──
+  #   代理死了还强挂 --proxy-server，Chromium 每个境外请求都挂在 5-8s 超时上，
+  #   整页卡死（VNC 画面顿挫 + CDP connectOverCDP 超时自愈重启连环触发）。
+  #   处置：启动时经代理探活一次（默认 Google generate_204，4s 总超时）：
+  #   通过 → 按原样启用代理；失败 → 本次降级直连。降级后境内站不受影响，
+  #   被墙站直连被 GFW RST 快速失败（约 0.03s），远好于死代理的 5-8s 挂起。
+  #   可用 BROWSER_PROXY_PROBE_URL 覆盖探活目标（E2E 用 https://www.baidu.com 验证探活通过分支）。
+  #   探活 curl 加 -k 跳过证书校验：镜像内 CA bundle 损坏会报 curl (77) 导致活代理被误判降级
+  #   （139 E2E 实测）；探活语义是「链路通不通」非身份验证，且 Chromium 浏览用独立 cert
+  #   目录而非拼接 bundle 文件，正常上网不受影响。
+  #   注意：探活只发生在容器启动时；代理中途死亡由重启容器/空闲回收兜底。
+  PROBE_URL="${BROWSER_PROXY_PROBE_URL:-https://www.gstatic.com/generate_204}"
+  if curl -m 4 -sS -k -x "$BROWSER_PROXY" -o /dev/null -w '%{http_code}' "$PROBE_URL" | grep -q '^2'; then
+    export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY --proxy-bypass-list=$BROWSER_PROXY_BYPASS"
+    echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY（探活通过: $PROBE_URL）"
+    echo "[start.sh] 内部主机旁路: $BROWSER_PROXY_BYPASS"
+  else
+    echo "[start.sh] 警告：浏览器代理 $BROWSER_PROXY 探活失败（$PROBE_URL 4s 内不可达），降级为直连模式"
+    echo "[start.sh] 影响：境内网站正常；被墙网站（Google/YouTube 等）不可达；避免整页挂在死代理上卡死"
+  fi
+else
+  echo "[start.sh] 浏览器直连（未设置 BROWSER_PROXY）"
+fi
+
+# 启动 supervisor（它会按配置启动 Xvfb/fluxbox/x11vnc/websockify/chromium）
+exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

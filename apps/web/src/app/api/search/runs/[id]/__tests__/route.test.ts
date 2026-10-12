@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts"
 import { GET } from "../route"
 
 // mock workspace context
@@ -160,7 +161,7 @@ describe("GET /api/search/runs/[id] —— MVP run 状态查询端点", () => {
     mockApprovalCheckpointFindFirst.mockResolvedValueOnce({
       checkpointId: "cp-r10",
       decision: "pending",
-      triggerReason: "L3 high risk",
+      triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
       riskLevel: "L3_high",
       actionSummary: "captcha handoff",
       expiresAt: new Date(),

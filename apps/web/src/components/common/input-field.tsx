@@ -37,7 +37,7 @@ export function InputField({
   disabled?: boolean
 }) {
   const baseClass = cn(
-    "w-full bg-background border border-border rounded-xl px-3 py-2",
+    "w-full bg-background border border-border rounded-lg px-3 py-2",
     "text-foreground text-sm placeholder:text-hint",
     "focus:outline-none focus:border-primary/60 transition-colors",
     disabled && "opacity-50 cursor-not-allowed",

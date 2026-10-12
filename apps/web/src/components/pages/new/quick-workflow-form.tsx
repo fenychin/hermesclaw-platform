@@ -24,6 +24,13 @@ interface QuickWorkflowFormProps {
 
 type FieldType = 'textarea' | 'text' | 'select';
 
+/** /api/agents 列表项的最小字段（仅本表单下拉所需） */
+interface QuickAgentOption {
+  name: string;
+  role?: string | null;
+  status?: string;
+}
+
 interface WorkflowField {
   key: string;
   label: string;
@@ -75,8 +82,7 @@ const WORKFLOW_CONFIGS: ReadonlyArray<WorkflowConfig> = [
         placeholder: "如：SunTech GmbH",
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 分析询盘 · inquiry-grade]
-[Skill: #inquiry-grade] [Agent: 询盘分拣员]
+    buildPrompt: (values) => `[Skill: #inquiry-grade] [Agent: 询盘分拣员]
 
 请对以下询盘进行深度分析，输出：
 1. 客户意向强度评分（0-10分）及评分依据
@@ -130,8 +136,7 @@ ${values.inquiryText}
         options: ["专业商务", "极简直接", "热情友好", "高端定制"],
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 生成开发信 · dev-letter]
-[Skill: #dev-letter] [Agent: 开发信写作专家]
+    buildPrompt: (values) => `[Skill: #dev-letter] [Agent: 开发信写作专家]
 
 请生成一封专业外贸开发信，必须按以下格式输出：
 
@@ -191,8 +196,7 @@ ${values.inquiryText}
         options: ["T/T 30% 预付", "L/C at sight", "D/P", "OA 30天", "OA 60天"],
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 创建报价单 · quote-gen]
-[Skill: #quote-gen] [Agent: 报价策略顾问]
+    buildPrompt: (values) => `[Skill: #quote-gen] [Agent: 报价策略顾问]
 
 请为以下产品设计专业报价策略，输出：
 1. 报价区间建议（含底价/目标价/报出价三档）及依据
@@ -236,8 +240,7 @@ ${values.inquiryText}
         placeholder: "如：德国、中东、东南亚...",
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 客户画像 · customer-profile]
-[Skill: #customer-profile] [Agent: 客户画像分析师]
+    buildPrompt: (values) => `[Skill: #customer-profile] [Agent: 客户画像分析师]
 
 请对以下企业进行穿透式客户画像分析，输出：
 1. 企业基本画像（规模/类型/主营/市场定位）
@@ -288,7 +291,7 @@ ${values.inquiryText}
       },
     ],
     buildPrompt: (values) => `[触发指令: 创建项目空间 · project-space]
-[Skill: #project-space] [Agent: Hermes 规划助手]
+[Skill: #project-space] [Agent: ORRIX Core 规划助手]
 
 请帮我规划并建立新的独立工作空间，并输出：
 1. 项目空间结构建议（核心任务分组/里程碑节点）
@@ -313,7 +316,7 @@ ${values.inquiryText}
         label: "主智能体",
         type: "select",
         required: true,
-        options: ["@Hermes（总规划）", "@Sales Agent（销售）", "@Quincy（询盘专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
+        options: ["@ORRIX Core（总规划）", "@Sales Agent（销售）", "@Quincy（询盘专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
       },
       {
         key: "taskPrompt",
@@ -360,9 +363,10 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
         .then((res) => res.json())
         .then((json) => {
           if (json.success && Array.isArray(json.data?.agents)) {
-            const list = json.data.agents
-              .filter((a: any) => a.status === "active" || a.status === "running" || a.status === "idle")
-              .map((a: any) => {
+            const agentsList = json.data.agents as QuickAgentOption[];
+            const list = agentsList
+              .filter((a) => a.status === "active" || a.status === "running" || a.status === "idle")
+              .map((a) => {
                 const roleName = a.role || "智能助手";
                 return `@${a.name}（${roleName}）`;
               });
@@ -409,7 +413,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -8, scale: 0.97 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      className="bg-background/80 backdrop-blur-xl border border-border/60 rounded-2xl p-6 shadow-2xl space-y-6 w-full text-left"
+      className="bg-background/80 backdrop-blur-xl border border-border/60 rounded-lg p-6 shadow-lg space-y-6 w-full text-left"
     >
       {/* 头部 Header */}
       <div className="flex items-start justify-between gap-4">
@@ -436,8 +440,8 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
 
         {cardKey === "agent-dispatch" && (
           <Link
-            href="/workspace/agents"
-            className="text-[11px] font-semibold text-white bg-primary hover:bg-primary/90 border border-primary/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5 transition-all shadow-md shrink-0"
+            href="/brain/agents"
+            className="text-[11px] font-semibold text-primary-foreground bg-primary hover:bg-primary/90 border border-primary/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5 transition-all  shrink-0"
           >
             <Bot className="size-3.5" />
             <span>智能体库</span>
@@ -460,7 +464,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 onChange={(e) => handleChange(field.key, e.target.value)}
                 placeholder={field.placeholder}
                 rows={field.rows || 4}
-                className="w-full text-xs bg-muted/40 border border-border/60 rounded-xl p-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 resize-y transition-all"
+                className="w-full text-xs bg-muted/40 border border-border/60 rounded-lg p-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 resize-y transition-all"
                 style={{ minHeight: `${(field.rows || 4) * 24}px` }}
               />
             )}
@@ -471,7 +475,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 value={values[field.key] || ""}
                 onChange={(e) => handleChange(field.key, e.target.value)}
                 placeholder={field.placeholder}
-                className="w-full h-10 text-xs bg-muted/40 border border-border/60 rounded-xl px-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 transition-all"
+                className="w-full h-10 text-xs bg-muted/40 border border-border/60 rounded-lg px-3 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/50 transition-all"
               />
             )}
 
@@ -480,10 +484,10 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
                 value={values[field.key] || ""}
                 onValueChange={(val) => handleChange(field.key, val || "")}
               >
-                <SelectTrigger className="w-full h-10 bg-muted/40 border-border/60 rounded-xl px-3 text-xs text-left justify-between flex items-center">
+                <SelectTrigger className="w-full h-10 bg-muted/40 border-border/60 rounded-lg px-3 text-xs text-left justify-between flex items-center">
                   <SelectValue placeholder={field.placeholder || "请选择"} />
                 </SelectTrigger>
-                <SelectContent className="z-50 bg-popover border border-border rounded-lg shadow-md p-1 min-w-[var(--anchor-width)]">
+                <SelectContent className="z-50 bg-popover border border-border rounded-lg  p-1 min-w-[var(--anchor-width)]">
                   <SelectList className="flex flex-col gap-0.5 max-h-60 overflow-auto">
                     {(field.key === "targetAgent" && dynamicAgents.length > 0 ? dynamicAgents : field.options)?.map((opt) => (
                       <SelectItem key={opt} value={opt} className="relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-2 pr-7 text-xs hover:bg-accent outline-none">

@@ -1,18 +1,21 @@
 name: 三域边界检查
 on: [push, pull_request]
+
+# FIND-04 修复（2026-09-07）：第三方 Action 按 commit SHA 锁定（防上游 tag 覆盖劫持），
+# 升级经 dependabot PR 评审。
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
-      - name: 验证契约包零运行时依赖
+      - name: 验证伞包自包含（无 @hermesclaw 私有依赖）
         run: |
-          cd packages/event-contracts
-          node -e "const pkg=require('./package.json'); const deps=Object.keys(pkg.dependencies||{}); if(deps.filter(d=>d!=='zod').length>0) { console.error('❌ event-contracts 有非 zod 依赖！'); process.exit(1); } console.log('✅ 契约包依赖检查通过')"
+          cd packages/agent-os
+          node -e "const pkg=require('./package.json'); const deps=Object.keys({...pkg.dependencies,...pkg.peerDependencies}); if(deps.some(d=>d.startsWith('@hermesclaw/'))) { console.error('❌ @orrix/agent-os 仍依赖 @hermesclaw/* 私有作用域！'); process.exit(1); } console.log('✅ @orrix/agent-os 自包含检查通过')"

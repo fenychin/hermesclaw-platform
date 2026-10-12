@@ -23,7 +23,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="bg-card rounded-2xl p-4 mb-4">
+      <div className="bg-card rounded-lg p-4 mb-4">
         <Icon className="size-8 text-muted-foreground" />
       </div>
       <div className="text-foreground font-medium text-sm">{title}</div>
@@ -36,7 +36,7 @@ export function EmptyState({
         <button
           type="button"
           onClick={action.onClick}
-          className="bg-primary/10 text-primary rounded-xl px-4 py-2 text-sm mt-4 hover:bg-primary/20 transition-colors"
+          className="bg-primary/10 text-primary rounded-md px-4 py-2 text-sm mt-4 hover:bg-primary/20 transition-colors"
         >
           {action.label}
         </button>

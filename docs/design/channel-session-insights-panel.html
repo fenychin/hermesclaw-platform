@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>渠道会话洞察面板 · UI 设计稿 v1.1（黑白灰 · 对齐项目规范）</title>
+<!-- 字体对齐项目规范：Geist / Geist Mono（layout.tsx next/font 同源） -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5/500.css">
+<!--
+  ─────────────────────────────────────────────────────────────
+  本设计稿严格对齐 apps/web/src/app/globals.css .dark token：
+    background #0a0a0a · card #171717 · muted #262626 · border #282828
+    foreground #fafafa · muted-foreground #a1a1a1 · primary #e5e5e5
+    success #62d178 · warning #f5a623 · danger #ff6467（仅语义状态）
+  原则：Vercel 零阴影 + 1px 边框 · 8px 圆角基准（卡片 12px）· 单色骨架
+  ─────────────────────────────────────────────────────────────
+-->
+<style>
+  :root{
+    /* —— 对齐 globals.css .dark —— */
+    --background:#0a0a0a;
+    --card:#171717;
+    --popover:#262626;
+    --muted:#262626;
+    --accent-hover:#404040;
+    --foreground:#fafafa;
+    --muted-foreground:#a1a1a1;
+    --hint:#a1a1a1;
+    --primary:#e5e5e5;
+    --border:#282828;
+    --input:#343434;
+    --success:#62d178;
+    --warning:#f5a623;
+    --danger:#ff6467;
+    /* 灰阶数据梯度（替代彩色渠道标识，全部取自 zinc 灰阶） */
+    --g1:#e5e5e5; --g2:#a1a1a1; --g3:#52525b; --g4:#3f3f46; --g5:#27272a;
+    --sans:'Geist Sans',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+    --mono:'Geist Mono',ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    background:var(--background);
+    color:var(--foreground);
+    font-family:var(--sans);
+    min-height:100vh;
+    padding:36px 28px 48px;
+  }
+  .stage{max-width:1280px;margin:0 auto}
+
+  /* ── 面板骨架：零阴影 + 1px 边框（Vercel 哲学）── */
+  .panel{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    overflow:hidden;
+  }
+  .panel-body{padding:22px 24px 24px;display:grid;gap:22px}
+
+  /* ── 头部 ── */
+  .head{
+    display:flex;align-items:center;gap:12px;
+    padding:16px 24px;border-bottom:1px solid var(--border);
+    background:var(--card);
+  }
+  .head .icon{
+    width:32px;height:32px;border-radius:8px;flex:none;
+    display:grid;place-items:center;
+    background:var(--muted);border:1px solid var(--border);color:var(--foreground);
+  }
+  .head h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .head .sub{
+    font-family:var(--mono);font-size:10px;color:var(--muted-foreground);
+    letter-spacing:.12em;text-transform:uppercase;margin-top:2px;
+  }
+  .head .spacer{flex:1}
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;
+    border:1px solid var(--border);border-radius:999px;
+    padding:5px 12px;font-size:12px;color:var(--muted-foreground);background:var(--muted);
+  }
+  .pill .dot{width:6px;height:6px;border-radius:50%;background:var(--success)}
+  .pill.bad{color:var(--danger)}
+  .pill.bad .dot{background:var(--danger)}
+  .pill.mono{font-family:var(--mono);font-size:11px}
+  .range{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--background)}
+  .range span{padding:5px 12px;font-family:var(--mono);font-size:11px;color:var(--muted-foreground);cursor:default}
+  .range span.on{background:var(--popover);color:var(--foreground);font-weight:500}
+  .range span + span{border-left:1px solid var(--border)}
+
+  /* ── KPI 行：MetricCard 语义 ── */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .kpi{
+    background:var(--background);
+    border:1px solid var(--border);border-radius:12px;
+    padding:16px 18px 14px;
+    transition:border-color .2s;
+  }
+  .kpi:hover{border-color:var(--input)}
+  .kpi .label{
+    font-family:var(--mono);font-size:11px;font-weight:500;
+    color:var(--muted-foreground);letter-spacing:.04em;
+  }
+  .kpi .value{
+    font-family:var(--mono);font-size:32px;font-weight:600;line-height:1.2;
+    margin-top:8px;color:var(--foreground);font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+  }
+  .kpi .value small{font-size:14px;color:var(--muted-foreground);font-weight:400}
+  .kpi .foot{font-size:12px;color:var(--muted-foreground);margin-top:6px;display:flex;align-items:center;gap:6px}
+  .delta{font-family:var(--mono);font-size:11px;color:var(--success)}
+  .delta.warn{color:var(--warning)}
+  .ring{
+    width:44px;height:44px;border-radius:50%;flex:none;margin-top:2px;
+    background:conic-gradient(var(--primary) 0 92deg,var(--g5) 92deg 360deg);
+    display:grid;place-items:center;
+  }
+  .ring i{
+    width:32px;height:32px;border-radius:50%;background:var(--background);
+    display:grid;place-items:center;
+    font-family:var(--mono);font-style:normal;font-size:10px;color:var(--foreground);
+  }
+  .kpi .ring-wrap{position:absolute;right:16px;top:42px;display:flex;align-items:center;gap:12px}
+  .kpi{position:relative}
+  .spark{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:10px}
+  .spark b{
+    width:7px;border-radius:2px 2px 0 0;background:var(--g4);
+    animation:growBar .7s cubic-bezier(.22,1,.36,1) both;transform-origin:bottom;
+  }
+  .spark b:last-child{background:var(--primary)}
+  .dots-row{display:flex;gap:4px;margin-top:10px}
+  .dots-row i{width:9px;height:9px;border-radius:2px;background:var(--g2)}
+  .dots-row i.off{background:var(--danger)}
+
+  /* ── 区块标题 ── */
+  .sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .sec-head h3{font-size:13px;font-weight:600;letter-spacing:-.01em}
+  .sec-head .en{
+    font-family:var(--mono);font-size:10px;color:var(--muted-foreground);
+    letter-spacing:.14em;text-transform:uppercase;
+  }
+  .sec-head .rule{flex:1;height:1px;background:var(--border)}
+  .sec-head .note{font-size:12px;color:var(--muted-foreground)}
+
+  /* ── 海外渠道卡片矩阵（单色徽标）── */
+  .matrix{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  .ch{
+    background:var(--background);border:1px solid var(--border);border-radius:12px;
+    padding:14px 14px 13px;display:grid;gap:9px;
+    transition:border-color .2s;
+  }
+  .ch:hover{border-color:var(--input)}
+  .ch .top{display:flex;align-items:center;gap:8px}
+  .ch .badge{
+    width:22px;height:22px;border-radius:6px;flex:none;display:grid;place-items:center;
+    font-family:var(--mono);font-size:11px;font-weight:500;
+    color:var(--foreground);background:var(--muted);border:1px solid var(--input);
+  }
+  .ch .name{font-size:12.5px;font-weight:500;color:var(--foreground)}
+  .ch .state{
+    margin-left:auto;font-size:10px;border-radius:999px;padding:2px 8px;
+    font-family:var(--mono);letter-spacing:.03em;
+    display:inline-flex;align-items:center;gap:5px;
+  }
+  .ch .state .sd{width:5px;height:5px;border-radius:50%}
+  .state.on{color:var(--muted-foreground);background:var(--muted);border:1px solid var(--border)}
+  .state.on .sd{background:var(--success)}
+  .state.off{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent)}
+  .state.off .sd{background:var(--danger)}
+  .ch .sessions{
+    font-family:var(--mono);font-size:24px;font-weight:600;
+    font-variant-numeric:tabular-nums;color:var(--foreground);
+  }
+  .ch .sessions small{font-size:10.5px;color:var(--muted-foreground);font-weight:400;font-family:var(--sans);margin-left:4px}
+  .ch .live{font-size:10.5px;color:var(--muted-foreground);display:flex;align-items:center;gap:6px}
+  .ch .live .ld{width:5px;height:5px;border-radius:50%;background:var(--g2);flex:none}
+  .ch .live.mute{color:var(--g3)}
+  .ch .live.mute .ld{background:var(--g4)}
+  /* 成功/失败堆叠条：成功=中性灰白，失败=danger（语义色仅表异常） */
+  .bar{height:5px;border-radius:3px;background:var(--g5);overflow:hidden;display:flex}
+  .bar .s{background:var(--g2);animation:growW .8s cubic-bezier(.22,1,.36,1) both;transform-origin:left}
+  .bar .f{background:var(--danger)}
+  .ch .rate{display:flex;align-items:baseline;gap:6px;font-family:var(--mono);font-size:11px}
+  .ch .rate b{font-weight:500}
+  .rate.g{color:var(--success)}.rate.w{color:var(--warning)}.rate.r{color:var(--danger)}
+  .ch .rate span{color:var(--g3);font-size:10px}
+  .ch.down{opacity:.55}
+
+  /* ── 7 日健康度 + 每日趋势 ── */
+  .duo{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;align-items:stretch}
+  .health{background:var(--background);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+  .h-row{
+    display:grid;grid-template-columns:96px 52px 1fr 58px;gap:12px;align-items:center;
+    padding:7px 0;font-size:12px;
+  }
+  .h-row + .h-row{border-top:1px solid var(--border)}
+  .h-row .nm{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--foreground)}
+  .h-row .nm i{width:8px;height:8px;border-radius:2px;background:var(--g3);flex:none}
+  .h-row.overseas .nm i{background:var(--g2)}
+  .h-row .cnt{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--muted-foreground);font-size:11.5px}
+  .h-row .bar{border-radius:3px}
+  .h-row .pct{font-family:var(--mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
+  .daily{background:var(--background);border:1px solid var(--border);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column}
+  .daily .title{font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;color:var(--foreground)}
+  .daily .title span{font-family:var(--mono);font-size:10px;color:var(--muted-foreground);font-weight:400;letter-spacing:.1em}
+  .chart{flex:1;display:flex;align-items:flex-end;gap:10px;margin-top:14px;min-height:120px}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .col .v{font-family:var(--mono);font-size:10px;color:var(--muted-foreground)}
+  .col .stick{
+    width:100%;max-width:26px;border-radius:3px 3px 2px 2px;
+    background:var(--g4);
+    animation:growBar .8s cubic-bezier(.22,1,.36,1) both;transform-origin:bottom;
+  }
+  .col.today .stick{background:var(--primary)}
+  .col.today .v{color:var(--foreground)}
+  .col .d{font-family:var(--mono);font-size:9.5px;color:var(--g3)}
+  .col.today .d{color:var(--muted-foreground)}
+
+  /* ── 底注 ── */
+  .panel-foot{
+    display:flex;align-items:center;gap:10px;
+    padding:12px 24px;border-top:1px solid var(--border);
+    font-family:var(--mono);font-size:10.5px;color:var(--g3);letter-spacing:.02em;
+    background:var(--background);
+  }
+  .panel-foot .sep{flex:1}
+  .panel-foot b{color:var(--muted-foreground);font-weight:400}
+
+  /* ── 动效（克制：仅入场淡入 + 数据条生长）── */
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes growW{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes growBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  .rise{animation:rise .5s cubic-bezier(.22,1,.36,1) both}
+  .d1{animation-delay:.05s}.d2{animation-delay:.1s}.d3{animation-delay:.15s}.d4{animation-delay:.2s}.d5{animation-delay:.25s}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media (max-width:1080px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .matrix{grid-template-columns:repeat(2,1fr)}
+    .duo{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="panel">
+
+    <!-- ═══ 头部 ═══ -->
+    <header class="head">
+      <div class="icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </div>
+      <div>
+        <h2>渠道会话洞察</h2>
+        <div class="sub">Channel Session Insights · OpenClaw Gateway</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="pill"><span class="dot"></span>网关在线</span>
+      <span class="pill mono">生成于 19:32:05</span>
+      <div class="range"><span>24h</span><span class="on">7d</span><span>30d</span></div>
+    </header>
+
+    <div class="panel-body">
+
+      <!-- ═══ KPI 概览（MetricCard 语义）═══ -->
+      <section class="kpis">
+        <div class="kpi rise">
+          <div class="label">投递会话总数 · TOTAL SESSIONS</div>
+          <div class="value">47</div>
+          <div class="foot"><span class="delta">▲ +6</span>较上周</div>
+        </div>
+        <div class="kpi rise d1">
+          <div class="label">活跃会话 · ACTIVE</div>
+          <div class="value">12</div>
+          <div class="foot">占比 25.5% 保持活跃</div>
+          <div class="ring-wrap"><div class="ring"><i>25%</i></div></div>
+        </div>
+        <div class="kpi rise d2">
+          <div class="label">在线渠道 · CONNECTED</div>
+          <div class="value">8 <small>/ 9</small></div>
+          <div class="foot"><span class="delta warn">line 离线</span></div>
+          <div class="dots-row">
+            <i></i><i></i><i></i><i></i><i class="off"></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <div class="kpi rise d3">
+          <div class="label">7 日执行事件 · EVENTS</div>
+          <div class="value">394</div>
+          <div class="foot">成功率 <span class="delta">92.6%</span></div>
+          <div class="spark">
+            <b style="height:53%"></b><b style="height:72%;animation-delay:.05s"></b>
+            <b style="height:85%;animation-delay:.1s"></b><b style="height:65%;animation-delay:.15s"></b>
+            <b style="height:81%;animation-delay:.2s"></b><b style="height:92%;animation-delay:.25s"></b>
+            <b style="height:100%;animation-delay:.3s"></b>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ 海外渠道 IM 矩阵 ═══ -->
+      <section>
+        <div class="sec-head">
+          <h3>海外渠道 IM</h3><span class="en">Overseas IM</span>
+          <div class="rule"></div>
+          <span class="note">按优先级置顶 · 会话数 / 最近投递 / 7 日成功率</span>
+        </div>
+        <div class="matrix">
+
+          <div class="ch rise d1">
+            <div class="top"><span class="badge">T</span><span class="name">Telegram</span><span class="state on"><span class="sd"></span>在线</span></div>
+            <div class="sessions">14<small>会话 · 活跃 5</small></div>
+            <div class="live"><span class="ld"></span>2 分钟前投递</div>
+            <div class="bar"><span class="s" style="width:96.9%"></span><span class="f" style="width:3.1%"></span></div>
+            <div class="rate rate-g"><b>96.9%</b><span>128 次 / 失败 4</span></div>
+          </div>
+
+          <div class="ch rise d2">
+            <div class="top"><span class="badge">W</span><span class="name">WhatsApp</span><span class="state on"><span class="sd"></span>在线</span></div>
+            <div class="sessions">9<small>会话 · 活跃 3</small></div>
+            <div class="live"><span class="ld"></span>11 分钟前投递</div>
+            <div class="bar"><span class="s" style="width:95.3%"></span><span class="f" style="width:4.7%"></span></div>
+            <div class="rate rate-g"><b>95.3%</b><span>86 次 / 失败 4</span></div>
+          </div>
+
+          <div class="ch rise d3">
+            <div class="top"><span class="badge">D</span><span class="name">Discord</span><span class="state on"><span class="sd"></span>在线</span></div>
+            <div class="sessions">8<small>会话 · 活跃 2</small></div>
+            <div class="live"><span class="ld"></span>26 分钟前投递</div>
+            <div class="bar"><span class="s" style="width:95.3%"></span><span class="f" style="width:4.7%"></span></div>
+            <div class="rate rate-g"><b>95.3%</b><span>64 次 / 失败 3</span></div>
+          </div>
+
+          <div class="ch rise d4">
+            <div class="top"><span class="badge">S</span><span class="name">Slack</span><span class="state on"><span class="sd"></span>在线</span></div>
+            <div class="sessions">6<small>会话 · 活跃 1</small></div>
+            <div class="live"><span class="ld"></span>1 小时前投递</div>
+            <div class="bar"><span class="s" style="width:95.2%"></span><span class="f" style="width:4.8%"></span></div>
+            <div class="rate rate-g"><b>95.2%</b><span>42 次 / 失败 2</span></div>
+          </div>
+
+          <div class="ch down rise d5">
+            <div class="top"><span class="badge">L</span><span class="name">LINE</span><span class="state off"><span class="sd"></span>离线</span></div>
+            <div class="sessions">4<small>会话 · 活跃 0</small></div>
+            <div class="live mute"><span class="ld"></span>2 天前投递</div>
+            <div class="bar"><span class="s" style="width:50%"></span><span class="f" style="width:50%"></span></div>
+            <div class="rate rate-r"><b>50.0%</b><span>18 次 / 失败 9</span></div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ═══ 7 日健康度 + 每日趋势 ═══ -->
+      <section class="duo">
+        <div class="health rise d2">
+          <div class="sec-head" style="margin-bottom:6px">
+            <h3>近 7 天执行健康度</h3><span class="en">All Channels</span>
+            <div class="rule"></div>
+            <span class="note">≥90 优 · ≥60 警 · &lt;60 危</span>
+          </div>
+
+          <div class="h-row overseas"><span class="nm"><i></i>Telegram</span><span class="cnt">128</span><div class="bar"><span class="s" style="width:96.9%"></span><span class="f" style="width:3.1%"></span></div><span class="pct rate-g">96.9%</span></div>
+          <div class="h-row overseas"><span class="nm"><i></i>WhatsApp</span><span class="cnt">86</span><div class="bar"><span class="s" style="width:95.3%"></span><span class="f" style="width:4.7%"></span></div><span class="pct rate-g">95.3%</span></div>
+          <div class="h-row overseas"><span class="nm"><i></i>Discord</span><span class="cnt">64</span><div class="bar"><span class="s" style="width:95.3%"></span><span class="f" style="width:4.7%"></span></div><span class="pct rate-g">95.3%</span></div>
+          <div class="h-row overseas"><span class="nm"><i></i>Slack</span><span class="cnt">42</span><div class="bar"><span class="s" style="width:95.2%"></span><span class="f" style="width:4.8%"></span></div><span class="pct rate-g">95.2%</span></div>
+          <div class="h-row overseas"><span class="nm"><i></i>LINE</span><span class="cnt">18</span><div class="bar"><span class="s" style="width:50%"></span><span class="f" style="width:50%"></span></div><span class="pct rate-r">50.0%</span></div>
+          <div class="h-row"><span class="nm"><i></i>Email</span><span class="cnt">31</span><div class="bar"><span class="s" style="width:77.4%"></span><span class="f" style="width:22.6%"></span></div><span class="pct rate-w">77.4%</span></div>
+          <div class="h-row"><span class="nm"><i></i>飞书</span><span class="cnt">12</span><div class="bar"><span class="s" style="width:100%"></span></div><span class="pct rate-g">100%</span></div>
+          <div class="h-row"><span class="nm"><i></i>企业微信</span><span class="cnt">8</span><div class="bar"><span class="s" style="width:100%"></span></div><span class="pct rate-g">100%</span></div>
+          <div class="h-row"><span class="nm"><i></i>Webhook</span><span class="cnt">5</span><div class="bar"><span class="s" style="width:100%"></span></div><span class="pct rate-g">100%</span></div>
+        </div>
+
+        <div class="daily rise d3">
+          <div class="title">每日执行量 <span>DAILY EVENTS · 7D</span></div>
+          <div class="chart">
+            <div class="col"><span class="v">38</span><span class="stick" style="height:38%;animation-delay:.05s"></span><span class="d">08-26</span></div>
+            <div class="col"><span class="v">52</span><span class="stick" style="height:52%;animation-delay:.12s"></span><span class="d">08-27</span></div>
+            <div class="col"><span class="v">61</span><span class="stick" style="height:61%;animation-delay:.19s"></span><span class="d">08-28</span></div>
+            <div class="col"><span class="v">47</span><span class="stick" style="height:47%;animation-delay:.26s"></span><span class="d">08-29</span></div>
+            <div class="col"><span class="v">58</span><span class="stick" style="height:58%;animation-delay:.33s"></span><span class="d">08-30</span></div>
+            <div class="col"><span class="v">66</span><span class="stick" style="height:66%;animation-delay:.4s"></span><span class="d">08-31</span></div>
+            <div class="col today"><span class="v">72</span><span class="stick" style="height:72%;animation-delay:.47s"></span><span class="d">09-01</span></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ═══ 底注 ═══ -->
+    <footer class="panel-foot">
+      <span>DATA <b>/api/openclaw/channels/insights</b></span>
+      <span>SOURCE <b>gateway.status + openClawDeliverySession + executionEvent(7d)</b></span>
+      <span class="sep"></span>
+      <span>网关不可达时 KPI 降级为本地数据，标签切换为「网关不可达（以下为本地数据）」</span>
+    </footer>
+
+  </div>
+</div>
+</body>
+</html>

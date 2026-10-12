@@ -27,7 +27,7 @@ import type {
   EvaluationTrigger,
   AnalysisTrace,
   ProposalSummary,
-} from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
 
 import {
   loadEvalWindowLogs,
@@ -66,7 +66,7 @@ const defaultDeps: HarnessEvalDeps = {
  * 执行一次 Harness 评估。
  *
  * @param triggeredBy 触发来源：auto（定时/cron）| manual（人工触发）
- * @param workspaceId 工作空间 ID（默认 "default"）
+ * @param workspaceId 工作空间 ID（必填，调用方显式提供，禁止默认值）
  * @param deps 可注入依赖（默认使用真实 Prisma / selectModel / analyzeHarnessLogs），供测试 mock
  */
 export async function runHarnessEvaluation(
@@ -198,8 +198,9 @@ export async function runHarnessEvaluation(
   let memoryContext: string | undefined = undefined
   try {
     const stats = await getBrainStats(workspaceId)
+    // P1-8 修复: stats.hitRate 已是 0-100 范围,旧代码 *100 导致显示 8800% 的 BUG
     memoryContext = `智慧大脑记忆状态快照：
-- 记忆检索命中率：${(stats.hitRate * 100).toFixed(1)}%
+- 记忆检索命中率：${stats.hitRate.toFixed(1)}%
 - 节省 Token 数：${stats.tokensSaved}
 - 发现的知识缺口（盲区）：
 ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] ${g.description} (建议: ${g.suggestedAction})`).join("\n")}`
@@ -320,8 +321,8 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     proposalId: created.proposalId,
     workspaceId: created.workspaceId,
     triggeredBy: created.triggeredBy as "auto" | "manual",
-    triggerReason: created.triggerReason,
-    problemStatement: created.problemStatement,
+    triggerReason: created.triggerReason ?? "",
+    problemStatement: created.problemStatement ?? "",
     evidence: created.evidence as string[],
     proposedChange: {
       targetComponent: createdPropChange.targetComponent as TargetComponent,
@@ -332,7 +333,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     requiresHumanApproval: created.requiresHumanApproval as true,
     estimatedImpact: created.estimatedImpact,
     affectedAgents: created.affectedAgents as string[],
-    rollbackPlan: created.rollbackPlan,
+    rollbackPlan: created.rollbackPlan ?? "",
     status: created.status as ProposalStatus,
     createdAt: created.createdAt.toISOString(),
     reviewedBy: created.reviewedBy ?? undefined,

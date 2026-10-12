@@ -1,20 +1,21 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const TAGLINES = [
-  "可规划 · 可执行 · 可记忆",
-  "可治理 · 可审计 · 可回滚",
-  "可进化 · 可按行业装配",
+  "Every AI Action, Accounted For.",
+  "每一次AI行动，皆可追溯。",
+  "可规划 · 可执行 · 可治理 · 可回滚",
 ]
 
 const FLOW_STEPS = [
-  { label: "意图解析", color: "#F5A623", domain: "Hermes" },
-  { label: "Workflow 编排", color: "#F5A623", domain: "Hermes" },
-  { label: "OpenClaw 执行", color: "#00B4D8", domain: "OpenClaw" },
-  { label: "ActionReceipt", color: "#00B4D8", domain: "OpenClaw" },
-  { label: "AuditLog", color: "#A78BFA", domain: "Governance" },
-  { label: "进化提案", color: "#F5A623", domain: "Hermes" },
+  { label: "意图解析", color: "var(--brand)", domain: BRAND.controlPlane },
+  { label: "Workflow 编排", color: "var(--brand)", domain: BRAND.controlPlane },
+  { label: "ORRIX Edge 执行", color: "var(--chart-2)", domain: BRAND.executionPlane },
+  { label: "ActionReceipt", color: "var(--chart-2)", domain: BRAND.executionPlane },
+  { label: "AuditLog", color: "var(--chart-3)", domain: "Governance" },
+  { label: "进化提案", color: "var(--brand)", domain: BRAND.controlPlane },
 ]
 
 export function HeroSection() {
@@ -88,7 +89,7 @@ export function HeroSection() {
           inset: 0,
           pointerEvents: "none",
           backgroundImage:
-            "linear-gradient(rgba(245,166,35,.04) 1px, transparent 1px), linear-gradient(rgba(245,166,35,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(245,166,35,.04) 1px, transparent 1px)",
+            "linear-gradient(color-mix(in srgb, var(--brand) 4%, transparent) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--brand) 4%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--brand) 4%, transparent) 1px, transparent 1px)",
           backgroundSize: "60px 60px",
         }}
       />
@@ -102,7 +103,7 @@ export function HeroSection() {
           transform: "translate(-50%, -50%)",
           width: 700,
           height: 700,
-          background: "radial-gradient(circle, rgba(245,166,35,.10) 0%, transparent 70%)",
+          background: "radial-gradient(circle, color-mix(in srgb, var(--brand) 10%, transparent) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -118,36 +119,35 @@ export function HeroSection() {
         {/* Badge — matches .hero-badge */}
         <div
           data-testid="hero-badge"
+          className="text-brand rounded-full"
           style={{
             display: "inline-flex",
             alignItems: "center",
             gap: 8,
-            border: "1px solid rgba(245,166,35,.35)",
-            background: "rgba(245,166,35,.10)",
-            color: "#F5A623",
+            border: "1px solid color-mix(in srgb, var(--brand) 35%, transparent)",
+            background: "color-mix(in srgb, var(--brand) 10%, transparent)",
             fontSize: "0.75rem",
             fontWeight: 600,
             padding: "6px 16px",
-            borderRadius: 99,
             marginBottom: 24,
             letterSpacing: ".04em",
           }}
         >
           <span
+            className="bg-brand rounded-full"
             style={{
               width: 6,
               height: 6,
-              borderRadius: "50%",
-              background: "#F5A623",
               animation: "pulse 1.5s ease-in-out infinite",
             }}
           />
-          V2.20.11-beta &middot; 内测中
+          {BRAND.displayVersion} &middot; 内测中
         </div>
 
         {/* 主标题 — matches .hero-title */}
         <h1
           data-testid="hero-title"
+          className="text-foreground"
           style={{
             fontSize: "clamp(2.4rem, 5.5vw, 4.5rem)",
             fontWeight: 900,
@@ -158,15 +158,15 @@ export function HeroSection() {
         >
           你的企业不缺 AI，
           <br />
-          <span style={{ color: "#F5A623" }}>缺的是能被治理的 AI 系统。</span>
+          <span className="text-brand">缺的是能被治理的 AI 系统。</span>
         </h1>
 
         {/* 轮播副标题 — matches .hero-tagline */}
         <p
           data-testid="hero-tagline"
+          className="text-muted-foreground"
           style={{
             fontSize: "clamp(1rem, 2vw, 1.4rem)",
-            color: "rgba(255,255,255,.6)",
             marginBottom: 40,
             minHeight: "2rem",
             transition: "opacity .4s",
@@ -189,13 +189,10 @@ export function HeroSection() {
           <a
             href="#cta"
             data-testid="hero-cta-primary"
-            className="btn-primary"
+            className="btn-primary bg-brand text-brand-foreground hover:bg-brand-muted rounded-lg"
             style={{
-              background: "#F5A623",
-              color: "#000",
               fontWeight: 800,
               padding: "16px 36px",
-              borderRadius: 14,
               fontSize: "1rem",
               textDecoration: "none",
               transition: "background .2s, transform .15s",
@@ -204,11 +201,9 @@ export function HeroSection() {
               gap: 8,
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = "#e8961a"
               e.currentTarget.style.transform = "scale(1.04)"
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = "#F5A623"
               e.currentTarget.style.transform = "scale(1)"
             }}
           >
@@ -217,23 +212,20 @@ export function HeroSection() {
           <a
             href="#architecture"
             data-testid="hero-cta-secondary"
-            className="btn-secondary"
+            className="btn-secondary border border-border text-muted-foreground rounded-lg"
             style={{
-              border: "1px solid rgba(255,255,255,.2)",
-              color: "rgba(255,255,255,.8)",
               padding: "16px 36px",
-              borderRadius: 14,
               fontSize: "1rem",
               textDecoration: "none",
               transition: "border-color .2s, color .2s",
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = "rgba(255,255,255,.4)"
-              e.currentTarget.style.color = "#fff"
+              e.currentTarget.style.borderColor = "color-mix(in srgb, var(--foreground) 40%, transparent)"
+              e.currentTarget.style.color = "var(--foreground)"
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "rgba(255,255,255,.2)"
-              e.currentTarget.style.color = "rgba(255,255,255,.8)"
+              e.currentTarget.style.borderColor = "var(--border)"
+              e.currentTarget.style.color = "var(--muted-foreground)"
             }}
           >
             查看三域架构
@@ -259,7 +251,7 @@ export function HeroSection() {
                 {i > 0 && (
                   <span
                     style={{
-                      color: i - 1 < activeStep ? "#F5A623" : "rgba(255,255,255,.15)",
+                      color: i - 1 < activeStep ? "var(--brand)" : "color-mix(in srgb, var(--foreground) 15%, transparent)",
                       fontSize: "0.9rem",
                       transition: "color .5s",
                       userSelect: "none",
@@ -270,17 +262,17 @@ export function HeroSection() {
                 )}
                 <div
                   data-testid="flow-step"
+                  className="rounded-md"
                   style={{
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "center",
                     gap: 3,
-                    border: `1px solid ${isActive ? step.color : "rgba(255,255,255,.1)"}`,
-                    borderRadius: 10,
+                    border: `1px solid ${isActive ? step.color : "var(--border)"}`,
                     padding: "8px 14px",
                     fontSize: "0.75rem",
-                    backgroundColor: isActive ? `${step.color}1A` : "transparent",
-                    color: isActive ? step.color : "rgba(255,255,255,.25)",
+                    backgroundColor: isActive ? `color-mix(in srgb, ${step.color} 10%, transparent)` : "transparent",
+                    color: isActive ? step.color : "color-mix(in srgb, var(--foreground) 25%, transparent)",
                     transition: "all .5s ease",
                   }}
                 >
@@ -301,7 +293,7 @@ export function HeroSection() {
             justifyContent: "center",
             gap: "8px 32px",
             fontSize: "0.85rem",
-            color: "rgba(255,255,255,.25)",
+            color: "color-mix(in srgb, var(--foreground) 25%, transparent)",
           }}
         >
           <span>三域架构</span>

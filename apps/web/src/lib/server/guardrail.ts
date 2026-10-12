@@ -11,10 +11,10 @@
 import { actorFromSession } from "@/lib/server/audit"
 import { resolveAutomationLevel } from "@/types"
 import type { RiskLevel, AutomationLevel } from "@/types"
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import { withTraceStep } from "./reasoning-trace"
 import { logger } from "@/lib/logger"
-import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import type { ReasoningTrace } from "@orrix/agent-os/event-contracts"
 import { HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "./approval"
 
 export interface GuardrailPass {
@@ -85,6 +85,17 @@ export interface AutomationGateInput {
   confirmed: boolean
   /** 动作名称，用于错误消息（如 "批准"、"回滚"） */
   actionName: string
+  /**
+   * AI 安全机制评估通过的放行令牌（仅对 L3 有效，L4 仍硬拒绝）。
+   * 当 ai-safety 模块评估 verdict='auto-approved' 时，L3 操作可跳过二次确认。
+   * 安全保障：L4/critical 由 checkAutomationGate 的 L4 硬拒绝 + ai-safety 模块双重拦截。
+   */
+  aiSafetyOverride?: {
+    verdict: 'auto-approved'
+    reason: string
+    assessedAt: string
+    assessor: string
+  }
 }
 
 /**
@@ -142,8 +153,9 @@ export async function checkAutomationGate(
         }
       }
 
-      // L3：高风险，须显式二次确认
-      if (level === "L3" && !input.confirmed) {
+      // L3：高风险，须显式二次确认（或 AI 安全机制放行）
+      // 注：aiSafetyOverride 仅对 L3 有效；L4 在上方已被硬拒绝，不会走到这里
+      if (level === "L3" && !input.confirmed && !input.aiSafetyOverride) {
         step._pendingUpdate = {
           status: 'blocked',
           blockedReason: "L3 高风险操作，需二次确认",
@@ -188,7 +200,7 @@ export async function validateTaskAutomationLevel(
   const { GuardrailViolationError } = await import("./exceptions")
   const crypto = await import("crypto")
 
-  const workspaceId = envelope.workspaceId || "default"
+  const workspaceId = envelope.workspaceId
   
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
@@ -211,7 +223,7 @@ export async function validateTaskAutomationLevel(
           taskId: envelope.taskId,
           workflowRunId: envelope.workflowRunId,
           workspaceId: envelope.workspaceId,
-          triggerReason: 'risk.level.high',
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel: envelope.riskLevel,
           automationLevel: envelope.automationLevel ?? 'L3',
           actionSummary: `高危动作被护栏拦截，等待人工审批：${envelope.actionType}`,

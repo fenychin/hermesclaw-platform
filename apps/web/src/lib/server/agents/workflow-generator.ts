@@ -28,7 +28,7 @@ import {
   callDeepSeekJson,
 } from "@/lib/server/llm-provider"
 import type { WorkflowNode, WorkflowEdge } from "@/lib/server/workflow/dag-types"
-import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk"
+import { loadIndustryPrompt } from "@orrix/agent-os/sdk"
 
 // ---- 类型定义 ----
 
@@ -57,8 +57,8 @@ export interface WorkflowGenerateInput {
   industryContext: string
   /** 当前操作者，默认为 "system" */
   actor?: string
-  /** 工作空间 ID，默认为 "default" */
-  workspaceId?: string
+  /** 工作空间 ID（必填；default workspace 已退役，缺失即抛错） */
+  workspaceId: string
   /** 预生成的工作流 ID */
   workflowId?: string
 }
@@ -114,7 +114,7 @@ function buildSystemPrompt(packId?: string): string {
     }
   }
 
-  return `你是 HermesClaw-v2 的 WorkflowGenerator 引擎。
+  return `你是 ORRIX 的 WorkflowGenerator 引擎。
 你的职责是将用户的自然语言业务意图，转化为结构化的 DAG（有向无环图）工作流定义。
 
 ${industryTemplate}
@@ -419,12 +419,17 @@ export async function generateWorkflow(
     })
   }
 
+  // 2026-09-03 default workspace 退役：workspaceId 必填，不再提供共享 default 兜底
+  if (!input.workspaceId) {
+    throw new Error("WorkflowGenerator: workspaceId 为必填（default workspace 已退役）")
+  }
+
   // 写入 DB：状态为 'draft'（符合 AGENTS.md L3 约束，不可直接执行）
   const workflowId = input.workflowId ?? crypto.randomUUID()
   const created = await prisma.workflow.create({
     data: {
       id: workflowId,
-      workspaceId: input.workspaceId ?? "default",
+      workspaceId: input.workspaceId,
       name: workflowName,
       description: JSON.stringify(schema.metadata),
       status: "draft",

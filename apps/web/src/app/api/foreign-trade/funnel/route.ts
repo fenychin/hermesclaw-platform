@@ -1,11 +1,12 @@
 import { withRBAC } from "@/lib/server/api-handler"; import { prisma } from "@/lib/prisma"
+import type { WorkspaceContext } from "@/lib/workspace"
 
 /**
  * 外贸转化漏斗 API
  * v3.40 — P1-2 修复：O(n²) 嵌套循环改用 Map 预索引 O(n+m)
  */
 
-export const GET = withRBAC(async (request: any, ctx: any) => {
+export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const wsId = ctx.workspaceId;
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
 
@@ -21,9 +22,9 @@ export const GET = withRBAC(async (request: any, ctx: any) => {
 
   // ↓ O(n+m)：用 Map/Set 预索引代替嵌套循环
   // quotationMap: projectId → quotation[] 快速查找
-  const quotationByProject = new Map<string, any[]>();
+  const quotationByProject = new Map<string, (typeof quotations)[number][]>();
   for (const q of quotations) {
-    const arr = quotationByProject.get(q.projectId) || [];
+    const arr: (typeof quotations)[number][] = quotationByProject.get(q.projectId) || [];
     arr.push(q);
     quotationByProject.set(q.projectId, arr);
   }
@@ -41,7 +42,7 @@ export const GET = withRBAC(async (request: any, ctx: any) => {
   }
 
   // 成交订单数：有 accepted 状态的报价
-  const acceptedProjectIds = new Set(acceptedQuotes.map((q: any) => q.projectId));
+  const acceptedProjectIds = new Set(acceptedQuotes.map((q) => q.projectId));
   const orderCount = acceptedProjectIds.size;
 
   // 漏斗各阶段（确保递减，防止数据不一致导致倒挂）
@@ -61,7 +62,7 @@ export const GET = withRBAC(async (request: any, ctx: any) => {
   // ↓ P1-2 修复：汇率表预索引为 Map，O(1) 查找替代 O(n) find
   const rateMap = new Map<string, number>();
   for (const r of exRates) {
-    rateMap.set((r as any).pair, (r as any).value);
+    rateMap.set(r.pair, r.value);
   }
   const defaultUSD = rateMap.get("USD/CNY") ?? 7.25;
   const defaultEUR = rateMap.get("EUR/CNY") ?? 7.88;

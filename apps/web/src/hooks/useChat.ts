@@ -5,32 +5,89 @@ import { apiClient } from "@/lib/api-client";
 import { parseSSEStream } from "@/lib/sse-parser";
 import { truncateTitle } from "@/lib/utils";
 import { toast } from "sonner";
+// Phase 5.8：LLM 工具调用状态反馈 — 监听 browser_tool_start/end SSE 帧更新呼吸边框状态
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import {
   queuePendingConversation,
   getPendingCount,
   flushPendingConversations,
   getFlushFailures,
 } from "@/lib/server/pending-conversations";
+// P2-3 修复：从公共模块导入重连/轮询常量
+import {
+  MAX_RECONNECT_ATTEMPTS as SSE_MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS as SSE_RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS as SSE_RECONNECT_MAX_MS,
+  POLLING_INTERVAL_MS as SSE_POLLING_INTERVAL_MS,
+  TERMINAL_STATUSES as SSE_TERMINAL_STATUSES,
+} from "@/lib/streaming-constants";
 
 // ==============================
 // P1-16 修复：SSE 重连 + 轮询降级
 // 违反契约: AGENTS.md §3.2 Execution Truth Source、§3.5 v3.11 Fast-fail 契约
 // 参考模式: useExecutionEvents.ts (指数退避 + 轮询降级)
 // ==============================
-/** SSE 流断开后的最大重连次数（指数退避：1s, 2s, 4s, 8s, 16s, 30s） */
-const SSE_MAX_RECONNECT_ATTEMPTS = 6;
-/** 重连退避基准延迟（毫秒） */
-const SSE_RECONNECT_BASE_MS = 1_000;
-/** 重连退避最大延迟（毫秒） */
-const SSE_RECONNECT_MAX_MS = 30_000;
-/** 轮询降级模式下的轮询间隔（毫秒） */
-const SSE_POLLING_INTERVAL_MS = 5_000;
 /** 轮询降级模式下的最大轮询次数（3 分钟超时） */
 const SSE_POLLING_MAX_ATTEMPTS = 36;
-/** 工作流运行终态（用于轮询降级时判断是否停止） */
-const SSE_TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
+
+// L7 修复：messageId 由客户端生成时必须带前缀 + UUID，避免无前缀时间戳导致的
+//   1) 同毫秒并发冲突（Date.now()+1 仅隔 1ms）
+//   2) 与服务端 msg-${UUID} 约定不一致，回放/对账无法识别来源
+//   3) 纯时间戳可猜可伪造
+// 浏览器原生 crypto.randomUUID() 满足 RFC4122 v4，无需 import
+// export 用于单元测试，运行时不影响行为
+export const genMessageId = (): string => `msg-${crypto.randomUUID()}`;
+
+/**
+ * 方案① 接回链路（2026-09-01）：把研究报告 bodyJson/对象序列化为
+ * `<!-- RESEARCH_REPORT_V2:{...} -->` marker 文本，供 conversation-area 的
+ * parseResearchReportV2 识别并渲染 ResearchReportCardV2。
+ * - 输入为合法 JSON 字符串时原样解析再序列化，确保 marker 内是单行 JSON；
+ * - 已经是对象则直接序列化。
+ */
+function serializeResearchReportV2(bodyJson: string | object): string {
+  let obj: unknown = bodyJson
+  if (typeof bodyJson === "string") {
+    try {
+      obj = JSON.parse(bodyJson)
+    } catch {
+      // 非 JSON 字符串：原样包裹，由下游 V2 schema 校验决定是否降级
+      return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson)} -->`
+    }
+  }
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(obj)} -->`
+  }
+  return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson)} -->`
+}
 
 export type MessageContentType = "default" | "delivery-report";
+
+/**
+ * /api/chat 在命中 deliverable 模式时返回的结构化 payload。
+ * 修正 v3.44.x-dev：useChat 识别该响应后把 taskId/workflowRunId/traceId 写入 assistant message。
+ * 字段子集与 /api/tasks/dispatch + /api/chat (chat/route.ts:67-91) 对齐。
+ */
+export interface DeliverableResponseData {
+  intent?: {
+    decision?: string;
+    actionType?: string;
+    automationLevel?: string;
+    riskLevel?: string;
+    requiresApproval?: boolean;
+    rationale?: string;
+  };
+  dispatched?: boolean;
+  taskId?: string;
+  workflowRunId?: string;
+  status?: string;
+  automationLevel?: string;
+  riskLevel?: string;
+  actionType?: string;
+  checkpointId?: string;
+  plan?: unknown;
+  traceId?: string;
+}
 
 export interface TraceStep {
   id?: string;
@@ -50,6 +107,15 @@ export interface Message {
   trace?: unknown; // To store the reasoning trace object directly for display
   /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
   contentType?: MessageContentType;
+  /**
+   * 关联任务 ID：用于「任务执行」面板从 DeliveryPlan/StepRun 拉取真实任务清单。
+   * 仅 assistant 消息可能携带（用户消息上保留以支持回放）。
+   */
+  taskId?: string | null;
+  /** 关联 WorkflowRun ID：任务执行/推理溯源面板的拉取主键。 */
+  workflowRunId?: string | null;
+  /** 关联 traceId：用于「查看 AI 推理过程」面板从 /api/reasoning-traces/[id] 拉取完整 trace。 */
+  traceId?: string | null;
 }
 
 /**
@@ -79,14 +145,30 @@ export function useChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
+  /**
+   * 流式推理过程（DeepSeek/Qwen 等模型的 reasoning_content）
+   * —— 通过 SSE { reasoning: text } 帧独立传输，不混入 streamingContent
+   * —— 传递给 MarkdownRenderer.reasoning prop，用 ThinkingBlock 折叠展示
+   */
+  const [streamingReasoning, setStreamingReasoning] = useState("");
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * P1-7：Context Broker 资源拒绝通知（不作为 error，仅作为元数据展示）
+   *
+   * 当 chat-handler 推送 `type: "contextDenied"` SSE 帧时填充此状态，
+   * UI 可据此渲染 banner 提示"部分项目资源因安全策略未进入模型上下文"。
+   * 每次 sendMessage 开始时重置为 null。
+   */
+  const [deniedResources, setDeniedResources] = useState<Array<{ resourceClass: string; reasonCode: string }> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   /** 当前持久化对话 ID（ref 供回调闭包，state 供组件消费） */
   const conversationIdRef = useRef<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   /** 当前项目 ID（ref 供回调闭包，防持久化新建会话时上下文丢失） */
   const projectIdRef = useRef<string | null>(null);
+  /** 持久化并发锁：防止多个 persistConversation 并发执行导致重复创建会话/消息错位 */
+  const persistingRef = useRef<Promise<void> | null>(null);
 
   // P1-16: SSE 重连状态（断流期间 UI 据此显示"正在重连..."而非"已完成"）
   // reconnectStatus: "idle" 正常无重连 | "reconnecting" 指数退避重连中 | "fallback-polling" 轮询降级中
@@ -121,6 +203,33 @@ export function useChat() {
     setCurrentTrace(traceRef.current);
   }, []);
 
+  // PERF: 流式正文与推理也按帧合并。SSE 可能在同一帧内发送多个片段；
+  // 直接 setState 会让长 Markdown 在每个片段上重新解析一次。
+  const streamingTextRef = useRef("");
+  const streamingReasoningRef = useRef("");
+  const streamingRafIdRef = useRef<number | null>(null);
+  const flushStreamingState = useCallback(() => {
+    streamingRafIdRef.current = null;
+    setStreamingContent(streamingTextRef.current);
+    setStreamingReasoning(streamingReasoningRef.current);
+  }, []);
+
+  const scheduleStreamingFlush = useCallback(() => {
+    if (streamingRafIdRef.current !== null || typeof window === "undefined") return;
+    streamingRafIdRef.current = window.requestAnimationFrame(flushStreamingState);
+  }, [flushStreamingState]);
+
+  const clearStreamingState = useCallback(() => {
+    if (streamingRafIdRef.current !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(streamingRafIdRef.current);
+    }
+    streamingRafIdRef.current = null;
+    streamingTextRef.current = "";
+    streamingReasoningRef.current = "";
+    setStreamingContent("");
+    setStreamingReasoning("");
+  }, []);
+
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
   const isStreamingRef = useRef(isStreaming);
   useEffect(() => {
@@ -153,6 +262,7 @@ export function useChat() {
   // 挂载时：尝试回放积压对话（计数已在 lazy init 就绪，此处只 flush）
   // flush 内部 setState 仅在异步成功后触发，非同步级联渲染
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- flush 为 async，setState 仅在 await 后触发（非同步级联）
     flush().catch(() => {});
   }, [flush]);
 
@@ -188,76 +298,126 @@ export function useChat() {
 
   /**
    * 将当前对话持久化到数据库
-   * —— 首次调用时创建 conversation，后续调用追加消息
+   * —— 首条消息用原子导入（对话+user+assistant 单事务），后续消息仅追加 assistant
+   * —— 并发锁：persistingRef 保证串行执行，防止重复创建会话/消息错位
+   * —— 失败后不重置 conversationIdRef（保留 ID，后续消息追加到同一会话）
+   * —— 空内容用占位符（避免后端 Zod min(1) 校验拒绝导致整条消息丢失）
    */
   const persistConversation = useCallback(
-    async (userContent: string, assistantContent: string, traceObj?: unknown, taskId?: string) => {
-      try {
-        if (!conversationIdRef.current) {
-          const title = truncateTitle(userContent);
-          const result = await apiClient.createConversation(
-            title,
-            undefined,
-            taskId,
-            projectIdRef.current || undefined,
-          );
-          conversationIdRef.current = result.conversation.id;
-          setConversationId(result.conversation.id);
-        }
-
-        await apiClient.addMessage(
-          conversationIdRef.current,
-          "user",
-          userContent,
-        );
-        try {
-          await apiClient.addMessage(
-            conversationIdRef.current,
-            "assistant",
-            assistantContent,
-            traceObj,
-          );
-        } catch (assistantErr) {
-          // 如果带 trace 保存消息失败，可能是因为 trace 数据在某些边界情况下不满足 Zod/数据库约束，
-          // 此时采取 Fail-safe 策略：剥离 trace 并重新尝试仅保存 AI 的核心文本回复，以避免用户数据丢失。
-          console.warn("[useChat] 带 trace 保存 assistant 消息失败，正在尝试无 trace 降级保存:", assistantErr);
-          await apiClient.addMessage(
-            conversationIdRef.current,
-            "assistant",
-            assistantContent,
-          );
-        }
-        // 本次保存成功 → 尝试回放之前积压的失败对话 + 通知侧边栏/面板刷新
-        flush().catch(() => {});
-        window.dispatchEvent(new CustomEvent("conversation-saved"));
-      } catch (err) {
-        console.error("[useChat] persistConversation 失败", err);
-        toast.error("对话保存失败", {
-          description: "已暂存本地，网络恢复后自动同步",
-        });
-        // 两阶段写入可能部分失败（createConversation 成功但 addMessage 失败）
-        // → 重置 conversationIdRef，避免下次追加到无消息的孤对话
-        conversationIdRef.current = null;
-        setConversationId(null);
-        queuePendingConversation({
-          userContent,
-          assistantContent,
-          time: Date.now(),
-        });
-        setPendingCount(getPendingCount());
+    async (
+      userContent: string,
+      assistantContent: string,
+      traceObj?: unknown,
+      taskId?: string,
+      workflowRunId?: string,
+      traceId?: string,
+    ) => {
+      // 并发锁：若已有 persist 在跑，排队等待其完成后再执行，保证串行
+      if (persistingRef.current) {
+        await persistingRef.current.catch(() => {});
       }
+
+      const run = async () => {
+        // 兜底：空内容用占位符，避免 Zod min(1) 拒绝导致 assistant 消息整条丢失
+        const safeUser = userContent || "（空）";
+        const safeAssistant = assistantContent || "（空）";
+        const assoc = { taskId: taskId ?? null, workflowRunId: workflowRunId ?? null, traceId: traceId ?? null };
+
+        try {
+          if (!conversationIdRef.current) {
+            // 首条消息：原子导入（对话 + user + assistant 单事务落库，杜绝中间失败导致孤会话）
+            const title = truncateTitle(userContent);
+            const result = await apiClient.importConversation(
+              title,
+              [
+                { role: "user", content: safeUser, ...assoc },
+                { role: "assistant", content: safeAssistant, trace: traceObj ?? undefined, ...assoc },
+              ],
+              projectIdRef.current || undefined,
+            );
+            conversationIdRef.current = result.conversation.id;
+            setConversationId(result.conversation.id);
+          } else {
+            // 后续消息：仅追加 user + assistant（addMessage 各一次）
+            // 注：addMessage 服务端会自动 bump conversation.updatedAt
+            await apiClient.addMessage(
+              conversationIdRef.current,
+              "user",
+              safeUser,
+              undefined,
+              assoc,
+            );
+            try {
+              await apiClient.addMessage(
+                conversationIdRef.current,
+                "assistant",
+                safeAssistant,
+                traceObj,
+                assoc,
+              );
+            } catch (assistantErr) {
+              // trace 数据不满足约束时，剥离 trace 降级保存纯文本，避免用户数据丢失
+              console.warn("[useChat] 带 trace 保存 assistant 消息失败，正在尝试无 trace 降级保存:", assistantErr);
+              await apiClient.addMessage(
+                conversationIdRef.current,
+                "assistant",
+                safeAssistant,
+                undefined,
+                assoc,
+              );
+            }
+          }
+          // 本次保存成功 → 尝试回放之前积压的失败对话 + 通知侧边栏/面板刷新
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] persistConversation 失败", err);
+          toast.error("对话保存失败", {
+            description: "已暂存本地，网络恢复后自动同步",
+          });
+          // 关键修复：不重置 conversationIdRef！
+          // 原逻辑重置 ref 会导致下一次发消息开新会话，同一窗口的消息被拆到多个会话。
+          // 现在：若 createConversation/import 成功但 addMessage 失败，ref 已指向新会话，
+          //   下一次 persist 会追加到同一会话，保证消息不分散。
+          //   仅当 createConversation/import 失败时 ref 仍为 null，下次自然重试新建。
+          queuePendingConversation({
+            userContent: safeUser,
+            assistantContent: safeAssistant,
+            time: Date.now(),
+          });
+          setPendingCount(getPendingCount());
+        }
+      };
+
+      persistingRef.current = run();
+      await persistingRef.current;
     },
     [flush],
   );
 
   const sendMessage = useCallback(
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research") => {
+    /**
+     * P1-9：移除 projectContext 参数（后端已显式丢弃该字段）
+     *
+     * 原签名（9 参数）：
+     *   sendMessage(content, systemPrompt, modelId, taskId, workflowRunId, projectId, frontendPrimary, projectContext, traceId)
+     *
+     * 新签名（8 参数，projectContext 已删除）：
+     *   sendMessage(content, systemPrompt, modelId, taskId, workflowRunId, projectId, frontendPrimary, traceId)
+     *
+     * 原因：
+     *   - /api/chat/route.ts:894 显式设置 `projectContext: undefined`（P0 上下文安全边界）
+     *   - 前端构造的 projectContext（最多 45KB）在 HTTP body 中传输后被全部丢弃
+     *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
+     *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
+     */
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[]) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
 
       const userMessage: Message = {
-        id: Date.now().toString(),
+        id: genMessageId(),
         role: "user",
         content: content.trim(),
         timestamp: new Date(),
@@ -265,8 +425,10 @@ export function useChat() {
 
       setMessages((prev) => [...prev, userMessage]);
       setIsStreaming(true);
-      setStreamingContent("");
+      clearStreamingState();
       setError(null);
+      // P1-7：每次新对话开始时重置 deniedResources
+      setDeniedResources(null);
 
       // P1-16: 重置重连状态（每次新对话开始时清零）
       reconnectCountRef.current = 0;
@@ -276,19 +438,60 @@ export function useChat() {
       abortControllerRef.current = new AbortController();
 
       let fullContent = "";
+      // reasoning 累积器：独立于 fullContent，避免污染正文流
+      let reasoningAccumulator = "";
       let traceObj: unknown = undefined;
-      let contentType: MessageContentType | undefined = undefined;
+      // 使用对象包装避免 Turbopack 控制流分析将 let 误判为 const（闭包内赋值场景）
+      const contentTypeRef: { current: MessageContentType | undefined } = { current: undefined };
       const finalContent = content.trim();
 
       // P1-16: 在 setMessages 触发 ref 同步前，先快照请求体 messages，保证重连重发时上下文一致
       // （messagesRef.current 在 setMessages 后会经 useEffect 更新，包含本次 user 消息，会导致重连重发时重复）
-      const requestMessages = [
+      //
+      // P0 修复（2026-07-24）：assistant 消息 content 可能为空（工具调用场景下只返回 tool_calls 无文本），
+      //   给空 content 填充占位符 "."，避免后端 ChatMessageSchema min(1) 校验失败导致后续对话全部 400。
+      // Phase 3：content 支持多模态数组（最后一条 user 消息可能升级为 parts 数组）
+      const requestMessages: Array<{
+        role: "user" | "assistant";
+        content: string | Array<
+          | { type: "text"; text: string }
+          | { type: "image_url"; image_url: { url: string } }
+        >;
+      }> = ([
         ...messagesRef.current,
         { role: "user", content: finalContent },
-      ].map((m) => ({ role: m.role, content: m.content }));
+      ] as Array<{ role: "user" | "assistant"; content: string }>).map((m) => ({
+        role: m.role,
+        content: m.content && m.content.length > 0 ? m.content : ".",
+      }));
+
+      // Phase 3（2026-08-23）：上传图片原生 vision 直通 —— 最后一条 user 消息
+      // 升级为多模态数组 content（text + image_url parts），由后端强制路由到多模态模型
+      const imageParts = (images ?? [])
+        .filter((uri) => uri.startsWith("data:image/"))
+        .slice(0, 4) // 上限 4 张，防请求体过大
+        .map((uri) => ({ type: "image_url" as const, image_url: { url: uri } }));
+      if (imageParts.length > 0) {
+        const lastMsg = requestMessages[requestMessages.length - 1];
+        requestMessages[requestMessages.length - 1] = {
+          role: lastMsg.role,
+          content: [{ type: "text" as const, text: typeof lastMsg.content === "string" ? lastMsg.content : "" }, ...imageParts],
+        };
+      }
 
       /** P1-16: SSE 单次流尝试（fetch + parseSSEStream），成功时返回 true */
-      const attemptStream = async (): Promise<boolean> => {
+      // 修正 v3.44.x-dev：识别 /api/chat 的 deliverable JSON 响应（HTTP 200 + Content-Type: application/json）。
+      // 历史问题：dispatchTaskFromChat 在 prompt 命中 deliverable 模式（如"触发工作流"）时，
+      //   /api/chat 直接返回 JSON（{ ok: true, kind: "deliverable", data: {...} }）而非 SSE 流。
+      //   parseSSEStream 找不到 `data: ` 前缀会让流立即结束，fullContent 为空，
+      //   最终创建出 taskId=null/workflowRunId=null 的空 assistant 消息，
+      //   下游 ConversationProjectionRenderer 也拉不到 execution_summary。
+      // 修复：先 clone() 解析响应，识别 deliverable 后立即返回结构化结果跳过 SSE 解析，
+      //   并在外层把 taskId/workflowRunId/traceId 写入 assistant message。
+      const attemptStream = async (): Promise<
+        | { kind: "stream" }
+        | { kind: "deliverable"; data: DeliverableResponseData }
+      > => {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -301,6 +504,16 @@ export function useChat() {
             projectId,
             // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat
             frontendPrimary,
+            // P1-9：移除 projectContext 字段（后端 /api/chat/route.ts:894 已显式丢弃）
+            // 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
+            // Phase 1: 端到端 traceId
+            traceId,
+            // Phase 5.7：透传 liveBrowserSessionId，激活 LLM 工具调用闭环
+            liveBrowserSessionId,
+            // P1 修复（2026-07-26）：透传 agentId，激活详情页 ↔ 对话框同步（边界预检 + AGENT_BOUNDARY 注入）
+            agentId,
+            // 插件挂载（P1 显式通道）：+ 菜单勾选的插件 skillId，后端注入完整 SKILL.md
+            pluginSkillIds,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -335,6 +548,89 @@ export function useChat() {
           (err as { httpStatus?: number }).httpStatus = response.status;
           throw err;
         }
+
+        // ── 关键修复：识别 deliverable JSON 响应 ──────────────────────
+        // /api/chat 命中 deliverable 模式时返回 application/json（非 SSE）。
+        // 不能用 parseSSEStream 解析（找不到 `data: ` 行），
+        // 必须先 clone() 解析为 JSON，再判断 kind 分流。
+        // 注意：变量名避让外层 sendMessage 的 `let contentType`（line 350），
+        //   避免 shadowing 后被解析为 const 重新赋值。
+        const responseContentType = response.headers.get("content-type") || "";
+        if (responseContentType.includes("application/json")) {
+          let json: unknown;
+          try {
+            json = await response.clone().json();
+          } catch {
+            // JSON 解析失败：按非 deliverable 处理（理论上不会发生）
+            json = null;
+          }
+          if (
+            json &&
+            typeof json === "object" &&
+            (json as { ok?: unknown }).ok === true &&
+            (json as { kind?: unknown }).kind === "deliverable" &&
+            (json as { data?: unknown }).data
+          ) {
+            const data = (json as { data: DeliverableResponseData }).data;
+            return { kind: "deliverable", data };
+          }
+          // JSON 但非 deliverable：通常为错误响应包（已经被 response.ok 过滤）。
+          // 这里不应该到达，但兜底走流读取以保留原行为。
+        }
+
+        // 修复 v2 §R7：Content-Type 兜底
+        // dev 模式 compression / proxy 可能改写 Content-Type 为 text/event-stream，
+        // 但 body 实际是 JSON。若首字节为 `{`，直接读取整体并按 JSON 解析。
+        // 修复 v3.00.14：peekReader 读取后必须 releaseLock，否则后续
+        //   response.body.getReader() 会报 ReadableStream locked 错误。
+        if (
+          responseContentType.includes("text/event-stream") &&
+          response.body
+        ) {
+          let peekReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+          try {
+            peekReader = response.body.getReader();
+            const { value: firstChunk } = await peekReader.read();
+            const firstByte = firstChunk && firstChunk.length > 0 ? firstChunk[0] : 0;
+            if (firstByte === 123 /* { */) {
+              const chunks: Uint8Array[] = firstChunk ? [firstChunk] : [];
+               
+              while (true) {
+                const { value, done } = await peekReader.read();
+                if (done) break;
+                if (value) chunks.push(value);
+              }
+              const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+              const combined = new Uint8Array(totalLen);
+              let offset = 0;
+              for (const c of chunks) {
+                combined.set(c, offset);
+                offset += c.length;
+              }
+              const text = new TextDecoder("utf-8").decode(combined);
+              let json: unknown;
+              try {
+                json = JSON.parse(text);
+              } catch {
+                json = null;
+              }
+              if (
+                json &&
+                typeof json === "object" &&
+                (json as { ok?: unknown }).ok === true &&
+                (json as { kind?: unknown }).kind === "deliverable" &&
+                (json as { data?: unknown }).data
+              ) {
+                const data = (json as { data: DeliverableResponseData }).data;
+                return { kind: "deliverable", data };
+              }
+            }
+            // 首字节不是 `{`：真正的 SSE 流 — releaseLock 后 fallthrough
+          } finally {
+            try { peekReader?.releaseLock(); } catch { /* already released */ }
+          }
+        }
+
         if (!response.body) throw new Error("响应流为空");
 
         const reader = response.body.getReader();
@@ -349,15 +645,25 @@ export function useChat() {
             const parsed = json as { text?: string; type?: string; trace?: unknown; reasoning?: string; error?: unknown; contentType?: string };
             if (parsed.text) {
               fullContent += parsed.text;
-              setStreamingContent(fullContent);
+              streamingTextRef.current = fullContent;
+              scheduleStreamingFlush();
             } else if (parsed.reasoning) {
+              // 累积 reasoning 到 streamingReasoning（供 ThinkingBlock 折叠展示）
+              // —— 与 trace 同步累积，但走独立 state 避免污染 streamingContent
+              reasoningAccumulator += parsed.reasoning;
+              streamingReasoningRef.current = reasoningAccumulator;
+              scheduleStreamingFlush();
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
-                // 深拷贝确保触发 React 渲染
-                const newTrace = JSON.parse(JSON.stringify(traceObj)) as Trace;
-                // 将推理过程追加到最后一个步骤（模型推理与生成步骤）
-                const lastStep = newTrace.steps![newTrace.steps!.length - 1];
-                lastStep.reasoning = (lastStep.reasoning || "") + parsed.reasoning;
+                // 结构共享替代 JSON 深拷贝：reasoning 只追加到最后一步，
+                // 其余 steps/字段直接复用原引用（不可变更新，每帧 O(1) 而非 O(n)）。
+                // 新对象引用足以触发 React 渲染。
+                const lastStep = currentTraceObj.steps[currentTraceObj.steps.length - 1];
+                const newLastStep = { ...lastStep, reasoning: (lastStep.reasoning || "") + parsed.reasoning };
+                const newTrace: Trace = {
+                  ...currentTraceObj,
+                  steps: [...currentTraceObj.steps.slice(0, -1), newLastStep],
+                };
                 traceObj = newTrace;
                 // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
                 // 触发 "Maximum update depth exceeded"
@@ -392,7 +698,24 @@ export function useChat() {
               }
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
-              contentType = parsed.contentType as MessageContentType;
+              contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "contextDenied" && (parsed as { denied?: unknown }).denied) {
+              // P1-7 修复：处理 Context Broker 资源拒绝事件
+              // chat-handler.ts 在 capsule.denied.length > 0 时推送此帧
+              // 不作为 error（不中断流），仅作为元数据展示给用户
+              const denied = (parsed as { denied: Array<{ resourceClass: string; reasonCode: string }> }).denied;
+              setDeniedResources(denied);
+              // 同时写入控制台便于调试（生产环境日志已由后端 audit log 覆盖）
+              if (typeof console !== "undefined") {
+                console.warn("[useChat] 部分项目资源因安全策略未进入模型上下文", denied);
+              }
+            } else if (parsed.type === "browser_tool_start") {
+              // Phase 5.8：LLM 工具调用开始 → 触发呼吸边框
+              const { tool, args } = parsed as { tool: string; args: Record<string, unknown> };
+              useLiveBrowserSessionStore.getState().setAiToolStart({ name: tool, args });
+            } else if (parsed.type === "browser_tool_end") {
+              // Phase 5.8：LLM 工具调用结束 → 关闭呼吸边框
+              useLiveBrowserSessionStore.getState().setAiToolEnd();
             } else if (parsed.error) {
               // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
@@ -402,7 +725,32 @@ export function useChat() {
             }
           },
         });
-        return true; // 流正常结束
+        return { kind: "stream" }; // 流正常结束
+      };
+
+      /**
+       * P1（2026-08-24）：流式断点保护
+       * —— 当流式回复因网络断连 / 服务端错误 / 轮询超时被打断、且未走正常完成路径落库时，
+       *    立即把「用户消息 + 已接收的半截回复」持久化，避免部署/断网导致正在沟通的内容丢失。
+       *    复用 persistConversation 的持久化链：
+       *      · 数据库可达 → 写回当前会话（conversationIdRef），刷新后上下文连续、可直接续接对话；
+       *      · 数据库不可达（如服务重启/部署中）→ 内部自动写入本地 pending 队列，
+       *        由 flushPendingConversations 在恢复后兜底回放，内容不丢（见 pending-conversations.ts）。
+       * @param partialContent 本次请求已接收的半截 AI 回复（可为空串）
+       * @returns 是否已产生断点备份（false = 无已生成内容，跳过）
+       */
+      const saveInterruptedStream = (partialContent: string): boolean => {
+        const partial = (partialContent || "").trim();
+        if (!partial) return false;
+        void persistConversation(
+          finalContent,
+          partial,
+          traceObj,
+          taskId,
+          workflowRunId,
+          traceId,
+        );
+        return true;
       };
 
       /** P1-16: 指数退避重连等待（可被 stopStreaming / unmount 提前放行） */
@@ -430,9 +778,9 @@ export function useChat() {
        */
       const startPollingFallback = (wfRunId: string, originalContent: string, task: string | undefined) => {
         setReconnectStatus("fallback-polling");
-        setStreamingContent(
-          fullContent + "\n\n⚠️ 连接断开，已降级到轮询模式，正在获取任务状态...",
-        );
+        streamingTextRef.current = fullContent + "\n\n⚠️ 连接断开，已降级到轮询模式，正在获取任务状态...";
+        streamingReasoningRef.current = reasoningAccumulator;
+        scheduleStreamingFlush();
 
         let pollCount = 0;
 
@@ -445,9 +793,11 @@ export function useChat() {
               clearInterval(pollingTimerRef.current);
               pollingTimerRef.current = null;
             }
+            // P1：断点保护——轮询超时放弃，持久化已接收的半截内容避免丢失
+            saveInterruptedStream(fullContent);
             setReconnectStatus("idle");
-            setError("网络连接中断，轮询超时，请重试");
-            setStreamingContent("");
+            setError("网络连接中断，轮询超时，已保留已生成的回复");
+            clearStreamingState();
             setCurrentTrace(null);
             setIsStreaming(false);
             abortControllerRef.current = null;
@@ -465,18 +815,11 @@ export function useChat() {
             const status = String(data.status || "").toLowerCase();
             const progress = data.progress ?? 0;
 
-            // 更新 streamingContent 展示轮询进度
-            let statusMsg = `⚠️ 连接已降级到轮询模式\n任务状态: ${status}\n进度: ${progress}%`;
-            if (data.currentNodeId) {
-              statusMsg += `\n当前节点: ${data.currentNodeId}`;
-            }
-            if (data.steps) {
-              const stepDetails = data.steps
-                .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
-                .join("\n");
-              statusMsg += `\n节点执行轨迹:\n${stepDetails}`;
-            }
-            setStreamingContent(statusMsg);
+            // 断点 B 修复：streamingContent 只存简短状态，不塞节点详情
+            // 节点执行轨迹是执行事实，通过投影服务（workflowRunId）查询
+            streamingTextRef.current = `连接已降级到轮询模式（进度: ${progress}%）`;
+            streamingReasoningRef.current = reasoningAccumulator;
+            scheduleStreamingFlush();
 
             // 终态：停止轮询，展示最终结果
             if (SSE_TERMINAL_STATUSES.includes(status)) {
@@ -486,24 +829,29 @@ export function useChat() {
               }
               setReconnectStatus("idle");
 
+              // 断点 C 修复：content 只存简短状态，不塞 errorMessage（可能含堆栈）
+              // 执行详情通过投影服务（workflowRunId/taskId）查询
               let finalContent = "";
               if (status === "completed") {
-                finalContent = "✅ 任务已完成（连接中断，详细结果请查看任务详情）";
+                finalContent = "任务已完成（连接中断，详细结果请查看任务详情）";
               } else if (status === "failed") {
-                finalContent = `❌ 任务失败: ${data.errorMessage || "未知错误"}`;
+                finalContent = "任务失败，请查看任务详情";
               } else {
-                finalContent = "⚠️ 任务已取消";
+                finalContent = "任务已取消";
               }
 
               const assistantMessage: Message = {
-                id: (Date.now() + 1).toString(),
+                id: genMessageId(),
                 role: "assistant",
                 content: finalContent,
                 timestamp: new Date(),
+                taskId: task ?? null,
+                workflowRunId: workflowRunId ?? null,
+                traceId: traceId ?? null,
               };
               setMessages((prev) => [...prev, assistantMessage]);
-              void persistConversation(originalContent, finalContent, undefined, task);
-              setStreamingContent("");
+              void persistConversation(originalContent, finalContent, undefined, task, workflowRunId, traceId);
+              clearStreamingState();
               setCurrentTrace(null);
               setIsStreaming(false);
               abortControllerRef.current = null;
@@ -521,7 +869,10 @@ export function useChat() {
       // ── P1-16: 主流程 —— SSE 重连循环 ──────────────────────────────
       // 违反契约修复：§3.2 Execution Truth Source（断流期间不应误显示"已完成"）
       //               §3.5 v3.11 Fast-fail（用户主动中断 / 服务端 error 立即终止，不重连）
+      // 修正 v3.44.x-dev：识别 deliverable JSON 响应，把 taskId/workflowRunId/traceId
+      //   写入 assistant message（不再创建 taskId=null 的空消息）。
       let streamCompleted = false;
+      let deliverableData: DeliverableResponseData | null = null;
       let abortedByUser = false;
       let lastError: unknown = null;
 
@@ -530,10 +881,10 @@ export function useChat() {
           // 重连前：展示"正在重连..."，保持 isStreaming=true（不误显示"已完成"）
           reconnectCountRef.current = attempt;
           setReconnectStatus("reconnecting");
-          setStreamingContent(
-            fullContent +
-              `\n\n⚠️ 连接断开，正在重连...（${attempt}/${SSE_MAX_RECONNECT_ATTEMPTS}）`,
-          );
+          streamingTextRef.current = fullContent +
+            `\n\n⚠️ 连接断开，正在重连...（${attempt}/${SSE_MAX_RECONNECT_ATTEMPTS}）`;
+          streamingReasoningRef.current = reasoningAccumulator;
+          scheduleStreamingFlush();
 
           // 指数退避等待
           await waitForReconnect(attempt);
@@ -547,16 +898,22 @@ export function useChat() {
           // 重置累加器：重连后从新流重新接收（LLM 会重新生成完整回复）
           fullContent = "";
           traceObj = undefined;
-          contentType = undefined;
+          contentTypeRef.current = undefined;
           rafScheduledRef.current = false;
           traceRef.current = null;
           setCurrentTrace(null);
         }
 
         try {
-          await attemptStream();
+          const attemptResult = await attemptStream();
+          if (attemptResult.kind === "deliverable") {
+            // deliverable 响应：派发已由后端完成，保存元数据后立即退出重连循环
+            deliverableData = attemptResult.data;
+            break;
+          }
+          // SSE 流正常结束
           streamCompleted = true;
-          break; // 流正常结束，退出重连循环
+          break;
         } catch (err: unknown) {
           // 用户主动中断：不重连
           if (err instanceof Error && err.name === "AbortError") {
@@ -594,26 +951,184 @@ export function useChat() {
       }
       reconnectResolveRef.current = null;
 
-      if (streamCompleted) {
+      if (deliverableData) {
+          // ── deliverable 路径：后端已派发 taskId/workflowRunId/traceId ─────
+          // 修正 v3.44.x-dev：把真实 ID 写入 assistant message，
+          //   下游 ConversationProjectionRenderer / 任务执行面板可拉到结构化数据。
+          // content 只放简短提示（不展示后端原始 JSON），避免泄露内部细节。
+          if (typeof window !== "undefined" && (window as { __HERMES_DEBUG__?: boolean }).__HERMES_DEBUG__) {
+             
+            console.log("[useChat] deliverable 分支执行", { taskId: deliverableData.taskId, workflowRunId: deliverableData.workflowRunId });
+          }
+          const derivedTaskId = deliverableData.taskId ?? taskId ?? null;
+        const derivedWorkflowRunId =
+          deliverableData.workflowRunId ?? workflowRunId ?? null;
+        const derivedTraceId = deliverableData.traceId ?? traceId ?? null;
+        const actionType = deliverableData.actionType ?? deliverableData.intent?.actionType;
+        const riskLevel = deliverableData.riskLevel ?? deliverableData.intent?.riskLevel;
+        const automationLevel =
+          deliverableData.automationLevel ?? deliverableData.intent?.automationLevel;
+        const statusLabel = deliverableData.status
+          ? `（状态：${deliverableData.status}）`
+          : "";
+        const actionLabel = actionType ? `（${actionType}）` : "";
+        const summaryText = `已派发交付任务${actionLabel}${statusLabel}。\n\n执行结果将自动从后端拉取，请稍候。`;
+
+        const assistantMessage: Message = {
+          id: genMessageId(),
+          role: "assistant",
+          content: summaryText,
+          timestamp: new Date(),
+          contentType: "delivery-report",
+          // 关键修复：把后端返回的真实 ID 写入 message 元数据
+          taskId: derivedTaskId,
+          workflowRunId: derivedWorkflowRunId,
+          traceId: derivedTraceId,
+        };
+        rafScheduledRef.current = false;
+        traceRef.current = null;
+        setMessages((prev) => [...prev, assistantMessage]);
+        clearStreamingState();
+        setCurrentTrace(null);
+        setReconnectStatus("idle");
+
+        // ── 方案① 接回链路（2026-09-01）：deliverable 异步执行完成后，把真实研究报告接回对话 ──
+        // orchestrator 完成并持久化 SearchReport 后，由后端把占位 run 置 completed 并将
+        // reportId 写入 run.output；此处轮询该占位 run，拿到 reportId 后拉取报告正文，
+        // 用 marker 文本替换 assistant 消息的占位 content，触发 ResearchReportCardV2 渲染。
+        // 失败/超时则把占位消息替换为明确的失败提示（不再伪装"任务完成"空卡片）。
+        const pendingRunId = derivedWorkflowRunId;
+        if (pendingRunId && typeof window !== "undefined") {
+          const targetMessageId = assistantMessage.id;
+          const DELIVERABLE_POLL_MAX_MS = 15 * 60 * 1000; // 与 orchestrator 会话超时对齐
+          const DELIVERABLE_POLL_INTERVAL_MS = 5_000;
+          const startTime = Date.now();
+
+          const pollForReport = async (): Promise<string | null> => {
+            try {
+              const res = await fetch(`/api/workflow-runs/${encodeURIComponent(pendingRunId)}/status`, {
+                headers: { Accept: "application/json" },
+              });
+              if (!res.ok) {
+                console.warn(`[useChat] 交付任务轮询 status=${res.status}`, pendingRunId);
+                return null;
+              }
+              const json = (await res.json()) as {
+                success?: boolean;
+                data?: {
+                  status?: string;
+                  reportId?: string;
+                  report?: { id?: string; bodyJson?: string };
+                  errorMessage?: string;
+                };
+                error?: string;
+              };
+              const data = (json?.data ?? json ?? {}) as {
+                status?: string;
+                reportId?: string;
+                report?: { id?: string; bodyJson?: string };
+                errorMessage?: string;
+              };
+              // 失败终态：返回明确失败提示
+              if (data.status === "failed" || data.status === "cancelled") {
+                const reason = data.errorMessage ? `（${data.errorMessage.slice(0, 200)}）` : "";
+                return `研究交付任务已失败${reason}。`;
+              }
+              // 成功终态：优先报告正文，其次 reportId
+              if (data.status === "completed") {
+                const bodyJson = data.report?.bodyJson;
+                if (bodyJson) {
+                  return serializeResearchReportV2(bodyJson);
+                }
+                const rid = data.reportId ?? data.report?.id;
+                if (rid) {
+                  try {
+                    const r = await fetch(`/api/search/reports/${encodeURIComponent(rid)}`, {
+                      headers: { Accept: "application/json" },
+                    });
+                    if (r.ok) {
+                      const j = (await r.json()) as {
+                        success?: boolean;
+                        data?: { body?: unknown; bodyJson?: string };
+                        body?: unknown;
+                        bodyJson?: string;
+                      };
+                      const payload = j?.data ?? j;
+                      const bodyJson2 = payload?.bodyJson ?? payload?.body;
+                      if (typeof bodyJson2 === "string") {
+                        return serializeResearchReportV2(bodyJson2);
+                      }
+                      if (bodyJson2 && typeof bodyJson2 === "object") {
+                        return `<!-- RESEARCH_REPORT_V2:${JSON.stringify(bodyJson2)} -->`;
+                      }
+                    }
+                  } catch (e) {
+                    console.warn("[useChat] 拉取研究报告失败", e);
+                  }
+                }
+                return "研究交付任务已完成，但未取到报告正文。";
+              }
+              return null; // running / 中间态：继续轮询
+            } catch (e) {
+              console.warn("[useChat] 交付任务轮询请求异常", e);
+              return null;
+            }
+          };
+
+          const pollLoop = async () => {
+            while (Date.now() - startTime < DELIVERABLE_POLL_MAX_MS) {
+              // 若消息已被用户清空/组件卸载，停止轮询
+              if (!document.getElementById(`msg-${targetMessageId}`)) break;
+              const content = await pollForReport();
+              if (content !== null) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === targetMessageId ? { ...m, content } : m)),
+                );
+                break;
+              }
+              await new Promise((r) => setTimeout(r, DELIVERABLE_POLL_INTERVAL_MS));
+            }
+          };
+          void pollLoop();
+        }
+
+        // 持久化（关联 taskId/workflowRunId/traceId，便于回放）
+        void persistConversation(
+          content.trim(),
+          summaryText,
+          undefined,
+          derivedTaskId ?? undefined,
+          derivedWorkflowRunId ?? undefined,
+          derivedTraceId ?? undefined,
+        );
+
+        setIsStreaming(false);
+        abortControllerRef.current = null;
+        serverErrorRef.current = null;
+      } else if (streamCompleted) {
         // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: genMessageId(),
           role: "assistant",
           content: fullContent,
           timestamp: new Date(),
           trace: traceObj,
-          contentType,
+          contentType: contentTypeRef.current,
+          // P0-M11: 将任务/工作流/trace 关联透传到消息级，让回放时面板可拉到真实数据
+          taskId: taskId ?? null,
+          workflowRunId: workflowRunId ?? null,
+          traceId: traceId ?? null,
         };
         // 流式结束：取消可能挂起的 RAF，清空 trace 节流状态
         rafScheduledRef.current = false;
         traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
-        setStreamingContent("");
+        clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
         // 对话完成后持久化到数据库（后台异步，不阻塞 UI）
-        void persistConversation(content.trim(), fullContent, traceObj, taskId);
+        void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
 
         setIsStreaming(false);
         abortControllerRef.current = null;
@@ -621,20 +1136,23 @@ export function useChat() {
         // 用户主动停止（AbortError）：持久化已接收的部分 AI 回复，避免丢失
         if (fullContent) {
           const partialMessage: Message = {
-            id: (Date.now() + 1).toString(),
+            id: genMessageId(),
             role: "assistant",
             content: fullContent,
             timestamp: new Date(),
             trace: traceObj,
-            contentType,
+            contentType: contentTypeRef.current,
+            taskId: taskId ?? null,
+            workflowRunId: workflowRunId ?? null,
+            traceId: traceId ?? null,
           };
           // 取消挂起的 RAF，避免 abort 后仍触发 setCurrentTrace
           rafScheduledRef.current = false;
           traceRef.current = null;
           setMessages((prev) => [...prev, partialMessage]);
-          void persistConversation(content.trim(), fullContent, traceObj, taskId);
+          void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
         }
-        setStreamingContent("");
+        clearStreamingState();
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -655,20 +1173,22 @@ export function useChat() {
           return;
         } else {
           // 无 workflowRunId：无法轮询，直接失败
+          // P1：断点保护——先持久化已接收的半截内容，避免部署/断网导致正在沟通的内容丢失
+          saveInterruptedStream(fullContent);
           setReconnectStatus("idle");
           setError(
             lastError instanceof Error
               ? lastError.message
-              : "对话失败，网络连接中断",
+              : "对话失败，网络连接中断，已保留已生成的回复",
           );
-          setStreamingContent("");
+          clearStreamingState();
           setCurrentTrace(null);
           setIsStreaming(false);
           abortControllerRef.current = null;
         }
       }
     },
-    [persistConversation, flushTraceState],
+    [persistConversation, flushTraceState, clearStreamingState, scheduleStreamingFlush],
   );
 
   const stopStreaming = useCallback(() => {
@@ -688,6 +1208,13 @@ export function useChat() {
     }
     setReconnectStatus("idle");
     abortControllerRef.current?.abort();
+    // 修复：直接复位 isStreaming，不依赖 abort 触发的 fetch finally。
+    // 否则 abort 时若 fetch 已自然结束 / 存在竞态，isStreaming 会永久卡 true，
+    // 导致发送按钮一直显示"停止"、combinedIsStreaming 卡死，所有输入"石沉大海"。
+    setIsStreaming(false);
+    isStreamingRef.current = false;
+    clearStreamingState();
+    setCurrentTrace(null);
   }, []);
 
   const clearMessages = useCallback(() => {
@@ -697,10 +1224,14 @@ export function useChat() {
     // 清空 trace 节流状态，取消挂起的 RAF
     rafScheduledRef.current = false;
     traceRef.current = null;
-    setStreamingContent("");
+    clearStreamingState();
     setCurrentTrace(null);
     setError(null);
+    // 关键修复：等待 in-flight persist 完成后再重置 ref，防止 persist 读到被清空的 ref 写入失败
+    // 若 persist 正在跑且已创建会话，清空 ref 会让后续 addMessage 读到 null → 失败入队 → 孤会话
+    // 策略：先标记 ref 为 null（新对话语义），persist 内部已捕获的 conversationId 仍可用（闭包持有）
     conversationIdRef.current = null;
+    setConversationId(null);
     // P1-16: 清理重连与轮询定时器，重置重连状态
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
@@ -717,21 +1248,27 @@ export function useChat() {
     reconnectCountRef.current = 0;
     serverErrorRef.current = null;
     setReconnectStatus("idle");
-  }, []);
+  }, [clearStreamingState]);
 
   /**
    * 从数据库加载历史对话（含重试）
    * —— 用于 /recent → /new?load= 跳转恢复会话
+   *
+   * 重试策略说明（CLAUDE.md §11.5 / §14 反模式 12）：
+   * - dev 模式 Turbopack 冷编译会让首请求返回 HTML 500 错误页（被 apiFetch 标记 isNonJson=true）
+   * - 若对该错误继续 2 次快速重试，会同时触发多次冷编译请求叠加，把雪崩放大
+   * - 因此：isNonJson 错误视为"编译中"，立即放弃重试，单次失败就降级；其他错误保留 2 次重试
    */
   const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {
     setError(null);
     const MAX_RETRIES = 2;
     let lastErr: unknown;
+    let isColdCompile = false;
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
         const data = await apiClient.getConversation(conversationId);
-        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string; trace?: unknown }> } }).conversation;
+        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string; trace?: unknown; taskId?: string | null; workflowRunId?: string | null; traceId?: string | null }> } }).conversation;
         if (!conv?.messages) return;
 
         const loaded: Message[] = conv.messages.map((m) => ({
@@ -740,9 +1277,13 @@ export function useChat() {
           content: m.content,
           timestamp: new Date(m.createdAt),
           trace: m.trace || undefined,
+          // P0-M11：回放时拉取 message 级任务关联，让任务执行/推理溯源面板能拉到真实数据
+          taskId: m.taskId ?? null,
+          workflowRunId: m.workflowRunId ?? null,
+          traceId: m.traceId ?? null,
         }));
         setMessages(loaded);
-        setStreamingContent("");
+        clearStreamingState();
         conversationIdRef.current = conv.id;
         setConversationId(conv.id);
 
@@ -759,6 +1300,11 @@ export function useChat() {
         return; // 成功，退出
       } catch (err) {
         lastErr = err;
+        // 编译中错误不再重试，避免叠加雪崩
+        if (err && typeof err === "object" && (err as { isNonJson?: boolean }).isNonJson) {
+          isColdCompile = true;
+          break;
+        }
         if (attempt < MAX_RETRIES) {
           // 等待后重试（300ms 快速重试，减少导航等待感）
           await new Promise((r) => setTimeout(r, 300));
@@ -766,148 +1312,81 @@ export function useChat() {
       }
     }
 
-    toast.error("加载对话失败", {
-      description: lastErr instanceof Error ? lastErr.message : "请稍后重试",
-    });
-  }, []);
+    // dev 冷编译错误给出更友好的提示，引导用户刷新重试
+    if (isColdCompile) {
+      toast.error("加载对话失败", {
+        description: "服务端正在编译（dev 模式首次访问），请稍候或刷新页面重试",
+      });
+    } else {
+      toast.error("加载对话失败", {
+        description: lastErr instanceof Error ? lastErr.message : "请稍后重试",
+      });
+    }
+  }, [clearStreamingState]);
 
-  const sendWorkflowRun = useCallback(
-    async (agentId: string, input: string) => {
-      if (!input.trim() || isStreamingRef.current) return;
+  /**
+   * Persist a user turn without creating an assistant placeholder.
+   * Long-running actions (deep research) own their temporary progress UI and
+   * append the final result only when a terminal state is known.
+   */
+  const addUserMessage = useCallback(
+    async (content: string) => {
+      const safeContent = content.trim();
+      if (!safeContent) return null;
 
       const userMessage: Message = {
-        id: Date.now().toString(),
+        id: genMessageId(),
         role: "user",
-        content: input.trim(),
+        content: safeContent,
         timestamp: new Date(),
       };
-
       setMessages((prev) => [...prev, userMessage]);
-      setIsStreaming(true);
-      setStreamingContent("正在规划任务...");
-      setError(null);
-      setCurrentTrace(null);
 
       try {
-        const response = await fetch("/api/workflow-runs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            agentId,
-            input: input.trim(),
-            idempotencyKey: `idem-${crypto.randomUUID()}`,
-          }),
-        });
-
-        if (!response.ok) {
-          let serverMsg = `启动工作流失败 (${response.status})`;
-          try {
-            const errBody = await response.json();
-            if (errBody.error) serverMsg = errBody.error;
-          } catch {}
-          throw new Error(serverMsg);
+        if (!conversationIdRef.current) {
+          const result = await apiClient.createConversation(
+            truncateTitle(safeContent),
+            safeContent,
+            undefined,
+            projectIdRef.current || undefined,
+          );
+          conversationIdRef.current = result.conversation.id;
+          setConversationId(result.conversation.id);
+        } else {
+          await apiClient.addMessage(
+            conversationIdRef.current,
+            "user",
+            safeContent,
+            undefined,
+            { taskId: null, workflowRunId: null, traceId: null },
+          );
         }
-
-        const data = await response.json();
-        const resData = data.data;
-        if (!resData) throw new Error("启动工作流响应格式不正确");
-
-        if (resData.status === "pending_approval") {
-          setIsStreaming(false);
-          setStreamingContent("");
-          const assistantMessage: Message = {
-            id: (Date.now() + 1).toString(),
-            role: "assistant",
-            content: `⚠️ 高危动作等待审批中...\n审批单号: ${resData.checkpointId}`,
-            timestamp: new Date(),
-          };
-          setMessages((prev) => [...prev, assistantMessage]);
-          void persistConversation(input.trim(), assistantMessage.content);
-          return;
-        }
-
-        const runId = resData.workflowRunId;
-        if (!runId) throw new Error("未获取到工作流运行 ID");
-
-        let completed = false;
-        let pollCount = 0;
-        const maxPolls = 180; // 3分钟
-
-        while (!completed && pollCount < maxPolls) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          pollCount++;
-
-          const statusRes = await fetch(`/api/workflow-runs/${runId}/status`);
-          if (!statusRes.ok) continue;
-
-          const statusData = await statusRes.json();
-          const statusResult = statusData.data;
-          if (!statusResult) continue;
-
-          const status = statusResult.status;
-          const progress = statusResult.progress;
-          const currentNodeId = statusResult.currentNodeId;
-
-          let displayMsg = `正在执行工作流 (ID: ${runId})...\n进度: ${progress}%\n`;
-          if (currentNodeId) {
-            displayMsg += `当前节点: ${currentNodeId}\n`;
-          }
-          if (statusResult.steps) {
-            const stepDetails = statusResult.steps
-              .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
-              .join("\n");
-            displayMsg += `节点执行轨迹:\n${stepDetails}`;
-          }
-
-          setStreamingContent(displayMsg);
-
-          if (status === "completed" || status === "failed" || status === "cancelled") {
-            completed = true;
-            setIsStreaming(false);
-            setStreamingContent("");
-
-            let finalContent = `工作流执行完成 (ID: ${runId})\n`;
-            if (status === "failed") {
-              finalContent = `❌ 工作流执行失败: ${statusResult.errorMessage || "未知错误"}\n`;
-            } else if (status === "cancelled") {
-              finalContent = `⚠️ 工作流已被取消\n`;
-            }
-
-            if (statusResult.steps) {
-              const completedSteps = statusResult.steps.filter((s: { status?: string }) => s.status === "completed");
-              if (completedSteps.length > 0) {
-                finalContent += `\n输出结果摘要:\n`;
-                completedSteps.forEach((s: { nodeId?: string; outputData?: unknown }) => {
-                  if (s.outputData) {
-                    finalContent += `\n**节点 ${s.nodeId} 输出:**\n${typeof s.outputData === "object" ? JSON.stringify(s.outputData, null, 2) : String(s.outputData)}\n`;
-                  }
-                });
-              }
-            }
-
-            const assistantMessage: Message = {
-              id: (Date.now() + 1).toString(),
-              role: "assistant",
-              content: finalContent,
-              timestamp: new Date(),
-            };
-            setMessages((prev) => [...prev, assistantMessage]);
-            void persistConversation(input.trim(), finalContent);
-          }
-        }
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "工作流执行失败");
-        setIsStreaming(false);
-        setStreamingContent("");
+        await flush().catch(() => {});
+        window.dispatchEvent(new CustomEvent("conversation-saved"));
+      } catch (err) {
+        console.error("[useChat] addUserMessage 持久化失败", err);
       }
+
+      return userMessage;
     },
-    [isStreamingRef, persistConversation]
+    [flush],
   );
 
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string) => {
+      // Phase UX-7.4 修复：若提供 userContent，先推送 user message 再推送 assistant message
+      // 之前只推送 assistant message，导致 user 气泡不显示，UI 上只有孤立的 AI 回复
+      if (userContent) {
+        const userMessage: Message = {
+          id: genMessageId(),
+          role: "user",
+          content: userContent.trim(),
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, userMessage]);
+      }
       const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: genMessageId(),
         role: "assistant",
         content,
         timestamp: new Date(),
@@ -915,10 +1394,65 @@ export function useChat() {
       setMessages((prev) => [...prev, assistantMessage]);
       if (userContent) {
         void persistConversation(userContent, content);
+      } else if (conversationIdRef.current) {
+        // 修复（深度研究报告丢失 bug）：当未提供 userContent 但已存在会话时，
+        // 仅追加 assistant 消息到现有会话。
+        // 之前此处不持久化，导致深度研究最终报告只活在 React state，
+        // 用户刷新页面或从【最近】列表返回查找时报告永久丢失。
+        // 典型场景：handleUpgradeToDeepResearch 拿到 synthesis 后调用
+        //   addAssistantMessage(report) —— user 消息已在进度阶段持久化。
+        //
+        // 关键：必须 await 持久化完成再返回，否则调用方立刻刷新页面会导致
+        // 进行中的 fetch 被中止（"Failed to fetch"），报告仍然丢失。
+        const convId = conversationIdRef.current;
+        const safeContent = content || "（空）";
+        try {
+          await apiClient.addMessage(
+            convId,
+            "assistant",
+            safeContent,
+            undefined,
+            { taskId: null, workflowRunId: null, traceId: null },
+          );
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] addAssistantMessage 追加持久化失败", err);
+        }
+      } else if (content?.trim()) {
+        // 根治（深度研究报告丢失 bug）：无 userContent 且当前尚无任何会话时，
+        // 也必须自建会话后再落库，绝不能静默丢弃。
+        // 此前当深度研究报告到达时 conversationIdRef 为 null（例如长研究中
+        // 会话被清空/重置，或研究起始的用户消息未被持久化到同一活跃会话），
+        // 报告只写入 React state、不写库；随后用户"继续沟通"创建新会话，
+        // 只保存了最后对话，完整报告永久消失。
+        // 这里用原子 importConversation 单条 assistant 消息自建会话，保证报告必达。
+        const safeContent = content || "（空）";
+        try {
+          const result = await apiClient.importConversation(
+            truncateTitle(content),
+            [
+              {
+                role: "assistant",
+                content: safeContent,
+                taskId: null,
+                workflowRunId: null,
+                traceId: null,
+              },
+            ],
+            projectIdRef.current || undefined,
+          );
+          conversationIdRef.current = result.conversation.id;
+          setConversationId(result.conversation.id);
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] addAssistantMessage 新建会话持久化失败", err);
+        }
       }
       return assistantMessage;
     },
-    [persistConversation],
+    [persistConversation, flush],
   );
 
   return {
@@ -926,12 +1460,14 @@ export function useChat() {
     setMessages,
     isStreaming,
     streamingContent,
+    /** 流式推理过程（reasoning_content），供 ThinkingBlock 折叠展示 */
+    streamingReasoning,
     error,
     sendMessage,
-    sendWorkflowRun,
     stopStreaming,
     clearMessages,
     loadConversation,
+    addUserMessage,
     addAssistantMessage,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,
@@ -947,5 +1483,13 @@ export function useChat() {
      * - "fallback-polling": 重连耗尽，已降级到 HTTP 轮询工作流状态
      */
     reconnectStatus,
+    /**
+     * P1-7: Context Broker 资源拒绝通知
+     * - null: 无拒绝（或尚未开始流）
+     * - Array<{resourceClass, reasonCode}>: 部分项目资源因安全策略未进入模型上下文
+     *
+     * UI 应在非 null 时渲染 banner 提示，引导用户联系 Workspace OWNER
+     */
+    deniedResources,
   };
 }

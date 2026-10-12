@@ -1,5 +1,5 @@
 ---
-name: 自动回复草稿生成
+name: auto-reply
 description: 根据询盘内容与客户画像，自动生成多语种、多风格的回复草稿，支持产品推荐嵌入与自定义话术模板，生成后进入人工审核队列。当用户需要为外贸询盘撰写回复草稿时使用。
 industry: foreign-trade
 role: 询盘分拣员

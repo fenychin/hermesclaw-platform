@@ -25,7 +25,7 @@ export default function InquiryTrendChart({
   // 空数据占位
   if (!data || data.length === 0) {
     return (
-      <div className="h-[180px] mt-2 flex items-center justify-center text-hint text-xs bg-accent/5 rounded-xl border border-border/30">
+      <div className="h-[180px] mt-2 flex items-center justify-center text-hint text-xs bg-accent/5 rounded-lg border border-border/30">
         暂无询盘趋势数据
       </div>
     );

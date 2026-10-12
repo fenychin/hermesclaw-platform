@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { actorFromSession, writeAuditLog } from "@/lib/server/audit";
-import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel";
+import { rollbackHarnessProposal } from "@orrix/agent-os/kernel";
 
 export const HarnessProposalRollbackSchema = z.object({
   operatorId: z.string().optional(),
@@ -79,7 +79,22 @@ export async function rollbackHarnessProposalById(
       actor,
       reason: reason ?? operatorId,
     },
-    { prisma },
+    {
+      prisma,
+      writeAudit: async (input) => {
+        await writeAuditLog({
+          workspaceId: input.workspaceId,
+          actor: input.actor,
+          action: input.action,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          detail: input.detail,
+          riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+          triggeredBy: input.triggeredBy ?? "system",
+          contextSnapshot: input.contextSnapshot,
+        });
+      },
+    },
   );
 
   if (!result.ok) {

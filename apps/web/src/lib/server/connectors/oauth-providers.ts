@@ -1,0 +1,339 @@
+/**
+ * 连接器 OAuth provider 分发器（服务端专用）
+ *
+ * 用途：把各家 OAuth 平台（GitHub / Google / Microsoft / Zoho）的「是否配置、构造授权 URL、
+ * code 换 token、获取用户信息」统一包装成一份 provider 契约，供 oauth/start 与
+ * oauth/callback 两个路由按连接器的 registryType 分发复用。
+ *
+ * 设计：
+ *   - 一份 provider 对应一类 registryType（github / gmail / outlook / zoho-crm / zoho-mail）。
+ *   - start 路由只需调用 getOAuthProvider(registryType)，拿到 isConfigured + buildAuthorizeUrl。
+ *   - callback 路由只需调用 exchangeCodeForToken + getUserInfo，并统一把 access_token
+ *     与 refresh_token（若有）连同加密后的字段一起写入 ConnectorSetup。
+ */
+import "server-only";
+import {
+  getGitHubOAuthConfig,
+  isGitHubOAuthConfigured,
+  getGitHubRedirectUri,
+  buildGitHubAuthorizeUrl,
+  exchangeCodeForToken as exchangeGitHubCodeForToken,
+  getGitHubUserInfo,
+  type GitHubUserInfo,
+  type GitHubTokenInfo,
+} from "./github-oauth";
+import {
+  getGoogleOAuthConfig,
+  isGoogleOAuthConfigured,
+  getGoogleRedirectUri,
+  buildGoogleAuthorizeUrl,
+  exchangeCodeForToken as exchangeGoogleCodeForToken,
+  getGoogleUserInfo,
+  type GoogleUserInfo,
+  type GoogleTokenInfo,
+} from "./google-oauth";
+import {
+  getMicrosoftOAuthConfig,
+  isMicrosoftOAuthConfigured,
+  getMicrosoftRedirectUri,
+  buildMicrosoftAuthorizeUrl,
+  exchangeCodeForToken as exchangeMicrosoftCodeForToken,
+  getMicrosoftUserInfo,
+  type MicrosoftUserInfo,
+  type MicrosoftTokenInfo,
+} from "./microsoft-oauth";
+import {
+  getZohoOAuthConfig,
+  isZohoOAuthConfigured,
+  getZohoRedirectUri,
+  buildZohoAuthorizeUrl,
+  exchangeZohoCodeForToken,
+  getZohoUserInfo,
+  DEFAULT_ZOHO_CRM_SCOPES,
+  DEFAULT_ZOHO_MAIL_SCOPES,
+  type ZohoUserInfo,
+  type ZohoTokenInfo,
+} from "./zoho-oauth";
+
+/**
+ * 已接入 OAuth 一键授权的 registryType 集合
+ *
+ * 2026-10-05 Zoho 接入：zoho-crm / zoho-mail 两条通道共用同一对
+ * ZOHO_OAUTH_CLIENT_ID/SECRET（一个 Zoho Server-based Client 可按 scope 分别授权 CRM 与 Mail）。
+ * 前端 page.tsx 的 OAUTH_REGISTRY_TYPES 白名单必须与本列表保持一致。
+ */
+export const OAUTH_REGISTRY_TYPES = [
+  "github",
+  "gmail",
+  "outlook",
+  "zoho-crm",
+  "zoho-mail",
+] as const;
+export type OAuthRegistryType = (typeof OAUTH_REGISTRY_TYPES)[number];
+
+/** 是否已接入 OAuth 一键授权通道（供 start 路由前置校验） */
+export function isOAuthRegistryType(registryType: string): registryType is OAuthRegistryType {
+  return (OAUTH_REGISTRY_TYPES as readonly string[]).includes(registryType);
+}
+
+export interface OAuthTokenInfo {
+  accessToken: string;
+  refreshToken?: string;
+  tokenType: string;
+  scope: string;
+  expiresIn?: number;
+}
+
+export interface OAuthUserInfo {
+  login?: string;
+  email?: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
+/** 用户级凭据 override（Zoho：ConnectorSetup 解密出的 Client ID/Secret + 实例级数据中心；其他平台忽略） */
+export interface OAuthCredOverride {
+  clientId?: string | null;
+  clientSecret?: string | null;
+  /** 实例级 accounts 端点（ZOHO_DC 映射），优先于服务端 env 的 ACCOUNTS_URL */
+  accountsUrlOverride?: string | null;
+}
+
+export interface OAuthProvider {
+  /** 平台显示名（用于成功页 / 文案） */
+  displayName: string;
+  /** 是否已配置该平台的服务端 OAuth（client id/secret） */
+  isConfigured(): boolean;
+  /** 计算回调 URL：优先平台 REDIRECT_URI，否则 origin + 连接器回调路径 */
+  getRedirectUri(origin: string, connectorId: string): string;
+  /** 构造授权链接 */
+  buildAuthorizeUrl(params: {
+    redirectUri: string;
+    state: string;
+    scopes?: string;
+    /** 用户级凭据 override（仅 Zoho 消费） */
+    override?: OAuthCredOverride;
+  }): string;
+  /** code 换 access_token（+ refresh_token，视平台而定） */
+  exchangeCodeForToken(
+    code: string,
+    redirectUri: string,
+    override?: OAuthCredOverride,
+  ): Promise<OAuthTokenInfo>;
+  /** 获取用户展示信息（失败抛出，由外层兜底） */
+  getUserInfo(accessToken: string): Promise<OAuthUserInfo>;
+}
+
+function toOAuthUserInfo(
+  u: GitHubUserInfo | GoogleUserInfo | MicrosoftUserInfo | ZohoUserInfo,
+): OAuthUserInfo {
+  return {
+    login: (u as GitHubUserInfo).login,
+    email: (u as GoogleUserInfo).email ?? (u as ZohoUserInfo).email,
+    name:
+      (u as GitHubUserInfo).name ??
+      (u as GoogleUserInfo).name ??
+      (u as MicrosoftUserInfo).displayName ??
+      (u as ZohoUserInfo).name,
+    avatarUrl: (u as GitHubUserInfo).avatarUrl,
+  };
+}
+
+const GITHUB_PROVIDER: OAuthProvider = {
+  displayName: "GitHub",
+  isConfigured: isGitHubOAuthConfigured,
+  getRedirectUri: getGitHubRedirectUri,
+  buildAuthorizeUrl: buildGitHubAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: GitHubTokenInfo = await exchangeGitHubCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getGitHubUserInfo(accessToken));
+  },
+};
+
+const GOOGLE_PROVIDER: OAuthProvider = {
+  displayName: "Gmail",
+  isConfigured: isGoogleOAuthConfigured,
+  getRedirectUri: getGoogleRedirectUri,
+  buildAuthorizeUrl: buildGoogleAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: GoogleTokenInfo = await exchangeGoogleCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+      expiresIn: t.expiresIn,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getGoogleUserInfo(accessToken));
+  },
+};
+
+const MICROSOFT_PROVIDER: OAuthProvider = {
+  displayName: "Microsoft Graph",
+  isConfigured: isMicrosoftOAuthConfigured,
+  getRedirectUri: getMicrosoftRedirectUri,
+  buildAuthorizeUrl: buildMicrosoftAuthorizeUrl,
+  async exchangeCodeForToken(code, redirectUri) {
+    const t: MicrosoftTokenInfo = await exchangeMicrosoftCodeForToken(code, redirectUri);
+    return {
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      tokenType: t.tokenType,
+      scope: t.scope,
+      expiresIn: t.expiresIn,
+    };
+  },
+  async getUserInfo(accessToken) {
+    return toOAuthUserInfo(await getMicrosoftUserInfo(accessToken));
+  },
+};
+
+/**
+ * Zoho provider 工厂：zoho-crm / zoho-mail 共用同一套 env 配置，
+ * 仅默认 scope 与展示名不同（Zoho 的 scope 在授权时按次请求，单 Client 可多 scope 集合）。
+ * 2026-10-07：支持用户级凭据 override（ConnectorSetup 解密的 Client ID/Secret 优先于服务端 env）
+ * —— 服务端未配 env 时用户填 2 个字段即可完成一键授权，Refresh Token 由回调自动换取。
+ */
+function createZohoProvider(opts: {
+  displayName: string;
+  defaultScopes: string;
+}): OAuthProvider {
+  return {
+    displayName: opts.displayName,
+    isConfigured: isZohoOAuthConfigured,
+    getRedirectUri: getZohoRedirectUri,
+    buildAuthorizeUrl: (params) =>
+      buildZohoAuthorizeUrl({ ...params, defaultScopes: opts.defaultScopes }),
+    async exchangeCodeForToken(code, redirectUri, override) {
+      const t: ZohoTokenInfo = await exchangeZohoCodeForToken(code, redirectUri, override);
+      return {
+        accessToken: t.accessToken,
+        refreshToken: t.refreshToken,
+        tokenType: t.tokenType,
+        scope: t.scope,
+        expiresIn: t.expiresIn,
+      };
+    },
+    async getUserInfo(accessToken) {
+      return toOAuthUserInfo(await getZohoUserInfo(accessToken));
+    },
+  };
+}
+
+const ZOHO_CRM_PROVIDER = createZohoProvider({
+  displayName: "Zoho CRM",
+  defaultScopes: DEFAULT_ZOHO_CRM_SCOPES,
+});
+
+const ZOHO_MAIL_PROVIDER = createZohoProvider({
+  displayName: "Zoho Mail",
+  defaultScopes: DEFAULT_ZOHO_MAIL_SCOPES,
+});
+
+const PROVIDERS: Record<OAuthRegistryType, OAuthProvider> = {
+  github: GITHUB_PROVIDER,
+  gmail: GOOGLE_PROVIDER,
+  outlook: MICROSOFT_PROVIDER,
+  "zoho-crm": ZOHO_CRM_PROVIDER,
+  "zoho-mail": ZOHO_MAIL_PROVIDER,
+};
+
+/** 按 registryType 取 provider；非 OAuth registryType 抛错（调用方应先校验 isOAuthRegistryType） */
+export function getOAuthProvider(registryType: string): OAuthProvider {
+  if (!isOAuthRegistryType(registryType)) {
+    throw new Error(`未知的 OAuth registryType: ${registryType}`);
+  }
+  return PROVIDERS[registryType];
+}
+
+/** 按 registryType 读取某平台 OAuth 配置（用于向 start 路由返回缺哪个环境变量的提示文案），未配置返回 null */
+export function getOAuthConfig(registryType: string) {
+  switch (registryType) {
+    case "github":
+      return getGitHubOAuthConfig();
+    case "gmail":
+      return getGoogleOAuthConfig();
+    case "outlook":
+      return getMicrosoftOAuthConfig();
+    case "zoho-crm":
+    case "zoho-mail":
+      return getZohoOAuthConfig();
+    default:
+      return null;
+  }
+}
+
+// ─── 用户级凭据 override（2026-10-07 简化配置流程）─────────────────────────
+//
+// 服务端 env 未配置 Zoho OAuth 时，允许用户在连接器表单只填 Client ID/Secret
+// （Refresh Token 由回调自动换取），实现「填 2 个字段 + 点按钮」的极简授权。
+
+import { prisma } from "@/lib/prisma";
+import { decryptCredential } from "@/lib/server/crypto";
+
+/** registryType → ConnectorSetup 加密凭据中的 Client 凭据键名 */
+const ZOHO_CRED_KEYS: Record<string, { id: string; secret: string }> = {
+  "zoho-crm": { id: "ZOHO_CRM_CLIENT_ID", secret: "ZOHO_CRM_CLIENT_SECRET" },
+  "zoho-mail": { id: "ZOHO_MAIL_CLIENT_ID", secret: "ZOHO_MAIL_CLIENT_SECRET" },
+};
+
+/** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn） */
+function mapZohoDcToAccountsUrl(dc: string | undefined): string {
+  return dc?.trim().toUpperCase() === "COM"
+    ? "https://accounts.zoho.com"
+    : "https://accounts.zoho.com.cn";
+}
+
+/**
+ * 从 ConnectorSetup 读取用户已保存的 Zoho Client 凭据（解密）+ 实例级数据中心
+ * （ZOHO_DC：CN=中国版默认 / COM=国际版，实现国际版与中国区全打通）。
+ * 无记录 / 无凭据 / 非 Zoho registryType → 返回 {}（调用方回退服务端 env）。
+ */
+export async function getZohoUserCredentialsOverride(
+  workspaceId: string,
+  connectorId: string,
+  registryType: string,
+): Promise<OAuthCredOverride> {
+  const keys = ZOHO_CRED_KEYS[registryType];
+  if (!keys) return {};
+  try {
+    const setup = await prisma.connectorSetup.findUnique({
+      where: { workspaceId_connectorId: { workspaceId, connectorId } },
+      select: { encryptedCredentials: true },
+    });
+    if (!setup?.encryptedCredentials) return {};
+    const encrypted = JSON.parse(setup.encryptedCredentials) as Record<string, string>;
+    const encId = encrypted[keys.id];
+    const encSecret = encrypted[keys.secret];
+    if (!encId || !encSecret) return {};
+    const [clientId, clientSecret] = await Promise.all([
+      decryptCredential(encId),
+      decryptCredential(encSecret),
+    ]);
+    // ZOHO_DC 与其他字段一样被加密存储（setup 统一加密），读取后必须解密再判断，
+    // 否则拿密文匹配 "COM" 永远失败 → 回退错误数据中心（2026-10-07 生产实证）
+    let accountsUrlOverride: string | null = null;
+    const encDc = encrypted["ZOHO_DC"];
+    if (encDc) {
+      const dc = await decryptCredential(encDc).catch(() => "");
+      accountsUrlOverride = dc ? mapZohoDcToAccountsUrl(dc) : null;
+    }
+    return {
+      clientId,
+      clientSecret,
+      accountsUrlOverride,
+    };
+  } catch {
+    // 凭据读取/解密失败一律静默回退服务端 env（不让辅助路径阻断主流程）
+    return {};
+  }
+}

@@ -18,7 +18,7 @@ const MODEL_CONFIGS: Record<
 > = {
   deepseek: {
     baseURL: "https://api.deepseek.com",
-    model: "deepseek-chat",
+    model: "deepseek-v4-flash-vision-exp",
     apiKeyEnv: "DEEPSEEK_API_KEY",
   },
   openai: {
@@ -28,7 +28,7 @@ const MODEL_CONFIGS: Record<
   },
   minimax: {
     baseURL: "https://api.minimax.chat",
-    model: "abab6.5s-chat",
+    model: "MiniMax-M3",
     apiKeyEnv: "MINIMAX_API_KEY",
   },
 };

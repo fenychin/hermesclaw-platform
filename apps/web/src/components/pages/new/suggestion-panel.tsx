@@ -149,7 +149,7 @@ export function SuggestionPanel({
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="border-border rounded-xl border p-3.5 space-y-2"
+                className="border-border rounded-lg border p-3.5 space-y-2"
               >
                 <Skeleton className="h-3 w-20" />
                 <Skeleton className="h-4 w-full" />
@@ -165,7 +165,7 @@ export function SuggestionPanel({
 
         {/* ---- 错误：降级展示（允许手动刷新）---- */}
         {suggestionsError && !suggestionsLoading && (
-          <div className="border-border bg-card rounded-xl border p-4 space-y-2">
+          <div className="border-border bg-card rounded-lg border p-4 space-y-2">
             <div className="flex items-center gap-2 text-muted-foreground text-xs">
               <AlertCircle className="size-4" />
               今日建议暂不可用
@@ -185,7 +185,7 @@ export function SuggestionPanel({
           <div className="space-y-3">
             {/* 实时快照微型看板 */}
             {snapshot && (
-              <div className="flex items-center justify-between bg-muted/30 border border-border/50 rounded-xl p-2.5 text-[10px] text-muted-foreground">
+              <div className="flex items-center justify-between bg-muted/30 border border-border/50 rounded-lg p-2.5 text-[10px] text-muted-foreground">
                 <div className="flex flex-col items-center flex-1 border-r border-border/30 last:border-0 gap-0.5">
                   <span className="font-semibold text-foreground text-xs">{snapshot.pendingProposals}</span>
                   <span>待审批提案</span>
@@ -226,7 +226,7 @@ export function SuggestionPanel({
                     delay: 0.12 + i * 0.05,
                     ease: "easeOut",
                   }}
-                  className="bg-card border border-border rounded-xl p-3.5 space-y-2"
+                  className="bg-card border border-border rounded-lg p-3.5 space-y-2"
                 >
                   {/* 标题 */}
                   <p className="text-foreground text-xs font-medium leading-tight">
@@ -295,7 +295,7 @@ export function SuggestionPanel({
                   delay: 0.22 + i * 0.06,
                   ease: "easeOut",
                 }}
-                className="bg-card border border-border rounded-xl p-3.5"
+                className="bg-card border border-border rounded-lg p-3.5"
               >
                 <p className="text-foreground text-xs font-medium leading-tight">
                   {wf.name}
@@ -346,7 +346,7 @@ export function SuggestionPanel({
                 ease: "easeOut",
               }}
               onClick={() => onMentionAgent?.(agent.name)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-accent transition-colors text-left group"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-accent transition-colors text-left group"
             >
               {/* 状态点（脉冲） */}
               <span className="relative flex size-2.5 shrink-0">

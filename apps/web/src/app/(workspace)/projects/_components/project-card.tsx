@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { Settings, MapPin, User, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import type { MockProject } from "../_data/mock-projects";
+import type { ProjectListItem } from "../_data/types";
 
 interface ProjectCardProps {
-  project: MockProject;
+  project: ProjectListItem;
   /** ⚙️ 触发详情抽屉（由父组件托管抽屉状态） */
-  onOpenDetail?: (project: MockProject) => void;
-  onUpdate?: (id: string, updated: Partial<MockProject>) => void;
+  onOpenDetail?: (project: ProjectListItem) => void;
+  onUpdate?: (id: string, updated: Partial<ProjectListItem>) => void;
   onDelete?: (id: string) => void;
   className?: string;
 }
@@ -46,7 +46,7 @@ function formatRelativeTime(dateStr: string): string {
 /**
  * 获取项目状态的 Badge 组件
  */
-function getStatusBadge(status: MockProject["status"]) {
+function getStatusBadge(status: ProjectListItem["status"]) {
   switch (status) {
     case "processing":
       return (

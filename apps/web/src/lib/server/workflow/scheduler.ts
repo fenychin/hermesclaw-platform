@@ -11,13 +11,54 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { hermesClient } from "@/lib/server/adapters/hermes"
 import { startWorkflowRun, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
-import { TypedTaskInputSchema } from "@hermesclaw/event-contracts"
+import { TypedTaskInputSchema } from "@orrix/agent-os/event-contracts"
 import { isCriticalActionType, getCriticalActionTypes } from "@/lib/server/check-automation-gate"
-import { TaskInputValidationError, HermesApiError } from "@/lib/server/exceptions"
+import { TaskInputValidationError, UpstreamApiError } from "@/lib/server/exceptions"
+import { randomUUID } from "crypto"
+
+/**
+ * P0-9 修复：ExecutionEvent 写入辅助
+ *
+ * AGENTS.md §3.2 Execution Truth Source：Hermes 远程执行路径必须产生
+ * ExecutionEvent 作为执行证据。写入失败不阻塞主流程。
+ */
+async function writeSchedulerExecutionEvent(input: {
+  workflowId: string
+  workspaceId: string
+  runId: string
+  eventType: string
+  status: "started" | "progress" | "completed" | "failed" | "cancelled"
+  detail: string
+  traceId: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: `workflow-${input.workflowId}`,
+        workflowRunId: input.runId,
+        runtimeId: "hermes-remote",
+        eventType: input.eventType,
+        status: input.status,
+        timestamp: new Date(),
+        payload: {
+          traceId: input.traceId,
+          detail: input.detail,
+          workflowId: input.workflowId,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞主流程
+  }
+}
 
 export interface ScheduleOptions {
   /** 工作流 ID */
@@ -95,6 +136,9 @@ export class WorkflowSchedulerService {
 
     // 4. 路由分发与执行
     if (engine === "hermes") {
+      // P0-9 修复：远程路径生成 traceId 用于全链路追踪
+      const traceId = `trace-workflow-${randomUUID()}`
+
       try {
         const body = {
           workflowId,
@@ -118,6 +162,7 @@ export class WorkflowSchedulerService {
         })
 
         await writeAgentLog({
+          workspaceId,
           agentId: agentId ?? null,
           source: "workflow",
           taskName: `执行工作流 ${workflowId}`,
@@ -125,6 +170,24 @@ export class WorkflowSchedulerService {
           duration: "0s",
           detail: `通过 Hermes 适配器执行工作流 ${workflowId}`,
           riskLevel: auditRisk,
+        })
+
+        // P0-9 修复：远程执行成功路径补 ExecutionEvent 作为执行证据
+        await writeSchedulerExecutionEvent({
+          workflowId,
+          workspaceId,
+          runId: result.executionId,
+          eventType: "run.completed",
+          status: "completed",
+          detail: `通过 Hermes 引擎执行工作流 ${workflowId} 成功`,
+          traceId,
+          payloadContext: {
+            executionId: result.executionId,
+            status: result.status,
+            agentId: agentId ?? null,
+            projectId: projectId ?? null,
+            actionType: actionType || null,
+          },
         })
 
         return {
@@ -136,7 +199,7 @@ export class WorkflowSchedulerService {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "未知错误"
-        logger.error(`[WorkflowScheduler] Hermes 执行工作流失败`, {
+        logger.error(`[WorkflowScheduler] ORRIX Core 执行工作流失败`, {
           workflowId,
           error: message,
         })
@@ -154,6 +217,7 @@ export class WorkflowSchedulerService {
             workspaceId,
           })
           await writeAgentLog({
+            workspaceId,
             agentId: agentId ?? null,
             source: "workflow",
             taskName: `执行工作流 ${workflowId}`,
@@ -167,7 +231,25 @@ export class WorkflowSchedulerService {
             error: auditError instanceof Error ? auditError.message : "未知",
           })
         }
-        throw new HermesApiError(`Hermes 执行工作流失败：${message}`)
+
+        // P0-9 修复：远程执行失败路径补 ExecutionEvent 作为执行证据
+        await writeSchedulerExecutionEvent({
+          workflowId,
+          workspaceId,
+          runId: `failed-${workflowId}`,
+          eventType: "run.failed",
+          status: "failed",
+          detail: `ORRIX Core 远程执行工作流失败：${message.slice(0, 200)}`,
+          traceId,
+          payloadContext: {
+            error: message,
+            agentId: agentId ?? null,
+            projectId: projectId ?? null,
+            actionType: actionType || null,
+          },
+        })
+
+        throw new UpstreamApiError(`ORRIX Core 执行工作流失败：${message}`)
       }
     } else {
       // 本地新引擎异步执行

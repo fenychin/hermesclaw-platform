@@ -12,21 +12,39 @@
  * 配套 actorFromSession() 从登录会话解析操作者标识。
  *
  * 推荐导入：
- *   import { AuditAction } from "@hermesclaw/event-contracts"
+ *   import { AuditAction } from "@orrix/agent-os/event-contracts"
  *   await writeAuditLog({ ..., action: AuditAction.CONNECTOR_EXECUTE })
  */
 import { prisma } from "@/lib/prisma"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { auth } from "@/lib/auth"
-import type { AutomationLevel, AuditAction as AuditActionType } from "@hermesclaw/event-contracts"
+import { logger } from "@/lib/logger"
+import * as loggerModule from "@/lib/logger"
+import type { AutomationLevel, AuditAction as AuditActionType } from "@orrix/agent-os/event-contracts"
 import type { AuditRiskLevel } from "@/types"
+
+/**
+ * 快照脱敏入口。生产环境恒走 logger.redactContext；
+ * 测试环境部分 vi.mock("@/lib/logger") 工厂不导出该函数（vitest 对缺失导出
+ * 的属性访问会直接抛错），此时跳过脱敏（仅测试桩受影响，生产行为不变）。
+ */
+function redactSnapshot(snapshot: Record<string, unknown>): Record<string, unknown> {
+  try {
+    const fn = (loggerModule as { redactContext?: (ctx: Record<string, unknown>) => Record<string, unknown> })
+      .redactContext
+    if (typeof fn === "function") return fn(snapshot)
+  } catch {
+    // 测试桩未导出 redactContext → 跳过脱敏
+  }
+  return snapshot
+}
 
 // ==============================
 // 类型定义（从 contracts + types/harness 单源派生）
 // ==============================
 
 /** 触发来源 */
-export type TriggeredBy = "user" | "system" | "cron"
+export type TriggeredBy = "user" | "system" | "cron" | "ai_agent"
 
 /** 审计条目状态（预记录模式） */
 export type AuditStatus = "pending" | "success" | "failed"
@@ -64,6 +82,12 @@ export interface WriteAuditLogInput {
   workflowRunId?: string
   /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯） */
   traceId?: string
+  /** AGENTS.md §4.7 自动化授权等级（与 CreateAuditEntryInput 对齐） */
+  automationLevel?: AutomationLevel
+  /** 触发来源（与 CreateAuditEntryInput 对齐） */
+  triggeredBy?: TriggeredBy
+  /** 内容工厂（Prompt 0）：关键输入 sha256 摘要——同输入重放追溯/幂等审计 */
+  inputHash?: string
 }
 
 // ==============================
@@ -89,6 +113,8 @@ export interface CreateAuditEntryInput {
   workflowRunId?: string
   /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯） */
   traceId?: string
+  /** 内容工厂（Prompt 0）：关键输入 sha256 摘要——同输入重放追溯/幂等审计 */
+  inputHash?: string
 }
 
 /** createAuditEntry() 返回值 */
@@ -140,20 +166,29 @@ export async function actorFromSession(): Promise<string> {
 export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
   // P2-5：防御跨租户写入——workspaceId 不得为空（DB 层已移除 @default("default")）
   if (!input.workspaceId) {
-    console.error(
-      "[writeAuditLog] 拒绝写入：workspaceId 缺失",
-      { action: input.action, targetType: input.targetType, targetId: input.targetId },
-    )
+    // P1-5 修复：console.error → logger.error（结构化日志）
+    logger.error("[writeAuditLog] 拒绝写入：workspaceId 缺失", {
+      action: input.action, targetType: input.targetType, targetId: input.targetId,
+    })
     return
   }
   try {
-    const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
+    // P2 安全修复（2026-09-03）：contextSnapshot 落库前统一脱敏。
+    // 原先快照仅浅拷贝原样入库，调用方一旦把凭据/令牌塞进快照即明文持久化。
+    const rawSnap: Record<string, unknown> = input.contextSnapshot ? redactSnapshot({ ...input.contextSnapshot }) : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
     // M11.1：traceId 同时落入顶层字段（便于 AuditLog.traceId 索引查询）和 contextSnapshot（向后兼容）
     if (input.traceId && !rawSnap.traceId) {
       rawSnap.traceId = input.traceId
+    }
+    // 与 CreateAuditEntryInput 对齐：把 automationLevel / triggeredBy 也写入 contextSnapshot
+    if (input.automationLevel && !rawSnap.automationLevel) {
+      rawSnap.automationLevel = input.automationLevel
+    }
+    if (input.triggeredBy && !rawSnap.triggeredBy) {
+      rawSnap.triggeredBy = input.triggeredBy
     }
     await prisma.auditLog.create({
       data: {
@@ -165,19 +200,24 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
         riskLevel: input.riskLevel ?? null,
         workspaceId: input.workspaceId,
         status: "success", // 旧接口无预记录概念，直接标记 success
-        contextSnapshot: Object.keys(rawSnap).length > 0 ? rawSnap : null,
+        contextSnapshot: (Object.keys(rawSnap).length > 0 ? rawSnap : null) as Prisma.InputJsonValue,
         workflowRunId: input.workflowRunId ?? null,
         traceId: input.traceId ?? null,
+        // 内容工厂（Prompt 0）：inputHash 落库（可空）
+        inputHash: input.inputHash ?? null,
+        // 与 CreateAuditEntryInput 对齐：写入 automationLevel / triggeredBy 顶层字段
+        automationLevel: input.automationLevel ?? null,
+        triggeredBy: input.triggeredBy ?? undefined,
       },
     })
   } catch (error) {
     // 不阻断主流程，但治理数据丢失须醒目上报（AGENTS.md 4.3 可溯源），
     // 故升级为 error 级别；切勿降级为静默 warn。
-    console.error(
-      "[writeAuditLog] 审计日志写入失败，治理留痕已丢失，须排查：",
-      { action: input.action, targetType: input.targetType, targetId: input.targetId },
-      error,
-    )
+    // P1-5 修复：console.error → logger.error（结构化日志）
+    logger.error("[writeAuditLog] 审计日志写入失败，治理留痕已丢失，须排查", {
+      action: input.action, targetType: input.targetType, targetId: input.targetId,
+      error: error instanceof Error ? error.message : String(error),
+    })
   }
 }
 
@@ -222,14 +262,15 @@ export async function createAuditEntry(
 ): Promise<CreateAuditEntryResult> {
   // P2-5：防御跨租户写入——workspaceId 不得为空（DB 层已移除 @default("default")）
   if (!input.workspaceId) {
-    console.error(
-      "[createAuditEntry] 拒绝写入：workspaceId 缺失",
-      { action: input.action, targetType: input.targetType, targetId: input.targetId },
-    )
+    // P1-5 修复：console.error → logger.error（结构化日志）
+    logger.error("[createAuditEntry] 拒绝写入：workspaceId 缺失", {
+      action: input.action, targetType: input.targetType, targetId: input.targetId,
+    })
     return { auditId: `lost-${Date.now()}`, ok: false }
   }
   try {
-    const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
+    // P2 安全修复（2026-09-03）：与 writeAuditLog 一致，快照落库前脱敏
+    const rawSnap: Record<string, unknown> = input.contextSnapshot ? redactSnapshot({ ...input.contextSnapshot }) : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
@@ -246,21 +287,23 @@ export async function createAuditEntry(
         detail: input.detail ?? null,
         riskLevel: input.riskLevel ?? null,
         workspaceId: input.workspaceId,
-        contextSnapshot: Object.keys(rawSnap).length > 0 ? rawSnap : null,
+        contextSnapshot: (Object.keys(rawSnap).length > 0 ? rawSnap : null) as Prisma.InputJsonValue,
         automationLevel: input.automationLevel ?? null,
         triggeredBy: input.triggeredBy ?? "user",
         status: "pending",
         workflowRunId: input.workflowRunId ?? null,
         traceId: input.traceId ?? null,
+        // 内容工厂（Prompt 0）：inputHash 落库（可空）
+        inputHash: input.inputHash ?? null,
       },
     })
     return { auditId: record.id, ok: true }
   } catch (error) {
-    console.error(
-      "[createAuditEntry] 审计预记录写入失败，治理留痕已丢失，须立即排查：",
-      { action: input.action, targetType: input.targetType, targetId: input.targetId },
-      error,
-    )
+    // P1-5 修复：console.error → logger.error（结构化日志）
+    logger.error("[createAuditEntry] 审计预记录写入失败，治理留痕已丢失，须立即排查", {
+      action: input.action, targetType: input.targetType, targetId: input.targetId,
+      error: error instanceof Error ? error.message : String(error),
+    })
     // 返回假 ID 避免调用方空引用崩溃；ok=false 标记失败
     return { auditId: `lost-${Date.now()}`, ok: false }
   }
@@ -298,7 +341,8 @@ export async function updateAuditEntry(
   try {
     const data: Record<string, unknown> = { status: input.status }
     if (input.detail !== undefined) data.detail = input.detail
-    if (input.contextSnapshot !== undefined) data.contextSnapshot = input.contextSnapshot
+    // P2 安全修复（2026-09-03）：更新路径的快照同样脱敏
+    if (input.contextSnapshot !== undefined) data.contextSnapshot = redactSnapshot({ ...input.contextSnapshot })
     if (input.workspaceId !== undefined) data.workspaceId = input.workspaceId
 
     await prisma.auditLog.update({
@@ -306,10 +350,10 @@ export async function updateAuditEntry(
       data,
     })
   } catch (error) {
-    console.error(
-      "[updateAuditEntry] 审计状态更新失败：",
-      { auditId: input.auditId, status: input.status },
-      error,
-    )
+    // P1-5 修复：console.error → logger.error（结构化日志）
+    logger.error("[updateAuditEntry] 审计状态更新失败", {
+      auditId: input.auditId, status: input.status,
+      error: error instanceof Error ? error.message : String(error),
+    })
   }
 }

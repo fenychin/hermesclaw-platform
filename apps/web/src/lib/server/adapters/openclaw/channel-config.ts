@@ -27,7 +27,11 @@
  * @module apps/web
  */
 
+import crypto from "crypto"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@orrix/agent-os/event-contracts"
 import type { GatewayClient } from "./gateway-client"
+import type { Prisma } from "@/generated/prisma-v3/client"
+import { createExecutionEvent } from "@orrix/agent-os/adapter"
 
 // ============================================================
 // 类型定义
@@ -50,6 +54,88 @@ export interface ChannelConfig {
   token?: string
   /** 账户 ID（多账户场景下区分 — CLI 版本暂不消费，仅作为入参透传以便上层记录）。 */
   accountId?: string
+}
+
+// ============================================================
+// Connector Channel 注册契约（v3.44 — 统一 channel registry 与 connector executor）
+// 对齐 AGENTS.md §12.2.3 统一方向：A 套（channel-config）作为 registry，
+// B 套（email/http/openclaw-gateway connector）作为 executor，
+// 通过 ConnectorLease 桥接（§3.1.1 CapabilityRegistration）。
+// ============================================================
+
+/**
+ * Connector Channel 类型枚举（与 chat channel 区分）。
+ *
+ * - http: HTTP 出站连接器（http-connector.ts）
+ * - email: SMTP 出站连接器（email-connector.ts）
+ * - openclaw-gateway: OpenClaw Gateway 桥接执行器（channel-bridge.ts 经 CLI gateway-client 路由）
+ */
+export type ConnectorChannelType = "http" | "email" | "openclaw-gateway"
+
+/**
+ * Channel 注册输入契约。
+ *
+ * v3.44.03-dev 修正：taskId / workflowRunId / traceId / idempotencyKey / agentId
+ * 改为必填（复审要求：所有执行操作必须绑定 workflowRunId/taskId）。
+ */
+export interface ChannelConfigInput {
+  /** 渠道 ID（通常等于 Connector.id）。 */
+  channelId: string
+  /** Connector channel 类型（http/email/openclaw-gateway）。 */
+  channelType: ConnectorChannelType
+  /** 渠道配置（SMTP host/port、HTTP baseURL、Gateway endpoint 等）。 */
+  config: Record<string, unknown>
+  /** 工作空间 ID（RBAC 租户隔离）。 */
+  workspaceId: string
+  /** 发起该动作的 Agent ID（§3.3 TaskEnvelope 必备字段）。 */
+  agentId: string
+  /** 行业包 ID（§3.3 TaskEnvelope 必备字段，缺省为 "default"）。 */
+  industryId?: string
+  /** 关联任务 ID（§3.3 必备字段，贯穿四层日志链）。 */
+  taskId: string
+  /** 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
+  workflowRunId: string
+  /** 端到端追踪 ID（贯穿 ConnectorLease → AuditLog → ActionReceipt）。 */
+  traceId: string
+  /** 幂等键（§3.4：所有动作必须具备）。 */
+  idempotencyKey: string
+  /** 请求发起人（用于审计 actor）。 */
+  actor?: string
+}
+
+/**
+ * Channel 注册结果契约。
+ *
+ * v3.44.03-dev：扩展为包含闭环证据（taskId/workflowRunId/traceId/eventId/receiptId）。
+ */
+export interface ChannelRegistration {
+  /** 渠道 ID。 */
+  channelId: string
+  /** Connector channel 类型。 */
+  channelType: ConnectorChannelType
+  /** 注册状态：active=已激活，pending_approval=等待审批，error=注册失败。 */
+  status: "active" | "pending_approval" | "error"
+  /** 签发的 ConnectorLease token（status=active 时可用）。 */
+  leaseToken?: string
+  /** 关联的 ApprovalCheckpoint ID（status=pending_approval 时返回）。 */
+  approvalCheckpointId?: string
+  /** 注册时刻（ISO-8601）。 */
+  registeredAt: string
+  /** 错误信息（status=error 时返回）。 */
+  error?: string
+  // ─── v3.44.03-dev 闭环证据 ──────────────────────────────────
+  /** 关联任务 ID（贯穿四层日志链）。 */
+  taskId: string
+  /** 关联工作流运行 ID。 */
+  workflowRunId: string
+  /** 端到端追踪 ID。 */
+  traceId: string
+  /** 幂等键。 */
+  idempotencyKey: string
+  /** 注册完成 ExecutionEvent ID。 */
+  eventId?: string
+  /** 注册完成 ActionReceipt ID（成功/失败均产生）。 */
+  receiptId?: string
 }
 
 /** Channel 健康状态。 */
@@ -112,6 +198,37 @@ interface ChannelListLine {
 // ChannelConfigAdapter
 // ============================================================
 
+/**
+ * 健康探测超时（毫秒）。
+ *
+ * 目的：本地 dev 环境未安装 `openclaw` CLI 时，`spawnSync` 找不到可执行文件
+ * 不会立即 ENOENT 失败（Windows 上会等满 spawnSync.timeout 30s 后才返回）。
+ * 若直接走 `listChannels`，渠道页面需等满 30s 才能渲染"Gateway 不可达"占位。
+ * 在 adapter 入口先做一次 3s 健康探测，失败立即返回占位，
+ * 将页面响应从 ~30s 降到 ~3s。
+ */
+const HEALTH_PROBE_TIMEOUT_MS = 3000
+
+/**
+ * 给 Promise 加超时控制（不修改 GatewayClient 内部接口）。
+ *
+ * 实现要点：
+ * - 用 Promise.race 限定最大等待时间
+ * - 超时后清理 timer，避免泄漏
+ * - 保留原 Promise 的 reject 路径，让上层 catch 收到
+ */
+async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms)
+  })
+  try {
+    return await Promise.race([p, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 export class ChannelConfigAdapter {
   private readonly gateway: GatewayClient
 
@@ -126,20 +243,80 @@ export class ChannelConfigAdapter {
   /**
    * 通过 Gateway CLI 桥接配置一个新渠道。
    *
+   * ## SecretRef 机制（数据链闭环）
+   *
+   * - 调用方传入 `config.token`（明文，仅本次调用生命周期内存在）
+   * - 当 `persistSecretRef` 为真时，本方法将 token 加密持久化到 Prisma `Secret` 表，
+   *   返回 `secretId` 作为 SecretRef；后续调用方可凭 secretId 解密还原 token
+   * - 明文 token 不写日志、不入 argv、不持久化为明文
+   * - CLI 子进程通过 env 注入 token，调用结束后 env 即释放
+   *
    * 注意：CLI 版本仅支持 `channel + token`，不接受额外的 `name`/`accountId` 参数。
    * 详细名/账户 ID 仅在本地日志中保留，不下发到 Gateway。
    *
-   * @param config - 渠道配置
-   * @param secrets - 凭据注入（来自 Prisma secrets 表解密后的值）
+   * @param config - 渠道配置（含明文 token）
+   * @param options.persistSecretRef - 是否将 token 加密持久化为 SecretRef（默认 true）
+   * @param options.userId - SecretRef 归属用户（持久化时必填）
+   * @param options.workspaceId - SecretRef 归属工作空间（持久化时必填）
+   * @param options.existingSecretId - 复用已有 SecretRef（更新场景，跳过创建）
+   * @param secrets - 兜底凭据注入（来自 Prisma secrets 表解密后的值，仅当 config.token 缺失时使用）
    */
-  async addChannel(config: ChannelConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
+  async addChannel(
+    config: ChannelConfig,
+    options?: {
+      persistSecretRef?: boolean
+      userId?: string
+      workspaceId?: string
+      existingSecretId?: string
+    },
+    secrets?: Record<string, string>,
+  ): Promise<{ ok: boolean; error?: string; secretId?: string }> {
     try {
-      const token = config.token ?? secrets?.[`${config.channel}_token`] ?? secrets?.OPENCLAW_CHANNEL_TOKEN
+      // ── 1. 解析 token：优先 config.token，其次已存在的 SecretRef，最后兜底 env secrets ──
+      let token = config.token
+      let secretId: string | undefined = options?.existingSecretId
+
+      // 已有 SecretRef：从 Prisma Secret 表解密还原 token
+      if (!token && secretId) {
+        const decrypted = await resolveChannelSecret(secretId)
+        if (decrypted.ok) {
+          token = decrypted.value
+        } else {
+          return { ok: false, error: `SecretRef 解密失败: ${decrypted.error}` }
+        }
+      }
+
+      // 兜底：从 env secrets 字典读取（向后兼容）
+      if (!token) {
+        token = secrets?.[`${config.channel}_token`] ?? secrets?.OPENCLAW_CHANNEL_TOKEN
+      }
+
       if (!token) {
         return { ok: false, error: `渠道 ${config.channel} 缺少凭据（token）` }
       }
+
+      // ── 2. 持久化 SecretRef（默认开启，明文 token 加密入库，不再以明文形态留存）──
+      const shouldPersist = options?.persistSecretRef ?? true
+      if (shouldPersist && !secretId) {
+        if (!options?.userId || !options?.workspaceId) {
+          return { ok: false, error: "持久化 SecretRef 需要 userId 和 workspaceId" }
+        }
+        const persisted = await persistChannelSecret({
+          channel: config.channel,
+          token,
+          userId: options.userId,
+          workspaceId: options.workspaceId,
+          name: config.name,
+        })
+        if (!persisted.ok) {
+          return { ok: false, error: `SecretRef 持久化失败: ${persisted.error}` }
+        }
+        secretId = persisted.secretId
+      }
+
+      // ── 3. 通过 CLI 注入 token 到子进程 env，配置渠道 ──
       await this.gateway.addChannel(config.channel, token)
-      return { ok: true }
+      return { ok: true, secretId }
     } catch (err) {
       return {
         ok: false,
@@ -158,6 +335,18 @@ export class ChannelConfigAdapter {
    * 合并到每个 ChannelStatus 中（status 查询失败不阻断主流程，仅丢失扩展字段）。
    */
   async listChannels(): Promise<ChannelStatus[]> {
+    // ─── 快速健康探测：避免 CLI 不可达时 spawnSync 阻塞 30s ───────────────
+    // 见 HEALTH_PROBE_TIMEOUT_MS 注释
+    try {
+      await withTimeout(this.gateway.health(), HEALTH_PROBE_TIMEOUT_MS, "health-probe")
+    } catch (err) {
+      return [{
+        channel: "all",
+        health: "unknown",
+        error: `查询渠道状态失败: ${err instanceof Error ? err.message : String(err)}`,
+      }]
+    }
+
     let raw: string
     try {
       raw = await this.gateway.listChannels()
@@ -279,12 +468,29 @@ export class ChannelConfigAdapter {
   /**
    * 删除一个渠道配置。
    *
+   * ## SecretRef 联动删除
+   *
+   * 删除渠道时同步删除对应的 SecretRef（Prisma Secret 记录），
+   * 防止凭据残留导致数据链断裂或安全风险。
+   *
    * @param channel - 渠道名
+   * @param options.secretId - 关联的 SecretRef ID（提供时同步删除 Secret 记录）
+   * @param options.workspaceId - 工作空间隔离校验
    * @param _accountId - 账户 ID（CLI 版本暂不支持多账户，仅签名层保留）
    */
-  async removeChannel(channel: ChannelType, _accountId?: string): Promise<{ ok: boolean; error?: string }> {
+  async removeChannel(
+    channel: ChannelType,
+    options?: { secretId?: string; workspaceId?: string },
+    _accountId?: string,
+  ): Promise<{ ok: boolean; error?: string }> {
     try {
       await this.gateway.removeChannel(channel)
+
+      // 同步删除关联的 SecretRef（凭据不残留）
+      if (options?.secretId) {
+        await deleteChannelSecret(options.secretId, options.workspaceId)
+      }
+
       return { ok: true }
     } catch (err) {
       return {
@@ -335,6 +541,586 @@ export class ChannelConfigAdapter {
         sentAt: new Date().toISOString(),
       }
     }
+  }
+
+  // ============================================================
+  // Connector Channel 注册（v3.44 — 统一 channel registry 与 connector executor）
+  //
+  // 对齐 AGENTS.md §12.2.3：A 套（本类）作为 channel registry，
+  // B 套（email/http/openclaw-gateway connector）作为 executor，
+  // 通过 ConnectorLease 桥接（§3.1.1 CapabilityRegistration）。
+  // ============================================================
+
+  /**
+   * 注册一个 connector channel 并签发 ConnectorLease。
+   *
+   * 流程：
+   * 1. 校验 channelId 存在于 Connector 表（若不存在则创建占位记录）
+   * 2. 对 openclaw-gateway 类型创建 ApprovalCheckpoint（§6.5 OWNER 审批）
+   * 3. 创建 ConnectorLease 记录（status=active 或 pending_approval）
+   * 4. 写入 AuditLog action='channel.config.registered'
+   * 5. 失败时 deleteMany ChannelConfig + 写 channel.config.rollback
+   *
+   * @param input - Channel 注册输入
+   * @returns ChannelRegistration 结果
+   */
+  async register(input: ChannelConfigInput): Promise<ChannelRegistration> {
+    return registerChannelConfig(input)
+  }
+
+  /**
+   * 校验 channelId 是否有活跃的 ConnectorLease。
+   *
+   * 检查项：
+   * - ConnectorLease.status === 'active'
+   * - ConnectorLease.expiresAt > now
+   * - workspaceId 匹配（若提供）
+   *
+   * @param channelId - 渠道 ID
+   * @param workspaceId - 工作空间 ID（可选，用于租户隔离校验）
+   * @returns true 表示有活跃租约
+   */
+  async validate(channelId: string, workspaceId?: string): Promise<boolean> {
+    return validateChannelConfig(channelId, workspaceId)
+  }
+}
+
+// ============================================================
+// 独立导出函数（供 connectors/email-connector.ts、http-connector.ts 引用）
+//
+// 不需要 GatewayClient 实例，直接操作 Prisma + AuditLog + ApprovalCheckpoint。
+// ============================================================
+
+/**
+ * 默认租约有效期（24 小时，对齐 HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS）。
+ */
+const DEFAULT_LEASE_DURATION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * 注册 connector channel 并签发 ConnectorLease — Hermes 闭环实现。
+ *
+ * v3.44.03-dev 重构：从 API 直连执行改为 Hermes 控制面闭环。
+ *
+ * 闭环流程（复审要求）：
+ * 1. 构建 TaskEnvelope（13 必备字段，§3.3）
+ * 2. 创建 WorkflowRun 记录
+ * 3. 执行 validateTaskAutomationLevel 护栏检查（§5.2）
+ * 4. 若 GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式，返回 pending_approval）
+ * 5. 审批通过/低风险 → 执行注册（Connector + ConnectorLease）
+ * 6. 创建 ExecutionEvent（run.started + run.completed/failed）
+ * 7. 创建 ActionReceipt（成功/失败均产生）
+ * 8. 写 AuditLog channel.config.registered / channel.config.rollback
+ *
+ * 治理对齐：
+ * - §3.1 核心契约：TaskEnvelope + ExecutionEvent + ActionReceipt
+ * - §3.4 幂等与补偿：idempotencyKey + ConnectorLease
+ * - §6.2 审计必备：channel.config.registered
+ * - §6.5 审批防线：openclaw-gateway 触发审批
+ * - §v3.28 四层日志链：workflowRunId + traceId 顶层关联
+ */
+export async function registerChannelConfig(
+  input: ChannelConfigInput,
+): Promise<ChannelRegistration> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+  const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
+  const { storeReceipt } = await import("@/lib/server/receipt-store")
+
+  const registeredAt = new Date().toISOString()
+  const leaseId = `lease-${crypto.randomUUID()}`
+  const { taskId, workflowRunId, traceId, idempotencyKey } = input
+  const actor = input.actor ?? "system"
+  const industryId = input.industryId ?? "default"
+
+  // openclaw-gateway 类型需要 OWNER 审批（§6.5）
+  const requiresApproval = input.channelType === "openclaw-gateway"
+  const riskLevel = requiresApproval ? "high" : "medium"
+  const automationLevel = requiresApproval ? "L3" : "L2"
+
+  // ─── 1. 构建 TaskEnvelope（§3.3 13 必备字段） ───────────────────────
+  const envelope: TaskEnvelope = {
+    taskId,
+    workflowRunId,
+    workspaceId: input.workspaceId,
+    industryId,
+    agentId: input.agentId,
+    actionType: "channel.register",
+    input: {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      config: input.config,
+    } as Record<string, unknown>,
+    automationLevel,
+    riskLevel,
+    idempotencyKey,
+    callbackTarget: "workflow-callback",
+    policySnapshotVersion: "1.0.0",
+    version: "1.0",
+  }
+
+  // ─── 2. 创建 WorkflowRun 记录 ──────────────────────────────────────
+  try {
+    // 查找或创建关联 Workflow
+    let workflow = await prisma.workflow.findFirst({
+      where: { workspaceId: input.workspaceId, name: { contains: "channel-register" } },
+    })
+    if (!workflow) {
+      workflow = await prisma.workflow.create({
+        data: {
+          id: `wf-chreg-${crypto.randomUUID()}`,
+          workspaceId: input.workspaceId,
+          name: "channel-register",
+          status: "active",
+          nodes: JSON.stringify([{ id: "register", type: "data-write" }]),
+          edges: "[]",
+        },
+      })
+    }
+
+    await prisma.workflowRun.create({
+      data: {
+        id: workflowRunId,
+        runId: workflowRunId,
+        workspaceId: input.workspaceId,
+        workflowId: workflow.id,
+        status: "running",
+        mode: "sequential",
+        triggeredBy: actor,
+        envelopeSnapshot: envelope as Prisma.InputJsonValue,
+        startedAt: new Date(),
+      },
+    })
+  } catch (err) {
+    // WorkflowRun 创建失败 → 直接返回 error（不继续执行）
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "error",
+      registeredAt,
+      error: `WorkflowRun 创建失败: ${errorMessage}`,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+    }
+  }
+
+  // ─── 3. 执行护栏检查（§5.2 automation gate） ───────────────────────
+  try {
+    await validateTaskAutomationLevel(envelope, actor)
+  } catch (err) {
+    // ─── 4. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
+    if (
+      err instanceof Error &&
+      (err.name === "GuardrailViolationError" || err.message.includes("安全护栏拦截"))
+    ) {
+      const { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } = await import("@/lib/server/approval")
+      let checkpointId: string
+      try {
+        const checkpoint = await createApprovalCheckpoint({
+          workspaceId: input.workspaceId,
+          taskId,
+          workflowRunId,
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
+          riskLevel,
+          automationLevel,
+          actionSummary: `Register ${input.channelType} channel ${input.channelId} (需人工审批)`,
+          inputSnapshot: envelope.input,
+          policySnapshotVersion: "1.0.0",
+          expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
+          creator: actor,
+        })
+        checkpointId = checkpoint.checkpointId
+      } catch (e) {
+        // 审批点创建失败 → 更新 WorkflowRun 为 failed 并返回
+        await prisma.workflowRun.update({
+          where: { id: workflowRunId },
+          data: { status: "failed", completedAt: new Date(), errorMessage: `审批点创建失败: ${e instanceof Error ? e.message : String(e)}` },
+        }).catch(() => {})
+        return {
+          channelId: input.channelId,
+          channelType: input.channelType,
+          status: "error",
+          registeredAt,
+          error: `审批点创建失败: ${e instanceof Error ? e.message : String(e)}`,
+          taskId,
+          workflowRunId,
+          traceId,
+          idempotencyKey,
+        }
+      }
+
+      // 阻塞式：返回 pending_approval，不继续执行注册
+      // 更新 WorkflowRun 状态为 paused（等待审批）
+      await prisma.workflowRun.update({
+        where: { id: workflowRunId },
+        data: { status: "paused", errorMessage: `等待审批: ${checkpointId}` },
+      }).catch(() => {})
+
+      await writeAuditLog({
+        actor,
+        action: "channel.config.registered",
+        targetType: "connector",
+        targetId: input.channelId,
+        detail: `Channel registration pending approval: ${input.channelType} ${input.channelId} (checkpoint=${checkpointId})`,
+        riskLevel,
+        workspaceId: input.workspaceId,
+        workflowRunId,
+        traceId,
+      })
+
+      return {
+        channelId: input.channelId,
+        channelType: input.channelType,
+        status: "pending_approval",
+        approvalCheckpointId: checkpointId,
+        registeredAt,
+        taskId,
+        workflowRunId,
+        traceId,
+        idempotencyKey,
+      }
+    }
+    // 非护栏错误 → 抛出
+    throw err
+  }
+
+  // ─── 5. 审批通过/低风险 → 执行注册 ──────────────────────────────────
+  // 创建 ExecutionEvent: run.started
+  const startEvent = createExecutionEvent({
+    taskId,
+    workflowRunId,
+    runtimeId: "openclaw-channel-adapter",
+    eventType: "run.started",
+    status: "started",
+    payload: { channelId: input.channelId, channelType: input.channelType },
+    connectorId: input.channelId,
+  })
+  await prisma.executionEvent.create({
+    data: {
+      eventId: startEvent.eventId,
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.started",
+      status: "started",
+      timestamp: new Date(),
+      payload: startEvent.payload as Prisma.InputJsonValue,
+      connectorId: input.channelId,
+      version: "1.0",
+      workspaceId: input.workspaceId,
+    },
+  }).catch(() => {})
+
+  let receiptId: string | undefined
+  let eventId: string | undefined
+
+  try {
+    // 确保 Connector 记录存在
+    const existingConn = await prisma.connector.findUnique({
+      where: { id: input.channelId },
+    })
+    if (!existingConn) {
+      await prisma.connector.create({
+        data: {
+          id: input.channelId,
+          workspaceId: input.workspaceId,
+          name: `${input.channelType}-connector`,
+          iconEmoji: input.channelType === "email" ? "📧" : input.channelType === "http" ? "🌐" : "🔌",
+          description: `Auto-registered ${input.channelType} connector`,
+          status: "available",
+          category: input.channelType === "openclaw-gateway" ? "im" : input.channelType,
+          permissions: JSON.stringify(["execute"]),
+          usedByAgents: JSON.stringify([]),
+          config: input.config as import("@/generated/prisma-v3/client").Prisma.InputJsonValue,
+        },
+      })
+    }
+
+    // 创建 ConnectorLease
+    await prisma.connectorLease.create({
+      data: {
+        leaseId,
+        workspaceId: input.workspaceId,
+        connectorId: input.channelId,
+        taskId,
+        runtimeId: "openclaw-runtime",
+        expiresAt: new Date(Date.now() + DEFAULT_LEASE_DURATION_MS),
+        scope: JSON.stringify(["execute"]),
+        maxRiskLevel: requiresApproval ? "high" : "medium",
+        status: "active",
+        traceId,
+        approvalSnapshotId: null,
+      },
+    })
+
+    // ─── 6. 创建 ExecutionEvent: run.completed ──────────────────────
+    const completeEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.completed",
+      status: "completed",
+      payload: { channelId: input.channelId, leaseId },
+      connectorId: input.channelId,
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: completeEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-channel-adapter",
+        eventType: "run.completed",
+        status: "completed",
+        timestamp: new Date(),
+        payload: completeEvent.payload as Prisma.InputJsonValue,
+        connectorId: input.channelId,
+        version: "1.0",
+        workspaceId: input.workspaceId,
+      },
+    }).catch(() => {})
+    eventId = completeEvent.eventId
+
+    // ─── 7. 创建 ActionReceipt（成功） ──────────────────────────────
+    receiptId = `rcpt-${crypto.randomUUID()}`
+    await storeReceipt({
+      receiptId,
+      taskId,
+      workflowRunId,
+      connectorId: input.channelId,
+      idempotencyKey,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { channelId: input.channelId, leaseId, channelType: input.channelType },
+      compensationStrategy: "delete_connector_lease",
+      workspaceId: input.workspaceId,
+      traceId,
+    })
+
+    // ─── 8. 写 AuditLog ─────────────────────────────────────────────
+    await writeAuditLog({
+      actor,
+      action: "channel.config.registered",
+      targetType: "connector",
+      targetId: input.channelId,
+      detail: `Registered ${input.channelType} channel ${input.channelId} with lease ${leaseId}`,
+      riskLevel,
+      workspaceId: input.workspaceId,
+      workflowRunId,
+      traceId,
+    })
+
+    // 更新 WorkflowRun 为 completed
+    await prisma.workflowRun.update({
+      where: { id: workflowRunId },
+      data: { status: "completed", completedAt: new Date() },
+    }).catch(() => {})
+
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "active",
+      leaseToken: leaseId,
+      registeredAt,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+      eventId,
+      receiptId,
+    }
+  } catch (err) {
+    // ─── 注册失败 → 创建失败 Event + Receipt + 回滚 ──────────────────
+    const errorMessage = err instanceof Error ? err.message : String(err)
+
+    const failEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.failed",
+      status: "failed",
+      payload: { channelId: input.channelId, error: errorMessage },
+      connectorId: input.channelId,
+      error: errorMessage,
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: failEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-channel-adapter",
+        eventType: "run.failed",
+        status: "failed",
+        timestamp: new Date(),
+        payload: failEvent.payload as Prisma.InputJsonValue,
+        connectorId: input.channelId,
+        version: "1.0",
+        workspaceId: input.workspaceId,
+      },
+    }).catch(() => {})
+    eventId = failEvent.eventId
+
+    // 失败 Receipt
+    receiptId = `rcpt-${crypto.randomUUID()}`
+    await storeReceipt({
+      receiptId,
+      taskId,
+      workflowRunId,
+      connectorId: input.channelId,
+      idempotencyKey,
+      outcome: "failure",
+      executedAt: new Date().toISOString(),
+      failureReason: errorMessage,
+      retryable: true,
+      compensationStrategy: "delete_connector_lease",
+      workspaceId: input.workspaceId,
+      traceId,
+    }).catch(() => {})
+
+    // 回滚 ConnectorLease
+    try {
+      await prisma.connectorLease.deleteMany({
+        where: { leaseId, workspaceId: input.workspaceId },
+      })
+    } catch {
+      // 回滚失败不阻断错误传播
+    }
+
+    await writeAuditLog({
+      actor,
+      action: "channel.config.rollback",
+      targetType: "connector",
+      targetId: input.channelId,
+      detail: `Channel registration rollback: ${errorMessage}`,
+      riskLevel: "high",
+      workspaceId: input.workspaceId,
+      workflowRunId,
+      traceId,
+    }).catch(() => {})
+
+    // 更新 WorkflowRun 为 failed
+    await prisma.workflowRun.update({
+      where: { id: workflowRunId },
+      data: { status: "failed", completedAt: new Date(), errorMessage },
+    }).catch(() => {})
+
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "error",
+      registeredAt,
+      error: errorMessage,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+      eventId,
+      receiptId,
+    }
+  }
+}
+
+/**
+ * 校验 channelId 是否有活跃的 ConnectorLease。
+ *
+ * 供 connectors/email-connector.ts、http-connector.ts 在执行前调用，
+ * 确保渠道已注册且有有效租约。
+ */
+export async function validateChannelConfig(
+  channelId: string,
+  workspaceId?: string,
+): Promise<boolean> {
+  const { prisma } = await import("@/lib/prisma")
+
+  const where: Record<string, unknown> = {
+    connectorId: channelId,
+    status: "active",
+    expiresAt: { gt: new Date() },
+  }
+  if (workspaceId) {
+    where.workspaceId = workspaceId
+  }
+
+  const count = await prisma.connectorLease.count({ where })
+  return count > 0
+}
+
+/**
+ * 校验 leaseToken 格式与 ApprovalCheckpoint 状态。
+ *
+ * 供 connectors 中的 acp- 前缀租约校验复用（提取自 email-connector.ts、http-connector.ts）。
+ * 对齐 §6.6 物理写连接器租约回校验：必须在调用发送网络 IO 前物理反向查验。
+ */
+export async function validateLeaseToken(
+  leaseToken: string,
+  workspaceId: string,
+  options?: {
+    workflowRunId?: string
+    traceId?: string
+    actor?: string
+  },
+): Promise<void> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+
+  // lease- 前缀：内存临时租约，格式校验放行
+  if (leaseToken.startsWith("lease-")) {
+    return
+  }
+
+  // acp- 前缀：审批检查点授权，查询数据库状态（§6.6）
+  if (leaseToken.startsWith("acp-")) {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId: leaseToken },
+    })
+
+    if (!checkpoint || checkpoint.decision !== "approved") {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease token is invalid or not approved: ${leaseToken}`,
+      )
+    }
+
+    if (checkpoint.expiresAt.getTime() < Date.now()) {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease token has expired: ${leaseToken}`,
+      )
+    }
+
+    if (checkpoint.workspaceId !== workspaceId) {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease does not match workspace: ${leaseToken}`,
+      )
+    }
+
+    // 写入对账审计日志（§6.6 approval.verified）
+    await writeAuditLog({
+      actor: options?.actor ?? "system",
+      action: "approval.verified",
+      targetType: "approval",
+      targetId: leaseToken,
+      detail: `Verified and consumed approval checkpoint token ${leaseToken} for connector execution.`,
+      riskLevel: "low",
+      workspaceId,
+      workflowRunId: options?.workflowRunId,
+      traceId: options?.traceId,
+    })
+    return
+  }
+
+  // 未知前缀
+  throw new LeaseTokenValidationError(
+    `Invalid leaseToken format: ${leaseToken}`,
+  )
+}
+
+/**
+ * 租约校验失败异常。
+ */
+export class LeaseTokenValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "LeaseTokenValidationError"
   }
 }
 
@@ -395,4 +1181,135 @@ function parseMessageId(output: string): string | undefined {
   // 兜底：取首段空白分隔 token
   const first = trimmed.split(/\s+/)[0]
   return first ?? undefined
+}
+
+// ============================================================
+// SecretRef 凭据持久化辅助（数据链闭环）
+//
+// 将渠道 token 通过 Prisma Secret 表加密持久化，避免明文留存。
+// 复用 settings-service.ts 的 AES-256-GCM 加密实现。
+// ============================================================
+
+/** SecretRef 命名前缀（与 settings-service 的 Secret 表 type 字段对齐） */
+const CHANNEL_SECRET_TYPE = "channel_token"
+
+/**
+ * 持久化渠道 token 到 Secret 表（加密存储）。
+ *
+ * @returns secretId 作为 SecretRef 引用
+ */
+async function persistChannelSecret(input: {
+  channel: string
+  token: string
+  userId: string
+  workspaceId: string
+  name?: string
+}): Promise<{ ok: true; secretId: string } | { ok: false; error: string }> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    // 复用 settings-service.ts 的 AES-256-GCM 加密（直接内联以避免循环依赖）
+    const encryptedValue = encryptChannelSecret(input.token)
+    const displayName = input.name
+      ? `channel:${input.channel}:${input.name}`
+      : `channel:${input.channel}`
+
+    const secret = await prisma.secret.create({
+      data: {
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+        name: displayName,
+        type: CHANNEL_SECRET_TYPE,
+        encryptedValue,
+        scope: JSON.stringify(["execute"]),
+      },
+    })
+    return { ok: true, secretId: secret.id }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+/**
+ * 从 Secret 表解密还原渠道 token。
+ */
+async function resolveChannelSecret(
+  secretId: string,
+): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    const secret = await prisma.secret.findUnique({
+      where: { id: secretId },
+      select: { encryptedValue: true, type: true },
+    })
+    if (!secret) {
+      return { ok: false, error: `SecretRef ${secretId} 不存在` }
+    }
+    if (secret.type !== CHANNEL_SECRET_TYPE) {
+      return { ok: false, error: `SecretRef ${secretId} 类型不匹配（期望 ${CHANNEL_SECRET_TYPE}）` }
+    }
+    const value = decryptChannelSecret(secret.encryptedValue)
+    return { ok: true, value }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+/**
+ * 删除渠道关联的 SecretRef（带 workspaceId 隔离校验）。
+ */
+async function deleteChannelSecret(secretId: string, workspaceId?: string): Promise<void> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    const where: { id: string; type: string; workspaceId?: string } = {
+      id: secretId,
+      type: CHANNEL_SECRET_TYPE,
+    }
+    if (workspaceId) {
+      where.workspaceId = workspaceId
+    }
+    await prisma.secret.deleteMany({ where })
+  } catch {
+    // 删除失败不阻断主流程（渠道已删除，孤儿 Secret 可由后续 GC 清理）
+  }
+}
+
+// ── AES-256-GCM 加密/解密（与 settings-service.ts 保持算法对齐）──────────
+// 内联而非 import 是为避免 channel-config 模块对 settings-service 形成循环依赖。
+
+function encryptChannelSecret(value: string): string {
+  const ALGORITHM = "aes-256-gcm"
+  const key = Buffer.from(getSecretsEncryptionKey(), "utf-8").subarray(0, 32)
+  const iv = crypto.randomBytes(16)
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv)
+  let encrypted = cipher.update(value, "utf-8", "hex")
+  encrypted += cipher.final("hex")
+  const authTag = cipher.getAuthTag().toString("hex")
+  return `${iv.toString("hex")}.${authTag}.${encrypted}`
+}
+
+function decryptChannelSecret(encrypted: string): string {
+  const ALGORITHM = "aes-256-gcm"
+  const key = Buffer.from(getSecretsEncryptionKey(), "utf-8").subarray(0, 32)
+  const [ivHex, authTagHex, data] = encrypted.split(".")
+  const iv = Buffer.from(ivHex, "hex")
+  const authTag = Buffer.from(authTagHex, "hex")
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv)
+  decipher.setAuthTag(authTag)
+  let decrypted = decipher.update(data, "hex", "utf-8")
+  decrypted += decipher.final("utf-8")
+  return decrypted
+}
+
+function getSecretsEncryptionKey(): string {
+  const key = process.env.SECRETS_ENCRYPTION_KEY
+  if (!key || key.length < 32) {
+    throw new Error("SECRETS_ENCRYPTION_KEY must be at least 32 characters")
+  }
+  return key
 }

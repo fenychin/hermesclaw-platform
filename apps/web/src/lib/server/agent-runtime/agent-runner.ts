@@ -17,24 +17,30 @@ import {
   loadIndustryManifest,
   loadIndustryWorkflowDag,
   loadIndustryAgents,
-} from "@hermesclaw/industry-pack-sdk"
+} from "@orrix/agent-os/sdk"
 import {
   runDag,
   buildDagFromWorkflowTemplate,
-} from "@hermesclaw/hermes-kernel/orchestration"
+} from "@orrix/agent-os/kernel/orchestration"
 import type {
   DagNode,
   DagContext,
   DagPrismaClient,
-} from "@hermesclaw/hermes-kernel/orchestration"
+} from "@orrix/agent-os/kernel/orchestration"
 import { logger } from "../../logger"
 import { writeAgentLog } from "../agent-log"
+import { writeAuditLog } from "../audit"
 import {
   SKILL_EXEC_MAP,
   emitAgentHeartbeat,
   type SkillExecContext,
+  type SkillExecResult,
 } from "./skill-executor"
-import type { IndustryManifest, TaskEnvelope } from "@hermesclaw/event-contracts"
+import type { IndustryManifest, TaskEnvelope } from "@orrix/agent-os/event-contracts"
+import {
+  recallAgentMemory,
+  writeSkillMemory,
+} from "../memory/agent-memory-service"
 
 // ─── DAG Prisma 适配（实现 DagPrismaClient 接口） ─────────────────
 
@@ -99,9 +105,12 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const { agentId, packId, workspaceId } = input
   const runId = `run-${agentId}-${Date.now()}`
   const taskId = `task-${agentId}-${Date.now()}`
+  const startTime = Date.now()
 
   logger.info("[AgentRunner] 开始执行 Agent", { agentId, runId })
 
+  // P0 修复：try/catch 包裹全流程，异常时兜底更新 WorkflowRun 为 failed
+  try {
   // 1. 加载资产
   const manifest = loadIndustryManifest(packId)
   const agents = loadIndustryAgents(packId)
@@ -119,24 +128,59 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     return { agentId, runId, status: "failed", durationMs: 0, nodeCount: 0, workflowRunId: runId }
   }
 
-  // 2. 查找或创建 Workflow
-  let workflow = await prisma.workflow.findFirst({
-    where: { workspaceId, name: dagFile.name },
+  // 2. 只读查找 Workflow（P0-3 修复：禁止现场创建资产行，防止卸载后复活）
+  // Workflow 行只能由 installPack（loader）写入：优先按 loader 的 scoped 主键
+  // `${workspaceId}:${entry.id}`（dagFile.id === entry.id）精确命中——scoped id 是
+  // 唯一真相源；name 兜底仅为兼容 loader 尚未 scoped 化时代的现网存量行。
+  // 2026-09-07 顺序倒置修复：此前 name 优先 + findFirst 无排序，同名遗留行（如
+  // auto-schedule 时代的 wf-wf-*-default 变体）会与正牌包资产随机竞态，心跳
+  // 持续执行陈旧 DAG（实测变体 24h 内新增 597 行 run）。scoped 优先后兜底只在
+  // 正牌行缺失时生效，且不再可能命中变体。
+  const scopedWorkflowId = `${workspaceId}:${dagFile.id}`
+  let workflow = await prisma.workflow.findUnique({
+    where: { id: scopedWorkflowId },
   })
   if (!workflow) {
-    workflow = await prisma.workflow.create({
-      data: {
-        id: `wf-${dagFile.id}-${workspaceId}`,
-        workspaceId,
-        name: dagFile.name,
-        description: dagFile.description ?? "",
-        status: "active",
-        nodes: JSON.stringify(dagFile.nodes),
-        edges: JSON.stringify(dagFile.edges),
-        templateId: dagFile.templateId,
-        industryId: packId,
-      },
+    workflow = await prisma.workflow.findFirst({
+      where: { workspaceId, name: dagFile.name },
+      orderBy: { updatedAt: "desc" },
     })
+  }
+  if (!workflow) {
+    const detail = `Workflow asset missing for agent ${agentId} in workspace ${workspaceId} (pack=${packId}, templateId=${dagFile.templateId}, expectedId=${scopedWorkflowId}). Refusing to recreate; check pack installation state.`
+    logger.error("[AgentRunner] Workflow 资产行缺失，拒绝现场创建", {
+      agentId,
+      packId,
+      workspaceId,
+      templateId: dagFile.templateId,
+      expectedId: scopedWorkflowId,
+    })
+    void writeAuditLog({
+      actor: "system",
+      action: "pack.runtime.asset-missing",
+      targetType: "workflow",
+      targetId: dagFile.templateId ?? dagFile.id,
+      detail,
+      riskLevel: "high",
+      workspaceId,
+      contextSnapshot: {
+        agentId,
+        packId,
+        workspaceId,
+        templateId: dagFile.templateId,
+        expectedWorkflowId: scopedWorkflowId,
+        runId,
+      },
+    }).catch(() => {})
+
+    return {
+      agentId,
+      runId,
+      status: "failed",
+      durationMs: Date.now() - startTime,
+      nodeCount: 0,
+      workflowRunId: runId,
+    }
   }
 
   // 3. 创建 WorkflowRun
@@ -168,7 +212,37 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const dagNodes = buildDagFromWorkflowTemplate(workflowSteps)
 
   // 5. 注入真实 action（传入 prisma 以便 skill 读取真实数据）
-  const skillCtx: SkillExecContext = { workspaceId, industryId: packId, agentId, prisma }
+  // P1-001 修复：传入 taskId + workflowRunId 供搜索溯源（AGENTS.md §3.4/§3.5）
+  // v3.44.13-dev：在 DAG 执行前一次性 recallAgentMemory 注入 skillCtx，
+  //   让 9 个 industry-intelligence skill 都能在 systemPrompt 看到历史记忆。
+  //   失败不阻断（仿 chat-memory-service 路径）— recallAgentMemory 内部已 try/catch。
+  const hint = `agent:${agentId} workspace:${workspaceId}`
+  const memory = await recallAgentMemory({
+    workspaceId,
+    hint,
+    taskId,
+    workflowRunId: runId,
+    agentId,
+  })
+  logger.info("[AgentRunner] 记忆召回结果", {
+    agentId,
+    runId,
+    hitCount: memory.hitCount,
+    topK: memory.topK,
+    memoryBlockLength: memory.memoryContextBlock.length,
+  })
+
+  const skillCtx: SkillExecContext = {
+    workspaceId,
+    industryId: packId,
+    agentId,
+    prisma,
+    taskId,
+    workflowRunId: runId,
+    memoryContextBlock: memory.memoryContextBlock,
+    memoryRefs: memory.memoryRefs,
+    memoryHint: hint,
+  }
   const dagWithActions: DagNode[] = dagNodes.map((node) => ({
     ...node,
     action: (() => {
@@ -290,8 +364,47 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     })
   }
 
+  // 7b. v3.44.13-dev：把本轮 DAG 产出摘要写入 Memory（type=short）
+  //   内部有频率 guard（每 10 次成功 run 写一条）+ 长度 guard（< 50 字符不入库），
+  //   失败不阻断主流程，避免 A1-A5 每 3s 一次 tick 刷爆 Memory 表。
+  //   入库来源标识 source="agent.run"，feedback 可针对该来源调整 confidence。
+  if (dagResult.status === "completed") {
+    const succeededNodes = Array.from(dagResult.nodeResults.entries())
+      .filter(([, output]) => output && !((output as { error?: unknown })?.error))
+    const summary = `Agent ${agentId} 在 ${packId} 完成 ${succeededNodes.length} 个节点，共 ${dagResult.durationMs}ms`
+    const content =
+      `WorkflowRun ${runId}（${packId}）\n` +
+      `Agent: ${agentId}\n` +
+      `状态: completed\n` +
+      `节点数: ${dagResult.nodeResults.size}（成功 ${succeededNodes.length}）\n` +
+      `耗时: ${dagResult.durationMs}ms\n` +
+      `召回命中: ${memory.hitCount} / topK=${memory.topK}\n` +
+      `命中记忆: ${memory.memoryRefs.slice(0, 10).join(", ") || "(无)"}`
+    await writeSkillMemory(
+      {
+        workspaceId,
+        source: "agent.run",
+        type: "short",
+        content,
+        summary,
+        tags: ["auto", "dag", `agent:${agentId}`],
+        relatedAgent: agentId,
+        workflowRunId: runId,
+        taskId,
+      },
+      agentId,
+    ).catch((err: unknown) =>
+      logger.warn("[AgentRunner] writeSkillMemory 失败（不阻断）", {
+        agentId,
+        runId,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    )
+  }
+
   // 8. 写 AgentLog（agentId 置 null 避免 FK 约束——A1-A5 不在 Agent 表中）
   await writeAgentLog({
+    workspaceId,
     source: "workflow",
     taskName: `heartbeat:${agentId}`,
     status: dagResult.status === "completed" ? "success" : "failed",
@@ -316,6 +429,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   emitAgentHeartbeat(
     agentId as "A1" | "A2" | "A3" | "A4" | "A5",
     finalStatus,
+    workspaceId,
   )
 
   logger.info("[AgentRunner] Agent 执行完成", {
@@ -332,5 +446,51 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     durationMs: dagResult.durationMs,
     nodeCount: dagResult.nodeResults.size,
     workflowRunId: runId,
+  }
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    logger.error("[AgentRunner] 执行异常，兜底置 failed", {
+      agentId,
+      runId,
+      error: errorMessage,
+      stack: err instanceof Error ? err.stack : undefined,
+    })
+
+    // 兜底更新 WorkflowRun 状态为 failed，防止永久卡 "running"
+    await prisma.workflowRun.update({
+      where: { runId },
+      data: {
+        status: "failed",
+        completedAt: new Date(),
+        durationMs: Date.now() - startTime,
+        outputContext: JSON.stringify({ error: errorMessage }),
+      },
+    }).catch((updateErr) =>
+      logger.error("[AgentRunner] WorkflowRun failed 更新也失败", {
+        runId,
+        error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+      }),
+    )
+
+    // 写失败审计
+    void writeAuditLog({
+      actor: "system",
+      action: "agent.run.failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Agent ${agentId} run ${runId} failed: ${errorMessage}`,
+      riskLevel: "medium",
+      workspaceId,
+      contextSnapshot: { agentId, runId, error: errorMessage },
+    }).catch(() => {})
+
+    return {
+      agentId,
+      runId,
+      status: "failed",
+      durationMs: Date.now() - startTime,
+      nodeCount: 0,
+      workflowRunId: runId,
+    }
   }
 }

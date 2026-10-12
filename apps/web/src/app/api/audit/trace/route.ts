@@ -11,10 +11,10 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 const QuerySchema = z.object({
   targetId: z.string().min(1),
-  workspaceId: z.string().min(1),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 
@@ -25,17 +25,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
     const { searchParams } = new URL(request.url)
     const parsed = QuerySchema.safeParse({
       targetId: searchParams.get("targetId") ?? "",
-      workspaceId: searchParams.get("workspaceId") ?? "default",
       limit: searchParams.get("limit") ?? 50,
     })
     if (!parsed.success) {
       return NextResponse.json({ success: false, error: "Invalid query" }, { status: 400 })
     }
 
-    const { targetId, workspaceId, limit } = parsed.data
+    const { targetId, limit } = parsed.data
+    const workspaceId = ctx.workspaceId
 
     // 1. 直接按 targetId 查询（精确匹配）
     const directMatches = await prisma.auditLog.findMany({
@@ -86,9 +88,9 @@ export async function GET(request: Request) {
         targetId,
       },
     })
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
+      { success: false, error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 },
     )
   }

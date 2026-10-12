@@ -1,0 +1,20 @@
+# P1-9 修复：conn-price-calculator connector stub
+connectorId: conn-price-calculator
+displayName: 外贸报价计算引擎
+description: 外贸报价 API 连接器，实时汇率、原材料价格、运费、关税综合计算
+category: API
+provider: price-engine-api
+authType: apikey
+riskLevel: low
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - exchange.rate.read
+  - commodity.price.read
+  - freight.cost.read
+  - quote.draft.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

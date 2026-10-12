@@ -1,5 +1,5 @@
 ---
-name: 询盘智能分级
+name: inquiry-grading
 description: 综合客户画像、询盘内容质量、市场行情、历史成交数据四个维度，对入站询盘进行 A/B/C 三级评分，输出分级结果与建议动作。当用户需要评估询盘质量或排序跟进优先级时使用。
 industry: foreign-trade
 role: 询盘分级师

@@ -46,14 +46,14 @@ export function ProposalDetailSheet({
   const { targetComponent, description, riskLevel } = proposedChange;
   const automationLevel = resolveAutomationLevel(proposedChange.automationLevel, riskLevel);
 
-  const isPending = status === "pending";
+  const isPending = status === "draft" || status === "pending";
   const isL4 = automationLevel === "L4";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-[560px] p-0 flex flex-col gap-0 border-l border-border" showCloseButton>
         {/* 1. 头部区域 */}
-        <SheetHeader className="px-6 py-5 border-b border-border bg-background/50 backdrop-blur-md sticky top-0 z-10 shrink-0">
+        <SheetHeader className="px-6 py-5 border-b border-border bg-card sticky top-0 z-10 shrink-0">
           <div className="space-y-1 pr-8">
             <p className="text-hint text-xs font-mono">{proposalId}</p>
             <SheetTitle className="text-foreground text-lg font-semibold leading-tight">
@@ -118,7 +118,7 @@ export function ProposalDetailSheet({
         <ScrollArea className="flex-1 px-6 py-5">
           <div className="space-y-5 pb-6">
             {/* 2. 问题陈述卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>📋</span> 问题陈述
               </h3>
@@ -138,7 +138,7 @@ export function ProposalDetailSheet({
             </div>
 
             {/* 3. 变更方案卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🔧</span> 变更方案
               </h3>
@@ -150,14 +150,14 @@ export function ProposalDetailSheet({
               <p className="text-foreground text-sm leading-6 whitespace-pre-wrap mb-4">
                 {description}
               </p>
-              <div className="text-success text-sm flex items-start gap-2 bg-success/5 p-3 rounded-xl">
+              <div className="text-success text-sm flex items-start gap-2 bg-success/5 p-3 rounded-lg">
                 <span className="shrink-0 font-bold mt-0.5">✓</span>
                 <span className="whitespace-pre-wrap leading-relaxed">{proposal.estimatedImpact}</span>
               </div>
             </div>
 
             {/* 4. 影响范围卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🌐</span> 影响范围
               </h3>
@@ -175,7 +175,7 @@ export function ProposalDetailSheet({
               )}
 
               {riskLevel === "high" && (
-                <div className="bg-danger/10 border border-danger/30 rounded-xl p-3 text-sm text-danger flex items-start gap-2">
+                <div className="bg-danger/10 border border-danger/30 rounded-lg p-3 text-sm text-danger flex items-start gap-2">
                   <span className="shrink-0 mt-0.5">⚠️</span>
                   <span>高风险变更：此修改可能影响核心业务逻辑，请务必确认是否需要同时调整相关的保护性边界规则。</span>
                 </div>
@@ -183,7 +183,7 @@ export function ProposalDetailSheet({
             </div>
 
             {/* 5. 回滚方案卡片 */}
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-sm">
+            <div className="bg-card rounded-lg p-4 border border-border ">
               <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                 <span>🔄</span> 回滚方案
               </h3>

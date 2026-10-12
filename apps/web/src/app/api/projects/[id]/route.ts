@@ -12,7 +12,34 @@ function handleErr(e: unknown) { if (e instanceof ProjectMutationError) return e
 
 /** 从 envelopeSnapshot 提取自动化等级和风险等级。
  *  snapshot 缺失时返回 null——不捏造默认值，前端自行处理"未知"展示。 */
-function extractRiskMeta(run: any): { automationLevel: string | null; riskLevel: string | null } {
+interface WorkflowRunBrief {
+  id: string
+  runId: string
+  status: string
+  mode: string
+  triggerType: string
+  triggeredBy: string
+  envelopeSnapshot: unknown
+  createdAt: Date
+  startedAt: Date | null
+  completedAt: Date | null
+  durationMs: number | null
+  errorMessage: string | null
+  _count: { steps: number } | null
+}
+
+/** 记忆摘要所需字段最小面 */
+interface MemoryBrief {
+  id: string
+  content: string
+  summary: string
+  type: string
+  tags: string
+  version: number
+  updatedAt: Date
+}
+
+function extractRiskMeta(run: WorkflowRunBrief): { automationLevel: string | null; riskLevel: string | null } {
   try {
     const snapshot = typeof run.envelopeSnapshot === "string"
       ? JSON.parse(run.envelopeSnapshot)
@@ -30,7 +57,8 @@ function extractRiskMeta(run: any): { automationLevel: string | null; riskLevel:
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await buildWorkspaceContext(request); const { id } = await params
-    const project = await prisma.project.findUnique({ where: { id, workspaceId: ctx.workspaceId } })
+    // R-03: 排除软删除项目
+    const project = await prisma.project.findFirst({ where: { id, workspaceId: ctx.workspaceId, deletedAt: null } })
     if (!project) return errorResponse("项目不存在", 404)
 
     // 并行获取：中期记忆 + 关联工作流运行
@@ -42,15 +70,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         select: { id: true, content: true, summary: true, type: true, tags: true, version: true, updatedAt: true },
       }),
       prisma.workflowRun.findMany({
-        where: {
-          workspaceId: ctx.workspaceId,
-          OR: [
-            // 通过 inputContext JSON 字段中的 projectId 匹配
-            { inputContext: { path: "$.projectId", equals: id } } as any,
-            // 兜底：通过 input 文本包含 projectId
-            { input: { contains: id } },
-          ],
-        },
+        // P2 兜底查询收窄（第三波 2026-07-20）：移除 OR 三条件兜底
+        //   - 原 OR 含 JSON 路径扫描 + input LIKE 模糊匹配，性能差且有误匹配风险
+        //   - 前置条件：用户需运行 backfill-workflow-run-project-id.ts --apply 回填历史数据
+        where: { workspaceId: ctx.workspaceId, projectId: id },
         orderBy: { createdAt: "desc" },
         take: 10,
         select: {
@@ -64,11 +87,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       }),
     ]).catch((err) => {
       logger.error("GET /api/projects/[id]: 聚合查询失败", { error: err instanceof Error ? err.message : "未知" })
-      return [[], []] as [any[], any[]]
+      return [[], []] as [MemoryBrief[], WorkflowRunBrief[]]
     })
 
     // 格式化 workflowRuns 摘要
-    const runsBrief = workflowRuns.map((r: any) => {
+    const runsBrief = workflowRuns.map((r: WorkflowRunBrief) => {
       const { automationLevel, riskLevel } = extractRiskMeta(r)
       return {
         id: r.id,
@@ -89,7 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     })
 
     // 格式化 memories
-    const memoriesBrief = memories.map((m: any) => ({
+    const memoriesBrief = memories.map((m: MemoryBrief) => ({
       id: m.id,
       content: m.content,
       summary: m.summary,

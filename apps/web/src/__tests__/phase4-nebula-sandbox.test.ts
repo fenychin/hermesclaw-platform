@@ -331,7 +331,7 @@ describe("Phase 4 — 性能守卫", () => {
   })
 
   it("prefers-reduced-motion 禁用时正常旋转", () => {
-    let reducedMotion = false
+    const reducedMotion = false
     let rotation = 0
     if (!reducedMotion) {
       rotation += 0.0005

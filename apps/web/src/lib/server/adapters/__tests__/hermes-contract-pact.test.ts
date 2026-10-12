@@ -17,6 +17,12 @@ import {
   HERMES_RESPONSE_SCHEMAS,
   HERMES_ADAPTER_CONTRACT_VERSION,
 } from "../hermes/types"
+import {
+  MEMORY_CAPTURE_VERSION,
+  MemoryCaptureResultSchema,
+  MEMORY_SEARCH_VERSION,
+  MemorySearchResultSchema,
+} from "@orrix/agent-os/event-contracts"
 
 // ─── 代表性请求体（由 contract 测试发起，用于驱动 mock handler）─────
 const sampleRequests: Record<keyof typeof HERMES_RESPONSE_SCHEMAS, unknown> = {
@@ -77,7 +83,7 @@ const FIXTURE_PATH = path.join(
 )
 
 interface FixtureFile {
-  contractVersion: number
+  contractVersion: string
   responses: Record<string, unknown>
 }
 
@@ -108,7 +114,7 @@ function normalize(value: unknown): unknown {
 
 describe("Hermes Adapter Contract Pact", () => {
   it("contractVersion 与 types.ts 中常量保持单调递增/对齐", () => {
-    expect(HERMES_ADAPTER_CONTRACT_VERSION).toBeGreaterThanOrEqual(1)
+    expect(HERMES_ADAPTER_CONTRACT_VERSION).toBe("1.1.0")
   })
 
   for (const [routePath, schema] of Object.entries(HERMES_RESPONSE_SCHEMAS)) {
@@ -117,7 +123,7 @@ describe("Hermes Adapter Contract Pact", () => {
       const response = hermesMock.handle(routePath, body)
       const result = schema.safeParse(response)
       if (!result.success) {
-        // eslint-disable-next-line no-console
+         
         console.error(
           `[hermes-contract-pact] schema 校验失败 → ${routePath}`,
           JSON.stringify(result.error.format(), null, 2),
@@ -151,5 +157,44 @@ describe("Hermes Adapter Contract Pact", () => {
 
     expect(existing.contractVersion).toBe(HERMES_ADAPTER_CONTRACT_VERSION)
     expect(existing.responses).toEqual(captured)
+  })
+})
+
+describe("M11 Phase 1 记忆域契约接线（Capture/Search）", () => {
+  it("apps/web 可从 event-contracts 单源导入记忆域契约", () => {
+    expect(MEMORY_CAPTURE_VERSION).toBe("1.0.0")
+    expect(MEMORY_SEARCH_VERSION).toBe("1.0.0")
+  })
+
+  it("MemoryCaptureResult 承载 writeMemory 翻转后形状：captured 必带 memoryId+revision", () => {
+    const ok = MemoryCaptureResultSchema.safeParse({
+      contractVersion: MEMORY_CAPTURE_VERSION,
+      status: "captured",
+      memoryId: "mem_pact_001",
+      revision: 1,
+    })
+    expect(ok.success).toBe(true)
+
+    const bad = MemoryCaptureResultSchema.safeParse({
+      contractVersion: MEMORY_CAPTURE_VERSION,
+      status: "captured",
+    })
+    expect(bad.success).toBe(false)
+  })
+
+  it("MemorySearchResult 承载 queryMemory 翻转后形状：mode 单源三态", () => {
+    const ok = MemorySearchResultSchema.safeParse({
+      contractVersion: MEMORY_SEARCH_VERSION,
+      mode: "local-fallback",
+      hits: [],
+      degradedTo: ["hermes.kernel.memory"],
+    })
+    expect(ok.success).toBe(true)
+
+    const bad = MemorySearchResultSchema.safeParse({
+      contractVersion: MEMORY_SEARCH_VERSION,
+      mode: "offline",
+    })
+    expect(bad.success).toBe(false)
   })
 })

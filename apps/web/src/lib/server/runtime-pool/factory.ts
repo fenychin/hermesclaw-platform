@@ -10,7 +10,7 @@
  *   import { createRuntimePoolManager } from "@/lib/server/runtime-pool/factory"
  *   const manager = createRuntimePoolManager()
  */
-import { RuntimePoolManager, type RuntimePoolManagerOptions } from "@hermesclaw/hermes-runtime-pool"
+import { RuntimePoolManager, type RuntimePoolManagerOptions } from "@orrix/agent-os/runtime-pool"
 import { PrismaAuditLogWriter } from "./prisma-audit-log-writer"
 
 export function createRuntimePoolManager(

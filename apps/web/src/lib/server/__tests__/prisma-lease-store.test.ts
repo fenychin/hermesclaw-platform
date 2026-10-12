@@ -16,8 +16,8 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { PrismaLeaseStore } from "../prisma-lease-store"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
-import type { RuntimeLease, RuntimeHeartbeatEvent, RuntimeIncident } from "@hermesclaw/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
+import type { RuntimeLease, RuntimeHeartbeatEvent, RuntimeIncident } from "@orrix/agent-os/event-contracts"
 import { prisma } from "@/lib/prisma"
 
 // ============================================================

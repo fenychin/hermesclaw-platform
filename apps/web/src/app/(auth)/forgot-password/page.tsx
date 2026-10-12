@@ -43,8 +43,8 @@ export default function ForgotPasswordPage() {
       }
 
       setIsSent(true);
-    } catch (err: any) {
-      setSubmitError(err.message || "请求失败，请稍后重试");
+    } catch (err) {
+      setSubmitError(err instanceof Error && err.message ? err.message : "请求失败，请稍后重试");
     }
   };
 
@@ -52,13 +52,13 @@ export default function ForgotPasswordPage() {
   if (isSent) {
     return (
       <div className="space-y-6 text-center select-none">
-        <div className="flex flex-col items-center justify-center p-6 bg-[#171717] border border-[#262626] rounded-[16px] space-y-4 shadow-xl">
-          <div className="flex size-14 items-center justify-center rounded-full bg-[#6D5EF9]/10 border border-[#6D5EF9]/20 text-[#6D5EF9] animate-bounce">
+        <div className="flex flex-col items-center justify-center p-6 bg-card border border-border rounded-lg space-y-4">
+          <div className="flex size-14 items-center justify-center rounded-full bg-brand/10 border border-brand/20 text-brand animate-bounce">
             <CheckCircle2 className="size-8" />
           </div>
           <div className="space-y-1">
-            <div className="text-[#F5F5F5] text-lg font-bold">邮件已发送，请查收</div>
-            <p className="text-[#B3B3B3] text-xs max-w-[280px] leading-relaxed mx-auto">
+            <div className="text-foreground text-lg font-bold">邮件已发送，请查收</div>
+            <p className="text-muted-foreground text-xs max-w-[280px] leading-relaxed mx-auto">
               重置密码链接已经发送到您的邮箱，请在 24 小时内点击链接完成重置。
             </p>
           </div>
@@ -66,7 +66,7 @@ export default function ForgotPasswordPage() {
 
         <Link
           href="/login"
-          className="w-full h-11 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white rounded-[12px] flex items-center justify-center font-semibold text-sm transition-all cursor-pointer"
+          className="w-full h-11 bg-brand text-brand-foreground hover:bg-brand-muted rounded-lg flex items-center justify-center font-semibold text-sm transition-all cursor-pointer"
         >
           返回登录
         </Link>
@@ -78,17 +78,17 @@ export default function ForgotPasswordPage() {
     <div className="space-y-6">
       {/* 标题 */}
       <div className="text-center lg:text-left select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold tracking-tight">
+        <div className="text-foreground text-2xl font-bold tracking-tight">
           忘记密码
         </div>
-        <div className="text-[#B3B3B3] text-xs mt-1">
+        <div className="text-muted-foreground text-xs mt-1">
           请输入您的邮箱以获取密码重置链接
         </div>
       </div>
 
       {/* 错误展示 */}
       {submitError && (
-        <div className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/20 text-[#ff6b6b] rounded-[12px] p-3 text-xs leading-relaxed">
+        <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg p-3 text-xs leading-relaxed">
           {submitError}
         </div>
       )}
@@ -96,7 +96,7 @@ export default function ForgotPasswordPage() {
       {/* 表单 */}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             注册邮箱
           </label>
           <div className="relative">
@@ -104,12 +104,12 @@ export default function ForgotPasswordPage() {
               type="email"
               placeholder="username@email.com"
               {...register("email")}
-              className="w-full h-10 pl-10 pr-3 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+              className="w-full h-10 pl-10 pr-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#B3B3B3]" />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           </div>
           {errors.email && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.email.message}</span>
+            <span className="text-destructive text-xs leading-none mt-0.5">{errors.email.message}</span>
           )}
         </div>
 
@@ -117,7 +117,7 @@ export default function ForgotPasswordPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full h-11 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 disabled:bg-[#6D5EF9]/50 text-white rounded-[12px] flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
+          className="w-full h-11 bg-brand text-brand-foreground hover:bg-brand-muted disabled:bg-brand/50 rounded-lg flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
         >
           {isSubmitting ? (
             <>
@@ -134,7 +134,7 @@ export default function ForgotPasswordPage() {
       <div className="flex justify-center select-none pt-2">
         <Link
           href="/login"
-          className="flex items-center gap-1.5 text-[#B3B3B3] hover:text-[#6D5EF9] text-xs transition-colors font-medium"
+          className="flex items-center gap-1.5 text-muted-foreground hover:text-brand text-xs transition-colors font-medium"
         >
           <ArrowLeft className="size-3.5" />
           返回登录

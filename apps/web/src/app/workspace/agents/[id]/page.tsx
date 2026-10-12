@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentStatus } from "@/types";
 import {
@@ -133,14 +134,44 @@ function SseStatusLabel({ agentId }: { agentId: string }) {
 
 // ============================================================
 // 技能绑定区域（增强版：显示版本/来源 + 绑定选择器）
+// v3.44.08-dev: 使用 GET /api/agents/[id]/skill-bindings 作为数据源，展示审批状态
 // ============================================================
 const SOURCE_BADGE: Record<string, { label: string; className: string }> = {
-  BUILTIN: { label: "内置", className: "bg-blue-500/10 text-blue-400" },
-  CUSTOM: { label: "自定义", className: "bg-green-500/10 text-green-400" },
-  EXTERNAL: { label: "外部", className: "bg-purple-500/10 text-purple-400" },
+  BUILTIN: { label: "内置", className: "bg-info/10 text-info" },
+  CUSTOM: { label: "自定义", className: "bg-success/10 text-success" },
+  EXTERNAL: { label: "外部", className: "bg-brand/10 text-brand" },
 };
 
+/** 审批状态徽章 */
+const APPROVAL_STATUS_META: Record<string, { label: string; className: string }> = {
+  approved: { label: "已生效", className: "bg-success/10 text-success" },
+  pending: { label: "待审批", className: "bg-warning/10 text-warning" },
+  rejected: { label: "已拒绝", className: "bg-danger/10 text-danger" },
+};
+
+interface SkillBindingRecord {
+  id: string;
+  agentId: string;
+  skillId: string;
+  approvalStatus: string;
+  approvalCheckpointId: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  skill: {
+    id: string;
+    name: string;
+    description: string | null;
+    version: string;
+    category: string | null;
+    automationLevel: string | null;
+    status: string | null;
+  };
+}
+
 function SkillBindingSection({ agent }: { agent: Agent }) {
+  const queryClient = useQueryClient();
   const allSkills = useSkillStore((s) => s.skills);
   const loadSkills = useSkillStore((s) => s.loadSkills);
   const [showPicker, setShowPicker] = useState(false);
@@ -148,26 +179,43 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
 
   useEffect(() => { loadSkills(); }, [loadSkills]);
 
-  // 已绑定 skill IDs
-  const boundIds = new Set(agent.bindSkills ?? []);
+  // v3.44.08-dev: 从 SkillBinding 表读取权威数据（含审批状态），不再是 agent.bindSkills
+  const {
+    data: bindingsData,
+    isLoading: bindingsLoading,
+    refetch: refetchBindings,
+  } = useQuery({
+    queryKey: ["agent-skill-bindings", agent.id],
+    queryFn: () => apiClient.getAgentSkillBindings(agent.id) as Promise<SkillBindingRecord[]>,
+    staleTime: 30_000,
+  });
 
-  // 可绑定（未绑定的活跃技能）
+  const bindings = bindingsData ?? [];
+
+  // 按审批状态分组
+  const approvedBindings = bindings.filter((b) => b.approvalStatus === "approved");
+  const pendingBindings = bindings.filter((b) => b.approvalStatus === "pending");
+  const rejectedBindings = bindings.filter((b) => b.approvalStatus === "rejected");
+
+  // 已批准绑定的 skill ID 集合（用于计算可用技能）
+  const approvedSkillIds = new Set(approvedBindings.map((b) => b.skillId));
+  // 待审批的 skill ID（提案中，不能再重复绑定）
+  const pendingSkillIds = new Set(pendingBindings.map((b) => b.skillId));
+
+  // 可绑定：活跃且不在已批准或待审批列表中的技能
   const availableSkills = allSkills.filter(
-    (s) => s.status === "active" && !boundIds.has(s.id),
+    (s) => s.status === "active" && !approvedSkillIds.has(s.id) && !pendingSkillIds.has(s.id),
   );
-
-  // 已绑定技能的完整信息
-  const boundSkills = allSkills.filter((s) => boundIds.has(s.id));
 
   const handleAddBinding = async (skillId: string) => {
     setSubmitting(true);
     try {
-      const patches = [...Array.from(boundIds), skillId].map((id) => ({
-        skillId: id,
-        enabled: true,
-      }));
+      // 构建补丁：当前已批准 + 新增的技能 = 最终列表
+      const finalSkillIds = [...approvedSkillIds, skillId];
+      const patches = finalSkillIds.map((id) => ({ skillId: id, enabled: true }));
       const result = await updateSkillBindings(agent.id, patches);
       toast.info(`技能绑定变更已提交审批，提案 ID: ${result.proposalId}`);
+      await refetchBindings();
     } catch {
       toast.error("绑定技能失败");
     } finally {
@@ -178,11 +226,12 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
   const handleRemoveBinding = async (skillId: string) => {
     setSubmitting(true);
     try {
-      const patches = Array.from(boundIds)
-        .filter((id) => id !== skillId)
-        .map((id) => ({ skillId: id, enabled: false }));
+      // 构建补丁：当前已批准中移除目标技能 = 最终列表
+      const finalSkillIds = [...approvedSkillIds].filter((id) => id !== skillId);
+      const patches = [...finalSkillIds.map((id) => ({ skillId: id, enabled: true }))];
       const result = await updateSkillBindings(agent.id, patches);
       toast.info(`技能解绑变更已提交审批，提案 ID: ${result.proposalId}`);
+      await refetchBindings();
     } catch {
       toast.error("解绑技能失败");
     } finally {
@@ -195,7 +244,9 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
       {/* 已绑定列表 */}
       <div className="flex items-center justify-between">
         <h3 className="text-foreground text-sm font-semibold">
-          已绑定技能 ({boundSkills.length})
+          已绑定技能 ({approvedBindings.length}
+          {pendingBindings.length > 0 && <span className="text-warning"> +{pendingBindings.length} 待审批</span>}
+          )
         </h3>
         <button
           type="button"
@@ -209,9 +260,11 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
 
       {/* 技能选择器 */}
       {showPicker && (
-        <div className="bg-accent/20 border border-border rounded-xl p-3 space-y-2 max-h-48 overflow-y-auto">
-          {availableSkills.length === 0 ? (
-            <p className="text-hint text-xs italic">所有活跃技能均已绑定</p>
+        <div className="bg-accent/20 border border-border rounded-lg p-3 space-y-2 max-h-48 overflow-y-auto">
+          {bindingsLoading ? (
+            <p className="text-hint text-xs italic">加载中…</p>
+          ) : availableSkills.length === 0 ? (
+            <p className="text-hint text-xs italic">所有活跃技能均已绑定或待审批</p>
           ) : (
             availableSkills.map((skill) => (
               <div
@@ -247,56 +300,85 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
       )}
 
       {/* 已绑定技能卡片 */}
-      {boundSkills.length > 0 ? (
+      {bindingsLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {boundSkills.map((skill) => (
-            <div
-              key={skill.id}
-              className="bg-card border border-border rounded-xl p-4 hover:border-brand/30 transition-colors group"
-            >
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="bg-card border border-border rounded-lg p-4 animate-pulse">
               <div className="flex items-center gap-3">
-                <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
-                  <Puzzle className="size-4 text-brand" />
+                <div className="size-8 rounded-lg bg-accent shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-24 bg-accent rounded" />
+                  <div className="h-3 w-16 bg-accent rounded" />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-foreground text-sm font-medium truncate">
-                    {skill.name}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-hint text-[10px] font-mono">
-                      v{skill.version}
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded text-[10px] px-1.5 py-px",
-                        SOURCE_BADGE[skill.source]?.className ?? "bg-accent text-muted-foreground",
-                      )}
-                    >
-                      {SOURCE_BADGE[skill.source]?.label ?? skill.source}
-                    </span>
-                    <StatusBadge
-                      status={skill.status === "active" ? "running" : "idle"}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveBinding(skill.id)}
-                  disabled={submitting}
-                  className="shrink-0 text-muted-foreground hover:text-danger opacity-0 group-hover:opacity-100 transition-all text-xs font-medium"
-                >
-                  解绑
-                </button>
               </div>
             </div>
           ))}
         </div>
-      ) : (
+      ) : bindings.length === 0 ? (
         <EmptyState
           icon={Puzzle}
           title="技能绑定管理"
           description="点击「+ 绑定技能」为该智能体关联技能，支持版本选择与启用/禁用控制。"
         />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {bindings.map((binding) => {
+            const skill = binding.skill;
+            const statusMeta = APPROVAL_STATUS_META[binding.approvalStatus] ?? APPROVAL_STATUS_META.pending;
+            return (
+              <div
+                key={binding.id}
+                className={cn(
+                  "bg-card border rounded-lg p-4 hover:border-brand/30 transition-colors group",
+                  binding.approvalStatus === "pending" && "border-warning/40",
+                  binding.approvalStatus === "rejected" && "opacity-60",
+                )}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
+                    <Puzzle className="size-4 text-brand" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-foreground text-sm font-medium truncate">
+                        {skill.name}
+                      </p>
+                      {/* v3.44.08-dev: 展示审批状态标签 */}
+                      <span
+                        className={cn(
+                          "shrink-0 rounded text-[10px] px-1.5 py-px font-medium",
+                          statusMeta.className,
+                        )}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-hint text-[10px] font-mono">
+                        v{skill.version}
+                      </span>
+                      {binding.approvedAt && (
+                        <span className="text-hint text-[10px]">
+                          审批于 {new Date(binding.approvedAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {binding.approvalStatus === "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveBinding(binding.skillId)}
+                      disabled={submitting}
+                      className="shrink-0 text-muted-foreground hover:text-danger opacity-0 group-hover:opacity-100 transition-all text-xs font-medium"
+                    >
+                      解绑
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -446,7 +528,7 @@ export default function AgentDetailPage() {
     return (
       <PageTransition>
         <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
-          <div className="bg-card border border-border rounded-2xl p-5">
+          <div className="bg-card border border-border rounded-lg p-5">
             <div className="flex items-center gap-4">
               <div className="size-15 shrink-0 rounded-full animate-pulse bg-accent" />
               <div className="flex-1 space-y-2.5">
@@ -505,9 +587,12 @@ export default function AgentDetailPage() {
   return (
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
+        {/* P1-10: 治理证据面板 */}
+        <GovernanceEvidencePanel agentId={id} compact />
+
         {/* mock 数据提示 */}
         {isMock && (
-          <div className="border-brand-blue/20 bg-brand-blue/5 flex items-center gap-2 rounded-xl border px-4 py-2.5">
+          <div className="border-brand-blue/20 bg-brand-blue/5 flex items-center gap-2 rounded-lg border px-4 py-2.5">
             <Zap className="text-brand-blue size-4 shrink-0" />
             <p className="text-brand-blue text-xs">
               当前展示为内置智能体预览数据。完整配置（技能绑定、连接器、运行日志）将在数据库同步后展示。
@@ -516,11 +601,11 @@ export default function AgentDetailPage() {
         )}
 
         {/* ======== 顶部：头像 + 名称 + 状态 + 操作 ======== */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <div className="flex items-start gap-4">
             <div
               className={cn(
-                "flex size-15 shrink-0 items-center justify-center rounded-2xl text-xl font-bold",
+                "flex size-15 shrink-0 items-center justify-center rounded-lg text-xl font-bold",
                 "bg-accent text-accent-foreground",
               )}
             >
@@ -606,7 +691,7 @@ export default function AgentDetailPage() {
               </p>
             </div>
             <div className="ml-auto">
-              <div className={cn("flex items-center gap-2 rounded-xl border px-3 py-2", levelMeta.borderClass, levelMeta.bgClass)}>
+              <div className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", levelMeta.borderClass, levelMeta.bgClass)}>
                 <levelMeta.icon className={cn("size-4", levelMeta.textClass)} />
                 <div>
                   <p className={cn("text-xs font-semibold", levelMeta.textClass)}>{level} · {levelMeta.label}</p>
@@ -631,7 +716,7 @@ export default function AgentDetailPage() {
 
           {/* 概览 */}
           <TabsContent value="overview" className="space-y-6">
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">能力范围（canDo）</h3>
               <ul className="space-y-2">
                 {agent.canDo.map((item, i) => (
@@ -642,7 +727,7 @@ export default function AgentDetailPage() {
                 ))}
               </ul>
             </div>
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">能力边界（cannotDo）</h3>
               <ul className="space-y-2">
                 {agent.cannotDo.map((item, i) => (
@@ -654,7 +739,7 @@ export default function AgentDetailPage() {
                 {agent.cannotDo.length === 0 && <p className="text-hint text-xs italic">暂无明确边界限制</p>}
               </ul>
             </div>
-            <div className={cn("bg-card border rounded-2xl p-5", levelMeta.borderClass)}>
+            <div className={cn("bg-card border rounded-lg p-5", levelMeta.borderClass)}>
               <div className="flex items-center gap-2 mb-3">
                 <levelMeta.icon className={cn("size-4", levelMeta.textClass)} />
                 <h3 className="text-foreground text-sm font-semibold">自动化授权等级：{level} · {levelMeta.label}</h3>
@@ -663,7 +748,7 @@ export default function AgentDetailPage() {
               <p className="text-hint text-xs mt-2">适用场景：{levelMeta.examples}</p>
             </div>
             {/* C.11.2: 治理证据字段统一汇总（AGENTS.md §8.1） */}
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">治理证据字段</h3>
               <EvidenceBadges
                 fields={{
@@ -692,7 +777,7 @@ export default function AgentDetailPage() {
             {agent.bindConnectors && agent.bindConnectors.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {agent.bindConnectors.map((connector, i) => (
-                  <div key={i} className="bg-card border border-border rounded-xl p-4 hover:border-brand-blue/30 transition-colors">
+                  <div key={i} className="bg-card border border-border rounded-lg p-4 hover:border-brand-blue/30 transition-colors">
                     <div className="flex items-center gap-3">
                       <div className="size-8 rounded-lg bg-brand-blue/10 flex items-center justify-center shrink-0">
                         <Plug className="size-4 text-brand-blue" />
@@ -714,11 +799,11 @@ export default function AgentDetailPage() {
           {/* 记忆权限 */}
           <TabsContent value="memory">
             <div className="space-y-4">
-              <div className="bg-card border border-border rounded-2xl p-5">
+              <div className="bg-card border border-border rounded-lg p-5">
                 <h3 className="text-foreground text-sm font-semibold mb-3">当前记忆权限</h3>
                 <div className="flex items-center gap-3">
                   <div className={cn(
-                    "size-10 rounded-xl flex items-center justify-center shrink-0",
+                    "size-10 rounded-lg flex items-center justify-center shrink-0",
                     agent.memoryPermission === "read-write" && "bg-success/10",
                     agent.memoryPermission === "read" && "bg-brand-blue/10",
                     agent.memoryPermission === "none" && "bg-muted/50",
@@ -744,7 +829,7 @@ export default function AgentDetailPage() {
                   </div>
                 </div>
               </div>
-              <div className="bg-card border border-border rounded-2xl p-5">
+              <div className="bg-card border border-border rounded-lg p-5">
                 <h3 className="text-foreground text-sm font-semibold mb-3">记忆分级说明</h3>
                 <div className="space-y-3">
                   {[
@@ -774,12 +859,12 @@ export default function AgentDetailPage() {
                 ))}
               </div>
             ) : logsError ? (
-              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
+              <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-lg border px-4 py-3">
                 <AlertTriangle className="text-danger size-4 shrink-0" />
                 <p className="text-danger text-sm">运行日志加载失败，请稍后重试</p>
               </div>
             ) : runLogs.length > 0 ? (
-              <div className="border-border overflow-hidden rounded-xl border">
+              <div className="border-border overflow-hidden rounded-lg border">
                 {runLogs.map((log, i) => {
                   const statusMeta = LOG_STATUS_META[log.status] ?? { label: log.status, className: "text-warning bg-warning/10" };
                   return (
@@ -805,7 +890,7 @@ export default function AgentDetailPage() {
 
           {/* Harness 版本 */}
           <TabsContent value="harness" className="space-y-5">
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-foreground text-sm font-semibold">当前 Harness 版本</h3>
@@ -817,14 +902,14 @@ export default function AgentDetailPage() {
                 </div>
               </div>
             </div>
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <h3 className="text-foreground text-sm font-semibold mb-4">自动化授权等级（AGENTS.md §4.7）</h3>
               <div className="space-y-3">
                 {(["L1", "L2", "L3", "L4"] as const).map((l) => {
                   const m = getLevelDetail(l);
                   const isCurrent = level === l;
                   return (
-                    <div key={l} className={cn("flex items-start gap-3 rounded-xl border p-3 transition-colors", m.borderClass, isCurrent ? cn(m.bgClass, "border-2") : "border-border bg-card")}>
+                    <div key={l} className={cn("flex items-start gap-3 rounded-lg border p-3 transition-colors", m.borderClass, isCurrent ? cn(m.bgClass, "border-2") : "border-border bg-card")}>
                       <div className={cn("size-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5", m.bgClass)}>
                         <m.icon className={cn("size-3.5", m.textClass)} />
                       </div>
@@ -842,7 +927,7 @@ export default function AgentDetailPage() {
                 })}
               </div>
             </div>
-            <div className="bg-card border border-border rounded-2xl p-5">
+            <div className="bg-card border border-border rounded-lg p-5">
               <h3 className="text-foreground text-sm font-semibold mb-3">Harness 六大组件</h3>
               <div className="space-y-2">
                 {[

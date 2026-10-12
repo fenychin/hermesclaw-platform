@@ -1,0 +1,37 @@
+code: mr-ps-hover-hero
+name: 悬浮产品主视觉
+category: product_shot
+objective: 产品悬浮离地的无重力构图主视觉，突出造型与材质质感，适合独立站首屏与信息流广告
+channels:
+  - shopify
+  - meta_ads
+  - instagram
+aspectRatio: "1:1"
+cover:
+  source: reference-local
+  note: 参考封面（Ice Cube Hover · Product shot，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/product_shots/ice-cube-hover.jpg
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: product_benefit
+    label: 核心卖点
+optionalSlots:
+  - key: brand_voice
+    label: 品牌语气
+  - key: locale
+    label: 输出语言区域
+outputContract:
+  deliverables:
+    - image_jpg
+    - image_png
+  resolution: 1080x1080
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 仅借鉴悬浮构图与打光思路，不复刻任何参考素材的画面元素与品牌标识
+  brandPresence:
+    product_logo_visible: true
+    brand_primary_color_follow: true
+  humanReviewRequired: true

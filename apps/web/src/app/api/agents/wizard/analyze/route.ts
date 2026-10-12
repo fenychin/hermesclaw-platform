@@ -22,7 +22,7 @@ const EXISTING_CONNECTORS = [
   { id: "email-connector", label: "邮件收发连接器", desc: "用于自动接收客户询盘邮件或自动发送生成的开发信/报价单" }
 ];
 
-export const POST = withRBAC(async (req: Request, ctx: any) => {
+export const POST = withRBAC(async (req: Request, ctx) => {
   try {
     const { requirement = "" } = await req.json();
     if (!requirement.trim()) {
@@ -106,7 +106,7 @@ ${JSON.stringify(EXISTING_CONNECTORS, null, 2)}
 
 请针对此需求进行分析，返回智能体推荐名字、角色、描述、绑定技能、绑定连接器，并生成 2 个量身定制的单选或多选提问以协助用户确认细节。`;
 
-    let llmResult: any;
+    let llmResult: unknown;
     if (provider === "anthropic") {
       llmResult = await callAnthropicStructured({
         systemPrompt,

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Package, ArrowRight, X } from "lucide-react";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /**
  * 行业包未安装提醒 Banner
@@ -18,7 +19,7 @@ export function IndustryPackReminder() {
     if (dismissed) return;
 
     let cancelled = false;
-    fetch("/api/industry-packs?status=installed&pageSize=1")
+    fetchWithWorkspace("/api/industry-packs?status=installed&pageSize=1")
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
@@ -39,10 +40,10 @@ export function IndustryPackReminder() {
 
   return (
     <div className="mx-4 md:mx-8 mt-3 mb-1">
-      <div className="max-w-2xl mx-auto flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm">
-        <Package className="size-5 text-amber-500 shrink-0" />
+      <div className="max-w-2xl mx-auto flex items-center gap-3 rounded-lg border border-warning/20 bg-warning/5 px-4 py-3 text-sm">
+        <Package className="size-5 text-warning shrink-0" />
         <div className="flex-1 min-w-0">
-          <span className="font-semibold text-amber-500">尚未安装行业包</span>
+          <span className="font-semibold text-warning">尚未安装行业包</span>
           <span className="text-muted-foreground ml-2">
             安装后可获得外贸/行业专属数字员工、技能组件、工作流模板与系统连接器，提升业务处理效率。
           </span>
@@ -50,7 +51,7 @@ export function IndustryPackReminder() {
         <button
           type="button"
           onClick={() => router.push("/industry-packs")}
-          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition-colors"
+          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-warning px-3 py-1.5 text-xs font-semibold text-warning-foreground hover:bg-warning transition-colors"
         >
           前往安装
           <ArrowRight className="size-3" />

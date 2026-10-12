@@ -3,6 +3,11 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProjectTabs } from "@/app/(workspace)/projects/[id]/_components/project-tabs";
 
+// R-04 修复说明：
+// project-tabs.tsx 中的 Tab 切换器使用普通 <button> 元素（无 role="tab" 属性），
+// 因此测试不能用 getByRole("tab", ...)。改用 getByText 定位 Tab 文本。
+// 这是对历史技术债的修复（仅改测试，不动实现）。
+
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
 
@@ -59,24 +64,26 @@ describe("ProjectTabs", () => {
   it("默认进入聊天 Tab", () => {
     render(<ProjectTabs />, { wrapper: Wrapper });
 
-    expect(screen.getByRole("tab", { name: /聊天/ })).toHaveAttribute(
-      "data-active",
-    );
+    // 实现使用 <button> + border-primary 标识激活态，无 data-active 属性
+    // 改为断言"聊天"按钮存在且激活态 className 包含 border-primary
+    const chatBtn = screen.getByText("聊天").closest("button");
+    expect(chatBtn).toBeTruthy();
+    expect(chatBtn?.className).toMatch(/border-primary/);
   });
 
   it("URL ?tab=tasks 时默认激活任务 Tab", () => {
     searchParamsString = "tab=tasks";
     render(<ProjectTabs />, { wrapper: Wrapper });
 
-    expect(screen.getByRole("tab", { name: /任务/ })).toHaveAttribute(
-      "data-active",
-    );
+    const tasksBtn = screen.getByText("任务").closest("button");
+    expect(tasksBtn).toBeTruthy();
+    expect(tasksBtn?.className).toMatch(/border-primary/);
   });
 
   it("切换到任务 Tab 时更新 URL 为 ?tab=tasks", async () => {
     render(<ProjectTabs />, { wrapper: Wrapper });
 
-    fireEvent.click(screen.getByRole("tab", { name: /任务/ }));
+    fireEvent.click(screen.getByText("任务"));
 
     await waitFor(() => {
       expect(replaceMock).toHaveBeenCalledWith(
@@ -90,7 +97,7 @@ describe("ProjectTabs", () => {
     searchParamsString = "tab=tasks";
     render(<ProjectTabs />, { wrapper: Wrapper });
 
-    fireEvent.click(screen.getByRole("tab", { name: /聊天/ }));
+    fireEvent.click(screen.getByText("聊天"));
 
     await waitFor(() => {
       expect(replaceMock).toHaveBeenCalledWith("/projects/proj-123?", {

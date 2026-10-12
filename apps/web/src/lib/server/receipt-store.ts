@@ -9,13 +9,25 @@
  * - 验证回执完整性（高危写操作必须有 receipt）
  *
  * M11.2 治理说明（v0.2 契约）：
- *   - 当前实现：写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
- *     findMissingReceipts 检测（仅测试使用）。
- *   - 读后核验路径（防止 receipt 篡改后被重哈希对齐）M12 议题。
+ *   - 写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
+ *     findMissingReceipts 检测。
+ *   - §5.4 P2 修复（2026-07-13）：新增 verifyReceipt 读后核验，防止 receipt 被篡改
+ *     后被重哈希对齐。读出时若 hash 与 payload 重算不一致，写审计 + 返回 {valid:false}。
  */
 import { prisma } from "@/lib/prisma"
-import { createHash } from "crypto"
-import type { ActionReceipt as ActionReceiptContract } from "@hermesclaw/event-contracts"
+import { writeAuditLog } from "@/lib/server/audit"
+import { Prisma, type ActionReceipt as ActionReceiptRow } from "@/generated/prisma-v3/client"
+import type { ActionReceipt as ActionReceiptContract } from "@orrix/agent-os/event-contracts"
+
+// 2026-10-06：哈希纯函数抽出至 receipt-hash.ts（零副作用依赖，供独立运维脚本
+// 复用）；此处 re-export 保持既有 `@/lib/server/receipt-store` 导入路径兼容
+import { generateReceiptHash, verifyReceiptHash } from "@/lib/server/receipt-hash"
+export {
+  generateReceiptHash,
+  legacyReceiptHash,
+  receiptHashPayload,
+  verifyReceiptHash,
+} from "@/lib/server/receipt-hash"
 
 // ─── 写入 ────────────────────────────────────────────────────────────────
 
@@ -37,11 +49,15 @@ export interface StoreReceiptInput {
   workspaceId: string
   // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId / AuditLog.traceId 对齐）
   traceId?: string
+  // M3-B content-factory 域扩展（全可空，legacy workflow 回执不受影响；快照列写后禁 update）
+  compiledPrompt?: string
+  modelParams?: Record<string, unknown>
+  inputVersionSnapshot?: Record<string, unknown>
+  outputAssetIds?: string[]
 }
 
-/** 生成回执哈希（SHA-256），用于不可篡改验证 */
-function generateReceiptHash(input: StoreReceiptInput): string {
-  const payload = JSON.stringify({
+export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
+  const receiptHash = generateReceiptHash({
     receiptId: input.receiptId,
     taskId: input.taskId,
     workflowRunId: input.workflowRunId,
@@ -51,11 +67,6 @@ function generateReceiptHash(input: StoreReceiptInput): string {
     response: input.response,
     errorCode: input.errorCode,
   })
-  return createHash("sha256").update(payload).digest("hex").slice(0, 16)
-}
-
-export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
-  const receiptHash = generateReceiptHash(input)
 
   await prisma.actionReceipt.create({
     data: {
@@ -67,7 +78,7 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       idempotencyKey: input.idempotencyKey,
       outcome: input.outcome,
       executedAt: new Date(input.executedAt),
-      response: input.response as any,
+      response: input.response as Prisma.InputJsonValue,
       errorCode: input.errorCode ?? null,
       failureReason: input.failureReason ?? null,
       retryable: input.retryable ?? false,
@@ -77,8 +88,34 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       workspaceId: input.workspaceId,
       // M11.1 发现#3：端到端 traceId 透传到 ActionReceipt
       traceId: input.traceId ?? null,
+      // M3-B content-factory 域扩展列（全可空透传，taskId 承载 GenerationJob.id；可空 Json 列 null 语义走 DbNull）
+      compiledPrompt: input.compiledPrompt ?? null,
+      modelParams: input.modelParams ? (input.modelParams as Prisma.InputJsonValue) : Prisma.DbNull,
+      inputVersionSnapshot: input.inputVersionSnapshot
+        ? (input.inputVersionSnapshot as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      outputAssetIds: input.outputAssetIds ? (input.outputAssetIds as Prisma.InputJsonValue) : Prisma.DbNull,
     },
   })
+
+  // P0-17 修复：每次 storeReceipt 写 AuditLog
+  void writeAuditLog({
+    actor: "system",
+    action: "receipt.stored",
+    targetType: "ActionReceipt",
+    targetId: input.receiptId,
+    detail: `回执存储: connector=${input.connectorId}, outcome=${input.outcome}`,
+    riskLevel: input.outcome === "failure" ? "medium" : "low",
+    workspaceId: input.workspaceId,
+    traceId: input.traceId,
+    contextSnapshot: {
+      receiptId: input.receiptId,
+      connectorId: input.connectorId,
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      outcome: input.outcome,
+    },
+  }).catch(() => {})
 }
 
 // ─── 查询 ────────────────────────────────────────────────────────────────
@@ -107,6 +144,18 @@ export async function getReceiptsByWorkflowRun(
   return rows.map(mapRow)
 }
 
+export async function getEnrichedReceiptsByWorkflowRun(
+  workspaceId: string,
+  workflowRunId: string,
+): Promise<EnrichedReceipt[]> {
+  const rows = await prisma.actionReceipt.findMany({
+    where: { workspaceId, workflowRunId },
+    orderBy: { executedAt: "asc" },
+  })
+
+  return rows.map(mapEnrichedRow)
+}
+
 /** 按连接器 ID 查询最近 N 条回执 */
 export async function getReceiptsByConnector(
   workspaceId: string,
@@ -119,6 +168,21 @@ export async function getReceiptsByConnector(
     take: limit,
   })
 
+  return rows.map(mapEnrichedRow)
+}
+
+/**
+ * §L.12 批次 C P2.2：workspace 全局最近 N 条 ActionReceipt（用于 /settings/audit/receipts 面板）
+ */
+export async function listRecentReceipts(
+  workspaceId: string,
+  limit = 50,
+): Promise<EnrichedReceipt[]> {
+  const rows = await prisma.actionReceipt.findMany({
+    where: { workspaceId },
+    orderBy: { executedAt: "desc" },
+    take: Math.min(Math.max(limit, 1), 200),
+  })
   return rows.map(mapEnrichedRow)
 }
 
@@ -144,9 +208,47 @@ export interface EnrichedReceipt {
 
 export async function getReceiptById(
   receiptId: string,
-): Promise<ActionReceiptContract | null> {
+): Promise<(ActionReceiptContract & { hashValid: boolean }) | null> {
   const row = await prisma.actionReceipt.findUnique({ where: { receiptId } })
-  return row ? mapRow(row) : null
+  if (!row) return null
+  // §5.4 P2：核验 receiptHash — Prisma response 是 JsonValue，与哈希函数的 Record 类型互通
+  const verification = verifyReceiptHash({
+    receiptId: row.receiptId,
+    taskId: row.taskId,
+    workflowRunId: row.workflowRunId,
+    connectorId: row.connectorId,
+    outcome: row.outcome,
+    executedAt: row.executedAt,
+    response: row.response as Record<string, unknown> | null,
+    errorCode: row.errorCode,
+    receiptHash: row.receiptHash,
+  })
+  if (!verification.valid) {
+    // §5.4 P2：核验失败 → 异步写审计（经 writeAuditLog 统一入口，不阻塞主返回路径）
+    // 边界修复 P0-C1：OpenClaw 层禁止直写 prisma.auditLog，必须经 Governance 入口
+    void writeAuditLog({
+      actor: "system",
+      action: "receipt.hash.mismatch",
+      targetType: "ActionReceipt",
+      targetId: row.receiptId,
+      detail: `receipt ${row.receiptId} 核验失败：${verification.reason}`,
+      // AuditRiskLevel 仅接受 low|medium|high，critical → high（与 approval.RISK_LEVEL_MAP 一致）
+      riskLevel: "high",
+      workspaceId: row.workspaceId,
+      traceId: row.traceId ?? undefined,
+      workflowRunId: row.workflowRunId,
+      contextSnapshot: {
+        storedHash: verification.stored,
+        computedHash: verification.computed,
+        connectorId: row.connectorId,
+        // 显式标注原始风险等级，保留 critical 语义用于合规追溯
+        originalRiskLevel: "critical",
+      },
+    }).catch(() => {
+      // writeAuditLog 内部已 logger.error 上报；此处 catch 仅防止 unhandled rejection
+    })
+  }
+  return { ...mapRow(row), hashValid: verification.valid }
 }
 
 // ─── 完整性检查 ──────────────────────────────────────────────────────────
@@ -167,7 +269,7 @@ export async function findMissingReceipts(
 
 // ─── 映射 ────────────────────────────────────────────────────────────────
 
-function mapRow(row: any): ActionReceiptContract {
+function mapRow(row: ActionReceiptRow): ActionReceiptContract {
   return {
     receiptId: row.receiptId,
     receiptHash: row.receiptHash ?? undefined,
@@ -175,9 +277,9 @@ function mapRow(row: any): ActionReceiptContract {
     workflowRunId: row.workflowRunId,
     connectorId: row.connectorId,
     idempotencyKey: row.idempotencyKey,
-    outcome: row.outcome,
+    outcome: row.outcome as "success" | "failure",
     executedAt: row.executedAt.toISOString(),
-    response: row.response ?? {},
+    response: (row.response ?? {}) as Record<string, unknown>,
     errorCode: row.errorCode ?? undefined,
     failureReason: row.failureReason ?? undefined,
     retryable: row.retryable ?? undefined,
@@ -189,7 +291,7 @@ function mapRow(row: any): ActionReceiptContract {
   }
 }
 
-function mapEnrichedRow(row: any): EnrichedReceipt {
+function mapEnrichedRow(row: ActionReceiptRow): EnrichedReceipt {
   return {
     receiptId: row.receiptId,
     receiptHash: row.receiptHash ?? null,
@@ -197,9 +299,9 @@ function mapEnrichedRow(row: any): EnrichedReceipt {
     workflowRunId: row.workflowRunId,
     connectorId: row.connectorId,
     idempotencyKey: row.idempotencyKey,
-    outcome: row.outcome,
+    outcome: row.outcome as "success" | "failure",
     executedAt: row.executedAt.toISOString(),
-    response: row.response ?? undefined,
+    response: (row.response ?? undefined) as Record<string, unknown> | undefined,
     errorCode: row.errorCode ?? undefined,
     failureReason: row.failureReason ?? undefined,
     retryable: row.retryable ?? false,

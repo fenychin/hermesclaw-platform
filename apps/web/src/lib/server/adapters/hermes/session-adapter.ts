@@ -39,8 +39,8 @@ import type {
   TaskEnvelope,
   RuntimeLeaseRequest,
   RuntimeLease,
-} from "@hermesclaw/event-contracts"
-import { RUNTIME_POOL_CONTRACT_VERSION } from "@hermesclaw/event-contracts"
+} from "@orrix/agent-os/event-contracts"
+import { RUNTIME_POOL_CONTRACT_VERSION } from "@orrix/agent-os/event-contracts"
 import type { ChildProcess } from "child_process"
 import { HermesMCPClient } from "./mcp-client"
 import type { McpTool } from "./mcp-client"
@@ -80,7 +80,12 @@ async function safeImportPrismaDeps() {
 }
 
 /** 安全 logger：在 Next.js 环境中使用 @/lib/logger，裸 tsx 中降级为 console。 */
-let _safeLogger: { info: (msg: string, ctx?: any) => void; warn: (msg: string, ctx?: any) => void; error: (msg: string, ctx?: any) => void } | null = null
+type SafeLogger = {
+  info: (msg: string, ctx?: Record<string, unknown>) => void
+  warn: (msg: string, ctx?: Record<string, unknown>) => void
+  error: (msg: string, ctx?: Record<string, unknown>) => void
+}
+let _safeLogger: SafeLogger | null = null
 async function safeLogger() {
   if (_safeLogger) return _safeLogger
   try {
@@ -251,6 +256,7 @@ export async function openHermesSession(
 
   // 3. 创建 MCP 客户端并握手
   const mcpClient = new HermesMCPClient(child, {
+    workspaceId,
     defaultTimeoutMs: 60_000,
     debug: process.env.HERMES_MCP_DEBUG === "true",
   })
@@ -423,7 +429,8 @@ export async function closeHermesSession(
 ): Promise<void> {
   const { sessionId, workspaceId, lease, mcpClient } = handle
 
-  logger.info("[HermesSessionAdapter] 关闭 Hermes 会话", {
+  const log = await safeLogger()
+  log.info("[HermesSessionAdapter] 关闭 Hermes 会话", {
     service: "session-adapter",
     sessionId,
     leaseId: lease.leaseId,
@@ -444,7 +451,7 @@ export async function closeHermesSession(
     })
   } catch (err) {
     // 状态更新失败不阻止租约回收
-    logger.error("[HermesSessionAdapter] 会话状态更新失败（非致命）", {
+    log.error("[HermesSessionAdapter] 会话状态更新失败（非致命）", {
       service: "session-adapter",
       sessionId,
       error: err instanceof Error ? err.message : String(err),
@@ -454,7 +461,7 @@ export async function closeHermesSession(
   // 3. 回收租约
   await deps.reclaimLease(lease.leaseId)
 
-  logger.info("[HermesSessionAdapter] Hermes 会话已关闭", {
+  log.info("[HermesSessionAdapter] Hermes 会话已关闭", {
     service: "session-adapter",
     sessionId,
   })

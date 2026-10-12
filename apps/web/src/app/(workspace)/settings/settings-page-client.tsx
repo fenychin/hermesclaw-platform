@@ -7,11 +7,14 @@ import { toast } from "sonner";
 import { PageTransition } from "@/components/common/PageTransition";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
+// 对话框模型单一数据源：默认模型选项与对话框同口径（产品名 → API 名）
+import { SELECTABLE_MODELS } from "@/config/models";
 import {
   useModelRouting,
   useUpdateModelRouting,
   type TaskType,
   type LlmProvider,
+  type ExternalSearchCeiling,
 } from "@/hooks/use-model-routing";
 import {
   Cpu,
@@ -25,8 +28,11 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
+  Power,
+  PowerOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { ConnectorsSettings } from "./_components/connectors-settings";
 import { AuditSettings } from "./_components/audit-settings";
 import { EmptyState } from "@/components/common/empty-state";
@@ -41,14 +47,14 @@ function CompanySettings() {
         <p className="text-sm text-muted-foreground mt-1">管理你的企业基本资料与品牌信息</p>
       </div>
 
-      <div className="space-y-6 bg-card border border-border rounded-2xl p-6">
+      <div className="space-y-6 bg-card border border-border rounded-lg p-6">
         {/* 企业名称 */}
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">企业名称</label>
           <input
             type="text"
             defaultValue="赫尔墨斯外贸科技有限公司"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业名称"
           />
         </div>
@@ -57,10 +63,10 @@ function CompanySettings() {
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">企业 Logo</label>
           <div className="flex gap-4 items-center">
-            <div className="size-16 shrink-0 bg-accent border border-border rounded-xl flex items-center justify-center text-xs text-hint">
+            <div className="size-16 shrink-0 bg-accent border border-border rounded-lg flex items-center justify-center text-xs text-hint">
               Logo
             </div>
-            <label className="flex-1 border border-dashed border-border rounded-xl p-4 flex items-center justify-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/50 transition-colors">
+            <label className="flex-1 border border-dashed border-border rounded-lg p-4 flex items-center justify-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/50 transition-colors">
               <input type="file" accept="image/*" className="hidden" />
               点击或拖拽上传 Logo
             </label>
@@ -72,7 +78,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">行业</label>
           <select
             defaultValue="foreign-trade"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
           >
             <option value="foreign-trade">外贸 / 跨境电商</option>
             <option value="manufacturing">制造业</option>
@@ -87,7 +93,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">企业规模</label>
           <select
             defaultValue="20-50"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
           >
             <option value="1-10">1-10 人</option>
             <option value="10-20">10-20 人</option>
@@ -102,15 +108,15 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">联系邮箱</label>
           <input
             type="email"
-            defaultValue="admin@hermesclaw.com"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            defaultValue="admin@orrix.ai"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业联系邮箱"
           />
         </div>
       </div>
 
       {/* 保存按钮（disabled + 提示） */}
-      <div className="sticky bottom-0 bg-[#050505] pt-4 pb-4 flex items-center justify-end gap-3 mt-4 select-none">
+      <div className="sticky bottom-0 bg-background pt-4 pb-4 flex items-center justify-end gap-3 mt-4 select-none">
         <span className="text-xs text-hint flex items-center gap-1.5">
           <span className="inline-block size-1.5 rounded-full bg-warning" />
           保存功能即将上线
@@ -118,7 +124,7 @@ function CompanySettings() {
         <button
           type="button"
           disabled
-          className="h-10 px-5 bg-[#262626] text-[#B3B3B3]/40 border border-[#333333] rounded-[12px] font-semibold text-xs cursor-not-allowed transition-all"
+          className="h-10 px-5 bg-muted text-muted-foreground/40 border border-border rounded-lg font-semibold text-xs cursor-not-allowed transition-all"
         >
           保存更改
         </button>
@@ -139,7 +145,7 @@ function BrandSettings() {
 
       <div className="space-y-4">
         {/* 品牌色 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌色"
             subtitle="定义主色、辅助色与场景色彩体系"
@@ -159,7 +165,7 @@ function BrandSettings() {
         </div>
 
         {/* 品牌声音 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌声音"
             subtitle="设定品牌语调、风格与文案模板"
@@ -179,7 +185,7 @@ function BrandSettings() {
         </div>
 
         {/* 品牌素材 */}
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="bg-card border border-border rounded-lg p-5">
           <SectionTitle
             title="品牌素材"
             subtitle="管理品牌 Logo、字体、图像与视频模板"
@@ -221,10 +227,10 @@ function BillingSettings() {
       </div>
 
       {/* 当前套餐卡片 */}
-      <div className="bg-card border border-brand/20 rounded-2xl p-5 mb-5">
+      <div className="bg-card border border-brand/20 rounded-lg p-5 mb-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-brand/10 flex items-center justify-center">
+            <div className="size-10 rounded-lg bg-brand/10 flex items-center justify-center">
               <CreditCard className="size-5 text-brand" />
             </div>
             <div>
@@ -240,7 +246,7 @@ function BillingSettings() {
       </div>
 
       {/* 用量明细 */}
-      <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
+      <div className="bg-card border border-border rounded-lg p-5 space-y-5">
         <div className="flex items-center justify-between">
           <h3 className="text-foreground text-sm font-semibold">用量明细</h3>
           <span className="text-muted-foreground text-xs">
@@ -288,7 +294,7 @@ function BillingSettings() {
       </div>
 
       {/* 底部提示 */}
-      <div className="mt-5 bg-accent/50 border border-border rounded-xl p-4 flex items-center gap-3">
+      <div className="mt-5 bg-accent/50 border border-border rounded-lg p-4 flex items-center gap-3">
         <div className="size-9 rounded-lg bg-warning/10 flex items-center justify-center shrink-0">
           <span className="text-warning text-sm">⏳</span>
         </div>
@@ -303,28 +309,60 @@ function BillingSettings() {
   );
 }
 
-// 可选默认模型清单（与 model-router 常量保持一致）
-const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = [
-  { value: "deepseek-chat", label: "DeepSeek Chat", provider: "DeepSeek（成本优化）" },
-  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "Anthropic（高能力）" },
-];
+// 可选默认模型清单 —— 与对话框同一数据源（config/models.ts），保证命名口径一致：
+//   - value = 上游 API 实际模型名（model-router / llm-provider 使用的名称）
+//   - label = 对话框产品名（SELECTABLE_MODELS 的 apiModelId 反查并合并同名 API 的多产品）
+// 额外保留 claude-sonnet-4-6：服务端高风险路由（HIGH_CAPABILITY_MODEL）专用，
+// 对话框 Claude 系列暂未开放，故不以产品名形式出现。
+const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = (() => {
+  const map = new Map<string, { value: string; label: string; provider: string }>();
+  for (const m of SELECTABLE_MODELS) {
+    if (!m.available) continue;
+    const existing = map.get(m.apiModelId);
+    if (existing) {
+      existing.label = `${existing.label} / ${m.version}`;
+    } else {
+      map.set(m.apiModelId, {
+        value: m.apiModelId,
+        label: `${m.label} ${m.version}`,
+        provider: m.feature,
+      });
+    }
+  }
+  map.set("claude-sonnet-4-6", {
+    value: "claude-sonnet-4-6",
+    label: "Claude Sonnet 4.6",
+    provider: "Anthropic（高能力，高风险任务专用）",
+  });
+  // MiniMax 优先展示（对话框默认模型），随后按对话框 Provider 顺序
+  const ordered = map.get("MiniMax-M3")
+    ? [map.get("MiniMax-M3")!, ...Array.from(map.values()).filter((v) => v.value !== "MiniMax-M3")]
+    : Array.from(map.values());
+  return ordered;
+})();
 
 // taskType 列表与中文标签
 const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
-  { key: "chat", label: "对话（chat）", hint: "Hermes 控制面实时对话" },
+  { key: "chat", label: "对话（chat）", hint: "ORRIX Core 实时对话" },
   { key: "workflow", label: "工作流（workflow）", hint: "DAG 任务编排（默认成本优化）" },
   { key: "analysis", label: "分析（analysis）", hint: "数据 / 询盘分析" },
   { key: "generation", label: "生成（generation）", hint: "文案 / 素材生成" },
 ];
 
 // Provider 下拉选项（空值 = 跟随默认模型自动推断）
+// 2026-08-27 起四家国内 Provider 全部可用，zai/moonshot 一并开放
 const PROVIDER_OPTIONS: { value: "" | LlmProvider; label: string }[] = [
   { value: "", label: "自动（跟随默认模型）" },
+  { value: "minimax", label: "MiniMax" },
   { value: "anthropic", label: "Anthropic" },
   { value: "deepseek", label: "DeepSeek" },
+  { value: "zai", label: "Z.AI" },
+  { value: "moonshot", label: "Moonshot" },
 ];
 
-function ModelRoutingSettings() {
+// P0-4（2026-07-24）：导出 ModelRoutingSettings 供 /settings/models 页面合并渲染
+//   原 /settings/system?section=model-routing 已合并至 /settings/models 统一入口
+export function ModelRoutingSettings() {
   const { data: session } = useSession();
   const { members } = useWorkspaceData();
   const { settings, isLoading } = useModelRouting();
@@ -336,10 +374,14 @@ function ModelRoutingSettings() {
   const canManage = isAdmin(currentRole);
 
   // 本地表单态（首次服务端配置到达时初始化，后续由用户编辑驱动）
-  const [defaultModel, setDefaultModel] = useState("deepseek-chat");
+  const [defaultModel, setDefaultModel] = useState("deepseek-v4-flash-vision-exp");
   const [taskProviderMap, setTaskProviderMap] = useState<
     Partial<Record<TaskType, LlmProvider>>
   >({});
+  // G5：外部搜索引擎外发开关 + 分级阈值（默认全开 / PUBLIC）
+  const [externalSearchProvider, setExternalSearchProvider] = useState(true);
+  const [externalSearchCeiling, setExternalSearchCeiling] =
+    useState<ExternalSearchCeiling>("PUBLIC");
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -347,6 +389,8 @@ function ModelRoutingSettings() {
       initialized.current = true;
       setDefaultModel(settings.defaultModel);
       setTaskProviderMap(settings.taskProviderMap ?? {});
+      setExternalSearchProvider(settings.externalSearchProvider ?? true);
+      setExternalSearchCeiling(settings.externalSearchClassificationCeiling ?? "PUBLIC");
     }
   }, [settings]);
 
@@ -364,7 +408,12 @@ function ModelRoutingSettings() {
 
   const handleSave = () => {
     updateMutation.mutate(
-      { defaultModel, taskProviderMap },
+      {
+        defaultModel,
+        taskProviderMap,
+        externalSearchProvider,
+        externalSearchClassificationCeiling: externalSearchCeiling,
+      },
       {
         onSuccess: () => toast.success("模型路由配置已保存"),
         onError: (err) => toast.error(err instanceof Error ? err.message : "保存失败"),
@@ -381,15 +430,15 @@ function ModelRoutingSettings() {
         </p>
       </div>
 
-      {/* 路由规则说明 */}
-      <div className="mb-6 bg-card border border-border rounded-xl p-4 text-xs text-muted-foreground space-y-1.5">
+      {/* 路由规则说明 —— 与 model-router.ts selectModel() 优先级对齐 */}
+      <div className="mb-6 bg-card border border-border rounded-lg p-4 text-xs text-muted-foreground space-y-1.5">
         <p className="flex items-center gap-2">
           <span className="text-danger font-medium">高风险</span>
           → claude-sonnet-4-6（高能力模型，不可在此关闭）
         </p>
         <p className="flex items-center gap-2">
           <span className="text-warning font-medium">工作流</span>
-          → deepseek-chat（成本优化，非高风险时）
+          → GLM 5.3 Flash（成本优化，非高风险时）
         </p>
         <p className="flex items-center gap-2">
           <span className="text-success font-medium">其余</span>
@@ -398,7 +447,7 @@ function ModelRoutingSettings() {
       </div>
 
       {!canManage && (
-        <div className="mb-4 bg-warning/10 border border-warning/30 rounded-xl p-3 text-xs text-warning">
+        <div className="mb-4 bg-warning/10 border border-warning/30 rounded-lg p-3 text-xs text-warning">
           仅管理员（OWNER / ADMIN）可修改模型路由，当前为只读视图。
         </div>
       )}
@@ -431,7 +480,7 @@ function ModelRoutingSettings() {
             {TASK_TYPE_ITEMS.map((item) => (
               <div
                 key={item.key}
-                className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4"
+                className="bg-card border border-border rounded-lg p-4 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="size-8 rounded-lg bg-accent flex items-center justify-center shrink-0">
@@ -458,13 +507,55 @@ function ModelRoutingSettings() {
             ))}
           </div>
 
+          {/* G5：外部搜索引擎外发策略 */}
+          <div className="bg-card border border-border rounded-lg p-4 space-y-4">
+            <div>
+              <h3 className="text-sm font-medium text-foreground">外部搜索引擎外发</h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                控制对话搜索 / 深度研究所用的第三方搜索 API（TinyFish / Tavily / Exa）。关闭后仅使用本地免费引擎（百度 / 必应 RSS / DuckDuckGo）。敏感租户可一键关闭。
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm text-foreground">允许外发第三方搜索</label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={externalSearchProvider}
+                onClick={() => setExternalSearchProvider((v) => !v)}
+                disabled={!canManage}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${externalSearchProvider ? "bg-primary" : "bg-muted"}`}
+              >
+                <span
+                  className={`inline-block size-4 rounded-full bg-background shadow transition-transform ${externalSearchProvider ? "translate-x-6" : "translate-x-1"}`}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm text-foreground">外发分级阈值</label>
+              <select
+                value={externalSearchCeiling}
+                onChange={(e) => setExternalSearchCeiling(e.target.value as ExternalSearchCeiling)}
+                disabled={!canManage}
+                className="bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="PUBLIC">PUBLIC（仅公开内容可外发）</option>
+                <option value="INTERNAL">INTERNAL</option>
+                <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+                <option value="RESTRICTED">RESTRICTED</option>
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              阈值越严，可外发的查询越少，敏感数据越安全。
+            </p>
+          </div>
+
           {canManage && (
             <div className="flex justify-end pt-2">
               <button
                 type="button"
                 onClick={handleSave}
                 disabled={updateMutation.isPending}
-                className="bg-primary text-white hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {updateMutation.isPending ? "保存中…" : "保存更改"}
               </button>
@@ -476,8 +567,8 @@ function ModelRoutingSettings() {
   );
 }
 
-// SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + 删除（极简版）
-//   API 已存在：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]/session（POST）
+// SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + PATCH（状态切换）+ DELETE
+//   API：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]（PATCH/DELETE）+ /api/browser/profiles/[id]/session（POST）
 interface BrowserProfileItem {
   profileId: string
   name: string
@@ -494,14 +585,16 @@ function BrowserProfilesSettings() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
-  const [newSites, setNewSites] = useState("")
   const [error, setError] = useState<string | null>(null)
+  // P0 修复：DELETE/PATCH 状态追踪（per-profile）
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
 
   const fetchProfiles = async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/browser/profiles", {
+      const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "GET",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -532,27 +625,23 @@ function BrowserProfilesSettings() {
     }
     setCreating(true)
     try {
-      const targetSites = newSites
-        .split(/[,，\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-      const res = await fetch("/api/browser/profiles", {
+      const payload: Record<string, unknown> = {
+        name: newName.trim(),
+      }
+
+      const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({
-          name: newName.trim(),
-          targetSites,
-          javaScriptEnabled: true,
-        }),
+        body: JSON.stringify(payload),
       })
       const json = await res.json()
       if (!res.ok || !json.success) {
         toast.error("创建失败", { description: json.error ?? `HTTP ${res.status}` })
       } else {
         toast.success(`已创建浏览器画像: ${newName.trim()}`)
+        // 重置输入
         setNewName("")
-        setNewSites("")
         await fetchProfiles()
       }
     } catch (err) {
@@ -564,10 +653,75 @@ function BrowserProfilesSettings() {
     }
   }
 
+  // P0 修复：删除 profile（带二次确认）
+  const handleDelete = async (profile: BrowserProfileItem) => {
+    const confirmed = window.confirm(
+      `确定删除浏览器画像「${profile.name}」吗？\n\n` +
+        `• 该操作不可撤销，会一并清除已加密的 Cookie 与历史会话记录\n` +
+        `• 若有活跃 LiveBrowserSession 或被 SearchTask 引用，删除将被拒绝`,
+    )
+    if (!confirmed) return
+
+    setDeletingId(profile.profileId)
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/browser/profiles/${encodeURIComponent(profile.profileId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+        },
+      )
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        toast.error("删除失败", { description: json.error ?? `HTTP ${res.status}` })
+      } else {
+        toast.success(`已删除浏览器画像: ${profile.name}`)
+        await fetchProfiles()
+      }
+    } catch (err) {
+      toast.error("删除失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  // P0 修复：状态切换 active ↔ disabled（让 dispatch-core 的 status==="active" 校验生效）
+  const handleToggleStatus = async (profile: BrowserProfileItem) => {
+    const nextStatus = profile.status === "active" ? "disabled" : "active"
+    setTogglingId(profile.profileId)
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/browser/profiles/${encodeURIComponent(profile.profileId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ status: nextStatus }),
+        },
+      )
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        toast.error("状态切换失败", { description: json.error ?? `HTTP ${res.status}` })
+      } else {
+        toast.success(`画像「${profile.name}」已${nextStatus === "active" ? "启用" : "停用"}`)
+        await fetchProfiles()
+      }
+    } catch (err) {
+      toast.error("状态切换失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   return (
     <div className="max-w-3xl pb-10">
       <div className="mb-6 flex items-center gap-3">
-        <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-xl">
+        <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-lg">
           <Globe className="size-5 text-primary" />
         </div>
         <div>
@@ -579,46 +733,32 @@ function BrowserProfilesSettings() {
       </div>
 
       {/* 说明：何时需要 */}
-      <div className="mb-6 bg-warning/5 border border-warning/20 rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
+      <div className="mb-6 bg-warning/5 border border-warning/20 rounded-lg px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-        <div className="space-y-1">
-          <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。</p>
-          <p>Cookie 加密、代理池、自动轮换等高级配置可后续扩展；MVP 仅保留基础 targetSites 与 User-Agent。</p>
-        </div>
+        <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。Cookie 加密、代理池、自动轮换等高级配置可后续扩展。</p>
       </div>
 
       {/* 创建表单 */}
-      <div className="bg-card border border-border rounded-2xl p-5 mb-6 space-y-3">
+      <div className="bg-card border border-border rounded-lg p-5 mb-6 space-y-3">
         <h3 className="text-sm font-semibold text-foreground">创建新画像</h3>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="例：default / github-research / perplexity-pro"
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">目标站点（逗号分隔，可选）</label>
-            <input
-              type="text"
-              value={newSites}
-              onChange={(e) => setNewSites(e.target.value)}
-              placeholder="github.com, www.perplexity.ai"
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="例：default / github-research / perplexity-pro"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
         </div>
+
         <div className="flex justify-end">
           <button
             type="button"
             onClick={handleCreate}
             disabled={creating || !newName.trim()}
             data-testid="browser-profile-create-btn"
-            className="flex items-center gap-1.5 bg-primary text-white hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
             {creating ? "创建中…" : "创建画像"}
@@ -627,7 +767,7 @@ function BrowserProfilesSettings() {
       </div>
 
       {/* 列表 */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="bg-card border border-border rounded-lg overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground">
             已创建画像（{profiles.length}）
@@ -692,15 +832,42 @@ function BrowserProfilesSettings() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled
-                  title="MVP：删除功能待后续扩展"
-                  className="shrink-0 p-2 text-muted-foreground/40 cursor-not-allowed"
-                  aria-label="删除画像（待扩展）"
-                >
-                  <Trash2 className="size-4" />
-                </button>
+                <div className="shrink-0 flex items-center gap-1">
+                  {/* P0 修复：状态切换 active ↔ disabled */}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleStatus(p)}
+                    disabled={togglingId === p.profileId}
+                    title={p.status === "active" ? "停用画像" : "启用画像"}
+                    aria-label={p.status === "active" ? "停用画像" : "启用画像"}
+                    data-testid={`browser-profile-toggle-${p.profileId}`}
+                    className="p-2 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    {togglingId === p.profileId ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : p.status === "active" ? (
+                      <PowerOff className="size-4" />
+                    ) : (
+                      <Power className="size-4" />
+                    )}
+                  </button>
+                  {/* P0 修复：删除（带二次确认 + 活跃 session / SearchTask 引用拦截） */}
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(p)}
+                    disabled={deletingId === p.profileId}
+                    title="删除画像"
+                    aria-label="删除画像"
+                    data-testid={`browser-profile-delete-${p.profileId}`}
+                    className="p-2 text-muted-foreground hover:text-danger transition-colors disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    {deletingId === p.profileId ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-4" />
+                    )}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -718,8 +885,7 @@ function SettingsPageContent() {
     switch (section) {
       case "connectors":
         return <ConnectorsSettings />;
-      case "model-routing":
-        return <ModelRoutingSettings />;
+      // P0-4（2026-07-24）：model-routing 已合并至 /settings/models 独立页面
       case "company":
         return <CompanySettings />;
       case "audit":

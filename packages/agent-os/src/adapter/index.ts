@@ -1,0 +1,252 @@
+/**
+ * ./
+ * OpenClaw Execution Runtime Adapter — 三域原则第二域
+ *
+ * 此包是 OpenClaw 上游服务的唯一适配层。
+ * 禁止在此包中：
+ * - 修改 TaskEnvelope 的 intent/plan 字段（Hermes 权限）
+ * - 实现记忆管理或工作流编排（Hermes 权限）
+ * - 直接暴露 OpenClaw 内部 API 给前端（必须经过 hermes-kernel 调度）
+ * - 含 React/Next/前端 UI 依赖
+ *
+ * 导出：
+ * - createOpenClawAdapter() — 主要的执行适配器工厂函数（纯本地 Mock 模式）
+ * - ExecutionAdapter 接口 — dispatch / subscribe / getStatus
+ */
+
+// 主执行适配器
+export { createOpenClawAdapter } from './executor'
+export type { ExecutionAdapter } from './executor'
+
+// Skill Config Validator — 技能配置校验（P1-2 重命名：原 executeSkillTest → validateSkillConfig）
+export { validateSkillConfig, executeSkillTest } from './executor/skill-executor'
+export type {
+  SkillRecord,
+  SkillTestInput,
+  SkillExecutorDeps,
+  SkillTestResult,
+} from './executor/skill-executor'
+
+// ExecutionEvent 统一构造工厂（唯一的事件构造点，禁止外部直接字面量构造）
+export { createExecutionEvent } from './executor/event-factory'
+export type { CreateExecutionEventParams } from './executor/event-factory'
+
+// Channel — 多渠道消息适配器（飞书/企业微信/Telegram/Discord，纯逻辑实现）
+// v3.44.11-dev：从 apps/web/src/lib/server/adapters/openclaw/channels/ 下沉
+// P4：Telegram 渠道接入（直连 Bot API webhook 模式）
+// P4：Discord 渠道接入（Interactions Endpoint webhook 模式）
+export {
+  FeishuChannelAdapter,
+  WecomChannelAdapter,
+  TelegramChannelAdapter,
+  DiscordChannelAdapter,
+} from './channel'
+export type {
+  MessageChannel,
+  IncomingMessage,
+  SendOpts,
+  FeishuCredentials,
+  WecomCredentials,
+  TelegramCredentials,
+  DiscordCredentials,
+} from './channel'
+
+// Event Stream — 事件发射器 + 执行总线 + Intel SSE 流 + Mock 发生器
+// v3.44.11-dev：从 4 个顶层文件重组为 event-stream/ 子目录
+export {
+  emitEvent,
+  subscribeEvents,
+  unsubscribeEvents,
+  getSubscriberCount,
+  sendHeartbeat,
+  registerEventPublisher,
+  // 兼容层：旧枚举事件 → 标准 ExecutionEvent 转换
+  emitOpenClawEvent,
+  emitWorkflowEvent,
+  // 执行总线
+  subscribeExecutionEvents,
+  emitBusEvent,
+  dispatchTask,
+  // Intel SSE 事件流
+  subscribeIntelStream,
+  unsubscribeIntelStream,
+  getIntelSubscriberCount,
+  emitIntelEvent,
+  sendIntelHeartbeat,
+  sendFlowTickCompensation,
+  getRecentFlowTicks,
+  // Intel SSE Mock 事件发生器（仅开发/测试）
+  startIntelMockGenerator,
+  stopIntelMockGenerator,
+  isIntelMockRunning,
+} from './event-stream'
+export type {
+  EventPublisher,
+  EventSubscriptionFilter,
+  ExecutorCallback,
+  IntelStreamFilter,
+} from './event-stream'
+
+// Tavily Web Search 适配器（全网真实搜索数据采集）
+export {
+  searchWeb,
+  searchWebBatch,
+  isTavilyAvailable,
+  classifyTavilyError,
+  clearTavilyCache,
+  getTavilyCacheStats,
+  getTavilyUsageStats,
+} from './web-search'
+export type {
+  TavilySearchOptions,
+  TavilySearchResult,
+  TavilySearchResultItem,
+  TavilyErrorInfo,
+} from './web-search'
+
+// ─── Vision OCR Adapter — 图像识别子服务客户端（LLM 前置插件层）─────
+export {
+  recognizeImage,
+  isOcrAvailable,
+  probeOcrHealth,
+  classifyVisionError,
+} from './vision-recognizer'
+export type {
+  VisionRecognizeResult,
+  VisionOcrBlock,
+  VisionErrorInfo,
+} from './vision-recognizer'
+
+// ─── 第 4 批-4.2：OpenClaw 执行边界 ──────────────────────────────────
+// ExecutionEvent / ActionReceipt Publisher（HTTP → Hermes internal callback）
+export { publishExecutionEvent } from "./execution-event-publisher"
+export type { PublishEventResult, PublishEventParams } from "./execution-event-publisher"
+
+export { publishActionReceipt } from "./action-receipt-publisher"
+export type { PublishReceiptResult, PublishReceiptParams } from "./action-receipt-publisher"
+
+// Execute Approved Proposal —— OpenClaw 唯一执行入口
+export {
+  executeApprovedProposal,
+  validateLease,
+} from "./execute-approved-proposal"
+export type {
+  ConnectorExecutionResult,
+  EventCallback,
+  ReceiptCallback,
+  ConnectorExecutor,
+  ExecuteApprovedProposalParams,
+  ExecuteApprovedProposalResult,
+} from "./execute-approved-proposal"
+
+// Browser Runtime — 联网搜索 B+ 双引擎浏览器执行层（SEARCH-P1-01）
+export {
+  createBrowserRuntime,
+  createSessionManager,
+  createProxyRouter,
+  createCaptchaHandoff,
+  createEntityExtractor,
+  createReceiptWriter,
+  createEvidencePackBuilder,
+  createPlaywrightStealthEngine,
+  createPatchrightEngine,
+  createStaticEngine,
+  createPlaywrightBrowser,
+  createPlaywrightSession,
+} from './browser'
+export type {
+  BrowserRuntime,
+  BrowserRuntimeDeps,
+  BrowserRuntimeResult,
+  BrowserEngine,
+  BrowserSession,
+  EngineResult,
+  BrowserPageContent,
+  SearchResultItem,
+  ReceiptWriter,
+  EvidencePackBuilder,
+  PlaywrightStealthEngineDeps,
+  PatchrightEngineDeps,
+  StaticEngineDeps,
+  HandoffEvidence,
+  HandoffResult,
+} from './browser'
+
+// Browser Engines 工厂封装（P0-#1 修复）
+// - installBrowserEngines: 安装三引擎；peer deps 缺失时优雅降级
+// - hasFullBrowserStack: 检查双引擎可用性
+export { installBrowserEngines, hasFullBrowserStack } from './browser/engines'
+export type { InstalledEngines } from './browser/engines'
+
+// Search URL Builder（P2 #10）：把 SearchTarget 翻译为可访问 URL
+export { buildSearchUrl, isHttpUrl } from './browser/search-url-builder'
+
+// ─── PR-4A: Artifact 生成与持久化执行层 ────────────────────────────
+// OpenClaw 是唯一文件生成与存储执行层。
+// Hermes 负责任务、策略、审批、审计与提案治理；UI 只读取投影。
+//
+// 安全约束：
+// - storageRef 是不透明内部引用，绝不向客户端返回 bucket key / filesystem path / presigned URL
+// - 完整 sha256 仅在运行时事件中传递，对话投影只暴露前 12 位
+// - 没有 artifact.created Event 与完整 ActionReceipt 的文件，不能存在 ready 状态
+export {
+  writeArtifact,
+  createLocalFilesystemAdapter,
+  isValidStorageRef,
+  STORAGE_PROVIDER,
+  computeSha256,
+  validateMagicBytes,
+  inferPreviewKind,
+  // PR-4C: 安全预览 renderer
+  renderPreview,
+  renderImagePreview,
+  renderCsvPreview,
+  renderHtmlSandboxPreview,
+  renderPdfPreview,
+  renderMetadataOnlyPreview,
+  PreviewRenderError,
+  PREVIEW_SECURITY_POLICY,
+  HTML_SANDBOX_CSP,
+  HTML_SANDBOX_IFRAME_ATTRS,
+  HTML_SANDBOX_SRCDOC_CSP_META,
+  isPreviewable,
+  inferPreviewRenderKind,
+  isOfficeDocument,
+  isDangerousMime,
+} from './artifacts'
+export type {
+  WriteArtifactParams,
+  WriteArtifactResult,
+  ArtifactWriterDeps,
+  ArtifactEventCallback,
+  ArtifactReceiptCallback,
+  ArtifactStorageAdapter,
+  LocalFilesystemAdapterOptions,
+  MagicByteValidationResult,
+  // PR-4C: 安全预览 renderer 类型
+  PreviewRendererInput,
+  PreviewRenderResult,
+  PreviewRenderKind,
+  PreviewContentType,
+  CsvTablePayload,
+} from './artifacts'
+
+// 类型
+export type {
+  OpenClawAdapterConfig,
+  OpenClawExecuteTaskRequest,
+  OpenClawTaskResult,
+  OpenClawTaskStatus,
+  OpenClawConnectorStatus,
+  OpenClawConnectorHealth,
+  OpenClawSyncDataRequest,
+  OpenClawSyncResult,
+  OpenClawSyncStatus,
+  // Cron 调度
+  OpenClawCronJob,
+  OpenClawCronCreateRequest,
+  OpenClawCronListRequest,
+  OpenClawCronListResult,
+  OpenClawCronJobResult,
+  OpenClawCronDeleteResult,
+} from './types'

@@ -49,6 +49,8 @@ evolution:
   upgradeThreshold: 5
   memoryLayer: long
 harnessTags: [结构化抽取, 公开情报, 可机读]
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []
 reusableBy:
   - foreign-trade
   - manufacturing

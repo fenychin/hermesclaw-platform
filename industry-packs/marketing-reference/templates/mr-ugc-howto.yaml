@@ -1,0 +1,44 @@
+code: mr-ugc-howto
+name: 教程式 UGC 视频
+category: ugc_video
+objective: How-to 教程结构的 UGC 短视频：痛点 → 步骤演示 → 结果 → 行动号召，适合种草与转化
+channels:
+  - tiktok
+  - instagram
+  - youtube
+aspectRatio: "9:16"
+durationSec: 30
+cover:
+  source: reference-local
+  note: 参考封面（How-To · UGC video，源自 higgsfield marketing-studio 公开模板，仅内部参考待替换）
+  referenceAsset: presets/ugc/how-to.jpg
+  referenceVideo: presets/ugc/how-to.mp4
+  sourceUrl: https://higgsfield.ai/marketing-studio
+requiredSlots:
+  - key: product_asset
+    label: 产品素材
+  - key: hook
+    label: 开场钩子
+    description: 前 3 秒痛点提问或结果前置
+  - key: target_audience
+    label: 目标受众画像
+optionalSlots:
+  - key: persona
+    label: 出镜人设
+  - key: cta
+    label: 行动号召
+  - key: reference_style
+    label: 参考风格
+outputContract:
+  deliverables:
+    - video_mp4
+  resolution: 1080x1920
+  subtitle: required
+policy:
+  copyright:
+    noReferenceReplication: true
+    notes: 不复刻参考 UGC 的画面分镜与配乐，仅借鉴教程节奏结构
+  brandPresence:
+    product_logo_visible: true
+    video_watermark_visible: true
+  humanReviewRequired: true

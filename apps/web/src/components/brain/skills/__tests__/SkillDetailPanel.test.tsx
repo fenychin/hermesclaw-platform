@@ -1,16 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SkillDetailPanel } from "../SkillDetailPanel";
 import type { Skill } from "@/types";
 
 // mock apiClient
 const mockGetAgents = vi.fn();
 const mockGetSkillFileContent = vi.fn();
+const mockGetSkillConnectors = vi.fn();
 
 vi.mock("@/lib/api-client", () => ({
   apiClient: {
     getAgents: (...args: any[]) => mockGetAgents(...args),
     getSkillFileContent: (...args: any[]) => mockGetSkillFileContent(...args),
+    getSkillConnectors: (...args: any[]) => mockGetSkillConnectors(...args),
     updateSkill: vi.fn(() => Promise.resolve({})),
     deleteSkill: vi.fn(() => Promise.resolve({})),
     testSkill: vi.fn(() => Promise.resolve({ success: true })),
@@ -55,7 +57,6 @@ function createSkill(overrides: Partial<Skill> = {}): Skill {
     scenarios: [],
     automationLevel: "L2",
     updatedAt: new Date().toISOString(),
-    fileTree: [{ path: "SKILL.md", type: "file" }],
     ...overrides,
   };
 }
@@ -65,24 +66,21 @@ describe("SkillDetailPanel", () => {
     vi.clearAllMocks();
     mockGetAgents.mockResolvedValue({ agents: [] });
     mockGetSkillFileContent.mockResolvedValue({ content: "# SKILL.md content" });
+    mockGetSkillConnectors.mockResolvedValue({ dependencies: [] });
   });
 
-  it("未选中文件时自动加载 SKILL.md", async () => {
-    const onSelectFilePath = vi.fn();
-    render(
-      <SkillDetailPanel
-        skill={createSkill()}
-        selectedFilePath={null}
-        onSelectFilePath={onSelectFilePath}
-      />
-    );
+  it("加载并展示 SKILL.md 说明文档（下半部直接渲染）", async () => {
+    render(<SkillDetailPanel skill={createSkill()} />);
 
     await waitFor(() => {
-      expect(onSelectFilePath).toHaveBeenCalledWith("SKILL.md");
+      expect(mockGetSkillFileContent).toHaveBeenCalledWith("skill-1", "SKILL.md");
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("markdown")).toHaveTextContent("# SKILL.md content");
     });
   });
 
-  it("展示已绑定 Agent 名称标签", async () => {
+  it("展开「管理」区后展示已绑定 Agent 名称标签", async () => {
     mockGetAgents.mockResolvedValue({
       agents: [
         { id: "agent-1", name: "Agent A" },
@@ -90,12 +88,8 @@ describe("SkillDetailPanel", () => {
       ],
     });
 
-    render(
-      <SkillDetailPanel
-        skill={createSkill()}
-        selectedFilePath={null}
-      />
-    );
+    render(<SkillDetailPanel skill={createSkill()} />);
+    fireEvent.click(screen.getByText("管理"));
 
     await waitFor(() => {
       expect(screen.getByText("Agent A")).toBeInTheDocument();
@@ -103,15 +97,11 @@ describe("SkillDetailPanel", () => {
     });
   });
 
-  it("无绑定 Agent 时显示灰色提示", async () => {
+  it("无绑定 Agent 时在「管理」区显示灰色提示", async () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
 
-    render(
-      <SkillDetailPanel
-        skill={createSkill()}
-        selectedFilePath={null}
-      />
-    );
+    render(<SkillDetailPanel skill={createSkill()} />);
+    fireEvent.click(screen.getByText("管理"));
 
     await waitFor(() => {
       expect(screen.getByText("暂未绑定至任何智能体")).toBeInTheDocument();

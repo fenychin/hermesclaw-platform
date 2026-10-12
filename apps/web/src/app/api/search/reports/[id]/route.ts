@@ -24,6 +24,15 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
           sourceUrls: true,
           taskId: true,
           messageId: true,
+          // PR-1：补 V2 metadata select
+          schemaVersion: true,
+          workflowRunId: true,
+          traceId: true,
+          reportRevision: true,
+          promptVersion: true,
+          qualityJson: true,
+          presentationStatus: true,
+          previousRevisionId: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -37,6 +46,9 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
         // raw 格式无法解析时返回 null
       }
 
+      // PR-1：V1 历史行 schemaVersion=null → 统一缺省 "1.0"
+      const schemaVersion = report.schemaVersion ?? "1.0"
+
       return successResponse({
         id: report.id,
         title: report.title,
@@ -44,6 +56,15 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
         sourceUrls: safeJsonArray(report.sourceUrls),
         taskId: report.taskId,
         messageId: report.messageId,
+        // PR-1：新增 V2 metadata 字段（V1 历史行多为 null）
+        schemaVersion,
+        workflowRunId: report.workflowRunId ?? null,
+        traceId: report.traceId ?? null,
+        reportRevision: report.reportRevision ?? null,
+        promptVersion: report.promptVersion ?? null,
+        quality: report.qualityJson ?? null,
+        presentationStatus: report.presentationStatus ?? (schemaVersion === "2.0" ? "published" : null),
+        previousRevisionId: report.previousRevisionId ?? null,
         createdAt: report.createdAt,
         updatedAt: report.updatedAt,
       })

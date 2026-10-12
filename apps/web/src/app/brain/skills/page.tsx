@@ -1,174 +1,207 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import Link from "next/link";
-import {
-  Puzzle,
-  Circle,
-  Search,
-  Plus,
-  Folder,
-  FileText,
-  FileCode,
-  File,
-  ChevronDown,
-  ChevronRight,
-  Loader2,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, RefreshCw, Loader2, ListChecks } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/common/page-header";
-import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
-import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel";
+import { SkillsCatalog } from "@/components/pages/brain/skills-catalog";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
-import type { Skill, SkillSource } from "@/types";
-import { cn } from "@/lib/utils";
 
-/** 物理文件树的单项组件 */
-function FileTreeItem({
-  item,
-  isSelected,
-  onClick,
-}: {
-  item: { path: string; type: "file" | "directory" };
-  isSelected: boolean;
-  onClick: () => void;
-}) {
-  const parts = item.path.split("/");
-  const depth = parts.length - 1;
-  const displayName = parts[parts.length - 1];
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{ paddingLeft: `${12 + depth * 16}px` }}
-      className={cn(
-        "flex w-full items-center gap-1.5 py-1 text-left text-xs transition-colors",
-        isSelected
-          ? "bg-brand/10 text-brand font-medium rounded"
-          : "text-muted-foreground hover:bg-accent/40 hover:text-foreground rounded"
-      )}
-    >
-      {item.type === "directory" ? (
-        <Folder className="size-3.5 text-hint shrink-0" />
-      ) : displayName.endsWith(".md") ? (
-        <FileText className="size-3.5 text-hint shrink-0 animate-fade-in" />
-      ) : displayName.endsWith(".py") ? (
-        <FileCode className="size-3.5 text-hint shrink-0 animate-fade-in" />
-      ) : (
-        <File className="size-3.5 text-hint shrink-0" />
-      )}
-      <span className="truncate">{displayName}</span>
-    </button>
-  );
+/** 沙盒探测缓存中的技能条目（Runtime skills list --json 映射，见 runtime-heartbeat-emitter） */
+interface SandboxSkill {
+  name: string;
+  bundled: boolean;
+  disabled: boolean;
 }
 
-/** 来源 Tab 配置 */
-const SOURCE_TABS: { key: SkillSource | "ALL"; label: string }[] = [
-  { key: "ALL", label: "全部" },
-  { key: "BUILTIN", label: "内置" },
-  { key: "CUSTOM", label: "自定义" },
-  { key: "EXTERNAL", label: "外部安装" },
-];
+interface SandboxSkillsView {
+  skills: SandboxSkill[] | null;
+  cliCached: boolean;
+  cliLatencyMs: number | null;
+  error: string | null;
+}
 
-/** 智慧大脑 → 技能库页（重构版：折叠式技能文件树结构） */
+/** 轮询参数：全量同步实测约 7 分钟（54 技能 × ~15s ÷ 并发 2），上限留足余量 */
+const SYNC_POLL_INTERVAL_MS = 12_000;
+const SYNC_POLL_TIMEOUT_MS = 15 * 60_000;
+
+type SyncResultPayload = {
+  total?: number;
+  created?: number;
+  updated?: number;
+  deactivated?: number;
+  conflict?: number;
+  skipped?: number;
+  failures?: Array<{ name: string; error: string }>;
+};
+
+function resultToast(payload: SyncResultPayload, prefix: string): string {
+  const parts = [`新增 ${payload.created ?? 0}`, `更新 ${payload.updated ?? 0}`];
+  if ((payload.deactivated ?? 0) > 0) parts.push(`下线 ${payload.deactivated}`);
+  if ((payload.conflict ?? 0) > 0) parts.push(`冲突跳过 ${payload.conflict}`);
+  if ((payload.skipped ?? 0) > 0) parts.push(`停用跳过 ${payload.skipped}`);
+  if ((payload.failures?.length ?? 0) > 0) parts.push(`失败 ${payload.failures?.length}`);
+  return `${prefix}（扫描 ${payload.total ?? 0}）：${parts.join(" · ")}`;
+}
+
+/**
+ * 智慧大脑 → 技能库页
+ *
+ * v3.45.x：取消「文件树 / 目录与绑定」双视图切换，统一为卡片视图（SkillsCatalog）。
+ * - 技能详情在卡片内点击技能名弹出 Modal（上=基本介绍，下=SKILL.md 文档）。
+ * - 输入/输出规格、编辑/删除、配置校验等管理能力收敛进详情弹窗的"管理"区。
+ *
+ * 2026-09-10：同步改为后台任务模式。旧「双击 5 秒内确认」交互因回弹窗口过短
+ * 实际无法完成（服务端日志证实 includeBundled 请求从未发出），改用 AlertDialog
+ * 显式确认 + 轮询进度；页面刷新时若任务仍在执行则自动恢复轮询。
+ */
 export default function SkillsPage() {
-  const skills = useSkillStore((s) => s.skills);
   const loadSkills = useSkillStore((s) => s.loadSkills);
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [sandbox, setSandbox] = useState<SandboxSkillsView | null>(null);
+  const [confirmBundledOpen, setConfirmBundledOpen] = useState(false);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // 技能的物理文件树缓存
-  const [skillDetails, setSkillDetails] = useState<Record<string, Skill>>({});
-  const [loadingDetails, setLoadingDetails] = useState<Record<string, boolean>>({});
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
 
-  // 折叠状态控制
-  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
-  const [expandedSkills, setExpandedSkills] = useState<Record<string, boolean>>({});
+  const startPolling = useCallback(() => {
+    stopPolling();
+    setSyncing(true);
+    const startedAt = Date.now();
+    pollTimerRef.current = setInterval(async () => {
+      if (Date.now() - startedAt > SYNC_POLL_TIMEOUT_MS) {
+        stopPolling();
+        setSyncing(false);
+        toast.error("同步耗时过长，已停止等待；任务仍在后台执行，稍后刷新页面查看");
+        return;
+      }
+      try {
+        const st = await apiClient.getSkillsSyncStatus();
+        if (!st.running) {
+          stopPolling();
+          setSyncing(false);
+          if (st.lastError) {
+            toast.error(`同步失败：${st.lastError}`);
+          } else if (st.lastResult) {
+            toast.success(resultToast(st.lastResult, "同步完成"));
+          }
+          loadSkills();
+        }
+      } catch {
+        // 单次轮询失败忽略，下轮再试
+      }
+    }, SYNC_POLL_INTERVAL_MS);
+  }, [loadSkills, stopPolling]);
 
   useEffect(() => {
     loadSkills();
   }, [loadSkills]);
 
-  // 过滤后的技能列表
-  const filteredSkills = useMemo(() => {
-    let list = skills;
-    if (sourceFilter !== "ALL") {
-      list = list.filter((s) => s.source === sourceFilter);
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q),
-      );
-    }
-    return list;
-  }, [skills, sourceFilter, search]);
+  // 沙盒技能全景：复用 CLI 探测缓存（与同步服务共用同一份 skills list 数据源），零额外探测开销
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getSandboxStatus()
+      .then((status) => {
+        if (cancelled) return;
+        setSandbox({
+          skills: status.openclaw.skills,
+          cliCached: status.openclaw.cliCached,
+          cliLatencyMs: status.openclaw.cliLatencyMs,
+          error: status.openclaw.skills
+            ? null
+            : (status.openclaw.error ?? "沙盒技能清单不可用"),
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSandbox({
+          skills: null,
+          cliCached: false,
+          cliLatencyMs: null,
+          error: err instanceof Error ? err.message : "沙盒状态探测失败",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  // 有效选中 id
-  const effectiveId = selectedId ?? filteredSkills[0]?.id ?? "";
-
-  const selectedSkill = useMemo(
-    () => skills.find((s) => s.id === effectiveId) ?? null,
-    [skills, effectiveId],
-  );
-
-  // 异步加载选中的技能物理目录 fileTree
-  const loadSkillDetail = async (skillId: string) => {
-    if (skillDetails[skillId]) return;
-    setLoadingDetails((prev) => ({ ...prev, [skillId]: true }));
-    try {
-      const data = await apiClient.getSkill(skillId);
-      if (data && (data as any).skill) {
-        setSkillDetails((prev) => ({ ...prev, [skillId]: (data as any).skill }));
-      }
-    } catch (err) {
-      console.error("加载技能文件树失败:", err);
-    } finally {
-      setLoadingDetails((prev) => ({ ...prev, [skillId]: false }));
-    }
-  };
+  // 页面加载时检查是否有进行中的后台同步（刷新页面不丢进度）
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getSkillsSyncStatus()
+      .then((st) => {
+        if (cancelled || !st.running) return;
+        toast.info(
+          st.includeBundled
+            ? "全量同步正在后台执行，完成后自动刷新（约数分钟）"
+            : "同步正在后台执行，完成后自动刷新"
+        );
+        startPolling();
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [startPolling]);
 
   useEffect(() => {
-    if (effectiveId) {
-      loadSkillDetail(effectiveId);
-      setExpandedSkills((prev) => {
-        if (prev[effectiveId] === undefined) {
-          return { ...prev, [effectiveId]: true };
-        }
-        return prev;
-      });
-    }
-  }, [effectiveId]);
+    return () => stopPolling();
+  }, [stopPolling]);
 
-  // 按 category 对技能分组
-  const groupedSkills = useMemo(() => {
-    const groups: Record<string, Skill[]> = {};
-    for (const s of filteredSkills) {
-      const cat = s.category || "常规技能";
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(s);
+  // v3.45.x：从 Edge Runtime（clawhub 技能目录）同步技能到 Skill 表
+  //   默认只导入用户技能；内置技能（bundled）按 clawhub-sync.ts 设计要点 6 跳过，
+  //   全量导入由「含内置同步」经 AlertDialog 显式确认后传 includeBundled
+  const handleSync = async (options: { includeBundled?: boolean } = {}) => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const r = await apiClient.syncSkills(options);
+      if (r.accepted) {
+        // 受理即返：服务端后台执行，轮询进度直至完成
+        toast.info(
+          options.includeBundled
+            ? "全量同步已在后台启动（约 5-10 分钟），完成后自动刷新"
+            : "同步已在后台启动，完成后自动刷新"
+        );
+        startPolling();
+      } else {
+        // 防御分支：服务端直接返回结果（未开启后台模式时）
+        setSyncing(false);
+        toast.success(resultToast(r, "同步完成"));
+        loadSkills();
+      }
+    } catch (err) {
+      setSyncing(false);
+      toast.error(err instanceof Error ? err.message : "同步技能失败");
     }
-    return groups;
-  }, [filteredSkills]);
-
-  const toggleCategory = (cat: string) => {
-    setCollapsedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   };
 
-  const toggleSkillExpand = (skillId: string) => {
-    setExpandedSkills((prev) => ({ ...prev, [skillId]: !prev[skillId] }));
-    loadSkillDetail(skillId);
-  };
+  const sandboxSkills = sandbox?.skills ?? null;
+  const total = sandboxSkills?.length ?? 0;
+  const bundledSkills = sandboxSkills?.filter((s) => s.bundled) ?? [];
+  const userSkills = sandboxSkills?.filter((s) => !s.bundled && !s.disabled) ?? [];
 
   return (
     <PageTransition>
@@ -176,197 +209,127 @@ export default function SkillsPage() {
         <PageHeader
           title="技能库"
           description="行业 / 岗位 / 自定义技能，版本化、可测试、可绑定至智能体"
-        />
-        <div className="flex items-center gap-4">
-          {/* 搜索 */}
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="搜索技能名称、描述、分类…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
-            />
-          </div>
-
-          {/* 来源 Tab */}
-          <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
-            {SOURCE_TABS.map((tab) => (
+          actions={
+            <div className="flex items-center gap-2">
               <button
-                key={tab.key}
                 type="button"
-                onClick={() => setSourceFilter(tab.key)}
-                className={cn(
-                  "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
-                  sourceFilter === tab.key
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
+                onClick={() => handleSync()}
+                disabled={syncing}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                title="从 ORRIX Edge Runtime 同步用户技能目录到技能库"
               >
-                {tab.label}
+                {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                {syncing ? "同步中…" : "从 Runtime 同步"}
               </button>
-            ))}
-          </div>
-
-          {/* 创建入口 */}
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-3.5 py-2 text-sm font-medium hover:bg-brand/90 transition-colors"
-          >
-            <Plus className="size-4" />
-            创建技能
-          </button>
-        </div>
-
-        {/* 双栏布局 */}
-        <div className="flex gap-6 items-start">
-          {/* 左侧：折叠式技能文件树 */}
-          <div className="w-72 shrink-0 space-y-4 max-h-[75vh] overflow-y-auto pr-2 border-r border-border/40">
-            <div className="text-muted-foreground px-1 text-[10px] font-bold uppercase tracking-wider border-b border-border/40 pb-1.5 flex items-center justify-between">
-              <span>
-                {sourceFilter === "ALL" ? "全部技能分类" : SOURCE_TABS.find((t) => t.key === sourceFilter)?.label}
-              </span>
-              <span className="text-hint font-mono text-[9px]">{filteredSkills.length}</span>
+              {bundledSkills.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmBundledOpen(true)}
+                  disabled={syncing}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                  title="将系统内置技能一并导入（全量，幂等，后台执行）"
+                >
+                  <ListChecks className="size-3.5" />
+                  含内置同步（{bundledSkills.length}）
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand/90"
+                title="新建技能"
+              >
+                <Plus className="size-3.5" />
+                创建技能
+              </button>
             </div>
+          }
+        />
 
-            {filteredSkills.length === 0 ? (
-              <div className="text-hint text-[11px] px-1 py-2 italic text-center bg-accent/10 rounded-lg border border-dashed border-border/50">
-                {search.trim() ? "无匹配结果" : "暂无技能"}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {Object.entries(groupedSkills).map(([category, catSkills]) => {
-                  const isCatCollapsed = collapsedCategories[category];
-                  return (
-                    <div key={category} className="space-y-1">
-                      {/* 一级分类 */}
-                      <button
-                        type="button"
-                        onClick={() => toggleCategory(category)}
-                        className="flex w-full items-center gap-1 px-1 py-1 text-left text-xs font-bold text-muted-foreground/80 hover:text-foreground transition-colors uppercase tracking-wider"
-                      >
-                        {isCatCollapsed ? (
-                          <ChevronRight className="size-3.5 shrink-0 text-hint" />
-                        ) : (
-                          <ChevronDown className="size-3.5 shrink-0 text-hint" />
-                        )}
-                        <span className="truncate">{category}</span>
-                        <span className="text-hint font-mono text-[9px] ml-auto bg-accent/40 px-1.5 py-0.5 rounded-full">
-                          {catSkills.length}
-                        </span>
-                      </button>
-
-                      {/* 二级技能 */}
-                      {!isCatCollapsed && (
-                        <div className="space-y-0.5 pl-2 border-l border-border/20 ml-2">
-                          {catSkills.map((skill) => {
-                            const isSelected = effectiveId === skill.id;
-                            const isExpanded = !!expandedSkills[skill.id];
-                            const detail = skillDetails[skill.id];
-                            const isDetailLoading = loadingDetails[skill.id];
-
-                            return (
-                              <div key={skill.id} className="space-y-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedId(skill.id);
-                                    setSelectedFilePath(null);
-                                    toggleSkillExpand(skill.id);
-                                  }}
-                                  className={cn(
-                                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-all",
-                                    isSelected && selectedFilePath === null
-                                      ? "bg-brand/10 text-foreground font-semibold shadow-sm"
-                                      : "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-                                  )}
-                                >
-                                  <Puzzle className={cn("size-4 shrink-0", isSelected && "text-brand")} />
-                                  <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-                                  <Circle
-                                    className={cn(
-                                      "size-1.5 shrink-0 fill-current",
-                                      skill.status === "active" ? "text-success animate-pulse" : "text-hint",
-                                    )}
-                                  />
-                                </button>
-
-                                {/* 三级物理文件树 */}
-                                {isExpanded && (
-                                  <div className="pl-3.5 py-0.5 space-y-0.5">
-                                    {isDetailLoading && (
-                                      <div className="text-hint text-[10px] py-1 italic flex items-center gap-1.5 pl-3">
-                                        <Loader2 className="size-3 animate-spin text-brand" />
-                                        <span>读取文件树…</span>
-                                      </div>
-                                    )}
-                                    {!isDetailLoading && detail && detail.fileTree && (
-                                      <div className="space-y-0.5 border-l border-border/30 ml-2 pl-2">
-                                        {detail.fileTree.map((item) => (
-                                          <FileTreeItem
-                                            key={item.path}
-                                            item={item}
-                                            isSelected={isSelected && selectedFilePath === item.path}
-                                            onClick={() => {
-                                              if (item.type === "directory") return;
-                                              setSelectedId(skill.id);
-                                              setSelectedFilePath(item.path);
-                                            }}
-                                          />
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+        {sandbox && (
+          <div className="rounded-lg border border-border bg-card px-4 py-3 space-y-2">
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <ListChecks className="size-4 text-primary" />
+              <span className="text-sm font-semibold">沙盒技能全景</span>
+              {sandbox.error ? (
+                <span className="text-warning">{sandbox.error}</span>
+              ) : (
+                <span className="text-muted-foreground">
+                  共 {total} 个 · 内置 {bundledSkills.length} 个 · 用户可同步 {userSkills.length} 个
+                </span>
+              )}
+              {!sandbox.error && sandbox.cliLatencyMs !== null && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground">
+                  CLI 探测 {sandbox.cliLatencyMs}ms{sandbox.cliCached ? "（缓存命中）" : ""}
+                </span>
+              )}
+            </div>
+            {!sandbox.error && sandboxSkills && sandboxSkills.length > 0 && (
+              <details open>
+                <summary className="text-[11px] text-brand cursor-pointer select-none hover:underline">
+                  查看全部 {total} 个技能名单
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                  {sandboxSkills.map((s) => (
+                    <span
+                      key={s.name}
+                      title={
+                        s.disabled
+                          ? `${s.name}（已停用）`
+                          : s.bundled
+                            ? `${s.name}（系统内置技能，默认不导入）`
+                            : `${s.name}（用户技能，同步可导入）`
+                      }
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] ${
+                        s.disabled
+                          ? "border-border bg-muted text-muted-foreground/60 line-through"
+                          : s.bundled
+                            ? "border-border bg-muted text-muted-foreground"
+                            : "border-brand/30 bg-brand/10 text-brand"
+                      }`}
+                    >
+                      {s.name}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  高亮 = 用户技能（同步可导入）· 灰色 = 系统内置技能（自带能力，如 1password、apple-notes，
+                  多数依赖缺失或仅限特定系统，默认不导入）· 删除线 = 已停用。
+                  「从 Runtime 同步」只导入用户技能，全量导入请用「含内置同步」。
+                </p>
+              </details>
             )}
           </div>
+        )}
 
-          {/* 右侧：技能详情 / 物理文件渲染 */}
-          <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
-            {selectedSkill ? (
-              <SkillDetailPanel
-                skill={selectedSkill}
-                selectedFilePath={selectedFilePath}
-                onSelectFilePath={setSelectedFilePath}
-                onSkillUpdated={(updated) => {
-                  setSkillDetails((prev) => ({
-                    ...prev,
-                    [updated.id]: updated,
-                  }));
-                  loadSkills();
-                }}
-                onSkillDeleted={() => {
-                  setSelectedId(null);
-                  setSelectedFilePath(null);
-                  loadSkills();
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={Puzzle}
-                title="暂无选中技能"
-                description="请从左侧列表选择一个技能以查看详细规格及文件树"
-              />
-            )}
-          </div>
-        </div>
+        <SkillsCatalog />
       </div>
+
       <CreateSkillModal
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        onCreated={() => { loadSkills(); }}
+        onCreated={() => {
+          loadSkills();
+        }}
       />
+
+      <AlertDialog open={confirmBundledOpen} onOpenChange={setConfirmBundledOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>导入全部 {bundledSkills.length} 个内置技能？</AlertDialogTitle>
+            <AlertDialogDescription>
+              内置技能为运行时自带能力，多数依赖缺失或仅限特定系统，导入后出现在「内置」分类。
+              全量同步为后台执行（约 5-10 分钟），期间可离开页面，完成后自动刷新列表。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleSync({ includeBundled: true })}>
+              确认导入
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageTransition>
   );
 }

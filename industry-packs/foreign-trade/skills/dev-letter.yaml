@@ -19,4 +19,6 @@ evolution:
   upgradeThreshold: 3
   memoryLayer: long  # 成功开发信模板沉淀到长期记忆
   citationRequired: true
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []
 harnessTags: [上下文供给, 工具接入]

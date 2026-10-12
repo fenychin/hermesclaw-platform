@@ -47,6 +47,8 @@ evolution:
   upgradeThreshold: 5
   memoryLayer: mid
 harnessTags: [公开社媒, 情感识别, 跨平台聚合]
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []
 reusableBy:
   - foreign-trade
   - saas-outreach

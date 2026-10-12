@@ -1,0 +1,23 @@
+# P1-9 修复：conn-erp-factory connector stub
+# 高风险连接器：直接读写生产订单与交货期数据，错误操作影响真实排产
+connectorId: conn-erp-factory
+displayName: 外贸工厂 ERP 同步器
+description: 外贸工厂专用 ERP 生产与订单排产同步，实时把控交货期
+category: ERP
+provider: custom-erp-adapter
+authType: oauth2
+riskLevel: high
+automationLevel: L3
+requiresApproval: true
+approvalReason: ERP 直接读写生产订单与交货期数据，错误操作影响真实排产
+capabilities:
+  - production.order.read
+  - delivery.date.read
+  - inventory.stock.read
+  - order.status.write
+  - delivery.date.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

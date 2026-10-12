@@ -18,11 +18,12 @@
  * - 调用方接口不变：emitEvent(executionEvent) + SSE 分发
  */
 
-import { emitEvent } from "@hermesclaw/openclaw-adapter"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
-import { EXECUTION_EVENT_VERSION } from "@hermesclaw/event-contracts"
+import { emitEvent } from "@orrix/agent-os/adapter"
+import type { ExecutionEvent } from "@orrix/agent-os/event-contracts"
+import { EXECUTION_EVENT_VERSION } from "@orrix/agent-os/event-contracts"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { writeAuditLog } from "@/lib/server/audit"
+import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 import type { GatewayClient } from "./gateway-client"
 
 export class ExecutionEventAdapter {
@@ -43,8 +44,12 @@ export class ExecutionEventAdapter {
 
     this.started = true
 
-    this.gateway.onGatewayEvent("execution_event", (_e, p) => this.handleExec(p as any))
-    this.gateway.onGatewayEvent("channel_event", (_e, p) => this.handleChannel(p as any))
+    this.gateway.onGatewayEvent("execution_event", (_e, p) => {
+      if (p && typeof p === "object") this.handleExec(p as Record<string, unknown>)
+    })
+    this.gateway.onGatewayEvent("channel_event", (_e, p) => {
+      if (p && typeof p === "object") this.handleChannel(p as Record<string, unknown>)
+    })
     // device_event 暂未实装对应业务路径：不在 ExecutionEvent 链路中伪造 session.created。
     // 设备配对/审批的真实事件流将在 M7+ 与 OpenClaw WebSocket 直连一并提供。
   }
@@ -133,7 +138,7 @@ export class ExecutionEventAdapter {
         executedAt: evt.timestamp,
         response: evt.payload,
         errorCode: evt.status === "failed" ? (payload?.error as string) : undefined,
-        workspaceId: (payload?.workspaceId as string) ?? "default",
+        workspaceId: (payload?.workspaceId as string) ?? SYSTEM_WORKSPACE_ID,
         traceId,
         version: EXECUTION_EVENT_VERSION,
       })
@@ -144,7 +149,7 @@ export class ExecutionEventAdapter {
         targetId: `rcpt-${evt.eventId}`,
         detail: `ExecutionEvent ${evt.eventType}/${evt.status} → ActionReceipt 已生成`,
         riskLevel: "low",
-        workspaceId: (payload?.workspaceId as string) ?? "default",
+        workspaceId: (payload?.workspaceId as string) ?? SYSTEM_WORKSPACE_ID,
       })
     } catch (err) {
       console.error("[ExecutionEventAdapter] Receipt persist failed:", err)

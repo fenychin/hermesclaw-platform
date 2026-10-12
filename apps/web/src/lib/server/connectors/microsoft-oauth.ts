@@ -1,0 +1,161 @@
+/**
+ * Microsoft Graph OAuth 2.0 帮助模块（服务端专用）
+ *
+ * 用途：连接器「Outlook / Microsoft Graph」一键授权接入 Microsoft Identity Platform（v2.0）。
+ *
+ * 流程：
+ *   1. 构造授权 URL：login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+ *   2. 用户在 Microsoft 授权页同意后，重定向携带 code + state 到回调路由
+ *   3. 回调路由用 code 换 access_token + refresh_token（同 host 的 token 端点）
+ *   4. 用 access_token 获取用户信息（graph.microsoft.com/v1.0/me），展示邮箱
+ *   5. 后续执行：Outlook 连接器解密 ConnectorSetup 里加密的 access_token / refresh_token 调用 Graph API
+ *
+ * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
+ */
+import "server-only";
+
+const MS_AUTHORIZE_URL = (tenant: string) =>
+  `https://login.microsoftonline.com/${tenant || "common"}/oauth2/v2.0/authorize`;
+const MS_TOKEN_URL = (tenant: string) =>
+  `https://login.microsoftonline.com/${tenant || "common"}/oauth2/v2.0/token`;
+const MS_GRAPH_ME_URL = "https://graph.microsoft.com/v1.0/me";
+
+/** Microsoft Graph 默认 scope：openid + profile + email + Mail 读写 + 刷新 token 所需 offline_access */
+const DEFAULT_SCOPES =
+  "openid profile email Mail.Read Mail.Send Calendars.Read Contacts.Read offline_access";
+
+export interface MicrosoftOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  /** 租户 ID：缺省 "common"（多租户）；可配置为具体租户 ID */
+  tenantId?: string;
+  /** 重定向 URL（与 Entra 应用后台配置完全一致）；缺省由 origin + 回调路径派生 */
+  redirectUri?: string;
+  /** 授权 scope（空格分隔）；缺省为连接器默认 scope */
+  scopes?: string;
+}
+
+/** 读取 Microsoft OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据） */
+export function getMicrosoftOAuthConfig(): MicrosoftOAuthConfig | null {
+  const clientId = process.env.MS_AUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.MS_AUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+  return {
+    clientId,
+    clientSecret,
+    tenantId: process.env.MS_AUTH_TENANT_ID?.trim() || "common",
+    redirectUri: process.env.MS_AUTH_REDIRECT_URI?.trim() || undefined,
+    scopes: process.env.MS_AUTH_SCOPES?.trim() || DEFAULT_SCOPES,
+  };
+}
+
+/** 是否已配置 Microsoft OAuth（决定前端渲染「Outlook 一键授权」还是手动填凭据） */
+export function isMicrosoftOAuthConfigured(): boolean {
+  return getMicrosoftOAuthConfig() !== null;
+}
+
+/** 计算 Microsoft OAuth 回调 URL：优先 MS_AUTH_REDIRECT_URI，否则 origin + 连接器回调路径 */
+export function getMicrosoftRedirectUri(origin: string, connectorId: string): string {
+  const cfg = getMicrosoftOAuthConfig();
+  if (cfg?.redirectUri) return cfg.redirectUri;
+  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+}
+
+/** 构造 Microsoft 网页授权 URL */
+export function buildMicrosoftAuthorizeUrl(params: {
+  redirectUri: string;
+  state: string;
+  scopes?: string;
+}): string {
+  const cfg = getMicrosoftOAuthConfig();
+  if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
+  const qs = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: params.redirectUri,
+    response_type: "code",
+    response_mode: "query",
+    state: params.state,
+    scope: params.scopes ?? cfg.scopes ?? "",
+  });
+  return `${MS_AUTHORIZE_URL(cfg.tenantId ?? "common")}?${qs.toString()}`;
+}
+
+export interface MicrosoftTokenInfo {
+  accessToken: string;
+  refreshToken?: string;
+  tokenType: string;
+  scope: string;
+  expiresIn?: number;
+}
+
+/** 用授权码 code 换取 access_token + refresh_token（v2.0 端点，需 offline_access scope 才返回 refresh_token） */
+export async function exchangeCodeForToken(
+  code: string,
+  redirectUri: string,
+): Promise<MicrosoftTokenInfo> {
+  const cfg = getMicrosoftOAuthConfig();
+  if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
+  const resp = await fetch(MS_TOKEN_URL(cfg.tenantId ?? "common"), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      code,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+      scope: cfg.scopes ?? DEFAULT_SCOPES,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    token_type?: string;
+    scope?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `Microsoft 换 token 失败 ${resp.status}: ${raw.error_description ?? raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return {
+    accessToken: raw.access_token,
+    refreshToken: raw.refresh_token,
+    tokenType: raw.token_type ?? "Bearer",
+    scope: raw.scope ?? "",
+    expiresIn: raw.expires_in,
+  };
+}
+
+export interface MicrosoftUserInfo {
+  displayName?: string;
+  userPrincipalName?: string;
+  email?: string;
+  id?: string;
+}
+
+/** 获取已授权用户信息（access_token，调用 Graph /me） */
+export async function getMicrosoftUserInfo(accessToken: string): Promise<MicrosoftUserInfo> {
+  const resp = await fetch(MS_GRAPH_ME_URL, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    displayName?: string;
+    userPrincipalName?: string;
+    mail?: string;
+    id?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(`Microsoft 获取用户信息失败 ${resp.status}`);
+  }
+  return {
+    displayName: raw.displayName,
+    userPrincipalName: raw.userPrincipalName,
+    email: raw.mail ?? raw.userPrincipalName,
+    id: raw.id,
+  };
+}

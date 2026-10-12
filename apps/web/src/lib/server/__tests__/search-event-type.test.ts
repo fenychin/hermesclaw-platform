@@ -17,14 +17,15 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "fs"
 import { resolve } from "path"
+import { WEB_ROOT } from "@/test/app-root"
 
 describe("search 模块 eventType 合法化（M11.2 #4.5 修复回归）", () => {
   const captchaPath = resolve(
-    process.cwd(),
+    WEB_ROOT,
     "src/lib/server/search/captcha-handoff-impl.ts",
   )
   const executeSearchPath = resolve(
-    process.cwd(),
+    WEB_ROOT,
     "src/lib/server/search/execute-search-task.ts",
   )
 
@@ -49,7 +50,7 @@ describe("search 模块 eventType 合法化（M11.2 #4.5 修复回归）", () =>
   })
 
   it("映射后所有 eventType 全部合法（EventTypeSchema 全集验证）", async () => {
-    const { EventTypeSchema } = await import("@hermesclaw/event-contracts")
+    const { EventTypeSchema } = await import("@orrix/agent-os/event-contracts")
 
     // 1. 直接引用：run.progress
     expect(EventTypeSchema.safeParse("run.progress").success).toBe(true)
@@ -65,7 +66,11 @@ describe("search 模块 eventType 合法化（M11.2 #4.5 修复回归）", () =>
 
   it("execute-search-task.ts import 了 ExecutionEvent 类型（用于映射后类型断言）", () => {
     const source = readFileSync(executeSearchPath, "utf-8")
-    expect(source).toMatch(/import\s+type\s*\{[^}]*\bExecutionEvent\b[^}]*\}\s+from\s+["']@hermesclaw\/event-contracts["']/)
+    // Phase 5 伞包收敛：匹配旧 @hermesclaw/event-contracts 与新 @orrix/agent-os/event-contracts
+    const pkg = "(?:@hermesclaw\\/event-contracts|@orrix\\/agent-os\\/event-contracts)"
+    expect(source).toMatch(
+      new RegExp(`import\\s+type\\s*\\{[^}]*\\bExecutionEvent\\b[^}]*\\}\\s+from\\s+["']${pkg}["']`),
+    )
   })
 
   it("execute-search-task.ts 保留 emitEvent 边界回调接入 BrowserRuntime", () => {
