@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   XCircle,
@@ -58,6 +59,7 @@ interface ApprovalsDetailClientProps {
 export default function ApprovalsDetailClient({ initialProposal, id, canaryThresholds }: ApprovalsDetailClientProps) {
   const abortThreshold = canaryThresholds?.abortErrorRate ?? 0.20;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [proposal, setProposal] = useState<HarnessProposal>(initialProposal);
   const [metrics, setMetrics] = useState<CanaryMetrics | null>(initialProposal.status === "canary" ? (initialProposal as CamelProposal).canaryMetrics ?? null : null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -110,6 +112,11 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
         if (!result || !result.proposal) throw new Error("操作失败");
       }
       setPendingL3Confirm(false);
+
+      // 审批即时反馈：提案应用（connector_policy / memory_policy 等分支）已随决策同步落盘，
+      // 立即失效目标视图缓存，返回智能体详情/连接器页即刻可见（approve 应用、rollback 还原）
+      queryClient.invalidateQueries({ queryKey: ["agent"] });
+      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
 
       toast.success(
         action === "approve"

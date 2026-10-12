@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, startTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -49,6 +50,7 @@ interface ApprovalsClientProps {
 
 export default function ApprovalsClient({ initialCheckpoints, initialProposals, currentUser }: ApprovalsClientProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [activeCategory, setActiveCategory] = useState<"proposals" | "checkpoints" | "all">("proposals");
 
@@ -253,6 +255,12 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       setRejectComment("");
       setActiveChangesId(null);
       setChangesComment("");
+
+      // 审批即时反馈：服务端联动应用（connector 绑定/移除、memory policy 等）已随 decide
+      // 同步落盘（approval.granted → *.applied 实测 <100ms），此处立即失效目标视图缓存，
+      // 返回智能体详情/连接器页即刻可见，无需手动刷新（须放在回跳 return 之前）
+      queryClient.invalidateQueries({ queryKey: ["agent"] });
+      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
 
       // v3.44.10-dev 上线闭环：批准后回跳到来源页面（connector 激活自动恢复链路）
       // —— 仅当 URL 携带 checkpoint 参数（即来自 brain/connectors 审批引导）时回跳

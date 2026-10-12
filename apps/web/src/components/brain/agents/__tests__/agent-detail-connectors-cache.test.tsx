@@ -162,3 +162,48 @@ describe("AgentDetailClient · 连接器缓存形状韧性", () => {
     expect(await screen.findByText(/已绑定连接器/)).toBeTruthy();
   });
 });
+
+describe("AgentDetailClient · 审批→绑定即时反馈（生产 2026-10-12 验收反馈）", () => {
+  it("[长期红线] 即使 [\"agent\"] 缓存仍新鲜，挂载本页也必须强制重校验（refetchOnMount: always）", async () => {
+    // 场景：用户在 /approvals 批准连接器绑定提案（服务端已同步落盘）后返回详情页。
+    // 缓存里还是审批前的旧数据（bindConnectors: []），且在 staleTime 窗口内「新鲜」；
+    // 修复前：staleTime 内不 refetch → 旧绑定一直展示，须手动刷新两次才可见。
+    const staleAgent = { ...AGENT, bindConnectors: [] };
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    queryClient.setQueryData(["agent", AGENT.id], staleAgent);
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.includes(`/api/brain/agents/${AGENT.id}`)
+        ? { success: true, data: { agent: AGENT } } // 服务端最新：已应用新绑定
+        : url.includes("/api/brain/connectors")
+          ? { success: true, data: ENVELOPE }
+          : { success: true, data: {} };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const errors: Error[] = [];
+    render(
+      <ErrorBoundary onError={(e) => errors.push(e)}>
+        <QueryClientProvider client={queryClient}>
+          <AgentDetailClient initialAgent={staleAgent} />
+        </QueryClientProvider>
+      </ErrorBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: /连接器/ }));
+    // 重校验完成后，审批通过的新绑定立即出现（无需手动刷新）
+    expect(await screen.findByText("企业邮箱")).toBeTruthy();
+    // 且挂载时确实发起了对 agent 端点的重校验（即使缓存未过期）
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/api/brain/agents/${AGENT.id}`),
+    );
+    expect(errors.map((e) => e.message)).toEqual([]);
+  });
+});

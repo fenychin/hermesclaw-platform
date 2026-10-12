@@ -195,6 +195,9 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     },
     placeholderData: initialAgent,
     staleTime: 30_000,
+    // 审批即时反馈：connectors/skills 标签读取本查询，审批在 /approvals 通过后返回本页
+    // 必须强制重校验，禁止在 staleTime 窗口内展示旧 bindConnectors（须手动刷新两次才可见）
+    refetchOnMount: "always",
   });
 
   const currentAgent = agent ?? initialAgent;
