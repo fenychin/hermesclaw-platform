@@ -100,6 +100,8 @@ function ExternalPluginCard({
   onUninstall?: (plugin: ExternalPlugin) => void;
 }) {
   const isCommunity = trust?.trust === "community";
+  // MCP 数据接入类插件：安装只注入使用说明，真实读写需在管理页完成 MCP 接入
+  const isMcpPlugin = plugin.category === "mcp" || plugin.tags.some((t) => t.toLowerCase() === "mcp") || /\bmcp\b/i.test(plugin.name);
   return (
     <div className="bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
       <div className="flex items-start justify-between gap-3">
@@ -134,6 +136,14 @@ function ExternalPluginCard({
                 <Star className="size-2.5 fill-current" />
                 {formatStars(plugin.stars)}
               </span>
+              {isMcpPlugin && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
+                  title="真实数据读写需在管理页完成「MCP 数据接入」配置"
+                >
+                  需 MCP 接入
+                </span>
+              )}
               {installed && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
                   <CheckCircle2 className="size-2.5" />

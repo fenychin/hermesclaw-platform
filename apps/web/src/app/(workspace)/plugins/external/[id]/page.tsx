@@ -19,6 +19,8 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { McpConnectCard } from "./mcp-connect-card";
+import { getMcpPluginTemplate } from "@/data/mcp-plugin-templates";
 
 interface PluginDetail {
   id: string;
@@ -319,6 +321,11 @@ export default function ExternalPluginDetailPage() {
           )}
         </div>
 
+        {/* MCP 数据接入（命中接入模板的 MCP 插件：管理页直接配凭据，无需绕行 /brain/mcp） */}
+        {plugin && getMcpPluginTemplate(plugin.id) && (
+          <McpConnectCard pluginId={plugin.id} pluginName={plugin.name} />
+        )}
+
         {/* 中文介绍 */}
         <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-foreground font-semibold text-sm mb-3 flex items-center gap-1.5">
@@ -362,7 +369,9 @@ export default function ExternalPluginDetailPage() {
           <p className="text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
             安装方式：本插件以「技能提示词」形式注入当前工作空间的技能库（SkillRegistry），
             供智能体在对话与任务中调用其能力说明。可随时卸载，不会修改或删除你的业务数据。
-            需要真实的 GitHub 连接与凭据时，请在「连接器」中完成对应工具的授权。
+            {getMcpPluginTemplate(plugin.id)
+              ? "要读写真实数据，请在本页上方「MCP 数据接入」完成凭据配置。"
+              : "需要真实的 GitHub 连接与凭据时，请在「连接器」中完成对应工具的授权。"}
           </p>
         </div>
 
