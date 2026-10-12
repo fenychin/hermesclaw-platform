@@ -165,7 +165,7 @@ jobs:
       # ── 产物上传 ──
       # 全页截图（5 条场景 PNG）
       - name: Upload screenshots
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: playwright-screenshots
@@ -174,7 +174,7 @@ jobs:
 
       # 失败 trace（trace.zip / video.webm / error-context.md）
       - name: Upload failure artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-failure-artifacts
@@ -183,7 +183,7 @@ jobs:
 
       # dev server 日志
       - name: Upload server log
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: dev-server-log
@@ -192,7 +192,7 @@ jobs:
 
       # 静态扫描报告
       - name: Upload leak scan report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: leak-scan-report
@@ -201,7 +201,7 @@ jobs:
 
       # ESLint 报告
       - name: Upload eslint report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: eslint-report
@@ -210,7 +210,7 @@ jobs:
 
       # Playwright 完整日志
       - name: Upload playwright log
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: playwright-log
