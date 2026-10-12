@@ -198,6 +198,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     // 审批即时反馈：connectors/skills 标签读取本查询，审批在 /approvals 通过后返回本页
     // 必须强制重校验，禁止在 staleTime 窗口内展示旧 bindConnectors（须手动刷新两次才可见）
     refetchOnMount: "always",
+    // 覆盖「另开标签页完成审批 → 切回本页」场景：本页未重挂载，靠窗口聚焦强制重拉
+    refetchOnWindowFocus: "always",
   });
 
   const currentAgent = agent ?? initialAgent;

@@ -286,8 +286,15 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPlugins();
+  }, [fetchPlugins]);
+
+  useEffect(() => {
+    // 审批即时反馈：bindings 是本组件 local state，父页 ["agent"] 查询重校验
+    // （refetchOnMount:"always" / 窗口聚焦重拉）会替换 agent 对象引用，借此重拉
+    // SkillBinding 状态，保证 /approvals 批准后免手动刷新即可见「已挂载」。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchBindings();
-  }, [fetchPlugins, fetchBindings]);
+  }, [fetchBindings, agent]);
 
   const installedCount = plugins.filter((p) => p.installed).length;
   const boundCount = plugins.filter((p) => p.skillId && boundSkillIds.has(p.skillId)).length;
@@ -367,7 +374,9 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
       const j = await res.json();
       if (!res.ok || !j.success) throw new Error(j?.error || `HTTP ${res.status}`);
       toast.success(`已提交「${plugin.name}」挂载提案，治理审批后生效`);
-      window.location.reload();
+      // 局部刷新替代整页 reload：立即反映「挂载待审批」态，且不再丢失页面滚动/输入位置
+      await fetchPlugins();
+      await fetchBindings();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "挂载失败");
     } finally {
@@ -387,7 +396,8 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
       const j = await res.json();
       if (!res.ok || !j.success) throw new Error(j?.error || `HTTP ${res.status}`);
       toast.success(`已提交「${plugin.name}」解除挂载，治理审批后生效`);
-      window.location.reload();
+      await fetchPlugins();
+      await fetchBindings();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "解除失败");
     } finally {
@@ -438,6 +448,9 @@ export function PluginEnginePanel({ agent }: { agent: Agent }) {
               onClick={() => {
                 setLoading(true);
                 fetchPlugins();
+                // 审批即时反馈：刷新必须同时拉挂载状态（SkillBinding 表权威），
+                // 否则审批通过后停在插件 tab 点「刷新」永远看不到「已挂载」翻转
+                fetchBindings();
               }}
               disabled={loading}
             >
