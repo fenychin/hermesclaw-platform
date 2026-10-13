@@ -36,18 +36,18 @@
   "devDependencies": {
     "@types/cookiejar": "^2.1.5",
     "@types/methods": "^1.1.4",
-    "@types/superagent": "^8.1.10",
-    "@typescript-eslint/eslint-plugin": "^8.61.1",
-    "@typescript-eslint/parser": "^8.61.1",
-    "concurrently": "^10.0.3",
+    "@types/superagent": "^8.1.11",
+    "@typescript-eslint/eslint-plugin": "^8.71.1",
+    "@typescript-eslint/parser": "^8.71.1",
+    "concurrently": "^10.0.6",
     "dotenv": "^17.4.2",
     "eslint": "^9.39.4",
     "eslint-plugin-import": "^2.32.0",
-    "pg": "^8.22.0",
+    "pg": "^8.23.1",
     "turbo": "latest",
     "vitest": "^4.1.8"
   },
   "dependencies": {
-    "zod": "^4.4.3"
+    "zod": "^4.6.5"
   }
 }
