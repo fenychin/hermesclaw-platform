@@ -68,6 +68,9 @@ const WecomCredentialsSchema = z.object({
 
 const TelegramCredentialsSchema = z.object({
   botToken: z.string().min(1),
+  // setWebhook(secret_token) 防伪造密钥：保存时由服务端自动生成并加密落库
+  // （verifyWebhook 为 fail-closed 设计，缺失时拒绝一切真实投递 —— 不可留空）
+  secretToken: z.string().min(1).optional(),
 })
 
 const DiscordCredentialsSchema = z.object({
@@ -154,6 +157,26 @@ export async function getChannelAccount(
     where: { workspaceId_channel: { workspaceId, channel } },
   })
   return row ? toSummary(row) : null
+}
+
+/**
+ * 取含密文的原始行（仅限删除渠道后解密凭据做副作用清理等服务器内部场景，
+ * 禁止将返回值透出 API 响应 —— encryptedCredentials 绝不下发前端）
+ */
+export async function getChannelAccountWithCredentials(
+  workspaceId: string,
+  channel: ImChannel
+): Promise<{ id: string; channel: ImChannel; encryptedCredentials: string } | null> {
+  const row = await prisma.imChannelAccount.findUnique({
+    where: { workspaceId_channel: { workspaceId, channel } },
+    select: { id: true, channel: true, encryptedCredentials: true },
+  })
+  if (!row) return null
+  return {
+    id: row.id,
+    channel: row.channel as ImChannel,
+    encryptedCredentials: row.encryptedCredentials,
+  }
 }
 
 export interface UpsertChannelAccountInput {
