@@ -11,7 +11,7 @@ const APPROVE_COMMAND_RE = /^\/(?:approve|批准)\s+([A-Za-z0-9_-]+)\s*$/
 const REJECT_COMMAND_RE = /^\/(?:reject|拒绝)\s+([A-Za-z0-9_-]+)\s*$/
 
 const HELP_TEXT = [
-  "HermesClaw IM 通道命令：",
+  "ORRIX IM 通道命令：",
   "· /bind <6位绑定码> —— 绑定 IM 账号（绑定码在 Web 端生成，10 分钟内有效）",
   "· /task <任务描述> —— 下发任务给 Agent 执行，完成后在此通知结果",
   "· /approve <审批ID> —— 批准待审批任务（/approve acp-xxxx）",

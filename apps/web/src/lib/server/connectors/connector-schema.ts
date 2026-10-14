@@ -315,8 +315,9 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
   },
   "openclaw-gateway": {
     connectorType: "openclaw-gateway",
-    displayName: "OpenClaw Gateway Connector",
-    description: "OpenClaw Gateway CLI Bridge 连接器 — 调用 openclaw gateway call",
+    // 品牌治理：connectorType/tags 为技术标识保持不变；displayName/description 用户可见
+    displayName: "ORRIX Edge Gateway",
+    description: "ORRIX Edge Gateway CLI Bridge 连接器 — 调用 openclaw gateway call",
     capabilityType: "connector",
     defaultVersion: "1.0.0",
     tags: ["connector", "openclaw", "gateway"],
@@ -331,8 +332,8 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
   },
   "openclaw-chat": {
     connectorType: "openclaw-chat",
-    displayName: "OpenClaw Chat Executor",
-    description: "OpenClaw 聊天执行器 — 通过 OpenClaw Gateway 发送聊天消息",
+    displayName: "ORRIX Edge Chat Executor",
+    description: "ORRIX Edge 聊天执行器 — 通过 ORRIX Edge Gateway 发送聊天消息",
     capabilityType: "connector",
     defaultVersion: "1.0.0",
     tags: ["connector", "openclaw", "chat"],
@@ -351,7 +352,7 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
   gmail: {
     connectorType: "gmail",
     displayName: "Gmail Connector",
-    description: "Google Workspace 邮件连接器（Gmail API）— OAuth2 授权后通过 OpenClaw Gateway 通道发送",
+    description: "Google Workspace 邮件连接器（Gmail API）— OAuth2 授权后通过 ORRIX Edge 网关通道发送",
     capabilityType: "connector",
     defaultVersion: "1.0.0",
     tags: ["connector", "gmail", "oauth2", "email"],

@@ -178,9 +178,11 @@ const HTTP_WEBHOOK: RealConnectorDef = {
 
 const OPENCLAW_GATEWAY: RealConnectorDef = {
   id: "conn-real-openclaw-gateway",
-  name: "OpenClaw Gateway",
+  // 品牌治理：id/registryType 为技术标识保持不变；name/description/applyHint 为用户可见面，
+  // 统一 ORRIX Edge 品牌（apps/web/src/lib/branding.ts），禁止出现上游品牌词
+  name: "ORRIX Edge Gateway",
   iconEmoji: "🦾",
-  description: "OpenClaw Gateway 6 通道统一路由（email/whatsapp/wechat/dingtalk/sms/webhook）。",
+  description: "ORRIX Edge 网关 6 通道统一路由（email/whatsapp/wechat/dingtalk/sms/webhook）。",
   category: "api",
   source: "builtin",
   authType: "apikey",
@@ -194,9 +196,9 @@ const OPENCLAW_GATEWAY: RealConnectorDef = {
       { key: "OPENCLAW_GATEWAY_API_KEY", label: "Gateway API Key", required: true, placeholder: "gwk_xxxxxxxxxxxxx" },
       { key: "OPENCLAW_GATEWAY_TIMEOUT_MS", label: "请求超时（毫秒）", required: false, placeholder: "10000" },
     ],
-    applyUrl: "https://openclaw.dev/dashboard/gateway",
-    docsUrl: "https://docs.openclaw.dev/gateway",
-    applyHint: "在 OpenClaw 控制台创建 Workspace 后签发 Gateway API Key；6 个通道共享同一 Gateway。",
+    applyUrl: "",
+    docsUrl: "",
+    applyHint: "内置网关连接器：由平台统一配置 OPENCLAW_GATEWAY_* 环境变量后启用，6 个通道共享同一网关，无需单独申请。",
   },
   registryType: "openclaw-gateway",
   defaultStatus: "available",
@@ -228,7 +230,7 @@ const GITHUB: RealConnectorDef = {
 
 const OPENCLAW_CHAT: RealConnectorDef = {
   id: "conn-real-openclaw-chat",
-  name: "OpenClaw Chat Executor",
+  name: "ORRIX Edge Chat Executor",
   iconEmoji: "💬",
   description: "Chat 外部 I/O 边界：URL 抓取 / DuckDuckGo 搜索 / 深度研究 / Cron 调度的统一执行入口。",
   category: "api",
@@ -240,8 +242,8 @@ const OPENCLAW_CHAT: RealConnectorDef = {
   credentialSource: {
     kind: "env-vars",
     envVars: [],
-    docsUrl: "https://docs.openclaw.dev/chat-executor",
-    applyHint: "通过 OpenClaw Gateway 调用；无需单独凭据，但需要先配置 OPENCLAW_GATEWAY_*。",
+    docsUrl: "",
+    applyHint: "通过 ORRIX Edge 网关调用；无需单独凭据，但需要先配置 OPENCLAW_GATEWAY_*。",
   },
   registryType: "openclaw-chat",
   defaultStatus: "available",
@@ -280,7 +282,7 @@ const GMAIL: RealConnectorDef = {
   id: "conn-real-gmail",
   name: "Gmail",
   iconEmoji: "📧",
-  description: "Google Workspace 邮件连接器（Gmail API），支持收发、标签、附件。OAuth2 授权后通过 OpenClaw Gateway 通道发送。",
+  description: "Google Workspace 邮件连接器（Gmail API），支持收发、标签、附件。OAuth2 授权后通过 ORRIX Edge 网关通道发送。",
   category: "email",
   source: "custom",
   authType: "oauth2",
@@ -334,7 +336,7 @@ const SLACK: RealConnectorDef = {
   id: "conn-real-slack",
   name: "Slack",
   iconEmoji: "💬",
-  description: "Slack 团队协作连接器（Web API），支持频道消息、文件、回调。通过 OpenClaw Gateway 发送。",
+  description: "Slack 团队协作连接器（Web API），支持频道消息、文件、回调。通过 ORRIX Edge 网关发送。",
   category: "im",
   source: "custom",
   authType: "oauth2",
