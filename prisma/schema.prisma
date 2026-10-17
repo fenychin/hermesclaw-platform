@@ -234,6 +234,10 @@ model Agent {
   templateId         String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
+  /// 标准编队主/子层级（2026-10-17 套餐对齐）：子 Agent 指向所属主 Agent；空 = 无层级
+  parentAgentId      String?
+  parentAgent        Agent?          @relation("FleetHierarchy", fields: [parentAgentId], references: [id])
+  subAgents          Agent[]         @relation("FleetHierarchy")
   runLogs            AgentLog[]
   skillBindings      SkillBinding[]
   /// 智能体参与的项目空间成员记录（2026-10-15 多 Agent 协作）
@@ -252,11 +256,14 @@ model Agent {
   policySnapshotVersion String?
   auditTraceId          String?
   leaseStatus           String? // active | expired | revoked | none
-  runtimeHealth         String? // healthy | degraded | down | unknown\r\n  // Phase1 绮惧搧鍖栵紙2026-08-26锛夛細澶栨寕鎻掍欢鑳藉姏澹版槑锛圝SON 鏁扮粍 ExternalPluginHook[]锛夛紝additive 鍙┖\r\n  externalPluginHooks   String? // JSON 数组，声明智能体可外挂的插件能力清单与自主度
+  runtimeHealth         String? // healthy | degraded | down | unknown
+  // Phase1 精品化（2026-08-26）：外挂插件能力声明（JSON 数组 ExternalPluginHook[]），additive 可空
+  externalPluginHooks   String? // JSON 数组，声明智能体可外挂的插件能力清单与自主度
   harnessConfigJson     String? // Phase2 runtime harnessConfig (additive) // JSON 鏁扮粍锛屽０鏄庢櫤鑳戒綋鍙鎸傜殑鎻掍欢鑳藉姏娓呭崟涓庤嚜涓诲害
 
   @@index([workspaceId])
   @@index([industryId])
+  @@index([parentAgentId])
 }
 
 // 智能体运行日志

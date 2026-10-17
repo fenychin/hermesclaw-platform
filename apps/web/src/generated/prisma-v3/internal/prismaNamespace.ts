@@ -14055,6 +14055,7 @@ export const AgentScalarFieldEnum = {
   templateId: 'templateId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
+  parentAgentId: 'parentAgentId',
   harnessStatus: 'harnessStatus',
   riskLevel: 'riskLevel',
   activeCanaryId: 'activeCanaryId',
@@ -14064,6 +14065,7 @@ export const AgentScalarFieldEnum = {
   auditTraceId: 'auditTraceId',
   leaseStatus: 'leaseStatus',
   runtimeHealth: 'runtimeHealth',
+  externalPluginHooks: 'externalPluginHooks',
   harnessConfigJson: 'harnessConfigJson'
 } as const
 

@@ -63,7 +63,7 @@ export interface CompassBlueprint {
 export type CompassInsightCounts = Record<string, number>;
 
 /** 子技能定义表：与 battle-map 的 24 技能一一对应（含推导 questionId 与激活值） */
-interface SkillSpec {
+export interface SkillSpec {
   id: string;
   label: string;
   agentId: string;
@@ -76,7 +76,8 @@ interface SkillSpec {
   anyPickActivates?: boolean;
 }
 
-const AGENTS: { id: string; name: string; role: string }[] = [
+/** 蓝图主 Agent 清单（6 数字员工）—— 标准编队（lib/fleet）与诊断罗盘共用的唯一事实源 */
+export const COMPASS_FLEET_MAINS: { id: string; name: string; role: string }[] = [
   { id: "marketing", name: "营销 Agent", role: "流量捕手与内容工厂" },
   { id: "sales", name: "销售 Agent", role: "7×24 锁客与毛利守门员" },
   { id: "support", name: "客服 Agent", role: "黄金 3 分钟查单与有据止损" },
@@ -85,7 +86,8 @@ const AGENTS: { id: string; name: string; role: string }[] = [
   { id: "finance", name: "财务 Agent", role: "业财对账与资金风控" },
 ];
 
-const SKILL_SPECS: SkillSpec[] = [
+/** 蓝图子技能官清单（24 个）—— 标准编队子 Agent 的唯一事实源（含问卷映射） */
+export const COMPASS_SKILL_SPECS: SkillSpec[] = [
   { id: "mkt-radar", label: "爆款拆解官", agentId: "marketing", agentName: "营销 Agent", role: "流量捕手与内容工厂", questionId: "mkt-trend-radar", activateValues: ["daily", "weekly"] },
   { id: "mkt-trilingual", label: "多语种内容官", agentId: "marketing", agentName: "营销 Agent", role: "流量捕手与内容工厂", questionId: "mkt-trilingual", activateValues: ["full_auto", "two_lang", "assist"] },
   { id: "mkt-distribution", label: "全渠分发官", agentId: "marketing", agentName: "营销 Agent", role: "流量捕手与内容工厂", questionId: "mkt-distribution", activateValues: [], anyPickActivates: true },
@@ -144,9 +146,9 @@ export function deriveAgentBlueprint(
     ? Object.values(insights).reduce((sum, n) => sum + n, 0)
     : 0;
 
-  const agentById = new Map(AGENTS.map((a) => [a.id, { ...a, skills: [] as BlueprintSkill[], activeCount: 0, recommendedCount: 0, customizationSummary: "" }]));
+  const agentById = new Map(COMPASS_FLEET_MAINS.map((a) => [a.id, { ...a, skills: [] as BlueprintSkill[], activeCount: 0, recommendedCount: 0, customizationSummary: "" }]));
 
-  for (const spec of SKILL_SPECS) {
+  for (const spec of COMPASS_SKILL_SPECS) {
     const agent = agentById.get(spec.agentId)!;
     // HR / 财务仅在 6+X 套餐进入蓝图
     if ((spec.agentId === "hr" || spec.agentId === "finance") && !is6x) continue;

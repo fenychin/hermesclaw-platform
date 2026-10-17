@@ -9,11 +9,12 @@ export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
 /**
  * 智能体来源词汇表（统一口径，2026-09-07）：
  *   pack    —— 行业包安装产物（installPack 直写，个人账户的唯一预装来源）
+ *   fleet   —— 标准编队部署产物（fleet-service 直写，套餐对齐的主/子 Agent，2026-10-17）
  *   custom  —— 用户自建
  *   demo    —— seed 演示假数据，非用户真实资产，UI 单列分组、不打「官方」标
  *   builtin / industry —— 历史遗留值，仅存量数据读取，不再有新写入
  */
-export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'demo'
+export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack' | 'fleet' | 'demo'
 export type { AutomationLevel }
 
 /**
@@ -74,6 +75,8 @@ export interface Agent {
   harnessSpec?: string
   industryId?: string
   templateId?: string
+  /** 标准编队主/子层级：子 Agent 指向所属主 Agent ID；主 Agent / 无层级为空 */
+  parentAgentId?: string | null
   stats: {
     todayTasks: number
     successRate: number

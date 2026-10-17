@@ -460,6 +460,15 @@ export function PlanPanel({
             {t("推送为交付提案", submission.country)}
           </Button>
         )}
+        {savedProposalId && !viewing && (
+          <a
+            href={`/brain/agents?fleet=${submission.packageMode}`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium hover:border-brand/40 hover:text-brand transition-colors"
+          >
+            <Brain className="size-3.5 text-brand" />
+            {t("前往开通智能体编队", submission.country)}
+          </a>
+        )}
         {activeText && (
           <>
             <Button size="sm" variant="outline" onClick={() => copyText(activeText)}>

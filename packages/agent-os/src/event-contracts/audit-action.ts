@@ -397,6 +397,18 @@ export const AuditAction = {
   /** 诊断方案已推送为项目规则附件 / Harness 交付提案（POST /api/diagnosis/proposals/[id]/promote） */
   COMPASS_PROPOSAL_PROMOTED: "compass.proposal.promoted",
 
+  /** 次要级审批批量决策汇总留痕（2026-10-17 审批流简化；逐项审计由单条 decide 链路独立完成） */
+  APPROVAL_BATCH_DECIDED: "approval.batch.decided",
+
+  // ─── 标准编队（fleet.* 事件族，2026-10-17 套餐对齐）──────────────────
+  // 治理域：STANDARD_FLEET
+  // 套餐编队（4+X / 6+X / AI知识库）一键部署的主/子 Agent 资产事件。
+  // 每条审计 targetType="fleet"，targetId=packageMode，
+  // contextSnapshot 至少包含 { packageMode, createdMainCount, createdSubCount, reusedCount }
+  // 实现：apps/web/src/lib/server/fleet-service.ts + apps/web/src/app/api/brain/fleet/deploy
+  /** 标准编队已部署/补齐（POST /api/brain/fleet/deploy，幂等，缺啥补啥） */
+  FLEET_DEPLOYED: "fleet.deployed",
+
   /** 定时任务已创建（POST /api/schedules 或对话中创建） */
   SCHEDULE_CREATED: "schedule.created",
   /** 定时任务元数据已更新（PATCH /api/schedules/[id] 非 enabled 字段） */

@@ -46,6 +46,7 @@ export type AgentMinAggregateOutputType = {
   templateId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  parentAgentId: string | null
   harnessStatus: string | null
   riskLevel: string | null
   activeCanaryId: string | null
@@ -55,6 +56,7 @@ export type AgentMinAggregateOutputType = {
   auditTraceId: string | null
   leaseStatus: string | null
   runtimeHealth: string | null
+  externalPluginHooks: string | null
   harnessConfigJson: string | null
 }
 
@@ -80,6 +82,7 @@ export type AgentMaxAggregateOutputType = {
   templateId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  parentAgentId: string | null
   harnessStatus: string | null
   riskLevel: string | null
   activeCanaryId: string | null
@@ -89,6 +92,7 @@ export type AgentMaxAggregateOutputType = {
   auditTraceId: string | null
   leaseStatus: string | null
   runtimeHealth: string | null
+  externalPluginHooks: string | null
   harnessConfigJson: string | null
 }
 
@@ -114,6 +118,7 @@ export type AgentCountAggregateOutputType = {
   templateId: number
   createdAt: number
   updatedAt: number
+  parentAgentId: number
   harnessStatus: number
   riskLevel: number
   activeCanaryId: number
@@ -123,6 +128,7 @@ export type AgentCountAggregateOutputType = {
   auditTraceId: number
   leaseStatus: number
   runtimeHealth: number
+  externalPluginHooks: number
   harnessConfigJson: number
   _all: number
 }
@@ -150,6 +156,7 @@ export type AgentMinAggregateInputType = {
   templateId?: true
   createdAt?: true
   updatedAt?: true
+  parentAgentId?: true
   harnessStatus?: true
   riskLevel?: true
   activeCanaryId?: true
@@ -159,6 +166,7 @@ export type AgentMinAggregateInputType = {
   auditTraceId?: true
   leaseStatus?: true
   runtimeHealth?: true
+  externalPluginHooks?: true
   harnessConfigJson?: true
 }
 
@@ -184,6 +192,7 @@ export type AgentMaxAggregateInputType = {
   templateId?: true
   createdAt?: true
   updatedAt?: true
+  parentAgentId?: true
   harnessStatus?: true
   riskLevel?: true
   activeCanaryId?: true
@@ -193,6 +202,7 @@ export type AgentMaxAggregateInputType = {
   auditTraceId?: true
   leaseStatus?: true
   runtimeHealth?: true
+  externalPluginHooks?: true
   harnessConfigJson?: true
 }
 
@@ -218,6 +228,7 @@ export type AgentCountAggregateInputType = {
   templateId?: true
   createdAt?: true
   updatedAt?: true
+  parentAgentId?: true
   harnessStatus?: true
   riskLevel?: true
   activeCanaryId?: true
@@ -227,6 +238,7 @@ export type AgentCountAggregateInputType = {
   auditTraceId?: true
   leaseStatus?: true
   runtimeHealth?: true
+  externalPluginHooks?: true
   harnessConfigJson?: true
   _all?: true
 }
@@ -325,6 +337,7 @@ export type AgentGroupByOutputType = {
   templateId: string | null
   createdAt: Date
   updatedAt: Date
+  parentAgentId: string | null
   harnessStatus: string | null
   riskLevel: string | null
   activeCanaryId: string | null
@@ -334,6 +347,7 @@ export type AgentGroupByOutputType = {
   auditTraceId: string | null
   leaseStatus: string | null
   runtimeHealth: string | null
+  externalPluginHooks: string | null
   harnessConfigJson: string | null
   _count: AgentCountAggregateOutputType | null
   _min: AgentMinAggregateOutputType | null
@@ -380,6 +394,7 @@ export type AgentWhereInput = {
   templateId?: Prisma.StringNullableFilter<"Agent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
+  parentAgentId?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"Agent"> | string | null
   activeCanaryId?: Prisma.StringNullableFilter<"Agent"> | string | null
@@ -389,8 +404,11 @@ export type AgentWhereInput = {
   auditTraceId?: Prisma.StringNullableFilter<"Agent"> | string | null
   leaseStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   runtimeHealth?: Prisma.StringNullableFilter<"Agent"> | string | null
+  externalPluginHooks?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessConfigJson?: Prisma.StringNullableFilter<"Agent"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  parentAgent?: Prisma.XOR<Prisma.AgentNullableScalarRelationFilter, Prisma.AgentWhereInput> | null
+  subAgents?: Prisma.AgentListRelationFilter
   runLogs?: Prisma.AgentLogListRelationFilter
   skillBindings?: Prisma.SkillBindingListRelationFilter
   projectMemberships?: Prisma.ProjectMemberListRelationFilter
@@ -418,6 +436,7 @@ export type AgentOrderByWithRelationInput = {
   templateId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  parentAgentId?: Prisma.SortOrderInput | Prisma.SortOrder
   harnessStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   riskLevel?: Prisma.SortOrderInput | Prisma.SortOrder
   activeCanaryId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -427,8 +446,11 @@ export type AgentOrderByWithRelationInput = {
   auditTraceId?: Prisma.SortOrderInput | Prisma.SortOrder
   leaseStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   runtimeHealth?: Prisma.SortOrderInput | Prisma.SortOrder
+  externalPluginHooks?: Prisma.SortOrderInput | Prisma.SortOrder
   harnessConfigJson?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
+  parentAgent?: Prisma.AgentOrderByWithRelationInput
+  subAgents?: Prisma.AgentOrderByRelationAggregateInput
   runLogs?: Prisma.AgentLogOrderByRelationAggregateInput
   skillBindings?: Prisma.SkillBindingOrderByRelationAggregateInput
   projectMemberships?: Prisma.ProjectMemberOrderByRelationAggregateInput
@@ -459,6 +481,7 @@ export type AgentWhereUniqueInput = Prisma.AtLeast<{
   templateId?: Prisma.StringNullableFilter<"Agent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
+  parentAgentId?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"Agent"> | string | null
   activeCanaryId?: Prisma.StringNullableFilter<"Agent"> | string | null
@@ -468,8 +491,11 @@ export type AgentWhereUniqueInput = Prisma.AtLeast<{
   auditTraceId?: Prisma.StringNullableFilter<"Agent"> | string | null
   leaseStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   runtimeHealth?: Prisma.StringNullableFilter<"Agent"> | string | null
+  externalPluginHooks?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessConfigJson?: Prisma.StringNullableFilter<"Agent"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  parentAgent?: Prisma.XOR<Prisma.AgentNullableScalarRelationFilter, Prisma.AgentWhereInput> | null
+  subAgents?: Prisma.AgentListRelationFilter
   runLogs?: Prisma.AgentLogListRelationFilter
   skillBindings?: Prisma.SkillBindingListRelationFilter
   projectMemberships?: Prisma.ProjectMemberListRelationFilter
@@ -497,6 +523,7 @@ export type AgentOrderByWithAggregationInput = {
   templateId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  parentAgentId?: Prisma.SortOrderInput | Prisma.SortOrder
   harnessStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   riskLevel?: Prisma.SortOrderInput | Prisma.SortOrder
   activeCanaryId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -506,6 +533,7 @@ export type AgentOrderByWithAggregationInput = {
   auditTraceId?: Prisma.SortOrderInput | Prisma.SortOrder
   leaseStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   runtimeHealth?: Prisma.SortOrderInput | Prisma.SortOrder
+  externalPluginHooks?: Prisma.SortOrderInput | Prisma.SortOrder
   harnessConfigJson?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.AgentCountOrderByAggregateInput
   _max?: Prisma.AgentMaxOrderByAggregateInput
@@ -537,6 +565,7 @@ export type AgentScalarWhereWithAggregatesInput = {
   templateId?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Agent"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Agent"> | Date | string
+  parentAgentId?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   harnessStatus?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   riskLevel?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   activeCanaryId?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
@@ -546,6 +575,7 @@ export type AgentScalarWhereWithAggregatesInput = {
   auditTraceId?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   leaseStatus?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   runtimeHealth?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
+  externalPluginHooks?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
   harnessConfigJson?: Prisma.StringNullableWithAggregatesFilter<"Agent"> | string | null
 }
 
@@ -579,8 +609,11 @@ export type AgentCreateInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
@@ -608,6 +641,7 @@ export type AgentUncheckedCreateInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -617,7 +651,9 @@ export type AgentUncheckedCreateInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
@@ -653,8 +689,11 @@ export type AgentUpdateInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
@@ -682,6 +721,7 @@ export type AgentUncheckedUpdateInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -691,7 +731,9 @@ export type AgentUncheckedUpdateInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
@@ -719,6 +761,7 @@ export type AgentCreateManyInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -728,6 +771,7 @@ export type AgentCreateManyInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
 }
 
@@ -761,6 +805,7 @@ export type AgentUpdateManyMutationInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
@@ -786,6 +831,7 @@ export type AgentUncheckedUpdateManyInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -795,6 +841,7 @@ export type AgentUncheckedUpdateManyInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
@@ -806,6 +853,11 @@ export type AgentListRelationFilter = {
 
 export type AgentOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type AgentNullableScalarRelationFilter = {
+  is?: Prisma.AgentWhereInput | null
+  isNot?: Prisma.AgentWhereInput | null
 }
 
 export type AgentCountOrderByAggregateInput = {
@@ -830,6 +882,7 @@ export type AgentCountOrderByAggregateInput = {
   templateId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  parentAgentId?: Prisma.SortOrder
   harnessStatus?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   activeCanaryId?: Prisma.SortOrder
@@ -839,6 +892,7 @@ export type AgentCountOrderByAggregateInput = {
   auditTraceId?: Prisma.SortOrder
   leaseStatus?: Prisma.SortOrder
   runtimeHealth?: Prisma.SortOrder
+  externalPluginHooks?: Prisma.SortOrder
   harnessConfigJson?: Prisma.SortOrder
 }
 
@@ -864,6 +918,7 @@ export type AgentMaxOrderByAggregateInput = {
   templateId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  parentAgentId?: Prisma.SortOrder
   harnessStatus?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   activeCanaryId?: Prisma.SortOrder
@@ -873,6 +928,7 @@ export type AgentMaxOrderByAggregateInput = {
   auditTraceId?: Prisma.SortOrder
   leaseStatus?: Prisma.SortOrder
   runtimeHealth?: Prisma.SortOrder
+  externalPluginHooks?: Prisma.SortOrder
   harnessConfigJson?: Prisma.SortOrder
 }
 
@@ -898,6 +954,7 @@ export type AgentMinOrderByAggregateInput = {
   templateId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  parentAgentId?: Prisma.SortOrder
   harnessStatus?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   activeCanaryId?: Prisma.SortOrder
@@ -907,12 +964,8 @@ export type AgentMinOrderByAggregateInput = {
   auditTraceId?: Prisma.SortOrder
   leaseStatus?: Prisma.SortOrder
   runtimeHealth?: Prisma.SortOrder
+  externalPluginHooks?: Prisma.SortOrder
   harnessConfigJson?: Prisma.SortOrder
-}
-
-export type AgentNullableScalarRelationFilter = {
-  is?: Prisma.AgentWhereInput | null
-  isNot?: Prisma.AgentWhereInput | null
 }
 
 export type AgentScalarRelationFilter = {
@@ -959,6 +1012,64 @@ export type AgentUncheckedUpdateManyWithoutWorkspaceNestedInput = {
   connect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
   update?: Prisma.AgentUpdateWithWhereUniqueWithoutWorkspaceInput | Prisma.AgentUpdateWithWhereUniqueWithoutWorkspaceInput[]
   updateMany?: Prisma.AgentUpdateManyWithWhereWithoutWorkspaceInput | Prisma.AgentUpdateManyWithWhereWithoutWorkspaceInput[]
+  deleteMany?: Prisma.AgentScalarWhereInput | Prisma.AgentScalarWhereInput[]
+}
+
+export type AgentCreateNestedOneWithoutSubAgentsInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutSubAgentsInput, Prisma.AgentUncheckedCreateWithoutSubAgentsInput>
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutSubAgentsInput
+  connect?: Prisma.AgentWhereUniqueInput
+}
+
+export type AgentCreateNestedManyWithoutParentAgentInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput> | Prisma.AgentCreateWithoutParentAgentInput[] | Prisma.AgentUncheckedCreateWithoutParentAgentInput[]
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutParentAgentInput | Prisma.AgentCreateOrConnectWithoutParentAgentInput[]
+  createMany?: Prisma.AgentCreateManyParentAgentInputEnvelope
+  connect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+}
+
+export type AgentUncheckedCreateNestedManyWithoutParentAgentInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput> | Prisma.AgentCreateWithoutParentAgentInput[] | Prisma.AgentUncheckedCreateWithoutParentAgentInput[]
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutParentAgentInput | Prisma.AgentCreateOrConnectWithoutParentAgentInput[]
+  createMany?: Prisma.AgentCreateManyParentAgentInputEnvelope
+  connect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+}
+
+export type AgentUpdateOneWithoutSubAgentsNestedInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutSubAgentsInput, Prisma.AgentUncheckedCreateWithoutSubAgentsInput>
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutSubAgentsInput
+  upsert?: Prisma.AgentUpsertWithoutSubAgentsInput
+  disconnect?: Prisma.AgentWhereInput | boolean
+  delete?: Prisma.AgentWhereInput | boolean
+  connect?: Prisma.AgentWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AgentUpdateToOneWithWhereWithoutSubAgentsInput, Prisma.AgentUpdateWithoutSubAgentsInput>, Prisma.AgentUncheckedUpdateWithoutSubAgentsInput>
+}
+
+export type AgentUpdateManyWithoutParentAgentNestedInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput> | Prisma.AgentCreateWithoutParentAgentInput[] | Prisma.AgentUncheckedCreateWithoutParentAgentInput[]
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutParentAgentInput | Prisma.AgentCreateOrConnectWithoutParentAgentInput[]
+  upsert?: Prisma.AgentUpsertWithWhereUniqueWithoutParentAgentInput | Prisma.AgentUpsertWithWhereUniqueWithoutParentAgentInput[]
+  createMany?: Prisma.AgentCreateManyParentAgentInputEnvelope
+  set?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  disconnect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  delete?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  connect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  update?: Prisma.AgentUpdateWithWhereUniqueWithoutParentAgentInput | Prisma.AgentUpdateWithWhereUniqueWithoutParentAgentInput[]
+  updateMany?: Prisma.AgentUpdateManyWithWhereWithoutParentAgentInput | Prisma.AgentUpdateManyWithWhereWithoutParentAgentInput[]
+  deleteMany?: Prisma.AgentScalarWhereInput | Prisma.AgentScalarWhereInput[]
+}
+
+export type AgentUncheckedUpdateManyWithoutParentAgentNestedInput = {
+  create?: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput> | Prisma.AgentCreateWithoutParentAgentInput[] | Prisma.AgentUncheckedCreateWithoutParentAgentInput[]
+  connectOrCreate?: Prisma.AgentCreateOrConnectWithoutParentAgentInput | Prisma.AgentCreateOrConnectWithoutParentAgentInput[]
+  upsert?: Prisma.AgentUpsertWithWhereUniqueWithoutParentAgentInput | Prisma.AgentUpsertWithWhereUniqueWithoutParentAgentInput[]
+  createMany?: Prisma.AgentCreateManyParentAgentInputEnvelope
+  set?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  disconnect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  delete?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  connect?: Prisma.AgentWhereUniqueInput | Prisma.AgentWhereUniqueInput[]
+  update?: Prisma.AgentUpdateWithWhereUniqueWithoutParentAgentInput | Prisma.AgentUpdateWithWhereUniqueWithoutParentAgentInput[]
+  updateMany?: Prisma.AgentUpdateManyWithWhereWithoutParentAgentInput | Prisma.AgentUpdateManyWithWhereWithoutParentAgentInput[]
   deleteMany?: Prisma.AgentScalarWhereInput | Prisma.AgentScalarWhereInput[]
 }
 
@@ -1038,7 +1149,10 @@ export type AgentCreateWithoutWorkspaceInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
@@ -1065,6 +1179,7 @@ export type AgentUncheckedCreateWithoutWorkspaceInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -1074,7 +1189,9 @@ export type AgentUncheckedCreateWithoutWorkspaceInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
@@ -1131,6 +1248,7 @@ export type AgentScalarWhereInput = {
   templateId?: Prisma.StringNullableFilter<"Agent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Agent"> | Date | string
+  parentAgentId?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"Agent"> | string | null
   activeCanaryId?: Prisma.StringNullableFilter<"Agent"> | string | null
@@ -1140,7 +1258,284 @@ export type AgentScalarWhereInput = {
   auditTraceId?: Prisma.StringNullableFilter<"Agent"> | string | null
   leaseStatus?: Prisma.StringNullableFilter<"Agent"> | string | null
   runtimeHealth?: Prisma.StringNullableFilter<"Agent"> | string | null
+  externalPluginHooks?: Prisma.StringNullableFilter<"Agent"> | string | null
   harnessConfigJson?: Prisma.StringNullableFilter<"Agent"> | string | null
+}
+
+export type AgentCreateWithoutSubAgentsInput = {
+  id: string
+  name: string
+  role: string
+  description: string
+  status?: string
+  source?: string
+  category: string
+  bindSkills: string
+  bindConnectors: string
+  memoryPermission?: string
+  harnessVersion?: string
+  automationLevel?: string
+  canDo: string
+  cannotDo: string
+  statsJson: string
+  lastActive?: string | null
+  industryId?: string | null
+  templateId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  harnessStatus?: string | null
+  riskLevel?: string | null
+  activeCanaryId?: string | null
+  latestProposalId?: string | null
+  latestProposalStatus?: string | null
+  policySnapshotVersion?: string | null
+  auditTraceId?: string | null
+  leaseStatus?: string | null
+  runtimeHealth?: string | null
+  externalPluginHooks?: string | null
+  harnessConfigJson?: string | null
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
+  projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
+}
+
+export type AgentUncheckedCreateWithoutSubAgentsInput = {
+  id: string
+  workspaceId: string
+  name: string
+  role: string
+  description: string
+  status?: string
+  source?: string
+  category: string
+  bindSkills: string
+  bindConnectors: string
+  memoryPermission?: string
+  harnessVersion?: string
+  automationLevel?: string
+  canDo: string
+  cannotDo: string
+  statsJson: string
+  lastActive?: string | null
+  industryId?: string | null
+  templateId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  parentAgentId?: string | null
+  harnessStatus?: string | null
+  riskLevel?: string | null
+  activeCanaryId?: string | null
+  latestProposalId?: string | null
+  latestProposalStatus?: string | null
+  policySnapshotVersion?: string | null
+  auditTraceId?: string | null
+  leaseStatus?: string | null
+  runtimeHealth?: string | null
+  externalPluginHooks?: string | null
+  harnessConfigJson?: string | null
+  runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
+  projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
+}
+
+export type AgentCreateOrConnectWithoutSubAgentsInput = {
+  where: Prisma.AgentWhereUniqueInput
+  create: Prisma.XOR<Prisma.AgentCreateWithoutSubAgentsInput, Prisma.AgentUncheckedCreateWithoutSubAgentsInput>
+}
+
+export type AgentCreateWithoutParentAgentInput = {
+  id: string
+  name: string
+  role: string
+  description: string
+  status?: string
+  source?: string
+  category: string
+  bindSkills: string
+  bindConnectors: string
+  memoryPermission?: string
+  harnessVersion?: string
+  automationLevel?: string
+  canDo: string
+  cannotDo: string
+  statsJson: string
+  lastActive?: string | null
+  industryId?: string | null
+  templateId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  harnessStatus?: string | null
+  riskLevel?: string | null
+  activeCanaryId?: string | null
+  latestProposalId?: string | null
+  latestProposalStatus?: string | null
+  policySnapshotVersion?: string | null
+  auditTraceId?: string | null
+  leaseStatus?: string | null
+  runtimeHealth?: string | null
+  externalPluginHooks?: string | null
+  harnessConfigJson?: string | null
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
+  runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
+  projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
+}
+
+export type AgentUncheckedCreateWithoutParentAgentInput = {
+  id: string
+  workspaceId: string
+  name: string
+  role: string
+  description: string
+  status?: string
+  source?: string
+  category: string
+  bindSkills: string
+  bindConnectors: string
+  memoryPermission?: string
+  harnessVersion?: string
+  automationLevel?: string
+  canDo: string
+  cannotDo: string
+  statsJson: string
+  lastActive?: string | null
+  industryId?: string | null
+  templateId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  harnessStatus?: string | null
+  riskLevel?: string | null
+  activeCanaryId?: string | null
+  latestProposalId?: string | null
+  latestProposalStatus?: string | null
+  policySnapshotVersion?: string | null
+  auditTraceId?: string | null
+  leaseStatus?: string | null
+  runtimeHealth?: string | null
+  externalPluginHooks?: string | null
+  harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
+  runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
+  projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
+}
+
+export type AgentCreateOrConnectWithoutParentAgentInput = {
+  where: Prisma.AgentWhereUniqueInput
+  create: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput>
+}
+
+export type AgentCreateManyParentAgentInputEnvelope = {
+  data: Prisma.AgentCreateManyParentAgentInput | Prisma.AgentCreateManyParentAgentInput[]
+  skipDuplicates?: boolean
+}
+
+export type AgentUpsertWithoutSubAgentsInput = {
+  update: Prisma.XOR<Prisma.AgentUpdateWithoutSubAgentsInput, Prisma.AgentUncheckedUpdateWithoutSubAgentsInput>
+  create: Prisma.XOR<Prisma.AgentCreateWithoutSubAgentsInput, Prisma.AgentUncheckedCreateWithoutSubAgentsInput>
+  where?: Prisma.AgentWhereInput
+}
+
+export type AgentUpdateToOneWithWhereWithoutSubAgentsInput = {
+  where?: Prisma.AgentWhereInput
+  data: Prisma.XOR<Prisma.AgentUpdateWithoutSubAgentsInput, Prisma.AgentUncheckedUpdateWithoutSubAgentsInput>
+}
+
+export type AgentUpdateWithoutSubAgentsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  bindSkills?: Prisma.StringFieldUpdateOperationsInput | string
+  bindConnectors?: Prisma.StringFieldUpdateOperationsInput | string
+  memoryPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  harnessVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  canDo?: Prisma.StringFieldUpdateOperationsInput | string
+  cannotDo?: Prisma.StringFieldUpdateOperationsInput | string
+  statsJson?: Prisma.StringFieldUpdateOperationsInput | string
+  lastActive?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
+  projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
+}
+
+export type AgentUncheckedUpdateWithoutSubAgentsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  bindSkills?: Prisma.StringFieldUpdateOperationsInput | string
+  bindConnectors?: Prisma.StringFieldUpdateOperationsInput | string
+  memoryPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  harnessVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  canDo?: Prisma.StringFieldUpdateOperationsInput | string
+  cannotDo?: Prisma.StringFieldUpdateOperationsInput | string
+  statsJson?: Prisma.StringFieldUpdateOperationsInput | string
+  lastActive?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
+  projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
+}
+
+export type AgentUpsertWithWhereUniqueWithoutParentAgentInput = {
+  where: Prisma.AgentWhereUniqueInput
+  update: Prisma.XOR<Prisma.AgentUpdateWithoutParentAgentInput, Prisma.AgentUncheckedUpdateWithoutParentAgentInput>
+  create: Prisma.XOR<Prisma.AgentCreateWithoutParentAgentInput, Prisma.AgentUncheckedCreateWithoutParentAgentInput>
+}
+
+export type AgentUpdateWithWhereUniqueWithoutParentAgentInput = {
+  where: Prisma.AgentWhereUniqueInput
+  data: Prisma.XOR<Prisma.AgentUpdateWithoutParentAgentInput, Prisma.AgentUncheckedUpdateWithoutParentAgentInput>
+}
+
+export type AgentUpdateManyWithWhereWithoutParentAgentInput = {
+  where: Prisma.AgentScalarWhereInput
+  data: Prisma.XOR<Prisma.AgentUpdateManyMutationInput, Prisma.AgentUncheckedUpdateManyWithoutParentAgentInput>
 }
 
 export type AgentCreateWithoutRunLogsInput = {
@@ -1173,8 +1568,11 @@ export type AgentCreateWithoutRunLogsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
 }
@@ -1201,6 +1599,7 @@ export type AgentUncheckedCreateWithoutRunLogsInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -1210,7 +1609,9 @@ export type AgentUncheckedCreateWithoutRunLogsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
 }
@@ -1261,8 +1662,11 @@ export type AgentUpdateWithoutRunLogsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
 }
@@ -1289,6 +1693,7 @@ export type AgentUncheckedUpdateWithoutRunLogsInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1298,7 +1703,9 @@ export type AgentUncheckedUpdateWithoutRunLogsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
 }
@@ -1333,8 +1740,11 @@ export type AgentCreateWithoutProjectMembershipsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutAgentInput
 }
@@ -1361,6 +1771,7 @@ export type AgentUncheckedCreateWithoutProjectMembershipsInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -1370,7 +1781,9 @@ export type AgentUncheckedCreateWithoutProjectMembershipsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutAgentInput
 }
@@ -1421,8 +1834,11 @@ export type AgentUpdateWithoutProjectMembershipsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
 }
@@ -1449,6 +1865,7 @@ export type AgentUncheckedUpdateWithoutProjectMembershipsInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1458,7 +1875,9 @@ export type AgentUncheckedUpdateWithoutProjectMembershipsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
 }
@@ -1493,8 +1912,11 @@ export type AgentCreateWithoutSkillBindingsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentsInput
+  parentAgent?: Prisma.AgentCreateNestedOneWithoutSubAgentsInput
+  subAgents?: Prisma.AgentCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberCreateNestedManyWithoutAgentInput
 }
@@ -1521,6 +1943,7 @@ export type AgentUncheckedCreateWithoutSkillBindingsInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -1530,7 +1953,9 @@ export type AgentUncheckedCreateWithoutSkillBindingsInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
+  subAgents?: Prisma.AgentUncheckedCreateNestedManyWithoutParentAgentInput
   runLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutAgentInput
   projectMemberships?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutAgentInput
 }
@@ -1581,8 +2006,11 @@ export type AgentUpdateWithoutSkillBindingsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
 }
@@ -1609,6 +2037,7 @@ export type AgentUncheckedUpdateWithoutSkillBindingsInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1618,7 +2047,9 @@ export type AgentUncheckedUpdateWithoutSkillBindingsInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
 }
@@ -1644,6 +2075,7 @@ export type AgentCreateManyWorkspaceInput = {
   templateId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  parentAgentId?: string | null
   harnessStatus?: string | null
   riskLevel?: string | null
   activeCanaryId?: string | null
@@ -1653,6 +2085,7 @@ export type AgentCreateManyWorkspaceInput = {
   auditTraceId?: string | null
   leaseStatus?: string | null
   runtimeHealth?: string | null
+  externalPluginHooks?: string | null
   harnessConfigJson?: string | null
 }
 
@@ -1686,7 +2119,10 @@ export type AgentUpdateWithoutWorkspaceInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parentAgent?: Prisma.AgentUpdateOneWithoutSubAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
@@ -1713,6 +2149,7 @@ export type AgentUncheckedUpdateWithoutWorkspaceInput = {
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1722,13 +2159,85 @@ export type AgentUncheckedUpdateWithoutWorkspaceInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
   runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
   projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
 }
 
 export type AgentUncheckedUpdateManyWithoutWorkspaceInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  bindSkills?: Prisma.StringFieldUpdateOperationsInput | string
+  bindConnectors?: Prisma.StringFieldUpdateOperationsInput | string
+  memoryPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  harnessVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  canDo?: Prisma.StringFieldUpdateOperationsInput | string
+  cannotDo?: Prisma.StringFieldUpdateOperationsInput | string
+  statsJson?: Prisma.StringFieldUpdateOperationsInput | string
+  lastActive?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  parentAgentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type AgentCreateManyParentAgentInput = {
+  id: string
+  workspaceId: string
+  name: string
+  role: string
+  description: string
+  status?: string
+  source?: string
+  category: string
+  bindSkills: string
+  bindConnectors: string
+  memoryPermission?: string
+  harnessVersion?: string
+  automationLevel?: string
+  canDo: string
+  cannotDo: string
+  statsJson: string
+  lastActive?: string | null
+  industryId?: string | null
+  templateId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  harnessStatus?: string | null
+  riskLevel?: string | null
+  activeCanaryId?: string | null
+  latestProposalId?: string | null
+  latestProposalStatus?: string | null
+  policySnapshotVersion?: string | null
+  auditTraceId?: string | null
+  leaseStatus?: string | null
+  runtimeHealth?: string | null
+  externalPluginHooks?: string | null
+  harnessConfigJson?: string | null
+}
+
+export type AgentUpdateWithoutParentAgentInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1758,6 +2267,86 @@ export type AgentUncheckedUpdateManyWithoutWorkspaceInput = {
   auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentsNestedInput
+  subAgents?: Prisma.AgentUpdateManyWithoutParentAgentNestedInput
+  runLogs?: Prisma.AgentLogUpdateManyWithoutAgentNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutAgentNestedInput
+  projectMemberships?: Prisma.ProjectMemberUpdateManyWithoutAgentNestedInput
+}
+
+export type AgentUncheckedUpdateWithoutParentAgentInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  bindSkills?: Prisma.StringFieldUpdateOperationsInput | string
+  bindConnectors?: Prisma.StringFieldUpdateOperationsInput | string
+  memoryPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  harnessVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  canDo?: Prisma.StringFieldUpdateOperationsInput | string
+  cannotDo?: Prisma.StringFieldUpdateOperationsInput | string
+  statsJson?: Prisma.StringFieldUpdateOperationsInput | string
+  lastActive?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subAgents?: Prisma.AgentUncheckedUpdateManyWithoutParentAgentNestedInput
+  runLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutAgentNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutAgentNestedInput
+  projectMemberships?: Prisma.ProjectMemberUncheckedUpdateManyWithoutAgentNestedInput
+}
+
+export type AgentUncheckedUpdateManyWithoutParentAgentInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  bindSkills?: Prisma.StringFieldUpdateOperationsInput | string
+  bindConnectors?: Prisma.StringFieldUpdateOperationsInput | string
+  memoryPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  harnessVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  canDo?: Prisma.StringFieldUpdateOperationsInput | string
+  cannotDo?: Prisma.StringFieldUpdateOperationsInput | string
+  statsJson?: Prisma.StringFieldUpdateOperationsInput | string
+  lastActive?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  harnessStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeCanaryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  latestProposalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  auditTraceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  leaseStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  runtimeHealth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  externalPluginHooks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   harnessConfigJson?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
@@ -1767,12 +2356,14 @@ export type AgentUncheckedUpdateManyWithoutWorkspaceInput = {
  */
 
 export type AgentCountOutputType = {
+  subAgents: number
   runLogs: number
   skillBindings: number
   projectMemberships: number
 }
 
 export type AgentCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  subAgents?: boolean | AgentCountOutputTypeCountSubAgentsArgs
   runLogs?: boolean | AgentCountOutputTypeCountRunLogsArgs
   skillBindings?: boolean | AgentCountOutputTypeCountSkillBindingsArgs
   projectMemberships?: boolean | AgentCountOutputTypeCountProjectMembershipsArgs
@@ -1786,6 +2377,13 @@ export type AgentCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extens
    * Select specific fields to fetch from the AgentCountOutputType
    */
   select?: Prisma.AgentCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * AgentCountOutputType without action
+ */
+export type AgentCountOutputTypeCountSubAgentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AgentWhereInput
 }
 
 /**
@@ -1832,6 +2430,7 @@ export type AgentSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   templateId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  parentAgentId?: boolean
   harnessStatus?: boolean
   riskLevel?: boolean
   activeCanaryId?: boolean
@@ -1841,8 +2440,11 @@ export type AgentSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   auditTraceId?: boolean
   leaseStatus?: boolean
   runtimeHealth?: boolean
+  externalPluginHooks?: boolean
   harnessConfigJson?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
+  subAgents?: boolean | Prisma.Agent$subAgentsArgs<ExtArgs>
   runLogs?: boolean | Prisma.Agent$runLogsArgs<ExtArgs>
   skillBindings?: boolean | Prisma.Agent$skillBindingsArgs<ExtArgs>
   projectMemberships?: boolean | Prisma.Agent$projectMembershipsArgs<ExtArgs>
@@ -1871,6 +2473,7 @@ export type AgentSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensi
   templateId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  parentAgentId?: boolean
   harnessStatus?: boolean
   riskLevel?: boolean
   activeCanaryId?: boolean
@@ -1880,8 +2483,10 @@ export type AgentSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensi
   auditTraceId?: boolean
   leaseStatus?: boolean
   runtimeHealth?: boolean
+  externalPluginHooks?: boolean
   harnessConfigJson?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
 }, ExtArgs["result"]["agent"]>
 
 export type AgentSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1906,6 +2511,7 @@ export type AgentSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensi
   templateId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  parentAgentId?: boolean
   harnessStatus?: boolean
   riskLevel?: boolean
   activeCanaryId?: boolean
@@ -1915,8 +2521,10 @@ export type AgentSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensi
   auditTraceId?: boolean
   leaseStatus?: boolean
   runtimeHealth?: boolean
+  externalPluginHooks?: boolean
   harnessConfigJson?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
 }, ExtArgs["result"]["agent"]>
 
 export type AgentSelectScalar = {
@@ -1941,6 +2549,7 @@ export type AgentSelectScalar = {
   templateId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  parentAgentId?: boolean
   harnessStatus?: boolean
   riskLevel?: boolean
   activeCanaryId?: boolean
@@ -1950,12 +2559,15 @@ export type AgentSelectScalar = {
   auditTraceId?: boolean
   leaseStatus?: boolean
   runtimeHealth?: boolean
+  externalPluginHooks?: boolean
   harnessConfigJson?: boolean
 }
 
-export type AgentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "role" | "description" | "status" | "source" | "category" | "bindSkills" | "bindConnectors" | "memoryPermission" | "harnessVersion" | "automationLevel" | "canDo" | "cannotDo" | "statsJson" | "lastActive" | "industryId" | "templateId" | "createdAt" | "updatedAt" | "harnessStatus" | "riskLevel" | "activeCanaryId" | "latestProposalId" | "latestProposalStatus" | "policySnapshotVersion" | "auditTraceId" | "leaseStatus" | "runtimeHealth" | "harnessConfigJson", ExtArgs["result"]["agent"]>
+export type AgentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "role" | "description" | "status" | "source" | "category" | "bindSkills" | "bindConnectors" | "memoryPermission" | "harnessVersion" | "automationLevel" | "canDo" | "cannotDo" | "statsJson" | "lastActive" | "industryId" | "templateId" | "createdAt" | "updatedAt" | "parentAgentId" | "harnessStatus" | "riskLevel" | "activeCanaryId" | "latestProposalId" | "latestProposalStatus" | "policySnapshotVersion" | "auditTraceId" | "leaseStatus" | "runtimeHealth" | "externalPluginHooks" | "harnessConfigJson", ExtArgs["result"]["agent"]>
 export type AgentInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
+  subAgents?: boolean | Prisma.Agent$subAgentsArgs<ExtArgs>
   runLogs?: boolean | Prisma.Agent$runLogsArgs<ExtArgs>
   skillBindings?: boolean | Prisma.Agent$skillBindingsArgs<ExtArgs>
   projectMemberships?: boolean | Prisma.Agent$projectMembershipsArgs<ExtArgs>
@@ -1963,15 +2575,19 @@ export type AgentInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs =
 }
 export type AgentIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
 }
 export type AgentIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  parentAgent?: boolean | Prisma.Agent$parentAgentArgs<ExtArgs>
 }
 
 export type $AgentPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "Agent"
   objects: {
     workspace: Prisma.$WorkspacePayload<ExtArgs>
+    parentAgent: Prisma.$AgentPayload<ExtArgs> | null
+    subAgents: Prisma.$AgentPayload<ExtArgs>[]
     runLogs: Prisma.$AgentLogPayload<ExtArgs>[]
     skillBindings: Prisma.$SkillBindingPayload<ExtArgs>[]
     /**
@@ -2001,6 +2617,10 @@ export type $AgentPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs 
     templateId: string | null
     createdAt: Date
     updatedAt: Date
+    /**
+     * 标准编队主/子层级（2026-10-17 套餐对齐）：子 Agent 指向所属主 Agent；空 = 无层级
+     */
+    parentAgentId: string | null
     harnessStatus: string | null
     riskLevel: string | null
     activeCanaryId: string | null
@@ -2010,6 +2630,7 @@ export type $AgentPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs 
     auditTraceId: string | null
     leaseStatus: string | null
     runtimeHealth: string | null
+    externalPluginHooks: string | null
     harnessConfigJson: string | null
   }, ExtArgs["result"]["agent"]>
   composites: {}
@@ -2406,6 +3027,8 @@ readonly fields: AgentFieldRefs;
 export interface Prisma__AgentClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  parentAgent<T extends Prisma.Agent$parentAgentArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Agent$parentAgentArgs<ExtArgs>>): Prisma.Prisma__AgentClient<runtime.Types.Result.GetResult<Prisma.$AgentPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  subAgents<T extends Prisma.Agent$subAgentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Agent$subAgentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AgentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   runLogs<T extends Prisma.Agent$runLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Agent$runLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AgentLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   skillBindings<T extends Prisma.Agent$skillBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Agent$skillBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SkillBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   projectMemberships<T extends Prisma.Agent$projectMembershipsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Agent$projectMembershipsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectMemberPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -2459,6 +3082,7 @@ export interface AgentFieldRefs {
   readonly templateId: Prisma.FieldRef<"Agent", 'String'>
   readonly createdAt: Prisma.FieldRef<"Agent", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Agent", 'DateTime'>
+  readonly parentAgentId: Prisma.FieldRef<"Agent", 'String'>
   readonly harnessStatus: Prisma.FieldRef<"Agent", 'String'>
   readonly riskLevel: Prisma.FieldRef<"Agent", 'String'>
   readonly activeCanaryId: Prisma.FieldRef<"Agent", 'String'>
@@ -2468,6 +3092,7 @@ export interface AgentFieldRefs {
   readonly auditTraceId: Prisma.FieldRef<"Agent", 'String'>
   readonly leaseStatus: Prisma.FieldRef<"Agent", 'String'>
   readonly runtimeHealth: Prisma.FieldRef<"Agent", 'String'>
+  readonly externalPluginHooks: Prisma.FieldRef<"Agent", 'String'>
   readonly harnessConfigJson: Prisma.FieldRef<"Agent", 'String'>
 }
     
@@ -2867,6 +3492,49 @@ export type AgentDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Interna
    * Limit how many Agents to delete.
    */
   limit?: number
+}
+
+/**
+ * Agent.parentAgent
+ */
+export type Agent$parentAgentArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Agent
+   */
+  select?: Prisma.AgentSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Agent
+   */
+  omit?: Prisma.AgentOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AgentInclude<ExtArgs> | null
+  where?: Prisma.AgentWhereInput
+}
+
+/**
+ * Agent.subAgents
+ */
+export type Agent$subAgentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Agent
+   */
+  select?: Prisma.AgentSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Agent
+   */
+  omit?: Prisma.AgentOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AgentInclude<ExtArgs> | null
+  where?: Prisma.AgentWhereInput
+  orderBy?: Prisma.AgentOrderByWithRelationInput | Prisma.AgentOrderByWithRelationInput[]
+  cursor?: Prisma.AgentWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AgentScalarFieldEnum | Prisma.AgentScalarFieldEnum[]
 }
 
 /**

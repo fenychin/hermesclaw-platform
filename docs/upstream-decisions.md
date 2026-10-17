@@ -932,3 +932,33 @@
 - **退出条件**：同 #024。每 6 个月 review。
 
 - **决策跟踪**：shouldAutoSwarm 6 用例 + 混合参与者用例全绿（16/16）；tsc 零错误；E2E：复杂问题无操作自动介入（🐝横幅+4智能体并行思考卡）、报告含 2 个 chart 块、DOM 验证 5 recharts SVG / 13 柱形 / 2 饼图扇区渲染成功。
+
+## #025 | 2026-10-17 | 标准编队套餐对齐（/brain/agents × 诊断罗盘三套餐）：主/子 Agent 层级 + 一键部署
+
+- **触发需求**：用户指令——外贸智能体页（/brain/agents）全面升级，对齐诊断罗盘三套餐（4+X / 6+X / AI知识库）；「4」（营销/销售/客服/运营）为所有行业标准配置的 4 名主 Agent，每个主 Agent 标配 4 个以上子 Agent，可按问卷诊断适当调整；先计划批准后执行（三决策按推荐落地：真实 Agent 记录 / 展示+一键部署 / 存量行业包 10 Agent 保留独立）。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 / hermes-agent 均无「套餐编队」等价物）。
+
+- **审查结论（UIRR）**：L1 Industry Pack ❌（标准编队是跨行业资产，且 manifest 编译器仅透传 15 字段、无主/子层级概念）；L2 Harness ◐（SkillBinding 复用，编队编成不在 §4.2 可进化对象清单）；L3/L4 上游 ❌；L5 既有封装 ❌（installPack 强绑 packId/industryId，wizard-create 单 agent 无模板参数且治理链路过重）；L6 自研 ✅——复用 deriveAgentBlueprint / COMPASS_SKILL_SPECS / PACKAGE_DEFINITIONS 为唯一事实源，ID 隔离沿用 installPack 的 `${workspaceId}:fleet-*` 范式，技能绑定双写沿用 installPack P0-3 约定。
+
+- **兜底方案**：🆕 ① Prisma Agent 表新增 `parentAgentId` 自关联（迁移 20261017120000_fleet_parent_agent，主/子层级物理化）；② `lib/fleet/fleet-blueprint.ts` 纯函数定义表（核心 4 主 × 5 子含外贸增强位 + HR/财务 × 4 子 + 知识基建总监 + 5 流水线子；24 蓝图子与 COMPASS_SKILL_SPECS 一一映射 questionId）；③ `lib/server/fleet-service.ts`（deployFleet 幂等缺啥补啥、6+X 复用 4+X 核心 4 主、getFleetOverview 组装部署态 + 最新 CompassProposal 蓝图三态）；④ 路由 GET /api/brain/fleet + POST /api/brain/fleet/deploy（§8.2 brain 管道，withRBAC VIEWER/MEMBER）；⑤ FleetSection.tsx 套餐编队区块（三套餐切换 / 三态徽章 / 一键开通 / 诊断 banner 互跳 / 6+X 升级锁提示）；⑥ plan-panel 增加「前往开通智能体编队」链接（?fleet= 锚点）；⑦ AuditAction 新增 FLEET_DEPLOYED（二阶段审计，targetType=fleet）。
+
+- **退出条件**：无上游等价物可退出；若未来 Industry Pack 的 manifest 契约扩展出「主/子 Agent 层级 + 跨行业标准资产」形态，可将 fleet-blueprint 定义表迁移为 pack 资产（编译器需先补 parentAgentId 透传）。每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-17 升级指令，计划已批准）
+
+- **决策跟踪**：18 个单测（蓝图结构红线 8 + 服务幂等/复用/审计二阶段/降级 10）；tsc 零错误；compass 存量 51 测试无回归。存量行业包 10 Agent 与 NewAgentDialog BUILTIN_TEMPLATES 硬编码问题不在本轮范围（后者记为后续跟进项）。
+
+## #025 补录 | 2026-10-17 | 编队 Agent 七维配置对齐 + externalPluginHooks schema 腐蚀修复
+
+- **触发需求**：用户审查指令——编队 Agent 的【技能绑定、连接器、插件外挂、记忆权限、运行日志、Harness 版本、治理】不得是旧版裸配置，必须与智慧大脑标准完全对齐。
+
+- **审查发现（两层根因）**：
+  ① **存量缺陷（非本轮引入）**：`prisma/schema.prisma` Agent 模型 runtimeHealth 行被字面 `\r\n` 转义文本腐蚀，`externalPluginHooks String?`（Phase1 精品化 2026-08-26）声明整体被吞进注释——列从未落到 schema/客户端/dev 库（正式迁移 `20260826000000_agent_external_plugin_hooks` 在仓库存在但 `_prisma_migrations` 无应用记录），插件外挂 Tab 因此永远空白。harnessConfigJson（Phase2）因独立行幸存。
+  ② **本轮缺陷**：首轮 deployFleet 只写了最小字段集，34 个编队 Agent 落库为「裸」记录（记忆权限 schema 默认 read、Harness 版本 v1.0.0、连接器/外挂/harnessConfig 全空、industryId 缺失），与包 Agent 标准不对齐。
+
+- **兜底方案**：🆕 ① schema 腐蚀行字节级修复（字面 \r\n → 真实换行，externalPluginHooks 恢复声明）+ 补执行历史迁移 SQL + migrate resolve --applied + prisma generate；② fleet-blueprint 定义表七维扩展（每主/子 Agent：connectorSlugs 引用包 connector 目录、pluginHooks 与 ExternalPluginHook 契约同构、主 L3/子 L2、FLEET_MEMORY_PERMISSION=read-write、FLEET_HARNESS_VERSION=1.0.0、FLEET_HARNESS_CONFIG 预设对齐 agent-001.json harnessConfig 形态）；③ deployFleet 创建路径全量写七维 + 存量回填路径（source=fleet 且字段为 NULL/默认值时补齐，bindConnectors 并集合并不删用户自加项）+ 每个部署/回填 Agent 写 provision AgentLog；④ 连接器 scoped id 解析修正（真实格式 ${ws}:conn-<slug>，slug 自带 conn- 前缀，仅剥 workspace 前缀）。
+
+- **退出条件**：同 #025。每 6 个月 review；schema 腐蚀根因（编辑器/脚本把 CRLF 写成字面转义）建议在 CI 加 schema 完整性 lint（grep 字面 \\r\\n）。
+
+- **决策跟踪**：20 个编队单测（新增七维写入红线 + 存量回填不覆盖用户配置 + provision 日志 + 连接器解析）+ compass/agents API 回归共 63 绿；tsc 零错误；dev 库 34 个编队 Agent 重部署回填后七维验收 0 不达标（外挂≥1/记忆 read-write/版本 1.0.0/等级主 L3 子 L2/harnessConfig 落库/industryId 回填/连接器按已装包解析）；API 列表层字段全透出（dev server 重启加载新 Prisma Client 后验证）。
