@@ -775,10 +775,24 @@ Harness Runtime 至少由以下对象组成：
 | 13 | `skill.binding.approved`    | medium | 项目技能绑定通过审批（治理动作）               | `lib/server/project-context-service.ts:496` / `lib/server/skill-binding-service.ts:534,625` |
 | 14 | `skill.binding.rejected`    | medium | 项目技能绑定被驳回                      | `lib/server/project-context-service.ts:551` / `lib/server/skill-binding-service.ts:710`     |
 
+**2026-10-15 补登（项目多用户协作 + 讨论引擎，经 Workspace 批准的实施计划 §十 随首个 PR 写入）**：
+
+| #  | 审计动作                            | 风险级   | 触发场景                                   | 实现位置                                                        |
+| -- | ---------------------------------- | ------ | ---------------------------------------- | ------------------------------------------------------------- |
+| 15 | `project.member.added`             | low    | 添加项目成员（真人/智能体，detail 记 memberType） | `lib/server/project-member-service.ts` / `api/projects/[id]/members` |
+| 16 | `project.member.removed`           | medium | 移出项目成员（唯一群主保护）                    | `lib/server/project-member-service.ts`                          |
+| 17 | `project.member.role.changed`      | medium | 变更项目角色（群主唯一性保护）                  | `lib/server/project-member-service.ts`                          |
+| 18 | `project.member.backfill`          | medium | 存量项目成员补录（策略 A，仅回填脚本写入）        | `prisma/backfill-project-members.ts`                            |
+| 19 | `project.discussion.started`       | low    | 发起多 Agent 讨论                             | `lib/server/project-discussion-service.ts`                      |
+| 20 | `project.discussion.concluded`     | low    | 讨论收敛/超时结束（含纪要）                     | `lib/server/project-discussion-service.ts`                      |
+| 21 | `project.discussion.aborted`       | medium | 人工熔断结束讨论                               | `lib/server/project-discussion-service.ts`                      |
+
+同步收拢进 `AuditAction` 枚举的历史裸字符串（本项目同 PR 完成，消除双轨命名）：`project.soft_deleted` / `project.context.updated` / `project.context.injected` / `project.skill.bound` / `project.skill.unbound` / `project.skill.binding.approved` / `project.skill.binding.rejected` / `project.file.added` / `project.file.removed` / `project.connector.added` / `project.connector.removed` / `skill.binding.rollback` / `chat.project.access_denied` / `conversation.create` / `conversation.update` / `conversation.message` / `project.update` / `project.delete` / `project.created` / `maintenance.discussion-timeout.completed` / `maintenance.discussion-timeout.failed`。§6.2.1 约束第 5 条的「project.skill.binding.approved/rejected 收口到 13/14 项」目标由本次枚举收拢达成（枚举值保持原字面量，检索不断链）。
+
 **约束**：
 
-1. **未注册即禁止调用**：上述 14 类之外的 `project.*` / `skill.binding.*` 审计动作必须在 §6.2.1 补登注册后方可使用。
-2. **顶层字段强关联**：所有 14 类动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType` / `targetId` 顶层字段（§3.5 四层日志链顶层关联约定），禁止仅藏入 `detail` JSON 字符串。
+1. **未注册即禁止调用**：上述 21 类之外的 `project.*` / `skill.binding.*` 审计动作必须在 §6.2.1 补登注册后方可使用。
+2. **顶层字段强关联**：全部已注册动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType` / `targetId` 顶层字段（§3.5 四层日志链顶层关联约定），禁止仅藏入 `detail` JSON 字符串。
 3. **软删除治理**：`project.soft_deleted` 必须与 `project.delete` 物理删除路径互斥（参见 §11.2 R-03 软删除方案），同一项目只能走其一。
 4. **ContextBroker 拒绝留痕**：当 `project.context.injected` 因 §B RestrictedBlocklist 拒绝部分资源时，必须额外写入 `project.context.denied` 子动作（默认 riskLevel=medium，detail 中枚举被拒资源类与 reasonCode）—— 本条作为 P0-3 测试覆盖项的契约来源。
 5. **历史并行实现收口**：代码中存在的 `project.skill.binding.approved` / `project.skill.binding.rejected`（带 `project.` 前缀）应统一收口到本表第 13/14 项的命名，避免双轨命名造成审计检索断链。

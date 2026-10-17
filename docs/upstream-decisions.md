@@ -833,3 +833,102 @@
 - **决策跟踪 2026-09-29（统一结果对话框）**：四入口输出集中到一个结果交付对话框（用户拍板「快速判优/抽卡/继续优化/保存发布」）——① `createStudioPromptRun` 返回 `jobs`（无脚本链路统一上下文）；② [result-dialog.tsx 全量重写](apps/web/src/components/studio/result-dialog.tsx)：脚本链路按 scriptId 轮询 / 无脚本按 jobIds 轮询，按镜头分组网格（多变量标注「点击抽卡」），抽卡=点击选中（每镜头一选、默认自动选首个成功品、紫环高亮），卡片级预览/收藏（DB）/下载，底部「调整重现/换个再来/重新生成失败/采纳战役/保存到发布中心(N)」；③ 保存发布 scriptless 分支自动补工作区默认 BrandKit（过品牌门禁）+ 过滤已归档死链资产（E2E 实证：门禁全过 → DRAFT → PUBLISH_REVIEW 审批提交 → 按钮转「已提交审批·点击打包」）；④ {+} 生成 tab 增「在结果对话框查看」入口（onOpenResults 属性链）。复用：publishing 三步流（创建/审批/导出）、media-favorites、generation-jobs 轮询；UIRR 结论 L5 复用为主，无新增第三套聚合。
 
 - **决策跟踪 2026-09-30（消耗独立核算 · RMB 现金透明化）**：用户拍板（汇率 7.2 / 损耗 20% / 仅透明展示不含余额扣减）——① 🆕 `lib/studio-billing.ts` 计价单源：结算单价 = 目录 officialPriceUsd × 汇率 × (1+20% 损耗)，STUDIO_USD_TO_CNY/STUDIO_OVERHEAD_RATE env 覆盖（服务端），`formatCny` 统一口径；② GenerationJob.inputSnapshot.billing 冻结快照（fxRate/overheadRate/unitOfficialUsd/unitCny/count/totalCny，写后禁 update），落库 USD 基准与预算熔断零改动，RMB 全部换算派生（历史任务 cnyFromUsdBase 回补）；③ 展示四层：Command Bar 模型选择器（积分口径→¥单价/张·条 + 含 20% 损耗标注）、复刻弹窗数量区（¥单价·本次小计）、病毒/链接弹窗 Step2 单价说明、统一结果对话框（生成前预估 = 分镜×数量×单价；生成后实际消耗徽章 = ΣactualCost 换算）；④ 🆕 `/api/growth/studio/billing/summary`（快照优先/USD 回补、按模型/入口/月份聚合 + 计价参数披露）+ 项目管理第四页签「消耗核算」（KPI/分布/月度/流水 50 条）；⑤ 生成队列/监测/项目列表成本列全部 ¥ 化。复用：studio-models 目录价唯一真源、GenerationJob 快照机制、项目管理页签架构、监测/项目聚合骨架；UIRR 结论 L5 复用为主 + 计价单源/summary/核算页签（纯站内展示层）。测试：billing 7 + summary 3 + orchestrator billing 快照断言；门禁 vitest 715+、typecheck 0、lint 0；E2E 实证模型选择器 ¥1.64/0.95/0.43/1.21（公式精确）、核算页签 KPI ¥15.55（含历史回补）与流水、复刻弹窗「¥1.64/张·本次 ¥1.64」。
+
+## #021 | 2026-10-15 | 项目空间多用户协作 + 多 Agent 群聊讨论（防死亡螺旋）
+
+- **触发需求**：客户端需求——/projects 每个沙盒项目内实现多用户协作（被拉入用户仅可见本项目，防跨项目数据泄密），左侧栏历史对话上方增加成员头像条（随时增删），除真人外可拉智能体参与项目讨论与任务执行；多 Agent 并行讨论必须防「定角色讨论死亡螺旋」。
+
+- **上游版本**：OpenClaw Gateway `2026.6.11`（🔴 冻结）/ hermes-agent `v0.21.0`（🟢 选点冻结）。复用既有：`WorkspaceMember + workspace-member-service`（成员管理范式）、`dispatchTaskFromChat` + `executeAgentAction`（任务指派既有链路，M3 复用不新建派发通道）、`AgentMessage` 契约（broadcast + human 角色预留，发言免新表）、`emitEvent`（进程内事件广播）、`callLlmText + selectModel`（发言与纪要的模型路由）、`budgetGuard`/kernel「>4 subAgent 需 L3」卡点（闸位对齐）、`event-emitter` SSE 订阅模式。
+
+- **审查结论**：UIRR 1-4 层无项目级成员/隔离/群聊讨论承载——Industry Pack manifest 资产清单无成员模型；Harness 治理对象无项目域成员对象；OpenClaw 上游无项目隔离概念（channel 级租户模型）；Hermes 上游 session 无项目归属与多发送者消息模型。`OrchestrationSession` 是工作流内编排原语（subAgent 派发后合并，无多轮对话语义），不适合直接改造为「群聊讨论」——否则违反 §12.2.3（新增第三套语义）。故成员/隔离/讨论引擎走自研，聊天主链路（/api/chat + Context Capsule 注入）与任务派发全部复用。
+
+- **兜底方案**：🆕 ① `ProjectMember` 模型（USER/AGENT 统一成员表 + 项目级 OWNER/MEMBER/VIEWER 角色，partial unique 双约束）；② `project-access.ts` 统一门禁（`assertProjectAccess`/`resolveProjectAccess`，非成员 404 防枚举，workspace ADMIN/OWNER 豁免，dev DEV_BYPASS 兜底）覆盖全部 18 个查询点（list/archived/detail/8 子路由/workflow-runs/activity/events/receipts/chat 注入/conversations 列表与详情/消息追加）；③ `ConversationMessage` 发送者归属字段（senderUserId/senderAgentId/senderName 快照）；④ `ProjectDiscussionSession` 讨论状态机 + 十道闸防螺旋（结构性无链式触发：仅真人点火讨论循环，agent 发言永不作为触发输入；轮次上限 6/顺序发言/会话级 DB 互斥/token 预算/轮间冷却/trigram 相似度收敛检测/15min 超时双保险/纪要唯一结论出口/人工熔断/≤4 agent 人数硬限）；⑤ `EventTypeSchema` 扩展 `session.utterance` 事件族（契约层唯一变更）。
+
+- **退出条件**：hermes-agent 上游若在 session 模型中原生提供「项目级成员 + 多参与者会话 + 发言轮次治理」（当前 roadmap 无迹象），应评审切换回上游实现；OpenClaw 冻结解除后 channel 模型若支持项目域隔离，同评审。每 6 个月 review 一次。
+
+- **决策人**：Workspace OWNER（2026-10-15 实施计划批准，含存量迁移策略 A / 邀请范围 A / 推送节奏 A 三个决策点）
+
+- **决策跟踪**：M1-M5 全量回归（隔离红线 23 用例 + 防螺旋专项 15 用例 + 存量回填幂等验证）；AGENTS.md §6.2.1 注册表 15-21 号动作随首个 PR 补登；每 6 个月 review 一次。
+
+## #022 | 2026-10-15 | 多 Agent 讨论引擎协作模式升级（ClawHub / GitHub 多 Agent 协作技能调研落地）
+
+- **触发需求**：用户要求在 ClawHub（clawhub.ai/skills）与 GitHub 调研多 Agent 协作/讨论类 Skill，对讨论引擎做全面优化。
+
+- **调研来源与结论**：
+  - ClawHub [Clawflow](https://clawhub.ai/srikanth235/skills/clawflow)：多 OpenClaw Agent 任务编排——星型+递归 DAG、顺序收敛、workspace 隔离、mailbox 审计。其拓扑与收敛方式与本项目既有「顺序发言制 + 会话级互斥」一致（验证现架构正确），无需引入其 CLI 编排（那是运维任务域，非决策讨论域）。
+  - GitHub [Multi-Agents-Debate（MAD, Liang et al. 2023）](https://github.com/Skytliang/Multi-Agents-Debate)：正方/反方/judge 三方 tit-for-tat 辩论，judge 终审；对抗视角互为外部反馈，防自反思思想退化（DoT）。
+  - ICML 2024 [Should we be going MAD?](https://raw.githubusercontent.com/mlresearch/v235/main/assets/smit24a/smit24a.pdf)：稀疏通信拓扑（顺序）优于全互联；「devil 先于 judge 发言会导致 judge 退化」——故本项目质疑者只参与讨论轮、judge（总结人）独立终审的结构符合该结论。
+  - [The Council](https://github.com/dubs3c/council)：多 persona 辩论至共识——persona 已有（Agent 岗位/canDo）。
+  - 启示：本项目引擎已具备顺序拓扑/异构模型/接地上下文/终止条件；缺口为「对抗角色」与「轮次议程」。
+
+- **审查结论**：外部 Skill 均不可直接集成（Clawflow 依赖 OpenClaw CLI 运维编排、MAD 为 Python 研究框架），但其协作模式可提炼为提示词与调度层升级，属「模式借鉴、自研落地」，非新增依赖，不触 §12.2.3 三套并行红线（编排仍走现有讨论引擎单源）。
+
+- **兜底方案**：🆕 ① 质疑者（Devil's Advocate）角色：发起时可指定一名参与者专职挑战共识/找风险反例（session.devilAdvocateAgentId，发言带「·质疑」徽标），对齐 MAD 反方与 DEBATE 评估的 devil 概念；② 轮次议程 roundAgenda()：立场陈述→交叉回应→方案融合→查漏补缺，消除各轮同质发言；③ 结构化发言契约：【观点】【依据】【回应】【建议】文字标签（质疑者：【质疑】【风险/反例】【最小安全方案】），提升可解析性与报告质量。十道闸全部不受影响（质疑者仍在顺序调度与轮次/预算/熔断约束内）。
+
+- **退出条件**：若上游 OpenClaw 冻结解除并原生提供多 Agent 辩论编排原语，重新评审迁移；每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-15 发起调研指令）
+
+- **决策跟踪**：新增测试（议程分段/质疑者校验与落库）；tsc + 21 讨论测试全绿后落地。
+## #023 | 2026-10-15 | 「4+X 数字员工」企业定制诊断罗盘工作台（/diagnosis 纯前端问卷 + 测算 + LLM 方案生成）
+
+- **触发需求**：为金牌销售顾问构建香港现场（iPad）使用的定制诊断问卷页面 —— 5 步向导问卷（⚡8分钟/🔍30分钟双模式）、三本账 HK$ ROI 实时测算、4+X 排兵布阵推导、LLM《90天落地方案》流式生成与「五拿」立项签核单。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 2026.6.11 / hermes-agent v0.21.0 均无「销售诊断问卷/ROI 测算」等价物）。
+
+- **审查结论**：UIRR 1-4 层无等价能力——Industry Pack manifest 资产清单无问卷/测算页形态；Harness 治理对象不动（本工具只读、零库表写入）；OpenClaw / Hermes 上游无销售诊断域接口。第 5 层全部命中复用：LLM 流式走 `llm-provider.openChatStream` + `resolveLlmProvider`（零新 LLM 客户端）、认证走 `buildWorkspaceContext`、限流走 `rateLimit`、Markdown 渲染复用 `MarkdownRenderer`、UI 全部复用 shadcn/ui 与 PageHeader、i18n 走 next-intl 三语文件。仅第 6 层自研问卷业务本体（40 题题库 / ROI 口径纯函数 / 排兵布阵推导 / 本地降级模板），属纯业务新增，不触 §12.2.3 三套并行红线。
+
+- **兜底方案**：🆕 `lib/diagnosis/*`（types / questions / roi / battle-map / demo-data / fallback-plan 纯函数层）+ `app/(workspace)/diagnosis/*`（页面与 7 个组件）+ `/api/diagnosis/generate-plan`（SSE 流式路由，LLM 不可用时 503 + 三段式降级说明，前端切换本地模板立即生成）。
+
+- **退出条件**：无上游等价物可退出；若后续 Industry Pack 演进提供「问卷/测算资产」注入形态，可将题库迁移为 pack 资产。每 6 个月 review 一次。
+
+- **决策人**：Workspace OWNER（2026-10-15 需求指令）
+
+- **决策跟踪**：19 个单测（15 lib + 4 API 契约）守护三本账公式口径与题库结构；tsc / eslint 全绿。
+
+## #023 | 2026-10-15 | 蜂群协作 v2：Queen 分解/记忆沉淀/共识投票/信息素调度（ruflo 机制二次移植落地）
+
+- **触发需求**：#022 调研后的落地批准（Workspace OWNER 选择全量 P1-P4 + 结论沉淀为项目记忆）。
+
+- **兜底方案**：🆕 ① Queen 预备简报（queen-coordinator analyzeTask/decompose 思想）：发起后一次 LLM 调用生成议题分解与每 agent 差异化专责视角（【名字】分段协议），注入各 agent 提示词；② 讨论报告沉淀为项目记忆（Memory.source=project-discussion，supersedes 作废式：新报告写入前旧报告 status→archived，对齐 TieredMemoryStore），发起新讨论时自动检索注入「历史决议（勿重复论证）」；③ 共识投票（hive-mind_consensus 去密码学化）：报告生成后逐参与者投认同度+分歧点（复用独立模型+思考流），平均认同度 <60% 标记「需群主裁决」，投票消息落会话；④ 贡献档案 + 智能组队（APSC 信息素思想）：ProjectMember.discussionStats 累积每 agent 发言三因子分（结构/新颖/长度）的 EMA，发起弹窗按 EMA 排序并给 ⭐ 推荐；⑤ 行动清单转任务：报告「下一步行动计划」前端宽松解析→勾选编辑→批量 POST /api/tasks。
+
+- **退出条件**：同 #022。每 6 个月 review。
+
+- **决策跟踪**：迁移 20261016090000（dev/test 已应用）；新增 9 项测试（Queen 解析/投票解析/共识聚合/记忆作废/EMA），56 讨论相关测试全绿。
+## #024 | 2026-10-16 | 全球企业 AI 诊断罗盘 V2.0（四国基线 / 香港 Top 20 行业 / 三大套餐 / 知识库 ETL 工程）
+
+- **触发需求**：在诊断罗盘 V1（#023）基础上升级 —— 大模型锐度（🇭🇰🇨🇳🇺🇸🇬🇧 四国商业与治理边界基线）、行业深度（香港 Top 20 行业业态字典 + 各国 Top 10）、数据宽度（三大套餐：4+X 业务增长包 / 6+X 全域企管包 / 企业 AI 知识库与知识图谱 RAG+Graph 基建包）。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 / hermes-agent 均无跨国销售诊断问卷与 ETL 成本测算等价物）。
+
+- **审查结论**：UIRR 1-4 层无等价能力。第 5 层全部命中复用：契约层扩展 `@orrix/agent-os/event-contracts`（compass-v2-schema，复用 survey-submission 子 schema 单源）；LLM 继续走 `llm-provider.openChatStream` + `resolveLlmProvider`；认证 `buildWorkspaceContext`、限流 `rateLimit`、Markdown `MarkdownRenderer`（分块防抖渲染管线）不变。第 6 层仅自研业务本体：四国基线常量层、知识库 ETL 估算纯函数、跨国 ROI 引擎、HR/财务扩展题库、Fallback Rule Engine（compass-fallback-plan，≤100ms 出全文）。
+
+- **兜底方案**：🆕 `packages/agent-os/src/event-contracts/compass-v2-schema.ts`（CompassSubmissionSchema：country/packageMode/industryId/七大模块答案组/knowledgePipeline/五拿扩展）；`apps/web/src/lib/compass/*`（country-industry-const / knowledge-etl / roi-engine / battle-map / extended-questions / compass-draft / compass-fallback-plan / demo-presets）；`lib/server/compass-proposal-engine.ts`（LLM 编排 + 降级引擎）；`/diagnosis` 原位升级（`/settings/custom-survey` 设重定向兼容入口）。
+
+- **退出条件**：无上游等价物可退出；若未来 Industry Pack 提供「跨国基线/行业字典」资产注入形态，可将常量层迁移为 pack 资产。每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-16 升级指令）
+
+- **决策跟踪**：28 个单测（7 题库结构 + 16 compass 纯函数含 ≤100ms 红线与四国样板契约校验 + 5 API 契约）；tsc / eslint 全绿。
+
+## #024 | 2026-10-16 | 聊天蜂群（ruflo 融合 /workspace/chat）：任务式蜂群直答 + 记忆闭环 + 预算护栏
+
+- **触发需求**：用户指令——把 ruflo 优势融合进主对话框增强解题能力，先审查底层出计划确认后执行（三决策按推荐：任务式/显式开关/智能推荐可改）。
+
+- **审查结论**：蜂群引擎已存在但锁定项目空间（projectId 强绑定）；聊天已有 fire-and-forget+回流范式可复用；web 聊天此前不注入任何记忆块（retrieveMemoryContext 结果被丢弃）；/api/orchestration 为无执行器空壳。故以讨论引擎为蓝本新建 workspace 级 chat-swarm-service（UIRR L5 复用 + L6 自研，未引入外部依赖）。
+
+- **兜底方案**：🆕 ① ChatSwarmRun 模型 + chat-swarm-service：Queen 分解（含 Z.AI 空返回 deepseek 兜底）→ 2-4 Agent 并行子任务（每人独立模型强制异构、实时思考流 JSON map、三级语言兜底、结构化输出契约）→ 六节融合报告 → 共识投票（低共识标记）→ 记忆沉淀（source=chat-swarm，supersedes 归档）；闸位对齐讨论引擎（≤4 Agent/80k token 预算/8min 超时/人工熔断/无链式触发）。② 路由 /api/swarm/{start,recommend,[id],[id]/conclude}。③ 前端：CommandBox 蜂群开关（克隆 deepMode 模式）→ SwarmSetupDialog（Queen 推荐+⭐EMA+独立模型下拉+全自动选项）→ ChatSwarmPanel（相位横幅+并行思考卡+熔断，2s 轮询回流 revealMessage）；useChat.additive 新增 ensureConversation（不动既有签名）。④ M2 修复：项目聊天注入最新讨论报告「历史决议」（chat-route-service projectId 分支 systemContextAppend）。⑤ M3/M4：budgetGuard(real_llm_call) 派发前拦截；推荐 EMA 聚合 chat-swarm agentScores + 项目讨论档案；agentScores 随 run 落库。
+
+- **退出条件**：同 #022/#023。每 6 个月 review。
+
+- **决策跟踪**：10 项单测全绿（选人校验/预算拦截/状态形状/熔断权限）+ tsc 零错误；E2E 真实验证：3/3 子任务成功（DeepSeek V4 Pro/GLM 5.3/Kimi K3 三模型异构）、2234 字六节报告、共识投票 83%、记忆 active:2278 字沉淀、agentScores 0.9×3 落库；多发送者消息在 /workspace/chat 渲染验证通过。迁移 20261016100000（dev/test 已应用）。
+
+## #024 补录 | 2026-10-16 | 聊天多智能体协作产品化四项改造
+
+- **触发需求**：用户四项指令——①移除对话框蜂群按钮（降低使用门槛，系统全自动识别）；②对话/报告不出现「蜂群」二字与模型名（用 🐝 图标）；③用户指定智能体最高优先级，未指定时系统自动判断介入；④报告须含图表（柱/饼/折线）非纯文本。
+
+- **兜底方案**：① 移除 CommandBox 蜂群按钮与 SwarmSetupDialog（page-client 删全部手动状态），新增 POST /api/swarm/should（shouldAutoSwarm 纯规则零 LLM：强关键词/多问句结构/长文本+泛分析词三档命中；排除词防误触发），handleSend 开头调用，fail-open 回退普通对话；② 全部用户可见文案净化（sanitizeSwarmCopy 确定性替换「蜂群→多智能体协同」+模型名正则清除，四个落库点统一包裹；子任务/报告提示词加用词红线）；③ resolveParticipants 混合模式：指定 1 个 agent → 居首（任综合报告人）+ 自动补齐异构席位；④ 报告提示词加「图表指令块为合格线」+ extractChartBlocks 服务端兜底（无图自动补抽取轮，JSON 校验后采用）；前端 ChartRichContent（recharts 柱/饼/折线 + Markdown 分段渲染）挂 conversation-area assistant 分支（hasChartBlocks 分流，不影响既有渲染）。
+
+- **退出条件**：同 #024。每 6 个月 review。
+
+- **决策跟踪**：shouldAutoSwarm 6 用例 + 混合参与者用例全绿（16/16）；tsc 零错误；E2E：复杂问题无操作自动介入（🐝横幅+4智能体并行思考卡）、报告含 2 个 chart 块、DOM 验证 5 recharts SVG / 13 柱形 / 2 饼图扇区渲染成功。

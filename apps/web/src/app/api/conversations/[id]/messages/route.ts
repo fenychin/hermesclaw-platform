@@ -5,6 +5,7 @@ import { ConversationMessageSchema, validateBody } from "@/lib/server/validators
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { auditedWrite } from "@/lib/server/audited-write"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id: conversationId } = await params
@@ -17,17 +18,45 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (parsed instanceof Response) return parsed
     const body = parsed
 
+    // 2026-10-15 项目多用户协作：创建者本人，或项目共享会话的项目成员（MEMBER 可写）
     const conversation = await prisma.conversation.findFirst({
-      where: { id: conversationId, workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) },
+      where: { id: conversationId, workspaceId: ctx.workspaceId },
     })
     if (!conversation) return errorResponse("对话不存在或无权访问", 404)
+    const isCreator = conversation.userId !== null && conversation.userId === ctx.userId
+    if (!isCreator) {
+      if (!conversation.projectId || !ctx.userId) return errorResponse("对话不存在或无权访问", 404)
+      const membership = await prisma.projectMember.findUnique({
+        where: { projectId_userId: { projectId: conversation.projectId, userId: ctx.userId } },
+        select: { role: true },
+      })
+      if (!membership || membership.role === "VIEWER") return errorResponse("对话不存在或无权访问", 404)
+    }
+
+    // 发送者归属：user 消息由服务端派生（不信任客户端）；assistant 消息可选携带 agentId（校验归属 workspace）
+    let senderUserId: string | null = null
+    let senderName: string | null = null
+    let senderAgentId: string | null = null
+    if (body.role === "user") {
+      senderUserId = ctx.userId ?? null
+      if (ctx.userId) {
+        const me = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } })
+        senderName = me?.name ?? null
+      }
+    } else if (body.senderAgentId) {
+      const agent = await prisma.agent.findFirst({
+        where: { id: body.senderAgentId, workspaceId: ctx.workspaceId },
+        select: { id: true, name: true },
+      })
+      if (agent) { senderAgentId = agent.id; senderName = agent.name }
+    }
 
     const messageId = crypto.randomUUID()
     const actor = await actorFromSession()
     const message = await auditedWrite(
       {
         actor,
-        action: "conversation.message",
+        action: AuditAction.CONVERSATION_MESSAGE,
         targetType: "conversation",
         targetId: conversationId,
         riskLevel: "low",
@@ -44,6 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             conversationId,
             role: body.role,
             content: body.content,
+            senderUserId,
+            senderAgentId,
+            senderName,
             taskId: body.taskId ?? null,
             workflowRunId: body.workflowRunId ?? null,
             traceId: body.traceId ?? null,

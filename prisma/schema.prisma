@@ -50,56 +50,59 @@ model Workspace {
   projects  Project[]
 
   // Stage 1 P0 反向关系：邀约治理对象
-  inviteCampaigns      InviteCampaign[]
-  budgetPolicies       BudgetPolicy[]
-  testerBindings       TesterWorkspaceBinding[]
-  onboardingOutboxes   InviteOnboardingOutbox[]
-  emailOutboxes        InviteEmailOutbox[]
-  recipientBatches     InviteRecipientBatch[]
-  memories             Memory[]
-  memoryRevisions      MemoryRevision[]
-  memoryAccessLogs     MemoryAccessLog[]
-  knowledgeGaps        KnowledgeGap[]
-  connectors           Connector[]
-  skills               Skill[]
-  harnessProposals     HarnessProposal[]
-  conversations        Conversation[]
-  conversationMessages ConversationMessage[]
-  auditLogs            AuditLog[]
-  inquiries            Inquiry[]
-  marketIntelligences  MarketIntelligence[]
-  quotations           Quotation[]
-  exchangeRates        ExchangeRate[]
-  evolutionLogs        EvolutionLog[]
-  toolRegistries       ToolRegistry[]
-  toolGrants           ToolGrant[]
-  workflows            Workflow[]
-  workflowRuns         WorkflowRun[]
-  workflowNodeRuns     WorkflowNodeRun[]
-  stepRuns             StepRun[]
-  tasks                Task[]
-  userSchedules        UserSchedule[]
-  reports              Report[]
-  settings             WorkspaceSettings?
-  skillBindings        SkillBinding[]
-  fileRecords          FileRecord[]
-  searchTasks          SearchTask[]
-  searchReports        SearchReport[]
-  searchCacheEntries   SearchCacheEntry[]
-  browserProfiles      BrowserProfile[]
-  runtimePools         RuntimePool[]
-  runtimeInstances     RuntimeInstance[]
-  runtimeLeases        RuntimeLease[]
-  runtimeBindings      RuntimeBinding[]
-  runtimeHeartbeats    RuntimeHeartbeat[]
-  runtimeIncidents     RuntimeIncident[]
-  cognitiveSessions    HermesCognitiveSession[]
-  deliverySessions     OpenClawDeliverySession[]
-  workflowSessions     WorkflowSession[]
-  learnedSkillDrafts   LearnedSkillDraft[]
-  answerSnapshots      AnswerSnapshot[]
-  researchRenderCache  ResearchRenderCache[]
-  cronContinuitySnapshots CronContinuitySnapshot[]
+  inviteCampaigns           InviteCampaign[]
+  budgetPolicies            BudgetPolicy[]
+  testerBindings            TesterWorkspaceBinding[]
+  onboardingOutboxes        InviteOnboardingOutbox[]
+  emailOutboxes             InviteEmailOutbox[]
+  recipientBatches          InviteRecipientBatch[]
+  memories                  Memory[]
+  memoryRevisions           MemoryRevision[]
+  memoryAccessLogs          MemoryAccessLog[]
+  knowledgeGaps             KnowledgeGap[]
+  connectors                Connector[]
+  skills                    Skill[]
+  harnessProposals          HarnessProposal[]
+  conversations             Conversation[]
+  conversationMessages      ConversationMessage[]
+  auditLogs                 AuditLog[]
+  inquiries                 Inquiry[]
+  marketIntelligences       MarketIntelligence[]
+  quotations                Quotation[]
+  exchangeRates             ExchangeRate[]
+  evolutionLogs             EvolutionLog[]
+  toolRegistries            ToolRegistry[]
+  toolGrants                ToolGrant[]
+  workflows                 Workflow[]
+  workflowRuns              WorkflowRun[]
+  workflowNodeRuns          WorkflowNodeRun[]
+  stepRuns                  StepRun[]
+  tasks                     Task[]
+  userSchedules             UserSchedule[]
+  reports                   Report[]
+  settings                  WorkspaceSettings?
+  skillBindings             SkillBinding[]
+  fileRecords               FileRecord[]
+  searchTasks               SearchTask[]
+  searchReports             SearchReport[]
+  searchCacheEntries        SearchCacheEntry[]
+  browserProfiles           BrowserProfile[]
+  runtimePools              RuntimePool[]
+  runtimeInstances          RuntimeInstance[]
+  runtimeLeases             RuntimeLease[]
+  runtimeBindings           RuntimeBinding[]
+  runtimeHeartbeats         RuntimeHeartbeat[]
+  runtimeIncidents          RuntimeIncident[]
+  cognitiveSessions         HermesCognitiveSession[]
+  deliverySessions          OpenClawDeliverySession[]
+  workflowSessions          WorkflowSession[]
+  learnedSkillDrafts        LearnedSkillDraft[]
+  answerSnapshots           AnswerSnapshot[]
+  researchRenderCache       ResearchRenderCache[]
+  cronContinuitySnapshots   CronContinuitySnapshot[]
+  projectMembers            ProjectMember[]
+  projectDiscussionSessions ProjectDiscussionSession[]
+  chatSwarmRuns             ChatSwarmRun[]
 
   @@index([kind])
 }
@@ -166,6 +169,8 @@ model User {
   accounts             Account[]
   sessions             Session[]
   workspaceMemberships WorkspaceMember[]
+  /// 用户参与的项目空间成员记录（2026-10-15 项目多用户协作）
+  projectMemberships   ProjectMember[]
 }
 
 model Account {
@@ -207,30 +212,32 @@ model Session {
 //   2. 规范化 category 存储，以便快速区分外贸专属岗位 ('foreign-trade' / 'trade') 和通用智能体。
 // ============================================================
 model Agent {
-  id               String         @id
-  workspaceId      String
-  workspace        Workspace      @relation(fields: [workspaceId], references: [id])
-  name             String
-  role             String
-  description      String
-  status           String         @default("idle")
-  source           String         @default("custom")
-  category         String // JSON 数组
-  bindSkills       String // JSON 数组
-  bindConnectors   String // JSON 数组
-  memoryPermission String         @default("read")
-  harnessVersion   String         @default("v1.0.0")
-  automationLevel  String         @default("L2") // 自动化授权等级（AGENTS.md §4.7）：L1/L2/L3/L4
-  canDo            String // JSON 数组
-  cannotDo         String // JSON 数组
-  statsJson        String // JSON 对象
-  lastActive       String?
-  industryId       String?
-  templateId       String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  runLogs          AgentLog[]
-  skillBindings    SkillBinding[]
+  id                 String          @id
+  workspaceId        String
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  name               String
+  role               String
+  description        String
+  status             String          @default("idle")
+  source             String          @default("custom")
+  category           String // JSON 数组
+  bindSkills         String // JSON 数组
+  bindConnectors     String // JSON 数组
+  memoryPermission   String          @default("read")
+  harnessVersion     String          @default("v1.0.0")
+  automationLevel    String          @default("L2") // 自动化授权等级（AGENTS.md §4.7）：L1/L2/L3/L4
+  canDo              String // JSON 数组
+  cannotDo           String // JSON 数组
+  statsJson          String // JSON 对象
+  lastActive         String?
+  industryId         String?
+  templateId         String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  runLogs            AgentLog[]
+  skillBindings      SkillBinding[]
+  /// 智能体参与的项目空间成员记录（2026-10-15 多 Agent 协作）
+  projectMemberships ProjectMember[]
 
   // B16 修复（2026-07-19，审查报告 §六 P2-B16）：v3.5 治理派生字段落库
   // 此前由前端 types/agent.ts 声明但无 Prisma 列，导致 agent-serializer
@@ -314,34 +321,38 @@ model ReasoningTrace {
 // 项目空间
 // ============================================================
 model Project {
-  id            String                @id
-  workspaceId   String
-  workspace     Workspace             @relation(fields: [workspaceId], references: [id])
-  name          String
-  type          String
-  status        String                @default("active")
-  owner         String
-  relatedClient String?
-  country       String?
-  productLine   String?
-  activeAgents  String // JSON 数组
-  riskPoints    String // JSON 数组
-  nextActions   String // JSON 数组
-  tags          String // JSON 数组
+  id                 String                     @id
+  workspaceId        String
+  workspace          Workspace                  @relation(fields: [workspaceId], references: [id])
+  name               String
+  type               String
+  status             String                     @default("active")
+  owner              String
+  relatedClient      String?
+  country            String?
+  productLine        String?
+  activeAgents       String // JSON 数组
+  riskPoints         String // JSON 数组
+  nextActions        String // JSON 数组
+  tags               String // JSON 数组
   /// 软删除标记（R-03：统一软删除策略，遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
-  deletedAt     DateTime?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  memories      Memory[]
-  tasks         Task[]
+  deletedAt          DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  memories           Memory[]
+  tasks              Task[]
   /// 项目指令（R-05a：原 contextPolicy，重命名为 instruction 消除 Policy 后缀混淆）
-  instruction   ProjectInstruction?
-  projectFiles  FileRecord[]
-  skillBindings ProjectSkillBinding[]
+  instruction        ProjectInstruction?
+  projectFiles       FileRecord[]
+  skillBindings      ProjectSkillBinding[]
   /// 优先连接（R-05a：原 connectors，重命名为 priorityLinks 消除与系统级 Connector 混淆）
-  priorityLinks ProjectPriorityLink[]
+  priorityLinks      ProjectPriorityLink[]
   /// 项目关联工作流运行（R-02：显式外键，消除 inputContext JSON 路径弱关联）
-  workflowRuns  WorkflowRun[]
+  workflowRuns       WorkflowRun[]
+  /// 项目成员（真人 + 智能体，2026-10-15 多用户协作）
+  members            ProjectMember[]
+  /// 项目讨论会话
+  discussionSessions ProjectDiscussionSession[]
 
   @@index([workspaceId])
   @@index([status])
@@ -476,6 +487,135 @@ model ProjectPriorityLink {
   @@index([projectId])
   @@index([workspaceId])
   @@index([deletedAt])
+}
+
+/// 项目空间成员（2026-10-15 项目多用户协作）
+/// —— 统一承载真人用户（memberType=USER）与智能体（memberType=AGENT）两类参与者。
+/// —— 数据隔离红线：普通 MEMBER/VIEWER 仅可见自己被拉入的项目；workspace ADMIN/OWNER 豁免。
+/// —— role 语义：OWNER=群主（成员增删 + 任务指派 + 讨论熔断），MEMBER=可协作，VIEWER=只读。
+/// —— 移除策略：物理删除 + 审计留痕（对齐 workspace-member-service 范式，审计日志为唯一追溯源）。
+model ProjectMember {
+  id              String    @id @default(cuid())
+  projectId       String
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// USER = 真人用户（userId 必填）| AGENT = 智能体（agentId 必填）
+  memberType      String    @default("USER")
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId         String?
+  agent           Agent?    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  /// OWNER | MEMBER | VIEWER（项目级角色，独立于 workspace 角色）
+  role            String    @default("MEMBER")
+  /// 添加人（用户邮箱或 "system"）
+  addedBy         String    @default("system")
+  /// 讨论贡献档案（JSON：{ema, discussions, updatedAt}，ruflo APSC 信息素思想，2026-10-15）
+  discussionStats String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  /// USER 行以 (projectId, userId) 唯一；AGENT 行以 (projectId, agentId) 唯一。
+  /// 单列恒为 null（Postgres NULL 不参与唯一约束），两约束互不干扰。
+  @@unique([projectId, userId])
+  @@unique([projectId, agentId])
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([agentId])
+}
+
+/// 项目讨论会话（2026-10-15 多 Agent 群聊讨论 + 死亡螺旋防护）
+/// —— 仅真人可发起；同一项目同时仅允许一个 running 会话（partial unique index 由 migration 创建）。
+/// —— 发言记录复用 AgentMessage 表（契约已支持 broadcast + human 角色），本表为调度与收敛状态机。
+model ProjectDiscussionSession {
+  id                    String    @id @default(cuid())
+  sessionId             String    @unique
+  projectId             String
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId           String
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 讨论话题
+  topic                 String    @db.Text
+  /// running | concluded | aborted | timeout
+  status                String    @default("running")
+  /// 当前轮次（0 起计，每轮每 agent 限 1 条发言）
+  roundCount            Int       @default(0)
+  /// 轮次硬上限（防死亡螺旋闸 #2）
+  maxRounds             Int       @default(6)
+  /// 参与智能体 id 列表（JSON 数组）
+  participantAgentIds   String // JSON 数组
+  /// 投影目标项目共享会话（发言以 ConversationMessage 落库供前端渲染）
+  conversationId        String?
+  /// 本会话累计消耗 token（budgetGuard 预算闸 #5）
+  tokenBudgetUsed       Int       @default(0)
+  /// 收敛纪要（闸 #9：收敛时由调度器生成，作为唯一结论出口）
+  conclusionSummary     String?   @db.Text
+  /// 发起人 userId
+  startedBy             String
+  startedAt             DateTime  @default(now())
+  concludedAt           DateTime?
+  /// aborted/timeout/concluded 的原因摘要
+  endReason             String?
+  /// 当前正在发言的智能体（流式状态展示；发言落库后清空，2026-10-15）
+  currentSpeakerAgentId String?
+  /// 各参与智能体的独立模型分配（JSON：{agentId: {provider, model}}，避免观点同质化，2026-10-15）
+  participantModels     String?
+  /// 当前发言的实时思考过程（流式展示用瞬态字段，发言落库后清空，2026-10-15）
+  currentThinking       String?   @db.Text
+  /// 质疑者（魔鬼代言人）智能体：挑战共识、专找风险与反例（MAD 对抗机制，2026-10-15 调研引入）
+  devilAdvocateAgentId  String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([projectId, status])
+  @@index([workspaceId])
+  @@index([startedAt])
+}
+
+/// 聊天蜂群执行（2026-10-16 ruflo 蜂群融合 /workspace/chat：任务式蜂群）
+/// —— Queen 分解 → 多 Agent 并行子任务 → 融合报告 → 共识投票（十道闸同讨论引擎）
+/// —— workspace 级（不绑项目）；发言/报告/投票以多发送者消息落入 conversation 供复盘
+model ChatSwarmRun {
+  id                String    @id @default(cuid())
+  swarmId           String    @unique
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 承载会话（发起时前端传入，多发送者消息落此处）
+  conversationId    String?
+  /// 用户问题（蜂群任务主题）
+  topic             String    @db.Text
+  /// running | concluded | failed | timeout
+  status            String    @default("running")
+  /// queen | parallel | synthesis | vote | done（前端进度相位）
+  phase             String    @default("queen")
+  /// 参与智能体 id 列表（JSON 数组，2-4 个）
+  agentIds          String // JSON 数组
+  /// 各智能体独立模型分配（JSON：{agentId:{provider,model}}，强制异构）
+  participantModels String?
+  /// Queen 分解结果（JSON：{agentId: focus}）
+  queenBrief        String?
+  /// 各智能体实时思考过程（JSON：{agentId: text}，并行执行瞬态，完成后清空）
+  currentThinking   String?   @db.Text
+  /// 各智能体子任务输出（JSON：{agentId: {output, ok}}）
+  agentOutputs      String?
+  /// 各智能体贡献评分（JSON：{agentId: number}，M4 推荐聚合源）
+  agentScores       String?
+  /// 融合报告全文
+  report            String?   @db.Text
+  /// 共识投票结果（JSON：VoteResult[]）
+  votes             String?
+  /// token 预算消耗（闸#5）
+  tokenBudgetUsed   Int       @default(0)
+  /// 发起人 userId
+  startedBy         String
+  startedAt         DateTime  @default(now())
+  concludedAt       DateTime?
+  endReason         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([startedAt])
 }
 
 // ============================================================
@@ -810,6 +950,12 @@ model ConversationMessage {
   role           String // user | assistant
   content        String
   createdAt      DateTime     @default(now())
+  // 2026-10-15 项目多用户协作：发送者归属（软引用，不加外键，对齐 Conversation.userId 范式）
+  // senderUserId / senderAgentId 二选一；senderName 冗余快照供渲染（防改名/删除后历史断档）。
+  // 存量消息两字段为 null → 前端按会话创建者/助手渲染，行为不变。
+  senderUserId   String?
+  senderAgentId  String?
+  senderName     String?
   // Phase 1: 聊天消息 ↔ 任务/工作流/trace 可查询关联
   taskId         String?
   workflowRunId  String?
@@ -1465,11 +1611,11 @@ model ApprovalCheckpoint {
   //   旧数据为空时由 decide 路由回退反查 AuditLog.APPROVAL_REQUESTED）
   // reviewComment：决策评论（路由 comment 通道落列；CHANGES_REQUESTED 必填语义在服务层约束）
   // checklist：发布前检查清单快照（[{ key, label, status, detail? }]，三拦截机器执行结果）
-  entityType           String?
-  entityId             String?
-  requestedBy          String?
-  reviewComment        String?
-  checklist            Json?
+  entityType    String?
+  entityId      String?
+  requestedBy   String?
+  reviewComment String?
+  checklist     Json?
 
   /// M8 前置任务新增：Runtime 审批执行记录的反向关系。
   /// 与 RuntimeApprovalExecution.checkpoint 构成 1:1 外键约束，
@@ -2992,7 +3138,7 @@ model BrowserProfile {
   // 应用层不再持久化新的会话 cookie（对齐 creao/browser-use 隐私原则）
   encryptedCookies  String?
   // 旧 encryptedCookies 已注入 per-profile 专属容器的时间；null = 尚未迁移
-  cookieMigratedAt DateTime?
+  cookieMigratedAt  DateTime?
   status            String    @default("active") // active | disabled | rotated
   rotationHint      DateTime?
 
@@ -5236,15 +5382,15 @@ model McpHealthCheck {
 
 /// 渠道账号：一个 workspace 在一个渠道上的接入凭据（飞书自建应用/企微自建应用/Bot Token）
 model ImChannelAccount {
-  id          String   @id @default(cuid())
-  workspaceId String
-  channel     String // feishu | wecom | telegram | whatsapp | discord
-  displayName String? // 管理页展示名（如 "飞书外贸主应用"）
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  channel              String // feishu | wecom | telegram | whatsapp | discord
+  displayName          String? // 管理页展示名（如 "飞书外贸主应用"）
   /// 入站接入模式：webhook = 平台回调 Hermes 原生适配器（飞书/企微）；
   /// gateway_ws = 经 OpenClaw Gateway WebSocket 事件桥（telegram/whatsapp/discord）；
   /// gateway_cli = Gateway CLI 轮询（降级模式）
-  ingressMode String   @default("webhook")
-  enabled     Boolean  @default(true)
+  ingressMode          String    @default("webhook")
+  enabled              Boolean   @default(true)
   /// AES-256-GCM 加密的凭据 JSON（飞书: appId/appSecret/verificationToken；
   /// 企微: corpId/corpSecret/agentId；telegram: botToken；discord: botToken；whatsapp: phone）
   encryptedCredentials String
@@ -5337,32 +5483,32 @@ model ImInboundMessage {
 /// （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，
 /// zod 契约为唯一校验权威，DB 值与契约字面量严格一致）
 model CronContinuitySnapshot {
-  id           String              @id @default(cuid())
+  id              String    @id @default(cuid())
   /// 业务唯一 ID，前缀 ccs-（cron continuity snapshot），便于审计日志追溯
-  snapshotId   String              @unique
-  workspaceId  String
+  snapshotId      String    @unique
+  workspaceId     String
   /// 关联排程 ID（UserSchedule.id 或平台级 cron 标识；契约 IdSchema 宽松引用，不做 FK）
-  scheduleId   String
+  scheduleId      String
   /// 关联任务 ID（契约 taskId；同 scheduleId 宽松引用）
-  taskId       String
+  taskId          String
   /// 连续性状态机当前态（契约六态：scheduled | running | paused | completed | failed | handed-off）
-  state        String              @default("scheduled")
+  state           String    @default("scheduled")
   /// cron 表达式（契约上限 100 字符）
-  cronExpression String?
+  cronExpression  String?
   /// 下次触发时间（快照时点）
-  nextRunAt    DateTime?
+  nextRunAt       DateTime?
   /// 关联审批点/检查点 ID（acp- 前缀，契约正则约束）
-  checkpointId String?
+  checkpointId    String?
   /// 快照上下文载荷（契约 PayloadSchema 自由 record；写入前必经隐私 precheck 消毒）
-  contextPayload Json              @default(dbgenerated("'{}'"))
+  contextPayload  Json      @default(dbgenerated("'{}'"))
   /// 交接链指针：接管快照指向前驱快照的 snapshotId（空 = 链头）
-  lastReceiptId String?
+  lastReceiptId   String?
   /// 连续性备注（契约上限 1000 字符）
-  continuityNotes String?          @db.Text
+  continuityNotes String?   @db.Text
   /// 快照时点（契约 capturedAt）
-  capturedAt   DateTime            @default(now())
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  capturedAt      DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -5429,4 +5575,38 @@ model StudioTemplateStat {
   @@unique([workspaceId, templateId])
   @@index([workspaceId])
   @@map("studio_template_stats")
+}
+
+/// 全球诊断罗盘 V2 · 独立诊断方案库：现场生成的《90 天数字员工定制部署方案》即时落库，
+/// 供随时查阅 / 打印 PDF，避免重复生成浪费 Token（多租户按 workspaceId 隔离）
+model CompassProposal {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  /// 客户名称快照
+  clientName     String
+  /// 国家/地区（hk / cn / us / uk）
+  country        String
+  /// 套餐（growth_4x / enterprise_6x / knowledge_infra）
+  packageMode    String
+  industryId     String   @default("")
+  industryName   String   @default("")
+  /// 问卷模式（quick / deep）
+  surveyMode     String
+  /// 方案标题（客户 · 国家 · 套餐）
+  title          String
+  /// 方案全文（Markdown）
+  planMarkdown   String
+  /// 诊断载荷快照（CompassSubmission JSON，回溯与续诊用）
+  submissionJson String
+  /// 生成引擎（provider/model 或 fallback-rule-engine）
+  engine         String
+  /// 是否走了本地规则模板降级
+  fallbackUsed   Boolean  @default(false)
+  /// 推送为项目规则附件时归属的项目（可空 = 未挂接项目）
+  projectId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([projectId])
+  @@map("compass_proposals")
 }

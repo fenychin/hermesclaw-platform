@@ -222,6 +222,28 @@ export const AuditAction = {
   PROJECT_CREATED: "project.created",
   PROJECT_UPDATE: "project.update",
   PROJECT_DELETE: "project.delete",
+  // 历史裸字符串收拢（2026-10-15，§6.2.1 注册表补登随首个 PR）
+  PROJECT_SOFT_DELETED: "project.soft_deleted",
+  PROJECT_CONTEXT_UPDATED: "project.context.updated",
+  PROJECT_CONTEXT_INJECTED: "project.context.injected",
+  PROJECT_SKILL_BOUND: "project.skill.bound",
+  PROJECT_SKILL_UNBOUND: "project.skill.unbound",
+  PROJECT_SKILL_BINDING_APPROVED: "project.skill.binding.approved",
+  PROJECT_SKILL_BINDING_REJECTED: "project.skill.binding.rejected",
+  PROJECT_FILE_ADDED: "project.file.added",
+  PROJECT_FILE_REMOVED: "project.file.removed",
+  PROJECT_CONNECTOR_ADDED: "project.connector.added",
+  PROJECT_CONNECTOR_REMOVED: "project.connector.removed",
+  SKILL_BINDING_ROLLBACK: "skill.binding.rollback",
+  CHAT_PROJECT_ACCESS_DENIED: "chat.project.access_denied",
+  // 项目成员与讨论（2026-10-15 项目多用户协作）
+  PROJECT_MEMBER_BACKFILL: "project.member.backfill",
+  PROJECT_MEMBER_ADDED: "project.member.added",
+  PROJECT_MEMBER_REMOVED: "project.member.removed",
+  PROJECT_MEMBER_ROLE_CHANGED: "project.member.role.changed",
+  PROJECT_DISCUSSION_STARTED: "project.discussion.started",
+  PROJECT_DISCUSSION_CONCLUDED: "project.discussion.concluded",
+  PROJECT_DISCUSSION_ABORTED: "project.discussion.aborted",
 
   // ─── 文件 ──────────────────────────────────────────
   FILE_UPLOAD: "file.upload",
@@ -270,6 +292,9 @@ export const AuditAction = {
 
   // ─── 维护 ──────────────────────────────────────────
   MAINTENANCE_CLEANUP_STARTED: "maintenance.cleanup.started",
+  /** 讨论超时巡检（2026-10-15 项目讨论引擎，闸#8） */
+  MAINTENANCE_DISCUSSION_TIMEOUT_COMPLETED: "maintenance.discussion-timeout.completed",
+  MAINTENANCE_DISCUSSION_TIMEOUT_FAILED: "maintenance.discussion-timeout.failed",
 
   // ─── 业务操作 ──────────────────────────────────────
   // 注：行业特定审计动作（如询盘/报价创建）由应用层或行业包声明，
@@ -357,6 +382,21 @@ export const AuditAction = {
   // 每条审计 targetType="userSchedule"，targetId=schedule.id，
   // 至少包含 workspaceId/contextSnapshot:{executionId?,cronExpression?,triggerType?}
   // 实现：apps/web/src/app/api/schedules/* + apps/web/src/lib/server/scheduler/user-cron-runner.ts
+  // ─── 诊断罗盘（compass.* 事件族）───────────────────────────────────
+  // 治理域：GLOBAL_DIAGNOSTIC_COMPASS
+  // 诊断方案将成为项目定制系统的规则核心附件：生成/变更/删除/推送全程留痕。
+  // 每条审计 targetType="compassProposal"，targetId=proposal.id，
+  // contextSnapshot 至少包含 { country, packageMode, engine, projectId? }
+  // 实现：apps/web/src/app/api/diagnosis/*
+  /** 诊断方案已生成并落库（POST /api/diagnosis/generate-plan 流式完成） */
+  COMPASS_PROPOSAL_GENERATED: "compass.proposal.generated",
+  /** 诊断方案已重命名（PATCH /api/diagnosis/proposals/[id]） */
+  COMPASS_PROPOSAL_RENAMED: "compass.proposal.renamed",
+  /** 诊断方案已删除（DELETE /api/diagnosis/proposals/[id]） */
+  COMPASS_PROPOSAL_DELETED: "compass.proposal.deleted",
+  /** 诊断方案已推送为项目规则附件 / Harness 交付提案（POST /api/diagnosis/proposals/[id]/promote） */
+  COMPASS_PROPOSAL_PROMOTED: "compass.proposal.promoted",
+
   /** 定时任务已创建（POST /api/schedules 或对话中创建） */
   SCHEDULE_CREATED: "schedule.created",
   /** 定时任务元数据已更新（PATCH /api/schedules/[id] 非 enabled 字段） */

@@ -18,6 +18,7 @@ import { findProjectOrThrow } from "@/lib/server/project-helpers"
 import { prisma } from "@/lib/prisma"
 import { decideApprovalCheckpoint } from "@/lib/server/approval"
 import { writeAuditLog } from "@/lib/server/audit"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { logger } from "@/lib/logger"
 
 export const POST = withRBAC(
@@ -28,7 +29,7 @@ export const POST = withRBAC(
   ) => {
     try {
       const { id: projectId, bindingId } = await routeContext.params
-      const project = await findProjectOrThrow(projectId, ctx)
+      const project = await findProjectOrThrow(projectId, ctx, "MEMBER")
       if (project instanceof Response) return project
 
       const body = await request.json().catch(() => ({}))
@@ -101,7 +102,7 @@ export const POST = withRBAC(
 
       await writeAuditLog({
         actor: approvedBy,
-        action: "project.skill.binding.approved",
+        action: AuditAction.PROJECT_SKILL_BINDING_APPROVED,
         targetType: "project_skill_binding",
         targetId: bindingId,
         detail: `L4 Project Skill 绑定审批通过 (project: ${projectId}, skill: ${binding.skillId})`,
