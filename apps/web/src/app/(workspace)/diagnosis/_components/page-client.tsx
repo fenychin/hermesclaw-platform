@@ -629,7 +629,9 @@ function GuardrailSection({
 }) {
   const isDiscount = guardrailKey === "minDiscountFloorPct";
   return (
-    <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
+    // relative：让内部 sr-only label 的包含块落在卡片内，防止其逃逸 main 的
+    // overflow 裁剪、把整份文档撑高产生页尾虚空
+    <div className="relative space-y-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
       <div className="flex items-center gap-2">
         <ShieldCheck className="size-4 text-warning" />
         <span className="text-sm font-semibold text-foreground">{label}</span>
