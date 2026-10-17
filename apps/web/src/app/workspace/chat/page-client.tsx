@@ -655,7 +655,7 @@ function NewTopicPageInner() {
           action: checkpointId
             ? {
                 label: "前往审批",
-                onClick: () => router.push(`/approvals/${checkpointId}`),
+                onClick: () => router.push(`/approvals?checkpoint=${encodeURIComponent(checkpointId)}`),
               }
             : {
                 label: "审批中心",
@@ -740,7 +740,7 @@ function NewTopicPageInner() {
         query: finalPrompt,
         searchMode,
         baseSystemPrompt: pendingSystemPrompt,
-        navigateToApproval: (checkpointId) => router.push(`/approvals/${checkpointId}`),
+        navigateToApproval: (checkpointId) => router.push(`/approvals?checkpoint=${encodeURIComponent(checkpointId)}`),
         sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
           // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
           // Phase 5.7：搜索路径同样透传 liveBrowserSessionId 激活 LLM 工具调用闭环

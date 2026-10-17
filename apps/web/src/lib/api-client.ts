@@ -715,6 +715,25 @@ export const apiClient = {
       },
     ),
 
+  /**
+   * 批量决策次要级审批（2026-10-17 审批流简化）。
+   * 仅 standard 级 pending 可入通道（服务端逐条二次校验分级，混入重要级整单拒绝）；
+   * 每项独立走 decide 状态机 + 审计 + apply 钩子。confirm 由批量确认弹窗前置采集。
+   */
+  batchDecideApprovals: (
+    checkpointIds: string[],
+    decision: "approved" | "rejected",
+    confirm = false,
+  ) =>
+    apiFetch<{
+      results: Array<{ checkpointId: string; ok: boolean; decision?: string; error?: string }>;
+      okCount: number;
+      failCount: number;
+    }>("/api/approvals/batch-decide", {
+      method: "POST",
+      body: JSON.stringify({ ids: checkpointIds, decision, confirm }),
+    }),
+
   /** 测试连接器连通性（高风险类型需 confirm=true） */
   testConnector: (id: string, confirm = false) =>
     apiFetch<{
