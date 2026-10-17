@@ -73,6 +73,8 @@ export const EventTypeSchema = z.enum([
   "session.resumed",
   "session.ended",
   "session.expired",
+  // session.utterance：多 Agent 群聊讨论发言（2026-10-15 项目讨论引擎）
+  "session.utterance",
   // tool 族：工具/连接器调用
   "tool.call.started",
   "tool.call.completed",

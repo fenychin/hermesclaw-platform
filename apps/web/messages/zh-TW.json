@@ -16,6 +16,7 @@
       "contentFactory": { "label": "行銷工作室", "desc": "將任何產品轉化為可直接發佈的內容：模板複刻 → 生成 → 審批 → 發佈" },
       "recent": { "label": "最近", "desc": "繼續最近的對話、專案、任務與檔案" },
       "approvals": { "label": "審批", "desc": "任務攔截審批與 Harness 升級提案" },
+      "diagnosis": { "label": "診斷羅盤", "desc": "香港 4+X 數位員工企業定制診斷與即時方案工作台" },
       "settings": { "label": "設定", "desc": "企業、團隊、模型路由與升級審批" }
     },
     "brainChildren": {

@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProjectChat } from "./project-chat";
 import { ProjectContextPanel } from "./project-context-panel";
+import { ProjectMembersBar } from "./project-members-bar";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -454,6 +455,9 @@ function ProjectConversationsSidebar({
           开启新对话
         </button>
       </div>
+
+      {/* 2026-10-15 项目多用户协作：项目成员条（历史对话上方，支持添加/移出真人用户与智能体） */}
+      <ProjectMembersBar />
 
       {/* 会话列表 */}
       <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">

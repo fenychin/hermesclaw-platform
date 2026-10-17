@@ -65,6 +65,9 @@ export const ModelName = {
   ProjectInstruction: 'ProjectInstruction',
   ProjectSkillBinding: 'ProjectSkillBinding',
   ProjectPriorityLink: 'ProjectPriorityLink',
+  ProjectMember: 'ProjectMember',
+  ProjectDiscussionSession: 'ProjectDiscussionSession',
+  ChatSwarmRun: 'ChatSwarmRun',
   Memory: 'Memory',
   MemoryRevision: 'MemoryRevision',
   MemoryAccessLog: 'MemoryAccessLog',
@@ -226,7 +229,8 @@ export const ModelName = {
   CronHandoffRecord: 'CronHandoffRecord',
   StudioTemplateFavorite: 'StudioTemplateFavorite',
   StudioMediaFavorite: 'StudioMediaFavorite',
-  StudioTemplateStat: 'StudioTemplateStat'
+  StudioTemplateStat: 'StudioTemplateStat',
+  CompassProposal: 'CompassProposal'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -358,6 +362,7 @@ export const AgentScalarFieldEnum = {
   templateId: 'templateId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
+  parentAgentId: 'parentAgentId',
   harnessStatus: 'harnessStatus',
   riskLevel: 'riskLevel',
   activeCanaryId: 'activeCanaryId',
@@ -367,6 +372,7 @@ export const AgentScalarFieldEnum = {
   auditTraceId: 'auditTraceId',
   leaseStatus: 'leaseStatus',
   runtimeHealth: 'runtimeHealth',
+  externalPluginHooks: 'externalPluginHooks',
   harnessConfigJson: 'harnessConfigJson'
 } as const
 
@@ -496,6 +502,79 @@ export const ProjectPriorityLinkScalarFieldEnum = {
 } as const
 
 export type ProjectPriorityLinkScalarFieldEnum = (typeof ProjectPriorityLinkScalarFieldEnum)[keyof typeof ProjectPriorityLinkScalarFieldEnum]
+
+
+export const ProjectMemberScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  memberType: 'memberType',
+  userId: 'userId',
+  agentId: 'agentId',
+  role: 'role',
+  addedBy: 'addedBy',
+  discussionStats: 'discussionStats',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectMemberScalarFieldEnum = (typeof ProjectMemberScalarFieldEnum)[keyof typeof ProjectMemberScalarFieldEnum]
+
+
+export const ProjectDiscussionSessionScalarFieldEnum = {
+  id: 'id',
+  sessionId: 'sessionId',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  topic: 'topic',
+  status: 'status',
+  roundCount: 'roundCount',
+  maxRounds: 'maxRounds',
+  participantAgentIds: 'participantAgentIds',
+  conversationId: 'conversationId',
+  tokenBudgetUsed: 'tokenBudgetUsed',
+  conclusionSummary: 'conclusionSummary',
+  startedBy: 'startedBy',
+  startedAt: 'startedAt',
+  concludedAt: 'concludedAt',
+  endReason: 'endReason',
+  currentSpeakerAgentId: 'currentSpeakerAgentId',
+  participantModels: 'participantModels',
+  currentThinking: 'currentThinking',
+  devilAdvocateAgentId: 'devilAdvocateAgentId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectDiscussionSessionScalarFieldEnum = (typeof ProjectDiscussionSessionScalarFieldEnum)[keyof typeof ProjectDiscussionSessionScalarFieldEnum]
+
+
+export const ChatSwarmRunScalarFieldEnum = {
+  id: 'id',
+  swarmId: 'swarmId',
+  workspaceId: 'workspaceId',
+  conversationId: 'conversationId',
+  topic: 'topic',
+  status: 'status',
+  phase: 'phase',
+  agentIds: 'agentIds',
+  participantModels: 'participantModels',
+  queenBrief: 'queenBrief',
+  currentThinking: 'currentThinking',
+  agentOutputs: 'agentOutputs',
+  agentScores: 'agentScores',
+  report: 'report',
+  votes: 'votes',
+  tokenBudgetUsed: 'tokenBudgetUsed',
+  startedBy: 'startedBy',
+  startedAt: 'startedAt',
+  concludedAt: 'concludedAt',
+  endReason: 'endReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ChatSwarmRunScalarFieldEnum = (typeof ChatSwarmRunScalarFieldEnum)[keyof typeof ChatSwarmRunScalarFieldEnum]
 
 
 export const MemoryScalarFieldEnum = {
@@ -714,6 +793,9 @@ export const ConversationMessageScalarFieldEnum = {
   role: 'role',
   content: 'content',
   createdAt: 'createdAt',
+  senderUserId: 'senderUserId',
+  senderAgentId: 'senderAgentId',
+  senderName: 'senderName',
   taskId: 'taskId',
   workflowRunId: 'workflowRunId',
   traceId: 'traceId'
@@ -3760,6 +3842,27 @@ export const StudioTemplateStatScalarFieldEnum = {
 } as const
 
 export type StudioTemplateStatScalarFieldEnum = (typeof StudioTemplateStatScalarFieldEnum)[keyof typeof StudioTemplateStatScalarFieldEnum]
+
+
+export const CompassProposalScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  clientName: 'clientName',
+  country: 'country',
+  packageMode: 'packageMode',
+  industryId: 'industryId',
+  industryName: 'industryName',
+  surveyMode: 'surveyMode',
+  title: 'title',
+  planMarkdown: 'planMarkdown',
+  submissionJson: 'submissionJson',
+  engine: 'engine',
+  fallbackUsed: 'fallbackUsed',
+  projectId: 'projectId',
+  createdAt: 'createdAt'
+} as const
+
+export type CompassProposalScalarFieldEnum = (typeof CompassProposalScalarFieldEnum)[keyof typeof CompassProposalScalarFieldEnum]
 
 
 export const SortOrder = {

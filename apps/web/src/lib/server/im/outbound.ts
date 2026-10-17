@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto"
 import { logger } from "@/lib/logger"
 import { getGatewayWsClient } from "@/lib/server/adapters/openclaw/gateway-ws-client"
+import { fetchExternal } from "@/lib/server/outbound-proxy"
 import type { ImChannelCredentials } from "./channel-accounts"
 import { markdownToFeishuCard } from "./markdown-to-feishu-card"
 
@@ -82,7 +83,11 @@ async function fetchJson(
   init: RequestInit
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> | null }> {
   try {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
+    // Telegram/Discord 境外 API 大陆被墙：fetchExternal 命中 OUTBOUND_PROXY 时经代理出站
+    const res = await fetchExternal(url, {
+      ...init,
+      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    })
     let body: Record<string, unknown> | null = null
     try {
       body = (await res.json()) as Record<string, unknown>

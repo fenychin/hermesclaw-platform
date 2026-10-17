@@ -3,12 +3,14 @@ import { logger } from "@/lib/logger"
 import { ProjectCreateSchema, validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { listProjects, createProject } from "@/lib/server/project-service"
 
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request); const sp = new URL(request.url).searchParams
-    return successResponse(await listProjects(ctx.workspaceId, sp.get("status") || "active", parseInt(sp.get("page") || "1", 10), parseInt(sp.get("limit") || "20", 10)))
+    // 2026-10-15 项目多用户协作：非管理员仅可见自己被拉入的项目（服务层过滤）
+    return successResponse(await listProjects(ctx.workspaceId, sp.get("status") || "active", parseInt(sp.get("page") || "1", 10), parseInt(sp.get("limit") || "20", 10), { userId: ctx.userId, role: ctx.role }))
   } catch (e) {
     logger.error("[projects/route] GET 获取项目列表失败", { error: e instanceof Error ? e.message : String(e) });
     return errorResponse("服务器内部错误")
@@ -22,11 +24,11 @@ export async function POST(request: Request) {
     if (!rawBody.type) rawBody.type = "product-line"; if (!rawBody.owner) rawBody.owner = actor || "admin@hermesclaw.ai"
     if (rawBody.description !== undefined && !rawBody.productLine) rawBody.productLine = rawBody.description
     const parsed = validateBody(rawBody, ProjectCreateSchema); if (parsed instanceof Response) return parsed
-    const project = await createProject(ctx.workspaceId, parsed, actor)
+    const project = await createProject(ctx.workspaceId, parsed, actor, { userId: ctx.userId })
 
     await writeAuditLog({
       actor,
-      action: "project.created",
+      action: AuditAction.PROJECT_CREATED,
       targetType: "project",
       targetId: project.id,
       detail: `创建项目: ${project.name}`,

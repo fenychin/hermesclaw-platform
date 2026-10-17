@@ -6,9 +6,12 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import {
   ImChannelSchema,
   getChannelAccount,
+  getChannelAccountWithCredentials,
   updateChannelAccount,
   deleteChannelAccount,
+  decryptChannelCredentials,
 } from "@/lib/server/im/channel-accounts"
+import { unregisterTelegramWebhook } from "@/lib/server/im/telegram-webhook"
 
 const PatchChannelSchema = z
   .object({
@@ -100,8 +103,23 @@ export async function DELETE(
     if (!parsedChannel.success) return errorResponse(`不支持的渠道: ${channel}`, 404)
     const existing = await getChannelAccount(wsCtx.workspaceId, parsedChannel.data)
     if (!existing) return errorResponse("渠道账号不存在", 404)
+    // Telegram 注销 webhook 需要解密 botToken：密文行须在删除前取出
+    const rawForCleanup =
+      parsedChannel.data === "telegram"
+        ? await getChannelAccountWithCredentials(wsCtx.workspaceId, parsedChannel.data)
+        : null
     const deleted = await deleteChannelAccount(wsCtx.workspaceId, parsedChannel.data)
     if (!deleted) return errorResponse("渠道账号删除失败", 500)
+
+    // Telegram：删除后尽力注销 webhook（不阻塞响应；多工作区复用同一 bot 时
+    // 注销会影响他区投递，属 bot 级语义，重新保存即可恢复）
+    if (rawForCleanup) {
+      const creds = await decryptChannelCredentials(rawForCleanup)
+      const botToken = creds?.botToken
+      if (typeof botToken === "string" && botToken) {
+        void unregisterTelegramWebhook(botToken).catch(() => {})
+      }
+    }
 
     await writeAuditLog({
       actor,

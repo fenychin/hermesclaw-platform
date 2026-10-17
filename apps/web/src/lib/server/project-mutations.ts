@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { stringifyJsonField } from "@/lib/api-utils"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export class ProjectMutationError extends Error {
   constructor(public readonly httpStatus: number, message: string) { super(message); this.name = "ProjectMutationError" }
@@ -56,7 +57,7 @@ export async function patchProject(id: string, workspaceId: string, body: Projec
   if (body.productLine !== undefined) data.productLine = body.productLine
   for (const k of ["tags", "activeAgents", "riskPoints", "nextActions"] as const) if (body[k] !== undefined) data[k] = stringifyJsonField(body[k])
   const project = await prisma.project.update({ where: { id }, data })
-  void writeAuditLog({ actor: await actorFromSession(), action: "project.update", targetType: "project", targetId: id, detail: `更新项目: ${project.name}`, riskLevel: "low", workspaceId }).catch((err) => {
+  void writeAuditLog({ actor: await actorFromSession(), action: AuditAction.PROJECT_UPDATE, targetType: "project", targetId: id, detail: `更新项目: ${project.name}`, riskLevel: "low", workspaceId }).catch((err) => {
     logger.error("[project-mutations] project.update 审计写入失败", { projectId: id, error: err instanceof Error ? err.message : String(err) })
   })
   return project
@@ -75,10 +76,10 @@ export async function deleteProject(id: string, workspaceId: string) {
     data: { deletedAt: new Date(), status: "archived" },
   })
   // 保留原 project.delete 审计动作以兼容历史查询，新增 project.soft_deleted 标识软删除
-  void writeAuditLog({ actor: await actorFromSession(), action: "project.delete", targetType: "project", targetId: id, detail: `删除项目: ${existing.name}`, riskLevel: "high", workspaceId }).catch((err) => {
+  void writeAuditLog({ actor: await actorFromSession(), action: AuditAction.PROJECT_DELETE, targetType: "project", targetId: id, detail: `删除项目: ${existing.name}`, riskLevel: "high", workspaceId }).catch((err) => {
     logger.error("[project-mutations] project.delete 审计写入失败", { projectId: id, error: err instanceof Error ? err.message : String(err) })
   })
-  void writeAuditLog({ actor: await actorFromSession(), action: "project.soft_deleted", targetType: "project", targetId: id, detail: `软删除项目: ${existing.name}（保留审计轨迹）`, riskLevel: "medium", workspaceId }).catch((err) => {
+  void writeAuditLog({ actor: await actorFromSession(), action: AuditAction.PROJECT_SOFT_DELETED, targetType: "project", targetId: id, detail: `软删除项目: ${existing.name}（保留审计轨迹）`, riskLevel: "medium", workspaceId }).catch((err) => {
     logger.error("[project-mutations] project.soft_deleted 审计写入失败", { projectId: id, error: err instanceof Error ? err.message : String(err) })
   })
   return { deleted: true, softDeleted: true }

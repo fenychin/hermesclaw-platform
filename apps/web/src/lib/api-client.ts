@@ -410,14 +410,57 @@ export const apiClient = {
     content: string,
     trace?: unknown,
     assoc?: { taskId?: string | null; workflowRunId?: string | null; traceId?: string | null },
+    /** assistant 消息的智能体归属（服务端校验归属 workspace 后落库） */
+    senderAgentId?: string,
   ) =>
     apiFetch<{ message: unknown }>(
       `/api/conversations/${convId}/messages`,
       {
         method: "POST",
-        body: JSON.stringify({ role, content, trace, ...assoc }),
+        body: JSON.stringify({ role, content, trace, ...assoc, ...(senderAgentId ? { senderAgentId } : {}) }),
       },
     ),
+
+  // ---- 项目成员（2026-10-15 项目多用户协作） ----
+  getProjectMembers: (projectId: string) =>
+    apiFetch<{ items: Array<{
+      id: string
+      memberType: "USER" | "AGENT"
+      role: string
+      createdAt: string
+      user?: { id: string; name: string | null; email: string; image: string | null } | null
+      agent?: { id: string; name: string; role: string } | null
+    }>; viewerRole: string | null }>(`/api/projects/${projectId}/members`),
+
+  addProjectMember: (
+    projectId: string,
+    input: { memberType: "USER" | "AGENT"; userId?: string; agentId?: string; role?: "MEMBER" | "VIEWER" },
+  ) =>
+    apiFetch<{ id: string }>(`/api/projects/${projectId}/members`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  removeProjectMember: (projectId: string, memberId: string) =>
+    apiFetch<{ removed: boolean }>(`/api/projects/${projectId}/members/${memberId}`, {
+      method: "DELETE",
+    }),
+
+  changeProjectMemberRole: (projectId: string, memberId: string, role: "VIEWER" | "MEMBER" | "OWNER") =>
+    apiFetch<{ id: string; role: string }>(`/api/projects/${projectId}/members/${memberId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+
+  /** 邮箱邀请新成员（简化版建号即入项目；initialPassword 仅本次响应明文返回一次） */
+  inviteProjectMemberByEmail: (
+    projectId: string,
+    input: { email: string; name?: string; role?: "MEMBER" | "VIEWER" },
+  ) =>
+    apiFetch<{ accountCreated: boolean; initialPassword?: string }>(`/api/projects/${projectId}/members/invite`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   // ---- 技能 ----
   // P0-2 修复（2026-07-24）：全部统一走 /api/brain/skills/* 管道（§8.2 脑中枢边界）
@@ -671,6 +714,25 @@ export const apiClient = {
         body: JSON.stringify({ decision, decidedBy, comment, confirm }),
       },
     ),
+
+  /**
+   * 批量决策次要级审批（2026-10-17 审批流简化）。
+   * 仅 standard 级 pending 可入通道（服务端逐条二次校验分级，混入重要级整单拒绝）；
+   * 每项独立走 decide 状态机 + 审计 + apply 钩子。confirm 由批量确认弹窗前置采集。
+   */
+  batchDecideApprovals: (
+    checkpointIds: string[],
+    decision: "approved" | "rejected",
+    confirm = false,
+  ) =>
+    apiFetch<{
+      results: Array<{ checkpointId: string; ok: boolean; decision?: string; error?: string }>;
+      okCount: number;
+      failCount: number;
+    }>("/api/approvals/batch-decide", {
+      method: "POST",
+      body: JSON.stringify({ ids: checkpointIds, decision, confirm }),
+    }),
 
   /** 测试连接器连通性（高风险类型需 confirm=true） */
   testConnector: (id: string, confirm = false) =>
