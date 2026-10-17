@@ -29,7 +29,7 @@ export const BRAND = {
   /** 版权署名 */
   copyright: "ORRIX",
   /** 内测版本标识（仅 UI 展示，与 package.json / migration 无关） */
-  displayVersion: "V2.20.11-beta",
+  displayVersion: "V3.00.24.00-Beta",
 } as const;
 
 export type Brand = typeof BRAND;
