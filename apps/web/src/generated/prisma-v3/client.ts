@@ -1064,6 +1064,14 @@ export type ImChatMapping = Prisma.ImChatMappingModel
  */
 export type ImInboundMessage = Prisma.ImInboundMessageModel
 /**
+ * Model AiCorrectionPair
+ * 2026-10-18 AI 智能客服（M5）：AI 纠正对 —— AI 草稿 vs 真人客服最终回复的成对记录，
+ * 是 Agent 从人工纠错中学习进化的原始语料。
+ * 即时路径：纠正对写入项目 Memory 立即影响下一次应答；
+ * 沉淀路径：每日 cron 蒸馏聚类 → LearnedSkillDraft → SKILL_DRAFT_REVIEW 审批。
+ */
+export type AiCorrectionPair = Prisma.AiCorrectionPairModel
+/**
  * Model CronContinuitySnapshot
  * CronContinuity 快照：CRON_CONTINUITY 契约 CronContinuitySnapshot 的持久化承载
  * （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，

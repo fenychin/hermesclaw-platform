@@ -936,12 +936,22 @@ model Conversation {
   title       String
   projectId   String?
   messages    ConversationMessage[]
+  // 2026-10-18 项目空间 IM 群聊（M1）：Agent 应答模式
+  // off = Agent 不应答；mention = 仅 @提及时应答；always = 每条真人/渠道消息后接待 Agent 应答
+  agentAutoReply     String @default("mention")
+  // 2026-10-18 AI 智能客服（M4）：真人客服接管状态机
+  // none = AI 正常应答；pending = AI 判定无法作答已请求转人工；active = 真人已接管（Agent 静默）
+  humanTakeoverMode      String    @default("none")
+  takeoverByUserId       String?
+  takeoverAt             DateTime?
+  takeoverPendingReason  String?
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
 
   @@index([workspaceId])
   @@index([userId])
   @@index([createdAt])
+  @@index([projectId, humanTakeoverMode])
   // v3.0 性能优化（CLAUDE.md §11.3 L2）：Conversation 列表按 updatedAt 排序，需复合索引避免 filesort
   @@index([workspaceId, updatedAt])
   // 复合索引：支持按用户筛选对话的高频查询
@@ -5403,12 +5413,19 @@ model ImChannelAccount {
   encryptedCredentials String
   /// 凭据掩码（如 appId 尾 4 位），仅供管理页识别，不含敏感信息
   credentialHint       String?
+  /// 2026-10-18 AI 智能客服（M3）：渠道绑定到项目空间 —— 该渠道的客户消息免 /bind
+  /// 直接路由进项目共享会话（软引用，不加外键，对齐同文件 IM 模型范式）
+  projectId            String?
+  /// 接待 Agent：该渠道消息由指定 Agent 即答（优先级高于 workspace 默认解析）
+  agentId              String?
   lastEventAt          DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   @@unique([workspaceId, channel])
   @@index([channel, enabled])
+  @@index([projectId])
+  @@index([agentId])
 }
 
 /// IM 用户 ↔ 平台用户绑定（Web 端生成绑定码 → IM 内 /bind 消费 → status: pending → active）
@@ -5478,6 +5495,34 @@ model ImInboundMessage {
   @@index([status, createdAt])
   @@index([chatId, createdAt])
   @@index([accountId])
+}
+
+/// 2026-10-18 AI 智能客服（M5）：AI 纠正对 —— AI 草稿 vs 真人客服最终回复的成对记录，
+/// 是 Agent 从人工纠错中学习进化的原始语料。
+/// 即时路径：纠正对写入项目 Memory 立即影响下一次应答；
+/// 沉淀路径：每日 cron 蒸馏聚类 → LearnedSkillDraft → SKILL_DRAFT_REVIEW 审批。
+model AiCorrectionPair {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  projectId      String
+  conversationId String
+  /// 来源渠道（feishu/whatsapp/...）；web = 项目群内直接对话
+  channel        String    @default("web")
+  /// 外部客户的原始问题
+  customerQuestion String
+  /// AI 当时的回答草稿（若 AI 未生成有效草稿则为 null）
+  aiDraft        String?
+  /// 真人客服的最终正确回复
+  humanReply     String
+  /// pending = 待蒸馏；distilled = 已蒸馏进 LearnedSkillDraft
+  status         String    @default("pending")
+  distilledSkillDraftId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([projectId, status])
+  @@index([conversationId])
+  @@index([createdAt])
 }
 
 // ─── M11 Phase 2 B4：CronContinuity 连续性快照与交接记录 ──────────────────

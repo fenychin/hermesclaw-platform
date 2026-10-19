@@ -64,6 +64,8 @@ const DEV_BYPASS_ROUTES = [
   "/api/connectors",
   // OpenClaw 渠道管理：允许开发环境免认证测试（生产环境由 Gateway token 保护）
   "/api/openclaw",
+  // AI 智能客服（2026-10-18 M3）：dev 模拟外部渠道客户消息入站（生产 403）
+  "/api/dev/im",
   // M12 §L.14：Runtime 租约 / 终止审批 / 实例事件 — dev 模式免认证（与 /api/connectors 同等待遇）
   "/api/runtime/leases",
   "/api/runtime/instances",

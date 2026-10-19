@@ -29,6 +29,10 @@ export interface ChannelAccountSummary {
   ingressMode: string
   enabled: boolean
   credentialHint: string | null
+  /** 2026-10-18 M3：项目空间绑定（外部客户直路由目标） */
+  projectId: string | null
+  /** 接待 Agent */
+  agentId: string | null
   lastEventAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -43,6 +47,8 @@ interface ImChannelAccountRow {
   enabled: boolean
   encryptedCredentials: string
   credentialHint: string | null
+  projectId: string | null
+  agentId: string | null
   lastEventAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -135,6 +141,8 @@ function toSummary(row: ImChannelAccountRow): ChannelAccountSummary {
     ingressMode: row.ingressMode,
     enabled: row.enabled,
     credentialHint: row.credentialHint,
+    projectId: row.projectId,
+    agentId: row.agentId,
     lastEventAt: row.lastEventAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -221,6 +229,10 @@ export async function upsertChannelAccount(
 export interface UpdateChannelAccountInput {
   displayName?: string | null
   enabled?: boolean
+  /** 2026-10-18 M3：绑定项目空间（null 解绑）——外部客户消息直路由进项目客服会话 */
+  projectId?: string | null
+  /** 接待 Agent（null 回退项目第一个 AGENT 成员解析） */
+  agentId?: string | null
 }
 
 export async function updateChannelAccount(
@@ -228,12 +240,42 @@ export async function updateChannelAccount(
   channel: ImChannel,
   data: UpdateChannelAccountInput
 ): Promise<ChannelAccountSummary | null> {
+  // 项目绑定校验：项目与 Agent 必须属本 workspace（防跨租户绑定）
+  if (data.projectId) {
+    const project = await prisma.project.findFirst({
+      where: { id: data.projectId, workspaceId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!project) return null
+  }
+  if (data.agentId) {
+    const agent = await prisma.agent.findFirst({
+      where: { id: data.agentId, workspaceId },
+      select: { id: true },
+    })
+    if (!agent) return null
+    if (data.projectId) {
+      // 接待 Agent 应是项目 AGENT 成员（软约束：非成员仅告警不阻断，客服场景允许先绑后拉）
+      const member = await prisma.projectMember.findFirst({
+        where: { projectId: data.projectId, memberType: "AGENT", agentId: data.agentId },
+        select: { id: true },
+      })
+      if (!member) {
+        // 仅记录，不阻断（提示由路由层返回给前端）
+        console.warn(
+          `[im/channel-accounts] 接待 Agent ${data.agentId} 不是项目 ${data.projectId} 的成员，建议将其拉入项目`,
+        )
+      }
+    }
+  }
   const row = await prisma.imChannelAccount
     .update({
       where: { workspaceId_channel: { workspaceId, channel } },
       data: {
         displayName: data.displayName !== undefined ? data.displayName : undefined,
         enabled: data.enabled,
+        projectId: data.projectId !== undefined ? data.projectId : undefined,
+        agentId: data.agentId !== undefined ? data.agentId : undefined,
       },
     })
     .catch(() => null)

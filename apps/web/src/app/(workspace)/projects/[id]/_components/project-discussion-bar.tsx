@@ -214,6 +214,10 @@ export function ProjectDiscussionBar({
           thinking={session.currentThinking ?? ""}
         />
       )}
+
+      {/* 2026-10-18 M2：真人插话输入框 —— 讨论进行中随时发言，
+          插话自动进入下一个发言智能体的上下文（引擎每回合读最近 12 条消息） */}
+      <InterjectionInput projectId={projectId as string} sessionId={session.sessionId} />
     </div>
     );
   }
@@ -700,4 +704,58 @@ async function startDiscussion(projectId: string, input: {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json?.error?.message || json?.message || `请求失败（${res.status}）`);
   return json.data ?? json;
+}
+
+/**
+ * 2026-10-18 M2：讨论真人插话输入框
+ * —— 讨论进行中显示；发送后写入讨论会话，2s 轮询回流渲染（user 消息即时显示），
+ *    下一个发言智能体自动读到插话并回应（服务端 interjectDiscussionMessage 契约）。
+ */
+function InterjectionInput({ projectId, sessionId }: { projectId: string; sessionId: string }) {
+  const [content, setContent] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const handleSend = async () => {
+    const text = content.trim();
+    if (!text || sending) return;
+    setSending(true);
+    try {
+      const { fetchWithWorkspace } = await import("@/lib/api-client");
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/discussions/${sessionId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: text }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error?.message || json?.message || "插话失败");
+      setContent("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "插话失败");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-border/50 bg-card/60 px-3 py-1.5">
+      <span className="text-[10px] text-hint shrink-0">插话</span>
+      <input
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleSend();
+        }}
+        placeholder="向讨论中的智能体补充信息、纠正方向或提出追问…"
+        className="flex-1 bg-transparent text-xs text-foreground placeholder:text-hint/70 focus:outline-none"
+      />
+      <button
+        type="button"
+        onClick={() => void handleSend()}
+        disabled={!content.trim() || sending}
+        className="text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-40 transition-colors cursor-pointer shrink-0"
+      >
+        {sending ? "发送中…" : "发送"}
+      </button>
+    </div>
+  );
 }

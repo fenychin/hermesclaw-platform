@@ -1152,6 +1152,72 @@ export async function abortDiscussion(
   return { ok: true }
 }
 
+// ─── 真人插话（2026-10-18 M2：讨论进行中真人成员发言） ────────────────────────
+/**
+ * 讨论进行中真人成员向讨论会话插话：
+ * - 写入讨论 conversation（senderUserId + senderName 多发送者投影）
+ * - 讨论引擎每个发言人回合前读取会话最近 12 条消息（runDiscussion L694-707），
+ *   真人插话自动进入下一个发言智能体的上下文并得到回应 —— 引擎零改动即插话生效
+ * - 当前正在流式发言的智能体不受打断（无 mid-flight prompt 注入），
+ *   插话影响的是本回合之后的发言人/轮次
+ * - 审计走既有 AuditAction.CONVERSATION_MESSAGE（§6.2.1 已注册，不新增动作）
+ */
+export async function interjectDiscussionMessage(
+  projectId: string,
+  workspaceId: string,
+  sessionId: string,
+  input: { content: string; sender: { userId: string; name: string } },
+) {
+  const content = input.content.trim()
+  if (!content) throw new DiscussionServiceError(400, "插话内容不能为空")
+  if (content.length > 4000) throw new DiscussionServiceError(400, "插话内容过长（上限 4000 字符）")
+
+  const session = await prisma.projectDiscussionSession.findFirst({
+    where: { sessionId, projectId, workspaceId },
+    select: { id: true, sessionId: true, status: true, conversationId: true },
+  })
+  if (!session) throw new DiscussionServiceError(404, "讨论会话不存在")
+  if (session.status !== "running") throw new DiscussionServiceError(409, "讨论已结束，无法插话")
+  if (!session.conversationId) throw new DiscussionServiceError(500, "讨论会话缺少消息载体")
+
+  const messageId = crypto.randomUUID()
+  const now = new Date()
+  await prisma.conversationMessage.create({
+    data: {
+      id: messageId,
+      workspaceId,
+      conversationId: session.conversationId,
+      role: "user",
+      content,
+      senderUserId: input.sender.userId,
+      senderName: input.sender.name,
+    },
+  })
+  await prisma.conversation.update({
+    where: { id: session.conversationId },
+    data: { updatedAt: now },
+  })
+
+  void writeAuditLog({
+    actor: input.sender.name || input.sender.userId,
+    action: AuditAction.CONVERSATION_MESSAGE,
+    targetType: "conversation",
+    targetId: session.conversationId,
+    detail: `讨论插话（${content.slice(0, 60)}）`,
+    riskLevel: "low",
+    workspaceId,
+    contextSnapshot: { projectId, sessionId, messageId, kind: "discussion-interjection" },
+  }).catch(() => {})
+
+  logger.info("[discussion] 真人插话", {
+    sessionId: session.sessionId,
+    conversationId: session.conversationId,
+    senderUserId: input.sender.userId,
+  })
+  return { messageId, conversationId: session.conversationId }
+}
+
+
 // ─── 状态查询（前端轮询） ────────────────────────────────────────────────────
 export async function getDiscussionState(projectId: string, workspaceId: string) {
   const session = await prisma.projectDiscussionSession.findFirst({

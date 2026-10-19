@@ -225,6 +225,7 @@ export const ModelName = {
   ImUserBinding: 'ImUserBinding',
   ImChatMapping: 'ImChatMapping',
   ImInboundMessage: 'ImInboundMessage',
+  AiCorrectionPair: 'AiCorrectionPair',
   CronContinuitySnapshot: 'CronContinuitySnapshot',
   CronHandoffRecord: 'CronHandoffRecord',
   StudioTemplateFavorite: 'StudioTemplateFavorite',
@@ -779,6 +780,11 @@ export const ConversationScalarFieldEnum = {
   userId: 'userId',
   title: 'title',
   projectId: 'projectId',
+  agentAutoReply: 'agentAutoReply',
+  humanTakeoverMode: 'humanTakeoverMode',
+  takeoverByUserId: 'takeoverByUserId',
+  takeoverAt: 'takeoverAt',
+  takeoverPendingReason: 'takeoverPendingReason',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -3712,6 +3718,8 @@ export const ImChannelAccountScalarFieldEnum = {
   enabled: 'enabled',
   encryptedCredentials: 'encryptedCredentials',
   credentialHint: 'credentialHint',
+  projectId: 'projectId',
+  agentId: 'agentId',
   lastEventAt: 'lastEventAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -3773,6 +3781,23 @@ export const ImInboundMessageScalarFieldEnum = {
 } as const
 
 export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
+
+
+export const AiCorrectionPairScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  projectId: 'projectId',
+  conversationId: 'conversationId',
+  channel: 'channel',
+  customerQuestion: 'customerQuestion',
+  aiDraft: 'aiDraft',
+  humanReply: 'humanReply',
+  status: 'status',
+  distilledSkillDraftId: 'distilledSkillDraftId',
+  createdAt: 'createdAt'
+} as const
+
+export type AiCorrectionPairScalarFieldEnum = (typeof AiCorrectionPairScalarFieldEnum)[keyof typeof AiCorrectionPairScalarFieldEnum]
 
 
 export const CronContinuitySnapshotScalarFieldEnum = {

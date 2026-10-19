@@ -17,10 +17,19 @@ const PatchChannelSchema = z
   .object({
     displayName: z.string().min(1).max(100).nullish(),
     enabled: z.boolean().optional(),
+    /** 2026-10-18 M3：绑定项目空间（外部客户消息直路由；null 解绑） */
+    projectId: z.string().nullish(),
+    /** 接待 Agent（null 回退项目第一个 AGENT 成员） */
+    agentId: z.string().nullish(),
   })
-  .refine((data) => data.displayName !== undefined || data.enabled !== undefined, {
-    message: "至少提供 displayName 或 enabled 之一",
-  })
+  .refine(
+    (data) =>
+      data.displayName !== undefined ||
+      data.enabled !== undefined ||
+      data.projectId !== undefined ||
+      data.agentId !== undefined,
+    { message: "至少提供 displayName、enabled、projectId 或 agentId 之一" },
+  )
 
 interface Params {
   channel: string
@@ -64,15 +73,17 @@ export async function PATCH(
     const account = await updateChannelAccount(wsCtx.workspaceId, parsedChannel.data, {
       displayName: parsed.data.displayName ?? undefined,
       enabled: parsed.data.enabled,
+      projectId: parsed.data.projectId !== undefined ? parsed.data.projectId : undefined,
+      agentId: parsed.data.agentId !== undefined ? parsed.data.agentId : undefined,
     })
-    if (!account) return errorResponse("渠道账号不存在", 404)
+    if (!account) return errorResponse("渠道账号不存在（或项目/Agent 不属于本工作区）", 404)
 
     await writeAuditLog({
       actor,
       action: "im.channel.updated",
       targetType: "ImChannelAccount",
       targetId: account.id,
-      detail: `更新 IM 渠道 ${account.channel}: enabled=${account.enabled}`,
+      detail: `更新 IM 渠道 ${account.channel}: enabled=${account.enabled}${parsed.data.projectId !== undefined ? `, projectId=${parsed.data.projectId ?? "(解绑)"}` : ""}${parsed.data.agentId !== undefined ? `, agentId=${parsed.data.agentId ?? "(清除)"}` : ""}`,
       riskLevel: "low",
       workspaceId: wsCtx.workspaceId,
     }).catch((err) => {

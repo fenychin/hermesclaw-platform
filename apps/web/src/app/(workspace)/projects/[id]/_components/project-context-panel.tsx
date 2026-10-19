@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { cn, formatFileSize } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ProjectChannelBindingPanel } from "./project-channel-binding-panel";
 import { useProjectContext } from "@/hooks/use-project-context";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
@@ -638,6 +639,11 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
             <p className="text-hint text-[11px] py-1">暂无外部数据源连接。</p>
           )}
         </div>
+      </div>
+
+      {/* 板块5：智能客服渠道绑定（2026-10-18 M3 —— WhatsApp/飞书客户消息直路由进项目） */}
+      <div className="p-4 pt-0">
+        <ProjectChannelBindingPanel />
       </div>
     </div>
   );
