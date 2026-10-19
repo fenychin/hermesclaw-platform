@@ -28,6 +28,8 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   try {
     const body = await req.json().catch(() => ({}));
     const packageMode = typeof body?.packageMode === "string" ? body.packageMode : "";
+    // 可选：显式打样选择（pilot-presets 注册表键）；不传则按工作区最新诊断自动匹配
+    const pilotId = typeof body?.pilotId === "string" && body.pilotId.trim() ? body.pilotId.trim() : undefined;
 
     if (!isFleetPackageMode(packageMode)) {
       return ApiResponse.apiError(
@@ -42,6 +44,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       packageMode,
       industryId: ctx.industryId,
       requestedBy: await actorFromSession(),
+      pilotId,
     });
 
     return ApiResponse.ok(result);

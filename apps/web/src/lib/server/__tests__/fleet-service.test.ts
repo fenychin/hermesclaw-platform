@@ -311,3 +311,112 @@ describe("deployFleet · 套餐编队部署", () => {
     expect(auditCalls[1]).toMatchObject({ phase: "update", status: "failed" });
   });
 });
+
+// ── 打样定制（以诊断罗盘行业诊断为蓝本，2026-10-19）──────────────
+
+describe("deployFleet · 打样定制层（诊断罗盘蓝本）", () => {
+  const HK_PROPOSAL = {
+    id: "cp-hk-pilot",
+    title: "香港悦容医美集团 · 🇭🇰 中国香港 · 4+X 业务增长标准包",
+    industryId: "hk-medical-aesthetic",
+  };
+
+  it("命中打样预设：4 主 20 子全部带行业定制（industryId / 场景锚点 / canDo / 合规红线）", async () => {
+    proposalRow = HK_PROPOSAL;
+    const result = await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    expect(result.createdMainCount).toBe(4);
+    expect(result.createdSubCount).toBe(20);
+
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    // 行业归属落列
+    expect(marketing.industryId).toBe("hk-medical-aesthetic");
+    // 描述追加打样场景锚点
+    expect(String(marketing.description)).toContain("香港悦容医美集团打样：IG/小红书获客矩阵");
+    // canDo 追加场景任务（含守护参数）
+    const mktCanDo = JSON.parse(String(marketing.canDo));
+    expect(mktCanDo.some((s: string) => s.includes("日预算熔断 HK$2,000"))).toBe(true);
+    // cannotDo 追加合规红线（strict_medical）
+    const mktCannotDo = JSON.parse(String(marketing.cannotDo));
+    expect(mktCannotDo.some((s: string) => s.includes("医疗功效承诺"))).toBe(true);
+
+    const sales = agentStore.get(`${WORKSPACE}:fleet-main-sales`)!;
+    const salesCanDo = JSON.parse(String(sales.canDo));
+    expect(salesCanDo.some((s: string) => s.includes("85 折底线"))).toBe(true);
+
+    // 子 Agent：定金锁客官带 PayMe/FPS 打样外挂（与标准定义按 id 并集）
+    const deposit = agentStore.get(`${WORKSPACE}:fleet-sub-sal-deposit`)!;
+    const hooks = JSON.parse(String(deposit.externalPluginHooks));
+    expect(hooks.some((h: { id: string }) => h.id === "fleet-pilot-hk-payme")).toBe(true);
+    expect(deposit.industryId).toBe("hk-medical-aesthetic");
+    expect(String(deposit.description)).toContain("HK$200 定金 + PayMe/FPS 水单核验");
+
+    // 审计记录打样来源
+    expect(auditCalls[1]).toMatchObject({ phase: "update", status: "success" });
+  });
+
+  it("未登记行业：按通用定义部署（零回归，不追加打样内容）", async () => {
+    proposalRow = { id: "cp-other", title: "其他行业诊断", industryId: "hk-fnb-group" };
+    await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    expect(String(marketing.description)).not.toContain("打样");
+    expect(JSON.parse(String(marketing.canDo)).some((s: string) => s.includes("日预算熔断"))).toBe(false);
+  });
+
+  it("幂等重部署：打样锚点与场景任务不重复追加（回填路径）", async () => {
+    proposalRow = HK_PROPOSAL;
+    await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    const second = await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    // 全部复用或仅配置补齐，无新建
+    expect(second.createdMainCount).toBe(0);
+    expect(second.createdSubCount).toBe(0);
+
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    const desc = String(marketing.description);
+    expect(desc.split("香港悦容医美集团打样").length - 1).toBe(1);
+    const canDo = JSON.parse(String(marketing.canDo)) as string[];
+    expect(canDo.filter((s) => s.includes("日预算熔断 HK$2,000")).length).toBe(1);
+
+    const deposit = agentStore.get(`${WORKSPACE}:fleet-sub-sal-deposit`)!;
+    const hooks = JSON.parse(String(deposit.externalPluginHooks)) as Array<{ id: string }>;
+    expect(hooks.filter((h) => h.id === "fleet-pilot-hk-payme").length).toBe(1);
+  });
+});
+
+describe("deployFleet · 显式打样选择（pilotId 优先于工作区诊断）", () => {
+  it("工作区最新诊断为未登记行业时，显式 pilotId 仍按指定蓝本打样", async () => {
+    // 工作区最新诊断是律所（industryId 空，未登记）→ 自动匹配不命中
+    proposalRow = { id: "cp-legal", title: "Thames Legal LLP · 6+X", industryId: "" };
+    const result = await deployFleet({
+      workspaceId: WORKSPACE,
+      packageMode: "growth_4x",
+      requestedBy: "t",
+      pilotId: "hk-medical-aesthetic",
+    });
+    expect(result.createdMainCount).toBe(4);
+    expect(result.createdSubCount).toBe(20);
+
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    expect(marketing.industryId).toBe("hk-medical-aesthetic");
+    expect(String(marketing.description)).toContain("香港悦容医美集团打样");
+  });
+
+  it("打样命中时回填路径强制对齐打样行业（存量行业漂移修正）", async () => {
+    proposalRow = { id: "cp-legal", title: "Thames Legal LLP · 6+X", industryId: "" };
+    await deployFleet({ workspaceId: WORKSPACE, packageMode: "growth_4x", requestedBy: "t" });
+    // 模拟存量行业漂移（如曾按工作区默认行业部署）
+    const { prisma } = await import("@/lib/prisma");
+    await prisma.agent.update({
+      where: { id: `${WORKSPACE}:fleet-main-marketing` },
+      data: { industryId: "industry-intelligence-v2" },
+    });
+    const second = await deployFleet({
+      workspaceId: WORKSPACE,
+      packageMode: "growth_4x",
+      requestedBy: "t",
+      pilotId: "hk-medical-aesthetic",
+    });
+    expect(second.createdMainCount).toBe(0);
+    const marketing = agentStore.get(`${WORKSPACE}:fleet-main-marketing`)!;
+    expect(marketing.industryId).toBe("hk-medical-aesthetic");
+  });
+});

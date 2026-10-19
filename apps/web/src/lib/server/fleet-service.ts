@@ -50,9 +50,15 @@ import {
   type FleetOverview,
   type FleetPackageMode,
   type FleetPackageStatus,
+  type FleetPluginHook,
   type FleetSubDef,
   type FleetSubStatus,
 } from "@/lib/fleet/fleet-blueprint";
+import {
+  getPilotPresetForIndustry,
+  type FleetPilotAgentCustomization,
+  type FleetPilotPreset,
+} from "@/lib/fleet/pilot-presets";
 
 // ── 输入类型（服务端专属）────────────────────────────────────────
 
@@ -63,6 +69,12 @@ export interface DeployFleetInput {
   industryId?: string;
   /** 操作者（审计 actor） */
   requestedBy: string;
+  /**
+   * 显式打样选择（pilot-presets 注册表 pilotId）。
+   * 优先于工作区最新诊断的自动匹配 —— 打样是以选定蓝本客户的定制开样，
+   * 不随工作区最新诊断漂移（如工作区最新诊断为其他行业时仍可指定医美蓝本）。
+   */
+  pilotId?: string;
 }
 
 export type { FleetDeployResult, FleetOverview, FleetPackageStatus, FleetMainStatus, FleetSubStatus };
@@ -178,9 +190,63 @@ async function writeProvisionLog(
   });
 }
 
+// ── 打样定制（以诊断罗盘产出的行业诊断为蓝本）──────────────────
+
+/**
+ * 打样解析：显式 pilotId 优先（注册表直查），否则按工作区最新诊断提案的行业
+ * 匹配打样预设注册表。两者皆未命中返回 null —— 按通用标准定义部署，零回归。
+ */
+async function resolveWorkspacePilot(
+  workspaceId: string,
+  explicitPilotId?: string,
+): Promise<{ preset: FleetPilotPreset; proposalTitle: string } | null> {
+  if (explicitPilotId) {
+    const preset = getPilotPresetForIndustry(explicitPilotId);
+    // 注册表以 industryId 为键，显式 pilotId 同值直查
+    return preset ? { preset, proposalTitle: `显式指定打样：${preset.label}` } : null;
+  }
+  const latest = await prisma.compassProposal.findFirst({
+    where: { workspaceId },
+    orderBy: { createdAt: "desc" },
+    select: { industryId: true, title: true },
+  });
+  const preset = getPilotPresetForIndustry(latest?.industryId);
+  return preset && latest ? { preset, proposalTitle: latest.title } : null;
+}
+
+/** 描述追加打样场景锚点（幂等：已含锚点不重复追加） */
+function withPilotDescription(
+  description: string,
+  pilotCustomization: FleetPilotAgentCustomization,
+  preset: FleetPilotPreset,
+): string {
+  if (description.includes(pilotCustomization.sceneTag)) return description;
+  return `${description}（${preset.clientName}打样：${pilotCustomization.sceneTag}）`;
+}
+
+/** 插件外挂按 id 去重并集（标准定义 + 打样追加） */
+function mergePluginHooks(
+  base: FleetPluginHook[],
+  extra?: FleetPluginHook[],
+): FleetPluginHook[] {
+  if (!extra?.length) return base;
+  const seen = new Set(base.map((h) => h.id));
+  return [...base, ...extra.filter((h) => !seen.has(h.id))];
+}
+
+/** 安全解析 JSON 数组字段（Agent 表 canDo/cannotDo 等，脏数据容错为空数组） */
+function parseJsonStringArray(raw: string | null | undefined): string[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 // ── 部署 ─────────────────────────────────────────────────────────
 
-/** 编队 Agent 的七维标准配置（创建路径全量写入） */
+/** 编队 Agent 的七维标准配置（创建路径全量写入；命中打样预设时叠加行业定制层） */
 function buildStandardAgentData(input: {
   name: string;
   role: string;
@@ -189,17 +255,23 @@ function buildStandardAgentData(input: {
   automationLevel: "L2" | "L3";
   boundSkills: string[];
   boundConnectors: string[];
-  pluginHooks: { id: string; name: string; description: string; pluginType: string; autonomyLevel: string }[];
+  pluginHooks: FleetPluginHook[];
   canDo: string[];
   cannotDo: string[];
   templateId: string;
   parentAgentId?: string;
   industryId?: string;
+  pilotPreset?: FleetPilotPreset;
+  pilotCustomization?: FleetPilotAgentCustomization;
 }) {
+  const pilot = input.pilotCustomization;
   return {
     name: input.name,
     role: input.role,
-    description: input.description,
+    // 打样命中：描述尾部追加场景锚点（幂等），未命中保持通用定义
+    description: pilot
+      ? withPilotDescription(input.description, pilot, input.pilotPreset!)
+      : input.description,
     status: "active",
     source: "fleet",
     category: JSON.stringify(input.category),
@@ -211,12 +283,12 @@ function buildStandardAgentData(input: {
     harnessVersion: FLEET_HARNESS_VERSION,
     // ⑦ 自动化等级：主 L3 / 子 L2
     automationLevel: input.automationLevel,
-    canDo: JSON.stringify(input.canDo),
-    cannotDo: JSON.stringify(input.cannotDo),
+    canDo: JSON.stringify([...input.canDo, ...(pilot?.canDo ?? [])]),
+    cannotDo: JSON.stringify([...input.cannotDo, ...(pilot?.cannotDo ?? [])]),
     statsJson: JSON.stringify({}),
     lastActive: new Date().toISOString(),
-    // ③ 插件外挂能力声明（Phase1 精品化列）
-    externalPluginHooks: JSON.stringify(input.pluginHooks),
+    // ③ 插件外挂能力声明（Phase1 精品化列；打样追加按 id 去重并集）
+    externalPluginHooks: JSON.stringify(mergePluginHooks(input.pluginHooks, pilot?.pluginHooks)),
     // ⑥ Phase2 Harness 运行时配置（HarnessEnginePanel 数据源）
     harnessConfigJson: JSON.stringify(FLEET_HARNESS_CONFIG),
     ...(input.industryId ? { industryId: input.industryId } : {}),
@@ -226,18 +298,20 @@ function buildStandardAgentData(input: {
 }
 
 /**
- * 存量回填：已存在的编队 Agent（source=fleet）仅补齐 NULL/默认值字段。
- * 不覆盖用户自定义内容（bindSkills/bindConnectors 采用并集合并）。
+ * 存量回填：已存在的编队 Agent（source=fleet）仅补齐 NULL/默认值字段 + 打样定制缺失项。
+ * 不覆盖用户自定义内容（bindSkills/bindConnectors/canDo 采用并集合并）。
  * @returns 是否发生了回填
  */
 async function backfillExistingFleetAgent(input: {
-  existing: { memoryPermission: string; harnessVersion: string; automationLevel: string; bindConnectors: string; externalPluginHooks: string | null; harnessConfigJson: string | null; industryId: string | null };
+  existing: { description: string; canDo: string; cannotDo: string; memoryPermission: string; harnessVersion: string; automationLevel: string; bindConnectors: string; externalPluginHooks: string | null; harnessConfigJson: string | null; industryId: string | null };
   workspaceId: string;
   agentId: string;
   agentName: string;
-  def: { automationLevel: "L2" | "L3"; pluginHooks: { id: string; name: string; description: string; pluginType: string; autonomyLevel: string }[] };
+  def: { automationLevel: "L2" | "L3"; pluginHooks: FleetPluginHook[] };
   boundConnectors: string[];
   industryId?: string;
+  pilotPreset?: FleetPilotPreset;
+  pilotCustomization?: FleetPilotAgentCustomization;
 }): Promise<boolean> {
   const { existing } = input;
   const patch: Record<string, unknown> = {};
@@ -254,9 +328,18 @@ async function backfillExistingFleetAgent(input: {
   if (!existing.harnessConfigJson) {
     patch.harnessConfigJson = JSON.stringify(FLEET_HARNESS_CONFIG);
   }
-  // ③ 插件外挂：空则补声明
-  if (!existing.externalPluginHooks) {
-    patch.externalPluginHooks = JSON.stringify(input.def.pluginHooks);
+  // ③ 插件外挂：标准定义 + 打样追加按 id 去重并集（空则全量补）
+  const targetHooks = mergePluginHooks(input.def.pluginHooks, input.pilotCustomization?.pluginHooks);
+  let existingHooks: FleetPluginHook[] = [];
+  try {
+    const parsed = JSON.parse(existing.externalPluginHooks || "[]");
+    if (Array.isArray(parsed)) existingHooks = parsed;
+  } catch {
+    existingHooks = [];
+  }
+  const mergedHooks = mergePluginHooks(existingHooks, targetHooks);
+  if (mergedHooks.length !== existingHooks.length) {
+    patch.externalPluginHooks = JSON.stringify(mergedHooks);
   }
   // ⑦ 自动化等级：编队是标准资产，未对齐定义值时对齐
   if (existing.automationLevel !== input.def.automationLevel) {
@@ -273,9 +356,31 @@ async function backfillExistingFleetAgent(input: {
   if (mergedConnectors.length !== existingConnectors.length) {
     patch.bindConnectors = JSON.stringify(mergedConnectors);
   }
-  // 行业归属：空则补
-  if (!existing.industryId && input.industryId) {
+  // 行业归属：打样命中时对齐打样行业（标准资产口径）；否则空则补工作区行业
+  if (input.pilotPreset && input.pilotCustomization) {
+    if (existing.industryId !== input.pilotPreset.industryId) {
+      patch.industryId = input.pilotPreset.industryId;
+    }
+  } else if (!existing.industryId && input.industryId) {
     patch.industryId = input.industryId;
+  }
+  // 打样定制合并（additive）：canDo/cannotDo 追加缺失项、描述补场景锚点
+  const pilot = input.pilotCustomization;
+  if (pilot && input.pilotPreset) {
+    if (!existing.description.includes(pilot.sceneTag)) {
+      patch.description = withPilotDescription(existing.description, pilot, input.pilotPreset);
+    }
+    const canDo = parseJsonStringArray(existing.canDo);
+    const mergedCanDo = [...canDo, ...pilot.canDo.filter((item) => !canDo.includes(item))];
+    if (mergedCanDo.length !== canDo.length) {
+      patch.canDo = JSON.stringify(mergedCanDo);
+    }
+    const cannotDo = parseJsonStringArray(existing.cannotDo);
+    const pilotCannot = pilot.cannotDo ?? [];
+    const mergedCannotDo = [...cannotDo, ...pilotCannot.filter((item) => !cannotDo.includes(item))];
+    if (mergedCannotDo.length !== cannotDo.length) {
+      patch.cannotDo = JSON.stringify(mergedCannotDo);
+    }
   }
 
   if (Object.keys(patch).length === 0) return false;
@@ -292,6 +397,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
   const { workspaceId, packageMode, requestedBy } = input;
   const label = FLEET_PACKAGE_LABELS[packageMode];
   const mains = getFleetPackage(packageMode);
+  // 打样解析：显式 pilotId 优先，否则按最新诊断行业自动匹配
+  const pilotContext = await resolveWorkspacePilot(workspaceId, input.pilotId);
+  const pilot = pilotContext?.preset ?? null;
 
   // 二阶段审计：预记录 pending（§3.5 配置与边界变更两阶段审计约定）
   const audit = await createAuditEntry({
@@ -299,10 +407,16 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
     action: AuditAction.FLEET_DEPLOYED,
     targetType: "fleet",
     targetId: packageMode,
-    detail: `部署标准编队：${label}`,
+    detail: pilot
+      ? `部署标准编队：${label}（打样：${pilot.label}，蓝本诊断「${pilotContext!.proposalTitle}」）`
+      : `部署标准编队：${label}`,
     riskLevel: "low",
     workspaceId,
-    contextSnapshot: { packageMode, phase: "pending" },
+    contextSnapshot: {
+      packageMode,
+      phase: "pending",
+      ...(pilot ? { pilotId: pilot.pilotId, proposalTitle: pilotContext!.proposalTitle } : {}),
+    },
   });
 
   try {
@@ -324,6 +438,8 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
 
     for (const main of mains) {
       const mainAgentId = toScopedAgentId(workspaceId, main.templateId);
+      const mainPilot = pilot?.mains[main.key] ?? null;
+      const mainIndustryId = pilot?.industryId ?? input.industryId;
       const existingMain = await prisma.agent.findUnique({ where: { id: mainAgentId } });
 
       if (!existingMain) {
@@ -351,7 +467,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
                 "绕过治理门禁直接执行 L3+ 高风险自动化动作",
               ],
               templateId: main.templateId,
-              industryId: input.industryId,
+              industryId: mainIndustryId,
+              pilotPreset: pilot ?? undefined,
+              pilotCustomization: mainPilot ?? undefined,
             }),
           },
         });
@@ -359,7 +477,7 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
         await createSkillBindings(workspaceId, mainAgentId, boundSkills);
         await writeProvisionLog(workspaceId, mainAgentId, main.name, "deployed", packageMode);
       } else if (existingMain.source === "fleet") {
-        // 存量回填：仅补齐缺失的七维标准字段
+        // 存量回填：仅补齐缺失的七维标准字段 + 打样定制缺失项
         const boundConnectors = resolveConnectorBindings(main.connectorSlugs, packConnectors, result);
         const backfilled = await backfillExistingFleetAgent({
           existing: existingMain,
@@ -368,7 +486,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
           agentName: main.name,
           def: { automationLevel: main.automationLevel, pluginHooks: main.pluginHooks },
           boundConnectors,
-          industryId: input.industryId,
+          industryId: mainIndustryId,
+          pilotPreset: pilot ?? undefined,
+          pilotCustomization: mainPilot ?? undefined,
         });
         if (backfilled) {
           result.backfilledCount += 1;
@@ -384,6 +504,7 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
 
       for (const sub of main.subs) {
         const subAgentId = toScopedAgentId(workspaceId, sub.templateId);
+        const subPilot = pilot?.subs[sub.key] ?? null;
         const existingSub = await prisma.agent.findUnique({ where: { id: subAgentId } });
         if (existingSub) {
           if (existingSub.source === "fleet") {
@@ -395,7 +516,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
               agentName: sub.name,
               def: { automationLevel: sub.automationLevel, pluginHooks: sub.pluginHooks },
               boundConnectors,
-              industryId: input.industryId,
+              industryId: mainIndustryId,
+              pilotPreset: pilot ?? undefined,
+              pilotCustomization: subPilot ?? undefined,
             });
             if (backfilled) {
               result.backfilledCount += 1;
@@ -430,7 +553,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
               ],
               templateId: sub.templateId,
               parentAgentId: mainAgentId,
-              industryId: input.industryId,
+              industryId: mainIndustryId,
+              pilotPreset: pilot ?? undefined,
+              pilotCustomization: subPilot ?? undefined,
             }),
           },
         });
@@ -443,7 +568,9 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
     await updateAuditEntry({
       auditId: audit.auditId,
       status: "success",
-      detail: `部署完成：${label}（新增主 ${result.createdMainCount}、子 ${result.createdSubCount}、回填 ${result.backfilledCount}、复用 ${result.reusedCount}）`,
+      detail: pilot
+        ? `部署完成：${label}（打样：${pilot.label}；新增主 ${result.createdMainCount}、子 ${result.createdSubCount}、回填 ${result.backfilledCount}、复用 ${result.reusedCount}）`
+        : `部署完成：${label}（新增主 ${result.createdMainCount}、子 ${result.createdSubCount}、回填 ${result.backfilledCount}、复用 ${result.reusedCount}）`,
       contextSnapshot: {
         packageMode,
         createdMainCount: result.createdMainCount,
@@ -452,6 +579,7 @@ export async function deployFleet(input: DeployFleetInput): Promise<FleetDeployR
         reusedCount: result.reusedCount,
         boundSkillCount: result.boundSkillCount,
         boundConnectorCount: result.boundConnectorCount,
+        ...(pilot ? { pilotId: pilot.pilotId, proposalTitle: pilotContext!.proposalTitle } : {}),
       },
     });
     return result;
