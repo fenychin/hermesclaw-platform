@@ -82,7 +82,7 @@ function countryFlag(country: string): string {
 
 /**
  * Tab 3 · 📄 AI 定制方案全文预览
- * 流式渲染（GLM-5.3 → GLM-5.3-Flash → deepseek-v4-pro → deepseek-v4-flash 模型链，
+ * 流式渲染（GLM-5.3 → GLM-5.3-Flash → deepseek-v4-pro → deepseek-flash 模型链，
  * 失败自动降级本地规则模板）+ 生成后即时落库 + 历史方案查阅 / 打印 PDF
  * （避免重复生成浪费 Token）。
  */

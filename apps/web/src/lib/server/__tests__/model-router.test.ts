@@ -42,7 +42,7 @@ const mockIsAvailable = vi.fn<(provider: string) => boolean>(() => true);
 vi.mock("@/lib/server/llm-provider", () => ({
   isProviderAvailable: (provider: string) => mockIsAvailable(provider),
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
-  DEFAULT_DEEPSEEK_MODEL: "deepseek-v4-flash-vision-exp",
+  DEFAULT_DEEPSEEK_MODEL: "deepseek-flash",
   DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   DEFAULT_ZAI_MODEL: "glm-5.3-flash",
   DEFAULT_MOONSHOT_MODEL: "kimi-k3",
@@ -98,9 +98,9 @@ describe("selectModel — 基本路由决策", () => {
 
   it("默认路由使用缺省工作空间配置", async () => {
     const decision = await selectModel(ctx());
-    // 无工作空间配置 → 最佳国内组合：chat → deepseek / deepseek-v4-flash-vision-exp
+    // 无工作空间配置 → 最佳国内组合：chat → deepseek / deepseek-flash
     expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-v4-flash-vision-exp");
+    expect(decision.model).toBe("deepseek-flash");
     expect(decision.reason).toContain("默认策略路由");
   });
 

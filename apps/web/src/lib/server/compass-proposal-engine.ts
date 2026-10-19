@@ -111,7 +111,7 @@ export interface StreamCompassProposalResult {
 
 /**
  * 罗盘方案生成专用模型链（提升推理能力与方案质量）：
- *   GLM-5.3 → GLM-5.3-Flash → deepseek-v4-pro → deepseek-v4-flash
+ *   GLM-5.3 → GLM-5.3-Flash → deepseek-v4-pro → deepseek-flash
  * 四档全部不可用时回退全局默认链（resolveLlmProvider），再不可用则走规则模板引擎。
  */
 function resolveCompassModel(): { provider: LlmProvider; model: string } {
@@ -119,7 +119,7 @@ function resolveCompassModel(): { provider: LlmProvider; model: string } {
     { provider: "zai", model: ZAI_STANDARD_MODEL }, // GLM-5.3（深度推理）
     { provider: "zai", model: DEFAULT_ZAI_MODEL }, // GLM-5.3-Flash
     { provider: "deepseek", model: DEEPSEEK_PRO_MODEL }, // deepseek-v4-pro（长时推理）
-    { provider: "deepseek", model: "deepseek-v4-flash" }, // deepseek-v4-flash
+    { provider: "deepseek", model: "deepseek-flash" }, // 官方统一名（2026-10-19，多模态对话默认）
   ];
   for (const candidate of preferredChain) {
     if (isProviderAvailable(candidate.provider)) return candidate;

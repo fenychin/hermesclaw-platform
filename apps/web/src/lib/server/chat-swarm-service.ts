@@ -50,7 +50,7 @@ const SWARM_MODEL_POOL: Array<{ provider: string; model: string; label: string }
   { provider: "moonshot", model: "kimi-k3", label: "Kimi K3" },
   { provider: "minimax", model: "MiniMax-M3", label: "MiniMax M3" },
   { provider: "zai", model: "glm-5.3-flash", label: "GLM 5.3 Flash" },
-  { provider: "deepseek", model: "deepseek-v4-flash-vision-exp", label: "DeepSeek V4 Flash" },
+  { provider: "deepseek", model: "deepseek-flash", label: "DeepSeek V4 Flash" },
 ]
 
 export class ChatSwarmError extends Error {

@@ -131,8 +131,8 @@ export function renderHtmlCacheKey(
 }
 
 /**
- * 解析渲染模型：优先 RENDER_HTML_MODEL_ID（deepseek-v4-flash，apiModelId 自动映射
- * 官方正式版 deepseek-v4-flash-vision-exp；GLM-5.3-FLASH 为智谱强制思考模型不可关闭，
+ * 解析渲染模型：优先 RENDER_HTML_MODEL_ID（deepseek-flash，apiModelId 自动映射
+ * 官方正式版 deepseek-flash；GLM-5.3-FLASH 为智谱强制思考模型不可关闭，
  * 延迟高，已弃用），并严格校验其仍可解析为 deepseek Provider（防 models.ts
  * 改名后静默掉进环境兜底模型）；deepseek 未配置时回退前端所选模型。
  */
