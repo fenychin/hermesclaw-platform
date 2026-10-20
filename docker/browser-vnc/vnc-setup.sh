@@ -49,4 +49,11 @@ fi
 #   线程模式不稳定（x11vnc 自带警告），重建后更新扫描彻底死亡，VNC 画面永久
 #   冻结（2026-09-16 实测：切换后 bench 帧率归零）；单线程吞吐损失约 6%，
 #   可忽略。原 supervisord.conf 的 -threads 同步移除。
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
+# 2026-10-20 带宽适配（生产上行仅 ~5Mbps 实测）：滚动 = 整个视口连续变化，
+# DAMAGE 增量在滚动场景下仍输出全屏矩形；wait=10/defer=30 的批次节奏需要
+# 2~4MB/s，管道只有 ~0.6MB/s → 4~7 倍超载（用户反馈滚动卡顿严重）。
+#   -wait 40         更新处理节奏放宽（限帧 ~7fps，滚动从幻灯片级恢复可看）
+#   -deferupdate 150 批次窗口拉大：150ms 内的多次变化合并为一次推送
+#   -quality 4       Tight JPEG 质量降档（0-9，默认 ~6），单帧体积显著下降
+# 根治手段是提升服务器公网带宽（≥20Mbps 后可回调本参数），见 §13.4 复盘。
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 40 -deferupdate 150 -quality 4 -wireframe -nodpms -rfbwait 120000
