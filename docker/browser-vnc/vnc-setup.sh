@@ -49,13 +49,11 @@ fi
 #   线程模式不稳定（x11vnc 自带警告），重建后更新扫描彻底死亡，VNC 画面永久
 #   冻结（2026-09-16 实测：切换后 bench 帧率归零）；单线程吞吐损失约 6%，
 #   可忽略。原 supervisord.conf 的 -threads 同步移除。
-# 2026-10-20 带宽适配（生产上行仅 ~5Mbps 实测）：滚动 = 整个视口连续变化，
-# DAMAGE 增量在滚动场景下仍输出全屏矩形；wait=10/defer=30 的批次节奏需要
-# 2~4MB/s，管道只有 ~0.6MB/s → 4~7 倍超载（用户反馈滚动卡顿严重）。
-#   -wait 40         更新处理节奏放宽（限帧 ~7fps，滚动从幻灯片级恢复可看）
-#   -deferupdate 150 批次窗口拉大：150ms 内的多次变化合并为一次推送
-# ⚠️ 禁止加 -quality/-q：本镜像 Debian x11vnc 0.9.16 构建不认该选项
-#   （libvncserver 拒收 → "unrecognized option(s)" 直接退出 → supervisord
-#   3 次快速重试后 FATAL → VNC 黑屏，2026-10-20 生产已踩坑并回退）。
-# 根治手段是提升服务器公网带宽（≥20Mbps 后可回调本参数），见 §13.4 复盘。
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 40 -deferupdate 150 -wireframe -nodpms -rfbwait 120000
+# 2026-10-20 带宽回调：生产公网已改按使用流量计费（峰值 200Mbps，实测单流
+# ~16Mbps+），恢复更跟手的原始档位（此前 5Mbps 固定带宽时期的 40/150 批次档
+# 已退役，git 历史 404e300d）。
+#   -wait 10        屏幕变化后 10ms 内开始处理（更跟手）
+#   -deferupdate 30 30ms 内的多次变化合并为一次更新
+# 成本提示：按流量计费下 VNC 滚动可持续消耗数 GB/小时（约 0.8 元/GB 量级），
+# 重度使用成本可控但非零；若需回退省流档位见 git 404e300d。
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 10 -deferupdate 30 -wireframe -nodpms -rfbwait 120000
