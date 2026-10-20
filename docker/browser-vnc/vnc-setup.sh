@@ -54,6 +54,8 @@ fi
 # 2~4MB/s，管道只有 ~0.6MB/s → 4~7 倍超载（用户反馈滚动卡顿严重）。
 #   -wait 40         更新处理节奏放宽（限帧 ~7fps，滚动从幻灯片级恢复可看）
 #   -deferupdate 150 批次窗口拉大：150ms 内的多次变化合并为一次推送
-#   -quality 4       Tight JPEG 质量降档（0-9，默认 ~6），单帧体积显著下降
+# ⚠️ 禁止加 -quality/-q：本镜像 Debian x11vnc 0.9.16 构建不认该选项
+#   （libvncserver 拒收 → "unrecognized option(s)" 直接退出 → supervisord
+#   3 次快速重试后 FATAL → VNC 黑屏，2026-10-20 生产已踩坑并回退）。
 # 根治手段是提升服务器公网带宽（≥20Mbps 后可回调本参数），见 §13.4 复盘。
-exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 40 -deferupdate 150 -quality 4 -wireframe -nodpms -rfbwait 120000
+exec /usr/bin/x11vnc -display "$D" -forever -shared ${X11VNC_AUTH_ARGS:-} -rfbport 5900 -cursor arrow -wait 40 -deferupdate 150 -wireframe -nodpms -rfbwait 120000
