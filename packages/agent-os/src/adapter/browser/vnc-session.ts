@@ -898,6 +898,9 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
  * 失败时再剔除一次并重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
  */
 async function connectContainerChromium(cdpEndpoint: string, sessionId: string | undefined): Promise<Browser> {
+  // 出站代理守卫：画像容器端点主机精确追加进 NO_PROXY（同 ensureHostBypassesProxy
+  // 注释 —— HTTP_PROXY 注入环境下 hermes-browser-<id> 会被代理 → 503）
+  ensureHostBypassesProxy(cdpEndpoint)
   await pruneStalePageTargets(cdpEndpoint, sessionId)
   let lastErr: unknown
   for (let attempt = 1; attempt <= CDP_CONNECT_ATTEMPTS; attempt += 1) {
