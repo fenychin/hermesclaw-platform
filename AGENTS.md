@@ -1,9 +1,9 @@
 # AGENTS.md — HermesClaw-v3 项目最高规则文档
 
-> 版本: V3.44.07-dev
+> 版本: V3.44.08-dev
 > 项目: HermesClaw
 > 状态: 生效中
-> 最后更新: 2026-10-06
+> 最后更新: 2026-10-20
 
 ***
 
@@ -1665,8 +1665,15 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
    - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。
 
    - 必须用 `git worktree add --detach /opt/hermesclaw/repo-<tag> <SHA>` 在独立目录构建，避免污染服务器工作区（服务器 `/opt/hermesclaw/repo` 工作区可能带未提交热修复，pull/构建会冲突）。
+
+   - **磁盘硬检查**（2026-10-20 增补）：构建前 `df -h /` 可用空间必须 **≥10G**；不足时先执行 `docker builder prune -f` + 清理退役镜像（`docker images` 对照 `docker ps` 逐个确认无容器使用）+ `git worktree prune`，仍不足则禁止构建；构建全程监控 `df -h`，≥95% 立即中止（2026-10-19 事故：磁盘 88% 时构建触发满盘 + 内存复合抖动，整机瘫痪宕机 75 分钟，见 §13.10）。
+
+   - **构建会话纪律**（2026-10-20 增补）：构建必须在**前台 SSH 会话**中执行（实证唯一可靠路径），输出直接可见；**禁止** `nohup`/`&` 后台托管（SSH 会话关闭时 systemd 销毁 user slice 会整组 SIGKILL，2026-10-19 实证）与 `| tail` 式管道缓冲（瘫痪期零进度可见 = 盲飞）；备选 `systemd-run --setenv=HOME=/root` 瞬时单元（需先 `git config --system --add safe.directory <repo>`，且本机实测可能被主机安全策略快速 SIGKILL，仅作降级选项）。
+
+   - **恢复循环清点**（2026-10-20 增补）：事故恢复期间部署的任何 pkill/监控后台循环，必须在服务恢复确认后立即终止并 `ps aux` 清点无残留；构建启动前再次清点（2026-10-19 实证：恢复循环的 `pkill -f "docker build"` 在恢复后静默杀死 3 次重建，定位耗时 40 分钟，详见 §13.9/§13.10）。
+
 2. **准备候选色**（旧服务全程不动）：`docker compose -p docker -f prod.yml -f bluegreen.yml up -d app-<目标色>`，目标色 = 非活跃色；用 stop-then-up 模式（`docker stop -t 5` + rm + up）替代 `--force-recreate`（v0.7 事故：force-recreate 触发 10m 优雅停机等待导致公网 502）。
-3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。
+3. **健康检查**：轮询目标色 `/api/health` 至 healthy；再 `docker exec` 冒烟 `/api/version` 必须等于目标 SHA；冒烟目标色 loopback 端口（3001=green / 3002=blue）返回目标 SHA。构建期可观测性（2026-10-20 增补）：构建日志必须可被独立会话轮询（前台会话天然满足）；另开 SSH 窗口每 ~5 分钟巡检 `docker images | grep <sha>` 与 `free -h`/`df -h`；SSH 连续 2 次 ConnectTimeout 即按 §13.10 一级事故信号上报管理员走控制台路径，禁止反复重试加重负载。
 4. **promote（切流，router-3000 三切流点全改；前置：§13.7.2 管理员对该版本 SHA 的显式批准已完成，未批准禁止执行本步）**：
 
    - `router-3000.conf`：① `upstream app_pool` primary 切到目标色端口；② `/api/notification-channels` 硬编码端口；③ `/api/schedules` 硬编码端口。三处一起改（用 sed 后 `nginx -t` 校验，失败即中止）；
@@ -1702,6 +1709,12 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 - [ ] 已阅读本章与 [docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md)；
 
 - [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**，镜像在服务器本地构建（worktree + 停 sidecar）；
+
+- [ ] 构建前磁盘可用 ≥10G（`df -h /`），builder cache / 退役镜像已按需清理（§13.10）；
+
+- [ ] 无事故恢复类后台循环残留（`ps aux | grep -E "pkill|while.*ssh"` 清点，§13.10）；
+
+- [ ] 构建在前台 SSH 会话执行，进度可被独立会话轮询观测（§13.10）；
 
 - [ ] 已确认当前活跃色（`cat /opt/hermesclaw/active-color`）与 Nginx upstream 一致；
 
@@ -1813,4 +1826,26 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 6. **事故记录（2026-09-15）**：promote(cf34a275) 后 `/brain/mcp` 持续转圈 + 前端 "Unexpected token '<'"（nginx 504 HTML 页）。根因：管理员浏览器 ModHeader 残留 `X-Hermes-Preview: green`（旧指引"改回 green"的遗留），把请求钉死在已退役的 green(3001, cfe9952c 旧 CLI-bridge 构建，认证后 MCP 读挂死)。**服务端路由/promote 本身无故障**——清头后实测认证 GET /api/openclaw/mcp 公网全链 0.17s 返回 200。
    - 加固：`router-3000.conf` 注入 `log_format router3000`（`preview=[...] upstream=[...] rt=...`），日志 `/var/log/nginx/router3000_access.log`。今后凡"疑似被钉在某色"，先查该日志 preview 字段，一步定位。
    - promote 检查清单追加：promote 后确认管理员浏览器无预览头残留（查 router3000_access.log 最近 `preview=[green|blue]` 条目）。
+
+### 13.9 构建期与恢复期任务纪律（2026-10-20 增补，强制生效）
+
+> 依据：2026-10-19 构建爆仓事故复盘（§13.10）+ 提案
+> [docs/chapter13-revision-proposal-20261019.md](docs/chapter13-revision-proposal-20261019.md)
+>（Workspace ADMIN 已批准）。
+
+1. **后台循环生命周期**：事故恢复期间的任何后台循环（自动重试、pkill 看护、健康巡检）必须声明退出条件与最大时长；服务恢复确认后**立即终止**，并以 `ps aux` 清点无残留。凡后台循环包含 `pkill -f <pattern>` 的，恢复后该 pattern 命中的新进程同样会被误杀（2026-10-19 实证：恢复循环静默杀死 3 次重建，定位耗时 40 分钟）。
+2. **长任务托管**：服务器长任务（构建/迁移/压缩）优先前台 SSH 会话；`nohup`/`&` 会随 SSH 会话的 systemd user slice 销毁而被整组 SIGKILL（2026-10-19 实证）；`systemd-run` 瞬时单元需补 `--setenv=HOME=/root` 与系统级 `safe.directory`（/etc/gitconfig），并接受其可能被主机安全策略干扰的实测风险。
+3. **事故升级路径**：构建/运维期间 SSH ConnectTimeout 连续失败 2 次，判定 §13.10 级信号 —— 立即通知管理员走阿里云控制台（VNC/Workbench 或强制重启），禁止继续叠加 SSH 重试加重负载。
+4. **部署脚本存档惯例**：每轮部署的四件套 `build_<sha>_<色>.sh / deploy_<sha>_<色>.sh / promote_<sha>_<色>.sh / smoke_<sha>_<色>.sh` 必须提交至 `scripts/deploy/` 存档（脚本经 scp 上传服务器执行 —— 简单引号写法，杜绝嵌套转义/PowerShell 兼容问题）。
+
+### 13.10 事故档案：2026-10-19 构建期整机瘫痪（公网宕机 75 分钟，严禁重演）
+
+- **现象**：候选镜像构建（`880de9f5`）期间服务器进入用户态全面饥饿 —— sshd / nginx / app 容器全部无响应，公网 `os.acadai.cn` 完全不可达，持续约 **75 分钟**（14:42 构建启动 → 16:4x 管理员控制台强制重启）。ICMP ping 正常（内核网络栈存活），与 §13.4 的 502 形态不同但同级。
+- **根因链**：
+  1. 构建前磁盘已用 88%（仅 8.5G 可用），构建层写入 + BuildKit GC 在满盘边缘反复挣扎，叠加内存压力造成整机抖动 —— §13.3 的「停 sidecar 释放内存」是必要不充分条件，**磁盘水位是第二硬约束**（本次已增补为构建前置硬检查）；
+  2. 构建输出经 SSH 管道 `| tail` 缓冲 —— 卡死期间零进度可见，无法区分「正常编译」与「已经瘫痪」；
+  3. 事故恢复期间部署的后台自动恢复循环（每 15~30s `pkill -9 -f "docker build"`）在服务恢复后未及时清点，静默杀死后续 3 次重建。
+- **处置**：管理员控制台强制重启 → 清理 11.4G（builder cache 3.4G + 两个退役镜像 8G）→ 前台 SSH 会话重建成功（12~18 分钟）→ 完成本轮全部发布（`880de9f5` 打样 → `c7ac368b` → `1451f9a8` → `462c98d9`，均经候选验证 + 管理员逐 SHA 批准）。
+- **同源发现（候选验收连带修复）**：compass_proposals 生产缺表（schema/migration 历史 drift，`1451f9a8` 补建）、/api/recent 未登录 500（`c7ac368b` 修复）、动态浏览器 CDP 被出站代理拦截 503（`462c98d9` 修复，约束见第十三章附录认知 —— NO_PROXY 无前导点条目仅精确匹配主机名）。
+- **教训**：磁盘水位与可观测性是构建期两大硬约束；事故恢复动作本身会变成新事故源（残留 pkill 循环）；黑盒管道等于盲飞。
 
