@@ -5,7 +5,7 @@
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 > 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 > 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
-> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（36 表 + client + DDL）已完成；B3.2b-1 服务层（43 文件 + host shim + 3 operations）已完成
+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（36 表 + client + DDL）已完成；B3.2b-1 服务层（43 文件 + host shim）已完成；B3.2b-2 写类 operations + dist 预编译 + content-factory 写链路 e2e 已完成
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -896,6 +896,7 @@ uninstall:
 ### 7.6 运行时执行模型
 
 - Phase 1：**声明式优先**。包只提供 manifest + 资产；`runtimeModules` 走受控 loader（`pack-module-loader`），动态 import 白名单内的模块。
+- **包运行时预编译**：`pnpm packs:build` 将 `src/runtime.ts` 打包为 `dist/runtime.mjs`（ESM/Node20）；loader 优先加载 dist 产物、回退 `src/*.ts`（开发），消除生产环境直接 import `.ts` 的风险（R-B3-1）。`dist/` 为构建产物，gitignore，随包分发或安装期构建。
 - **包数据库 client 由宿主创建**：`apps/web/src/lib/server/pack-db-factory.ts` 动态加载包生成产物（`industry-packs/<id>/generated/prisma`）并用宿主依赖构造 Prisma Client，经 `PackRuntimeContext.db` 注入；包目录不携带 `node_modules`，包内不出现 adapter/driver 依赖。
 - 包强 schema 建表由宿主 `pack-schema-provisioner` 按 `schemas/migrations/*.sql` 执行（Phase 1 dry-run 默认，`ORRIX_PACK_SCHEMA_PROVISION=1` 开启；B4 起默认开启）。
 - 现存 6 个外贸 runtimeModules 随包迁移；loader 的 `process.cwd()` 回退扫描必须改为显式 pack 根路径（消除隐式路径依赖）。

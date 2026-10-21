@@ -32,10 +32,12 @@ function makeContext(workspaceId: string): PackRuntimeContext {
 }
 
 describe("content-factory pack runtime（B3.2b-1）", () => {
-  it("operation 白名单与 manifest 声明一致（3 个只读操作）", () => {
+  it("operation 白名单与 manifest 声明一致（3 只读 + 2 写入）", () => {
     expect(Object.keys(operations).sort()).toEqual([
       "brief.list",
+      "campaign.create",
       "campaign.list",
+      "campaign.transition",
       "script.list",
     ])
   })

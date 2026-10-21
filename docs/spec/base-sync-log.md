@@ -50,4 +50,13 @@
 - 新增：`apps/web/src/test/pack-content-factory-server.test.ts`；根 `package.json` 新增 `packs:typecheck`
 - 说明：包内 `zod` 为根依赖（可解析）；`yaml`/`archiver`/审批/receipt/billing/growth 等宿主依赖一律经 host shim 转发，包目录不携带 node_modules。
 
+## B3.2b-2 未回迁项（写操作 + 预编译，待 B8 后统一回迁生产）
+
+- 新增：`scripts/packs/build.mjs`（`packs:build` 预编译 dist/runtime.mjs）、根 `package.json` 的 `packs:build` / `packs:e2e:content`
+- 修改：`apps/web/src/lib/server/pack-module-loader.ts`（优先加载 dist 预编译产物）
+- 修改：`industry-packs/content-factory/src/runtime.ts`（新增 campaign.create / campaign.transition）、`manifest.yaml`（5 operations）
+- 修改：`packages/agent-os/src/event-contracts/pack-runtime.ts`（`PackRuntimeContext.actor?`）
+- 新增：`apps/web/scripts/content-factory-pack-e2e.ts`；`.gitignore` 增加 `industry-packs/*/dist/`
+- 说明：包 `dist/` 为构建产物（gitignore），生产发布时随包分发或安装期构建。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

@@ -46,10 +46,33 @@ function resolveSrcFile(packId: string, modulePath: string): string {
 }
 
 /**
- * 运行时加载行业包 src/ 模块（executor/handler）。返回模块 namespace。
+ * 把包内相对模块路径归一化到 <root>/dist/<rel>.mjs（预编译产物优先）。
+ * `pnpm packs:build` 输出 dist/runtime.mjs；生产环境优先使用，避免直接 import .ts。
+ */
+function resolveDistFile(packId: string, modulePath: string): string | null {
+  let rel = modulePath.replace(/\\/g, "/").replace(/^\.\//, "")
+  rel = rel.replace(/^src\//, "").replace(/\.(ts|tsx|mjs|js)$/, "")
+  const candidates = [
+    path.join(resolvePackRoot(packId), "dist", `${rel}.mjs`),
+    path.join(resolvePackRoot(packId), "dist", rel, "index.mjs"),
+  ]
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate
+  }
+  return null
+}
+
+/**
+ * 运行时加载行业包模块（executor/handler）。返回模块 namespace。
+ *
+ * 顺序：dist/<rel>.mjs（预编译，生产）→ src/<rel>.ts（开发/未构建）。
  * 路径不存在或运行环境无法转译 .ts 时抛错，由调用方降级处理。
  */
 export async function loadPackSrcModule(packId: string, modulePath: string): Promise<unknown> {
+  const distFile = resolveDistFile(packId, modulePath)
+  if (distFile) {
+    return import(/* @vite-ignore */ /* webpackIgnore: true */ pathToFileURL(distFile).href)
+  }
   const abs = resolveSrcFile(packId, modulePath)
   return import(/* @vite-ignore */ /* webpackIgnore: true */ pathToFileURL(abs).href)
 }

@@ -61,6 +61,7 @@ prisma/
 - **宿主侧构造 client**：包目录不携带 `node_modules`（无法解析 `@prisma/adapter-pg` / `pg`），因此由宿主
   `apps/web/src/lib/server/pack-db-factory.ts` 动态加载包生成产物并用宿主依赖构造 Prisma Client，
   再经 `PackRuntimeContext.db` 注入；包 `src/` 内不再有 `db.ts`。
+- **运行时加载**：`pnpm packs:build` 将 `src/runtime.ts` 预编译为 `dist/runtime.mjs`（tsup，ESM/Node20）；`pack-module-loader` 优先加载 dist、回退 src。B3.2b-2 已实测 dist 加载并跑通 content-factory 写链路 e2e，**R-B3-1 关闭**。
 - 若后续包生成产物在 Next 生产构建下不可用 → **降级 B'**：单一底座 client + multiSchema + `PackDb` 白名单代理。
 
 ### 3.3 PackRuntimeContext（新增契约，B3.1 落地到 `event-contracts`）
@@ -118,6 +119,8 @@ interface PackRuntimeContext {
 | 独立 schema 文件输出独立 client | ✅ B3.1 实测：`prisma-client` generator 成功输出到 `industry-packs/foreign-trade/generated/prisma`（client.ts/models/internal，113ms），`pnpm packs:generate` 生效 |
 | 宿主侧构造包 client（`pack-db-factory` + adapter） | ✅ B3.1 实测：`pnpm packs:e2e` 在 `orrix_test` 库完成建表 + 连接 + 读写 |
 | 真实 PG 数据面 e2e（建表 → inquiry.create → inquiry.list） | ✅ `pnpm packs:e2e` 全部通过（2026-10-21） |
+| 包 runtime 预编译产物加载（dist/runtime.mjs） | ✅ `pnpm packs:build` + `packs:e2e` / `packs:e2e:content` 均加载 dist 产物通过（2026-10-21） |
+| content-factory 写链路（campaign.create → transition → 审计） | ✅ `pnpm packs:e2e:content` 通过（真实 PG，117 语句建表） |
 | 单一 client + multiSchema（降级 B'） | 未验证（B3.1 备选） |
 | 包运行时注入 Prisma（现状） | ✅ 已存在（`deps.prisma: any`，inquiry-handler） |
 

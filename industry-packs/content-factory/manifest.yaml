@@ -47,6 +47,16 @@ operations:
     description: 视频脚本列表
     automationLevel: L1
     riskLevel: low
+  - operation: campaign.create
+    method: POST
+    description: 创建内容战役（BrandKit/Product 校验 + 审计）
+    automationLevel: L2
+    riskLevel: low
+  - operation: campaign.transition
+    method: POST
+    description: Campaign 9 态状态机流转（服务层唯一写入口）
+    automationLevel: L2
+    riskLevel: medium
 languages:
   - zh-CN
 status: draft

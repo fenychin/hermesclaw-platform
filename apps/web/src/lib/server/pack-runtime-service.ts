@@ -249,6 +249,7 @@ export async function invokePackOperation(
     packVersion: manifest.version,
     workspaceId: ctx.workspaceId,
     traceId,
+    actor: params.actor,
     db,
     services: createRuntimeServices({
       workspaceId: ctx.workspaceId,

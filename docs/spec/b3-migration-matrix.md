@@ -102,6 +102,20 @@
 | 运行时测试 | ✅ | `pack-content-factory-server` 4/4（白名单/workspace 隔离/筛选/limit）；foreign-trade `packs:e2e` 回归通过 |
 | 待 B3.2b-2 | ⏳ | 写类 operations（campaign.create / brief.generate / script.generate / publish 审批）、cron 任务改 operation、4 个 TS seed 迁移、`packs:build` 预编译 `.mjs`（R-B3-1） |
 
+**B3.2b-2 进度快照（2026-10-21，已完成：写类 operations + 预编译 + 真实 PG e2e）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| `packs:build` 预编译 | ✅ | `scripts/packs/build.mjs`（复用 tsup）→ `dist/runtime.mjs`：content-factory 14.85KB / foreign-trade 7.45KB；**R-B3-1 关闭** |
+| 加载器 dist 优先 | ✅ | `pack-module-loader` 优先 `dist/<rel>.mjs`，回退 `src/.ts`；e2e 实际走预编译产物 |
+| 写类 operations | ✅ | `campaign.create`（BrandKit/Product/行业包校验 + 审计）、`campaign.transition`（9 态状态机唯一写入口）；manifest 共 **5 operations**（3 只读 + 2 写入） |
+| 上下文 actor | ✅ | `PackRuntimeContext.actor?` 由宿主注入，供包内审计/审批发起人使用 |
+| content-factory 写链路 e2e | ✅ | `packs:e2e:content`：建表 117 语句 → seed → **dist runtime** → campaign.list → campaign.create → campaign.transition DRAFT→PLANNED → 包表落库 + 审计 1 条 |
+| foreign-trade 回归 | ✅ | `packs:e2e` 在 dist runtime 下仍全绿 |
+| 门禁 | ✅ | `packs:build` 0 error；`packs:typecheck` 0 error；agent-os 1,854 用例绿；apps/web tsc 0；industry-agnostic 176 文件 0 命中；三域边界 0 error |
+
+**B3.2b 尾项（B3.2c 一并处理）**：`api/cron/growth-metrics-sync` 改为 pack operation 调度；4 个 TS seed（`seed-content-factory*.ts` / `seed-growth.ts`）迁移为包 SQL seed；写类 operation 扩展（brief/script/publish 生成链路）。
+
 ### B3.3 industry-intelligence 包
 
 - 迁出 `intel-sse-events.ts`、`industry-intel-snapshot.ts`、`intel-mock-generator.ts` 等**行业事件类型**到包契约；底座保留通用 SSE 事件总线和投影机制；

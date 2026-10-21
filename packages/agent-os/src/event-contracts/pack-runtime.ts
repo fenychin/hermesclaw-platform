@@ -158,6 +158,8 @@ export interface PackRuntimeContext {
   packVersion: string
   workspaceId: string
   traceId: string
+  /** 触发者（宿主注入；用于包内审计/审批发起人，B3.2b-2 起） */
+  actor?: string
   db: unknown
   services: PackRuntimeServices
 }

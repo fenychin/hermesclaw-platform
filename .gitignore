@@ -31,6 +31,8 @@ REVIEW_REPORT.md
 
 # ORRIX OS — 行业包独立 Prisma Client（pnpm packs:generate 产物）
 industry-packs/*/generated/
+# ORRIX OS — 行业包运行时预编译产物（pnpm packs:build）
+industry-packs/*/dist/
 
 # user uploaded files
 /public/uploads/
