@@ -1,0 +1,612 @@
+# ORRIX OS — content-factory 官方包（内容工厂 + 营销获客）
+# B3.2a 数据层：37 model 已迁入 prisma/packs/content-factory.prisma；
+# 服务层（B3.2b）与路由/UI（B3.2c/B3.5）后续迁入。
+packId: content-factory
+id: content-factory
+name: 内容工厂与营销获客包
+version: 1.0.0
+industry: marketing
+description: 企业品牌资产与增长目标驱动的 AI 内容战役生产 + 外呼获客包（outbound 模块）。
+author: ORRIX Team
+compatibleHermesApi:
+  min: "0.12.0"
+  max: "4.0.0"
+compatibleOsVersion:
+  min: "0.12.0"
+  max: "4.0.0"
+compatibleRuntimeApi:
+  min: "0.12.0"
+  max: "4.0.0"
+directories:
+  agents: false
+  workflows: false
+  skills: false
+  knowledge: false
+  connectors: false
+  schemas: true
+  dashboards: false
+  evalRules: false
+  prompts: false
+criticalActionTypes: []
+runtimeModules: []
+operations: []
+languages:
+  - zh-CN
+status: draft
+createdAt: "2026-10-21T07:57:27.710Z"
+updatedAt: "2026-10-21T07:57:27.710Z"
+version_field: "1.4.0"
+migrationRules: []
+
+# 包强 schema 表声明（B3.2a 自动生成；安装器据此建表）
+schemaDeclarations:
+  - table: persona_profiles
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: type, type: String }
+      - { name: name, type: String }
+      - { name: avatar, type: String, required: false }
+      - { name: styleTags, type: Json }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: voice_profiles
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: consentRef, type: String }
+      - { name: licenseStatus, type: String }
+      - { name: language, type: String }
+      - { name: quality, type: String }
+      - { name: audioAssetId, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: brand_kits
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: description, type: String, required: false }
+      - { name: targetMarkets, type: Json, required: false }
+      - { name: toneOfVoice, type: String, required: false }
+      - { name: primaryColor, type: String, required: false }
+      - { name: secondaryColor, type: String, required: false }
+      - { name: logoUrl, type: String, required: false }
+      - { name: disallowedTerms, type: Json, required: false }
+      - { name: sensitiveClaims, type: Json, required: false }
+      - { name: complianceNotes, type: String, required: false }
+      - { name: defaultLocale, type: String, required: false }
+      - { name: multiLanguageRules, type: Json, required: false }
+      - { name: version, type: Int }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: subtitleStyle, type: Json }
+      - { name: watermark, type: String, required: false }
+      - { name: intro, type: String, required: false }
+      - { name: outro, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: products
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: brandKitId, type: String }
+      - { name: name, type: String }
+      - { name: sku, type: String, required: false }
+      - { name: category, type: String, required: false }
+      - { name: productUrl, type: String, required: false }
+      - { name: priceRange, type: String, required: false }
+      - { name: sellingPoints, type: Json }
+      - { name: targetUsers, type: Json }
+      - { name: useCases, type: Json }
+      - { name: cta, type: String, required: false }
+      - { name: regionLanguage, type: String, required: false }
+      - { name: version, type: Int }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: assets
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: brandKitId, type: String, required: false }
+      - { name: productId, type: String, required: false }
+      - { name: fileName, type: String }
+      - { name: fileType, type: String, required: false }
+      - { name: fileSize, type: Int, required: false }
+      - { name: fileUrl, type: String, required: false }
+      - { name: purpose, type: String, required: false }
+      - { name: source, type: String, required: false }
+      - { name: licenseStatus, type: String }
+      - { name: licenseNote, type: String, required: false }
+      - { name: version, type: Int }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: creative_templates
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: industryPackId, type: String }
+      - { name: code, type: String }
+      - { name: name, type: String }
+      - { name: category, type: String }
+      - { name: objective, type: String, required: false }
+      - { name: channels, type: Json }
+      - { name: aspectRatio, type: String, required: false }
+      - { name: durationSec, type: Int, required: false }
+      - { name: coverAssetId, type: String, required: false }
+      - { name: requiredSlots, type: Json }
+      - { name: optionalSlots, type: Json }
+      - { name: outputContract, type: Json }
+      - { name: policy, type: Json }
+      - { name: version, type: Int }
+      - { name: status, type: String }
+      - { name: isSystemTemplate, type: Boolean }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: campaigns
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: brandKitId, type: String }
+      - { name: industryPackId, type: String }
+      - { name: name, type: String }
+      - { name: description, type: String, required: false }
+      - { name: businessGoal, type: String }
+      - { name: targetAudience, type: String, required: false }
+      - { name: productIds, type: Json }
+      - { name: channels, type: Json }
+      - { name: locale, type: String, required: false }
+      - { name: budgetRange, type: String, required: false }
+      - { name: deadline, type: DateTime, required: false }
+      - { name: status, type: String }
+      - { name: version, type: Int }
+      - { name: createdBy, type: String, required: false }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: creative_briefs
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: campaignId, type: String }
+      - { name: productId, type: String, required: false }
+      - { name: templateId, type: String, required: false }
+      - { name: briefNo, type: Int }
+      - { name: creativeAngle, type: String }
+      - { name: hook, type: String, required: false }
+      - { name: keyMessage, type: String, required: false }
+      - { name: proof, type: String, required: false }
+      - { name: cta, type: String, required: false }
+      - { name: riskNotes, type: String, required: false }
+      - { name: channelSpec, type: Json, required: false }
+      - { name: strategyOutput, type: Json, required: false }
+      - { name: strategyProvider, type: String, required: false }
+      - { name: strategyProviderVersion, type: String, required: false }
+      - { name: inputProductVersion, type: Int, required: false }
+      - { name: inputBrandKitVersion, type: Int, required: false }
+      - { name: templateVersion, type: Int, required: false }
+      - { name: status, type: String }
+      - { name: complianceResult, type: Json, required: false }
+      - { name: createdBy, type: String, required: false }
+      - { name: version, type: Int }
+      - { name: archivedAt, type: DateTime, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: render_profiles
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: provider, type: String }
+      - { name: model, type: String }
+      - { name: tier, type: String, required: false }
+      - { name: endpoint, type: String, required: false }
+      - { name: fallbackChain, type: Json }
+      - { name: unitPrice, type: Float }
+      - { name: maxCostPerRun, type: Float }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: hot_reference_videos
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: platform, type: String }
+      - { name: videoId, type: String }
+      - { name: sourceUrl, type: String }
+      - { name: title, type: String }
+      - { name: creatorHandle, type: String, required: false }
+      - { name: region, type: String }
+      - { name: category, type: String }
+      - { name: locale, type: String }
+      - { name: hookType, type: String, required: false }
+      - { name: durationSec, type: Int, required: false }
+      - { name: publishedAt, type: DateTime, required: false }
+      - { name: capturedAt, type: DateTime }
+      - { name: views, type: BigInt }
+      - { name: likes, type: BigInt }
+      - { name: comments, type: BigInt }
+      - { name: shares, type: BigInt }
+      - { name: engagementRate, type: Float, required: false }
+      - { name: trendScore, type: Float, required: false }
+      - { name: replicaCount, type: Int }
+      - { name: replicaSuccessCount, type: Int }
+      - { name: metadata, type: Json, required: false }
+      - { name: coverUrl, type: String, required: false }
+      - { name: videoUrl, type: String, required: false }
+      - { name: videoArchiveStatus, type: String }
+      - { name: videoArchiveError, type: String, required: false }
+      - { name: intro, type: String, required: false }
+      - { name: scenario, type: String, required: false }
+      - { name: promptHint, type: String, required: false }
+      - { name: credits, type: Int }
+  - table: reference_analyses
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: sourceUrl, type: String, required: false }
+      - { name: licenseNote, type: String }
+      - { name: hookTypes, type: Json }
+      - { name: shotRhythm, type: Json }
+      - { name: transcript, type: Json }
+      - { name: subtitleStyle, type: String, required: false }
+      - { name: bgmEmotion, type: String, required: false }
+      - { name: ctaPattern, type: String, required: false }
+      - { name: coverElements, type: Json }
+      - { name: originalityCheck, type: Boolean }
+      - { name: createdAt, type: DateTime }
+  - table: product_snapshots
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: sourceUrl, type: String }
+      - { name: title, type: String }
+      - { name: price, type: String }
+      - { name: currency, type: String }
+      - { name: sellingPoints, type: Json }
+      - { name: promoInfo, type: Json, required: false }
+      - { name: reviewSummary, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+  - table: generated_images
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: prompt, type: String }
+      - { name: negativePrompt, type: String }
+      - { name: model, type: String }
+      - { name: provider, type: String }
+      - { name: aspectRatio, type: String }
+      - { name: resolution, type: String }
+      - { name: cost, type: Float }
+      - { name: status, type: String }
+      - { name: assetId, type: String }
+      - { name: selected, type: Boolean }
+      - { name: createdAt, type: DateTime }
+  - table: video_scripts
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: personaProfileId, type: String }
+      - { name: storyboard, type: Json }
+      - { name: cta, type: String }
+      - { name: platformVariants, type: Json }
+      - { name: evidenceRefs, type: Json }
+      - { name: version, type: String }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+      - { name: campaignId, type: String, required: false }
+      - { name: briefId, type: String, required: false }
+      - { name: templateId, type: String, required: false }
+      - { name: productId, type: String, required: false }
+      - { name: brandKitId, type: String, required: false }
+      - { name: language, type: String, required: false }
+      - { name: title, type: String, required: false }
+      - { name: voiceover, type: String, required: false }
+      - { name: captions, type: Json, required: false }
+      - { name: publishCopy, type: String, required: false }
+      - { name: tags, type: Json, required: false }
+      - { name: reviewNotes, type: String, required: false }
+      - { name: status, type: String, required: false }
+      - { name: targetDurationSec, type: Int, required: false }
+      - { name: scriptProvider, type: String, required: false }
+      - { name: scriptProviderVersion, type: String, required: false }
+      - { name: referenceAnalysisSnapshot, type: Json, required: false }
+  - table: generation_jobs
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: campaignId, type: String, required: false }
+      - { name: scriptId, type: String, required: false }
+      - { name: shotId, type: String, required: false }
+      - { name: templateId, type: String, required: false }
+      - { name: templateVersion, type: Int, required: false }
+      - { name: jobType, type: String }
+      - { name: provider, type: String }
+      - { name: model, type: String }
+      - { name: inputSnapshot, type: Json }
+      - { name: status, type: String }
+      - { name: costEstimate, type: Float, required: false }
+      - { name: actualCost, type: Float, required: false }
+      - { name: outputAssetIds, type: Json }
+      - { name: errorCode, type: String, required: false }
+      - { name: errorMessage, type: String, required: false }
+      - { name: retryCount, type: Int }
+      - { name: idempotencyKey, type: String }
+      - { name: deadlineAt, type: DateTime, required: false }
+      - { name: startedAt, type: DateTime, required: false }
+      - { name: finishedAt, type: DateTime, required: false }
+      - { name: createdBy, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: shot_candidates
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: scriptId, type: String }
+      - { name: shotId, type: String }
+      - { name: candidateIndex, type: Int }
+      - { name: assetId, type: String }
+      - { name: provider, type: String }
+      - { name: cost, type: Float }
+      - { name: status, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: shot_selections
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: scriptId, type: String }
+      - { name: shotId, type: String }
+      - { name: selectedCandidateId, type: String }
+      - { name: selectedBy, type: String }
+      - { name: reason, type: String, required: false }
+      - { name: selectedAt, type: DateTime }
+      - { name: createdAt, type: DateTime }
+  - table: voice_tracks
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: scriptId, type: String }
+      - { name: shotId, type: String }
+      - { name: audioAssetId, type: String }
+      - { name: durationMs, type: Int }
+      - { name: provider, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: master_videos
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: assetId, type: String }
+      - { name: durationSec, type: Float }
+      - { name: variants, type: Json }
+      - { name: ffmpegParams, type: String }
+      - { name: coverImageId, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+  - table: cover_images
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: masterVideoId, type: String }
+      - { name: candidateIndex, type: Int }
+      - { name: assetId, type: String }
+      - { name: selected, type: Boolean }
+      - { name: createdAt, type: DateTime }
+  - table: performance_snapshots
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: platform, type: String }
+      - { name: snapshotAt, type: DateTime }
+      - { name: interval, type: String }
+      - { name: views, type: Int }
+      - { name: completionRate, type: Float }
+      - { name: engagement, type: Float }
+      - { name: followers, type: Int }
+      - { name: conversions, type: Int }
+      - { name: createdAt, type: DateTime }
+  - table: publish_tasks
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: campaignId, type: String, required: false }
+      - { name: scriptId, type: String, required: false }
+      - { name: brandKitId, type: String, required: false }
+      - { name: title, type: String }
+      - { name: caption, type: String }
+      - { name: hashtags, type: Json }
+      - { name: locale, type: String }
+      - { name: channel, type: String }
+      - { name: scheduledAt, type: DateTime, required: false }
+      - { name: coverAssetId, type: String, required: false }
+      - { name: contentAssetIds, type: Json }
+      - { name: status, type: String }
+      - { name: approvalCheckpointId, type: String, required: false }
+      - { name: approvalRevision, type: Int }
+      - { name: exportPackageUrl, type: String, required: false }
+      - { name: externalReference, type: Json, required: false }
+      - { name: failureReason, type: Json, required: false }
+      - { name: retryCount, type: Int }
+      - { name: createdBy, type: String }
+      - { name: updatedBy, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: export_packages
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: publishTaskId, type: String }
+      - { name: bundleKey, type: String }
+      - { name: bundleUrl, type: String }
+      - { name: manifest, type: Json }
+      - { name: sizeBytes, type: Int }
+      - { name: status, type: String }
+      - { name: createdBy, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: performance_metrics
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: publishTaskId, type: String }
+      - { name: metricDate, type: DateTime }
+      - { name: impressions, type: Int }
+      - { name: views, type: Int, required: false }
+      - { name: watch3sRate, type: Float, required: false }
+      - { name: completionRate, type: Float, required: false }
+      - { name: clicks, type: Int, required: false }
+      - { name: ctr, type: Float, required: false }
+      - { name: engagements, type: Int, required: false }
+      - { name: leads, type: Int, required: false }
+      - { name: conversions, type: Int, required: false }
+      - { name: revenue, type: Float, required: false }
+      - { name: source, type: String }
+      - { name: rawPayload, type: Json }
+      - { name: attribution, type: Json }
+      - { name: syncedAt, type: DateTime }
+      - { name: importedBy, type: String }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: experiments
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: campaignId, type: String }
+      - { name: hypothesis, type: String }
+      - { name: primaryMetric, type: String }
+      - { name: status, type: String }
+      - { name: variants, type: Json }
+      - { name: winningVariantId, type: String, required: false }
+      - { name: decisionReason, type: String, required: false }
+      - { name: retrospective, type: Json, required: false }
+      - { name: createdBy, type: String }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: ai_correction_pairs
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: projectId, type: String }
+      - { name: conversationId, type: String }
+      - { name: channel, type: String }
+      - { name: customerQuestion, type: String }
+      - { name: aiDraft, type: String, required: false }
+      - { name: humanReply, type: String }
+      - { name: status, type: String }
+      - { name: distilledSkillDraftId, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+  - table: studio_template_favorites
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: userId, type: String }
+      - { name: templateId, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: studio_media_favorites
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: userId, type: String }
+      - { name: assetId, type: String }
+      - { name: jobType, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: studio_template_stats
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: templateId, type: String }
+      - { name: clickCount, type: Int }
+      - { name: lastClickedAt, type: DateTime, required: false }
+      - { name: updatedAt, type: DateTime }
+  - table: compass_proposals
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: clientName, type: String }
+      - { name: country, type: String }
+      - { name: packageMode, type: String }
+      - { name: industryId, type: String }
+      - { name: industryName, type: String }
+      - { name: surveyMode, type: String }
+      - { name: title, type: String }
+      - { name: planMarkdown, type: String }
+      - { name: submissionJson, type: String }
+      - { name: engine, type: String }
+      - { name: fallbackUsed, type: Boolean }
+      - { name: projectId, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+  - table: icp_profiles
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: industry, type: String }
+      - { name: countries, type: Json }
+      - { name: companySize, type: String, required: false }
+      - { name: jobTitles, type: Json }
+      - { name: exclusions, type: Json }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: compliance_profiles
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: frequencyControl, type: Json }
+      - { name: regions, type: Json }
+      - { name: suppressionList, type: Json }
+      - { name: active, type: Boolean }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: sequence_templates
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: name, type: String }
+      - { name: steps, type: Json }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: prospects
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: companyName, type: String }
+      - { name: country, type: String, required: false }
+      - { name: contactEmail, type: String, required: false }
+      - { name: contactName, type: String, required: false }
+      - { name: source, type: String }
+      - { name: sourceEvidence, type: Json }
+      - { name: score, type: Float, required: false }
+      - { name: status, type: String }
+      - { name: workflowRunId, type: String, required: false }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }
+  - table: prospect_assessments
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: prospectId, type: String }
+      - { name: score, type: Float }
+      - { name: reasoning, type: String }
+      - { name: riskTags, type: Json }
+      - { name: evidenceRefs, type: Json }
+      - { name: modelVersion, type: String }
+      - { name: createdAt, type: DateTime }
+  - table: outreach_drafts
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: prospectId, type: String }
+      - { name: subject, type: String }
+      - { name: body, type: String }
+      - { name: aiVersion, type: String }
+      - { name: humanEdited, type: String, required: false }
+      - { name: diff, type: String, required: false }
+      - { name: evidenceRefs, type: Json }
+      - { name: createdAt, type: DateTime }
+      - { name: updatedAt, type: DateTime }

@@ -1,5 +1,5 @@
 diff --git a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md b/SPEC.md
-index 49acbf37..3b00c254 100644
+index 49acbf37..baad0fef 100644
 --- a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md
 +++ b/SPEC.md
 @@ -1,93 +1,226 @@
@@ -16,7 +16,7 @@ index 49acbf37..3b00c254 100644
 +> 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 +> 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 +> 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
-+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过
++> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（36 表 + client + DDL）已完成
 +> 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 +> 目标分支：`orrix-os`（孵化期，零生产影响）
 +> 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -222,7 +222,7 @@ index 49acbf37..3b00c254 100644
 +|---|---|---|
 +| **D-B3-01** | 行业 UI 不进底座（属发行版层 / Phase 2 UI 扩展）；底座只保留通用 Console | ADR-041 §3.5 |
 +| **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`（manifest `operations[]` 白名单） | ADR-041 §3.4 |
-+| **D-B3-03** | outbound/growth 归 content-factory 包（一包两模块）；foreign-trade 仅保留 3 model；MarketIntelligence 归 industry-intelligence | `docs/spec/b3-migration-matrix.md` |
++| **D-B3-03** | outbound/growth 归 content-factory 包（一包两模块）；foreign-trade 仅保留 3 model；MarketIntelligence 归 industry-intelligence；`IndustryPack` 模板目录为平台级资产保留底座 | `docs/spec/b3-migration-matrix.md` |
 +| **D-B3-04** | 包数据访问：多 schema + 独立 Prisma client + `PackRuntimeContext`（失败降级 B'/C） | ADR-041 |
 +
 +> 上述裁定在 B3.1 开工前可零成本回退（删文档即可）；B3 完成后 §2.1 / §4.1 的 model 数字修订为 **foreign-trade 3 / content-factory 37 / industry-intelligence 1**。
@@ -429,15 +429,15 @@ index 49acbf37..3b00c254 100644
 -| 营销出站 + 内容工厂 + studio | ~35 | 移出 → content-factory 包 |
 -| 底座保留（认证/租户/Agent/项目/记忆/连接器/工作流/治理/运行时池/ORRIX 能力注册/工件/浏览器搜索/计费增长/调度/IM） | ~142 | 瘦身保留 |
 -| **新增底座 model** | 3 + 若干扩展 | 见 4.2 |
-+| 底座保留 | **140 model / 8 enum** | 瘦身保留（见 4.2） |
-+| 外贸包 | 9 model | 移出 → `foreign-trade` 包强 schema 表 |
++| 底座保留 | **141 model / 8 enum** | 瘦身保留（140 + `IndustryPack` 平台模板目录） |
++| 外贸包 | 3 model | 移出 → `foreign-trade` 包强 schema 表 |
 +| 行业情报包 | 1 model（`MarketIntelligence`） | 移出 → `industry-intelligence` 包 |
-+| 内容工厂 + 营销 | 31 model | 移出 → `content-factory` 包 |
++| 内容工厂 + 营销 | 36 model（workspace 级） | 移出 → `content-factory` 包 |
 +| 新增底座 model | **6**（+3 预留） | 见 4.3 |
 +| 迁移基线 | 全新 `0001_orrix_os_init` | 不继承 HermesClaw 的 102 条迁移历史 |
  
 -### 4.2 新增与扩展 model（Prisma 片段）
-+> B3.0 裁定（D-B3-03，2026-10-21）：实际包归属为 **foreign-trade 3**（Inquiry/Quotation/ExchangeRate）、**content-factory 37**（内容工厂 31 + outbound/growth 6）、**industry-intelligence 1**（MarketIntelligence）；本表「外贸 9 / 行业情报 1」的原始口径在 B3 完成后修订。
++> B3.0 裁定（D-B3-03，2026-10-21；B3.2a 修订）：实际包归属为 **foreign-trade 3**（Inquiry/Quotation/ExchangeRate）、**content-factory 36**（内容工厂工作区表 30 + outbound/growth 6）、**industry-intelligence 1**（MarketIntelligence）；`IndustryPack` 为平台级内容模板目录（无 workspaceId），保留底座，底座 schema 为 181 → **141**。
 +
 +### 4.2 底座 Schema 分组清单（140 model）
 +

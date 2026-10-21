@@ -66,6 +66,19 @@ describe("PackSchemaDeclarationSchema", () => {
     expect(parsed.columns[0]?.required).toBe(true)
   })
 
+  it("允许 BigInt / Decimal / Bytes 列类型（v1.1.0）", () => {
+    const parsed = PackSchemaDeclarationSchema.parse({
+      table: "analytics_metrics",
+      columns: [
+        { name: "workspaceId", type: "String" },
+        { name: "views", type: "BigInt" },
+        { name: "amount", type: "Decimal", required: false },
+        { name: "checksum", type: "Bytes", required: false },
+      ],
+    })
+    expect(parsed.columns[1]?.type).toBe("BigInt")
+  })
+
   it("非法列类型被拒", () => {
     expect(() =>
       PackSchemaDeclarationSchema.parse({

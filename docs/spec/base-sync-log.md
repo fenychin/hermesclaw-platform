@@ -33,4 +33,13 @@
 - 新增（B3.1 尾项）：`industry-packs/foreign-trade/schemas/migrations/001_init.sql`、`schemas/seeds/001_demo.sql`、`scripts/packs/seed.mjs`
 - 删除（B3.1 尾项）：`industry-packs/foreign-trade/src/db.ts`（改为宿主 side factory）
 
+## B3.2a 未回迁项（content-factory 数据层，待 B8 后统一回迁生产）
+
+- 新增：`prisma/packs/content-factory.prisma`（36 workspace 表，`pack_content_factory` schema）
+- 新增：`industry-packs/content-factory/manifest.yaml`（36 表声明）、`schemas/migrations/001_init.sql`、`schemas/seeds/001_demo.sql`
+- 修改：`packages/agent-os/src/event-contracts/pack-runtime.ts`（列类型白名单 +BigInt/Decimal/Bytes，契约 1.1.0）
+- 修改：`packages/agent-os/src/event-contracts/contract-versions.ts`（PACK_RUNTIME 1.1.0）
+- 新增测试：`packages/agent-os/src/sdk/__tests__/content-factory-pack.test.ts`
+- 说明：`IndustryPack` 平台模板目录保留在底座 schema，不回迁、不入包。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

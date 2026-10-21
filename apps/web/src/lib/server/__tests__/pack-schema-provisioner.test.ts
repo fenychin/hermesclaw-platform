@@ -78,6 +78,12 @@ describe("provisionPackSchema", () => {
     )
   })
 
+  it("dry-run：读取真实 content-factory DDL（37 表）", async () => {
+    const result = await provisionPackSchema({ packId: "content-factory", apply: false })
+    expect(result.dryRun).toBe(true)
+    expect(result.statements).toBeGreaterThan(100)
+  })
+
   it("apply=true 时按脚本顺序调用执行器，且执行失败抛错", async () => {
     const executed: string[] = []
     const result = await provisionPackSchema({

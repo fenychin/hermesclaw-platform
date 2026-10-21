@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **D-B3-01** | 行业 UI 不进入底座：foreign-trade 23 页、growth 31 页、studio/content-factory/marketing 组件从 ORRIX OS 删除，归「发行版层」 | Next.js App Router 无法在运行时装载包页面；底座只提供通用 Console | 底座瘦身约 9k 行 UI；Phase 1 验收改为 API 级 e2e |
 | **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`，manifest 声明 `operations[]` 白名单 | 路由不能随包动态注册；通用路由可统一 RBAC/幂等/审计/限流 | 删除 63+13+3+2+1 个行业路由；旧路径 410 + nextStep |
-| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | 与 SPEC §2.1/4.1 的「外贸 9 / 内容 31」数字有差异，B3 完成后修订为 3 / 37 / 1（SPEC v0.2.2） |
+| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | workspace 级包表 = **40**（foreign-trade 3 + content-factory 36 + industry-intelligence 1）；`IndustryPack` 模板目录为平台级资产，保留底座（底座 181 → **141**）；SPEC 数字随之修订 |
 | **D-B3-04** | 包数据访问采用 ADR-041 方案 B（多 schema + 独立 client + `PackRuntimeContext`），失败降级 B'/C | 表/客户端/代码三重隔离；spike 已验证 multiSchema 语法 | B3.1 先做 foreign-trade 样板，再复制 |
 
 ---
@@ -33,13 +33,13 @@
 | `app/api/industry-intelligence` | 1 文件 / 32 行 | industry-intelligence 包 | 删除 → 通用路由 |
 | `app/(marketing)` + `components/marketing` + `api/marketing` | 13 文件 / 2,980 行 | HermesClaw 原仓库 | ORRIX OS 删除 |
 | `packages/agent-os` intel 契约 | 约 107 处（`intel-sse-events` 47 / `intel-mock-generator` 33 / `intel-stream` 27） | industry-intelligence 包 | 行业事件类型迁入包契约；通用 SSE 基础设施留底座 |
-| `prisma/schema.prisma` | 行业 41 model | 3 个包 schema | 拆出 `prisma/packs/*.prisma`（ADR-041） |
+| `prisma/schema.prisma` | 行业 40 model 入包 + `IndustryPack` 平台目录留底座 | 3 个包 schema | 拆出 `prisma/packs/*.prisma`（ADR-041） |
 | `prisma/seed-{trade,trade-workflows,ft-skills,ft-workflows,inquiry-workflow}.ts` | 5 文件 | foreign-trade 包 | 移入包 `schemas/seeds/` |
 | `prisma/seed-{content-factory*,growth}.ts` | 4 文件 | content-factory 包 | 移入包 `schemas/seeds/` |
 | `prisma/seed-industry-skill-md.ts` | 1 文件 | industry-intelligence 包 | 移入包 |
 | 域相关测试 | 100 个（总 539） | 随归属迁移或改为通用契约测试 | 逐批处理 |
 
-**合计**：从底座移出/删除约 **297 个文件、5.7 万行**（含 UI 与行业 API），底座 schema 从 181 → 140 model。
+**合计**：从底座移出/删除约 **297 个文件、5.7 万行**（含 UI 与行业 API）；包表 40（foreign-trade 3 + content-factory 36 + industry-intelligence 1），`IndustryPack` 平台模板目录保留底座，底座 schema 由 181 → **141 model**。
 
 ---
 
@@ -76,7 +76,18 @@
 
 ### B3.2 content-factory 包（含 outbound/growth，最大批次）
 
-拆三个子批：**B3.2a 数据层**（37 model → `prisma/packs/content-factory.prisma`；4 个 seed 迁移）、**B3.2b 服务层**（growth + content-factory 68 生产文件 → 包内 `src/server/`，改 `ctx` 注入；cron 任务改为包 operation 调度）、**B3.2c 路由/UI**（76 路由删除 → operations；46 UI 文件删除）。门禁同 B3.1，e2e 用 mock provider 跑 campaign → brief → script 生成 → 发布审批闭环。
+拆三个子批：**B3.2a 数据层**（36 workspace 表 → `prisma/packs/content-factory.prisma`；`IndustryPack` 平台目录留底座；DDL + client + demo seed）、**B3.2b 服务层**（growth + content-factory 68 生产文件 → 包内 `src/server/`，改 `ctx` 注入；cron 任务改为包 operation 调度）、**B3.2c 路由/UI**（76 路由删除 → operations；46 UI 文件删除；4 个 TS seed 迁移）。门禁同 B3.1，e2e 用 mock provider 跑 campaign → brief → script 生成 → 发布审批闭环。
+
+**B3.2a 进度快照（2026-10-21，已完成）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 36 workspace model 抽取 + 包 schema | ✅ | `prisma/packs/content-factory.prisma`（`pack_content_factory`；底座关系字段已剥离，仅留标量外键） |
+| 独立 client 生成 | ✅ | `pnpm packs:generate` → `industry-packs/content-factory/generated/prisma`（301ms） |
+| 建表 DDL | ✅ | `schemas/migrations/001_init.sql`（117 语句，幂等；`IndustryPack` 平台目录不在包内） |
+| manifest | ✅ | `industry-packs/content-factory/manifest.yaml`（36 表声明；operations/runtimeModules 留 B3.2b） |
+| demo seed | ✅ | `schemas/seeds/001_demo.sql`（BrandKit/Product/Campaign）+ `packs:seed --dry` 通过；完整 4 seed 待 B3.2c |
+| 测试 | ✅ | `content-factory-pack` 3/3、`pack-schema-provisioner` 8/8（含 117 语句 dry-run）；agent-os 全量 1,854 用例绿；apps/web tsc 0 错误 |
 
 ### B3.3 industry-intelligence 包
 

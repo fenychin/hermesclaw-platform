@@ -19,7 +19,7 @@ import { AutomationLevelSchema, RiskLevelSchema } from "./shared"
 import type { AutomationLevel, RiskLevel } from "./shared"
 
 /** Pack Runtime 契约自身版本。 */
-export const PACK_RUNTIME_CONTRACT_VERSION = "1.0.0"
+export const PACK_RUNTIME_CONTRACT_VERSION = "1.1.0"
 
 /**
  * 包操作声明（manifest.operations[]）。
@@ -52,7 +52,7 @@ export const PackOperationDeclarationSchema = z.object({
 })
 export type PackOperationDeclaration = z.infer<typeof PackOperationDeclarationSchema>
 
-/** 包强 schema 表声明的列类型白名单（SPEC §4.4）。 */
+/** 包强 schema 表声明的列类型白名单（SPEC §4.4；v1.1.0 增加 Prisma 大数/精确数类型）。 */
 export const PackSchemaColumnTypeSchema = z.enum([
   "String",
   "Int",
@@ -60,6 +60,9 @@ export const PackSchemaColumnTypeSchema = z.enum([
   "Boolean",
   "DateTime",
   "Json",
+  "BigInt",
+  "Decimal",
+  "Bytes",
 ])
 export type PackSchemaColumnType = z.infer<typeof PackSchemaColumnTypeSchema>
 

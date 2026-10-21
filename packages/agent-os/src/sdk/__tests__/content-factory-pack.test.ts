@@ -1,0 +1,40 @@
+/**
+ * B3.2a 契约/装载测试：content-factory 官方包 manifest 与 schemaDeclarations
+ */
+import { describe, it, expect } from "vitest"
+import { loadIndustryManifest, validateRuntimeModules } from "../loader"
+import { checkPackOsCompatibility } from "../../event-contracts"
+
+describe("content-factory 包（B3.2a 数据层）", () => {
+  it("manifest 可解析且兼容口径为新字段", () => {
+    const manifest = loadIndustryManifest("content-factory")
+    expect(manifest.packId).toBe("content-factory")
+    expect(manifest.compatibleOsVersion).toBeDefined()
+    expect(checkPackOsCompatibility({ manifest }).source).toBe("os")
+  })
+
+  it("声明 36 张 workspace 级包强 schema 表（内容工厂 30 + outbound/growth 6）", () => {
+    const manifest = loadIndustryManifest("content-factory")
+    // IndustryPack 为平台级内容模板目录（无 workspaceId），保留在底座，不进包 schema。
+    expect(manifest.schemaDeclarations).toHaveLength(36)
+    const tables = manifest.schemaDeclarations.map((d) => d.table)
+    expect(tables).toContain("campaigns")
+    expect(tables).toContain("brand_kits")
+    expect(tables).toContain("prospects")
+    expect(tables).toContain("outreach_drafts")
+    // 每张 workspace 级表都必须有 workspaceId（租户隔离）
+    for (const declaration of manifest.schemaDeclarations) {
+      expect(
+        declaration.columns.some((column) => column.name === "workspaceId"),
+        `${declaration.table} 缺少 workspaceId`,
+      ).toBe(true)
+    }
+  })
+
+  it("B3.2a 尚未声明 operations / runtimeModules（B3.2b 补）", () => {
+    const manifest = loadIndustryManifest("content-factory")
+    expect(manifest.operations).toEqual([])
+    expect(manifest.runtimeModules).toEqual([])
+    expect(validateRuntimeModules("content-factory", manifest)).toEqual([])
+  })
+})

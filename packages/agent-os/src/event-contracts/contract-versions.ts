@@ -28,8 +28,8 @@ export const CONTRACT_VERSIONS = {
   OS_VERSION: "0.1.0",
   API_ERROR: "1.0.0",
   RELIABILITY: "1.0.0",
-  // 包运行时契约（B3.1）
-  PACK_RUNTIME: "1.0.0",
+  // 包运行时契约（B3.1；v1.1.0 增加 BigInt/Decimal/Bytes 列类型）
+  PACK_RUNTIME: "1.1.0",
 
   // 核心运行时契约（AGENTS §3.1）
   TASK_ENVELOPE: "1.0.0",
