@@ -164,3 +164,10 @@
 - 新增：`docs/verification/B10-draft-pr.md`（PR 描述/验收摘要/部署注意事项/Review 指引）
 - GitHub **Draft PR #61**（orrix-os → main）：https://github.com/fenychin/hermesclaw-platform/pull/61
 - 说明：PR 为 `draft=true`，未合并、未部署；生产 `main`/`V3.00.24.20-Beta` 保持 2b53c755 / 63b96746。
+
+## 双轨同步协议生效（2026-10-22）
+
+- 决策：PR #61 **暂不合并**，生产分支 V3.00.24.20-Beta 与 orrix-os **继续双轨**。
+- 同步水印：生产 = 63b96746（origin c3df63ab）；main = 2b53c755；ORRIX = 7e6e108b（后续以最新 HEAD 为准）。
+- 历史说明：B1-B10 为单向抽出（生产未改动），不存在需回灌的生产修复；自本协议生效起，A 类共通核改动必须双向登记。
+- 协议：docs/orrix/base-sync-protocol.md；门禁：pnpm check:sync-log（触碰 A 类路径必须更新本文件，或使用 [orrix-only]/[sync-skip] 豁免并在 PR 说明）。

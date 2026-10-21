@@ -27,6 +27,7 @@
     "check:brand": "node scripts/brand-leak-check.mjs && node scripts/brand-docs-check.mjs",
     "check:base-standalone": "node scripts/base-standalone-check.mjs",
     "check:pack-boundary": "node scripts/pack-boundary-check.mjs",
+    "check:sync-log": "node scripts/check-sync-log.mjs",
     "packs:generate": "node scripts/packs/generate.mjs",
     "packs:seed": "node scripts/packs/seed.mjs",
     "packs:build": "node scripts/packs/build.mjs",

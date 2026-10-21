@@ -1849,3 +1849,19 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 - **同源发现（候选验收连带修复）**：compass_proposals 生产缺表（schema/migration 历史 drift，`1451f9a8` 补建）、/api/recent 未登录 500（`c7ac368b` 修复）、动态浏览器 CDP 被出站代理拦截 503（`462c98d9` 修复，约束见第十三章附录认知 —— NO_PROXY 无前导点条目仅精确匹配主机名）。
 - **教训**：磁盘水位与可观测性是构建期两大硬约束；事故恢复动作本身会变成新事故源（残留 pkill 循环）；黑盒管道等于盲飞。
 
+---
+
+## ORRIX 双轨同步强制规则（2026-10-22 生效，任何 Agent/工程师必须遵守）
+
+完整协议见 docs/orrix/base-sync-protocol.md；同步状态见 docs/spec/base-sync-log.md。
+
+1. 开工前：读 docs/spec/base-sync-log.md 与最新 orrix-sync-* tag，确认当前同步水位。
+2. 先分类：任何改动先归入 A（共通核：packages/agent-os/**、apps/web/src/lib/server/**、prisma/schema.prisma、迁移、门禁脚本）/ B（行业包：industry-packs/**、prisma/packs/**）/ C（发行配置），并在输出中声明。
+3. A 类禁止只改单轨：必须同时给出另一轨的移植计划（cherry-pick SHA 或手工步骤），并更新 docs/spec/base-sync-log.md。
+4. B 类禁止写入底座：行业能力只能落在 industry-packs/**，不得进入 apps/web/src/lib/server 或 packages/agent-os。
+5. 禁止项：fork 底座、平行底座分支、行业代码回灌、跨侧大扫除式合并、Agent 擅自部署生产或轮换生产密钥。
+6. 契约/迁移/签名：改契约需 ADR + 兼容窗口；迁移只能新增（不改已应用）；改 manifest.yaml 必须重签。
+7. 合并前：必须通过 pnpm check:sync-log 及协议第 5 节全部门禁；红灯时不得声称完成。
+8. 提交标记：生产修复用 fix(prod):；同步用 [backport]；仅 ORRIX 一侧用 [orrix-only]。
+9. 发现已漂移：先写差异报告（docs/verification/），不擅自合并。
+10. 部署：生产部署必须人工批准；Agent 默认不部署。

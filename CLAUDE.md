@@ -1689,3 +1689,20 @@ Five canonical roles, default label strings (no overrides): `needs-triage`, `nee
 ### Domain docs
 
 Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+---
+
+## ORRIX 双轨同步强制规则（2026-10-22 生效，任何 Agent/工程师必须遵守）
+
+完整协议见 docs/orrix/base-sync-protocol.md；同步状态见 docs/spec/base-sync-log.md。
+
+1. 开工前：读 docs/spec/base-sync-log.md 与最新 orrix-sync-* tag，确认当前同步水位。
+2. 先分类：任何改动先归入 A（共通核：packages/agent-os/**、apps/web/src/lib/server/**、prisma/schema.prisma、迁移、门禁脚本）/ B（行业包：industry-packs/**、prisma/packs/**）/ C（发行配置），并在输出中声明。
+3. A 类禁止只改单轨：必须同时给出另一轨的移植计划（cherry-pick SHA 或手工步骤），并更新 docs/spec/base-sync-log.md。
+4. B 类禁止写入底座：行业能力只能落在 industry-packs/**，不得进入 apps/web/src/lib/server 或 packages/agent-os。
+5. 禁止项：fork 底座、平行底座分支、行业代码回灌、跨侧大扫除式合并、Agent 擅自部署生产或轮换生产密钥。
+6. 契约/迁移/签名：改契约需 ADR + 兼容窗口；迁移只能新增（不改已应用）；改 manifest.yaml 必须重签。
+7. 合并前：必须通过 pnpm check:sync-log 及协议第 5 节全部门禁；红灯时不得声称完成。
+8. 提交标记：生产修复用 fix(prod):；同步用 [backport]；仅 ORRIX 一侧用 [orrix-only]。
+9. 发现已漂移：先写差异报告（docs/verification/），不擅自合并。
+10. 部署：生产部署必须人工批准；Agent 默认不部署。

@@ -19,6 +19,7 @@
 - [operations.md](operations.md)：运行手册 —— 健康检查、监控指标、包回滚、幂等/死信处置、故障排查。
 - [security.md](security.md)：安全模型 —— 租户隔离、RBAC、审批与自动化等级、审计、供应链签名、Secret。
 - [brand/README.md](brand/README.md)：品牌与视觉资产（名称/定位语/Logo/主题 token 约定）。
+- [base-sync-protocol.md](base-sync-protocol.md)：**双轨同步协议**（A/B/C 分类、生产↔ORRIX 流程、DoD、check:sync-log 门禁）。
 
 ## 设计文档入口
 

@@ -71,3 +71,10 @@
 - outbox 批量消费者（cron/worker）与死信处置 UI（B10 后迭代）。
 - 第三方可执行包代码的进程沙箱（Phase 2）。
 - 包管理页后续可继续增强日志/图表；当前已展示 operations/schema/签名健康度。
+
+## 7. 决策：暂不合并，继续双轨（2026-10-22）
+
+- PR #61 保持 **Draft / 不合并**；生产 V3.00.24.20-Beta 与 orrix-os 继续双轨运行。
+- 双轨同步规范：[docs/orrix/base-sync-protocol.md](../orrix/base-sync-protocol.md)（A/B/C 分类、生产 → ORRIX 流程、DoD、同步日志模板）。
+- 新增硬门禁：pnpm check:sync-log —— 触碰 A 类共通核路径必须登记 docs/spec/base-sync-log.md；PR 模板增加 Sync-Impact 必填字段。
+- 生产分支与 main 保持未改动；合并时机与发布节奏由 owner 决策。
