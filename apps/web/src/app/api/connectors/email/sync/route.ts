@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const preEntry = await createAuditEntry({
     actor,
     action: "connector.email.sync",
-    targetType: "inquiry",
+    targetType: "email-sync",
     targetId: `batch-${Date.now()}`,
     detail: "开始邮件同步",
     riskLevel: "low",
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     void writeAuditLog({
       actor,
       action: "connector.email.sync.failed",
-      targetType: "inquiry",
+      targetType: "email-sync",
       targetId: `error-${Date.now()}`,
       detail: `同步失败: ${msg}`,
       riskLevel: "medium",

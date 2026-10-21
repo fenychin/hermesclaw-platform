@@ -163,10 +163,19 @@
 |---|---|---|
 | marketing 删除 | ✅ | 删除 `(marketing)` / `components/marketing` / `api/marketing` / marketing 测试（13+ 文件）；新增底座根路由 `app/page.tsx`（重定向 `/dashboard`）与 `/privacy`、`/terms` 精简法务页；`proxy.ts` 移除营销 API 白名单 |
 | 死链/孤儿 UI 清理 | ✅ | 删除 `sidebar-growth.tsx`（内容工厂侧边栏）+ 13 个孤儿 dashboard 组件（inquiry-radar / inquiry-trend-chart / world-trade-heatmap / dashboard-filter-bar / predictive-panel 等）+ `panels/`；导航移除 `/growth` 与 `/industry-intelligence` 入口；审批页发布任务死链改为无链接展示 |
-| app 层行业性扫描 | ✅ | 新增 `scripts/app-industry-agnostic-check.mjs` + `check:industry-agnostic:app`（报告模式）；当前存量债 **138 处 / 60 文件**（B3.5 清零后切 `--strict` 纳入门禁） |
+| app 层行业性扫描 | ✅ | 新增 `scripts/app-industry-agnostic-check.mjs` + `check:industry-agnostic:app`（报告模式）；B3.4 时存量债 138 处 / 60 文件，B3.5 已清零并切 `--strict` |
 | 门禁 | ✅ | `apps/web` tsc 0；`next build` 成功；brand-leak 0；industry-agnostic（packages）/ base-standalone / 三域边界全绿 |
 
-**B3.5（下一步）**：应用层行业债清零（138 处 → 0：onboarding/projects/wizard/brain/dashboard 等默认值改为通用或从已安装包动态读取），随后 `--strict` 门禁化 + 包管理页 `operations[]` 健康度展示。
+**B3.5 进度快照（2026-10-21，已完成：应用层行业债清零 + strict 门禁化）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 债务清零 | ✅ | `apps/web/src/{app/api,lib/server}` 严格扫描 **0 命中 / 822 文件**（B3.4 基线 138 处 → 0） |
+| 主要收敛 | ✅ | onboarding 去行业选择/自动装包；wizard 技能目录与问题通用化；quick-actions 去固定行业工作流；Data-Write 节点下线（行业写入归包）；发布连接器内联宽类型、删除跨包 `pack-contract-types`；`pack-runtime-service` 跨包能力改 B5 插件钩子 fail-closed；`answer-composition` / `report-service` / `local-executor` / `email-sync` / `interpret-intent` 通用化；`DEFAULT_PACK_ID` fallback → `default` |
+| 门禁化 | ✅ | `check:industry-agnostic:app` 改为 `--strict`（0 命中）；扫描范围按 SPEC §6 限定 `app/api` + `lib/server`（UI 层行业默认值归发行版 / Console 收尾批） |
+| 测试/构建 | ✅ | 受影响测试 52/52；`apps/web` tsc 0；`next build` 成功；packages industry-agnostic / brand-leak / base-standalone / 三域边界全绿 |
+
+**B3 全部批次（B3.1-B3.5）完成，下一步 B4**：建立 ORRIX 迁移基线 `0001_orrix_os_init`（清理 102 条行业迁移历史），随后 B5 插件安装器硬化。
 
 ### B3.3 industry-intelligence 包
 
@@ -180,9 +189,9 @@
 
 ### B3.5 底座通用 Console 收口
 
-- 导航/首页/空状态移除行业入口；
-- 包管理页接入 `operations[]` 展示与健康度；
-- 全量门禁 + 品牌检查 + `check:pack-boundary` 新增。
+- ✅ 导航/首页/空状态行业入口已移除（B3.4）；行业默认值/技能目录/工作流入口已通用化（B3.5 快照）；
+- ⏳ 包管理页 `operations[]` 展示与健康度：B5 安装器批接入；
+- ✅ `check:industry-agnostic:app --strict` 门禁化；`check:pack-boundary` 于 B5 新增。
 
 ---
 

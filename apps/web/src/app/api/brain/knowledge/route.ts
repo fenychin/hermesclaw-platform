@@ -26,7 +26,7 @@ export async function GET(request: Request) {
         id: "kn-003",
         title: "北美/欧盟外贸询盘回复时效与等级划分",
         category: "客户跟进",
-        content: "北美客户在当地时间上午 9:00 前完成第一批初筛，依据询盘优先级智能评估 (ft-inquiry-priority) 得分，对 A/B/C 三级询盘进行差异化多渠道跟进话术自动回复策略。",
+        content: "按业务优先级对进入的请求进行分级初筛，并依据等级选择差异化的多渠道跟进与自动回复策略（具体规则由已安装行业包提供）。",
         lastUpdated: "2026-06-18",
         source: "销售运营部",
         usages: "询盘评估, 自动分发",

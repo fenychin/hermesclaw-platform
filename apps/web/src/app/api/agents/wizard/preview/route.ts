@@ -110,7 +110,7 @@ function getMockPreviewData(reqText: string, name: string, role: string): string
 - **客户意图**：寻找长期稳定的不锈钢保温杯 OEM 生产商，单批采购量在 2 万只以上，要求通过 BSCI 验厂。
 
 #### 2. 拟定开发信草稿 (英文)
-**Subject**: Re: OEM Stainless Steel Water Bottles Inquiry - Apex Global & ORRIX Mfg.
+**Subject**: Re: Request for Product Information - Sample Customer & ORRIX
 
 Dear Mr. David Harrison,
 

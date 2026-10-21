@@ -36,7 +36,7 @@ import { requireDefaultInvitePassword } from "@/lib/server/invite/default-passwo
 import { rateLimitDistributed } from "@/lib/rate-limit"
 import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace"
 
-const DEFAULT_TARGET_SCENARIOS = ["foreign-trade:inquiry-triage-v1"]
+const DEFAULT_TARGET_SCENARIOS = ["general:onboarding-v1"]
 
 // P3 N-04 修复：approve body Zod schema 校验（原无校验，targetScenarioIds 可传字符串导致 500）
 const approveBodySchema = z.object({

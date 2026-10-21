@@ -98,4 +98,12 @@
 - 删除：`components/layout/sidebar-growth.tsx` + 13 个孤儿 dashboard 组件 + `dashboard/_components/panels/`
 - 新增：`scripts/app-industry-agnostic-check.mjs` + 根脚本 `check:industry-agnostic:app`（报告模式；存量债 138 处/60 文件，B3.5 清零后 `--strict` 门禁化）
 
+## B3.5 未回迁项（应用层行业债清零 + strict 门禁）
+
+- 修改：`app/api/agents/wizard/analyze`（技能目录/问题通用化）、`api/auth/onboarding`（去行业选择与自动装包）、`api/interpret-intent`、`api/brain/{knowledge,quick-actions}`、`api/connectors/email/sync`、`api/governance/waitlist`、`api/workflows`、`api/agents/wizard/preview`
+- 删除：`lib/server/workflow/data-write-executor.ts`（Data-Write 行业写入节点下线）、`lib/server/pack-contract-types.ts`、`validators.ts` 的 `InquiryCreateSchema` / `QuotationCreateSchema`
+- 修改：`pack-runtime-service.ts`（跨包能力改 B5 插件钩子 fail-closed）、3 个发布连接器（内联宽类型）、`answer-composition-service`（通用工作流派发候选）、`report-service`（指标命名通用化）、`local-executor`（Mock 文案通用化）、`industry-pack-defaults`（fallback `default`）、`case-runtime/epoch-runner`、`capability-registry`、`intent-service`、dashboard event-emitter
+- 门禁：根脚本 `check:industry-agnostic:app` 改为 `--strict`（0 命中）；更新 `industry-pack-loader` / `wizard analyze` 测试
+- 说明：UI 层（onboarding/projects/settings 等）行业默认值仍属发行版层适配范围，底座 Console 收尾于 B7 品牌/文档批一并处理。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

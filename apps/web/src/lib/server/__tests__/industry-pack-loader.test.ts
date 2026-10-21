@@ -1390,11 +1390,11 @@ describe("P6-3: industry-pack-defaults 运行时配置", () => {
     delete process.env.DEFAULT_INDUSTRY_PACK_ID
   })
 
-  it("未配置环境变量时默认 fallback 为 foreign-trade", async () => {
+  it("未配置环境变量时默认 fallback 为通用占位 default", async () => {
     vi.resetModules()
     delete process.env.DEFAULT_INDUSTRY_PACK_ID
     const mod = await import("../industry-pack-defaults")
-    expect(mod.DEFAULT_PACK_ID).toBe("foreign-trade")
+    expect(mod.DEFAULT_PACK_ID).toBe("default")
   })
 
   it("环境变量 DEFAULT_INDUSTRY_PACK_ID 覆盖默认值（切换运营行业零代码改动）", async () => {

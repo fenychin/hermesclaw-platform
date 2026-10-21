@@ -173,7 +173,7 @@ export const INTENT_EXTRACT_SCHEMA = {
 /** 意图解析系统提示词（供 task-dispatch-service 等模块复用） */
 export const INTENT_SYSTEM_PROMPT = `你是一个意图解析器，负责将用户的自然语言意图解析为结构化的任务参数。
 你需要提取以下字段：
-1. actionType: 任务要执行的具体动作，必须是一个简短明确的标识符，如 email.send, inquiry.analyze。
+1. actionType: 任务要执行的具体动作，必须是一个简短明确的标识符，如 email.send, task.analyze。
 2. input: 动作所需的详细参数键值对，需根据用户输入的自然语言提取。例如，如果是发送邮件，需包含 to, subject, content 等字段。
 3. callbackTarget: 回调的目标。如果未指明，请默认使用 "workflow-callback"。`;
 

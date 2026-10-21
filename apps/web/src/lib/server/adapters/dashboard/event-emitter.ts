@@ -15,7 +15,7 @@
 
 /** 大盘事件类型 */
 export type DashboardEventType =
-  | "dashboard:new-inquiry"      // 新询盘到达
+  | "dashboard:new-item"         // 新增业务项
   | "dashboard:intel-update"     // 情报更新
   | "dashboard:task-change"      // 任务状态变更
   | "dashboard:alert"            // 紧急预警

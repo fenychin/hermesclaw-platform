@@ -1,3 +1,6 @@
+/** 发布模式（行业包契约在发行版/包内定义；底座连接器仅需宽类型） */
+type DistributionMode = string
+
 /**
  * YouTube Data API v3 连接器 —— social.publish.YOUTUBE_SHORTS
  *
@@ -7,7 +10,6 @@
  *
  * 域：apps/web 集成层（OpenClaw 执行域投影）。返回结构化结果（平台视频 ID/URL 或 failureReason）。
  */
-import type { DistributionMode } from "../pack-contract-types"
 
 export interface YouTubePublishResult {
   outcome: "success" | "failure"

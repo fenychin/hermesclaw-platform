@@ -108,6 +108,6 @@ describe("POST /api/agents/wizard/analyze API 路由测试", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.data.name).toBe("外贸开发信专家");
-    expect(body.data.bindSkills).toContain("ft-outreach-email");
+    expect(body.data.bindSkills).toEqual([]);
   });
 });

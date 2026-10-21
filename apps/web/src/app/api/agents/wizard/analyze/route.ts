@@ -3,19 +3,8 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { resolveLlmProvider, callLlmText, callDeepSeekJson, callAnthropicStructured, isProviderAvailable } from "@/lib/server/llm-provider";
 
-// 系统中现有的外贸 Skills
-const EXISTING_SKILLS = [
-  { id: "ft-inquiry-sorter", label: "邮件解析与询盘分拣", desc: "自动解析入站邮件，提取产品、数量、交期、目标价等关键信息" },
-  { id: "ft-inquiry-grading", label: "询盘智能分级", desc: "综合多维度对入站询盘进行 A/B/C 三级评分" },
-  { id: "ft-inquiry-priority", label: "询盘优先级评估", desc: "对询盘进行评分，辅助业务员决策跟进顺序" },
-  { id: "ft-outreach-email", label: "自动开发信生成", desc: "基于询盘与客户画像生成个性化的多语种开发信" },
-  { id: "ft-customer-profiling", label: "客户画像分析", desc: "多渠道构建客户画像与背景信息提取" },
-  { id: "ft-cost-accounting", label: "产品参数提取与成本核算", desc: "核算外贸产品成本，输出多贸易术语下的成本明细表" },
-  { id: "ft-quote-generator", label: "外贸报价生成与优化", desc: "综合成本、汇率、利润生成多贸易术语报价方案" },
-  { id: "ft-document-parsing", label: "单证解析与合规检查", desc: "自动解析提单、发票、原产地证，校验一致性" },
-  { id: "ft-follow-up-crm", label: "客户跟进管理与 CRM 同步", desc: "自动生成跟进提醒，判定销售阶段并更新 CRM" },
-  { id: "ft-competitor-analysis", label: "竞品分析与市场画像", desc: "采集竞品动态及海关进出口数据，生成市场格局报告" }
-];
+// 已安装行业包提供的技能目录（由包 manifest 动态提供；底座不硬编码行业技能）
+const EXISTING_SKILLS: { id: string; label: string; desc: string }[] = []
 
 // 系统内置连接器
 const EXISTING_CONNECTORS = [
@@ -173,15 +162,15 @@ function getMockAnalyzeData(reqText: string) {
       name: "外贸开发信专家",
       role: "多语种营销文案师",
       description: "根据入站询盘和客户背景数据，自动进行意图分析并撰写高转化率的外贸开发信或跟进草稿。",
-      bindSkills: ["ft-outreach-email", "ft-inquiry-sorter"],
+      bindSkills: [],
       bindConnectors: [],
       questions: [
         {
-          id: "q_inquiry_level",
+          id: "q_intent_level",
           question: "是否需要在撰写回信前，智能评估该询盘的成交意向并分级排序？",
           type: "single",
           options: [
-            { label: "是，对询盘进行智能分级与优先级评分", value: "grade", skills: ["ft-inquiry-grading", "ft-inquiry-priority"], connectors: [] },
+            { label: "是，先做意图分析与分级", value: "grade", skills: [], connectors: [] },
             { label: "否，直接起草回复开发信", value: "direct", skills: [], connectors: [] }
           ]
         },
@@ -203,7 +192,7 @@ function getMockAnalyzeData(reqText: string) {
     name: "外贸全流程助手",
     role: "AI 业务协同专家",
     description: "全能型外贸智能体，集成询盘解析、成本核算与开发信起起草技能，协同处理日常外贸业务流程。",
-    bindSkills: ["ft-inquiry-sorter", "ft-cost-accounting", "ft-outreach-email"],
+    bindSkills: [],
     bindConnectors: [],
     questions: [
       {

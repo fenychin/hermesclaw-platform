@@ -178,7 +178,7 @@ export async function executeLocalTask(
     const vars = variables as Record<string, string>
     const custName = vars.customerName || vars.companyName || vars.company || vars.name || '客户'
     const prodName = vars.productName || vars.product || vars.productDesc || '相关产品'
-    const inquiryText = vars.inquiryContent || vars.content || vars.description || vars.message || ''
+    const requestText = vars.requestContent || vars.content || vars.description || vars.message || ''
 
     // 根据技能名称返回模拟业务数据（兼容中英文技能名）
     const isAnalysis = skillName.includes('analysis') || skillName.includes('分析') || skillName.includes('评级') || skillName.includes('画像')
@@ -187,7 +187,7 @@ export async function executeLocalTask(
     const isProfile = skillName.includes('profile') || skillName.includes('画像')
 
     if (isAnalysis) {
-      const riskLevel = inquiryText.toLowerCase().includes('urgent') ? 'medium' : 'no-risk'
+      const riskLevel = requestText.toLowerCase().includes('urgent') ? 'medium' : 'no-risk'
       llmOutput = {
         result: {
           intent: '采购询价',
@@ -206,11 +206,11 @@ export async function executeLocalTask(
       }
     } else if (isLetter) {
       const emailBody = [
-        `Subject: Re: Inquiry about ${prodName} — ${custName}`,
+        `Subject: Re: Request about ${prodName} — ${custName}`,
         '',
         `Dear ${custName},`,
         '',
-        `Thank you for your inquiry regarding ${prodName}. We are pleased to introduce our product line and would be happy to provide you with a detailed quotation.`,
+        `Thank you for your message regarding ${prodName}. We are pleased to introduce our product line and would be happy to provide you with a detailed quotation.`,
         '',
         `Our ${prodName} features competitive pricing, reliable quality, and timely delivery. We have been serving clients globally and are confident we can meet your requirements.`,
         '',
@@ -224,7 +224,7 @@ export async function executeLocalTask(
       llmOutput = {
         result: {
           draft: emailBody,
-          subject: `Re: Inquiry about ${prodName} — ${custName}`,
+          subject: `Re: Request about ${prodName} — ${custName}`,
         },
         summary: `已根据${custName}的${prodName}询盘内容生成个性化英文开发信草稿，包含产品优势介绍和下一步行动引导。`,
         confidence: 0.85,

@@ -4,11 +4,9 @@
  * 背景：B3.5 将底座行业无关性红线从 packages/agent-os 扩围到 apps/web/src：
  * 底座应用层不得再持有行业语义（外贸/内容工厂/情报领域硬编码）。
  *
- * 当前状态：B3.4 先接入**报告模式**（默认 exit 0），输出存量债清单；
- * B3.5 完成应用层清理后以 `--strict` 纳入门禁（0 命中）。
- *
  * 用法：
  *   node scripts/app-industry-agnostic-check.mjs            # 报告模式
+ *   node scripts/app-industry-agnostic-check.mjs --list     # 报告 + 全部命中明细
  *   node scripts/app-industry-agnostic-check.mjs --strict   # 门禁模式（有命中即失败）
  */
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -17,13 +15,14 @@ import { resolve, dirname, join, relative, sep } from "node:path"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const STRICT = process.argv.includes("--strict")
-const SCAN_DIR = join(ROOT, "apps/web/src")
+const LIST = process.argv.includes("--list")
+const SCAN_DIRS = [join(ROOT, "apps/web/src/app/api"), join(ROOT, "apps/web/src/lib/server")]
 
 /** 行业耦合关键词（与 RT-501 同源，覆盖已迁出的三类行业域） */
 const PATTERN =
-  /foreign-trade|trade\.|inquiry|content-factory|industry-intelligence|marketIntelligence|contentFactory/
+  /foreign-trade|trade\.|inquiry|content-factory|industry-intelligence|marketIntelligence|contentFactory/i
 
-/** 跳过目录：测试、生成产物、测试辅助 */
+/** 跳过目录：测试、生成产物、测试辅助、开发脚本 */
 const SKIP_DIRS = new Set(["__tests__", "__mocks__", "generated", "test", "scripts"])
 
 function collect(dir) {
@@ -37,15 +36,21 @@ function collect(dir) {
   return out
 }
 
+/** 去除注释后再匹配（行业词出现在注释中不计入门禁；注释清理由人工在迁移批次完成） */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/[^\r\n]*/g, "$1")
+}
 const violations = []
 let scanned = 0
-for (const file of collect(SCAN_DIR)) {
+for (const file of SCAN_DIRS.flatMap((dir) => collect(dir))) {
   scanned += 1
   const repoPath = relative(ROOT, file).split(sep).join("/")
-  const lines = readFileSync(file, "utf8").split(/\r?\n/)
+  const lines = stripComments(readFileSync(file, "utf8")).split(/\r?\n/)
   lines.forEach((line, i) => {
     if (PATTERN.test(line)) {
-      violations.push({ file: repoPath, line: i + 1, content: line.trim().slice(0, 160) })
+      violations.push({ file: repoPath, line: i + 1, content: line.trim().slice(0, 180) })
     }
   })
 }
@@ -55,6 +60,11 @@ for (const v of violations) byFile.set(v.file, (byFile.get(v.file) ?? 0) + 1)
 
 console.log(`🔍 RT-501(app) 扫描 ${scanned} 个 .ts/.tsx 文件（排除测试/生成产物）`)
 console.log(`   命中 ${violations.length} 处 / ${byFile.size} 个文件`)
+
+if (LIST) {
+  console.log("\n全部命中：")
+  for (const v of violations) console.log(`  ${v.file}:${v.line}  ${v.content}`)
+}
 
 if (violations.length > 0) {
   const top = [...byFile.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
@@ -72,3 +82,5 @@ if (violations.length > 0) {
 } else {
   console.log("✅ RT-501(app) apps/web/src 行业无关性 0 命中")
 }
+
+

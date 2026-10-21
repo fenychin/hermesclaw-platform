@@ -35,7 +35,6 @@ import { z as zod } from "zod"
 import yaml from "yaml"
 import { ZipArchive } from "archiver"
 import { createApprovalCheckpoint, decideApprovalCheckpoint } from "./approval"
-import { checkBudget } from "@foreign-trade/growth-content"
 
 type ApiErrorCode = ApiError["code"]
 
@@ -103,11 +102,6 @@ async function loadPackDb(packId: string): Promise<unknown> {
       { cause: error },
     )
   }
-}
-
-/** 跨包只读模块加载（foreign-trade 包提供 growth-content/logic/schemas 运行时能力）。 */
-async function loadForeignTradeModule(modulePath: string): Promise<Record<string, unknown>> {
-  return (await loadPackSrcModule("foreign-trade", modulePath)) as Record<string, unknown>
 }
 
 function createRuntimeServices(params: {
@@ -219,10 +213,19 @@ export async function invokePackOperation(
     zod,
     yaml,
     ZipArchive,
-    checkBudget,
-    loadGrowthContent: () => loadForeignTradeModule("growth-content"),
-    loadGrowthLogic: () => loadForeignTradeModule("growth-logic"),
-    loadGrowthSchemas: () => loadForeignTradeModule("growth-schemas"),
+    // 跨包能力由插件钩子注入（B5）；未配置时 fail-closed
+    checkBudget: () => {
+      throw new Error("跨包能力未配置（B5 插件钩子接入）")
+    },
+    loadGrowthContent: async () => {
+      throw new Error("跨包能力未配置（B5 插件钩子接入）")
+    },
+    loadGrowthLogic: async () => {
+      throw new Error("跨包能力未配置（B5 插件钩子接入）")
+    },
+    loadGrowthSchemas: async () => {
+      throw new Error("跨包能力未配置（B5 插件钩子接入）")
+    },
     createApprovalCheckpoint,
     decideApprovalCheckpoint,
     audit: (input: unknown) => writeAuditLog(input as Parameters<typeof writeAuditLog>[0]),

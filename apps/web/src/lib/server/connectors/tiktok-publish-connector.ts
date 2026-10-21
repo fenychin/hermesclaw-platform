@@ -1,3 +1,6 @@
+/** 发布模式（行业包契约在发行版/包内定义；底座连接器仅需宽类型） */
+type DistributionMode = string
+
 /**
  * TikTok Content Posting API 连接器 —— social.publish.TIKTOK（Direct Post）
  *
@@ -7,7 +10,6 @@
  *
  * 域：apps/web 集成层（OpenClaw 执行域投影）。
  */
-import type { DistributionMode } from "../pack-contract-types"
 
 export interface TikTokPublishResult {
   outcome: "success" | "failure"

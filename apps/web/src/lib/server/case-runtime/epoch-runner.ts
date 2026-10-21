@@ -50,7 +50,7 @@ export async function runEpoch(
     taskId,
     workspaceId: "ws-1",
     policySnapshotVersion: "snap-1",
-    packVersions: { "foreign-trade": "1.0.0" },
+    packVersions: {},
     selections,
   })
 

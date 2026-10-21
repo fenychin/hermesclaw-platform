@@ -36,8 +36,8 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
   // ORRIX OS 底座：询盘/情报指标随行业包迁出（0 值/空列表占位），发行版可注入行业实现。
   const intelTitles: string[] = []
   let pendingTasks = 0, workflowSummary = ""
-  const inquiryCount = 0
-  const urgentCount = 0
+  const pendingRequests = 0
+  const urgentRequests = 0
   try {
     const [pendingTaskCount, workflowRuns] = await Promise.all([
       prisma.task.count({ where: { workspaceId: input.workspaceId, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
@@ -60,7 +60,7 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
     reportType === "WEEKLY" ? "要求：300 字以内，中文，使用 Markdown，包含三个段落：本周市场回顾、询盘周统计、下周待办。" : "要求：200 字以内，中文，使用 Markdown，包含三个段落：市场动态、询盘概况、待办提醒。",
     "", `**${scope}数据**：`,
     `- 高影响力情报：${intelTitles.length > 0 ? intelTitles.join("；") : "暂无"}`,
-    `- 待处理询盘：${inquiryCount} 条`, `- 紧急待办：${urgentCount} 项`, `- 待办任务：${pendingTasks} 项`,
+    `- 待处理业务请求：${pendingRequests} 条`, `- 紧急待办：${urgentRequests} 项`, `- 待办任务：${pendingTasks} 项`,
     `- 工作流执行：${workflowSummary || "本周暂无执行记录"}`,
     "", `请直接输出${typeLabel}内容（Markdown 格式），不要包含前言或后记。`,
   ].join("\n")
@@ -85,7 +85,7 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
   }
 
   const duration = `${Math.round((Date.now() - startTime) / 1000)}s`
-  const dataSnapshot = { intelTitles, inquiryCount, urgentCount, pendingTasks, workflowSummary, date: dateStr, reportType }
+  const dataSnapshot = { intelTitles, pendingRequests, urgentRequests, pendingTasks, workflowSummary, date: dateStr, reportType }
   await Promise.all([
     updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `已生成${typeLabel} (${duration})`, contextSnapshot: { reportId, type: reportType, duration } }),
     prisma.report.create({ data: { id: reportId, workspaceId: input.workspaceId, type: reportType, title: `${dateStr} ${typeLabel}`, createdBy: input.actor, content, dataSnapshot: JSON.stringify(dataSnapshot) } }),

@@ -72,31 +72,19 @@ import { resolveAnswerTemplate } from "./answer-template-resolver"
  */
 function buildExecutionCandidates(intent: ConversationIntent): ExecutionCandidate[] {
   if (intent !== "task") return []
+  // 底座不硬编码行业工作流；候选由已安装包提供的 workflow 动态生成（B5 插件钩子/包管理页接入前返回通用派发项）。
   return [
     {
-      actionId: "growth-outbound",
-      actionType: "OUTBOUND_CAMPAIGN",
-      capabilityKey: "outbound",
+      actionId: "workflow-dispatch",
+      actionType: "RUN_WORKFLOW",
+      capabilityKey: "workflow.dispatch",
       capabilityType: "workflow",
-      label: "发起获客任务",
-      description: "合规线索导入 → 去重 → 可解释评分 → 证据锚定草稿 → 人工审批 → 测试邮件",
-      inputSummary: "发起获客任务（ICP / 数据源 / 证据由确认卡预填）",
+      label: "发起业务工作流",
+      description: "选择已安装行业包提供的工作流，经确认/审批后执行",
+      inputSummary: "发起业务工作流（由已安装包动态提供）",
       isExternalAction: true,
       isIrreversible: false,
-      industryPackId: "foreign-trade",
-      riskLevel: "high",
-    },
-    {
-      actionId: "growth-content-factory",
-      actionType: "CONTENT_FACTORY_RUN",
-      capabilityKey: "content-factory",
-      capabilityType: "workflow",
-      label: "发起营销工作室任务",
-      description: "参考视频反拆 → 脚本 → 声音 → 分段生成 → 抽卡 → 合成 → 封面 → 分发 → 监控",
-      inputSummary: "发起营销工作室任务（参考链接 / 视频 / 参考图 / 声音样本由上传卡确认）",
-      isExternalAction: true,
-      isIrreversible: false,
-      industryPackId: "foreign-trade",
+      industryPackId: "default",
       riskLevel: "medium",
     },
   ]
