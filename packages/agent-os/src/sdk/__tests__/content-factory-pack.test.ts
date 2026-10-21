@@ -13,10 +13,10 @@ describe("content-factory 包（B3.2a 数据层）", () => {
     expect(checkPackOsCompatibility({ manifest }).source).toBe("os")
   })
 
-  it("声明 36 张 workspace 级包强 schema 表（内容工厂 30 + outbound/growth 6）", () => {
+  it("声明 35 张 workspace 级包强 schema 表（内容工厂工作区表 29 + outbound/growth 6）", () => {
     const manifest = loadIndustryManifest("content-factory")
-    // IndustryPack 为平台级内容模板目录（无 workspaceId），保留在底座，不进包 schema。
-    expect(manifest.schemaDeclarations).toHaveLength(36)
+    // IndustryPack 为平台级内容模板目录、CompassProposal 为诊断/Compass 底座能力，均保留底座，不进包 schema。
+    expect(manifest.schemaDeclarations).toHaveLength(35)
     const tables = manifest.schemaDeclarations.map((d) => d.table)
     expect(tables).toContain("campaigns")
     expect(tables).toContain("brand_kits")

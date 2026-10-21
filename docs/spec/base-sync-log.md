@@ -66,4 +66,12 @@
 - 修改：`approval.ts`（Brief/Publish 裁决同步 no-op 保留调用点）、3 个发布连接器 import、`pack-runtime-service`（跨包 growth 模块改走 `loadPackSrcModule`）、`prisma/seed.ts`、`.ui-lint-allowlist.json`
 - 说明：底座不再包含任何 content-factory/growth 的 UI、API 路由或服务实现；包能力经 `/api/pack-runtime/content-factory/*` 提供。
 
+## B3.2c-2a 未回迁项（底座 Prisma 清零 content-factory 模型）
+
+- 修改：`prisma/schema.prisma` 删除 35 个 content-factory model（`CompassProposal` 归底座）；181 → 146 model
+- 修改：`prisma/packs/content-factory.prisma` 移除 `CompassProposal`（36 → 35 表）；`industry-packs/content-factory/manifest.yaml`、`schemas/migrations/001_init.sql`（114 语句）同步重生成
+- 重生成：底座 Prisma client（`apps/web/src/generated/prisma-v3`）与包 client（`industry-packs/content-factory/generated/prisma`，gitignore）
+- 修改测试：`content-factory-pack`（35 表）、`pack-schema-provisioner`（35 表 / 114 语句）
+- 说明：`prisma/migrations` 中历史行业迁移暂留，B4 以 `0001_orrix_os_init` 基线替代。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

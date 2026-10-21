@@ -1,8 +1,8 @@
--- ORRIX OS content-factory 包建表 DDL（B3.2a 数据层）
+-- ORRIX OS content-factory 包建表 DDL（B3.2a 数据层 / B3.2c-2 修订）
 -- 由 prisma migrate diff --from-empty --to-schema prisma/packs/content-factory.prisma 生成
 -- 安装器按 schemaDeclarations / 本文件执行；可重复执行（IF NOT EXISTS）。
 -- 归属 PostgreSQL schema: pack_content_factory；禁止外键指向底座 public 表。
--- 说明：IndustryPack（内容模板目录）为平台级资产，保留在底座 schema，不在此处。
+-- 说明：IndustryPack（内容模板目录）为平台级资产，保留在底座 schema；CompassProposal 归底座（诊断/Compass 消费者）。
 
 CREATE SCHEMA IF NOT EXISTS "pack_content_factory";
 
@@ -550,25 +550,6 @@ CREATE TABLE IF NOT EXISTS "pack_content_factory"."studio_template_stats" (
     CONSTRAINT "studio_template_stats_pkey" PRIMARY KEY ("id")
 );
 -- CreateTable
-CREATE TABLE IF NOT EXISTS "pack_content_factory"."compass_proposals" (
-    "id" TEXT NOT NULL,
-    "workspaceId" TEXT NOT NULL,
-    "clientName" TEXT NOT NULL,
-    "country" TEXT NOT NULL,
-    "packageMode" TEXT NOT NULL,
-    "industryId" TEXT NOT NULL DEFAULT '',
-    "industryName" TEXT NOT NULL DEFAULT '',
-    "surveyMode" TEXT NOT NULL,
-    "title" TEXT NOT NULL,
-    "planMarkdown" TEXT NOT NULL,
-    "submissionJson" TEXT NOT NULL,
-    "engine" TEXT NOT NULL,
-    "fallbackUsed" BOOLEAN NOT NULL DEFAULT false,
-    "projectId" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "compass_proposals_pkey" PRIMARY KEY ("id")
-);
--- CreateTable
 CREATE TABLE IF NOT EXISTS "pack_content_factory"."icp_profiles" (
     "id" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
@@ -792,10 +773,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "studio_media_favorites_workspaceId_userId_ass
 CREATE INDEX IF NOT EXISTS "studio_template_stats_workspaceId_idx" ON "pack_content_factory"."studio_template_stats"("workspaceId");
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "studio_template_stats_workspaceId_templateId_key" ON "pack_content_factory"."studio_template_stats"("workspaceId", "templateId");
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "compass_proposals_workspaceId_createdAt_idx" ON "pack_content_factory"."compass_proposals"("workspaceId", "createdAt" DESC);
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "compass_proposals_projectId_idx" ON "pack_content_factory"."compass_proposals"("projectId");
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "icp_profiles_workspaceId_idx" ON "pack_content_factory"."icp_profiles"("workspaceId");
 -- CreateIndex

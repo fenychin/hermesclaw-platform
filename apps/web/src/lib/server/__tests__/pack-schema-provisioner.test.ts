@@ -78,7 +78,7 @@ describe("provisionPackSchema", () => {
     )
   })
 
-  it("dry-run：读取真实 content-factory DDL（37 表）", async () => {
+  it("dry-run：读取真实 content-factory DDL（35 表）", async () => {
     const result = await provisionPackSchema({ packId: "content-factory", apply: false })
     expect(result.dryRun).toBe(true)
     expect(result.statements).toBeGreaterThan(100)

@@ -795,40 +795,6 @@ model StudioTemplateStat {
   @@schema("pack_content_factory")
 }
 
-model CompassProposal {
-  id             String   @id @default(cuid())
-  workspaceId    String
-  /// 客户名称快照
-  clientName     String
-  /// 国家/地区（hk / cn / us / uk）
-  country        String
-  /// 套餐（growth_4x / enterprise_6x / knowledge_infra）
-  packageMode    String
-  industryId     String   @default("")
-  industryName   String   @default("")
-  /// 问卷模式（quick / deep）
-  surveyMode     String
-  /// 方案标题（客户 · 国家 · 套餐）
-  title          String
-  /// 方案全文（Markdown）
-  planMarkdown   String
-  /// 诊断载荷快照（CompassSubmission JSON，回溯与续诊用）
-  submissionJson String
-  /// 生成引擎（provider/model 或 fallback-rule-engine）
-  engine         String
-  /// 是否走了本地规则模板降级
-  fallbackUsed   Boolean  @default(false)
-  /// 推送为项目规则附件时归属的项目（可空 = 未挂接项目）
-  projectId      String?
-  createdAt      DateTime @default(now())
-
-  @@index([workspaceId, createdAt(sort: Desc)])
-  @@index([projectId])
-  @@map("compass_proposals")
-
-  @@schema("pack_content_factory")
-}
-
 model IcpProfile {
   id          String   @id
   workspaceId String

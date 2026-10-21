@@ -14,6 +14,14 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model IndustryPack
+ * 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
+ * 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。
+ * 与 ProductSnapshot 职责区分：ProductSnapshot 是 workflow 运行时的商品页证据快照；
+ * Product 是可复用的商品主数据（卖点/目标用户/CTA），供 P3+ 内容生成链路引用。
+ * 内容工厂 v2 · M1 素材资产：文件元信息 + 授权状态硬门禁。
+ * 数据规则：未声明授权（licenseStatus=undecided/rejected）的素材不可用于
+ * 生产任务——service 层 assertAssetUsable() 硬门禁（P4/P5 校验链输入）。
+ * 存储复用 lib/server/growth/media-storage（local/oss 可插拔），本模型只存元信息。
  * 内容工厂 v2 · M2-A 行业工作流包：模板合同的行业归属容器。
  * 数据规则：MVP 内置两个系统 Pack（foreign-trade-growth / ecommerce-performance），
  * code 唯一且不可变；Pack 受 CreativeTemplate FK RESTRICT 保护，不提供删除入口。
