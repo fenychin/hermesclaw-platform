@@ -132,4 +132,12 @@
 - 新增测试：`apps/web/src/lib/server/__tests__/llm-gateway.test.ts`（4/4）
 - 说明：Gateway 复用既有 `callLlmText` 客户端（超时/用量/计费不重复实现）；BudgetPolicy 联动与 outbox/dead-letter 服务化在 B8/B9 接线。
 
+## B7 未回迁项（品牌与文档）
+
+- 修改：`apps/web/src/lib/branding.ts`（product → ORRIX OS、positioning → 企业级 AI 数据员工操作系统底座、displayVersion → V1.0.0-draft）
+- 重写：根 `README.md`（ORRIX OS 定位/能力/快速开始/行业包/仓库结构/门禁/文档/发行版关系）
+- 新增：`docs/orrix/{README,terminology,deployment,operations,security}.md`、`docs/orrix/brand/README.md` + `orrix-logo.svg`、根 `.env.example`
+- 新增门禁：`scripts/brand-docs-check.mjs` + `scripts/brand-docs-allowlist.json`；根脚本 `check:brand` 扩围为 UI + 对外文档双扫描
+- 说明：技术文档允许保留 legacy 内部标识说明兼容性（terminology/deployment/operations/security 不在文档牌扫描范围）；发行版名称提及已登记 allowlist。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

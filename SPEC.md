@@ -5,7 +5,7 @@
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 > 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 > 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
-> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142；B3.4 marketing 资产删除 + 通用根路由/法务页；B3.5 应用层行业债清零（app/api+lib/server 0 命中/822 文件）并 strict 门禁化；B4 迁移基线 0001_orrix_os_init（148 model / 六个可靠性模型，102 条行业迁移清理，全新库重放验证）；B5 安装器硬化（Ed25519 清单签名 + 安装幂等 + pack-boundary 门禁）；B6 LLM Gateway（Provider 中立端点 + 候选路由/健康回退 + providers/complete/health API + 默认端点 seed）
+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142；B3.4 marketing 资产删除 + 通用根路由/法务页；B3.5 应用层行业债清零（app/api+lib/server 0 命中/822 文件）并 strict 门禁化；B4 迁移基线 0001_orrix_os_init（148 model / 六个可靠性模型，102 条行业迁移清理，全新库重放验证）；B5 安装器硬化（Ed25519 清单签名 + 安装幂等 + pack-boundary 门禁）；B6 LLM Gateway（Provider 中立端点 + 候选路由/健康回退 + providers/complete/health API + 默认端点 seed）；B7 品牌与文档（ORRIX OS 品牌/Logo、README + docs/orrix 五篇、品牌门禁扩围）
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）

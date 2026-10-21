@@ -13,7 +13,7 @@
  */
 export const BRAND = {
   /** 对外产品名 */
-  product: "ORRIX",
+  product: "ORRIX OS",
   /** 控制内核对外名（internal legacy identifier: Hermes） */
   controlPlane: "ORRIX Core",
   /** 执行运行时对外名（internal legacy identifier: OpenClaw） */
@@ -25,11 +25,11 @@ export const BRAND = {
   /** 短定位语（用于 metadata description 等空间受限场景） */
   taglineShort: "每一次AI行动，皆可追溯",
   /** 一句话产品定位 */
-  positioning: "面向中小企业的 AI 数字员工基础平台",
+  positioning: "企业级 AI 数据员工操作系统底座",
   /** 版权署名 */
   copyright: "ORRIX",
   /** 内测版本标识（仅 UI 展示，与 package.json / migration 无关） */
-  displayVersion: "V3.00.24.00-Beta",
+  displayVersion: "V1.0.0-draft",
 } as const;
 
 export type Brand = typeof BRAND;

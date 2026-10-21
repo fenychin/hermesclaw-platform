@@ -1,0 +1,28 @@
+# ORRIX OS 文档索引
+
+> 状态：B1-B6 已完成（v1.0.0-draft 底座形态）；B7 品牌文档、B8 官方包、B9 验收、B10 Draft PR 进行中。
+> 唯一事实源：[SPEC.md](../../SPEC.md)；迁移/门禁记录：[docs/spec/b3-migration-matrix.md](../spec/b3-migration-matrix.md)。
+
+## 阅读路径
+
+| 角色 | 建议顺序 |
+|---|---|
+| 平台/后端工程师 | [terminology.md](terminology.md) → [deployment.md](deployment.md) → [security.md](security.md) → SPEC §5/§7 |
+| 运维/SRE | [deployment.md](deployment.md) → [operations.md](operations.md) |
+| 包作者（行业/企业定制） | [terminology.md](terminology.md) → SPEC §7 → `industry-packs/` 示例 + `check:pack-boundary` |
+| 商务/售前 | [brand/README.md](brand/README.md) → README「与发行版的关系」 |
+
+## 文档清单
+
+- [terminology.md](terminology.md)：术语表 —— 三域、包运行时、治理对象、阶段批次。
+- [deployment.md](deployment.md)：部署与配置 —— 环境变量、数据库迁移基线、行业包安装/签名、LLM Gateway、首次启动。
+- [operations.md](operations.md)：运行手册 —— 健康检查、监控指标、包回滚、幂等/死信处置、故障排查。
+- [security.md](security.md)：安全模型 —— 租户隔离、RBAC、审批与自动化等级、审计、供应链签名、Secret。
+- [brand/README.md](brand/README.md)：品牌与视觉资产（名称/定位语/Logo/主题 token 约定）。
+
+## 设计文档入口
+
+- 契约与事件：`packages/agent-os/src/event-contracts/`
+- 包数据访问（ADR-041）：[docs/decisions/ADR-041-pack-data-access-phase1.md](../decisions/ADR-041-pack-data-access-phase1.md)
+- 迁移矩阵与阶段快照：[docs/spec/b3-migration-matrix.md](../spec/b3-migration-matrix.md)
+- 同步日志（发行版回迁项）：[docs/spec/base-sync-log.md](../spec/base-sync-log.md)

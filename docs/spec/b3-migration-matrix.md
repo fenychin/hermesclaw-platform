@@ -203,7 +203,16 @@
 | API | ✅ | `GET/POST /api/llm-gateway/providers`（列表/注册，ADMIN 写）、`POST /api/llm-gateway/complete`（MEMBER，审计 `llm.gateway.complete`）、`POST /api/llm-gateway/health`（ADMIN 探测） |
 | 测试/门禁 | ✅ | 网关单测 4/4（排序/内置回退/失败回退/显式覆盖）；`apps/web` tsc 0；`next build` 成功；pack-boundary / industry-agnostic（packages + app strict）/ base-standalone / brand 全绿 |
 
-**B7（下一步）**：品牌与文档 —— ORRIX OS 品牌资产/README/部署文档/术语表 + `check:brand` 扩围；B8 官方包（含包管理页 `operations[]` 健康度）、B9 全量验收、B10 GitHub Draft PR。预算（BudgetPolicy）联动与 `OperationOutbox`/`DeadLetterJob` 服务化在 B8/B9 接线。
+**B7 进度快照（2026-10-21，已完成：品牌与文档）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 品牌 | ✅ | `BRAND.product → "ORRIX OS"`、positioning →「企业级 AI 数据员工操作系统底座」、displayVersion → `V1.0.0-draft`；新增品牌文档与 [orrix-logo.svg](../orrix/brand/orrix-logo.svg)（矢量 Logo/主题 token/文案规范/发行版替换约定） |
+| 文档 | ✅ | 重写根 `README.md`（定位/能力/快速开始/行业包/仓库结构/门禁/文档/发行版关系）；新增 `docs/orrix/`：索引、术语表、部署与配置、运行手册、安全模型、品牌页；新增 `.env.example`（必需/Provider/Pack/Gateway 全量变量） |
+| 门禁扩围 | ✅ | `check:brand` = UI 扫描 + 新增 `scripts/brand-docs-check.mjs`（README + docs/orrix 对外页；allowlist 仅发行版来源说明）；当前 0 违规 |
+| 验证 | ✅ | `apps/web` tsc 0；`next build` 成功；brand checks 0；文档命令与仓库脚本核对修正（prisma generate/migrate/seed 路径） |
+
+**B8（下一步）**：官方包完善 —— 包管理页 `operations[]`/schema/签名健康度展示、`OperationOutbox`/`DeadLetterJob` 服务化接线、官方包版本/兼容矩阵收敛；B9 全量验收、B10 GitHub Draft PR。
 
 ### B3.3 industry-intelligence 包
 
