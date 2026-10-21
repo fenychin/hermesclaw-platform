@@ -45,9 +45,11 @@ nginx -s reload
 echo 'nginx reloaded (three switch points all -> green/3001)'
 
 echo '=== 2. recreate sidecars -> ACTIVE_APP_HOST=app-green ==='
+# --no-deps：sidecar 的 depends_on 含遗留单实例 app 服务（蓝绿拓扑下永不启动，会绑 0.0.0.0:3000 冲突宿主 Nginx）
 cd /opt/hermesclaw/repo
-ACTIVE_APP_HOST=app-green docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
-  --env-file "$ENV_FILE" up -d --force-recreate cron research-service vision-ocr-service 2>&1 | tail -3
+ACTIVE_APP_HOST=app-green IMAGE_TAG=$SHA IMAGE_TAG_BLUE=$OLD_SHA IMAGE_TAG_GREEN=$SHA \
+  docker compose -p docker -f docker/docker-compose.prod.yml -f docker/docker-compose.bluegreen.yml \
+  --env-file "$ENV_FILE" up -d --force-recreate --no-deps cron research-service vision-ocr-service 2>&1 | tail -3
 sleep 5
 docker ps --format '{{.Names}} {{.Status}}' | grep -E 'cron|research|vision' | head -3
 
