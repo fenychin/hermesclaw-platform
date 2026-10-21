@@ -30,6 +30,7 @@ import {
   provisionPackSchema,
 } from "./pack-schema-provisioner"
 import { verifyInstalledPackSignature } from "./pack-signing-service"
+import { enqueueOutbox } from "./reliability/outbox-service"
 export { satisfiesSemver }
 
 export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
@@ -343,9 +344,34 @@ export async function installPack(
   deps?: PackLoaderDeps
 ): Promise<IndustryPackInstallation> {
   // RT-204：并发守卫——同 workspace 同 packId 串行化，杜绝并发双写
-  return withInstallGate(`${workspaceId}:${manifest.packId}`, () =>
-    installPackSerialized(manifest, workspaceId, installedBy, deps)
-  )
+  return withInstallGate(`${workspaceId}:${manifest.packId}`, async () => {
+    const record = await installPackSerialized(manifest, workspaceId, installedBy, deps)
+    // B8：安装成功事件投递（best-effort；Http 幂等 replay 不会重复进入本包装器）
+    try {
+      const outboxDb = (deps?.prisma ?? prisma) as unknown as {
+        operationOutbox?: { create?: unknown }
+      }
+      if (typeof outboxDb.operationOutbox?.create === "function") {
+        void enqueueOutbox(
+          {
+            workspaceId,
+            eventType: "pack.installed",
+            aggregateType: "pack",
+            aggregateId: manifest.packId,
+            payload: { packId: manifest.packId, version: record.packVersion },
+          },
+          { db: outboxDb as never },
+        ).catch((error: unknown) => {
+          console.warn("[installPack] outbox 投递失败（不阻断安装）", {
+            error: error instanceof Error ? error.message : String(error),
+          })
+        })
+      }
+    } catch {
+      // outbox 不可用不影响安装主流程
+    }
+    return record
+  })
 }
 
 async function installPackSerialized(

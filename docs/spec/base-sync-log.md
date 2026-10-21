@@ -140,4 +140,12 @@
 - 新增门禁：`scripts/brand-docs-check.mjs` + `scripts/brand-docs-allowlist.json`；根脚本 `check:brand` 扩围为 UI + 对外文档双扫描
 - 说明：技术文档允许保留 legacy 内部标识说明兼容性（terminology/deployment/operations/security 不在文档牌扫描范围）；发行版名称提及已登记 allowlist。
 
+## B8 未回迁项（官方包完善 + 可靠性接线）
+
+- 修改：6 个官方/场景包 manifest `compatibleOsVersion` → min `1.0.0` / max `1.9.9`（对齐 `OS_API_VERSION`），并全部重签 `manifest.sig.json`
+- 修改：`api/industry-packs/available` 增加 `operationsCount` / `schemaTableCount` / `signature`（trusted-keys 文件验签）；包管理页展示健康度
+- 新增：`lib/server/reliability/outbox-service.ts`（outbox 入队/领取/发送/失败→死信、死信列表/处置）+ `__tests__/outbox-service.test.ts`（5/5）
+- 修改：`industry-pack-loader.installPack` 安装成功后 best-effort 投递 `pack.installed` outbox 事件（不阻断安装；幂等 replay 不重复）
+- 说明：outbox 批量消费者（cron/worker）在 B9 接入调度；死信处置入口可在 B9/B10 控制台暴露。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

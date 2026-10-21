@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ChevronDown,
   Boxes,
+  Database,
   Zap,
   Sparkles,
   Clock,
@@ -66,6 +67,10 @@ interface AvailablePack {
   compatibleRuntimeApi: string;
   capabilityCount: number;
   agentCount: number;
+  /** B8：包健康度 */
+  operationsCount?: number;
+  schemaTableCount?: number;
+  signature?: { signed: boolean; valid: boolean; keyId: string | null };
 }
 
 interface AuditLogEntry {
@@ -714,6 +719,33 @@ function PackCard({
                 : `${available.capabilityCount} 项能力`}
             </span>
           </div>
+          {/* B8：operations / schema / 签名健康度 */}
+          {typeof available.operationsCount === "number" && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Boxes className="size-3" />
+              {available.operationsCount} operations
+            </span>
+          )}
+          {typeof available.schemaTableCount === "number" && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Database className="size-3" />
+              {available.schemaTableCount} 张包表
+            </span>
+          )}
+          {available.signature && (
+            <span
+              className={
+                available.signature.valid
+                  ? "text-xs text-success flex items-center gap-1"
+                  : available.signature.signed
+                    ? "text-xs text-destructive flex items-center gap-1"
+                    : "text-xs text-hint flex items-center gap-1"
+              }
+              title={available.signature.keyId ? `签名公钥：${available.signature.keyId}` : "未签名"}
+            >
+              {available.signature.valid ? "✓ 签名有效" : available.signature.signed ? "签名异常" : "未签名"}
+            </span>
+          )}
           {/* 安装时间 */}
           {installation?.installedAt && (
             <span className="text-xs text-hint flex items-center gap-1">

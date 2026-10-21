@@ -14,10 +14,13 @@ description: >
 author: HermesClaw Team
 compatibleHermesApi:
   min: "1.0.0"
-  max: "4.0.0"
+  max: "1.9.9"
+compatibleOsVersion:
+  min: "1.0.0"
+  max: "1.9.9"
 compatibleRuntimeApi:
   min: "1.0.0"
-  max: "4.0.0"
+  max: "1.9.9"
 directories:
   agents: true
   workflows: true

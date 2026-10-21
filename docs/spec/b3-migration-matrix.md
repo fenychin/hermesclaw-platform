@@ -212,7 +212,17 @@
 | 门禁扩围 | ✅ | `check:brand` = UI 扫描 + 新增 `scripts/brand-docs-check.mjs`（README + docs/orrix 对外页；allowlist 仅发行版来源说明）；当前 0 违规 |
 | 验证 | ✅ | `apps/web` tsc 0；`next build` 成功；brand checks 0；文档命令与仓库脚本核对修正（prisma generate/migrate/seed 路径） |
 
-**B8（下一步）**：官方包完善 —— 包管理页 `operations[]`/schema/签名健康度展示、`OperationOutbox`/`DeadLetterJob` 服务化接线、官方包版本/兼容矩阵收敛；B9 全量验收、B10 GitHub Draft PR。
+**B8 进度快照（2026-10-21，已完成：官方包完善 + 包健康度 + 可靠性接线）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 兼容矩阵收敛 | ✅ | 6 个官方/场景包 `compatibleOsVersion` 统一为 min `1.0.0` / max `1.9.9`（对齐 `OS_API_VERSION=1.0.0`）；manifest 变更后全部重签（`orrix-dev-2026`） |
+| 包健康度展示 | ✅ | `GET /api/industry-packs/available` 新增 `operationsCount` / `schemaTableCount` / `signature{signed,valid,keyId}`（trusted-keys 文件验签）；包管理页展示 operations 数、包表数、签名状态（✓/异常/未签名） |
+| 可靠性服务 | ✅ | 新增 `lib/server/reliability/outbox-service.ts`：`enqueueOutbox` / `claimDueOutboxEvents` / `markOutboxSent` / `markOutboxFailed`（超 5 次 → `DeadLetterJob`）/ `listOpenDeadLetters` / `resolveDeadLetter`；单测 5/5 |
+| 安装接线 | ✅ | 安装成功 best-effort 投递 `pack.installed` outbox 事件（Http 幂等 replay 不会重复投递；outbox 不可用不阻断安装） |
+| 验证 | ✅ | `apps/web` tsc 0；`next build` 成功；pack-boundary / brand / app industry-agnostic 全绿；pack loader / 签名 / 场景包测试通过（已知 p1-7 基线断言除外） |
+
+**B9（下一步）**：全量验收 —— 单元/集成/真实 PG e2e/安全与边界/品牌/安装-升级-回滚路径全量复跑并归档报告；B10 GitHub Draft PR。
 
 ### B3.3 industry-intelligence 包
 
