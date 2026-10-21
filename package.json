@@ -28,6 +28,7 @@
     "check:base-standalone": "node scripts/base-standalone-check.mjs",
     "check:pack-boundary": "node scripts/pack-boundary-check.mjs",
     "check:sync-log": "node scripts/check-sync-log.mjs",
+    "check:divergence": "node scripts/check-orrix-divergence.mjs",
     "packs:generate": "node scripts/packs/generate.mjs",
     "packs:seed": "node scripts/packs/seed.mjs",
     "packs:build": "node scripts/packs/build.mjs",

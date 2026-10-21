@@ -94,6 +94,7 @@ DoD = 门禁全绿 + 同步日志已登记 + 迁移/契约/签名影响已写明
 - 触碰 A 类路径的变更，若未修改 `docs/spec/base-sync-log.md`，CI 失败；
 - 允许在 commit subject 使用 `[sync-skip]` 或 `[orrix-only]` 显式豁免（需在 PR 模板说明理由）；
 - 默认对比 `origin/main...HEAD`，可用 `--base <ref>` 指定。
+- **CI 接入（2026-10-22）**：`.github/workflows/ci.yml` 新增 `sync-log` job（PR 触发，失败阻断）；`.github/workflows/sync-divergence.yml` 每日 03:15 UTC 生成 A 类分歧报告（Job Summary + artifact，report-only）。
 
 ## 9. 变更记录
 

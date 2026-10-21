@@ -171,3 +171,4 @@
 - 同步水印：生产 = 63b96746（origin c3df63ab）；main = 2b53c755；ORRIX = 7e6e108b（后续以最新 HEAD 为准）。
 - 历史说明：B1-B10 为单向抽出（生产未改动），不存在需回灌的生产修复；自本协议生效起，A 类共通核改动必须双向登记。
 - 协议：docs/orrix/base-sync-protocol.md；门禁：pnpm check:sync-log（触碰 A 类路径必须更新本文件，或使用 [orrix-only]/[sync-skip] 豁免并在 PR 说明）。
+- CI 接入（2026-10-22）：`ci.yml` 新增 `sync-log` job；`sync-divergence.yml` 每日产出 A 类分歧审计 artifact。

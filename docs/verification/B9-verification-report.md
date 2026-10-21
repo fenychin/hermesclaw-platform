@@ -101,6 +101,7 @@ pnpm packs:e2e && pnpm packs:e2e:content
 pnpm -F @hermesclaw/web exec tsc --noEmit && pnpm -F @hermesclaw/web build
 pnpm check:boundaries && pnpm check:industry-agnostic && node scripts/app-industry-agnostic-check.mjs --strict
 pnpm check:base-standalone && pnpm check:pack-boundary && pnpm check:brand && pnpm packs:typecheck
+pnpm check:sync-log && pnpm check:divergence
 ```
 
 ## 6. 交付 PR
