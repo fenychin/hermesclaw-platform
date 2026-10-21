@@ -381,7 +381,7 @@ export function TodoPanel() {
                         {formatNextRun(item.nextRunAt)}
                       </span>
                     }
-                    href="/foreign-trade/schedules"
+                    href="/automations"
                   />
                 ))}
               </TodoGroup>

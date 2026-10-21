@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-/** 跳过路径前缀（静态资源 / 认证回调 / 健康检查 / 公开营销 API） */
+/** 跳过路径前缀（静态资源 / 认证回调 / 健康检查） */
 const SKIP_PREFIXES = [
   "/_next/",
   "/static/",
@@ -22,9 +22,6 @@ const SKIP_PREFIXES = [
   "/manifest.webmanifest",
   "/api/auth/",
   "/api/health",
-  // M-13 修复：已确认 /api/marketing/early-access 仍被 CTASection.tsx 使用，非死代码
-  // —— 公开 API 无 session 上下文，跳过 session 检查；rate limit 由路由内部处理
-  "/api/marketing/",
 ];
 
 /** 公开静态资源文件后缀（public/ 下常见资源），命中则跳过会话门禁 */

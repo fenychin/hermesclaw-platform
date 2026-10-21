@@ -15,7 +15,6 @@ import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
-import { SidebarGrowth } from "./sidebar-growth";
 import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
@@ -57,7 +56,6 @@ export function Sidebar() {
   const { data: session } = useSession();
   const isGlobalAdmin = session?.user?.role === "admin";
   const visibleMainNav = mainNav.filter((item) => {
-    if (item.href === "/growth" && !isGlobalAdmin) return false;
     return !item.roles || item.roles.includes(role);
   });
   const visibleBottomNav = bottomNav.filter(
@@ -213,16 +211,6 @@ export function Sidebar() {
           if (item.href === "/brain/memory") {
             return (
               <SidebarBrain
-                key={item.href}
-                collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
-              />
-            );
-          }
-          // "内容工厂"使用下拉折叠面板（SidebarGrowth）—— 工作台/项目管理/素材库
-          if (item.href === "/growth") {
-            return (
-              <SidebarGrowth
                 key={item.href}
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}

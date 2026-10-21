@@ -1235,19 +1235,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               </div>
                             )}
 
-                            {/* M4：发布审核工单关联发布任务跳转 */}
-                            {isPublishReview && typeof cp.inputSnapshot?.publishTaskId === "string" && (
-                              <div className="flex flex-wrap items-center gap-2 bg-card rounded-lg border border-border/40 p-2.5">
-                                <span className="text-hint text-[11px]">关联发布任务：</span>
-                                <Link
-                                  href={`/growth/publishing?taskId=${encodeURIComponent(cp.inputSnapshot.publishTaskId)}`}
-                                  className="text-primary hover:text-primary/80 font-mono text-[11px] font-semibold flex items-center gap-1 transition-colors hover:underline break-all"
-                                >
-                                  {cp.inputSnapshot.publishTaskId} <ExternalLink className="size-3 shrink-0" />
-                                </Link>
-                              </div>
-                            )}
-
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-t border-border/30 pt-3 text-[11px]">
                               <div>
                                 <span className="text-hint">失效时间：</span>

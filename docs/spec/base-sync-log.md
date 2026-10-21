@@ -90,4 +90,12 @@
 - 修改：dashboard（intel 面板/心跳/活动流）、`stores/trade-store`、`report-service`、`command-palette`、industry-pack 路由（移除 heartbeat 调度依赖）、agent-os 导出清理
 - 说明：intel UI/SSE/沙盘归发行版层（D-B3-01）；底座保留通用 Console/runtime，行业情报经 `pack-runtime` operation 提供。
 
+## B3.4 未回迁项（marketing 删除 + 通用 Console 收口起步）
+
+- 删除：`apps/web/src/app/(marketing)`、`components/marketing`、`app/api/marketing`、`__tests__/marketing`（13+ 文件）；发行版营销官网保留在 HermesClaw 主线
+- 新增：`apps/web/src/app/page.tsx`（根路由 → `/dashboard`）、`app/privacy/page.tsx`、`app/terms/page.tsx`（底座精简法务占位）
+- 修改：`proxy.ts` 移除营销 API 白名单；导航移除 `/growth`、`/industry-intelligence` 入口；审批页发布任务死链清理
+- 删除：`components/layout/sidebar-growth.tsx` + 13 个孤儿 dashboard 组件 + `dashboard/_components/panels/`
+- 新增：`scripts/app-industry-agnostic-check.mjs` + 根脚本 `check:industry-agnostic:app`（报告模式；存量债 138 处/60 文件，B3.5 清零后 `--strict` 门禁化）
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

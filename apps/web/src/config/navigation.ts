@@ -49,9 +49,7 @@ export const mainNav: NavItem[] = [
   { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   // 营销工作室（原「内容工厂」更名；原「增长」降级：主动获客已迁入智能体板块的首选获客智能体 Hunter）
-  { href: "/growth", label: "营销工作室", icon: Clapperboard, description: "将任何产品转化为可直接发布的内容：模板复刻 → 生成 → 审批 → 发布" },
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
-  // { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
 ];
 

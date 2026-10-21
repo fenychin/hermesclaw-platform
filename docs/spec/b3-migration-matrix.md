@@ -157,7 +157,16 @@
 | 门禁 | ✅ | `apps/web` tsc **0 error**；`next build` 成功；agent-os 103 文件 / **1,786 用例绿**；intel pack 测试 2/2；`packs:typecheck` 0；industry-agnostic 172 文件 0 命中 / base-standalone / 三域边界全绿 |
 | 回归 | ✅ | `packs:e2e`（foreign-trade）+ `packs:e2e:content`（content-factory 写链路）通过；pack loader 测试除基线遗留 `p1-7 空 capabilities` 断言外全绿 |
 
-**B3.4（下一步）**：删除 ORRIX OS 中的 marketing 资产（`(marketing)` / `components/marketing` / `api/marketing`，13 文件）；**B3.5**：通用 Console 化（导航/首页/设置）并将 `industry-agnostic` 检查扩围到 `apps/web`。
+**B3.4 进度快照（2026-10-21，已完成：marketing 删除 + 死链/孤儿 UI 清理 + app 层行业性扫描接入）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| marketing 删除 | ✅ | 删除 `(marketing)` / `components/marketing` / `api/marketing` / marketing 测试（13+ 文件）；新增底座根路由 `app/page.tsx`（重定向 `/dashboard`）与 `/privacy`、`/terms` 精简法务页；`proxy.ts` 移除营销 API 白名单 |
+| 死链/孤儿 UI 清理 | ✅ | 删除 `sidebar-growth.tsx`（内容工厂侧边栏）+ 13 个孤儿 dashboard 组件（inquiry-radar / inquiry-trend-chart / world-trade-heatmap / dashboard-filter-bar / predictive-panel 等）+ `panels/`；导航移除 `/growth` 与 `/industry-intelligence` 入口；审批页发布任务死链改为无链接展示 |
+| app 层行业性扫描 | ✅ | 新增 `scripts/app-industry-agnostic-check.mjs` + `check:industry-agnostic:app`（报告模式）；当前存量债 **138 处 / 60 文件**（B3.5 清零后切 `--strict` 纳入门禁） |
+| 门禁 | ✅ | `apps/web` tsc 0；`next build` 成功；brand-leak 0；industry-agnostic（packages）/ base-standalone / 三域边界全绿 |
+
+**B3.5（下一步）**：应用层行业债清零（138 处 → 0：onboarding/projects/wizard/brain/dashboard 等默认值改为通用或从已安装包动态读取），随后 `--strict` 门禁化 + 包管理页 `operations[]` 健康度展示。
 
 ### B3.3 industry-intelligence 包
 
@@ -167,7 +176,7 @@
 
 ### B3.4 marketing 删除
 
-- 删除 `(marketing)`、`components/marketing`、`api/marketing`；在 README 注明「营销官网保留于 HermesClaw 原仓库」。
+- ✅ 已完成（见 B3.4 快照）：删除 `(marketing)`、`components/marketing`、`api/marketing`；底座提供通用根路由与 `/privacy`、`/terms` 占位页；营销官网保留于 HermesClaw 原仓库。
 
 ### B3.5 底座通用 Console 收口
 

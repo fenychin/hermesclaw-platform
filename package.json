@@ -23,6 +23,7 @@
     "lint:domains": "eslint packages",
     "check:boundaries": "pnpm -w lint:domains && echo '✅ 三域边界检查通过'",
     "check:industry-agnostic": "node scripts/industry-agnostic-check.mjs",
+    "check:industry-agnostic:app": "node scripts/app-industry-agnostic-check.mjs",
     "check:brand": "node scripts/brand-leak-check.mjs",
     "check:base-standalone": "node scripts/base-standalone-check.mjs",
     "packs:generate": "node scripts/packs/generate.mjs",
