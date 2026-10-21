@@ -10,7 +10,11 @@ import {
   reactivateCapability,
   CapabilityAlreadyRegisteredError
 } from "./capability-registry"
-import { validateManifest, type IndustryPackManifest } from "@orrix/agent-os/event-contracts"
+import {
+  validateManifest,
+  OS_API_VERSION,
+  type IndustryPackManifest,
+} from "@orrix/agent-os/event-contracts"
 import type { PackRuntimeEffect, RuntimeDisposerMeta } from "@orrix/agent-os/event-contracts"
 import {
   validateIndustryPackCompatibility,
@@ -531,7 +535,13 @@ async function installPackSerialized(
     }
 
     // 3b. 校验 Industry Pack 兼容性声明（CLAUDE.md §6.3）
-    const compatResult = validateIndustryPackCompatibility(manifest.packId, sysVer, sysVer)
+    // B8 回归修复：OS API 兼容门禁只看 OS_API_VERSION（见 event-contracts/os-version.ts），
+    // 不能用产品版本（3.00.00）比较，否则收敛后的官方包兼容区间（1.0.0-1.9.9）会被误拒。
+    const compatResult = validateIndustryPackCompatibility(
+      manifest.packId,
+      OS_API_VERSION,
+      OS_API_VERSION,
+    )
     if (!compatResult.passed) {
       throw new PackCoreVersionIncompatibleError(
         manifest.packId,

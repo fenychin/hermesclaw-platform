@@ -84,6 +84,7 @@ Test Files  435 passed | 1 skipped (435)
 | 位置 | 问题 | 修复 |
 |---|---|---|
 | `components/common/markdown-renderer.tsx` | chunk 加载超时 Promise 在组件/测试卸载后 reject，产生 7 个 unhandled rejection（全量跑必现） | 超时改为 resolve 哨兵 + `finally` 清理定时器，不再产生未处理拒绝 |
+| `lib/server/industry-pack-loader.ts` | 预览 seed 发现：OS API 兼容校验用产品版本（3.00.00）比较，B8 收敛后的官方包（1.0.0-1.9.9）被误拒 | 改用 `OS_API_VERSION`（1.0.0）并补 loader 回归测试 |
 | `lib/server/pack-signing-service.ts` | B5 回归：包目录/manifest 不存在时验签抛错，穿透安装主流程（28 个 loader 单测失败） | 降级为 `{signed:false,valid:false,reason}`；`warn` 告警、`require` fail-closed |
 
 ## 4. 复现命令

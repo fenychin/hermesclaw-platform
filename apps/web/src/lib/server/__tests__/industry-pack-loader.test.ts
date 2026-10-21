@@ -17,8 +17,12 @@ import {
   withInstallGate,
   rehydrateWorkspaceRuntime
 } from "../industry-pack-loader"
-import { validateManifest } from "@orrix/agent-os/event-contracts"
-import { compilePackManifest, validateRuntimeModules } from "@orrix/agent-os/sdk"
+import { validateManifest, OS_API_VERSION } from "@orrix/agent-os/event-contracts"
+import {
+  compilePackManifest,
+  validateRuntimeModules,
+  validateIndustryPackCompatibility,
+} from "@orrix/agent-os/sdk"
 import { CapabilityAlreadyRegisteredError } from "../capability-registry"
 import { prisma } from "@/lib/prisma"
 
@@ -219,6 +223,24 @@ describe("Industry Pack Loader Service Tests", () => {
   })
 
   describe("installPack", () => {
+    it("B8 回归：兼容性校验使用 OS_API_VERSION（非产品版本 3.00.00）", async () => {
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-os-api" })
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+      mockGetSystemVersion.mockReturnValue("3.00.00")
+      const compatMock = validateIndustryPackCompatibility as unknown as { mockClear: () => void; mock: { calls: unknown[][] } }
+      compatMock.mockClear()
+
+      await installPack(validManifest as any, "ws-os-api", "admin", testDeps)
+
+      expect(validateIndustryPackCompatibility).toHaveBeenCalledWith(
+        "test-pack",
+        OS_API_VERSION,
+        OS_API_VERSION,
+      )
+    })
+
     it("installPack 成功安装，所有 capabilities 注册到 Registry", async () => {
       mockFindFirst.mockResolvedValueOnce(null) // 没有安装过的记录
       mockCreate.mockResolvedValueOnce({ id: "inst-1" }) // 创建安装记录

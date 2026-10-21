@@ -172,3 +172,11 @@
 - 历史说明：B1-B10 为单向抽出（生产未改动），不存在需回灌的生产修复；自本协议生效起，A 类共通核改动必须双向登记。
 - 协议：docs/orrix/base-sync-protocol.md；门禁：pnpm check:sync-log（触碰 A 类路径必须更新本文件，或使用 [orrix-only]/[sync-skip] 豁免并在 PR 说明）。
 - CI 接入（2026-10-22）：`ci.yml` 新增 `sync-log` job；`sync-divergence.yml` 每日产出 A 类分歧审计 artifact。
+
+## Sync 2026-10-22 · ORRIX 内部修复（loader 兼容口径）
+
+- 类别: A-共通核（方向：ORRIX → 生产候选，建议随下个生产 hotfix 同步）
+- 改动: `industry-pack-loader` 的 OS API 兼容校验从产品版本 `getSystemVersion()`（3.00.00）改为契约 `OS_API_VERSION`（1.0.0）
+- 原因: B8 官方包兼容区间收敛为 1.0.0-1.9.9 后，用产品版本比较会误拒安装（预览 seed 时发现）
+- 验证: loader 49+1 用例通过；`orrix_review` seed 中 foreign-trade / industry-intelligence-v2 闭环安装成功
+- 回滚: 恢复 `validateIndustryPackCompatibility(packId, sysVer, sysVer)`
