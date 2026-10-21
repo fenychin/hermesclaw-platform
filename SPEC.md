@@ -1,10 +1,11 @@
 # SPEC.md — ORRIX OS 底座操作系统规格书
 
-> 版本：**V0.2.2-draft**（2026-10-21 B3.0 实施裁定）
+> 版本：**V0.2.3-draft**（2026-10-21 B3.1 实施进度）
 > 日期：2026-10-21
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 > 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 > 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -677,6 +678,20 @@ Provider 支持矩阵（Phase 1 全部兼容，真实联调 3 条参考链路）
 - `GET /api/health`：进程/DB/队列健康。
 - `GET /api/version`：`{ osVersion, osApiVersion, buildSha, contractVersion }`。
 
+#### 5.5.4 通用 Pack Runtime（B3.1）
+
+| 端点 | 方法 | 请求 | 响应 | 审计动作 |
+|---|---|---|---|---|
+| `/api/pack-runtime/[packId]/[operation]` | GET / POST | GET=query 参数；POST=JSON body（operation 名来自 manifest `operations[]`） | `{ success: true, data }` | `pack.runtime.invoke`（含 packId / operation / traceId / duration） |
+
+规则：
+
+- `operation` 必须命中该包 manifest 的 `operations[]` 白名单，否则 `pack.operation.unknown`（404）；
+- 工作区未安装或已停用该包 → `pack.not.installed`（503）；
+- `workspaceId` 由宿主从会话注入，**禁止**由请求体透传；
+- 包独立 Prisma Client 经 `PackRuntimeContext.db` 注入；包不得 import 底座 Prisma / Next.js；
+- RBAC：GET = VIEWER、POST = MEMBER；危险操作按 manifest 的 `automationLevel` / `riskLevel` 进入审批链。
+
 ### 5.6 Server Actions 使用边界
 
 - **允许**：控制台低风险表单（个人资料、通知偏好、只读筛选），必须调用与 API 相同的 service 层并写审计。
@@ -840,6 +855,8 @@ permissions:
 signature: { keyId: "orrix-official-2026", algorithm: "ed25519", value: "..." }
 migrationRules: [ ... ]
 ```
+
+> v1.4.0（B3.1）新增两个字段：`operations[]`（通用 pack-runtime 操作白名单 + method/风险等级）与 `schemaDeclarations[]`（包强 schema 表声明，安装器据此建表）。未声明 `operations` 的包不暴露任何 pack-runtime 能力（fail-closed）。
 
 校验规则：缺失必填字段 / 签名无效 / 版本不兼容 / 结构非法 → 拒绝装载（fail-closed）。
 

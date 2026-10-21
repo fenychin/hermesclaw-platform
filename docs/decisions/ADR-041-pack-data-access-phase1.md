@@ -112,7 +112,8 @@ interface PackRuntimeContext {
 | 验证项 | 结果 |
 |---|---|
 | Prisma 7.8 multiSchema schema 语法（`schemas` + `@@schema`） | ✅ `prisma validate` 通过 |
-| 独立 schema 文件输出独立 client | ⚠️ `prisma-client-js` 生成报 `Could not resolve @prisma/client`，待 B3.1 用 `prisma-client` generator 验证 |
+| 独立 schema 文件输出独立 client | ✅ B3.1 实测：`prisma-client` generator 成功输出到 `industry-packs/foreign-trade/generated/prisma`（client.ts/models/internal，113ms），`pnpm packs:generate` 生效 |
+| 包内 TS 引用独立 client（`src/db.ts` + adapter） | 🟡 代码已落地，待 B3.1.6 DB e2e 验证 |
 | 单一 client + multiSchema（降级 B'） | 未验证（B3.1 备选） |
 | 包运行时注入 Prisma（现状） | ✅ 已存在（`deps.prisma: any`，inquiry-handler） |
 

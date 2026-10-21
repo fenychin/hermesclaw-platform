@@ -127,6 +127,8 @@ export const AuditAction = {
   PACK_RUNTIME_UNMOUNTED: "pack.runtime.unmounted",
   /** Runtime 轨 effect 挂载失败（mounter 已逆序回滚，含底层原因与 traceId） */
   PACK_RUNTIME_MOUNT_FAILED: "pack.runtime.mount.failed",
+  /** 通用 pack-runtime 操作调用（B3.1：/api/pack-runtime/[packId]/[operation]） */
+  PACK_RUNTIME_INVOKED: "pack.runtime.invoke",
 
   // ─── 灰度 / Canary ──────────────────────────────────
   CANARY_STARTED: "canary.started",

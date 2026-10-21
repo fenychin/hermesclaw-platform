@@ -29,6 +29,9 @@
 HermesClaw_VibeCoding_Prompts.md
 REVIEW_REPORT.md
 
+# ORRIX OS — 行业包独立 Prisma Client（pnpm packs:generate 产物）
+industry-packs/*/generated/
+
 # user uploaded files
 /public/uploads/
 apps/web/public/uploads/

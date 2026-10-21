@@ -25,6 +25,7 @@
     "check:industry-agnostic": "node scripts/industry-agnostic-check.mjs",
     "check:brand": "node scripts/brand-leak-check.mjs",
     "check:base-standalone": "node scripts/base-standalone-check.mjs",
+    "packs:generate": "node scripts/packs/generate.mjs",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
     "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",

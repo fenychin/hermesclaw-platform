@@ -5,6 +5,10 @@ import {
   VersionSchema,
 } from "./shared"
 import { PackRuntimeEffectSchema } from "./pack-runtime-effect"
+import {
+  PackOperationDeclarationSchema,
+  PackSchemaDeclarationSchema,
+} from "./pack-runtime"
 
 /** IndustryManifest 独立契约版本。 */
 // v1.1.0（Phase 6 P6-4）：新增 runtimeModules 字段（src/ 运行时资产契约声明）。
@@ -12,8 +16,10 @@ import { PackRuntimeEffectSchema } from "./pack-runtime-effect"
 // v1.3.0（ORRIX OS B2）：新增 compatibleOsVersion（新兼容口径）；
 //        compatibleHermesApi 降级为可选（双读兼容，Phase 2 清理）；
 //        两者至少声明一个，否则装载阶段 fail-closed。
-// 均为非破坏性演进：既有 manifest 无需变更即可通过校验。
-export const INDUSTRY_MANIFEST_VERSION = "1.3.0"
+// v1.4.0（ORRIX OS B3.1）：新增 operations（通用 pack-runtime 操作白名单）
+//        与 schemaDeclarations（包强 schema 表声明）。
+// 均为非破坏性演进：新增字段均可选（default []），既有 manifest 无需变更。
+export const INDUSTRY_MANIFEST_VERSION = "1.4.0"
 
 /**
  * src/ 运行时模块声明（Phase 6 P6-4 能力缝契约）。
@@ -264,6 +270,22 @@ export const IndustryManifestSchema = z.object({
    * 未声明时 Runtime 轨整体跳过（仅执行 DB 轨，RT-001）。
    */
   runtimeEffects: z.array(PackRuntimeEffectSchema).default([]),
+
+  /**
+   * 通用 pack-runtime 操作白名单（v1.4.0，B3.1）。
+   *
+   * 宿主只允许调用此处声明的 operation（fail-closed）；
+   * 每个 operation 对应 `industry-packs/<id>/src/runtime.ts` 的一个 handler。
+   */
+  operations: z.array(PackOperationDeclarationSchema).default([]),
+
+  /**
+   * 包强 schema 表声明（v1.4.0，B3.1）。
+   *
+   * 安装器据此生成 `pack_<id>` PostgreSQL schema 下的受控建表 SQL；
+   * 禁止外键指向底座表。
+   */
+  schemaDeclarations: z.array(PackSchemaDeclarationSchema).default([]),
 }).superRefine((manifest, ctx) => {
   if (!manifest.compatibleOsVersion && !manifest.compatibleHermesApi) {
     ctx.addIssue({

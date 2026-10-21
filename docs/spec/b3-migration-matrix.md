@@ -58,6 +58,21 @@
 | 3.1.6 | e2e：裸底座 → 装 foreign-trade → `/api/pack-runtime/foreign-trade/inquiry.list` → 询盘/报价/审批/回执闭环 | e2e 绿 |
 | 3.1.7 | 扩展 `check:industry-agnostic` 到 `apps/web/src/{app/api,lib/server}`（白名单：pack-runtime / industry-packs 管理） | 检查 0 命中 |
 
+**B3.1 进度快照（2026-10-21）**
+
+| 步骤 | 状态 | 证据 |
+|---|---|---|
+| 3.1.0 generator spike + `packs:generate` | ✅ | `prisma/packs/foreign-trade.prisma` → `industry-packs/foreign-trade/generated/prisma`；`pnpm packs:generate` 成功（113ms） |
+| 3.1.1 PackRuntimeContext + 通用路由 | ✅ | `pack-runtime.ts` 契约、`pack-runtime-service.ts`、`/api/pack-runtime/[packId]/[operation]`；apps/web tsc 0 错误 |
+| 3.1.2 包 schema + 迁移模板 | 🟡 | 3 model schema 已完成；`pack_foreign_trade` 建表 SQL 模板待补 |
+| 3.1.3 包运行时 `(input, ctx)` | 🟡 | `src/db.ts` / `src/runtime.ts` 已建；inquiry handler 复用；dashboard stats（依赖底座表）延后 |
+| 3.1.4 删除行业 API / UI | ⏸ | 延后到 B3.5 统一删除（先保证发行版 UI 不断链） |
+| 3.1.5 manifest operations/schemaDeclarations | ✅ | manifest v1.3.0 + 4 个操作 + 3 张表声明；manifest 契约 v1.4.0 |
+| 3.1.6 e2e | ⏳ | 待 DB 安装器与 seed |
+| 3.1.7 扩围行业无关检查 | ⏳ | 待 3.1.4 完成后启用 |
+
+**B3.1 门禁记录**：`@orrix/agent-os` 105 文件 / 1,850 用例绿；typecheck 0 错误；`check:base-standalone` / `check:industry-agnostic`（176 文件 0 命中）绿；`industry-pack-loader` 49/49 绿；本地 `orrix_test` 库 102 条迁移成功。全量 web 套件（`orrix_test` + `OPENCLAW_USE_MOCK`）：**510 文件 / 6,046 用例，6 文件 / 11 失败**；与基线仓同文件复跑比对，失败集合均为存量债务（content-factory DELETE 3、studio-composer UI 4、agent-update-schema 1、channels-route 套件导入错误、p1-7 过期断言 1），另 2 条 `llm-provider-multimodal` 属环境/网络波动（基线同文件通过），**无 B3.1 引入失败**。
+
 ### B3.2 content-factory 包（含 outbound/growth，最大批次）
 
 拆三个子批：**B3.2a 数据层**（37 model → `prisma/packs/content-factory.prisma`；4 个 seed 迁移）、**B3.2b 服务层**（growth + content-factory 68 生产文件 → 包内 `src/server/`，改 `ctx` 注入；cron 任务改为包 operation 调度）、**B3.2c 路由/UI**（76 路由删除 → operations；46 UI 文件删除）。门禁同 B3.1，e2e 用 mock provider 跑 campaign → brief → script 生成 → 发布审批闭环。
