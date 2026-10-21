@@ -28,6 +28,7 @@
     "check:sync-log": "node scripts/check-sync-log.mjs",
     "check:divergence": "node scripts/check-orrix-divergence.mjs",
     "postinstall": "node scripts/setup-githooks.mjs",
+    "packs:generate": "node scripts/packs/generate.mjs",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
     "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",

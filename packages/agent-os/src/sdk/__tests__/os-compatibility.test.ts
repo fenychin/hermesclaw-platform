@@ -10,15 +10,15 @@ import { describe, it, expect } from "vitest"
 import { loadIndustryManifest, validateIndustryPackCompatibility } from "../loader"
 
 describe("validateIndustryPackCompatibility（B2 双读门禁）", () => {
-  it("存量 foreign-trade 包通过 legacy 回退", () => {
+  it("foreign-trade 包已声明 compatibleOsVersion → 使用新口径", () => {
     const manifest = loadIndustryManifest("foreign-trade")
-    expect(manifest.compatibleOsVersion).toBeUndefined()
+    expect(manifest.compatibleOsVersion).toBeDefined()
     expect(manifest.compatibleHermesApi).toBeDefined()
 
     const result = validateIndustryPackCompatibility("foreign-trade", "1.0.0", "1.0.0")
     expect(result.passed).toBe(true)
     expect(result.osCompatible).toBe(true)
-    expect(result.compatibilitySource).toBe("legacy")
+    expect(result.compatibilitySource).toBe("os")
     expect(result.osApiVersion).toBe("1.0.0")
     // 存量字段兼容：与 osCompatible 同值
     expect(result.hermesCompatible).toBe(true)

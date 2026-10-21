@@ -98,6 +98,31 @@ export type {
   DeadLetterJob,
 } from "./reliability"
 
+// Pack Runtime 契约（B3.1）
+export {
+  PACK_RUNTIME_CONTRACT_VERSION,
+  PackOperationDeclarationSchema,
+  PackSchemaColumnTypeSchema,
+  PackSchemaColumnSchema,
+  PackSchemaDeclarationSchema,
+} from "./pack-runtime"
+export type {
+  PackOperationDeclaration,
+  PackSchemaColumnType,
+  PackSchemaColumn,
+  PackSchemaDeclaration,
+  PackRuntimeLlmService,
+  PackRuntimeAuditService,
+  PackRuntimeConnectorService,
+  PackRuntimeMemoryService,
+  PackRuntimeArtifactService,
+  PackRuntimeServices,
+  PackRuntimeContext,
+  PackOperationHandler,
+  PackRuntimeModule,
+  PackOperationLevel,
+} from "./pack-runtime"
+
 // TaskEnvelope
 export { TaskEnvelopeSchema, TASK_ENVELOPE_VERSION, createTaskEnvelope } from "./task-envelope"
 export type { TaskEnvelope } from "./task-envelope"
