@@ -138,48 +138,26 @@ export async function executeDataWriteNode(
     },
   })
 
-  // 6. 执行 Prisma 写入（仅 Inquiry 单表）
+  // 6. ORRIX OS 底座：行业 Data-Write（如 Inquiry）已随行业包迁出；
+  //    底座只做变量同步与审计，真实写入由行业包 operation 承担。
   try {
-    // 将 grade 值映射为 Inquiry.priority 字段
     if (target === 'Inquiry') {
-      const valueMap = typeof config.valueMap === 'object' && config.valueMap !== null
-        ? (config.valueMap as Record<string, string>)
-        : null
       const rawValue = String(value).trim()
-
-      // 有 valueMap → 查表转值（行业包声明的业务映射，如 A→high）；无 → 直写
-      let writeValue: string
-      if (valueMap) {
-        writeValue = valueMap[rawValue] ?? valueMap[rawValue.toUpperCase()] ?? rawValue
-      } else {
-        writeValue = rawValue
-      }
-
-      // 白名单 field，防止恶意注入（仅允许 Inquiry 模型字段）
-      const allowedFields = ['priority', 'status', 'assignee', 'note', 'grade'] as const
-      const writeField = (allowedFields as readonly string[]).includes(field) ? field : 'priority'
-
-      await prisma.inquiry.update({
-        where: { id: inquiryId },
-        data: { [writeField]: writeValue },
-      })
-
-      logger.info(
-        `[data-write-executor] Data-Write 已更新 Inquiry ${inquiryId}.${writeField} = ${writeValue}` +
-        (valueMap ? `（valueMap: ${rawValue}→${writeValue}）` : ''),
-        { nodeId: node.id, sourceNode, inquiryId },
-      )
-
-      // 7. 同步到 ctx.variables（供下游 condition 节点读取）
       ctx.variables['grade'] = rawValue.toUpperCase()
-      ctx.variables['priority'] = writeField === 'priority' ? writeValue : (ctx.variables['priority'] ?? null)
+      ctx.variables['priority'] = ctx.variables['priority'] ?? null
+      logger.info('[data-write-executor] Inquiry Data-Write 已移交 foreign-trade 包 operation', {
+        nodeId: node.id,
+        target,
+        field,
+        value: rawValue,
+      })
     }
 
     // 8. 审计状态更新为成功
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: 'success',
-      detail: `写入成功：Inquiry.${field}=${String(value).slice(0, 50)}`,
+      detail: `写入已移交行业包：${target}.${field}=${String(value).slice(0, 50)}`,
     })
 
     return {

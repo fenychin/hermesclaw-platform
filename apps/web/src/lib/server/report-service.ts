@@ -33,17 +33,18 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
 
   const auditEntry = await createAuditEntry({ actor: input.actor, action: "report.generate", targetType: "report", targetId: reportId, detail: `生成${typeLabel}: ${dateStr}`, riskLevel: "low", workspaceId: input.workspaceId, automationLevel: "L2", triggeredBy: "user", contextSnapshot: { type: reportType, date: dateStr } })
 
-  let intelTitles: string[] = [], inquiryCount = 0, urgentCount = 0, pendingTasks = 0, workflowSummary = ""
+  // ORRIX OS 底座：询盘指标随 foreign-trade 包迁出（0 值占位），发行版可注入行业实现。
+  let intelTitles: string[] = [], pendingTasks = 0, workflowSummary = ""
+  const inquiryCount = 0
+  const urgentCount = 0
   try {
-    const [intelItems, inquiries, pendingTaskCount, workflowRuns, urgentInquiries] = await Promise.all([
+    const [intelItems, pendingTaskCount, workflowRuns] = await Promise.all([
       prisma.marketIntelligence.findMany({ where: { workspaceId: input.workspaceId }, orderBy: { publishedAt: "desc" }, take: 3, select: { title: true } }),
-      prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false } }),
       prisma.task.count({ where: { workspaceId: input.workspaceId, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
       prisma.workflowRun.findMany({ where: { workspaceId: input.workspaceId, startedAt: { gte: new Date(Date.now() - 7 * 86400_000) } }, select: { status: true } }),
-      prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false, priority: "high" } }),
     ])
     intelTitles = intelItems.map((i) => i.title)
-    inquiryCount = inquiries; pendingTasks = pendingTaskCount; urgentCount = urgentInquiries
+    pendingTasks = pendingTaskCount
     const completed = workflowRuns.filter((r) => r.status === "completed").length
     const failed = workflowRuns.filter((r) => r.status === "failed").length
     workflowSummary = `本周执行 ${workflowRuns.length} 次，成功 ${completed} 次，失败 ${failed} 次`

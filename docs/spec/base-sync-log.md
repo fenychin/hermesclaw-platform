@@ -74,4 +74,11 @@
 - 修改测试：`content-factory-pack`（35 表）、`pack-schema-provisioner`（35 表 / 114 语句）
 - 说明：`prisma/migrations` 中历史行业迁移暂留，B4 以 `0001_orrix_os_init` 基线替代。
 
+## B3.2c-2b-1 未回迁项（底座删除 foreign-trade 域）
+
+- 删除：47 个 tracked 文件（API 路由 9 / UI 23 / quotation-service / 2 hooks / 5 FT seed / 2 e2e 测试 / inquiry parser）；发行版代码保留在 HermesClaw 主线
+- 修改：`prisma/schema.prisma` 删除 `Inquiry`/`Quotation`/`ExchangeRate`（146 → 143 model）与 Workspace 反向关系；底座 client 重生成
+- 修改：`api/connectors/email/sync`（仅 IMAP 拉取）、`api/dashboard/silence-alerts`（空契约）、`report-service`（询盘指标 0 值）、`workflow/data-write-executor`（Inquiry 写入移交行业包）
+- 说明：foreign-trade 数据能力经 `industry-packs/foreign-trade`（独立 schema/client）提供；底座不含行业数据模型。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

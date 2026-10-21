@@ -215,25 +215,10 @@ export type ExecutionProposalEvent = Prisma.ExecutionProposalEventModel
  */
 export type ExecutionProposalEvidenceLink = Prisma.ExecutionProposalEvidenceLinkModel
 /**
- * Model Inquiry
- * 
- */
-export type Inquiry = Prisma.InquiryModel
-/**
  * Model MarketIntelligence
  * 
  */
 export type MarketIntelligence = Prisma.MarketIntelligenceModel
-/**
- * Model ExchangeRate
- * 
- */
-export type ExchangeRate = Prisma.ExchangeRateModel
-/**
- * Model Quotation
- * 
- */
-export type Quotation = Prisma.QuotationModel
 /**
  * Model EvolutionLog
  * 

@@ -83,10 +83,7 @@ export const ModelName = {
   ExecutionProposal: 'ExecutionProposal',
   ExecutionProposalEvent: 'ExecutionProposalEvent',
   ExecutionProposalEvidenceLink: 'ExecutionProposalEvidenceLink',
-  Inquiry: 'Inquiry',
   MarketIntelligence: 'MarketIntelligence',
-  ExchangeRate: 'ExchangeRate',
-  Quotation: 'Quotation',
   EvolutionLog: 'EvolutionLog',
   ToolRegistry: 'ToolRegistry',
   ToolGrant: 'ToolGrant',
@@ -880,23 +877,6 @@ export const ExecutionProposalEvidenceLinkScalarFieldEnum = {
 export type ExecutionProposalEvidenceLinkScalarFieldEnum = (typeof ExecutionProposalEvidenceLinkScalarFieldEnum)[keyof typeof ExecutionProposalEvidenceLinkScalarFieldEnum]
 
 
-export const InquiryScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  fromCountry: 'fromCountry',
-  countryFlag: 'countryFlag',
-  companyName: 'companyName',
-  summary: 'summary',
-  priority: 'priority',
-  channel: 'channel',
-  receivedAt: 'receivedAt',
-  replied: 'replied',
-  createdAt: 'createdAt'
-} as const
-
-export type InquiryScalarFieldEnum = (typeof InquiryScalarFieldEnum)[keyof typeof InquiryScalarFieldEnum]
-
-
 export const MarketIntelligenceScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -912,33 +892,6 @@ export const MarketIntelligenceScalarFieldEnum = {
 } as const
 
 export type MarketIntelligenceScalarFieldEnum = (typeof MarketIntelligenceScalarFieldEnum)[keyof typeof MarketIntelligenceScalarFieldEnum]
-
-
-export const ExchangeRateScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  pair: 'pair',
-  value: 'value',
-  change24h: 'change24h',
-  updatedAt: 'updatedAt',
-  createdAt: 'createdAt'
-} as const
-
-export type ExchangeRateScalarFieldEnum = (typeof ExchangeRateScalarFieldEnum)[keyof typeof ExchangeRateScalarFieldEnum]
-
-
-export const QuotationScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  projectId: 'projectId',
-  version: 'version',
-  totalAmount: 'totalAmount',
-  currency: 'currency',
-  status: 'status',
-  createdAt: 'createdAt'
-} as const
-
-export type QuotationScalarFieldEnum = (typeof QuotationScalarFieldEnum)[keyof typeof QuotationScalarFieldEnum]
 
 
 export const EvolutionLogScalarFieldEnum = {

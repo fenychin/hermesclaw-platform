@@ -416,10 +416,7 @@ export const ModelName = {
   ExecutionProposal: 'ExecutionProposal',
   ExecutionProposalEvent: 'ExecutionProposalEvent',
   ExecutionProposalEvidenceLink: 'ExecutionProposalEvidenceLink',
-  Inquiry: 'Inquiry',
   MarketIntelligence: 'MarketIntelligence',
-  ExchangeRate: 'ExchangeRate',
-  Quotation: 'Quotation',
   EvolutionLog: 'EvolutionLog',
   ToolRegistry: 'ToolRegistry',
   ToolGrant: 'ToolGrant',
@@ -545,7 +542,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "projectMember" | "projectDiscussionSession" | "chatSwarmRun" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "industryPack" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord" | "compassProposal"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "projectMember" | "projectDiscussionSession" | "chatSwarmRun" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "marketIntelligence" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "paymentOrder" | "creditLedger" | "rewardLedger" | "invite" | "modelUsageRecord" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "verificationCode" | "wechatLoginState" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "industryPack" | "curatedPlugin" | "pluginPromotionApplication" | "researchRenderCache" | "mcpHealthCheck" | "imChannelAccount" | "imUserBinding" | "imChatMapping" | "imInboundMessage" | "cronContinuitySnapshot" | "cronHandoffRecord" | "compassProposal"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2917,80 +2914,6 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
-    Inquiry: {
-      payload: Prisma.$InquiryPayload<ExtArgs>
-      fields: Prisma.InquiryFieldRefs
-      operations: {
-        findUnique: {
-          args: Prisma.InquiryFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload> | null
-        }
-        findUniqueOrThrow: {
-          args: Prisma.InquiryFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        findFirst: {
-          args: Prisma.InquiryFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload> | null
-        }
-        findFirstOrThrow: {
-          args: Prisma.InquiryFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        findMany: {
-          args: Prisma.InquiryFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>[]
-        }
-        create: {
-          args: Prisma.InquiryCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        createMany: {
-          args: Prisma.InquiryCreateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        createManyAndReturn: {
-          args: Prisma.InquiryCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>[]
-        }
-        delete: {
-          args: Prisma.InquiryDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        update: {
-          args: Prisma.InquiryUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        deleteMany: {
-          args: Prisma.InquiryDeleteManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateMany: {
-          args: Prisma.InquiryUpdateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateManyAndReturn: {
-          args: Prisma.InquiryUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>[]
-        }
-        upsert: {
-          args: Prisma.InquiryUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$InquiryPayload>
-        }
-        aggregate: {
-          args: Prisma.InquiryAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateInquiry>
-        }
-        groupBy: {
-          args: Prisma.InquiryGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.InquiryGroupByOutputType>[]
-        }
-        count: {
-          args: Prisma.InquiryCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.InquiryCountAggregateOutputType> | number
-        }
-      }
-    }
     MarketIntelligence: {
       payload: Prisma.$MarketIntelligencePayload<ExtArgs>
       fields: Prisma.MarketIntelligenceFieldRefs
@@ -3062,154 +2985,6 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.MarketIntelligenceCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.MarketIntelligenceCountAggregateOutputType> | number
-        }
-      }
-    }
-    ExchangeRate: {
-      payload: Prisma.$ExchangeRatePayload<ExtArgs>
-      fields: Prisma.ExchangeRateFieldRefs
-      operations: {
-        findUnique: {
-          args: Prisma.ExchangeRateFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload> | null
-        }
-        findUniqueOrThrow: {
-          args: Prisma.ExchangeRateFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        findFirst: {
-          args: Prisma.ExchangeRateFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload> | null
-        }
-        findFirstOrThrow: {
-          args: Prisma.ExchangeRateFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        findMany: {
-          args: Prisma.ExchangeRateFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>[]
-        }
-        create: {
-          args: Prisma.ExchangeRateCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        createMany: {
-          args: Prisma.ExchangeRateCreateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        createManyAndReturn: {
-          args: Prisma.ExchangeRateCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>[]
-        }
-        delete: {
-          args: Prisma.ExchangeRateDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        update: {
-          args: Prisma.ExchangeRateUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        deleteMany: {
-          args: Prisma.ExchangeRateDeleteManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateMany: {
-          args: Prisma.ExchangeRateUpdateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateManyAndReturn: {
-          args: Prisma.ExchangeRateUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>[]
-        }
-        upsert: {
-          args: Prisma.ExchangeRateUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExchangeRatePayload>
-        }
-        aggregate: {
-          args: Prisma.ExchangeRateAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateExchangeRate>
-        }
-        groupBy: {
-          args: Prisma.ExchangeRateGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.ExchangeRateGroupByOutputType>[]
-        }
-        count: {
-          args: Prisma.ExchangeRateCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.ExchangeRateCountAggregateOutputType> | number
-        }
-      }
-    }
-    Quotation: {
-      payload: Prisma.$QuotationPayload<ExtArgs>
-      fields: Prisma.QuotationFieldRefs
-      operations: {
-        findUnique: {
-          args: Prisma.QuotationFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload> | null
-        }
-        findUniqueOrThrow: {
-          args: Prisma.QuotationFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        findFirst: {
-          args: Prisma.QuotationFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload> | null
-        }
-        findFirstOrThrow: {
-          args: Prisma.QuotationFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        findMany: {
-          args: Prisma.QuotationFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>[]
-        }
-        create: {
-          args: Prisma.QuotationCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        createMany: {
-          args: Prisma.QuotationCreateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        createManyAndReturn: {
-          args: Prisma.QuotationCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>[]
-        }
-        delete: {
-          args: Prisma.QuotationDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        update: {
-          args: Prisma.QuotationUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        deleteMany: {
-          args: Prisma.QuotationDeleteManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateMany: {
-          args: Prisma.QuotationUpdateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateManyAndReturn: {
-          args: Prisma.QuotationUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>[]
-        }
-        upsert: {
-          args: Prisma.QuotationUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuotationPayload>
-        }
-        aggregate: {
-          args: Prisma.QuotationAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateQuotation>
-        }
-        groupBy: {
-          args: Prisma.QuotationGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.QuotationGroupByOutputType>[]
-        }
-        count: {
-          args: Prisma.QuotationCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.QuotationCountAggregateOutputType> | number
         }
       }
     }
@@ -12057,23 +11832,6 @@ export const ExecutionProposalEvidenceLinkScalarFieldEnum = {
 export type ExecutionProposalEvidenceLinkScalarFieldEnum = (typeof ExecutionProposalEvidenceLinkScalarFieldEnum)[keyof typeof ExecutionProposalEvidenceLinkScalarFieldEnum]
 
 
-export const InquiryScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  fromCountry: 'fromCountry',
-  countryFlag: 'countryFlag',
-  companyName: 'companyName',
-  summary: 'summary',
-  priority: 'priority',
-  channel: 'channel',
-  receivedAt: 'receivedAt',
-  replied: 'replied',
-  createdAt: 'createdAt'
-} as const
-
-export type InquiryScalarFieldEnum = (typeof InquiryScalarFieldEnum)[keyof typeof InquiryScalarFieldEnum]
-
-
 export const MarketIntelligenceScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -12089,33 +11847,6 @@ export const MarketIntelligenceScalarFieldEnum = {
 } as const
 
 export type MarketIntelligenceScalarFieldEnum = (typeof MarketIntelligenceScalarFieldEnum)[keyof typeof MarketIntelligenceScalarFieldEnum]
-
-
-export const ExchangeRateScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  pair: 'pair',
-  value: 'value',
-  change24h: 'change24h',
-  updatedAt: 'updatedAt',
-  createdAt: 'createdAt'
-} as const
-
-export type ExchangeRateScalarFieldEnum = (typeof ExchangeRateScalarFieldEnum)[keyof typeof ExchangeRateScalarFieldEnum]
-
-
-export const QuotationScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  projectId: 'projectId',
-  version: 'version',
-  totalAmount: 'totalAmount',
-  currency: 'currency',
-  status: 'status',
-  createdAt: 'createdAt'
-} as const
-
-export type QuotationScalarFieldEnum = (typeof QuotationScalarFieldEnum)[keyof typeof QuotationScalarFieldEnum]
 
 
 export const EvolutionLogScalarFieldEnum = {
@@ -14723,10 +14454,7 @@ export type GlobalOmitConfig = {
   executionProposal?: Prisma.ExecutionProposalOmit
   executionProposalEvent?: Prisma.ExecutionProposalEventOmit
   executionProposalEvidenceLink?: Prisma.ExecutionProposalEvidenceLinkOmit
-  inquiry?: Prisma.InquiryOmit
   marketIntelligence?: Prisma.MarketIntelligenceOmit
-  exchangeRate?: Prisma.ExchangeRateOmit
-  quotation?: Prisma.QuotationOmit
   evolutionLog?: Prisma.EvolutionLogOmit
   toolRegistry?: Prisma.ToolRegistryOmit
   toolGrant?: Prisma.ToolGrantOmit
