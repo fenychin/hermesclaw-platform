@@ -29,6 +29,9 @@
 HermesClaw_VibeCoding_Prompts.md
 REVIEW_REPORT.md
 
+# ORRIX OS — 包签名私钥（B5，绝不提交）
+.keys/
+
 # ORRIX OS — 行业包独立 Prisma Client（pnpm packs:generate 产物）
 industry-packs/*/generated/
 
@@ -165,3 +168,4 @@ artifacts/verification/p92-real-providers/
 
 # marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
 industry-packs/marketing-reference/.page-snapshot.html
+
