@@ -180,3 +180,10 @@
 - 原因: B8 官方包兼容区间收敛为 1.0.0-1.9.9 后，用产品版本比较会误拒安装（预览 seed 时发现）
 - 验证: loader 49+1 用例通过；`orrix_review` seed 中 foreign-trade / industry-intelligence-v2 闭环安装成功
 - 回滚: 恢复 `validateIndustryPackCompatibility(packId, sysVer, sysVer)`
+
+## Sync 2026-10-22 · ORRIX 通用包控制台（新功能，无生产对侧）
+
+- 类别: A-共通核（新增代码；方向：仅 ORRIX，后续如生产需要可移植）
+- 新增: apps/web/src/lib/server/pack-console-service.ts、api/industry-packs/[packId]/detail、industry-packs/[packId] 控制台页
+- 内容: 通用包控制台（manifest / operations 试调用 / schema 表 / 资产计数 / 安装与签名健康度），零行业字面量
+- 验证: pack-console-service 单测（官方包数据 + 未知包 404）、tsc、门禁

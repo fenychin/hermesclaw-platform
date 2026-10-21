@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 import { useState, useEffect, useCallback } from "react";
@@ -564,6 +565,7 @@ function PackCard({
               <h3 className="text-foreground font-semibold text-sm leading-tight">
                 {available.packName}
               </h3>
+              <Link href={"/industry-packs/" + available.packId} className="text-[10px] text-brand hover:underline" title="打开通用包控制台">控制台 →</Link>
               {installation && <StatusBadge status={installation.status} />}
             </div>
             <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5 flex-wrap">
