@@ -29,5 +29,8 @@
 - 新增：`apps/web/src/lib/server/pack-runtime-service.ts`、`apps/web/src/app/api/pack-runtime/[packId]/[operation]/route.ts`
 - 修改：`industry-packs/foreign-trade/manifest.yaml`（v1.3.0：operations / schemaDeclarations / compatibleOsVersion）
 - 新增：`industry-packs/foreign-trade/src/{db,runtime}.ts`、`scripts/packs/generate.mjs`、根 `package.json` 的 `packs:generate`
+- 新增（B3.1 尾项）：`apps/web/src/lib/server/pack-schema-provisioner.ts`、`apps/web/src/lib/server/pack-db-factory.ts`、`apps/web/scripts/pack-runtime-e2e.ts`
+- 新增（B3.1 尾项）：`industry-packs/foreign-trade/schemas/migrations/001_init.sql`、`schemas/seeds/001_demo.sql`、`scripts/packs/seed.mjs`
+- 删除（B3.1 尾项）：`industry-packs/foreign-trade/src/db.ts`（改为宿主 side factory）
 
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

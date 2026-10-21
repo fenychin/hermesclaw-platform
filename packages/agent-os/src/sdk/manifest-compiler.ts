@@ -228,5 +228,9 @@ export function compilePackManifest(packId: string): IndustryPackManifest {
     agents: loadedAgents,
     // Phase 6 P6-4：src/ 运行时模块契约透传（installPack 安装期校验文件存在性）
     runtimeModules: sdkManifest.runtimeModules ?? [],
+    // B3.1：pack-runtime 操作白名单 + 包强 schema 表声明透传（安装器/运行时使用）
+    operations: sdkManifest.operations ?? [],
+    schemaDeclarations: sdkManifest.schemaDeclarations ?? [],
+    compatibleOsVersion: sdkManifest.compatibleOsVersion ?? null,
   } as any
 }

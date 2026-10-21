@@ -57,8 +57,11 @@ prisma/
 
 - 底座：`apps/web/src/generated/prisma-v3`（现有，不变）。
 - 官方包：`industry-packs/<id>/generated/prisma`（**gitignore**，由 `pnpm packs:generate` 在 CI/安装阶段生成）。
-- 生成器优先使用 Prisma 7 新 `prisma-client` generator；`prisma-client-js` 在输出目录位于 apps/web 之外时出现 `Could not resolve @prisma/client`（B3.0 spike 实测），B3.1 需验证新 generator 或把生成步骤放到 `apps/web` 上下文执行。
-- 若 B3.1 spike 失败 → **降级 B'**：单一底座 client + multiSchema + `PackDb` 白名单代理（方案 D 加固版），仍保持表级隔离，仅放弃 client 级物理拆分。
+- 生成器：**Prisma 7 `prisma-client` generator**（B3.1 实测通过，113ms 生成 `client.ts/models/internal`）。
+- **宿主侧构造 client**：包目录不携带 `node_modules`（无法解析 `@prisma/adapter-pg` / `pg`），因此由宿主
+  `apps/web/src/lib/server/pack-db-factory.ts` 动态加载包生成产物并用宿主依赖构造 Prisma Client，
+  再经 `PackRuntimeContext.db` 注入；包 `src/` 内不再有 `db.ts`。
+- 若后续包生成产物在 Next 生产构建下不可用 → **降级 B'**：单一底座 client + multiSchema + `PackDb` 白名单代理。
 
 ### 3.3 PackRuntimeContext（新增契约，B3.1 落地到 `event-contracts`）
 
@@ -113,7 +116,8 @@ interface PackRuntimeContext {
 |---|---|
 | Prisma 7.8 multiSchema schema 语法（`schemas` + `@@schema`） | ✅ `prisma validate` 通过 |
 | 独立 schema 文件输出独立 client | ✅ B3.1 实测：`prisma-client` generator 成功输出到 `industry-packs/foreign-trade/generated/prisma`（client.ts/models/internal，113ms），`pnpm packs:generate` 生效 |
-| 包内 TS 引用独立 client（`src/db.ts` + adapter） | 🟡 代码已落地，待 B3.1.6 DB e2e 验证 |
+| 宿主侧构造包 client（`pack-db-factory` + adapter） | ✅ B3.1 实测：`pnpm packs:e2e` 在 `orrix_test` 库完成建表 + 连接 + 读写 |
+| 真实 PG 数据面 e2e（建表 → inquiry.create → inquiry.list） | ✅ `pnpm packs:e2e` 全部通过（2026-10-21） |
 | 单一 client + multiSchema（降级 B'） | 未验证（B3.1 备选） |
 | 包运行时注入 Prisma（现状） | ✅ 已存在（`deps.prisma: any`，inquiry-handler） |
 

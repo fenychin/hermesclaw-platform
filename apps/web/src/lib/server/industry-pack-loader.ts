@@ -25,6 +25,10 @@ import { createPackRuntimeContext, type PackRuntimeContext } from "@orrix/agent-
 import { Prisma } from "@/generated/prisma-v3/client"
 import type { IndustryPackInstallation } from "@/generated/prisma-v3/client"
 import { compareSemver, satisfiesSemver } from "./utils/semver"
+import {
+  isPackSchemaProvisionEnabled,
+  provisionPackSchema,
+} from "./pack-schema-provisioner"
 export { satisfiesSemver }
 
 export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
@@ -100,6 +104,8 @@ export interface PackLoaderDeps {
   mountPackEffects?: typeof mountPackEffects
   unmountPackEffects?: typeof unmountPackEffects
   getPackRuntimeContext?: typeof getPackRuntimeContext
+  // B3.1 包强 schema 建表（可注入，单测/e2e 用）
+  provisionPackSchema?: typeof provisionPackSchema
 }
 
 
@@ -474,6 +480,18 @@ async function installPackSerialized(
         sysVer,
         `compatibility check failed: ${compatResult.failures.join('; ')}`
       )
+    }
+
+    // 3c. B3.1：包强 schema 建表（ADR-041）
+    // 仅当 manifest 声明 schemaDeclarations 时触发；DDL 默认 dry-run（校验脚本存在），
+    // ORRIX_PACK_SCHEMA_PROVISION=1 时真正执行（B4 安装器硬化后默认开启）。
+    const schemaDeclarations = (manifest as { schemaDeclarations?: unknown[] }).schemaDeclarations
+    if (Array.isArray(schemaDeclarations) && schemaDeclarations.length > 0) {
+      const activeProvisionPackSchema = deps?.provisionPackSchema || provisionPackSchema
+      await activeProvisionPackSchema({
+        packId: manifest.packId || "unknown",
+        apply: isPackSchemaProvisionEnabled(),
+      })
     }
 
     // 4. 解析并校验前置依赖项
