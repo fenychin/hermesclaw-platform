@@ -29,6 +29,7 @@ import {
   isPackSchemaProvisionEnabled,
   provisionPackSchema,
 } from "./pack-schema-provisioner"
+import { verifyInstalledPackSignature } from "./pack-signing-service"
 export { satisfiesSemver }
 
 export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
@@ -68,6 +69,13 @@ export class PackCoreVersionIncompatibleError extends Error {
   constructor(packId: string, systemVersion: string, requiredVersion: string) {
     super(`Pack ${packId} requires core version ${requiredVersion} but current system version is ${systemVersion}`)
     this.name = 'PackCoreVersionIncompatibleError'
+  }
+}
+
+export class PackSignatureInvalidError extends Error {
+  constructor(packId: string, reason: string) {
+    super(`Pack ${packId} 清单签名校验失败（ORRIX_PACK_SIGNATURE_MODE=require）：${reason}`)
+    this.name = "PackSignatureInvalidError"
   }
 }
 
@@ -412,6 +420,30 @@ async function installPackSerialized(
     })
   }
 
+  // B5：清单签名校验（manifest.sig.json，Ed25519 detached）
+  // 模式：ORRIX_PACK_SIGNATURE_MODE = off | warn（默认）| require
+  const signatureVerification = await verifyInstalledPackSignature(
+    manifest.packId,
+    activePrisma as never,
+  )
+  if (signatureVerification.mode === "require" && !signatureVerification.valid) {
+    throw new PackSignatureInvalidError(
+      manifest.packId,
+      signatureVerification.reason || "签名无效",
+    )
+  }
+  if (!signatureVerification.valid) {
+    await activeWriteAuditLog({
+      actor: installedBy || 'system',
+      action: 'pack.install.signature_warning',
+      targetType: 'pack',
+      targetId: manifest.packId,
+      detail: `清单签名校验未通过（mode=${signatureVerification.mode}）：${signatureVerification.reason || "unknown"}`,
+      riskLevel: 'low',
+      workspaceId,
+    })
+  }
+
   const sysVer = activeGetSystemVersion()
 
   const getApiVersion = (field: any) => {
@@ -531,6 +563,9 @@ async function installPackSerialized(
           resolvedDependencies: JSON.stringify(manifest.dependencies || []),
           manifest: manifest as any,
           installedBy: installedBy || 'system',
+          signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+          signature: signatureVerification.signatureJson ?? null,
+          signingKeyId: signatureVerification.keyId ?? null,
           installedAt: null,
           uninstalledAt: null,
           uninstalledBy: null
@@ -550,7 +585,10 @@ async function installPackSerialized(
             installedCapabilities: '[]',
             resolvedDependencies: JSON.stringify(manifest.dependencies || []),
             manifest: manifest as any,
-            installedBy: installedBy || 'system'
+            installedBy: installedBy || 'system',
+            signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+            signature: signatureVerification.signatureJson ?? null,
+            signingKeyId: signatureVerification.keyId ?? null,
           }
         })
       } catch (createErr: any) {
@@ -577,6 +615,9 @@ async function installPackSerialized(
                 resolvedDependencies: JSON.stringify(manifest.dependencies || []),
                 manifest: manifest as any,
                 installedBy: installedBy || 'system',
+          signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+          signature: signatureVerification.signatureJson ?? null,
+          signingKeyId: signatureVerification.keyId ?? null,
                 installedAt: null,
                 uninstalledAt: null,
                 uninstalledBy: null

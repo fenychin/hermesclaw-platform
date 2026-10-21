@@ -114,4 +114,14 @@
 - 修改：`governance-accounts-p1` 测试的迁移路径断言（基线 CREATE TABLE 形式）；底座 Prisma client 重生成
 - 说明：行业包 schema 不进底座迁移，由包版本 + `migrationRules` 管理；全新库重放已验证（148 张业务表，migrate status up to date）。
 
+## B5 未回迁项（插件安装器硬化）
+
+- 新增：`packages/agent-os/src/sdk/pack-signing.ts`（manifest.yaml 字节 SHA-256 + Ed25519 detached 签名/验签）+ `sdk/__tests__/pack-signing.test.ts`
+- 新增：`scripts/packs/generate-dev-key.mjs`（dev 密钥，私钥 `.keys/` gitignore）、`apps/web/scripts/packs-sign.ts`（`pnpm packs:sign`）、`industry-packs/trusted-keys.json`、6 个包 `manifest.sig.json`
+- 新增：`apps/web/src/lib/server/pack-signing-service.ts`（三级信任源 + off/warn/require 模式）、`pack-install-idempotency.ts`（IdempotencyKey 表幂等）
+- 修改：`industry-pack-loader.ts`（安装期验签 + 持久化 `signedManifestHash/signature/signingKeyId` + `pack.install.signature_warning` 审计 + `PackSignatureInvalidError`）、`api/industry-packs` POST（`Idempotency-Key` 接线/409 映射）
+- 新增门禁：`scripts/pack-boundary-check.mjs` + `check:pack-boundary`（57 文件通过）
+- 删除：`industry-packs/foreign-trade/src/harness-evolution-engine.ts`（遗留 import 底座内部实现，无引用）
+- 说明：包管理页 `operations[]` 健康度 UI 并入 B8；`OperationOutbox`/`DeadLetterJob` 服务化接线并入 B6/B9。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

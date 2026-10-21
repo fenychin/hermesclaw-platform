@@ -184,7 +184,17 @@
 | 全新库验证 | ✅ | `prisma migrate deploy` 成功 → `migrate status` = up to date；148 张业务表 + `_prisma_migrations`；JSONB 默认值抽样（`contextPayload='{}'::jsonb`、`evidence='[]'::jsonb`）通过 |
 | 门禁 | ✅ | `prisma validate` 通过；底座 client 重生成；apps tsc 0；受影响治理测试通过；`next build` 成功 |
 
-**B5（下一步）**：插件安装器硬化 —— manifest/资产 Ed25519 签名校验（`PackSigningKey`）、安装/回滚事务与幂等（`OperationOutbox`/`IdempotencyKey`）、`check:pack-boundary` 门禁、包管理页 `operations[]` 健康度。
+**B5 进度快照（2026-10-21，已完成：插件安装器硬化）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 清单签名（Ed25519） | ✅ | SDK `packages/agent-os/src/sdk/pack-signing.ts`（manifest.yaml 字节 SHA-256 + detached 签名/验签）；`pnpm packs:sign` 签发 `manifest.sig.json`；`scripts/packs/generate-dev-key.mjs` 生成 dev 密钥（私钥 `.keys/` gitignore、公钥 `industry-packs/trusted-keys.json`）；6 个包已签名（keyId `orrix-dev-2026`） |
+| 安装器校验 | ✅ | `apps/web/src/lib/server/pack-signing-service.ts` 三级信任源（env / trusted-keys.json / DB `PackSigningKey`）；模式 `ORRIX_PACK_SIGNATURE_MODE=off|warn|require`（默认 warn，生产 require fail-closed）；`installPack` 校验 + 持久化 `signedManifestHash/signature/signingKeyId` + 签名告警审计 |
+| 安装幂等 | ✅ | `pack-install-idempotency.ts`（`IdempotencyKey` 表、24h TTL、request hash 校验、replay/409 冲突/失败重试）；安装 POST 接线 `Idempotency-Key` |
+| 包边界门禁 | ✅ | `scripts/pack-boundary-check.mjs` + `check:pack-boundary`：57 个包源文件通过；删除 foreign-trade 遗留 `harness-evolution-engine.ts`（import 底座内部实现） |
+| 测试/构建 | ✅ | SDK 签名测试 4/4；官方包签名校验测试通过；agent-os 全量用例绿；apps tsc 0；gates 全绿；`next build` 成功 |
+
+**B6（下一步）**：LLM Gateway —— `ModelProviderConfig` Provider 中立端点 + 路由/健康检查/预算；B7 品牌与文档、B8 官方包、B9 全量验收、B10 Draft PR。包管理页 `operations[]` 健康度 UI 与 `OperationOutbox`/`DeadLetterJob` 服务化接线并入 B6/B8。
 
 ### B3.3 industry-intelligence 包
 
