@@ -63,7 +63,12 @@ status: draft
 createdAt: "2026-10-21T07:57:27.710Z"
 updatedAt: "2026-10-21T07:57:27.710Z"
 version_field: "1.4.0"
-migrationRules: []
+migrationRules:
+  - fromVersion: "0.9.0"
+    toVersion: "1.0.0"
+    description: "初始化内容工厂与营销获客包"
+    breaking: false
+    rollbackStrategy: "首次发布，无需回滚"
 
 # 包强 schema 表声明（B3.2a 自动生成；安装器据此建表）
 schemaDeclarations:

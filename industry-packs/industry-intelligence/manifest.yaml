@@ -41,7 +41,12 @@ status: draft
 createdAt: "2026-10-21T00:00:00.000Z"
 updatedAt: "2026-10-21T00:00:00.000Z"
 version_field: "1.4.0"
-migrationRules: []
+migrationRules:
+  - fromVersion: "0.9.0"
+    toVersion: "1.0.0"
+    description: "初始化行业情报包"
+    breaking: false
+    rollbackStrategy: "首次发布，无需回滚"
 
 # 包强 schema 表声明（安装器据此建表）
 schemaDeclarations:
