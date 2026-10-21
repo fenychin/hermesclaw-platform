@@ -1,6 +1,7 @@
 # ORRIX OS — content-factory 官方包（内容工厂 + 营销获客）
-# B3.2a 数据层：37 model 已迁入 prisma/packs/content-factory.prisma；
-# 服务层（B3.2b）与路由/UI（B3.2c/B3.5）后续迁入。
+# B3.2a 数据层：36 张 workspace 表已迁入 prisma/packs/content-factory.prisma；
+# B3.2b-1 服务层：content-factory 43 个生产服务文件已迁入 src/server/（host shim 注入）；
+# 路由/UI（B3.2c/B3.5）与写类 operation 后续迁入。
 packId: content-factory
 id: content-factory
 name: 内容工厂与营销获客包
@@ -29,7 +30,23 @@ directories:
   prompts: false
 criticalActionTypes: []
 runtimeModules: []
-operations: []
+# ── 通用 pack-runtime 操作白名单（B3.2b-1：只读校验 operation）──
+operations:
+  - operation: campaign.list
+    method: GET
+    description: 内容战役列表
+    automationLevel: L1
+    riskLevel: low
+  - operation: brief.list
+    method: GET
+    description: 创意 Brief 列表
+    automationLevel: L1
+    riskLevel: low
+  - operation: script.list
+    method: GET
+    description: 视频脚本列表
+    automationLevel: L1
+    riskLevel: low
 languages:
   - zh-CN
 status: draft

@@ -42,4 +42,12 @@
 - 新增测试：`packages/agent-os/src/sdk/__tests__/content-factory-pack.test.ts`
 - 说明：`IndustryPack` 平台模板目录保留在底座 schema，不回迁、不入包。
 
+## B3.2b-1 未回迁项（content-factory 服务层，待 B8 后统一回迁生产）
+
+- 新增：`industry-packs/content-factory/src/server/**`（43 个生产服务文件 + host shim + shared 纯模块，约 2.48 万行）
+- 新增：`industry-packs/content-factory/src/runtime.ts`（3 个只读 operation）、`industry-packs/content-factory/tsconfig.json`
+- 修改：`apps/web/src/lib/server/pack-runtime-service.ts`（注入 pack host 适配器：zod/yaml/ZipArchive/approval/receipt/billing/growth/notify/baseDb）
+- 新增：`apps/web/src/test/pack-content-factory-server.test.ts`；根 `package.json` 新增 `packs:typecheck`
+- 说明：包内 `zod` 为根依赖（可解析）；`yaml`/`archiver`/审批/receipt/billing/growth 等宿主依赖一律经 host shim 转发，包目录不携带 node_modules。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

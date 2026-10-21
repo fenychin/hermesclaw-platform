@@ -29,6 +29,19 @@ import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog } from "./audit"
 import { loadPackSrcModule } from "./pack-module-loader"
 import { createPackDbClient } from "./pack-db-factory"
+import { storeReceipt, verifyReceiptHash } from "./receipt-store"
+import { quoteStudioBilling } from "@/lib/studio-billing"
+import { z as zod } from "zod"
+import yaml from "yaml"
+import { ZipArchive } from "archiver"
+import { createApprovalCheckpoint, decideApprovalCheckpoint } from "./approval"
+import { checkBudget } from "@foreign-trade/growth-content"
+import {
+  loadGrowthContent,
+  loadGrowthLogic,
+  loadGrowthSchemas,
+} from "./growth/pack-modules"
+import { notifyPublishReviewCreated } from "./content-factory/notify-publish-review"
 
 type ApiErrorCode = ApiError["code"]
 
@@ -198,7 +211,30 @@ export async function invokePackOperation(
     )
   }
 
-  // 3. 加载包运行时 + 包数据库
+  // 3. 加载包数据库 → 注入 pack host 适配器
+  //    注意：必须在 import 包 runtime 模块**之前**注入（host shim 在调用时读取；此处保证顺序语义）
+  const db = await loadPackDb(packId)
+  ;(globalThis as Record<string, unknown>)["__ORRIX_PACK_HOST__"] = {
+    db,
+    baseDb: prisma,
+    zod,
+    yaml,
+    ZipArchive,
+    checkBudget,
+    loadGrowthContent,
+    loadGrowthLogic,
+    loadGrowthSchemas,
+    createApprovalCheckpoint,
+    decideApprovalCheckpoint,
+    notifyPublishReviewCreated,
+    audit: (input: unknown) => writeAuditLog(input as Parameters<typeof writeAuditLog>[0]),
+    storeReceipt,
+    verifyReceiptHash,
+    quoteStudioBilling,
+    logger,
+  }
+
+  // 4. 加载包运行时并校验 operation
   const operations = await loadPackOperations(packId)
   const handler = operations[operation]
   if (!handler) {
@@ -207,7 +243,7 @@ export async function invokePackOperation(
       `pack ${packId} 未实现 operation ${operation}`,
     )
   }
-  const db = await loadPackDb(packId)
+
   const context: PackRuntimeContext = {
     packId,
     packVersion: manifest.version,

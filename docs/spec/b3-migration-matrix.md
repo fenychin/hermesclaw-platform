@@ -89,6 +89,19 @@
 | demo seed | ✅ | `schemas/seeds/001_demo.sql`（BrandKit/Product/Campaign）+ `packs:seed --dry` 通过；完整 4 seed 待 B3.2c |
 | 测试 | ✅ | `content-factory-pack` 3/3、`pack-schema-provisioner` 8/8（含 117 语句 dry-run）；agent-os 全量 1,854 用例绿；apps/web tsc 0 错误 |
 
+**B3.2b-1 进度快照（2026-10-21，已完成：服务层迁移基础设施 + 43 文件迁入）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 服务层文件迁移 | ✅ | `lib/server/content-factory` 43 个生产文件（含 `providers/`，约 2.48 万行）→ `industry-packs/content-factory/src/server/` |
+| 纯共享模块 | ✅ | `shared/{exceptions,studio-models,media-storage,types}` 拷贝进包（零底座 import） |
+| Host shim | ✅ | `src/server/host.ts`：`prisma` 惰性 Proxy（包表优先、平台目录回退基座）、`z`/`yaml`/`ZipArchive`/审批/receipt/billing/growth 模块/logger 宿主适配；宿主在 import runtime 前注入 `globalThis.__ORRIX_PACK_HOST__` |
+| 依赖改写 | ✅ | `@/lib/prisma`、`@/lib/server/audit`、`receipt-store`、`studio-billing`、`exceptions`、`studio-models`、`growth/media-storage`、`@/types`、`../approval`、`../growth/pack-modules`、`@foreign-trade/growth-content`、`yaml`/`archiver` 全部收敛到 host/shared；`notify-publish-review` 由宿主适配器转发 |
+| 包 runtime | ✅ | `src/runtime.ts` 暴露 `campaign.list` / `brief.list` / `script.list`（workspaceId 强制注入、limit 上限 100）；manifest operations 同步 |
+| 类型门禁 | ✅ | 新增 `pnpm packs:typecheck`（`industry-packs/content-factory/tsconfig.json`），**0 error**；`apps/web` tsc 0；agent-os 1,854 用例绿 |
+| 运行时测试 | ✅ | `pack-content-factory-server` 4/4（白名单/workspace 隔离/筛选/limit）；foreign-trade `packs:e2e` 回归通过 |
+| 待 B3.2b-2 | ⏳ | 写类 operations（campaign.create / brief.generate / script.generate / publish 审批）、cron 任务改 operation、4 个 TS seed 迁移、`packs:build` 预编译 `.mjs`（R-B3-1） |
+
 ### B3.3 industry-intelligence 包
 
 - 迁出 `intel-sse-events.ts`、`industry-intel-snapshot.ts`、`intel-mock-generator.ts` 等**行业事件类型**到包契约；底座保留通用 SSE 事件总线和投影机制；

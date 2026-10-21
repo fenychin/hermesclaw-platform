@@ -31,9 +31,13 @@ describe("content-factory 包（B3.2a 数据层）", () => {
     }
   })
 
-  it("B3.2a 尚未声明 operations / runtimeModules（B3.2b 补）", () => {
+  it("B3.2b-1 声明 3 个只读 operations，runtimeModules 仍为空（B3.2b-2 补）", () => {
     const manifest = loadIndustryManifest("content-factory")
-    expect(manifest.operations).toEqual([])
+    expect(manifest.operations.map((op) => op.operation).sort()).toEqual([
+      "brief.list",
+      "campaign.list",
+      "script.list",
+    ])
     expect(manifest.runtimeModules).toEqual([])
     expect(validateRuntimeModules("content-factory", manifest)).toEqual([])
   })
