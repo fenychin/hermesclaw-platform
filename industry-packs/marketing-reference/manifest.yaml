@@ -19,11 +19,14 @@ industry: ecommerce
 description: 面向电商产品视觉的参考占位模板包（218 条）：首批 12 条精选（产品静态主视觉 / 产品动态短片 / 教程式 UGC 视频）+ 206 条全量样式（海报 / 市场页 / UGC / 广告等），封面为本地参考素材（待替换为自产素材）。
 author: HermesClaw Team
 compatibleHermesApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
+compatibleOsVersion:
+  min: "1.0.0"
+  max: "1.9.9"
 compatibleRuntimeApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
 dependencies: []
 migrationRules:
   - fromVersion: "0.9.0"

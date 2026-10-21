@@ -133,7 +133,23 @@ export async function verifyInstalledPackSignature(
   const mode = getPackSignatureMode()
   if (mode === "off") return { mode, signed: false, valid: true }
 
-  const { yamlBytes, signature } = readPackManifestSignature(packId)
+  // 包目录/manifest 不在磁盘时（如单测用虚拟 pack、或运行期包已被移除），
+  // 验签降级为“未签名”而不是抛错：warn 模式只告警，require 模式才拒绝安装。
+  let yamlBytes: Buffer
+  let signature: unknown
+  try {
+    const read = readPackManifestSignature(packId)
+    yamlBytes = read.yamlBytes
+    signature = read.signature
+  } catch (error) {
+    return {
+      mode,
+      signed: false,
+      valid: false,
+      reason: `无法读取包清单（${error instanceof Error ? error.message : String(error)}）`,
+    }
+  }
+
   if (!signature) {
     return { mode, signed: false, valid: false, reason: "manifest.sig.json 缺失（未签名）" }
   }
