@@ -85,6 +85,7 @@ export function mapLegacyManifest(val: unknown): Record<string, unknown> | unkno
     const updatedAt = obj.updatedAt || new Date().toISOString()
     const version_field = obj.version_field || obj.version || "1.0.0"
 
+    const compatibleOsVersion = parseVersionRange(obj.compatibleOsVersion)
     const compatibleHermesApi = parseVersionRange(obj.compatibleHermesApi)
     const compatibleRuntimeApi = parseVersionRange(obj.compatibleRuntimeApi)
 
@@ -94,6 +95,7 @@ export function mapLegacyManifest(val: unknown): Record<string, unknown> | unkno
       id,
       industry,
       directories,
+      compatibleOsVersion,
       compatibleHermesApi,
       compatibleRuntimeApi,
       createdAt,

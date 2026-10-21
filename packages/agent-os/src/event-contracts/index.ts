@@ -50,6 +50,54 @@ export type {
   TypedExecutionEvent,
 } from "./shared"
 
+// ORRIX OS 版本口径与包兼容（B2）
+export {
+  OS_API_VERSION,
+  OS_VERSION,
+  OS_VERSION_CONTRACT_VERSION,
+  PackCompatibilitySourceSchema,
+  PackOsCompatibilitySchema,
+  compareSemver,
+  isSemver,
+  isVersionInRange,
+  resolvePackOsRange,
+  checkPackOsCompatibility,
+} from "./os-version"
+export type {
+  PackCompatibilitySource,
+  PackOsCompatibility,
+  PackOsCompatibilityResult,
+} from "./os-version"
+
+// API 错误契约（B2）
+export {
+  API_ERROR_CONTRACT_VERSION,
+  ApiErrorCodeSchema,
+  ApiErrorSchema,
+  API_ERROR_HTTP_STATUS,
+  createApiError,
+} from "./api-error"
+export type { ApiErrorCode, ApiError } from "./api-error"
+
+// 可靠性契约：Outbox / Idempotency / DeadLetter（B2）
+export {
+  RELIABILITY_CONTRACT_VERSION,
+  OutboxStatusSchema,
+  OperationOutboxRecordSchema,
+  IdempotencyStatusSchema,
+  IdempotencyKeyRecordSchema,
+  DeadLetterStatusSchema,
+  DeadLetterJobSchema,
+} from "./reliability"
+export type {
+  OutboxStatus,
+  OperationOutboxRecord,
+  IdempotencyStatus,
+  IdempotencyKeyRecord,
+  DeadLetterStatus,
+  DeadLetterJob,
+} from "./reliability"
+
 // TaskEnvelope
 export { TaskEnvelopeSchema, TASK_ENVELOPE_VERSION, createTaskEnvelope } from "./task-envelope"
 export type { TaskEnvelope } from "./task-envelope"

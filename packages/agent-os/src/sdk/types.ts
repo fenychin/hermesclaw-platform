@@ -57,8 +57,14 @@ export interface IndustryPackAuditEvent {
 export interface CompatibilityCheckResult {
   /** 是否通过兼容性检查。 */
   passed: boolean
-  /** Hermes API 兼容性。 */
+  /** Hermes API 兼容性（存量字段；与 osCompatible 同值，Phase 2 清理）。 */
   hermesCompatible: boolean
+  /** ORRIX OS API 兼容性（B2 新增：双读口径的真实结果）。 */
+  osCompatible?: boolean
+  /** 兼容声明来源：os（新字段）/ legacy（存量字段）/ missing。 */
+  compatibilitySource?: "os" | "legacy" | "missing"
+  /** 检查时使用的 ORRIX OS API 版本。 */
+  osApiVersion?: string
   /** Runtime API 兼容性。 */
   runtimeCompatible: boolean
   /** 缺失的迁移规则版本对。 */
