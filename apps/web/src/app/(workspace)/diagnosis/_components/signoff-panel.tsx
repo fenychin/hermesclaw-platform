@@ -35,7 +35,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/compass/i18n/locale";
 
 interface SignoffPanelProps {
   submission: CompassSubmission;
@@ -82,14 +81,14 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
     if (pdfBusy) return;
     setPdfBusy(true);
     try {
-      const title = `首访五拿立项确认单 · ${submission.clientProfile.clientName || "客户"}`;
+      const title = `首訪五拿立項確認單 · ${submission.clientProfile.clientName || "客戶"}`;
       const res = await fetch("/api/diagnosis/proposals/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kind: "signoff",
           title,
-          meta: `生成于 ${new Date().toLocaleString("zh-HK")} · ORRIX 全球诊断罗盘 V2.0`,
+          meta: `產生於 ${new Date().toLocaleString("zh-HK")} · ORRIX 全球診斷羅盤 V2.0`,
           submission,
           fiveGets,
         }),
@@ -97,14 +96,14 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string; hint?: string };
         import("sonner").then(({ toast }) =>
-          toast.error(body.error ?? "PDF 导出失败，请重试", { description: body.hint }),
+          toast.error(body.error ?? "PDF 匯出失敗，請重試", { description: body.hint }),
         );
         return;
       }
       const blob = await res.blob();
       setPdf({ url: URL.createObjectURL(blob), filename: `${title}.pdf`, pageCount: 0 });
     } catch {
-      import("sonner").then(({ toast }) => toast.error("PDF 导出失败：网络异常，请重试"));
+      import("sonner").then(({ toast }) => toast.error("PDF 匯出失敗：網絡異常，請重試"));
     } finally {
       setPdfBusy(false);
     }
@@ -112,19 +111,19 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
 
   const copySheet = async () => {
     const lines = [
-      `【首访五拿 · 立项确认单】${submission.clientProfile.clientName || "（客户名称待填）"}`,
+      `【首訪五拿 · 立項確認單】${submission.clientProfile.clientName || "（客戶名稱待填）"}`,
       ``,
-      `① 唯一目标：${fiveGets.uniqueGoalConfirmed && goalLabel ? goalLabel : "待确认"}`,
-      `② 试点范围：${fiveGets.pilotScope || "待确认"}`,
-      `③ 预算与决策链：${fiveGets.budgetRange || "待确认"}｜决策人：${fiveGets.decisionMaker || "待确认"}`,
-      `④ 数据钥匙（首期开放清单）：${fiveGets.dataKeysConfirmed && connectorLabels.length ? connectorLabels.join("、") : "待确认"}`,
-      `⑤ 时间表：下次会议 ${fiveGets.nextMeetingDate || "待定"}｜立项启动 ${fiveGets.kickoffDate || "待定"}`,
+      `① 唯一目標：${fiveGets.uniqueGoalConfirmed && goalLabel ? goalLabel : "待確認"}`,
+      `② 試點範圍：${fiveGets.pilotScope || "待確認"}`,
+      `③ 預算與決策鏈：${fiveGets.budgetRange || "待確認"}｜決策人：${fiveGets.decisionMaker || "待確認"}`,
+      `④ 數據鑰匙（首期開放清單）：${fiveGets.dataKeysConfirmed && connectorLabels.length ? connectorLabels.join("、") : "待確認"}`,
+      `⑤ 時間表：下次會議 ${fiveGets.nextMeetingDate || "待定"}｜立項啟動 ${fiveGets.kickoffDate || "待定"}`,
       ...(submission.packageMode === "knowledge_infra"
-        ? [`⑥ 知识库样本移交：${fiveGets.knowledgeSampleHandoverConfirmed ? "已承诺移交首批 50 份高价值文档测试集（含复杂表格/扫描件）" : "待确认"}`]
+        ? [`⑥ 知識庫樣本移交：${fiveGets.knowledgeSampleHandoverConfirmed ? "已承諾移交首批 50 份高價值文件測試集（含複雜表格／掃描件）" : "待確認"}`]
         : []),
       ``,
-      `客户签核：${fiveGets.clientSigner || "＿＿＿"}（${fiveGets.clientTitle || "职位"}）`,
-      `顾问：${fiveGets.consultant || "＿＿＿"}`,
+      `客戶簽核：${fiveGets.clientSigner || "＿＿＿"}（${fiveGets.clientTitle || "職位"}）`,
+      `顧問：${fiveGets.consultant || "＿＿＿"}`,
       `日期：${today}`,
     ];
     try {
@@ -152,7 +151,7 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
           </Button>
           <Button size="sm" variant="outline" disabled={pdfBusy} onClick={() => void exportPdf()}>
             {pdfBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
-            {pdfBusy ? "產生 PDF…" : "导出 PDF"}
+            {pdfBusy ? "產生 PDF…" : "匯出 PDF"}
           </Button>
         </div>
       </div>
@@ -161,13 +160,13 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
         {/* 打印专属页眉 */}
         <div className="hidden print:mb-4 print:block print:border-b print:border-neutral-300 print:pb-2">
           <p className="text-lg font-bold text-neutral-900">
-            首访「五拿」立项确认单 · {submission.clientProfile.clientName || "（客户名称待填）"}
+            首訪「五拿」立項確認單 · {submission.clientProfile.clientName || "（客戶名稱待填）"}
           </p>
-          <p className="mt-0.5 text-xs text-neutral-500">离开客户办公室前必核 · 生成于 {today}</p>
+          <p className="mt-0.5 text-xs text-neutral-500">離開客戶辦公室前必核 · 產生於 {today}</p>
         </div>
 
         <p className="text-xs leading-relaxed text-muted-foreground print:hidden">
-          以下 5 项逐条与老板口头确认并填空锁定，达成共识后才握手告别。
+          以下 5 項逐項與老闆口頭確認並填空鎖定，達成共識後才握手告別。
         </p>
 
         {/* ① 拿唯一目标 */}
@@ -177,8 +176,8 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
           title="拿「唯一目標」"
           auto={
             goalLabel
-              ? `90 天唯一核心目标：${goalLabel}`
-              : "Step 0 尚未选择核心目标（回到左侧 Step 0 勾选）"
+              ? `90 天唯一核心目標：${goalLabel}`
+              : "Step 0 尚未選擇核心目標（返回左側 Step 0 勾選）"
           }
           checked={fiveGets.uniqueGoalConfirmed}
           onToggle={() => onChange({ uniqueGoalConfirmed: !fiveGets.uniqueGoalConfirmed })}
@@ -194,7 +193,7 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
           <Input
             value={fiveGets.pilotScope}
             onChange={(e) => onChange({ pilotScope: e.target.value })}
-            placeholder="如：尖沙咀旗舰店先行，前台 6 人 + WhatsApp 通道"
+            placeholder="如：尖沙咀旗艦店先行，前枱 6 人 + WhatsApp 通道"
             className="mt-2"
           />
         </SignoffItem>
@@ -203,12 +202,12 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
         <SignoffItem
           index={3}
           icon={<UserRound className="size-3.5" />}
-          title="拿「預算區間與決策鏈」"
+          title="拿「預算範圍與決策鏈」"
           checked={Boolean(fiveGets.budgetRange.trim() && fiveGets.decisionMaker.trim())}
         >
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-[11px] text-muted-foreground">预算区间（HK$/月）</Label>
+              <Label className="text-[11px] text-muted-foreground">預算範圍（HK$/月）</Label>
               <Input
                 value={fiveGets.budgetRange}
                 onChange={(e) => onChange({ budgetRange: e.target.value })}
@@ -216,11 +215,11 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[11px] text-muted-foreground">最终决策人</Label>
+              <Label className="text-[11px] text-muted-foreground">最終決策人</Label>
               <Input
                 value={fiveGets.decisionMaker}
                 onChange={(e) => onChange({ decisionMaker: e.target.value })}
-                placeholder="如：陈老板（创始人）"
+                placeholder="如：陳老闆（創辦人）"
               />
             </div>
           </div>
@@ -233,8 +232,8 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
           title="拿「數據鑰匙」開放清單"
           auto={
             connectorLabels.length
-              ? `首期开放：${connectorLabels.join("、")}`
-              : "Step 5 尚未勾选首期通道（回到左侧 X 治理底座勾选）"
+              ? `首期開放：${connectorLabels.join("、")}`
+              : "Step 5 尚未勾選首期通道（返回左側 X 治理底座勾選）"
           }
           checked={fiveGets.dataKeysConfirmed && connectorLabels.length > 0}
           onToggle={() => onChange({ dataKeysConfirmed: !fiveGets.dataKeysConfirmed })}
@@ -249,7 +248,7 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
         >
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-[11px] text-muted-foreground">下次会议日期</Label>
+              <Label className="text-[11px] text-muted-foreground">下次會議日期</Label>
               <Input
                 type="date"
                 value={fiveGets.nextMeetingDate}
@@ -257,7 +256,7 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[11px] text-muted-foreground">立项启动日期</Label>
+              <Label className="text-[11px] text-muted-foreground">立項啟動日期</Label>
               <Input
                 type="date"
                 value={fiveGets.kickoffDate}
@@ -273,7 +272,7 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
             index={6}
             icon={<FileBox className="size-3.5" />}
             title="拿「知識庫測試集」移交承諾（套餐 3 專屬）"
-            auto="首批 50 份高价值非结构化文档（含复杂表格/扫描件）移交测试：用于清洗管线调优与检索准确率验收"
+            auto="首批 50 份高價值非結構化文件（含複雜表格／掃描件）移交測試：用於清洗管線調校與檢索準確度驗收"
             checked={fiveGets.knowledgeSampleHandoverConfirmed}
             onToggle={() => onChange({ knowledgeSampleHandoverConfirmed: !fiveGets.knowledgeSampleHandoverConfirmed })}
           />
@@ -290,11 +289,11 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-[11px] text-muted-foreground">职位</Label>
+            <Label className="text-[11px] text-muted-foreground">職位</Label>
             <Input
               value={fiveGets.clientTitle}
               onChange={(e) => onChange({ clientTitle: e.target.value })}
-              placeholder="如：董事总经理"
+              placeholder="如：董事總經理"
             />
           </div>
           <div className="space-y-1.5">
@@ -319,25 +318,25 @@ export function SignoffPanel({ submission, fiveGets, onChange }: SignoffPanelPro
       <Dialog open={pdf !== null} onOpenChange={(open) => !open && setPdf(null)}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>PDF 预览</DialogTitle>
-            <DialogDescription>五拿确认单已生成完整 PDF，可直接下载留存</DialogDescription>
+            <DialogTitle>PDF 預覽</DialogTitle>
+            <DialogDescription>五拿確認單已產生完整 PDF，可直接下載留存</DialogDescription>
           </DialogHeader>
           {pdf && (
             <iframe
               src={pdf.url}
-              title="PDF 预览"
+              title="PDF 預覽"
               className="h-[70vh] w-full rounded-lg border border-border bg-white"
             />
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPdf(null)}>
-              关闭
+              關閉
             </Button>
             {pdf && (
               <a href={pdf.url} download={pdf.filename}>
                 <Button size="sm" className="bg-brand text-brand-foreground hover:bg-brand-muted">
                   <Download className="size-3.5" />
-                  下载 PDF
+                  下載 PDF
                 </Button>
               </a>
             )}

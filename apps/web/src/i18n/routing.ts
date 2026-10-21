@@ -6,7 +6,7 @@ import { defineRouting } from "next-intl/routing";
  * —— 与 preferences 页写下的 lang cookie 配合，由 i18n/request.ts 读取决定实际语言
  */
 export const routing = defineRouting({
-  locales: ["zh-CN", "en-US", "zh-TW"],
+  locales: ["zh-CN", "en-US", "zh-HK"],
   defaultLocale: "zh-CN",
   localePrefix: "never",
 });

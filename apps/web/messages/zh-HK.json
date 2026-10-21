@@ -4,33 +4,33 @@
       "expand": "展開側邊欄",
       "collapse": "收起側邊欄",
       "close": "關閉側邊欄",
-      "feedbackAria": "意見回饋",
-      "feedbackHint": "提交問題或建議"
+      "feedbackAria": "意見反映",
+      "feedbackHint": "提出問題或建議"
     },
     "nav": {
-      "chat": { "label": "新對話", "desc": "快速發起需求、對話與任務的超級入口" },
+      "chat": { "label": "新對話", "desc": "快速提出需求、對話與任務的超級入口" },
       "spaces": { "label": "空間", "desc": "面向客戶 / 訂單 / 市場的 AI 工作單元" },
-      "automations": { "label": "自動化", "desc": "定時任務、執行歷史與任務模板的控制面" },
-      "agents": { "label": "智能體", "desc": "管理 Orrix 數位員工 —— 查看、配置與監控智能體運行狀態" },
-      "brain": { "label": "智慧大腦", "desc": "記憶、技能與連接器的控制面中樞" },
-      "contentFactory": { "label": "行銷工作室", "desc": "將任何產品轉化為可直接發佈的內容：模板複刻 → 生成 → 審批 → 發佈" },
-      "recent": { "label": "最近", "desc": "繼續最近的對話、專案、任務與檔案" },
+      "automations": { "label": "自動化", "desc": "定時任務、執行歷史與任務範本的控制台" },
+      "agents": { "label": "智能體", "desc": "管理 Orrix 數碼員工 —— 查看、設定與監控智能體運作狀態" },
+      "brain": { "label": "智能大腦", "desc": "記憶、技能與連接器的控制台中樞" },
+      "contentFactory": { "label": "市場推廣工作室", "desc": "將任何產品轉化為可直接發佈的內容：範本複刻 → 產生 → 審批 → 發佈" },
+      "recent": { "label": "最近", "desc": "繼續最近的對話、項目、任務與檔案" },
       "approvals": { "label": "審批", "desc": "任務攔截審批與 Harness 升級提案" },
-      "diagnosis": { "label": "診斷羅盤", "desc": "香港 4+X 數位員工企業定制診斷與即時方案工作台" },
+      "diagnosis": { "label": "診斷羅盤", "desc": "香港 4+X 數碼員工企業度身訂造診斷與即時方案工作台" },
       "settings": { "label": "設定", "desc": "企業、團隊、模型路由與升級審批" }
     },
     "brainChildren": {
-      "memory": "記憶體",
+      "memory": "記憶",
       "knowledgeHub": "知識中心",
       "skills": "技能",
-      "plugins": "外掛",
+      "plugins": "插件",
       "connectors": "連接器",
       "mcp": "MCP 服務",
       "industryPacks": "行業包"
     },
     "growth": {
       "workspace": "工作台",
-      "projects": "專案管理",
+      "projects": "項目管理",
       "assets": "素材庫",
       "publishing": "發佈中心",
       "monitor": "流量監測"
@@ -41,7 +41,7 @@
       "types": {
         "conversation": "對話",
         "task": "任務",
-        "project": "專案",
+        "project": "項目",
         "file": "檔案",
         "upgrade": "報告"
       },
@@ -49,33 +49,33 @@
       "chipExpand": "展開{type}記錄",
       "loading": "載入中…",
       "loadFailed": "載入失敗",
-      "emptyAll": "暫無可顯示的記錄",
-      "emptyFiltered": "無匹配記錄",
+      "emptyAll": "暫未有可顯示的記錄",
+      "emptyFiltered": "無符合的記錄",
       "seeAll": "查看全部 →",
-      "seeAllMore": "還有 {count} 條 · 查看全部 →"
+      "seeAllMore": "另有 {count} 條 · 查看全部 →"
     },
     "topbar": {
-      "openMenu": "打開選單",
-      "retryToast": "已請求重試連線 EventStream…",
+      "openMenu": "開啟選單",
+      "retryToast": "已要求重試 EventStream 連接…",
       "dotAria": "ORRIX Edge 即時流狀態：{status}（點擊查看詳情）",
-      "panelDialogLabel": "ORRIX Edge 即時流連線狀態",
+      "panelDialogLabel": "ORRIX Edge 即時流連接狀態",
       "panelTitle": "ORRIX Edge 即時流",
       "panelStatusLabel": "狀態：",
-      "retry": "重試連線",
-      "resetBackoff": "重置退避",
-      "manage": "管理連線",
+      "retry": "重試連接",
+      "resetBackoff": "重設退避",
+      "manage": "管理連接",
       "bellAria": "審批通知",
       "bellAriaCount": "審批通知（{count} 項待處理）",
       "bellTitle": "審批通知",
       "bellTitleCount": "{count} 項待審批",
       "status": {
-        "unknown": { "label": "未知", "desc": "尚未取得 ORRIX Edge 即時流狀態。" },
-        "connected": { "label": "已連線", "desc": "ORRIX Edge 即時流運行中，事件正常推送。" },
-        "connecting": { "label": "連線中", "desc": "正在與 ORRIX Edge Gateway 建立即時流連線……" },
-        "reconnecting": { "label": "重連中", "desc": "連線中斷後正在自動重連，事件可能延遲到達。" },
-        "fallback-polling": { "label": "輪詢降級", "desc": "即時流降級為輪詢模式（基礎體驗可保證，即時性下降）。" },
-        "disconnected": { "label": "已斷線", "desc": "ORRIX Edge 即時流已斷線，新事件不會主動推送，需手動檢查連線。" },
-        "idle": { "label": "未啟用", "desc": "目前不在 Agent 會話頁面，全域事件流未啟用（設定/管理類頁面不依賴它）。" }
+        "unknown": { "label": "未知", "desc": "仍未取得 ORRIX Edge 即時流狀態。" },
+        "connected": { "label": "已連接", "desc": "ORRIX Edge 即時流運作中，事件正常推送。" },
+        "connecting": { "label": "連接中", "desc": "正在與 ORRIX Edge Gateway 建立即時流連接……" },
+        "reconnecting": { "label": "重連中", "desc": "連接中斷後正在自動重連，事件可能延遲到達。" },
+        "fallback-polling": { "label": "輪詢降級", "desc": "即時流已降級為輪詢模式（基本體驗有保證，即時度略為下降）。" },
+        "disconnected": { "label": "已斷線", "desc": "ORRIX Edge 即時流已斷線，新事件不會主動推送，需手動檢查連接。" },
+        "idle": { "label": "未啟用", "desc": "現時不在 Agent 會話頁面，全域事件流未啟用（設定／管理類頁面不依賴它）。" }
       }
     },
     "account": {
@@ -91,12 +91,12 @@
       "dailyPoints": "每日獎勵積分",
       "fallbackUser": "帳戶",
       "testCenter": "測試中心",
-      "inviteManagement": "邀約管理",
-      "userFeedback": "用戶回饋",
+      "inviteManagement": "邀請管理",
+      "userFeedback": "用戶意見",
       "settings": "設定",
-      "rewards": "推薦獎勵",
+      "rewards": "轉介獎賞",
       "language": "語言",
-      "docs": "文檔",
+      "docs": "文件",
       "logout": "登出",
       "login": "登入",
       "back": "返回"
@@ -114,7 +114,7 @@
     "groups": {
       "account": "帳戶與帳單",
       "agentsIntegrations": "智能體與整合",
-      "governance": "治理與稽核"
+      "governance": "治理與審計"
     },
     "items": {
       "profile": "個人資料",
@@ -125,54 +125,54 @@
       "models": "模型路由",
       "automation": "自動化等級",
       "connectors": "連接器授權",
-      "channels": "管道",
-      "imChannels": "IM 管道",
+      "channels": "渠道",
+      "imChannels": "IM 渠道",
       "mcp": "MCP Servers",
       "capabilities": "能力註冊表",
       "industryPacks": "行業包管理",
-      "browserProfiles": "瀏覽器畫像",
+      "browserProfiles": "瀏覽器設定檔",
       "kanban": "協作看板",
-      "topK": "topK 檢索",
+      "topK": "topK 搜尋",
       "skillDrafts": "自學習草稿",
       "harness": "Harness 審批",
-      "audit": "稽核日誌"
+      "audit": "審計日誌"
     }
   },
   "preferences": {
     "title": "偏好設定",
-    "subtitle": "自訂您的主題外觀、預設工作空間與通知觸發頻率",
+    "subtitle": "自訂你的主題外觀、預設工作空間與通知接收頻率",
     "appearance": {
       "heading": "主題外觀",
       "dark": "深色模式",
-      "darkDesc": "經典極客深色",
+      "darkDesc": "經典深色，型格十足",
       "light": "淺色模式",
       "lightDesc": "柔和明亮淺色",
       "system": "跟隨系統",
-      "systemDesc": "智慧自適應"
+      "systemDesc": "智能自適應"
     },
     "interface": {
       "heading": "介面與運行域",
       "language": "介面語言",
       "defaultWorkspace": "預設工作空間",
-      "noWorkspace": "暫無可用工作區",
+      "noWorkspace": "未有可用工作區",
       "selectWorkspace": "請選擇預設工作區",
-      "noWorkspaceHint": "目前帳號未歸屬於任何工作區，請聯絡管理員或重新登入以初始化預設工作區"
+      "noWorkspaceHint": "你的帳戶現時未屬於任何工作區，請聯絡管理員，或重新登入以初始化預設工作區"
     },
     "notifications": {
       "heading": "通知頻率",
-      "email": "郵件推送訂閱",
+      "email": "電郵通知訂閱",
       "system": "系統控制台即時通知",
       "taskCompleted": "任務完成通知",
-      "taskCompletedDesc": "當智能體結束執行時向您發送彙總",
+      "taskCompletedDesc": "智能體完成執行時向你發送總結",
       "workflowFailed": "工作流故障警報",
-      "workflowFailedDesc": "當節點逾時、權限缺失觸發中斷",
+      "workflowFailedDesc": "節點超時或權限缺失時觸發中斷",
       "approvalPending": "審批待處理提示",
-      "approvalPendingDesc": "L3 高風險動作等待您授權時",
+      "approvalPendingDesc": "L3 高風險動作等待你授權時",
       "weeklySummary": "每週營運簡報",
-      "weeklySummaryDesc": "彙總 KPI 表現與進化成果",
+      "weeklySummaryDesc": "總結 KPI 表現與進化成果",
       "approvalRequest": "審批請求",
       "approvalRequestDesc": "右側面板閃爍",
-      "proposalGenerated": "提案生成",
+      "proposalGenerated": "提案產生",
       "proposalGeneratedDesc": "Canary 灰度就緒",
       "connectorFailure": "連接器故障",
       "connectorFailureDesc": "需要重新認證"
@@ -181,12 +181,12 @@
     "saving": "正在儲存...",
     "success": "偏好設定儲存成功",
     "saveFailed": "儲存失敗，請稍後重試",
-    "loadFailed": "取得資料失敗",
-    "workspaceLoadFailed": "取得工作區列表失敗",
+    "loadFailed": "讀取資料失敗",
+    "workspaceLoadFailed": "讀取工作區列表失敗",
     "languageOptions": {
-      "zh-CN": "简体中文 (Simplified Chinese)",
+      "zh-CN": "簡體中文 (Simplified Chinese)",
       "en-US": "English (US)",
-      "zh-TW": "繁體中文 (Traditional Chinese)"
+      "zh-HK": "繁體中文（香港） (Traditional Chinese, Hong Kong)"
     }
   }
 }
