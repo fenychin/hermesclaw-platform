@@ -103,6 +103,11 @@ pnpm check:boundaries && pnpm check:industry-agnostic && node scripts/app-indust
 pnpm check:base-standalone && pnpm check:pack-boundary && pnpm check:brand && pnpm packs:typecheck
 ```
 
+## 6. 交付 PR
+
+- GitHub Draft PR #61（orrix-os → main）：https://github.com/fenychin/hermesclaw-platform/pull/61（draft=true，未合并/未部署）
+- PR 描述：`docs/verification/B10-draft-pr.md`
+
 ## 5. 未决项 / 风险
 
 - **无阻断项**。
