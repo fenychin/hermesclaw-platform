@@ -1,8 +1,9 @@
 # SPEC.md — ORRIX OS 底座操作系统规格书
 
-> 版本：**V0.2.0-draft**
+> 版本：**V0.2.1-draft**（2026-10-21 追加「单底座主干」决议）
 > 日期：2026-10-21
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
+> 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -54,7 +55,7 @@ ORRIX OS 是从 HermesClaw-v3 剥离出的**通用 AI 数字员工操作系统�
 ```
 
 - **ORRIX OS 是唯一上游**：底座代码、契约、治理宪法在其仓库演进。
-- **HermesClaw 不再演进底座**：作为「外贸发行版」消费 ORRIX OS + `foreign-trade` 官方包，承载现网 `os.acadai.cn`。
+- **HermesClaw 不独立演进底座**：作为「外贸发行版」消费 ORRIX OS + `foreign-trade` 官方包，承载现网 `os.acadai.cn`；底座变更必须与生产环境同源同步（见 2.6），不允许两条线各自升级。
 - 孵化期（Phase 1-2）三者仍同仓（`orrix-os` 分支），Phase 3 再升格为独立上游仓库与独立发行版仓库。
 - 品牌口径：对外产品名 ORRIX；控制面 = **ORRIX Core**（内部标识 Hermes）；执行面 = **ORRIX Edge**（内部标识 OpenClaw）；插件层 = **ORRIX Pack**。
 
@@ -161,6 +162,20 @@ flowchart TD
     H -->|是| I["进底座（apps/web 或 agent-os）"]
     H -->|否| J["进发行版配置 / 应用层 UI"]
 ```
+
+### 2.6 单底座主干与同步升级（Base Trunk Policy，2026-10-21 追加决议）
+
+1. **唯一主干**：底座代码（`packages/agent-os` + 底座 `apps/web` + 底座 schema）只有一条演进主线；`orrix-os` 分支与生产发布线（`V3.00.24.20-Beta` 及其后续）不得各自独立升级底座。
+2. **同步方向**：
+   - 生产侧底座热修：合并生产发布后，**5 个工作日内**同步进 `orrix-os`（cherry-pick / merge，冲突以生产修复语义为基准）。
+   - `orrix-os` 底座变更：通过全量门禁后，必须**回迁生产发布线**（cherry-pick / merge，进入下一 release 窗口并逐 SHA 管理员批准）；回迁前不得用于任何客户交付。
+3. **同步门禁**：每次同步必须跑 `typecheck + test + check:boundaries + check:industry-agnostic + check:base-standalone`，并在 `docs/spec/base-sync-log.md` 记录双向同步 commit。
+4. **禁止事项**：禁止在发行版/客户项目中修改底座代码；禁止以「从 orrix-os 复制一份」的方式创建第二主干。
+5. **例外（新定制项目）**：OWNER 明确批准「创建新定制项目」时，允许该项目锁定某一底座版本（`baseVersion` + `osApiVersion`），但必须：
+   - 项目 manifest 声明锁定版本；
+   - 安全修复必须回补（P0 优先）；
+   - 每季度评估是否回归主干。
+6. **Phase 3 升格后**：独立 repo 仍保持同一主干；发行版仓库只消费 `@orrix/agent-os` 发布版本与签名包。生产与 ORRIX OS 的发布节奏由 OWNER 统一批准。
 
 ---
 
@@ -995,6 +1010,7 @@ uninstall:
 | 1.8 | 品牌中性化 + 治理宪法重写 + 文档债务修正 | UI 无 HermesClaw 文案；AGENTS/README 映射评审通过（附录 C 清零） |
 | 1.9 | 官方包拆分：foreign-trade / content-factory / industry-intelligence + 签名 | 三个包各自 manifest 过验签并可装载 |
 | 1.10 | **插件回归验收**：裸底座 → 安装 foreign-trade → 询盘/报价/工作流闭环 | 即插即用样板成立；DoD 全绿；零生产影响复核 |
+| 1.11 | 底座双线同步机制落地（Base Sync 脚本 + 同步日志） | 生产热修 → `orrix-os` → 生产回迁演练一次通过；同步记录可审计 |
 
 ### 9.3 Phase 2（企业能力）
 
@@ -1104,6 +1120,17 @@ uninstall:
 - 建议启用分支保护：禁 force push、禁直接 push、必需 CI 全绿、必需 review。
 - 本机无 `gh` CLI；推送前需 OWNER 确认凭据与网络权限。
 
+### 10.7 双线同步流程（Base Sync）
+
+| 场景 | 动作 | 门禁 |
+|---|---|---|
+| 生产发布线出现底座热修 | 合并 / cherry-pick 进 `orrix-os`，写入 `docs/spec/base-sync-log.md` | 5 个工作日内；全量门禁 |
+| `orrix-os` 完成底座批次（B2-B8） | 回迁生产发布线（下一 release 窗口），逐 SHA 管理员批准 | G3 + G4 |
+| 同步冲突 | 以生产修复语义为基准，`orrix-os` 侧补齐测试 | 双线测试绿 |
+| 新定制项目 | OWNER 批准后锁定 `baseVersion`，安全修复必须回补 | 项目 manifest + 季度评估 |
+
+> 当前状态（B2）：`orrix-os` 的契约变更尚未回迁生产；回迁动作在 B8 之后、G4 推送前由 OWNER 批准执行。
+
 ---
 
 ## 第十一章 风险与开放问题
@@ -1122,6 +1149,7 @@ uninstall:
 | R8 | 并行写者冲突 | 中 | 中 | 单写者 + worktree 隔离 |
 | R9 | 官方包拆分工作量被低估（内容工厂 22k 行） | 中 | 高 | 按包分批验收，必要时延后 content-factory 上线 |
 | R10 | Phase 1 单实例无法满足客户高可用要求 | 低 | 中 | 明确 Phase 1 边界；HA 放 Phase 2 |
+| R11 | 底座双线漂移（生产与 ORRIX OS 各自升级） | 中 | 高 | 单底座主干策略（2.6）+ 同步日志 + 回迁门禁 |
 
 ### 11.2 开放问题（不阻塞 SPEC 批准，Phase 1 内裁定）
 
@@ -1162,6 +1190,7 @@ uninstall:
 | Q6 | 升级兼容与上游血统 | Pack API semver + N-1；本期 OpenClaw 契约锁定不接管（Phase 2 接管）；hermes-agent v0.21.0 选点冻结保留；**`compatibleOsVersion` 新写 + `compatibleHermesApi` 双读，外部 API 路径不动，破坏性更名 Phase 2 单独审批** |
 | Q7 | 开箱与身份合规 | 裸底座 = 控制台 + 对话 + 审计 + 插件运行时 + 通用能力；Provider 全兼容、真实联调 3 条；Phase 1 认证现状 + 扩展点，SSO/SCIM/审计导出 Phase 2 |
 | Q8 | 仓库拓扑与零生产影响 | 同仓 `orrix-os` 分支孵化（后续升格独立 repo）；基线 `origin/V3.00.24.20-Beta` + worktree；Draft PR 禁合并；不部署 |
+| Q9（追加，2026-10-21） | 底座升级一致性 | **单底座主干**：ORRIX OS 与生产环境底座同源同步升级，禁止两线独立升级；仅 OWNER 明确要求的新定制项目可锁定底座版本，且安全修复必须回补（见 2.6 / 10.7） |
 
 **流程确认**：原 `SPEC.md` 来自另一路 AI，作为候选输入保留于 `docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`；本文件为 v0.2 优化版，diff 见 `docs/spec/SPEC-v0.2.diff`。
 

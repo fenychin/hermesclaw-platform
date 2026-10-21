@@ -1,8 +1,8 @@
 diff --git a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md b/SPEC.md
-index 49acbf37..70904fc4 100644
+index 49acbf37..ff6327f7 100644
 --- a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md
 +++ b/SPEC.md
-@@ -1,93 +1,198 @@
+@@ -1,93 +1,213 @@
  # SPEC.md — ORRIX OS 底座操作系统规格书
  
 -> 版本: V1.0.0-draft
@@ -11,9 +11,10 @@ index 49acbf37..70904fc4 100644
 -> 共识来源: 2026-10-21 架构反向采访 8 问 8 答（附录 A）
 -> 治理依据: HermesClaw-v3 `AGENTS.md` V3.44.08-dev / `CLAUDE.md` v3.7（剥离期间继续生效）
 -> 血统依据: AGENTS.md §12.9 血统清单（UCA-2026-001）
-+> 版本：**V0.2.0-draft**
++> 版本：**V0.2.1-draft**（2026-10-21 追加「单底座主干」决议）
 +> 日期：2026-10-21
 +> 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
++> 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 +> 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 +> 目标分支：`orrix-os`（孵化期，零生产影响）
 +> 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -51,8 +52,7 @@ index 49acbf37..70904fc4 100644
 -ORRIX OS 是从 HermesClaw-v3 剥离出的**通用 AI 数字员工操作系统底座**：稳定、安全、可扩展，
 -面向 B2B 市场的企业定制与个性化业务，**不绑定任何行业**（外贸只是其上的第一个发行版）。
 +ORRIX OS 是从 HermesClaw-v3 剥离出的**通用 AI 数字员工操作系统底座**：稳定、安全、可扩展，面向 B2B 市场的企业定制与个性化业务，**不绑定任何行业**；外贸只是其上的第一个发行版。
- 
--### 1.2 四层架构定位（对原三域架构的升维）
++
 +### 1.2 双产品线关系（Q1 决议）
 +
 +```
@@ -69,12 +69,13 @@ index 49acbf37..70904fc4 100644
 +```
 +
 +- **ORRIX OS 是唯一上游**：底座代码、契约、治理宪法在其仓库演进。
-+- **HermesClaw 不再演进底座**：作为「外贸发行版」消费 ORRIX OS + `foreign-trade` 官方包，承载现网 `os.acadai.cn`。
++- **HermesClaw 不独立演进底座**：作为「外贸发行版」消费 ORRIX OS + `foreign-trade` 官方包，承载现网 `os.acadai.cn`；底座变更必须与生产环境同源同步（见 2.6），不允许两条线各自升级。
 +- 孵化期（Phase 1-2）三者仍同仓（`orrix-os` 分支），Phase 3 再升格为独立上游仓库与独立发行版仓库。
 +- 品牌口径：对外产品名 ORRIX；控制面 = **ORRIX Core**（内部标识 Hermes）；执行面 = **ORRIX Edge**（内部标识 OpenClaw）；插件层 = **ORRIX Pack**。
 +
 +### 1.3 目标客户与商业形态
-+
+ 
+-### 1.2 四层架构定位（对原三域架构的升维）
 +- 客户：10~300 人中小企业，以及为其交付的集成商/ISV；首批 B2B 客户以「企业定制 + 行业包」为主。
 +- 形态：**形态无关**（Q3 决议）。Phase 1 单客户私有化（Docker Compose）；Phase 3 再启用多租户 SaaS。
 +- 商业：**闭源商业**（Q8 决议）；Pack SDK 生态文档 Phase 3 才对外开放；企业定制包默认私有、不进入公开市场。
@@ -199,6 +200,20 @@ index 49acbf37..70904fc4 100644
 +    H -->|否| J["进发行版配置 / 应用层 UI"]
 +```
 +
++### 2.6 单底座主干与同步升级（Base Trunk Policy，2026-10-21 追加决议）
++
++1. **唯一主干**：底座代码（`packages/agent-os` + 底座 `apps/web` + 底座 schema）只有一条演进主线；`orrix-os` 分支与生产发布线（`V3.00.24.20-Beta` 及其后续）不得各自独立升级底座。
++2. **同步方向**：
++   - 生产侧底座热修：合并生产发布后，**5 个工作日内**同步进 `orrix-os`（cherry-pick / merge，冲突以生产修复语义为基准）。
++   - `orrix-os` 底座变更：通过全量门禁后，必须**回迁生产发布线**（cherry-pick / merge，进入下一 release 窗口并逐 SHA 管理员批准）；回迁前不得用于任何客户交付。
++3. **同步门禁**：每次同步必须跑 `typecheck + test + check:boundaries + check:industry-agnostic + check:base-standalone`，并在 `docs/spec/base-sync-log.md` 记录双向同步 commit。
++4. **禁止事项**：禁止在发行版/客户项目中修改底座代码；禁止以「从 orrix-os 复制一份」的方式创建第二主干。
++5. **例外（新定制项目）**：OWNER 明确批准「创建新定制项目」时，允许该项目锁定某一底座版本（`baseVersion` + `osApiVersion`），但必须：
++   - 项目 manifest 声明锁定版本；
++   - 安全修复必须回补（P0 优先）；
++   - 每季度评估是否回归主干。
++6. **Phase 3 升格后**：独立 repo 仍保持同一主干；发行版仓库只消费 `@orrix/agent-os` 发布版本与签名包。生产与 ORRIX OS 的发布节奏由 OWNER 统一批准。
++
  ---
  
 -## 第三章：系统架构
@@ -246,7 +261,7 @@ index 49acbf37..70904fc4 100644
          FLEET["浏览器舰队<br/>vnc / orchestrator / use-svc"]
          SUBS["子服务<br/>research-service / vision-ocr-service"]
          HB["hermes-bridge 记忆桥<br/>🟢 v0.21.0 选点冻结"]
-@@ -98,10 +203,10 @@ flowchart TB
+@@ -98,10 +218,10 @@ flowchart TB
          SRCH["搜索：Tavily → Bing → DuckDuckGo 降级链"]
      end
  
@@ -260,7 +275,7 @@ index 49acbf37..70904fc4 100644
      CHAT --> HK
      GW --> LLMP
      HK --> EC
-@@ -117,68 +222,160 @@ flowchart TB
+@@ -117,68 +237,160 @@ flowchart TB
      SDK --> DB
  ```
  
@@ -324,9 +339,8 @@ index 49acbf37..70904fc4 100644
 +    E-->>C: 事件回传
 +    C->>DB: AuditLog（二阶段）+ 状态收敛
 +    C-->>U: SSE 投影（业务语义摘要）
- ```
- 
--### 3.3 LLM Gateway 降级链（底座强制契约）
++```
++
 +### 3.4 插件包生命周期
 +
 +```mermaid
@@ -344,8 +358,9 @@ index 49acbf37..70904fc4 100644
 +    installed --> deprecated: uninstall（软弃用）
 +    inactive --> deprecated: uninstall
 +    deprecated --> [*]: 数据保留（禁止物理删除）
-+```
-+
+ ```
+ 
+-### 3.3 LLM Gateway 降级链（底座强制契约）
 +### 3.5 LLM Gateway 降级链（底座强制契约）
  
  ```mermaid
@@ -407,10 +422,10 @@ index 49acbf37..70904fc4 100644
 +| 内容工厂 + 营销 | 31 model | 移出 → `content-factory` 包 |
 +| 新增底座 model | **6**（+3 预留） | 见 4.3 |
 +| 迁移基线 | 全新 `0001_orrix_os_init` | 不继承 HermesClaw 的 102 条迁移历史 |
++
++### 4.2 底座 Schema 分组清单（140 model）
  
 -### 4.2 新增与扩展 model（Prisma 片段）
-+### 4.2 底座 Schema 分组清单（140 model）
-+
 +| 域 | 数量 | 代表 model |
 +|---|---|---|
 +| 认证 / 租户 | 13 | Workspace, WorkspaceSettings, WorkspaceMember, User, Account, Session, Secret, ApiKey |
@@ -455,7 +470,7 @@ index 49acbf37..70904fc4 100644
  }
  
  enum PackKeyStatus {
-@@ -187,34 +384,37 @@ enum PackKeyStatus {
+@@ -187,34 +399,37 @@ enum PackKeyStatus {
    compromised
  }
  
@@ -506,7 +521,7 @@ index 49acbf37..70904fc4 100644
  }
  
  enum ProviderHealth {
-@@ -224,150 +424,816 @@ enum ProviderHealth {
+@@ -224,150 +439,830 @@ enum ProviderHealth {
    down
  }
  
@@ -580,10 +595,10 @@ index 49acbf37..70904fc4 100644
  
 -Phase 2 预留（本期只留迁移位，不实现）：`SsoConnection`（OIDC/SAML）、`RoleDefinition`（租户自定义角色）、`ScimToken`。
 +**扩展 `IndustryPackInstallation`**（新增列）：`signedManifestHash`、`signature`、`signingKeyId`、`schemaDeclarations Json?`、`installedTables Json?`、`previousVersion`、`distributionId`。
++
++**Phase 2 预留（本期只留迁移位，不实现）**：`SsoConnection`（OIDC/SAML）、`RoleDefinition`（租户自定义角色）、`ScimToken`、`LicenseEntitlement`（企业授权）。
  
 -### 4.3 混合持久化规则（Q2-C 决议）
-+**Phase 2 预留（本期只留迁移位，不实现）**：`SsoConnection`（OIDC/SAML）、`RoleDefinition`（租户自定义角色）、`ScimToken`、`LicenseEntitlement`（企业授权）。
-+
 +### 4.4 包数据持久化规则（Q2-C 混合）
  
  1. **强 schema 表**：包在 `schemaDeclarations` 中声明少量核心表，安装器生成 `pack_<packId>__<Table>` 前缀表。
@@ -598,8 +613,7 @@ index 49acbf37..70904fc4 100644
 +4. **跨包读**：通过 capability 调用，禁止直接读其他包的表。
 +
 +### 4.5 多租户与隔离（Q2 决议）
- 
--### 4.4 Migration 策略（Q2 决议）
++
 +- Phase 1：**行级隔离**——所有业务表强制 `workspaceId`；服务层边界 + Prisma 查询强制带 `workspaceId`；越权测试入 CI。
 +- Phase 2：多实例高可用（无状态 Web + 调度器租约）；仍未启用多租户 SaaS。
 +- Phase 3：配置化隔离策略（行级 / schema-per-tenant / DB-per-tenant），高合规客户可独立库；压测通过后启用。
@@ -615,10 +629,7 @@ index 49acbf37..70904fc4 100644
 +| 包表 | 包强 schema 表变更 = 包版本升级的一部分，必须携带 `migrationRules` |
 +| 部署 | 交付采用 `prisma migrate deploy`；生产迁移必须备份 + 双人复核 + 恢复演练 |
 +| 种子 | 幂等 upsert；底座 seed 仅最小工作区/管理员；行业 seed 随包 |
- 
--- 底座从**全新 `0001_orrix_os_init`** 起步，不继承 HermesClaw-v3 迁移历史。
--- 交付采用 `prisma migrate deploy`；HermesClaw 现网数据库与本底座**无任何迁移交集**（物理隔离）。
--- 包强 schema 表变更 = 包版本升级的一部分，必须携带 `migrationRules`（沿 CLAUDE.md §6.3）。
++
 +### 4.7 核心 ER 图
 +
 +```mermaid
@@ -644,9 +655,13 @@ index 49acbf37..70904fc4 100644
 +    Workflow ||--o{ ApprovalCheckpoint : gates
 +    Agent ||--o{ SkillBinding : binds
 +```
-+
+ 
+-### 4.4 Migration 策略（Q2 决议）
 +### 4.8 数据保留与删除
-+
+ 
+-- 底座从**全新 `0001_orrix_os_init`** 起步，不继承 HermesClaw-v3 迁移历史。
+-- 交付采用 `prisma migrate deploy`；HermesClaw 现网数据库与本底座**无任何迁移交集**（物理隔离）。
+-- 包强 schema 表变更 = 包版本升级的一部分，必须携带 `migrationRules`（沿 CLAUDE.md §6.3）。
 +- AuditLog：**禁止物理删除**（AGENTS 红线）；保留期默认「永久」，可配置归档导出。
 +- ExecutionEvent / ActionReceipt / WorkflowRun：默认保留 180 天后归档；可审计配置。
 +- 记忆：`MemoryRevision` 版本化保留；压缩只生成新版本，不销毁历史。
@@ -656,19 +671,19 @@ index 49acbf37..70904fc4 100644
  
 -## 第五章：核心 API 契约
 +## 第五章 核心契约设计（API / Server Actions）
-+
-+### 5.1 契约原则
  
 -> 形态约定：核心契约一律 **API Route + Zod schema 单源**（`packages/agent-os/src/event-contracts`），
 -> 延续现有 TanStack Query 消费范式；Server Actions 仅限控制台表单等低风险 UI 场景，**禁止双轨**。
 -> 所有写操作走既有审计范式（顶层 `workspaceId/targetType/targetId` 强关联 + 二阶段审计）。
++### 5.1 契约原则
+ 
+-### 5.1 插件包生命周期（新增）
 +- 契约对象在 `packages/agent-os/src/event-contracts` **单源定义**（Zod + 类型推导）。
 +- 所有外部输入必须校验；所有跨域事件携带 `version`。
 +- 错误一律三段式（`message / reason / nextStep`，CLAUDE §14.4）。
 +- 写操作默认幂等（`Idempotency-Key`）；读操作可缓存。
 +- 外部 API 路径本期**不重命名**（`/api/hermes/*` 等保留）；内部语义可映射到 ORRIX 命名。
- 
--### 5.1 插件包生命周期（新增）
++
 +### 5.2 契约对象与版本
 +
 +| 对象 | 位置 | 版本口径 |
@@ -1045,25 +1060,25 @@ index 49acbf37..70904fc4 100644
 +| medium | ✅ | ⚠️ | 🔒 approval | 🚫 |
 +| high | ⚠️ | 🔒 | 🚫 | 🚫 |
 +| critical | 🔒 | 🚫 | 🚫 | 🚫 |
++
++审批检查点必须回查「approved + 有效期内 + 操作参数未变」，防止时间漂移与租约绕过。
  
 -### 5.3 认证（Q7 决议：Phase 1 保留现状）
-+审批检查点必须回查「approved + 有效期内 + 操作参数未变」，防止时间漂移与租约绕过。
++### 8.5 机密与数据保护
  
 -- 保留：邮箱密码（AuthJS 现状）+ `ApiKey`（企业系统集成）。
 -- Phase 2 追加：`/api/auth/sso/oidc/*`、`/api/auth/sso/saml/*`、`/api/scim/v2/*`、审计导出 `GET /api/admin/audit/export`。
 -- 认证层在底座预留 `AuthProvider` 扩展点（strategy 模式），保证 Phase 2 无破坏性变更。
-+### 8.5 机密与数据保护
- 
--### 5.4 既有核心 API 平移清单（不重写，仅随剥离收敛）
 +- 所有凭证走 `Secret` 表 + `apiKeyRef`；禁止明文入库、禁止写入日志。
 +- 对话输出机密防护（AGENTS §6.7）原文继承；流式输出逐 delta 校验。
 +- 治理文档 / System Prompt / AGENTS 内容禁止进入对话检索与 RAG（防注入）。
 +- 知识库内容与系统指令严格隔离（ADR-039）；租户 ACL 在检索前后一致执行（ADR-038）。
  
+-### 5.4 既有核心 API 平移清单（不重写，仅随剥离收敛）
++### 8.6 供应链安全
+ 
 -`/api/workflow-runs*`、`/api/approvals*`、`/api/rollbacks*`、`/api/brain/*`、`/api/schedules*`、
 -`/api/projects*`、`/api/agents*`、`/api/connectors*`、`/api/models`、`/api/capabilities*`、`/api/cron/*` —— 契约与审计动作不变；`CONTRACT_VERSION` 升 `2.0`（manifest 兼容门禁字段同步更名 `compatibleHermesApi` → `compatibleOsVersion`）。
-+### 8.6 供应链安全
-+
 +- CI 必绿：`gitleaks`（凭据扫描）、`pnpm audit --audit-level=high`、依赖版本 SHA 锁定（Action 与镜像同规则）。
 +- 包：Ed25519 签名 + 依赖白名单 + SBOM（Phase 2）。
 +- 禁止 skip / ignore / eslint-disable 隐藏门禁（AGENTS §10.1）。
@@ -1117,12 +1132,16 @@ index 49acbf37..70904fc4 100644
 +| **Phase 1 底座孵化** | 裸底座可独立启动；三个官方包 + 一个示例包可签名装载；零生产影响 | 全部门禁绿 + 插件回归闭环 + 零生产 diff |
 +| **Phase 2 企业能力** | SSO/SCIM、执行核自持、包迁移自动化、多实例、计量计费 | 企业采购 POC 通过 |
 +| **Phase 3 SaaS 与生态** | 独立 repo 上游化、多租户 SaaS、Pack SDK 开放 | 首个 SaaS 租户 + 首个第三方包 |
-+
-+### 9.2 Phase 1（分支孵化期，对应 B1-B10）
  
 -### Phase 2 — 企业能力
-+| # | 里程碑 | 验收标准 |
-+|---|---|---|
++### 9.2 Phase 1（分支孵化期，对应 B1-B10）
+ 
+ | # | 里程碑 | 验收标准 |
+ |---|---|---|
+-| 2.1 | SSO（OIDC 优先，SAML 随后）+ SCIM + 审计导出 + 租户自定义角色 | Q7 全部诉求闭环 |
+-| 2.2 | **执行核树内接管完成**（OpenClaw 彻底 self-built，血统清单更新） | 执行域零上游镜像依赖；CVE 响应自担流程成文 |
+-| 2.3 | 包强 schema 表 migration 自动化（安装即受控建表/升级/回滚） | 1.7 的人工模板流程废止 |
+-| 2.4 | 计量计费强化（per-seat / per-action，CreditLedger 贯通 ModelUsageRecord） | 企业账单可生成 |
 +| 1.1 | `orrix-os` 分支与 worktree 基线（`c3df63ab`） | 分支存在；`main`/`V3.00.24.20-Beta` 零 diff；CI 在分支可跑 |
 +| 1.2 | 边界矩阵落地 + 行业代码/资产迁出 | `grep "foreign-trade\|inquiry\|quotation"` 底座生产代码为 0（包目录/测试除外）；`check:industry-agnostic` 绿 |
 +| 1.3 | Schema 拆分 + 全新 `0001_orrix_os_init` + 6 个新 model | 空库 `migrate deploy` 成功；140 底座 model 可生成；`prisma migrate status` 无 drift |
@@ -1133,23 +1152,20 @@ index 49acbf37..70904fc4 100644
 +| 1.8 | 品牌中性化 + 治理宪法重写 + 文档债务修正 | UI 无 HermesClaw 文案；AGENTS/README 映射评审通过（附录 C 清零） |
 +| 1.9 | 官方包拆分：foreign-trade / content-factory / industry-intelligence + 签名 | 三个包各自 manifest 过验签并可装载 |
 +| 1.10 | **插件回归验收**：裸底座 → 安装 foreign-trade → 询盘/报价/工作流闭环 | 即插即用样板成立；DoD 全绿；零生产影响复核 |
++| 1.11 | 底座双线同步机制落地（Base Sync 脚本 + 同步日志） | 生产热修 → `orrix-os` → 生产回迁演练一次通过；同步记录可审计 |
 +
 +### 9.3 Phase 2（企业能力）
  
- | # | 里程碑 | 验收标准 |
- |---|---|---|
--| 2.1 | SSO（OIDC 优先，SAML 随后）+ SCIM + 审计导出 + 租户自定义角色 | Q7 全部诉求闭环 |
--| 2.2 | **执行核树内接管完成**（OpenClaw 彻底 self-built，血统清单更新） | 执行域零上游镜像依赖；CVE 响应自担流程成文 |
--| 2.3 | 包强 schema 表 migration 自动化（安装即受控建表/升级/回滚） | 1.7 的人工模板流程废止 |
--| 2.4 | 计量计费强化（per-seat / per-action，CreditLedger 贯通 ModelUsageRecord） | 企业账单可生成 |
+-### Phase 3 — SaaS 化与生态（Q5 终局）
++| # | 里程碑 | 验收标准 |
++|---|---|---|
 +| 2.1 | SSO OIDC（优先）→ SAML + SCIM + 审计导出 + 租户自定义角色 | 企业 IdP 登录闭环；审计导出可用 |
 +| 2.2 | 执行核树内接管（OpenClaw self-built） | 执行域零上游镜像依赖；血统清单更新 + HEP 记录 |
 +| 2.3 | 包强 schema 迁移自动化 | 安装即受控建表/升级/回滚；人工模板流程废止 |
 +| 2.4 | 计量计费强化（seat/action）+ `LicenseEntitlement` | 账单可生成；授权到期行为可验证 |
 +| 2.5 | 多实例高可用（无状态 Web + 调度租约 + Outbox 消费者） | 双实例故障切换测试通过 |
 +| 2.6 | 合规包（审计保留/数据驻留/等保/SOC2 材料） | 客户采购问卷可回答 |
- 
--### Phase 3 — SaaS 化与生态（Q5 终局）
++
 +### 9.4 Phase 3（SaaS 与生态）
  
  | # | 里程碑 | 验收标准 |
@@ -1261,6 +1277,17 @@ index 49acbf37..70904fc4 100644
 +- 推送 `orrix-os` 分支到 `fenychin/hermesclaw-platform`（或 OWNER 指定的新仓库），创建 **Draft PR** 指向 `orrix-os` 自身或独立 PR（不合并 main）。
 +- 建议启用分支保护：禁 force push、禁直接 push、必需 CI 全绿、必需 review。
 +- 本机无 `gh` CLI；推送前需 OWNER 确认凭据与网络权限。
++
++### 10.7 双线同步流程（Base Sync）
++
++| 场景 | 动作 | 门禁 |
++|---|---|---|
++| 生产发布线出现底座热修 | 合并 / cherry-pick 进 `orrix-os`，写入 `docs/spec/base-sync-log.md` | 5 个工作日内；全量门禁 |
++| `orrix-os` 完成底座批次（B2-B8） | 回迁生产发布线（下一 release 窗口），逐 SHA 管理员批准 | G3 + G4 |
++| 同步冲突 | 以生产修复语义为基准，`orrix-os` 侧补齐测试 | 双线测试绿 |
++| 新定制项目 | OWNER 批准后锁定 `baseVersion`，安全修复必须回补 | 项目 manifest + 季度评估 |
++
++> 当前状态（B2）：`orrix-os` 的契约变更尚未回迁生产；回迁动作在 B8 之后、G4 推送前由 OWNER 批准执行。
  
  ---
  
@@ -1284,6 +1311,7 @@ index 49acbf37..70904fc4 100644
 +| R8 | 并行写者冲突 | 中 | 中 | 单写者 + worktree 隔离 |
 +| R9 | 官方包拆分工作量被低估（内容工厂 22k 行） | 中 | 高 | 按包分批验收，必要时延后 content-factory 上线 |
 +| R10 | Phase 1 单实例无法满足客户高可用要求 | 低 | 中 | 明确 Phase 1 边界；HA 放 Phase 2 |
++| R11 | 底座双线漂移（生产与 ORRIX OS 各自升级） | 中 | 高 | 单底座主干策略（2.6）+ 同步日志 + 回迁门禁 |
 +
 +### 11.2 开放问题（不阻塞 SPEC 批准，Phase 1 内裁定）
 +
@@ -1333,6 +1361,7 @@ index 49acbf37..70904fc4 100644
 +| Q6 | 升级兼容与上游血统 | Pack API semver + N-1；本期 OpenClaw 契约锁定不接管（Phase 2 接管）；hermes-agent v0.21.0 选点冻结保留；**`compatibleOsVersion` 新写 + `compatibleHermesApi` 双读，外部 API 路径不动，破坏性更名 Phase 2 单独审批** |
 +| Q7 | 开箱与身份合规 | 裸底座 = 控制台 + 对话 + 审计 + 插件运行时 + 通用能力；Provider 全兼容、真实联调 3 条；Phase 1 认证现状 + 扩展点，SSO/SCIM/审计导出 Phase 2 |
 +| Q8 | 仓库拓扑与零生产影响 | 同仓 `orrix-os` 分支孵化（后续升格独立 repo）；基线 `origin/V3.00.24.20-Beta` + worktree；Draft PR 禁合并；不部署 |
++| Q9（追加，2026-10-21） | 底座升级一致性 | **单底座主干**：ORRIX OS 与生产环境底座同源同步升级，禁止两线独立升级；仅 OWNER 明确要求的新定制项目可锁定底座版本，且安全修复必须回补（见 2.6 / 10.7） |
 +
 +**流程确认**：原 `SPEC.md` 来自另一路 AI，作为候选输入保留于 `docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`；本文件为 v0.2 优化版，diff 见 `docs/spec/SPEC-v0.2.diff`。
 +
