@@ -51,17 +51,18 @@ function readErrorField(err: unknown, field: "name" | "message" | "code"): strin
 }
 
 async function loadStreamdownRendererWithRetry() {
+  // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)。
+  // 用 resolve 哨兵而非 reject：组件/测试卸载后定时器才到期时不会产生 unhandled rejection。
+  const CHUNK_TIMEOUT = Symbol("streamdown-chunk-timeout");
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)
-    const mod = await Promise.race([
-      import("./streamdown-renderer"),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error("Loading chunk timeout (streamdown-renderer)")),
-          CHUNK_LOAD_TIMEOUT_MS,
-        ),
-      ),
-    ]);
+    const timeoutPromise = new Promise<typeof CHUNK_TIMEOUT>((resolve) => {
+      timer = setTimeout(() => resolve(CHUNK_TIMEOUT), CHUNK_LOAD_TIMEOUT_MS);
+    });
+    const mod = await Promise.race([import("./streamdown-renderer"), timeoutPromise]);
+    if (mod === CHUNK_TIMEOUT) {
+      throw new Error("Loading chunk timeout (streamdown-renderer)");
+    }
     chunkLoadRetryCount = 0; // 成功后重置计数
     return { default: mod.StreamdownRenderer };
   } catch (err) {
@@ -93,6 +94,8 @@ async function loadStreamdownRendererWithRetry() {
       retries: chunkLoadRetryCount,
     });
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

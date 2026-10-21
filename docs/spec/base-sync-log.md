@@ -149,3 +149,12 @@
 - 说明：outbox 批量消费者（cron/worker）在 B9 接入调度；死信处置入口可在 B9/B10 控制台暴露。
 
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。
+
+## B9 未回迁项（全量验收）
+
+- 新增：`docs/verification/B9-verification-report.md`（范围/命令/结果/失败定性/复现）
+- 修复：`components/common/markdown-renderer.tsx` chunk 超时改为 resolve 哨兵 + `finally` 清理（消除 7 个 unhandled rejection）
+- 修复：`lib/server/pack-signing-service.ts` 验签对不可读 manifest 降级（B5 回归，恢复 loader 49 用例）
+- 收敛过期测试：`command-palette`（舆情入口已下线）、`execution-event-bus-routing`（intel service 已迁出）、`agent-update-schema`（bindConnectors 已下架）、`p1-7`（空 capabilities 契约放行）、`llm-provider-multimodal`（stub provider key）、`channels-route`（node 环境）
+- 环境：`orrix_test` 使用 `prisma db push` 同步 B4 基线（生产用 `migrate deploy`）；跨租户 e2e 需 `DATABASE_URL_TEST`
+- 验收结果：agent-os 104 files / 1,788 tests；apps/web 435 files / 5,142 tests（5,141 passed / 1 skipped / 0 failed）；packs:e2e / packs:e2e:content / gates / build 全绿

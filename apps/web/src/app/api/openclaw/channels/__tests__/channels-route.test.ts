@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * /api/openclaw/channels 系列路由 单元测试
  *

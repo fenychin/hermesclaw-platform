@@ -222,7 +222,19 @@
 | 安装接线 | ✅ | 安装成功 best-effort 投递 `pack.installed` outbox 事件（Http 幂等 replay 不会重复投递；outbox 不可用不阻断安装） |
 | 验证 | ✅ | `apps/web` tsc 0；`next build` 成功；pack-boundary / brand / app industry-agnostic 全绿；pack loader / 签名 / 场景包测试通过（已知 p1-7 基线断言除外） |
 
-**B9（下一步）**：全量验收 —— 单元/集成/真实 PG e2e/安全与边界/品牌/安装-升级-回滚路径全量复跑并归档报告；B10 GitHub Draft PR。
+**B9 进度快照（2026-10-21，已完成：全量验收绿灯）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| agent-os 全量 | ✅ | 104 files / 1,788 tests 全绿 |
+| apps/web 全量（真实 PG） | ✅ | **435 files / 5,142 tests：5,141 passed / 1 skipped / 0 failed / 0 errors** |
+| 真实 PG e2e | ✅ | `packs:e2e`（foreign-trade）+ `packs:e2e:content`（写链路）均通过 |
+| 静态门禁 | ✅ | tsc 0、boundaries、industry-agnostic（packages + app strict 0/822）、base-standalone、pack-boundary（57 文件）、brand（UI+文档）、packs:typecheck、prisma validate 全绿 |
+| 构建 | ✅ | `next build` 成功 |
+| 验收中修复 | ✅ | 测试库 schema 与 B4 基线同步；6 类过期测试收敛（command-palette / execution-event-bus / agent-update-schema / p1-7 / llm-multimodal / channels-route）；`markdown-renderer` 超时 unhandled rejection 修复；B5 验签回归修复 |
+| 报告 | ✅ | [docs/verification/B9-verification-report.md](../verification/B9-verification-report.md)（范围/命令/结果/失败定性/复现） |
+
+**B10（下一步）**：GitHub Draft PR（orrix-os → main），附验收报告与迁移/包/网关说明。
 
 ### B3.3 industry-intelligence 包
 
