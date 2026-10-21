@@ -927,75 +927,33 @@ async function rejectSkillBindingByApproval(
 }
 
 /**
- * M2-B: 审批落决后同步 Brief 裁决状态（targetKind=brief）。
+ * M2-B / M4：Brief/PublishTask 裁决状态同步属于 content-factory 行业包
+ * （ORRIX OS B3.2c 起移出底座）。
  *
- * - 仅作用于 inputSnapshot.targetKind === 'brief' 且含 briefId 的 checkpoint
- * - approved → brief.status='approved'（保留）；rejected → brief.status='rejected'（驳回）
- * - 状态同步复用 content-factory 的 applyBriefDecision（幂等：同决返回 / 异决 409）
- * - 0 个命中是合法的（审批流可能与 Brief 无关）
- * - 任何错误不阻断审批主流程（仅 warn 日志；decideBriefViaApproval 有补偿兜底）
+ * 底座不再直接 import 行业包服务实现；发行版通过 pack operation / 宿主扩展钩子
+ * 完成落决后的业务状态同步。此处保留调用点兼容（no-op，不阻断审批主流程）。
  */
 async function syncBriefDecisionByApproval(
   checkpointId: string,
   decidedBy: string,
   decision: 'approved' | 'rejected',
 ): Promise<void> {
-  try {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId },
-      select: { workspaceId: true, inputSnapshot: true },
-    });
-    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
-    if (!checkpoint || inputSnapshot?.targetKind !== 'brief') return;
-    const briefId = inputSnapshot.briefId;
-    if (typeof briefId !== 'string' || briefId.length === 0) return;
-
-    const { applyBriefDecision } = await import('./content-factory/brief-service');
-    await applyBriefDecision(checkpoint.workspaceId, briefId, decision);
-  } catch (err) {
-    console.warn('[approval] syncBriefDecisionByApproval failed (non-blocking)', {
-      checkpointId,
-      decidedBy,
-      decision,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  void checkpointId;
+  void decidedBy;
+  void decision;
 }
 
 /**
- * M4: 审批落决后同步 PublishTask 发布审核状态（targetKind=publish）。
- *
- * - 仅作用于 inputSnapshot.targetKind === 'publish' 且含 publishTaskId 的 checkpoint
- * - approved → task.status='READY'（可排期）；rejected → 'CANCELLED'；changes_requested → 回退 'DRAFT'
- * - 状态同步复用 content-factory 的 applyPublishDecision（幂等：同决返回 / 非法流转 400）
- * - 0 个命中是合法的（审批流可能与 PublishTask 无关）
- * - 任何错误不阻断审批主流程（仅 warn 日志；decidePublishViaApproval 有补偿兜底）
+ * 同上：PublishTask 发布审核状态同步已随 content-factory 迁出底座（no-op 保留调用点）。
  */
 async function syncPublishDecisionByApproval(
   checkpointId: string,
   decidedBy: string,
   decision: 'approved' | 'rejected' | 'changes_requested',
 ): Promise<void> {
-  try {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId },
-      select: { workspaceId: true, inputSnapshot: true },
-    });
-    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
-    if (!checkpoint || inputSnapshot?.targetKind !== 'publish') return;
-    const publishTaskId = inputSnapshot.publishTaskId;
-    if (typeof publishTaskId !== 'string' || publishTaskId.length === 0) return;
-
-    const { applyPublishDecision } = await import('./content-factory/publish-service');
-    await applyPublishDecision(checkpoint.workspaceId, publishTaskId, decision, decidedBy);
-  } catch (err) {
-    console.warn('[approval] syncPublishDecisionByApproval failed (non-blocking)', {
-      checkpointId,
-      decidedBy,
-      decision,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  void checkpointId;
+  void decidedBy;
+  void decision;
 }
 
 /**

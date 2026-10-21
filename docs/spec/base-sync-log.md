@@ -59,4 +59,11 @@
 - 新增：`apps/web/scripts/content-factory-pack-e2e.ts`；`.gitignore` 增加 `industry-packs/*/dist/`
 - 说明：包 `dist/` 为构建产物（gitignore），生产发布时随包分发或安装期构建。
 
+## B3.2c-1 未回迁项（底座删除 content-factory / growth 全域）
+
+- 删除：269 个 tracked 文件（服务层 / API 路由 / UI / seeds / 诊断脚本 / 跨域测试；明细见 `docs/spec/b3-migration-matrix.md` B3.2c-1 快照）；发行版代码保留在 HermesClaw 主线
+- 新增：`apps/web/src/lib/server/pack-contract-types.ts`（发布连接器所需类型级收敛点，零运行时耦合）
+- 修改：`approval.ts`（Brief/Publish 裁决同步 no-op 保留调用点）、3 个发布连接器 import、`pack-runtime-service`（跨包 growth 模块改走 `loadPackSrcModule`）、`prisma/seed.ts`、`.ui-lint-allowlist.json`
+- 说明：底座不再包含任何 content-factory/growth 的 UI、API 路由或服务实现；包能力经 `/api/pack-runtime/content-factory/*` 提供。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

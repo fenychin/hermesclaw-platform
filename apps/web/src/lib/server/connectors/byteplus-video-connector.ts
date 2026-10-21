@@ -7,7 +7,7 @@
  *
  * 域：apps/web 集成层（OpenClaw 执行域投影）。返回任务 ID + 轮询状态。
  */
-import type { DistributionMode } from "../growth/pack-contract-types"
+import type { DistributionMode } from "../pack-contract-types"
 
 export interface BytePlusGenerateResult {
   outcome: "success" | "failure"

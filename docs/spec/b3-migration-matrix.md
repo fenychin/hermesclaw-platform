@@ -114,7 +114,17 @@
 | foreign-trade 回归 | ✅ | `packs:e2e` 在 dist runtime 下仍全绿 |
 | 门禁 | ✅ | `packs:build` 0 error；`packs:typecheck` 0 error；agent-os 1,854 用例绿；apps/web tsc 0；industry-agnostic 176 文件 0 命中；三域边界 0 error |
 
-**B3.2b 尾项（B3.2c 一并处理）**：`api/cron/growth-metrics-sync` 改为 pack operation 调度；4 个 TS seed（`seed-content-factory*.ts` / `seed-growth.ts`）迁移为包 SQL seed；写类 operation 扩展（brief/script/publish 生成链路）。
+**B3.2c-1 进度快照（2026-10-21，已完成：底座删除 content-factory / growth 全域）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 删除文件 | ✅ | **269 个 tracked 文件**：服务层 68 生产文件 + 测试、API 路由（`api/growth` 63 + `api/content-factory` 13 + 3 条 cron）、UI（`(workspace)/growth` 31、`components/studio`、`components/content-factory`、`components/growth`）、4 个 TS seed、3 个诊断脚本、2 个跨域测试 |
+| 残耦修复 | ✅ | `approval.ts` 的 Brief/Publish 裁决同步改 no-op（保留调用点，业务同步归发行版）；3 个发布连接器改 import 底座 `lib/server/pack-contract-types.ts`（仅类型 re-export）；`pack-runtime-service` 跨包 growth 模块改 `loadPackSrcModule("foreign-trade", …)`；`prisma/seed.ts` 移除行业种子块 |
+| 门禁 | ✅ | `apps/web` tsc **0 error**；`next build` **成功**（路由清单已无 `/growth`）；`packs:typecheck` 0；pack 测试 12/12；industry-agnostic / base-standalone / 三域边界全绿 |
+| 回归 | ✅ | `packs:e2e:content`（写链路）+ `packs:e2e`（foreign-trade）在删除后均通过 |
+| 保留项 | ⏳ | 底座 `prisma/schema.prisma` 中 36 个 content-factory model 暂留（B3.2c-2 删）；导航 `/growth` 链接与 Console 化（B3.5）；cron/seed 完整包化在发行版 |
+
+**B3.2c-2（下一步）**：删除底座 Prisma 中 36 个 content-factory model + `prisma/migrations` 中对应行业迁移（改为 ORRIX 基线）；删除 foreign-trade 的 3 model / industry-intelligence 的 1 model（B3.3/B3.4 交接）；清理 dashboard/brain 中引用行业数据的残留面板；扩展 industry-agnostic 检查到 apps/web。
 
 ### B3.3 industry-intelligence 包
 

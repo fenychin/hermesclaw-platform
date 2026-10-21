@@ -36,12 +36,6 @@ import yaml from "yaml"
 import { ZipArchive } from "archiver"
 import { createApprovalCheckpoint, decideApprovalCheckpoint } from "./approval"
 import { checkBudget } from "@foreign-trade/growth-content"
-import {
-  loadGrowthContent,
-  loadGrowthLogic,
-  loadGrowthSchemas,
-} from "./growth/pack-modules"
-import { notifyPublishReviewCreated } from "./content-factory/notify-publish-review"
 
 type ApiErrorCode = ApiError["code"]
 
@@ -109,6 +103,11 @@ async function loadPackDb(packId: string): Promise<unknown> {
       { cause: error },
     )
   }
+}
+
+/** 跨包只读模块加载（foreign-trade 包提供 growth-content/logic/schemas 运行时能力）。 */
+async function loadForeignTradeModule(modulePath: string): Promise<Record<string, unknown>> {
+  return (await loadPackSrcModule("foreign-trade", modulePath)) as Record<string, unknown>
 }
 
 function createRuntimeServices(params: {
@@ -221,12 +220,11 @@ export async function invokePackOperation(
     yaml,
     ZipArchive,
     checkBudget,
-    loadGrowthContent,
-    loadGrowthLogic,
-    loadGrowthSchemas,
+    loadGrowthContent: () => loadForeignTradeModule("growth-content"),
+    loadGrowthLogic: () => loadForeignTradeModule("growth-logic"),
+    loadGrowthSchemas: () => loadForeignTradeModule("growth-schemas"),
     createApprovalCheckpoint,
     decideApprovalCheckpoint,
-    notifyPublishReviewCreated,
     audit: (input: unknown) => writeAuditLog(input as Parameters<typeof writeAuditLog>[0]),
     storeReceipt,
     verifyReceiptHash,
