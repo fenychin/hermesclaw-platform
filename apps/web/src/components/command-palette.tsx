@@ -46,8 +46,6 @@ const COMMANDS: CommandItem[] = [
 
   { id: "approvals", label: "查看审批", group: "审批与事件", href: "/approvals", icon: Bell },
 
-  { id: "intel", label: "行业舆情", group: "高级视图", href: "/industry-intelligence", icon: Globe },
-
   { id: "audit", label: "审计日志", group: "治理", href: "/settings/system?section=audit", icon: Shield },
   { id: "harness", label: "Harness 治理", group: "治理", href: "/settings/harness-governance", icon: GitBranch },
   { id: "packs", label: "行业包管理", group: "治理", href: "/industry-packs", icon: PackageOpen },

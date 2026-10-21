@@ -83,7 +83,6 @@ export const ModelName = {
   ExecutionProposal: 'ExecutionProposal',
   ExecutionProposalEvent: 'ExecutionProposalEvent',
   ExecutionProposalEvidenceLink: 'ExecutionProposalEvidenceLink',
-  MarketIntelligence: 'MarketIntelligence',
   EvolutionLog: 'EvolutionLog',
   ToolRegistry: 'ToolRegistry',
   ToolGrant: 'ToolGrant',
@@ -875,23 +874,6 @@ export const ExecutionProposalEvidenceLinkScalarFieldEnum = {
 } as const
 
 export type ExecutionProposalEvidenceLinkScalarFieldEnum = (typeof ExecutionProposalEvidenceLinkScalarFieldEnum)[keyof typeof ExecutionProposalEvidenceLinkScalarFieldEnum]
-
-
-export const MarketIntelligenceScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  type: 'type',
-  title: 'title',
-  summary: 'summary',
-  source: 'source',
-  credibility: 'credibility',
-  impactLevel: 'impactLevel',
-  suggestedAction: 'suggestedAction',
-  publishedAt: 'publishedAt',
-  createdAt: 'createdAt'
-} as const
-
-export type MarketIntelligenceScalarFieldEnum = (typeof MarketIntelligenceScalarFieldEnum)[keyof typeof MarketIntelligenceScalarFieldEnum]
 
 
 export const EvolutionLogScalarFieldEnum = {

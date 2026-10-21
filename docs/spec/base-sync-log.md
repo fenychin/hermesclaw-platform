@@ -81,4 +81,13 @@
 - 修改：`api/connectors/email/sync`（仅 IMAP 拉取）、`api/dashboard/silence-alerts`（空契约）、`report-service`（询盘指标 0 值）、`workflow/data-write-executor`（Inquiry 写入移交行业包）
 - 说明：foreign-trade 数据能力经 `industry-packs/foreign-trade`（独立 schema/client）提供；底座不含行业数据模型。
 
+## B3.3 未回迁项（industry-intelligence 包）
+
+- 新增：`industry-packs/industry-intelligence/`（manifest v1.0.0 / 1 表 schemaDeclarations / `intel.list` operation / runtime / DDL 4 语句 / demo seed）、`prisma/packs/industry-intelligence.prisma`、`apps/web/src/test/pack-intelligence-server.test.ts`
+- 删除：底座 intel 域约 51 个 tracked 文件（情报中心 UI/views、API 路由、SSE/event-bus/store/hooks/components、sandbox/agent-runtime、1 个 seed、2 个 intel 测试）
+- 删除：`packages/agent-os` intel 契约（`industry-intel-snapshot.ts`、`intel-sse-events.ts`、fixtures、adapter `intel-stream`/`intel-mock-generator` 及导出）
+- 修改：`prisma/schema.prisma` 删除 `MarketIntelligence`（143 → 142 model，B3.3 最终形态）；底座 client 重生成
+- 修改：dashboard（intel 面板/心跳/活动流）、`stores/trade-store`、`report-service`、`command-palette`、industry-pack 路由（移除 heartbeat 调度依赖）、agent-os 导出清理
+- 说明：intel UI/SSE/沙盘归发行版层（D-B3-01）；底座保留通用 Console/runtime，行业情报经 `pack-runtime` operation 提供。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

@@ -51,7 +51,7 @@ export type {
   DiscordCredentials,
 } from './channel'
 
-// Event Stream — 事件发射器 + 执行总线 + Intel SSE 流 + Mock 发生器
+// Event Stream — 事件发射器 + 执行总线
 // v3.44.11-dev：从 4 个顶层文件重组为 event-stream/ 子目录
 export {
   emitEvent,
@@ -67,24 +67,11 @@ export {
   subscribeExecutionEvents,
   emitBusEvent,
   dispatchTask,
-  // Intel SSE 事件流
-  subscribeIntelStream,
-  unsubscribeIntelStream,
-  getIntelSubscriberCount,
-  emitIntelEvent,
-  sendIntelHeartbeat,
-  sendFlowTickCompensation,
-  getRecentFlowTicks,
-  // Intel SSE Mock 事件发生器（仅开发/测试）
-  startIntelMockGenerator,
-  stopIntelMockGenerator,
-  isIntelMockRunning,
 } from './event-stream'
 export type {
   EventPublisher,
   EventSubscriptionFilter,
   ExecutorCallback,
-  IntelStreamFilter,
 } from './event-stream'
 
 // Tavily Web Search 适配器（全网真实搜索数据采集）

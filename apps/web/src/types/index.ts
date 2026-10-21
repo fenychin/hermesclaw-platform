@@ -91,7 +91,6 @@ export {
 export type {
   Inquiry,
   InquiryPriority,
-  MarketIntelligence,
   IntelligenceType,
   ImpactLevel,
   Quotation,

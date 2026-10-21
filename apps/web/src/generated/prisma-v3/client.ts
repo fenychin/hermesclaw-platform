@@ -215,11 +215,6 @@ export type ExecutionProposalEvent = Prisma.ExecutionProposalEventModel
  */
 export type ExecutionProposalEvidenceLink = Prisma.ExecutionProposalEvidenceLinkModel
 /**
- * Model MarketIntelligence
- * 
- */
-export type MarketIntelligence = Prisma.MarketIntelligenceModel
-/**
  * Model EvolutionLog
  * 
  */

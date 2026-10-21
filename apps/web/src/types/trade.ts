@@ -19,18 +19,6 @@ export interface Inquiry {
   replied: boolean
 }
 
-export interface MarketIntelligence {
-  id: string
-  type: IntelligenceType
-  title: string
-  summary: string
-  source: string
-  credibility: number
-  impactLevel: ImpactLevel
-  suggestedAction: string
-  publishedAt: string
-}
-
 export interface Quotation {
   id: string
   projectId: string

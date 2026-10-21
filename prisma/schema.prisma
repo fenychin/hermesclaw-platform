@@ -66,7 +66,6 @@ model Workspace {
   conversations             Conversation[]
   conversationMessages      ConversationMessage[]
   auditLogs                 AuditLog[]
-  marketIntelligences       MarketIntelligence[]
   evolutionLogs             EvolutionLog[]
   toolRegistries            ToolRegistry[]
   toolGrants                ToolGrant[]
@@ -1149,24 +1148,6 @@ model ExecutionProposalEvidenceLink {
 // ============================================================
 // 市场情报
 // ============================================================
-model MarketIntelligence {
-  id              String    @id
-  workspaceId     String
-  workspace       Workspace @relation(fields: [workspaceId], references: [id])
-  type            String // currency | tariff | competitor | market | logistics
-  title           String
-  summary         String
-  source          String
-  credibility     Float     @default(0.9)
-  impactLevel     String    @default("mid") // high | mid | low
-  suggestedAction String
-  publishedAt     DateTime
-  createdAt       DateTime  @default(now())
-
-  @@index([workspaceId])
-  @@index([workspaceId, publishedAt])
-}
-
 // ============================================================
 // 汇率监测（外贸首页汇率卡片数据源；由连接器/定时任务同步刷新）
 // ============================================================

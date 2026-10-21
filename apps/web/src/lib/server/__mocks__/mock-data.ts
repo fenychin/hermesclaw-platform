@@ -25,7 +25,6 @@ import type {
   Skill,
   HarnessProposal,
   Inquiry,
-  MarketIntelligence,
   Quotation,
 } from '@/types'
 import { ProposalTriggerReason } from '@orrix/agent-os/event-contracts'
@@ -931,100 +930,6 @@ export const mockInquiries: Inquiry[] = [
 
 // ============================================================
 // 市场情报 Market Intelligence（8 条）
-// ============================================================
-export const mockIntelligence: MarketIntelligence[] = [
-  {
-    id: 'intel-001',
-    type: 'currency',
-    title: '美元兑人民币汇率突破 7.25，创年内新高',
-    summary: '6 月 6 日在岸人民币兑美元收报 7.2513，较月初上升 0.8%。美联储 6 月加息预期升温推动美元走强。对出口企业有利，但需关注进口原材料成本上升。',
-    source: '中国外汇交易中心',
-    credibility: 0.99,
-    impactLevel: 'high',
-    suggestedAction: '锁定近期美元订单汇率，调整非美货币报价基准，关注欧元/人民币交叉汇率联动',
-    publishedAt: '2026-06-06T07:00:00Z',
-  },
-  {
-    id: 'intel-002',
-    type: 'tariff',
-    title: '欧盟拟对部分中国 LED 产品加征临时反补贴税',
-    summary: '欧盟委员会 6 月 5 日启动对中国 LED 照明产品的反补贴调查，涉及功率 50W-300W 的户外灯具，可能加征 15%-25% 的临时关税，调查期预计 6-9 个月。',
-    source: '欧盟官方公报',
-    credibility: 0.95,
-    impactLevel: 'high',
-    suggestedAction: '评估受影响产品比例，加速订单出货窗口期，调研东南亚转口可行性，准备应诉材料',
-    publishedAt: '2026-06-05T16:00:00Z',
-  },
-  {
-    id: 'intel-003',
-    type: 'competitor',
-    title: 'Aqara 宣布进入欧洲智能照明市场',
-    summary: '小米生态链品牌 Aqara 在 6 月 IFA 预热发布会上宣布将于 Q3 大规模进入欧洲智能照明市场，首批覆盖德法英三国，定价区间 €29-€89，与我们的智能家居产品线直接竞争。',
-    source: 'IFA 官方新闻 + Aqara 官网',
-    credibility: 0.97,
-    impactLevel: 'high',
-    suggestedAction: '加速智能照明差异化功能开发（场景联动 + 语音控制），提前锁定核心渠道代理商',
-    publishedAt: '2026-06-04T10:00:00Z',
-  },
-  {
-    id: 'intel-004',
-    type: 'market',
-    title: '全球户外照明市场预计 2026 年增长 12%',
-    summary: '据 Grand View Research 6 月报告，全球户外照明市场规模预计 2026 年达 $185 亿，年增长率 12%。主要驱动力：城市亮化工程、智能路灯替换需求、家用庭院灯光消费升级。北美和欧洲占比超 60%。',
-    source: 'Grand View Research',
-    credibility: 0.91,
-    impactLevel: 'mid',
-    suggestedAction: '加大户外灯具产品线投入，重点关注北美智能路灯和欧洲庭院装饰灯细分市场',
-    publishedAt: '2026-06-03T08:00:00Z',
-  },
-  {
-    id: 'intel-005',
-    type: 'logistics',
-    title: '上海至汉堡海运即期运价回升至 $2,800/FEU',
-    summary: '6 月第一周上海出口集装箱运价指数（SCFI）欧洲线报 $2,800/FEU，环比上升 15%。地中海航运（MSC）宣布 7 月 1 日起加收旺季附加费（PSS）$400/FEU。舱位紧张预计持续至 Q3。',
-    source: '上海航运交易所 + MSC 公告',
-    credibility: 0.98,
-    impactLevel: 'mid',
-    suggestedAction: '提前预订 Q3 舱位锁定当前运价，评估中欧班列替代方案成本，更新 CIF 报价中海运费预算',
-    publishedAt: '2026-06-05T09:00:00Z',
-  },
-  {
-    id: 'intel-006',
-    type: 'market',
-    title: '日本家居收纳市场偏好向环保材质快速转型',
-    summary: '日本经济产业省 6 月发布《可持续消费趋势报告》，显示 67% 的日本消费者愿为环保材质家居用品支付 15% 以上溢价。竹纤维、再生塑料、可降解材料成为新宠。',
-    source: '日本经济产业省报告',
-    credibility: 0.93,
-    impactLevel: 'mid',
-    suggestedAction: '评估 Sakura 项目的材质替代方案，探索竹纤维收纳产品研发可行性，更新日本市场产品策略',
-    publishedAt: '2026-06-02T08:00:00Z',
-  },
-  {
-    id: 'intel-007',
-    type: 'competitor',
-    title: '印度 LED 照明出口增长 35%，挤占中低端市场份额',
-    summary: '印度商工部数据显示 2026 年 Q1 LED 照明出口同比增长 35%，主要覆盖中东、非洲和东南亚中低端市场。印度产品价格比中国同类低 15%-20%，但在高端认证产品线上竞争力仍有限。',
-    source: '印度商工部 + LEDinside 行业分析',
-    credibility: 0.88,
-    impactLevel: 'mid',
-    suggestedAction: '聚焦中高端认证产品线差异化竞争，关注中东市场份额变化，评估印度供应链合作可能性',
-    publishedAt: '2026-06-01T14:00:00Z',
-  },
-  {
-    id: 'intel-008',
-    type: 'tariff',
-    title: '英国 UKCA 标识强制执行再推迟至 2027 年',
-    summary: '英国商业贸易部 6 月 3 日宣布 UKCA 标识强制执行日期再次推迟至 2027 年 1 月 1 日，过渡期内继续接受 CE 标识。此举为出口英国的企业争取了额外缓冲时间。',
-    source: '英国商业贸易部公告',
-    credibility: 0.99,
-    impactLevel: 'low',
-    suggestedAction: '利用缓冲期有序推进 UKCA 认证，优先处理高销量 SKU，无需紧急切换标识方案',
-    publishedAt: '2026-06-03T12:00:00Z',
-  },
-]
-
-// ============================================================
-// 报价 Quotations（5 条，跨不同项目）
 // ============================================================
 export const mockQuotations: Quotation[] = [
   {

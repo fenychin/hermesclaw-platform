@@ -1,0 +1,60 @@
+# ORRIX OS — industry-intelligence 官方包（行业情报中心）
+# B3.3：MarketIntelligence 数据层 + intel.list 只读 operation 迁入；
+# 情报 UI/SSE/沙盘资产归发行版（D-B3-01）。
+packId: industry-intelligence
+id: industry-intelligence
+name: 行业情报中心包
+version: 1.0.0
+industry: intelligence
+description: 行业情报聚合与情报中心数据服务（市场情报、信号、态势快照）。
+author: ORRIX Team
+compatibleHermesApi:
+  min: "0.12.0"
+  max: "4.0.0"
+compatibleOsVersion:
+  min: "0.12.0"
+  max: "4.0.0"
+compatibleRuntimeApi:
+  min: "0.12.0"
+  max: "4.0.0"
+directories:
+  agents: false
+  workflows: false
+  skills: false
+  knowledge: false
+  connectors: false
+  schemas: true
+  dashboards: false
+  evalRules: false
+  prompts: false
+criticalActionTypes: []
+runtimeModules: []
+operations:
+  - operation: intel.list
+    method: GET
+    description: 市场情报列表
+    automationLevel: L1
+    riskLevel: low
+languages:
+  - zh-CN
+status: draft
+createdAt: "2026-10-21T00:00:00.000Z"
+updatedAt: "2026-10-21T00:00:00.000Z"
+version_field: "1.4.0"
+migrationRules: []
+
+# 包强 schema 表声明（安装器据此建表）
+schemaDeclarations:
+  - table: market_intelligence
+    columns:
+      - { name: id, type: String }
+      - { name: workspaceId, type: String }
+      - { name: type, type: String }
+      - { name: title, type: String }
+      - { name: summary, type: String }
+      - { name: source, type: String }
+      - { name: credibility, type: Float }
+      - { name: impactLevel, type: String }
+      - { name: suggestedAction, type: String }
+      - { name: publishedAt, type: DateTime }
+      - { name: createdAt, type: DateTime }

@@ -238,7 +238,6 @@ export type WorkspaceWhereInput = {
   conversations?: Prisma.ConversationListRelationFilter
   conversationMessages?: Prisma.ConversationMessageListRelationFilter
   auditLogs?: Prisma.AuditLogListRelationFilter
-  marketIntelligences?: Prisma.MarketIntelligenceListRelationFilter
   evolutionLogs?: Prisma.EvolutionLogListRelationFilter
   toolRegistries?: Prisma.ToolRegistryListRelationFilter
   toolGrants?: Prisma.ToolGrantListRelationFilter
@@ -305,7 +304,6 @@ export type WorkspaceOrderByWithRelationInput = {
   conversations?: Prisma.ConversationOrderByRelationAggregateInput
   conversationMessages?: Prisma.ConversationMessageOrderByRelationAggregateInput
   auditLogs?: Prisma.AuditLogOrderByRelationAggregateInput
-  marketIntelligences?: Prisma.MarketIntelligenceOrderByRelationAggregateInput
   evolutionLogs?: Prisma.EvolutionLogOrderByRelationAggregateInput
   toolRegistries?: Prisma.ToolRegistryOrderByRelationAggregateInput
   toolGrants?: Prisma.ToolGrantOrderByRelationAggregateInput
@@ -375,7 +373,6 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   conversations?: Prisma.ConversationListRelationFilter
   conversationMessages?: Prisma.ConversationMessageListRelationFilter
   auditLogs?: Prisma.AuditLogListRelationFilter
-  marketIntelligences?: Prisma.MarketIntelligenceListRelationFilter
   evolutionLogs?: Prisma.EvolutionLogListRelationFilter
   toolRegistries?: Prisma.ToolRegistryListRelationFilter
   toolGrants?: Prisma.ToolGrantListRelationFilter
@@ -474,7 +471,6 @@ export type WorkspaceCreateInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -541,7 +537,6 @@ export type WorkspaceUncheckedCreateInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -608,7 +603,6 @@ export type WorkspaceUpdateInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -675,7 +669,6 @@ export type WorkspaceUncheckedUpdateInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1100,20 +1093,6 @@ export type WorkspaceUpdateOneRequiredWithoutAnswerSnapshotsNestedInput = {
   upsert?: Prisma.WorkspaceUpsertWithoutAnswerSnapshotsInput
   connect?: Prisma.WorkspaceWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutAnswerSnapshotsInput, Prisma.WorkspaceUpdateWithoutAnswerSnapshotsInput>, Prisma.WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput>
-}
-
-export type WorkspaceCreateNestedOneWithoutMarketIntelligencesInput = {
-  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedCreateWithoutMarketIntelligencesInput>
-  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutMarketIntelligencesInput
-  connect?: Prisma.WorkspaceWhereUniqueInput
-}
-
-export type WorkspaceUpdateOneRequiredWithoutMarketIntelligencesNestedInput = {
-  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedCreateWithoutMarketIntelligencesInput>
-  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutMarketIntelligencesInput
-  upsert?: Prisma.WorkspaceUpsertWithoutMarketIntelligencesInput
-  connect?: Prisma.WorkspaceWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutMarketIntelligencesInput, Prisma.WorkspaceUpdateWithoutMarketIntelligencesInput>, Prisma.WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput>
 }
 
 export type WorkspaceCreateNestedOneWithoutEvolutionLogsInput = {
@@ -1595,7 +1574,6 @@ export type WorkspaceCreateWithoutSettingsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -1661,7 +1639,6 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1743,7 +1720,6 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -1809,7 +1785,6 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1874,7 +1849,6 @@ export type WorkspaceCreateWithoutMembersInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -1940,7 +1914,6 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2022,7 +1995,6 @@ export type WorkspaceUpdateWithoutMembersInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -2088,7 +2060,6 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2154,7 +2125,6 @@ export type WorkspaceCreateWithoutAgentsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -2220,7 +2190,6 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2302,7 +2271,6 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -2368,7 +2336,6 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2434,7 +2401,6 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -2500,7 +2466,6 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2582,7 +2547,6 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -2648,7 +2612,6 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2714,7 +2677,6 @@ export type WorkspaceCreateWithoutProjectsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -2780,7 +2742,6 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2862,7 +2823,6 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -2928,7 +2888,6 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2995,7 +2954,6 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -3061,7 +3019,6 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3143,7 +3100,6 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -3209,7 +3165,6 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3275,7 +3230,6 @@ export type WorkspaceCreateWithoutProjectMembersInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -3341,7 +3295,6 @@ export type WorkspaceUncheckedCreateWithoutProjectMembersInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3423,7 +3376,6 @@ export type WorkspaceUpdateWithoutProjectMembersInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -3489,7 +3441,6 @@ export type WorkspaceUncheckedUpdateWithoutProjectMembersInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3555,7 +3506,6 @@ export type WorkspaceCreateWithoutProjectDiscussionSessionsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -3621,7 +3571,6 @@ export type WorkspaceUncheckedCreateWithoutProjectDiscussionSessionsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3703,7 +3652,6 @@ export type WorkspaceUpdateWithoutProjectDiscussionSessionsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -3769,7 +3717,6 @@ export type WorkspaceUncheckedUpdateWithoutProjectDiscussionSessionsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3835,7 +3782,6 @@ export type WorkspaceCreateWithoutChatSwarmRunsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -3901,7 +3847,6 @@ export type WorkspaceUncheckedCreateWithoutChatSwarmRunsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3983,7 +3928,6 @@ export type WorkspaceUpdateWithoutChatSwarmRunsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -4049,7 +3993,6 @@ export type WorkspaceUncheckedUpdateWithoutChatSwarmRunsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4114,7 +4057,6 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -4180,7 +4122,6 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4262,7 +4203,6 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -4328,7 +4268,6 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4394,7 +4333,6 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -4460,7 +4398,6 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4542,7 +4479,6 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -4608,7 +4544,6 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4674,7 +4609,6 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -4740,7 +4674,6 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4822,7 +4755,6 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -4888,7 +4820,6 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4954,7 +4885,6 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -5020,7 +4950,6 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5102,7 +5031,6 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -5168,7 +5096,6 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5234,7 +5161,6 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -5300,7 +5226,6 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5382,7 +5307,6 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -5448,7 +5372,6 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5514,7 +5437,6 @@ export type WorkspaceCreateWithoutSkillsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -5580,7 +5502,6 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5662,7 +5583,6 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -5728,7 +5648,6 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5795,7 +5714,6 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -5861,7 +5779,6 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5943,7 +5860,6 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -6009,7 +5925,6 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6074,7 +5989,6 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -6140,7 +6054,6 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6222,7 +6135,6 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -6288,7 +6200,6 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6354,7 +6265,6 @@ export type WorkspaceCreateWithoutConversationsInput = {
   harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -6420,7 +6330,6 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6502,7 +6411,6 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -6568,7 +6476,6 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6634,7 +6541,6 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -6700,7 +6606,6 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6782,7 +6687,6 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -6848,7 +6752,6 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6914,7 +6817,6 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -6980,7 +6882,6 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7062,7 +6963,6 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -7128,7 +7028,6 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7195,7 +7094,6 @@ export type WorkspaceCreateWithoutAnswerSnapshotsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -7261,7 +7159,6 @@ export type WorkspaceUncheckedCreateWithoutAnswerSnapshotsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7343,7 +7240,6 @@ export type WorkspaceUpdateWithoutAnswerSnapshotsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -7409,7 +7305,6 @@ export type WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7437,286 +7332,6 @@ export type WorkspaceUncheckedUpdateWithoutAnswerSnapshotsInput = {
   deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
   workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
   learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
-  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
-  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
-  projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
-  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
-  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedUpdateManyWithoutWorkspaceNestedInput
-}
-
-export type WorkspaceCreateWithoutMarketIntelligencesInput = {
-  id?: string
-  name: string
-  plan?: string
-  automationLevel?: string
-  automationL3ConfirmTokenHash?: string | null
-  automationL4ConfirmTokenHash?: string | null
-  status?: string
-  kind?: $Enums.WorkspaceKind
-  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
-  createdAt?: Date | string
-  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
-  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
-  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
-  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
-  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
-  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
-  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
-  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
-  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
-  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
-  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
-  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
-  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
-  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
-  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
-  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
-  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
-  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
-  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
-  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
-  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
-  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
-  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
-  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
-  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
-  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
-  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
-  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
-  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
-  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
-  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
-  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
-  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
-  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
-  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
-  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
-  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
-  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
-  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
-  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
-  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
-  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
-  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
-  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
-  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
-  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
-  answerSnapshots?: Prisma.AnswerSnapshotCreateNestedManyWithoutWorkspaceInput
-  researchRenderCache?: Prisma.ResearchRenderCacheCreateNestedManyWithoutWorkspaceInput
-  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotCreateNestedManyWithoutWorkspaceInput
-  projectMembers?: Prisma.ProjectMemberCreateNestedManyWithoutWorkspaceInput
-  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutWorkspaceInput
-  chatSwarmRuns?: Prisma.ChatSwarmRunCreateNestedManyWithoutWorkspaceInput
-}
-
-export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
-  id?: string
-  name: string
-  plan?: string
-  automationLevel?: string
-  automationL3ConfirmTokenHash?: string | null
-  automationL4ConfirmTokenHash?: string | null
-  status?: string
-  kind?: $Enums.WorkspaceKind
-  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
-  createdAt?: Date | string
-  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
-  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
-  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
-  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
-  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
-  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
-  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
-  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
-  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
-  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
-  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
-  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
-  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
-  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
-  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
-  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
-  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
-  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
-  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
-  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
-  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
-  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
-  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
-  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
-  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
-  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
-  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
-  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
-  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
-  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
-  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
-  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
-  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
-  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
-  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
-  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
-  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
-  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
-  answerSnapshots?: Prisma.AnswerSnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
-  researchRenderCache?: Prisma.ResearchRenderCacheUncheckedCreateNestedManyWithoutWorkspaceInput
-  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedCreateNestedManyWithoutWorkspaceInput
-  projectMembers?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutWorkspaceInput
-  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutWorkspaceInput
-  chatSwarmRuns?: Prisma.ChatSwarmRunUncheckedCreateNestedManyWithoutWorkspaceInput
-}
-
-export type WorkspaceCreateOrConnectWithoutMarketIntelligencesInput = {
-  where: Prisma.WorkspaceWhereUniqueInput
-  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedCreateWithoutMarketIntelligencesInput>
-}
-
-export type WorkspaceUpsertWithoutMarketIntelligencesInput = {
-  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput>
-  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedCreateWithoutMarketIntelligencesInput>
-  where?: Prisma.WorkspaceWhereInput
-}
-
-export type WorkspaceUpdateToOneWithWhereWithoutMarketIntelligencesInput = {
-  where?: Prisma.WorkspaceWhereInput
-  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutMarketIntelligencesInput, Prisma.WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput>
-}
-
-export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
-  id?: Prisma.StringFieldUpdateOperationsInput | string
-  name?: Prisma.StringFieldUpdateOperationsInput | string
-  plan?: Prisma.StringFieldUpdateOperationsInput | string
-  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
-  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  status?: Prisma.StringFieldUpdateOperationsInput | string
-  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
-  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
-  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
-  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
-  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
-  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
-  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
-  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
-  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
-  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
-  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
-  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
-  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
-  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
-  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
-  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
-  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
-  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
-  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
-  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
-  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
-  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
-  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
-  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
-  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
-  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
-  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
-  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
-  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
-  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
-  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
-  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
-  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
-  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
-  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
-  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
-  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
-  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
-  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
-  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
-  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
-  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
-  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
-  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
-  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
-  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
-  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
-  answerSnapshots?: Prisma.AnswerSnapshotUpdateManyWithoutWorkspaceNestedInput
-  researchRenderCache?: Prisma.ResearchRenderCacheUpdateManyWithoutWorkspaceNestedInput
-  cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUpdateManyWithoutWorkspaceNestedInput
-  projectMembers?: Prisma.ProjectMemberUpdateManyWithoutWorkspaceNestedInput
-  projectDiscussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutWorkspaceNestedInput
-  chatSwarmRuns?: Prisma.ChatSwarmRunUpdateManyWithoutWorkspaceNestedInput
-}
-
-export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
-  id?: Prisma.StringFieldUpdateOperationsInput | string
-  name?: Prisma.StringFieldUpdateOperationsInput | string
-  plan?: Prisma.StringFieldUpdateOperationsInput | string
-  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
-  automationL3ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  automationL4ConfirmTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  status?: Prisma.StringFieldUpdateOperationsInput | string
-  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
-  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
-  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
-  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
-  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
-  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
-  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
-  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
-  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
-  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
-  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
-  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
-  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
-  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
-  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
-  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
-  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
-  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
-  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
-  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
-  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
-  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
-  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
-  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
-  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
-  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
-  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
-  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
-  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
-  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
-  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
-  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
-  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
-  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
-  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
-  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
-  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
-  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
-  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
-  answerSnapshots?: Prisma.AnswerSnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   researchRenderCache?: Prisma.ResearchRenderCacheUncheckedUpdateManyWithoutWorkspaceNestedInput
   cronContinuitySnapshots?: Prisma.CronContinuitySnapshotUncheckedUpdateManyWithoutWorkspaceNestedInput
   projectMembers?: Prisma.ProjectMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7755,7 +7370,6 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
@@ -7821,7 +7435,6 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7903,7 +7516,6 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
@@ -7969,7 +7581,6 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8035,7 +7646,6 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
@@ -8101,7 +7711,6 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8183,7 +7792,6 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
@@ -8249,7 +7857,6 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8315,7 +7922,6 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
@@ -8381,7 +7987,6 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8463,7 +8068,6 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
@@ -8529,7 +8133,6 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8595,7 +8198,6 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -8661,7 +8263,6 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8743,7 +8344,6 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -8809,7 +8409,6 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8875,7 +8474,6 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -8941,7 +8539,6 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9023,7 +8620,6 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -9089,7 +8685,6 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9155,7 +8750,6 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -9221,7 +8815,6 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9303,7 +8896,6 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -9369,7 +8961,6 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9435,7 +9026,6 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -9501,7 +9091,6 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9583,7 +9172,6 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -9649,7 +9237,6 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9715,7 +9302,6 @@ export type WorkspaceCreateWithoutTasksInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -9781,7 +9367,6 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9863,7 +9448,6 @@ export type WorkspaceUpdateWithoutTasksInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -9929,7 +9513,6 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9995,7 +9578,6 @@ export type WorkspaceCreateWithoutReportsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -10061,7 +9643,6 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10143,7 +9724,6 @@ export type WorkspaceUpdateWithoutReportsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -10209,7 +9789,6 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10275,7 +9854,6 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -10341,7 +9919,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10423,7 +10000,6 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -10489,7 +10065,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10555,7 +10130,6 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -10621,7 +10195,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10703,7 +10276,6 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -10769,7 +10341,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10835,7 +10406,6 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -10901,7 +10471,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10983,7 +10552,6 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -11049,7 +10617,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11115,7 +10682,6 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -11181,7 +10747,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11263,7 +10828,6 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -11329,7 +10893,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11395,7 +10958,6 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -11461,7 +11023,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11543,7 +11104,6 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -11609,7 +11169,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11675,7 +11234,6 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -11741,7 +11299,6 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11823,7 +11380,6 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -11889,7 +11445,6 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11955,7 +11510,6 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -12021,7 +11575,6 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12103,7 +11656,6 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -12169,7 +11721,6 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12235,7 +11786,6 @@ export type WorkspaceCreateWithoutSearchCacheEntriesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -12301,7 +11851,6 @@ export type WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12383,7 +11932,6 @@ export type WorkspaceUpdateWithoutSearchCacheEntriesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -12449,7 +11997,6 @@ export type WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12515,7 +12062,6 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -12581,7 +12127,6 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12663,7 +12208,6 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -12729,7 +12273,6 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12795,7 +12338,6 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -12861,7 +12403,6 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12943,7 +12484,6 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -13009,7 +12549,6 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13075,7 +12614,6 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -13141,7 +12679,6 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13223,7 +12760,6 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -13289,7 +12825,6 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13355,7 +12890,6 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -13421,7 +12955,6 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13503,7 +13036,6 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -13569,7 +13101,6 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13635,7 +13166,6 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -13701,7 +13231,6 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13783,7 +13312,6 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -13849,7 +13377,6 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13915,7 +13442,6 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -13981,7 +13507,6 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -14063,7 +13588,6 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -14129,7 +13653,6 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14195,7 +13718,6 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -14261,7 +13783,6 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -14343,7 +13864,6 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -14409,7 +13929,6 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14474,7 +13993,6 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -14540,7 +14058,6 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -14622,7 +14139,6 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -14688,7 +14204,6 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14754,7 +14269,6 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -14820,7 +14334,6 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -14902,7 +14415,6 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -14968,7 +14480,6 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -15034,7 +14545,6 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -15100,7 +14610,6 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -15182,7 +14691,6 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -15248,7 +14756,6 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -15314,7 +14821,6 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -15380,7 +14886,6 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -15462,7 +14967,6 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -15528,7 +15032,6 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -15594,7 +15097,6 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -15660,7 +15162,6 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -15742,7 +15243,6 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -15808,7 +15308,6 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -15874,7 +15373,6 @@ export type WorkspaceCreateWithoutRecipientBatchesInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -15940,7 +15438,6 @@ export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -16022,7 +15519,6 @@ export type WorkspaceUpdateWithoutRecipientBatchesInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -16088,7 +15584,6 @@ export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -16155,7 +15650,6 @@ export type WorkspaceCreateWithoutResearchRenderCacheInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -16221,7 +15715,6 @@ export type WorkspaceUncheckedCreateWithoutResearchRenderCacheInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -16303,7 +15796,6 @@ export type WorkspaceUpdateWithoutResearchRenderCacheInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -16369,7 +15861,6 @@ export type WorkspaceUncheckedUpdateWithoutResearchRenderCacheInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -16435,7 +15926,6 @@ export type WorkspaceCreateWithoutCronContinuitySnapshotsInput = {
   conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
@@ -16501,7 +15991,6 @@ export type WorkspaceUncheckedCreateWithoutCronContinuitySnapshotsInput = {
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
   conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
   toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
   toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -16583,7 +16072,6 @@ export type WorkspaceUpdateWithoutCronContinuitySnapshotsInput = {
   conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
@@ -16649,7 +16137,6 @@ export type WorkspaceUncheckedUpdateWithoutCronContinuitySnapshotsInput = {
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
   conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
-  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
   evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
   toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -16710,7 +16197,6 @@ export type WorkspaceCountOutputType = {
   conversations: number
   conversationMessages: number
   auditLogs: number
-  marketIntelligences: number
   evolutionLogs: number
   toolRegistries: number
   toolGrants: number
@@ -16766,7 +16252,6 @@ export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   conversations?: boolean | WorkspaceCountOutputTypeCountConversationsArgs
   conversationMessages?: boolean | WorkspaceCountOutputTypeCountConversationMessagesArgs
   auditLogs?: boolean | WorkspaceCountOutputTypeCountAuditLogsArgs
-  marketIntelligences?: boolean | WorkspaceCountOutputTypeCountMarketIntelligencesArgs
   evolutionLogs?: boolean | WorkspaceCountOutputTypeCountEvolutionLogsArgs
   toolRegistries?: boolean | WorkspaceCountOutputTypeCountToolRegistriesArgs
   toolGrants?: boolean | WorkspaceCountOutputTypeCountToolGrantsArgs
@@ -16949,13 +16434,6 @@ export type WorkspaceCountOutputTypeCountConversationMessagesArgs<ExtArgs extend
  */
 export type WorkspaceCountOutputTypeCountAuditLogsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.AuditLogWhereInput
-}
-
-/**
- * WorkspaceCountOutputType without action
- */
-export type WorkspaceCountOutputTypeCountMarketIntelligencesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.MarketIntelligenceWhereInput
 }
 
 /**
@@ -17214,7 +16692,6 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   conversations?: boolean | Prisma.Workspace$conversationsArgs<ExtArgs>
   conversationMessages?: boolean | Prisma.Workspace$conversationMessagesArgs<ExtArgs>
   auditLogs?: boolean | Prisma.Workspace$auditLogsArgs<ExtArgs>
-  marketIntelligences?: boolean | Prisma.Workspace$marketIntelligencesArgs<ExtArgs>
   evolutionLogs?: boolean | Prisma.Workspace$evolutionLogsArgs<ExtArgs>
   toolRegistries?: boolean | Prisma.Workspace$toolRegistriesArgs<ExtArgs>
   toolGrants?: boolean | Prisma.Workspace$toolGrantsArgs<ExtArgs>
@@ -17312,7 +16789,6 @@ export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   conversations?: boolean | Prisma.Workspace$conversationsArgs<ExtArgs>
   conversationMessages?: boolean | Prisma.Workspace$conversationMessagesArgs<ExtArgs>
   auditLogs?: boolean | Prisma.Workspace$auditLogsArgs<ExtArgs>
-  marketIntelligences?: boolean | Prisma.Workspace$marketIntelligencesArgs<ExtArgs>
   evolutionLogs?: boolean | Prisma.Workspace$evolutionLogsArgs<ExtArgs>
   toolRegistries?: boolean | Prisma.Workspace$toolRegistriesArgs<ExtArgs>
   toolGrants?: boolean | Prisma.Workspace$toolGrantsArgs<ExtArgs>
@@ -17374,7 +16850,6 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     conversations: Prisma.$ConversationPayload<ExtArgs>[]
     conversationMessages: Prisma.$ConversationMessagePayload<ExtArgs>[]
     auditLogs: Prisma.$AuditLogPayload<ExtArgs>[]
-    marketIntelligences: Prisma.$MarketIntelligencePayload<ExtArgs>[]
     evolutionLogs: Prisma.$EvolutionLogPayload<ExtArgs>[]
     toolRegistries: Prisma.$ToolRegistryPayload<ExtArgs>[]
     toolGrants: Prisma.$ToolGrantPayload<ExtArgs>[]
@@ -17846,7 +17321,6 @@ export interface Prisma__WorkspaceClient<T, Null = never, ExtArgs extends runtim
   conversations<T extends Prisma.Workspace$conversationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$conversationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ConversationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   conversationMessages<T extends Prisma.Workspace$conversationMessagesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$conversationMessagesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ConversationMessagePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   auditLogs<T extends Prisma.Workspace$auditLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$auditLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AuditLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  marketIntelligences<T extends Prisma.Workspace$marketIntelligencesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$marketIntelligencesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MarketIntelligencePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   evolutionLogs<T extends Prisma.Workspace$evolutionLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$evolutionLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EvolutionLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   toolRegistries<T extends Prisma.Workspace$toolRegistriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$toolRegistriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ToolRegistryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   toolGrants<T extends Prisma.Workspace$toolGrantsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$toolGrantsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ToolGrantPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -18789,30 +18263,6 @@ export type Workspace$auditLogsArgs<ExtArgs extends runtime.Types.Extensions.Int
   take?: number
   skip?: number
   distinct?: Prisma.AuditLogScalarFieldEnum | Prisma.AuditLogScalarFieldEnum[]
-}
-
-/**
- * Workspace.marketIntelligences
- */
-export type Workspace$marketIntelligencesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  /**
-   * Select specific fields to fetch from the MarketIntelligence
-   */
-  select?: Prisma.MarketIntelligenceSelect<ExtArgs> | null
-  /**
-   * Omit specific fields from the MarketIntelligence
-   */
-  omit?: Prisma.MarketIntelligenceOmit<ExtArgs> | null
-  /**
-   * Choose, which related nodes to fetch as well
-   */
-  include?: Prisma.MarketIntelligenceInclude<ExtArgs> | null
-  where?: Prisma.MarketIntelligenceWhereInput
-  orderBy?: Prisma.MarketIntelligenceOrderByWithRelationInput | Prisma.MarketIntelligenceOrderByWithRelationInput[]
-  cursor?: Prisma.MarketIntelligenceWhereUniqueInput
-  take?: number
-  skip?: number
-  distinct?: Prisma.MarketIntelligenceScalarFieldEnum | Prisma.MarketIntelligenceScalarFieldEnum[]
 }
 
 /**

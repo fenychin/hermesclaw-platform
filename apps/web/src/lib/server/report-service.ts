@@ -33,17 +33,16 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
 
   const auditEntry = await createAuditEntry({ actor: input.actor, action: "report.generate", targetType: "report", targetId: reportId, detail: `生成${typeLabel}: ${dateStr}`, riskLevel: "low", workspaceId: input.workspaceId, automationLevel: "L2", triggeredBy: "user", contextSnapshot: { type: reportType, date: dateStr } })
 
-  // ORRIX OS 底座：询盘指标随 foreign-trade 包迁出（0 值占位），发行版可注入行业实现。
-  let intelTitles: string[] = [], pendingTasks = 0, workflowSummary = ""
+  // ORRIX OS 底座：询盘/情报指标随行业包迁出（0 值/空列表占位），发行版可注入行业实现。
+  const intelTitles: string[] = []
+  let pendingTasks = 0, workflowSummary = ""
   const inquiryCount = 0
   const urgentCount = 0
   try {
-    const [intelItems, pendingTaskCount, workflowRuns] = await Promise.all([
-      prisma.marketIntelligence.findMany({ where: { workspaceId: input.workspaceId }, orderBy: { publishedAt: "desc" }, take: 3, select: { title: true } }),
+    const [pendingTaskCount, workflowRuns] = await Promise.all([
       prisma.task.count({ where: { workspaceId: input.workspaceId, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
       prisma.workflowRun.findMany({ where: { workspaceId: input.workspaceId, startedAt: { gte: new Date(Date.now() - 7 * 86400_000) } }, select: { status: true } }),
     ])
-    intelTitles = intelItems.map((i) => i.title)
     pendingTasks = pendingTaskCount
     const completed = workflowRuns.filter((r) => r.status === "completed").length
     const failed = workflowRuns.filter((r) => r.status === "failed").length
