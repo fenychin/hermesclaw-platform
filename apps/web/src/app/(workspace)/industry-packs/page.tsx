@@ -925,6 +925,9 @@ export default function IndustryPacksPage() {
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error || "安装失败");
           showToast("success", `行业包 ${packId} 安装成功，能力组件已注册`);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("orrix:pack-changed"));
+          }
           await fetchAll();
         } catch (err: unknown) {
           showToast(

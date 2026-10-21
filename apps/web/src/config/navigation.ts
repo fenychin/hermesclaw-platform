@@ -68,9 +68,6 @@ export const recentNav: NavItem[] = [];
 export const bottomNav: NavItem[] = [
   { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
   { href: "/diagnosis", label: "诊断罗盘", icon: Compass, description: "香港 4+X 数字员工企业定制诊断与实时方案工作台" },
-  // ORRIX OS 底座：行业包管理是一级运营入口（安装/激活/回滚 + operations/schema/签名健康度）。
-  // 业务页面由发行版/行业包前端提供，底座只提供通用管理面与 /api/pack-runtime 调用面。
-  { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚行业包；查看 operations / 包表 / 签名健康度" },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 
@@ -88,4 +85,5 @@ export const brainNav: NavItem[] = [
   { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
   { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
   { href: "/brain/mcp", label: "MCP 服务", icon: Cable, description: "MCP Server 注册、能力探测与统一接入（治理面）" },
+  { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];

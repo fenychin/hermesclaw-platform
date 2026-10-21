@@ -6,8 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { Brain, ChevronDown } from "lucide-react";
+import { Brain, ChevronDown, Package } from "lucide-react";
 import { brainNav } from "@/config/navigation";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface SidebarBrainProps {
   collapsed?: boolean;
@@ -67,6 +68,46 @@ export const SidebarBrain = memo(function SidebarBrain({
   const toggleExpanded = useCallback(() => {
     setExpanded((prev) => !prev);
   }, []);
+
+  // 已安装行业包：安装后自动出现在「智慧大脑」下拉中（点击进入通用包控制台）
+  const [installedPacks, setInstalledPacks] = useState<
+    Array<{ packId: string; packName: string; packVersion: string }>
+  >([]);
+
+  const loadInstalledPacks = useCallback(async () => {
+    if (!session?.user) return;
+    try {
+      const res = await fetchWithWorkspace("/api/industry-packs?status=installed&pageSize=50");
+      if (!res.ok) return;
+      const json = await res.json();
+      const packs = (json?.data?.packs ?? json?.packs ?? []) as Array<{
+        packId?: string;
+        packName?: string;
+        packVersion?: string;
+      }>;
+      setInstalledPacks(
+        packs
+          .filter((p) => typeof p.packId === "string" && p.packId.length > 0)
+          .map((p) => ({
+            packId: String(p.packId),
+            packName: String(p.packName ?? p.packId),
+            packVersion: String(p.packVersion ?? ""),
+          })),
+      );
+    } catch {
+      // 静默失败：侧栏不因包列表接口异常而中断
+    }
+  }, [session?.user]);
+
+  useEffect(() => {
+    void loadInstalledPacks();
+  }, [loadInstalledPacks, pathname]);
+
+  useEffect(() => {
+    const handler = () => void loadInstalledPacks();
+    window.addEventListener("orrix:pack-changed", handler);
+    return () => window.removeEventListener("orrix:pack-changed", handler);
+  }, [loadInstalledPacks]);
 
   const prewarm = useCallback(
     (href: string) => {
@@ -156,6 +197,33 @@ export const SidebarBrain = memo(function SidebarBrain({
                 </Link>
               );
             })}
+            {installedPacks.length > 0 && (
+              <div className="mt-1.5 border-t border-sidebar-border/40 pt-1.5" data-testid="installed-pack-entries">
+                {installedPacks.map((pack) => {
+                  const href = "/industry-packs/" + pack.packId;
+                  const active = pathname === href || pathname.startsWith(href + "/");
+                  return (
+                    <Link
+                      key={pack.packId}
+                      href={href}
+                      onPointerEnter={() => prewarm(href)}
+                      onFocus={() => prewarm(href)}
+                      title={"打开 " + pack.packName + " 控制台"}
+                      className={cn(
+                        "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors",
+                        active
+                          ? "bg-accent/80 text-foreground font-semibold"
+                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                      )}
+                    >
+                      <Package className={cn("size-3.5 shrink-0", active ? "text-brand" : "text-muted-foreground")} />
+                      <span className="truncate flex-1 text-left">{pack.packName}</span>
+                      <span className="font-mono text-[9px] text-hint">v{pack.packVersion}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
