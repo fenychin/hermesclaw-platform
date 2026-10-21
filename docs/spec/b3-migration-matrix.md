@@ -234,7 +234,7 @@
 | 验收中修复 | ✅ | 测试库 schema 与 B4 基线同步；6 类过期测试收敛（command-palette / execution-event-bus / agent-update-schema / p1-7 / llm-multimodal / channels-route）；`markdown-renderer` 超时 unhandled rejection 修复；B5 验签回归修复 |
 | 报告 | ✅ | [docs/verification/B9-verification-report.md](../verification/B9-verification-report.md)（范围/命令/结果/失败定性/复现） |
 
-**B10（下一步）**：GitHub Draft PR（orrix-os → main），附验收报告与迁移/包/网关说明。
+**B10 完成（2026-10-22）**：GitHub **Draft PR #61** —— [orrix-os → main](https://github.com/fenychin/hermesclaw-platform/pull/61)（标题/描述已写入，draft=true，base=main，head=orrix-os，headSha=95984a8b）；等待人工 review 后再转 Ready for review / 合并，生产主线未动。
 
 ### B3.3 industry-intelligence 包
 

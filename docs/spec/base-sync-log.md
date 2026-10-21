@@ -158,3 +158,9 @@
 - 收敛过期测试：`command-palette`（舆情入口已下线）、`execution-event-bus-routing`（intel service 已迁出）、`agent-update-schema`（bindConnectors 已下架）、`p1-7`（空 capabilities 契约放行）、`llm-provider-multimodal`（stub provider key）、`channels-route`（node 环境）
 - 环境：`orrix_test` 使用 `prisma db push` 同步 B4 基线（生产用 `migrate deploy`）；跨租户 e2e 需 `DATABASE_URL_TEST`
 - 验收结果：agent-os 104 files / 1,788 tests；apps/web 435 files / 5,142 tests（5,141 passed / 1 skipped / 0 failed）；packs:e2e / packs:e2e:content / gates / build 全绿
+
+## B10 未回迁项（Draft PR）
+
+- 新增：`docs/verification/B10-draft-pr.md`（PR 描述/验收摘要/部署注意事项/Review 指引）
+- GitHub **Draft PR #61**（orrix-os → main）：https://github.com/fenychin/hermesclaw-platform/pull/61
+- 说明：PR 为 `draft=true`，未合并、未部署；生产 `main`/`V3.00.24.20-Beta` 保持 2b53c755 / 63b96746。
