@@ -29,6 +29,8 @@
     "check:divergence": "node scripts/check-orrix-divergence.mjs",
     "postinstall": "node scripts/setup-githooks.mjs",
     "packs:generate": "node scripts/packs/generate.mjs",
+    "packs:seed": "node scripts/packs/seed.mjs",
+    "packs:e2e": "pnpm -F @hermesclaw/web exec tsx --tsconfig tsconfig.json scripts/pack-runtime-e2e.ts",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
     "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",

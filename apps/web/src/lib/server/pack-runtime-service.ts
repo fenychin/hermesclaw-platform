@@ -28,6 +28,7 @@ import { logger } from "@/lib/logger"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog } from "./audit"
 import { loadPackSrcModule } from "./pack-module-loader"
+import { createPackDbClient } from "./pack-db-factory"
 
 type ApiErrorCode = ApiError["code"]
 
@@ -61,10 +62,6 @@ interface LoadedRuntimeModule {
   }
 }
 
-interface LoadedDbModule {
-  createPackDb?: () => unknown
-}
-
 async function loadPackOperations(
   packId: string,
 ): Promise<Record<string, (input: unknown, ctx: PackRuntimeContext) => Promise<unknown>>> {
@@ -90,14 +87,7 @@ async function loadPackOperations(
 
 async function loadPackDb(packId: string): Promise<unknown> {
   try {
-    const mod = (await loadPackSrcModule(packId, "db")) as LoadedDbModule
-    if (typeof mod.createPackDb !== "function") {
-      throw new PackRuntimeError(
-        "pack.not.installed",
-        `pack ${packId} 缺少 src/db.ts createPackDb()`,
-      )
-    }
-    return mod.createPackDb()
+    return await createPackDbClient(packId)
   } catch (error) {
     if (error instanceof PackRuntimeError) throw error
     throw new PackRuntimeError(
