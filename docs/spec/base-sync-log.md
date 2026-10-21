@@ -124,4 +124,12 @@
 - 删除：`industry-packs/foreign-trade/src/harness-evolution-engine.ts`（遗留 import 底座内部实现，无引用）
 - 说明：包管理页 `operations[]` 健康度 UI 并入 B8；`OperationOutbox`/`DeadLetterJob` 服务化接线并入 B6/B9。
 
+## B6 未回迁项（LLM Gateway）
+
+- 新增：`apps/web/src/lib/server/llm-gateway.ts`（Provider 中立端点列表 + 候选路由/健康排序 + 失败回退 + 健康回写；依赖懒加载避免 provider SDK 模块级初始化问题）
+- 新增：API `app/api/llm-gateway/{providers,complete,health}/route.ts`（列表/注册/补全/探测；写操作 ADMIN、补全 MEMBER）
+- 新增：`prisma/seed-llm-gateway.ts`（6 个默认 Provider 端点幂等 seed，`seed.ts` 非阻断接入）
+- 新增测试：`apps/web/src/lib/server/__tests__/llm-gateway.test.ts`（4/4）
+- 说明：Gateway 复用既有 `callLlmText` 客户端（超时/用量/计费不重复实现）；BudgetPolicy 联动与 outbox/dead-letter 服务化在 B8/B9 接线。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

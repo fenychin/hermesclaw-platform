@@ -194,7 +194,16 @@
 | 包边界门禁 | ✅ | `scripts/pack-boundary-check.mjs` + `check:pack-boundary`：57 个包源文件通过；删除 foreign-trade 遗留 `harness-evolution-engine.ts`（import 底座内部实现） |
 | 测试/构建 | ✅ | SDK 签名测试 4/4；官方包签名校验测试通过；agent-os 全量用例绿；apps tsc 0；gates 全绿；`next build` 成功 |
 
-**B6（下一步）**：LLM Gateway —— `ModelProviderConfig` Provider 中立端点 + 路由/健康检查/预算；B7 品牌与文档、B8 官方包、B9 全量验收、B10 Draft PR。包管理页 `operations[]` 健康度 UI 与 `OperationOutbox`/`DeadLetterJob` 服务化接线并入 B6/B8。
+**B6 进度快照（2026-10-21，已完成：LLM Gateway）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| Provider 中立端点 | ✅ | `llm-gateway.ts`：`ModelProviderConfig` DB 配置列表（含环境可用性）；无 DB 配置时回退内置 `selectModel`；默认 6 个 Provider 端点由 `prisma/seed-llm-gateway.ts` 幂等 upsert |
+| 路由与回退 | ✅ | `resolveGatewayCandidates` 按 priority → health 排序（down 排除）；`gatewayComplete` 逐候选调用、失败降级并回退、成功/失败回写健康；显式 provider/model 可覆盖路由 |
+| API | ✅ | `GET/POST /api/llm-gateway/providers`（列表/注册，ADMIN 写）、`POST /api/llm-gateway/complete`（MEMBER，审计 `llm.gateway.complete`）、`POST /api/llm-gateway/health`（ADMIN 探测） |
+| 测试/门禁 | ✅ | 网关单测 4/4（排序/内置回退/失败回退/显式覆盖）；`apps/web` tsc 0；`next build` 成功；pack-boundary / industry-agnostic（packages + app strict）/ base-standalone / brand 全绿 |
+
+**B7（下一步）**：品牌与文档 —— ORRIX OS 品牌资产/README/部署文档/术语表 + `check:brand` 扩围；B8 官方包（含包管理页 `operations[]` 健康度）、B9 全量验收、B10 GitHub Draft PR。预算（BudgetPolicy）联动与 `OperationOutbox`/`DeadLetterJob` 服务化在 B8/B9 接线。
 
 ### B3.3 industry-intelligence 包
 

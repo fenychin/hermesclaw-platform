@@ -387,6 +387,16 @@ async function main() {
   // ORRIX OS B3.2c：内容工厂 / Growth Pack 演示种子已随行业包迁出底座，
   // 由 industry-packs/content-factory 的 SQL seed（schemas/seeds/*.sql）与发行版负责。
 
+  // B6：LLM Gateway 默认 Provider 端点（幂等 upsert，不阻断 seed）
+  console.log('→ 写入 LLM Gateway 默认 Provider 端点...')
+  try {
+    const { seedLlmGateway } = await import('./seed-llm-gateway')
+    const gatewayCount = await seedLlmGateway(prisma)
+    console.log(`   ✓ LLM Gateway 端点写入完成（${gatewayCount} 个）`)
+  } catch (err: any) {
+    console.warn(`   ⚠ LLM Gateway 端点写入失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
   console.log('\n✅ 种子数据填充完成！')
   // P0-004: 不打印密码或任何凭据信息
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)

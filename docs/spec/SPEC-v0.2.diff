@@ -1,5 +1,5 @@
 diff --git a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md b/SPEC.md
-index 49acbf37..1cc4ce07 100644
+index 49acbf37..e4274ea6 100644
 --- a/docs/spec/SPEC-v1.0.0-draft.from-other-AI.md
 +++ b/SPEC.md
 @@ -1,93 +1,226 @@
@@ -16,7 +16,7 @@ index 49acbf37..1cc4ce07 100644
 +> 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 +> 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 +> 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
-+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142；B3.4 marketing 资产删除 + 通用根路由/法务页；B3.5 应用层行业债清零（app/api+lib/server 0 命中/822 文件）并 strict 门禁化；B4 迁移基线 0001_orrix_os_init（148 model / 六个可靠性模型，102 条行业迁移清理，全新库重放验证）；B5 安装器硬化（Ed25519 清单签名 + 安装幂等 + pack-boundary 门禁）
++> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142；B3.4 marketing 资产删除 + 通用根路由/法务页；B3.5 应用层行业债清零（app/api+lib/server 0 命中/822 文件）并 strict 门禁化；B4 迁移基线 0001_orrix_os_init（148 model / 六个可靠性模型，102 条行业迁移清理，全新库重放验证）；B5 安装器硬化（Ed25519 清单签名 + 安装幂等 + pack-boundary 门禁）；B6 LLM Gateway（Provider 中立端点 + 候选路由/健康回退 + providers/complete/health API + 默认端点 seed）
 +> 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 +> 目标分支：`orrix-os`（孵化期，零生产影响）
 +> 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -536,7 +536,7 @@ index 49acbf37..1cc4ce07 100644
  }
  
  enum ProviderHealth {
-@@ -224,150 +454,853 @@ enum ProviderHealth {
+@@ -224,150 +454,854 @@ enum ProviderHealth {
    down
  }
  
@@ -1016,6 +1016,7 @@ index 49acbf37..1cc4ce07 100644
 +- **包运行时预编译**：`pnpm packs:build` 将 `src/runtime.ts` 打包为 `dist/runtime.mjs`（ESM/Node20）；loader 优先加载 dist 产物、回退 `src/*.ts`（开发），消除生产环境直接 import `.ts` 的风险（R-B3-1）。`dist/` 为构建产物，gitignore，随包分发或安装期构建。
 +- **包清单签名（B5）**：对 `manifest.yaml` 原始字节的 SHA-256 做 **Ed25519 detached 签名**（`industry-packs/<id>/manifest.sig.json`，不改 YAML）；`pnpm packs:sign` 签发；信任源为 `industry-packs/trusted-keys.json` / `ORRIX_PACK_TRUSTED_KEYS_JSON` / DB `PackSigningKey`；安装模式 `ORRIX_PACK_SIGNATURE_MODE=off|warn|require`（默认 warn，生产建议 require），安装记录持久化 `signedManifestHash/signature/signingKeyId`。
 +- **安装幂等（B5）**：安装 POST 支持 `Idempotency-Key`，基于 `IdempotencyKey` 表（24h TTL）实现 replay / request-hash 冲突 / 失败重试；包边界门禁 `check:pack-boundary` 禁止包 src import 底座内部实现。
++- **LLM Gateway（B6）**：`ModelProviderConfig` Provider 中立端点注册（DB 配置 + 无配置时回退内置 `selectModel`）；`resolveGatewayCandidates` 按 priority/health 排序，`gatewayComplete` 统一补全并在 provider 失败时回退 + 健康回写；API `/api/llm-gateway/{providers,complete,health}`；默认端点由 `prisma/seed-llm-gateway.ts` 幂等写入（6 个 Provider）。
 +- **包数据库 client 由宿主创建**：`apps/web/src/lib/server/pack-db-factory.ts` 动态加载包生成产物（`industry-packs/<id>/generated/prisma`）并用宿主依赖构造 Prisma Client，经 `PackRuntimeContext.db` 注入；包目录不携带 `node_modules`，包内不出现 adapter/driver 依赖。
 +- 包强 schema 建表由宿主 `pack-schema-provisioner` 按 `schemas/migrations/*.sql` 执行（默认 dry-run，`ORRIX_PACK_SCHEMA_PROVISION=1` 开启；生产安装期开启）。
 +- 现存 6 个外贸 runtimeModules 随包迁移；loader 的 `process.cwd()` 回退扫描必须改为显式 pack 根路径（消除隐式路径依赖）。
