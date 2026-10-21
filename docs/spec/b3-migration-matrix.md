@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **D-B3-01** | 行业 UI 不进入底座：foreign-trade 23 页、growth 31 页、studio/content-factory/marketing 组件从 ORRIX OS 删除，归「发行版层」 | Next.js App Router 无法在运行时装载包页面；底座只提供通用 Console | 底座瘦身约 9k 行 UI；Phase 1 验收改为 API 级 e2e |
 | **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`，manifest 声明 `operations[]` 白名单 | 路由不能随包动态注册；通用路由可统一 RBAC/幂等/审计/限流 | 删除 63+13+3+2+1 个行业路由；旧路径 410 + nextStep |
-| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | workspace 级包表 = **39**（foreign-trade 3 + content-factory 35 + industry-intelligence 1）；`IndustryPack` 平台目录 + `CompassProposal` 保留底座；B3.3 后底座 schema 181 → **142**（最终形态）；SPEC 数字随之修订 |
+| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | workspace 级包表 = **39**（foreign-trade 3 + content-factory 35 + industry-intelligence 1）；`IndustryPack` 平台目录 + `CompassProposal` 保留底座；B3.3 后底座 142；B4 基线含 6 可靠性模型 = **148 model**；SPEC 数字随之修订 |
 | **D-B3-04** | 包数据访问采用 ADR-041 方案 B（多 schema + 独立 client + `PackRuntimeContext`），失败降级 B'/C | 表/客户端/代码三重隔离；spike 已验证 multiSchema 语法 | B3.1 先做 foreign-trade 样板，再复制 |
 
 ---
@@ -39,7 +39,7 @@
 | `prisma/seed-industry-skill-md.ts` | 1 文件 | industry-intelligence 包 | 移入包 |
 | 域相关测试 | 100 个（总 539） | 随归属迁移或改为通用契约测试 | 逐批处理 |
 
-**合计**：从底座移出/删除约 **360 个文件、7.2 万行**（含 UI 与行业 API）；包表 39（foreign-trade 3 + content-factory 35 + industry-intelligence 1），`IndustryPack`/`CompassProposal` 保留底座，底座 schema 由 181 → 146 → 143 → **142**（B3.3 完成，最终形态）。
+**合计**：从底座移出/删除约 **360 个文件、7.2 万行**（含 UI 与行业 API）；包表 39（foreign-trade 3 + content-factory 35 + industry-intelligence 1），`IndustryPack`/`CompassProposal` 保留底座，底座 schema 由 181 → 146 → 143 → **142**（B3.3 完成）；B4 迁移基线纳入 SPEC §4.3 六个可靠性模型 → **148 model**、迁移仅 `0001_orrix_os_init`。
 
 ---
 
@@ -175,7 +175,16 @@
 | 门禁化 | ✅ | `check:industry-agnostic:app` 改为 `--strict`（0 命中）；扫描范围按 SPEC §6 限定 `app/api` + `lib/server`（UI 层行业默认值归发行版 / Console 收尾批） |
 | 测试/构建 | ✅ | 受影响测试 52/52；`apps/web` tsc 0；`next build` 成功；packages industry-agnostic / brand-leak / base-standalone / 三域边界全绿 |
 
-**B3 全部批次（B3.1-B3.5）完成，下一步 B4**：建立 ORRIX 迁移基线 `0001_orrix_os_init`（清理 102 条行业迁移历史），随后 B5 插件安装器硬化。
+**B4 进度快照（2026-10-21，已完成：ORRIX 迁移基线 `0001_orrix_os_init`）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 可靠性模型落地 | ✅ | `prisma/schema.prisma` 新增 SPEC §4.3 六个模型 + 4 enum（PackSigningKey/PackDataRecord/ModelProviderConfig/OperationOutbox/IdempotencyKey/DeadLetterJob），并扩展 `IndustryPackInstallation` 7 列；142 → **148 model**（12 enum） |
+| 迁移基线 | ✅ | 删除 **102 条** HermesClaw 行业迁移历史 + 旧 `README-baseline.md`；新基线 `prisma/migrations/0001_orrix_os_init/migration.sql`（5002 行、148 张业务表），生成方式与校验记录见 `prisma/migrations/README.md` |
+| 全新库验证 | ✅ | `prisma migrate deploy` 成功 → `migrate status` = up to date；148 张业务表 + `_prisma_migrations`；JSONB 默认值抽样（`contextPayload='{}'::jsonb`、`evidence='[]'::jsonb`）通过 |
+| 门禁 | ✅ | `prisma validate` 通过；底座 client 重生成；apps tsc 0；受影响治理测试通过；`next build` 成功 |
+
+**B5（下一步）**：插件安装器硬化 —— manifest/资产 Ed25519 签名校验（`PackSigningKey`）、安装/回滚事务与幂等（`OperationOutbox`/`IdempotencyKey`）、`check:pack-boundary` 门禁、包管理页 `operations[]` 健康度。
 
 ### B3.3 industry-intelligence 包
 
@@ -230,7 +239,8 @@ pnpm packs:generate && pnpm packs:validate
 
 ## 6. 完成定义（B3 退出）
 
-- 底座 `prisma/schema.prisma` 只剩 142 model（B3.3 完成，最终形态）；`prisma/packs/*.prisma` 三包 schema 可独立生成；
+- 底座 `prisma/schema.prisma` 只剩 **148 model**（142 + SPEC §4.3 六个可靠性模型，B4 基线）；`prisma/packs/*.prisma` 三包 schema 可独立生成；
+- `prisma/migrations` 仅 `0001_orrix_os_init` 基线（102 条历史迁移已清理），全新库可一次性重放；
 - `apps/web/src/{app/api,lib/server}` 无行业字面量与行业专属路由（白名单除外）；
 - 裸底座可启动、可装 foreign-trade 包并通过 pack-runtime e2e；
 - `check:industry-agnostic` 覆盖扩围后 0 命中；

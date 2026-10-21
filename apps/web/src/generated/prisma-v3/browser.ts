@@ -879,3 +879,33 @@ export type CronHandoffRecord = Prisma.CronHandoffRecordModel
  * 供随时查阅 / 打印 PDF，避免重复生成浪费 Token（多租户按 workspaceId 隔离）
  */
 export type CompassProposal = Prisma.CompassProposalModel
+/**
+ * Model PackSigningKey
+ * 
+ */
+export type PackSigningKey = Prisma.PackSigningKeyModel
+/**
+ * Model PackDataRecord
+ * 
+ */
+export type PackDataRecord = Prisma.PackDataRecordModel
+/**
+ * Model ModelProviderConfig
+ * 
+ */
+export type ModelProviderConfig = Prisma.ModelProviderConfigModel
+/**
+ * Model OperationOutbox
+ * 
+ */
+export type OperationOutbox = Prisma.OperationOutboxModel
+/**
+ * Model IdempotencyKey
+ * 
+ */
+export type IdempotencyKey = Prisma.IdempotencyKeyModel
+/**
+ * Model DeadLetterJob
+ * 
+ */
+export type DeadLetterJob = Prisma.DeadLetterJobModel

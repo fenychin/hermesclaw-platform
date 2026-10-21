@@ -106,4 +106,12 @@
 - 门禁：根脚本 `check:industry-agnostic:app` 改为 `--strict`（0 命中）；更新 `industry-pack-loader` / `wizard analyze` 测试
 - 说明：UI 层（onboarding/projects/settings 等）行业默认值仍属发行版层适配范围，底座 Console 收尾于 B7 品牌/文档批一并处理。
 
+## B4 未回迁项（ORRIX 迁移基线）
+
+- 修改：`prisma/schema.prisma` 新增 SPEC §4.3 六个可靠性模型 + 4 enum（PackSigningKey/PackDataRecord/ModelProviderConfig/OperationOutbox/IdempotencyKey/DeadLetterJob），扩展 `IndustryPackInstallation` 7 列（signedManifestHash/signature/signingKeyId/schemaDeclarations/installedTables/previousVersion/distributionId）；142 → **148 model**
+- 新增：`prisma/migrations/0001_orrix_os_init/migration.sql`（5002 行全量基线）+ `prisma/migrations/README.md`（生成/校验记录/约定）
+- 删除：HermesClaw 的 **102 条**行业迁移历史目录 + `prisma/migrations/README-baseline.md`
+- 修改：`governance-accounts-p1` 测试的迁移路径断言（基线 CREATE TABLE 形式）；底座 Prisma client 重生成
+- 说明：行业包 schema 不进底座迁移，由包版本 + `migrationRules` 管理；全新库重放已验证（148 张业务表，migrate status up to date）。
+
 > 回迁前必须在生产发布线重跑全量门禁；回迁动作需 OWNER 逐 SHA 批准。

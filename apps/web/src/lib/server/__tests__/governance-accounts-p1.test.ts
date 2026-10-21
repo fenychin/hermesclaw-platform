@@ -303,7 +303,7 @@ const LLM_USAGE_CONTEXT = path.resolve(WEB_ROOT, "src/lib/server/llm-usage-conte
 const SCHEMA = path.resolve(REPO_ROOT, "prisma/schema.prisma")
 const MIGRATION = path.resolve(
   REPO_ROOT,
-  "prisma/migrations/20260905120000_model_usage_record_governance_refs/migration.sql",
+  "prisma/migrations/0001_orrix_os_init/migration.sql",
 )
 const PAGE = path.resolve(
   WEB_ROOT,
@@ -391,8 +391,10 @@ describe("A4 Schema 迁移", () => {
 
   it("迁移 SQL 建可空列 + 索引（不回填不阻断）", () => {
     const sql = read(MIGRATION)
-    expect(sql).toMatch(/ADD COLUMN "campaignId" TEXT/)
-    expect(sql).toMatch(/ADD COLUMN "bindingId" TEXT/)
+    // B4：迁移历史收敛为 0001_orrix_os_init 全量基线（CREATE TABLE 内建列），
+    // 不再使用历史增量迁移的 ADD COLUMN 形式；断言列与索引存在且不回填即可。
+    expect(sql).toMatch(/"campaignId" TEXT,/)
+    expect(sql).toMatch(/"bindingId" TEXT,/)
     expect(sql).toMatch(/CREATE INDEX "ModelUsageRecord_campaignId_idx"/)
     expect(sql).toMatch(/CREATE INDEX "ModelUsageRecord_bindingId_idx"/)
     expect(sql).not.toMatch(/UPDATE "ModelUsageRecord"/)

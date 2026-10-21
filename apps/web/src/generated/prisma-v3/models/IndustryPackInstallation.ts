@@ -41,6 +41,11 @@ export type IndustryPackInstallationMinAggregateOutputType = {
   runtimeMountedAt: Date | null
   runtimeUnmountedAt: Date | null
   errorMessage: string | null
+  signedManifestHash: string | null
+  signature: string | null
+  signingKeyId: string | null
+  previousVersion: string | null
+  distributionId: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -62,6 +67,11 @@ export type IndustryPackInstallationMaxAggregateOutputType = {
   runtimeMountedAt: Date | null
   runtimeUnmountedAt: Date | null
   errorMessage: string | null
+  signedManifestHash: string | null
+  signature: string | null
+  signingKeyId: string | null
+  previousVersion: string | null
+  distributionId: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -85,6 +95,13 @@ export type IndustryPackInstallationCountAggregateOutputType = {
   runtimeMountedAt: number
   runtimeUnmountedAt: number
   errorMessage: number
+  signedManifestHash: number
+  signature: number
+  signingKeyId: number
+  schemaDeclarations: number
+  installedTables: number
+  previousVersion: number
+  distributionId: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -108,6 +125,11 @@ export type IndustryPackInstallationMinAggregateInputType = {
   runtimeMountedAt?: true
   runtimeUnmountedAt?: true
   errorMessage?: true
+  signedManifestHash?: true
+  signature?: true
+  signingKeyId?: true
+  previousVersion?: true
+  distributionId?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -129,6 +151,11 @@ export type IndustryPackInstallationMaxAggregateInputType = {
   runtimeMountedAt?: true
   runtimeUnmountedAt?: true
   errorMessage?: true
+  signedManifestHash?: true
+  signature?: true
+  signingKeyId?: true
+  previousVersion?: true
+  distributionId?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -152,6 +179,13 @@ export type IndustryPackInstallationCountAggregateInputType = {
   runtimeMountedAt?: true
   runtimeUnmountedAt?: true
   errorMessage?: true
+  signedManifestHash?: true
+  signature?: true
+  signingKeyId?: true
+  schemaDeclarations?: true
+  installedTables?: true
+  previousVersion?: true
+  distributionId?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -248,6 +282,13 @@ export type IndustryPackInstallationGroupByOutputType = {
   runtimeMountedAt: Date | null
   runtimeUnmountedAt: Date | null
   errorMessage: string | null
+  signedManifestHash: string | null
+  signature: string | null
+  signingKeyId: string | null
+  schemaDeclarations: runtime.JsonValue | null
+  installedTables: runtime.JsonValue | null
+  previousVersion: string | null
+  distributionId: string | null
   createdAt: Date
   updatedAt: Date
   _count: IndustryPackInstallationCountAggregateOutputType | null
@@ -292,6 +333,13 @@ export type IndustryPackInstallationWhereInput = {
   runtimeMountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   runtimeUnmountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signedManifestHash?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signature?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signingKeyId?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  schemaDeclarations?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  installedTables?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  previousVersion?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  distributionId?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
 }
@@ -315,6 +363,13 @@ export type IndustryPackInstallationOrderByWithRelationInput = {
   runtimeMountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   runtimeUnmountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
+  signedManifestHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  signature?: Prisma.SortOrderInput | Prisma.SortOrder
+  signingKeyId?: Prisma.SortOrderInput | Prisma.SortOrder
+  schemaDeclarations?: Prisma.SortOrderInput | Prisma.SortOrder
+  installedTables?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  distributionId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -342,6 +397,13 @@ export type IndustryPackInstallationWhereUniqueInput = Prisma.AtLeast<{
   runtimeMountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   runtimeUnmountedAt?: Prisma.DateTimeNullableFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signedManifestHash?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signature?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  signingKeyId?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  schemaDeclarations?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  installedTables?: Prisma.JsonNullableFilter<"IndustryPackInstallation">
+  previousVersion?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
+  distributionId?: Prisma.StringNullableFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IndustryPackInstallation"> | Date | string
 }, "id" | "installationId" | "workspaceId_packId_packVersion">
@@ -365,6 +427,13 @@ export type IndustryPackInstallationOrderByWithAggregationInput = {
   runtimeMountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   runtimeUnmountedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
+  signedManifestHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  signature?: Prisma.SortOrderInput | Prisma.SortOrder
+  signingKeyId?: Prisma.SortOrderInput | Prisma.SortOrder
+  schemaDeclarations?: Prisma.SortOrderInput | Prisma.SortOrder
+  installedTables?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  distributionId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.IndustryPackInstallationCountOrderByAggregateInput
@@ -394,6 +463,13 @@ export type IndustryPackInstallationScalarWhereWithAggregatesInput = {
   runtimeMountedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IndustryPackInstallation"> | Date | string | null
   runtimeUnmountedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IndustryPackInstallation"> | Date | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  signedManifestHash?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  signature?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  signingKeyId?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  schemaDeclarations?: Prisma.JsonNullableWithAggregatesFilter<"IndustryPackInstallation">
+  installedTables?: Prisma.JsonNullableWithAggregatesFilter<"IndustryPackInstallation">
+  previousVersion?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
+  distributionId?: Prisma.StringNullableWithAggregatesFilter<"IndustryPackInstallation"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"IndustryPackInstallation"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"IndustryPackInstallation"> | Date | string
 }
@@ -417,6 +493,13 @@ export type IndustryPackInstallationCreateInput = {
   runtimeMountedAt?: Date | string | null
   runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
+  signedManifestHash?: string | null
+  signature?: string | null
+  signingKeyId?: string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: string | null
+  distributionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -440,6 +523,13 @@ export type IndustryPackInstallationUncheckedCreateInput = {
   runtimeMountedAt?: Date | string | null
   runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
+  signedManifestHash?: string | null
+  signature?: string | null
+  signingKeyId?: string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: string | null
+  distributionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -463,6 +553,13 @@ export type IndustryPackInstallationUpdateInput = {
   runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signedManifestHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signature?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signingKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  distributionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -486,6 +583,13 @@ export type IndustryPackInstallationUncheckedUpdateInput = {
   runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signedManifestHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signature?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signingKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  distributionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -509,6 +613,13 @@ export type IndustryPackInstallationCreateManyInput = {
   runtimeMountedAt?: Date | string | null
   runtimeUnmountedAt?: Date | string | null
   errorMessage?: string | null
+  signedManifestHash?: string | null
+  signature?: string | null
+  signingKeyId?: string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: string | null
+  distributionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -532,6 +643,13 @@ export type IndustryPackInstallationUpdateManyMutationInput = {
   runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signedManifestHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signature?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signingKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  distributionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -555,6 +673,13 @@ export type IndustryPackInstallationUncheckedUpdateManyInput = {
   runtimeMountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   runtimeUnmountedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signedManifestHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signature?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  signingKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaDeclarations?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  installedTables?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  previousVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  distributionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -584,6 +709,13 @@ export type IndustryPackInstallationCountOrderByAggregateInput = {
   runtimeMountedAt?: Prisma.SortOrder
   runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  signedManifestHash?: Prisma.SortOrder
+  signature?: Prisma.SortOrder
+  signingKeyId?: Prisma.SortOrder
+  schemaDeclarations?: Prisma.SortOrder
+  installedTables?: Prisma.SortOrder
+  previousVersion?: Prisma.SortOrder
+  distributionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -605,6 +737,11 @@ export type IndustryPackInstallationMaxOrderByAggregateInput = {
   runtimeMountedAt?: Prisma.SortOrder
   runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  signedManifestHash?: Prisma.SortOrder
+  signature?: Prisma.SortOrder
+  signingKeyId?: Prisma.SortOrder
+  previousVersion?: Prisma.SortOrder
+  distributionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -626,6 +763,11 @@ export type IndustryPackInstallationMinOrderByAggregateInput = {
   runtimeMountedAt?: Prisma.SortOrder
   runtimeUnmountedAt?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  signedManifestHash?: Prisma.SortOrder
+  signature?: Prisma.SortOrder
+  signingKeyId?: Prisma.SortOrder
+  previousVersion?: Prisma.SortOrder
+  distributionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -651,6 +793,13 @@ export type IndustryPackInstallationSelect<ExtArgs extends runtime.Types.Extensi
   runtimeMountedAt?: boolean
   runtimeUnmountedAt?: boolean
   errorMessage?: boolean
+  signedManifestHash?: boolean
+  signature?: boolean
+  signingKeyId?: boolean
+  schemaDeclarations?: boolean
+  installedTables?: boolean
+  previousVersion?: boolean
+  distributionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["industryPackInstallation"]>
@@ -674,6 +823,13 @@ export type IndustryPackInstallationSelectCreateManyAndReturn<ExtArgs extends ru
   runtimeMountedAt?: boolean
   runtimeUnmountedAt?: boolean
   errorMessage?: boolean
+  signedManifestHash?: boolean
+  signature?: boolean
+  signingKeyId?: boolean
+  schemaDeclarations?: boolean
+  installedTables?: boolean
+  previousVersion?: boolean
+  distributionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["industryPackInstallation"]>
@@ -697,6 +853,13 @@ export type IndustryPackInstallationSelectUpdateManyAndReturn<ExtArgs extends ru
   runtimeMountedAt?: boolean
   runtimeUnmountedAt?: boolean
   errorMessage?: boolean
+  signedManifestHash?: boolean
+  signature?: boolean
+  signingKeyId?: boolean
+  schemaDeclarations?: boolean
+  installedTables?: boolean
+  previousVersion?: boolean
+  distributionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["industryPackInstallation"]>
@@ -720,11 +883,18 @@ export type IndustryPackInstallationSelectScalar = {
   runtimeMountedAt?: boolean
   runtimeUnmountedAt?: boolean
   errorMessage?: boolean
+  signedManifestHash?: boolean
+  signature?: boolean
+  signingKeyId?: boolean
+  schemaDeclarations?: boolean
+  installedTables?: boolean
+  previousVersion?: boolean
+  distributionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type IndustryPackInstallationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "installationId" | "workspaceId" | "packId" | "packName" | "packVersion" | "status" | "installedCapabilities" | "resolvedDependencies" | "manifest" | "installedAt" | "installedBy" | "uninstalledAt" | "uninstalledBy" | "runtimeDisposers" | "runtimeMountedAt" | "runtimeUnmountedAt" | "errorMessage" | "createdAt" | "updatedAt", ExtArgs["result"]["industryPackInstallation"]>
+export type IndustryPackInstallationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "installationId" | "workspaceId" | "packId" | "packName" | "packVersion" | "status" | "installedCapabilities" | "resolvedDependencies" | "manifest" | "installedAt" | "installedBy" | "uninstalledAt" | "uninstalledBy" | "runtimeDisposers" | "runtimeMountedAt" | "runtimeUnmountedAt" | "errorMessage" | "signedManifestHash" | "signature" | "signingKeyId" | "schemaDeclarations" | "installedTables" | "previousVersion" | "distributionId" | "createdAt" | "updatedAt", ExtArgs["result"]["industryPackInstallation"]>
 
 export type $IndustryPackInstallationPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "IndustryPackInstallation"
@@ -748,6 +918,13 @@ export type $IndustryPackInstallationPayload<ExtArgs extends runtime.Types.Exten
     runtimeMountedAt: Date | null
     runtimeUnmountedAt: Date | null
     errorMessage: string | null
+    signedManifestHash: string | null
+    signature: string | null
+    signingKeyId: string | null
+    schemaDeclarations: runtime.JsonValue | null
+    installedTables: runtime.JsonValue | null
+    previousVersion: string | null
+    distributionId: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["industryPackInstallation"]>
@@ -1191,6 +1368,13 @@ export interface IndustryPackInstallationFieldRefs {
   readonly runtimeMountedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly runtimeUnmountedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly errorMessage: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly signedManifestHash: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly signature: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly signingKeyId: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly schemaDeclarations: Prisma.FieldRef<"IndustryPackInstallation", 'Json'>
+  readonly installedTables: Prisma.FieldRef<"IndustryPackInstallation", 'Json'>
+  readonly previousVersion: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
+  readonly distributionId: Prisma.FieldRef<"IndustryPackInstallation", 'String'>
   readonly createdAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"IndustryPackInstallation", 'DateTime'>
 }

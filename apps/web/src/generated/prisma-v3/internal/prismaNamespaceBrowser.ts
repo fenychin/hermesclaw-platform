@@ -192,7 +192,13 @@ export const ModelName = {
   ImInboundMessage: 'ImInboundMessage',
   CronContinuitySnapshot: 'CronContinuitySnapshot',
   CronHandoffRecord: 'CronHandoffRecord',
-  CompassProposal: 'CompassProposal'
+  CompassProposal: 'CompassProposal',
+  PackSigningKey: 'PackSigningKey',
+  PackDataRecord: 'PackDataRecord',
+  ModelProviderConfig: 'ModelProviderConfig',
+  OperationOutbox: 'OperationOutbox',
+  IdempotencyKey: 'IdempotencyKey',
+  DeadLetterJob: 'DeadLetterJob'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -2026,6 +2032,13 @@ export const IndustryPackInstallationScalarFieldEnum = {
   runtimeMountedAt: 'runtimeMountedAt',
   runtimeUnmountedAt: 'runtimeUnmountedAt',
   errorMessage: 'errorMessage',
+  signedManifestHash: 'signedManifestHash',
+  signature: 'signature',
+  signingKeyId: 'signingKeyId',
+  schemaDeclarations: 'schemaDeclarations',
+  installedTables: 'installedTables',
+  previousVersion: 'previousVersion',
+  distributionId: 'distributionId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -3095,6 +3108,97 @@ export const CompassProposalScalarFieldEnum = {
 } as const
 
 export type CompassProposalScalarFieldEnum = (typeof CompassProposalScalarFieldEnum)[keyof typeof CompassProposalScalarFieldEnum]
+
+
+export const PackSigningKeyScalarFieldEnum = {
+  id: 'id',
+  keyName: 'keyName',
+  algorithm: 'algorithm',
+  publicKey: 'publicKey',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type PackSigningKeyScalarFieldEnum = (typeof PackSigningKeyScalarFieldEnum)[keyof typeof PackSigningKeyScalarFieldEnum]
+
+
+export const PackDataRecordScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  packId: 'packId',
+  collection: 'collection',
+  refKey: 'refKey',
+  data: 'data',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PackDataRecordScalarFieldEnum = (typeof PackDataRecordScalarFieldEnum)[keyof typeof PackDataRecordScalarFieldEnum]
+
+
+export const ModelProviderConfigScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  provider: 'provider',
+  label: 'label',
+  baseUrl: 'baseUrl',
+  apiKeyRef: 'apiKeyRef',
+  modelId: 'modelId',
+  priority: 'priority',
+  enabled: 'enabled',
+  health: 'health'
+} as const
+
+export type ModelProviderConfigScalarFieldEnum = (typeof ModelProviderConfigScalarFieldEnum)[keyof typeof ModelProviderConfigScalarFieldEnum]
+
+
+export const OperationOutboxScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  eventType: 'eventType',
+  aggregateType: 'aggregateType',
+  aggregateId: 'aggregateId',
+  payload: 'payload',
+  status: 'status',
+  attempts: 'attempts',
+  nextRetryAt: 'nextRetryAt',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  sentAt: 'sentAt'
+} as const
+
+export type OperationOutboxScalarFieldEnum = (typeof OperationOutboxScalarFieldEnum)[keyof typeof OperationOutboxScalarFieldEnum]
+
+
+export const IdempotencyKeyScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  scope: 'scope',
+  key: 'key',
+  requestHash: 'requestHash',
+  status: 'status',
+  responseRef: 'responseRef',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt'
+} as const
+
+export type IdempotencyKeyScalarFieldEnum = (typeof IdempotencyKeyScalarFieldEnum)[keyof typeof IdempotencyKeyScalarFieldEnum]
+
+
+export const DeadLetterJobScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  kind: 'kind',
+  payload: 'payload',
+  error: 'error',
+  attempts: 'attempts',
+  status: 'status',
+  createdAt: 'createdAt',
+  resolvedAt: 'resolvedAt',
+  resolvedBy: 'resolvedBy'
+} as const
+
+export type DeadLetterJobScalarFieldEnum = (typeof DeadLetterJobScalarFieldEnum)[keyof typeof DeadLetterJobScalarFieldEnum]
 
 
 export const SortOrder = {

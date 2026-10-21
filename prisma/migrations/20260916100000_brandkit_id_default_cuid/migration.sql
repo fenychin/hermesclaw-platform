@@ -1,3 +1,0 @@
--- BrandKit.id 补充 @default(cuid())（Prompt 1 / M1：BrandKit 首个创建路径上线前根治）
--- cuid 由 Prisma Client 运行时生成，PostgreSQL 列无需 DEFAULT 子句，本次无 DB 结构变更。
--- 存量行（含 growth_pack_baseline 种子）不受影响。

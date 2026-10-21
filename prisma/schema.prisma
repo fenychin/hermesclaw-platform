@@ -2811,6 +2811,15 @@ model IndustryPackInstallation {
   // 失败原因
   errorMessage String?
 
+  // Phase 3 包签名/分发与安装表契约扩展（B4）
+  signedManifestHash String?
+  signature          String?
+  signingKeyId       String?
+  schemaDeclarations Json?
+  installedTables    Json?
+  previousVersion    String?
+  distributionId     String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -4775,4 +4784,127 @@ model CompassProposal {
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([projectId])
   @@map("compass_proposals")
+}
+
+// ============================================================
+// B4：ORRIX 可靠性底座模型（SPEC §4.3，6 个）
+// ============================================================
+
+// 1) 包签名公钥登记（B5 安装器签名校验）
+model PackSigningKey {
+  id        String        @id @default(cuid())
+  keyName   String        @unique
+  algorithm String        @default("ed25519")
+  publicKey String
+  status    PackKeyStatus @default(active)
+  createdAt DateTime      @default(now())
+
+  @@map("pack_signing_keys")
+}
+
+enum PackKeyStatus {
+  active
+  retired
+  compromised
+}
+
+// 2) 包长尾数据统一 JSONB 存储（混合持久化）
+model PackDataRecord {
+  id          String   @id @default(cuid())
+  workspaceId String
+  packId      String
+  collection  String
+  refKey      String?
+  data        Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, packId, collection])
+  @@index([packId, collection, refKey])
+  @@map("pack_data_records")
+}
+
+// 3) Provider 中立端点注册（B6 LLM Gateway）
+model ModelProviderConfig {
+  id          String         @id @default(cuid())
+  workspaceId String?
+  provider    String
+  label       String
+  baseUrl     String
+  apiKeyRef   String?
+  modelId     String
+  priority    Int            @default(100)
+  enabled     Boolean        @default(true)
+  health      ProviderHealth @default(unknown)
+
+  @@index([provider, enabled, priority])
+  @@map("model_provider_configs")
+}
+
+enum ProviderHealth {
+  healthy
+  degraded
+  unknown
+  down
+}
+
+// 4) 事务性 outbox（可靠性执行）
+model OperationOutbox {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  status        OutboxStatus @default(pending)
+  attempts      Int          @default(0)
+  nextRetryAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextRetryAt])
+  @@index([workspaceId, aggregateType, aggregateId])
+  @@map("operation_outbox")
+}
+
+enum OutboxStatus {
+  pending
+  sent
+  failed
+  dead
+}
+
+// 5) 幂等键（通用 mutation 幂等）
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  workspaceId String
+  scope       String
+  key         String
+  requestHash String
+  status      String   @default("in_progress")
+  responseRef String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// 6) 死信任务（失败任务人工处置）
+model DeadLetterJob {
+  id          String    @id @default(cuid())
+  workspaceId String
+  kind        String
+  payload     Json
+  error       String
+  attempts    Int       @default(0)
+  status      String    @default("open")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  resolvedBy  String?
+
+  @@index([status, createdAt])
+  @@map("dead_letter_jobs")
 }

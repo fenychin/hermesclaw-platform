@@ -5,7 +5,7 @@
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 > 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
 > 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
-> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142（最终形态）；B3.4 marketing 资产删除 + 通用根路由/法务页 + 死链/孤儿 UI 清理；B3.5 应用层行业债清零（`app/api`+`lib/server` 0 命中/822 文件）并 `--strict` 门禁化
+> 进展：B3.1 包数据访问 + 通用 pack-runtime 已落地（见 §5.5.4 / §7.2）；建表/seed/真实 PG e2e 已通过；B3.2a content-factory 数据层（35 表 + client + DDL）已完成；B3.2b 服务层 + 写类 operations + dist 预编译 + 写链路 e2e 已完成；B3.2c 底座删除 content-factory/growth/foreign-trade 全域（2 个包 + 269+63 文件）且 Prisma 清零；B3.3 industry-intelligence 包（1 表 + intel.list）落地，底座 143→142；B3.4 marketing 资产删除 + 通用根路由/法务页；B3.5 应用层行业债清零（app/api+lib/server 0 命中/822 文件）并 strict 门禁化；B4 迁移基线 0001_orrix_os_init（148 model / 六个可靠性模型，102 条行业迁移清理，全新库重放验证）
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -360,16 +360,16 @@ Next.js 16 + React 19 + TypeScript 5 + Tailwind v4 + Zustand 5 + TanStack Query 
 
 | 类别 | 数量 | 处置 |
 |---|---|---|
-| 底座保留 | **142 model / 8 enum** | 瘦身保留（140 + `IndustryPack`/`CompassProposal`；B3.3 后最终形态） |
+| 底座保留 | **148 model / 12 enum** | 瘦身保留（142 + SPEC §4.3 六个可靠性模型；B4 基线） |
 | 外贸包 | 3 model | 移出 → `foreign-trade` 包强 schema 表 |
 | 行业情报包 | 1 model（`MarketIntelligence`） | 移出 → `industry-intelligence` 包 |
 | 内容工厂 + 营销 | 35 model（workspace 级） | 移出 → `content-factory` 包（`CompassProposal` 归底座） |
 | 新增底座 model | **6**（+3 预留） | 见 4.3 |
 | 迁移基线 | 全新 `0001_orrix_os_init` | 不继承 HermesClaw 的 102 条迁移历史 |
 
-> B3.0 裁定（D-B3-03，2026-10-21；B3.2a/B3.2c-2a/B3.2c-2b/B3.3 修订）：实际包归属为 **foreign-trade 3**（Inquiry/Quotation/ExchangeRate，底座副本已删）、**content-factory 35**（内容工厂工作区表 29 + outbound/growth 6；`CompassProposal` 归底座）、**industry-intelligence 1**（MarketIntelligence）；`IndustryPack` 为平台级内容模板目录（无 workspaceId），保留底座；底座 schema 由 181 → **146** → **143** → **142**（B3.3 完成，最终形态）。
+> B3.0 裁定（D-B3-03，2026-10-21；B3.2a/B3.2c-2a/B3.2c-2b/B3.3/B4 修订）：实际包归属为 **foreign-trade 3**（Inquiry/Quotation/ExchangeRate，底座副本已删）、**content-factory 35**（内容工厂工作区表 29 + outbound/growth 6；`CompassProposal` 归底座）、**industry-intelligence 1**（MarketIntelligence）；`IndustryPack` 为平台级内容模板目录（无 workspaceId），保留底座；底座 schema 由 181 → **146** → **143** → **142**；B4 基线纳入 §4.3 六个可靠性模型 → **148 model**（V1 基线，迁移仅 `0001_orrix_os_init`）。
 
-### 4.2 底座 Schema 分组清单（B3.0 基线 140；B3.2c-2a 146；B3.2c-2b 143；B3.3 后 142）
+### 4.2 底座 Schema 分组清单（B3.0 基线 140；B3.2c-2a 146；B3.2c-2b 143；B3.3 后 142；B4 基线 148）
 
 | 域 | 数量 | 代表 model |
 |---|---|---|
@@ -516,7 +516,9 @@ model DeadLetterJob {
 }
 ```
 
-**扩展 `IndustryPackInstallation`**（新增列）：`signedManifestHash`、`signature`、`signingKeyId`、`schemaDeclarations Json?`、`installedTables Json?`、`previousVersion`、`distributionId`。
+**扩展 `IndustryPackInstallation`**（新增列，B4 已落库）：`signedManifestHash`、`signature`、`signingKeyId`、`schemaDeclarations Json?`、`installedTables Json?`、`previousVersion`、`distributionId`。
+
+> **B4 落地**：上述 6 model + 4 enum 与 `IndustryPackInstallation` 扩展列已写入 `prisma/schema.prisma`，并纳入迁移基线 `prisma/migrations/0001_orrix_os_init`（148 model、148 张业务表；102 条行业迁移历史已清理）。
 
 **Phase 2 预留（本期只留迁移位，不实现）**：`SsoConnection`（OIDC/SAML）、`RoleDefinition`（租户自定义角色）、`ScimToken`、`LicenseEntitlement`（企业授权）。
 
