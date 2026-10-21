@@ -1,9 +1,10 @@
 # SPEC.md — ORRIX OS 底座操作系统规格书
 
-> 版本：**V0.2.1-draft**（2026-10-21 追加「单底座主干」决议）
+> 版本：**V0.2.2-draft**（2026-10-21 B3.0 实施裁定）
 > 日期：2026-10-21
 > 状态：**已批准（G1 + G2，2026-10-21）**；进入 Phase 1 执行（`orrix-os` 分支孵化）
 > 追加决议 D-2026-10-21-01：底座升级与生产环境**单主干同步**，禁止双线独立升级（见 2.6 / 10.7）
+> 追加决议 D-2026-10-21-02：B3.0 实施裁定（见 2.7；ADR-041 + b3-migration-matrix）
 > 基线：`origin/V3.00.24.20-Beta` @ `c3df63ab`
 > 目标分支：`orrix-os`（孵化期，零生产影响）
 > 候选输入：`docs/spec/SPEC-v1.0.0-draft.from-other-AI.md`（另一路 AI，已原样备份）
@@ -176,6 +177,17 @@ flowchart TD
    - 安全修复必须回补（P0 优先）；
    - 每季度评估是否回归主干。
 6. **Phase 3 升格后**：独立 repo 仍保持同一主干；发行版仓库只消费 `@orrix/agent-os` 发布版本与签名包。生产与 ORRIX OS 的发布节奏由 OWNER 统一批准。
+
+### 2.7 B3.0 实施裁定（2026-10-21，执行期冻结）
+
+| # | 裁定 | 落地文档 |
+|---|---|---|
+| **D-B3-01** | 行业 UI 不进底座（属发行版层 / Phase 2 UI 扩展）；底座只保留通用 Console | ADR-041 §3.5 |
+| **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`（manifest `operations[]` 白名单） | ADR-041 §3.4 |
+| **D-B3-03** | outbound/growth 归 content-factory 包（一包两模块）；foreign-trade 仅保留 3 model；MarketIntelligence 归 industry-intelligence | `docs/spec/b3-migration-matrix.md` |
+| **D-B3-04** | 包数据访问：多 schema + 独立 Prisma client + `PackRuntimeContext`（失败降级 B'/C） | ADR-041 |
+
+> 上述裁定在 B3.1 开工前可零成本回退（删文档即可）；B3 完成后 §2.1 / §4.1 的 model 数字修订为 **foreign-trade 3 / content-factory 37 / industry-intelligence 1**。
 
 ---
 
@@ -353,6 +365,8 @@ Next.js 16 + React 19 + TypeScript 5 + Tailwind v4 + Zustand 5 + TanStack Query 
 | 内容工厂 + 营销 | 31 model | 移出 → `content-factory` 包 |
 | 新增底座 model | **6**（+3 预留） | 见 4.3 |
 | 迁移基线 | 全新 `0001_orrix_os_init` | 不继承 HermesClaw 的 102 条迁移历史 |
+
+> B3.0 裁定（D-B3-03，2026-10-21）：实际包归属为 **foreign-trade 3**（Inquiry/Quotation/ExchangeRate）、**content-factory 37**（内容工厂 31 + outbound/growth 6）、**industry-intelligence 1**（MarketIntelligence）；本表「外贸 9 / 行业情报 1」的原始口径在 B3 完成后修订。
 
 ### 4.2 底座 Schema 分组清单（140 model）
 

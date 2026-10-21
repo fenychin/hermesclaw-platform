@@ -1,0 +1,122 @@
+# B3 迁移矩阵与批次计划（B3.0 冻结）
+
+> 依据：`SPEC.md` v0.2.1、`ADR-041`（Phase 1 行业包数据访问与 Schema 隔离）
+> 原则：底座零行业语义；包 = 资产 + 运行时模块 + manifest；行业 UI 属发行版；每次迁移以通用能力缝收口。
+> 基线：`orrix-os` @ `a06f86c9`（B2 完成，全量门禁绿）
+
+---
+
+## 1. B3.0 裁定（4 项，OWNER 可复核）
+
+| # | 裁定 | 理由 | 影响 |
+|---|---|---|---|
+| **D-B3-01** | 行业 UI 不进入底座：foreign-trade 23 页、growth 31 页、studio/content-factory/marketing 组件从 ORRIX OS 删除，归「发行版层」 | Next.js App Router 无法在运行时装载包页面；底座只提供通用 Console | 底座瘦身约 9k 行 UI；Phase 1 验收改为 API 级 e2e |
+| **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`，manifest 声明 `operations[]` 白名单 | 路由不能随包动态注册；通用路由可统一 RBAC/幂等/审计/限流 | 删除 63+13+3+2+1 个行业路由；旧路径 410 + nextStep |
+| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | 与 SPEC §2.1/4.1 的「外贸 9 / 内容 31」数字有差异，B3 完成后修订为 3 / 37 / 1（SPEC v0.2.2） |
+| **D-B3-04** | 包数据访问采用 ADR-041 方案 B（多 schema + 独立 client + `PackRuntimeContext`），失败降级 B'/C | 表/客户端/代码三重隔离；spike 已验证 multiSchema 语法 | B3.1 先做 foreign-trade 样板，再复制 |
+
+---
+
+## 2. 迁移总览（实测）
+
+| 区域 | 文件 / 行数 | 目标归属 | 处理方式 |
+|---|---|---|---|
+| `app/api/foreign-trade`(3) + `inquiries`(3) + `quotations`(2) + `exchange-rates`(1) | 9 文件 / 536 行 | foreign-trade 包 | 删除专属路由 → 通用 pack-runtime operation |
+| `app/(workspace)/foreign-trade` | 23 文件 / 5,006 行 | 发行版 UI | 从 ORRIX OS 删除 |
+| `lib/server/growth` | 25 文件 / 5,003 行（20 含 prisma） | content-factory 包 | 移入 `industry-packs/content-factory/src/server/` |
+| `lib/server/content-factory` | 43 生产文件 / 24,804 行（80 含测试） | content-factory 包 | 同上 |
+| `app/api/growth` | 74 文件 / 63 路由 / 1,510 行 | content-factory 包 | 删除 → 通用路由 + operations |
+| `app/api/content-factory` | 20 文件 / 13 路由 / 818 行 | content-factory 包 | 同上 |
+| `app/(workspace)/growth` | 31 文件 / 8,275 行 | 发行版 UI | 删除 |
+| `components/content-factory` + `components/studio` | 15 文件 / 8,042 行 | 发行版 UI | 删除 |
+| `app/(workspace)/industry-intelligence` + `views/industry-intelligence` | 5 文件 / 342 行 | industry-intelligence 包 | 资产/UI 删除，数据接口走通用路由 |
+| `app/api/industry-intelligence` | 1 文件 / 32 行 | industry-intelligence 包 | 删除 → 通用路由 |
+| `app/(marketing)` + `components/marketing` + `api/marketing` | 13 文件 / 2,980 行 | HermesClaw 原仓库 | ORRIX OS 删除 |
+| `packages/agent-os` intel 契约 | 约 107 处（`intel-sse-events` 47 / `intel-mock-generator` 33 / `intel-stream` 27） | industry-intelligence 包 | 行业事件类型迁入包契约；通用 SSE 基础设施留底座 |
+| `prisma/schema.prisma` | 行业 41 model | 3 个包 schema | 拆出 `prisma/packs/*.prisma`（ADR-041） |
+| `prisma/seed-{trade,trade-workflows,ft-skills,ft-workflows,inquiry-workflow}.ts` | 5 文件 | foreign-trade 包 | 移入包 `schemas/seeds/` |
+| `prisma/seed-{content-factory*,growth}.ts` | 4 文件 | content-factory 包 | 移入包 `schemas/seeds/` |
+| `prisma/seed-industry-skill-md.ts` | 1 文件 | industry-intelligence 包 | 移入包 |
+| 域相关测试 | 100 个（总 539） | 随归属迁移或改为通用契约测试 | 逐批处理 |
+
+**合计**：从底座移出/删除约 **297 个文件、5.7 万行**（含 UI 与行业 API），底座 schema 从 181 → 140 model。
+
+---
+
+## 3. 批次计划
+
+### B3.1 foreign-trade 样板包（先做，验证整条链路）
+
+| 步骤 | 内容 | 门禁 |
+|---|---|---|
+| 3.1.0 | Prisma `prisma-client` generator spike + `packs:generate` 脚本；失败则切 ADR-041 降级 B' | spike 产物可 import + 类型可用 |
+| 3.1.1 | 新增 `PackRuntimeContext` 契约（event-contracts）+ 通用路由 `/api/pack-runtime/[packId]/[operation]`（RBAC/幂等/审计/限流/错误映射） | 契约测试 + 路由单测 |
+| 3.1.2 | 包 schema：`prisma/packs/foreign-trade.prisma`（3 model，`@@schema("pack_foreign_trade")` + workspaceId）；迁移 SQL 模板入包 | 空库建 schema 成功 |
+| 3.1.3 | 包运行时：`inquiry-handler` 等 8 个 src 模块改为 `(input, ctx)` 签名，使用 `ctx.db`；去掉对宿主路径的隐式依赖 | 单测 + 无底座 import |
+| 3.1.4 | 删除 4 组行业 API（9 文件）；发行版 UI（23 文件）从 ORRIX OS 删除 | typecheck/build 绿 |
+| 3.1.5 | manifest 增补 `operations[]` + `schemaDeclarations`；包表安装脚本 | manifest 校验 + 安装器测试 |
+| 3.1.6 | e2e：裸底座 → 装 foreign-trade → `/api/pack-runtime/foreign-trade/inquiry.list` → 询盘/报价/审批/回执闭环 | e2e 绿 |
+| 3.1.7 | 扩展 `check:industry-agnostic` 到 `apps/web/src/{app/api,lib/server}`（白名单：pack-runtime / industry-packs 管理） | 检查 0 命中 |
+
+### B3.2 content-factory 包（含 outbound/growth，最大批次）
+
+拆三个子批：**B3.2a 数据层**（37 model → `prisma/packs/content-factory.prisma`；4 个 seed 迁移）、**B3.2b 服务层**（growth + content-factory 68 生产文件 → 包内 `src/server/`，改 `ctx` 注入；cron 任务改为包 operation 调度）、**B3.2c 路由/UI**（76 路由删除 → operations；46 UI 文件删除）。门禁同 B3.1，e2e 用 mock provider 跑 campaign → brief → script 生成 → 发布审批闭环。
+
+### B3.3 industry-intelligence 包
+
+- 迁出 `intel-sse-events.ts`、`industry-intel-snapshot.ts`、`intel-mock-generator.ts` 等**行业事件类型**到包契约；底座保留通用 SSE 事件总线和投影机制；
+- `IndustryManifestSchema` 中的 intel 专属字段（`dashboards.isIntelCenter`、`agentBindings P1-P5`、`sseSubscriptions`、`routeConfig`）收敛为 `extensions`（包声明 schema ref），manifest 升 v1.4.0；
+- `MarketIntelligence` → 包 schema；UI/API 删除；`seed-industry-skill-md` 迁入包。
+
+### B3.4 marketing 删除
+
+- 删除 `(marketing)`、`components/marketing`、`api/marketing`；在 README 注明「营销官网保留于 HermesClaw 原仓库」。
+
+### B3.5 底座通用 Console 收口
+
+- 导航/首页/空状态移除行业入口；
+- 包管理页接入 `operations[]` 展示与健康度；
+- 全量门禁 + 品牌检查 + `check:pack-boundary` 新增。
+
+---
+
+## 4. 每批统一门禁（G3）
+
+```bash
+pnpm typecheck && pnpm test            # 全量
+pnpm -F @orrix/agent-os test           # 底座包
+pnpm check:boundaries
+pnpm check:industry-agnostic
+pnpm check:base-standalone
+pnpm build                             # Next.js 生产构建
+# 新增
+pnpm check:pack-boundary               # 包 src 不得 import 底座内部
+pnpm packs:generate && pnpm packs:validate
+```
+
+另：每批改动与生产线零 diff（`git -C main status` 无已跟踪变更）；不部署、不连生产 DB。
+
+---
+
+## 5. 风险与对策
+
+| # | 风险 | 对策 |
+|---|---|---|
+| R-B3-1 | 包 `.ts` 动态加载在生产构建不可靠 | B3.1 改为构建产物 `.mjs` 或安装期转译；加载失败 fail-fast 到安装阶段 |
+| R-B3-2 | Prisma 7 独立 client 生成失败 | ADR-041 降级 B'（单 client + multiSchema + PackDb 代理）；再退 C（纯 SQL 网关） |
+| R-B3-3 | 通用路由安全（越权/重放/审计缺失） | RBAC + operations 白名单 + Idempotency-Key + 二阶段审计 + 限流 + schema 校验 |
+| R-B3-4 | 行业 UI 删除影响发行版 | 发行版 UI 暂存于 HermesClaw；Phase 3 独立 repo；Phase 1 验收走 API e2e |
+| R-B3-5 | cron/SSE/长任务等跨进程行为 | 调度器保留底座通用能力，行业任务以 operation 注册；SSE 只保留通用事件族 |
+| R-B3-6 | 100 个域相关测试重写 | 随批次迁移；通用契约测试与包内测试分开，避免测试拖垮门禁 |
+| R-B3-7 | content-factory 体量（68 生产文件/24.8k 行） | 拆 B3.2a/b/c；必要时 Phase 1 只交数据+服务层，UI 延后 |
+| R-B3-8 | 行业字面量从 `apps/web` 扩散到包外 | `check:industry-agnostic` 扩围 + 每批 grep 门禁 |
+
+---
+
+## 6. 完成定义（B3 退出）
+
+- 底座 `prisma/schema.prisma` 只剩 140 model；`prisma/packs/*.prisma` 三包 schema 可独立生成；
+- `apps/web/src/{app/api,lib/server}` 无行业字面量与行业专属路由（白名单除外）；
+- 裸底座可启动、可装 foreign-trade 包并通过 pack-runtime e2e；
+- `check:industry-agnostic` 覆盖扩围后 0 命中；
+- 每批均有 commit + tag + 门禁记录；生产线零 diff。
