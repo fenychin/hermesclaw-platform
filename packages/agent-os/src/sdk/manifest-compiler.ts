@@ -200,11 +200,11 @@ export function compilePackManifest(packId: string): IndustryPackManifest {
     }
   }
 
-  // 计算兼容性的最低 core 版本
+  // 计算兼容性的最低 core 版本（B2 双读：优先 compatibleOsVersion.min）
+  const compatRange = sdkManifest.compatibleOsVersion ?? sdkManifest.compatibleHermesApi
   const minVersion =
-    typeof sdkManifest.compatibleHermesApi === "object" &&
-    sdkManifest.compatibleHermesApi !== null
-      ? (sdkManifest.compatibleHermesApi as any).min || "1.0.0"
+    typeof compatRange === "object" && compatRange !== null
+      ? (compatRange as { min?: string }).min || "1.0.0"
       : "1.0.0"
 
   return {

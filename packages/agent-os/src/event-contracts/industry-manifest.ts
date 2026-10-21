@@ -9,8 +9,11 @@ import { PackRuntimeEffectSchema } from "./pack-runtime-effect"
 /** IndustryManifest 独立契约版本。 */
 // v1.1.0（Phase 6 P6-4）：新增 runtimeModules 字段（src/ 运行时资产契约声明）。
 // v1.2.0（Phase 2 Pack Runtime Context）：新增 runtimeEffects 字段（运行时副作用声明）。
-// 均为非破坏性演进：字段可选（default []），既有 manifest 无需变更即可通过校验。
-export const INDUSTRY_MANIFEST_VERSION = "1.2.0"
+// v1.3.0（ORRIX OS B2）：新增 compatibleOsVersion（新兼容口径）；
+//        compatibleHermesApi 降级为可选（双读兼容，Phase 2 清理）；
+//        两者至少声明一个，否则装载阶段 fail-closed。
+// 均为非破坏性演进：既有 manifest 无需变更即可通过校验。
+export const INDUSTRY_MANIFEST_VERSION = "1.3.0"
 
 /**
  * src/ 运行时模块声明（Phase 6 P6-4 能力缝契约）。
@@ -105,8 +108,16 @@ export const IndustryManifestSchema = z.object({
   description: z.string().default(""),
   /** 作者/维护者信息。 */
   author: z.string().default(""),
-  /** 兼容的 Hermes API 版本区间（CLAUDE.md §6.3）。 */
-  compatibleHermesApi: VersionRangeSchema,
+  /**
+   * 存量口径：兼容的 Hermes API 版本区间（CLAUDE.md §6.3）。
+   * B2 起降级为可选（双读兼容），Phase 2 清理；新包应写 compatibleOsVersion。
+   */
+  compatibleHermesApi: VersionRangeSchema.optional(),
+  /**
+   * 新口径：兼容的 ORRIX OS API 版本区间（SPEC §5.3）。
+   * 与 compatibleHermesApi 至少声明一个；优先使用本字段。
+   */
+  compatibleOsVersion: VersionRangeSchema.optional(),
   /** 兼容的 Runtime API 版本区间（CLAUDE.md §6.3）。 */
   compatibleRuntimeApi: VersionRangeSchema,
   /** 行业包依赖的其他包 ID 列表。 */
@@ -253,5 +264,14 @@ export const IndustryManifestSchema = z.object({
    * 未声明时 Runtime 轨整体跳过（仅执行 DB 轨，RT-001）。
    */
   runtimeEffects: z.array(PackRuntimeEffectSchema).default([]),
+}).superRefine((manifest, ctx) => {
+  if (!manifest.compatibleOsVersion && !manifest.compatibleHermesApi) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["compatibleOsVersion"],
+      message:
+        "IndustryManifest 必须声明 compatibleOsVersion（新）或 compatibleHermesApi（存量兼容）",
+    })
+  }
 })
 export type IndustryManifest = z.infer<typeof IndustryManifestSchema>
