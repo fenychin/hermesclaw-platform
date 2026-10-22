@@ -883,15 +883,25 @@ export default function IndustryPacksPage() {
         throw new Error(`安装列表与可用列表均加载失败（HTTP ${instRes.status}/${availRes.status}）`);
       }
 
+      let allInstalls: any[] = [];
+      let allAvailable: any[] = [];
       if (instRes.ok) {
         const data = await instRes.json();
-        setInstallations(Array.isArray(data?.data?.packs) ? data.data.packs : []);
+        allInstalls = Array.isArray(data?.data?.packs) ? data.data.packs : [];
       }
-
       if (availRes.ok) {
         const data = await availRes.json();
-        setAvailable(data?.data?.available || data?.available || []);
+        allAvailable = data?.data?.available || data?.available || [];
       }
+
+      // B11 分类：官方插件归属「插件」页；本页只管理 GICS 行业包，二者不交叉展示
+      const officialPluginIds = new Set(
+        allAvailable
+          .filter((p: any) => p?.packType === "official-plugin")
+          .map((p: any) => String(p.packId)),
+      );
+      setAvailable(allAvailable.filter((p: any) => p?.packType !== "official-plugin"));
+      setInstallations(allInstalls.filter((i: any) => !officialPluginIds.has(String(i.packId))));
 
       // P3-2：成功时清除错误
       setFetchError(null);
@@ -1194,8 +1204,8 @@ export default function IndustryPacksPage() {
           />
         )}
         <PageHeader
-          title="能力包管理"
-          description="官方插件（跨行业能力）与行业包（GICS 行业分类）的统一安装/激活/回滚入口；官方插件请优先从「插件」页进入。"
+          title="行业包"
+          description="GICS 行业包（绑定具体行业垂直）：安装、激活、回滚与能力查看。跨行业官方插件请前往「插件」页安装与管理。"
           actions={
             <button
               type="button"
