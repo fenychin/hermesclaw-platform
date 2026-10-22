@@ -247,3 +247,11 @@
 - 修改: `apps/web/scripts/pack-runtime-e2e.ts` 改为 `ORRIX_E2E_PACK=<packId>` 通用 runner，经底座 `invokePackOperation` 调用（host 注入/安装态校验/审计），不再 import 具体包 runtime
 - 新增: `industry-packs/foreign-trade/e2e/fixtures.json`（包专属写断言）
 - 验证: foreign-trade（4 ops/写读回）、content-factory（3 GET/114 语句建表）、industry-intelligence（intel.list）三包真实 PG e2e 通过
+
+## Sync 2026-10-22 · Phase3 m6 e2e 迁移 + Compass GICS 收敛
+
+- 类别: A-通用（ORRIX-only）
+- 迁移: pps/web/e2e/content-factory/** → industry-packs/content-factory/e2e/**；playwright chromium-content-factory.testDir 指向包内（11 tests/9 files 可发现），底座 e2e 不再含插件专属用例
+- 新增: pps/web/src/lib/compass/gics.ts（GICS 11 Sector + 50 行业映射）；诊断页展示 GICS 徽标；gics.test.ts 锁定 100% 覆盖
+- 文档: docs/orrix/gics-mapping.md
+- 验证: compass 套件 24/24；tsc 0；check:base-data / sync-log / app 行业无关性全绿
