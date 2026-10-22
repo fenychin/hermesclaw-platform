@@ -6,6 +6,7 @@ import {
   findIndustry,
   industriesForCountry,
 } from "@/lib/compass/country-industry-const";
+import { getGicsForIndustry } from "@/lib/compass/gics";
 import type { CompassCountry } from "@orrix/agent-os/event-contracts";
 import { t } from "@/lib/compass/i18n/locale";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export function CountryIndustryPicker({
   const baseline = COUNTRY_BASELINES[country];
   const industries = industriesForCountry(country);
   const selectedIndustry = findIndustry(country, industryId);
+  const selectedGics = selectedIndustry ? getGicsForIndustry(selectedIndustry.id) : null;
 
   return (
     <div className="space-y-5">
@@ -115,6 +117,11 @@ export function CountryIndustryPicker({
         </div>
         {selectedIndustry && (
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
+            {selectedGics && (
+              <span className="rounded-full border border-brand/30 bg-brand/5 px-2 py-0.5 text-[11px] text-brand">
+                GICS：{selectedGics.sectorName} / {selectedGics.industryGroup}
+              </span>
+            )}
             <span className="text-[11px] font-medium text-foreground">行业痛点锚点：</span>
             {selectedIndustry.painPoints.map((pain) => (
               <span

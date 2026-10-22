@@ -98,7 +98,7 @@ export default defineConfig({
     {
       name: "chromium-content-factory",
       // Prompt 0（2026-09-15）：内容工厂 E2E 骨架——spec 由 P1+ 逐步填充
-      testDir: "./e2e/content-factory",
+      testDir: path.resolve(__dirname, "../../industry-packs/content-factory/e2e"),
       testMatch: /.*\.spec\.ts$/,
       use: {
         ...devices["Desktop Chrome"],
