@@ -7,12 +7,12 @@
  * 单一事实源约定：
  *   - 主 Agent 与 24 个子技能官复用 lib/compass/compass-agent-blueprint 的
  *     COMPASS_FLEET_MAINS / COMPASS_SKILL_SPECS（诊断问卷三态校准的依据）；
- *   - 外贸增强子 Agent（每核心主 +1）与 AI 知识库流水线子 Agent 在本文件补充定义；
+ *   - 通用增强子 Agent（每核心主 +1）与 AI 知识库流水线子 Agent 在本文件补充定义；
  *   - 套餐文案复用 lib/compass/country-industry-const 的 PACKAGE_DEFINITIONS 口径。
  *
  * 七维配置完全对齐智慧大脑标准（2026-10-17 审查修复）：
  *   编队 Agent 不再是「裸」记录，定义表直接声明与行业包 Agent 模板
- *   （industry-packs/foreign-trade/agents/*.json）同规格的完整配置：
+ *   （industry-packs/generic/agents/*.json）同规格的完整配置：
  *   ① 技能绑定 skillSlugs  ② 连接器 connectors（引用包 connector 目录）
  *   ③ 插件外挂 pluginHooks（ExternalPluginHook[]）  ④ 记忆权限 read-write
  *   ⑤ 运行日志（部署即写 provision 日志，见 fleet-service）
@@ -198,7 +198,7 @@ export interface FleetSubDef {
   pluginHooks: FleetPluginHook[];
   /** 自动化授权等级：子 Agent L2 建议级（人工点按触发执行） */
   automationLevel: "L2" | "L3";
-  /** 外贸行业增强位：仅在外贸行业包环境下推荐 */
+  /** 通用行业增强位：仅在通用行业包环境下推荐 */
   ftEnhanced?: boolean;
 }
 
@@ -248,7 +248,7 @@ const MAIN_ASSETS: Record<
     ],
   },
   sales: {
-    skillSlugs: ["agent-dispatch", "inquiry-grade"],
+    skillSlugs: ["agent-dispatch", "customer-profile"],
     connectorSlugs: ["conn-crm", "conn-price-calculator"],
     pluginHooks: [
       {
@@ -328,8 +328,8 @@ const MAIN_ASSETS: Record<
 };
 
 const MAIN_DESCRIPTIONS: Record<string, string> = {
-  marketing: "流量捕手与内容工厂：统筹爆款拆解、多语种内容、全渠分发与投流截流，为业务持续引入高质量询盘。",
-  sales: "7×24 锁客与毛利守门员：统筹询盘分级、极速报价、定金锁客与毛利护栏，把每一条商机推进到落单。",
+  marketing: "流量捕手与内容工厂：统筹爆款拆解、多语种内容、全渠分发与投流截流，为业务持续引入高质量商机。",
+  sales: "7×24 锁客与毛利守门员：统筹商机分级、快速方案、定金锁客与毛利护栏，把每一条商机推进到落单。",
   support: "黄金 3 分钟查单与有据止损：统筹穿透查单、情绪降温、证据归集与好评裂变，守住口碑与复购。",
   ops: "跨店调度与销冠复盘教练：统筹削峰填谷、三级催办、老板早报与话术萃取，让组织效率可复制。",
   hr: "人才招聘与组织赋能：CV 秒筛、面试陪练、排班合规与员工关怀，把 HR 从事务堆里解放出来。",
@@ -420,16 +420,16 @@ const SUB_META: Record<
   },
   // 销售
   "sal-grading": {
-    description: "入站询盘 S/A/B/C 分级：结合客户画像与询盘质量排序跟进优先级。",
+    description: "入站商机 S/A/B/C 分级：结合客户画像与商机质量排序跟进优先级。",
     avatar: "🏷️",
-    skillSlugs: ["inquiry-grade"],
+    skillSlugs: ["customer-profile"],
     connectorSlugs: ["conn-crm"],
-    pluginHooks: [{ id: "fleet-sal-grading-tiers", name: "询盘分层外挂", description: "按画像与询盘质量自动打 S/A/B/C 标签并回写 CRM", pluginType: "crm", autonomyLevel: "auto" }],
+    pluginHooks: [{ id: "fleet-sal-grading-tiers", name: "商机分层外挂", description: "按画像与商机质量自动打 S/A/B/C 标签并回写 CRM", pluginType: "crm", autonomyLevel: "auto" }],
   },
   "sal-quote": {
-    description: "极速查位报价：成本核算 + 多贸易术语方案，把报价时效压进客户预期。",
+    description: "极速查位方案：成本核算 + 多贸易术语方案，把方案时效压进客户预期。",
     avatar: "⚡",
-    skillSlugs: ["quote-gen", "generate-quotation"],
+    skillSlugs: ["proposal-draft", "data-analysis"],
     connectorSlugs: ["conn-price-calculator", "conn-customs-data"],
     pluginHooks: [{ id: "fleet-sal-quote-duty", name: "关税试算外挂", description: "按 HS 编码与目的国实时试算关税", pluginType: "customs", autonomyLevel: "suggest" }],
   },
@@ -441,11 +441,11 @@ const SUB_META: Record<
     pluginHooks: [{ id: "fleet-sal-deposit-verify", name: "水单核验外挂", description: "到账水单识别与订单关联核验", pluginType: "crm", autonomyLevel: "approve" }],
   },
   "sal-margin": {
-    description: "毛利护栏：报价前校验价格公式与折扣底线，越线必须走审批。",
+    description: "毛利护栏：方案前校验价格公式与折扣底线，越线必须走审批。",
     avatar: "🛡️",
     skillSlugs: [],
     connectorSlugs: ["conn-price-calculator"],
-    pluginHooks: [{ id: "fleet-sal-margin-check", name: "价格公式校验外挂", description: "报价前自动校验毛利底线，越线拦截转审批", pluginType: "data", autonomyLevel: "approve" }],
+    pluginHooks: [{ id: "fleet-sal-margin-check", name: "价格公式校验外挂", description: "方案前自动校验毛利底线，越线拦截转审批", pluginType: "data", autonomyLevel: "approve" }],
   },
   // 客服
   "sup-lookup": {
@@ -565,62 +565,6 @@ const SUB_META: Record<
   },
 };
 
-/** 外贸行业增强位：四个核心主 Agent 各 +1 子（问卷之外的行业最佳适配） */
-const FT_ENHANCED_SUBS: FleetSubDef[] = [
-  {
-    key: "mkt-social-prospect",
-    templateId: "fleet-sub-mkt-social-prospect",
-    mainKey: "marketing",
-    name: "社媒拓客官",
-    description: "LinkedIn / 社媒足迹挖掘：从公开足迹定位关键决策人，输出触达名单与破冰话术。",
-    avatar: "🦅",
-    skillSlugs: ["social-footprint", "website-discovery"],
-    connectorSlugs: ["conn-whatsapp"],
-    pluginHooks: [{ id: "fleet-mkt-social-enrich", name: "人脉线索补全外挂", description: "公开足迹补全关键决策人与触达路径", pluginType: "search", autonomyLevel: "suggest" }],
-    automationLevel: "L2",
-    ftEnhanced: true,
-  },
-  {
-    key: "sal-customer-profile",
-    templateId: "fleet-sub-sal-customer-profile",
-    mainKey: "sales",
-    name: "客户画像官",
-    description: "目标客户画像构建：海关数据 + 展会名录 + B2B 平台多源融合，画像驱动个性化跟进。",
-    avatar: "🧲",
-    skillSlugs: ["customer-profile"],
-    connectorSlugs: ["conn-crm-customer", "conn-customs-data"],
-    pluginHooks: [{ id: "fleet-sal-profile-customs", name: "海关数据画像外挂", description: "海关与展会多源数据融合生成客户画像", pluginType: "data", autonomyLevel: "suggest" }],
-    automationLevel: "L2",
-    ftEnhanced: true,
-  },
-  {
-    key: "sup-smart-reply",
-    templateId: "fleet-sub-sup-smart-reply",
-    mainKey: "support",
-    name: "智能应答官",
-    description: "多语种询盘自动应答草稿：产品推荐嵌入 + 品牌话术模板，人工审核后发出。",
-    avatar: "💬",
-    skillSlugs: ["result-first-delivery"],
-    connectorSlugs: ["conn-email"],
-    pluginHooks: [{ id: "fleet-sup-reply-draft", name: "多语种草稿外挂", description: "多语种应答草稿生成，人工审核放行", pluginType: "email", autonomyLevel: "suggest" }],
-    automationLevel: "L2",
-    ftEnhanced: true,
-  },
-  {
-    key: "ops-fulfill-monitor",
-    templateId: "fleet-sub-ops-fulfill-monitor",
-    mainKey: "ops",
-    name: "全链路履单监察官",
-    description: "订单全链路监控：生产、验货、订舱、报关节点异常预警，交付期风险前置暴露。",
-    avatar: "🚢",
-    skillSlugs: ["project-space"],
-    connectorSlugs: ["conn-logistics-tracker", "conn-erp-factory"],
-    pluginHooks: [{ id: "fleet-ops-fulfill-watch", name: "履约节点监控外挂", description: "生产/验货/订舱/报关节点异常自动预警", pluginType: "data", autonomyLevel: "auto" }],
-    automationLevel: "L2",
-    ftEnhanced: true,
-  },
-];
-
 /** AI 知识库流水线子 Agent（五阶段，对应 knowledge_infra 套餐问卷） */
 const KB_PIPELINE_SUBS: FleetSubDef[] = [
   {
@@ -685,7 +629,7 @@ const KB_PIPELINE_SUBS: FleetSubDef[] = [
   },
 ];
 
-/** 全量子 Agent 定义（24 蓝图子 + 4 外贸增强 + 5 知识库流水线） */
+/** 全量子 Agent 定义（24 蓝图子 + 4 通用增强 + 5 知识库流水线） */
 export const FLEET_SUB_DEFS: FleetSubDef[] = [
   ...COMPASS_SKILL_SPECS.map((spec) => ({
     key: spec.id,
@@ -700,7 +644,6 @@ export const FLEET_SUB_DEFS: FleetSubDef[] = [
     pluginHooks: SUB_META[spec.id]?.pluginHooks ?? [],
     automationLevel: "L2" as const,
   })),
-  ...FT_ENHANCED_SUBS,
   ...KB_PIPELINE_SUBS,
 ];
 
@@ -709,7 +652,7 @@ export const FLEET_SUB_DEFS: FleetSubDef[] = [
 /**
  * 取指定套餐的编队定义（主 Agent 按套餐过滤，子 Agent 跟随主 Agent）。
  *
- * - growth_4x      ：营销/销售/客服/运营 4 主（各 5 子，含外贸增强位）
+ * - growth_4x      ：营销/销售/客服/运营 4 主（各 5 子，含通用增强位）
  * - enterprise_6x  ：+ HR/财务 2 主（各 4 子），核心 4 主与 4+X 完全一致
  * - knowledge_infra：知识基建总监 1 主 + 5 流水线子
  */
@@ -724,7 +667,7 @@ export function getFleetDefinition(packageMode: FleetPackageMode): FleetDefiniti
   };
 }
 
-/** 取指定主 Agent 名下的子 Agent 定义（顺序：蓝图子 → 外贸增强位） */
+/** 取指定主 Agent 名下的子 Agent 定义（顺序：蓝图子 → 通用增强位） */
 export function getFleetSubsForMain(mainKey: string): FleetSubDef[] {
   return FLEET_SUB_DEFS.filter((sub) => sub.mainKey === mainKey);
 }

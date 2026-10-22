@@ -119,7 +119,7 @@ export const COUNTRY_BASELINES: Record<CompassCountry, CountryBaseline> = {
     salarySliderStep: 100,
     sectorShares: [
       { sector: "服务业", sharePct: 81.5 },
-      { sector: "金融法律 / 跨境贸易", sharePct: 35 },
+      { sector: "金融法律 / 商贸流通", sharePct: 35 },
       { sector: "私人医疗 / 文创教育", sharePct: 25 },
     ],
     privateDomainChannels: ["WhatsApp", "Email", "Instagram", "LinkedIn", "Trustpilot"],
@@ -181,10 +181,10 @@ export const HK_TOP20_INDUSTRIES: IndustryProfile[] = [
     prefillAnswers: { "ops-three-level-urge": "need", "sal-quote-time": "over_30min" },
   },
   {
-    id: "hk-foreign-trade",
-    name: "进出口贸易与跨境供应链",
+    id: "hk-trade-logistics",
+    name: "商贸流通与供应链",
     sharePct: 12.0,
-    painPoints: ["多语种询盘分级", "MOQ 与底价护栏", "样品物流追踪"],
+    painPoints: ["多语种商机分级", "MOQ 与价格护栏", "样品物流追踪"],
     prefillAnswers: {
       "sal-lead-grading": "auto_grade",
       "sal-margin-guard": "price_formula",
@@ -225,9 +225,9 @@ export const HK_TOP20_INDUSTRIES: IndustryProfile[] = [
   },
   {
     id: "hk-retail-pharmacy",
-    name: "本地零售、美妆药房与跨境免税店",
+    name: "本地零售、美妆药房与跨区域免税店",
     sharePct: 6.0,
-    painPoints: ["小红书种草转化", "会员积分唤醒", "跨境快递查单"],
+    painPoints: ["小红书种草转化", "会员积分唤醒", "跨区域快递查单"],
     prefillAnswers: { "mkt-channel": "ig_red", "sup-cross-lookup": "manual_slow" },
   },
   {
@@ -256,7 +256,7 @@ export const HK_TOP20_INDUSTRIES: IndustryProfile[] = [
   },
   {
     id: "hk-hotel-travel",
-    name: "酒店旅游、高端会所与跨境包车服务",
+    name: "酒店旅游、高端会所与跨区域包车服务",
     sharePct: 3.0,
     painPoints: ["红日/夜间预订漏单", "临时改退单止损", "多平台房态同步"],
     prefillAnswers: { "sal-breakdown": "night_gap", "sup-refund-hole": "occasional" },
@@ -293,7 +293,7 @@ export const HK_TOP20_INDUSTRIES: IndustryProfile[] = [
     id: "hk-interior-renovation",
     name: "室内设计、装修工程与智能家居",
     sharePct: 1.2,
-    painPoints: ["定制报价核算慢", "施工节点延期预警", "尾款催收难"],
+    painPoints: ["定制方案核算慢", "施工节点延期预警", "尾款催收难"],
     prefillAnswers: { "sal-quote-time": "over_30min", "ops-three-level-urge": "need" },
   },
   {
@@ -309,15 +309,15 @@ export const HK_TOP20_INDUSTRIES: IndustryProfile[] = [
 
 export const CN_TOP10_INDUSTRIES: IndustryProfile[] = [
   { id: "cn-ecommerce-livestream", name: "电商零售与直播带货", sharePct: 16.0, painPoints: ["大促客服洪峰", "直播间询单秒回", "退换货止损"] },
-  { id: "cn-smart-manufacturing", name: "智能制造与工厂供应链", sharePct: 14.0, painPoints: ["报价核算链条长", "订单交期跟催", "质检报告归档"] },
-  { id: "cn-b2b-industrial-trade", name: "B2B 工业品与外贸出口", sharePct: 12.0, painPoints: ["多语种询盘分级", "样品与物流追踪", "底价护栏"] },
+  { id: "cn-smart-manufacturing", name: "智能制造与工厂供应链", sharePct: 14.0, painPoints: ["方案核算链条长", "订单交期跟催", "质检报告归档"] },
+  { id: "cn-b2b-industrial", name: "B2B 工业品与商贸流通", sharePct: 12.0, painPoints: ["多语种商机分级", "样品与物流追踪", "价格护栏"] },
   { id: "cn-fnb-chain", name: "餐饮连锁与新茶饮", sharePct: 10.0, painPoints: ["外卖差评公关", "多店排班对账", "会员复购"] },
   { id: "cn-medical-aesthetic", name: "医美与私立医疗", sharePct: 9.0, painPoints: ["获客成本高", "咨询顾问乱承诺", "广告极限词"] },
   { id: "cn-education-training", name: "教育培训与职教", sharePct: 8.0, painPoints: ["家长群高频问答", "续费提醒", "试听转化"] },
-  { id: "cn-realty-home", name: "房产中介与家装家居", sharePct: 8.0, painPoints: ["房源询盘分流", "带看爽约", "工期节点跟催"] },
+  { id: "cn-realty-home", name: "房产中介与家装家居", sharePct: 8.0, painPoints: ["房源商机分流", "带看爽约", "工期节点跟催"] },
   { id: "cn-local-life-service", name: "本地生活与到家服务", sharePct: 8.0, painPoints: ["订单改期繁琐", "师傅调度空置", "服务纠纷定损"] },
   { id: "cn-content-mcn", name: "文娱内容与 MCN 机构", sharePct: 7.5, painPoints: ["脚本难产", "商单排期", "数据复盘耗时"] },
-  { id: "cn-logistics-crossborder", name: "物流快递与跨境仓配", sharePct: 7.5, painPoints: ["查件重复问答", "异常件主动通知", "对账跑冒滴漏"] },
+  { id: "cn-logistics-crossborder", name: "物流快递与跨区域仓配", sharePct: 7.5, painPoints: ["查件重复问答", "异常件主动通知", "对账跑冒滴漏"] },
 ] satisfies IndustryProfile[];
 
 export const US_TOP10_INDUSTRIES: IndustryProfile[] = [
@@ -330,19 +330,19 @@ export const US_TOP10_INDUSTRIES: IndustryProfile[] = [
   { id: "us-fnb-chain", name: "餐饮连锁与咖啡茶饮", sharePct: 7.0, painPoints: ["订座 No-Show", "差评公关", "排班对账"] },
   { id: "us-logistics-transport", name: "物流运输与仓储", sharePct: 5.0, painPoints: ["异常件通知", "司机调度", "对账黑洞"] },
   { id: "us-education-training", name: "教育与培训（K12/职教）", sharePct: 4.5, painPoints: ["家长问询洪峰", "调课改期", "续费提醒"] },
-  { id: "us-auto-services", name: "汽车销售与维修服务", sharePct: 3.5, painPoints: ["报价核算慢", "维修进度查询", "回厂唤醒"] },
+  { id: "us-auto-services", name: "汽车销售与维修服务", sharePct: 3.5, painPoints: ["方案核算慢", "维修进度查询", "回厂唤醒"] },
 ] satisfies IndustryProfile[];
 
 export const UK_TOP10_INDUSTRIES: IndustryProfile[] = [
   { id: "uk-finance-fintech", name: "金融服务与 Fintech", sharePct: 16.0, painPoints: ["FCA 合规留痕", "KYC 背调耗时", "多语种工单"] },
   { id: "uk-legal-professional", name: "法律与专业服务（律所/会计）", sharePct: 15.0, painPoints: ["判例检索慢", "计费对账", "文书起草"] },
-  { id: "uk-trade-ecommerce", name: "跨境贸易与电商", sharePct: 13.0, painPoints: ["多语种询盘", "清关物流查单", "VAT 对账"] },
+  { id: "uk-trade-ecommerce", name: "跨区域贸易与电商", sharePct: 13.0, painPoints: ["多语种商机", "清关物流查单", "VAT 对账"] },
   { id: "uk-private-healthcare", name: "私人医疗与社会照护", sharePct: 12.0, painPoints: ["GDPR 病历脱敏", "预约 No-Show", "照护汇报"] },
   { id: "uk-creative-media", name: "创意文创与媒体制作", sharePct: 10.0, painPoints: ["脚本难产", "客户结案报告", "素材版权核验"] },
   { id: "uk-education", name: "教育与培训（私校/语言）", sharePct: 9.0, painPoints: ["家长问询", "调课改期", "续费提醒"] },
   { id: "uk-realty-letting", name: "房地产与租赁管理", sharePct: 8.0, painPoints: ["维修工单", "看房排期", "押金争议"] },
   { id: "uk-hospitality-tourism", name: "酒店餐饮与旅游", sharePct: 7.0, painPoints: ["预订漏单", "改退单止损", "点评公关"] },
-  { id: "uk-manufacturing-engineering", name: "制造与工程服务", sharePct: 6.0, painPoints: ["报价链条长", "交期跟催", "质检归档"] },
+  { id: "uk-manufacturing-engineering", name: "制造与工程服务", sharePct: 6.0, painPoints: ["方案链条长", "交期跟催", "质检归档"] },
   { id: "uk-retail-chain", name: "零售连锁与高端买手店", sharePct: 4.0, painPoints: ["会员唤醒", "库存对账", "VIP 接待脱敏"] },
 ] satisfies IndustryProfile[];
 
@@ -426,7 +426,7 @@ export const KB_CLEANING_OPERATOR_OPTIONS: {
   {
     value: "table_restore",
     label: "A · 复杂跨页表格无损还原",
-    hint: "阶梯报价表、财务报表、疗程参数对比表 → 结构化表格",
+    hint: "阶梯方案表、财务报表、服务参数对比表 → 结构化表格",
   },
   {
     value: "formula_preserve",

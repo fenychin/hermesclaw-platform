@@ -3,7 +3,7 @@
  *
  * 长期红线：
  * - 「4」是所有行业的标准配置：4+X 必须恰好包含 营销/销售/客服/运营 四名主 Agent
- * - 每个主 Agent 标配 4 个以上子 Agent（核心 4 主 × 5，HR/财务 × 4，知识库流水线 × 5）
+ * - 每个主 Agent 标配 4 个以上子 Agent（核心 4 主 × 4，HR/财务 × 4，知识库流水线 × 5）
  * - 24 个蓝图子的 questionId 映射必须与诊断罗盘 COMPASS_SKILL_SPECS 一一对应
  *   （问卷三态校准的唯一依据，断链即校准失效）
  * - HR/财务仅属于 6+X；知识基建编队仅属于 knowledge_infra
@@ -47,15 +47,15 @@ describe("getFleetPackage · 套餐编队结构", () => {
     ]);
   });
 
-  it("长期红线：每个主 Agent 标配 4 个以上子 Agent（核心 4 主 × 5）", () => {
+  it("长期红线：每个主 Agent 标配 4 个以上子 Agent（核心 4 主 × 4）", () => {
     for (const mode of ["growth_4x", "enterprise_6x"] as const) {
       for (const main of getFleetPackage(mode)) {
         expect(main.subs.length).toBeGreaterThanOrEqual(4);
       }
     }
-    // 核心四主（含外贸增强位）恰好 5 子
+    // 核心四主恰好 4 子
     for (const key of CORE_MAINS) {
-      expect(getFleetSubsForMain(key)).toHaveLength(5);
+      expect(getFleetSubsForMain(key)).toHaveLength(4);
     }
     // HR / 财务 4 子
     expect(getFleetSubsForMain("hr")).toHaveLength(4);

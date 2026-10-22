@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+/**
+ * 底座数据行业无关性检查（check:base-data）
+ *
+ * 目标：底座自身的数据（seed/演示/编队/市场映射）不得包含具体行业业务数据。
+ * 行业数据只能存在于 industry-packs/**，通过包安装写入数据库。
+ *
+ * 扫描范围（运行时/演示数据源）：
+ *   - prisma/seed*.ts（seed 数据）
+ *   - apps/web/src/lib/fleet/fleet-blueprint.ts（演示编队）
+ *   - apps/web/src/lib/compass/country-industry-const.ts（通用行业映射数据）
+ *
+ * 用法：node scripts/base-data-agnostic-check.mjs [--report]
+ */
+import { readFileSync, existsSync } from "node:fs"
+import { resolve, dirname } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const REPORT_ONLY = process.argv.includes("--report")
+const FILES = [
+  "prisma/seed.ts",
+  "prisma/seed-data.ts",
+  "prisma/seed-llm-gateway.ts",
+  "apps/web/src/lib/fleet/fleet-blueprint.ts",
+  "apps/web/src/lib/compass/country-industry-const.ts",
+]
+const PATTERNS = [
+  /外贸/g,
+  /foreign[_-]?trade/gi,
+  /询盘/g,
+  /报价/g,
+  /汇率/g,
+  /海关/g,
+  /跨境/g,
+  /\binquiry\b/gi,
+  /\bquotation\b/gi,
+  /exchange[_-]?rate/gi,
+  /\bFOB\b/g,
+  /\bCIF\b/g,
+  /incoterm/gi,
+]
+
+const hits = []
+for (const rel of FILES) {
+  const abs = resolve(ROOT, rel)
+  if (!existsSync(abs)) continue
+  const lines = readFileSync(abs, "utf8").split(/\r?\n/)
+  lines.forEach((line, i) => {
+    for (const re of PATTERNS) {
+      re.lastIndex = 0
+      if (re.test(line)) {
+        hits.push({ file: rel, line: i + 1, text: line.trim().slice(0, 140) })
+        break
+      }
+    }
+  })
+}
+
+if (hits.length === 0) {
+  console.log(`✅ check:base-data 通过（${FILES.length} 个数据源，0 处行业业务数据）`)
+  process.exit(0)
+}
+console.error(`❌ check:base-data 失败：${hits.length} 处行业数据残留在底座`)
+for (const h of hits) console.error(`  ${h.file}:${h.line}  ${h.text}`)
+if (!REPORT_ONLY) {
+  console.error("修复：移到 industry-packs/<packId>/ 或改为行业无关表达（见 docs/orrix/data-policy.md）")
+  process.exit(1)
+}

@@ -244,6 +244,7 @@
 | 安装后入口 | ✅ | 侧栏「智慧大脑」下拉内动态列出已安装包（名称 + 版本），点击进入通用包控制台；安装/卸载事件触发侧栏刷新（`orrix:pack-changed`） |
 | 通用包控制台 | ✅ | `/industry-packs/[packId]`：manifest 元数据、operations 试调用、schema 表、资产计数、安装/签名健康度；`GET /api/industry-packs/[packId]/detail`（VIEWER） |
 | 入口边界 | ✅ | 侧栏「插件」「行业包」为单一入口（不做展开子菜单）；官方插件只在插件页安装/管理，行业包只在行业包页安装/管理，两处不交叉 |
+| 底座数据净化 | ✅ | 移除外贸专用 seed（seed-skills 471 行）、mock-data（986 行）、file-mock-data、use-dashboard-stats；seed 改为通用岗位/技能/项目/记忆（10 Agent/12 Skill/8 Project/12 Memory）；fleet 移除外贸增强位；compass 通用化；新增 `check:base-data` 门禁（CI 接入） |
 | 能力包分类 | ✅ | 官方插件（content-factory / industry-intelligence / industry-intelligence-v2 / marketing-reference / ecommerce-performance）归入「插件」；行业包按 GICS 分类（foreign-trade = Industrials）；契约新增 `packType`/`gics`，可用 API 暴露分类 |
 | UI 版式规范 | ✅ | 包控制台对齐 `/plugins` 标准骨架（`p-6 max-w-7xl mx-auto space-y-6 pb-12`）；新增 `docs/orrix/ui-standards.md` 并写入 SPEC §7.6.1 |
 | 预览验证 | ✅ | Playwright 登录后侧栏可见：内容工厂与营销获客包 / 行业特种作战情报中心 v2.0 / 外贸行业包；截图 `docs/verification/B11-pack-nav-preview.png` |

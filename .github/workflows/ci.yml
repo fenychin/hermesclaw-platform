@@ -31,6 +31,8 @@ jobs:
       # RT-501 行业无关性检查：底座 4 包禁止硬编码行业语义
       # （2026-08-24 豁免清单已清零删除，达成零豁免终态，实施记录见 docs/phase-1-5-coupling-fix-plan.md）
       - run: pnpm check:industry-agnostic
+      # 底座数据行业无关性：seed/演示编队/市场映射禁止行业业务数据
+      - run: pnpm check:base-data
       # RT-505 底座独立打包检查：@orrix/agent-os（kernel/SDK/adapter）禁止依赖 apps/web 与 Next.js，
       # 保证底座可独立打包发布为 npm 包（实施记录见 docs/pack-runtime-context-design.md）
       - run: pnpm check:base-standalone

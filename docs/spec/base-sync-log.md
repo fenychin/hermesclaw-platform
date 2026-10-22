@@ -194,3 +194,12 @@
 - 新增: industry-manifest schema 可选字段 `packType: official-plugin | industry-pack`（默认 industry-pack）、`gics {sector, sectorName, industryGroup, vertical}`
 - 影响: 官方插件 manifest 写 official-plugin；行业包写 industry-pack + GICS；available API 返回分类；侧栏按分类分组
 - 验证: agent-os 契约测试 1788 通过；5 个官方插件重签；Playwright 侧栏/插件页分类验证
+
+## Sync 2026-10-22 · 底座数据净化（B11）
+
+- 类别: A-共通核（数据层；方向：ORRIX-only，生产按需回移）
+- 删除: prisma/seed-skills.ts（471 行外贸技能模板）、cleanup-cn-skills.ts、lib/server/__mocks__/mock-data.ts（986 行外贸演示数据）、pages/files/file-mock-data.ts、hooks/use-dashboard-stats.ts
+- 新增: prisma/seed-data.ts（通用岗位/技能/项目/记忆），seed 不再安装行业包/官方插件
+- 修改: lib/fleet/fleet-blueprint.ts（移除外贸增强位）、lib/compass/country-industry-const.ts（去行业业务标签）、next.config（清理询盘/报价/贸易缓存路由）、apps/web/package.json（移除 seed:trade/seed:skills）
+- 新增门禁: scripts/base-data-agnostic-check.mjs + pnpm check:base-data（CI domain-boundary job）
+- 验证: seed 在 orrix_review 成功（10 Agent / 12 Skill / 8 Project / 12 Memory）；fleet 14 测试通过；tsc 0；check:base-data 0 命中
