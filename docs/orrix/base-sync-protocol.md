@@ -58,7 +58,8 @@
 ```bash
 pnpm -F @orrix/agent-os test
 pnpm -F @hermesclaw/web exec vitest run
-pnpm packs:e2e && pnpm packs:e2e:content
+ORRIX_PACK_SCHEMA_PROVISION=1 ORRIX_E2E_PACK=foreign-trade pnpm packs:e2e
+ORRIX_PACK_SCHEMA_PROVISION=1 ORRIX_E2E_PACK=content-factory pnpm packs:e2e
 pnpm -F @hermesclaw/web exec tsc --noEmit && pnpm -F @hermesclaw/web build
 pnpm check:boundaries && pnpm check:industry-agnostic
 node scripts/app-industry-agnostic-check.mjs --strict

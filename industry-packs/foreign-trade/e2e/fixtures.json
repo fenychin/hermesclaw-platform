@@ -1,0 +1,18 @@
+{
+  "writes": [
+    {
+      "operation": "inquiry.create",
+      "input": {
+        "fromEmail": "buyer@acme.example",
+        "subject": "RFQ 1000pcs",
+        "content": "Please quote 1000 pcs stainless steel bottle",
+        "countryCode": "US"
+      },
+      "expectContains": "RFQ 1000pcs"
+    }
+  ],
+  "reads": [
+    { "operation": "quotation.list", "assertArray": true },
+    { "operation": "exchangeRate.list", "assertArray": true }
+  ]
+}

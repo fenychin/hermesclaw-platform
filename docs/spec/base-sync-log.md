@@ -240,3 +240,10 @@
 - 删除: `apps/web/public/marketing-reference`（83MB 视觉素材镜像，正本已在 `industry-packs/marketing-reference/assets/`）
 - 新增: `/marketing-reference/[...path]/route.ts` 只读静态路由（路径穿越防护、内容类型、缓存策略）
 - 验证: tsc 0；check:base-data / brand / app 行业无关性全绿
+
+## Sync 2026-10-22 · Phase3 通用 pack-runtime e2e runner
+
+- 类别: A-通用（ORRIX-only）
+- 修改: `apps/web/scripts/pack-runtime-e2e.ts` 改为 `ORRIX_E2E_PACK=<packId>` 通用 runner，经底座 `invokePackOperation` 调用（host 注入/安装态校验/审计），不再 import 具体包 runtime
+- 新增: `industry-packs/foreign-trade/e2e/fixtures.json`（包专属写断言）
+- 验证: foreign-trade（4 ops/写读回）、content-factory（3 GET/114 语句建表）、industry-intelligence（intel.list）三包真实 PG e2e 通过
