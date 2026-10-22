@@ -6,6 +6,7 @@ packId: content-factory
 id: content-factory
 name: 内容工厂与营销获客包
 version: 1.0.0
+packType: official-plugin
 industry: marketing
 description: 企业品牌资产与增长目标驱动的 AI 内容战役生产 + 外呼获客包（outbound 模块）。
 author: ORRIX Team

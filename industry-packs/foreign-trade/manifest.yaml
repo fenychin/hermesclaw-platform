@@ -4,6 +4,12 @@ packId: foreign-trade
 id: foreign-trade
 name: 外贸行业包
 version: 1.3.0
+packType: industry-pack
+gics:
+  sector: "Industrials"
+  sectorName: "工业"
+  industryGroup: "Trading Companies & Distributors"
+  vertical: "外贸"
 industry: foreign-trade
 description: 外贸行业数字化协同操作系统行业包，提供外贸专属智能体模板及询盘跟进工作流。
 author: HermesClaw Team
