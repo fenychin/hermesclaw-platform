@@ -236,6 +236,16 @@
 
 **B10 完成（2026-10-22）**：GitHub **Draft PR #61** —— [orrix-os → main](https://github.com/fenychin/hermesclaw-platform/pull/61)（标题/描述已写入，draft=true，base=main，head=orrix-os，headSha=95984a8b）；等待人工 review 后再转 Ready for review / 合并，生产主线未动。 **决策（2026-10-22）：暂不合并 PR #61，继续双轨**；同步协议 [base-sync-protocol.md](../orrix/base-sync-protocol.md) + check:sync-log 硬门禁、PR 模板、Agent 指令已落地。
 
+**B11 进度快照（2026-10-22，已完成：行业包入口与使用感知）**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 导航回归 | ✅ | 「行业包」管理入口回到「智慧大脑」下拉（移除底部一级入口），`navigation.ts` |
+| 安装后入口 | ✅ | 侧栏「智慧大脑」下拉内动态列出已安装包（名称 + 版本），点击进入通用包控制台；安装/卸载事件触发侧栏刷新（`orrix:pack-changed`） |
+| 通用包控制台 | ✅ | `/industry-packs/[packId]`：manifest 元数据、operations 试调用、schema 表、资产计数、安装/签名健康度；`GET /api/industry-packs/[packId]/detail`（VIEWER） |
+| 预览验证 | ✅ | Playwright 登录后侧栏可见：内容工厂与营销获客包 / 行业特种作战情报中心 v2.0 / 外贸行业包；截图 `docs/verification/B11-pack-nav-preview.png` |
+| 提交 | ✅ | `fc3c5bc6`（控制台）、`6ff073f4`（导航回归+动态入口）· tag `orrix-pack-console` / `orrix-pack-nav-dynamic` |
+
 ### B3.3 industry-intelligence 包
 
 - 迁出 `intel-sse-events.ts`、`industry-intel-snapshot.ts`、`intel-mock-generator.ts` 等**行业事件类型**到包契约；底座保留通用 SSE 事件总线和投影机制；
