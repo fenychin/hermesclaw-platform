@@ -1,6 +1,6 @@
 /**
- * 外贸（Foreign Trade）领域类型
- * —— 对应 PRD 10.1 外贸入口 / 10.3 动态大盘，覆盖询盘、情报、报价
+ * 通用业务（Foreign Trade）领域类型
+ * —— 对应 PRD 10.1 通用业务入口 / 10.3 动态大盘，覆盖需求、情报、方案
  */
 
 export type InquiryPriority = 'high' | 'mid' | 'low'

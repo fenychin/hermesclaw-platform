@@ -49,7 +49,7 @@ export default function KnowledgePage() {
       <div className="space-y-6 max-w-6xl mx-auto pb-12 select-none">
         <PageHeader
           title="企业自上演化知识库"
-          description="面向多岗位智能体、开发信自动生成与报价工作流底座 of 结构化企业规则、SOP 与通用知识中枢"
+          description="面向多岗位智能体、开发信自动生成与方案工作流底座 of 结构化企业规则、SOP 与通用知识中枢"
         />
 
         {/* 顶部检索与分析卡 */}

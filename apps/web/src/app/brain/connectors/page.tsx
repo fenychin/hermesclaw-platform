@@ -93,7 +93,7 @@ const AUTOMATION_LABEL: Record<string, string> = {
 /** 已知凭证键 → 获取指引 + 官网直达页（覆盖行业包连接器 requiredEnvVars） */
 type CredentialGuide = { url?: string; hint: string };
 const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
-  // SendGrid（外贸邮件群发器）
+  // SendGrid（通用业务邮件群发器）
   SENDGRID_API_KEY: {
     url: "https://app.sendgrid.com/settings/api_keys",
     hint: "在 SendGrid 控制台 → Settings → API Keys 创建，格式为 SG. 开头",
@@ -109,7 +109,7 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
   SENDGRID_BASE_URL: {
     hint: "SendGrid API 地址，默认 https://api.sendgrid.com",
   },
-  // WhatsApp（外贸 IM 营销）
+  // WhatsApp（通用业务 IM 营销）
   WHATSAPP_ACCESS_TOKEN: {
     url: "https://developers.facebook.com/apps",
     hint: "Meta 开发者后台 → 你的应用 → WhatsApp，获取系统用户访问令牌",
@@ -125,7 +125,7 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
   WHATSAPP_BASE_URL: {
     hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v18.0",
   },
-  // 物流 / 海关
+  // 物流 / 公开数据
   FLEXPORT_API_KEY: {
     url: "https://www.flexport.com/developers",
     hint: "Flexport 开发者平台生成的应用 API Key",
@@ -134,18 +134,18 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
     hint: "Flexport API 地址，默认 https://api.flexport.com",
   },
   CUSTOMS_API_KEY: {
-    hint: "海关数据接口服务商提供的 API Key",
+    hint: "公开数据数据接口服务商提供的 API Key",
   },
   CUSTOMS_API_BASE_URL: {
-    hint: "海关数据接口服务地址",
+    hint: "公开数据数据接口服务地址",
   },
   CUSTOMS_ANALYTICS_API_KEY: {
-    hint: "海关分析接口服务商提供的 API Key",
+    hint: "公开数据分析接口服务商提供的 API Key",
   },
   CUSTOMS_ANALYTICS_BASE_URL: {
-    hint: "海关分析接口服务地址",
+    hint: "公开数据分析接口服务地址",
   },
-  // 阿里 / 外贸平台
+  // 阿里 / 通用业务平台
   ALIBABA_APP_KEY: {
     url: "https://open.alibaba.com",
     hint: "阿里巴巴开放平台 → 应用管理，获取 AppKey",

@@ -33,7 +33,7 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
 
   const auditEntry = await createAuditEntry({ actor: input.actor, action: "report.generate", targetType: "report", targetId: reportId, detail: `生成${typeLabel}: ${dateStr}`, riskLevel: "low", workspaceId: input.workspaceId, automationLevel: "L2", triggeredBy: "user", contextSnapshot: { type: reportType, date: dateStr } })
 
-  // ORRIX OS 底座：询盘/情报指标随行业包迁出（0 值/空列表占位），发行版可注入行业实现。
+  // ORRIX OS 底座：需求/情报指标随行业包迁出（0 值/空列表占位），发行版可注入行业实现。
   const intelTitles: string[] = []
   let pendingTasks = 0, workflowSummary = ""
   const pendingRequests = 0
@@ -53,11 +53,11 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
     throw new ReportServiceError(500, "数据采集失败，无法生成报告")
   }
 
-  const systemPrompt = "你是一个专业的外贸助理 AI，负责生成简洁、有洞察力的每日/每周报告。"
+  const systemPrompt = "你是一个专业的通用业务助理 AI，负责生成简洁、有洞察力的每日/每周报告。"
   const scope = reportType === "WEEKLY" ? "本周" : "今日"
   const userPrompt = [
-    `你是外贸助理。基于以下数据，为 ${dateStr} 生成一份${scope}${typeLabel}。`,
-    reportType === "WEEKLY" ? "要求：300 字以内，中文，使用 Markdown，包含三个段落：本周市场回顾、询盘周统计、下周待办。" : "要求：200 字以内，中文，使用 Markdown，包含三个段落：市场动态、询盘概况、待办提醒。",
+    `你是通用业务助理。基于以下数据，为 ${dateStr} 生成一份${scope}${typeLabel}。`,
+    reportType === "WEEKLY" ? "要求：300 字以内，中文，使用 Markdown，包含三个段落：本周市场回顾、需求周统计、下周待办。" : "要求：200 字以内，中文，使用 Markdown，包含三个段落：市场动态、需求概况、待办提醒。",
     "", `**${scope}数据**：`,
     `- 高影响力情报：${intelTitles.length > 0 ? intelTitles.join("；") : "暂无"}`,
     `- 待处理业务请求：${pendingRequests} 条`, `- 紧急待办：${urgentRequests} 项`, `- 待办任务：${pendingTasks} 项`,

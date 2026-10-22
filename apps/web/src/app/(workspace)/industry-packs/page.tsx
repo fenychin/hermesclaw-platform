@@ -561,7 +561,7 @@ function PackCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-2xl">
-            {available.targetIndustry === "foreign-trade" ? "🚢" : "📦"}
+            {available.gics?.sector ? "🏭" : "📦"}
           </span>
           <div>
             <div className="flex items-center gap-2 flex-wrap">

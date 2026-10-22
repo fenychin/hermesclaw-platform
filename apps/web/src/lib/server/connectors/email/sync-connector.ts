@@ -54,7 +54,7 @@ export const EMAIL_TOOL_ID = "email-imap-smtp"
 /** 工具注册元数据 */
 export const EMAIL_TOOL_META = {
   name: EMAIL_TOOL_ID,
-  description: "Email 连接器（IMAP 收信 + SMTP 发信），用于外贸询盘邮件处理",
+  description: "Email 连接器（IMAP 收信 + SMTP 发信），用于通用业务需求邮件处理",
   category: "connector",
   scopes: ["read", "send"],
   riskLevel: "medium" as const, // 发信为对外可见操作，标 medium

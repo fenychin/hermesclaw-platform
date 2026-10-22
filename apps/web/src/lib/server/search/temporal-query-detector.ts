@@ -15,20 +15,20 @@
  * Feature flag：无（纯规则，零副作用，始终可用）
  */
 
-// ─── 1. 时间敏感话题关键词（外贸行业重点）───────────────────────────
+// ─── 1. 时间敏感话题关键词（通用业务行业重点）───────────────────────────
 
 const TEMPORAL_TOPIC_PATTERNS: Array<{ category: string; re: RegExp }> = [
-  // 汇率/货币
+  // 费率/货币
   {
     category: "forex",
-    re: /汇率|exchange\s*rate|forex|外汇|换汇|USD|EUR|CNY|JPY|GBP|AUD|CAD|CHF|HKD|人民币|美元|欧元|日元|英镑|澳元|加元|在岸|离岸|CNH|中间价/i,
+    re: /费率|exchange\s*rate|forex|外汇|换汇|USD|EUR|CNY|JPY|GBP|AUD|CAD|CHF|HKD|人民币|美元|欧元|日元|英镑|澳元|加元|在岸|离岸|CNH|中间价/i,
   },
   // 关税/贸易壁垒
   {
     category: "tariff",
     re: /关税|tariff|反倾销|anti.?dumping|贸易战|trade\s*war|制裁|sanction|禁运|embargo|反补贴|countervailing|保障措施|safeguard|301\s*条款|232\s*条款/i,
   },
-  // 运费/物流（外贸高频，时效极强）
+  // 运费/物流（通用业务高频，时效极强）
   {
     category: "freight",
     re: /运费|freight|海运|航运|空运|集装箱|container|港口|port|拥堵|congestion|苏伊士|suez|巴拿马|panama|红海|red\s*sea|绕航|海运费|SCFI|CCFI|波罗的海|BDI|货代|forwarder/i,
@@ -107,7 +107,7 @@ export interface TemporalQueryResult {
 /**
  * 检测用户查询是否属于时间敏感话题。
  *
- * 触发条件：话题关键词（汇率/关税/运费/政策/新闻/展会等）AND 时间词（今天/最新/当前等）
+ * 触发条件：话题关键词（费率/关税/运费/政策/新闻/展会等）AND 时间词（今天/最新/当前等）
  * 只有话题+时间词同时存在才触发，单有"美元"不提时效不触发。
  *
  * @param text 用户原始查询文本

@@ -15,7 +15,7 @@ interface IntelSuggestion {
 /**
  * 工作台共享状态（ORRIX OS 底座）
  *
- * 底座只保留 Harness 提案相关能力（进化提案审批）；询盘/报价/情报等
+ * 底座只保留 Harness 提案相关能力（进化提案审批）；需求/方案/情报等
  * 行业数据已随行业包迁出，`intelligence` 保留空占位以兼容通用建议面板。
  */
 interface TradeState {

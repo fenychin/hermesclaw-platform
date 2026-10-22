@@ -57,7 +57,7 @@ const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: 
   // ─── 外部动作（邮件/消息/通知） ───
   { pattern: /发送(邮件|消息|通知|信)|发信|发邮件|send\s+(email|message|notification)/i, actionType: "email.send", label: "外部动作" },
   // ─── 数据写入 / 删除 ───
-  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|报价)/i, actionType: "data.write", label: "数据写入" },
+  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|方案)/i, actionType: "data.write", label: "数据写入" },
   { pattern: /(write|update|delete|insert|modify|clear)\s+(database|data|record|order|customer|quotation)/i, actionType: "data.write", label: "数据写入" },
   // ─── 研究型交付（深度研究/调研/竞品分析 → 需产出交付物） ───
   { pattern: /(深度研究|deep\s*research|帮我研究|调研一下|竞品分析|市场分析|市场调研)/i, actionType: "research.deliverable", label: "研究型交付" },

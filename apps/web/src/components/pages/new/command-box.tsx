@@ -721,7 +721,7 @@ export function CommandBox({
         onPaste={handlePaste}
         // onSelect 在光标移动（点击/方向键）时同样触发：光标离开 @ token 即关闭浮层
         onSelect={syncMention}
-        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（输入 @ 调用智能体，点 + 附加文件或连接器）"}
+        placeholder={placeholder || "输入需求、粘贴需求或截图，或描述你想完成的工作…（输入 @ 调用智能体，点 + 附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(

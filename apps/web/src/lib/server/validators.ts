@@ -388,7 +388,7 @@ export const SkillCreateSchema = z.object({
 export const SkillUpdateSchema = SkillCreateSchema.partial();
 
 // ==============================
-// 外贸报价
+// 通用业务方案
 // ==============================
 
 

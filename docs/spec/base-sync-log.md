@@ -224,3 +224,11 @@
 - 接线: `mcp-executor`（工具发现 withTimeout / 调用 runIntegrationCall+熔断）、`external-plugin-adapter`（GitHub README 抓取）、`/api/connectors/[id]/execute`（HTTP 执行）
 - 新增: `/settings/integrations-health` 集成健康面板（连接器/技能/MCP/外部插件/熔断器，adminOnly 只读）
 - 验证: 相关 40 测试通过；tsc 0；check:base-data/check:sync-log/brand/app 行业无关性全绿
+
+## Sync 2026-10-22 · Phase3 UI 文案净化
+
+- 类别: A-通用 UI（ORRIX-only）
+- 变更: 68 个运行期文件的外贸/询盘/报价/汇率/海关/跨境文案通用化；Agent 创建向导/列表、quick workflow、brain 页、chat、mobile approvals、connector 卡片等
+- 删除: 未使用 `hooks/use-exchange-rates.ts`
+- 门禁: `check:base-data` 扩围至 36 个数据源（seed/演示/UI 数据）→ 0 命中
+- 验证: tsc 0；wizard 11 测试、相关组件测试通过；check:base-data/sync-log/app 行业无关性全绿

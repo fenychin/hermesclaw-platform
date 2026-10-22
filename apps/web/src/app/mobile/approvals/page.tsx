@@ -54,24 +54,24 @@ const MOCK_PROPOSALS: MobileApprovalCard[] = [
   },
   {
     id: "prop-002",
-    title: "新增海关数据实时查询能力",
+    title: "新增公开数据数据实时查询能力",
     description:
-      "将海关进出口数据实时查询连接器接入 Agent 工具池，提升询盘质量评估准确度",
+      "将公开数据进出口数据实时查询连接器接入 Agent 工具池，提升需求质量评估准确度",
     status: "pending",
-    proposer: "询盘排序 Agent",
-    agentName: "询盘优先级评分引擎",
+    proposer: "需求排序 Agent",
+    agentName: "需求优先级评分引擎",
     riskLevel: "low",
     submittedAt: "5 小时前",
-    changes: ["新增 MCP 连接器: 海关数据查询", "询盘评分权重调整: 市场行情 15% → 25%"],
+    changes: ["新增 MCP 连接器: 公开数据数据查询", "需求评分权重调整: 市场行情 15% → 25%"],
   },
   {
     id: "prop-003",
-    title: "升级自动报价 L2→L4（需人工复核）",
+    title: "升级自动方案 L2→L4（需人工复核）",
     description:
-      "基于成本核算技能，将报价自动化从 L2 升级至 L4（自动生成 + 人工最终确认）",
+      "基于成本核算技能，将方案自动化从 L2 升级至 L4（自动生成 + 人工最终确认）",
     status: "approved",
     proposer: "成本核算 Agent",
-    agentName: "报价引擎",
+    agentName: "方案引擎",
     riskLevel: "high",
     submittedAt: "1 天前",
     changes: [

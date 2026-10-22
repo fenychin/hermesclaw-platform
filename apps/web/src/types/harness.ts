@@ -129,11 +129,11 @@ export interface AgentAction {
   dangerousIfFailed: boolean
 }
 
-/** L1-L4 外贸场景预设动作清单（agents 详情页动作授权清单数据源） */
+/** L1-L4 通用业务场景预设动作清单（agents 详情页动作授权清单数据源） */
 export const TRADE_ACTIONS: AgentAction[] = [
   // L1 全自动
   { id: 'l1-email-classify', name: '邮件分类', description: '对收件箱邮件自动分类打标签', automationLevel: 'L1', category: 'email', requiresApproval: false, dangerousIfFailed: false },
-  { id: 'l1-inquiry-score', name: '询盘评分', description: '对新询盘自动评分和优先级排序', automationLevel: 'L1', category: 'trade', requiresApproval: false, dangerousIfFailed: false },
+  { id: 'l1-inquiry-score', name: '需求评分', description: '对新需求自动评分和优先级排序', automationLevel: 'L1', category: 'trade', requiresApproval: false, dangerousIfFailed: false },
   { id: 'l1-status-sync', name: '状态同步', description: '同步订单状态到 CRM', automationLevel: 'L1', category: 'data', requiresApproval: false, dangerousIfFailed: false },
   { id: 'l1-notification', name: '通知推送', description: '向用户发送任务状态通知', automationLevel: 'L1', category: 'notification', requiresApproval: false, dangerousIfFailed: false },
 
@@ -143,9 +143,9 @@ export const TRADE_ACTIONS: AgentAction[] = [
   { id: 'l2-risk-alert', name: '风险预警', description: '识别高风险客户并生成预警', automationLevel: 'L2', category: 'risk', requiresApproval: false, dangerousIfFailed: false },
 
   // L3 需人工确认
-  { id: 'l3-send-quotation', name: '发送报价单', description: '向客户发送正式报价单（需确认金额）', automationLevel: 'L3', category: 'trade', requiresApproval: true, dangerousIfFailed: true },
+  { id: 'l3-send-quotation', name: '发送方案单', description: '向客户发送正式方案单（需确认金额）', automationLevel: 'L3', category: 'trade', requiresApproval: true, dangerousIfFailed: true },
   { id: 'l3-create-contract', name: '创建合同', description: '生成正式合同草稿（需法务审核）', automationLevel: 'L3', category: 'legal', requiresApproval: true, dangerousIfFailed: true },
-  { id: 'l3-large-discount', name: '大额折扣', description: '对客户报价超过 15% 折扣（需主管确认）', automationLevel: 'L3', category: 'finance', requiresApproval: true, dangerousIfFailed: true },
+  { id: 'l3-large-discount', name: '大额折扣', description: '对客户方案超过 15% 折扣（需主管确认）', automationLevel: 'L3', category: 'finance', requiresApproval: true, dangerousIfFailed: true },
 
   // L4 绝对禁止自动
   { id: 'l4-payment', name: '付款操作', description: '任何涉及付款的操作', automationLevel: 'L4', category: 'finance', requiresApproval: true, dangerousIfFailed: true },

@@ -206,7 +206,7 @@ const SALES: ModuleDefinition = {
       options: [
         { value: "night_gap", label: "夜间 WhatsApp 没人回", hint: "放工后查询石沉大海" },
         { value: "slow_followup", label: "询价后跟进不及时", hint: "隔天再跟，客人已凉" },
-        { value: "quote_chaos", label: "报价来回改动混乱", hint: "版本满天飞，口径不一" },
+        { value: "quote_chaos", label: "方案来回改动混乱", hint: "版本满天飞，口径不一" },
       ],
       tip: {
         ask: "「夜晚11点有客WhatsApp问价，边个覆？几耐覆？」",
@@ -236,7 +236,7 @@ const SALES: ModuleDefinition = {
       module: "sales",
       kind: "single",
       core: false,
-      title: "查位报价一般耗时多久？（卡点定位）",
+      title: "查位方案一般耗时多久？（卡点定位）",
       options: [
         { value: "over_30min", label: "超过 30 分钟", hint: "要翻多个系统/问多个人" },
         { value: "10_30min", label: "10-30 分钟", hint: "有系统但操作繁琐" },
@@ -245,7 +245,7 @@ const SALES: ModuleDefinition = {
       tip: {
         ask: "「客人问『听日下昼有冇位』，由收到消息到准确答覆，最快几耐？」",
         objection: "快唔快冇所谓，客人会等。",
-        rebuttal: "香港客不会等——问 3 家只有您 3 分钟答准确，单就是您的；查位报价压到 3 分钟内是本方案的基础指标。",
+        rebuttal: "香港客不会等——问 3 家只有您 3 分钟答准确，单就是您的；查位方案压到 3 分钟内是本方案的基础指标。",
       },
     },
     {
@@ -256,7 +256,7 @@ const SALES: ModuleDefinition = {
       title: "PayMe/FPS 定金锁客官：防 No-Show 定金机制？",
       subtitle: "预约时收小额定金（PayMe/FPS），No-Show 率可大幅下降",
       options: [
-        { value: "need", label: "需要，AI 自动发收款码锁客", hint: "报价即附 PayMe/FPS 码，到账自动确认" },
+        { value: "need", label: "需要，AI 自动发收款码锁客", hint: "方案即附 PayMe/FPS 码，到账自动确认" },
         { value: "manual_exists", label: "已有人工流程", hint: "人工发码、人工对账" },
         { value: "not_now", label: "暂不需要", hint: "担心影响转化" },
       ],
@@ -713,7 +713,7 @@ const GOVERNANCE: ModuleDefinition = {
       title: "系统权限起步：首期给数字员工什么权限？",
       options: [
         { value: "read_only", label: "纯只读观察", hint: "AI 只能看不能动，最安全起步" },
-        { value: "draft", label: "受控草稿", hint: "AI 拟稿（回复/改期/报价），人工点发才生效" },
+        { value: "draft", label: "受控草稿", hint: "AI 拟稿（回复/改期/方案），人工点发才生效" },
         { value: "rw_receipt", label: "授权执行 + 每笔留底", hint: "约定动作直接办，每一步留回执可查" },
       ],
       tip: {

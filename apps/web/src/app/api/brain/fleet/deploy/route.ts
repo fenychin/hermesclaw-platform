@@ -7,7 +7,7 @@
  *   body: { packageMode: "growth_4x" | "enterprise_6x" | "knowledge_infra" }
  *
  * 幂等部署「主 Agent + 子 Agent」编队（确定性 ID 缺啥补啥）：
- *   - 4+X：营销/销售/客服/运营 4 主 × 各 5 子（含外贸增强位）
+ *   - 4+X：营销/销售/客服/运营 4 主 × 各 5 子（含通用业务增强位）
  *   - 6+X：+ HR/财务 2 主 × 各 4 子（已部署的 4+X 主 Agent 自动复用）
  *   - AI知识库：知识基建总监 + 5 流水线子 Agent
  *

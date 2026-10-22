@@ -38,7 +38,7 @@ const PROJECT_CHAT_ACK_TEXT = "🤖 已收到，智能客服正在处理…（�
 const TASK_ACK_TEXT = "📋 任务指令已受理，正在下发…"
 const APPROVAL_ACK_TEXT = "📨 审批指令已受理，正在处理…"
 const TASK_USAGE_TEXT =
-  "用法：/task <任务描述>\n例如：/task 整理本周询盘并生成报价草稿"
+  "用法：/task <任务描述>\n例如：/task 整理本周需求并生成方案草稿"
 
 export interface RouteInboundInput {
   channel: string

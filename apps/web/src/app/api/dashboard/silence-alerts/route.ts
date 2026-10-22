@@ -6,7 +6,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 
 /**
- * ORRIX OS 底座：沉默预警依赖行业询盘数据，询盘模型已随 foreign-trade 包迁出。
+ * ORRIX OS 底座：沉默预警依赖行业需求数据，需求模型已随 foreign-trade 包迁出。
  * 底座保留通用端点契约（返回空列表），行业实现由发行版/行业包 operation 提供。
  */
 export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => {

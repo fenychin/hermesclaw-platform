@@ -870,7 +870,7 @@ export const apiClient = {
       { method: "DELETE" },
     ),
 
-  // ---- 外贸：询盘 / 情报 / 报价 ----
+  // ---- 通用业务：需求 / 情报 / 方案 ----
   getInquiries: () =>
     apiFetch<{ inquiries: unknown[] }>("/api/inquiries"),
 

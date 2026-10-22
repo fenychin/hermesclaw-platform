@@ -87,7 +87,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
     expect(screen.getByText("创建 AI 数字员工")).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告")
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告")
     ).toBeInTheDocument();
     expect(screen.getByText("你希望这个智能体完成什么核心任务？")).toBeInTheDocument();
   });
@@ -109,7 +109,7 @@ describe("AgentCreationWizard", () => {
               Promise.resolve({
                 skills: [
                   { id: "inquiry-grade", name: "询盘分级", description: "对询盘进行 A/B/C 分级" },
-                  { id: "quote-gen", name: "报价生成", description: "根据询盘生成报价单" },
+                  { id: "quote-gen", name: "方案生成", description: "根据询盘生成方案单" },
                 ],
               }),
           } as Response);
@@ -122,7 +122,7 @@ describe("AgentCreationWizard", () => {
 
     const user = userEvent.setup();
     const textarea = screen.getByPlaceholderText(
-      "每天自动整理展会询盘，生成跟进优先级报告"
+      "每天自动整理展会需求，生成跟进优先级报告"
     );
     await user.type(textarea, "自动整理展会询盘");
 
@@ -133,7 +133,7 @@ describe("AgentCreationWizard", () => {
     await waitFor(() => {
       expect(screen.getByText("它需要自动执行哪些动作？")).toBeInTheDocument();
       expect(screen.getByText("询盘分级")).toBeInTheDocument();
-      expect(screen.getByText("报价生成")).toBeInTheDocument();
+      expect(screen.getByText("方案生成")).toBeInTheDocument();
     });
   });
 
@@ -158,7 +158,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     const textarea = screen.getByPlaceholderText(
-      "每天自动整理展会询盘，生成跟进优先级报告"
+      "每天自动整理展会需求，生成跟进优先级报告"
     );
     await user.type(textarea, "自动整理展会询盘");
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -175,7 +175,7 @@ describe("AgentCreationWizard", () => {
     await waitFor(() => {
       expect(screen.getByText("哪些决定需要你最终拍板？")).toBeInTheDocument();
       expect(screen.getByText("发送邮件")).toBeInTheDocument();
-      expect(screen.getByText("修改报价")).toBeInTheDocument();
+      expect(screen.getByText("修改方案")).toBeInTheDocument();
       expect(screen.getByText("创建订单")).toBeInTheDocument();
       expect(screen.getByText("触发工作流")).toBeInTheDocument();
     });
@@ -227,7 +227,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "自动整理展会询盘"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -287,7 +287,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     const textarea = screen.getByPlaceholderText(
-      "每天自动整理展会询盘，生成跟进优先级报告"
+      "每天自动整理展会需求，生成跟进优先级报告"
     );
     await user.type(textarea, "自动整理展会询盘");
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -363,7 +363,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "自动整理展会询盘"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -424,7 +424,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "自动整理展会询盘"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -488,7 +488,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "自动整理展会询盘"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -554,7 +554,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "自动整理展会询盘"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));
@@ -606,7 +606,7 @@ describe("AgentCreationWizard", () => {
     renderWizard();
 
     await user.type(
-      screen.getByPlaceholderText("每天自动整理展会询盘，生成跟进优先级报告"),
+      screen.getByPlaceholderText("每天自动整理展会需求，生成跟进优先级报告"),
       "测试"
     );
     await user.click(screen.getByRole("button", { name: "下一步" }));

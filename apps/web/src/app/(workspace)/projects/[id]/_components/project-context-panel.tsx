@@ -36,7 +36,7 @@ interface ProjectContextPanelProps {
 const GRILL_ME_INSTRUCTION_TEMPLATE = `# 本项目启用深度盘问模式（Grill-Me Mode）
 
 ## 触发条件（本项目内以下需求必须先盘问，禁止直接出方案）
-- 报价策略制定 / 客户开发信起草 / 商务谈判方案
+- 方案策略制定 / 客户开发信起草 / 商务谈判方案
 - 风险评估与决策 / 金额 > 10000 USD 的任何决策
 
 ## 盘问规则
@@ -589,7 +589,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               type="text"
               value={tempConnTitle}
               onChange={(e) => setTempConnTitle(e.target.value)}
-              placeholder="链接名称（如：海关官网）..."
+              placeholder="链接名称（如：公开数据官网）..."
               className="w-full text-xs bg-transparent border-0 border-b border-border text-foreground pb-1 outline-none placeholder:text-hint mb-1"
             />
             <input

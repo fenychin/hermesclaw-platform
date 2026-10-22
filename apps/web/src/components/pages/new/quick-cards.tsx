@@ -13,14 +13,14 @@ import {
 } from "lucide-react";
 
 const iconMap: Record<string, LucideIcon> = {
-  "inquiry-grade": Search,
+  "request-grading": Search,
   "dev-letter": Mail,
   "quote-gen": FileText,
   "customer-profile": UserSearch,
 };
 
 const colorMap: Record<string, string> = {
-  "inquiry-grade": "text-brand-blue",
+  "request-grading": "text-brand-blue",
   "dev-letter": "text-primary",
   "quote-gen": "text-success",
   "customer-profile": "text-warning",
@@ -43,11 +43,11 @@ interface QuickCardsProps {
   onWorkflowSelect?: (cardKey: string) => void;
 }
 
-/** 默认任务级快捷卡片（4 项核心外贸任务） */
+/** 默认任务级快捷卡片（4 项核心通用业务任务） */
 const DEFAULT_ACTIONS: QuickAction[] = [
-  { id: "inquiry-grade", label: "分析询盘", prompt: "", systemPrompt: "" },
+  { id: "request-grading", label: "分析需求", prompt: "", systemPrompt: "" },
   { id: "dev-letter", label: "生成开发信", prompt: "", systemPrompt: "" },
-  { id: "quote-gen", label: "生成报价单", prompt: "", systemPrompt: "" },
+  { id: "quote-gen", label: "生成方案单", prompt: "", systemPrompt: "" },
   { id: "customer-profile", label: "客户画像", prompt: "", systemPrompt: "" },
 ];
 

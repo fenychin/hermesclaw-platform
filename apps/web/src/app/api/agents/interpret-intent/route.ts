@@ -106,7 +106,7 @@ function deriveConversationStarters(
     starters.push(`基于「${skills[0]}」技能，处理：${userIntent.slice(0, 60)}`)
   }
   if (actionType.includes("quote")) {
-    starters.push("请提供询盘产品规格与目标市场，我将生成报价方案")
+    starters.push("请提供需求产品规格与目标市场，我将生成方案方案")
   }
   if (actionType.includes("customer")) {
     starters.push("今日需要跟进的客户清单与上次沟通摘要？")

@@ -12,7 +12,7 @@ import { writeAgentLog } from "@/lib/server/agent-log"
 export const runtime = "nodejs"
 
 /**
- * ORRIX OS 底座：邮箱连接器只负责 IMAP 拉取与已读标记；询盘解析/入库属于
+ * ORRIX OS 底座：邮箱连接器只负责 IMAP 拉取与已读标记；需求解析/入库属于
  * foreign-trade 行业包（通过打包 operation 承担），底座不再持有 Inquiry 模型。
  */
 export async function POST(request: Request) {
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     return successResponse({
       fetched: emails.length,
       synced: 0,
-      message: `已拉取 ${emails.length} 封邮件；询盘入库请使用行业包 operation`,
+      message: `已拉取 ${emails.length} 封邮件；需求入库请使用行业包 operation`,
     })
   } catch (error) {
     const duration = `${((Date.now() - startTime) / 1000).toFixed(1)}s`

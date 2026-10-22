@@ -60,13 +60,13 @@ import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
-  { id: "ft-inquiry-sorter", label: "邮件解析与询盘分拣" },
-  { id: "ft-inquiry-grading", label: "询盘智能分级" },
-  { id: "ft-inquiry-priority", label: "询盘优先级评估" },
+  { id: "general-request-sorter", label: "邮件解析与需求分拣" },
+  { id: "general-request-grading", label: "需求智能分级" },
+  { id: "general-request-priority", label: "需求优先级评估" },
   { id: "ft-outreach-email", label: "自动开发信生成" },
   { id: "ft-customer-profiling", label: "客户画像分析" },
   { id: "ft-cost-accounting", label: "产品参数提取与成本核算" },
-  { id: "ft-quote-generator", label: "外贸报价生成与优化" },
+  { id: "ft-quote-generator", label: "通用业务方案生成与优化" },
   { id: "ft-document-parsing", label: "单证解析与合规检查" },
   { id: "ft-follow-up-crm", label: "客户跟进管理与 CRM 同步" },
   { id: "ft-competitor-analysis", label: "竞品分析与市场画像" }
@@ -394,7 +394,7 @@ function NewTopicPageInner() {
       description: spec.description,
       status: "idle" as const,
       source: "custom" as const,
-      category: ["外贸定制"],
+      category: ["通用业务定制"],
       bindSkills: spec.bindSkills,
       bindConnectors: spec.bindConnectors,
       memoryPermission: "read" as const,
@@ -428,17 +428,17 @@ function NewTopicPageInner() {
     // 3. 在当前会话中“接棒”对话，自动发送指令触发新创建智能体的首次工作计划流式输出
     const prompt = `🎉 智能体「${spec.name}」已收藏并成功激活！请你正式接管后续对话，自我介绍并提供第一步实操工作计划。`;
 
-    const systemPrompt = `你现在已不再是 ORRIX 架构专家，你已经是刚刚被用户成功收藏激活的专属外贸智能体「${spec.name}」，你的角色定位是「${spec.role}」。
+    const systemPrompt = `你现在已不再是 ORRIX 架构专家，你已经是刚刚被用户成功收藏激活的专属通用业务智能体「${spec.name}」，你的角色定位是「${spec.role}」。
 你当前的配置为：
-- 绑定的外贸技能模块：[${skillsText}]
+- 绑定的通用业务技能模块：[${skillsText}]
 - 绑定的数据连接通道：[${connectorsText}]
 
 请你立即以该智能体的身份在对话中回复。内容必须包含：
-1. **【自述与角色定位】**：向用户热情地打个招呼，介绍你的职责和具备的专业外贸能力。
-2. **【首步行动计划】**：针对之前提出的业务需求：“${requirement}”，结合你绑定的技能（如 ${skillsText}），告诉用户为了完成这个任务，你将如何具体开展第一步工作（例如：需要用户提供什么询盘或产品数据），并承诺将以最高的效率协助。
+1. **【自述与角色定位】**：向用户热情地打个招呼，介绍你的职责和具备的专业通用业务能力。
+2. **【首步行动计划】**：针对之前提出的业务需求：“${requirement}”，结合你绑定的技能（如 ${skillsText}），告诉用户为了完成这个任务，你将如何具体开展第一步工作（例如：需要用户提供什么需求或产品数据），并承诺将以最高的效率协助。
 3. 表态已做好准备，等待用户的下一步指令。
 
-请直接以极度专业的商务外贸数字员工身份回复，文字流式输出，格式为 Markdown。`;
+请直接以极度专业的商务通用业务数字员工身份回复，文字流式输出，格式为 Markdown。`;
 
     const apiModelId = getApiModelId();
     // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
@@ -456,7 +456,7 @@ function NewTopicPageInner() {
   }, []);
 
   // 工作流表单提交：修复 v2+v3 ——
-  // 4 个工作流卡片（分析询盘/生成开发信/生成报价单/客户画像）本质是带表单字段的增强 prompt，
+  // 4 个工作流卡片（分析需求/生成开发信/生成方案单/客户画像）本质是带表单字段的增强 prompt，
   // 不需要通过 Hermes Task 派发链路。直接 sendMessage 走普通 chat。
   // 已通过 prompt[触发工作流] 标记自动命中 LLM 的 skill 认知，不需要 dispatch。
   const handleWorkflowSubmit = useCallback(

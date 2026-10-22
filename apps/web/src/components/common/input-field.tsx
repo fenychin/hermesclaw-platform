@@ -23,7 +23,7 @@ export interface InputFieldDef {
 
 /**
  * 通用输入控件（text / textarea / select）
- * —— 供工作流执行器、询盘快捷入口、设置页等所有业务表单复用
+ * —— 供工作流执行器、需求快捷入口、设置页等所有业务表单复用
  */
 export function InputField({
   input,

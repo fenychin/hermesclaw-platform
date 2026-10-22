@@ -65,7 +65,7 @@ const fileCategories: FileCategoryDef[] = [
   { key: "all",      label: "全部文件", icon: Files,     category: null },
   { key: "customer", label: "客户资料", icon: User,      category: "customer" },
   { key: "product",  label: "产品资料", icon: Package,   category: "product" },
-  { key: "quotation",label: "报价单",   icon: DollarSign,category: "quotation" },
+  { key: "quotation",label: "方案单",   icon: DollarSign,category: "quotation" },
   { key: "contract", label: "合同",     icon: ScrollText,category: "contract" },
   { key: "image",    label: "图像",     icon: ImageIcon, category: "image" },
   { key: "video",    label: "视频",     icon: Video,     category: "video" },

@@ -60,7 +60,7 @@ export function ProjectSettingsDialog({
 
   // ---- 状态数据维护 ----
   const [tasks, setTasks] = useState([
-    { id: "t-1", title: "跟进北美客户 LED 灯具报价", status: "inprogress", agent: "Quincy (报价员)" },
+    { id: "t-1", title: "跟进北美客户 LED 灯具方案", status: "inprogress", agent: "Quincy (方案员)" },
     { id: "t-2", title: "UL 认证符合性合规审查", status: "completed", agent: "Victor (合规员)" },
     { id: "t-3", title: "检测 REACH 认证更新规范", status: "pending", agent: "Victor (合规员)" },
   ]);

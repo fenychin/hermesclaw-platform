@@ -1533,13 +1533,13 @@ export function ConversationArea({
 // ============================================================
 
 const AVAILABLE_SKILLS = [
-  { id: "ft-inquiry-sorter", label: "邮件解析与询盘分拣" },
-  { id: "ft-inquiry-grading", label: "询盘智能分级" },
-  { id: "ft-inquiry-priority", label: "询盘优先级评估" },
+  { id: "general-request-sorter", label: "邮件解析与需求分拣" },
+  { id: "general-request-grading", label: "需求智能分级" },
+  { id: "general-request-priority", label: "需求优先级评估" },
   { id: "ft-outreach-email", label: "自动开发信生成" },
   { id: "ft-customer-profiling", label: "客户画像分析" },
   { id: "ft-cost-accounting", label: "产品参数提取与成本核算" },
-  { id: "ft-quote-generator", label: "外贸报价生成与优化" },
+  { id: "ft-quote-generator", label: "通用业务方案生成与优化" },
   { id: "ft-document-parsing", label: "单证解析与合规检查" },
   { id: "ft-follow-up-crm", label: "客户跟进管理与 CRM 同步" },
   { id: "ft-competitor-analysis", label: "竞品分析与市场画像" }

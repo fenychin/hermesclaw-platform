@@ -183,7 +183,7 @@ export async function executeLocalTask(
     // 根据技能名称返回模拟业务数据（兼容中英文技能名）
     const isAnalysis = skillName.includes('analysis') || skillName.includes('分析') || skillName.includes('评级') || skillName.includes('画像')
     const isLetter = skillName.includes('letter') || skillName.includes('开发信') || skillName.includes('起草') || skillName.includes('回复') || skillName.includes('reply')
-    const isQuote = skillName.includes('quote') || skillName.includes('报价')
+    const isQuote = skillName.includes('quote') || skillName.includes('方案')
     const isProfile = skillName.includes('profile') || skillName.includes('画像')
 
     if (isAnalysis) {
@@ -198,9 +198,9 @@ export async function executeLocalTask(
           priority: 'A',
           grade: 'A',
           hasRisk: riskLevel !== 'no-risk',
-          summary: `来自 ${custName} 的询盘，采购意向明确，判定为高价值客户。`,
+          summary: `来自 ${custName} 的需求，采购意向明确，判定为高价值客户。`,
         },
-        summary: `AI 分析完成：${custName} 的${prodName}询盘采购意图明确，综合评估为 A 级意向客户，建议优先跟进。`,
+        summary: `AI 分析完成：${custName} 的${prodName}需求采购意图明确，综合评估为 A 级意向客户，建议优先跟进。`,
         confidence: 0.92,
         warnings: ['当前处于开发环境下的 LLM Mock 降级状态，实际生产环境将调用大模型生成精准分析']
       }
@@ -226,7 +226,7 @@ export async function executeLocalTask(
           draft: emailBody,
           subject: `Re: Request about ${prodName} — ${custName}`,
         },
-        summary: `已根据${custName}的${prodName}询盘内容生成个性化英文开发信草稿，包含产品优势介绍和下一步行动引导。`,
+        summary: `已根据${custName}的${prodName}需求内容生成个性化英文开发信草稿，包含产品优势介绍和下一步行动引导。`,
         confidence: 0.85,
         warnings: ['当前处于开发环境下的 LLM Mock 降级状态，实际生产环境将调用大模型生成更精准的开发信']
       }

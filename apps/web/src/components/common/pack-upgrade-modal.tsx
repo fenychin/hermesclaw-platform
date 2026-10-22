@@ -155,7 +155,7 @@ export function PackUpgradeModal() {
                 <strong className="text-foreground">能力全量升级</strong>：从原 9 个基础能力，升级并注册扩展为 21 个核心技能与连接器。
               </li>
               <li>
-                <strong className="text-foreground">多语言开发信工作流</strong>：新增自进化型报价生成与客户画像提取二阶段开发信模板。
+                <strong className="text-foreground">多语言开发信工作流</strong>：新增自进化型方案生成与客户画像提取二阶段开发信模板。
               </li>
               <li>
                 <strong className="text-foreground">生命周期审计增强</strong>：升级过程满足 AGENTS.md 二阶段审计规范，保留旧版本弃用轨迹。

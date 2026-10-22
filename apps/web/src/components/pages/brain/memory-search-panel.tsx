@@ -138,7 +138,7 @@ export function MemorySearchPanel() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="输入关键词或问题（如：客户偏好、外贸术语、汇率）"
+              placeholder="输入关键词或问题（如：客户偏好、通用业务术语、费率）"
               className="pl-9"
               disabled={loading}
             />

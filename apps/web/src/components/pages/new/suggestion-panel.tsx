@@ -54,7 +54,7 @@ const PRIORITY_META: Record<
 
 /** 情报类型 → 工作流名称映射 */
 const WORKFLOW_MAP: Record<string, { name: string; desc: string }> = {
-  currency: { name: "汇率波动应对", desc: "锁定汇率、更新报价、评估汇兑影响" },
+  currency: { name: "费率波动应对", desc: "锁定费率、更新方案、评估汇兑影响" },
   tariff: { name: "关税政策监控", desc: "追踪关税变化、评估产品受影响范围" },
   competitor: { name: "竞品动态追踪", desc: "采集竞品定价与新品发布情报" },
   market: { name: "市场机会挖掘", desc: "分析行业增长趋势，识别新市场机会" },

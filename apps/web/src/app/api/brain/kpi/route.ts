@@ -262,14 +262,14 @@ export async function GET(request: Request) {
         hitRate: hitRate,
       },
 
-      // 外贸漏斗指标(保留 demo,与记忆体无关,标注 N/A)
-      // P0-3 范围外:外贸漏斗由 Industry Pack 提供,不在本次修复范围
+      // 通用业务漏斗指标(保留 demo,与记忆体无关,标注 N/A)
+      // P0-3 范围外:通用业务漏斗由 Industry Pack 提供,不在本次修复范围
       funnel: {
         inquiries: 0,
         intentions: 0,
         quotations: 0,
         deals: 0,
-        note: "P0-3 范围外:外贸漏斗由 Industry Pack 提供,已置 0,待 IPack 接入",
+        note: "P0-3 范围外:通用业务漏斗由 Industry Pack 提供,已置 0,待 IPack 接入",
       },
 
       updatedAt: new Date().toISOString(),

@@ -32,7 +32,7 @@ export function WorkflowContextConfirmCard({
               </p>
               <p className="text-muted-foreground text-xs mt-0.5 truncate">
                 工作流「{intent}」的上下文和系统提示已自动填入输入框。
-                你可以编辑下方的提示词，或选中询盘内容后粘贴。
+                你可以编辑下方的提示词，或选中需求内容后粘贴。
               </p>
             </div>
             <span className="bg-primary/10 text-primary text-[10px] px-2 py-0.5 rounded-full font-mono border border-primary/20 shrink-0">
