@@ -30,7 +30,7 @@
       },
       "contentFactory": {
         "label": "营销工作室",
-        "desc": "将任何产品转化为可直接发布的内容：模板复刻 → 生成 → 审批 → 发布"
+        "desc": "主动获客核心：内容生产 → 分发 → 引流 → 复盘 → 监测"
       },
       "recent": {
         "label": "最近",
@@ -56,8 +56,7 @@
       "plugins": "插件",
       "connectors": "连接器",
       "mcp": "MCP 服务",
-      "industryPacks": "行业包",
-      "growth": "营销工作室"
+      "industryPacks": "行业包"
     },
     "growth": {
       "workspace": "工作台",

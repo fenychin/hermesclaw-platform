@@ -23,7 +23,7 @@
 - [pack-catalog.md](pack-catalog.md)：**能力包目录**（官方插件功能/用法 + 行业包 GICS 分类）。
 - [integration-compat.md](integration-compat.md)：**智慧大脑第三方集成兼容/稳定性规范**（Skill/Connector/MCP/Plugin 超时/重试/熔断/健康）。
 - [gics-mapping.md](gics-mapping.md)：Compass 行业字典 → GICS 映射与约束。
-- [marketing-studio.md](marketing-studio.md)：**营销工作室**（智慧大脑主动获客闭环：内容生产→分发→引流→复盘→监测；模板由插件包提供）。
+- [marketing-studio.md](marketing-studio.md)：**营销工作室**（与智慧大脑同级的一级入口：主动获客闭环：内容生产→分发→引流→复盘→监测；模板由插件包提供）。
 - [data-policy.md](data-policy.md)：**底座数据治理**（行业无关数据边界 + check:base-data 门禁）。
 - [ui-standards.md](ui-standards.md)：**UI 版式规范**（页面骨架/卡片/排版/侧栏/空态；基准页：插件市场、行业包）。
 

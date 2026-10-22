@@ -245,7 +245,7 @@
 | 通用包控制台 | ✅ | `/industry-packs/[packId]`：manifest 元数据、operations 试调用、schema 表、资产计数、安装/签名健康度；`GET /api/industry-packs/[packId]/detail`（VIEWER） |
 | 入口边界 | ✅ | 侧栏「插件」「行业包」为单一入口（不做展开子菜单）；官方插件只在插件页安装/管理，行业包只在行业包页安装/管理，两处不交叉 |
 | 二期净化 | ✅ | onboarding/projects/settings/dashboard/agent wizard/présets 去行业文案；`check:base-data` 扩围到 16 个数据源（0 命中）；fleet/pilot 通用化 |
-| 营销工作室底座核心 | ✅ | 从 B3.2c 删除点恢复 growth/content-factory 底座域（266 文件 + 35 Prisma 模型）；新增智慧大脑入口与五阶段闭环导航；模板改为插件包动态发现（3 包/230 模板）；预览验证 5 阶段 200 |
+| 营销工作室底座核心 | ✅ | 从 B3.2c 删除点恢复 growth/content-factory 底座域（266 文件 + 35 Prisma 模型）；新增与智慧大脑同级的一级入口与五阶段闭环导航；模板改为插件包动态发现（3 包/230 模板）；预览验证 5 阶段 200 |
 | Phase3 m6/GICS | ✅ | content-factory e2e 整体迁入 `industry-packs/content-factory/e2e`（playwright testDir 指向包内，11 tests/9 files 可发现）；Compass 50 行业 100% 收敛到 GICS 11 Sector（映射模块 + 4 测试 + 诊断页徽标） |
 | Phase3 通用 runner | ✅ | `packs:e2e` 泛化为 `ORRIX_E2E_PACK=<packId>` 通用 runner（经 `invokePackOperation` 注入 host）；foreign-trade/content-factory/industry-intelligence 三包实测通过 |
 | Phase3 资产/测试迁移 | ✅ | 外贸 e2e/安装链路测试迁入 `industry-packs/foreign-trade/e2e/`；删除 `apps/web/public/marketing-reference`（83MB 镜像）；新增只读静态路由 `/marketing-reference/[...path]` 从包 assets 提供素材 |
@@ -317,5 +317,6 @@ pnpm packs:generate && pnpm packs:validate
 - 裸底座可启动、可装 foreign-trade 包并通过 pack-runtime e2e；
 - `check:industry-agnostic` 覆盖扩围后 0 命中；
 - 每批均有 commit + tag + 门禁记录；生产线零 diff。
+
 
 

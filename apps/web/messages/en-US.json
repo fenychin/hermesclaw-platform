@@ -30,7 +30,7 @@
       },
       "contentFactory": {
         "label": "Marketing Studio",
-        "desc": "Turn any product into ready-to-publish content: template → generate → review → publish"
+        "desc": "Proactive acquisition: content → distribution → traffic → retrospective → monitoring"
       },
       "recent": {
         "label": "Recent",
@@ -56,8 +56,7 @@
       "plugins": "Plugins",
       "connectors": "Connectors",
       "mcp": "MCP Servers",
-      "industryPacks": "Industry Packs",
-      "growth": "Marketing Studio"
+      "industryPacks": "Industry Packs"
     },
     "growth": {
       "workspace": "Workspace",

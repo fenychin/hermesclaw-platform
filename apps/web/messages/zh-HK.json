@@ -29,8 +29,8 @@
         "desc": "記憶、技能與連接器的控制台中樞"
       },
       "contentFactory": {
-        "label": "市場推廣工作室",
-        "desc": "將任何產品轉化為可直接發佈的內容：範本複刻 → 產生 → 審批 → 發佈"
+        "label": "營銷工作室",
+        "desc": "主動獲客核心：內容生產 → 分發 → 引流 → 復盤 → 監測"
       },
       "recent": {
         "label": "最近",
@@ -56,8 +56,7 @@
       "plugins": "插件",
       "connectors": "連接器",
       "mcp": "MCP 服務",
-      "industryPacks": "行業包",
-      "growth": "營銷工作室"
+      "industryPacks": "行業包"
     },
     "growth": {
       "workspace": "工作台",

@@ -26,6 +26,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "/projects": "nav.spaces.label",
   "/workspace/automations": "nav.automations.label",
   "/brain/agents": "nav.agents.label",
+  "/growth": "nav.contentFactory.label",
   "/approvals": "nav.approvals.label",
   "/diagnosis": "nav.diagnosis.label",
   "/settings": "nav.settings.label",
@@ -35,6 +36,7 @@ const NAV_DESC_KEYS: Record<string, string> = {
   "/projects": "nav.spaces.desc",
   "/workspace/automations": "nav.automations.desc",
   "/brain/agents": "nav.agents.desc",
+  "/growth": "nav.contentFactory.desc",
   "/approvals": "nav.approvals.desc",
   "/diagnosis": "nav.diagnosis.desc",
   "/settings": "nav.settings.desc",
@@ -110,8 +112,7 @@ export function Sidebar() {
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
           pathname.startsWith("/industry-packs") ||
-          pathname.startsWith("/plugins") ||
-          pathname.startsWith("/growth")
+          pathname.startsWith("/plugins")
         ) {
           set.add(item.href);
         }

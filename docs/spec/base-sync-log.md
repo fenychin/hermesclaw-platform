@@ -260,6 +260,13 @@
 
 - 类别: A-共通核（ORRIX-only；生产可按需回移）
 - 恢复: B3.2c 删除的 growth/content-factory 底座域 266 文件（UI/API/服务层）+ 35 个 Prisma 模型（去除外贸专属 Inquiry/Quotation/ExchangeRate/MarketIntelligence）
-- 新增: 智慧大脑 → 营销工作室导航；五阶段闭环导航（内容生产→分发→引流→复盘→监测）；模板资源改为插件包动态发现（industry-packs/*/templates，当前 3 包/230 模板）
+- 新增: 与智慧大脑同级的一级入口「营销工作室」；五阶段闭环导航（内容生产→分发→引流→复盘→监测）；模板资源改为插件包动态发现（industry-packs/*/templates，当前 3 包/230 模板）
 - 删除: prisma/seed-growth.ts、seed-content-factory-demo.ts（行业演示数据不进底座 seed）
 - 验证: tsc 0；build 成功；/growth 五阶段页面 200；模板 API 230 条（3 包）；check:base-data/sync-log 全绿
+## Sync 2026-10-22 · 导航层级修正（营销工作室为一级入口）
+
+- 类别: A-通用 UI（ORRIX-only）
+- 修正: 营销工作室从「智慧大脑」二级下拉移出，作为**与智慧大脑同级的一级入口**（mainNav 顺序：新对话/空间/自动化/智能体/营销工作室/智慧大脑/最近）
+- 高亮: /growth 归属「营销工作室」一级项；不再计入智慧大脑折叠高亮
+- i18n: 复用 shell.nav.contentFactory 更新为五阶段闭环文案（zh-CN/en-US/zh-HK）
+- 验证: tsc 0；build 成功；截图确认一级入口与智慧大脑并列
