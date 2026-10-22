@@ -18,7 +18,7 @@ interface NewProjectDialogProps {
   onCreate: (project: {
     name: string;
     description: string;
-    industry: "foreign-trade" | "other";
+    industry: "general" | "other";
   }) => void;
 }
 
@@ -33,7 +33,7 @@ export function NewProjectDialog({
 }: NewProjectDialogProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [industry, setIndustry] = useState<"foreign-trade" | "other">("foreign-trade");
+  const [industry, setIndustry] = useState<"general" | "other">("general");
   const [error, setError] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -51,14 +51,14 @@ export function NewProjectDialog({
     // 重置表单
     setName("");
     setDescription("");
-    setIndustry("foreign-trade");
+    setIndustry("general");
     onOpenChange(false);
   };
 
   const handleCancel = () => {
     setName("");
     setDescription("");
-    setIndustry("foreign-trade");
+    setIndustry("general");
     setError("");
     onOpenChange(false);
   };
@@ -100,10 +100,10 @@ export function NewProjectDialog({
             </label>
             <select
               value={industry}
-              onChange={(e) => setIndustry(e.target.value as "foreign-trade" | "other")}
+              onChange={(e) => setIndustry(e.target.value as "general" | "other")}
               className="bg-card border border-border rounded-lg px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary cursor-pointer w-full h-[38px] transition-all"
             >
-              <option value="foreign-trade">外贸</option>
+              <option value="general">通用</option>
               <option value="other">其他</option>
             </select>
           </div>

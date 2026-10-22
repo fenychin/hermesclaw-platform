@@ -203,3 +203,17 @@
 - 修改: lib/fleet/fleet-blueprint.ts（移除外贸增强位）、lib/compass/country-industry-const.ts（去行业业务标签）、next.config（清理询盘/报价/贸易缓存路由）、apps/web/package.json（移除 seed:trade/seed:skills）
 - 新增门禁: scripts/base-data-agnostic-check.mjs + pnpm check:base-data（CI domain-boundary job）
 - 验证: seed 在 orrix_review 成功（10 Agent / 12 Skill / 8 Project / 12 Memory）；fleet 14 测试通过；tsc 0；check:base-data 0 命中
+
+## Sync 2026-10-22 · 智慧大脑第三方集成韧性层（B11-2）
+
+- 类别: A-共通核（新增；ORRIX-only，生产可择机移植）
+- 新增: `lib/server/integrations/resilience.ts`（超时/重试/熔断/描述符校验）、`integration-health-service.ts`、`GET /api/integrations/health`
+- 新增: `docs/orrix/integration-compat.md`（Skill/Connector/MCP/Plugin 接入兼容规范 + DoD）
+- 验证: 韧性层 6 测试 + 健康聚合 3 测试；tsc 0
+
+## Sync 2026-10-22 · 二期 UI/演示数据净化 + 集成韧性层
+
+- 类别: A-共通核（ORRIX-only；生产可择机回移）
+- UI/数据: onboarding/projects/settings/dashboard/agent wizard/pilot-presets/types 去行业文案；`check:base-data` 扩围至 16 个数据源（0 命中）
+- 集成: `lib/server/integrations/resilience.ts`（超时/重试/熔断/描述符校验）、`integration-health-service.ts`、`GET /api/integrations/health`、`docs/orrix/integration-compat.md`
+- 验证: resilience 6 测试 + health 3 测试通过；tsc 0；check:base-data 通过

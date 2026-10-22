@@ -54,11 +54,11 @@ describe("POST /api/agents/wizard/preview API 路由测试", () => {
     expect(body.error.message).toContain("需求描述不能为空");
   });
 
-  it("无 API 密钥时正确降级至 Mock 成本核算预览数据", async () => {
+  it("无 API 密钥时正确降级至 Mock 通用测算预览数据", async () => {
     const req = new Request("http://localhost/api/agents/wizard/preview", {
       method: "POST",
       body: JSON.stringify({
-        requirement: "我想测算不锈钢保温杯的FOB上海报价",
+        requirement: "我想测算不锈钢保温杯的成本上海报价",
         name: "成本分析官",
         role: "成本控制专家",
         bindSkills: ["ft-cost-accounting"]
@@ -68,16 +68,16 @@ describe("POST /api/agents/wizard/preview API 路由测试", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.data.previewMarkdown).toContain("FOB 费用明细测算");
+    expect(body.data.previewMarkdown).toContain("成本费用明细测算");
     expect(body.data.previewMarkdown).toContain("成本分析官");
   });
 
-  it("无 API 密钥时正确降级至 Mock 开发信预览数据", async () => {
+  it("无 API 密钥时正确降级至 Mock 沟通邮件预览数据", async () => {
     const req = new Request("http://localhost/api/agents/wizard/preview", {
       method: "POST",
       body: JSON.stringify({
-        requirement: "帮我针对David采购总监写封英文开发信",
-        name: "开发信专家",
+        requirement: "帮我针对David采购总监写封英文沟通邮件",
+        name: "沟通邮件专家",
         role: "营销专家",
         bindSkills: ["ft-outreach-email"]
       })
@@ -87,6 +87,6 @@ describe("POST /api/agents/wizard/preview API 路由测试", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.data.previewMarkdown).toContain("收件人画像及背景分析");
-    expect(body.data.previewMarkdown).toContain("开发信专家");
+    expect(body.data.previewMarkdown).toContain("沟通邮件专家");
   });
 });

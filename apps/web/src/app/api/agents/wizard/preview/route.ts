@@ -6,7 +6,7 @@ import { resolveLlmProvider, callLlmText, isProviderAvailable } from "@/lib/serv
 export const POST = withRBAC(async (req: Request, ctx) => {
   let requirement = "";
   let name = "新智能体";
-  let role = "外贸助手";
+  let role = "通用助手";
   let bindSkills: string[] = [];
   let bindConnectors: string[] = [];
 
@@ -14,7 +14,7 @@ export const POST = withRBAC(async (req: Request, ctx) => {
     const body = await req.json();
     requirement = body.requirement || "";
     name = body.name || "新智能体";
-    role = body.role || "外贸助手";
+    role = body.role || "通用助手";
     bindSkills = body.bindSkills || [];
     bindConnectors = body.bindConnectors || [];
 
@@ -40,7 +40,7 @@ export const POST = withRBAC(async (req: Request, ctx) => {
 请以 markdown 格式输出一份高保真的模拟工作报告（或者工作样本）。
 在报告中：
 1. 声明你的智能体身份和拟运行的场景。
-2. 详细展示你模拟执行的结果（例如，如果用户要开发信，就展示一封精美的开发信；如果用户要成本核算，就展示一张清晰的核算表格）。
+2. 详细展示你模拟执行的结果（例如，如果用户要沟通邮件，就展示一封精美的沟通邮件；如果用户要成本核算，就展示一张清晰的核算表格）。
 3. 展现你作为智能体的高智能和专业性。
 
 请直接输出 Markdown 内容，不要有 JSON 外壳，不要包含任何 \`\`\`markdown 块包裹，直接从 # 或 ## 开始输出正文。`;
@@ -69,10 +69,10 @@ export const POST = withRBAC(async (req: Request, ctx) => {
 function getMockPreviewData(reqText: string, name: string, role: string): string {
   const text = reqText.toLowerCase();
 
-  if (text.includes("成本") || text.includes("核算") || text.includes("报价") || text.includes("fob")) {
+  if (text.includes("成本") || text.includes("核算") || text.includes("方案") || text.includes("cost")) {
     return `### 🤖 [${name}] (${role}) 模拟运行输出报告
 
-**工作场景**：根据外贸订单需求，进行 FOB 成本及报价建议的自动化测算。
+**工作场景**：根据通用订单需求，进行 成本与方案建议的自动化测算。
 
 #### 1. 产品基本参数提取
 - **产品类别**：高档不锈钢保温杯
@@ -80,7 +80,7 @@ function getMockPreviewData(reqText: string, name: string, role: string): string
 - **单批数量**：10,000 个
 - **出厂单价 (EXW)**：¥18.50 / 个
 
-#### 2. FOB 费用明细测算 (以 USD 计价，汇率 1 USD = 7.20 CNY)
+#### 2. 成本费用明细测算 (以示例货币计价)
 | 费用项目 | 人民币金额 (CNY) | 折合美金 (USD) | 占比 & 说明 |
 | :--- | :--- | :--- | :--- |
 | **EXW 出厂总价** | ¥185,000.00 | $25,694.44 | 88.5% 货值基数 |
@@ -88,28 +88,28 @@ function getMockPreviewData(reqText: string, name: string, role: string): string
 | **报关与商检费** | ¥1,200.00 | $166.67 | 正常出口报关手续 |
 | **代理杂费及操作费** | ¥800.00 | $111.11 | 单证与综合手续费 |
 | **预期退税收入 (退税率13%)** | -¥24,050.00 | -$3,340.28 | 出口国家政策补贴 |
-| **核算总成本 (FOB)** | **¥167,450.00** | **$23,256.94** | 包含退税后的净支出 |
+| **核算总成本 (成本)** | **¥167,450.00** | **$23,256.94** | 包含退税后的净支出 |
 
-#### 3. 智能报价方案建议 (目标利润率 15%)
-- **FOB 净保本美金单价**：$2.33 / 个
-- **FOB 推荐销售美金单价**：**$2.74 / 个**
-- **订单总报价 (FOB Shanghai)**：**$27,400.00 USD**
+#### 3. 智能方案建议 (目标利润率 15%)
+- **成本 净保本美金单价**：$2.33 / 个
+- **成本 推荐销售美金单价**：**$2.74 / 个**
+- **订单总方案 (成本 Shanghai)**：**$27,400.00 USD**
 - **预计净利润率**：15.2%（预计净盈利 $4,143.06 USD）
 
-*注：以上数据由智能体结合当前实时运价、汇率及退税率自动模拟测算得出。*`;
+*注：以上数据由智能体结合当前实时运价、费率及退税率自动模拟测算得出。*`;
   }
 
-  if (text.includes("信") || text.includes("邮件") || text.includes("询盘") || text.includes("回复")) {
+  if (text.includes("信") || text.includes("邮件") || text.includes("咨询") || text.includes("回复")) {
     return `### 🤖 [${name}] (${role}) 模拟运行输出样例
 
-**工作场景**：根据入站买家询盘意图，起草高度个性化的多语种开发信/回复信草稿。
+**工作场景**：根据入站买家咨询意图，起草高度个性化的多语种沟通邮件/回复信草稿。
 
 #### 1. 收件人画像及背景分析
 - **客户名称**：David Harrison (采购总监)
 - **公司名称**：Apex Global Imports Inc. (美国主流家居零售进口商)
 - **客户意图**：寻找长期稳定的不锈钢保温杯 OEM 生产商，单批采购量在 2 万只以上，要求通过 BSCI 验厂。
 
-#### 2. 拟定开发信草稿 (英文)
+#### 2. 拟定沟通邮件草稿 (英文)
 **Subject**: Re: Request for Product Information - Sample Customer & ORRIX
 
 Dear Mr. David Harrison,
@@ -122,7 +122,7 @@ We read with great interest about Apex Global's expansion in the eco-friendly dr
 2. **Production Capacity**: With a monthly output of 500,000 units, we can comfortably deliver your 20,000pcs order within 25 days.
 3. **Customization & Quality**: We use food-grade 304/316 stainless steel with advanced double-wall vacuum insulation. A custom logo and color sample can be prepared for you within 3 days.
 
-I have attached our latest product catalog and a preliminary FOB price list for your review. Would you be available for a brief 10-minute call this Thursday at 10:00 AM (EST) to discuss your specific design requirements?
+I have attached our latest product catalog and a preliminary 成本 price list for your review. Would you be available for a brief 10-minute call this Thursday at 10:00 AM (EST) to discuss your specific design requirements?
 
 Best regards,
 
@@ -137,10 +137,10 @@ Email: sales@hermesclaw-mfg.com | Tel: +86-138-0000-0000
 
   return `### 🤖 [${name}] (${role}) 模拟运行输出报告
 
-**工作场景**：多技能协同运行演示，自动诊断外贸工作流并输出操作日志。
+**工作场景**：多技能协同运行演示，自动诊断通用工作流并输出操作日志。
 
 #### 1. 执行流程日志 (Execution Trail)
-- \`[09:00:12]\` **开始任务**：分析外贸业务协同场景。
+- \`[09:00:12]\` **开始任务**：分析通用业务协同场景。
 - \`[09:00:15]\` **意图识别**：捕获用户请求：“提取附件商业发票数据并比对装箱单”。
 - \`[09:00:18]\` **调用技能**：启动 \`ft-document-parsing\` (单证解析与合规检查)。
 - \`[09:00:22]\` **提取结果**：发现发票总金额为 $45,800.00，数量为 500 箱；装箱单对应总数量为 498 箱。

@@ -315,7 +315,7 @@ export default function DashboardClient({
             <div className="flex items-center gap-2.5">
               <span>⚠️</span>
               <span className="font-semibold">
-                系统警告：检测到您同时启用了多个行业包（如：外贸包等），这可能会导致智能员工的职责和执行决策产生混乱。请暂停停用无关的行业包以防止数据交叉污染！
+                系统警告：检测到您同时启用了多个能力包，可能导致智能员工的职责交叉。建议停用无关能力包，避免数据与决策混用。
               </span>
             </div>
             <button

@@ -48,7 +48,7 @@ describe("pilot-presets · 打样定制注册表", () => {
     expect(allText).toContain("HK$2,000");
     expect(allText).toContain("85 折");
     expect(allText).toContain("HK$300");
-    expect(HK_MEDICAL_AESTHETIC_PILOT.clientName).toBe("香港悦容医美集团");
+    expect(HK_MEDICAL_AESTHETIC_PILOT.clientName).toBe("演示客户 A");
     expect(HK_MEDICAL_AESTHETIC_PILOT.industryId).toBe("hk-medical-aesthetic");
   });
 });

@@ -127,14 +127,14 @@ export default function ProjectsPage() {
   const handleCreateProject = (newProj: {
     name: string;
     description: string;
-    industry: "foreign-trade" | "other";
+    industry: "general" | "other";
   }) => {
     createMutation.mutate({
       name: newProj.name,
       description: newProj.description,
       industryId: newProj.industry,
       type: "product-line", // 设定一个默认分类
-      activeAgents: newProj.industry === "foreign-trade" ? ["Quincy", "Leon"] : [],
+      activeAgents: [],
     });
   };
 
@@ -154,7 +154,7 @@ export default function ProjectsPage() {
         {/* 顶部栏：使用通用 PageHeader */}
         <PageHeader
           title="项目空间"
-          description="企业业务的独立运作空间，绑定专属智能体与背景记忆，驱动外贸流程闭环。"
+          description="企业业务的独立运作空间，绑定专属智能体与背景记忆，驱动业务流程闭环。"
           actions={
             <Button
               onClick={() => setDialogOpen(true)}
@@ -348,7 +348,7 @@ function adaptProject(project: BackendProject): ProjectListItem {
       }));
     })(),
     updatedAt: project.updatedAt || new Date().toISOString(),
-    industry: project.tags?.includes("foreign-trade") ? "foreign-trade" : "other",
+    industry: project.tags?.includes("general") ? "general" : "other",
     type: project.type || "customer",
     relatedClient: project.relatedClient,
     country: project.country,

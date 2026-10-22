@@ -34,7 +34,7 @@ export interface ProjectListItem {
   agents: ProjectAgent[];
   updatedAt: string;
   /** 行业类型 */
-  industry: "foreign-trade" | "other";
+  industry: "general" | "other";
   /** 项目类型：customer | order | region | product_line | other */
   type: string;
   /** 关联客户 */

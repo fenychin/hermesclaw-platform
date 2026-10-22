@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const onboardingSchema = z.object({
   name: z.string().min(1, "您的姓名/昵称不能为空").max(50, "姓名过长"),
   workspaceName: z.string().min(1, "工作空间名称不能为空").max(100, "工作空间名称过长"),
-  industry: z.enum(["foreign-trade", "general"]),
+  industry: z.enum(["general", "other"]),
 });
 
 type OnboardingFormValues = z.infer<typeof onboardingSchema>;
@@ -32,7 +32,7 @@ export default function OnboardingPage() {
     defaultValues: {
       name: "",
       workspaceName: "",
-      industry: "foreign-trade",
+      industry: "general",
     },
   });
 
@@ -117,21 +117,21 @@ export default function OnboardingPage() {
             主营业务场景（预装数字员工）
           </label>
           <div className="grid grid-cols-2 gap-3 mt-1 select-none">
-            {/* 卡片1：外贸行业 */}
+            {/* 卡片1：其他行业（按需安装能力包） */}
             <div
-              onClick={() => setValue("industry", "foreign-trade")}
+              onClick={() => setValue("industry", "other")}
               className={cn(
                 "border rounded-lg p-3 cursor-pointer text-center flex flex-col items-center justify-center gap-1.5 transition-all",
-                selectedIndustry === "foreign-trade"
+                selectedIndustry === "other"
                   ? "border-brand bg-brand/10 text-foreground"
                   : "border-border bg-muted/30 text-muted-foreground hover:border-input hover:bg-muted/50"
               )}
             >
-              <Ship className={cn("size-5", selectedIndustry === "foreign-trade" ? "text-brand" : "text-muted-foreground")} />
+              <Ship className={cn("size-5", selectedIndustry === "other" ? "text-brand" : "text-muted-foreground")} />
               <div>
-                <span className="text-xs font-bold block">跨境贸易 / 外贸</span>
+                <span className="text-xs font-bold block">其他行业</span>
                 <span className="text-[9px] opacity-60 block mt-0.5 leading-normal">
-                  预装销售与单证数字员工
+                  按需安装行业能力包
                 </span>
               </div>
             </div>
@@ -164,7 +164,7 @@ export default function OnboardingPage() {
           </label>
           <input
             type="text"
-            placeholder="例如：我的外贸工作室"
+            placeholder="例如：我的工作空间"
             {...register("workspaceName", {
               onChange: () => setIsWritedWorkspace(true),
             })}

@@ -53,7 +53,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">企业名称</label>
           <input
             type="text"
-            defaultValue="赫尔墨斯外贸科技有限公司"
+            defaultValue="我的企业"
             className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业名称"
           />
@@ -77,10 +77,10 @@ function CompanySettings() {
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">行业</label>
           <select
-            defaultValue="foreign-trade"
+            defaultValue="general"
             className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
           >
-            <option value="foreign-trade">外贸 / 跨境电商</option>
+            <option value="general">通用</option>
             <option value="manufacturing">制造业</option>
             <option value="tech">科技 / SaaS</option>
             <option value="retail">零售 / 消费品</option>
@@ -241,7 +241,7 @@ function BillingSettings() {
           <Badge className="bg-success/10 text-success text-[10px]">当前套餐</Badge>
         </div>
         <p className="text-muted-foreground text-xs leading-relaxed">
-          包含基础 AI 对话、外贸行业技能、5 个智能体席位、50 条/月记忆存储。适合小型外贸团队日常使用。
+          包含基础 AI 对话、通用技能、5 个智能体席位、50 条/月记忆存储。适合小型团队日常使用。
         </p>
       </div>
 
@@ -345,7 +345,7 @@ const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = (() 
 const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
   { key: "chat", label: "对话（chat）", hint: "ORRIX Core 实时对话" },
   { key: "workflow", label: "工作流（workflow）", hint: "DAG 任务编排（默认成本优化）" },
-  { key: "analysis", label: "分析（analysis）", hint: "数据 / 询盘分析" },
+  { key: "analysis", label: "分析（analysis）", hint: "数据 / 需求分析" },
   { key: "generation", label: "生成（generation）", hint: "文案 / 素材生成" },
 ];
 

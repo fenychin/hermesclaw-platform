@@ -24,6 +24,17 @@ const FILES = [
   "prisma/seed-llm-gateway.ts",
   "apps/web/src/lib/fleet/fleet-blueprint.ts",
   "apps/web/src/lib/compass/country-industry-const.ts",
+  "apps/web/src/app/(auth)/onboarding/page.tsx",
+  "apps/web/src/app/(workspace)/dashboard/dashboard-client.tsx",
+  "apps/web/src/app/(workspace)/projects/_components/new-project-dialog.tsx",
+  "apps/web/src/app/(workspace)/projects/page-client.tsx",
+  "apps/web/src/app/(workspace)/projects/_data/types.ts",
+  "apps/web/src/app/(workspace)/settings/settings-page-client.tsx",
+  "apps/web/src/app/(workspace)/settings/industry-packs/page.tsx",
+  "apps/web/src/app/api/agents/wizard/analyze/route.ts",
+  "apps/web/src/app/api/agents/wizard/preview/route.ts",
+  "apps/web/src/lib/fleet/pilot-presets.ts",
+  "apps/web/src/types/dashboard.ts",
 ]
 const PATTERNS = [
   /外贸/g,

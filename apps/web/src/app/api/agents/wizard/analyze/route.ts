@@ -8,7 +8,7 @@ const EXISTING_SKILLS: { id: string; label: string; desc: string }[] = []
 
 // 系统内置连接器
 const EXISTING_CONNECTORS = [
-  { id: "email-connector", label: "邮件收发连接器", desc: "用于自动接收客户询盘邮件或自动发送生成的开发信/报价单" }
+  { id: "email-connector", label: "邮件收发连接器", desc: "用于自动接收客户咨询邮件或自动发送生成的沟通邮件/方案单" }
 ];
 
 export const POST = withRBAC(async (req: Request, ctx) => {
@@ -32,7 +32,7 @@ export const POST = withRBAC(async (req: Request, ctx) => {
     const responseSchema = {
       type: "object",
       properties: {
-        name: { type: "string", description: "推荐的智能体名称，例如：开发信写作专家" },
+        name: { type: "string", description: "推荐的智能体名称，例如：沟通邮件写作专家" },
         role: { type: "string", description: "推荐的角色定位，例如：多语种文案师" },
         description: { type: "string", description: "推荐的智能体职责描述" },
         bindSkills: {
@@ -75,7 +75,7 @@ export const POST = withRBAC(async (req: Request, ctx) => {
       required: ["name", "role", "description", "bindSkills", "bindConnectors", "questions"]
     };
 
-    const systemPrompt = `你是一个智能体架构顾问（Agent Architect）。你的职责是解析用户填写的原始需求，帮助其设计和自动生成一个最适合他工作场景的外贸智能体（Agent）。
+    const systemPrompt = `你是一个智能体架构顾问（Agent Architect）。你的职责是解析用户填写的原始需求，帮助其设计和自动生成一个最适合他工作场景的通用智能体（Agent）。
 你必须输出符合 JSON 结构的智能体设计。
 
 现有 Skills（技能）列表：
@@ -125,27 +125,27 @@ ${JSON.stringify(EXISTING_CONNECTORS, null, 2)}
 function getMockAnalyzeData(reqText: string) {
   const text = reqText.toLowerCase();
 
-  // FOB/成本/核算
-  if (text.includes("成本") || text.includes("核算") || text.includes("报价") || text.includes("fob")) {
+  // 成本/核算/预算
+  if (text.includes("成本") || text.includes("核算") || text.includes("方案") || text.includes("cost")) {
     return {
-      name: "FOB 成本核算专家",
-      role: "精益成本核算官",
-      description: "基于询盘与产品参数，自动核算 FOB/CIF 成本，综合汇率、税率给出最优利润溢价报价明细表。",
-      bindSkills: ["ft-cost-accounting"],
+      name: "成本与方案助理",
+      role: "成本测算顾问",
+      description: "基于咨询与产品参数，自动核算 成本模型 成本，综合费率、税率给出最优利润溢价方案明细表。",
+      bindSkills: [],
       bindConnectors: [],
       questions: [
         {
           id: "q_quote_method",
-          question: "您需要该智能体在核算完后，自动为您生成外贸报价方案吗？",
+          question: "您需要该智能体在核算完后，自动为您生成业务方案吗？",
           type: "single",
           options: [
-            { label: "需要，自动生成多贸易术语报价方案", value: "yes", skills: ["ft-quote-generator"], connectors: [] },
+            { label: "需要，自动生成多方案", value: "yes", skills: ["general-cost-analysis"], connectors: [] },
             { label: "不需要，我只要成本核算明细表", value: "no", skills: [], connectors: [] }
           ]
         },
         {
           id: "q_email_notify",
-          question: "核算及报价完成后，是否需要自动通过邮件发信给客户或抄送老板？",
+          question: "核算及方案完成后，是否需要自动通过邮件发信给客户或抄送老板？",
           type: "single",
           options: [
             { label: "需要，自动发送邮件", value: "email", skills: [], connectors: ["email-connector"] },
@@ -156,22 +156,22 @@ function getMockAnalyzeData(reqText: string) {
     };
   }
 
-  // 邮件/询盘/开发信
-  if (text.includes("信") || text.includes("邮件") || text.includes("询盘") || text.includes("回复")) {
+  // 邮件/咨询/沟通邮件
+  if (text.includes("信") || text.includes("邮件") || text.includes("咨询") || text.includes("回复")) {
     return {
-      name: "外贸开发信专家",
+      name: "邮件沟通专家",
       role: "多语种营销文案师",
-      description: "根据入站询盘和客户背景数据，自动进行意图分析并撰写高转化率的外贸开发信或跟进草稿。",
+      description: "根据入站咨询和客户背景数据，自动进行意图分析并撰写高转化率的通用沟通邮件或跟进草稿。",
       bindSkills: [],
       bindConnectors: [],
       questions: [
         {
           id: "q_intent_level",
-          question: "是否需要在撰写回信前，智能评估该询盘的成交意向并分级排序？",
+          question: "是否需要在撰写回信前，智能评估该咨询的成交意向并分级排序？",
           type: "single",
           options: [
             { label: "是，先做意图分析与分级", value: "grade", skills: [], connectors: [] },
-            { label: "否，直接起草回复开发信", value: "direct", skills: [], connectors: [] }
+            { label: "否，直接起草回复沟通邮件", value: "direct", skills: [], connectors: [] }
           ]
         },
         {
@@ -189,9 +189,9 @@ function getMockAnalyzeData(reqText: string) {
 
   // 通用/兜底
   return {
-    name: "外贸全流程助手",
+    name: "通用全流程助手",
     role: "AI 业务协同专家",
-    description: "全能型外贸智能体，集成询盘解析、成本核算与开发信起起草技能，协同处理日常外贸业务流程。",
+    description: "全能型通用智能体，集成咨询解析、成本核算与沟通邮件起草技能，协同处理日常通用业务流程。",
     bindSkills: [],
     bindConnectors: [],
     questions: [
@@ -206,10 +206,10 @@ function getMockAnalyzeData(reqText: string) {
       },
       {
         id: "q_monitor",
-        question: "您是否需要它对竞品动态及目标海外市场海关进出口数据进行定期监控？",
+        question: "您是否需要它对竞品动态及公开市场数据进行定期监控？",
         type: "single",
         options: [
-          { label: "需要，绑定竞品分析与海关监控技能", value: "yes", skills: ["ft-competitor-analysis"], connectors: [] },
+          { label: "需要，绑定竞品分析技能", value: "yes", skills: ["competitor-analysis"], connectors: [] },
           { label: "不需要，仅处理日常业务单据", value: "no", skills: [], connectors: [] }
         ]
       }

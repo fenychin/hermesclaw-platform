@@ -911,6 +911,10 @@ uninstall:
 
 底座内所有页面统一遵循 `docs/orrix/ui-standards.md`：页面骨架 `p-6 max-w-7xl mx-auto space-y-6 pb-12`、`PageHeader` + `PageTransition`、卡片 `bg-card border rounded-lg p-5`；基准页为 `/plugins` 与 `/industry-packs`。禁止整页铺满/自创版式。
 
+### 7.6.3 智慧大脑第三方集成兼容性
+
+Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compat.md`：描述符结构校验、超时/重试/熔断（`runIntegrationCall`）、健康快照 `GET /api/integrations/health`、凭据脱敏与写操作审批。第三方失败必须可降级、可观测，不得阻断对话主链路。
+
 ### 7.6.2 能力包分类（官方插件 / 行业包）
 
 - **官方插件（official-plugin）**：跨行业通用能力（内容工厂、行业情报中心、情报中心 v2、营销参考模板、电商效能），归入 ORRIX 官方插件系统；manifest 声明 `packType: official-plugin`。

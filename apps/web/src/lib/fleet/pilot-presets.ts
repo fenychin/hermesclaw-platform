@@ -5,9 +5,9 @@
  * 是「所有行业通用」的骨架；打样定制层按行业以【诊断罗盘】产出的客户诊断为蓝本，
  * 把场景定制（获客渠道、守护参数、合规红线、外挂声明）落到每个主/子 Agent。
  *
- * 蓝本来源（首个打样）：诊断罗盘样板「香港悦容医美集团 · 🇭🇰 4+X 业务增长标准包」
+ * 蓝本来源（首个打样）：诊断罗盘样板「演示客户 A · 🇭🇰 4+X 业务增长标准包」
  *（demo-presets hk-aesthetic / compass 行业字典 hk-medical-aesthetic）：
- *   - clientProfile：5 门店 · 28 前线 · No-Show 25%（旺季 35%） · 核心目标省钱
+ *   - clientProfile：5 网点 · 28 前线 · No-Show 25%（旺季 35%） · 核心目标省钱
  *   - guardrails：日内容预算熔断 HK$2,000 / 折扣底线 85 折 / 前线安抚额度 HK$300
  *   - 渠道：IG + 小红书 + WhatsApp Status；合规 strict_medical（医疗广告红线）
  *   - 连接器底账：WhatsApp Business ×1 + 粉丝群 12 个约 4,000 人（PayMe/FPS、Google Cal）
@@ -52,21 +52,21 @@ export interface FleetPilotPreset {
   subs: Record<string, FleetPilotAgentCustomization>;
 }
 
-/** 🇭🇰 香港线下健康医疗连锁打样（蓝本：香港悦容医美集团 4+X 诊断） */
+/** 🇭🇰 香港线下健康医疗连锁打样（蓝本：演示客户 A 4+X 诊断） */
 export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
   pilotId: "hk-medical-aesthetic",
-  label: "香港健康医疗连锁 · 医美抗衰打样",
+  label: "香港健康医疗连锁 · 通用业务样板",
   industryId: "hk-medical-aesthetic",
   industryName: "医学美容与抗衰中心",
   country: "hk",
-  clientName: "香港悦容医美集团",
+  clientName: "演示客户 A",
   blueprintNote:
-    "以诊断罗盘「香港悦容医美集团 · 4+X」为蓝本：IG/小红书获客矩阵、医疗广告合规、85 折底线 + HK$200 定金锁客、旺季 No-Show 35% 召回、粤语情绪降温 + 盲退证据链、5 门店削峰填谷 + 套票漏损治理（守护参数：日预算熔断 HK$2,000 / 折扣底线 85 折 / 安抚额度 HK$300）",
+    "以诊断罗盘「演示客户 A · 4+X」为蓝本：IG/小红书获客矩阵、医疗广告合规、85 折底线 + HK$200 定金锁客、旺季 No-Show 35% 召回、粤语情绪降温 + 盲退证据链、5 网点削峰填谷 + 套票漏损治理（守护参数：日预算熔断 HK$2,000 / 折扣底线 85 折 / 安抚额度 HK$300）",
   mains: {
     marketing: {
       sceneTag: "IG/小红书获客矩阵 · 医疗广告合规",
       canDo: [
-        "按「香港悦容医美集团」诊断定制：IG + 小红书 + WhatsApp Status 三渠道内容矩阵，日更选题雷达（皮秒/热玛吉/水光针等爆款示踪）",
+        "按「演示客户 A」诊断定制：IG + 小红书 + WhatsApp Status 三渠道内容矩阵，日更选题雷达（服务项目等爆款示踪）",
         "执行日预算熔断 HK$2,000：当日投放建议超限即冻结并上报主 Agent",
         "医疗广告合规预审：疗效承诺、术前术后对比等违规表述一律拦截并出合规改写稿",
       ],
@@ -77,18 +77,18 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
     sales: {
       sceneTag: "定金锁客 + 85 折底线 · No-Show 召回",
       canDo: [
-        "按「香港悦容医美集团」诊断定制：疗程报价强制校验 85 折底线，越线自动转店长审批",
+        "按「演示客户 A」诊断定制：服务包方案强制校验 85 折底线，越线自动转店长审批",
         "HK$200 定金锁客流程：WhatsApp 水单核验 + 订单关联，旺季（圣诞/农历年）No-Show 35% 唤醒召回",
         "S/A/B/C 分级后 30 分钟内首响，7×24 顾问跟单不断线",
       ],
       cannotDo: [
-        "未经审批向客户承诺超过 85 折底线的折扣、赠送疗程或免单",
+        "未经审批向客户承诺超过 85 折底线的折扣、赠送服务包或免单",
       ],
     },
     support: {
       sceneTag: "粤语情绪降温 · 盲退止损证据链",
       canDo: [
-        "按「香港悦容医美集团」诊断定制：粤语/英语/普通话三语 3 分钟穿透查单（预约、疗程套票余次、治疗记录）",
+        "按「演示客户 A」诊断定制：粤语/英语/普通话三语 3 分钟穿透查单（预约、服务包套票余次、治疗记录）",
         "客诉证据链归档：聊天记录 + 预约凭证 + 消费水单自动打包，堵住口头承诺盲退漏洞（上季度盲退 3 单约 HK$18,000 的教训场景）",
         "情绪降温分级：前线安抚额度 HK$300 内自主执行，超额自动升级店长",
       ],
@@ -97,22 +97,22 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
       ],
     },
     ops: {
-      sceneTag: "5 门店削峰填谷 · 套票漏损治理",
+      sceneTag: "5 网点削峰填谷 · 套票漏损治理",
       canDo: [
-        "按「香港悦容医美集团」诊断定制：5 门店治疗室与顾问档期削峰填谷调度，周中空档定向引流对冲 25% No-Show",
+        "按「演示客户 A」诊断定制：5 网点治疗室与顾问档期削峰填谷调度，周中空档定向引流对冲 25% No-Show",
         "套票漏损治理周报：未核销、睡眠卡、私单三类漏损分店分项盘点",
         "每日 9:00 老板早报：业绩 / No-Show / 客诉 / 针剂库存 / 漏损预警 + 今日风险清单",
         "销冠顾问话术萃取：从成交记录提炼升单、挽回、约复诊三类可复制话术",
       ],
       cannotDo: [
-        "跨门店共享未脱敏客户数据（PDPO 个人资料隐私红线）",
+        "跨网点共享未脱敏客户数据（PDPO 个人资料隐私红线）",
       ],
     },
   },
   subs: {
     "mkt-radar": {
-      sceneTag: "医美爆款选题雷达（日更）",
-      canDo: ["示踪 IG/小红书医美爆款内容（皮秒、热玛吉、水光针等），日更拆解可复制打法"],
+      sceneTag: "服务爆款选题雷达（日更）",
+      canDo: ["示踪 IG/小红书服务爆款内容（皮秒、热玛吉、水光针等），日更拆解可复制打法"],
     },
     "mkt-trilingual": {
       sceneTag: "粤语/繁中/英文三语医疗合规改写",
@@ -123,8 +123,8 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
       canDo: ["IG/小红书/WhatsApp Status 一次生产三渠投放，追踪分渠表现并执行日预算熔断"],
     },
     "mkt-intercept": {
-      sceneTag: "同商圈医美广告截流",
-      canDo: ["监测同商圈竞品医美投放素材与关键词变化，高意图流量截流建议"],
+      sceneTag: "同商圈服务广告截流",
+      canDo: ["监测同商圈竞品服务投放素材与关键词变化，高意图流量截流建议"],
     },
     "mkt-social-prospect": {
       sceneTag: "IG 互动粉丝 → WhatsApp 私域筛选",
@@ -132,11 +132,11 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
     },
     "sal-grading": {
       sceneTag: "S 级 30 分钟首响",
-      canDo: ["按疗程预算、到店意愿、时间窗三维分级，S 级 30 分钟内首响并回写客户档案"],
+      canDo: ["按服务包预算、到店意愿、时间窗三维分级，S 级 30 分钟内首响并回写客户档案"],
     },
     "sal-quote": {
-      sceneTag: "疗程组合报价 30 分钟达",
-      canDo: ["疗程价目秒查 + 按医生等级/时段生成组合方案，报价 30 分钟内送达客户"],
+      sceneTag: "服务包组合方案 30 分钟达",
+      canDo: ["服务包价目秒查 + 按顾问等级/时段生成组合方案，方案 30 分钟内送达客户"],
     },
     "sal-deposit": {
       sceneTag: "HK$200 定金 + PayMe/FPS 水单核验",
@@ -153,20 +153,20 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
     },
     "sal-margin": {
       sceneTag: "85 折底线 + 飞单预警",
-      canDo: ["报价前 85 折底线自动校验，赠疗程走审批流，顾问乱打折飞单行为预警上报"],
+      canDo: ["方案前 85 折底线自动校验，赠服务包走审批流，顾问乱打折飞单行为预警上报"],
     },
     "sal-customer-profile": {
       sceneTag: "复购画像（PDPO 脱敏）",
-      canDo: ["老客复购画像：疗程史、过敏史、消费力分层，回访节奏建议（字段按 PDPO 脱敏）"],
+      canDo: ["老客复购画像：服务包史、过敏史、消费力分层，回访节奏建议（字段按 PDPO 脱敏）"],
     },
     "sup-lookup": {
       sceneTag: "预约/套票余次 3 分钟查清",
-      canDo: ["预约、疗程套票余次、治疗记录一次查清（替代人工回电 20 分钟的旧流程）"],
+      canDo: ["预约、服务包套票余次、治疗记录一次查清（替代人工回电 20 分钟的旧流程）"],
       pluginHooks: [
         {
           id: "fleet-pilot-hk-gcal",
           name: "Google Cal 预约同步外挂",
-          description: "Google Calendar 门店预约档期同步与冲突识别",
+          description: "Google Calendar 网点预约档期同步与冲突识别",
           pluginType: "other",
           autonomyLevel: "auto",
         },
@@ -181,16 +181,16 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
       canDo: ["聊天记录 + 预约凭证 + 消费水单三凭证自动归档打包，支撑有据止损"],
     },
     "sup-review": {
-      sceneTag: "疗程后 48h 好评黄金窗",
-      canDo: ["疗程结束 48 小时内邀约 IG / Google Reviews 好评，合规模板不涉及疗效对比"],
+      sceneTag: "服务包后 48h 好评黄金窗",
+      canDo: ["服务包结束 48 小时内邀约 IG / Google Reviews 好评，合规模板不涉及疗效对比"],
     },
     "sup-smart-reply": {
       sceneTag: "项目咨询草稿 · 人工放行",
-      canDo: ["项目咨询、价格、预约改期三类 inquiry 的多语种应答草稿，人工审核后经 WhatsApp 发出"],
+      canDo: ["项目咨询、价格、预约改期三类 consult 的多语种应答草稿，人工审核后经 WhatsApp 发出"],
     },
     "ops-schedule": {
       sceneTag: "5 店档期统筹 · 周中空档引流",
-      canDo: ["5 门店治疗室 + 顾问档期统筹调度，周中空档定向引流对冲 No-Show"],
+      canDo: ["5 网点治疗室 + 顾问档期统筹调度，周中空档定向引流对冲 No-Show"],
     },
     "ops-urge": {
       sceneTag: "顾问 → 店长 → 督导三级升级",
@@ -206,7 +206,7 @@ export const HK_MEDICAL_AESTHETIC_PILOT: FleetPilotPreset = {
     },
     "ops-fulfill-monitor": {
       sceneTag: "套票履约链路监控",
-      canDo: ["疗程套票全链路监控（购买 → 预约 → 治疗 → 核销），断点异常自动预警"],
+      canDo: ["服务包套票全链路监控（购买 → 预约 → 治疗 → 核销），断点异常自动预警"],
     },
   },
 };

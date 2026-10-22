@@ -35,9 +35,9 @@ vi.mock("@/lib/server/llm-provider", () => ({
   resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
   callLlmText: vi.fn(() => Promise.resolve("mocked text")),
   callDeepSeekJson: vi.fn(() => Promise.resolve({
-    name: "智能FOB核算官",
+    name: "智能成本核算官",
     role: "精益成本核算专家",
-    description: "核算产品FOB成本并提供报价明细。",
+    description: "核算产品成本成本并提供报价明细。",
     bindSkills: ["ft-cost-accounting"],
     bindConnectors: [],
     questions: [
@@ -50,9 +50,9 @@ vi.mock("@/lib/server/llm-provider", () => ({
     ]
   })),
   callAnthropicStructured: vi.fn(() => Promise.resolve({
-    name: "智能FOB核算官",
+    name: "智能成本核算官",
     role: "精益成本核算专家",
-    description: "核算产品FOB成本并提供报价明细。",
+    description: "核算产品成本成本并提供报价明细。",
     bindSkills: ["ft-cost-accounting"],
     bindConnectors: [],
     questions: [
@@ -87,27 +87,27 @@ describe("POST /api/agents/wizard/analyze API 路由测试", () => {
   it("无 API 密钥时正确降级至 Mock 核算数据", async () => {
     const req = new Request("http://localhost/api/agents/wizard/analyze", {
       method: "POST",
-      body: JSON.stringify({ requirement: "帮我自动核算FOB成本" })
+      body: JSON.stringify({ requirement: "帮我自动核算成本成本" })
     });
     const res = await POST(req);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.data.name).toBe("FOB 成本核算专家");
-    expect(body.data.bindSkills).toContain("ft-cost-accounting");
+    expect(body.data.name).toBe("成本与方案助理");
+    expect(body.data.bindSkills).toHaveLength(0);
     expect(body.data.questions).toHaveLength(2);
   });
 
-  it("无 API 密钥时正确降级至 Mock 开发信数据", async () => {
+  it("无 API 密钥时正确降级至 Mock 沟通邮件数据", async () => {
     const req = new Request("http://localhost/api/agents/wizard/analyze", {
       method: "POST",
-      body: JSON.stringify({ requirement: "我想写封开发信" })
+      body: JSON.stringify({ requirement: "我想写封沟通邮件" })
     });
     const res = await POST(req);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.data.name).toBe("外贸开发信专家");
+    expect(body.data.name).toBe("邮件沟通专家");
     expect(body.data.bindSkills).toEqual([]);
   });
 });

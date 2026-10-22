@@ -21,6 +21,7 @@
 - [brand/README.md](brand/README.md)：品牌与视觉资产（名称/定位语/Logo/主题 token 约定）。
 - [base-sync-protocol.md](base-sync-protocol.md)：**双轨同步协议**（A/B/C 分类、生产↔ORRIX 流程、DoD、check:sync-log 门禁）。
 - [pack-catalog.md](pack-catalog.md)：**能力包目录**（官方插件功能/用法 + 行业包 GICS 分类）。
+- [integration-compat.md](integration-compat.md)：**智慧大脑第三方集成兼容/稳定性规范**（Skill/Connector/MCP/Plugin 超时/重试/熔断/健康）。
 - [data-policy.md](data-policy.md)：**底座数据治理**（行业无关数据边界 + check:base-data 门禁）。
 - [ui-standards.md](ui-standards.md)：**UI 版式规范**（页面骨架/卡片/排版/侧栏/空态；基准页：插件市场、行业包）。
 

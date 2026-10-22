@@ -91,6 +91,7 @@ pnpm -F @orrix/agent-os test       # 契约/内核/SDK 全量
 | [docs/orrix/security.md](docs/orrix/security.md) | 安全模型（租户/审批/审计/供应链） |
 | [docs/orrix/brand/README.md](docs/orrix/brand/README.md) | 品牌与视觉资产 |
 | [docs/orrix/base-sync-protocol.md](docs/orrix/base-sync-protocol.md) | 双轨同步协议（生产 ↔ ORRIX，A/B/C 分类 + check:sync-log） |
+| [docs/orrix/integration-compat.md](docs/orrix/integration-compat.md) | 智慧大脑第三方集成兼容/稳定性规范 |
 | [docs/orrix/pack-catalog.md](docs/orrix/pack-catalog.md) | 能力包目录：官方插件功能/用法 + 行业包 GICS 分类 |
 | [docs/orrix/ui-standards.md](docs/orrix/ui-standards.md) | UI 版式规范（新页面必须对齐插件/行业包页面骨架） |
 | [SPEC.md](SPEC.md) | 产品与架构规格（唯一事实源） |
