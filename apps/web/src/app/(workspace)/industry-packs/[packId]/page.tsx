@@ -138,7 +138,7 @@ export default function PackConsolePage() {
 
   return (
     <PageTransition>
-      <div className="flex flex-col gap-5">
+      <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
         <PageHeader
           title={detail ? `${detail.manifest.name} · 控制台` : "行业包控制台"}
           description="行业包通用控制台：operations 试调用、schema 表、资产与签名健康度（底座行业无关）"

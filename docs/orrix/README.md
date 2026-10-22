@@ -1,6 +1,6 @@
 # ORRIX OS 文档索引
 
-> 状态：B1-B6 已完成（v1.0.0-draft 底座形态）；B7 品牌文档、B8 官方包、B9 验收、B10 Draft PR 进行中。
+> 状态：B1-B10 已完成（v1.0.0-draft 基线）；B11 双轨治理 + 行业包入口/控制台/UI 规范迭代中。
 > 唯一事实源：[SPEC.md](../../SPEC.md)；迁移/门禁记录：[docs/spec/b3-migration-matrix.md](../spec/b3-migration-matrix.md)。
 
 ## 阅读路径
@@ -9,7 +9,7 @@
 |---|---|
 | 平台/后端工程师 | [terminology.md](terminology.md) → [deployment.md](deployment.md) → [security.md](security.md) → SPEC §5/§7 |
 | 运维/SRE | [deployment.md](deployment.md) → [operations.md](operations.md) |
-| 包作者（行业/企业定制） | [terminology.md](terminology.md) → SPEC §7 → `industry-packs/` 示例 + `check:pack-boundary` |
+| 包作者（行业/企业定制） | [terminology.md](terminology.md) → [ui-standards.md](ui-standards.md) → SPEC §7 → `industry-packs/` 示例 + `check:pack-boundary` |
 | 商务/售前 | [brand/README.md](brand/README.md) → README「与发行版的关系」 |
 
 ## 文档清单
@@ -20,6 +20,7 @@
 - [security.md](security.md)：安全模型 —— 租户隔离、RBAC、审批与自动化等级、审计、供应链签名、Secret。
 - [brand/README.md](brand/README.md)：品牌与视觉资产（名称/定位语/Logo/主题 token 约定）。
 - [base-sync-protocol.md](base-sync-protocol.md)：**双轨同步协议**（A/B/C 分类、生产↔ORRIX 流程、DoD、check:sync-log 门禁）。
+- [ui-standards.md](ui-standards.md)：**UI 版式规范**（页面骨架/卡片/排版/侧栏/空态；基准页：插件市场、行业包）。
 
 ## 设计文档入口
 

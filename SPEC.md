@@ -907,6 +907,10 @@ uninstall:
 - 现存 6 个外贸 runtimeModules 随包迁移；loader 的 `process.cwd()` 回退扫描必须改为显式 pack 根路径（消除隐式路径依赖）。
 - Phase 2：OEM 可执行代码走子进程沙箱（独立进程、受限文件系统、capability 白名单、默认无网络、资源配额）。
 
+### 7.6.1 UI 版式规范
+
+底座内所有页面统一遵循 `docs/orrix/ui-standards.md`：页面骨架 `p-6 max-w-7xl mx-auto space-y-6 pb-12`、`PageHeader` + `PageTransition`、卡片 `bg-card border rounded-lg p-5`；基准页为 `/plugins` 与 `/industry-packs`。禁止整页铺满/自创版式。
+
 ### 7.7 权限与资源
 
 - capability 白名单：包只能调用 manifest 声明的 connector/tool。

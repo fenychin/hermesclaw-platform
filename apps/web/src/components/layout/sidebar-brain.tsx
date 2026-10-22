@@ -47,6 +47,11 @@ export const SidebarBrain = memo(function SidebarBrain({
   const visibleBrainNav = brainNav.filter(
     (item) => !item.roles || item.roles.includes(isGlobalAdmin ? "admin" : "user"),
   );
+  // 行业包：管理入口 + 已安装包作为其展开子项（安装后自动出现）
+  const packNavItem = visibleBrainNav.find((item) => item.href === "/industry-packs")
+  const otherBrainNav = visibleBrainNav.filter((item) => item.href !== "/industry-packs")
+  const PackNavIcon = packNavItem?.icon ?? Package
+
   // 插件管理是「插件」的子集路由，避免在 /plugins/admin 时「插件」误高亮
   const isChildActive = (childHref: string) =>
     childHref === "/plugins"
@@ -55,6 +60,12 @@ export const SidebarBrain = memo(function SidebarBrain({
 
   // 是否展开子菜单 (初次渲染或在大脑相关路由时，默认展开)
   const [expanded, setExpanded] = useState(isActive);
+
+  // 行业包分组：默认在行业包相关路由展开
+  const [packsExpanded, setPacksExpanded] = useState(pathname.startsWith("/industry-packs"));
+  useEffect(() => {
+    if (pathname.startsWith("/industry-packs")) setPacksExpanded(true);
+  }, [pathname]);
 
   // 当外部 isActive 变为 true 时，自动展开下拉项（方便直观跳转定位）
   useEffect(() => {
@@ -171,7 +182,7 @@ export const SidebarBrain = memo(function SidebarBrain({
             {/* §L.18：协作看版入口已从侧栏收回至【设置 → 智能体与集成】分组，
                 合适时再提炼为独立分区；本块暂保留以便回滚 */}
 
-            {visibleBrainNav.map((child) => {
+            {otherBrainNav.map((child) => {
               const ChildIcon = child.icon;
               const isChildActiveState = isChildActive(child.href);
               return (
@@ -197,31 +208,85 @@ export const SidebarBrain = memo(function SidebarBrain({
                 </Link>
               );
             })}
-            {installedPacks.length > 0 && (
-              <div className="mt-1.5 border-t border-sidebar-border/40 pt-1.5" data-testid="installed-pack-entries">
-                {installedPacks.map((pack) => {
-                  const href = "/industry-packs/" + pack.packId;
-                  const active = pathname === href || pathname.startsWith(href + "/");
-                  return (
-                    <Link
-                      key={pack.packId}
-                      href={href}
-                      onPointerEnter={() => prewarm(href)}
-                      onFocus={() => prewarm(href)}
-                      title={"打开 " + pack.packName + " 控制台"}
+            {packNavItem && (
+              <div data-testid="industry-pack-group">
+                <div
+                  className={cn(
+                    "flex items-center rounded-lg text-xs transition-colors",
+                    pathname.startsWith("/industry-packs")
+                      ? "bg-accent/80 text-foreground font-semibold"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  )}
+                >
+                  <Link
+                    href="/industry-packs"
+                    onPointerEnter={() => prewarm("/industry-packs")}
+                    onFocus={() => prewarm("/industry-packs")}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2"
+                  >
+                    <PackNavIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate flex-1 text-left">
+                      {childLabels["/industry-packs"] ?? packNavItem.label}
+                    </span>
+                    {installedPacks.length > 0 && (
+                      <span className="rounded-full bg-muted/60 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+                        {installedPacks.length}
+                      </span>
+                    )}
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={packsExpanded ? "收起已安装行业包" : "展开已安装行业包"}
+                    onClick={() => setPacksExpanded((prev) => !prev)}
+                    className="shrink-0 px-2 py-2 text-muted-foreground/70 hover:text-foreground"
+                  >
+                    <ChevronDown
                       className={cn(
-                        "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors",
-                        active
-                          ? "bg-accent/80 text-foreground font-semibold"
-                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                        "size-3.5 transition-transform duration-150",
+                        packsExpanded && "rotate-180",
                       )}
-                    >
-                      <Package className={cn("size-3.5 shrink-0", active ? "text-brand" : "text-muted-foreground")} />
-                      <span className="truncate flex-1 text-left">{pack.packName}</span>
-                      <span className="font-mono text-[9px] text-hint">v{pack.packVersion}</span>
-                    </Link>
-                  );
-                })}
+                    />
+                  </button>
+                </div>
+                {packsExpanded && (
+                  <div
+                    className="ml-4 mt-0.5 space-y-0.5 border-l border-sidebar-border/40 pl-2"
+                    data-testid="installed-pack-entries"
+                  >
+                    {installedPacks.length === 0 ? (
+                      <div className="px-3 py-1.5 text-[10px] text-hint">暂无已安装行业包</div>
+                    ) : (
+                      installedPacks.map((pack) => {
+                        const href = "/industry-packs/" + pack.packId;
+                        const active = pathname === href || pathname.startsWith(href + "/");
+                        return (
+                          <Link
+                            key={pack.packId}
+                            href={href}
+                            onPointerEnter={() => prewarm(href)}
+                            onFocus={() => prewarm(href)}
+                            title={"打开 " + pack.packName + " 控制台"}
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors",
+                              active
+                                ? "bg-accent/80 text-foreground font-semibold"
+                                : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                            )}
+                          >
+                            <Package
+                              className={cn(
+                                "size-3.5 shrink-0",
+                                active ? "text-brand" : "text-muted-foreground",
+                              )}
+                            />
+                            <span className="truncate flex-1 text-left">{pack.packName}</span>
+                            <span className="font-mono text-[9px] text-hint">v{pack.packVersion}</span>
+                          </Link>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
