@@ -21,6 +21,14 @@ interface AvailablePackSummary {
   /** B8：包健康度（manifest operations、schema 表数、清单签名状态） */
   operationsCount: number
   schemaTableCount: number
+  /** B11：包类型（官方插件 / GICS 行业包）与 GICS 分类 */
+  packType: "official-plugin" | "industry-pack"
+  gics: {
+    sector: string
+    sectorName?: string
+    industryGroup?: string
+    vertical?: string
+  } | null
   signature: { signed: boolean; valid: boolean; keyId: string | null }
   /**
    * manifest 声明的 adminOnly 标记：营销工作室（/growth）未上线期间，
@@ -183,6 +191,16 @@ function scanAllPacks(packsDir: string): AvailablePackSummary[] {
       schemaTableCount: Array.isArray(manifest.schemaDeclarations)
         ? manifest.schemaDeclarations.length
         : 0,
+      packType: manifest.packType === "official-plugin" ? "official-plugin" : "industry-pack",
+      gics:
+        manifest.gics && typeof manifest.gics === "object"
+          ? (manifest.gics as {
+              sector: string
+              sectorName?: string
+              industryGroup?: string
+              vertical?: string
+            })
+          : null,
       signature: verifyPackSignature(packsDir, packId, trustedKeys),
       adminOnly: manifest.adminOnly === true,
     })

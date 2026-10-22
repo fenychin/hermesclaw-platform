@@ -162,6 +162,23 @@ export const IndustryManifestSchema = z.object({
   /** 契约版本。 */
   version_field: VersionSchema,
 
+  /**
+   * 包类型（B11）：
+   * - official-plugin：ORRIX 官方插件（跨行业能力，如内容工厂/情报/营销模板）
+   * - industry-pack：GICS 行业包（绑定具体行业垂直）
+   * 默认 industry-pack 兼容存量 manifest。
+   */
+  packType: z.enum(["official-plugin", "industry-pack"]).default("industry-pack"),
+  /** GICS 行业分类（industry-pack 建议声明；official-plugin 不填）。 */
+  gics: z
+    .object({
+      sector: z.string().min(1),
+      sectorName: z.string().optional(),
+      industryGroup: z.string().optional(),
+      vertical: z.string().optional(),
+    })
+    .optional(),
+
   // ─── V2 门户升级专项扩展（Phase 2）───────────────────────────
 
   /** Dashboard 配置声明（每个 pack 可声明多个 dashboard）。 */

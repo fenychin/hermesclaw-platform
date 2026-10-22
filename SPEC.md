@@ -911,6 +911,12 @@ uninstall:
 
 底座内所有页面统一遵循 `docs/orrix/ui-standards.md`：页面骨架 `p-6 max-w-7xl mx-auto space-y-6 pb-12`、`PageHeader` + `PageTransition`、卡片 `bg-card border rounded-lg p-5`；基准页为 `/plugins` 与 `/industry-packs`。禁止整页铺满/自创版式。
 
+### 7.6.2 能力包分类（官方插件 / 行业包）
+
+- **官方插件（official-plugin）**：跨行业通用能力（内容工厂、行业情报中心、情报中心 v2、营销参考模板、电商效能），归入 ORRIX 官方插件系统；manifest 声明 `packType: official-plugin`。
+- **行业包（industry-pack）**：绑定具体行业垂直，按 GICS 分类（Sector / Industry Group / vertical）；manifest 声明 `packType: industry-pack` + `gics`。
+- 两类包共用 Pack Runtime 与签名/安装/控制台能力；侧栏分别归入「插件」「行业包」分组。详见 `docs/orrix/pack-catalog.md`。
+
 ### 7.7 权限与资源
 
 - capability 白名单：包只能调用 manifest 声明的 connector/tool。

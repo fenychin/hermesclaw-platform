@@ -68,6 +68,9 @@ interface AvailablePack {
   compatibleRuntimeApi: string;
   capabilityCount: number;
   agentCount: number;
+  /** B11：能力包分类（官方插件 / GICS 行业包） */
+  packType?: "official-plugin" | "industry-pack";
+  gics?: { sector?: string; sectorName?: string; industryGroup?: string; vertical?: string } | null;
   /** B8：包健康度 */
   operationsCount?: number;
   schemaTableCount?: number;
@@ -574,6 +577,17 @@ function PackCard({
               </span>
               <span className="text-hint">·</span>
               <span className="font-mono text-hint">{available.packId}</span>
+              <span
+                className={
+                  available.packType === "official-plugin"
+                    ? "rounded-full border border-brand/20 bg-brand/10 px-1.5 py-0.5 text-[9px] text-brand"
+                    : "rounded-full border border-info/20 bg-info/10 px-1.5 py-0.5 text-[9px] text-info"
+                }
+              >
+                {available.packType === "official-plugin"
+                  ? "官方插件"
+                  : "行业包" + (available.gics?.sectorName ? " · " + available.gics.sectorName : "")}
+              </span>
               {isInstalled && installation?.installationId && (
                 <>
                   <span className="text-hint">·</span>
@@ -1183,8 +1197,8 @@ export default function IndustryPacksPage() {
           />
         )}
         <PageHeader
-          title="行业包"
-          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部插件请前往「插件」市场。"
+          title="能力包管理"
+          description="官方插件（跨行业能力）与行业包（GICS 行业分类）的统一安装/激活/回滚入口；官方插件请优先从「插件」页进入。"
           actions={
             <button
               type="button"

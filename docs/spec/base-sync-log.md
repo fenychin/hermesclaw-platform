@@ -187,3 +187,10 @@
 - 新增: apps/web/src/lib/server/pack-console-service.ts、api/industry-packs/[packId]/detail、industry-packs/[packId] 控制台页
 - 内容: 通用包控制台（manifest / operations 试调用 / schema 表 / 资产计数 / 安装与签名健康度），零行业字面量
 - 验证: pack-console-service 单测（官方包数据 + 未知包 404）、tsc、门禁
+
+## Sync 2026-10-22 · 能力包分类契约（packType / gics）
+
+- 类别: A-共通核（契约新增，向后兼容；方向：ORRIX 优先，生产可择机回移）
+- 新增: industry-manifest schema 可选字段 `packType: official-plugin | industry-pack`（默认 industry-pack）、`gics {sector, sectorName, industryGroup, vertical}`
+- 影响: 官方插件 manifest 写 official-plugin；行业包写 industry-pack + GICS；available API 返回分类；侧栏按分类分组
+- 验证: agent-os 契约测试 1788 通过；5 个官方插件重签；Playwright 侧栏/插件页分类验证

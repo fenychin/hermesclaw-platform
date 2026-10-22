@@ -244,6 +244,7 @@
 | 安装后入口 | ✅ | 侧栏「智慧大脑」下拉内动态列出已安装包（名称 + 版本），点击进入通用包控制台；安装/卸载事件触发侧栏刷新（`orrix:pack-changed`） |
 | 通用包控制台 | ✅ | `/industry-packs/[packId]`：manifest 元数据、operations 试调用、schema 表、资产计数、安装/签名健康度；`GET /api/industry-packs/[packId]/detail`（VIEWER） |
 | 侧栏嵌套 | ✅ | 已安装包嵌套在「行业包」展开子项（名称 + 版本），安装/卸载自动刷新；不再与二级导航并列 |
+| 能力包分类 | ✅ | 官方插件（content-factory / industry-intelligence / industry-intelligence-v2 / marketing-reference / ecommerce-performance）归入「插件」；行业包按 GICS 分类（foreign-trade = Industrials）；契约新增 `packType`/`gics`，可用 API 暴露分类 |
 | UI 版式规范 | ✅ | 包控制台对齐 `/plugins` 标准骨架（`p-6 max-w-7xl mx-auto space-y-6 pb-12`）；新增 `docs/orrix/ui-standards.md` 并写入 SPEC §7.6.1 |
 | 预览验证 | ✅ | Playwright 登录后侧栏可见：内容工厂与营销获客包 / 行业特种作战情报中心 v2.0 / 外贸行业包；截图 `docs/verification/B11-pack-nav-preview.png` |
 | 提交 | ✅ | `fc3c5bc6`（控制台）、`6ff073f4`（导航回归+动态入口）· tag `orrix-pack-console` / `orrix-pack-nav-dynamic` |

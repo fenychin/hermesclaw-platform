@@ -20,6 +20,7 @@
 - [security.md](security.md)：安全模型 —— 租户隔离、RBAC、审批与自动化等级、审计、供应链签名、Secret。
 - [brand/README.md](brand/README.md)：品牌与视觉资产（名称/定位语/Logo/主题 token 约定）。
 - [base-sync-protocol.md](base-sync-protocol.md)：**双轨同步协议**（A/B/C 分类、生产↔ORRIX 流程、DoD、check:sync-log 门禁）。
+- [pack-catalog.md](pack-catalog.md)：**能力包目录**（官方插件功能/用法 + 行业包 GICS 分类）。
 - [ui-standards.md](ui-standards.md)：**UI 版式规范**（页面骨架/卡片/排版/侧栏/空态；基准页：插件市场、行业包）。
 
 ## 设计文档入口

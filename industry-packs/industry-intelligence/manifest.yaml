@@ -5,6 +5,7 @@ packId: industry-intelligence
 id: industry-intelligence
 name: 行业情报中心包
 version: 1.0.0
+packType: official-plugin
 industry: intelligence
 description: 行业情报聚合与情报中心数据服务（市场情报、信号、态势快照）。
 author: ORRIX Team
