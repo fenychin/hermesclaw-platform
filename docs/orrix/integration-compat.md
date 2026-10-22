@@ -56,6 +56,8 @@ const result = await runIntegrationCall("connector.http", () => doCall(), {
 - `externalPlugins.installedSkills`：外部插件技能数
 - `status`：`ok | degraded | unknown`；DB 不可用时返回 unknown，不抛 500
 
+前端面板：`/settings/integrations-health`（adminOnly，只读）展示连接器/技能/MCP/外部插件与熔断器状态。
+
 ## 4. 各类第三方接口要求
 
 ### 4.1 Connector

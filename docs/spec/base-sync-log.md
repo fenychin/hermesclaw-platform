@@ -217,3 +217,10 @@
 - UI/数据: onboarding/projects/settings/dashboard/agent wizard/pilot-presets/types 去行业文案；`check:base-data` 扩围至 16 个数据源（0 命中）
 - 集成: `lib/server/integrations/resilience.ts`（超时/重试/熔断/描述符校验）、`integration-health-service.ts`、`GET /api/integrations/health`、`docs/orrix/integration-compat.md`
 - 验证: resilience 6 测试 + health 3 测试通过；tsc 0；check:base-data 通过
+
+## Sync 2026-10-22 · Phase3 集成接线 + 健康面板
+
+- 类别: A-共通核（ORRIX-only）
+- 接线: `mcp-executor`（工具发现 withTimeout / 调用 runIntegrationCall+熔断）、`external-plugin-adapter`（GitHub README 抓取）、`/api/connectors/[id]/execute`（HTTP 执行）
+- 新增: `/settings/integrations-health` 集成健康面板（连接器/技能/MCP/外部插件/熔断器，adminOnly 只读）
+- 验证: 相关 40 测试通过；tsc 0；check:base-data/check:sync-log/brand/app 行业无关性全绿

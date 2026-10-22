@@ -449,6 +449,8 @@ export function pluginIdForGitHub(ref: GitHubRepoRef): string {
   return base.slice(0, 48);
 }
 
+import { runIntegrationCall } from "@/lib/server/integrations/resilience";
+
 const README_FETCH_TIMEOUT_MS = 5000;
 const README_MAX_BYTES = 200 * 1024; // 200KB 上限，防超大文件
 
@@ -474,7 +476,18 @@ export async function fetchGitHubReadme(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), README_FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: controller.signal, headers, redirect: "follow" });
+      // 第三方仓库访问统一韧性：超时 + 连续失败熔断（失败仍回退下一候选）
+      const res = await runIntegrationCall(
+        "plugin.github.readme",
+        () => fetch(url, { signal: controller.signal, headers, redirect: "follow" }),
+        {
+          key: "plugin.github.readme",
+          timeoutMs: README_FETCH_TIMEOUT_MS + 2_000,
+          retries: 0,
+          failureThreshold: 5,
+          cooldownMs: 60_000,
+        },
+      );
       if (!res.ok) return null;
       const text = await res.text();
       if (text.length > README_MAX_BYTES || !text.trim()) return null;

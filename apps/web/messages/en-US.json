@@ -8,16 +8,46 @@
       "feedbackHint": "Share issues or suggestions"
     },
     "nav": {
-      "chat": { "label": "New Chat", "desc": "The super entry to launch requests, conversations and tasks" },
-      "spaces": { "label": "Spaces", "desc": "AI work units for clients / orders / markets" },
-      "automations": { "label": "Automations", "desc": "Control center for scheduled tasks, history and templates" },
-      "agents": { "label": "Agents", "desc": "Manage Orrix digital workers — view, configure and monitor agent runs" },
-      "brain": { "label": "Brain", "desc": "Control hub for memory, skills and connectors" },
-      "contentFactory": { "label": "Marketing Studio", "desc": "Turn any product into ready-to-publish content: template → generate → review → publish" },
-      "recent": { "label": "Recent", "desc": "Continue your recent chats, projects, tasks and files" },
-      "approvals": { "label": "Approvals", "desc": "Task interception approvals and Harness upgrade proposals" },
-      "diagnosis": { "label": "Diagnosis Compass", "desc": "HK 4+X digital worker customization diagnostics & live proposal workbench" },
-      "settings": { "label": "Settings", "desc": "Organization, team, model routing and upgrade approvals" }
+      "chat": {
+        "label": "New Chat",
+        "desc": "The super entry to launch requests, conversations and tasks"
+      },
+      "spaces": {
+        "label": "Spaces",
+        "desc": "AI work units for clients / orders / markets"
+      },
+      "automations": {
+        "label": "Automations",
+        "desc": "Control center for scheduled tasks, history and templates"
+      },
+      "agents": {
+        "label": "Agents",
+        "desc": "Manage Orrix digital workers — view, configure and monitor agent runs"
+      },
+      "brain": {
+        "label": "Brain",
+        "desc": "Control hub for memory, skills and connectors"
+      },
+      "contentFactory": {
+        "label": "Marketing Studio",
+        "desc": "Turn any product into ready-to-publish content: template → generate → review → publish"
+      },
+      "recent": {
+        "label": "Recent",
+        "desc": "Continue your recent chats, projects, tasks and files"
+      },
+      "approvals": {
+        "label": "Approvals",
+        "desc": "Task interception approvals and Harness upgrade proposals"
+      },
+      "diagnosis": {
+        "label": "Diagnosis Compass",
+        "desc": "HK 4+X digital worker customization diagnostics & live proposal workbench"
+      },
+      "settings": {
+        "label": "Settings",
+        "desc": "Organization, team, model routing and upgrade approvals"
+      }
     },
     "brainChildren": {
       "memory": "Memory",
@@ -69,13 +99,34 @@
       "bellTitle": "Approval notifications",
       "bellTitleCount": "{count} pending approvals",
       "status": {
-        "unknown": { "label": "Unknown", "desc": "ORRIX Edge stream status not yet available." },
-        "connected": { "label": "Connected", "desc": "ORRIX Edge live stream is running, events pushing normally." },
-        "connecting": { "label": "Connecting", "desc": "Establishing event stream connection to ORRIX Edge Gateway…" },
-        "reconnecting": { "label": "Reconnecting", "desc": "Auto-reconnecting after interruption; events may be delayed." },
-        "fallback-polling": { "label": "Polling Fallback", "desc": "Live stream degraded to polling mode (baseline UX kept, real-time reduced)." },
-        "disconnected": { "label": "Disconnected", "desc": "ORRIX Edge live stream disconnected; new events won't push. Check connection manually." },
-        "idle": { "label": "Idle", "desc": "Not on an Agent session page; the global stream is inactive (settings/admin pages don't rely on it)." }
+        "unknown": {
+          "label": "Unknown",
+          "desc": "ORRIX Edge stream status not yet available."
+        },
+        "connected": {
+          "label": "Connected",
+          "desc": "ORRIX Edge live stream is running, events pushing normally."
+        },
+        "connecting": {
+          "label": "Connecting",
+          "desc": "Establishing event stream connection to ORRIX Edge Gateway…"
+        },
+        "reconnecting": {
+          "label": "Reconnecting",
+          "desc": "Auto-reconnecting after interruption; events may be delayed."
+        },
+        "fallback-polling": {
+          "label": "Polling Fallback",
+          "desc": "Live stream degraded to polling mode (baseline UX kept, real-time reduced)."
+        },
+        "disconnected": {
+          "label": "Disconnected",
+          "desc": "ORRIX Edge live stream disconnected; new events won't push. Check connection manually."
+        },
+        "idle": {
+          "label": "Idle",
+          "desc": "Not on an Agent session page; the global stream is inactive (settings/admin pages don't rely on it)."
+        }
       }
     },
     "account": {
@@ -135,7 +186,8 @@
       "topK": "topK Search",
       "skillDrafts": "Skill Drafts",
       "harness": "Harness Approvals",
-      "audit": "Audit Logs"
+      "audit": "Audit Logs",
+      "integrationHealth": "Integration Health"
     }
   },
   "preferences": {

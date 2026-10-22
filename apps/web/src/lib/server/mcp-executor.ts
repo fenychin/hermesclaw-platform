@@ -39,6 +39,7 @@ import {
 } from "@/lib/server/adapters/hermes/mcp-client"
 import type { McpServerToolManifest } from "@orrix/agent-os/kernel"
 import { logger } from "@/lib/logger"
+import { runIntegrationCall, withTimeout } from "@/lib/server/integrations/resilience"
 
 /** 工具清单缓存条目 */
 interface ManifestCacheEntry {
@@ -116,12 +117,12 @@ async function discoverServerTools(
       serverName: opts.serverName,
     })
     child = spawned.child
-    const tools = await Promise.race([
+    // 统一韧性：工具发现超时由 withTimeout 处理（可观测、可重试语义一致）
+    const tools = await withTimeout(
       spawned.client.listTools(),
-      new Promise<McpTool[]>((_, reject) =>
-        setTimeout(() => reject(new Error("tools/list 超时")), DISCOVERY_TIMEOUT_MS),
-      ),
-    ])
+      DISCOVERY_TIMEOUT_MS,
+      `mcp.tools.list:${opts.serverName}`,
+    )
     return tools ?? []
   } catch (err) {
     logger.warn(`[mcp-executor] 发现 ${opts.serverName} 工具失败（跳过）: ${err instanceof Error ? err.message : String(err)}`)
@@ -220,7 +221,18 @@ export async function callMcpToolForChat(input: CallMcpToolForChatInput): Promis
       serverName,
     })
     child = spawned.child
-    const result = await spawned.client.callTool(toolName, args, CALL_TIMEOUT_MS)
+    // 第三方 MCP 调用：超时 + 熔断（连续失败后短路，避免拖垮对话主链路）
+    const result = await runIntegrationCall(
+      `mcp.${serverName}`,
+      () => spawned.client.callTool(toolName, args, CALL_TIMEOUT_MS),
+      {
+        key: `mcp:${serverName}`,
+        timeoutMs: CALL_TIMEOUT_MS + 2_000,
+        retries: 0,
+        failureThreshold: 3,
+        cooldownMs: 30_000,
+      },
+    )
     let serialized: string
     try {
       serialized = JSON.stringify(result)

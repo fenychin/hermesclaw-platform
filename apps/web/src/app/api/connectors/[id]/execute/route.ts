@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { executeHttpConnector } from "@/lib/server/connectors/http-connector";
+import { runIntegrationCall } from "@/lib/server/integrations/resilience";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 import {
   HttpConnectorInputSchema,
@@ -133,11 +134,22 @@ export const POST = withRBAC(async (req: Request, ctx) => {
     idempotencyKey || `idem-${crypto.randomUUID()}`;
 
   // 执行真实 HTTP POST（内部会：预执行审计 → fetch → storeReceipt → 返回 receipt）
-  const receipt = await executeHttpConnector(
+  // 第三方 Connector 执行统一韧性：超时 + 熔断；HTTP 写操作不自动重试（幂等由调用方保证）
+  const receipt = await runIntegrationCall(
+    "connector.http.execute",
+    () => executeHttpConnector(
     lease,
     input,
     workflowRunId,
     resolvedIdempotencyKey,
+  ),
+    {
+      key: `connector:${id}`,
+      timeoutMs: 30_000,
+      retries: 0,
+      failureThreshold: 5,
+      cooldownMs: 30_000,
+    },
   );
 
   return ApiResponse.ok({

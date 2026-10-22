@@ -8,16 +8,46 @@
       "feedbackHint": "提出問題或建議"
     },
     "nav": {
-      "chat": { "label": "新對話", "desc": "快速提出需求、對話與任務的超級入口" },
-      "spaces": { "label": "空間", "desc": "面向客戶 / 訂單 / 市場的 AI 工作單元" },
-      "automations": { "label": "自動化", "desc": "定時任務、執行歷史與任務範本的控制台" },
-      "agents": { "label": "智能體", "desc": "管理 Orrix 數碼員工 —— 查看、設定與監控智能體運作狀態" },
-      "brain": { "label": "智能大腦", "desc": "記憶、技能與連接器的控制台中樞" },
-      "contentFactory": { "label": "市場推廣工作室", "desc": "將任何產品轉化為可直接發佈的內容：範本複刻 → 產生 → 審批 → 發佈" },
-      "recent": { "label": "最近", "desc": "繼續最近的對話、項目、任務與檔案" },
-      "approvals": { "label": "審批", "desc": "任務攔截審批與 Harness 升級提案" },
-      "diagnosis": { "label": "診斷羅盤", "desc": "香港 4+X 數碼員工企業度身訂造診斷與即時方案工作台" },
-      "settings": { "label": "設定", "desc": "企業、團隊、模型路由與升級審批" }
+      "chat": {
+        "label": "新對話",
+        "desc": "快速提出需求、對話與任務的超級入口"
+      },
+      "spaces": {
+        "label": "空間",
+        "desc": "面向客戶 / 訂單 / 市場的 AI 工作單元"
+      },
+      "automations": {
+        "label": "自動化",
+        "desc": "定時任務、執行歷史與任務範本的控制台"
+      },
+      "agents": {
+        "label": "智能體",
+        "desc": "管理 Orrix 數碼員工 —— 查看、設定與監控智能體運作狀態"
+      },
+      "brain": {
+        "label": "智能大腦",
+        "desc": "記憶、技能與連接器的控制台中樞"
+      },
+      "contentFactory": {
+        "label": "市場推廣工作室",
+        "desc": "將任何產品轉化為可直接發佈的內容：範本複刻 → 產生 → 審批 → 發佈"
+      },
+      "recent": {
+        "label": "最近",
+        "desc": "繼續最近的對話、項目、任務與檔案"
+      },
+      "approvals": {
+        "label": "審批",
+        "desc": "任務攔截審批與 Harness 升級提案"
+      },
+      "diagnosis": {
+        "label": "診斷羅盤",
+        "desc": "香港 4+X 數碼員工企業度身訂造診斷與即時方案工作台"
+      },
+      "settings": {
+        "label": "設定",
+        "desc": "企業、團隊、模型路由與升級審批"
+      }
     },
     "brainChildren": {
       "memory": "記憶",
@@ -69,13 +99,34 @@
       "bellTitle": "審批通知",
       "bellTitleCount": "{count} 項待審批",
       "status": {
-        "unknown": { "label": "未知", "desc": "仍未取得 ORRIX Edge 即時流狀態。" },
-        "connected": { "label": "已連接", "desc": "ORRIX Edge 即時流運作中，事件正常推送。" },
-        "connecting": { "label": "連接中", "desc": "正在與 ORRIX Edge Gateway 建立即時流連接……" },
-        "reconnecting": { "label": "重連中", "desc": "連接中斷後正在自動重連，事件可能延遲到達。" },
-        "fallback-polling": { "label": "輪詢降級", "desc": "即時流已降級為輪詢模式（基本體驗有保證，即時度略為下降）。" },
-        "disconnected": { "label": "已斷線", "desc": "ORRIX Edge 即時流已斷線，新事件不會主動推送，需手動檢查連接。" },
-        "idle": { "label": "未啟用", "desc": "現時不在 Agent 會話頁面，全域事件流未啟用（設定／管理類頁面不依賴它）。" }
+        "unknown": {
+          "label": "未知",
+          "desc": "仍未取得 ORRIX Edge 即時流狀態。"
+        },
+        "connected": {
+          "label": "已連接",
+          "desc": "ORRIX Edge 即時流運作中，事件正常推送。"
+        },
+        "connecting": {
+          "label": "連接中",
+          "desc": "正在與 ORRIX Edge Gateway 建立即時流連接……"
+        },
+        "reconnecting": {
+          "label": "重連中",
+          "desc": "連接中斷後正在自動重連，事件可能延遲到達。"
+        },
+        "fallback-polling": {
+          "label": "輪詢降級",
+          "desc": "即時流已降級為輪詢模式（基本體驗有保證，即時度略為下降）。"
+        },
+        "disconnected": {
+          "label": "已斷線",
+          "desc": "ORRIX Edge 即時流已斷線，新事件不會主動推送，需手動檢查連接。"
+        },
+        "idle": {
+          "label": "未啟用",
+          "desc": "現時不在 Agent 會話頁面，全域事件流未啟用（設定／管理類頁面不依賴它）。"
+        }
       }
     },
     "account": {
@@ -135,7 +186,8 @@
       "topK": "topK 搜尋",
       "skillDrafts": "自學習草稿",
       "harness": "Harness 審批",
-      "audit": "審計日誌"
+      "audit": "審計日誌",
+      "integrationHealth": "整合健康"
     }
   },
   "preferences": {
