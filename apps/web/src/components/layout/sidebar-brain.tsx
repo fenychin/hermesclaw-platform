@@ -34,6 +34,7 @@ export const SidebarBrain = memo(function SidebarBrain({
   const t = useTranslations("shell");
   // href → brainChildren 翻译键映射（配置文件中的 label 为中文兜底）
   const childLabels: Record<string, string> = {
+    "/growth": t("brainChildren.growth"),
     "/knowledge": t("brainChildren.memory"),
     "/knowledge-hub": t("brainChildren.knowledgeHub"),
     "/brain/skills": t("brainChildren.skills"),

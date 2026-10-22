@@ -909,3 +909,178 @@ export type IdempotencyKey = Prisma.IdempotencyKeyModel
  * 
  */
 export type DeadLetterJob = Prisma.DeadLetterJobModel
+/**
+ * Model IcpProfile
+ * 
+ */
+export type IcpProfile = Prisma.IcpProfileModel
+/**
+ * Model ComplianceProfile
+ * 
+ */
+export type ComplianceProfile = Prisma.ComplianceProfileModel
+/**
+ * Model SequenceTemplate
+ * 
+ */
+export type SequenceTemplate = Prisma.SequenceTemplateModel
+/**
+ * Model Prospect
+ * 
+ */
+export type Prospect = Prisma.ProspectModel
+/**
+ * Model ProspectAssessment
+ * 
+ */
+export type ProspectAssessment = Prisma.ProspectAssessmentModel
+/**
+ * Model OutreachDraft
+ * 
+ */
+export type OutreachDraft = Prisma.OutreachDraftModel
+/**
+ * Model PersonaProfile
+ * 
+ */
+export type PersonaProfile = Prisma.PersonaProfileModel
+/**
+ * Model VoiceProfile
+ * 
+ */
+export type VoiceProfile = Prisma.VoiceProfileModel
+/**
+ * Model BrandKit
+ * 
+ */
+export type BrandKit = Prisma.BrandKitModel
+/**
+ * Model Product
+ * 
+ */
+export type Product = Prisma.ProductModel
+/**
+ * Model Asset
+ * 
+ */
+export type Asset = Prisma.AssetModel
+/**
+ * Model CreativeTemplate
+ * 
+ */
+export type CreativeTemplate = Prisma.CreativeTemplateModel
+/**
+ * Model Campaign
+ * 
+ */
+export type Campaign = Prisma.CampaignModel
+/**
+ * Model CreativeBrief
+ * 
+ */
+export type CreativeBrief = Prisma.CreativeBriefModel
+/**
+ * Model RenderProfile
+ * 
+ */
+export type RenderProfile = Prisma.RenderProfileModel
+/**
+ * Model HotReferenceVideo
+ * 
+ */
+export type HotReferenceVideo = Prisma.HotReferenceVideoModel
+/**
+ * Model ReferenceAnalysis
+ * 
+ */
+export type ReferenceAnalysis = Prisma.ReferenceAnalysisModel
+/**
+ * Model ProductSnapshot
+ * 
+ */
+export type ProductSnapshot = Prisma.ProductSnapshotModel
+/**
+ * Model GeneratedImage
+ * 
+ */
+export type GeneratedImage = Prisma.GeneratedImageModel
+/**
+ * Model VideoScript
+ * 
+ */
+export type VideoScript = Prisma.VideoScriptModel
+/**
+ * Model GenerationJob
+ * 
+ */
+export type GenerationJob = Prisma.GenerationJobModel
+/**
+ * Model ShotCandidate
+ * 
+ */
+export type ShotCandidate = Prisma.ShotCandidateModel
+/**
+ * Model ShotSelection
+ * 
+ */
+export type ShotSelection = Prisma.ShotSelectionModel
+/**
+ * Model VoiceTrack
+ * 
+ */
+export type VoiceTrack = Prisma.VoiceTrackModel
+/**
+ * Model MasterVideo
+ * 
+ */
+export type MasterVideo = Prisma.MasterVideoModel
+/**
+ * Model CoverImage
+ * 
+ */
+export type CoverImage = Prisma.CoverImageModel
+/**
+ * Model PerformanceSnapshot
+ * 
+ */
+export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
+/**
+ * Model PublishTask
+ * 
+ */
+export type PublishTask = Prisma.PublishTaskModel
+/**
+ * Model ExportPackage
+ * 
+ */
+export type ExportPackage = Prisma.ExportPackageModel
+/**
+ * Model PerformanceMetric
+ * 
+ */
+export type PerformanceMetric = Prisma.PerformanceMetricModel
+/**
+ * Model Experiment
+ * 
+ */
+export type Experiment = Prisma.ExperimentModel
+/**
+ * Model AiCorrectionPair
+ * 
+ */
+export type AiCorrectionPair = Prisma.AiCorrectionPairModel
+/**
+ * Model StudioTemplateFavorite
+ * 
+ */
+export type StudioTemplateFavorite = Prisma.StudioTemplateFavoriteModel
+/**
+ * Model StudioMediaFavorite
+ * 
+ */
+export type StudioMediaFavorite = Prisma.StudioMediaFavoriteModel
+/**
+ * Model StudioTemplateStat
+ * 
+ */
+export type StudioTemplateStat = Prisma.StudioTemplateStatModel

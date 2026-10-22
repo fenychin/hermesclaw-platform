@@ -56,7 +56,8 @@
       "plugins": "Plugins",
       "connectors": "Connectors",
       "mcp": "MCP Servers",
-      "industryPacks": "Industry Packs"
+      "industryPacks": "Industry Packs",
+      "growth": "Marketing Studio"
     },
     "growth": {
       "workspace": "Workspace",

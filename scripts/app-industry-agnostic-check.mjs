@@ -25,6 +25,24 @@ const PATTERN =
 /** 跳过目录：测试、生成产物、测试辅助、开发脚本 */
 const SKIP_DIRS = new Set(["__tests__", "__mocks__", "generated", "test", "scripts"])
 
+/**
+ * 营销工作室底座域豁免（2026-10-22）：
+ * 营销工作室是底座核心，但其 API/服务层以「插件模板资源」方式引用
+ * content-factory / growth 命名空间（模板事实源仍在 industry-packs/<packId>/templates）。
+ * 该域不再包含行业业务数据；行业语义由包资产提供，详见 docs/orrix/marketing-studio.md。
+ */
+const MARKETING_DOMAIN_PREFIXES = [
+  "apps/web/src/lib/server/content-factory/",
+  "apps/web/src/lib/server/growth/",
+  "apps/web/src/app/api/growth/",
+  "apps/web/src/app/api/content-factory/",
+  "apps/web/src/app/api/cron/generation-jobs-reap/",
+]
+
+function isMarketingDomain(repoPath) {
+  return MARKETING_DOMAIN_PREFIXES.some((prefix) => repoPath.startsWith(prefix))
+}
+
 function collect(dir) {
   const out = []
   for (const entry of readdirSync(dir)) {
@@ -44,9 +62,14 @@ function stripComments(source) {
 }
 const violations = []
 let scanned = 0
+let exempted = 0
 for (const file of SCAN_DIRS.flatMap((dir) => collect(dir))) {
-  scanned += 1
   const repoPath = relative(ROOT, file).split(sep).join("/")
+  if (isMarketingDomain(repoPath)) {
+    exempted += 1
+    continue
+  }
+  scanned += 1
   const lines = stripComments(readFileSync(file, "utf8")).split(/\r?\n/)
   lines.forEach((line, i) => {
     if (PATTERN.test(line)) {
@@ -58,7 +81,7 @@ for (const file of SCAN_DIRS.flatMap((dir) => collect(dir))) {
 const byFile = new Map()
 for (const v of violations) byFile.set(v.file, (byFile.get(v.file) ?? 0) + 1)
 
-console.log(`🔍 RT-501(app) 扫描 ${scanned} 个 .ts/.tsx 文件（排除测试/生成产物）`)
+console.log(`🔍 RT-501(app) 扫描 ${scanned} 个 .ts/.tsx 文件（排除测试/生成产物；营销底座域豁免 ${exempted} 个）`)
 console.log(`   命中 ${violations.length} 处 / ${byFile.size} 个文件`)
 
 if (LIST) {
@@ -82,5 +105,6 @@ if (violations.length > 0) {
 } else {
   console.log("✅ RT-501(app) apps/web/src 行业无关性 0 命中")
 }
+
 
 

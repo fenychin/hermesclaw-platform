@@ -18,6 +18,7 @@ import {
   PackageOpen,
   Store,
   Cable,
+  Megaphone,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -79,6 +80,7 @@ export const bottomNav: NavItem[] = [
  *   插件管理不是独立导航项——它是插件市场的治理面（admin 专属），入口在插件市场页内
  *   （/plugins 页 PageHeader 的「管理」按钮，仅全局管理员可见；admin/layout.tsx 服务端兜底）。 */
 export const brainNav: NavItem[] = [
+  { href: "/growth", label: "营销工作室", icon: Megaphone, description: "主动获客核心：内容生产 → 分发 → 引流 → 复盘 → 监测闭环" },
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
   { href: "/knowledge-hub", label: "知识中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },

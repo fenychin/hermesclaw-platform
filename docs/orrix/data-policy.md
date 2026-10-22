@@ -36,3 +36,8 @@ CI 与 `B9` 验收清单应包含该命令；新增演示数据必须先通过�
 2. 底座侧删除表格/字段/演示数据；
 3. 更新该文件登记到 `docs/spec/base-sync-log.md`；
 4. 跑 `check:base-data` + `check:industry-agnostic:app` + 全量测试。
+
+## 6. 营销工作室与模板资源
+
+营销工作室是底座核心，但**不内置行业模板/品牌数据**：模板事实源在 `industry-packs/<packId>/templates/*.yaml`，底座首启按工作区幂等镜像（`CreativeTemplate`），供浏览/复刻。行业数据结构（如外贸询盘表）仍只在行业包 schema；底座营销表只服务通用营销闭环。
+

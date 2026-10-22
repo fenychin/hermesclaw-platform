@@ -255,3 +255,11 @@
 - 新增: pps/web/src/lib/compass/gics.ts（GICS 11 Sector + 50 行业映射）；诊断页展示 GICS 徽标；gics.test.ts 锁定 100% 覆盖
 - 文档: docs/orrix/gics-mapping.md
 - 验证: compass 套件 24/24；tsc 0；check:base-data / sync-log / app 行业无关性全绿
+
+## Sync 2026-10-22 · 营销工作室恢复为底座核心（Marketing Studio Core）
+
+- 类别: A-共通核（ORRIX-only；生产可按需回移）
+- 恢复: B3.2c 删除的 growth/content-factory 底座域 266 文件（UI/API/服务层）+ 35 个 Prisma 模型（去除外贸专属 Inquiry/Quotation/ExchangeRate/MarketIntelligence）
+- 新增: 智慧大脑 → 营销工作室导航；五阶段闭环导航（内容生产→分发→引流→复盘→监测）；模板资源改为插件包动态发现（industry-packs/*/templates，当前 3 包/230 模板）
+- 删除: prisma/seed-growth.ts、seed-content-factory-demo.ts（行业演示数据不进底座 seed）
+- 验证: tsc 0；build 成功；/growth 五阶段页面 200；模板 API 230 条（3 包）；check:base-data/sync-log 全绿

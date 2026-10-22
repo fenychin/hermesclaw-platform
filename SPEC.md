@@ -921,6 +921,13 @@ Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compa
 - **行业包（industry-pack）**：绑定具体行业垂直，按 GICS 分类（Sector / Industry Group / vertical）；manifest 声明 `packType: industry-pack` + `gics`。
 - 两类包共用 Pack Runtime 与签名/安装/控制台能力；**官方插件只在「插件」页安装管理，行业包只在「行业包」页安装管理，两处不交叉**；侧栏「插件」「行业包」均为单一入口，不做展开子菜单。详见 `docs/orrix/pack-catalog.md`。
 
+### 7.6.4 营销工作室（Marketing Studio）
+
+营销工作室是 ORRIX-OS 底座核心、归属「智慧大脑」，为各行业企业提供主动获客闭环：内容生产 → 分发 → 引流 → 复盘 → 监测。
+- 入口：`/growth`；五阶段导航组件 `GrowthStudioNav`。
+- 底座负责营销工作台、数据模型与闭环编排；模板/品牌/渠道资源由官方插件与行业包以 `templates/*.yaml` 提供，底座动态发现并镜像到工作区（不硬编码行业模板）。
+- 权限：登录用户可访问；写操作按 API RBAC；模板浏览 VIEWER+、模板创建 ADMIN。
+- 文档：[docs/orrix/marketing-studio.md](docs/orrix/marketing-studio.md)。
 ### 7.7 权限与资源
 
 - capability 白名单：包只能调用 manifest 声明的 connector/tool。
@@ -1319,3 +1326,4 @@ Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compa
 |---|---|---|
 | Workspace OWNER | **批准 G1（SPEC v0.2.0）并授权 G2（进入剥离执行）** | 2026-10-21 |
 | AI Coding Agent | 起草 v0.2（候选输入 v1.0.0-draft） | 2026-10-21 |
+

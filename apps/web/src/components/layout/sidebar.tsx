@@ -110,7 +110,8 @@ export function Sidebar() {
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
           pathname.startsWith("/industry-packs") ||
-          pathname.startsWith("/plugins")
+          pathname.startsWith("/plugins") ||
+          pathname.startsWith("/growth")
         ) {
           set.add(item.href);
         }
