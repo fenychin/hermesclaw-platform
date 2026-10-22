@@ -915,7 +915,7 @@ uninstall:
 
 - **官方插件（official-plugin）**：跨行业通用能力（内容工厂、行业情报中心、情报中心 v2、营销参考模板、电商效能），归入 ORRIX 官方插件系统；manifest 声明 `packType: official-plugin`。
 - **行业包（industry-pack）**：绑定具体行业垂直，按 GICS 分类（Sector / Industry Group / vertical）；manifest 声明 `packType: industry-pack` + `gics`。
-- 两类包共用 Pack Runtime 与签名/安装/控制台能力；侧栏分别归入「插件」「行业包」分组。详见 `docs/orrix/pack-catalog.md`。
+- 两类包共用 Pack Runtime 与签名/安装/控制台能力；**官方插件只在「插件」页安装管理，行业包只在「行业包」页安装管理，两处不交叉**；侧栏「插件」「行业包」均为单一入口，不做展开子菜单。详见 `docs/orrix/pack-catalog.md`。
 
 ### 7.7 权限与资源
 
