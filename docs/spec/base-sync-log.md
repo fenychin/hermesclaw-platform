@@ -232,3 +232,11 @@
 - 删除: 未使用 `hooks/use-exchange-rates.ts`
 - 门禁: `check:base-data` 扩围至 36 个数据源（seed/演示/UI 数据）→ 0 命中
 - 验证: tsc 0；wizard 11 测试、相关组件测试通过；check:base-data/sync-log/app 行业无关性全绿
+
+## Sync 2026-10-22 · Phase3 资产/测试迁移
+
+- 类别: A-通用（ORRIX-only）
+- 迁移: `src/test/e2e/foreign-trade-smoke.test.ts`、`install-chain-real.test.ts` → `industry-packs/foreign-trade/e2e/`
+- 删除: `apps/web/public/marketing-reference`（83MB 视觉素材镜像，正本已在 `industry-packs/marketing-reference/assets/`）
+- 新增: `/marketing-reference/[...path]/route.ts` 只读静态路由（路径穿越防护、内容类型、缓存策略）
+- 验证: tsc 0；check:base-data / brand / app 行业无关性全绿

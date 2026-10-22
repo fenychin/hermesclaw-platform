@@ -245,6 +245,7 @@
 | 通用包控制台 | ✅ | `/industry-packs/[packId]`：manifest 元数据、operations 试调用、schema 表、资产计数、安装/签名健康度；`GET /api/industry-packs/[packId]/detail`（VIEWER） |
 | 入口边界 | ✅ | 侧栏「插件」「行业包」为单一入口（不做展开子菜单）；官方插件只在插件页安装/管理，行业包只在行业包页安装/管理，两处不交叉 |
 | 二期净化 | ✅ | onboarding/projects/settings/dashboard/agent wizard/présets 去行业文案；`check:base-data` 扩围到 16 个数据源（0 命中）；fleet/pilot 通用化 |
+| Phase3 资产/测试迁移 | ✅ | 外贸 e2e/安装链路测试迁入 `industry-packs/foreign-trade/e2e/`；删除 `apps/web/public/marketing-reference`（83MB 镜像）；新增只读静态路由 `/marketing-reference/[...path]` 从包 assets 提供素材 |
 | Phase3 UI 净化 | ✅ | 68 个运行期文件行业文案通用化（agents 向导/列表、quick workflow、brain 页面、chat、mobile、connector 卡片等）；删除未使用 use-exchange-rates；`check:base-data` 扩围至 36 个数据源 → 0 命中 |
 | Phase3 接线 | ✅ | MCP 工具发现/调用、外部插件 README 抓取、Connector HTTP 执行接入 `runIntegrationCall`（超时/熔断）；新增 `/settings/integrations-health` 只读健康面板 |
 | 集成韧性层 | ✅ | 新增 `integrations/resilience.ts`（超时/重试/熔断/描述符校验）、健康聚合 `GET /api/integrations/health`、`integration-compat.md`；6+3 测试通过 |

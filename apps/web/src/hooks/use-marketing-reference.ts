@@ -3,7 +3,7 @@
 /**
  * marketing-reference 本地参考素材库 Hook。
  *
- * 数据源：/marketing-reference/manifest.json（public 静态文件，
+ * 数据源：/marketing-reference/manifest.json（包 assets 经通用静态路由提供，
  * 由 industry-packs/marketing-reference/scripts/sync-reference-assets.mjs 产出）。
  * 加载失败静默降级（返回空 Map，调用方回退到原有占位/封面链路）。
  * 语义：参考素材仅作封面占位展示，正式封面仍以 coverAssetId（素材库 Asset）为最高优先级。

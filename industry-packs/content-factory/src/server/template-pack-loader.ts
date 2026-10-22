@@ -57,7 +57,7 @@ function assertSafePackId(packId: string): void {
  * 封面契约（两形态）：
  * - placeholder：MVP 占位（真实封面 AI 生成属 P9-2）
  * - reference-local：本地参考素材封面（marketing-reference 素材库，scripts/sync-reference-assets.mjs 产出）。
- *   路径相对 apps/web/public/marketing-reference/；仅内部参考用，正式商用须替换为自产素材后回填 coverAssetId。
+ *   路径相对 industry-packs/marketing-reference/assets/；仅内部参考用，正式商用须替换为自产素材后回填 coverAssetId。
  */
 const templateCoverSchema = z.discriminatedUnion("source", [
   z.object({
