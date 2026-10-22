@@ -15,6 +15,7 @@ import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
+import { SidebarGrowth } from "./sidebar-growth";
 import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
@@ -206,6 +207,16 @@ export function Sidebar() {
               <SidebarRecent
                 key={item.href}
                 collapsed={sidebarCollapsed}
+              />
+            );
+          }
+          // "营销工作室"使用下拉折叠面板（SidebarGrowth）
+          if (item.href === "/growth") {
+            return (
+              <SidebarGrowth
+                key={item.href}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
               />
             );
           }

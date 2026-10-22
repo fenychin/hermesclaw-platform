@@ -19,6 +19,11 @@ import {
   Store,
   Cable,
   Megaphone,
+  Briefcase,
+  Layers,
+  Send,
+  FlaskConical,
+  ChartNoAxesColumn,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -48,9 +53,9 @@ export const mainNav: NavItem[] = [
   { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
   { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
   { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态" },
-  // 营销工作室：与「智慧大脑」同级的一级入口（主动获客核心，五阶段闭环）
-  { href: "/growth", label: "营销工作室", icon: Megaphone, description: "主动获客核心：内容生产 → 分发 → 引流 → 复盘 → 监测闭环" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
+  // 营销工作室：与「智慧大脑」同级的一级入口（位于智慧大脑下方，可展开下拉子菜单）
+  { href: "/growth", label: "营销工作室", icon: Megaphone, description: "主动获客核心：工作台 / 模板库 / 项目管理 / 发布中心 / 复盘中心 / 流量监测" },
   // 营销工作室（原「内容工厂」更名；原「增长」降级：主动获客已迁入智能体板块的首选获客智能体 Hunter）
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
@@ -72,6 +77,16 @@ export const bottomNav: NavItem[] = [
   { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
   { href: "/diagnosis", label: "诊断罗盘", icon: Compass, description: "香港 4+X 数字员工企业定制诊断与实时方案工作台" },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
+];
+
+/** 营销工作室二级导航（与智慧大脑同级的一级入口；原版排版） */
+export const growthNav: NavItem[] = [
+  { href: "/growth", label: "工作台", icon: Briefcase, description: "营销工作室总览与内容生成入口" },
+  { href: "/growth/templates", label: "模板库", icon: Layers, description: "插件模板资源库：选择模板复刻/生成" },
+  { href: "/growth/projects", label: "项目管理", icon: FolderKanban, description: "营销项目与生成任务管理" },
+  { href: "/growth/publishing", label: "发布中心", icon: Send, description: "发布审批、渠道导出与投放素材" },
+  { href: "/growth/insights", label: "复盘中心", icon: FlaskConical, description: "数据回流、实验与复盘" },
+  { href: "/growth/monitor", label: "流量监测", icon: ChartNoAxesColumn, description: "发布监控、异常预警与流量看板" },
 ];
 
 /** 智慧大脑二级导航（PRD 9.2）

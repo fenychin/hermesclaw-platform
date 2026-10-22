@@ -151,6 +151,14 @@
       "logout": "退出登录",
       "login": "登录",
       "back": "返回"
+    },
+    "growthChildren": {
+      "workbench": "工作台",
+      "templates": "模板库",
+      "projects": "项目管理",
+      "publishing": "发布中心",
+      "insights": "复盘中心",
+      "monitor": "流量监测"
     }
   },
   "settings": {

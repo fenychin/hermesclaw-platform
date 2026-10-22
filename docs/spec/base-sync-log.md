@@ -270,3 +270,10 @@
 - 高亮: /growth 归属「营销工作室」一级项；不再计入智慧大脑折叠高亮
 - i18n: 复用 shell.nav.contentFactory 更新为五阶段闭环文案（zh-CN/en-US/zh-HK）
 - 验证: tsc 0；build 成功；截图确认一级入口与智慧大脑并列
+## Sync 2026-10-22 · 营销工作室导航形态按原版（一级下拉）
+
+- 类别: A-通用 UI（ORRIX-only）
+- 修正: 移除页面顶部五阶段横条；营销工作室改为侧栏一级下拉（位于「智慧大脑」下方），子项：工作台 / 模板库 / 项目管理 / 发布中心 / 复盘中心 / 流量监测
+- 组件: 新增 components/layout/sidebar-growth.tsx；删除 growth-studio-nav.tsx
+- i18n: 新增 shell.growthChildren.*（zh-CN/en-US/zh-HK）
+- 验证: tsc 0；build 成功；截图确认与图 2 原版排版一致

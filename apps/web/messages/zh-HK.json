@@ -151,6 +151,14 @@
       "logout": "登出",
       "login": "登入",
       "back": "返回"
+    },
+    "growthChildren": {
+      "workbench": "工作台",
+      "templates": "範本庫",
+      "projects": "專案管理",
+      "publishing": "發佈中心",
+      "insights": "復盤中心",
+      "monitor": "流量監測"
     }
   },
   "settings": {

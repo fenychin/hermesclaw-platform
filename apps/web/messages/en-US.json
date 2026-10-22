@@ -151,6 +151,14 @@
       "logout": "Log Out",
       "login": "Log In",
       "back": "Back"
+    },
+    "growthChildren": {
+      "workbench": "Workbench",
+      "templates": "Templates",
+      "projects": "Projects",
+      "publishing": "Publishing",
+      "insights": "Retrospective",
+      "monitor": "Traffic Monitor"
     }
   },
   "settings": {

@@ -1,6 +1,5 @@
 import { auth } from "@/lib/auth";
 import type { ReactNode } from "react";
-import { GrowthStudioNav } from "@/components/growth/growth-studio-nav";
 
 /**
  * 营销工作室 · 底座核心板块
@@ -24,7 +23,6 @@ export default async function GrowthLayout({ children }: { children: ReactNode }
 
   return (
     <>
-      <GrowthStudioNav />
       {children}
     </>
   );

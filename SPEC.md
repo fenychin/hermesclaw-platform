@@ -924,7 +924,7 @@ Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compa
 ### 7.6.4 营销工作室（Marketing Studio）
 
 营销工作室是 ORRIX-OS 底座核心，与「智慧大脑」同级的一级入口，为各行业企业提供主动获客闭环：内容生产 → 分发 → 引流 → 复盘 → 监测。
-- 入口：`/growth`；五阶段导航组件 `GrowthStudioNav`。
+- 入口：`/growth`；侧栏为与「智慧大脑」同级、位于其下方的一级下拉入口（工作台 / 模板库 / 项目管理 / 发布中心 / 复盘中心 / 流量监测），组件 `SidebarGrowth`。
 - 底座负责营销工作台、数据模型与闭环编排；模板/品牌/渠道资源由官方插件与行业包以 `templates/*.yaml` 提供，底座动态发现并镜像到工作区（不硬编码行业模板）。
 - 权限：登录用户可访问；写操作按 API RBAC；模板浏览 VIEWER+、模板创建 ADMIN。
 - 文档：[docs/orrix/marketing-studio.md](docs/orrix/marketing-studio.md)。
@@ -1326,5 +1326,6 @@ Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compa
 |---|---|---|
 | Workspace OWNER | **批准 G1（SPEC v0.2.0）并授权 G2（进入剥离执行）** | 2026-10-21 |
 | AI Coding Agent | 起草 v0.2（候选输入 v1.0.0-draft） | 2026-10-21 |
+
 
 

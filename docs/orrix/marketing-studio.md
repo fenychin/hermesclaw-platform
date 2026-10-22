@@ -14,7 +14,7 @@
 | 复盘 | `/growth/insights` | 数据回流、归因、实验结论、下一轮建议 | 复盘/实验 |
 | 监测 | `/growth/monitor` | 发布监控、异常预警、效果看板 | 监测 |
 
-导航组件：`apps/web/src/components/growth/growth-studio-nav.tsx`（五阶段 + 插件资源入口）。
+侧栏形态：与「智慧大脑」同级、位于其下方，可展开下拉子菜单（工作台 / 模板库 / 项目管理 / 发布中心 / 复盘中心 / 流量监测）；组件 `apps/web/src/components/layout/sidebar-growth.tsx`。
 
 ## 2. 底座与插件边界
 
@@ -45,3 +45,4 @@
 - 模板浏览数 >0（来自插件包 YAML，幂等镜像）；空工作区首访自动 seed。
 - `pnpm check:base-data` / `check:sync-log` / `app-industry-agnostic` 保持全绿。
 - 构建：`pnpm -F @hermesclaw/web build` 成功。
+
