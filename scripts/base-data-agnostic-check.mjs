@@ -25,6 +25,7 @@ const FILES = [
   "apps/web/src/lib/fleet/fleet-blueprint.ts",
   "apps/web/src/lib/compass/country-industry-const.ts",
   "apps/web/src/app/(auth)/onboarding/page.tsx",
+  "apps/web/src/app/layout.tsx",
   "apps/web/src/app/(workspace)/dashboard/dashboard-client.tsx",
   "apps/web/src/app/(workspace)/projects/_components/new-project-dialog.tsx",
   "apps/web/src/app/(workspace)/projects/page-client.tsx",

@@ -24,14 +24,14 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description:
-    "ORRIX：面向中小企业外贸行业的 AI 数字员工基础平台。ORRIX Core 规划记忆 + ORRIX Edge 执行，动态 Harness 自演化架构。",
+    "ORRIX：企业级 AI 数据员工操作系统底座。ORRIX Core 规划记忆 + ORRIX Edge 执行，动态 Harness 自演化架构，行业能力通过能力包插件扩展。",
   keywords: [
     "AI数字员工",
-    "外贸AI",
+    "企业AI",
     "智能体",
     "ORRIX",
     "Harness",
-    "外贸工作台",
+    "企业AI工作台",
   ],
   authors: [{ name: `${BRAND.product} Team` }],
   creator: BRAND.product,
