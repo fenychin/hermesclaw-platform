@@ -4318,6 +4318,33 @@ model KnowledgeEvidence {
 }
 
 // ============================================================
+// P4 企业知识本体：层级知识域 taxonomy（workspace 级）
+// —— key 被 KnowledgeAsset.businessDomain 引用；keywords 驱动自动归类
+// —— status 软治理（active | deprecated），禁止物理删除（§3.5）
+// ============================================================
+
+model KnowledgeDomain {
+  id          String   @id @default(cuid())
+  domainId    String   @unique
+  workspaceId String
+  key         String
+  label       String
+  labelEn     String?
+  labelHk     String?
+  description String?
+  parentKey   String? // 父域 key（空为顶级；单层父引用）
+  keywords    Json     @default("[]") // 归类关键词表（string[]）
+  sortOrder   Int      @default(0)
+  status      String   @default("active") // active | deprecated
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, status])
+  @@map("knowledge_domains")
+}
+
+// ============================================================
 // Growth Pack（foreign-trade）— 主动获客 × 内容工厂（CC-1）
 // —— 18 个行业实体，逻辑归属 Industry Pack 层（industry-packs/foreign-trade）
 // —— 物理落中央 Prisma，与 Inquiry/Quotation 一致；复用 Runtime Contract，禁止影子表

@@ -962,3 +962,23 @@
 - **退出条件**：同 #025。每 6 个月 review；schema 腐蚀根因（编辑器/脚本把 CRLF 写成字面转义）建议在 CI 加 schema 完整性 lint（grep 字面 \\r\\n）。
 
 - **决策跟踪**：20 个编队单测（新增七维写入红线 + 存量回填不覆盖用户配置 + provision 日志 + 连接器解析）+ compass/agents API 回归共 63 绿；tsc 零错误；dev 库 34 个编队 Agent 重部署回填后七维验收 0 不达标（外挂≥1/记忆 read-write/版本 1.0.0/等级主 L3 子 L2/harnessConfig 落库/industryId 回填/连接器按已装包解析）；API 列表层字段全透出（dev server 重启加载新 Prisma Client 后验证）。
+
+## #026 | 2026-10-23 | 企业知识中心真实向量化基建（Z.AI embedding-3 + pgvector 运行时自愈）
+
+- **触发需求**：企业用户对知识中心提出向量化/检索专业化诉求——AI 问答、智能检索、底稿溯源、合规核查需要真实语义向量，而非 KB-1 时代的确定性 hash stub（128 维 FNV-1a，无语义能力）。管理员已确认四项决策：Z.AI embedding-3、pgvector、FileRecord 上传自动入库、全量四阶段交付（P1 向量化基建先行）。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）——两者均无 embedding / 向量库能力；Z.AI embedding-3 为外部 SaaS（经 ZHIPU_API_KEY / ZHIPU_BASE_URL）。
+
+- **审查结论**：UIRR 1-5 层均无现成向量能力——Industry Pack 无向量扩展点；Harness 治理对象无向量索引；上游 OpenClaw / Hermes 无 embedding API；`packages/openclaw-adapter` 仅有 web-search / OCR 封装。唯一可复用的是 `llm-provider.ts` 的 ZHIPU 接入模式（Provider 选择 + isPlaceholderKey 判定）与 knowledge 域既有的索引快照 promote/rollback 治理生命周期（嵌入模型灰度直接复用 candidate→evaluate→promote 链）。
+
+- **兜底方案**：🆕 自研三件套（P1）：
+  ① `apps/web/src/lib/server/knowledge/embedding-provider.ts` —— Z.AI embedding-3 适配器（1024 维、批量 16、退避重试 3 次、15s 超时），Key 未配置/上游失败整体回落 hash stub（mode="fallback"，§9.4 降级范式，logger.warn 不写 AuditLog）；
+  ② `apps/web/src/lib/server/knowledge/vector-store.ts` —— pgvector DAO（raw SQL，Prisma 7 无 vector 原生类型）。**表结构运行时自愈而非迁移链建表**：本地 embedded-postgres 无 pgvector 二进制，`CREATE EXTENSION` 进迁移链会阻断 `migrate deploy`（README-baseline.md 全量快照重放教训）；ensureSchema 幂等 DDL（CREATE EXTENSION/TABLE/HNSW 索引全 IF NOT EXISTS）+ 进程级缓存，失败降级 available=false。生产运维可选预执行超级用户 `CREATE EXTENSION IF NOT EXISTS vector` 获得加速；
+  ③ `file-bridge.ts` —— FileRecord→KnowledgeAsset 上传自动入库（sourceRef=file:<id> 幂等 + contentDigest 去重 + vectorIndexStatus 状态机 unindexed→indexing→indexed/failed + 删除联动 revoke），入库资产仍走既有 evaluate→approve→promote 门禁，无治理旁路。
+  附带：knowledge.* 全部 21 个审计动作收拢进 AuditAction 枚举（store.ts 自由字符串清零，字面量不变保检索链）；retrieval.ts hybridRetrieve 增加 realVectorScores 外部向量分注入（缺省保持 hash 确定性，测试基线不变）。
+
+- **退出条件**：Z.AI 提供 OpenClaw/Hermes 原生 embedding 集成、或项目切换到具备一等向量能力的平台时废弃适配器；pgvector 表结构若未来纳入 Prisma schema（postgresqlExtensions preview 成熟 + 全环境扩展保障），应迁移至声明式管理。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-23 会话确认四项架构决策）
+
+- **决策跟踪**：回归门禁 = knowledge 域 9 个既有测试文件 + 新增 vector-pipeline 单测（降级路径/幂等/ACL 下推/模型版本一致性）；升级轨道：embedding-3 模型版本变更须同步 REAL_EMBEDDING_MODEL_VERSION 并重构建候选快照走 evaluate→promote。

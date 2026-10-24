@@ -262,6 +262,44 @@ export const AuditAction = {
   // ─── knowledge gap ─────────────────────────────────
   KNOWLEDGE_GAP_CREATED: "knowledge_gap.created",
 
+  // ─── 企业知识库（Knowledge Evidence Plane，KB 系列）───
+  // P1 审计枚举收口（2026-10-23）：store.ts 历史自由字符串全部收拢至此，
+  // 字面量保持不变（AuditLog 检索不断链，e2e 断言兼容）。
+  KNOWLEDGE_ASSET_CREATE: "knowledge.asset.create",
+  KNOWLEDGE_ASSET_PARSE: "knowledge.asset.parse",
+  KNOWLEDGE_ASSET_INDEX: "knowledge.asset.index",
+  KNOWLEDGE_ASSET_APPROVE: "knowledge.asset.approve",
+  KNOWLEDGE_ASSET_EVALUATE: "knowledge.asset.evaluate",
+  KNOWLEDGE_ASSET_REVOKE: "knowledge.asset.revoke",
+  KNOWLEDGE_ASSET_UPDATE: "knowledge.asset.update",
+  KNOWLEDGE_CONNECTOR_SYNC: "knowledge.connector.sync",
+  KNOWLEDGE_CONNECTOR_SYNC_SCHEDULED_ERROR: "knowledge.connector.sync.scheduled.error",
+  KNOWLEDGE_EVALUATION_PROPOSAL: "knowledge.evaluation.proposal",
+  KNOWLEDGE_EVALUATION_RUN: "knowledge.evaluation.run",
+  KNOWLEDGE_EVIDENCE_GENERATE: "knowledge.evidence.generate",
+  KNOWLEDGE_GRAPH_BUILD: "knowledge.graph.build",
+  KNOWLEDGE_GRAPH_PROMOTE: "knowledge.graph.promote",
+  KNOWLEDGE_GRAPH_ROLLBACK: "knowledge.graph.rollback",
+  KNOWLEDGE_INDEX_SNAPSHOT_PROMOTE: "knowledge.index_snapshot.promote",
+  KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK: "knowledge.index_snapshot.rollback",
+  KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK_PROPOSAL: "knowledge.index_snapshot.rollback_proposal",
+  KNOWLEDGE_QUERY: "knowledge.query",
+  KNOWLEDGE_ACCESS_DENIED: "knowledge.access.denied",
+  /** 项目文件自动入库知识中心（FileRecord → KnowledgeAsset 桥接，P1） */
+  KNOWLEDGE_FILE_INGESTED: "knowledge.file.ingested",
+  /** P4 知识域 taxonomy：默认域懒播种（每 workspace 一次，幂等） */
+  KNOWLEDGE_DOMAIN_SEED: "knowledge.domain.seed",
+  /** P4 知识域 taxonomy：新建域 */
+  KNOWLEDGE_DOMAIN_CREATE: "knowledge.domain.create",
+  /** P4 知识域 taxonomy：弃用域（软治理，不物理删除） */
+  KNOWLEDGE_DOMAIN_DEPRECATE: "knowledge.domain.deprecate",
+  /** P4 合规核查：保留期巡检完成（maintenance.* 命名规范，§3.5） */
+  MAINTENANCE_KNOWLEDGE_RETENTION_COMPLETED: "maintenance.knowledge-retention.completed",
+  /** P4 合规核查：保留期巡检失败 */
+  MAINTENANCE_KNOWLEDGE_RETENTION_FAILED: "maintenance.knowledge-retention.failed",
+  /** P4 图谱构建：LLM 实体抽取落图谱候选快照 */
+  KNOWLEDGE_GRAPH_EXTRACT: "knowledge.graph.extract",
+
   // ─── 报告 ──────────────────────────────────────────
   REPORT_GENERATE: "report.generate",
 

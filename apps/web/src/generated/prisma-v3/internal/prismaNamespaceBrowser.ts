@@ -181,6 +181,7 @@ export const ModelName = {
   KnowledgeIndexSnapshot: 'KnowledgeIndexSnapshot',
   KnowledgeQuery: 'KnowledgeQuery',
   KnowledgeEvidence: 'KnowledgeEvidence',
+  KnowledgeDomain: 'KnowledgeDomain',
   IndustryPack: 'IndustryPack',
   CuratedPlugin: 'CuratedPlugin',
   PluginPromotionApplication: 'PluginPromotionApplication',
@@ -2920,6 +2921,26 @@ export const KnowledgeEvidenceScalarFieldEnum = {
 } as const
 
 export type KnowledgeEvidenceScalarFieldEnum = (typeof KnowledgeEvidenceScalarFieldEnum)[keyof typeof KnowledgeEvidenceScalarFieldEnum]
+
+
+export const KnowledgeDomainScalarFieldEnum = {
+  id: 'id',
+  domainId: 'domainId',
+  workspaceId: 'workspaceId',
+  key: 'key',
+  label: 'label',
+  labelEn: 'labelEn',
+  labelHk: 'labelHk',
+  description: 'description',
+  parentKey: 'parentKey',
+  keywords: 'keywords',
+  sortOrder: 'sortOrder',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type KnowledgeDomainScalarFieldEnum = (typeof KnowledgeDomainScalarFieldEnum)[keyof typeof KnowledgeDomainScalarFieldEnum]
 
 
 export const IndustryPackScalarFieldEnum = {

@@ -506,6 +506,8 @@ export async function handleChatPost(
           { resourceType: "document", query: "project_files" },
           { resourceType: "knowledge_item", query: "project_skills" },
           { resourceType: "record", query: "priority_links" },
+          // P2 双线融合：企业知识中心 active 快照经受控注入（ACL 先行，空库短路）
+          { resourceType: "knowledge_item", query: "knowledge_base" },
         ],
       });
 
@@ -513,7 +515,7 @@ export async function handleChatPost(
         actor: await actorFromSession(), action: AuditAction.PROJECT_CONTEXT_INJECTED, targetType: "project", targetId: p.projectId,
         detail: `项目上下文经 Context Broker 受控路径注入 LLM（capsuleId=${resolvedCapsuleId.slice(0, 16)}…）`,
         riskLevel: "medium", workspaceId: ctx.workspaceId, workflowRunId: resolvedWorkflowRunId, traceId,
-        contextSnapshot: { capsuleId: resolvedCapsuleId, taskId: resolvedTaskId, projectId: p.projectId, injectionPath: "context-broker", retriever: "projectContextDispatcher", selectors: ["instruction", "files", "skills", "priority_links"] },
+        contextSnapshot: { capsuleId: resolvedCapsuleId, taskId: resolvedTaskId, projectId: p.projectId, injectionPath: "context-broker", retriever: "projectContextDispatcher", selectors: ["instruction", "files", "skills", "priority_links", "knowledge_base"] },
       }).catch((err) => { logger.error("[chat/route] project.context.injected audit 失败", { projectId: p.projectId, capsuleId: resolvedCapsuleId, error: err instanceof Error ? err.message : String(err) }); });
     } catch (err) {
       logger.warn("[chat/route] buildCapsuleForChat 失败（Fail Closed）", { projectId: p.projectId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) });

@@ -744,6 +744,11 @@ export type KnowledgeQuery = Prisma.KnowledgeQueryModel
  */
 export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
 /**
+ * Model KnowledgeDomain
+ * 
+ */
+export type KnowledgeDomain = Prisma.KnowledgeDomainModel
+/**
  * Model IndustryPack
  * 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
  * 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。

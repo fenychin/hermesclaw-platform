@@ -24,6 +24,9 @@ export const RANKING_POLICY_VERSION = "deterministic-bm25-cosine-fusion-v1"
 /** 分块策略版本（KB-1：按段落/空行切分）。 */
 export const CHUNKING_POLICY_VERSION = "paragraph-split-v1"
 
+/** 页感知分块：单页超长文本的子块切分长度（子块共享同一 page locator）。 */
+export const PAGE_SUBCHUNK_CHARS = 2000
+
 export interface RetrievalCandidate {
   derivativeId: string
   /** 关键词得分（0-1，命中 token 比例）。 */
@@ -73,6 +76,49 @@ export function chunkText(
   }))
 }
 
+/**
+ * 页感知分块（P2 底稿溯源）：每页一个 chunk，locator 携带真实页码（type=page）。
+ * 超长页按 PAGE_SUBCHUNK_CHARS 兜底切分，子块共享同一页 locator；
+ * 空白页跳过；derivativeId 全局自增保证同一输入确定性可重建。
+ */
+export function chunkPages(
+  pageTexts: Array<{ page: number; text: string }>,
+  assetVersionId: string,
+  tenantId: string,
+  aclVersion: string,
+  principals: string[],
+  sensitivity: KnowledgeDerivative["sensitivity"],
+  sourceDigest: string,
+): KnowledgeDerivative[] {
+  const chunks: KnowledgeDerivative[] = []
+  let i = 0
+  for (const { page, text } of pageTexts) {
+    const trimmed = text.trim()
+    if (!trimmed) continue
+    const pieces =
+      trimmed.length <= PAGE_SUBCHUNK_CHARS
+        ? [trimmed]
+        : (trimmed.match(new RegExp(`[\\s\\S]{1,${PAGE_SUBCHUNK_CHARS}}`, "g")) ?? [trimmed])
+    for (const piece of pieces) {
+      i += 1
+      chunks.push({
+        derivativeId: `${assetVersionId}-chunk-${i}`,
+        assetVersionId,
+        tenantId,
+        kind: "chunk" as const,
+        index: i,
+        text: piece,
+        aclVersion,
+        principals,
+        sensitivity,
+        sourceDigest,
+        locator: { type: "page" as const, page },
+      })
+    }
+  }
+  return chunks
+}
+
 /** 构建倒排索引：token → derivativeId 集合。 */
 export function buildInvertedIndex(
   chunks: KnowledgeDerivative[],
@@ -94,6 +140,10 @@ export function buildInvertedIndex(
 /**
  * 混合检索：在 allowedDerivativeIds（ACL 过滤后的白名单）内做关键词 + 向量检索。
  * 返回候选列表（未 re-rank 前先按融合分排序）。
+ *
+ * realVectorScores（P1 向量化基建）：外部真实向量检索（pgvector）的分数映射。
+ * 提供且非空时，向量分全部取自该映射（不再计算 hash stub 余弦），防止跨模型
+ * 向量混算；缺省时保持确定性 hash stub 行为（测试基线不变）。
  */
 export function hybridRetrieve(
   snapshot: KnowledgeIndexSnapshot,
@@ -101,9 +151,11 @@ export function hybridRetrieve(
   query: string,
   allowedDerivativeIds: Set<string>,
   topK: number,
+  realVectorScores?: Map<string, number>,
 ): RetrievalCandidate[] {
   const queryTokens = tokenize(query)
-  const queryVec = embed(query)
+  const useRealVectors = realVectorScores !== undefined && realVectorScores.size > 0
+  const queryVec = useRealVectors ? null : embed(query)
 
   const candidates = new Map<string, RetrievalCandidate>()
 
@@ -125,8 +177,9 @@ export function hybridRetrieve(
   for (const [id, hits] of keywordHits) {
     const c = chunksById.get(id)
     if (!c) continue
-    const vec = embed(c.text)
-    const vectorScore = cosineSimilarity(queryVec, vec)
+    const vectorScore = useRealVectors
+      ? (realVectorScores!.get(id) ?? 0)
+      : cosineSimilarity(queryVec!, embed(c.text))
     const keywordScore = hits / maxKeywordHits
     candidates.set(id, {
       derivativeId: id,
@@ -136,19 +189,35 @@ export function hybridRetrieve(
     })
   }
 
-  // 向量检索（兜底：关键词零命中时仍能召回语义相近 chunk，仅限白名单）
-  for (const id of allowedDerivativeIds) {
-    const c = chunksById.get(id)
-    if (!c || candidates.has(id)) continue
-    const vec = embed(c.text)
-    const vectorScore = cosineSimilarity(queryVec, vec)
-    if (vectorScore > 0) {
-      candidates.set(id, {
-        derivativeId: id,
-        keywordScore: 0,
-        vectorScore,
-        fusedScore: 0,
-      })
+  // 向量检索（兜底：关键词零命中时仍能召回语义相近 chunk，仅限白名单）。
+  // 真实向量模式：从外部分数映射补充纯向量命中；hash 模式：内存余弦兜底。
+  if (useRealVectors) {
+    for (const [id, score] of realVectorScores!) {
+      if (candidates.has(id)) continue
+      if (!allowedDerivativeIds.has(id)) continue
+      if (score > 0) {
+        candidates.set(id, {
+          derivativeId: id,
+          keywordScore: 0,
+          vectorScore: score,
+          fusedScore: 0,
+        })
+      }
+    }
+  } else {
+    for (const id of allowedDerivativeIds) {
+      const c = chunksById.get(id)
+      if (!c || candidates.has(id)) continue
+      const vec = embed(c.text)
+      const vectorScore = cosineSimilarity(queryVec!, vec)
+      if (vectorScore > 0) {
+        candidates.set(id, {
+          derivativeId: id,
+          keywordScore: 0,
+          vectorScore,
+          fusedScore: 0,
+        })
+      }
     }
   }
 
