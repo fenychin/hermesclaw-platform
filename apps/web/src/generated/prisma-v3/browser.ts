@@ -764,6 +764,11 @@ export type KnowledgeQuery = Prisma.KnowledgeQueryModel
  */
 export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
 /**
+ * Model KnowledgeDomain
+ * 
+ */
+export type KnowledgeDomain = Prisma.KnowledgeDomainModel
+/**
  * Model IcpProfile
  * 
  */

@@ -8,7 +8,7 @@
  */
 
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
-import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView, EvaluationReportView, IndexSnapshotView } from "@/lib/knowledge-types"
+import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView, EvaluationReportView, IndexSnapshotView, KnowledgeAnswerView, KnowledgeStatsView, KnowledgeGraphNode, KnowledgeGraphEdge, KnowledgeDomainView } from "@/lib/knowledge-types"
 import { useUser } from "@/hooks/use-user"
 // 注：不从 @orrix/agent-os/adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
 // 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
@@ -918,6 +918,18 @@ export const apiClient = {
   getKnowledgeAssets: () =>
     apiFetch<{ assets: KnowledgeAssetView[] }>("/api/knowledge/assets"),
 
+  /** 检索工作台实时查询（P2：ACL 过滤 → 混合检索 → 证据回执）。 */
+  runKnowledgeQuery: (params: { query: string; retrievalMode?: "hybrid" | "graph" | "multimodal"; minCitations?: number }) =>
+    apiFetch<KnowledgeAnswerView>("/api/knowledge/query", {
+      method: "POST",
+      body: JSON.stringify({
+        query: params.query,
+        retrievalMode: params.retrievalMode ?? "hybrid",
+        purpose: "answer",
+        minCitations: params.minCitations ?? 1,
+      }),
+    }),
+
   getKnowledgeQueries: () =>
     apiFetch<{ queries: KnowledgeQueryView[] }>("/api/knowledge/queries"),
 
@@ -935,6 +947,17 @@ export const apiClient = {
 
   getKnowledgeIndexSnapshots: () =>
     apiFetch<{ snapshots: IndexSnapshotView[] }>("/api/knowledge/index-snapshots"),
+
+  /** 统计看板聚合（P3 图表化）。 */
+  getKnowledgeStats: () => apiFetch<KnowledgeStatsView>("/api/knowledge/stats"),
+
+  /** 知识图谱数据（P3 视觉化）。 */
+  getKnowledgeGraph: () =>
+    apiFetch<{ nodes: KnowledgeGraphNode[]; edges: KnowledgeGraphEdge[] }>("/api/knowledge/graph"),
+
+  /** 知识域列表（P4 知识本体；首访懒播种默认域）。 */
+  getKnowledgeDomains: () =>
+    apiFetch<{ domains: KnowledgeDomainView[] }>("/api/knowledge/domains"),
 
   listKnowledgeAssets: (params?: { query?: string; status?: string; kind?: string; limit?: number; offset?: number }) => {
     const search = new URLSearchParams()
@@ -966,6 +989,18 @@ export const apiClient = {
       `/api/knowledge/assets/${id}`,
       { method: "DELETE" },
     ),
+
+  /** 重新解析资产（重分块；此后需重新构建索引快照）。 */
+  parseKnowledgeAsset: (id: string) =>
+    apiFetch<{ assetId: string; assetVersionId: string; status: string }>(`/api/knowledge/assets/${id}/parse`, {
+      method: "POST",
+    }),
+
+  /** 构建候选索引快照（含向量写入；promote 仍走评估+审批门禁）。 */
+  indexKnowledgeAsset: (id: string) =>
+    apiFetch<{ indexSnapshotId: string; status: string; embeddingModelVersion: string }>(`/api/knowledge/assets/${id}/index`, {
+      method: "POST",
+    }),
 
   createKnowledgeAsset: (data: Record<string, unknown>) =>
     apiFetch<{ assetId: string; assetVersionId: string; status: string }>("/api/knowledge/assets", {

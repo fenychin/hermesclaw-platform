@@ -73,6 +73,61 @@ export const KnowledgeSensitivitySchema = z.enum([
 ])
 export type KnowledgeSensitivity = z.infer<typeof KnowledgeSensitivitySchema>
 
+// ============================================================
+// P4 领域文档类型与结构化元数据 schema（标准化 / 结构化 / 可复用本体）
+// ============================================================
+
+/**
+ * 领域文档类型（P4 知识本体）。
+ *
+ * - general：普通文档（无类型化元数据）
+ * - contract：合同（当事人 / 生效日 / 到期日 / 金额 / 币种）
+ * - meeting_minutes：会议纪要（日期 / 参会人 / 决议）
+ * - working_paper：底稿（期间 / 主题 / 版本）
+ *
+ * docType 存于 KnowledgeAsset.metadata.docType；类型化元数据存于
+ * metadata.docMeta，由 KNOWLEDGE_DOC_META_SCHEMAS 校验（API 层强制）。
+ */
+export const KnowledgeDocTypeSchema = z.enum([
+  "general",
+  "contract",
+  "meeting_minutes",
+  "working_paper",
+])
+export type KnowledgeDocType = z.infer<typeof KnowledgeDocTypeSchema>
+
+/** 合同元数据 schema。 */
+export const KnowledgeContractMetaSchema = z.object({
+  counterparty: z.string().max(240).optional(),
+  effectiveDate: z.string().max(40).optional(),
+  expiryDate: z.string().max(40).optional(),
+  amount: z.number().nonnegative().optional(),
+  currency: z.string().max(8).optional(),
+})
+
+/** 会议纪要元数据 schema。 */
+export const KnowledgeMeetingMinutesMetaSchema = z.object({
+  meetingDate: z.string().max(40).optional(),
+  attendees: z.array(z.string().max(120)).max(50).optional(),
+  decisions: z.array(z.string().max(1000)).max(50).optional(),
+})
+
+/** 底稿元数据 schema。 */
+export const KnowledgeWorkingPaperMetaSchema = z.object({
+  period: z.string().max(40).optional(),
+  subject: z.string().max(240).optional(),
+  version: z.string().max(40).optional(),
+})
+
+/** docType → 元数据 schema 映射（API 层按 docType 校验 metadata.docMeta）。 */
+export const KNOWLEDGE_DOC_META_SCHEMAS: Partial<
+  Record<KnowledgeDocType, z.ZodTypeAny>
+> = {
+  contract: KnowledgeContractMetaSchema,
+  meeting_minutes: KnowledgeMeetingMinutesMetaSchema,
+  working_paper: KnowledgeWorkingPaperMetaSchema,
+}
+
 /**
  * 知识资产生命周期状态。
  *
@@ -254,6 +309,12 @@ export const KnowledgeEvidenceItemSchema = z.object({
   sourceDigest: z.string().min(1),
   aclDecisionId: IdSchema,
   relevanceScore: z.number().min(0).max(1),
+  /**
+   * 证据原文摘要（P2 检索工作台展示用；可选，向后兼容）。
+   * 仅在查询主体已通过 ACL 二次校验后填充（chunk 原文前 240 字符），
+   * 未通过 ACL 的证据条目不得携带 excerpt。
+   */
+  excerpt: z.string().max(400).optional(),
 })
 export type KnowledgeEvidenceItem = z.infer<typeof KnowledgeEvidenceItemSchema>
 

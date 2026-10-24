@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { successResponse, errorResponse, parseJsonField } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import { actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { revokeKnowledgeAssetForFile } from "@/lib/server/knowledge/file-bridge"
 import { logger } from "@/lib/logger"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { unlink } from "fs/promises"
@@ -59,6 +60,9 @@ export const DELETE = withRBAC(
         status: "success",
         detail: `已软删除文件: ${record.name}`,
       })
+
+      // P1 知识库联动：文件删除 → 撤销其关联知识资产（fire-and-forget，fail-closed）
+      void revokeKnowledgeAssetForFile(ctx.workspaceId, id, actor)
 
       return successResponse({ deleted: true, id })
     } catch (err) {

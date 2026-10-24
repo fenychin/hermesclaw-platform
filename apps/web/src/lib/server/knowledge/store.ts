@@ -12,6 +12,7 @@
  * - 权限收紧（revoke）后新查询 fail-closed，不再返回旧证据。
  */
 import {
+  AuditAction,
   KnowledgeAssetIngestRequestSchema,
   KnowledgeQueryEnvelopeSchema,
   KnowledgeAnswerWithEvidenceSchema,
@@ -25,15 +26,23 @@ import {
 } from "@orrix/agent-os/event-contracts"
 import {
   chunkText,
+  chunkPages,
   buildInvertedIndex,
   hybridRetrieve,
   CHUNKING_POLICY_VERSION,
   RANKING_POLICY_VERSION,
 } from "./retrieval"
 import { EMBEDDING_MODEL_VERSION } from "./embedding"
+import {
+  EmbeddingProvider,
+  REAL_EMBEDDING_MODEL_VERSION,
+  type EmbeddingMode,
+} from "./embedding-provider"
+import { KnowledgeVectorStore } from "./vector-store"
 import { parseBrandAsset } from "./brand-parser"
 import { parseMultimodalAsset } from "./multimodal-parser"
 import { KnowledgeRepository } from "./repository"
+import { logger } from "@/lib/logger"
 import type {
   KnowledgeAsset,
   KnowledgeAssetVersion,
@@ -85,6 +94,25 @@ const INJECTION_MARKERS = [
 ]
 const SENSITIVE_MARKERS = ["password", "密码", "api_key", "token", "secret"]
 
+/**
+ * P4 合规核查标记（确定性关键词规则，零 LLM）：
+ * 合同/文档中的高风险条款信号 → riskFlags（compliance:*），供审计与前端风险面板消费。
+ * 这是规则引擎首层；LLM 条款级风险检查属后续阶段（结果同样落 riskFlags）。
+ */
+const COMPLIANCE_MARKERS = [
+  "自动续约",
+  "自动续期",
+  "单方解除",
+  "单方终止",
+  "无限责任",
+  "不可撤销的授权",
+  "放弃追索",
+  "auto-renew",
+  "unilateral termination",
+  "unlimited liability",
+  "irrevocable authorization",
+]
+
 export interface KnowledgeAssetStoreOptions {
   /** 审计写入 sink（生产桥接 createAuditEntry，测试注入记录数组）。 */
   audit?: KnowledgeAuditSink
@@ -92,6 +120,16 @@ export interface KnowledgeAssetStoreOptions {
   openclaw?: KnowledgeOpenClawEmitter
   /** Prisma 持久化后端（KB 遗留项 5；可选，缺省为纯内存）。 */
   repository?: KnowledgeRepository
+  /**
+   * pgvector 向量持久化后端（P1 向量化基建；可选，缺省为纯内存 hash 检索）。
+   * index 时写入真实向量，query 时启用 pgvector 相似度路；不可用时自动降级。
+   */
+  vectorStore?: KnowledgeVectorStore
+  /**
+   * Embedding Provider（P1；可选，缺省为 hash stub）。与 vectorStore 成对注入；
+   * 仅当 provider 产出 real 模式且库内向量模型版本一致时才启用向量检索。
+   */
+  embeddingProvider?: EmbeddingProvider
 }
 
 /** 幂等 ID 生成（测试可注入确定性计数器；生产用 crypto.randomUUID）。 */
@@ -138,12 +176,16 @@ export class KnowledgeAssetStore {
   private readonly audit: KnowledgeAuditSink
   private readonly openclaw: KnowledgeOpenClawEmitter
   private readonly repository: KnowledgeRepository | null
+  private readonly vectorStore: KnowledgeVectorStore | null
+  private readonly embeddingProvider: EmbeddingProvider | null
   private readonly ids: IdGen
 
   constructor(options: KnowledgeAssetStoreOptions = {}, ids: IdGen = defaultIdGen) {
     this.audit = options.audit ?? { write: () => {} }
     this.openclaw = options.openclaw ?? { emitEvent: () => {}, emitReceipt: () => {} }
     this.repository = options.repository ?? null
+    this.vectorStore = options.vectorStore ?? null
+    this.embeddingProvider = options.embeddingProvider ?? null
     this.ids = ids
   }
 
@@ -166,9 +208,12 @@ export class KnowledgeAssetStore {
    * 接收 KnowledgeAssetIngestRequest，登记资产并直接解析分块（KB-1 简化：
    * scanning/parsed 一次完成），状态流转到 parsed。
    * 资产内容来自 request 内嵌文本（KB-1 不实现上传，避免外部写动作）。
+   *
+   * P2 底稿溯源：request.pageTexts（逐页文本，可选）存在时走页感知分块，
+   * chunk locator 携带真实页码（type=page）；缺省保持段落分块（paragraph）。
    */
   async ingest(
-    request: KnowledgeAssetIngestRequest & { content: string },
+    request: KnowledgeAssetIngestRequest & { content: string; pageTexts?: Array<{ page: number; text: string }> },
     _opts?: { actorId?: string; workflowRunId?: string },
   ): Promise<{ asset: KnowledgeAsset; version: KnowledgeAssetVersion }> {
     void _opts
@@ -273,22 +318,33 @@ export class KnowledgeAssetStore {
         this.derivatives.set(assetVersionId, searchable)
       }
     } else {
+      const pageTexts = request.pageTexts
       this.derivatives.set(
         assetVersionId,
-        chunkText(
-          request.content,
-          assetVersionId,
-          parsed.tenantId,
-          parsed.accessPolicy.aclVersion,
-          parsed.accessPolicy.principals,
-          parsed.asset.sensitivity,
-          parsed.asset.contentDigest,
-        ),
+        pageTexts && pageTexts.length > 0
+          ? chunkPages(
+              pageTexts,
+              assetVersionId,
+              parsed.tenantId,
+              parsed.accessPolicy.aclVersion,
+              parsed.accessPolicy.principals,
+              parsed.asset.sensitivity,
+              parsed.asset.contentDigest,
+            )
+          : chunkText(
+              request.content,
+              assetVersionId,
+              parsed.tenantId,
+              parsed.accessPolicy.aclVersion,
+              parsed.accessPolicy.principals,
+              parsed.asset.sensitivity,
+              parsed.asset.contentDigest,
+            ),
       )
     }
 
     await this.audit.write({
-      action: "knowledge.asset.create",
+      action: AuditAction.KNOWLEDGE_ASSET_CREATE,
       actor: parsed.actor.id,
       targetType: "knowledge_asset",
       targetId: assetId,
@@ -313,7 +369,7 @@ export class KnowledgeAssetStore {
     return { asset, version }
   }
 
-  /** 简化扫描：注入标记 + 敏感标记 + strict 档位规则。 */
+  /** 简化扫描：注入标记 + 敏感标记 + 合规标记 + strict 档位规则。 */
   private scan(content: string, profile: "standard" | "strict"): string[] {
     const lower = content.toLowerCase()
     const flags: string[] = []
@@ -325,6 +381,11 @@ export class KnowledgeAssetStore {
     for (const m of SENSITIVE_MARKERS) {
       if (lower.includes(m.toLowerCase())) {
         flags.push(`sensitive:${m}`)
+      }
+    }
+    for (const m of COMPLIANCE_MARKERS) {
+      if (lower.includes(m.toLowerCase())) {
+        flags.push(`compliance:${m}`)
       }
     }
     if (profile === "strict" && flags.length === 0) {
@@ -366,7 +427,7 @@ export class KnowledgeAssetStore {
     asset.status = "parsed"
 
     await this.audit.write({
-      action: "knowledge.asset.parse",
+      action: AuditAction.KNOWLEDGE_ASSET_PARSE,
       actor: meta.actorId,
       targetType: "knowledge_asset",
       targetId: assetId,
@@ -385,6 +446,38 @@ export class KnowledgeAssetStore {
     const asset = this.assets.get(assetId)
     if (!asset || asset.tenantId !== tenantId) return null
     return asset
+  }
+
+  /**
+   * 读取派生 chunk 原文（P2：chat 上下文注入证据原文用）。
+   * 同租户校验：跨租户访问返回 null（fail-closed）。
+   */
+  getDerivativeText(derivativeId: string, tenantId: string): string | null {
+    for (const chunks of this.derivatives.values()) {
+      const hit = chunks.find((c) => c.derivativeId === derivativeId)
+      if (hit) {
+        if (hit.tenantId !== tenantId) return null
+        return hit.text
+      }
+    }
+    return null
+  }
+
+  /**
+   * 读取资产版本的 chunk 列表（P4 图谱抽取语料用）。
+   * 同租户校验：跨租户访问返回 null。
+   */
+  getAssetChunks(
+    assetVersionId: string,
+    tenantId: string,
+  ): Array<{ derivativeId: string; text: string; locator: KnowledgeDerivative["locator"] }> | null {
+    const version = this.versions.get(assetVersionId)
+    if (!version || version.tenantId !== tenantId) return null
+    return (this.derivatives.get(assetVersionId) ?? []).map((c) => ({
+      derivativeId: c.derivativeId,
+      text: c.text,
+      locator: c.locator,
+    }))
   }
 
   /**
@@ -427,6 +520,13 @@ export class KnowledgeAssetStore {
     this.snapshots.set(snapshot.indexSnapshotId, snapshot)
     asset.indexSnapshotId = snapshot.indexSnapshotId
 
+    // P1 向量化基建：构建候选快照时写入真实向量（pgvector）。
+    // 失败/降级不阻断索引（回落 hash stub 检索），快照记录实际使用的模型版本。
+    const vectorIndexResult = await this.indexVectors(versionId, meta.tenantId)
+    if (vectorIndexResult) {
+      snapshot.embeddingModelVersion = vectorIndexResult.modelVersion
+    }
+
     // 状态流转 parsed → indexed（active 需经 evaluated/approved/promote）。
     if (version.status === "parsed") {
       version.status = "indexed"
@@ -434,20 +534,64 @@ export class KnowledgeAssetStore {
     }
 
     await this.audit.write({
-      action: "knowledge.asset.index",
+      action: AuditAction.KNOWLEDGE_ASSET_INDEX,
       actor: meta.actorId,
       targetType: "knowledge_index_snapshot",
       targetId: snapshot.indexSnapshotId,
-      detail: `构建候选索引快照（embedding=${EMBEDDING_MODEL_VERSION}, chunking=${CHUNKING_POLICY_VERSION}, ranking=${RANKING_POLICY_VERSION}）`,
+      detail: `构建候选索引快照（embedding=${snapshot.embeddingModelVersion}, chunking=${CHUNKING_POLICY_VERSION}, ranking=${RANKING_POLICY_VERSION}）`,
       riskLevel: "low",
       taskId: meta.taskId,
       workflowRunId: meta.workflowRunId,
       tenantId: meta.tenantId,
       auditTraceId: meta.auditTraceId,
-      contextSnapshot: { assetVersionId: versionId, status: "candidate" },
+      contextSnapshot: {
+        assetVersionId: versionId,
+        status: "candidate",
+        vectorMode: vectorIndexResult?.mode ?? "fallback",
+      },
     })
 
     return snapshot
+  }
+
+  /**
+   * 版本向量索引（P1）：对本版本全部可检索 chunk 生成嵌入并写入 pgvector。
+   * - provider 真实模式 → 整版本替换写入，返回 {modelVersion, mode}；
+   * - provider 回落 hash stub → 不写库（hash 向量内存即算），返回 null 语义等价；
+   * - 任何异常 → logger.warn 降级，绝不阻断 index 主链路。
+   */
+  private async indexVectors(
+    versionId: string,
+    tenantId: string,
+  ): Promise<{ modelVersion: string; mode: EmbeddingMode } | null> {
+    if (!this.vectorStore || !this.embeddingProvider) return null
+    const chunks = (this.derivatives.get(versionId) ?? []).filter((c) => c.text.trim().length > 0)
+    if (chunks.length === 0) return null
+    try {
+      const { vectors, modelVersion, mode } = await this.embeddingProvider.embedBatch(
+        chunks.map((c) => c.text),
+      )
+      if (mode === "real") {
+        await this.vectorStore.replaceVersionVectors(
+          versionId,
+          chunks.map((c, i) => ({
+            derivativeId: c.derivativeId,
+            assetVersionId: versionId,
+            tenantId,
+            modelVersion,
+            dims: vectors[i]?.length ?? 0,
+            embedding: vectors[i] ?? [],
+          })),
+        )
+      }
+      return { modelVersion, mode }
+    } catch (err) {
+      logger.warn("[knowledge-store] 版本向量索引写入失败，检索回落 hash stub", {
+        assetVersionId: versionId,
+        reason: err instanceof Error ? err.message : "未知错误",
+      })
+      return null
+    }
   }
 
   /**
@@ -509,7 +653,7 @@ export class KnowledgeAssetStore {
     this.repository?.persistSnapshot(snapshot).catch(() => {})
 
     await this.audit.write({
-      action: "knowledge.index_snapshot.promote",
+      action: AuditAction.KNOWLEDGE_INDEX_SNAPSHOT_PROMOTE,
       actor: meta.actorId,
       targetType: "knowledge_index_snapshot",
       targetId: indexSnapshotId,
@@ -554,7 +698,7 @@ export class KnowledgeAssetStore {
     this.snapshotHistory = history.slice(0, -1)
 
     await this.audit.write({
-      action: "knowledge.index_snapshot.rollback",
+      action: AuditAction.KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK,
       actor: meta.actorId,
       targetType: "knowledge_index_snapshot",
       targetId: indexSnapshotId,
@@ -569,7 +713,7 @@ export class KnowledgeAssetStore {
 
     // Governance Proposal（由审计事件承载，生产层桥接 proposal engine）。
     await this.audit.write({
-      action: "knowledge.index_snapshot.rollback_proposal",
+        action: AuditAction.KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK_PROPOSAL,
       actor: meta.actorId,
       targetType: "governance_proposal",
       targetId: `${indexSnapshotId}-rollback`,
@@ -604,7 +748,7 @@ export class KnowledgeAssetStore {
     this.repository?.persistVersion(version).catch(() => {})
 
     await this.audit.write({
-      action: "knowledge.asset.evaluate",
+      action: AuditAction.KNOWLEDGE_ASSET_EVALUATE,
       actor: meta.actorId,
       targetType: "knowledge_asset",
       targetId: assetId,
@@ -639,7 +783,7 @@ export class KnowledgeAssetStore {
     if (asset.sensitivity === "restricted" || isBrand) {
       // restricted 级 / 品牌 official 发布记录为审批动作（KB-1/KB-3 以显式 approve 调用作为审批点）。
       await this.audit.write({
-        action: "knowledge.asset.approve",
+        action: AuditAction.KNOWLEDGE_ASSET_APPROVE,
         actor: meta.actorId,
         targetType: "knowledge_asset",
         targetId: assetId,
@@ -733,7 +877,7 @@ export class KnowledgeAssetStore {
     }
     this.aclDecisions.set(aclDecision.aclDecisionId, aclDecision)
 
-    // 3. 混合检索（仅白名单）。
+    // 3. 混合检索（仅白名单）。P1：pgvector 真实向量可用时优先真实语义分。
     const chunksById = new Map<string, KnowledgeDerivative>()
     for (const chunks of this.derivatives.values()) {
       for (const c of chunks) chunksById.set(c.derivativeId, c)
@@ -741,7 +885,13 @@ export class KnowledgeAssetStore {
     const topK = parsed.evidenceRequirement.minCitations > 0
       ? Math.max(parsed.evidenceRequirement.minCitations, 5)
       : 5
-    const candidates = hybridRetrieve(snapshot, chunksById, parsed.query, allowed, topK)
+    const realVectorScores = await this.fetchRealVectorScores(
+      parsed.tenantId,
+      parsed.query,
+      allowed,
+      topK,
+    )
+    const candidates = hybridRetrieve(snapshot, chunksById, parsed.query, allowed, topK, realVectorScores ?? undefined)
 
     if (candidates.length === 0) {
       return await this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "检索无匹配证据")
@@ -820,7 +970,7 @@ export class KnowledgeAssetStore {
     this.persistQueryBatch(queryRecord, evidenceItems)
 
     await this.audit.write({
-      action: "knowledge.query",
+      action: AuditAction.KNOWLEDGE_QUERY,
       actor: parsed.actor.id,
       targetType: "knowledge_query",
       targetId: queryId,
@@ -839,7 +989,7 @@ export class KnowledgeAssetStore {
     })
 
     await this.audit.write({
-      action: "knowledge.evidence.generate",
+      action: AuditAction.KNOWLEDGE_EVIDENCE_GENERATE,
       actor: parsed.actor.id,
       targetType: "knowledge_evidence_receipt",
       targetId: receipt.receiptId,
@@ -872,6 +1022,52 @@ export class KnowledgeAssetStore {
       freshnessStatus: "current",
       executionEventIds: [],
       receipt,
+    }
+  }
+
+  /**
+   * 获取真实向量检索分数（P1）。
+   *
+   * 启用条件（全部满足，任一不满足返回 null → 检索回落 hash stub）：
+   * 1. vectorStore + embeddingProvider 已注入；
+   * 2. 库内已有本租户 real 模型版本的向量（先查库再调 API，避免无谓的嵌入请求）；
+   * 3. 查询嵌入产出 real 模式且模型版本与库内一致（防跨模型向量混算）。
+   * 白名单（allowed）下推 SQL 过滤，租户隔离不降级。
+   */
+  private async fetchRealVectorScores(
+    tenantId: string,
+    query: string,
+    allowed: Set<string>,
+    topK: number,
+  ): Promise<Map<string, number> | null> {
+    if (!this.vectorStore || !this.embeddingProvider) return null
+    try {
+      const hasVectors = await this.vectorStore.hasVectorsForModel(
+        tenantId,
+        REAL_EMBEDDING_MODEL_VERSION,
+      )
+      if (!hasVectors) return null
+      const { vectors, modelVersion, mode } = await this.embeddingProvider.embedQuery(query)
+      const vector = vectors[0]
+      if (mode !== "real" || modelVersion !== REAL_EMBEDDING_MODEL_VERSION || !vector) return null
+      const hits = await this.vectorStore.searchSimilar({
+        tenantId,
+        modelVersion,
+        queryVector: vector,
+        allowedDerivativeIds: [...allowed],
+        topK: Math.max(topK * 4, 20),
+      })
+      const scores = new Map<string, number>()
+      for (const h of hits) {
+        scores.set(h.derivativeId, Math.max(0, Math.min(1, h.score)))
+      }
+      return scores
+    } catch (err) {
+      logger.warn("[knowledge-store] 真实向量检索失败，本次查询回落 hash stub", {
+        tenantId,
+        reason: err instanceof Error ? err.message : "未知错误",
+      })
+      return null
     }
   }
 
@@ -919,7 +1115,7 @@ export class KnowledgeAssetStore {
 
     // await 审计落库：fail-closed 结果返回前审计已持久化，消除 in-flight 写入竞态
     await this.audit.write({
-      action: status === "access_denied" ? "knowledge.access.denied" : "knowledge.query",
+      action: status === "access_denied" ? AuditAction.KNOWLEDGE_ACCESS_DENIED : AuditAction.KNOWLEDGE_QUERY,
       actor: parsed.actor.id,
       targetType: "knowledge_query",
       targetId: queryId,
@@ -1058,7 +1254,7 @@ export class KnowledgeAssetStore {
       })().catch((e) => {
         // 定时器异常隔离，不阻断主流程。
         void this.audit.write({
-          action: "knowledge.connector.sync.scheduled.error",
+          action: AuditAction.KNOWLEDGE_CONNECTOR_SYNC_SCHEDULED_ERROR,
           actor: "system",
           targetType: "knowledge_connector",
           targetId: binding.connectorId,
@@ -1227,7 +1423,7 @@ export class KnowledgeAssetStore {
     })
 
     await this.audit.write({
-      action: "knowledge.connector.sync",
+      action: AuditAction.KNOWLEDGE_CONNECTOR_SYNC,
       actor: meta.actorId,
       targetType: "knowledge_connector",
       targetId: binding.connectorId,
@@ -1369,7 +1565,7 @@ export class KnowledgeAssetStore {
     this.evaluationReports.set(report.evaluationId, report)
 
     await this.audit.write({
-      action: "knowledge.evaluation.run",
+      action: AuditAction.KNOWLEDGE_EVALUATION_RUN,
       actor: input.actorId,
       targetType: "knowledge_evaluation_report",
       targetId: report.evaluationId,
@@ -1385,7 +1581,7 @@ export class KnowledgeAssetStore {
     // 评估失败自动生成 Proposal。
     if (status === "fail" || status === "warning") {
       await this.audit.write({
-        action: "knowledge.evaluation.proposal",
+        action: AuditAction.KNOWLEDGE_EVALUATION_PROPOSAL,
         actor: input.actorId,
         targetType: "governance_proposal",
         targetId: `${report.evaluationId}-proposal`,
@@ -1436,7 +1632,14 @@ export class KnowledgeAssetStore {
       for (const chunks of this.derivatives.values()) {
         for (const c of chunks) chunksById.set(c.derivativeId, c)
       }
-      const candidates = hybridRetrieve(candidate, chunksById, parsed.query, allowed, 5)
+      // candidate 对比同样启用真实向量路（评估结果才反映真实检索质量）。
+      const candidateVectorScores = await this.fetchRealVectorScores(
+        parsed.tenantId,
+        parsed.query,
+        allowed,
+        5,
+      )
+      const candidates = hybridRetrieve(candidate, chunksById, parsed.query, allowed, 5, candidateVectorScores ?? undefined)
       candidateEvidenceCount = candidates.length
       candidateStatus = candidates.length > 0 ? "grounded" : "insufficient_evidence"
     }
@@ -1531,7 +1734,7 @@ export class KnowledgeAssetStore {
     this.graphSnapshots.set(snapshot.graphSnapshotId, snapshot)
 
     await this.audit.write({
-      action: "knowledge.graph.build",
+      action: AuditAction.KNOWLEDGE_GRAPH_BUILD,
       actor: input.actorId,
       targetType: "knowledge_graph_snapshot",
       targetId: snapshot.graphSnapshotId,
@@ -1581,7 +1784,7 @@ export class KnowledgeAssetStore {
     this.graphSnapshotHistory.push(graphSnapshotId)
 
     await this.audit.write({
-      action: "knowledge.graph.promote",
+      action: AuditAction.KNOWLEDGE_GRAPH_PROMOTE,
       actor: meta.actorId,
       targetType: "knowledge_graph_snapshot",
       targetId: graphSnapshotId,
@@ -1616,7 +1819,7 @@ export class KnowledgeAssetStore {
     this.graphSnapshotHistory = history.slice(0, -1)
 
     await this.audit.write({
-      action: "knowledge.graph.rollback",
+      action: AuditAction.KNOWLEDGE_GRAPH_ROLLBACK,
       actor: meta.actorId,
       targetType: "knowledge_graph_snapshot",
       targetId: graphSnapshotId,
@@ -1776,7 +1979,7 @@ export class KnowledgeAssetStore {
     asset.status = "revoked"
 
     await this.audit.write({
-      action: "knowledge.asset.revoke",
+      action: AuditAction.KNOWLEDGE_ASSET_REVOKE,
       actor: meta.actorId,
       targetType: "knowledge_asset",
       targetId: assetId,
@@ -1809,6 +2012,8 @@ export class KnowledgeAssetStore {
         sourceDigest: e.sourceDigest,
         aclDecisionId: e.aclDecisionId,
         relevanceScore: e.relevanceScore,
+        // P2 检索工作台：证据原文摘要（证据生成前已做 ACL 二次校验，原文可安全出栈）
+        excerpt: (this.getDerivativeText(e.derivativeId, result.tenantId) ?? "").slice(0, 240) || undefined,
       })),
       quality: {
         retrievalConfidence: result.retrievalConfidence,
@@ -1968,7 +2173,7 @@ export class KnowledgeAssetStore {
 
     if (Object.keys(changes).length > 0) {
       await this.audit.write({
-        action: "knowledge.asset.update",
+        action: AuditAction.KNOWLEDGE_ASSET_UPDATE,
         actor: meta.actorId,
         targetType: "knowledge_asset",
         targetId: assetId,
@@ -2021,12 +2226,158 @@ export class KnowledgeAssetStore {
   }
 
   // ─────────────────────────────────────────────────────────────
+  // P3 图表化 / 视觉化数据聚合（只读，不改状态）
+  // ─────────────────────────────────────────────────────────────
+
+  /** 最近 N 天日期键（YYYY-MM-DD，本地时区）。 */
+  private dateKeys(days: number): string[] {
+    const keys: string[] = []
+    const now = new Date()
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now)
+      d.setDate(d.getDate() - i)
+      keys.push(d.toISOString().slice(0, 10))
+    }
+    return keys
+  }
+
+  /** 统计聚合（P3 看板）：分布 + 14 天趋势 + 索引覆盖。 */
+  getStats(tenantId: string): {
+    totals: { assets: number; queries: number; active: number; indexedCoverage: number }
+    byKind: Array<{ name: string; value: number }>
+    byStatus: Array<{ name: string; value: number }>
+    bySensitivity: Array<{ name: string; value: number }>
+    byDomain: Array<{ name: string; value: number }>
+    ingestTrend: Array<{ date: string; count: number }>
+    queryTrend: Array<{ date: string; count: number }>
+  } {
+    const assets = this.listAssets(tenantId)
+    const queries = [...this.queries.values()].filter((q) => q.tenantId === tenantId)
+
+    const tally = <T extends string>(values: T[]): Array<{ name: T; value: number }> => {
+      const m = new Map<T, number>()
+      for (const v of values) m.set(v, (m.get(v) ?? 0) + 1)
+      return [...m.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+    }
+
+    const byDay = (isoList: string[], keys: string[]) => {
+      const m = new Map(keys.map((k) => [k, 0]))
+      for (const iso of isoList) {
+        const key = iso.slice(0, 10)
+        if (m.has(key)) m.set(key, (m.get(key) ?? 0) + 1)
+      }
+      return keys.map((date) => ({ date, count: m.get(date) ?? 0 }))
+    }
+
+    const keys = this.dateKeys(14)
+    const indexedCoverage = assets.length === 0
+      ? 0
+      : Math.round((assets.filter((a) => a.indexSnapshotId !== null).length / assets.length) * 100)
+
+    return {
+      totals: { assets: assets.length, queries: queries.length, active: assets.filter((a) => a.status === "active").length, indexedCoverage },
+      byKind: tally(assets.map((a) => a.kind)),
+      byStatus: tally(assets.map((a) => a.status)),
+      bySensitivity: tally(assets.map((a) => a.sensitivity)),
+      byDomain: tally(assets.map((a) => a.businessDomain)),
+      ingestTrend: byDay(assets.map((a) => a.createdAt), keys),
+      queryTrend: byDay(queries.map((q) => q.createdAt), keys),
+    }
+  }
+
+  /**
+   * 知识图谱数据（P3 视觉化 MVP）：
+   * - 节点 = 资产（weight 按 chunk 数）+ 业务域枢纽；
+   * - 边 = 资产→域（归属）+ 共被引（同一 query 的 evidence 命中多个资产，取最近 50 次查询，上限 200 条）。
+   */
+  getGraphData(tenantId: string): {
+    nodes: Array<{ id: string; label: string; type: "asset" | "domain"; kind?: string; domain?: string; status?: string; weight: number }>
+    edges: Array<{ source: string; target: string; type: "domain" | "citation" }>
+  } {
+    const assets = this.listAssets(tenantId).filter((a) => a.status !== "revoked")
+    const nodes: Array<{ id: string; label: string; type: "asset" | "domain"; kind?: string; domain?: string; status?: string; weight: number }> = []
+    const edges: Array<{ source: string; target: string; type: "domain" | "citation" }> = []
+
+    const domainIds = new Map<string, string>()
+    for (const a of assets) {
+      nodes.push({
+        id: a.assetId,
+        label: a.title.slice(0, 24),
+        type: "asset",
+        kind: a.kind,
+        domain: a.businessDomain,
+        status: a.status,
+        weight: Math.max(1, (this.derivatives.get(a.activeVersionId ?? "") ?? []).length),
+      })
+      if (!domainIds.has(a.businessDomain)) {
+        const domainNodeId = `domain:${a.businessDomain}`
+        domainIds.set(a.businessDomain, domainNodeId)
+        nodes.push({ id: domainNodeId, label: a.businessDomain, type: "domain", domain: a.businessDomain, weight: 1 })
+      }
+      edges.push({ source: a.assetId, target: domainIds.get(a.businessDomain)!, type: "domain" })
+    }
+
+    // 共被引边：同一 query 命中 ≥2 个不同资产的 evidence 对
+    const recentQueries = [...this.evidence.entries()]
+      .map(([queryId, items]) => ({ queryId, items }))
+      .slice(-50)
+    const seenPairs = new Set<string>()
+    for (const { items } of recentQueries) {
+      const assetIds = new Set<string>()
+      for (const e of items) {
+        const v = this.versions.get(e.assetVersionId)
+        if (v?.tenantId === tenantId) assetIds.add(v.assetId)
+      }
+      const list = [...assetIds]
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const key = [list[i], list[j]].sort().join("|")
+          if (seenPairs.has(key)) continue
+          seenPairs.add(key)
+          edges.push({ source: key.split("|")[0], target: key.split("|")[1], type: "citation" })
+          if (edges.length >= 300) break
+        }
+        if (edges.length >= 300) break
+      }
+      if (edges.length >= 300) break
+    }
+
+    return { nodes, edges }
+  }
+
+  // ─────────────────────────────────────────────────────────────
   // 持久化（KB 遗留项 5）
   // ─────────────────────────────────────────────────────────────
 
   /** 是否有持久化后端。 */
   hasRepository(): boolean {
     return this.repository !== null
+  }
+
+  /** 读取向量存储后端（P3：stats 路由探测 pgvector 可用性用；未注入返回 null）。 */
+  getVectorStore(): KnowledgeVectorStore | null {
+    return this.vectorStore
+  }
+
+  /**
+   * 保留期弃用的内存同步（P4 合规核查）。
+   * Cron 直接更新 DB 后调用：同进程 store 内存态同步置 deprecated，消除分叉。
+   * 返回实际弃用的内存资产数。不写审计（审计由 cron 统一写入）。
+   */
+  applyRetentionDeprecation(tenantId: string, assetIds: string[]): number {
+    let count = 0
+    for (const id of assetIds) {
+      const a = this.assets.get(id)
+      if (!a || a.tenantId !== tenantId) continue
+      if (a.status === "revoked" || a.status === "deprecated") continue
+      a.status = "deprecated"
+      if (a.activeVersionId) {
+        const v = this.versions.get(a.activeVersionId)
+        if (v && v.status !== "revoked") v.status = "deprecated"
+      }
+      count += 1
+    }
+    return count
   }
 
   /**

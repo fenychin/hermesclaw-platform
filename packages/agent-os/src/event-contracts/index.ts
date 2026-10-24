@@ -1131,6 +1131,11 @@ export {
   KnowledgeEvidenceReceiptSchema,
   KnowledgeIndexSnapshotSchema,
   KnowledgeEvaluationReportSchema,
+  KnowledgeDocTypeSchema,
+  KnowledgeContractMetaSchema,
+  KnowledgeMeetingMinutesMetaSchema,
+  KnowledgeWorkingPaperMetaSchema,
+  KNOWLEDGE_DOC_META_SCHEMAS,
 } from "./knowledge"
 export type {
   KnowledgeAssetKind,
@@ -1145,6 +1150,7 @@ export type {
   KnowledgeEvidenceReceipt,
   KnowledgeIndexSnapshot,
   KnowledgeEvaluationReport,
+  KnowledgeDocType,
 } from "./knowledge"
 
 

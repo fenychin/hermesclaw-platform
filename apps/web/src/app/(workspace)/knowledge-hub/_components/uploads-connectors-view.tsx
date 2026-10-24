@@ -68,6 +68,16 @@ export function UploadsConnectorsView() {
     businessDomain: "general",
     sensitivity: "internal",
     principals: "",
+    // P4 领域文档类型（仅 document 类资产）
+    docType: "general",
+    contractCounterparty: "",
+    contractEffectiveDate: "",
+    contractExpiryDate: "",
+    contractAmount: "",
+    contractCurrency: "",
+    minutesDate: "",
+    paperPeriod: "",
+    paperSubject: "",
     // 图像专属
     imageUsage: "",
     imageTags: "",
@@ -82,6 +92,27 @@ export function UploadsConnectorsView() {
     brandVersion: "",
   });
 
+  /** P4：docType → 结构化元数据（合同/会议纪要/底稿）。 */
+  function buildDocMeta(): Record<string, unknown> | undefined {
+    const f = assetForm;
+    if (f.docType === "contract") {
+      return {
+        counterparty: f.contractCounterparty || undefined,
+        effectiveDate: f.contractEffectiveDate || undefined,
+        expiryDate: f.contractExpiryDate || undefined,
+        amount: f.contractAmount ? Number(f.contractAmount) : undefined,
+        currency: f.contractCurrency || undefined,
+      };
+    }
+    if (f.docType === "meeting_minutes") {
+      return { meetingDate: f.minutesDate || undefined };
+    }
+    if (f.docType === "working_paper") {
+      return { period: f.paperPeriod || undefined, subject: f.paperSubject || undefined };
+    }
+    return undefined;
+  }
+
   /** 按 kind 组装 metadata 字段。 */
   function buildMetadata(): Record<string, unknown> {
     const f = assetForm;
@@ -94,6 +125,9 @@ export function UploadsConnectorsView() {
     if (f.kind === "brand_design_system") {
       return { brandOwner: f.brandOwner, productLine: f.brandProductLine, officialVersion: f.brandVersion };
     }
+    if (f.kind === "document" && f.docType !== "general") {
+      return { docType: f.docType, docMeta: buildDocMeta() };
+    }
     return {};
   }
 
@@ -105,6 +139,12 @@ export function UploadsConnectorsView() {
     queryFn: () => apiClient.getConnectors(),
   });
   const brainConnectors = (connectorsData?.connectors as Connector[] | undefined) ?? [];
+
+  // P4 知识域 taxonomy（业务域 datalist 数据源；首访自动播种默认域）
+  const { data: domainsData } = useQuery({
+    queryKey: ["knowledge-domains"],
+    queryFn: () => apiClient.getKnowledgeDomains(),
+  });
 
   const [connectorForm, setConnectorForm] = useState({
     connectorId: "",
@@ -141,6 +181,8 @@ export function UploadsConnectorsView() {
       toast.success("知识资产已登记");
       setAssetForm({
         kind: "document", title: "", content: "", businessDomain: "general", sensitivity: "internal", principals: "",
+        docType: "general", contractCounterparty: "", contractEffectiveDate: "", contractExpiryDate: "", contractAmount: "", contractCurrency: "",
+        minutesDate: "", paperPeriod: "", paperSubject: "",
         imageUsage: "", imageTags: "", imageCopyright: "",
         videoLanguage: "", videoDuration: "", videoCategory: "",
         brandOwner: "", brandProductLine: "", brandVersion: "",
@@ -262,12 +304,18 @@ export function UploadsConnectorsView() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <FieldLabel>业务域</FieldLabel>
+              <FieldLabel>业务域（知识本体）</FieldLabel>
               <Input
-                placeholder="业务域（如 product）"
+                placeholder="业务域（选择或输入）"
+                list="knowledge-domain-options"
                 value={assetForm.businessDomain}
                 onChange={(e) => setAssetForm({ ...assetForm, businessDomain: e.target.value })}
               />
+              <datalist id="knowledge-domain-options">
+                {(domainsData?.domains ?? []).map((d) => (
+                  <option key={d.domainId} value={d.key}>{d.label}</option>
+                ))}
+              </datalist>
             </div>
             <div>
               <FieldLabel>敏感级</FieldLabel>
@@ -289,6 +337,72 @@ export function UploadsConnectorsView() {
               </Select>
             </div>
           </div>
+
+          {/* P4 领域文档类型（仅 document 类资产） */}
+          {assetForm.kind === "document" && (
+            <div className="space-y-3 border-t pt-3">
+              <div>
+                <FieldLabel>文档类型（知识本体）</FieldLabel>
+                <Select
+                  value={assetForm.docType}
+                  onValueChange={(v) => v != null && setAssetForm({ ...assetForm, docType: v })}
+                >
+                  <SelectTrigger className="w-full" aria-label="文档类型">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectList>
+                      <SelectItem value="general">普通文档</SelectItem>
+                      <SelectItem value="contract">合同</SelectItem>
+                      <SelectItem value="meeting_minutes">会议纪要</SelectItem>
+                      <SelectItem value="working_paper">底稿</SelectItem>
+                    </SelectList>
+                  </SelectContent>
+                </Select>
+              </div>
+              {assetForm.docType === "contract" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <FieldLabel>对方当事人</FieldLabel>
+                    <Input placeholder="当事人" value={assetForm.contractCounterparty} onChange={(e) => setAssetForm({ ...assetForm, contractCounterparty: e.target.value })} />
+                  </div>
+                  <div>
+                    <FieldLabel>金额 / 币种</FieldLabel>
+                    <div className="flex gap-1">
+                      <Input placeholder="金额" type="number" value={assetForm.contractAmount} onChange={(e) => setAssetForm({ ...assetForm, contractAmount: e.target.value })} />
+                      <Input placeholder="USD" className="w-20" value={assetForm.contractCurrency} onChange={(e) => setAssetForm({ ...assetForm, contractCurrency: e.target.value })} />
+                    </div>
+                  </div>
+                  <div>
+                    <FieldLabel>生效日</FieldLabel>
+                    <Input placeholder="2026-01-01" value={assetForm.contractEffectiveDate} onChange={(e) => setAssetForm({ ...assetForm, contractEffectiveDate: e.target.value })} />
+                  </div>
+                  <div>
+                    <FieldLabel>到期日</FieldLabel>
+                    <Input placeholder="2027-01-01" value={assetForm.contractExpiryDate} onChange={(e) => setAssetForm({ ...assetForm, contractExpiryDate: e.target.value })} />
+                  </div>
+                </div>
+              )}
+              {assetForm.docType === "meeting_minutes" && (
+                <div>
+                  <FieldLabel>会议日期</FieldLabel>
+                  <Input placeholder="2026-10-23" value={assetForm.minutesDate} onChange={(e) => setAssetForm({ ...assetForm, minutesDate: e.target.value })} />
+                </div>
+              )}
+              {assetForm.docType === "working_paper" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <FieldLabel>所属期间 / 主题</FieldLabel>
+                    <Input placeholder="期间（如 2026-Q4）" value={assetForm.paperPeriod} onChange={(e) => setAssetForm({ ...assetForm, paperPeriod: e.target.value })} />
+                  </div>
+                  <div>
+                    <FieldLabel>主题</FieldLabel>
+                    <Input placeholder="底稿主题" value={assetForm.paperSubject} onChange={(e) => setAssetForm({ ...assetForm, paperSubject: e.target.value })} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <div>
             <FieldLabel>ACL 主体（逗号分隔，留空=仅自己）</FieldLabel>
             <Input
