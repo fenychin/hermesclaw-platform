@@ -298,7 +298,13 @@ export default function CampaignDetailClient({
   });
 
   async function handleRevoke() {
-    if (!confirm("确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。")) return;
+    // 2026-10-23 修复：EXPIRED 邀约允许「补刀关闭」—— sweep 仅标记过期不封账户，
+    // 管理员需通过关闭动作联动暂停仍活跃的测试账户（后端已解锁 EXPIRED 409 死锁）
+    const isExpired = detail?.campaign?.status === "EXPIRED";
+    const message = isExpired
+      ? "该邀约已过期。将联动暂停其下仍活跃的测试账户（撤销绑定、禁用账户、停止调度并取消进行中任务），此操作不可恢复。确定继续吗？"
+      : "确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。";
+    if (!confirm(message)) return;
     setRevoking(true);
     try {
       const res = await fetchWithWorkspace(`/api/governance/invite-campaigns/${campaignId}/revoke`, { method: "POST" });
@@ -389,16 +395,19 @@ export default function CampaignDetailClient({
                   </Button>
                 </>
               )}
-              {(campaign.status === "ACTIVE" || campaign.status === "PENDING_APPROVAL") && (
+              {(campaign.status === "ACTIVE" ||
+                campaign.status === "PENDING_APPROVAL" ||
+                campaign.status === "EXPIRED") && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleRevoke}
                   disabled={revoking}
+                  title={campaign.status === "EXPIRED" ? "已过期邀约：联动暂停仍活跃的测试账户" : undefined}
                   className="bg-card border-border h-9 text-xs flex items-center gap-1.5 text-destructive hover:text-destructive"
                 >
                   <Trash2 className="size-3.5" />
-                  {revoking ? "关闭中…" : "关闭邀约"}
+                  {revoking ? "关闭中…" : campaign.status === "EXPIRED" ? "关闭并暂停账户" : "关闭邀约"}
                 </Button>
               )}
               <Button

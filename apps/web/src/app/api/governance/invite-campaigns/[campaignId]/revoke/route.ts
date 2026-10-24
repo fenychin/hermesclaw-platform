@@ -8,6 +8,13 @@
  * RBAC：ADMIN+
  *
  * P0-11 修复：事务前加 checkAutomationGate 高风险门禁（revoke 会禁用用户账户，定为 high）。
+ *
+ * 2026-10-23 修复「已过期仍可用」死锁：EXPIRED 不再 409 短路，允许对已过期
+ * campaign 执行补刀关闭 —— 事务内级联（撤销 ACTIVE binding + 禁用账户 +
+ * 取消未发送邮件）照常执行，状态置为 CLOSED（closedReason 记录补刀语境）。
+ * 此前 sweep 将 campaign 标记 EXPIRED 后，本端点的 409 让管理员失去唯一的
+ * 批量封禁通道（extend 也仅 ACTIVE 可用），已过期邀约的 tester 永久可用。
+ * 仅 CLOSED（已完整级联）保持 409。
  */
 
 import { NextResponse } from "next/server"
@@ -49,7 +56,9 @@ export const POST = withRBAC(
     if (!access.ok) return access.response
     const campaign = access.campaign
 
-    if (campaign.status === "CLOSED" || campaign.status === "EXPIRED") {
+    // 2026-10-23 修复：仅 CLOSED 拒绝（已完整级联，无需重复关闭）；
+    // EXPIRED 放行走同一级联事务（补刀封禁），解除「过期后无法封账户」死锁
+    if (campaign.status === "CLOSED") {
       return NextResponse.json(
         {
           success: false,
