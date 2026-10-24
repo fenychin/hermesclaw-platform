@@ -1,0 +1,266 @@
+/**
+ * 项目渠道对话回合消费器（2026-10-18 M3 AI 智能客服）
+ *
+ * —— 渠道账号绑定项目后，外部客户消息经 im-router project_chat_routed 分支进入本消费器：
+ *    1. 客户消息落库到项目客服会话（senderName=渠道昵称，房间 SSE 广播）
+ *    2. 接待 Agent 即答（project-chat-agent-service：项目上下文 + 机密防护 + 记忆）
+ *    3. 回复双投递：渠道出站（sendChannelReply）+ 项目房间 SSE 广播（已由应答服务完成）
+ *    4. AI 答不上（LLM 失败/空回复/机密拦截）→ 会话置 humanTakeoverMode=pending
+ *       + room.takeover.changed 广播（真人客服在项目空间看到横幅后接管）—— M4 主体验前置
+ *
+ * 与 chat-turn-consumer（个人 IM 回合）的关系：同款 fire-and-forget + per-conversation
+ * 串行 + 状态回写（completeInboundMessage/failInboundMessage）范式；
+ * 差异在回合执行体为项目空间 Agent 应答服务（非 runChatTurn）。
+ */
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { sendChannelReply } from "./outbound"
+import { completeInboundMessage, failInboundMessage } from "./inbound-messages"
+import { runProjectAgentReply } from "@/lib/server/project-chat-agent-service"
+import { broadcastRoomMessage, toRoomMessage } from "@/lib/server/project-chat-service"
+import { emitProjectRoomEvent } from "@/lib/server/project-chat-emitter"
+import type { ImChannelCredentials } from "./channel-accounts"
+
+export interface DispatchProjectChatTurnInput {
+  inboundId: string
+  channel: string
+  messageId: string
+  traceId: string | null
+  credentials: ImChannelCredentials
+  receiveIdType: "chat_id" | "open_id"
+  target: string
+  workspaceId: string
+  projectId: string
+  /** 接待 Agent（渠道绑定；空则回退项目第一个 AGENT 成员） */
+  agentId: string | null
+  conversationId: string
+  senderId: string
+  senderName: string | null
+  text: string
+}
+
+export interface DispatchProjectChatTurnResult {
+  ok: boolean
+  replySent: boolean
+  error?: string
+}
+
+// 客服回复出站截断（与 chat-turn-consumer 同款约束）
+const REPLY_CHAR_LIMITS: Record<string, number> = {
+  wecom: 600,
+  feishu: 4000,
+  telegram: 4096,
+  discord: 2000,
+  whatsapp: 4000,
+}
+const DEFAULT_REPLY_CHAR_LIMIT = 2000
+const TRUNCATE_SUFFIX = "\n\n…（回复过长已截断）"
+
+function truncateReply(channel: string, text: string): string {
+  const limit = REPLY_CHAR_LIMITS[channel] ?? DEFAULT_REPLY_CHAR_LIMIT
+  if (text.length <= limit) return text
+  return text.slice(0, limit) + TRUNCATE_SUFFIX
+}
+
+const FAILURE_NOTICE = "⚠️ 消息已收到，智能客服暂时无法作答，已通知人工客服接管，请稍候。"
+
+/** 解析接待 Agent：优先渠道绑定 agentId，回退项目第一个 AGENT 成员 */
+async function resolveReceptionAgent(projectId: string, agentId: string | null): Promise<string | null> {
+  if (agentId) return agentId
+  const member = await prisma.projectMember.findFirst({
+    where: { projectId, memberType: "AGENT", agentId: { not: null } },
+    select: { agentId: true },
+    orderBy: { createdAt: "asc" },
+  })
+  return member?.agentId ?? null
+}
+
+export async function processProjectChatTurn(
+  input: DispatchProjectChatTurnInput,
+): Promise<DispatchProjectChatTurnResult> {
+  try {
+    // 1. 客户消息落库（先于 Agent 回合，失败可重试不丢消息）+ 房间广播
+    const customerMessageId = crypto.randomUUID()
+    const now = new Date()
+    const displayName = (input.senderName?.trim() || `客户${input.senderId.slice(0, 6)}`).slice(0, 40)
+    await prisma.conversationMessage.create({
+      data: {
+        id: customerMessageId,
+        workspaceId: input.workspaceId,
+        conversationId: input.conversationId,
+        role: "user",
+        content: input.text,
+        senderName: `${displayName}（${input.channel}）`,
+      },
+    })
+    await prisma.conversation.update({
+      where: { id: input.conversationId },
+      data: { updatedAt: now },
+    })
+    broadcastRoomMessage(
+      input.projectId,
+      input.conversationId,
+      input.workspaceId,
+      toRoomMessage({
+        id: customerMessageId,
+        conversationId: input.conversationId,
+        role: "user",
+        content: input.text,
+        senderUserId: null,
+        senderAgentId: null,
+        senderName: displayName,
+        createdAt: now,
+      }),
+    )
+
+    // 2. 接待 Agent 即答
+    const receptionAgentId = await resolveReceptionAgent(input.projectId, input.agentId)
+    if (!receptionAgentId) {
+      // 项目无 AGENT 成员：直接转人工
+      await markTakeoverPending(input, "项目无可用的智能体成员")
+      await sendBestEffort(input, FAILURE_NOTICE)
+      await completeInboundMessage(input.inboundId)
+      return { ok: true, replySent: true }
+    }
+
+    const turn = await runProjectAgentReply({
+      projectId: input.projectId,
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      triggerMessageId: customerMessageId,
+      triggerContent: input.text,
+      triggerSenderName: displayName,
+      agentId: receptionAgentId,
+    })
+
+    if (!turn.ok) {
+      // AI 答不上（LLM 失败/空回复/机密拦截/接管 active）→ 转人工 pending
+      logger.warn("[im/project-chat-turn] Agent 即答失败，转人工", {
+        conversationId: input.conversationId,
+        agentId: receptionAgentId,
+        error: turn.error,
+        traceId: input.traceId,
+      })
+      const takeoverActive = turn.error === "human_takeover_active"
+      if (!takeoverActive) {
+        await markTakeoverPending(input, turn.error?.slice(0, 200) || "Agent 暂时无法作答")
+      }
+      // 接管 active：真人已在处理，不重复打扰客户；pending：告知转人工
+      if (!takeoverActive) {
+        await sendBestEffort(input, FAILURE_NOTICE)
+      }
+      await completeInboundMessage(input.inboundId)
+      return { ok: true, replySent: true }
+    }
+
+    // 3. 回复出站（渠道）——房间 SSE 广播已由应答服务完成
+    const reply = await sendChannelReply({
+      channel: input.channel,
+      credentials: input.credentials,
+      receiveIdType: input.receiveIdType,
+      target: input.target,
+      text: truncateReply(input.channel, turn.reply),
+    })
+    if (!reply.ok) {
+      logger.warn("[im/project-chat-turn] Agent 回复出站失败（已落库，房间可见）", {
+        inboundId: input.inboundId,
+        channel: input.channel,
+        error: reply.error,
+        traceId: input.traceId,
+      })
+    }
+
+    await completeInboundMessage(input.inboundId)
+    logger.info("[im/project-chat-turn] 项目渠道回合完成", {
+      inboundId: input.inboundId,
+      channel: input.channel,
+      projectId: input.projectId,
+      conversationId: input.conversationId,
+      replySent: reply.ok,
+      traceId: input.traceId,
+    })
+    return { ok: true, replySent: reply.ok, error: reply.ok ? undefined : reply.error }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    await sendBestEffort(input, FAILURE_NOTICE)
+    await failInboundMessage(input.inboundId, err).catch(() => {})
+    logger.error("[im/project-chat-turn] 项目渠道回合失败", {
+      inboundId: input.inboundId,
+      channel: input.channel,
+      error: message,
+      traceId: input.traceId,
+    })
+    return { ok: false, replySent: false, error: message }
+  }
+}
+
+async function sendBestEffort(
+  input: DispatchProjectChatTurnInput,
+  text: string,
+): Promise<void> {
+  try {
+    await sendChannelReply({
+      channel: input.channel,
+      credentials: input.credentials,
+      receiveIdType: input.receiveIdType,
+      target: input.target,
+      text,
+    })
+  } catch {
+    // 尽力而为，失败不掩盖主流程
+  }
+}
+
+/** 会话置转人工待接管 + 房间广播（M4 状态机字段的 pending 入口） */
+async function markTakeoverPending(
+  input: DispatchProjectChatTurnInput,
+  reason: string,
+): Promise<void> {
+  try {
+    const conv = await prisma.conversation.update({
+      where: { id: input.conversationId },
+      data: { humanTakeoverMode: "pending", takeoverPendingReason: reason.slice(0, 300) },
+      select: { humanTakeoverMode: true },
+    })
+    emitProjectRoomEvent({
+      eventId: `evt-${crypto.randomUUID()}`,
+      eventType: "room.takeover.changed",
+      projectId: input.projectId,
+      conversationId: input.conversationId,
+      workspaceId: input.workspaceId,
+      payload: { mode: conv.humanTakeoverMode, byUserId: null, reason },
+      timestamp: new Date().toISOString(),
+      version: "1.0",
+    })
+  } catch (err) {
+    logger.warn("[im/project-chat-turn] 转人工标记失败", {
+      conversationId: input.conversationId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
+// 同一会话回合串行（与 chat-turn-consumer 共享同款进程内队列范式，key 隔离）
+const conversationQueues = new Map<string, Promise<unknown>>()
+
+function runSerialized<T>(key: string, task: () => Promise<T>): Promise<T> {
+  const previous = conversationQueues.get(key) ?? Promise.resolve()
+  const run = previous.then(task, task)
+  const settled = run.catch(() => {})
+  conversationQueues.set(key, settled)
+  void settled.then(() => {
+    if (conversationQueues.get(key) === settled) conversationQueues.delete(key)
+  })
+  return run
+}
+
+export function dispatchProjectChatTurnAsync(input: DispatchProjectChatTurnInput): void {
+  void runSerialized(input.conversationId, () => processProjectChatTurn(input)).catch((err) => {
+    logger.error("[im/project-chat-turn] 异步消费未捕获异常", {
+      inboundId: input.inboundId,
+      conversationId: input.conversationId,
+      error: err instanceof Error ? err.message : String(err),
+      traceId: input.traceId,
+    })
+  })
+}

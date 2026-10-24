@@ -1131,6 +1131,11 @@ export {
   KnowledgeEvidenceReceiptSchema,
   KnowledgeIndexSnapshotSchema,
   KnowledgeEvaluationReportSchema,
+  KnowledgeDocTypeSchema,
+  KnowledgeContractMetaSchema,
+  KnowledgeMeetingMinutesMetaSchema,
+  KnowledgeWorkingPaperMetaSchema,
+  KNOWLEDGE_DOC_META_SCHEMAS,
 } from "./knowledge"
 export type {
   KnowledgeAssetKind,
@@ -1145,6 +1150,7 @@ export type {
   KnowledgeEvidenceReceipt,
   KnowledgeIndexSnapshot,
   KnowledgeEvaluationReport,
+  KnowledgeDocType,
 } from "./knowledge"
 
 
@@ -1228,3 +1234,81 @@ export type {
 } from "./research-studio"
 
 
+
+// ── SurveySubmission（4+X 数字员工诊断问卷，Contract-First）─────────────
+export {
+  SURVEY_SUBMISSION_VERSION,
+  SurveyModeSchema,
+  SurveyBusinessTypeSchema,
+  SurveyCoreGoalSchema,
+  SurveyClientProfileSchema,
+  SurveyGuardrailsSchema,
+  SurveyAnswerValueSchema,
+  SurveyModuleAnswersSchema,
+  SurveyModuleGroupKeySchema,
+  SurveyFiveGetsChecklistSchema,
+  createEmptyFiveGetsChecklist,
+  SurveySubmissionSchema,
+  SURVEY_MODULE_GROUP_KEYS,
+  flattenSurveyAnswers,
+} from "./survey-submission"
+export type {
+  SurveyMode,
+  SurveyBusinessType,
+  SurveyCoreGoal,
+  SurveyClientProfile,
+  SurveyGuardrails,
+  SurveyAnswerValue,
+  SurveyModuleAnswers,
+  SurveyModuleGroupKey,
+  SurveyFiveGetsChecklist,
+  SurveySubmission,
+} from "./survey-submission"
+
+// ── Compass V2（全球企业 AI 诊断罗盘：四国基线 / 香港 Top 20 行业 / 三大套餐）──
+export {
+  COMPASS_SUBMISSION_VERSION,
+  CompassCountrySchema,
+  CompassCurrencyCodeSchema,
+  ComplianceLawSchema,
+  CountryBaselineSchema,
+  IndustryProfileSchema,
+  CompassPackageModeSchema,
+  PackageDefinitionSchema,
+  KbAssetTypeSchema,
+  KbCleaningOperatorSchema,
+  KbChunkingModeSchema,
+  KbEmbeddingModelSchema,
+  KbVectorStoreSchema,
+  KnowledgePipelineSchema,
+  CompassClientProfileSchema,
+  CompassFiveGetsChecklistSchema,
+  CompassSubmissionSchema,
+  COMPASS_MODULE_GROUP_KEYS,
+  flattenCompassAnswers,
+} from "./compass-v2-schema"
+export type {
+  CompassCountry,
+  CompassCurrencyCode,
+  ComplianceLaw,
+  CountryBaseline,
+  IndustryProfile,
+  CompassPackageMode,
+  PackageDefinition,
+  KbAssetType,
+  KbCleaningOperator,
+  KbChunkingMode,
+  KbEmbeddingModel,
+  KbVectorStore,
+  KnowledgePipeline,
+  CompassClientProfile,
+  CompassFiveGetsChecklist,
+  CompassSubmission,
+  CompassModuleGroupKey,
+} from "./compass-v2-schema"
+export {
+  SurveySupplementsSchema,
+} from "./compass-v2-schema"
+export type {
+  SurveySupplements,
+} from "./compass-v2-schema"

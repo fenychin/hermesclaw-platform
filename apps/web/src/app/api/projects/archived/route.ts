@@ -29,7 +29,7 @@ export const GET = withRBAC(
       const page = Math.max(parseInt(sp.get("page") || "1", 10) || 1, 1);
       const limit = Math.min(Math.max(parseInt(sp.get("limit") || "20", 10) || 20, 1), 100);
 
-      const result = await listArchivedProjects(ctx.workspaceId, page, limit);
+      const result = await listArchivedProjects(ctx.workspaceId, page, limit, { userId: ctx.userId, role: ctx.role });
 
       logger.info("[GET /api/projects/archived] 已归档项目查询成功", {
         workspaceId: ctx.workspaceId,

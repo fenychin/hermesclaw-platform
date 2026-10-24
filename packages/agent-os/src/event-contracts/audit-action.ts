@@ -222,6 +222,28 @@ export const AuditAction = {
   PROJECT_CREATED: "project.created",
   PROJECT_UPDATE: "project.update",
   PROJECT_DELETE: "project.delete",
+  // 历史裸字符串收拢（2026-10-15，§6.2.1 注册表补登随首个 PR）
+  PROJECT_SOFT_DELETED: "project.soft_deleted",
+  PROJECT_CONTEXT_UPDATED: "project.context.updated",
+  PROJECT_CONTEXT_INJECTED: "project.context.injected",
+  PROJECT_SKILL_BOUND: "project.skill.bound",
+  PROJECT_SKILL_UNBOUND: "project.skill.unbound",
+  PROJECT_SKILL_BINDING_APPROVED: "project.skill.binding.approved",
+  PROJECT_SKILL_BINDING_REJECTED: "project.skill.binding.rejected",
+  PROJECT_FILE_ADDED: "project.file.added",
+  PROJECT_FILE_REMOVED: "project.file.removed",
+  PROJECT_CONNECTOR_ADDED: "project.connector.added",
+  PROJECT_CONNECTOR_REMOVED: "project.connector.removed",
+  SKILL_BINDING_ROLLBACK: "skill.binding.rollback",
+  CHAT_PROJECT_ACCESS_DENIED: "chat.project.access_denied",
+  // 项目成员与讨论（2026-10-15 项目多用户协作）
+  PROJECT_MEMBER_BACKFILL: "project.member.backfill",
+  PROJECT_MEMBER_ADDED: "project.member.added",
+  PROJECT_MEMBER_REMOVED: "project.member.removed",
+  PROJECT_MEMBER_ROLE_CHANGED: "project.member.role.changed",
+  PROJECT_DISCUSSION_STARTED: "project.discussion.started",
+  PROJECT_DISCUSSION_CONCLUDED: "project.discussion.concluded",
+  PROJECT_DISCUSSION_ABORTED: "project.discussion.aborted",
 
   // ─── 文件 ──────────────────────────────────────────
   FILE_UPLOAD: "file.upload",
@@ -237,6 +259,44 @@ export const AuditAction = {
 
   // ─── knowledge gap ─────────────────────────────────
   KNOWLEDGE_GAP_CREATED: "knowledge_gap.created",
+
+  // ─── 企业知识库（Knowledge Evidence Plane，KB 系列）───
+  // P1 审计枚举收口（2026-10-23）：store.ts 历史自由字符串全部收拢至此，
+  // 字面量保持不变（AuditLog 检索不断链，e2e 断言兼容）。
+  KNOWLEDGE_ASSET_CREATE: "knowledge.asset.create",
+  KNOWLEDGE_ASSET_PARSE: "knowledge.asset.parse",
+  KNOWLEDGE_ASSET_INDEX: "knowledge.asset.index",
+  KNOWLEDGE_ASSET_APPROVE: "knowledge.asset.approve",
+  KNOWLEDGE_ASSET_EVALUATE: "knowledge.asset.evaluate",
+  KNOWLEDGE_ASSET_REVOKE: "knowledge.asset.revoke",
+  KNOWLEDGE_ASSET_UPDATE: "knowledge.asset.update",
+  KNOWLEDGE_CONNECTOR_SYNC: "knowledge.connector.sync",
+  KNOWLEDGE_CONNECTOR_SYNC_SCHEDULED_ERROR: "knowledge.connector.sync.scheduled.error",
+  KNOWLEDGE_EVALUATION_PROPOSAL: "knowledge.evaluation.proposal",
+  KNOWLEDGE_EVALUATION_RUN: "knowledge.evaluation.run",
+  KNOWLEDGE_EVIDENCE_GENERATE: "knowledge.evidence.generate",
+  KNOWLEDGE_GRAPH_BUILD: "knowledge.graph.build",
+  KNOWLEDGE_GRAPH_PROMOTE: "knowledge.graph.promote",
+  KNOWLEDGE_GRAPH_ROLLBACK: "knowledge.graph.rollback",
+  KNOWLEDGE_INDEX_SNAPSHOT_PROMOTE: "knowledge.index_snapshot.promote",
+  KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK: "knowledge.index_snapshot.rollback",
+  KNOWLEDGE_INDEX_SNAPSHOT_ROLLBACK_PROPOSAL: "knowledge.index_snapshot.rollback_proposal",
+  KNOWLEDGE_QUERY: "knowledge.query",
+  KNOWLEDGE_ACCESS_DENIED: "knowledge.access.denied",
+  /** 项目文件自动入库知识中心（FileRecord → KnowledgeAsset 桥接，P1） */
+  KNOWLEDGE_FILE_INGESTED: "knowledge.file.ingested",
+  /** P4 知识域 taxonomy：默认域懒播种（每 workspace 一次，幂等） */
+  KNOWLEDGE_DOMAIN_SEED: "knowledge.domain.seed",
+  /** P4 知识域 taxonomy：新建域 */
+  KNOWLEDGE_DOMAIN_CREATE: "knowledge.domain.create",
+  /** P4 知识域 taxonomy：弃用域（软治理，不物理删除） */
+  KNOWLEDGE_DOMAIN_DEPRECATE: "knowledge.domain.deprecate",
+  /** P4 合规核查：保留期巡检完成（maintenance.* 命名规范，§3.5） */
+  MAINTENANCE_KNOWLEDGE_RETENTION_COMPLETED: "maintenance.knowledge-retention.completed",
+  /** P4 合规核查：保留期巡检失败 */
+  MAINTENANCE_KNOWLEDGE_RETENTION_FAILED: "maintenance.knowledge-retention.failed",
+  /** P4 图谱构建：LLM 实体抽取落图谱候选快照 */
+  KNOWLEDGE_GRAPH_EXTRACT: "knowledge.graph.extract",
 
   // ─── 报告 ──────────────────────────────────────────
   REPORT_GENERATE: "report.generate",
@@ -270,6 +330,9 @@ export const AuditAction = {
 
   // ─── 维护 ──────────────────────────────────────────
   MAINTENANCE_CLEANUP_STARTED: "maintenance.cleanup.started",
+  /** 讨论超时巡检（2026-10-15 项目讨论引擎，闸#8） */
+  MAINTENANCE_DISCUSSION_TIMEOUT_COMPLETED: "maintenance.discussion-timeout.completed",
+  MAINTENANCE_DISCUSSION_TIMEOUT_FAILED: "maintenance.discussion-timeout.failed",
 
   // ─── 业务操作 ──────────────────────────────────────
   // 注：行业特定审计动作（如询盘/报价创建）由应用层或行业包声明，
@@ -357,6 +420,33 @@ export const AuditAction = {
   // 每条审计 targetType="userSchedule"，targetId=schedule.id，
   // 至少包含 workspaceId/contextSnapshot:{executionId?,cronExpression?,triggerType?}
   // 实现：apps/web/src/app/api/schedules/* + apps/web/src/lib/server/scheduler/user-cron-runner.ts
+  // ─── 诊断罗盘（compass.* 事件族）───────────────────────────────────
+  // 治理域：GLOBAL_DIAGNOSTIC_COMPASS
+  // 诊断方案将成为项目定制系统的规则核心附件：生成/变更/删除/推送全程留痕。
+  // 每条审计 targetType="compassProposal"，targetId=proposal.id，
+  // contextSnapshot 至少包含 { country, packageMode, engine, projectId? }
+  // 实现：apps/web/src/app/api/diagnosis/*
+  /** 诊断方案已生成并落库（POST /api/diagnosis/generate-plan 流式完成） */
+  COMPASS_PROPOSAL_GENERATED: "compass.proposal.generated",
+  /** 诊断方案已重命名（PATCH /api/diagnosis/proposals/[id]） */
+  COMPASS_PROPOSAL_RENAMED: "compass.proposal.renamed",
+  /** 诊断方案已删除（DELETE /api/diagnosis/proposals/[id]） */
+  COMPASS_PROPOSAL_DELETED: "compass.proposal.deleted",
+  /** 诊断方案已推送为项目规则附件 / Harness 交付提案（POST /api/diagnosis/proposals/[id]/promote） */
+  COMPASS_PROPOSAL_PROMOTED: "compass.proposal.promoted",
+
+  /** 次要级审批批量决策汇总留痕（2026-10-17 审批流简化；逐项审计由单条 decide 链路独立完成） */
+  APPROVAL_BATCH_DECIDED: "approval.batch.decided",
+
+  // ─── 标准编队（fleet.* 事件族，2026-10-17 套餐对齐）──────────────────
+  // 治理域：STANDARD_FLEET
+  // 套餐编队（4+X / 6+X / AI知识库）一键部署的主/子 Agent 资产事件。
+  // 每条审计 targetType="fleet"，targetId=packageMode，
+  // contextSnapshot 至少包含 { packageMode, createdMainCount, createdSubCount, reusedCount }
+  // 实现：apps/web/src/lib/server/fleet-service.ts + apps/web/src/app/api/brain/fleet/deploy
+  /** 标准编队已部署/补齐（POST /api/brain/fleet/deploy，幂等，缺啥补啥） */
+  FLEET_DEPLOYED: "fleet.deployed",
+
   /** 定时任务已创建（POST /api/schedules 或对话中创建） */
   SCHEDULE_CREATED: "schedule.created",
   /** 定时任务元数据已更新（PATCH /api/schedules/[id] 非 enabled 字段） */

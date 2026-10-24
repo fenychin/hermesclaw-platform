@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { InlineApprovalCard } from "@/components/approvals/InlineApprovalCard";
 import {
   Bot,
   Shield,
@@ -263,6 +264,8 @@ interface CreatedAgentSummary {
   automationLevel: string
   conversationStarters: Array<{ label: string; message: string }>
   upgradeHints: Array<{ title: string; description: string; impact: string }>
+  /** 2026-10-17 审批流简化：L3/L4 创建触发审批时携带，结果页内嵌就地审批 */
+  approvalCheckpointId?: string | null
 }
 
 function useIntentPredict(description: string, name: string) {
@@ -783,8 +786,15 @@ export function NewAgentDialog({
       const json = await res.json();
       if (!json.success) throw new Error(json.error ?? "创建失败");
 
+      // 2026-10-17 审批流简化：读取治理链路返回的审批点（此前被直接丢弃，
+      // 用户只能看到裸 toast，审批要自己去审批中心找）
+      const approvalCheckpointId: string | null =
+        json.data?.governance?.approvalCheckpointId ?? null;
+
       toast.success(`智能体「${form.name}」创建成功`, {
-        description: `自动化等级 ${form.automationLevel} · ${form.memoryPermission === "read-write" ? "读写记忆" : form.memoryPermission === "read" ? "只读记忆" : "无记忆"} 已生效`,
+        description: approvalCheckpointId
+          ? `自动化等级 ${form.automationLevel} · 该智能体需审批后激活，可在下方结果页就地批准`
+          : `自动化等级 ${form.automationLevel} · ${form.memoryPermission === "read-write" ? "读写记忆" : form.memoryPermission === "read" ? "只读记忆" : "无记忆"} 已生效`,
       });
 
       // 刷新智能体列表
@@ -807,6 +817,7 @@ export function NewAgentDialog({
           description: h.impact,
           impact: h.impact,
         })) ?? [],
+        approvalCheckpointId,
       });
       setStep(6);
     } catch (err) {
@@ -1177,6 +1188,17 @@ export function NewAgentDialog({
               <div className="text-foreground text-xl font-bold">{createdAgent.name}</div>
               <div className="text-muted-foreground/60 text-sm mt-0.5">{createdAgent.role}</div>
             </div>
+
+            {/* 2026-10-17 审批流简化：治理审批就地完成（不跳审批中心） */}
+            {createdAgent.approvalCheckpointId && (
+              <InlineApprovalCard
+                checkpointId={createdAgent.approvalCheckpointId}
+                returnTo="/brain/agents"
+                onDecided={() => {
+                  queryClient.invalidateQueries({ queryKey: ["agents"] });
+                }}
+              />
+            )}
 
             {/* 4维验收矩阵 */}
             <div className="grid grid-cols-2 gap-2.5">

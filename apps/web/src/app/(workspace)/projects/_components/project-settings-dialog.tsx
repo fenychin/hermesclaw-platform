@@ -10,12 +10,18 @@ import {
   Sliders,
   ShieldAlert,
   Trash2,
+  Crown,
+  UserPlus,
 } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { ProjectListItem } from "../_data/types";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { apiClient } from "@/lib/api-client";
+import { AddProjectMemberDialog } from "../[id]/_components/project-members-bar";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +30,16 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+
+type ProjectMemberItem = {
+  id: string;
+  memberType: "USER" | "AGENT";
+  role: string;
+  user?: { id: string; name: string | null; email: string; image: string | null } | null;
+  agent?: { id: string; name: string; role: string } | null;
+};
+
+const MEMBER_ROLE_LABELS: Record<string, string> = { OWNER: "群主", MEMBER: "成员", VIEWER: "观察者" };
 
 interface ProjectSettingsDialogProps {
   open: boolean;
@@ -50,11 +66,24 @@ export function ProjectSettingsDialog({
   ]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
 
-  const [members] = useState([
-    { id: "m-1", name: "Frank Feny", role: "项目创建者", isAI: false, status: "online" },
-    { id: "m-2", name: "Sarah Lin", role: "外贸业务主管", isAI: false, status: "offline" },
-    { id: "m-3", name: "ORRIX", role: "主策略规划师", isAI: true, status: "online" },
-  ]);
+  // 2026-10-15 项目多用户协作：真实项目成员（替换原 mock 数据）
+  const queryClient = useQueryClient();
+  const [addMemberOpen, setAddMemberOpen] = useState(false);
+  const { data: membersData, isLoading: membersLoading } = useQuery({
+    queryKey: ["project-members", project.id],
+    queryFn: () => apiClient.getProjectMembers(project.id),
+    enabled: open,
+  });
+  const projectMembers = (membersData?.items ?? []) as ProjectMemberItem[];
+  const canManageMembers = (membersData?.viewerRole ?? "VIEWER") === "OWNER";
+  const removeMemberMutation = useMutation({
+    mutationFn: (memberId: string) => apiClient.removeProjectMember(project.id, memberId),
+    onSuccess: () => {
+      toast.success("已移出成员");
+      queryClient.invalidateQueries({ queryKey: ["project-members", project.id] });
+    },
+    onError: (err: Error) => toast.error("移出失败", { description: err.message }),
+  });
 
   const [editName, setEditName] = useState(project.name);
   const [editDesc, setEditDesc] = useState(project.description);
@@ -175,43 +204,80 @@ export function ProjectSettingsDialog({
             </div>
           </TabsContent>
 
-          {/* 2. 团队成员 */}
+          {/* 2. 团队成员（2026-10-15 接真实数据：真人 + 智能体统一成员） */}
           <TabsContent value="members" className="space-y-3">
+            {canManageMembers && (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => setAddMemberOpen(true)}
+                className="w-full h-8 text-xs rounded-lg border-dashed flex items-center gap-1.5"
+              >
+                <UserPlus className="size-3.5" />
+                添加成员（工作空间成员或智能体）
+              </Button>
+            )}
             <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className="bg-card border border-border rounded-lg p-3 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={cn(
-                      "size-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 relative",
-                      member.isAI ? "bg-primary/10 text-primary border border-primary/20" : "bg-accent text-muted-foreground border"
-                    )}>
-                      {member.isAI ? <Bot className="size-3.5" /> : member.name.charAt(0)}
-                      <span className={cn(
-                        "absolute bottom-0 right-0 size-2 rounded-full border border-card",
-                        member.status === "online" ? "bg-success" : "bg-hint"
-                      )} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs font-semibold text-foreground">{member.name}</span>
-                        {member.isAI && (
-                          <Badge className="bg-primary/10 text-primary border-0 text-[8px] px-1 h-3.5">
-                            AI 数字员工
-                          </Badge>
-                        )}
+              {membersLoading ? (
+                <>
+                  {[1, 2, 3].map((i) => <div key={i} className="h-12 bg-accent/20 rounded-lg animate-pulse" />)}
+                </>
+              ) : projectMembers.length === 0 ? (
+                <p className="text-[11px] text-hint text-center py-6">暂无成员</p>
+              ) : (
+                projectMembers.map((member) => {
+                  const isAI = member.memberType === "AGENT";
+                  const name = isAI ? (member.agent?.name ?? "智能体") : (member.user?.name ?? member.user?.email?.split("@")[0] ?? "成员");
+                  const sub = isAI ? (member.agent?.role || "AI 数字员工") : (member.user?.email ?? "");
+                  return (
+                    <div
+                      key={member.id}
+                      className="bg-card border border-border rounded-lg p-3 flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={cn(
+                          "size-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 relative",
+                          isAI ? "bg-primary/10 text-primary border border-primary/20" : "bg-accent text-muted-foreground border"
+                        )}>
+                          {isAI ? <Bot className="size-3.5" /> : name.charAt(0).toUpperCase()}
+                          {member.role === "OWNER" && (
+                            <Crown className="absolute -top-1.5 -right-1.5 size-3 text-warning fill-warning" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs font-semibold text-foreground truncate">{name}</span>
+                            {isAI && (
+                              <Badge className="bg-primary/10 text-primary border-0 text-[8px] px-1 h-3.5 shrink-0">
+                                AI 数字员工
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className="text-[8px] px-1 h-3.5 shrink-0">
+                              {MEMBER_ROLE_LABELS[member.role] ?? member.role}
+                            </Badge>
+                          </div>
+                          <p className="text-[9px] text-hint mt-0.5 truncate">{sub}</p>
+                        </div>
                       </div>
-                      <p className="text-[9px] text-hint mt-0.5">{member.role}</p>
-                    </div>
-                  </div>
 
-                  <Button size="xs" variant="ghost" className="text-[10px] text-hint hover:text-danger hover:bg-danger/10 px-2 rounded-lg">
-                    移出
-                  </Button>
-                </div>
-              ))}
+                      {canManageMembers && member.role !== "OWNER" && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          disabled={removeMemberMutation.isPending}
+                          onClick={() => {
+                            if (!confirm(`确定将「${name}」移出本项目吗？`)) return;
+                            removeMemberMutation.mutate(member.id);
+                          }}
+                          className="text-[10px] text-hint hover:text-danger hover:bg-danger/10 px-2 rounded-lg shrink-0"
+                        >
+                          移出
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </TabsContent>
 
@@ -286,6 +352,9 @@ export function ProjectSettingsDialog({
             </div>
           </TabsContent>
         </Tabs>
+
+        {/* 2026-10-15 项目多用户协作：添加成员弹窗（与侧栏成员条共用） */}
+        <AddProjectMemberDialog open={addMemberOpen} onOpenChange={setAddMemberOpen} existing={projectMembers} />
       </DialogContent>
     </Dialog>
   );

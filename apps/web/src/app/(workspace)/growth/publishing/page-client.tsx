@@ -228,7 +228,7 @@ export default function PublishingClient() {
         action: {
           label: "前往审批中心",
           onClick: () =>
-            router.push(`/approvals?checkpoint=${encodeURIComponent(data.checkpoint.checkpointId)}`),
+            router.push(`/approvals?checkpoint=${encodeURIComponent(data.checkpoint.checkpointId)}&returnTo=${encodeURIComponent('/growth/publishing')}`),
         },
         duration: 12000,
       });
@@ -695,7 +695,7 @@ export default function PublishingClient() {
                           <span className="text-hint">审批点：</span>
                           {task.approvalCheckpointId ? (
                             <Link
-                              href={`/approvals?checkpoint=${encodeURIComponent(task.approvalCheckpointId)}`}
+                              href={`/approvals?checkpoint=${encodeURIComponent(task.approvalCheckpointId)}&returnTo=${encodeURIComponent('/growth/publishing')}`}
                               className="font-mono text-[11px] text-primary hover:underline break-all inline-flex items-center gap-1"
                             >
                               {task.approvalCheckpointId} <ExternalLink className="size-3 shrink-0" />

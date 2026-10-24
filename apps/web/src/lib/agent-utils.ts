@@ -45,6 +45,7 @@ export const SOURCE_META: Record<
   custom: { label: "自定义", className: "bg-brand/10 text-brand" },
   industry: { label: "行业", className: "bg-success/10 text-success" },
   pack: { label: "行业包", className: "bg-brand/10 text-brand" },
+  fleet: { label: "标准编队", className: "bg-primary/10 text-primary" },
   demo: { label: "演示数据", className: "bg-muted text-muted-foreground" },
 };
 

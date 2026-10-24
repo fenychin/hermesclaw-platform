@@ -289,6 +289,84 @@ export const projectPriorityLinkRetriever: ContextRetriever = async (selector, c
 };
 
 /**
+ * P2.4 项目知识库受控检索器 — 企业知识中心（Knowledge Evidence Plane）经 Context Broker 注入 LLM。
+ *
+ * 双线融合（P2）：主 chat 快车道此前完全不查知识库（仅 slow-lane 查询），本检索器把
+ * 知识库作为第 5 类项目资源接入受控注入链路。
+ *
+ * 检索范围（最小化 + 治理继承）：
+ *   - 仅检索 active 索引快照（candidate 资产不进入检索，promote 门禁不变）
+ *   - ACL 先行（store.query 内部过滤 principals + revoked/quarantined）
+ *   - 仅注入证据原文（chunk text，每条截断 1500 字符，上限 5 条）
+ *   - 空知识库直接跳过（不产生无谓的查询记录与审计）
+ *
+ * sourceRef 脱敏：`pk:${projectId.slice(0, 8)}` — 与其余四个检索器同款脱敏约定
+ */
+export const projectKnowledgeRetriever: ContextRetriever = async (selector, ctx) => {
+  if (selector.resourceType !== "knowledge_item") return null;
+  const query = ctx.userQuery?.trim();
+  if (!query) return null;
+
+  // 惰性导入：dispatcher 被 chat 主链路同步引用，知识域模块按需加载避免冷启动开销
+  const { getKnowledgeStore, ensureKnowledgeRestored } = await import(
+    "@/lib/server/knowledge/route-shared"
+  );
+  const store = getKnowledgeStore(ctx.tenantId);
+  await ensureKnowledgeRestored(ctx.tenantId);
+
+  // 空库短路：不产生查询记录/审计噪声
+  if (store.listAssets(ctx.tenantId).length === 0) return null;
+
+  const result = await store.query({
+    taskId: `task-kbctx-${ctx.projectId.slice(0, 8)}`,
+    workflowRunId: `wfr-kbctx-${ctx.projectId.slice(0, 8)}`,
+    tenantId: ctx.tenantId,
+    actor: { type: "user", id: ctx.actor.id, roles: ["viewer"] },
+    auditTraceId: `trace-kbctx-${ctx.projectId.slice(0, 8)}`,
+    policySnapshotId: "chat-context-broker",
+    query: query.slice(0, 2000),
+    purpose: "answer",
+    retrievalMode: "hybrid",
+    evidenceRequirement: {
+      minCitations: 1,
+      freshnessPolicy: "prefer_latest",
+      allowUnverifiedSources: false,
+    },
+    governance: { riskLevel: "low", approvalStatus: "not_required" },
+  });
+
+  if (result.answerStatus !== "grounded" || result.evidence.length === 0) return null;
+
+  // 证据原文注入（top 5，每条 1500 字符）
+  const parts: string[] = [];
+  for (const e of result.evidence.slice(0, 5)) {
+    const text = store.getDerivativeText(e.derivativeId, ctx.tenantId);
+    if (!text?.trim()) continue;
+    const locator =
+      e.locator.type === "page"
+        ? `第 ${e.locator.page} 页`
+        : e.locator.type === "paragraph"
+          ? `段落 ${e.locator.paragraph}`
+          : e.locator.type;
+    parts.push(`[证据 ${e.evidenceId.slice(0, 8)}｜${locator}｜相关度 ${e.relevanceScore.toFixed(2)}]\n${text.slice(0, 1500)}`);
+  }
+  if (parts.length === 0) return null;
+
+  const sourceRef = `pk:${ctx.projectId.slice(0, 8)}`;
+  const provenanceHash = createHash("sha256")
+    .update(`${result.receipt.receiptId}:${result.evidence.map((e) => e.evidenceId).join(",")}`)
+    .digest("hex")
+    .slice(0, 16);
+
+  return {
+    selector,
+    rawContent: `# 企业知识库检索证据（查询：${query.slice(0, 100)}）\n\n${parts.join("\n\n")}`,
+    sourceRef,
+    provenanceHash,
+  };
+};
+
+/**
  * P1 项目上下文 dispatcher — 根据 selector.resourceType + query 常量路由到对应 retriever。
  *
  * P0-2 修复后路由规则（query 必须等于固定常量，禁止包含用户原文）：
@@ -296,6 +374,7 @@ export const projectPriorityLinkRetriever: ContextRetriever = async (selector, c
  *   - resourceType === "document" + query === "project_files"      → projectFileRetriever
  *   - resourceType === "knowledge_item" + query === "project_skills"  → projectSkillRetriever
  *   - resourceType === "record" + query === "priority_links"          → projectPriorityLinkRetriever
+ *   - resourceType === "knowledge_item" + query === "knowledge_base"  → projectKnowledgeRetriever（P2 双线融合）
  *
  * 安全属性：
  *   - query 常量不进入 ContextBroker.evaluateSingleSelector 的 RestrictedBlocklist 检查路径
@@ -313,8 +392,13 @@ export const projectContextDispatcher: ContextRetriever = async (selector, ctx) 
     }
     return null;
   }
-  if (selector.resourceType === "knowledge_item" && selector.query === "project_skills") {
-    return projectSkillRetriever(selector, ctx);
+  if (selector.resourceType === "knowledge_item") {
+    if (selector.query === "project_skills") {
+      return projectSkillRetriever(selector, ctx);
+    }
+    if (selector.query === "knowledge_base") {
+      return projectKnowledgeRetriever(selector, ctx);
+    }
   }
   if (selector.resourceType === "record" && selector.query === "priority_links") {
     return projectPriorityLinkRetriever(selector, ctx);
