@@ -504,4 +504,7 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
     }
   },
   "ADMIN",
+  // 2026-10-24 修复：邀约审批为全局管理员专属动作 —— 仅 workspace 级 ADMIN
+  // 会放行申请用户自己（其独立 workspace 的 OWNER），存在自审批绕过面
+  { requireGlobalAdmin: true },
 )

@@ -10,6 +10,13 @@
  *   - Campaign 过期（expiresAt <= now AND status='ACTIVE'）：
  *     UPDATE SET status='EXPIRED', closedAt=now, closedReason='auto-expired-by-cron'
  *     写 AuditLog(invite.campaign.close)
+ *   - 联动终止使用权（2026-10-23 修复「过期仍可用」缺口，保留账户版）：
+ *     该 campaign 下所有 ACTIVE binding 走 suspendCampaignAccount（disableUser=false）
+ *     —— 仅撤销绑定 + 停调度 + 取消进行中 run，**不禁用 User 账户**：
+ *     之前审批过的账户必须保留（可登录、数据完整、可 resume 恢复），
+ *     过期工作区的访问阻断由请求级 TESTER 绑定守卫（tester-binding-guard.ts）承担。
+ *   - 不做存量自愈：已处于 EXPIRED 的历史 campaign 一律不自动触碰，是否补刀
+ *     由管理员在详情页「关闭并暂停账户」显式决定。
  *
  * 调用方：P1 cron 路由 /api/cron/invite-sweep-expiry（与现有
  *   /api/cron/expire-approvals 等风格一致；不在 P0 范围；本函数是离线可
@@ -24,10 +31,14 @@
 import { prisma } from "@/lib/prisma"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
+import { suspendCampaignAccount } from "@/lib/server/account-suspend"
 
 export interface SweepResult {
   expiredTokens: number
   expiredCampaigns: number
+  /** 过期联动终止使用权的账户数（撤销绑定 + 停调度，不禁用账户——账户保留） */
+  suspendedAccounts: number
   scannedAt: string
 }
 
@@ -39,6 +50,7 @@ export async function sweepExpiredInviteAssets(
   const result: SweepResult = {
     expiredTokens: 0,
     expiredCampaigns: 0,
+    suspendedAccounts: 0,
     scannedAt: now.toISOString(),
   }
 
@@ -184,8 +196,47 @@ export async function sweepExpiredInviteAssets(
           },
         })
       }
+
+      // 联动 3：该 Campaign 下所有 ACTIVE binding → 终止使用权（保留账户版）
+      // —— 过期必须真正阻断使用（仅标记 EXPIRED 时请求路径无闸门），但
+      //    之前审批过的账户必须保留：disableUser=false，不禁用账户，
+      //    访问阻断由请求级 TESTER 绑定守卫承担，resume 可随时恢复。
+      result.suspendedAccounts += await suspendCampaignBindings(row.campaignId)
     }
   }
 
   return result
+}
+
+/**
+ * 终止某 campaign 下所有 ACTIVE binding 的使用权（撤销绑定 + 停调度 +
+ * 取消进行中 run，逐账户审计）。
+ * 复用 suspendCampaignAccount 共享服务并传 disableUser=false —— 过期联动
+ * **不禁用 User 账户**（账户保留要求：可登录、数据完整、可 resume 恢复）。
+ */
+async function suspendCampaignBindings(campaignId: string): Promise<number> {
+  const activeBindings = await prisma.testerWorkspaceBinding.findMany({
+    where: { campaignId, status: "ACTIVE" },
+    select: { bindingId: true },
+  })
+  let suspended = 0
+  for (const binding of activeBindings) {
+    try {
+      const r = await suspendCampaignAccount({
+        bindingId: binding.bindingId,
+        campaignId,
+        actor: "system",
+        reason: "campaign_expired",
+        disableUser: false,
+      })
+      if (r.kind === "success") suspended++
+    } catch (error) {
+      // 单账户失败不阻断其余账户的联动，也不阻断 sweep 整体（下轮 tick 幂等重试）
+      logger.error(
+        `[sweep-expiry] campaign=${campaignId} 联动终止使用权 binding=${binding.bindingId} 失败`,
+        { error },
+      )
+    }
+  }
+  return suspended
 }

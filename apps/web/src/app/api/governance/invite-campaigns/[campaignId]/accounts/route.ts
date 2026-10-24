@@ -76,4 +76,7 @@ export const GET = withRBAC(
     }
   },
   "ADMIN",
+  // 2026-10-24 修复：邀约管理仅全局管理员可用 —— 审批产生的 campaign 存在于
+  // 用户独立 workspace（用户为 OWNER），仅 workspace 级 ADMIN 会误放行个人账户
+  { requireGlobalAdmin: true },
 )
