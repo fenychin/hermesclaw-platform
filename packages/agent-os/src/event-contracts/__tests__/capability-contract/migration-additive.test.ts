@@ -1,15 +1,10 @@
 import { describe, it, expect } from "vitest"
-import { readFileSync, existsSync } from "node:fs"
+import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, resolve, join } from "node:path"
 
-/**
- * B4 起迁移历史收敛为单一基线 `0001_orrix_os_init`；
- * 本测试改为验证能力注册 5 张表已包含在基线中（原增量 migration 检查已随 B4 下线）。
- */
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const MIGRATIONS_DIR = resolve(__dirname, "../../../../../../prisma/migrations")
-const BASELINE_SQL = join(MIGRATIONS_DIR, "0001_orrix_os_init/migration.sql")
 const ROLLBACK_PATH = resolve(__dirname, "../../../../../../prisma/rollback-n0-capability-registry.sql")
 
 const NEW_TABLES = [
@@ -20,29 +15,44 @@ const NEW_TABLES = [
   "orrix_capability_audit_events",
 ]
 
-describe("迁移基线包含 capability registry 新表", () => {
-  const sql = readFileSync(BASELINE_SQL, "utf-8")
+function findMigrationDir(): string {
+  const dirs = readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.includes("n0_capability_registry"))
+    .map((d) => d.name)
+    .sort()
+  return dirs[dirs.length - 1] ?? ""
+}
 
-  it("基线迁移文件存在", () => {
-    expect(existsSync(BASELINE_SQL)).toBe(true)
+describe("migration SQL 纯增量检查", () => {
+  const dir = findMigrationDir()
+  const sql = dir ? readFileSync(join(MIGRATIONS_DIR, dir, "migration.sql"), "utf-8") : ""
+
+  it("找到 n0_capability_registry migration 目录", () => {
+    expect(dir).not.toBe("")
   })
 
-  it("包含 5 张 orrix_capability_* 表且均为 CREATE TABLE", () => {
-    for (const t of NEW_TABLES) {
-      expect(sql).toContain(`CREATE TABLE "${t}"`)
-    }
+  it("只含 5 个 CREATE TABLE", () => {
+    expect(sql.match(/CREATE TABLE/g) ?? []).toHaveLength(5)
   })
 
-  it("基线中不存在 DROP TABLE/DROP COLUMN", () => {
+  it("CREATE TABLE 均为 orrix_capability_* 新表", () => {
+    const created = [...sql.matchAll(/CREATE TABLE "([^"]+)"/g)].map((m) => m[1])
+    expect(created.sort()).toEqual([...NEW_TABLES].sort())
+  })
+
+  it("不含对任何表的 DROP", () => {
     expect(sql).not.toMatch(/DROP TABLE/i)
     expect(sql).not.toMatch(/DROP COLUMN/i)
   })
 
-  it("5 张新表均含 workspaceId 列（基线文本）", () => {
+  it("不含对任何既有表的 ALTER", () => {
+    expect(sql).not.toMatch(/ALTER TABLE/i)
+  })
+
+  it("5 张新表均含 workspaceId 列（migration 文本）", () => {
     for (const t of NEW_TABLES) {
-      const start = sql.indexOf(`CREATE TABLE "${t}"`)
-      expect(start).toBeGreaterThan(-1)
-      const block = sql.slice(start)
+      // 每张表的 CREATE 语句内应有 workspaceId 列
+      const block = sql.slice(sql.indexOf(`CREATE TABLE "${t}"`))
       const nextCreate = block.indexOf("CREATE TABLE", 1)
       const tableBlock = nextCreate === -1 ? block : block.slice(0, nextCreate)
       expect(tableBlock).toMatch(/"workspaceId"/)
@@ -50,7 +60,7 @@ describe("迁移基线包含 capability registry 新表", () => {
   })
 })
 
-describe("回滚脚本（历史资产，保留供运维参考）", () => {
+describe("回滚脚本", () => {
   it("回滚脚本文件存在", () => {
     expect(existsSync(ROLLBACK_PATH)).toBe(true)
   })

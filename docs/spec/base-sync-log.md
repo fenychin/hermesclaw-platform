@@ -325,3 +325,20 @@
 - ORRIX→生产已落地: audit-action 并入 PACK_RUNTIME_INVOKED("pack.runtime.invoke")；email-consumer.ts 行业文案净化（"询盘分诊"→"需求分诊"，随 orrix-os 净化批次）
 - 门禁: githooks/pre-push + check:sync-log --base origin/orrix-os（Beta 侧）落地；本次提交自身含本登记，门禁自检通过
 - 欠账登记（防再遗忘，单独立项）: ① 知识域 P4 回迁（B4 迁移基线重写）② content-factory 双形态 ADR 裁断（D-B3-03 归包 vs §7.6.4 归底座核心，矛盾未对冲）③ R5 豁免 6 项清偿（W3）
+
+## Sync 2026-10-25 · 深度复盘加固（双侧镜像）
+
+- postinstall（scripts/setup-githooks.mjs）自动启用 hooksPath——堵"新克隆未启用 hook → 门禁真空"的洞
+- AGENTS.md 增补 §12.10.5 新行业定制业务启动规则（新行业包在 orrix-os 开发、新发行版从 orrix-os 最新 HEAD 切出、启动与发布前跑 divergence --fail-on-drift）
+- divergence 脚本默认基线更新至 V3.00.24.30-Beta；githooks/pre-push 增加旧分支脚本存在性守卫
+- 水印终态: 生产 = **V3.00.24.30-Beta @ ec1222b5+**；ORRIX = **orrix-os @ c02d60d2+**（回迁与加固提交见各自 git log）
+
+## Sync 2026-10-25 · 行业包基座能力回迁生产线（用户审查发现的反向落后，已执行）
+
+- 类别: A-共通核 + B-行业包清单（方向：ORRIX → 生产，人工审查发现 /industry-packs 两版有差距后回迁）
+- 回迁（cherry-pick -x，10 提交）: `3158d3ec`(B2 契约冻结: OS_API_VERSION/compatibleOsVersion 双读 + api-error/reliability 契约 + sdk loader/manifest-compiler) → `cebfe7c7`+`05863b0d`(B3.1: 包独立 Prisma schema + pack-runtime 通用路由 + schema-provisioner/db-factory + packs:generate/seed) → `6ba25317`(B5: Ed25519 清单签名 + 安装幂等 + pack-boundary 门禁 + trusted-keys) → `105258d2`(OS_API 兼容校验修复) → `5301c889`(官方包 migrationRules + 重签) → `f1aebef9`(B8: 兼容矩阵 1.0.0-1.9.9 + available 分类路由 + outbox-service + 官方包 manifest v1.3.0) → `b20f33fa`(B11 通用包控制台: [packId] 详情页/manifest/operations 试调用/schema/签名健康度) → `f418776a`(B11 分类修正: 官方插件 vs GICS 行业包 + 官方插件区)
+- 范围裁剪: sidebar-brain 导航重构与 README/营销相关未随迁（Beta 入口已存在）；孤儿包清单 content-factory/industry-intelligence(v1) 已移除（运行层未随迁，避免半功能包上架）
+- 契约影响: manifest v1.3.0（compatibleOsVersion 双读，旧清单兼容）；OS_API_VERSION=1.0.0 包兼容门禁生效
+- 适配: migration-additive 测试保留 Beta 增量迁移断言版；pack-signing/console 测试官方包集合适配 Beta（foreign-trade/ecommerce-performance/industry-intelligence-v2）
+- 验证: kernel 1854/1854；包域 7/7；tsc 0；check:sync-log 通过
+- 欠账（不变）: 知识域 P4 回迁、content-factory 双形态 ADR、R5 清偿；另登记: content-factory/industry-intelligence 包化迁移（B3.2/B3.3）生产侧择机执行（需迁移基线对齐 + 数据供给评估）
