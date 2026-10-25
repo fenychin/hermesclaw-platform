@@ -41,6 +41,7 @@ interface ApiFetchError extends Error {
   status?: number
   isNonJson?: boolean
   isParseError?: boolean
+  isNetworkError?: boolean
   errorCode?: string
   responseMessage?: string | null
 }
@@ -70,10 +71,28 @@ async function apiFetch<T>(
     "x-workspace-id": workspaceId,
     ...((options?.headers || {}) as Record<string, string>),
   }
-  const res = await fetch(path, {
-    ...options,
-    headers,
-  })
+  let res: Response
+  try {
+    res = await fetch(path, {
+      ...options,
+      headers,
+    })
+  } catch (err) {
+    // P1 修复（2026-10-24）：网络层失败（连接拒绝/DNS/离线/代理中断）原样冒泡，
+    //   用户只看到浏览器原生英文报错（Failed to fetch / Load failed / networkerror），
+    //   无法判断是"功能坏了"还是"服务没起"。现翻译为可诊断的中文错误并携带请求路径。
+    //   仅捕获 TypeError（fetch 规范规定的网络失败类型），AbortError 等保持原样上抛。
+    if (err instanceof TypeError) {
+      const raw = err.message || "unknown"
+      console.error(`[apiFetch] 网络层请求失败: path=${path} | raw=${raw}`)
+      const error: ApiFetchError = new Error(
+        `网络请求失败：无法连接到服务端（${path}）。请确认 dev server 正在运行（pnpm dev），或检查网络/代理设置后重试`,
+      )
+      error.isNetworkError = true
+      throw error
+    }
+    throw err
+  }
 
   // 先读 text，再 parse JSON —— Fetch body 只能读取一次
   const text = await res.text()
