@@ -22,7 +22,8 @@ const argValue = (flag) => {
   return i >= 0 ? args[i + 1] : undefined
 }
 
-const base = argValue("--base") ?? process.env.DIVERGENCE_BASE ?? "origin/V3.00.24.20-Beta"
+// 默认基线随生产线分支更名更新（当前 V3.00.24.30-Beta）；分支再次更名时须同步此处或显式传 --base
+const base = argValue("--base") ?? process.env.DIVERGENCE_BASE ?? "origin/V3.00.24.30-Beta"
 const head = argValue("--head") ?? process.env.DIVERGENCE_HEAD ?? "HEAD"
 const out = argValue("--out")
 const failOnDrift = args.includes("--fail-on-drift")

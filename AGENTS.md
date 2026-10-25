@@ -1611,6 +1611,14 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新�
 
 **12.10.4 违规处置**：绕过 hook（`--no-verify`）推送未登记 A 类改动视为 P0 治理事故；发现双实现苗头（同名能力两处进化）必须当轮登记 base-sync-log 并立案清偿。
 
+**12.10.5 新行业定制业务启动规则（保证行业业务始终基于最新底座）**：
+
+- 新行业包（B 类：`industry-packs/<pack>/`、`prisma/packs/<pack>.prisma`）**一律在 orrix-os 分支开发**——行业包是底座插件层资产，随底座主干演进（协议 §2）；
+- 新行业发行版分支必须**从 orrix-os 最新 HEAD 切出**（`git checkout -b <industry>-release origin/orrix-os`），禁止从生产线 Beta 直接切出后再追赶底座；
+- 行业发行版分支受与 Beta 完全相同的 Base-First 约束：A 类先落 orrix-os、发行版分支每周 + 发布前 merge orrix-os、`githooks/pre-push` 对所有非 orrix-os 分支强制登记检查（hook 默认基线即 origin/orrix-os）；
+- 行业发行版创建后**立即**在 base-sync-log.md 登记分支名与切出 SHA；每次 merge 底座后更新水印；启动与发布前跑 `node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD --fail-on-drift` 确认 A 类零落后；
+- 门禁自动化由 postinstall（`scripts/setup-githooks.mjs`）保证：新克隆 `pnpm install` 即自动启用 hooksPath，无 .git 环境静默跳过。
+
 ## Agent skills
 
 ### Issue tracker

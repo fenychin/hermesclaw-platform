@@ -324,3 +324,4 @@
 - ORRIX→生产已落地: audit-action 并入 PACK_RUNTIME_INVOKED("pack.runtime.invoke")；email-consumer.ts 行业文案净化（"询盘分诊"→"需求分诊"，随 orrix-os 净化批次）
 - 门禁: githooks/pre-push + check:sync-log --base origin/orrix-os（Beta 侧）落地；本次提交自身含本登记，门禁自检通过
 - 欠账登记（防再遗忘，单独立项）: ① 知识域 P4 回迁（B4 迁移基线重写）② content-factory 双形态 ADR 裁断（D-B3-03 归包 vs §7.6.4 归底座核心，矛盾未对冲）③ R5 豁免 6 项清偿（W3）
+- 复盘加固（深度复盘审查后追加）: postinstall（scripts/setup-githooks.mjs）自动启用 hooksPath——堵"新克隆未启用 hook → 门禁真空"的洞；divergence 脚本默认基线更新至 V3.00.24.30-Beta；AGENTS.md 增补 §12.10.5 新行业定制业务启动规则（新行业包在 orrix-os 开发、新发行版从 orrix-os 最新 HEAD 切出、启动与发布前跑 divergence --fail-on-drift）
