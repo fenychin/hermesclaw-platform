@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import type { ReactNode } from "react";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 营销工作室 · 底座核心板块
@@ -11,7 +12,7 @@ import type { ReactNode } from "react";
  * 权限：登录用户（工作区 RBAC 由各 API 的 withRBAC 兜底）；未登录由中间件重定向。
  */
 export default async function GrowthLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
+  const session = await safeAuth();
   if (!session?.user) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 px-6 py-24 text-center">

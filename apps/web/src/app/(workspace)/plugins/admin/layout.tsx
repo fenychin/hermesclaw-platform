@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import type { ReactNode } from "react";
 import { ShieldX } from "lucide-react";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 插件市场管理路由守卫
@@ -8,7 +9,7 @@ import { ShieldX } from "lucide-react";
  * —— 侧边栏对非管理员不展示入口，此处为服务端兜底（拦截直接 URL / 历史链接访问）。
  */
 export default async function PluginsAdminLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
+  const session = await safeAuth();
   const isGlobalAdmin = session?.user?.role === "admin";
 
   if (!isGlobalAdmin) {

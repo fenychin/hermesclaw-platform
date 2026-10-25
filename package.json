@@ -30,6 +30,7 @@
     "check:sync-log": "node scripts/check-sync-log.mjs",
     "check:base-data": "node scripts/base-data-agnostic-check.mjs",
     "check:divergence": "node scripts/check-orrix-divergence.mjs",
+    "postinstall": "node scripts/setup-githooks.mjs",
     "packs:generate": "node scripts/packs/generate.mjs",
     "packs:seed": "node scripts/packs/seed.mjs",
     "packs:build": "node scripts/packs/build.mjs",

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { WorkspaceOverlays } from "@/components/layout/workspace-overlays";
 import { Toaster } from "@/components/ui/sonner";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 工作台路由组布局：所有一级模块共享左侧导航外壳
@@ -18,7 +19,7 @@ export default async function WorkspaceLayout({
 }) {
   // 1. 检查 Session，且 user.id 必须是非空字符串（防止 NextAuth session 回调返回 null
   //    后 auth() 仍返回不完整 session 对象，导致 Prisma findUnique where.id=undefined 抛错）
-  const session = await auth();
+  const session = await safeAuth();
   const userId = session?.user?.id;
   if (typeof userId !== "string" || userId.length === 0) {
     redirect("/login");
