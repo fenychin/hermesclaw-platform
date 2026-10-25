@@ -13,6 +13,12 @@ case "$branch" in
   *) BASE=origin/orrix-os ;;
 esac
 
+# 守卫：检出旧分支（无门禁脚本）时跳过，避免误拦历史分支的合法 push
+if [ ! -f scripts/check-sync-log.mjs ]; then
+  echo "[sync-gate] 本分支无 scripts/check-sync-log.mjs（旧分支/无门禁资产），跳过检查"
+  exit 0
+fi
+
 echo "[sync-gate] 检查 A 类共通核同步登记（branch=$branch, base=$BASE）..."
 node scripts/check-sync-log.mjs --base "$BASE"
 status=$?
