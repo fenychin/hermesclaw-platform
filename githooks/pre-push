@@ -1,0 +1,26 @@
+#!/bin/sh
+# ─── 双轨同步门禁（pre-push）─────────────────────────────────────────
+# Base-First 规则（AGENTS.md §12.10）：orrix-os 分支 = A 类共通核唯一开发主干。
+# GitHub 免费版无 Actions，防漂移由本 hook 在 push 前本地强制执行。
+# 启用（每克隆一次性）：git config core.hooksPath githooks
+#
+# 逻辑：当前分支为 orrix-os 时比对 origin/main，其余分支（生产线）比对
+# origin/orrix-os；触碰 A 类共通核而未登记 docs/spec/base-sync-log.md → 拒绝 push。
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+case "$branch" in
+  orrix-os) BASE=origin/main ;;
+  *) BASE=origin/orrix-os ;;
+esac
+
+echo "[sync-gate] 检查 A 类共通核同步登记（branch=$branch, base=$BASE）..."
+node scripts/check-sync-log.mjs --base "$BASE"
+status=$?
+if [ $status -ne 0 ]; then
+  echo ""
+  echo "[sync-gate] ❌ push 被拒：A 类共通核改动未登记同步日志。"
+  echo "[sync-gate] Base-First 规则（AGENTS.md §12.10）：A 类改动应先提交 orrix-os 主干，"
+  echo "[sync-gate] 再 merge 到生产线；确需当前分支直改时，在同一次提交中更新 docs/spec/base-sync-log.md。"
+  exit 1
+fi
+exit 0
