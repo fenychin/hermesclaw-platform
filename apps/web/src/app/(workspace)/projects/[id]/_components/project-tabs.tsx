@@ -15,10 +15,13 @@ import {
   PanelRightOpen,
   PanelRightClose,
   Settings as SettingsIcon,
+  UsersRound,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProjectChat } from "./project-chat";
+import { ProjectRoomChat } from "./project-room-chat";
 import { ProjectContextPanel } from "./project-context-panel";
+import { ProjectMembersBar } from "./project-members-bar";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -455,6 +458,9 @@ function ProjectConversationsSidebar({
         </button>
       </div>
 
+      {/* 2026-10-15 项目多用户协作：项目成员条（历史对话上方，支持添加/移出真人用户与智能体） */}
+      <ProjectMembersBar />
+
       {/* 会话列表 */}
       <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
         <div className="px-2 py-1 flex items-center gap-1.5 mb-1">
@@ -508,7 +514,7 @@ export function ProjectTabs() {
   const { id: projectId } = useParams();
 
   const tabFromUrl = searchParams.get("tab");
-  const activeTab = tabFromUrl === "tasks" ? "tasks" : "chat";
+  const activeTab = tabFromUrl === "tasks" ? "tasks" : tabFromUrl === "room" ? "room" : "chat";
 
   // v3.44 手动收缩按键状态：左侧会话栏与右侧配置栏
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
@@ -593,6 +599,20 @@ export function ProjectTabs() {
             <MessageSquare className="size-3.5" />
             聊天
           </button>
+          {/* 2026-10-18 M1 项目空间 IM 群聊：真人同事 + 智能体 + 外部渠道客户共处一室 */}
+          <button
+            type="button"
+            onClick={() => handleTabChange("room")}
+            className={cn(
+              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
+              activeTab === "room"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <UsersRound className="size-3.5" />
+            群聊
+          </button>
           <button
             type="button"
             onClick={() => handleTabChange("tasks")}
@@ -616,6 +636,9 @@ export function ProjectTabs() {
           <aside className="w-[240px] shrink-0 border-r border-border/40 bg-sidebar flex flex-col h-full overflow-hidden">
             {activeTab === "chat" ? (
               <ProjectConversationsSidebar onNewConversation={handleNewConversation} />
+            ) : activeTab === "room" ? (
+              /* 群聊 Tab：左栏 = 项目成员条（真人+智能体），点击成员名可快速 @ 召唤 */
+              <ProjectMembersBar />
             ) : (
               <TasksTabContent
                 rightCollapsed={rightSidebarCollapsed}
@@ -627,13 +650,17 @@ export function ProjectTabs() {
 
         {/* 中间聊天主视区 */}
         <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-background">
-          <ProjectChat
-            key={chatKey}
-            leftCollapsed={leftSidebarCollapsed}
-            setLeftCollapsed={setLeftSidebarCollapsed}
-            rightCollapsed={rightSidebarCollapsed}
-            setRightCollapsed={setRightSidebarCollapsed}
-          />
+          {activeTab === "room" ? (
+            <ProjectRoomChat />
+          ) : (
+            <ProjectChat
+              key={chatKey}
+              leftCollapsed={leftSidebarCollapsed}
+              setLeftCollapsed={setLeftSidebarCollapsed}
+              rightCollapsed={rightSidebarCollapsed}
+              setRightCollapsed={setRightSidebarCollapsed}
+            />
+          )}
         </main>
 
         {/* 右侧面板：本页归属的动态浏览器打开时折叠「项目上下文」，把空间让给浏览器

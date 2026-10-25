@@ -64,6 +64,8 @@ const DEV_BYPASS_ROUTES = [
   "/api/connectors",
   // OpenClaw 渠道管理：允许开发环境免认证测试（生产环境由 Gateway token 保护）
   "/api/openclaw",
+  // AI 智能客服（2026-10-18 M3）：dev 模拟外部渠道客户消息入站（生产 403）
+  "/api/dev/im",
   // M12 §L.14：Runtime 租约 / 终止审批 / 实例事件 — dev 模式免认证（与 /api/connectors 同等待遇）
   "/api/runtime/leases",
   "/api/runtime/instances",
@@ -244,11 +246,13 @@ function buildCspHeader(nonce: string): string {
   return [
     "default-src 'self'",
     // 生产：nonce + strict-dynamic 替代 unsafe-inline
-    // 开发：保留 'unsafe-inline' + 'unsafe-eval'（Turbopack HMR 与 next/dynamic chunk 加载兼容性）
-    //   —— Turbopack dev 模式通过 <script> 注入 chunk，strict-dynamic 信任传递在某些 Chrome
-    //      版本下会让 import() Promise 永久 pending，导致 MarkdownRenderer 卡在 "渲染中…"。
-    //      dev 模式额外允许 unsafe-inline 确保 chunk 加载稳定。
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com${isDev ? " 'unsafe-eval' 'unsafe-inline'" : ""}`,
+    // 开发：完全不使用 nonce / strict-dynamic —— CSP3 规范下「存在 nonce 时 'unsafe-inline'
+    //   被忽略」，且 middleware 未把 nonce 透传到 request headers（Next 无法给自身内联
+    //   引导脚本打 nonce），曾导致 dev 整页水合死亡（页面可渲染但全部交互失效，
+    //   如「新建连接器」模板选不动）。dev 用纯 unsafe-inline + unsafe-eval 兜底。
+    `script-src ${isDev
+      ? "'self' 'unsafe-eval' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com"
+      : `'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com`}`,
     // D-P2-7 修复：style-src 收紧
     // —— Next.js styled-jsx + CSS-in-JS 依赖 'unsafe-inline'，完全移除会破坏样式
     // —— 生产环境添加 'unsafe-hashes' + report-uri 监控真实违规，为 MVP+2 完全 nonce 化收集数据

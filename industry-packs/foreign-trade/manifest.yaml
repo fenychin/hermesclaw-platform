@@ -3,16 +3,25 @@
 packId: foreign-trade
 id: foreign-trade
 name: 外贸行业包
-version: 1.2.0
+version: 1.3.0
+packType: industry-pack
+gics:
+  sector: "Industrials"
+  sectorName: "工业"
+  industryGroup: "Trading Companies & Distributors"
+  vertical: "外贸"
 industry: foreign-trade
 description: 外贸行业数字化协同操作系统行业包，提供外贸专属智能体模板及询盘跟进工作流。
 author: HermesClaw Team
 compatibleHermesApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
+compatibleOsVersion:
+  min: "1.0.0"
+  max: "1.9.9"
 compatibleRuntimeApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
 directories:
   agents: true
   workflows: true
@@ -89,6 +98,59 @@ criticalActionTypes:
   - trade.send-quotation
   - trade.sign-contract
 
+# ── 通用 pack-runtime 操作白名单（B3.1，IndustryManifest v1.4.0）──
+# 宿主唯一调用入口：/api/pack-runtime/foreign-trade/<operation>
+# 未在此声明的 operation 一律拒绝（fail-closed）。
+operations:
+  - operation: inquiry.list
+    method: GET
+    description: 询盘列表（分页/筛选）
+    automationLevel: L1
+    riskLevel: low
+  - operation: inquiry.create
+    method: POST
+    description: 创建询盘并触发分级工作流
+    automationLevel: L2
+    riskLevel: low
+  - operation: quotation.list
+    method: GET
+    description: 报价单列表
+    automationLevel: L1
+    riskLevel: low
+  - operation: exchangeRate.list
+    method: GET
+    description: 汇率列表
+    automationLevel: L1
+    riskLevel: low
+
+# 包强 schema 表声明（B3.1）：安装器据此在 pack_foreign_trade schema 下建表。
+# 所有表强制 workspaceId；禁止外键指向底座表。
+schemaDeclarations:
+  - table: inquiries
+    columns:
+      - { name: workspaceId, type: String }
+      - { name: fromCountry, type: String }
+      - { name: countryFlag, type: String }
+      - { name: companyName, type: String }
+      - { name: summary, type: String }
+      - { name: priority, type: String }
+      - { name: channel, type: String }
+      - { name: receivedAt, type: DateTime }
+      - { name: replied, type: Boolean }
+  - table: quotations
+    columns:
+      - { name: workspaceId, type: String }
+      - { name: projectId, type: String }
+      - { name: totalAmount, type: String }
+      - { name: currency, type: String }
+      - { name: status, type: String }
+  - table: exchange_rates
+    columns:
+      - { name: workspaceId, type: String }
+      - { name: pair, type: String }
+      - { name: value, type: Float }
+      - { name: change24h, type: Float }
+
 # src/ 运行时模块契约声明（Phase 6 P6-4，IndustryManifest 契约 v1.1.0）
 # Hermes 控制平面经能力缝动态 import 调用以下模块，
 # 模块别名约定：@<packId>/<module> → industry-packs/<packId>/src/<module>.ts。
@@ -125,7 +187,7 @@ languages:
 status: active
 createdAt: "2026-06-15T00:00:00Z"
 updatedAt: "2026-07-03T00:00:00Z"
-version_field: "1.2.0"
+version_field: "1.3.0"
 migrationRules:
   - fromVersion: "0.9.0"
     toVersion: "1.0.0"
@@ -142,3 +204,8 @@ migrationRules:
     description: "新增企业情报研究工作流与三个联网搜索 skill（官网发现 / 企业情报 / 社媒足迹）"
     breaking: false
     rollbackStrategy: "移除新 skill 与 workflow 注册即可"
+  - fromVersion: "1.2.0"
+    toVersion: "1.3.0"
+    description: "ORRIX OS B3.1：新增 compatibleOsVersion、pack-runtime operations 与 schemaDeclarations；询盘/报价/汇率改由包独立 schema（pack_foreign_trade）承载"
+    breaking: false
+    rollbackStrategy: "保留底座旧表与旧路由一个版本周期；回滚时切回 compatibleHermesApi 单读与旧 API 路由"

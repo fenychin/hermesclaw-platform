@@ -34,6 +34,7 @@ import { SafeExternalLink } from "@/components/common/external-link-guard";
 
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
+import { InlineApprovalCard } from "@/components/approvals/InlineApprovalCard";
 import {
   AuditTraceId,
   PolicySnapshotVersion,
@@ -2304,6 +2305,13 @@ export default function ConnectorsPage() {
   >("all");
   const [showConnected, setShowConnected] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // 2026-10-17 审批流简化：L3 新建连接器后弹窗内就地审批（零跳转闭环）——
+  // 批准 → 自动激活 → 直开凭据配置抽屉；拒绝 → 提示可删除重建
+  const [inlineApproval, setInlineApproval] = useState<{
+    checkpointId: string;
+    connectorId: string;
+    connectorName: string;
+  } | null>(null);
   const [drawerConnector, setDrawerConnector] = useState<Connector | null>(
     null,
   );
@@ -2641,36 +2649,104 @@ export default function ConnectorsPage() {
           <CreateConnectorModal
             onClose={() => setShowCreateModal(false)}
             templates={connectorTemplates}
-            onCreated={async ({ connector, approvalCheckpointId }) => {
+            onCreated={async ({ connector, approvalCheckpointId, automationLevel }) => {
               setShowCreateModal(false);
               queryClient.invalidateQueries({
                 queryKey: ["brain-connectors"],
               });
 
+              if (approvalCheckpointId && automationLevel === "L3") {
+                // 2026-10-17 审批流简化：L3 就地审批闭环 —— 不再整页跳审批中心，
+                // 弹窗内直接批准（复用 decide 状态机 + 二次确认），批准后自动激活并
+                // 打开凭据配置抽屉，全程零页面切换
+                setInlineApproval({
+                  checkpointId: approvalCheckpointId,
+                  connectorId: connector.id,
+                  connectorName: connector.name,
+                });
+                return;
+              }
               if (approvalCheckpointId) {
-                // R-02 修复（2026-07-19）：L3/L4 跳转审批中心
-                //   审批通过后审批中心回跳 ?approved=...&connector=...，
-                //   本页 useEffect 自动 PATCH 激活（已有逻辑，无需新增）
+                // L4：审批通道不放行（AGENTS.md §4.7），跳审批中心带回流参数处理上下文
                 const url = `/approvals?checkpoint=${encodeURIComponent(
                   approvalCheckpointId,
-                )}&connector=${encodeURIComponent(connector.id)}`;
+                )}&returnTo=${encodeURIComponent("/brain/connectors")}`;
                 router.push(url);
-              } else {
-                // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
-                // 2026-10-05：POST 返回的是裸行（缺 envVars/applyUrl/registryType 等
-                // config 派生字段），用富化后的最新数据开抽屉，否则凭据表单不渲染
-                const list = await apiClient
-                  .getBrainConnectors()
-                  .catch(() => null);
-                const enriched =
-                  (list?.connectors?.find(
-                    (c: any) => c.id === connector.id,
-                  ) as Connector | undefined) ?? connector;
-                setDrawerConnector(enriched);
-                setDrawerInitialTab("config");
+                return;
               }
+              // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
+              // 2026-10-05：POST 返回的是裸行（缺 envVars/applyUrl/registryType 等
+              // config 派生字段），用富化后的最新数据开抽屉，否则凭据表单不渲染
+              const list = await apiClient
+                .getBrainConnectors()
+                .catch(() => null);
+              const enriched =
+                (list?.connectors?.find(
+                  (c: any) => c.id === connector.id,
+                ) as Connector | undefined) ?? connector;
+              setDrawerConnector(enriched);
+              setDrawerInitialTab("config");
             }}
           />
+        )}
+
+        {/* L3 连接器就地审批弹层（2026-10-17 零跳转闭环） */}
+        {inlineApproval && (
+          <>
+            <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setInlineApproval(null)} />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <div className="bg-card border-border w-full max-w-md rounded-lg border shadow-lg pointer-events-auto animate-in zoom-in-95 duration-150 p-5 space-y-4">
+                <div>
+                  <h2 className="text-foreground text-base font-semibold">
+                    「{inlineApproval.connectorName}」待审批激活
+                  </h2>
+                  <p className="text-hint text-[11px] mt-1 leading-relaxed">
+                    L3 连接器创建成功，批准后自动激活并进入凭据配置；拒绝可稍后删除重建。
+                  </p>
+                </div>
+                <InlineApprovalCard
+                  checkpointId={inlineApproval.checkpointId}
+                  returnTo="/brain/connectors"
+                  onDecided={async (decision) => {
+                    if (decision === "rejected") {
+                      toast.info("已拒绝激活", {
+                        description: "连接器保留在列表中，可删除后重建或重新发起审批。",
+                      });
+                      setInlineApproval(null);
+                      return;
+                    }
+                    // 批准 → 自动激活（与 ?approved= 回跳链路同一 PATCH）→ 直开配置抽屉
+                    const { checkpointId, connectorId } = inlineApproval;
+                    setInlineApproval(null);
+                    toast.loading("审批通过，正在激活连接器…", { id: "activate-connector" });
+                    try {
+                      await apiClient.toggleBrainConnector(connectorId, "connected", checkpointId);
+                      toast.success("连接器已激活（审批通过 → 状态变更已闭环）", { id: "activate-connector" });
+                      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+                      const list = await apiClient.getBrainConnectors().catch(() => null);
+                      const enriched =
+                        (list?.connectors?.find((c: any) => c.id === connectorId) as Connector | undefined) ?? null;
+                      if (enriched) {
+                        setDrawerConnector(enriched);
+                        setDrawerInitialTab("config");
+                      }
+                    } catch (err) {
+                      toast.error(err instanceof Error ? `激活失败：${err.message}` : "激活失败", { id: "activate-connector" });
+                    }
+                  }}
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setInlineApproval(null)}
+                    className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    稍后处理（审批中心可见）
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </PageTransition>

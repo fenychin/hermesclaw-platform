@@ -9,6 +9,10 @@ import { describe, it, expect } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 import { CTASection } from "@/components/marketing/CTASection"
+import { BRAND } from "@/lib/branding"
+
+/** 与 CTASection 同规则派生统计块短版本号：V3.00.24.00-Beta → V3.00 */
+const SHORT_VERSION = `V${BRAND.displayVersion.replace(/^V/, "").split(".").slice(0, 2).join(".")}`
 
 describe("CTASection", () => {
   it("renders invite notice + application form (apply-and-review flow)", () => {
@@ -35,7 +39,7 @@ describe("CTASection", () => {
     expect(screen.getByText("4+")).toBeInTheDocument()
     expect(screen.getByText("20+")).toBeInTheDocument()
     expect(screen.getByText("100%")).toBeInTheDocument()
-    expect(screen.getByText("V2.20")).toBeInTheDocument()
+    expect(screen.getByText(SHORT_VERSION)).toBeInTheDocument()
   })
 
   it("section anchor id remains #cta for nav scroll target", () => {

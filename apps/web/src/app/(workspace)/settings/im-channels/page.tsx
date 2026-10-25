@@ -379,6 +379,13 @@ function ChannelUpsertDialog({
             </div>
           ))}
 
+          {channel === "telegram" && (
+            <p className="text-[10px] text-hint leading-relaxed">
+              保存时系统会自动校验 Token 并向 Telegram 注册本站回调地址（无需手动
+              setWebhook）。要求服务器可访问 api.telegram.org 且本站为公网 HTTPS 地址。
+            </p>
+          )}
+
           {isIMChannel && (
             <p className="text-[10px] text-hint leading-relaxed">
               保存后将进入扫码授权（用{CHANNEL_LABELS[channel]} App 扫码绑定任务通知推送），一站式完成接入。

@@ -35,6 +35,11 @@ describe("Zoho 统一回调路径 — 单一来源", () => {
   });
 
   it("[长期红线] ZOHO_OAUTH_REDIRECT_URI 显式覆盖优先于 origin 派生（.env.example 文档化契约）", () => {
+    // 环境封闭性修复：getZohoRedirectUri 经 getZohoOAuthConfig 读覆盖值，
+    // 而后者在 CLIENT_ID/SECRET 缺失时直接返回 null（覆盖被短路）——
+    // 无 Zoho 凭据的本地/CI 环境必须一并 stub，否则本用例环境依赖性失败。
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "test-client-id");
+    vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "test-client-secret");
     vi.stubEnv("ZOHO_OAUTH_REDIRECT_URI", "https://pin.example.com/api/connectors/zoho-oauth/callback");
     expect(getZohoRedirectUri("http://localhost:3000", "conn-x")).toBe(
       "https://pin.example.com/api/connectors/zoho-oauth/callback",

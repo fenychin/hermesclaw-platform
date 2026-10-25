@@ -116,8 +116,8 @@ describe("getApiModelId 逻辑", () => {
     expect(getApiModelId("deepseek-v4-pro")).toBe("deepseek-v4-pro");
   });
 
-  it("DeepSeek V4 Flash 解析为 deepseek-v4-flash-vision-exp", () => {
-    expect(getApiModelId("deepseek-v4-flash")).toBe("deepseek-v4-flash-vision-exp");
+  it("DeepSeek V4 Flash 解析为 deepseek-flash", () => {
+    expect(getApiModelId("deepseek-flash")).toBe("deepseek-flash");
   });
 
   it("Kimi K3 解析为 kimi-k3", () => {

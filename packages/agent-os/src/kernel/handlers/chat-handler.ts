@@ -497,14 +497,15 @@ const SSE_HEADERS = {
  *
  * 2026-08-27：四家国内 Provider 官方 API 新版模型（1M 上下文）：
  *   - deepseek-v4-pro   → deepseek-v4-pro
- *   - deepseek-v4-flash → deepseek-v4-flash-vision-exp（多模态，对话默认）
+ *   - deepseek-flash → deepseek-flash（多模态，对话默认；2026-10-19 官方统一名，旧名 deepseek-v4-flash-vision-exp 已归一到此）
  *   - glm-5.3 / glm-5.3-flash → 原样透传（zai）
  *   - kimi-k3 → kimi-k3（moonshot，端点只接受小写，大写 K3 会 404）
  *   - minimax-m3 → MiniMax-M3（MiniMax 多模态模型，支持图片/视频理解）
  *   - claude-* → 保持原样（Anthropic API 接受这些名称）
  * 本函数对真实 API 模型名幂等（再次传入不会二次改写）。
- * 注意：DeepSeek 端点只接受小写官方 ID（deepseek-v4-pro / deepseek-v4-flash /
- *       deepseek-v4-flash-vision-exp）；产品展示名与大小写/版本后缀名（如
+ * 注意：DeepSeek 端点只接受小写官方 ID（deepseek-flash / deepseek-v4-pro）；
+ *       2026-10-19 官方统一命名为 deepseek-flash（旧名 deepseek-v4-flash-vision-exp
+ *       成为兼容别名）。产品展示名与大小写/版本后缀名（如
  *       DeepSeek-V4-Pro-0813）均会在端点触发 400 Invalid Model。
  */
 function resolveClientModelId(
@@ -524,11 +525,12 @@ function resolveClientModelId(
     return { provider: "minimax", model: apiModel };
   }
 
-  // DeepSeek 系列（真实 API 名幂等：deepseek-v4-pro / deepseek-v4-flash-vision-exp 直接透传）
+  // DeepSeek 系列（真实 API 名幂等：deepseek-flash / deepseek-v4-pro 直接透传）
   if (lower.includes("deepseek")) {
-    // 前端展示名 deepseek-v4-flash / deepseek-v4-pro → 2026-08-27 官方小写 API 实际名
+    // 2026-10-19 官方统一命名 deepseek-flash；统一前旧名 deepseek-v4-flash(-vision-exp)
+    // （DB 存量默认值 / 旧客户端请求）仍归一到 deepseek-flash，避免误路由到 pro
     const apiModel = lower.startsWith("deepseek-v4-flash")
-      ? "deepseek-v4-flash-vision-exp"
+      ? "deepseek-flash"
       : lower.startsWith("deepseek-v4")
         ? "deepseek-v4-pro"
         : modelId;
@@ -1630,7 +1632,7 @@ export async function executeChatStream(
 
           providerDegraded = true;
           routing.provider = "deepseek" as typeof routing.provider;
-          routing.model = "deepseek-v4-flash-vision-exp";
+          routing.model = "deepseek-flash";
           routing.reason += "；MiniMax 降级到 DeepSeek（纯文本模式）";
 
           // Phase 3：用户消息可能含 image_url parts，DeepSeek 纯文本模型无法消费，

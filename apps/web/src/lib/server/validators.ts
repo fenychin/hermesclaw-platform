@@ -179,6 +179,9 @@ export const ConversationMessageSchema = z.object({
   taskId: z.string().max(100).optional().nullable(),
   workflowRunId: z.string().max(100).optional().nullable(),
   traceId: z.string().max(120).optional().nullable(),
+  // 2026-10-15 项目多用户协作：assistant 消息可携带智能体归属（服务端校验归属 workspace 后落库；
+  // user 消息的 senderUserId 由服务端从会话上下文派生，不信任客户端）
+  senderAgentId: z.string().max(100).optional().nullable(),
 });
 
 // ==============================

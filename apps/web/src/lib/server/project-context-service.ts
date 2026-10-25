@@ -1,3 +1,4 @@
+import { AuditAction } from "@orrix/agent-os/event-contracts"
 /**
  * Project Context Service — 项目空间治理对象 CRUD
  *
@@ -99,7 +100,7 @@ export async function updateProjectInstruction(
 
   void writeAuditLog({
     actor,
-    action: "project.context.updated",
+    action: AuditAction.PROJECT_CONTEXT_UPDATED,
     targetType: "project",
     targetId: projectId,
     detail: `更新项目指令（${content.length} 字符）`,
@@ -156,7 +157,7 @@ export async function addProjectFile(
 
   void writeAuditLog({
     actor,
-    action: "project.file.added",
+    action: AuditAction.PROJECT_FILE_ADDED,
     targetType: "file",
     targetId: file.id,
     detail: `添加项目文件: ${data.name}`,
@@ -186,7 +187,7 @@ export async function removeProjectFile(fileId: string, projectId: string, works
 
   void writeAuditLog({
     actor,
-    action: "project.file.removed",
+    action: AuditAction.PROJECT_FILE_REMOVED,
     targetType: "file",
     targetId: fileId,
     detail: `移除项目文件`,
@@ -344,7 +345,7 @@ export async function addProjectSkillBinding(
     // 失败回滚 + 审计
     await writeAuditLog({
       actor,
-      action: "skill.binding.rollback",
+      action: AuditAction.SKILL_BINDING_ROLLBACK,
       targetType: "project_skill_binding",
       targetId: bindingId,
       detail: `Project Skill 绑定失败，已回滚 (project: ${projectId}, skill: ${skillId})`,
@@ -367,7 +368,7 @@ export async function addProjectSkillBinding(
   // 5. 写审计日志 project.skill.bound
   await writeAuditLog({
     actor,
-    action: "project.skill.bound",
+    action: AuditAction.PROJECT_SKILL_BOUND,
     targetType: "skill",
     targetId: skillId,
     detail: `绑定技能到项目「${project.name}」: ${skill.name}${
@@ -440,7 +441,7 @@ export async function removeProjectSkillBinding(
 
   await writeAuditLog({
     actor,
-    action: "project.skill.unbound",
+    action: AuditAction.PROJECT_SKILL_UNBOUND,
     targetType: "skill",
     targetId: bindingId,
     detail: `解绑项目技能 (project: ${projectId}, skill: ${binding.skillId})`,
@@ -587,7 +588,7 @@ export async function addProjectConnector(
 
   void writeAuditLog({
     actor,
-    action: "project.connector.added",
+    action: AuditAction.PROJECT_CONNECTOR_ADDED,
     targetType: "connector",
     targetId: connector.id,
     detail: `添加优先连接: ${data.title}`,
@@ -634,7 +635,7 @@ export async function removeProjectConnector(
 
   void writeAuditLog({
     actor,
-    action: "project.connector.removed",
+    action: AuditAction.PROJECT_CONNECTOR_REMOVED,
     targetType: "connector",
     targetId: connectorId,
     detail: `移除优先连接: ${link.title}`,

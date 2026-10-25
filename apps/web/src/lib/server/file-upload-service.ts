@@ -9,6 +9,7 @@ import { actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/serv
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { extractFileText } from "@/lib/server/extract-file-text"
 import { isRecognizableImage, recognizeUploadedImage } from "@/lib/server/vision-recognition-service"
+import { ingestFileRecordToKnowledge } from "@/lib/server/knowledge/file-bridge"
 import { logger } from "@/lib/logger"
 
 // S-R4 修复（2026-08-29）：剔除 .svg / .html / .htm 白名单。
@@ -157,6 +158,20 @@ export async function uploadFile(
         await prisma.fileRecord.update({ where: { id: fileId }, data: { parseStatus: "failed", parseSummary: "文本提取异常" } }).catch(() => {})
       }
       }
+    }
+
+    // P1 知识库自动入库：解析成功的文件异步 ingest 为知识资产（媒体类由桥接器内部过滤）。
+    // fire-and-forget：状态机经 FileRecord.vectorIndexStatus 回写，不阻塞上传响应。
+    if (finalParseStatus === "parsed" && extractedResult?.ok && extractedResult.content) {
+      void ingestFileRecordToKnowledge({
+        workspaceId,
+        fileId,
+        fileName: file.name,
+        mimeType: file.type || "application/octet-stream",
+        fileCategory: category,
+        parseContent: extractedResult.content,
+        operatedBy: actor,
+      })
     }
 
     return {

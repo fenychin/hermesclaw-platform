@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ConversationProjectionRenderer } from "@/components/conversation/conversation-blocks-renderer";
+import { ChartRichContent, hasChartBlocks } from "@/components/pages/new/chart-block";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
 import { TaskExecutionPanel } from "@/components/pages/new/task-execution-panel";
 import { ReasoningChainPanel } from "@/components/pages/new/reasoning-chain-panel";
@@ -331,6 +332,8 @@ interface ConversationAreaProps {
   deepResearchLive?: import("@/hooks/use-deep-research-stream").DeepResearchLiveState;
   /** 停止深度研究（实时过程卡片上的取消按钮） */
   onCancelDeepResearch?: () => void;
+  /** 当前登录用户 ID（2026-10-15 项目多用户协作：他人消息显示发送者名） */
+  currentUserId?: string | null;
 }
 
 /**
@@ -383,6 +386,8 @@ interface LegacyMessageRowProps {
   conversationId: string | null;
   /** 最近一条用户消息内容（AgentSpec 需求背景；父级派生，避免把整个 messages 数组传入行） */
   latestUserContent: string;
+  /** 当前登录用户 ID（2026-10-15 项目多用户协作：他人消息显示发送者名，自己的不显示） */
+  currentUserId?: string | null;
   onEditMessage?: (content: string) => void;
   onActivateAgent?: (spec: AgentSpec, requirement: string) => Promise<void>;
   onUpgradeToDeepResearch?: (query: string, taskId?: string | null) => void;
@@ -403,6 +408,10 @@ function legacyMessageRowPropsEqual(prev: LegacyMessageRowProps, next: LegacyMes
     prev.message.taskId === next.message.taskId &&
     prev.message.workflowRunId === next.message.workflowRunId &&
     prev.message.traceId === next.message.traceId &&
+    prev.message.senderUserId === next.message.senderUserId &&
+    prev.message.senderAgentId === next.message.senderAgentId &&
+    prev.message.senderName === next.message.senderName &&
+    prev.currentUserId === next.currentUserId &&
     prev.isStreaming === next.isStreaming &&
     prev.conversationId === next.conversationId &&
     prev.latestUserContent === next.latestUserContent &&
@@ -419,6 +428,7 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
   isStreaming,
   conversationId,
   latestUserContent,
+  currentUserId,
   onEditMessage,
   onActivateAgent,
   onUpgradeToDeepResearch,
@@ -429,6 +439,10 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
   const isUser = msg.role === "user";
   const msgTrace = msg.trace as ExecutionTrace | undefined;
   const content = msg.content;
+  // 2026-10-15 项目多用户协作：他人用户消息显示发送者名；assistant 消息显示智能体名
+  const isOtherUser = isUser && !!msg.senderUserId && !!currentUserId && msg.senderUserId !== currentUserId;
+  const otherUserName = isOtherUser ? (msg.senderName || "项目成员") : null;
+  const agentSenderName = !isUser && msg.senderAgentId ? (msg.senderName || "智能体") : null;
 
   // ── PERF：以 content 为键缓存重型解析（仅普通 assistant 消息会命中 marker）──
   const reportV2 = useMemo(() => {
@@ -516,21 +530,27 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
     >
       {isUser ? (
         // 用户消息：右对齐灰色气泡 + 左侧 hover 操作键
-        <div className="flex items-start gap-2 max-w-[85%] group">
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mt-1 shrink-0">
-            {onEditMessage && (
-              <button
-                onClick={() => onEditMessage(msg.content)}
-                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
-                title="编辑消息"
-              >
-                <Pencil className="size-3" />
-              </button>
-            )}
-            <CopyButton content={msg.content} />
-          </div>
-          <div className="rounded-lg bg-accent px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap">
-            {msg.content || "…"}
+        // 2026-10-15 项目多用户协作：他人消息在气泡上方显示发送者名
+        <div className="flex flex-col items-end max-w-[85%] group">
+          {otherUserName && (
+            <span className="text-[10px] text-muted-foreground mb-1 mr-1 select-none">{otherUserName}</span>
+          )}
+          <div className="flex items-start gap-2">
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mt-1 shrink-0">
+              {onEditMessage && (
+                <button
+                  onClick={() => onEditMessage(msg.content)}
+                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
+                  title="编辑消息"
+                >
+                  <Pencil className="size-3" />
+                </button>
+              )}
+              <CopyButton content={msg.content} />
+            </div>
+            <div className="rounded-lg bg-accent px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap">
+              {msg.content || "…"}
+            </div>
           </div>
         </div>
       ) : msg.contentType === "delivery-report" ? (
@@ -584,14 +604,28 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
         // DOM 顺序：答案正文 → traceId Tooltip → ReasoningTracePanel
         // 先结果后论证：答案必须在最上方，trace 折叠区在答案之下
         <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words relative group/ai">
+          {/* 2026-10-15 项目多用户协作：assistant 消息携带智能体归属时显示发送者徽标 */}
+          {agentSenderName && (
+            <div className="flex items-center gap-1.5 select-none">
+              <span className="size-4 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
+                <Bot className="size-2.5" />
+              </span>
+              <span className="text-[10px] text-muted-foreground font-medium">{agentSenderName}</span>
+            </div>
+          )}
           {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
           <div data-testid="ai-message-content" data-message-id={msg.id} className="relative">
             {msg.content ? (
-              <ConversationProjectionRenderer
-                conversationId={conversationId}
-                messageId={msg.id}
-                fallbackContent={msg.content}
-              />
+              hasChartBlocks(msg.content) ? (
+                // 2026-10-16 报告富媒体化：含 ```chart 指令块的消息分段渲染（文本 Markdown + recharts 图表）
+                <ChartRichContent content={msg.content} />
+              ) : (
+                <ConversationProjectionRenderer
+                  conversationId={conversationId}
+                  messageId={msg.id}
+                  fallbackContent={msg.content}
+                />
+              )
             ) : (
               <div className="text-muted-foreground animate-pulse">…</div>
             )}
@@ -790,6 +824,7 @@ export function ConversationArea({
   onGeneratePpt,
   deepResearchLive,
   onCancelDeepResearch,
+  currentUserId,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
@@ -1229,6 +1264,7 @@ export function ConversationArea({
                     isStreaming={isStreaming}
                     conversationId={conversationId}
                     latestUserContent={latestUserContent}
+                    currentUserId={currentUserId}
                     onEditMessage={onEditMessage ? handleEditMessage : undefined}
                     onActivateAgent={onActivateAgent ? handleActivateAgent : undefined}
                     onUpgradeToDeepResearch={
@@ -1246,6 +1282,7 @@ export function ConversationArea({
                   isStreaming={isStreaming}
                   conversationId={conversationId}
                   latestUserContent={latestUserContent}
+                  currentUserId={currentUserId}
                   onEditMessage={onEditMessage ? handleEditMessage : undefined}
                   onActivateAgent={onActivateAgent ? handleActivateAgent : undefined}
                   onUpgradeToDeepResearch={

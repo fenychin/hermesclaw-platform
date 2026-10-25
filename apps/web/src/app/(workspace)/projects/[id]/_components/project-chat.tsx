@@ -9,6 +9,7 @@ import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
+import { ProjectDiscussionBar } from "./project-discussion-bar";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import {
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
+import { useSession } from "next-auth/react";
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -81,6 +83,9 @@ function ProjectChatInner({
   // P1-8：instruction/files 不再在前端构造 projectContext，由后端 Context Broker 注入
   // 仅解构 skills/connections 用于 enhancedSystemPrompt 的技能清单与 user message 末尾 URL 追加
   const { skills, connections } = context;
+  // 2026-10-15 项目多用户协作：当前用户 ID（他人消息显示发送者名）
+  const { data: session } = useSession();
+  const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? null;
 
   const {
     messages,
@@ -96,7 +101,31 @@ function ProjectChatInner({
     currentTrace,
     addAssistantMessage,
     addUserMessage,
+    appendExternalMessages,
+    revealMessage,
   } = useChat();
+
+  // 2026-10-15 多 Agent 群聊讨论：轮询增量合并讨论发言。
+  // 流式展示（第三反馈）：智能体发言与总结以打字机效果逐字展开；发起人话题消息即时显示。
+  const handleAppendDiscussionMessages = useCallback(
+    (msgs: Parameters<typeof appendExternalMessages>[0]) => {
+      const instant = msgs.filter((m) => m.role === "user");
+      const streaming = msgs.filter((m) => m.role !== "user");
+      if (instant.length) appendExternalMessages(instant);
+      for (const m of streaming) {
+        revealMessage({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          createdAt: m.createdAt,
+          senderUserId: m.senderUserId,
+          senderAgentId: m.senderAgentId,
+          senderName: m.senderName,
+        });
+      }
+    },
+    [appendExternalMessages, revealMessage],
+  );
 
   // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
   // owner="project"：浏览器会话归属项目空间页面，不占用主对话框（chat）的浏览器状态
@@ -423,6 +452,9 @@ function ProjectChatInner({
         )}
       </div>
 
+      {/* 2026-10-15 多 Agent 群聊讨论：发起/状态横幅（发言经轮询合并进下方聊天流） */}
+      <ProjectDiscussionBar onAppendMessages={handleAppendDiscussionMessages} />
+
       {/* 对话历史 — 移除内部滚动，改为由外层容器滚动 */}
       {hasMessages && (
         <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
@@ -439,6 +471,7 @@ function ProjectChatInner({
               deepResearchLive={deepResearchLive}
               onCancelDeepResearch={cancelResearchStream}
               onGeneratePpt={handleGeneratePpt}
+              currentUserId={currentUserId}
             />
           </div>
         </div>

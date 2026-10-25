@@ -42,6 +42,7 @@ import { evaluateOutput } from "@/lib/server/context-security/output-dlp-gate";
 import { auditContextCapsuleConsumeRejected } from "@/lib/server/context-security/audit-recorder";
 import type { ContextRequest } from "@orrix/agent-os/event-contracts";
 import { projectContextDispatcher } from "@/lib/server/project-context-dispatcher";
+import { resolveProjectAccess } from "@/lib/server/project-access";
 import { parseJsonField } from "@/lib/api-utils";
 import { routeDualSpeed } from "@/lib/server/chat/dual-speed-router";
 import { runSlowLanePipeline } from "@/lib/server/chat/slow-lane-pipeline";
@@ -479,17 +480,17 @@ export async function handleChatPost(
     // 修复前：任意登录用户可传入其他 workspace 的 projectId，导致他人项目的
     //   指令全文/文件内容/技能清单/优先链接经 Context Capsule 注入攻击者对话（跨工作区数据泄露）。
     // 修复后：findFirst 校验 id + workspaceId + deletedAt，失败返回 404 并写安全审计。
-    const project = await prisma.project.findFirst({
-      where: { id: p.projectId, workspaceId: ctx.workspaceId, deletedAt: null },
-      select: { id: true },
-    });
-    if (!project) {
+    // 2026-10-15 项目多用户协作升级：workspace 校验之上叠加项目成员门禁——
+    //   非项目成员（workspace MEMBER/VIEWER）传入同租户他人项目 id 一并拒绝，
+    //   防止项目指令/文件经 Context Capsule 泄露给未授权同事（workspace ADMIN/OWNER 豁免）。
+    const projectAccess = await resolveProjectAccess(ctx, p.projectId);
+    if (!projectAccess.ok) {
       await writeAuditLog({
-        actor: await actorFromSession(), action: "chat.project.access_denied", targetType: "project", targetId: p.projectId,
-        detail: `跨工作区项目上下文访问被拒绝: projectId=${p.projectId} 不属于 workspace=${ctx.workspaceId}`,
+        actor: await actorFromSession(), action: AuditAction.CHAT_PROJECT_ACCESS_DENIED, targetType: "project", targetId: p.projectId,
+        detail: `项目上下文访问被拒绝: projectId=${p.projectId} 对用户不可达（status=${projectAccess.status}，workspace=${ctx.workspaceId}）`,
         riskLevel: "high", workspaceId: ctx.workspaceId,
         workflowRunId: resolvedWorkflowRunId, traceId,
-        contextSnapshot: { requestedProjectId: p.projectId, taskId: resolvedTaskId, errorKind: "project_ownership_mismatch" },
+        contextSnapshot: { requestedProjectId: p.projectId, taskId: resolvedTaskId, errorKind: projectAccess.status === 404 ? "project_ownership_mismatch" : "project_membership_denied" },
       }).catch((err) => { logger.error("[chat/route] project.access_denied audit 失败", { projectId: p.projectId, error: err instanceof Error ? err.message : String(err) }); });
       return Response.json({ ok: false, error: { message: "项目不存在", code: "PROJECT_NOT_FOUND" }, traceId }, { status: 404 });
     }
@@ -505,18 +506,37 @@ export async function handleChatPost(
           { resourceType: "document", query: "project_files" },
           { resourceType: "knowledge_item", query: "project_skills" },
           { resourceType: "record", query: "priority_links" },
+          // P2 双线融合：企业知识中心 active 快照经受控注入（ACL 先行，空库短路）
+          { resourceType: "knowledge_item", query: "knowledge_base" },
         ],
       });
 
       void writeAuditLog({
-        actor: await actorFromSession(), action: "project.context.injected", targetType: "project", targetId: p.projectId,
+        actor: await actorFromSession(), action: AuditAction.PROJECT_CONTEXT_INJECTED, targetType: "project", targetId: p.projectId,
         detail: `项目上下文经 Context Broker 受控路径注入 LLM（capsuleId=${resolvedCapsuleId.slice(0, 16)}…）`,
         riskLevel: "medium", workspaceId: ctx.workspaceId, workflowRunId: resolvedWorkflowRunId, traceId,
-        contextSnapshot: { capsuleId: resolvedCapsuleId, taskId: resolvedTaskId, projectId: p.projectId, injectionPath: "context-broker", retriever: "projectContextDispatcher", selectors: ["instruction", "files", "skills", "priority_links"] },
+        contextSnapshot: { capsuleId: resolvedCapsuleId, taskId: resolvedTaskId, projectId: p.projectId, injectionPath: "context-broker", retriever: "projectContextDispatcher", selectors: ["instruction", "files", "skills", "priority_links", "knowledge_base"] },
       }).catch((err) => { logger.error("[chat/route] project.context.injected audit 失败", { projectId: p.projectId, capsuleId: resolvedCapsuleId, error: err instanceof Error ? err.message : String(err) }); });
     } catch (err) {
       logger.warn("[chat/route] buildCapsuleForChat 失败（Fail Closed）", { projectId: p.projectId, taskId: resolvedTaskId, error: err instanceof Error ? err.message : String(err) });
       resolvedCapsuleId = undefined;
+    }
+
+    // 2026-10-16 M2（ruflo 记忆闭环修复）：项目聊天注入该项目最新讨论报告作为「历史决议」。
+    // 修复点：web 聊天此前不注入任何记忆块（retrieveMemoryContext 结果被丢弃），讨论沉淀的
+    // 决议实际检索不到；此处与讨论引擎的「历史决议预注入」同构，直接精确取最新一条。
+    try {
+      const { getLatestDiscussionMemory } = await import("@/lib/server/project-discussion-service");
+      const latest = await getLatestDiscussionMemory(ctx.workspaceId, p.projectId);
+      if (latest?.content) {
+        systemContextAppend += `
+
+[项目历史决议（此项目此前多智能体讨论的报告结论，为既定前提，与当前问题相关时引用，勿重复论证）]
+${latest.content.slice(0, 1500)}
+[/项目历史决议]`;
+      }
+    } catch (err) {
+      logger.warn("[chat/route] 项目历史决议注入失败（不阻断）", { projectId: p.projectId, error: err instanceof Error ? err.message : String(err) });
     }
   }
 

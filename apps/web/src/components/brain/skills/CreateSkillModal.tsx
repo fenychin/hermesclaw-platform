@@ -157,7 +157,9 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* 弹窗 */}
-      <div className="bg-card border-border relative z-10 w-full max-w-lg rounded-lg border shadow-lg animate-in zoom-in-95 duration-200">
+      {/* max-h + overflow-y：小视口（如 1280x720）下弹窗整体超高会溢出裁剪，
+          底部「上传并创建」按钮不可达 —— 允许弹窗内部滚动保证提交按钮始终可点 */}
+      <div className="bg-card border-border relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-lg border shadow-lg animate-in zoom-in-95 duration-200">
         {/* 头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>

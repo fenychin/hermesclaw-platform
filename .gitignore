@@ -29,6 +29,12 @@
 HermesClaw_VibeCoding_Prompts.md
 REVIEW_REPORT.md
 
+# ORRIX OS — 包签名私钥（B5，绝不提交）
+.keys/
+
+# ORRIX OS — 行业包独立 Prisma Client（pnpm packs:generate 产物）
+industry-packs/*/generated/
+
 # user uploaded files
 /public/uploads/
 apps/web/public/uploads/
@@ -119,6 +125,17 @@ apps/web/.tmp-pw/
 apps/web/.tmp-*/
 .tmp-shim/
 
+# 根目录 / apps/web 散落的本地临时快照文件（.tmp-dev-columns* 曾含库表结构、.tmp-prod-dburl.txt 含 DB 连接串，严禁入库）
+.tmp-*
+apps/web/.tmp-*.txt
+
+# i18n 批量翻译工作文件（一次性中间产物，不入仓）
+apps/web/en-batch-*.txt
+apps/web/en-strings-dump.json
+
+# 本地音视频脚本草稿（不入仓）
+/视频脚本
+
 # SSH 蓝绿部署一次性脚本（含服务器拓扑信息，不入仓）
 .tmp-deploy/
 
@@ -151,3 +168,4 @@ artifacts/verification/p92-real-providers/
 
 # marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
 industry-packs/marketing-reference/.page-snapshot.html
+

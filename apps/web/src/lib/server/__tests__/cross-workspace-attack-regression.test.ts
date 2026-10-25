@@ -191,15 +191,17 @@ const CHAT_ROUTE_SRC = readFileSync(
 );
 
 describe("[XWS-B] chat 入口归属校验 — 源码契约", () => {
-  it("B1: p.projectId 分支内必须存在 prisma.project.findFirst 归属校验（id + workspaceId + deletedAt）", () => {
-    // 校验 where 必须同时含三个条件：id（项目匹配）、workspaceId（租户归属）、deletedAt（软删除）
+  it("B1: p.projectId 分支内必须存在 resolveProjectAccess 归属校验（workspace 归属 + 项目成员双重门禁，2026-10-15 升级）", () => {
+    // 2026-10-15 项目多用户协作升级：原实现为 prisma.project.findFirst（id + workspaceId + deletedAt），
+    // 现升级为 resolveProjectAccess（内部保留 findFirst id+workspaceId+deletedAt，
+    // 并叠加 ProjectMember 成员门禁——同租户非项目成员同样拒绝，防水平越权）。
     expect(CHAT_ROUTE_SRC).toMatch(
-      /prisma\.project\.findFirst\(\{\s*where:\s*\{\s*id:\s*p\.projectId,\s*workspaceId:\s*ctx\.workspaceId,\s*deletedAt:\s*null,?\s*\},?\s*select:\s*\{\s*id:\s*true,?\s*\},?\s*\}\)/,
+      /const\s+projectAccess\s*=\s*await\s+resolveProjectAccess\(ctx,\s*p\.projectId\);/,
     );
   });
 
   it("B2: 归属校验必须位于 buildCapsuleForChat 之前（顺序契约，防止 capsule 先构建后校验）", () => {
-    const guardIdx = CHAT_ROUTE_SRC.indexOf("prisma.project.findFirst");
+    const guardIdx = CHAT_ROUTE_SRC.indexOf("resolveProjectAccess(ctx, p.projectId)");
     const capsuleIdx = CHAT_ROUTE_SRC.indexOf("buildCapsuleForChat({");
     expect(guardIdx).toBeGreaterThan(-1);
     expect(capsuleIdx).toBeGreaterThan(-1);
@@ -213,11 +215,15 @@ describe("[XWS-B] chat 入口归属校验 — 源码契约", () => {
     expect(CHAT_ROUTE_SRC).toMatch(/\{ status: 404 \}/);
   });
 
-  it("B4: 归属校验失败必须写 chat.project.access_denied 审计（riskLevel: high 安全事件）", () => {
-    expect(CHAT_ROUTE_SRC).toMatch(/action:\s*"chat\.project\.access_denied"/);
+  it("B4: 归属校验失败必须写 chat.project.access_denied 审计（riskLevel: high 安全事件，AuditAction 枚举）", () => {
+    // 2026-10-15 审计枚举收拢：字面量改为 AuditAction.CHAT_PROJECT_ACCESS_DENIED（字面量值不变）
+    expect(CHAT_ROUTE_SRC).toMatch(/action:\s*AuditAction\.CHAT_PROJECT_ACCESS_DENIED/);
     expect(CHAT_ROUTE_SRC).toMatch(/riskLevel:\s*"high",\s*workspaceId:\s*ctx\.workspaceId/);
-    // contextSnapshot 必须记录 errorKind 用于安全事件分类
-    expect(CHAT_ROUTE_SRC).toMatch(/errorKind:\s*"project_ownership_mismatch"/);
+    // contextSnapshot 必须记录 errorKind 用于安全事件分类：
+    //   404 = 跨工作区/项目不存在（project_ownership_mismatch）
+    //   403 同租户非成员场景在 resolveProjectAccess 内同样归并为 404 返回，
+    //   故此处断言两种 errorKind 分支表达式存在（project_membership_denied 兜底）
+    expect(CHAT_ROUTE_SRC).toMatch(/errorKind:\s*projectAccess\.status === 404 \? "project_ownership_mismatch" : "project_membership_denied"/);
   });
 
   it("B5: 源码不得保留仅按 projectId 的 projectInstruction.findUnique 调用（防回归）", () => {

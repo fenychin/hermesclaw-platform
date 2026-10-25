@@ -10,7 +10,11 @@ import {
   reactivateCapability,
   CapabilityAlreadyRegisteredError
 } from "./capability-registry"
-import { validateManifest, type IndustryPackManifest } from "@orrix/agent-os/event-contracts"
+import {
+  validateManifest,
+  OS_API_VERSION,
+  type IndustryPackManifest,
+} from "@orrix/agent-os/event-contracts"
 import type { PackRuntimeEffect, RuntimeDisposerMeta } from "@orrix/agent-os/event-contracts"
 import {
   validateIndustryPackCompatibility,
@@ -25,6 +29,12 @@ import { createPackRuntimeContext, type PackRuntimeContext } from "@orrix/agent-
 import { Prisma } from "@/generated/prisma-v3/client"
 import type { IndustryPackInstallation } from "@/generated/prisma-v3/client"
 import { compareSemver, satisfiesSemver } from "./utils/semver"
+import {
+  isPackSchemaProvisionEnabled,
+  provisionPackSchema,
+} from "./pack-schema-provisioner"
+import { verifyInstalledPackSignature } from "./pack-signing-service"
+import { enqueueOutbox } from "./reliability/outbox-service"
 export { satisfiesSemver }
 
 export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
@@ -67,6 +77,13 @@ export class PackCoreVersionIncompatibleError extends Error {
   }
 }
 
+export class PackSignatureInvalidError extends Error {
+  constructor(packId: string, reason: string) {
+    super(`Pack ${packId} 清单签名校验失败（ORRIX_PACK_SIGNATURE_MODE=require）：${reason}`)
+    this.name = "PackSignatureInvalidError"
+  }
+}
+
 export class PackAssetConflictError extends Error {
   constructor(packId: string, assetType: string, assetName: string, conflictId: string, conflictSource: string) {
     super(
@@ -100,6 +117,8 @@ export interface PackLoaderDeps {
   mountPackEffects?: typeof mountPackEffects
   unmountPackEffects?: typeof unmountPackEffects
   getPackRuntimeContext?: typeof getPackRuntimeContext
+  // B3.1 包强 schema 建表（可注入，单测/e2e 用）
+  provisionPackSchema?: typeof provisionPackSchema
 }
 
 
@@ -329,9 +348,34 @@ export async function installPack(
   deps?: PackLoaderDeps
 ): Promise<IndustryPackInstallation> {
   // RT-204：并发守卫——同 workspace 同 packId 串行化，杜绝并发双写
-  return withInstallGate(`${workspaceId}:${manifest.packId}`, () =>
-    installPackSerialized(manifest, workspaceId, installedBy, deps)
-  )
+  return withInstallGate(`${workspaceId}:${manifest.packId}`, async () => {
+    const record = await installPackSerialized(manifest, workspaceId, installedBy, deps)
+    // B8：安装成功事件投递（best-effort；Http 幂等 replay 不会重复进入本包装器）
+    try {
+      const outboxDb = (deps?.prisma ?? prisma) as unknown as {
+        operationOutbox?: { create?: unknown }
+      }
+      if (typeof outboxDb.operationOutbox?.create === "function") {
+        void enqueueOutbox(
+          {
+            workspaceId,
+            eventType: "pack.installed",
+            aggregateType: "pack",
+            aggregateId: manifest.packId,
+            payload: { packId: manifest.packId, version: record.packVersion },
+          },
+          { db: outboxDb as never },
+        ).catch((error: unknown) => {
+          console.warn("[installPack] outbox 投递失败（不阻断安装）", {
+            error: error instanceof Error ? error.message : String(error),
+          })
+        })
+      }
+    } catch {
+      // outbox 不可用不影响安装主流程
+    }
+    return record
+  })
 }
 
 async function installPackSerialized(
@@ -406,6 +450,30 @@ async function installPackSerialized(
     })
   }
 
+  // B5：清单签名校验（manifest.sig.json，Ed25519 detached）
+  // 模式：ORRIX_PACK_SIGNATURE_MODE = off | warn（默认）| require
+  const signatureVerification = await verifyInstalledPackSignature(
+    manifest.packId,
+    activePrisma as never,
+  )
+  if (signatureVerification.mode === "require" && !signatureVerification.valid) {
+    throw new PackSignatureInvalidError(
+      manifest.packId,
+      signatureVerification.reason || "签名无效",
+    )
+  }
+  if (!signatureVerification.valid) {
+    await activeWriteAuditLog({
+      actor: installedBy || 'system',
+      action: 'pack.install.signature_warning',
+      targetType: 'pack',
+      targetId: manifest.packId,
+      detail: `清单签名校验未通过（mode=${signatureVerification.mode}）：${signatureVerification.reason || "unknown"}`,
+      riskLevel: 'low',
+      workspaceId,
+    })
+  }
+
   const sysVer = activeGetSystemVersion()
 
   const getApiVersion = (field: any) => {
@@ -467,13 +535,31 @@ async function installPackSerialized(
     }
 
     // 3b. 校验 Industry Pack 兼容性声明（CLAUDE.md §6.3）
-    const compatResult = validateIndustryPackCompatibility(manifest.packId, sysVer, sysVer)
+    // B8 回归修复：OS API 兼容门禁只看 OS_API_VERSION（见 event-contracts/os-version.ts），
+    // 不能用产品版本（3.00.00）比较，否则收敛后的官方包兼容区间（1.0.0-1.9.9）会被误拒。
+    const compatResult = validateIndustryPackCompatibility(
+      manifest.packId,
+      OS_API_VERSION,
+      OS_API_VERSION,
+    )
     if (!compatResult.passed) {
       throw new PackCoreVersionIncompatibleError(
         manifest.packId,
         sysVer,
         `compatibility check failed: ${compatResult.failures.join('; ')}`
       )
+    }
+
+    // 3c. B3.1：包强 schema 建表（ADR-041）
+    // 仅当 manifest 声明 schemaDeclarations 时触发；DDL 默认 dry-run（校验脚本存在），
+    // ORRIX_PACK_SCHEMA_PROVISION=1 时真正执行（B4 安装器硬化后默认开启）。
+    const schemaDeclarations = (manifest as { schemaDeclarations?: unknown[] }).schemaDeclarations
+    if (Array.isArray(schemaDeclarations) && schemaDeclarations.length > 0) {
+      const activeProvisionPackSchema = deps?.provisionPackSchema || provisionPackSchema
+      await activeProvisionPackSchema({
+        packId: manifest.packId || "unknown",
+        apply: isPackSchemaProvisionEnabled(),
+      })
     }
 
     // 4. 解析并校验前置依赖项
@@ -513,6 +599,9 @@ async function installPackSerialized(
           resolvedDependencies: JSON.stringify(manifest.dependencies || []),
           manifest: manifest as any,
           installedBy: installedBy || 'system',
+          signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+          signature: signatureVerification.signatureJson ?? null,
+          signingKeyId: signatureVerification.keyId ?? null,
           installedAt: null,
           uninstalledAt: null,
           uninstalledBy: null
@@ -532,7 +621,10 @@ async function installPackSerialized(
             installedCapabilities: '[]',
             resolvedDependencies: JSON.stringify(manifest.dependencies || []),
             manifest: manifest as any,
-            installedBy: installedBy || 'system'
+            installedBy: installedBy || 'system',
+            signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+            signature: signatureVerification.signatureJson ?? null,
+            signingKeyId: signatureVerification.keyId ?? null,
           }
         })
       } catch (createErr: any) {
@@ -559,6 +651,9 @@ async function installPackSerialized(
                 resolvedDependencies: JSON.stringify(manifest.dependencies || []),
                 manifest: manifest as any,
                 installedBy: installedBy || 'system',
+          signedManifestHash: signatureVerification.valid ? signatureVerification.manifestHash ?? null : null,
+          signature: signatureVerification.signatureJson ?? null,
+          signingKeyId: signatureVerification.keyId ?? null,
                 installedAt: null,
                 uninstalledAt: null,
                 uninstalledBy: null

@@ -12,7 +12,7 @@
  * - color: 标识点（按 provider 配色，参考图1）
  * - modelId: 传给 /api/chat 的实际模型名
  * - apiModelId: 真实上游 API 模型名（产品展示名 → 厂商 API 实际名）。
- *   与 chat-handler.resolveClientModelId 的映射语义一致（如 deepseek-v4-flash → deepseek-v4-flash-vision-exp、
+ *   与 chat-handler.resolveClientModelId 的映射语义一致（如 deepseek-flash / minimax-m3 / kimi-k3 均同名透传、
  *   minimax-m3 → MiniMax-M3、kimi-k3 → kimi-k3），供设置页/对话框以同一口径展示，杜绝两套命名漂移
  * - available: 是否对当前工作区开放（false = 需付费 / 尚未解锁）
  * - badge: 可选徽章（NEW = 新上线 / 锁 = 需付费）
@@ -189,14 +189,14 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     badge: null,
   },
   {
-    id: "deepseek-v4-flash",
+    id: "deepseek-flash",
     provider: "deepseek",
     label: "DeepSeek",
-    version: "V4 Flash Vision",
+    version: "Flash",
     feature: "多模态快速任务（1M 上下文）",
     color: "bg-success",
-    modelId: "deepseek-v4-flash",
-    apiModelId: "deepseek-v4-flash-vision-exp",
+    modelId: "deepseek-flash",
+    apiModelId: "deepseek-flash",
     available: true,
     tier: "low",
     badge: null,
@@ -218,12 +218,13 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
   },
 ];
 
-/** 默认选中的模型 —— 2026-08-27 对话最佳组合：deepseek-v4-flash-vision-exp（多模态 + 1M 上下文） */
-export const DEFAULT_MODEL_ID = "deepseek-v4-flash";
+/** 默认选中的模型 —— 2026-08-27 对话最佳组合：deepseek-flash（多模态 + 1M 上下文；2026-10-19 起官方统一名） */
+export const DEFAULT_MODEL_ID = "deepseek-flash";
 
 /**
- * HTML 报告生成（render-html）专用模型 —— 固定使用 deepseek-v4-flash（apiModelId 经
- * toDeepSeekApiModel 自动映射到官方正式版 deepseek-v4-flash-vision-exp）。
+ * HTML 报告生成（render-html）专用模型 —— 固定使用 deepseek-flash。
+ * 2026-10-19 官方统一命名：旧名 deepseek-v4-flash-vision-exp 成为兼容别名，
+ * 端点响应 model 字段固定回 deepseek-flash；存量旧值由 toDeepSeekApiModel 兜底归一。
  *
  * 历史（2026-08-31 → 2026-09-02 切换）：
  * - 2026-08-31 曾因 DeepSeek reasoning_content 抢占 max_tokens 导致 finish_reason=length
@@ -237,4 +238,4 @@ export const DEFAULT_MODEL_ID = "deepseek-v4-flash";
  * 回退链注意：stage="html" 的跨 Provider 回退仍排除推理模型（REASONING_PROVIDERS），
  * 该排除仅作用于回退候选，不影响本常量作为主调用（callLlmJson 严格路由直接分发）。
  */
-export const RENDER_HTML_MODEL_ID = "deepseek-v4-flash";
+export const RENDER_HTML_MODEL_ID = "deepseek-flash";

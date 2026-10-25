@@ -5,6 +5,7 @@ import {
   IndustryManifestSchema,
   DashboardConfigSchema,
   ResearchReportProfileSchema,
+  resolvePackOsRange,
 } from "../event-contracts"
 import type {
   IndustryManifest,
@@ -729,44 +730,49 @@ function versionInRange(version: string, range: { min: string; max: string }): b
 }
 
 /**
- * 校验行业包的兼容性声明。
+ * 校验行业包的兼容性声明（B2 起支持 OS 兼容双读）。
  *
- * 依据 CLAUDE.md §6.3，以下三项缺一不可：
- * 1. `compatibleHermesApi` — 包声明的 Hermes API 版本区间
+ * 依据 CLAUDE.md §6.3 与 SPEC.md §5.3，以下项缺一不可：
+ * 1. 包声明的 OS 兼容区间：优先 `compatibleOsVersion`，回退 `compatibleHermesApi`
  * 2. `compatibleRuntimeApi` — 包声明的 Runtime API 版本区间
  * 3. `migrationRules` — 至少包含一条迁移规则（fromVersion → toVersion）
  *
- * 校验逻辑：
- * - 将当前 Hermes API / Runtime API 版本与包的 VersionRange 比较
- * - 检查 migrationRules 是否覆盖了当前包的 fromVersion → toVersion
- * - 任何一项不通过则返回 passed: false 并列出 failures
+ * 任一不通过 → passed: false + failures（装载器据此拒绝安装）。
  *
  * @param packId 行业包 ID
- * @param currentHermesVersion 当前 Hermes API 版本（如 "1.0.0"）
+ * @param currentOsApiVersion 当前 ORRIX OS API 版本（如 "1.0.0"）
  * @param currentRuntimeVersion 当前 Runtime API 版本（如 "1.0.0"）
  * @returns CompatibilityCheckResult
  */
 export function validateIndustryPackCompatibility(
   packId: string,
-  currentHermesVersion: string,
+  currentOsApiVersion: string,
   currentRuntimeVersion: string,
 ): import("./types").CompatibilityCheckResult {
   const manifest = getCachedManifest(packId)
   const failures: string[] = []
-  let hermesCompatible = false
+  let osCompatible = false
   let runtimeCompatible = false
 
-  // 检查 Hermes API 兼容性
-  const hermesRange = manifest.compatibleHermesApi
-  if (hermesRange && hermesRange.min && hermesRange.max) {
-    hermesCompatible = versionInRange(currentHermesVersion, hermesRange as { min: string; max: string })
-    if (!hermesCompatible) {
+  // 检查 ORRIX OS API 兼容性（双读：新字段优先，存量字段回退）
+  const osResolution = resolvePackOsRange({
+    compatibleOsVersion: manifest.compatibleOsVersion,
+    compatibleHermesApi: manifest.compatibleHermesApi,
+  })
+  if (osResolution.range) {
+    osCompatible = versionInRange(
+      currentOsApiVersion,
+      osResolution.range as { min: string; max: string },
+    )
+    if (!osCompatible) {
       failures.push(
-        `Hermes API: pack requires ${hermesRange.min}-${hermesRange.max}, current is ${currentHermesVersion}`,
+        `OS API: pack requires ${osResolution.range.min}-${osResolution.range.max} (source=${osResolution.source}), current OS API is ${currentOsApiVersion}`,
       )
     }
   } else {
-    failures.push("Hermes API: pack manifest missing compatibleHermesApi declaration")
+    failures.push(
+      "OS API: pack manifest missing compatibleOsVersion declaration (legacy compatibleHermesApi also absent)",
+    )
   }
 
   // 检查 Runtime API 兼容性
@@ -810,18 +816,24 @@ export function validateIndustryPackCompatibility(
     packId,
     timestamp: new Date().toISOString(),
     detail: {
-      hermesCompatible,
+      osCompatible,
+      compatibilitySource: osResolution.source,
+      // 存量字段保留（Phase 2 清理），与 osCompatible 同值
+      hermesCompatible: osCompatible,
       runtimeCompatible,
       missingMigrationRules,
       failures,
-      currentHermesVersion,
+      currentOsApiVersion,
       currentRuntimeVersion,
     },
   })
 
   return {
     passed,
-    hermesCompatible,
+    osCompatible,
+    compatibilitySource: osResolution.source,
+    osApiVersion: currentOsApiVersion,
+    hermesCompatible: osCompatible,
     runtimeCompatible,
     missingMigrationRules,
     failures,

@@ -47,6 +47,12 @@ export type RevokeBindingResult =
  * - 返回 already-revoked 时为幂等短路，不重复写审计。
  * - 审计 contextSnapshot 包含 previousStatus / reason / revokedBy /
  *   campaignId / userId / workspaceId，满足 §3.5 四层日志链关联要求。
+ *
+ * @deprecated 2026-10-23：本函数仅撤销 binding、不禁用账户，而 binding 状态
+ * 不在任何请求路径上校验（会话链路唯一硬闸门是 User.status=DISABLED），
+ * 单独调用对已登录 tester 无阻断效果。治理入口请使用 suspendCampaignAccount
+ * （完整暂停语义）。保留本函数仅供 campaign 级批量级联事务内复用，禁止作为
+ * 独立治理动作新增调用方。
  */
 export async function revokeTesterBinding(
   input: RevokeBindingInput,

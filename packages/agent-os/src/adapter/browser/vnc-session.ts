@@ -136,6 +136,34 @@ export class VncSessionBusyError extends Error {
   }
 }
 
+/**
+ * 确保 CDP/VNC 端点主机绕过出站代理（2026-10-19 生产修复）。
+ *
+ * 背景：生产 app 容器注入 HTTP_PROXY/HTTPS_PROXY（跨境 API 出站），而 Playwright
+ * 的 proxy-from-env 对 NO_PROXY 的匹配规则是「无前导点的条目 = 仅精确匹配主机名」
+ * —— NO_PROXY 里的 `hermes` 匹配不到动态画像容器名 `hermes-browser-<id>`，
+ * connectOverCDP 的 `http://hermes-browser-<id>:9222` 被转发给出站代理
+ *（代理无法解析 docker 内网主机名）→ 503，创建实时浏览器 session 失败。
+ *
+ * 修复：proxy-from-env 每次调用实时读取 process.env（无缓存），连接前把端点主机
+ * 精确追加进 NO_PROXY 即可靠绕过（精确条目 = 主机名自身 → 不走代理）。
+ * 追加按条目去重；进程生命周期内随画像数量线性增长（条目极短，无实际影响）。
+ */
+export function ensureHostBypassesProxy(endpoint: string): void {
+  let host: string
+  try {
+    host = new URL(endpoint).hostname
+  } catch {
+    return
+  }
+  if (!host) return
+  const key = process.env.no_proxy !== undefined ? "no_proxy" : "NO_PROXY"
+  const current = process.env[key] ?? ""
+  const entries = current.split(/[,\s]/).filter(Boolean)
+  if (entries.includes(host)) return
+  process.env[key] = entries.length ? `${entries.join(",")},${host}` : host
+}
+
 /** 构造清理服务请求头（令牌可选，未配置时保持向后兼容）。 */
 function vncServiceHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" }
@@ -300,6 +328,9 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
   }
 
   // 1. 通过 CDP 连接容器内 Chromium
+  //    先确保端点主机绕过出站代理（HTTP_PROXY 注入环境下 docker 内网主机名
+  //    会被转发给代理 → 503，2026-10-19 生产修复，见 ensureHostBypassesProxy）
+  ensureHostBypassesProxy(cdpEndpoint)
   const browser: Browser = await chromium.connectOverCDP(cdpEndpoint, {
     timeout: 15_000,
   })
@@ -867,6 +898,9 @@ async function pruneStalePageTargets(cdpEndpoint: string, sessionId: string | un
  * 失败时再剔除一次并重试一次（总尝试次数 CDP_CONNECT_ATTEMPTS）。
  */
 async function connectContainerChromium(cdpEndpoint: string, sessionId: string | undefined): Promise<Browser> {
+  // 出站代理守卫：画像容器端点主机精确追加进 NO_PROXY（同 ensureHostBypassesProxy
+  // 注释 —— HTTP_PROXY 注入环境下 hermes-browser-<id> 会被代理 → 503）
+  ensureHostBypassesProxy(cdpEndpoint)
   await pruneStalePageTargets(cdpEndpoint, sessionId)
   let lastErr: unknown
   for (let attempt = 1; attempt <= CDP_CONNECT_ATTEMPTS; attempt += 1) {
