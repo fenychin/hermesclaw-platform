@@ -281,9 +281,17 @@
 ## 双轨状态更新（2026-10-25 · 补登记 + 机制反转）
 
 - 分支更名：生产线自 V3.00.24.20-Beta 前进至 **V3.00.24.30-Beta**（divergence 脚本 `--base` 参数随之更新）。
-- 同步水印：生产 = **V3.00.24.30-Beta @ 48ddcae8 + 本登记提交**；main = 2b53c755（未动）；ORRIX = e8cf5868 + 本次止血/回迁提交。
+- 同步水印：生产 = **V3.00.24.30-Beta @ ec1222b5**；main = 2b53c755（未动）；ORRIX = **orrix-os @ c02d60d2**（已回迁 92a4ae8e / 48ddcae8 / ec1222b5，见下）。
 - 机制：GitHub 免费版无 Actions，同步门禁由 **githooks/pre-push（core.hooksPath）+ 本地 `pnpm check:sync-log`** 承担；`sync-divergence.yml` 每日审计在免费版不运行，改为合并窗口手动 `pnpm check:divergence`。
 - Base-First（AGENTS.md §12.10）：orrix-os 分支 = A 类共通核唯一开发主干；Beta 仅接收 merge，禁止独立演进 A 类。
+
+## Sync 2026-10-25 · 生产 A 类改动回迁 ORRIX（已执行）
+
+- 类别: A-共通核（方向：生产 → ORRIX，cherry-pick -x）
+- 回迁: `298121a6`（← 92a4ae8e 邀请治理收紧）、`78c823b0`（← 48ddcae8 延期重开/使用轨迹/总览/A4 归因）、`c02d60d2`（← ec1222b5 Base-First 门禁 + §12.10 + 本登记）
+- 冲突解决: package.json（orrix 已有 check:sync-log/check:divergence，取 ORRIX 侧）；audit-action（PACK_RUNTIME_INVOKED 已存在，取 ORRIX 侧）—— 枚举并集保持双包含
+- 未回迁（欠账）: 知识域 P4（e584fbfb，需 B4 迁移基线重写）；KNOWLEDGE_* 21 项审计枚举随知识域回迁一并落地
+- 验证: cherry-pick 后 orrix-os 本地门禁（build / 测试 / industry-agnostic / base-data / sync-log）—— 见下一条目
 
 ## Sync 2026-10-24 · 邀请治理收紧（补登记，方向：生产 → ORRIX 待回迁）
 
