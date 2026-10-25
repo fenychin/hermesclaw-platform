@@ -277,3 +277,42 @@
 - 组件: 新增 components/layout/sidebar-growth.tsx；删除 growth-studio-nav.tsx
 - i18n: 新增 shell.growthChildren.*（zh-CN/en-US/zh-HK）
 - 验证: tsc 0；build 成功；截图确认与图 2 原版排版一致
+
+## 双轨状态更新（2026-10-25 · 补登记 + 机制反转）
+
+- 分支更名：生产线自 V3.00.24.20-Beta 前进至 **V3.00.24.30-Beta**（divergence 脚本 `--base` 参数随之更新）。
+- 同步水印：生产 = **V3.00.24.30-Beta @ 48ddcae8 + 本登记提交**；main = 2b53c755（未动）；ORRIX = e8cf5868 + 本次止血/回迁提交。
+- 机制：GitHub 免费版无 Actions，同步门禁由 **githooks/pre-push（core.hooksPath）+ 本地 `pnpm check:sync-log`** 承担；`sync-divergence.yml` 每日审计在免费版不运行，改为合并窗口手动 `pnpm check:divergence`。
+- Base-First（AGENTS.md §12.10）：orrix-os 分支 = A 类共通核唯一开发主干；Beta 仅接收 merge，禁止独立演进 A 类。
+
+## Sync 2026-10-24 · 邀请治理收紧（补登记，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（生产提交 92a4ae8e）
+- 改动: lib/server/invite/sweep-expiry.ts（过期级联暂停绑定，disableUser=false）+ account-suspend.ts + tester-binding-guard.ts（请求级 403）+ revoke 路由解锁 EXPIRED 补刀 + accounts/audit-logs 路由 requireGlobalAdmin
+- 契约影响: audit-action 增 tester/invite 相关动作
+- 验证: sweep-expiry-cascade / governance-accounts-p2 等测试绿
+- 回滚: revert 92a4ae8e（A 类文件自包含）
+
+## Sync 2026-10-23 · 知识库 P4 向量化基建（补登记，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（生产提交 e584fbfb；SPEC §2.1 ⑥ 知识证据面归底座）
+- 改动: lib/server/knowledge/**（domain/embedding/vector-store/graph/retention 等 11 文件）+ Knowledge* 模型与迁移
+- 迁移影响: ⚠️ 含 prisma 迁移文件，orrix-os 侧回迁需在 B4 基线（0001_orrix_os_init）上重写迁移映射 —— 已列入待办，未随本轮执行
+- 验证: knowledge-p4 / knowledge-vector-pipeline 等测试绿
+- 回滚: revert e584fbfb（迁移需配对 down）
+
+## Sync 2026-10-25 · 邀约延期重开 + 使用轨迹 + 受邀用户总览（补登记，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（生产提交 48ddcae8）
+- 改动: lib/server/invite/{reopen-extend,usage-trail,users-overview}.ts 新服务 + extend 路由重写（EXPIRED/CLOSED 重开 + 7 天上限 + 联动批量 resume/补建绑定）+ usage-trail/users-overview 路由 + model-usage.ts A4 归因键反查补全（TTL 缓存）+ 邀约管理 Console UI（总览页/详情页 Tab，仅管理员）
+- 契约影响: audit-action 增 INVITE_CAMPAIGN_REOPEN: "invite.campaign.reopen"
+- 验证: 新增 24 用例绿；tsc 0；真实快照演练（CLOSED 重开 → 补建绑定 → 轨迹 28 调用/344,197 token）
+- 回滚: revert 48ddcae8（A 类文件自包含；UI 属底座 Console 治理功能随行）
+
+## Sync 2026-10-25 · A 类真相源止血（双向对齐）
+
+- 类别: A-共通核（双向）
+- 生产→ORRIX 待回迁: audit-action 的 KNOWLEDGE_* 21 项 + INVITE_CAMPAIGN_REOPEN + tester/invite 动作
+- ORRIX→生产已落地: audit-action 并入 PACK_RUNTIME_INVOKED("pack.runtime.invoke")；email-consumer.ts 行业文案净化（"询盘分诊"→"需求分诊"，随 orrix-os 净化批次）
+- 门禁: githooks/pre-push + check:sync-log --base origin/orrix-os（Beta 侧）落地；本次提交自身含本登记，门禁自检通过
+- 欠账登记（防再遗忘，单独立项）: ① 知识域 P4 回迁（B4 迁移基线重写）② content-factory 双形态 ADR 裁断（D-B3-03 归包 vs §7.6.4 归底座核心，矛盾未对冲）③ R5 豁免 6 项清偿（W3）

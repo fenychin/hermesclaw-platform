@@ -1590,6 +1590,27 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新�
 
 > 依据：UCA-2026-001（2026-09-03 Workspace ADMIN 批准），取证与裁决记录见 [docs/upstream-decisions.md #017](docs/upstream-decisions.md)、#018。
 
+### 12.10 Base-First 双轨开发规则（2026-10-25 生效，禁止 AI 自动修改）
+
+> **背景**：ORRIX OS 底座（`orrix-os` 分支，孵化期同仓）与生产线（`V3.00.24.x-Beta`）曾发生真相源双向漂移——`audit-action.ts` 两分支各自进化、生产线 3 个提交日的 A 类改动零登记（详见 docs/spec/base-sync-log.md 2026-10-25 状态块）。本节把"两个版本分开迭代"定性为 P0 治理事故风险，确立以下强制规则。
+
+**12.10.1 分支拓扑与流动方向**：
+
+- `orrix-os` 分支 = **A 类共通核唯一开发主干**（底座是未来迭代核心）；`main` = 长期主干（Draft PR #61 合并决策另议）；`V3.00.24.x-Beta` = 发行版发布分支（部署线）。
+- **A 类改动必须 Base-First**：先提交 `orrix-os`，再由 Beta 通过 merge 消化；Beta 分支**禁止独立演进 A 类**（含 cherry-pick 出新变体）。
+- Beta 允许的改动：行业语义、发行版 UI/文案、部署配置；判定不清时按 A 类从严处理。
+- 流动节奏：Beta **每周一次 + 每次发布前** `git merge origin/orrix-os`（单向流动，禁止反向 merge Beta → orrix-os；生产 hotfix 走协议 §3 的 7 步流程）。
+
+**12.10.2 A 类范围**（与 docs/orrix/base-sync-protocol.md §2 对齐）：`packages/agent-os/**`、`apps/web/src/lib/server/**`（行业无关模块：认证/RBAC/审批/审计/邀约治理/用量计量/LLM Gateway/运行时池等）、`prisma/schema.prisma` 共有部分、`scripts/**` 门禁。
+
+**12.10.3 无 CI 环境的强制机制**（GitHub 免费版无 Actions）：
+
+- 门禁脚本：`pnpm check:sync-log`（A 类改动必须登记 docs/spec/base-sync-log.md）、`pnpm check:divergence`（A 类分歧审计，合并窗口手动执行）；
+- **强制点 = git hook**：仓库内 `githooks/pre-push` 在 push 前自动执行上述检查（orrix-os 比对 origin/main，其余分支比对 origin/orrix-os）；每克隆一次性启用：`git config core.hooksPath githooks`；
+- 未来 GitHub Actions 可用后，`sync-divergence.yml`（orrix-os 分支已有）可直接挂回，本节 hook 保留作为第二道防线。
+
+**12.10.4 违规处置**：绕过 hook（`--no-verify`）推送未登记 A 类改动视为 P0 治理事故；发现双实现苗头（同名能力两处进化）必须当轮登记 base-sync-log 并立案清偿。
+
 ## Agent skills
 
 ### Issue tracker
