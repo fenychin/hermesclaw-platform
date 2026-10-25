@@ -38,6 +38,7 @@ import {
   Archive,
   ArchiveRestore,
   Mail,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -227,6 +228,15 @@ export default function InviteCampaignsClient() {
                 刷新列表
               </Button>
               <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push("/invite-campaigns/users")}
+                className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+              >
+                <Users className="size-3.5" />
+                用户总览
+              </Button>
+              <Button
                 size="sm"
                 onClick={() => router.push("/invite-campaigns/applications")}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 text-xs flex items-center gap-1.5"
@@ -385,8 +395,11 @@ function CampaignCard({
   const canRestore = isArchived;
 
   // 被邀用户账号列表（email/手机号）—— 单用户邀约直接展示账号，
-  // 多用户邀约展示前 2 个 + 剩余数量。每个账号配状态色点。
-  const visibleTokens = campaign.tokens.slice(0, 2);
+  // 多用户邀约默认展示前 5 个，可展开查看全部。每个账号配状态色点。
+  const [showAllTokens, setShowAllTokens] = useState(false);
+  const visibleTokens = showAllTokens
+    ? campaign.tokens
+    : campaign.tokens.slice(0, 5);
   const remainingCount = campaign.tokens.length - visibleTokens.length;
 
   // 卡片整张可点击跳详情，但归档/恢复按钮需要阻止冒泡触发 Link 跳转
@@ -479,9 +492,22 @@ function CampaignCard({
                     </div>
                   ))}
                   {remainingCount > 0 && (
-                    <div className="text-[10px] text-muted-foreground pl-4">
-                      还有 {remainingCount} 个用户…
-                    </div>
+                    <button
+                      type="button"
+                      className="text-[10px] text-muted-foreground pl-4 hover:text-foreground underline-offset-2 hover:underline"
+                      onClick={stopAndRun(() => setShowAllTokens(true))}
+                    >
+                      还有 {remainingCount} 个用户，点击展开…
+                    </button>
+                  )}
+                  {showAllTokens && campaign.tokens.length > 5 && (
+                    <button
+                      type="button"
+                      className="text-[10px] text-muted-foreground pl-4 hover:text-foreground underline-offset-2 hover:underline"
+                      onClick={stopAndRun(() => setShowAllTokens(false))}
+                    >
+                      收起
+                    </button>
                   )}
                 </div>
               )}

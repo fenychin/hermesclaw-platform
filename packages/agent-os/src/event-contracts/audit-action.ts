@@ -326,6 +326,9 @@ export const AuditAction = {
   INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
   // I-P1-1 修复：延长有效期专用审计动作（原误用 CLOSE）
   INVITE_CAMPAIGN_EXTEND: "invite.campaign.extend",
+  // 2026-10-25：过期/关闭活动重开 —— 状态拨回 ACTIVE 并联动恢复使用权
+  // （批量 resume 已暂停绑定 + 为历史兑换用户补建绑定），高危门禁 + confirm
+  INVITE_CAMPAIGN_REOPEN: "invite.campaign.reopen",
   INVITE_CAMPAIGN_ARCHIVE: "invite.campaign.archive",
   INVITE_CAMPAIGN_RESTORE: "invite.campaign.restore",
   INVITE_TOKEN_ISSUE: "invite.token.issue",
