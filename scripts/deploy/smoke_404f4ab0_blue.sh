@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test: candidate blue 2ff49f6e —— 机器可执行部分的逐一冒烟（§13.8.4 验收的自动化前置）
+# Smoke test: candidate blue 404f4ab0 —— 机器可执行部分的逐一冒烟（§13.8.4 验收的自动化前置）
 # 范围：基础健康 / 认证面 / API 路由语义（未登录 401/403，出现 500 即回归）/
 #       公网双头全链路 / 数据库迁移落库核验（B4 回迁四表 + 安装表签名三列）/
 #       本批次新功能端点语义（行业包/知识域/邀约治理）/ 容器与 sidecar 健康 / 错误日志审查。
@@ -7,7 +7,7 @@
 set -uo pipefail
 BLUE="http://127.0.0.1:3002"
 PUBLIC="https://os.acadai.cn"
-TARGET_SHA="2ff49f6e"
+TARGET_SHA="404f4ab0"
 OLD_SHA="c3df63ab"
 PASS=0 FAIL=0
 ok()  { PASS=$((PASS+1)); echo "PASS | $1"; }

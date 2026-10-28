@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Blue-green build: 2ff49f6e (v3.00.25.00，含 81a76e7c 修复批次 + Dockerfile COPY 修复) -> candidate blue. Per AGENTS.md §13.3/§13.5/§13.9.
+# Blue-green build: 404f4ab0 (v3.00.25.00，含 81a76e7c 修复批次 + Dockerfile COPY 修复) -> candidate blue. Per AGENTS.md §13.3/§13.5/§13.9.
 # 活跃色 green(c3df63ab, 127.0.0.1:3001) 全程不动，仅停非核心 sidecar 释放内存。
 # 前置（§13.5）：磁盘 ≥10G；无恢复类后台循环残留；本镜像在服务器本地构建（禁 CI）。
 set -euo pipefail
 ENV_FILE=/opt/hermesclaw/env/production.env
-SHA=2ff49f6e
-FULL_SHA=2ff49f6e788f7fd1b140f35f907a604f08336f91
+SHA=404f4ab0
+FULL_SHA=404f4ab08392cc5ab80927f218e10b65786e7f48
 BRANCH=v3.00.25.00
 WT_DIR=/opt/hermesclaw/repo-$SHA
 SIDECARS="docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1"

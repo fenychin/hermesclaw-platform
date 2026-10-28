@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Blue-green candidate deploy: 2ff49f6e -> blue (非活跃候选色). Per AGENTS.md §13.3 + §13.7.
+# Blue-green candidate deploy: 404f4ab0 -> blue (非活跃候选色). Per AGENTS.md §13.3 + §13.7.
 # 活跃色 green(c3df63ab, 127.0.0.1:3001) 全程不动；promote 须等待管理员逐 SHA 批准（§13.7.2）。
 # 候选启动时容器 CMD 自动 prisma migrate deploy（新增 20261028120000 B4 回迁迁移，additive only）。
 set -euo pipefail
 ENV_FILE=/opt/hermesclaw/env/production.env
-SHA=2ff49f6e
+SHA=404f4ab0
 OLD_ACTIVE_SHA=c3df63ab
 
 echo '=== 1. restart non-core sidecars (build 期间停用) ==='
