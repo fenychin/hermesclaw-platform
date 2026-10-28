@@ -169,3 +169,7 @@ artifacts/verification/p92-real-providers/
 # marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
 industry-packs/marketing-reference/.page-snapshot.html
 
+
+# 凭据复现脚本等下划线命名临时文件（.tmp_repro.py 曾含管理员账号+初始密码，严禁入库）
+.tmp_*
+1111.md

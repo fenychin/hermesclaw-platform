@@ -2881,6 +2881,11 @@ model IndustryPackInstallation {
   // 失败原因
   errorMessage String?
 
+  // B5 安装器签名留痕（B4 基线回迁，orrix-os 9bbf9d4d0 对齐）
+  signedManifestHash String?
+  signature          String?
+  signingKeyId       String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5688,4 +5693,88 @@ model CompassProposal {
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([projectId])
   @@map("compass_proposals")
+}
+
+// ============================================================
+// B4 可靠性底座模型回迁（orrix-os 9bbf9d4d0 → 生产线，§12.10 Base-First）
+// 原始定义见 orrix-os 分支 prisma/schema.prisma B4 段（SPEC §4.3）
+// ============================================================
+
+// 1) 包签名公钥登记（B5 安装器签名校验 / 密钥轮换信任源）
+model PackSigningKey {
+  id        String        @id @default(cuid())
+  keyName   String        @unique
+  algorithm String        @default("ed25519")
+  publicKey String
+  status    PackKeyStatus @default(active)
+  createdAt DateTime      @default(now())
+
+  @@map("pack_signing_keys")
+}
+
+enum PackKeyStatus {
+  active
+  retired
+  compromised
+}
+
+// 4) 事务性 outbox（可靠性执行）
+model OperationOutbox {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  status        OutboxStatus @default(pending)
+  attempts      Int          @default(0)
+  nextRetryAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextRetryAt])
+  @@index([workspaceId, aggregateType, aggregateId])
+  @@map("operation_outbox")
+}
+
+enum OutboxStatus {
+  pending
+  sent
+  failed
+  dead
+}
+
+// 5) 幂等键（通用 mutation 幂等，B5 安装器在用）
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  workspaceId String
+  scope       String
+  key         String
+  requestHash String
+  status      String   @default("in_progress")
+  responseRef String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// 6) 死信任务（失败任务人工处置）
+model DeadLetterJob {
+  id          String    @id @default(cuid())
+  workspaceId String
+  kind        String
+  payload     Json
+  error       String
+  attempts    Int       @default(0)
+  status      String    @default("open")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  resolvedBy  String?
+
+  @@index([status, createdAt])
+  @@map("dead_letter_jobs")
 }

@@ -342,3 +342,15 @@
 - 适配: migration-additive 测试保留 Beta 增量迁移断言版；pack-signing/console 测试官方包集合适配 Beta（foreign-trade/ecommerce-performance/industry-intelligence-v2）
 - 验证: kernel 1854/1854；包域 7/7；tsc 0；check:sync-log 通过
 - 欠账（不变）: 知识域 P4 回迁、content-factory 双形态 ADR、R5 清偿；另登记: content-factory/industry-intelligence 包化迁移（B3.2/B3.3）生产侧择机执行（需迁移基线对齐 + 数据供给评估）
+
+## Sync 2026-10-28 · 发布阻断修复 + B4 可靠性底座回迁补全（生产构建 TS 失败定案后）
+
+- 类别: A-共通核（方向：ORRIX → 生产为主；含邀约治理/包基座两处生产线独立缺陷修复）
+- 触发: 全量生产级审查（用户指令）实测定案——v3.00.25.00 `next build` TS 阶段 11 错误 exit 1；行业包安装接口双路径 500（Unknown argument 'signedManifestHash' / prisma.idempotencyKey undefined）；Windows 检出官方包验签 3/3 红。2026-10-25 回迁登记中「tsc 0；包域 7/7」结论不成立（tsc 实为 OOM 未跑通；包域仅在 LF 检出成立）
+- 回迁补全（B4 基线，additive only）: 模型 IdempotencyKey / OperationOutbox / DeadLetterJob / PackSigningKey + 枚举 PackKeyStatus / OutboxStatus + IndustryPackInstallation 三列（signedManifestHash / signature / signingKeyId），DDL 与 orrix-os `0001_orrix_os_init` 逐字对齐；新迁移 `20261028120000_b4_reliability_baseline_backport`
+- 独立修复: ① extend 路由补 `import { prisma }`（TS2304，运行时 ReferenceError 必现）② users-overview groupBy `by: ["status"] as const`（TS2345/TS18048/TS2339）③ 新增 `.gitattributes` 按扩展名声明 text+eol=lf（含 industry-packs 文本资产；媒体显式 binary——首次尝试目录级 text 曾致 mp4 被 renormalize，已撤并改为扩展名粒度）④ `.tmp_repro.py`（含管理员账号与统一初始密码）/`1111.md` 出库 + `.gitignore` 补 `.tmp_*`
+- 迁移影响: 仅上列新迁移（生产部署 `prisma migrate deploy` 即可；本地已应用验证）
+- 契约影响: 无（OS_API_VERSION/CONTRACT_VERSION/manifest 均不变、不重签；验签修复靠行尾规范不改签名字节）
+- 验证: tsc --noEmit（6GB 堆）0 错误；`next build`（6GB 堆）通过；pack-signing 官方包验签复绿；安装链路直调冒烟通过（签名三件套落库 + 幂等写入/复放不重执行）；pack-runtime 真实 PG e2e 全绿（详见提交信息）
+- 回滚: revert 本提交即可；新表/新列 additive，可保留不回滚
+- 遗留登记: ① 前向移植 orrix-os：extend 路由 prisma import + users-overview groupBy（B4 模型 orrix 已有无需移植）② 生产侧 2 账户 mustChangePassword=true（scrzp@126.com / kirachan1987@gmail.com，仍持统一初始密码——凭据文件曾入库，参照 §6.4 惯例建议 OWNER 决策历史清洗 + 强制重置）③ Dockerfile builder 堆 4096 维持不变（7.3G 服务器 6144 有 exit 137 前科；TS 阶段 4096 是否够用待发布窗口实测，OOM 则按 §13.3 扩窗重试）
