@@ -2,7 +2,7 @@
  * DELETE /api/knowledge/domains/[domainId] —— 弃用知识域（软治理，P4）
  */
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { deprecateDomain } from "@/lib/server/knowledge/domain-service"
@@ -25,6 +25,7 @@ export async function DELETE(request: Request, routeCtx: RouteCtx) {
     }
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("DELETE /api/knowledge/domains/[domainId] 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }

@@ -3,7 +3,7 @@
  * POST /api/knowledge/domains —— 新建知识域（requireWritable）
  */
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { listDomains, createDomain, type CreateDomainInput } from "@/lib/server/knowledge/domain-service"
@@ -18,6 +18,7 @@ export async function GET(request: Request) {
     return successResponse({ domains })
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("GET /api/knowledge/domains 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }

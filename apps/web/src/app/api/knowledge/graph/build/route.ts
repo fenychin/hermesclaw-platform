@@ -5,7 +5,7 @@
  * 不产生半成品快照。候选快照发布仍走评估 + 审批 promote 门禁。
  */
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { extractGraphSnapshot } from "@/lib/server/knowledge/graph-extraction"
@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("POST /api/knowledge/graph/build 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }

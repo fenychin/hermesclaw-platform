@@ -5,7 +5,7 @@
  * 索引覆盖率 + 向量路可用状态（pgvector 探测降级事实，供前端如实展示）。
  */
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { logger } from "@/lib/logger"
 import { getKnowledgeStore, ensureKnowledgeRestored } from "@/lib/server/knowledge/route-shared"
 import { REAL_EMBEDDING_MODEL_VERSION } from "@/lib/server/knowledge/embedding-provider"
@@ -29,6 +29,7 @@ export async function GET(request: Request) {
     })
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("GET /api/knowledge/stats 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }
