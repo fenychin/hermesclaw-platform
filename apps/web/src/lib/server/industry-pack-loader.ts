@@ -19,6 +19,7 @@ import type { PackRuntimeEffect, RuntimeDisposerMeta } from "@orrix/agent-os/eve
 import {
   validateIndustryPackCompatibility,
   compilePackManifest,
+  getCachedManifest,
   validateRuntimeModules,
   mountPackEffects,
   unmountPackEffects,
@@ -1382,12 +1383,21 @@ export async function listInstalledPacks(
   // compilePackManifest 有 SDK 层缓存；manifest 编译失败时降级为当前安装版本，不阻断列表。
   const packsWithLatest = packs.map((p) => {
     let latestVersion = p.packVersion
+    // 2026-10-28 验收修复：安装快照 manifest 是裁剪形态（无 packType），分类须回源真相。
+    // 注意 packType 须取自 getCachedManifest（原始 manifest，schema 含 packType）——
+    // compilePackManifest 的编译输出会丢弃该字段（生产库快照已实证）。
+    // 库包过滤（available route）曾使「按可用目录反推 packType」失真，导致官方插件
+    // 安装记录漏进 GICS 行业包页并误触多包激活警告。
+    let packType = "unknown"
     try {
-      latestVersion = compilePackManifest(p.packId).packVersion ?? p.packVersion
+      const compiled = compilePackManifest(p.packId)
+      latestVersion = compiled.packVersion ?? p.packVersion
+      const raw = getCachedManifest(p.packId) as { packType?: unknown }
+      if (typeof raw?.packType === "string" && raw.packType) packType = raw.packType
     } catch {
       // manifest 缺失/非法：保持当前版本，避免误导升级
     }
-    return { ...p, latestVersion }
+    return { ...p, latestVersion, packType }
   })
 
   return { packs: packsWithLatest, total }
