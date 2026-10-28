@@ -894,14 +894,33 @@ export default function IndustryPacksPage() {
         allAvailable = data?.data?.available || data?.available || [];
       }
 
-      // B11 分类：官方插件归属「插件」页；本页只管理 GICS 行业包，二者不交叉展示
+      // B11 分类：官方插件归属「插件」页；本页只管理 GICS 行业包，二者不交叉展示。
+      // 2026-10-28 修复：分类主依据改为安装列表 API 附带的源真相 packType
+      // （安装快照 manifest 是裁剪形态无 packType；此前按可用目录反推，库包被
+      // available 过滤后官方插件安装记录漏进本页，误触多包激活警告），目录集合作兜底。
       const officialPluginIds = new Set(
         allAvailable
           .filter((p: any) => p?.packType === "official-plugin")
           .map((p: any) => String(p.packId)),
       );
-      setAvailable(allAvailable.filter((p: any) => p?.packType !== "official-plugin"));
-      setInstallations(allInstalls.filter((i: any) => !officialPluginIds.has(String(i.packId))));
+      const isOfficialInstall = (i: any) => {
+        if (typeof i?.packType === "string" && i.packType !== "unknown") {
+          return i.packType === "official-plugin";
+        }
+        return officialPluginIds.has(String(i.packId));
+      };
+      const installedIds = new Set(
+        allInstalls
+          .filter((i: any) => i?.status === "installed")
+          .map((i: any) => String(i.packId)),
+      );
+      setAvailable(
+        allAvailable.filter(
+          (p: any) =>
+            p?.packType !== "official-plugin" && !installedIds.has(String(p?.packId)),
+        ),
+      );
+      setInstallations(allInstalls.filter((i: any) => !isOfficialInstall(i)));
 
       // P3-2：成功时清除错误
       setFetchError(null);
