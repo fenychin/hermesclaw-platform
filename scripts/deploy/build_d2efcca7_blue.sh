@@ -12,11 +12,12 @@ SIDECARS="docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 do
 
 echo '=== 0. baseline: mem / disk / residual loops ==='
 free -h | head -2
-avail=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
-echo "disk avail: ${avail}G"
-if [ "$avail" -lt 10 ]; then echo 'ABORT: disk < 10G (§13.3 hard check)'; exit 1; fi
 if ps aux | grep -E 'pkill|while.*ssh' | grep -v grep; then echo 'ABORT: residual recovery loops found (§13.10)'; exit 1; fi
 echo 'no residual loops'
+
+# 2026-10-28 结构性加固：磁盘预清理 + cgroup 限核（2C/6G，饥饿根因消除）+ 看门狗预挂
+# （两次 §13.10 同型事故后新增；详见 scripts/deploy/build-safeguards.sh 头注释）
+source /tmp/build-safeguards.sh "$SHA"
 
 echo '=== 1. fetch + worktree + compose drift check ==='
 cd /opt/hermesclaw/repo
@@ -45,12 +46,14 @@ if [ "$avail" -lt 10 ]; then
   exit 1
 fi
 
-echo "=== 3. build hermesclaw-app:$SHA ==="
+echo "=== 3. build hermesclaw-app:$SHA (cgroup-limited: ${BUILD_SAFEGUARD_CGROUP_ARGS:-unlimited!}) ==="
 get() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-; }
 VNC_PASSWORD="$(get VNC_PASSWORD)"
 TURNSTILE_KEY="$(get NEXT_PUBLIC_TURNSTILE_SITE_KEY)"
 BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# shellcheck disable=SC2086 — CGROUP_ARGS 需按单词拆分传给 docker build
 docker build --progress=plain \
+  $BUILD_SAFEGUARD_CGROUP_ARGS \
   --build-arg GIT_SHA="$SHA" \
   --build-arg BUILD_TIME="$BUILD_TIME" \
   --build-arg NEXT_PUBLIC_APP_URL="https://os.acadai.cn" \

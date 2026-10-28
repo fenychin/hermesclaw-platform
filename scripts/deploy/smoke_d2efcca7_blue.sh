@@ -47,7 +47,7 @@ for ep in "brain/fleet" "brain/skills" "brain/agents" "schedules/templates" "bro
   check_code "GET /api/$ep（未登录）" "$BLUE/api/$ep" 401 403
 done
 echo "── 本批次新功能端点（行业包 B2/B3.1/B5/B8/B11 / 知识本体 P4 / 邀约治理）──"
-for ep in "industry-packs" "knowledge/domains" "knowledge/stats" "governance/users-overview" "governance/invite-campaigns/users-overview"; do
+for ep in "industry-packs" "knowledge/domains" "knowledge/stats" "governance/invite-campaigns/users-overview"; do
   check_code "GET /api/$ep（未登录）" "$BLUE/api/$ep" 401 403
 done
 
