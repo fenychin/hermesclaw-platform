@@ -52,6 +52,10 @@ COPY packages/agent-os/package.json packages/agent-os/package.json
 COPY packages/shared-types/package.json packages/shared-types/package.json
 # prisma schema 需在 pnpm install 前复制，apps/web postinstall 依赖它生成客户端
 COPY prisma/schema.prisma prisma/schema.prisma
+# 根 postinstall（cdda3399 起为 node scripts/setup-githooks.mjs）需在 install 前就位，
+# 否则 Docker 构建层无 scripts/ 目录 → postinstall MODULE_NOT_FOUND → install 整体失败
+# （2026-10-28 服务器构建实测；脚本自身对无 .git 环境已静默跳过，仅需文件存在）
+COPY scripts/setup-githooks.mjs scripts/setup-githooks.mjs
 
 # 优化：--mount=type=cache 持久化 pnpm store
 #   首次构建：正常下载所有依赖（~1-2分钟）
