@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
 import { successResponse, errorResponse } from "@/lib/api-utils"; import { buildWorkspaceContext } from "@/lib/workspace"
+import { assertProjectAccess } from "@/lib/server/project-access"
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params; const ctx = await buildWorkspaceContext(request)
     const limit = parseInt(new URL(request.url).searchParams.get("limit") || "20", 10)
-    // R-03: 排除软删除项目
-    const existing = await prisma.project.findFirst({ where: { id, workspaceId: ctx.workspaceId, deletedAt: null } })
-    if (!existing) return errorResponse("项目不存在", 404)
+    // R-03: 排除软删除项目；2026-10-15 叠加项目成员门禁
+    const access = await assertProjectAccess(ctx, id, "VIEWER")
+    if (access instanceof Response) return access
     // P2 兜底查询收窄（第三波 2026-07-20）：移除 OR 三条件兜底
     //   - 原 OR 含 { projectId: id } + { inputContext: { path: "$.projectId", equals: id } }
     //     + { input: { contains: id } }，JSON 路径 + LIKE 模糊匹配走全表扫描，性能差且存在误匹配

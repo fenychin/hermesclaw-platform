@@ -11,6 +11,7 @@
  * WhatsApp 网关直接以 sessionKey 反解结果为目标），故由入参传入。
  */
 import { logger } from "@/lib/logger"
+import { prisma } from "@/lib/prisma"
 import {
   enqueueInboundMessage,
   markInboundProcessing,
@@ -22,6 +23,7 @@ import {
 import { routeInboundMessage } from "./im-router"
 import { sendChannelReply } from "./outbound"
 import { dispatchChatTurnAsync } from "./chat-turn-consumer"
+import { dispatchProjectChatTurnAsync } from "./project-chat-turn"
 import { handleTaskDispatch } from "./task-dispatch-im"
 import { handleApprovalDecision } from "./approval-im"
 import type { ImChannelCredentials } from "./channel-accounts"
@@ -31,6 +33,8 @@ export interface InboundPipelineInput {
   messageId: string
   chatId: string
   senderId: string
+  /** 发送者展示名（渠道侧昵称；契约层暂无则传 null，消费端兜底 客户<senderId前6位>） */
+  senderName?: string | null
   msgType: string
   text: string | null
   traceId: string | null
@@ -75,6 +79,15 @@ export async function runInboundPipeline(
       routed = "deduplicated"
     } else {
       await markInboundProcessing(inboundId)
+      // 2026-10-18 M3：加载渠道账号项目绑定信息（外部客户直路由判定）
+      let account: { id: string; workspaceId: string; projectId: string | null; agentId: string | null } | null = null
+      if (input.accountId) {
+        const acc = await prisma.imChannelAccount.findUnique({
+          where: { id: input.accountId },
+          select: { id: true, workspaceId: true, projectId: true, agentId: true, enabled: true },
+        })
+        if (acc?.enabled) account = acc
+      }
       const action = await routeInboundMessage({
         channel: input.channel,
         messageId: input.messageId,
@@ -83,6 +96,7 @@ export async function runInboundPipeline(
         msgType: input.msgType,
         text: input.text,
         traceId: input.traceId,
+        account,
       })
       routed = action.kind
 
@@ -134,6 +148,28 @@ export async function runInboundPipeline(
           } else {
             // 无凭据既无法 ACK 也无法投递真实回复，直接标记跳过
             await skipInboundMessage(inboundId, "缺少回执凭据，无法执行对话回合")
+          }
+        } else if (action.kind === "project_chat_routed") {
+          // 2026-10-18 M3：外部客户消息 → 项目客服会话（接待 Agent 即答 + 渠道出站 + 房间广播）
+          if (input.replyCredentials) {
+            dispatchProjectChatTurnAsync({
+              inboundId,
+              channel: input.channel,
+              messageId: input.messageId,
+              traceId: input.traceId,
+              credentials: input.replyCredentials,
+              receiveIdType: input.replyTarget.receiveIdType,
+              target: input.replyTarget.target,
+              workspaceId: action.workspaceId,
+              projectId: action.projectId,
+              agentId: action.agentId,
+              conversationId: action.conversationId,
+              senderId: input.senderId,
+              senderName: input.senderName ?? null,
+              text: input.text ?? "",
+            })
+          } else {
+            await skipInboundMessage(inboundId, "缺少回执凭据，无法执行项目客服回合")
           }
         } else if (action.kind === "task_dispatch") {
           if (input.replyCredentials) {

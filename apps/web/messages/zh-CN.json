@@ -16,6 +16,7 @@
       "contentFactory": { "label": "营销工作室", "desc": "将任何产品转化为可直接发布的内容：模板复刻 → 生成 → 审批 → 发布" },
       "recent": { "label": "最近", "desc": "继续最近的对话、项目、任务与文件" },
       "approvals": { "label": "审批", "desc": "任务拦截审批与 Harness 升级提案" },
+      "diagnosis": { "label": "诊断罗盘", "desc": "香港 4+X 数字员工企业定制诊断与实时方案工作台" },
       "settings": { "label": "设置", "desc": "企业、团队、模型路由与升级审批" }
     },
     "brainChildren": {
@@ -185,7 +186,7 @@
     "languageOptions": {
       "zh-CN": "简体中文 (Simplified Chinese)",
       "en-US": "English (US)",
-      "zh-TW": "繁體中文 (Traditional Chinese)"
+      "zh-HK": "繁體中文（香港） (Traditional Chinese, Hong Kong)"
     }
   }
 }

@@ -27,7 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { setLangCookie } from "@/i18n/lang-cookie";
 
-type LangType = "zh-CN" | "en-US" | "zh-TW";
+type LangType = "zh-CN" | "en-US" | "zh-HK";
 
 interface AccountMenuProps {
   side?: "top" | "bottom";
@@ -122,14 +122,14 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
           {/* 语言选项 */}
           <div className="space-y-1">
-            {(["zh-CN", "en-US", "zh-TW"] as LangType[]).map((langKey) => (
+            {(["zh-CN", "en-US", "zh-HK"] as LangType[]).map((langKey) => (
               <button
                 key={langKey}
                 onClick={() => handleLangChange(langKey)}
                 className="w-full h-9 flex items-center justify-between px-2.5 rounded-lg text-sm transition-colors text-foreground hover:bg-accent cursor-pointer"
               >
                 <span>
-                  {langKey === "zh-CN" ? "简体中文" : langKey === "en-US" ? "English" : "繁體中文"}
+                  {langKey === "zh-CN" ? "简体中文" : langKey === "en-US" ? "English" : "繁體中文（香港）"}
                 </span>
                 {locale === langKey && (
                   <Check className="size-4 text-brand" />

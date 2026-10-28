@@ -5,6 +5,7 @@ import {
   Brain,
   Bot,
   Clock,
+  Compass,
   Settings,
   Timer,
   ClipboardCheck,
@@ -63,11 +64,12 @@ export const mainNav: NavItem[] = [
 export const recentNav: NavItem[] = [];
 
 /** 左下角固定导航：决策层（拦截/放行/灰度提案 + 企业治理）
- * —— 顺序：审批（高频决策）→ 设置（企业治理底座）
+ * —— 顺序：审批（高频决策）→ 诊断罗盘（现场销售工具）→ 设置（企业治理底座）
  * —— 决策层仅放低频但关键的治理动作，避免与业务层高频操作争夺视觉权重
  */
 export const bottomNav: NavItem[] = [
   { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
+  { href: "/diagnosis", label: "诊断罗盘", icon: Compass, description: "香港 4+X 数字员工企业定制诊断与实时方案工作台" },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 

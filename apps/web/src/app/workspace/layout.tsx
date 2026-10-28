@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { ReactNode } from "react";
 import WorkspaceProvider from "./workspace-provider";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 开发环境认证绕过（仅 DEV_BYPASS_AUTH=true && NODE_ENV=development 时生效）
@@ -41,7 +42,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   }
 
   // 1. 检查 Session
-  const session = await auth();
+  const session = await safeAuth();
   if (!session?.user?.id) {
     redirect("/login");
   }

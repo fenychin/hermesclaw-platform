@@ -17,8 +17,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const { id } = await params
     const ctx = await buildWorkspaceContext(_request)
-    // 关键修复：传递 userId 实现用户级数据隔离
-    return successResponse({ conversation: await getConversation(id, ctx.userId) })
+    // 2026-10-15 项目多用户协作：项目共享会话对项目成员只读开放（个人会话仍创建者专属）
+    return successResponse({ conversation: await getConversation(id, { workspaceId: ctx.workspaceId, userId: ctx.userId, role: ctx.role }) })
   }
   catch (e) { return handleErr(e) }
 }

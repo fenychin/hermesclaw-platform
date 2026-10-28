@@ -1,0 +1,30 @@
+# 行尾规范化 —— B5 包签名对原始字节验签，任何 Checkout 侧 CRLF 改写都会导致验签失败
+# （Windows core.autocrlf=true 检出曾致 3 个官方包 100% 验签失败，见 base-sync-log 2026-10-28）
+# 注意：只按扩展名精确声明 text，禁止目录级 text（曾致 industry-packs 下 mp4 被当文本 renormalize）
+*.yaml text eol=lf
+*.yml text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.pem text eol=lf
+*.pub text eol=lf
+industry-packs/**/*.yaml text eol=lf
+industry-packs/**/*.yml text eol=lf
+industry-packs/**/*.sql text eol=lf
+industry-packs/**/*.ts text eol=lf
+industry-packs/**/*.mjs text eol=lf
+industry-packs/**/*.json text eol=lf
+industry-packs/**/*.md text eol=lf
+# 媒体与二进制素材一律不做行尾转换
+*.mp4 binary
+*.webm binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.pdf binary

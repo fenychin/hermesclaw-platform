@@ -6,7 +6,7 @@
  * 推理模型在 JSON 模式下 reasoning_content 抢占 max_tokens，输出必然截断，
  * 回退等于注定失败 —— HTML 阶段回退必须跳过推理模型（minimax / deepseek）。
  *
- * 2026-09-02 更新：render-html 主模型切回 deepseek-v4-flash（正式版 vision-exp；
+ * 2026-09-02 更新：render-html 主模型切回 deepseek-flash（正式版 vision-exp；
  * GLM-5.3-FLASH 为强制思考模型不可关闭，延迟过高）。主调用经严格路由直接分发、
  * 不受 REASONING_PROVIDERS 限制；本套测试继续锁定「回退候选必须跳过推理模型」。
  *
@@ -157,7 +157,7 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     const result = await callLlmJson({
       systemPrompt: "s",
       userPrompt: "u",
-      model: "deepseek-v4-flash",
+      model: "deepseek-flash",
       maxTokens: 1024,
       timeoutMs: 40,
     })
@@ -178,7 +178,7 @@ describe("llm-provider 阶段感知回退（HTML 渲染跳过推理模型）", (
     const result = await callLlmJson({
       systemPrompt: "s",
       userPrompt: "u",
-      model: "deepseek-v4-flash",
+      model: "deepseek-flash",
       maxTokens: 1024,
       timeoutMs: 40,
     })

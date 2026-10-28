@@ -1,13 +1,6 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies } from "next/headers";
-
-export const LOCALES = ["zh-CN", "en-US", "zh-TW"] as const;
-export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = "zh-CN";
-
-export function isLocale(value: string): value is Locale {
-  return (LOCALES as readonly string[]).includes(value);
-}
+import { normalizeLocale } from "./locales";
 
 /**
  * next-intl 请求配置（无 middleware，cookie 驱动）
@@ -16,8 +9,7 @@ export function isLocale(value: string): value is Locale {
  */
 export default getRequestConfig(async () => {
   const cookieStore = await cookies();
-  const raw = cookieStore.get("lang")?.value;
-  const locale = raw && isLocale(raw) ? raw : DEFAULT_LOCALE;
+  const locale = normalizeLocale(cookieStore.get("lang")?.value);
 
   return {
     locale,

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { AppException } from "@/lib/server/exceptions";
 import type { Prisma } from "@/generated/prisma-v3/client";
 import { isCheckpointExpired } from "@orrix/agent-os/event-contracts";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
@@ -105,23 +106,43 @@ export class ApprovalNotFoundError extends Error {
   }
 }
 
-export class ApprovalAlreadyDecidedError extends Error {
+// 2026-10-17 审批流简化：终态异常改继承 AppException —— 此前为裸 Error，
+// 被 withRBAC 兜底成 500「服务器内部错误」，前端无法区分「已处理/已过期」，
+// 用户只能反复重试。现按语义状态码透出（409 已处理 / 410 已过期 / 403 非授权签字人），
+// 且 message 用中文直达原因（审批中心正则 `超时|过期|已决定` 可命中显示「立即刷新」）。
+
+export class ApprovalAlreadyDecidedError extends AppException {
   constructor(checkpointId: string, currentDecision: string) {
-    super(`ApprovalCheckpoint ${checkpointId} already decided: ${currentDecision}`);
+    super(
+      'APPROVAL_ALREADY_DECIDED',
+      `该审批已被处理（当前状态：${currentDecision}），无需重复决策`,
+      409,
+      { checkpointId, currentDecision },
+    );
     this.name = 'ApprovalAlreadyDecidedError';
   }
 }
 
-export class ApprovalExpiredError extends Error {
+export class ApprovalExpiredError extends AppException {
   constructor(checkpointId: string) {
-    super(`ApprovalCheckpoint ${checkpointId} has expired`);
+    super(
+      'APPROVAL_EXPIRED',
+      '该审批已超时过期，请刷新列表查看最新状态',
+      410,
+      { checkpointId },
+    );
     this.name = 'ApprovalExpiredError';
   }
 }
 
-export class UnauthorizedSignerError extends Error {
+export class UnauthorizedSignerError extends AppException {
   constructor(checkpointId: string, signer: string) {
-    super(`Signer ${signer} is not authorized for checkpoint ${checkpointId}`);
+    super(
+      'APPROVAL_UNAUTHORIZED_SIGNER',
+      '当前账户不在该审批的授权签字人名单中',
+      403,
+      { checkpointId, signer },
+    );
     this.name = 'UnauthorizedSignerError';
   }
 }

@@ -16,6 +16,7 @@
       "contentFactory": { "label": "Marketing Studio", "desc": "Turn any product into ready-to-publish content: template → generate → review → publish" },
       "recent": { "label": "Recent", "desc": "Continue your recent chats, projects, tasks and files" },
       "approvals": { "label": "Approvals", "desc": "Task interception approvals and Harness upgrade proposals" },
+      "diagnosis": { "label": "Diagnosis Compass", "desc": "HK 4+X digital worker customization diagnostics & live proposal workbench" },
       "settings": { "label": "Settings", "desc": "Organization, team, model routing and upgrade approvals" }
     },
     "brainChildren": {
@@ -185,7 +186,7 @@
     "languageOptions": {
       "zh-CN": "简体中文 (Simplified Chinese)",
       "en-US": "English (US)",
-      "zh-TW": "繁體中文 (Traditional Chinese)"
+      "zh-HK": "繁體中文（香港） (Traditional Chinese, Hong Kong)"
     }
   }
 }

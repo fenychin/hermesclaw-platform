@@ -18,7 +18,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/server/llm-provider", () => ({
   callLlmJson: vi.fn(),
   isProviderAvailable: vi.fn(() => true),
-  resolveModelRouteStrict: vi.fn(() => ({ provider: "deepseek", model: "deepseek-v4-flash" })),
+  resolveModelRouteStrict: vi.fn(() => ({ provider: "deepseek", model: "deepseek-flash" })),
 }))
 // 鉴权透传：仅验证业务信封，RBAC 由专门测试覆盖
 vi.mock("@/lib/server/api-handler", () => ({

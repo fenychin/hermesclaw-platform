@@ -23,6 +23,13 @@ export const CONTRACT_VERSIONS = {
   // 基础
   CONTRACT: "1.0.0",
   RUNTIME_POOL: "1.0.0",
+  // ORRIX OS 版本口径与兼容门禁（B2）
+  OS_API: "1.0.0",
+  OS_VERSION: "0.1.0",
+  API_ERROR: "1.0.0",
+  RELIABILITY: "1.0.0",
+  // 包运行时契约（B3.1）
+  PACK_RUNTIME: "1.0.0",
 
   // 核心运行时契约（AGENTS §3.1）
   TASK_ENVELOPE: "1.0.0",
@@ -40,8 +47,8 @@ export const CONTRACT_VERSIONS = {
   EVALUATION_REPORT: "1.0.0",
   EXECUTION_PROPOSAL: "1.0.0",
 
-  // 行业包
-  INDUSTRY_MANIFEST: "1.0.0",
+  // 行业包（B2 起 manifest schema 升至 1.3.0：compatibleOsVersion 双读）
+  INDUSTRY_MANIFEST: "1.3.0",
   INDUSTRY_INTEL_SNAPSHOT: "1.0.0",
   // MANIFEST_SCHEMA_VERSION 保持 "1.0"（与现有 manifest.yaml 数据兼容，validateManifest 使用 !== 比较）
   MANIFEST_SCHEMA: "1.0",

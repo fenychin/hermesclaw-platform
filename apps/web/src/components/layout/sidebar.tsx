@@ -28,6 +28,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.label",
   "/brain/agents": "nav.agents.label",
   "/approvals": "nav.approvals.label",
+  "/diagnosis": "nav.diagnosis.label",
   "/settings": "nav.settings.label",
 };
 const NAV_DESC_KEYS: Record<string, string> = {
@@ -36,6 +37,7 @@ const NAV_DESC_KEYS: Record<string, string> = {
   "/workspace/automations": "nav.automations.desc",
   "/brain/agents": "nav.agents.desc",
   "/approvals": "nav.approvals.desc",
+  "/diagnosis": "nav.diagnosis.desc",
   "/settings": "nav.settings.desc",
 };
 

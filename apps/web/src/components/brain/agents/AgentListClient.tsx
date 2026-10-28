@@ -25,6 +25,8 @@ import { AutomationLevelBadge } from "./AutomationLevelBadge";
 import { HarnessStatusBadge } from "./HarnessStatusBadge";
 // B12 修复（2026-07-19）：NewAgentDialog 已迁移到 brain 域，避免跨域引用
 import { NewAgentDialog } from "@/components/brain/agents/NewAgentDialog";
+// 标准编队 · 套餐对齐区块（2026-10-17）：对齐诊断罗盘三套餐（4+X / 6+X / AI知识库）
+import { FleetSection } from "@/components/brain/agents/FleetSection";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentRiskLevel } from "@/types";
 
@@ -436,6 +438,9 @@ export function AgentListClient() {
             <p className="text-danger text-sm">无法加载智能体列表，请检查网络或刷新重试。</p>
           </div>
         )}
+
+        {/* 标准编队区块：独立于下方阶段分组（编队 = 套餐资产，阶段分组 = 全量运营视图） */}
+        <FleetSection />
 
         {isLoading ? (
           <AgentGridSkeleton />

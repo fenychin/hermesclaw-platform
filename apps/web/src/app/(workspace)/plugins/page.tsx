@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
+import { OfficialPluginsSection } from "@/components/plugins/official-plugins-section";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
@@ -460,6 +461,8 @@ export default function PluginsPage() {
             </div>
           }
         />
+
+        <OfficialPluginsSection />
 
         {/* 搜索框 */}
         <div className="relative">

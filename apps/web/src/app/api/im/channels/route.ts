@@ -10,6 +10,10 @@ import {
   ImChannelSchema,
   ChannelCredentialsError,
 } from "@/lib/server/im/channel-accounts"
+import {
+  prepareTelegramCredentials,
+  TelegramWebhookError,
+} from "@/lib/server/im/telegram-webhook"
 
 const UpsertChannelSchema = z.object({
   channel: ImChannelSchema,
@@ -43,12 +47,19 @@ export async function POST(request: Request) {
         400
       )
     }
+    // Telegram：保存前完成 webhook 注册链路（getMe 验证 + 服务端 secret + setWebhook）
+    // —— 不注册则 Telegram 无从投递，渠道永远无法接通；注册失败快速失败不落库
+    const credentials =
+      parsed.data.channel === "telegram"
+        ? await prepareTelegramCredentials(parsed.data.credentials, request)
+        : parsed.data.credentials
+
     const account = await upsertChannelAccount({
       workspaceId: ctx.workspaceId,
       channel: parsed.data.channel,
       displayName: parsed.data.displayName ?? undefined,
       // P5：飞书/企微可一键沿用自动化 OAuth 应用凭据（env 补齐 appId/appSecret 等）
-      credentials: mergeOAuthCredentials(parsed.data.channel, parsed.data.credentials),
+      credentials: mergeOAuthCredentials(parsed.data.channel, credentials),
       enabled: parsed.data.enabled,
     })
 
@@ -70,6 +81,9 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof ForbiddenError) return errorResponse(e.message, 403)
     if (e instanceof ChannelCredentialsError) return errorResponse(e.message, 400)
+    if (e instanceof TelegramWebhookError) {
+      return errorResponse(`${e.message}（${e.reason}）${e.nextStep}`, 400)
+    }
     logger.error("[im/channels] POST 保存渠道配置失败", {
       error: e instanceof Error ? e.message : String(e),
     })
