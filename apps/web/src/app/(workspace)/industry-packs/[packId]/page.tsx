@@ -6,6 +6,7 @@ import Link from "next/link"
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Boxes,
   CheckCircle2,
   Database,
@@ -48,6 +49,13 @@ interface ConsoleDetail {
     connectors: number
     dashboards: number
   }
+  capabilityList: {
+    agents: ConsoleCapabilityItem[]
+    workflows: ConsoleCapabilityItem[]
+    skills: ConsoleCapabilityItem[]
+    connectors: ConsoleCapabilityItem[]
+    dashboards: ConsoleCapabilityItem[]
+  }
   installation: {
     id: string
     status: string
@@ -65,7 +73,21 @@ interface ConsoleDetail {
   }
 }
 
+interface ConsoleCapabilityItem {
+  id: string
+  name: string
+  description: string
+  status: string
+  version: string
+}
+
 type InvokeResult = { status: number; data: unknown; at: number }
+
+/** 包 → 可执行能力的功能台入口（调用发生在包的运行时面，控制台提供跳转） */
+const CAPABILITY_SURFACE: Record<string, string> = {
+  "industry-intelligence-v2": "/industry-intelligence",
+  "foreign-trade": "/foreign-trade",
+}
 
 export default function PackConsolePage() {
   const params = useParams<{ packId: string }>()
@@ -75,6 +97,7 @@ export default function PackConsolePage() {
   const [error, setError] = useState<string | null>(null)
   const [invoking, setInvoking] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, InvokeResult>>({})
+  const [expandedCap, setExpandedCap] = useState<string | null>(null)
 
   useEffect(() => {
     if (!packId) return
@@ -138,7 +161,7 @@ export default function PackConsolePage() {
 
   return (
     <PageTransition>
-      <div className="flex flex-col gap-5">
+      <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
         <PageHeader
           title={detail ? `${detail.manifest.name} · 控制台` : "行业包控制台"}
           description="行业包通用控制台：operations 试调用、schema 表、资产与签名健康度（底座行业无关）"
@@ -229,6 +252,114 @@ export default function PackConsolePage() {
                 <div>Runtime API：<span className="font-mono text-foreground">{detail.manifest.compatibleRuntimeApi}</span></div>
               </div>
             </div>
+
+            {/* 已注册能力（分类列举 + 调用入口） */}
+            {(() => {
+              const groups = [
+                { key: "agents" as const, label: "智能体" },
+                { key: "skills" as const, label: "技能" },
+                { key: "workflows" as const, label: "工作流" },
+                { key: "connectors" as const, label: "连接器" },
+                { key: "dashboards" as const, label: "看板" },
+              ]
+              const surfaceHref = packId ? CAPABILITY_SURFACE[packId] : undefined
+              const totalCaps = groups.reduce((n, g) => n + (detail.capabilityList[g.key]?.length ?? 0), 0)
+              return (
+                <div className="rounded-lg border border-border bg-card p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Workflow className="size-4 text-brand" /> 已注册能力
+                      <span className="rounded-full bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {totalCaps} 项
+                      </span>
+                    </div>
+                    {surfaceHref && totalCaps > 0 && (
+                      <Link
+                        href={surfaceHref}
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/10 transition-colors"
+                      >
+                        进入功能台（调用入口）<ArrowRight className="size-3.5" />
+                      </Link>
+                    )}
+                  </div>
+                  {totalCaps === 0 ? (
+                    <div className="text-xs leading-relaxed text-muted-foreground">
+                      该包未声明可执行能力（智能体 / 工作流 / 技能 / 连接器 / 看板均为空）——纯内容模板库，无可调用功能。
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {groups.map((g) => {
+                        const items = detail.capabilityList[g.key] ?? []
+                        if (items.length === 0) return null
+                        return (
+                          <div key={g.key} className="rounded-lg border border-border/60 bg-muted/20 p-3">
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="text-xs font-semibold text-foreground">{g.label}</span>
+                              <span className="font-mono text-[10px] text-hint">{items.length}</span>
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              {items.map((item) => {
+                                const expanded = expandedCap === `${g.key}:${item.id}`
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setExpandedCap(expanded ? null : `${g.key}:${item.id}`)}
+                                    className={cn(
+                                      "rounded-md border px-2.5 py-1.5 text-left transition-colors",
+                                      expanded
+                                        ? "border-brand/30 bg-brand/5"
+                                        : "border-border/60 bg-card hover:border-border",
+                                    )}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="truncate text-xs font-medium text-foreground">{item.name}</span>
+                                      <span
+                                        className={cn(
+                                          "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium",
+                                          item.status === "active"
+                                            ? "bg-success/10 text-success"
+                                            : "bg-muted text-muted-foreground",
+                                        )}
+                                      >
+                                        {item.status}
+                                      </span>
+                                    </div>
+                                    {expanded && (
+                                      <div className="mt-1.5 border-t border-border/50 pt-1.5">
+                                        {item.description && (
+                                          <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                            {item.description}
+                                          </p>
+                                        )}
+                                        <div className="mt-1 flex items-center gap-3 font-mono text-[10px] text-hint">
+                                          <span>v{item.version}</span>
+                                          <span className="truncate">{item.id}</span>
+                                        </div>
+                                        {surfaceHref && (
+                                          <div className="mt-1.5">
+                                            <Link
+                                              href={surfaceHref}
+                                              className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
+                                            >
+                                              调用 <ArrowRight className="size-3" />
+                                            </Link>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
 
             {/* Operations */}
             <div className="rounded-lg border border-border bg-card p-5">

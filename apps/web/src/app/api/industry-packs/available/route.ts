@@ -219,8 +219,15 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
   // 缓存始终保留全量扫描结果，按请求方身份在响应前过滤，避免污染跨请求缓存。
   const session = await auth()
   const isGlobalAdmin = (session?.user as { role?: string } | undefined)?.role === "admin"
-  const visiblePacks = (list: AvailablePackSummary[]): AvailablePackSummary[] =>
-    isGlobalAdmin ? list : list.filter((p) => !p.adminOnly)
+  const visiblePacks = (list: AvailablePackSummary[]): AvailablePackSummary[] => {
+    // 库包不进插件列表（2026-10-28 验收反馈）：纯模板资产包（capabilityCount=0 且
+    // agentCount=0，如 ecommerce-performance / marketing-reference）的能力消费面在
+    // 内容工厂（template-pack-seed SYSTEM_PACK_CODES / 营销工作室），不是可安装插件
+    // ——以「官方插件」身份陈列且可安装，控制台却全 0，属陈列错位。目录保留（seed
+    // 依赖），仅从安装列表隐匿。
+    const installable = list.filter((p) => p.capabilityCount > 0 || p.agentCount > 0)
+    return isGlobalAdmin ? installable : installable.filter((p) => !p.adminOnly)
+  }
 
   try {
     packsDir = resolvePacksDir()

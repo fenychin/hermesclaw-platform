@@ -51,6 +51,14 @@ export interface PackConsoleDetail {
     connectors: number
     dashboards: number
   }
+  /** B11.1：已注册能力分组明细（供控制台分类列举 + 调用入口跳转） */
+  capabilityList: {
+    agents: PackConsoleCapabilityItem[]
+    workflows: PackConsoleCapabilityItem[]
+    skills: PackConsoleCapabilityItem[]
+    connectors: PackConsoleCapabilityItem[]
+    dashboards: PackConsoleCapabilityItem[]
+  }
   installation: {
     id: string
     status: string
@@ -59,6 +67,14 @@ export interface PackConsoleDetail {
     capabilityCount: number
   } | null
   signature: PackSignatureVerification
+}
+
+export interface PackConsoleCapabilityItem {
+  id: string
+  name: string
+  description: string
+  status: string
+  version: string
 }
 
 /** 编译后 manifest 的运行时形状（SDK 类型未覆盖 operations/schemaDeclarations，按实际字段读取） */
@@ -108,6 +124,27 @@ const safeCount = (fn: () => unknown): number => {
     return Array.isArray(result) ? result.length : 0
   } catch {
     return 0
+  }
+}
+
+const safeList = (fn: () => unknown): unknown[] => {
+  try {
+    const result = fn()
+    return Array.isArray(result) ? result : []
+  } catch {
+    return []
+  }
+}
+
+/** 各资产 loader 返回形状不一（zod schema / WorkflowMeta / 裸 YAML），统一防御式投影 */
+const toCapabilityItem = (raw: unknown): PackConsoleCapabilityItem => {
+  const r = (raw ?? {}) as Record<string, unknown>
+  return {
+    id: str(r.id),
+    name: str(r.name, str(r.displayName, str(r.id, "未命名"))),
+    description: str(r.description),
+    status: str(r.status, "active"),
+    version: str(r.version, "—"),
   }
 }
 
@@ -228,6 +265,13 @@ export async function getPackConsoleDetail(
       skills: safeCount(() => loadSkills(packId)),
       connectors: safeCount(() => loadConnectors(packId)),
       dashboards: safeCount(() => loadDashboards(packId)),
+    },
+    capabilityList: {
+      agents: safeList(() => loadAgents(packId)).map(toCapabilityItem),
+      workflows: safeList(() => loadWorkflows(packId)).map(toCapabilityItem),
+      skills: safeList(() => loadSkills(packId)).map(toCapabilityItem),
+      connectors: safeList(() => loadConnectors(packId)).map(toCapabilityItem),
+      dashboards: safeList(() => loadDashboards(packId)).map(toCapabilityItem),
     },
     installation: installation
       ? {
