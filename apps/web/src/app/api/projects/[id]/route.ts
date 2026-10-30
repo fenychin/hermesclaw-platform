@@ -7,7 +7,9 @@ import { patchProject, deleteProject, ProjectMutationError } from "@/lib/server/
 import { assertProjectAccess } from "@/lib/server/project-access"
 import { logger } from "@/lib/logger"
 
-const ProjectPatchSchema = z.object({ name: z.string().optional(), type: z.string().optional(), status: z.string().optional(), owner: z.string().optional(), relatedClient: z.string().nullable().optional(), country: z.string().nullable().optional(), productLine: z.string().nullable().optional(), activeAgents: z.array(z.string()).optional(), riskPoints: z.array(z.string()).optional(), nextActions: z.array(z.string()).optional(), tags: z.array(z.string()).optional() })
+// P0-2（2026-10-29 审查修复）：status 收紧为枚举校验（此前自由 string，脏值可直接入库）；
+// P1-5/P2-11：补 description / industryId 字段，与 ProjectCreateSchema 对齐
+const ProjectPatchSchema = z.object({ name: z.string().optional(), type: z.string().optional(), status: z.enum(["active", "completed", "on-hold", "failed"]).optional(), owner: z.string().optional(), relatedClient: z.string().nullable().optional(), country: z.string().nullable().optional(), industryId: z.string().max(64).nullable().optional(), description: z.string().max(2000).nullable().optional(), productLine: z.string().nullable().optional(), activeAgents: z.array(z.string()).optional(), riskPoints: z.array(z.string()).optional(), nextActions: z.array(z.string()).optional(), tags: z.array(z.string()).optional() })
 
 function handleErr(e: unknown) { if (e instanceof ProjectMutationError) return errorResponse(e.message, e.httpStatus); if (e instanceof ForbiddenError) return errorResponse(e.message, 403); return errorResponse("服务器内部错误") }
 

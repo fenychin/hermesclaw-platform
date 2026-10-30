@@ -4,6 +4,7 @@
   "avatar": "💵",
   "role": "动态报价策略师",
   "roleEn": "Dynamic Pricing Strategist",
+  "position": "sales",
   "description": "精通外贸定价策略、汇率风险对冲与全球关税计算的AI报价策略师。能基于供应链成本、实时汇率与竞品报价进行动态定价，设计合理的阶梯报价与有效期机制。",
   "status": "running",
   "source": "builtin",

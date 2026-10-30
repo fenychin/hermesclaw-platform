@@ -19,6 +19,8 @@ export interface ProjectPatchBody {
   owner?: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents?: string[]
   riskPoints?: string[]
@@ -34,6 +36,8 @@ type ProjectUpdateData = {
   owner?: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents?: string
   riskPoints?: string
@@ -46,7 +50,7 @@ export async function patchProject(id: string, workspaceId: string, body: Projec
   const existing = await prisma.project.findFirst({ where: { id, workspaceId, deletedAt: null } })
   if (!existing) throw new ProjectMutationError(404, "项目不存在")
   const data: ProjectUpdateData = {}
-  // 逐字段赋值：nullable 标量字段（relatedClient/country/productLine）与 string 字段
+  // 逐字段赋值：nullable 标量字段（relatedClient/country/industryId/description/productLine）与 string 字段
   // 混在联合键循环里会使写目标类型塌缩为 string | undefined，故按字段显式展开
   if (body.name !== undefined) data.name = body.name
   if (body.type !== undefined) data.type = body.type
@@ -54,6 +58,8 @@ export async function patchProject(id: string, workspaceId: string, body: Projec
   if (body.owner !== undefined) data.owner = body.owner
   if (body.relatedClient !== undefined) data.relatedClient = body.relatedClient
   if (body.country !== undefined) data.country = body.country
+  if (body.industryId !== undefined) data.industryId = body.industryId
+  if (body.description !== undefined) data.description = body.description
   if (body.productLine !== undefined) data.productLine = body.productLine
   for (const k of ["tags", "activeAgents", "riskPoints", "nextActions"] as const) if (body[k] !== undefined) data[k] = stringifyJsonField(body[k])
   const project = await prisma.project.update({ where: { id }, data })

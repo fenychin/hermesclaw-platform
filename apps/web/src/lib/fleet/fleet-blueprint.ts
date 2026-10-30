@@ -18,7 +18,7 @@
  *   ⑤ 运行日志（部署即写 provision 日志，见 fleet-service）
  *   ⑥ Harness 版本 + harnessConfig 预设  ⑦ 自动化等级（主 L3 / 子 L2，对齐包分布）
  *
- * 纯函数、无 IO：服务层（lib/server/fleet-service.ts）与前端（FleetSection）共用。
+ * 纯函数、无 IO：服务层（lib/server/fleet-service.ts）与前端（AgentListClient 编排视图）共用。
  */
 
 import {
@@ -60,7 +60,7 @@ export const FLEET_PACKAGE_DESCRIPTIONS: Record<FleetPackageMode, string> = {
   knowledge_infra: "知识基建总监带 5 名流水线子 Agent，把企业私有知识做成可检索、可引用的资产底座。",
 };
 
-// ── 部署结果与总览契约（服务端 fleet-service 产出 / 前端 FleetSection 消费）──
+// ── 部署结果与总览契约（服务端 fleet-service 产出 / 前端 AgentListClient 消费）──
 
 export interface FleetDeployResult {
   packageMode: FleetPackageMode;

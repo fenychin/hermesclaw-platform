@@ -5,7 +5,7 @@
  * - 项目房间（群聊会话）的获取/懒创建：每个项目一个确定性 ID 的共享会话
  *   （room-<projectId>，userId=null 表示项目共有而非个人私有）
  * - 真人成员发言：写 ConversationMessage（服务端派生 sender）→ 房间 SSE 广播
- *   → 按 agentAutoReply 模式触发 Agent 应答（异步，fire-and-forget）
+ *   → 解析 @提及并分派 Agent 应答（2026-10-30 方案A：模式开关下线，显式 @ 永远生效）
  * - 房间消息查询（HTTP 兜底轮询 / SSE 断线补偿数据源）
  *
  * 治理对照：
@@ -22,10 +22,6 @@ import { emitProjectRoomEvent, type RoomMessagePayload } from "@/lib/server/proj
 
 /** 项目房间会话确定性 ID 前缀（room-<projectId>；幂等创建，无需映射表） */
 export const PROJECT_ROOM_ID_PREFIX = "room-"
-
-/** 群聊 Agent 应答模式合法值 */
-export const AGENT_AUTO_REPLY_MODES = ["off", "mention", "always"] as const
-export type AgentAutoReplyMode = (typeof AGENT_AUTO_REPLY_MODES)[number]
 
 /** 房间消息投影（API 返回 + SSE payload 统一形状） */
 export interface ProjectRoomMessage extends RoomMessagePayload {}
@@ -353,20 +349,6 @@ export function broadcastRoomMessage(
       error: err instanceof Error ? err.message : String(err),
     })
   }
-}
-
-/**
- * 更新会话 Agent 应答模式（群聊设置三档切换）。
- * 仅项目 OWNER / workspace 管理员可改（API 层把关）。
- */
-export async function setConversationAutoReplyMode(
-  conversationId: string,
-  mode: AgentAutoReplyMode,
-): Promise<void> {
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: { agentAutoReply: mode },
-  })
 }
 
 /**

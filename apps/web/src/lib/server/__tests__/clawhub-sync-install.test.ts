@@ -1,11 +1,15 @@
 /**
- * clawhub 单技能按需安装 / 卸载 + 全量同步 inactive 语义回归测试
+ * clawhub 单技能按需安装 / 卸载语义回归测试
  *
  * 覆盖：
  * 1. installClawhubSkill：created / updated 幂等 / inactive 复活（reviveInactive）/
  *    CUSTOM 冲突 / 上游不存在 / bundled|disabled 拦截 / 清单读取失败 / 非法名；
- * 2. uninstallClawhubSkill：uninstalled / not_installed / 非 clawhub 类别 / 被绑定失败；
- * 3. 全量同步回归：inactive 记录跳过不复活（用户删除意图优先，语义零漂移）。
+ * 2. uninstallClawhubSkill：uninstalled / not_installed / 非 clawhub 类别 / 被绑定失败。
+ * 3. handleClawhubList：市场清单「已安装」状态必须只认 active 记录
+ *    （2026-10-30 回归红线：inactive 被误报已安装 → 对话不可用 + 状态死锁）。
+ *
+ * 2026-10-30：全量同步通道 syncClawhubSkillsToWorkspace 已随「从 Runtime 同步」
+ * 入口退役（相关 describe 同步移除）；技能资产改为插件市场单技能按需安装。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type {
@@ -14,22 +18,26 @@ import type {
 } from "@/lib/server/adapters/openclaw/gateway-client";
 import {
   installClawhubSkill,
+  installClawhubSkillFromRepo,
   uninstallClawhubSkill,
-  syncClawhubSkillsToWorkspace,
 } from "../clawhub-sync";
+import { handleClawhubList, getClawhubSkillDetail } from "../clawhub-market";
 
 const mockSkillFindUnique = vi.fn();
 const mockSkillFindMany = vi.fn();
+const mockSkillFindFirst = vi.fn();
 const mockCreateSkillRecord = vi.fn();
 const mockUpdateSkillRecord = vi.fn();
 const mockDeleteSkillRecord = vi.fn();
 const mockReadFile = vi.fn();
+const mockCreateGatewayClient = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     skill: {
       findUnique: (...a: unknown[]) => mockSkillFindUnique(...a),
       findMany: (...a: unknown[]) => mockSkillFindMany(...a),
+      findFirst: (...a: unknown[]) => mockSkillFindFirst(...a),
     },
   },
 }));
@@ -44,6 +52,21 @@ vi.mock("node:fs/promises", () => ({
   readFile: (...a: unknown[]) => mockReadFile(...a),
 }));
 
+vi.mock("@/lib/server/adapters/openclaw/gateway-client", () => ({
+  createGatewayClient: (...a: unknown[]) => mockCreateGatewayClient(...a),
+}));
+
+vi.mock("@/lib/server/audit", () => ({
+  createAuditEntry: vi.fn(),
+  updateAuditEntry: vi.fn(),
+  actorFromSession: vi.fn(),
+  writeAuditLog: vi.fn(),
+}));
+
+vi.mock("@/lib/server/guardrail", () => ({
+  checkAutomationGate: vi.fn().mockResolvedValue({ ok: true }),
+}));
+
 function meta(partial: Partial<ClawhubSkillMeta> = {}): ClawhubSkillMeta {
   return {
     name: "weather",
@@ -56,7 +79,13 @@ function meta(partial: Partial<ClawhubSkillMeta> = {}): ClawhubSkillMeta {
 }
 
 function gateway(
-  opts: { skills?: ClawhubSkillMeta[]; listError?: Error } = {}
+  opts: {
+    skills?: ClawhubSkillMeta[]
+    listError?: Error
+    installOutput?: string
+    installError?: Error
+    skillFilePath?: string
+  } = {}
 ): GatewayClient {
   return {
     listSkills: vi.fn().mockImplementation(async () => {
@@ -65,7 +94,11 @@ function gateway(
     }),
     showSkill: vi
       .fn()
-      .mockResolvedValue({ name: "weather", filePath: "/skills/weather/SKILL.md" }),
+      .mockResolvedValue({ name: "weather", filePath: opts.skillFilePath ?? "/skills/weather/SKILL.md" }),
+    installSkillFromClawhub: vi.fn().mockImplementation(async () => {
+      if (opts.installError) throw opts.installError;
+      return opts.installOutput ?? "Installed skill to /tmp/skills/weather";
+    }),
   } as unknown as GatewayClient;
 }
 
@@ -246,88 +279,249 @@ describe("uninstallClawhubSkill", () => {
   });
 });
 
-describe("syncClawhubSkillsToWorkspace inactive 语义回归", () => {
-  it("inactive 记录全量同步跳过不复活（用户删除意图优先，语义零漂移）", async () => {
-    mockSkillFindUnique.mockResolvedValue(clawhubRow({ status: "inactive" }));
-    mockSkillFindMany.mockResolvedValue([clawhubRow({ status: "inactive" })]);
+// ============================================================
+// installClawhubSkillFromRepo（ClawHub 仓库直装通道）
+// 关键契约：CLI 落盘的 SKILL.md frontmatter name 可能 ≠ 仓库 slug
+// （runtime 清单按 frontmatter name 收录），DB 物化名必须统一用 slug，
+// 且 CLI 失败也返回 exit 0 —— 成功与否以「读得到落盘 SKILL.md」为准。
+// ============================================================
+describe("installClawhubSkillFromRepo", () => {
+  const REPO_SKILL_MD = `---
+name: ppt-generator
+description: 将讲稿一键生成演示稿
+---
 
-    const result = await syncClawhubSkillsToWorkspace({
-      workspaceId: "ws-1",
-      gateway: gateway(),
+# PPT Generator
+`;
+
+  it("frontmatter name ≠ slug：按落盘路径直读全文，DB 物化名统一为 slug", async () => {
+    mockSkillFindUnique
+      .mockResolvedValueOnce(null) // upsert：无既有记录
+      .mockResolvedValueOnce({ id: "skill-ppt" });
+    mockReadFile.mockResolvedValue(REPO_SKILL_MD);
+    const gw = gateway({
+      installOutput: "Installed skill to /tmp/ws/skills/ppt",
+      skills: [meta({ name: "ppt-generator", description: "演示稿生成" })],
     });
 
-    expect(result.total).toBe(1);
-    expect(result.skipped).toBe(1);
-    expect(result.updated).toBe(0);
-    expect(result.deactivated).toBe(0);
-    expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
-  });
-});
+    const result = await installClawhubSkillFromRepo("ws-1", "ppt", "@zhj17860/ppt", gw);
 
-describe("syncClawhubSkillsToWorkspace bundled 语义", () => {
-  it("includeBundled：bundled 技能以 BUILTIN 来源 + 内置类别物化", async () => {
-    mockSkillFindUnique.mockResolvedValue(null);
-    mockSkillFindMany.mockResolvedValue([]);
-
-    const result = await syncClawhubSkillsToWorkspace({
-      workspaceId: "ws-1",
-      includeBundled: true,
-      gateway: gateway({
-        skills: [meta({ bundled: true, source: "openclaw-bundled" })],
-      }),
-    });
-
-    expect(result.total).toBe(1);
-    expect(result.created).toBe(1);
+    expect(result.outcome).toBe("created");
+    expect(result.skillId).toBe("skill-ppt");
+    // DB 名 = 仓库 slug（与 ref/搜索/卸载链路一致），而非 runtime 清单名
     expect(mockCreateSkillRecord).toHaveBeenCalledWith(
       expect.objectContaining({
-        source: "BUILTIN",
-        category: "clawhub:bundled",
+        workspaceId: "ws-1",
+        name: "ppt",
+        skillMdContent: REPO_SKILL_MD,
       })
     );
   });
 
-  it("默认同步（不含 bundled）：已导入的 bundled 记录不被下线清扫", async () => {
-    mockSkillFindUnique.mockResolvedValue(null);
-    mockSkillFindMany.mockResolvedValue([
-      {
-        id: "skill-b1",
-        name: "weather",
-        status: "active",
-        category: "clawhub:bundled",
-      },
-    ]);
-
-    const result = await syncClawhubSkillsToWorkspace({
-      workspaceId: "ws-1",
-      gateway: gateway({ skills: [] }),
+  it("already exists：输出含既有落盘路径时直接物化（不报错）", async () => {
+    mockSkillFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "skill-ppt2" });
+    mockReadFile.mockResolvedValue(REPO_SKILL_MD);
+    const gw = gateway({
+      installOutput: "Skill already exists at /tmp/ws2/skills/ppt. Re-run with force/update.",
+      skills: [],
     });
 
-    expect(result.total).toBe(0);
-    expect(result.deactivated).toBe(0);
-    expect(mockUpdateSkillRecord).not.toHaveBeenCalled();
+    const result = await installClawhubSkillFromRepo("ws-1", "ppt", "@zhj17860/ppt", gw);
+
+    expect(result.outcome).toBe("created");
+    expect(mockCreateSkillRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "ppt" })
+    );
   });
 
-  it("非 bundled 的 clawhub 记录上游缺失时仍被清扫下线", async () => {
+  it("CLI 失败（exit 0 + 404 输出）且磁盘无落盘 → failed 并携带 CLI 输出", async () => {
     mockSkillFindUnique.mockResolvedValue(null);
-    mockSkillFindMany.mockResolvedValue([
-      {
-        id: "skill-e1",
-        name: "gone",
-        status: "active",
-        category: "clawhub:agents-skills",
-      },
-    ]);
-
-    const result = await syncClawhubSkillsToWorkspace({
-      workspaceId: "ws-1",
-      gateway: gateway({ skills: [] }),
+    mockReadFile.mockRejectedValue(new Error("ENOENT"));
+    const gw = gateway({
+      installOutput: "ClawHub /api/v1/skills/ppt/install failed (404): Skill not found",
+      skills: [],
     });
 
-    expect(result.deactivated).toBe(1);
-    expect(mockUpdateSkillRecord).toHaveBeenCalledWith(
-      "skill-e1",
-      expect.objectContaining({ status: "inactive" })
+    const result = await installClawhubSkillFromRepo("ws-1", "ppt", "@zhj17860/ppt", gw);
+
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("404");
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+  });
+
+  it("非法 ref（非 @owner/slug）直接拒绝", async () => {
+    const result = await installClawhubSkillFromRepo("ws-1", "ppt", "ppt", gateway());
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("@owner/slug");
+  });
+});
+
+// ============================================================
+// 3. handleClawhubList（市场清单「已安装」判定）
+//    [长期红线] inactive（软删/已卸载）记录禁止计为已安装：
+//    对话注入链路（P2 目录 / P1 挂载 / + 菜单）只认 active，
+//    误报已安装会导致「显示已安装但对话找不到」+ 卸载 404 状态死锁。
+// ============================================================
+describe("handleClawhubList", () => {
+  /** 市场清单 API 的 DB 查询必须只取 active 记录 */
+  function expectActiveOnlyQuery() {
+    expect(mockSkillFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: "active" }),
+      })
     );
+  }
+
+  it("active 记录 → installed=true 且携带 skillId", async () => {
+    mockSkillFindMany.mockResolvedValue([
+      { id: "skill-9", name: "weather", description: "查询天气", status: "active" },
+    ]);
+    mockCreateGatewayClient.mockReturnValue(gateway({ skills: [meta()] }));
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expectActiveOnlyQuery();
+    const weather = body.data.skills.find((s: { name: string }) => s.name === "weather");
+    expect(weather).toMatchObject({
+      installed: true,
+      skillId: "skill-9",
+      installStatus: "active",
+    });
+    expect(body.data.degraded).toBe(false);
+  });
+
+  it("inactive 记录 → 不得计为已安装（显示未安装，可重新安装）", async () => {
+    // 查询层已过滤 active，模拟返回空 → runtime 有 weather 但 DB 无 active 记录
+    mockSkillFindMany.mockResolvedValue([]);
+    mockCreateGatewayClient.mockReturnValue(gateway({ skills: [meta()] }));
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    expectActiveOnlyQuery();
+    const weather = body.data.skills.find((s: { name: string }) => s.name === "weather");
+    expect(weather).toMatchObject({ installed: false, skillId: null, installStatus: null });
+  });
+
+  it("Runtime 不可用降级 → 仅列 DB active 记录且标记 degraded", async () => {
+    mockSkillFindMany.mockResolvedValue([
+      { id: "skill-9", name: "weather", description: "查询天气", status: "active" },
+    ]);
+    mockCreateGatewayClient.mockReturnValue(
+      gateway({ listError: new Error("CLI cold start") })
+    );
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expectActiveOnlyQuery();
+    expect(body.data.degraded).toBe(true);
+    expect(body.data.skills).toHaveLength(1);
+    expect(body.data.skills[0]).toMatchObject({ name: "weather", installed: true });
+  });
+
+  it("中文文档层合并：meta 命中 → descZh/categoryZh；未命中 → 回退 DB/Runtime 描述并归入其他", async () => {
+    mockSkillFindMany.mockResolvedValue([]);
+    mockCreateGatewayClient.mockReturnValue(
+      gateway({
+        skills: [
+          meta({ name: "grill-me", description: "A relentless interview" }),
+          meta({ name: "weather", description: "Get weather" }),
+        ],
+      })
+    );
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    const grill = body.data.skills.find((s: { name: string }) => s.name === "grill-me");
+    expect(grill).toMatchObject({
+      nameZh: "盘问模式（快捷入口）",
+      category: "review-grilling",
+      categoryZh: "评审与思辨",
+      trigger: expect.stringContaining("grill me"),
+    });
+    expect(grill.description).toContain("不留情面的深度盘问");
+
+    const weather = body.data.skills.find((s: { name: string }) => s.name === "weather");
+    expect(weather).toMatchObject({
+      nameZh: null,
+      category: "other",
+      categoryZh: "其他技能",
+      description: "Get weather",
+    });
+  });
+});
+
+// ============================================================
+// 4. getClawhubSkillDetail（详情弹窗数据源）
+// ============================================================
+describe("getClawhubSkillDetail", () => {
+  it("非法技能名 → 400", async () => {
+    const res = await getClawhubSkillDetail("ws-1", "-bad name");
+    expect(res.status).toBe(400);
+  });
+
+  it("已安装：读 DB skillMdContent，返回中文文档与安装状态", async () => {
+    mockSkillFindFirst.mockResolvedValue({
+      id: "skill-1",
+      status: "active",
+      description: "双轴代码评审（DB 简介）",
+      skillMdContent: "# code-review SKILL",
+    });
+
+    const res = await getClawhubSkillDetail("ws-1", "code-review");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.skill).toMatchObject({
+      name: "code-review",
+      nameZh: "双轴代码评审",
+      installed: true,
+      skillId: "skill-1",
+      skillMdContent: "# code-review SKILL",
+      usageZh: expect.any(Array),
+    });
+    // DB 有内容时不触达 Runtime
+    expect(mockCreateGatewayClient).not.toHaveBeenCalled();
+  });
+
+  it("未安装：兜底读 Runtime 技能文件，installed=false", async () => {
+    mockSkillFindFirst.mockResolvedValue(null);
+    mockCreateGatewayClient.mockReturnValue(
+      gateway({
+        skills: [meta({ name: "weather" })],
+      })
+    );
+
+    const res = await getClawhubSkillDetail("ws-1", "weather");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.skill).toMatchObject({
+      name: "weather",
+      installed: false,
+      skillId: null,
+      skillMdContent: "# weather skill",
+    });
+  });
+
+  it("未安装且 Runtime 读取失败 → 降级返回无原文，不抛错", async () => {
+    mockSkillFindFirst.mockResolvedValue(null);
+    mockCreateGatewayClient.mockReturnValue({
+      listSkills: vi.fn(),
+      showSkill: vi.fn().mockRejectedValue(new Error("runtime down")),
+    } as unknown as GatewayClient);
+
+    const res = await getClawhubSkillDetail("ws-1", "weather");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.skill).toMatchObject({ installed: false, skillMdContent: null });
   });
 });

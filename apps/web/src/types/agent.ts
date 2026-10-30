@@ -4,6 +4,9 @@
  */
 
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts"
+import type { AgentClassification, AgentGroupKey, AgentShortName } from "@/lib/agent-taxonomy"
+
+export type { AgentClassification, AgentGroupKey, AgentShortName }
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
 /**
@@ -110,4 +113,20 @@ export interface Agent {
   externalPluginHooks?: ExternalPluginHook[]
   /** Phase2（2026-08-26）：运行时 Harness 配置（整段快照，可空） */
   harnessConfig?: HarnessConfig
+
+  // ======================== 岗位编排分类（2026-10-29 编排重构）========================
+  // 服务端 agent-taxonomy 单一事实源派生，列表 API（/api/brain/agents、
+  // /api/agents?scope=visible）附带；单查详情接口不含这些字段。
+  /** 分组：四域 marketing/sales/support/ops + 行业增强 enhanced + 自建 custom */
+  group?: AgentGroupKey
+  /** 归属四域；enhanced / custom 为 null */
+  domain?: AgentClassification["domain"]
+  /** 标准编队层级：主 Agent 统筹 / 子 Agent 各司其职 */
+  tier?: AgentClassification["tier"]
+  /** 行业增强位：通用岗位提效辅助 */
+  enhanced?: boolean
+  /** 来源行业包 ID（pack 智能体专属） */
+  packId?: string | null
+  /** 简短中英文名称（@提及与卡片副标展示） */
+  shortName?: AgentShortName
 }

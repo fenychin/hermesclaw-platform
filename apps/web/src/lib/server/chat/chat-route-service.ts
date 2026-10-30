@@ -18,7 +18,7 @@ import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReason
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
-import { createSseResponse, type McpServerToolManifest } from "@orrix/agent-os/kernel";
+import { createSseResponse, type McpServerToolManifest, type ChatCapabilityCatalog } from "@orrix/agent-os/kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
@@ -46,6 +46,12 @@ import { resolveProjectAccess } from "@/lib/server/project-access";
 import { parseJsonField } from "@/lib/api-utils";
 import { routeDualSpeed } from "@/lib/server/chat/dual-speed-router";
 import { runSlowLanePipeline } from "@/lib/server/chat/slow-lane-pipeline";
+import {
+  buildChatCapabilityCatalog,
+  loadChatSkill,
+  invokeChatConnector,
+  resolveSlashSkills,
+} from "@/lib/server/chat/chat-capability-service";
 import type { WorkspaceContext } from "@/lib/workspace";
 import type { z } from "zod";
 import type { ChatMessageSchema } from "@/lib/server/validators";
@@ -361,18 +367,18 @@ export async function handleChatPost(
     }
   }
 
-  // ═══ 插件/技能挂载注入（P1 显式 + P2 常驻目录） ═══
-  // P2：常驻目录 — 每次对话附带已安装外部插件清单（id/名称/一句话能力），
-  //      让 LLM 感知可用插件，用户自然语言提及即可唤起（渐进披露：目录常驻，内容按需）。
-  //      v3.45.x：clawhub 同步技能落库为 source=EXTERNAL，同样进目录（name+description
-  //      一条一句，50 条以内 token 可控），take 上限与 EXTERNAL 池扩容对齐。
-  // P1：显式挂载 — 用户在 `+` 菜单勾选 pluginSkillIds（插件+技能合并传递）时注入完整 SKILL.md（本轮生效）。
-  //      注意：pluginSkillIds 既含 EXTERNAL 插件 skillId，也含 BUILTIN/CUSTOM 工作空间技能 id，
-  //      因此 P1 匹配需覆盖全部 active 来源（2026-09-01 技能子菜单接线）。
-  // 校验：workspace 隔离 + status=active，失败静默降级不阻断对话。
+  // ═══ 技能/插件/连接器能力注入（2026-10-30 能力调用闭环） ═══
+  // 目标：不仅让 LLM「知道」有哪些能力，还要把「怎么调用」写进 prompt：
+  //   - 技能/插件：显式挂载 + 斜杠命令命中的技能注入完整 SKILL.md；
+  //     其余能力进「能力目录」，LLM 通过 load_skill 工具按需加载（渐进披露）。
+  //   - 连接器：已连接连接器进「能力目录」（含可执行动作），LLM 通过
+  //     invoke_connector 工具真实执行（租约/审批/审计/回执在服务层完成）。
+  // 校验：workspace 隔离 + status=active / status=connected，失败静默降级不阻断对话。
   // FIND-02 修复（2026-09-07）：交付型意图信号 deliverableIntent 供 kernel 门控
   // HTML_GENERATION_SYSTEM_PROMPT 注入（纯问答不再常驻支付 ~1.5-2k tokens）。
   let deliverableIntent = false;
+  let capabilityCatalog: ChatCapabilityCatalog = { skills: [], connectors: [] };
+  const mountedSkillIds = new Set<string>(p.pluginSkillIds?.filter(Boolean) ?? []);
   try {
     // FIND-03 修复（2026-09-07）：vendored 技能物化移出请求热路径，改为后台 fire-and-forget，
     // 首聊延迟不再受磁盘读 + DB upsert 影响；失败由后台自动重试，不阻断对话。
@@ -383,41 +389,55 @@ export async function handleChatPost(
       });
     });
 
-    const pluginSkills = await prisma.skill.findMany({
-      where: { workspaceId: ctx.workspaceId, source: "EXTERNAL", status: "active" },
-      select: { id: true, name: true, description: true, skillMdContent: true },
-      take: 50,
-    });
+    // 斜杠命令（/技能名）：把技能名解析为真实 Skill 并注入 SKILL.md。
+    // 旧实现只在客户端 systemPrompt 追加一句「用户触发了以下技能命令」，
+    // 技能说明从未进入 prompt，模型只能凭自身知识猜 —— 这是 /技能名 调用失效的根因。
+    const slashSkills = await resolveSlashSkills(ctx.workspaceId, userQuery);
+    for (const s of slashSkills) mountedSkillIds.add(s.id);
 
-    if (pluginSkills.length > 0) {
-      // P2 常驻目录（轻量：仅名称+描述，约数百 tokens）
-      const catalog = pluginSkills
-        .map((s) => `- ${s.name}: ${s.description}`)
-        .join("\n");
-      systemContextAppend += `\n\n[已安装插件目录]\n当前工作空间已安装以下外部插件（技能能力）。当用户消息提及某个插件或其能力关键词时，优先按该插件的能力方式处理；若需完整使用说明，提示用户通过输入框 + 菜单勾选挂载该插件。\n${catalog}`;
-    }
+    // P1 显式挂载（完整 SKILL.md，覆盖插件与技能全部来源）
+    const mountedSkills =
+      mountedSkillIds.size > 0
+        ? await prisma.skill.findMany({
+            where: {
+              workspaceId: ctx.workspaceId,
+              id: { in: [...mountedSkillIds] },
+              status: "active",
+            },
+            select: { id: true, name: true, description: true, skillMdContent: true, source: true },
+          })
+        : [];
 
-    // P1 显式挂载（完整 SKILL.md，仅勾选项；覆盖插件与技能全部来源）
-    const p1Ids = p.pluginSkillIds?.filter(Boolean) ?? [];
-    if (p1Ids.length > 0) {
+    if (mountedSkills.length > 0) {
       deliverableIntent = true;
-      const mountedSkills = await prisma.skill.findMany({
-        where: { workspaceId: ctx.workspaceId, id: { in: p1Ids }, status: "active" },
-        select: { id: true, name: true, description: true, skillMdContent: true, source: true },
+      const mounted = mountedSkills
+        .map(
+          (s) =>
+            `### ${s.name}\n${s.skillMdContent?.trim() || `（无 SKILL.md，能力简述：${s.description}）`}`,
+        )
+        .join("\n\n");
+      systemContextAppend += `\n\n[已挂载能力 — 用户显式勾选 / 斜杠命令命中，本轮对话生效]\n以下是本轮挂载的技能完整能力说明，请按其指引处理相关请求：\n${mounted}`;
+      logger.info("chat.skill.mounted", {
+        workspaceId: ctx.workspaceId,
+        traceId,
+        mountedCount: mountedSkills.length,
+        mountedSkills: mountedSkills.map((s) => s.name),
+        viaSlash: slashSkills.map((s) => s.name),
       });
-      if (mountedSkills.length > 0) {
-        const mounted = mountedSkills
-          .map((s) => `### ${s.name}\n${s.skillMdContent?.trim() || `（无 SKILL.md，能力简述：${s.description}）`}`)
-          .join("\n\n");
-        systemContextAppend += `\n\n[已挂载能力 — 用户显式勾选，本轮对话生效]\n以下是用户为本轮对话挂载的技能完整能力说明，请按其指引处理相关请求：\n${mounted}`;
-        logger.info("chat.skill.mounted", {
-          workspaceId: ctx.workspaceId, traceId,
-          mountedCount: mountedSkills.length, mountedSkills: mountedSkills.map((s) => s.name),
-        });
-      }
     }
+
+    // 能力目录：技能/插件（全部 active）+ 连接器（status=connected，含可执行动作）
+    capabilityCatalog = await buildChatCapabilityCatalog({
+      workspaceId: ctx.workspaceId,
+      mountedSkillIds: [...mountedSkillIds],
+      selectedConnectorIds: p.selectedConnectorIds?.filter(Boolean) ?? [],
+      role: ctx.role,
+    });
   } catch (err) {
-    logger.warn("[chat/route] 插件/技能注入失败（静默降级）", { error: err instanceof Error ? err.message : String(err) });
+    logger.warn("[chat/route] 能力目录/技能注入失败（静默降级）", {
+      workspaceId: ctx.workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   // FIND-02 修复（2026-09-07）：交付型意图信号计算（纯规则、零 LLM 延迟）。
@@ -561,6 +581,7 @@ ${latest.content.slice(0, 1500)}
       liveBrowserSessionId: p.liveBrowserSessionId, agentId: p.agentId ?? undefined, agentConfig,
       deliverableIntent,
       mcpToolsManifest,
+      capabilityCatalog,
     },
     {
       openStream: (o: any, od: any) => {
@@ -760,6 +781,26 @@ ${latest.content.slice(0, 1500)}
           traceId,
         });
       },
+
+      // 技能/插件加载（2026-10-30 能力调用闭环）：按 id 读取 SKILL.md 全文。
+      // 与 P1 挂载注入互补 —— 挂载是「预加载」，本工具是「按需渐进披露」。
+      loadSkill: async ({ skillId }) =>
+        loadChatSkill({ workspaceId: ctx.workspaceId, skillId }),
+
+      // 连接器调用（2026-10-30 能力调用闭环）：租约 + 审批门禁 + 预执行审计 + ActionReceipt
+      // 全部在 chat-capability-service 内完成；此处只做 workspace/任务上下文绑定。
+      invokeConnector: async ({ connectorId, action, params }) =>
+        invokeChatConnector({
+          workspaceId: ctx.workspaceId,
+          connectorId,
+          action,
+          params,
+          taskId: resolvedTaskId,
+          workflowRunId: resolvedWorkflowRunId,
+          traceId,
+          actor: actor ?? undefined,
+          role: ctx.role,
+        }),
 
       onComplete: async (content: string) => {
         const confidentialCheck = checkConfidentialLeak(content);

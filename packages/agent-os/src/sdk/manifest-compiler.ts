@@ -196,6 +196,11 @@ export function compilePackManifest(packId: string): IndustryPackManifest {
         lastActive: parsed.lastActive || new Date().toISOString(),
         industryId: parsed.industryId || packId,
         templateId: parsed.templateId || agentId,
+        // 岗位编排分类（2026-10-29 编排重构）：四域 marketing/sales/support/ops
+        // 或 general（行业增强通用岗位），loader 以 `岗位:` 标签落库，缺省不透传
+        ...(parsed.position
+          ? { position: parsed.position }
+          : {}),
       })
     }
   }

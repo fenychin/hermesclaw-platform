@@ -14,11 +14,13 @@
  */
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { stringifyJsonField } from "@/lib/api-utils"
 import { sendChannelReply } from "./outbound"
 import { completeInboundMessage, failInboundMessage } from "./inbound-messages"
 import { runProjectAgentReply } from "@/lib/server/project-chat-agent-service"
 import { broadcastRoomMessage, toRoomMessage } from "@/lib/server/project-chat-service"
 import { emitProjectRoomEvent } from "@/lib/server/project-chat-emitter"
+import { routeCustomerTurn, emitCsLearningSignal } from "@/lib/server/cs-router-service"
 import type { ImChannelCredentials } from "./channel-accounts"
 
 export interface DispatchProjectChatTurnInput {
@@ -64,7 +66,7 @@ function truncateReply(channel: string, text: string): string {
 
 const FAILURE_NOTICE = "⚠️ 消息已收到，智能客服暂时无法作答，已通知人工客服接管，请稍候。"
 
-/** 解析接待 Agent：优先渠道绑定 agentId，回退项目第一个 AGENT 成员 */
+/** 解析接待 Agent：保留兼容导出（主脑路由内部已接管名单解析与兜底） */
 async function resolveReceptionAgent(projectId: string, agentId: string | null): Promise<string | null> {
   if (agentId) return agentId
   const member = await prisma.projectMember.findFirst({
@@ -74,11 +76,18 @@ async function resolveReceptionAgent(projectId: string, agentId: string | null):
   })
   return member?.agentId ?? null
 }
+void resolveReceptionAgent
 
 export async function processProjectChatTurn(
   input: DispatchProjectChatTurnInput,
 ): Promise<DispatchProjectChatTurnResult> {
   try {
+    // 0. 结案会话自动复开（2026-10-29 会话生命周期）：客户在已结案会话里跟进 = 重新打开
+    await prisma.imChatMapping.updateMany({
+      where: { conversationId: input.conversationId, csStatus: "closed" },
+      data: { csStatus: "active", csClosedAt: null, csClosedBy: null },
+    }).catch(() => {})
+
     // 1. 客户消息落库（先于 Agent 回合，失败可重试不丢消息）+ 房间广播
     const customerMessageId = crypto.randomUUID()
     const now = new Date()
@@ -113,12 +122,41 @@ export async function processProjectChatTurn(
       }),
     )
 
-    // 2. 接待 Agent 即答
-    const receptionAgentId = await resolveReceptionAgent(input.projectId, input.agentId)
-    if (!receptionAgentId) {
-      // 项目无 AGENT 成员：直接转人工
-      await markTakeoverPending(input, "项目无可用的智能体成员")
-      await sendBestEffort(input, FAILURE_NOTICE)
+    // 2. 主脑路由（W3，2026-10-29）：5s 内判定最合适的一个子 Agent 应答 +
+    //    满意度升级循环（不满意#1 主脑亲答 / #2 换人 / #3 转人工），每轮存档
+    const decision = await routeCustomerTurn({
+      projectId: input.projectId,
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      customerMessage: input.text,
+      bindingAgentId: input.agentId,
+    })
+
+    if (decision.escalateToHuman) {
+      // 无可用 Agent 或连续不满意到顶：立即转人工 + 学习信号（§5 进化闭环）
+      await markTakeoverPending(input, decision.routerDecision)
+      emitCsLearningSignal({
+        workspaceId: input.workspaceId,
+        projectId: input.projectId,
+        conversationId: input.conversationId,
+      })
+      await sendBestEffort(input, "⚠️ 智能客服暂时无法令您满意，已为您转接人工客服，请稍候。")
+      await prisma.csInteractionRecord.create({
+        data: {
+          workspaceId: input.workspaceId,
+          projectId: input.projectId,
+          conversationId: input.conversationId,
+          channel: input.channel,
+          customerName: displayName,
+          customerMessage: input.text.slice(0, 2000),
+          routedAgentId: decision.agentId || null,
+          routedAgentName: decision.agentName || null,
+          routerDecision: decision.routerDecision,
+          satisfactionVerdict: decision.verdict,
+          escalatedToHuman: true,
+          escalationCount: decision.escalationCount,
+        },
+      }).catch(() => {})
       await completeInboundMessage(input.inboundId)
       return { ok: true, replySent: true }
     }
@@ -130,20 +168,65 @@ export async function processProjectChatTurn(
       triggerMessageId: customerMessageId,
       triggerContent: input.text,
       triggerSenderName: displayName,
-      agentId: receptionAgentId,
+      agentId: decision.agentId,
     })
 
+    // 每轮交互存档（成败都记，供满意度判定与学习信号取样）
+    await prisma.csInteractionRecord.create({
+      data: {
+        workspaceId: input.workspaceId,
+        projectId: input.projectId,
+        conversationId: input.conversationId,
+        channel: input.channel,
+        customerName: displayName,
+        customerMessage: input.text.slice(0, 2000),
+        routedAgentId: decision.agentId,
+        routedAgentName: decision.agentName,
+        routerDecision: decision.routerDecision,
+        replyExcerpt: turn.ok ? turn.reply.slice(0, 500) : null,
+        satisfactionVerdict: decision.verdict,
+        escalatedToHuman: false,
+        escalationCount: decision.escalationCount,
+      },
+    }).catch(() => {})
+
+    // 知识沉淀（2026-10-29 用户需求）：以客户单个提问为节点写入项目记忆体 ——
+    // 后续群聊/聊天应答经 retrieveMemoryContext（项目隔离）即可召回历史客服结论，
+    // 实现「一个窗口贯彻始终」的跨会话记忆压缩；原始全文已在 CsInteractionRecord 存档。
+    if (turn.ok) {
+      await prisma.memory.create({
+        data: {
+          id: crypto.randomUUID(),
+          workspaceId: input.workspaceId,
+          type: "mid",
+          content: `【客服问答 · ${input.channel} · ${displayName}】\n客户问：${input.text.slice(0, 500)}\n\n${decision.agentName} 答：${turn.reply.slice(0, 1500)}`,
+          summary: `客服答疑：${input.text.slice(0, 100)}`,
+          source: "cs.dialog",
+          projectId: input.projectId,
+          confidence: 0.9,
+          tags: stringifyJsonField(["客服会话", input.channel, decision.agentName]),
+        },
+      }).catch((err) => {
+        logger.warn("[im/project-chat-turn] 客服问答记忆沉淀失败（不影响回合）", { error: err instanceof Error ? err.message : String(err) })
+      })
+    }
+
     if (!turn.ok) {
-      // AI 答不上（LLM 失败/空回复/机密拦截/接管 active）→ 转人工 pending
+      // AI 答不上（LLM 失败/空回复/机密拦截/接管 active）→ 转人工 pending + 学习信号
       logger.warn("[im/project-chat-turn] Agent 即答失败，转人工", {
         conversationId: input.conversationId,
-        agentId: receptionAgentId,
+        agentId: decision.agentId,
         error: turn.error,
         traceId: input.traceId,
       })
       const takeoverActive = turn.error === "human_takeover_active"
       if (!takeoverActive) {
         await markTakeoverPending(input, turn.error?.slice(0, 200) || "Agent 暂时无法作答")
+        emitCsLearningSignal({
+          workspaceId: input.workspaceId,
+          projectId: input.projectId,
+          conversationId: input.conversationId,
+        })
       }
       // 接管 active：真人已在处理，不重复打扰客户；pending：告知转人工
       if (!takeoverActive) {

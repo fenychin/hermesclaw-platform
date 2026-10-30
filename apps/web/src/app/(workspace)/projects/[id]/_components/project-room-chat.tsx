@@ -11,12 +11,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bot, ChevronDown, CornerDownLeft, Loader2, Send, Users, Wifi, WifiOff } from "lucide-react";
+import { Bot, CheckCircle2, ChevronDown, CornerDownLeft, ListPlus, ListTodo, Loader2, Send, Users, Wifi, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useProjectRoomStream, type RoomMessage } from "@/hooks/use-project-room-stream";
+import { ProjectDiscussionLiveCard } from "./project-discussion-live-card";
+import { ProjectChannelSessionsPanel } from "./project-channel-sessions-panel";
 
 interface AgentMember {
   id: string;
@@ -31,10 +34,12 @@ interface RoomState {
   agentMembers: AgentMember[];
 }
 
-const AUTO_REPLY_LABELS: Record<string, string> = {
-  off: "Agent 静默",
-  mention: "@提及时应答",
-  always: "每条必答",
+
+const TASK_STATUS_LOCAL_LABELS: Record<string, string> = {
+  OPEN: "待处理",
+  IN_PROGRESS: "进行中",
+  DONE: "已完成",
+  CANCELLED: "已取消",
 };
 
 function senderLabel(m: RoomMessage): string {
@@ -50,6 +55,35 @@ export function ProjectRoomChat() {
   const projectId = params?.id as string;
   const { data: session } = useSession();
   const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? null;
+  const queryClient = useQueryClient();
+
+  // ── P2-10：群聊决议一键转任务（确定性转化，无 LLM 零幻觉；服务端幂等去重）──
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertedIds, setConvertedIds] = useState<Set<string>>(new Set());
+
+  const convertToTask = useCallback(
+    async (m: RoomMessage) => {
+      if (convertingId) return;
+      setConvertingId(m.messageId);
+      try {
+        const res = await fetchWithWorkspace(`/api/projects/${projectId}/tasks/from-message`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId: m.messageId, conversationId: m.conversationId }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || "转任务失败");
+        setConvertedIds((prev) => new Set(prev).add(m.messageId));
+        toast.success(json?.data?.deduped ? "该决议已有对应任务" : "已转为项目任务（任务看板可见）");
+        queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "转任务失败");
+      } finally {
+        setConvertingId(null);
+      }
+    },
+    [projectId, convertingId, queryClient],
+  );
 
   const [room, setRoom] = useState<RoomState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -131,10 +165,9 @@ export function ProjectRoomChat() {
       setMentionQuery(null);
       const msg: RoomMessage | undefined = json?.data?.message;
       if (msg) {
-        // 乐观渲染（SSE 回流时按 messageId 去重）
-        if (!stream.messages.some((m) => m.messageId === msg.messageId)) {
-          stream.messages.push(msg);
-        }
+        // 乐观入流（2026-10-30 修复）：经 hook 的 setState 追加 —— 原地 push 不触发重渲染，
+        // 此前依赖后续 SSE 事件才"顺带"渲染（流断即静默）。
+        stream.appendLocalMessage(msg);
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "发送失败");
@@ -194,27 +227,6 @@ export function ProjectRoomChat() {
     setShowJumpBottom(false);
   }, []);
 
-  // ── 应答模式切换（OWNER 可见） ──
-  const handleAutoReplyChange = useCallback(
-    async (mode: string) => {
-      if (!room) return;
-      try {
-        const res = await fetchWithWorkspace(`/api/projects/${projectId}/chat`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agentAutoReply: mode }),
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error || "设置失败");
-        setRoom((prev) => (prev ? { ...prev, agentAutoReply: mode as RoomState["agentAutoReply"] } : prev));
-        toast.success(`Agent 应答模式：${AUTO_REPLY_LABELS[mode]}`);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "设置失败");
-      }
-    },
-    [projectId, room],
-  );
-
   if (loadError) {
     return (
       <div className="flex-1 flex items-center justify-center p-8">
@@ -260,25 +272,14 @@ export function ProjectRoomChat() {
       <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border/40">
         <div className="flex items-center gap-2 min-w-0">
           <Users className="size-4 text-primary shrink-0" />
-          <span className="text-sm font-semibold text-foreground truncate">项目群聊</span>
+          <span className="text-sm font-semibold text-foreground truncate">项目客群</span>
           <span className="text-[10px] text-hint truncate">
             {agentMembers.length > 0 ? `${agentMembers.length} 个智能体在群` : "暂无智能体成员"}
           </span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {connectionBadge}
-          <select
-            value={room.agentAutoReply}
-            onChange={(e) => void handleAutoReplyChange(e.target.value)}
-            className="text-[11px] bg-card border border-border/60 rounded-lg px-2 py-1 text-foreground focus:outline-none cursor-pointer"
-            title="Agent 应答模式（仅群主可改）"
-          >
-            {Object.entries(AUTO_REPLY_LABELS).map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
+
         </div>
       </div>
 
@@ -291,6 +292,13 @@ export function ProjectRoomChat() {
         }}
         className="flex-1 overflow-y-auto px-4 md:px-8 py-4 space-y-3 scrollbar-thin"
       >
+        {/* 多智能体讨论直播卡（2026-10-29 职责重划：讨论过程/结果在群聊 Tab 呈现，
+            数据源为讨论会话共享查询，与房间消息零互写） */}
+        <ProjectDiscussionLiveCard />
+
+        {/* 外部客服（IM 渠道）会话面板（R3b：外部客户对话 + Agent 流式回应 + 转人工状态） */}
+        <ProjectChannelSessionsPanel liveThreads={stream.channelThreads} />
+
         {messages.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-center gap-2 pb-10">
             <Users className="size-8 text-hint/40" />
@@ -308,7 +316,7 @@ export function ProjectRoomChat() {
           const isAgent = !!m.senderAgentId;
           const isExternal = m.role === "user" && !m.senderUserId && !m.senderAgentId;
           return (
-            <div key={m.messageId} className={cn("flex flex-col", isMe ? "items-end" : "items-start")}>
+            <div key={m.messageId} className={cn("group flex flex-col", isMe ? "items-end" : "items-start")}>
               {/* 发送者徽标 */}
               <div className="flex items-center gap-1.5 mb-1 px-1">
                 {isAgent && <Bot className="size-3 text-primary" />}
@@ -328,6 +336,20 @@ export function ProjectRoomChat() {
                 <span className="text-[9px] text-hint font-mono">
                   {new Date(m.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
                 </span>
+                {/* P2-10：决议一键转任务（悬停浮现；幂等，重复点击返回既有任务） */}
+                {convertedIds.has(m.messageId) ? (
+                  <CheckCircle2 className="size-3 text-success shrink-0" aria-label="已转任务" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void convertToTask(m)}
+                    disabled={convertingId === m.messageId}
+                    title="转为项目任务"
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity text-hint hover:text-primary disabled:opacity-60 cursor-pointer shrink-0"
+                  >
+                    {convertingId === m.messageId ? <Loader2 className="size-3 animate-spin" /> : <ListPlus className="size-3" />}
+                  </button>
+                )}
               </div>
               {/* 气泡 */}
               <div
@@ -363,6 +385,19 @@ export function ProjectRoomChat() {
             )}
           </div>
         )}
+
+        {/* 任务生命周期系统通知（P2-9 三环节事件回流：任务创建/状态变化实时进群聊） */}
+        {stream.taskNotices.map((n) => (
+          <div key={n.noticeId} className="flex justify-center">
+            <span className="text-[10px] px-2.5 py-1 rounded-full bg-accent/50 border border-border/50 text-muted-foreground flex items-center gap-1.5 max-w-[85%]">
+              <ListTodo className="size-3 text-primary shrink-0" />
+              <span className="truncate">
+                {n.kind === "task.created" ? "新建任务" : "任务更新"}：「{n.title}」→ {TASK_STATUS_LOCAL_LABELS[n.status] ?? n.status}
+                {n.byName ? ` · ${n.byName}` : ""}
+              </span>
+            </span>
+          </div>
+        ))}
 
         <div ref={scrollBottomRef} />
       </div>

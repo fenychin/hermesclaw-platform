@@ -25,7 +25,10 @@ function memberOnlyFilter(viewer: ProjectViewer | undefined): Record<string, unk
 
 export async function listProjects(workspaceId: string, status: string, page: number, limit: number, viewer?: ProjectViewer) {
   const where: Record<string, unknown> = { workspaceId, deletedAt: null }
+  // P0-2（2026-10-29 审查修复）：显式 status 精确过滤；未指定时默认排除 archived（软删除置 archived），
+  //   修复「设置弹窗改状态后项目从列表消失」——active/completed/on-hold/failed 均正常可见
   if (status) where.status = status
+  else where.status = { not: "archived" }
   const memberFilter = memberOnlyFilter(viewer)
   if (memberFilter) Object.assign(where, memberFilter)
   const [projects, total] = await Promise.all([
@@ -88,6 +91,58 @@ export async function listProjects(workspaceId: string, status: string, page: nu
     for (const c of counts) memberCountByProject.set(c.projectId, c._count.projectId)
   }
 
+  // P0-1（2026-10-29 审查修复）：activeAgents 解析为真实 {id,name}。
+  //   新建弹窗起存智能体 ID（真实 Agent 记录）；历史行存的可能是名字串（"Quincy" 等），
+  //   先按 ID 精确匹配、未命中再按名字补配一次；两者皆不命中的条目直接丢弃——
+  //   卡片只渲染真实存在的智能体，不再无中生有展示虚构名字。
+  const rawAgentsByProject = new Map<string, string[]>()
+  const agentRefSet = new Set<string>()
+  for (const p of projects) {
+    let refs: string[] = []
+    try {
+      const arr: unknown = JSON.parse(p.activeAgents || "[]")
+      if (Array.isArray(arr)) refs = arr.filter((x): x is string => typeof x === "string" && x.length > 0)
+    } catch {}
+    rawAgentsByProject.set(p.id, refs)
+    for (const ref of refs) agentRefSet.add(ref)
+  }
+  const agentNameById = new Map<string, string>()
+  const agentIdByName = new Map<string, string>()
+  if (agentRefSet.size > 0) {
+    const refs = [...agentRefSet]
+    // 一次查询覆盖两种历史形态：id 命中（新数据）+ name 命中（旧名字串 hack 数据）
+    const agentRows = await prisma.agent.findMany({
+      where: { workspaceId, OR: [{ id: { in: refs } }, { name: { in: refs } }] },
+      select: { id: true, name: true },
+    })
+    for (const a of agentRows) {
+      agentNameById.set(a.id, a.name)
+      agentIdByName.set(a.name.toLowerCase(), a.id)
+    }
+  }
+  const resolveAgents = (projectId: string): { id: string; name: string }[] => {
+    const resolved: { id: string; name: string }[] = []
+    const seen = new Set<string>()
+    for (const ref of rawAgentsByProject.get(projectId) ?? []) {
+      let id: string | undefined
+      let name: string | undefined
+      if (agentNameById.has(ref)) {
+        id = ref
+        name = agentNameById.get(ref)
+      } else {
+        const matchedId = agentIdByName.get(ref.toLowerCase())
+        if (matchedId) {
+          id = matchedId
+          name = ref
+        }
+      }
+      if (!id || !name || seen.has(id)) continue
+      seen.add(id)
+      resolved.push({ id, name })
+    }
+    return resolved
+  }
+
   const processed = projects.map((project) => {
     const entry = runsByProject.get(project.id)
     const runCount = entry?.runCount ?? 0
@@ -101,7 +156,9 @@ export async function listProjects(workspaceId: string, status: string, page: nu
     try { tags = JSON.parse(project.tags || "[]") } catch {}
     // workflowRunIds 按 runs 查询的 createdAt desc 顺序收集，截断至最近 50 个
     // 用于前端抽屉调用 /api/projects/[id]/receipts 聚合查询
-    return { id: project.id, name: project.name, description: project.productLine || "", productLine: project.productLine || "", status: project.status, createdAt: project.createdAt.toISOString(), updatedAt: project.updatedAt.toISOString(), memberCount: memberCountByProject.get(project.id) ?? 0, workflowRunCount: runCount, workflowRunIds, lastActivityAt: new Date(lastRunTime).toISOString(), tags, owner: project.owner, country: project.country, relatedClient: project.relatedClient }
+    // P1-5/P2-11（2026-10-29）：回传 industryId / description，前端停止从 tags 反推行业、
+    //   description 优先独立列（历史行迁移已回填，productLine 仅作旧数据兜底）
+    return { id: project.id, name: project.name, description: project.description || project.productLine || "", industryId: project.industryId || null, agents: resolveAgents(project.id), productLine: project.productLine || "", status: project.status, createdAt: project.createdAt.toISOString(), updatedAt: project.updatedAt.toISOString(), memberCount: memberCountByProject.get(project.id) ?? 0, workflowRunCount: runCount, workflowRunIds, lastActivityAt: new Date(lastRunTime).toISOString(), tags, owner: project.owner, country: project.country, relatedClient: project.relatedClient }
   })
   return { projects: processed, total, page, limit }
 }
@@ -195,7 +252,7 @@ export async function getProjectWorkflowRunIds(workspaceId: string, projectId: s
 export async function createProject(workspaceId: string, body: z.infer<typeof ProjectCreateSchema>, actor: string, creator?: { userId?: string }) {
   const projectId = crypto.randomUUID()
   logger.info("[project-service] createProject 开始", { workspaceId, name: body.name, type: body.type, actor })
-  const project = await auditedWrite({ actor, action: AuditAction.PROJECT_CREATED, targetType: "project", targetId: projectId, detail: `创建项目空间: ${body.name}`, riskLevel: "low", workspaceId, automationLevel: "L2", triggeredBy: "user" }, () => prisma.project.create({ data: { id: projectId, workspaceId, name: body.name, type: body.type, status: body.status, owner: body.owner, relatedClient: body.relatedClient, country: body.country, productLine: body.productLine, activeAgents: stringifyJsonField(body.activeAgents), riskPoints: stringifyJsonField(body.riskPoints), nextActions: stringifyJsonField(body.nextActions), tags: stringifyJsonField(body.tags) } }))
+  const project = await auditedWrite({ actor, action: AuditAction.PROJECT_CREATED, targetType: "project", targetId: projectId, detail: `创建项目空间: ${body.name}`, riskLevel: "low", workspaceId, automationLevel: "L2", triggeredBy: "user" }, () => prisma.project.create({ data: { id: projectId, workspaceId, name: body.name, type: body.type, status: body.status, owner: body.owner, relatedClient: body.relatedClient, country: body.country, industryId: body.industryId, description: body.description, productLine: body.productLine, activeAgents: stringifyJsonField(body.activeAgents), riskPoints: stringifyJsonField(body.riskPoints), nextActions: stringifyJsonField(body.nextActions), tags: stringifyJsonField(body.tags) } }))
   // 2026-10-15 项目多用户协作：创建者即群主（OWNER），activeAgents 同步落为 AGENT 型成员。
   // 智能体仅补录属于本 workspace 的，防跨租户脏数据；唯一键冲突幂等跳过。
   try {

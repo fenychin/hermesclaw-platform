@@ -141,15 +141,17 @@ export const PATCH = withRBAC<RouteCtx>(async (
   const patch = parsed.data
 
   // transport 与连接参数一致性校验（stdio → command；sse/streamableHttp → url）
-  if (patch.transport === "stdio" && !patch.command) {
+  // 2026-10-30 收敛：执行面仅支持 stdio，云端 SSE / Streamable HTTP 拒绝更新
+  // （历史存量仍可 GET / DELETE），避免「仅注册、不能执行」的断链配置继续扩散
+  if (patch.transport !== "stdio") {
     return NextResponse.json(
-      { ok: false, error: { message: "stdio 传输需要提供启动命令 command", reason: "missing_command", nextStep: "请填写 command 后重试" } },
+      { ok: false, error: { message: `云端 MCP 接入已停用：当前仅支持 stdio 本地 Server（${patch.transport} 属仅注册不可执行的断链能力）`, reason: "cloud_transport_disabled", nextStep: "请改用 stdio 方式配置，或删除该 Server" } },
       { status: 400 }
     )
   }
-  if (patch.transport !== "stdio" && !patch.url) {
+  if (patch.transport === "stdio" && !patch.command) {
     return NextResponse.json(
-      { ok: false, error: { message: "SSE / Streamable HTTP 传输需要提供 url", reason: "missing_url", nextStep: "请填写 url 后重试" } },
+      { ok: false, error: { message: "stdio 传输需要提供启动命令 command", reason: "missing_command", nextStep: "请填写 command 后重试" } },
       { status: 400 }
     )
   }
@@ -229,6 +231,15 @@ export const PATCH = withRBAC<RouteCtx>(async (
         riskLevel: "medium",
       })
     } catch { /* 审计非致命 */ }
+
+    // 数据链路闭环：配置变更立即清空对话工具清单缓存（mcp-executor 默认 TTL 10 分钟），
+    // 使新配置在智能体下一次对话中即时生效
+    try {
+      const { clearMcpManifestCache } = await import("@/lib/server/mcp-executor")
+      clearMcpManifestCache()
+    } catch {
+      // 清缓存失败不阻断更新主链路（最多延迟至 TTL 过期）
+    }
 
     return NextResponse.json({
       ok: true,
@@ -344,6 +355,15 @@ export const DELETE = withRBAC<RouteCtx>(async (
     // B.2（M12）：A 套删除成功后撤销 CapabilityRegistry 桥接（active 版本→yanked）
     // 失败不阻断主链路：unbridgeMcpCapability 内部已捕获，仅返回 unbridged=false
     const unbridgeResult = await unbridgeMcpCapability(name, ctx.workspaceId, actor)
+
+    // 数据链路闭环：删除后立即清空对话工具清单缓存，
+    // 使该 Server 的工具在智能体下一次对话中即时下线
+    try {
+      const { clearMcpManifestCache } = await import("@/lib/server/mcp-executor")
+      clearMcpManifestCache()
+    } catch {
+      // 清缓存失败不阻断删除主链路（最多延迟至 TTL 过期）
+    }
 
     return NextResponse.json({
       ok: true,

@@ -349,6 +349,35 @@ export interface ChatHandlerDeps {
     toolName: string;
     args: Record<string, unknown>;
   }) => Promise<string>;
+
+  /**
+   * 加载技能完整执行说明（可选，由 apps/web chat-route-service 注入；2026-10-30 能力调用闭环）。
+   *
+   * 当此回调与 input.capabilityCatalog.skills 同时存在时，handler 注入 load_skill 工具：
+   *   - LLM 判断用户请求匹配某技能/插件时，先调用 load_skill({ skillId })
+   *   - route 侧按 workspace 隔离从 Skill 表读取 SKILL.md 全文返回
+   *   - handler 把返回内容作为 role="tool" 消息追加，LLM 再严格按技能说明执行
+   *
+   * 返回：JSON 字符串（{ ok, skillId, name, content }），失败如实返回错误。
+   * 未注入时不启用技能加载工具（向后兼容）。
+   */
+  loadSkill?: (params: { skillId: string }) => Promise<string>;
+
+  /**
+   * 调用连接器执行动作（可选，由 apps/web chat-route-service 注入；2026-10-30 能力调用闭环）。
+   *
+   * 当此回调与 input.capabilityCatalog.connectors 同时存在时，handler 注入 invoke_connector 工具：
+   *   - LLM 返回 invoke_connector({ connectorId, action, params }) 时调用此回调
+   *   - route 侧负责租约、审批门禁、预执行审计、ActionReceipt 与真实 IO
+   *
+   * 返回：JSON 字符串（{ ok, status?, result?, errorCode?, message? }）。
+   * 未注入时不启用连接器调用工具（向后兼容）。
+   */
+  invokeConnector?: (params: {
+    connectorId: string;
+    action: string;
+    params: Record<string, unknown>;
+  }) => Promise<string>;
 }
 
 // ==============================
@@ -371,6 +400,55 @@ export function hasImageContent(
       Array.isArray(m.content) &&
       m.content.some((part) => part.type === "image_url"),
   );
+}
+
+// ==============================
+// 技能 / 插件 / 连接器能力目录（2026-10-30 能力调用闭环）
+// ==============================
+
+/**
+ * 技能/插件条目（route 侧从 Skill 表发现后传入）。
+ *
+ * 技能与插件在数据模型上同属 Skill 表（插件 = source=EXTERNAL），
+ * 因此统一走 `load_skill` 工具按 id 加载完整 SKILL.md。
+ */
+export interface ChatSkillCapability {
+  id: string;
+  name: string;
+  description: string;
+  /** BUILTIN | CUSTOM | EXTERNAL | INDUSTRY */
+  source?: string;
+  /**
+   * true = 完整 SKILL.md 已注入 system prompt（用户显式挂载 / 斜杠命令命中），
+   * LLM 无需再调用 load_skill。
+   */
+  mounted?: boolean;
+}
+
+/** 连接器可执行动作（由 route 侧按 registryType 推断后传入） */
+export interface ChatConnectorAction {
+  name: string;
+  description: string;
+}
+
+/** 连接器条目（route 侧从 Connector 表发现后传入） */
+export interface ChatConnectorCapability {
+  id: string;
+  name: string;
+  description: string;
+  category?: string;
+  /** 连接器要求的自动化等级（L1-L4）；L3/L4 需人工审批 */
+  automationLevel?: string;
+  /** 对话内可执行的动作；空数组表示该连接器暂无对话内执行通道 */
+  actions?: ChatConnectorAction[];
+  /** 用户是否在 `+` 菜单显式勾选（本轮优先使用） */
+  selected?: boolean;
+}
+
+/** 技能 / 插件 / 连接器能力目录 */
+export interface ChatCapabilityCatalog {
+  skills: ChatSkillCapability[];
+  connectors: ChatConnectorCapability[];
 }
 
 export interface ChatInput {
@@ -434,6 +512,18 @@ export interface ChatInput {
    * （不依赖 apps/web 的注册表），只按清单注入 tools 定义与分发 tool_calls。
    */
   mcpToolsManifest?: McpServerToolManifest[];
+
+  /**
+   * 技能 / 插件 / 连接器能力目录（可选，由 route 侧从 DB 发现后传入；2026-10-30 能力调用闭环）。
+   *
+   * 与 deps.loadSkill / deps.invokeConnector 同时存在时启用能力工具闭环：
+   *   - system prompt 注入「能力调用协议」：技能/插件清单 + 连接器清单 + 调用方式
+   *   - tools 注入 load_skill / invoke_connector
+   *   - LLM 返回对应 tool_call 时分发给 route 侧执行
+   *
+   * 缺失时按「无能力工具」处理（向后兼容）；技能全文仍可经 system prompt 注入通道生效。
+   */
+  capabilityCatalog?: ChatCapabilityCatalog;
 
   /**
    * 交付型意图信号（FIND-02 修复 2026-09-07，可选）。
@@ -1192,6 +1282,176 @@ ${lines.join("\n\n")}
 `;
 }
 
+// ==============================
+// 技能 / 插件 / 连接器能力工具族（2026-10-30 能力调用闭环）
+// ==============================
+
+/**
+ * 能力工具名集合（工具循环中据此分发到 loadSkill / invokeConnector）。
+ *
+ * 注意：技能与插件在数据模型上同属 Skill 表（插件 = source=EXTERNAL），
+ * 统一用 load_skill 加载完整 SKILL.md，不再区分两套工具。
+ */
+export const CAPABILITY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "load_skill",
+  "invoke_connector",
+]);
+
+/** 能力目录注入上限（防极端数据撑爆上下文） */
+const CAPABILITY_MAX_SKILLS_IN_PROMPT = 40;
+const CAPABILITY_MAX_CONNECTORS_IN_PROMPT = 20;
+const CAPABILITY_MAX_DESCRIPTION_CHARS = 120;
+const CAPABILITY_MAX_ACTIONS_PER_CONNECTOR = 6;
+
+/**
+ * 能力工具定义（OpenAI 兼容格式）。
+ *
+ * - load_skill(skillId)：按 id 加载技能/插件完整 SKILL.md（渐进披露）
+ * - invoke_connector(connectorId, action, params)：调用工作空间连接器执行动作
+ */
+export const CAPABILITY_TOOLS_DEFINITION = [
+  {
+    type: "function" as const,
+    function: {
+      name: "load_skill",
+      description:
+        "加载指定技能或插件的完整执行说明（SKILL.md）。当用户请求与某个技能/插件的能力匹配时，必须先调用本工具获取完整说明，再严格按说明完成请求；已标注「已挂载」的技能无需调用。",
+      parameters: {
+        type: "object",
+        properties: {
+          skillId: {
+            type: "string",
+            description: "能力目录中列出的技能/插件 id（原样使用，不得编造）",
+          },
+        },
+        required: ["skillId"],
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "invoke_connector",
+      description:
+        "调用当前工作空间已连接的连接器执行动作（如发送邮件、发起 HTTP 请求、读取 GitHub 仓库）。需要访问/操作外部服务时使用；L3 高危动作会返回 pending_approval，需先由用户完成审批，L4 动作一律拒绝。",
+      parameters: {
+        type: "object",
+        properties: {
+          connectorId: {
+            type: "string",
+            description: "能力目录中列出的连接器 id（原样使用，不得编造）",
+          },
+          action: {
+            type: "string",
+            description: "要执行的动作名（必须是该连接器「可执行动作」中列出的值）",
+          },
+          params: {
+            type: "object",
+            description: "动作参数（按动作说明填写）",
+            additionalProperties: true,
+          },
+        },
+        required: ["connectorId", "action"],
+      },
+    },
+  },
+];
+
+/** 按启用状态筛选能力工具定义 */
+export function buildCapabilityToolsDefinition(opts: {
+  enableSkillTool: boolean;
+  enableConnectorTool: boolean;
+}): Array<Record<string, unknown>> {
+  return CAPABILITY_TOOLS_DEFINITION.filter((def) => {
+    const name = (def.function as { name: string }).name;
+    if (name === "load_skill") return opts.enableSkillTool;
+    if (name === "invoke_connector") return opts.enableConnectorTool;
+    return false;
+  }) as Array<Record<string, unknown>>;
+}
+
+function truncateDescription(text: string): string {
+  const normalized = (text ?? "").replace(/\s+/g, " ").trim();
+  if (normalized.length <= CAPABILITY_MAX_DESCRIPTION_CHARS) return normalized;
+  return `${normalized.slice(0, CAPABILITY_MAX_DESCRIPTION_CHARS)}…`;
+}
+
+/**
+ * 能力调用协议 system prompt（按目录动态生成）。
+ *
+ * 设计目标（用户可感知）：把「有哪些能力、怎么调用、失败如何处理」写进 prompt，
+ * 而不是只注入能力名称/描述让模型自行猜测。
+ */
+export function buildCapabilityToolsSystemPrompt(
+  catalog: ChatCapabilityCatalog,
+  opts: { enableSkillTool: boolean; enableConnectorTool: boolean },
+): string {
+  const skills = (catalog.skills ?? []).slice(0, CAPABILITY_MAX_SKILLS_IN_PROMPT);
+  const connectors = (catalog.connectors ?? []).slice(0, CAPABILITY_MAX_CONNECTORS_IN_PROMPT);
+  const sections: string[] = [];
+
+  if (skills.length > 0) {
+    const lines = skills.map((s) => {
+      const kind = s.source === "EXTERNAL" ? "插件" : "技能";
+      const mounted = s.mounted ? "（已挂载·SKILL.md 已内联）" : "";
+      return `- ${s.name}（${kind}，id: ${s.id}）${mounted}：${truncateDescription(s.description)}`;
+    });
+    const usage = opts.enableSkillTool
+      ? `调用方式：
+1. 已标注「已挂载」的技能/插件：其完整 SKILL.md 已在【已挂载能力】块中，直接严格按其说明执行；
+2. 未挂载的技能/插件：先调用工具 load_skill({ skillId }) 获取完整执行说明，再按说明完成请求；
+3. 技能约定的输出格式/字段必须严格遵循，不得省略或自创字段。`
+      : `调用方式：已挂载技能按其 SKILL.md 说明执行；未挂载技能请提示用户通过输入框 + 菜单勾选挂载。`;
+    sections.push(`一、技能与插件（共 ${skills.length} 项）
+${lines.join("\n")}
+
+${usage}`);
+  }
+
+  if (connectors.length > 0) {
+    const lines = connectors.map((c) => {
+      const actions = (c.actions ?? []).slice(0, CAPABILITY_MAX_ACTIONS_PER_CONNECTOR);
+      const actionText =
+        actions.length > 0
+          ? `可执行动作：${actions.map((a) => `${a.name}（${truncateDescription(a.description)}）`).join("；")}`
+          : "可执行动作：（暂无对话内执行通道，需管理员在连接器页完成授权/配置或改用 MCP 接入）";
+      const level = c.automationLevel ? `，自动化等级 ${c.automationLevel}` : "";
+      const selected = c.selected ? "（用户已勾选，优先使用）" : "";
+      return `- ${c.name}（id: ${c.id}，分类 ${c.category ?? "未分类"}${level}）${selected}：${truncateDescription(c.description)}
+  ${actionText}`;
+    });
+    const usage = opts.enableConnectorTool
+      ? `调用方式：使用工具 invoke_connector({ connectorId, action, params }) 执行。
+- 用户已勾选的连接器（标注「用户已勾选」）优先用于本次请求；
+- 自动化等级 L4 的连接器一律不得调用；L3 需人工审批；
+- 只能使用上方列出的 connectorId 与 action，禁止编造；
+- 工具返回 status="pending_approval" 时：把审批编号（checkpointId）与待审批动作如实告知用户，等用户明确批准后再重试（params 中带 approvalCheckpointId）；
+- 工具返回 ok=false 时：如实转述错误原因与下一步建议，禁止编造成功结果；
+- 未列出的外部服务不得假装已调用。`
+      : `调用方式：当前未启用连接器执行工具；用户需要外部动作时，请引导其在连接器页完成授权/配置。`;
+    sections.push(`二、连接器（共 ${connectors.length} 项）
+${lines.join("\n")}
+
+${usage}`);
+  }
+
+  if (sections.length === 0) return "";
+
+  return `
+
+== 技能 / 插件 / 连接器 能力调用协议（不可违反）==
+
+本工作空间已装载以下能力。用户请求与某项能力匹配时，必须实际使用该能力完成任务，禁止回答"我无法调用/请自行操作"。
+
+${sections.join("\n\n")}
+
+### 通用规则
+- 能力目录中的 id 是唯一调用凭证，禁止臆造 id 或 action。
+- 能力调用结果必须来自工具真实返回；失败时如实说明，不得编造成功或伪造数据。
+- 技能负责"怎么做"，连接器负责"对外执行"；两者可组合使用（例如先 load_skill 获取报价技能说明，再 invoke_connector 读取汇率）。
+`;
+}
+
 /**
  * HTML/演示文稿生成质量约束（始终注入 system）。
  *
@@ -1327,13 +1587,19 @@ export async function executeChatStream(
   //     loadPrompt 找不到对应 key 返回 null，然后 baseSystem 回退为 systemPrompt 本身，
   //     但行业包 prompt 被丢弃，CONFIDENTIAL_GUARD_INSTRUCTION 之外的所有内容
   //     都依赖客户端 systemPrompt，导致深度研究 evidenceBlock 丢失。
+  //
+  // 2026-10-30 修复（能力注入链路）：route 侧的 loadPrompt 除了行业 prompt，还负责
+  // 拼接 systemContextAppend（已挂载技能 SKILL.md / 能力目录 / Web 证据 / 知识检索等）。
+  // 旧实现仅在 input.industryId 存在时才调用 loadPrompt —— 未安装行业包的工作空间
+  // 会连同技能全文一起被丢弃（技能/插件"勾选无效"的根因之一）。此处改为始终调用，
+  // 未指定行业包时以 "default" 兜底（route 侧 loadPrompt 内部仍以 ctx.industryId ?? "default" 解析）。
   const PROMPT_KEYS = new Set(["hermes", "deep-research", "search"]);
   const isPromptKey =
     !systemPrompt || (typeof systemPrompt === "string" && PROMPT_KEYS.has(systemPrompt));
   const promptKey = isPromptKey ? (systemPrompt || "hermes") : "hermes";
   let loadedPrompt: string | null = null;
-  if (input.industryId && /^[a-zA-Z0-9_-]+$/.test(promptKey)) {
-    loadedPrompt = deps.loadPrompt(input.industryId, promptKey);
+  if (/^[a-zA-Z0-9_-]+$/.test(promptKey)) {
+    loadedPrompt = deps.loadPrompt(input.industryId ?? "default", promptKey);
   }
   // 客户端传入实际内容时，loadedPrompt（行业包）+ systemPrompt（客户端内容）都保留
   const baseSystem = isPromptKey
@@ -1526,10 +1792,24 @@ export async function executeChatStream(
     (m) => m.tools.length > 0,
   );
   const enableMcpTools = Boolean(deps.invokeMcpTool) && mcpManifest.length > 0;
+  // 技能/插件能力目录：loadSkill + 非空技能清单同时存在时启用（2026-10-30 能力调用闭环）
+  const capabilitySkills = input.capabilityCatalog?.skills ?? [];
+  const capabilityConnectors = input.capabilityCatalog?.connectors ?? [];
+  const enableSkillTool = Boolean(deps.loadSkill) && capabilitySkills.length > 0;
+  // 连接器工具仅在存在「可执行动作」时注入；仅有连接器但无执行通道时不注入空工具
+  const hasExecutableConnector = capabilityConnectors.some(
+    (c) => (c.actions?.length ?? 0) > 0,
+  );
+  const enableConnectorTool = Boolean(deps.invokeConnector) && hasExecutableConnector;
   // 任一工具启用即进入工具循环
-  const enableAnyTools = enableBrowserTools || enablePluginTools || enableMcpTools;
+  const enableAnyTools =
+    enableBrowserTools ||
+    enablePluginTools ||
+    enableMcpTools ||
+    enableSkillTool ||
+    enableConnectorTool;
   // 诊断日志（2026-07-24）：确认 enableBrowserTools 状态
-  console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, enableMcpTools=${enableMcpTools}(servers=${mcpManifest.length}), hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
+  console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, enableMcpTools=${enableMcpTools}(servers=${mcpManifest.length}), enableSkillTool=${enableSkillTool}(skills=${capabilitySkills.length}), enableConnectorTool=${enableConnectorTool}(connectors=${capabilityConnectors.length}), hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
 
   // 启用工具时追加对应 tools system prompt
   // P1 修复（2026-07-26）：基于 fullSystemWithAgent 装配，保留 AGENT_BOUNDARY 块
@@ -1538,18 +1818,24 @@ export async function executeChatStream(
   // FIND-02 修复（2026-09-07）：改为按意图门控注入——仅交付型请求（控制面 deliverableIntent
   //   信号 / 请求自带 ```html 块 / HTML_PROMPT_ALWAYS_ON=true 回滚开关）才追加，
   //   纯问答不再常驻支付 ~1.5-2k tokens 的系统提示词开销。
+  const capabilitySystemPrompt = buildCapabilityToolsSystemPrompt(
+    { skills: capabilitySkills, connectors: capabilityConnectors },
+    { enableSkillTool, enableConnectorTool },
+  );
   const effectiveSystem =
     fullSystemWithAgent +
     (shouldInjectHtmlGenerationPrompt(input) ? HTML_GENERATION_SYSTEM_PROMPT : "") +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
     (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "") +
-    (enableMcpTools ? buildMcpToolsSystemPrompt(mcpManifest) : "");
+    (enableMcpTools ? buildMcpToolsSystemPrompt(mcpManifest) : "") +
+    capabilitySystemPrompt;
 
-  // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具
+  // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具 + 能力工具（技能/连接器）
   const toolsDefinition = [
     ...(enableBrowserTools ? BROWSER_TOOLS_DEFINITION : []),
     ...(enablePluginTools ? PLUGIN_TOOLS_DEFINITION : []),
     ...(enableMcpTools ? buildMcpToolsDefinition(mcpManifest) : []),
+    ...buildCapabilityToolsDefinition({ enableSkillTool, enableConnectorTool }),
   ];
 
   // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
@@ -1697,13 +1983,19 @@ export async function executeChatStream(
 
       // 2. 逐个执行工具并追加 tool 结果消息
       for (const tc of pendingToolCalls) {
-        // 工具分发：外部技能安装工具走 invokePluginTool；MCP 命名空间工具走 invokeMcpTool；
-        // 其余走 invokeBrowserTool（浏览器工具）
+        // 工具分发：能力工具（load_skill / invoke_connector）→ 外部技能安装工具
+        // → MCP 命名空间工具 → 其余走浏览器工具。
+        // 能力工具按「工具名」识别：即使对应依赖未注入（目录为空未启用工具时
+        // 模型仍可能臆造调用），也返回明确的 TOOL_DISABLED 结果，
+        // 绝不落入浏览器工具兜底造成误导航。
+        const isSkillTool = tc.name === "load_skill";
+        const isConnectorTool = tc.name === "invoke_connector";
+        const isCapabilityTool = isSkillTool || isConnectorTool;
         const isPluginTool = PLUGIN_TOOL_NAMES.has(tc.name) && deps.invokePluginTool;
-        const mcpTarget = parseMcpToolName(tc.name);
+        const mcpTarget = isCapabilityTool ? null : parseMcpToolName(tc.name);
         const isMcpTool = Boolean(mcpTarget && deps.invokeMcpTool);
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
-        if (!isPluginTool && !isMcpTool) {
+        if (!isCapabilityTool && !isPluginTool && !isMcpTool) {
           enqueue(`data: ${JSON.stringify({
             type: "browser_tool_start",
             tool: tc.name,
@@ -1711,22 +2003,49 @@ export async function executeChatStream(
           })}\n\n`);
         }
         try {
-          const result = isPluginTool
-            ? await deps.invokePluginTool!({
-                toolName: tc.name,
-                args: tc.arguments,
-              })
-            : isMcpTool
-              ? await deps.invokeMcpTool!({
-                  server: mcpTarget!.server,
-                  toolName: mcpTarget!.toolName,
-                  args: tc.arguments,
+          const result = isSkillTool
+            ? deps.loadSkill
+              ? await deps.loadSkill({
+                  skillId: String(tc.arguments.skillId ?? ""),
                 })
-              : await deps.invokeBrowserTool!({
-                  sessionId: input.liveBrowserSessionId!,
-                  toolName: tc.name,
-                  args: tc.arguments,
-                });
+              : JSON.stringify({
+                  ok: false,
+                  errorCode: "TOOL_DISABLED",
+                  message: "load_skill 工具未启用（当前对话没有可用技能目录）",
+                })
+            : isConnectorTool
+              ? deps.invokeConnector
+                ? await deps.invokeConnector({
+                    connectorId: String(tc.arguments.connectorId ?? ""),
+                    action: String(tc.arguments.action ?? ""),
+                    params:
+                      tc.arguments.params &&
+                      typeof tc.arguments.params === "object" &&
+                      !Array.isArray(tc.arguments.params)
+                        ? (tc.arguments.params as Record<string, unknown>)
+                        : {},
+                  })
+                : JSON.stringify({
+                    ok: false,
+                    errorCode: "TOOL_DISABLED",
+                    message: "invoke_connector 工具未启用（当前没有可执行动作的已连接连接器）",
+                  })
+              : isPluginTool
+                ? await deps.invokePluginTool!({
+                    toolName: tc.name,
+                    args: tc.arguments,
+                  })
+                : isMcpTool
+                  ? await deps.invokeMcpTool!({
+                      server: mcpTarget!.server,
+                      toolName: mcpTarget!.toolName,
+                      args: tc.arguments,
+                    })
+                  : await deps.invokeBrowserTool!({
+                      sessionId: input.liveBrowserSessionId!,
+                      toolName: tc.name,
+                      args: tc.arguments,
+                    });
           // 工具结果长度上限（2026-09-01 上下文治理）：30 轮循环 × 多工具，
           // loopMessages 中的 role:"tool" 消息无上限增长。超过总预算时把最旧的工具
           // 结果替换为截断占位（保留最新结果完整），防上下文无界膨胀推高 token 成本。
@@ -1754,7 +2073,7 @@ export async function executeChatStream(
           } as (typeof loopMessages)[number]);
         }
         // Phase 5.8：推送 browser_tool_end 帧（前端据此关闭呼吸边框）— 仅浏览器工具
-        if (!isPluginTool && !isMcpTool) {
+        if (!isCapabilityTool && !isPluginTool && !isMcpTool) {
           enqueue(`data: ${JSON.stringify({ type: "browser_tool_end" })}\n\n`);
         }
       }

@@ -9,6 +9,8 @@ import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { AnimatePresence, motion } from "framer-motion";
 import { useChat } from "@/hooks/useChat";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { ProjectDiscussionBar } from "./project-discussion-bar";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
@@ -48,11 +50,14 @@ export function ProjectChat({
   setLeftCollapsed,
   rightCollapsed,
   setRightCollapsed,
+  readOnly,
 }: {
   leftCollapsed?: boolean;
   setLeftCollapsed?: (c: boolean) => void;
   rightCollapsed?: boolean;
   setRightCollapsed?: (c: boolean) => void;
+  /** W2a：当前加载的对话为同事的对话（只读浏览，禁止发言/改写） */
+  readOnly?: boolean;
 }) {
   return (
     <Suspense fallback={null}>
@@ -61,6 +66,7 @@ export function ProjectChat({
         setLeftCollapsed={setLeftCollapsed}
         rightCollapsed={rightCollapsed}
         setRightCollapsed={setRightCollapsed}
+        readOnly={readOnly}
       />
     </Suspense>
   );
@@ -71,11 +77,14 @@ function ProjectChatInner({
   setLeftCollapsed,
   rightCollapsed = false,
   setRightCollapsed,
+  readOnly = false,
 }: {
   leftCollapsed?: boolean;
   setLeftCollapsed?: (c: boolean) => void;
   rightCollapsed?: boolean;
   setRightCollapsed?: (c: boolean) => void;
+  /** W2a：当前加载的对话为同事的对话（只读浏览，禁止发言/改写） */
+  readOnly?: boolean;
 }) {
   const params = useParams();
   const projectId = params?.id as string;
@@ -101,31 +110,11 @@ function ProjectChatInner({
     currentTrace,
     addAssistantMessage,
     addUserMessage,
-    appendExternalMessages,
-    revealMessage,
   } = useChat();
 
-  // 2026-10-15 多 Agent 群聊讨论：轮询增量合并讨论发言。
-  // 流式展示（第三反馈）：智能体发言与总结以打字机效果逐字展开；发起人话题消息即时显示。
-  const handleAppendDiscussionMessages = useCallback(
-    (msgs: Parameters<typeof appendExternalMessages>[0]) => {
-      const instant = msgs.filter((m) => m.role === "user");
-      const streaming = msgs.filter((m) => m.role !== "user");
-      if (instant.length) appendExternalMessages(instant);
-      for (const m of streaming) {
-        revealMessage({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          createdAt: m.createdAt,
-          senderUserId: m.senderUserId,
-          senderAgentId: m.senderAgentId,
-          senderName: m.senderName,
-        });
-      }
-    },
-    [appendExternalMessages, revealMessage],
-  );
+  // 2026-10-29 职责重划（窗口去污染）：讨论过程/结果不再合并进本 1:1 聊天流——
+  // 讨论直播与纪要统一在「群聊」Tab 的讨论直播卡呈现（数据源为讨论会话，双窗口零互写）。
+  // 本 Tab 仅保留：发起入口 / 状态横幅 / 结束后行动清单转任务；最新决议仍注入聊天上下文（互通）。
 
   // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
   // owner="project"：浏览器会话归属项目空间页面，不占用主对话框（chat）的浏览器状态
@@ -156,6 +145,20 @@ function ProjectChatInner({
 
   // @ 快捷调用：输入框输入 @ 弹出智能体列表，选中后随 sendMessage 结构化路由（与 /new 主对话框一致）
   const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
+
+  // W2b：项目 AGENT 成员名单（@提及解析依据；与成员条/讨论弹窗共用 queryKey 缓存）
+  const queryClient = useQueryClient();
+  const { data: agentMembersData } = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => apiClient.getProjectMembers(projectId as string),
+    enabled: !!projectId,
+  });
+  const projectAgentMembers = (
+    ((agentMembersData as { items?: Array<{ memberType?: string; agent?: { id: string; name: string } | null }> } | undefined)?.items ?? []) as Array<{ memberType?: string; agent?: { id: string; name: string } | null }>
+  )
+    .filter((m) => m.memberType === "AGENT" && m.agent?.id && m.agent?.name)
+    .map((m) => m.agent!)
+    .filter((a): a is { id: string; name: string } => Boolean(a));
   const handlePickAgent = useCallback((agent: { id: string; name: string }) => {
     setActiveAgentId(agent.id);
     toast.success(`已调用智能体「${agent.name}」`, {
@@ -199,7 +202,12 @@ function ProjectChatInner({
   // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
   // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
-  const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string, _selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContextForSystem?: string, selectedConnectorIds?: string[], _images?: unknown[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
+    // W2a 只读对话：同事的对话仅可浏览，禁止发言/改写（后端 /conversations/[id]/messages 同步强制）
+    if (readOnly) {
+      toast.error("此对话为同事的对话，仅只读浏览；如需建议可在任务页留言");
+      return;
+    }
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
     const apiModelId = getApiModelId();
@@ -258,7 +266,35 @@ function ProjectChatInner({
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
     // 技能挂载：与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
-    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
+
+    // W2b @提及路由（2026-10-29 用户拍板规则）：
+    //   无 @ = 普通 LLM 主脑回答；@1 个 = 该 Agent 以自身身份直答；
+    //   @2 个及以上 = 召集多智能体流式讨论（复用讨论引擎，聊天/群聊双窗口直播卡呈现）
+    const mentionedAgents = parseAgentMentions(finalUserPrompt, projectAgentMembers);
+    if (mentionedAgents.length >= 2) {
+      void addUserMessage(finalUserPrompt);
+      clearNewTopicInput();
+      try {
+        const res = await fetchWithWorkspace(`/api/projects/${projectId}/discussions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: finalUserPrompt.slice(0, 500),
+            participantAgentIds: mentionedAgents.map((a) => a.id),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || json?.message || "发起讨论失败");
+        toast.success(`已召集 ${mentionedAgents.length} 个智能体进入流式讨论（群聊页同步直播）`);
+        queryClient.invalidateQueries({ queryKey: ["project-discussion", projectId] });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "发起讨论失败");
+      }
+      return;
+    }
+    const mentionAgentId = mentionedAgents.length === 1 ? mentionedAgents[0].id : (activeAgentId ?? undefined);
+
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, deepMode ? "deep_mode" : undefined, undefined, liveBrowserSessionId, mentionAgentId, undefined, mergedSkillIds.length > 0 ? mergedSkillIds : undefined, selectedConnectorIds && selectedConnectorIds.length > 0 ? selectedConnectorIds : undefined);
     clearNewTopicInput();
   }, [
     input,
@@ -272,6 +308,10 @@ function ProjectChatInner({
     connections,
     deepMode,
     activeAgentId,
+    projectAgentMembers,
+    addUserMessage,
+    queryClient,
+    readOnly,
   ]);
 
   /**
@@ -420,6 +460,12 @@ function ProjectChatInner({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto relative bg-background">
+      {/* W2a 只读横幅：浏览同事的对话时显示（输入已在 handleSend 拦截 + 后端强制） */}
+      {readOnly && hasMessages && (
+        <div className="mx-4 md:mx-8 mt-3 rounded-lg border border-border/60 bg-accent/30 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-1.5 shrink-0">
+          🔒 正在浏览同事的对话（只读）；如需建议或疑问，请到「任务」页在对应任务下留言。
+        </div>
+      )}
       {/* 顶部操作控制栏（常驻） — 修复 v3.44.03-dev：移除 backdrop-blur
           避免 sticky 元素 + backdrop-filter 合成层 hit-test 错位 bug。
           修复 v3.44.05-dev：移除 border-b（用户反馈线框干扰视觉），
@@ -453,7 +499,7 @@ function ProjectChatInner({
       </div>
 
       {/* 2026-10-15 多 Agent 群聊讨论：发起/状态横幅（发言经轮询合并进下方聊天流） */}
-      <ProjectDiscussionBar onAppendMessages={handleAppendDiscussionMessages} />
+      <ProjectDiscussionBar />
 
       {/* 对话历史 — 移除内部滚动，改为由外层容器滚动 */}
       {hasMessages && (
@@ -556,4 +602,16 @@ function ProjectChatInner({
       </div>
     </div>
   );
+}
+
+/** W2b：解析消息中的 @提及（与群聊 mention 服务端解析同规则：@名字 精确匹配 / @id 直配） */
+function parseAgentMentions(
+  text: string,
+  agents: Array<{ id: string; name: string }>,
+): Array<{ id: string; name: string }> {
+  const tokens = text.match(/@([^\s@，。,.、；;！!?？]+)/g)?.map((t) => t.slice(1)) ?? []
+  if (tokens.length === 0) return []
+  return agents.filter((a) =>
+    tokens.some((t) => t.toLowerCase() === a.name.toLowerCase() || t === a.id),
+  )
 }

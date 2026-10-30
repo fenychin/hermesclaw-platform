@@ -403,7 +403,7 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
 
   - **Canary 评估唯一阈值源（2026-06-25 v3.28.00-dev）**：Canary 升级与回滚评估所需的全部指标阈值（如成功率/错误率），必须全部统一继承或推导自 `@hermesclaw/hermes-kernel` 导出的 `DEFAULT_CANARY_THRESHOLDS` 对象，严禁在 apps 业务侧或定时任务 Cron 中私自硬编码。
 
-  - **ApprovalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HumanApprovalCheckpoint.triggerReason` 字段必须使用 `ApprovalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/human-approval-checkpoint.ts`，含 const object + zod enum schema），禁止以自由字符串、模板字符串拼接、`riskLevel=... & automationLevel=...` / `skill_binding_l4_approval` / `用户手动调整...` 等形式写入。风险/自动化等级已通过 `riskLevel` / `automationLevel` 顶层字段传递，`triggerReason` 仅记录触发来源类别。合法枚举值共 12 个：
+  - **ApprovalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HumanApprovalCheckpoint.triggerReason` 字段必须使用 `ApprovalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/human-approval-checkpoint.ts`，含 const object + zod enum schema），禁止以自由字符串、模板字符串拼接、`riskLevel=... & automationLevel=...` / `skill_binding_l4_approval` / `用户手动调整...` 等形式写入。风险/自动化等级已通过 `riskLevel` / `automationLevel` 顶层字段传递，`triggerReason` 仅记录触发来源类别。合法枚举值共 13 个（2026-10-29 增补 `PROJECT_OWNER_TRANSFER`）：
 
     | 枚举常量                        | 字面量                         | 触发场景                                 | 典型调用方                                                                                               |
     | --------------------------- | --------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -419,6 +419,9 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
     | `SKILL_DRAFT_REVIEW`        | `skill.draft.review`        | Skill 自学习草稿评审                        | `memory-service.ts`                                                                                 |
     | `MEMORY_POLICY_CHANGE`      | `memory.policy.change`      | MemoryPolicy topK 变更审批               | `memory-policy-service.ts`                                                                          |
     | `EVAL_WINDOW_ADAPTIVE`      | `eval.window.adaptive`      | 评估窗口指标触发自适应优化规则审批                    | （预留，对应 HarnessProposal 侧 `ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE`）                              |
+    | `PROJECT_OWNER_TRANSFER`    | `project.owner.transfer`    | 项目负责人（群主）转移审批（公司管理员裁决后执行角色互换）     | `project-owner-transfer.ts` / `approvals/[id]/decide` 执行钩子                                        |
+
+    **2026-10-29 补登（空间项目职责重划批次，Workspace 负责人批准）**：新增第 13 个枚举值 `PROJECT_OWNER_TRANSFER`——项目群主唯一性变更属治理边界动作，必须经 ApprovalCheckpoint（riskLevel=high，24h 时效）由 workspace ADMIN/OWNER 审批，通过后由 decide 路由钩子在单事务内完成「原 OWNER→MEMBER、目标成员→OWNER」角色互换并写 `project.member.role.changed` 审计。
 
     违反此契约的 PR 不允许合并（P2-3 波修复 1 处模板字符串，P2-5 波修复 4 处自由字符串）。
 

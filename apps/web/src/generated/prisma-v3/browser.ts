@@ -1089,3 +1089,13 @@ export type StudioMediaFavorite = Prisma.StudioMediaFavoriteModel
  * 
  */
 export type StudioTemplateStat = Prisma.StudioTemplateStatModel
+/**
+ * Model CsInteractionRecord
+ * 
+ */
+export type CsInteractionRecord = Prisma.CsInteractionRecordModel
+/**
+ * Model TaskComment
+ * 
+ */
+export type TaskComment = Prisma.TaskCommentModel

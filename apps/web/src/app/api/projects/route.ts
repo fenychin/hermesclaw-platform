@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request); const sp = new URL(request.url).searchParams
     // 2026-10-15 项目多用户协作：非管理员仅可见自己被拉入的项目（服务层过滤）
-    return successResponse(await listProjects(ctx.workspaceId, sp.get("status") || "active", parseInt(sp.get("page") || "1", 10), parseInt(sp.get("limit") || "20", 10), { userId: ctx.userId, role: ctx.role }))
+    // P0-2（2026-10-29 审查修复）：不传 status 时由服务层默认过滤 archived（此前默认仅查 active，
+    //   导致设置弹窗把状态改为 completed/on-hold/failed 后项目从列表页消失）
+    return successResponse(await listProjects(ctx.workspaceId, sp.get("status") || "", parseInt(sp.get("page") || "1", 10), parseInt(sp.get("limit") || "20", 10), { userId: ctx.userId, role: ctx.role }))
   } catch (e) {
     logger.error("[projects/route] GET 获取项目列表失败", { error: e instanceof Error ? e.message : String(e) });
     return errorResponse("服务器内部错误")
@@ -22,7 +24,8 @@ export async function POST(request: Request) {
     const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role)
     const actor = await actorFromSession(); const rawBody = await request.json()
     if (!rawBody.type) rawBody.type = "product-line"; if (!rawBody.owner) rawBody.owner = actor || "admin@hermesclaw.ai"
-    if (rawBody.description !== undefined && !rawBody.productLine) rawBody.productLine = rawBody.description
+    // P2-11（2026-10-29 审查修复）：移除 description→productLine 借用 hack；
+    // description 现由 ProjectCreateSchema 独立字段直接落库（Project.description 列）
     const parsed = validateBody(rawBody, ProjectCreateSchema); if (parsed instanceof Response) return parsed
     const project = await createProject(ctx.workspaceId, parsed, actor, { userId: ctx.userId })
 

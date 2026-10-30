@@ -47,6 +47,8 @@ import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dia
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
+// @智能体 简短中英文标签（与 @提及选中同格式：如「Leon 外贸增长黑客」）
+import { formatAgentMentionLabel } from "@/lib/agent-taxonomy";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
 // 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
@@ -323,9 +325,8 @@ function NewTopicPageInner() {
           if (json.success) {
             const agent = json.data?.agent || json.agent;
             if (agent && agent.name) {
-              // 英文名称后追加中文名称（role，如「Aria 竞争情报分析师」），方便中文用户辨认
-              const zhRole = agent.role && agent.role !== agent.name ? ` ${agent.role}` : "";
-              const prefix = `@${agent.name}${zhRole} `;
+              // 简短中英文前缀（如「@Leon 外贸增长黑客」），与 @提及选中同格式
+              const prefix = `@${formatAgentMentionLabel(agent)} `;
               setInput((prev) => {
                 if (!prev.startsWith(prefix)) {
                   return prefix + prev;
@@ -581,15 +582,9 @@ function NewTopicPageInner() {
         ? `${enhancedSystemPrompt}\n\n${projectCtx}`
         : projectCtx;
     }
-    // Phase UX-7.2 修复：透传对话框勾选的连接器 ID 到 dispatch 请求
-    // 之前 handleSend 第 3 个参数 selectedConnectorIds 被静默丢弃
-    // 普通对话路径也需要让后端感知用户选了哪些连接器（用于上下文增强、审计等）
-    if (selectedConnectorIds && selectedConnectorIds.length > 0) {
-      const connectorCtx = `用户勾选了以下连接器: ${selectedConnectorIds.join(", ")}。请结合连接器上下文处理请求。`;
-      enhancedSystemPrompt = enhancedSystemPrompt
-        ? `${enhancedSystemPrompt}\n\n${connectorCtx}`
-        : connectorCtx;
-    }
+    // 连接器勾选（2026-10-30 能力调用闭环）：不再把裸 ID 拼进 systemPrompt，
+    // 改由 selectedConnectorIds 结构化透传 —— 后端据此在「能力调用协议」中
+    // 标记「用户已勾选，优先使用」并注入 invoke_connector 工具。
 
     // ═══ Phase 1: 意图分流 — 经 Hermes /api/tasks/dispatch 分类 ═══
     // answer（纯问答）→ 不创建任务，直接走 chat 流
@@ -703,7 +698,7 @@ function NewTopicPageInner() {
       : enhancedSystemPrompt;
     // 技能挂载：/api/skills/list 的 Skill.id 与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined, selectedConnectorIds && selectedConnectorIds.length > 0 ? selectedConnectorIds : undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片

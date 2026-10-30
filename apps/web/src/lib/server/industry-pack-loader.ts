@@ -945,13 +945,20 @@ async function installPackSerialized(
         })
 
         const dbAgent = await activePrisma.agent.findUnique({ where: { id: scopedAgentId } })
+        // 岗位编排分类标签（2026-10-29 编排重构）：包 manifest agent JSON 的 position
+        // 字段（marketing/sales/support/ops/general）以 `岗位:` 规范标签追加进 category，
+        // 供 lib/agent-taxonomy 数据驱动归域；存量数据无标签时由关键词兜底。
+        const categoryTags: string[] = Array.isArray(agent.category) ? [...agent.category] : []
+        if (typeof agent.position === 'string' && agent.position) {
+          categoryTags.push(`岗位:${agent.position}`)
+        }
         const agentData = {
           name: agent.name,
           role: agent.role,
           description: agent.description || "",
           status: agent.status || "active",
           source: "pack",
-          category: JSON.stringify(agent.category || []),
+          category: JSON.stringify(categoryTags),
           bindSkills: JSON.stringify(boundSkills),
           bindConnectors: JSON.stringify(boundConnectors),
           memoryPermission: agent.memoryPermission || "read-write",

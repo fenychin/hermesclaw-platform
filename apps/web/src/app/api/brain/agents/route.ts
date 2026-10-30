@@ -28,6 +28,8 @@ import { logger } from "@/lib/logger";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { serializeAgent } from "@/lib/server/agent-serializer";
+import { groupAgents } from "@/lib/agent-taxonomy";
+import type { TaxonomyAgentInput } from "@/lib/agent-taxonomy";
 import type { Prisma } from "@/generated/prisma-v3/client";
 import type { WorkspaceContext } from "@/lib/workspace";
 
@@ -233,8 +235,27 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       };
     });
 
+    // 岗位编排（2026-10-29 编排重构）：服务端统一派生 {营销、销售、客服、运营}+X
+    // 四域分组（主 Agent 统筹，子 Agent 各司其职）与可见性过滤 ——
+    // demo 演示数据、未安装行业的其他包智能体不出现，分类口径见 lib/agent-taxonomy
+    // （单一事实源，与 /api/agents?scope=visible 共用）。
+    // 与行业包「能力明细 · 数字员工」相辅相成：安装完成行业包后包内数字员工即落入四域。
+    const installations = await prisma.industryPackInstallation.findMany({
+      where: { workspaceId: ctx.workspaceId, status: "installed" },
+      select: { packId: true, packName: true },
+      orderBy: { installedAt: "desc" },
+    });
+    const groups = groupAgents(
+      data as unknown as TaxonomyAgentInput[],
+      installations.map((p) => p.packId),
+    );
+
     return ApiResponse.ok({
-      agents: data,
+      agents: groups.visible,
+      domains: groups.domains,
+      enhanced: groups.enhanced,
+      custom: groups.custom,
+      installedPacks: installations,
       ...(skillId ? { pendingProposalCount, unapprovedAgentCount } : {}),
     });
   } catch (error) {

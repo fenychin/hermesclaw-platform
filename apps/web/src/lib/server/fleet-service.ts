@@ -5,7 +5,7 @@
  *   - deployFleet：按套餐（4+X / 6+X / AI知识库）幂等部署「主 Agent + 子 Agent」编队，
  *     确定性 ID（${workspaceId}:fleet-*）保证缺啥补啥；6+X 复用已部署的 4+X 主 Agent。
  *   - getFleetOverview：组装三套餐部署态 + 最新诊断蓝图三态（问卷确认/行业推荐/待访谈），
- *     供 /api/brain/fleet 管道与前端 FleetSection 消费。
+ *     供 /api/brain/fleet 管道与前端 AgentListClient（编排视图）消费。
  *
  * 七维配置完全对齐智慧大脑标准（2026-10-17 审查修复）：
  *   ① 技能绑定：bindSkills JSON + SkillBinding 表双写（installPack P0-3 范式）

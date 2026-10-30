@@ -24,7 +24,9 @@ import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@
 import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
 import { detectAgentMention, applyAgentMention, type AgentMentionState } from "@/components/pages/new/agent-mention";
-import { AgentMentionPopover } from "@/components/pages/new/agent-mention-popover";
+import { AgentMentionPopover, type AgentMentionPick } from "@/components/pages/new/agent-mention-popover";
+// @智能体 简短中英文插入标签（如「Leon 外贸增长黑客」，与 ?agent= 跳转前缀同格式）
+import { formatAgentMentionLabel, type AgentShortName } from "@/lib/agent-taxonomy";
 
 /**
  * 新话题核心输入组件（3 步闭环版）
@@ -118,9 +120,13 @@ interface CommandBoxProps {
   /**
    * @ 快捷调用智能体：用户在输入框输入 @ 选中某个智能体后回调。
    * 页面层据此设置 activeAgentId，使后续消息结构化路由到该智能体
-   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @名称 前缀替换（装饰性）。
+   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @标签 前缀替换（装饰性）。
    */
-  onPickAgent?: (agent: { id: string; name: string }) => void;
+  onPickAgent?: (agent: {
+    id: string;
+    name: string;
+    shortName?: AgentShortName;
+  }) => void;
 }
 
 /**
@@ -308,12 +314,16 @@ export function CommandBox({
     updateMention(detectAgentMention(el.value, el.selectionStart ?? el.value.length));
   }, [updateMention]);
 
-  // 选中智能体：@token → `@名称 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
+  // 选中智能体：@token → `@简短中英文标签 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
   const handleMentionPick = useCallback(
-    (agent: { id: string; name: string }) => {
+    (agent: AgentMentionPick) => {
       const m = mentionRef.current;
       if (!m) return;
-      const { value: nextValue, caret } = applyAgentMention(valueRef.current, m, agent.name);
+      const { value: nextValue, caret } = applyAgentMention(
+        valueRef.current,
+        m,
+        formatAgentMentionLabel(agent),
+      );
       onChange(nextValue);
       updateMention(null);
       // 受控值提交后回填光标到替换文本末尾

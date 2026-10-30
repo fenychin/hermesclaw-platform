@@ -1,6 +1,7 @@
 /**
  * GET   /api/projects/[id]/chat — 项目群聊房间状态（懒创建房间 + 最近消息 + 成员 + 应答模式）
- * PATCH /api/projects/[id]/chat — 更新群聊设置（agentAutoReply 三档；仅 OWNER/管理员）
+ * PATCH /api/projects/[id]/chat — M4 交还 AI（humanTakeoverMode=none；仅 OWNER/管理员）
+ *   2026-10-30 方案A：agentAutoReply 开关下线，显式 @ 永远生效
  *
  * 2026-10-18 M1 项目空间 IM 群聊。房间 = 确定性 ID（room-<projectId>）的项目共享会话。
  */
@@ -11,9 +12,6 @@ import { resolveProjectAccess } from "@/lib/server/project-access"
 import {
   getOrCreateProjectRoom,
   listProjectRoomMessages,
-  setConversationAutoReplyMode,
-  AGENT_AUTO_REPLY_MODES,
-  type AgentAutoReplyMode,
   ProjectChatServiceError,
 } from "@/lib/server/project-chat-service"
 import { z } from "zod"
@@ -56,14 +54,15 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
   }
 }, "VIEWER")
 
+// 2026-10-30 方案 A：agentAutoReply 开关下线 —— 显式 @ 永远生效，分派器不再读取该字段；
+// PATCH 仅保留 M4「交还 AI」通道（humanTakeoverMode=none）
 const PatchChatSchema = z.object({
-  agentAutoReply: z.enum(AGENT_AUTO_REPLY_MODES).optional(),
   /** M4-lite：交还 AI（仅支持显式 "none" —— 接管的进入只能由 pending/active 回到 none） */
   humanTakeoverMode: z.literal("none").optional(),
   /** 交还目标会话（默认房间；客服会话需指定） */
   conversationId: z.string().optional(),
-}).refine((d) => d.agentAutoReply !== undefined || d.humanTakeoverMode !== undefined, {
-  message: "至少提供 agentAutoReply 或 humanTakeoverMode 之一",
+}).refine((d) => d.humanTakeoverMode !== undefined, {
+  message: "请提供 humanTakeoverMode",
 })
 
 export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, routeCtx) => {
@@ -79,9 +78,6 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rou
 
     const room = await getOrCreateProjectRoom(projectId, ctx.workspaceId)
     const targetConversationId = parsed.conversationId ?? room.id
-    if (parsed.agentAutoReply !== undefined) {
-      await setConversationAutoReplyMode(targetConversationId, parsed.agentAutoReply as AgentAutoReplyMode)
-    }
     if (parsed.humanTakeoverMode === "none") {
       const { releaseHumanTakeover } = await import("@/lib/server/project-chat-service")
       const released = await releaseHumanTakeover(
@@ -94,7 +90,6 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rou
     }
     return successResponse({
       conversationId: targetConversationId,
-      agentAutoReply: parsed.agentAutoReply,
       humanTakeoverMode: parsed.humanTakeoverMode,
     })
   } catch (e) {

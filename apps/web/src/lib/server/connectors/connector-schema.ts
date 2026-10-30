@@ -33,23 +33,26 @@ import type { CapabilityType } from "@orrix/agent-os/event-contracts"
  * 统一的 connector 标识符
  *
  * R-04 修复（2026-07-19）：从 6 扩展到 13
- *   - 6 builtin: email / http / openclaw-gateway / github / openclaw-chat / code-executor
- *   - 7 OAuth/API Key: gmail / outlook / slack / notion / stripe / sendgrid / hubspot
+ * 2026-10-30 连接器清理（conn-real-stripe / conn-real-code-executor 下线，13 → 13）：
+ *   - stripe：无任何业务调用链（billing/* 走 Invoice 表 URL 白名单，不经连接器），
+ *     L4 极高风险却无执行价值 → 下线 registryType 与模板
+ *   - code-executor：code-executor-connector.ts 在 apps/web 内零调用方、无执行路由，
+ *     spawnSync 任意代码属最高风险面 → 下线 registryType 与模板（模块一并删除）
+ *   - 5 builtin: email / http / openclaw-gateway / github / openclaw-chat
+ *   - 6 OAuth/API Key: gmail / outlook / slack / notion / sendgrid / hubspot
  */
 export type ConnectorType =
-  // 6 builtin（直接可执行）
+  // 5 builtin（直接可执行）
   | "email"
   | "http"
   | "openclaw-gateway"
   | "github"
   | "openclaw-chat"
-  | "code-executor"
-  // 7 OAuth/API Key（凭据就绪后通过 OpenClaw Gateway 或 http-connector 调用）
+  // 6 OAuth/API Key（凭据就绪后通过 OpenClaw Gateway 或 http-connector 调用）
   | "gmail"
   | "outlook"
   | "slack"
   | "notion"
-  | "stripe"
   | "sendgrid"
   | "hubspot"
   // 2026-10-05 Zoho 接入（OAuth2 一键授权，CRM / 企业邮箱双通道共用一对 Client 凭据）
@@ -158,14 +161,7 @@ export function buildConnectorInputSchema(connectorType: ConnectorType): Record<
         message: { type: "string" },
       },
     },
-    "code-executor": {
-      type: "object",
-      properties: {
-        code: { type: "string" },
-        language: { type: "string" },
-      },
-    },
-    // R-04 修复（2026-07-19）：7 个 OAuth/API Key connector 的 params schema
+    // R-04 修复（2026-07-19）：OAuth/API Key connector 的 params schema
     gmail: {
       type: "object",
       properties: {
@@ -201,16 +197,6 @@ export function buildConnectorInputSchema(connectorType: ConnectorType): Record<
         databaseId: { type: "string" },
         blockId: { type: "string" },
         content: { type: "string" },
-      },
-    },
-    stripe: {
-      type: "object",
-      properties: {
-        customerId: { type: "string" },
-        amount: { type: "number" },
-        currency: { type: "string" },
-        description: { type: "string" },
-        invoiceId: { type: "string" },
       },
     },
     sendgrid: {
@@ -338,17 +324,10 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
     defaultVersion: "1.0.0",
     tags: ["connector", "openclaw", "chat"],
   },
-  "code-executor": {
-    connectorType: "code-executor",
-    displayName: "Code Executor",
-    description: "代码执行连接器 — 沙箱内执行代码片段",
-    capabilityType: "connector",
-    defaultVersion: "1.0.0",
-    tags: ["connector", "code", "sandbox"],
-  },
-  // R-04 修复（2026-07-19）：7 个 OAuth/API Key connector 元数据
+  // R-04 修复（2026-07-19）：OAuth/API Key connector 元数据
   // 当前通过 OpenClaw Gateway 或 http-connector 转发执行；
   // 注册到 CapabilityRegistry 后，可在审批 / 租约 / Harness 链路中统一引用。
+  // 2026-10-30 清理：code-executor / stripe registryType 下线（见 ConnectorType 注释）。
   gmail: {
     connectorType: "gmail",
     displayName: "Gmail Connector",
@@ -380,14 +359,6 @@ export const CONNECTOR_METADATA: Record<ConnectorType, ConnectorMetadata> = {
     capabilityType: "connector",
     defaultVersion: "1.0.0",
     tags: ["connector", "notion", "oauth2", "document"],
-  },
-  stripe: {
-    connectorType: "stripe",
-    displayName: "Stripe Connector",
-    description: "Stripe 支付与结算 API 连接器 — 账单支付、订阅、发票生成（L4 极高风险）",
-    capabilityType: "connector",
-    defaultVersion: "1.0.0",
-    tags: ["connector", "stripe", "apikey", "payment"],
   },
   sendgrid: {
     connectorType: "sendgrid",

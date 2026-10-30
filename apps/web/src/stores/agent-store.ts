@@ -31,8 +31,12 @@ interface AgentState {
   getFilteredAgents: () => Agent[];
 
   // ---- 操作方法 ----
-  /** 从 API 加载智能体列表 */
-  loadAgents: () => Promise<void>;
+  /**
+   * 从 API 加载智能体列表
+   * @param scope "visible" 时启用岗位编排可见性过滤（demo / 未安装行业智能体不出现，
+   *              附带简短中英文短名）—— @提及浮层等对话入口使用
+   */
+  loadAgents: (scope?: "visible") => Promise<void>;
   /** 设置选中智能体 */
   setSelectedAgent: (id: string | null) => void;
   /** 设置筛选条件（支持部分更新） */
@@ -67,10 +71,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
   },
 
-  loadAgents: async () => {
+  loadAgents: async (scope) => {
     set({ loading: true, error: null });
     try {
-      const data = await apiClient.getAgents();
+      const data = await apiClient.getAgents(scope ? { scope } : undefined);
       set({ agents: data.agents as Agent[], loading: false });
     } catch (err) {
       const message =

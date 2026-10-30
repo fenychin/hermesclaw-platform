@@ -14,6 +14,7 @@
  *
  * 事件格式：
  * - eventType: "room.message.created" | "room.agent.thinking" | "room.takeover.changed"
+ *   | "room.task.created" | "room.task.updated"（P2-9 任务生命周期回流群聊房间）
  * - projectId / conversationId / workspaceId 路由字段
  * - payload: { ... }
  * - timestamp: ISO string
@@ -29,6 +30,8 @@ export type ProjectRoomEventType =
   | "room.message.created"
   | "room.agent.thinking"
   | "room.takeover.changed"
+  | "room.task.created"
+  | "room.task.updated"
 
 /** room.message.created 的消息投影（对齐 ConversationMessage 渲染所需字段） */
 export interface RoomMessagePayload {
@@ -44,6 +47,15 @@ export interface RoomMessagePayload {
   createdAt: string
 }
 
+/** room.task.created / room.task.updated 的任务投影（P2-9 三环节事件回流） */
+export interface RoomTaskPayload {
+  taskId: string
+  title: string
+  status: string
+  previousStatus?: string | null
+  byName?: string | null
+}
+
 export interface ProjectRoomEvent {
   eventId: string
   eventType: ProjectRoomEventType
@@ -52,6 +64,7 @@ export interface ProjectRoomEvent {
   workspaceId: string
   payload:
     | RoomMessagePayload
+    | RoomTaskPayload
     | { agentId: string; agentName: string; delta: string; done: boolean }
     | { mode: string; byUserId: string | null; reason: string | null }
   timestamp: string
@@ -68,7 +81,17 @@ interface ProjectRoomSubscriber {
   connectedAt: number
 }
 
-const subscribers = new Map<string, ProjectRoomSubscriber>()
+// 2026-10-30 修复（实时投递断裂，实测定位）：订阅者注册表必须为进程级单例。
+// Turbopack dev 按路由分包时同一模块会产生多个实例——模块级 Map 导致「流路由订阅的
+// 注册表」与「回合管线（im/project-chat-turn → broadcastRoomMessage）发射的注册表」
+// 分裂，快照可达但实时帧全丢（动态流式失效，只能静态刷新）。
+// globalThis 承载与 prisma 单例（lib/prisma.ts globalForPrisma）同款范式。
+const globalForRoomEmitter = globalThis as unknown as {
+  __orrixProjectRoomSubscribers?: Map<string, ProjectRoomSubscriber>
+}
+const subscribers =
+  globalForRoomEmitter.__orrixProjectRoomSubscribers ??
+  (globalForRoomEmitter.__orrixProjectRoomSubscribers = new Map<string, ProjectRoomSubscriber>())
 const encoder = new TextEncoder()
 
 // ============================================================

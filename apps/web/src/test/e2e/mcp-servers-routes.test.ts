@@ -298,22 +298,22 @@ describe("M1 — MCP Registry 路由级 e2e：POST /api/openclaw/mcp", () => {
     expect(body.error.message).toContain("command")
   })
 
-  it("应拒绝 transport=sse 但缺 url 的请求（400）", async () => {
+  it("应拒绝 transport=sse 的注册请求（400，2026-10-30 云端 transport 停用）", async () => {
     if (!process.env.DATABASE_URL_TEST) return
 
     const res = await mcpPOST(
       makeRequest("/api/openclaw/mcp", "POST", {
         name: "invalid-sse",
         transport: "sse",
-        // 缺 url
+        url: "https://example.com/mcp",
       }),
     )
     expect(res.status).toBe(400)
 
     const body = await res.json()
     expect(body.ok).toBe(false)
-    expect(body.error.message).toContain("sse")
-    expect(body.error.message).toContain("url")
+    expect(body.error.reason).toBe("cloud_transport_disabled")
+    expect(body.error.message).toContain("stdio")
   })
 
   it("应拒绝非 JSON 请求体（400）", async () => {

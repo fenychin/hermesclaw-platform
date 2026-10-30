@@ -17,7 +17,6 @@ import {
   Plug,
   PackageOpen,
   Store,
-  Cable,
   Megaphone,
   Briefcase,
   Layers,
@@ -97,11 +96,11 @@ export const growthNav: NavItem[] = [
  *   插件管理不是独立导航项——它是插件市场的治理面（admin 专属），入口在插件市场页内
  *   （/plugins 页 PageHeader 的「管理」按钮，仅全局管理员可见；admin/layout.tsx 服务端兜底）。 */
 export const brainNav: NavItem[] = [
-  { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
+  // 记忆体主路由为 /brain/memory（/knowledge 为遗留 redirect 路由，href 指向真实页面才能正确高亮）
+  { href: "/brain/memory", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
   { href: "/knowledge-hub", label: "知识中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
   { href: "/plugins", label: "插件", icon: Store, description: "外部插件市场：精选办公提效插件，一键安装为技能" },
-  { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
-  { href: "/brain/mcp", label: "MCP 服务", icon: Cable, description: "MCP Server 注册、能力探测与统一接入（治理面）" },
+  { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权；MCP Server 管理从「MCP 接入」按钮进入" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];

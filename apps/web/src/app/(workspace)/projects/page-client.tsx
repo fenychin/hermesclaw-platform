@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, FolderKanban, LayoutGrid, Columns3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -10,11 +10,24 @@ import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectList,
+  SelectItem,
+} from "@/components/ui/select";
+import {
+  COUNTRY_BASELINES,
+  industriesForCountry,
+} from "@/lib/compass/country-industry-const";
+import type { CompassCountry } from "@orrix/agent-os/event-contracts";
 
 import { ProjectCard } from "./_components/project-card";
 import { ProjectKanbanCard } from "./_components/project-kanban-card";
 import { ProjectDetailDrawer } from "./_components/project-detail-drawer";
-import { NewProjectDialog } from "./_components/new-project-dialog";
+import { NewProjectDialog, type NewProjectPayload } from "./_components/new-project-dialog";
 import type { ProjectListItem } from "./_data/types";
 
 interface BackendProject {
@@ -22,7 +35,10 @@ interface BackendProject {
   name: string;
   description?: string;
   status?: string;
-  activeAgents?: string | string[];
+  /** 行业分类：诊断罗盘行业业态 ID（P1-5 后由后端独立字段落库回传） */
+  industryId?: string | null;
+  activeAgents?: string | { id?: string; name?: string }[];
+  agents?: { id?: string; name?: string }[];
   updatedAt?: string;
   tags?: string[];
   type?: string;
@@ -38,7 +54,7 @@ interface BackendProject {
   workflowRunIds?: string[];
 }
 
-/** 分类筛选维度 */
+/** 分类筛选维度（项目类型；行业筛选为独立下拉，见 INDUSTRY_FILTER_GROUPS） */
 const FILTER_CATEGORIES = [
   { key: "all", label: "全部" },
   { key: "customer", label: "客户" },
@@ -46,6 +62,15 @@ const FILTER_CATEGORIES = [
   { key: "exhibition", label: "展会" },
   { key: "product-line", label: "产品线" },
 ] as const;
+
+/** 行业筛选分组（诊断罗盘调研报告行业业态字典，按国家分组；P1-7 两级筛选） */
+const INDUSTRY_FILTER_GROUPS = (Object.keys(COUNTRY_BASELINES) as CompassCountry[]).map(
+  (c) => ({
+    country: c,
+    label: `${COUNTRY_BASELINES[c].flag} ${COUNTRY_BASELINES[c].label}`,
+    industries: industriesForCountry(c),
+  }),
+);
 
 /** 看板列定义：按 WorkflowRun 状态语义映射 project.status */
 const KANBAN_COLUMNS = [
@@ -62,6 +87,7 @@ export default function ProjectsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("all");
+  const [activeIndustry, setActiveIndustry] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"card" | "kanban">("card");
   const [detailProject, setDetailProject] = useState<ProjectListItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -71,20 +97,39 @@ export default function ProjectsPage() {
     setDrawerOpen(true);
   }, []);
 
-  // 1. 获取真实项目列表 (包括 active 和 archived)
-  const { data: projectData, isLoading, refetch } = useQuery({
+  // 1. 获取真实项目列表（包括 active 和 archived 以外的全部状态；分页加载）
+  // P0-2（2026-10-29 审查修复）：后端默认不再只查 active——设置弹窗改状态后项目不再消失
+  // P2-11：useInfiniteQuery 分页，避免第 21 个项目起静默截断
+  const {
+    data: projectData,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey: ["projects-list"],
-    queryFn: () => apiClient.getProjects(),
+    queryFn: ({ pageParam }) => apiClient.getProjects({ page: pageParam as number, limit: 24 }),
+    initialPageParam: 1,
+    getNextPageParam: (last, allPages) => {
+      const fetched = allPages.reduce((n, p) => n + (p.projects?.length ?? 0), 0);
+      return fetched < last.total ? allPages.length + 1 : undefined;
+    },
   });
 
-  const projects = (projectData?.projects || []) as BackendProject[];
+  const projects = (projectData?.pages.flatMap((p) => p.projects ?? []) ?? []) as BackendProject[];
 
-  // 按类型过滤项目 (前端内存中进行过滤，响应速度极快)
+  // 按类型 + 行业过滤项目 (前端内存中进行过滤，响应速度极快)
   const filteredProjects = useMemo(() => {
-    if (activeFilter === "all") return projects;
-    // 物理的 type 可能是 product-line 或 exhibition 或 customer 或 order
-    return projects.filter((p) => p.type === activeFilter);
-  }, [projects, activeFilter]);
+    let list = projects;
+    if (activeFilter !== "all") {
+      // 物理的 type 可能是 product-line 或 exhibition 或 customer 或 order
+      list = list.filter((p) => p.type === activeFilter);
+    }
+    if (activeIndustry !== "all") {
+      list = list.filter((p) => p.industryId === activeIndustry);
+    }
+    return list;
+  }, [projects, activeFilter, activeIndustry]);
 
   // 2. 新建项目空间 Mutation
   const createMutation = useMutation({
@@ -124,17 +169,14 @@ export default function ProjectsPage() {
     },
   });
 
-  const handleCreateProject = (newProj: {
-    name: string;
-    description: string;
-    industry: "general" | "other";
-  }) => {
+  const handleCreateProject = (newProj: NewProjectPayload) => {
     createMutation.mutate({
       name: newProj.name,
       description: newProj.description,
-      industryId: newProj.industry,
-      type: "product-line", // 设定一个默认分类
-      activeAgents: [],
+      country: newProj.country,
+      industryId: newProj.industryId,
+      type: newProj.type,
+      activeAgents: newProj.activeAgents,
     });
   };
 
@@ -154,7 +196,7 @@ export default function ProjectsPage() {
         {/* 顶部栏：使用通用 PageHeader */}
         <PageHeader
           title="项目空间"
-          description="企业业务的独立运作空间，绑定专属智能体与背景记忆，驱动业务流程闭环。"
+          description="企业业务的独立运作空间，绑定专属智能体与背景记忆，驱动外贸流程闭环。"
           actions={
             <Button
               onClick={() => setDialogOpen(true)}
@@ -166,9 +208,9 @@ export default function ProjectsPage() {
           }
         />
 
-        {/* 分类筛选栏 + 视图切换控件 */}
+        {/* 分类筛选栏（P1-7：项目类型 chips + 诊断罗盘行业下拉两级）+ 视图切换控件 */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {FILTER_CATEGORIES.map((cat) => (
               <button
                 key={cat.key}
@@ -183,6 +225,31 @@ export default function ProjectsPage() {
                 {cat.label}
               </button>
             ))}
+            <Select
+              value={activeIndustry}
+              onValueChange={(v) => setActiveIndustry(v ?? "all")}
+            >
+              <SelectTrigger className="ml-1 w-[190px] h-[32px] text-xs" title="按行业筛选（诊断罗盘行业业态）">
+                <SelectValue placeholder="全部行业" />
+              </SelectTrigger>
+              <SelectContent className="max-h-[340px]">
+                <SelectList>
+                  <SelectItem value="all" className="text-xs">全部行业</SelectItem>
+                  {INDUSTRY_FILTER_GROUPS.map((group) => (
+                    <div key={group.country}>
+                      <div className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold text-hint uppercase tracking-wider">
+                        {group.label}
+                      </div>
+                      {group.industries.map((ind) => (
+                        <SelectItem key={ind.id} value={ind.id} className="text-xs">
+                          {ind.name}
+                        </SelectItem>
+                      ))}
+                    </div>
+                  ))}
+                </SelectList>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Segmented Control：卡片 | 看板 */}
@@ -297,6 +364,20 @@ export default function ProjectsPage() {
           )}
         </div>
 
+        {/* 加载更多（P2-11 分页；仍有未拉取页时显示） */}
+        {hasNextPage && !isLoading && filteredProjects.length > 0 && (
+          <div className="flex justify-center">
+            <Button
+              variant="outline"
+              disabled={isFetchingNextPage}
+              onClick={() => fetchNextPage()}
+              className="rounded-lg text-xs h-9 px-6"
+            >
+              {isFetchingNextPage ? "加载中…" : `加载更多（已显示 ${filteredProjects.length} 个）`}
+            </Button>
+          </div>
+        )}
+
         {/* 新建项目空间 Dialog 弹窗 */}
         <NewProjectDialog
           open={dialogOpen}
@@ -320,6 +401,11 @@ export default function ProjectsPage() {
 /**
  * 将后端 project 对象适配为 ProjectListItem 形态（卡片/看板视图共用）。
  * 同一数据源 → 视图切换时数据保持一致。
+ *
+ * P0-1（2026-10-29 审查修复）：agents 优先取后端解析好的 {id,name}（真实 Agent 记录，
+ *   未匹配的历史名字串已被服务层丢弃），仅对旧后端形态（string[]）做兼容降级；
+ *   删除原 ["Quincy","Leon"] 无中生有 fallback。
+ * P1-5：industryId 直接回读后端独立字段，删除从 tags 反推行业的逻辑。
  */
 function adaptProject(project: BackendProject): ProjectListItem {
   return {
@@ -337,18 +423,22 @@ function adaptProject(project: BackendProject): ProjectListItem {
               ? "failed"
               : "on-hold") as ProjectListItem["status"],
     agents: (() => {
-      const activeAgents = project.activeAgents
-        ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
-        : ["Quincy", "Leon"];
       const colors = ["bg-primary text-primary-foreground", "bg-brand-blue text-brand-foreground", "bg-success text-success-foreground"];
-      return activeAgents.map((name: string, index: number) => ({
-        id: `agent-${index}`,
-        name,
-        avatarColor: colors[index % colors.length],
-      }));
+      const raw: ({ id?: string; name?: string } | string)[] = Array.isArray(project.agents)
+        ? (project.agents as ({ id?: string; name?: string } | string)[])
+        : Array.isArray(project.activeAgents)
+          ? (project.activeAgents as ({ id?: string; name?: string } | string)[])
+          : [];
+      return raw
+        .map((entry, index) => {
+          const id = typeof entry === "string" ? undefined : entry.id;
+          const name = typeof entry === "string" ? entry : (entry.name ?? "");
+          return { id: id ?? `agent-${index}`, name, avatarColor: colors[index % colors.length] };
+        })
+        .filter((a) => a.name);
     })(),
     updatedAt: project.updatedAt || new Date().toISOString(),
-    industry: project.tags?.includes("general") ? "general" : "other",
+    industryId: project.industryId ?? null,
     type: project.type || "customer",
     relatedClient: project.relatedClient,
     country: project.country,

@@ -53,6 +53,22 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 }
 
 /**
+ * 2026-10-30 清理批次：已下线模板 ID（模板行回收范围）
+ *   - conn-real-code-executor：执行器模块已删除（无执行路由 + spawnSync 最高风险面）
+ *   - conn-real-stripe：无业务调用链 + L4 真实扣款风险
+ * 仅回收「从未配置凭据且无执行回执」的残留行，用户真实使用过的连接器不受影响。
+ */
+const PRUNED_TEMPLATE_IDS = ["conn-real-code-executor", "conn-real-stripe"] as const;
+
+/**
+ * 元数据刷新节流（2026-10-30 性能优化）：非首启时每次 GET 都会执行 15 组
+ * findFirst+update（约 30 条 SQL）。模块级 TTL 缓存让同一 workspace 5 分钟内
+ * 只刷新一次，页面加载更快（稳定简单快速连通目标）；首启 seed 不受节流影响。
+ */
+const SEED_REFRESH_TTL_MS = 5 * 60 * 1000;
+const seedRefreshCache = new Map<string, number>();
+
+/**
  * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等建档。
  * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
  * —— config JSON 构造统一走 buildConnectorConfigFromDef（real-connectors.ts 单一真相源）。
@@ -65,14 +81,20 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 async function ensureRealConnectorsSeeded(workspaceId: string) {
   const count = await prisma.connector.count({ where: { workspaceId } });
   const isFirstSeed = count === 0;
-
   // 元数据刷新策略：
   // - 空库 → 全量 create（首启 seed；每行独立 UUID，与其它 workspace 互不冲突）
   // - 非空库 → 只 update 本 workspace 已存在的模板行（id 或 config.templateId 匹配），
   //   不 create 新行 —— 保证用户删除过的连接器不会被"复活"。
   //   （新增模板（如 Zoho）通过「新建 → 从模板创建」手动补建，尊重删除决策。）
+  //   2026-10-30：非首启刷新受 5 分钟 TTL 节流（见 SEED_REFRESH_TTL_MS）。
   // 修复：老库在 config JSON 字段引入前 seed 的行没有 applyUrl/envVars，
   // 导致前端「去官网授权」按钮与凭据表单完全不渲染（表现为按钮无响应/假链接）。
+  const refreshFresh =
+    !isFirstSeed && Date.now() - (seedRefreshCache.get(workspaceId) ?? 0) < SEED_REFRESH_TTL_MS;
+  if (refreshFresh) {
+    await pruneDeprecatedTemplateRows(workspaceId);
+    return;
+  }
   for (const c of REAL_CONNECTORS) {
     const cfg = buildConnectorConfigFromDef(c);
     if (isFirstSeed) {
@@ -121,10 +143,11 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
       });
     }
   }
+  seedRefreshCache.set(workspaceId, Date.now());
 
   // 仅首次 seed（DB 从空到有）时注册 CapabilityRegistry，避免每次 GET 重复注册
   if (isFirstSeed) {
-    // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
+    // R-04 修复（2026-07-19）：首次 seeding 后注册 connector 到 CapabilityRegistry
     //   - 幂等：已注册的会跳过
     //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
     try {
@@ -136,6 +159,53 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
       );
     } catch (err) {
       console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
+    }
+  }
+}
+
+/**
+ * 回收已下线模板的残留行（2026-10-30 清理批次）。
+ * 护栏：仅删除「无 ConnectorSetup 凭据且无 ActionReceipt 回执」的行 —— 用户配置过
+ * 或执行过的连接器一律保留（尊重使用痕迹）；删除动作写审计可追溯。
+ * 单行失败（如存在外键租约引用）仅日志告警，不阻断主流程。
+ */
+async function pruneDeprecatedTemplateRows(workspaceId: string) {
+  for (const templateId of PRUNED_TEMPLATE_IDS) {
+    try {
+      const row = await prisma.connector.findFirst({
+        where: {
+          workspaceId,
+          OR: [
+            { id: templateId },
+            { config: { path: ["templateId"], equals: templateId } },
+          ],
+        },
+        select: { id: true, name: true },
+      });
+      if (!row) continue;
+      const [setup, receiptCount] = await Promise.all([
+        prisma.connectorSetup.findUnique({
+          where: {
+            workspaceId_connectorId: { workspaceId, connectorId: row.id },
+          },
+          select: { connectorId: true },
+        }),
+        prisma.actionReceipt.count({ where: { connectorId: row.id } }),
+      ]);
+      if (setup || receiptCount > 0) continue;
+      await prisma.connector.delete({ where: { id: row.id } });
+      await writeAuditLog({
+        actor: "system",
+        action: "connector.template.pruned",
+        targetType: "Connector",
+        targetId: row.id,
+        workspaceId,
+        riskLevel: "medium",
+        detail: `已下线模板「${row.name}」的未使用残留行已自动回收（无凭据配置、无执行回执）`,
+        contextSnapshot: { templateId, reason: "connector-cleanup-2026-10-30" },
+      });
+    } catch (err) {
+      console.error(`[brain/connectors] 回收下线模板 ${templateId} 失败（跳过）`, err);
     }
   }
 }

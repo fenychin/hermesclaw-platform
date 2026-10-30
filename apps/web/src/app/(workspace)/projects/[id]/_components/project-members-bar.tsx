@@ -17,7 +17,6 @@ import { Bot, Crown, UserPlus, X, Users, Mail, Check, Copy } from "lucide-react"
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import { DiscussionLauncherButton } from "./project-discussion-bar";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -74,7 +73,7 @@ function MemberAvatar({ member }: { member: ProjectMemberItem }) {
   );
 }
 
-export function ProjectMembersBar() {
+export function ProjectMembersBar({ title = "项目成员" }: { title?: string }) {
   const { id: projectId } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
@@ -109,7 +108,7 @@ export function ProjectMembersBar() {
       <div className="rounded-lg border border-border/50 bg-card/60 p-2.5 space-y-2">
         <div className="flex items-center gap-1.5">
           <Users className="size-3 text-hint" />
-          <span className="text-[10px] font-semibold text-muted-foreground tracking-wider uppercase">项目成员</span>
+          <span className="text-[10px] font-semibold text-muted-foreground tracking-wider uppercase">{title}</span>
           <span className="text-[9px] text-hint ml-auto font-mono">{members.length}</span>
         </div>
 
@@ -160,9 +159,6 @@ export function ProjectMembersBar() {
         )}
       </div>
 
-      {/* 2026-10-15 反馈落地：发起讨论入口移到项目成员卡片下方，方便操作 */}
-      <DiscussionLauncherButton canStart={viewerRole === "OWNER" || viewerRole === "MEMBER"} />
-
       <AddProjectMemberDialog open={addOpen} onOpenChange={setAddOpen} existing={members} />
     </div>
   );
@@ -197,7 +193,10 @@ export function AddProjectMemberDialog({
   const { members } = useWorkspaceData();
   const { data: agentsData } = useQuery({
     queryKey: ["agents-for-project"],
-    queryFn: () => apiClient.getAgents(),
+    // 2026-10-30 修复（用户反馈）：裸调 /api/agents 默认 limit=20 且 createdAt 倒序，
+    //   4+X 标准编队（营销/销售/客服/运营，较早创建）整批被截断在智能体库之外。
+    //   改用 scope=visible（可见性管道：已装包 ∪ 标准编队 ∪ 自建，后端自动放宽 limit=500）。
+    queryFn: () => apiClient.getAgents({ scope: "visible" }),
     enabled: open,
   });
 
@@ -229,7 +228,23 @@ export function AddProjectMemberDialog({
     },
   });
 
-  const agents = ((agentsData?.agents ?? []) as Array<{ id: string; name: string; role?: string; status?: string }>);
+  const agents = ((agentsData?.agents ?? []) as Array<{ id: string; name: string; role?: string; status?: string; group?: string }>);
+
+  // 2026-10-30：按岗位域分组渲染（4+X 结构可视化）——
+  // marketing/sales/support/ops 四域 + enhanced（行业增强）+ custom（自建）
+  const GROUP_ORDER: { key: string; label: string }[] = [
+    { key: "marketing", label: "营销域" },
+    { key: "sales", label: "销售域" },
+    { key: "support", label: "客服域" },
+    { key: "ops", label: "运营域" },
+    { key: "enhanced", label: "行业增强" },
+    { key: "custom", label: "用户自建" },
+  ];
+  const groupedAgents = GROUP_ORDER.map((g) => ({
+    ...g,
+    items: agents.filter((a) => a.group === g.key),
+  })).filter((g) => g.items.length > 0);
+  const ungrouped = agents.filter((a) => !a.group);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -302,35 +317,46 @@ export function AddProjectMemberDialog({
             )}
           </TabsContent>
 
-          <TabsContent value="agents" className="space-y-1 max-h-[260px] overflow-y-auto pr-1">
+          <TabsContent value="agents" className="space-y-1 max-h-[320px] overflow-y-auto pr-1">
             {agents.length === 0 ? (
               <p className="text-[11px] text-hint text-center py-6">工作空间暂无智能体</p>
             ) : (
-              agents.map((a) => {
-                const added = existingAgentIds.has(a.id);
-                return (
-                  <div key={a.id} className="flex items-center justify-between rounded-lg border border-border/40 bg-card px-3 py-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="size-6 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
-                        <Bot className="size-3" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs text-foreground font-medium truncate">{a.name}</p>
-                        <p className="text-[9px] text-hint truncate">{a.role || "智能体"}</p>
-                      </div>
+              <>
+                {[...groupedAgents, { key: "ungrouped", label: "", items: ungrouped }].map((g) =>
+                  g.items.length === 0 ? null : (
+                    <div key={g.key || "ungrouped"} className="space-y-1">
+                      {g.label && (
+                        <p className="text-[9px] font-semibold text-hint uppercase tracking-wider pt-1">{g.label}</p>
+                      )}
+                      {g.items.map((a) => {
+                        const added = existingAgentIds.has(a.id);
+                        return (
+                          <div key={a.id} className="flex items-center justify-between rounded-lg border border-border/40 bg-card px-3 py-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="size-6 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                                <Bot className="size-3" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs text-foreground font-medium truncate">{a.name}</p>
+                                <p className="text-[9px] text-hint truncate">{a.role || "智能体"}</p>
+                              </div>
+                            </div>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={added || addMutation.isPending}
+                              onClick={() => addMutation.mutate({ memberType: "AGENT", agentId: a.id, role })}
+                              className="text-[10px] px-2 h-6 rounded-lg shrink-0"
+                            >
+                              {added ? "已加入" : "添加"}
+                            </Button>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={added || addMutation.isPending}
-                      onClick={() => addMutation.mutate({ memberType: "AGENT", agentId: a.id, role })}
-                      className="text-[10px] px-2 h-6 rounded-lg shrink-0"
-                    >
-                      {added ? "已加入" : "添加"}
-                    </Button>
-                  </div>
-                );
-              })
+                  ),
+                )}
+              </>
             )}
           </TabsContent>
 

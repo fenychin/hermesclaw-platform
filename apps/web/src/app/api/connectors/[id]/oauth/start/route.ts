@@ -18,7 +18,7 @@ import { actorFromSession } from "@/lib/server/audit";
 import {
   getOAuthProvider,
   isOAuthRegistryType,
-  getZohoUserCredentialsOverride,
+  getUserCredentialOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { startConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
 
@@ -71,7 +71,8 @@ export const POST = withRBAC(
       const provider = getOAuthProvider(registryType);
       // 2026-10-07 简化配置流程：服务端 env 未配置时，用户在表单填了 Client ID/Secret
       // （ConnectorSetup 已保存）也可一键授权 —— Refresh Token 由回调自动换取。
-      const userOverride = await getZohoUserCredentialsOverride(
+      // 2026-10-30：override 泛化到 slack / notion / hubspot（getUserCredentialOverride）。
+      const userOverride = await getUserCredentialOverride(
         ctx.workspaceId,
         connector.id,
         registryType,

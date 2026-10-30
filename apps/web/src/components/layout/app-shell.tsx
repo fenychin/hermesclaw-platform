@@ -35,9 +35,12 @@ import { usePendingApprovalsPolling } from "@/hooks/use-pending-approvals-pollin
 export function AppShell({
   children,
   workspaceId,
+  hiddenNavRoutes = [],
 }: {
   children: ReactNode;
   workspaceId?: string;
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀，由服务端 (workspace)/layout 计算注入 */
+  hiddenNavRoutes?: string[];
 }) {
   const pathname = usePathname();
 
@@ -92,7 +95,7 @@ export function AppShell({
   const shellContent = (
     <div className="bg-background flex h-screen overflow-hidden">
       <KeyboardShortcuts />
-      <Sidebar />
+      <Sidebar hiddenNavRoutes={hiddenNavRoutes} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
         <main className="flex-1 overflow-y-auto">{children}</main>

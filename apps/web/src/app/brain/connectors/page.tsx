@@ -58,6 +58,8 @@ import {
   resolveConnectorDeepLink,
 } from "@/lib/connector-deep-link";
 import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
+// OAuth 一键授权白名单判定（前后端共享单一真相源，与后端 oauth-providers.ts 同源）
+import { isOAuthRegistryType } from "@/lib/connectors/oauth-registry-types";
 
 /** 分类中文映射 */
 const CATEGORY_LABEL: Record<ConnectorCategory | "all", string> = {
@@ -498,16 +500,15 @@ function ConnectorDrawer({
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
 
-  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook / Zoho CRM / Zoho Mail）
-  // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType 命中白名单）
-  // 注意：白名单需与后端 lib/server/connectors/oauth-providers.ts 的 OAUTH_REGISTRY_TYPES 保持一致
-  const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook", "zoho-crm", "zoho-mail"];
+  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook / Slack / Notion / HubSpot /
+  // Zoho CRM / Zoho Mail）。需同时满足：credentialKind/authType 为 oauth2 且该连接器已
+  // 注册 OAuth 通道（registryType 命中白名单）。白名单 import 自前后端共享单一真相源，
+  // 与后端 lib/server/connectors/oauth-providers.ts 结构性同源。
+  const registryType = (connector as Connector & { registryType?: string | null }).registryType ?? "";
   const isOAuth2 =
     ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
       (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
-    OAUTH_REGISTRY_TYPES.includes(
-      (connector as Connector & { registryType?: string | null }).registryType ?? "",
-    );
+    isOAuthRegistryType(registryType);
 
   // 广义 OAuth2 连接器（2026-10-05）：含未接入一键授权通道的自定义连接器。
   // 此类连接器必须在第三方后台登记回调地址（Zoho 尤其强制），Config 页展示回调 URL；
@@ -572,10 +573,20 @@ function ConnectorDrawer({
   };
 
   // OAuth 一键授权：发起 → 跳转平台授权页 → 回调成功通知/轮询检测 connected
-  const handleOAuthSuccess = () => {
+  // 2026-10-30：回调侧治理门禁 —— L3/L4 连接器授权成功后仅保存凭据并自动创建
+  // 激活审批单（pendingApproval=true），不直接激活；此时不调 onToggle（避免
+  // 触发激活门禁 403），提示等待审批。
+  const handleOAuthSuccess = (opts?: { pendingApproval?: boolean }) => {
     setOauthLoading(false);
-    toast.success(`${connector.name} 授权成功，连接器已激活`);
     queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+    if (opts?.pendingApproval) {
+      toast.info(`${connector.name} 授权成功，凭据已加密保存`, {
+        description: "该连接器为高风险等级（L3/L4），已自动创建激活审批单，管理员批准后自动激活。",
+        duration: 8000,
+      });
+      return;
+    }
+    toast.success(`${connector.name} 授权成功，连接器已激活`);
     if ((connector as Connector & { status?: string }).status !== "connected") {
       onToggle(connector.id, "connected");
     }
@@ -632,7 +643,7 @@ function ConnectorDrawer({
         if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
           window.removeEventListener("message", onMessage);
           window.clearInterval(timer);
-          handleOAuthSuccess();
+          handleOAuthSuccess({ pendingApproval: Boolean(e.data.pendingApproval) });
         }
       };
       window.addEventListener("message", onMessage);
@@ -656,7 +667,7 @@ function ConnectorDrawer({
             setOauthError(
               isZohoConnector && startRedirectUri
                 ? `授权未完成（Zoho 侧可能提示「无效的重定向URL」）：请在 Zoho API Console 该 Client 的 Authorized Redirect URIs 中登记 ${startRedirectUri} 后重试。同一 Client 从本地与生产等多个入口授权时，每个入口都要各登记一条。`
-                : "授权窗口已关闭且未完成授权，请重试",
+                : "授权窗口已关闭。若已完成授权，高风险连接器（L3/L4）需管理员审批后激活（可在审批中心查看进度）；否则请重试授权",
             );
           }
           return;
@@ -2181,93 +2192,124 @@ function CreateConnectorModal({
                 className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
               />
             </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                分类
-              </label>
-              <select
-                value={category}
-                onChange={(e) =>
-                  setCategory(e.target.value as ConnectorCategory)
-                }
-                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
-              >
-                {(Object.entries(CATEGORY_LABEL) as [string, string][])
-                  .filter(([k]) => k !== "all")
-                  .map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                描述
-              </label>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="简要描述此连接器的用途…"
-                rows={3}
-                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
-              />
-            </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                图标 Emoji
-              </label>
-              <input
-                type="text"
-                value={iconEmoji}
-                onChange={(e) => setIconEmoji(e.target.value)}
-                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
-              />
-            </div>
-            {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                自动化等级
-                <span className="text-hint ml-1 font-normal">
-                  （决定是否需审批激活）
-                </span>
-              </label>
-              <select
-                value={effectiveLevel}
-                onChange={(e) =>
-                  setAutomationLevel(
-                    e.target.value as "L1" | "L2" | "L3" | "L4",
-                  )
-                }
-                disabled={!!selectedTemplate}
-                className={cn(
-                  "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60",
-                  isHighRisk
-                    ? "border-danger/50"
-                    : "border-border",
-                )}
-              >
-                {(Object.entries(AUTOMATION_LABEL) as [string, string][]).map(
-                  ([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ),
-                )}
-              </select>
-              {isHighRisk && (
-                <div className="bg-danger/5 border-danger/30 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2">
-                  <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
-                  <p className="text-danger text-[11px] leading-relaxed">
-                    <span className="font-semibold">
-                      {effectiveLevel} 高风险连接器
-                    </span>
-                    ：创建后将自动发起审批工单，审批通过前连接器无法激活。
-                    请在审批中心放行后，系统将自动跳转回此页并激活。
-                  </p>
+            {selectedTemplate ? (
+              /* 模板路径（2026-10-30 简化）：分类/描述/图标/等级全部由模板自动配置，
+                 用户只改名称 —— 减少无效表单，创建后直接进凭据配置 */
+              <div className="bg-accent/40 border-border/60 space-y-1.5 rounded-lg border px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="bg-card border-border text-foreground rounded border px-1.5 py-0.5 font-medium">
+                    {selectedTemplate.iconEmoji} {selectedTemplate.name}
+                  </span>
+                  <span className="bg-card border-border text-muted-foreground rounded border px-1.5 py-0.5">
+                    {CATEGORY_LABEL[selectedTemplate.category] || selectedTemplate.category}
+                  </span>
+                  <span className="bg-card border-border text-muted-foreground rounded border px-1.5 py-0.5">
+                    {selectedTemplate.credentialKind === "oauth2" ? "OAuth2 一键授权" : "凭据表单"}
+                  </span>
+                  <span className={cn(
+                    "rounded border px-1.5 py-0.5",
+                    isHighRisk
+                      ? "border-danger/30 bg-danger/5 text-danger"
+                      : "border-border bg-card text-muted-foreground",
+                  )}>
+                    {selectedTemplate.requiredAutomationLevel}
+                  </span>
                 </div>
-              )}
-            </div>
+                <p className="text-hint text-[11px] leading-relaxed">
+                  分类、描述、图标与凭据表单由模板自动配置，名称可按需修改。
+                </p>
+              </div>
+            ) : (
+              /* 自定义路径：保留完整表单 */
+              <>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    分类
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as ConnectorCategory)
+                    }
+                    className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                  >
+                    {(Object.entries(CATEGORY_LABEL) as [string, string][])
+                      .filter(([k]) => k !== "all")
+                      .map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    描述
+                  </label>
+                  <textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="简要描述此连接器的用途…"
+                    rows={3}
+                    className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    图标 Emoji
+                  </label>
+                  <input
+                    type="text"
+                    value={iconEmoji}
+                    onChange={(e) => setIconEmoji(e.target.value)}
+                    className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                  />
+                </div>
+                {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    自动化等级
+                    <span className="text-hint ml-1 font-normal">
+                      （决定是否需审批激活）
+                    </span>
+                  </label>
+                  <select
+                    value={effectiveLevel}
+                    onChange={(e) =>
+                      setAutomationLevel(
+                        e.target.value as "L1" | "L2" | "L3" | "L4",
+                      )
+                    }
+                    className={cn(
+                      "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60",
+                      isHighRisk
+                        ? "border-danger/50"
+                        : "border-border",
+                    )}
+                  >
+                    {(Object.entries(AUTOMATION_LABEL) as [string, string][]).map(
+                      ([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </>
+            )}
+            {isHighRisk && (
+              <div className="bg-danger/5 border-danger/30 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2">
+                <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
+                <p className="text-danger text-[11px] leading-relaxed">
+                  <span className="font-semibold">
+                    {effectiveLevel} 高风险连接器
+                  </span>
+                  ：创建后将自动发起审批工单，审批通过前连接器无法激活。
+                  请在审批中心放行后，系统将自动跳转回此页并激活。
+                </p>
+              </div>
+            )}
           </div>
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
             <button
@@ -2573,12 +2615,14 @@ export default function ConnectorsPage() {
           </button>
 
           {/* 2026-08-28：MCP Server 独立页（/brain/mcp）——
-              连接器页提供「通过 MCP 接入」入口，打开独立的 MCP 管理页 */}
+              连接器页提供「通过 MCP 接入」入口，打开独立的 MCP 管理页。
+              2026-10-30：智慧大脑侧栏的 MCP 二级入口已移除，本按钮为唯一常规入口；
+              仅支持 stdio 本地 Server（云端 SSE / Streamable HTTP 接入已停用） */}
           <button
             type="button"
             onClick={() => router.push("/brain/mcp")}
             className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-            title="通过 MCP 协议接入自定义 Server（stdio / SSE / Streamable HTTP）"
+            title="通过 MCP 协议接入本地工具 Server（stdio），注册后智能体对话可直接调用"
           >
             <Server className="size-3.5" />
             MCP 接入
