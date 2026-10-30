@@ -118,7 +118,18 @@ export function createWebhookAlarmDispatcher(
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
       })
-      const webhookUrl = settings?.webhookUrl
+      let webhookUrl = settings?.webhookUrl
+      if (!webhookUrl) {
+        // v3.00.25 闭环兜底：用户在自动化页面连接的 webhook 可能只写入了通知渠道 store
+        //（双写机制上线前的存量连接），此处回读 store，避免「UI 已连接、分发报未配置」断环。
+        try {
+          const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+          await ensureLoaded(input.workspaceId)
+          webhookUrl = getBinding(input.workspaceId, "webhook").webhookUrl
+        } catch {
+          // store 读取失败时保持原错误路径
+        }
+      }
       if (!webhookUrl) {
         return { delivered: false, error: "workspace 未配置 webhookUrl" }
       }

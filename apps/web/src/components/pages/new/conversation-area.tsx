@@ -1293,20 +1293,17 @@ export function ConversationArea({
                 />
               ))}
 
-          {/* 深度研究实时过程卡片（SSE 消费 · 替代旧假阶段轮播） */}
+          {/* 深度研究实时过程卡片（SSE 消费 · 替代旧假阶段轮播）
+              注意：刻意不用 motion.div + AnimatePresence —— 终态（done）卸载时若走
+              framer 退出动画，与报告消息同帧入列相遇会导致退出动画永不完成，
+              冻结的「进行中」卡片将永久滞留 DOM（表现为研究完成后转圈不消失）。
+              纯 CSS 入场动画（tw-animate-css）卸载即移除，无此问题。 */}
           {deepResearchLive &&
             deepResearchLive.status !== "idle" &&
             deepResearchLive.status !== "done" && (
-              <motion.div
-                key="deep-research-live"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                className="flex justify-start"
-              >
+              <div className="flex justify-start animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out">
                 <DeepResearchLiveCard live={deepResearchLive} onCancel={onCancelDeepResearch} />
-              </motion.div>
+              </div>
             )}
 
           {/* 深度研究动态 spinner 气泡（仅未接入实时过程时的兼容回退） */}

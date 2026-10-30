@@ -15,9 +15,14 @@ import { encryptCredential } from "@/lib/server/crypto";
 import {
   getOAuthProvider,
   isOAuthRegistryType,
-  getZohoUserCredentialsOverride,
+  getUserCredentialOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { consumeConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
+import {
+  resolveAutomationLevel,
+  requiresApproval,
+  requestConnectorActivationApproval,
+} from "@/lib/server/connector-automation";
 
 function pageHtml(title: string, bodyHtml: string): Response {
   const html = `<!DOCTYPE html>
@@ -121,7 +126,8 @@ export async function handleOAuthCallback(
     // 路径，ZOHO_OAUTH_REDIRECT_URI 覆盖同样生效）—— 两侧逐字一致由同一实现
     // 结构性保证，不再依赖双分支人肉对齐（Zoho 换 token 强校验一致性）。
     const redirectUri = provider.getRedirectUri(origin, connectorId);
-    const userOverride = await getZohoUserCredentialsOverride(
+    // 2026-10-30：override 泛化到 slack / notion / hubspot（getUserCredentialOverride）。
+    const userOverride = await getUserCredentialOverride(
       session.workspaceId,
       connectorId,
       registryType,
@@ -132,7 +138,7 @@ export async function handleOAuthCallback(
       userOverride.clientId && userOverride.clientSecret ? userOverride : undefined,
     );
 
-    // 3. 加密写入 ConnectorSetup，标记 connected
+    // 3. 加密写入 ConnectorSetup（激活与否见 3.5 治理门禁分支）
     const encryptedAccess = await encryptCredential(tokenInfo.accessToken);
     const encryptedRefresh = tokenInfo.refreshToken
       ? await encryptCredential(tokenInfo.refreshToken)
@@ -141,6 +147,19 @@ export async function handleOAuthCallback(
       accessToken: encryptedAccess,
       ...(encryptedRefresh ? { refreshToken: encryptedRefresh } : {}),
     });
+
+    // 3.5 治理门禁（2026-10-30，修复审批旁路）：L3/L4 连接器激活必须经审批（§5.2），
+    // 与手动配置路径（setupConnector 高危一律 pending_approval 冻结）对齐。
+    // 此前 OAuth 回调对 L3 连接器（Gmail/Slack/HubSpot/Zoho 等）直接置 connected，
+    // 构成 MEMBER 绕过激活审批的旁路。现在：凭据照常加密保存，但不激活连接器，
+    // 自动创建激活审批单（24h 时效），ADMIN/OWNER 放行后由前端回跳链路自动激活。
+    const automationLevel = resolveAutomationLevel(
+      connector.requiredAutomationLevel,
+      connector.category,
+      connector.source,
+    );
+    const needsActivationApproval = requiresApproval(automationLevel);
+    let approvalCheckpointId: string | null = null;
 
     await prisma.$transaction([
       prisma.connectorSetup.upsert({
@@ -166,9 +185,25 @@ export async function handleOAuthCallback(
       }),
       prisma.connector.update({
         where: { id: connectorId },
-        data: { status: "connected", lastSync: new Date().toISOString() },
+        data:
+          needsActivationApproval
+            ? // 高危：不激活，仅刷新同步时间（状态维持 available 待审批）
+              { lastSync: new Date().toISOString() }
+            : { status: "connected", lastSync: new Date().toISOString() },
       }),
     ]);
+
+    if (needsActivationApproval) {
+      const checkpoint = await requestConnectorActivationApproval({
+        workspaceId: session.workspaceId,
+        connectorId,
+        connectorName: connector.name,
+        category: connector.category,
+        automationLevel,
+        creator: session.userId ?? "system",
+      });
+      approvalCheckpointId = checkpoint.checkpointId;
+    }
 
     // 4. 获取用户信息用于展示（失败不阻断主流程）
     let display = provider.displayName;
@@ -181,15 +216,22 @@ export async function handleOAuthCallback(
     }
 
     // 5. 成功页：通知父窗口 + 自动关闭
-    const notifyScript = `window.opener && window.opener.postMessage({ __connectorOAuth: true, connectorId: ${JSON.stringify(connectorId)} }, "*");`;
-    return pageHtml(
-      "授权成功",
-      `<div class="icon">✅</div>
-       <h1>已连接 ${display}</h1>
-       <p>授权成功，回到电脑端连接器页面即可使用</p>
-       <p class="muted">若无反应，请手动回到连接器页面查看状态</p>
-       <script>${notifyScript}setTimeout(function(){window.close()}, 1500);</script>`,
-    );
+    //   pendingApproval=true 时父页面提示「待审批」而非「已激活」；
+    //   checkpointId 供前端就地展示审批入口（ADMIN/OWNER 可即时放行）。
+    const notifyScript = `window.opener && window.opener.postMessage({ __connectorOAuth: true, connectorId: ${JSON.stringify(connectorId)}, pendingApproval: ${needsActivationApproval}, checkpointId: ${JSON.stringify(approvalCheckpointId)} }, "*");`;
+    const bodyHtml = needsActivationApproval
+      ? `<div class="icon">✅</div>
+         <h1>授权成功 ${display}</h1>
+         <p>凭据已加密保存；该连接器为 ${automationLevel} 高风险等级，需管理员审批后激活</p>
+         <p>已自动创建激活审批单，回到连接器页面查看进度</p>
+         <p class="muted">若无反应，请手动回到连接器页面查看状态</p>
+         <script>${notifyScript}setTimeout(function(){window.close()}, 3000);</script>`
+      : `<div class="icon">✅</div>
+         <h1>已连接 ${display}</h1>
+         <p>授权成功，回到电脑端连接器页面即可使用</p>
+         <p class="muted">若无反应，请手动回到连接器页面查看状态</p>
+         <script>${notifyScript}setTimeout(function(){window.close()}, 1500);</script>`;
+    return pageHtml(needsActivationApproval ? "授权成功 · 待审批" : "授权成功", bodyHtml);
   } catch (err) {
     logger.error("OAuth callback: 失败", {
       error: err instanceof Error ? err.message : "未知错误",

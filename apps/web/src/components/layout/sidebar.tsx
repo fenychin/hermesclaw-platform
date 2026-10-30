@@ -9,6 +9,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
+import { isNavRouteHidden } from "@/lib/restricted-pages";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
@@ -42,7 +43,12 @@ const NAV_DESC_KEYS: Record<string, string> = {
 };
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
-export function Sidebar() {
+export function Sidebar({
+  hiddenNavRoutes = [],
+}: {
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀（服务端 layout 注入；未注入 = 不隐藏） */
+  hiddenNavRoutes?: string[];
+}) {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
@@ -58,10 +64,13 @@ export function Sidebar() {
   const isGlobalAdmin = session?.user?.role === "admin";
   const visibleMainNav = mainNav.filter((item) => {
     if (item.href === "/growth" && !isGlobalAdmin) return false;
+    if (isNavRouteHidden(item.href, hiddenNavRoutes)) return false;
     return !item.roles || item.roles.includes(role);
   });
   const visibleBottomNav = bottomNav.filter(
-    (item) => !item.roles || item.roles.includes(role),
+    (item) =>
+      !isNavRouteHidden(item.href, hiddenNavRoutes) &&
+      (!item.roles || item.roles.includes(role)),
   );
 
   /** 响应式检测：< 1024px 为移动端 */

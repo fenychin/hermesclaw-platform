@@ -7,19 +7,27 @@
  * - 零 mock：所有条目均有真实凭据来源 / 官方申请入口 / 文档链接
  * - 单一真相源：与 apps/web/src/lib/server/connectors/connector-schema.ts 的
  *   ConnectorType 注册表保持一致，避免并行实现
- * - 上线可交付：13 条条目覆盖「开箱即用 6 条」 + 「需先申请凭据 7 条」
+ * - 上线可交付：13 条条目覆盖「开箱即用 5 条」 + 「需先申请凭据 6 条」 + Zoho 2 条
  *
  * 上线前事实声明（v3.44.10-dev）：
  * - 旧的 mock-data.ts 中 20 条 fake connector 全部下线（conn-001~conn-010、
  *   conn-ft-001~conn-ft-010、conn-builtin-search 等均为展示标签，无真实执行路径）
- * - 真实注册到 CapabilityRegistry 的 connectorType 为 13 个（R-04 修复后）：
- *   6 builtin（email/http/openclaw-gateway/github/openclaw-chat/code-executor）
- *   + 7 OAuth/API Key（gmail/outlook/slack/notion/stripe/sendgrid/hubspot）
- * - 7 个 OAuth/API Key 类 connector 当前通过 OpenClaw Gateway 6 通道路由，
+ * - 真实注册到 CapabilityRegistry 的 connectorType 为 13 个：
+ *   5 builtin（email/http/openclaw-gateway/github/openclaw-chat）
+ *   + 6 OAuth/API Key（gmail/outlook/slack/notion/sendgrid/hubspot）+ 2 Zoho
+ * - 6 个 OAuth/API Key 类 connector 当前通过 OpenClaw Gateway 6 通道路由，
  *   或由 http-connector 直接转发；本页提供「申请凭据入口」
  *
- * R-04 修复（2026-07-19）：为 7 条 OAuth/API Key 连接器分配 registryType
+ * R-04 修复（2026-07-19）：为 OAuth/API Key 连接器分配 registryType
  *   并注册到 CapabilityRegistry，使其可在审批 / 租约 / Harness 链路中统一引用
+ *
+ * 2026-10-30 连接器大清理（与行业包/企业诊断罗盘对齐，稳定简单快速连通）：
+ *   - 下线 conn-real-stripe：无业务调用链（billing/* 走 Invoice 表，不经连接器）、
+ *     L4 极高风险（真实扣款）却无执行价值
+ *   - 下线 conn-real-code-executor：执行器模块在 apps/web 内零调用方、无执行路由，
+ *     spawnSync 任意代码属最高风险面；模块 code-executor-connector.ts 一并删除
+ *   - slack / notion / hubspot 补齐 OAuth2 一键授权通道（2026-10-05 Zoho 模式）：
+ *     Client ID/Secret 两字段 + 回调地址登记即可完成授权
  *
  * UIRR 决策（CLAUDE.md §16）：
  *   L1 Industry Pack 扩展 ❌ 行业包机制不能改写连接器元数据
@@ -94,19 +102,17 @@ export interface RealConnectorDef {
    *   原 6 builtin 类型 + 7 OAuth/API Key 类型
    */
   registryType?:
-    // 6 builtin
+    // 5 builtin
     | "email"
     | "http"
     | "openclaw-gateway"
     | "github"
     | "openclaw-chat"
-    | "code-executor"
-    // 7 OAuth/API Key（R-04）
+    // 6 OAuth/API Key（R-04）
     | "gmail"
     | "outlook"
     | "slack"
     | "notion"
-    | "stripe"
     | "sendgrid"
     | "hubspot"
     // 2026-10-05 Zoho 接入（OAuth2 一键授权双通道）
@@ -125,7 +131,8 @@ export interface RealConnectorDef {
 }
 
 // =====================================================================
-// 真实可立即接入的 6 条 connector（与 connector-schema.ts 的 6 个 ConnectorType 对应）
+// 真实可立即接入的 5 条 connector（与 connector-schema.ts 的 5 个 builtin
+// ConnectorType 对应；code-executor 已于 2026-10-30 下线 —— 无执行路由 + 最高风险面）
 // =====================================================================
 
 const EMAIL_SMTP: RealConnectorDef = {
@@ -249,33 +256,10 @@ const OPENCLAW_CHAT: RealConnectorDef = {
   defaultStatus: "available",
 }
 
-const CODE_EXECUTOR: RealConnectorDef = {
-  id: "conn-real-code-executor",
-  name: "Code Executor",
-  iconEmoji: "⚡",
-  description: "Python / Node / Bash 代码片段沙箱执行器（spawnSync，60s 硬超时）。",
-  category: "api",
-  source: "builtin",
-  authType: "none",
-  authScope: "readwrite",
-  requiredAutomationLevel: "L3",
-  permissions: ["exec:python", "exec:node", "exec:bash"],
-  credentialSource: {
-    kind: "env-vars",
-    envVars: [
-      { key: "CODE_EXECUTOR_MAX_TIMEOUT_MS", label: "单次执行最长时长（默认 30s，硬上限 60s）", required: false, placeholder: "30000" },
-    ],
-    docsUrl: "https://nodejs.org/api/child_process.html#child_processspawnsynccommand-args-options",
-    applyHint: "当前实现无 OS 级沙箱隔离（spawnSync 在主机进程内执行），生产环境建议迁移到 Docker / firecracker。",
-  },
-  registryType: "code-executor",
-  defaultStatus: "available",
-}
-
 // =====================================================================
-// 真实可申请的 7 条 connector（OAuth / API Key，凭据就绪后即可调用）
+// 真实可申请的 6 条 connector（OAuth / API Key，凭据就绪后即可调用）
 // 这些 connector 当前通过 OpenClaw Gateway 6 通道路由，或由 http-connector
-// 直接转发；本页只提供「申请官方凭据入口」
+// 直接转发；本页提供「申请官方凭据入口」与 OAuth2 一键授权
 // =====================================================================
 
 const GMAIL: RealConnectorDef = {
@@ -346,15 +330,20 @@ const SLACK: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
-      { key: "SLACK_BOT_TOKEN", label: "Slack Bot OAuth Token", required: true, placeholder: "xoxb-xxxxxxxxxxxxx" },
-      { key: "SLACK_SIGNING_SECRET", label: "Signing Secret（用于回调校验）", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "SLACK_CLIENT_ID", label: "OAuth Client ID（一键授权用，Slack App Credentials 页）", required: true, placeholder: "1234567890.1234567890" },
+      { key: "SLACK_CLIENT_SECRET", label: "OAuth Client Secret（一键授权用）", required: true, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxx" },
+      { key: "SLACK_BOT_TOKEN", label: "Bot OAuth Token（手动降级方案，xoxb- 开头）", required: false, placeholder: "xoxb-xxxxxxxxxxxxx" },
+      { key: "SLACK_SIGNING_SECRET", label: "Signing Secret（手动降级方案，用于回调校验）", required: false, placeholder: "xxxxxxxxxxxxx" },
     ],
     applyUrl: "https://api.slack.com/apps",
     docsUrl: "https://api.slack.com/authentication/oauth-v2",
-    applyHint: "在 Slack App 创建应用，添加 Bot Token Scopes（chat:write / channels:read / files:write 等），安装到 Workspace 获取 Bot Token。",
+    applyHint: "在 Slack App → OAuth & Permissions 登记「重定向 URL」（本页 Config 可一键复制）与 Bot Token Scopes（chat:write / channels:read 等），填 Client ID/Secret 后点「一键授权」即可自动完成，无需手动获取 Bot Token。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:slack
+  // 2026-10-30：接入 OAuth2 一键授权通道（slack provider，2026-10-05 Zoho 模式）
   registryType: "slack",
+  // Slack 免认证探针（api.test 无需凭据，GET 返回 200 + ok:true）
+  healthCheckUrl: "https://slack.com/api/api.test",
   defaultStatus: "available",
 }
 
@@ -372,43 +361,19 @@ const NOTION: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
-      { key: "NOTION_CLIENT_ID", label: "OAuth Client ID", required: true, placeholder: "xxxxxxxxxxxxx" },
-      { key: "NOTION_CLIENT_SECRET", label: "OAuth Client Secret", required: true, placeholder: "secret_xxxxxxxxxxxxx" },
-      { key: "NOTION_INTEGRATION_TOKEN", label: "Internal Integration Token（简化方案）", required: false, placeholder: "secret_xxxxxxxxxxxxx" },
+      { key: "NOTION_CLIENT_ID", label: "OAuth Client ID（一键授权用，Integration 的 OAuth 域名+ID）", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "NOTION_CLIENT_SECRET", label: "OAuth Client Secret（一键授权用）", required: true, placeholder: "secret_xxxxxxxxxxxxx" },
+      { key: "NOTION_INTEGRATION_TOKEN", label: "Internal Integration Token（手动降级方案）", required: false, placeholder: "secret_xxxxxxxxxxxxx" },
     ],
     applyUrl: "https://www.notion.so/profile/integrations",
     docsUrl: "https://developers.notion.com/docs/authorization",
-    applyHint: "在 Notion Integrations 创建集成，选择 OAuth 或 Internal Integration；OAuth 需要用户授权后获取 access_token。",
+    applyHint: "在 Notion Integrations 创建公开集成（Integration 类型选 Public），在「Redirect URIs」登记本页 Config 展示的回调地址，填 Client ID/Secret 后点「一键授权」即可；也可改用 Internal Integration Token 手动接入。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:notion
+  // 2026-10-30：接入 OAuth2 一键授权通道（notion provider，2026-10-05 Zoho 模式）
   registryType: "notion",
-  defaultStatus: "available",
-}
-
-const STRIPE: RealConnectorDef = {
-  id: "conn-real-stripe",
-  name: "Stripe",
-  iconEmoji: "💳",
-  description: "Stripe 支付与结算 API 连接器，支持账单支付、订阅、发票生成。L4 极高风险，必须审批。",
-  category: "api",
-  source: "custom",
-  authType: "apikey",
-  authScope: "readwrite",
-  requiredAutomationLevel: "L4",
-  permissions: ["payments", "invoices", "subscriptions", "reports"],
-  credentialSource: {
-    kind: "env-vars",
-    envVars: [
-      { key: "STRIPE_SECRET_KEY", label: "Stripe Secret Key（生产用 sk_live_，测试用 sk_test_）", required: true, placeholder: "sk_live_xxxxxxxxxxxxx" },
-      { key: "STRIPE_PUBLISHABLE_KEY", label: "Stripe Publishable Key", required: false, placeholder: "pk_live_xxxxxxxxxxxxx" },
-      { key: "STRIPE_WEBHOOK_SECRET", label: "Webhook Signing Secret", required: false, placeholder: "whsec_xxxxxxxxxxxxx" },
-    ],
-    applyUrl: "https://dashboard.stripe.com/apikeys",
-    docsUrl: "https://docs.stripe.com/api",
-    applyHint: "在 Stripe Dashboard → Developers → API keys 创建 Secret Key；启用 Webhook 时获取 Signing Secret。L4 操作（真实扣款）必须经审批。",
-  },
-  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:stripe
-  registryType: "stripe",
+  // Notion 官方站点免认证探针（GET 200；Notion API 无免认证 ping 端点）
+  healthCheckUrl: "https://www.notion.so/",
   defaultStatus: "available",
 }
 
@@ -451,17 +416,20 @@ const HUBSPOT: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
-      { key: "HUBSPOT_CLIENT_ID", label: "OAuth Client ID", required: false, placeholder: "xxxxxxxxxxxxx" },
-      { key: "HUBSPOT_CLIENT_SECRET", label: "OAuth Client Secret", required: false, placeholder: "xxxxxxxxxxxxx" },
-      { key: "HUBSPOT_ACCESS_TOKEN", label: "Private App Access Token（简化方案）", required: true, placeholder: "pat-na1-xxxxxxxxxxxxx" },
+      { key: "HUBSPOT_CLIENT_ID", label: "OAuth Client ID（一键授权用，Public App 凭据）", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "HUBSPOT_CLIENT_SECRET", label: "OAuth Client Secret（一键授权用）", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "HUBSPOT_ACCESS_TOKEN", label: "Private App Access Token（手动降级方案）", required: false, placeholder: "pat-na1-xxxxxxxxxxxxx" },
     ],
     // 2026-08-27 修正：旧 API key 已于 2022-11 停用，官方现行入口是 Private Apps 创建页
     applyUrl: "https://app.hubspot.com/l/private-apps",
     docsUrl: "https://developers.hubspot.com/docs/api/overview",
-    applyHint: "推荐 Private App 方案：在 HubSpot → Settings → Integrations → Private Apps 创建，授予所需 scopes（crm.objects.contacts 等），复制 pat- 开头的 Access Token。",
+    applyHint: "推荐一键授权：在 HubSpot 开发者账号创建 Public App（app.hubspot.com/develop-apps），登记本页 Config 展示的回调地址与 scopes，填 Client ID/Secret 后点「一键授权」；也可在 Private Apps 创建 Access Token 手动接入。",
   },
   // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:hubspot
+  // 2026-10-30：接入 OAuth2 一键授权通道（hubspot provider，2026-10-05 Zoho 模式）
   registryType: "hubspot",
+  // HubSpot 官方站点免认证探针（GET 200；API 需凭据，探针仅验证连通性）
+  healthCheckUrl: "https://www.hubspot.com/",
   defaultStatus: "available",
 }
 
@@ -539,23 +507,22 @@ const ZOHO_MAIL: RealConnectorDef = {
 }
 
 // =====================================================================
-// 总目录（15 条 = 6 真实 + 7 真实可申请 + 2 Zoho）
+// 总目录（13 条 = 5 真实 + 6 真实可申请 + 2 Zoho）
+// 2026-10-30 清理：CODE_EXECUTOR / STRIPE 下线（无执行路由 / 无业务调用链 + 高风险）
 // =====================================================================
 
 export const REAL_CONNECTORS: readonly RealConnectorDef[] = Object.freeze([
-  // 6 真实可立即接入
+  // 5 真实可立即接入
   EMAIL_SMTP,
   HTTP_WEBHOOK,
   OPENCLAW_GATEWAY,
   GITHUB,
   OPENCLAW_CHAT,
-  CODE_EXECUTOR,
-  // 7 真实可申请（凭据到位后通过 OpenClaw Gateway 或 http-connector 调用）
+  // 6 真实可申请（凭据到位后通过 OpenClaw Gateway 或 http-connector 调用）
   GMAIL,
   OUTLOOK,
   SLACK,
   NOTION,
-  STRIPE,
   SENDGRID,
   HUBSPOT,
   // 2026-10-05 Zoho 接入（CRM / 企业邮箱）

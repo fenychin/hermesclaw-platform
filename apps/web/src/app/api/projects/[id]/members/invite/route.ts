@@ -26,7 +26,8 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
     const parsed = validateBody(await req.json(), InviteProjectMemberSchema)
     if (parsed instanceof Response) return parsed
     const actor = await actorFromSession()
-    const result = await inviteProjectMemberByEmail(projectId, ctx.workspaceId, parsed, actor)
+    // 传入邀请人工作空间角色：ADMIN/OWNER 邀请时自动授权既有账号加入工作空间（W2d 死胡同修复）
+    const result = await inviteProjectMemberByEmail(projectId, ctx.workspaceId, parsed, actor, ctx.role)
     return successResponse(result, 201)
   } catch (e) {
     if (e instanceof ProjectMemberServiceError) return errorResponse(e.message, e.httpStatus)

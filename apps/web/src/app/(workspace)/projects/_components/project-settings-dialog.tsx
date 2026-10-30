@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import type { ProjectListItem } from "../_data/types";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { AddProjectMemberDialog } from "../[id]/_components/project-members-bar";
 import {
   Dialog,
@@ -30,6 +30,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectList, SelectItem } from "@/components/ui/select";
 
 type ProjectMemberItem = {
   id: string;
@@ -41,11 +42,34 @@ type ProjectMemberItem = {
 
 const MEMBER_ROLE_LABELS: Record<string, string> = { OWNER: "群主", MEMBER: "成员", VIEWER: "观察者" };
 
+/** P0-2（2026-10-29 审查修复）：状态提交后端枚举值（active/completed/on-hold/failed），
+ *  修复前提交展示值 "processing" 等，且列表接口只查 active，改状态后项目从列表消失 */
+const PROJECT_STATUS_OPTIONS: { value: "active" | "completed" | "on-hold" | "failed"; label: string }[] = [
+  { value: "active", label: "🟢 进行中 (激活跟进)" },
+  { value: "completed", label: "⚪ 已完成 (封存归档)" },
+  { value: "on-hold", label: "🟡 搁置 (挂起暂停)" },
+  { value: "failed", label: "🔴 失败 (异常终止)" },
+];
+
+const TASK_STATUS_LABELS: Record<string, string> = {
+  OPEN: "待处理",
+  IN_PROGRESS: "进行中",
+  DONE: "已完成",
+  CANCELLED: "已取消",
+};
+
+interface ProjectTaskItem {
+  id: string;
+  title: string;
+  status: string;
+  priority?: string;
+}
+
 interface ProjectSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: ProjectListItem;
-  onUpdate: (project: { name: string; description: string; status?: "processing" | "completed" | "on-hold" | "failed" }) => void;
+  onUpdate: (project: { name: string; description: string; status?: "active" | "completed" | "on-hold" | "failed" }) => void;
   onDelete: (id: string) => void;
 }
 
@@ -57,14 +81,6 @@ export function ProjectSettingsDialog({
   onDelete,
 }: ProjectSettingsDialogProps) {
   const [activeTab, setActiveTab] = useState("tasks");
-
-  // ---- 状态数据维护 ----
-  const [tasks, setTasks] = useState([
-    { id: "t-1", title: "跟进北美客户 LED 灯具报价", status: "inprogress", agent: "Quincy (报价员)" },
-    { id: "t-2", title: "UL 认证符合性合规审查", status: "completed", agent: "Victor (合规员)" },
-    { id: "t-3", title: "检测 REACH 认证更新规范", status: "pending", agent: "Victor (合规员)" },
-  ]);
-  const [newTaskTitle, setNewTaskTitle] = useState("");
 
   // 2026-10-15 项目多用户协作：真实项目成员（替换原 mock 数据）
   const queryClient = useQueryClient();
@@ -85,38 +101,93 @@ export function ProjectSettingsDialog({
     onError: (err: Error) => toast.error("移出失败", { description: err.message }),
   });
 
+  // W2d 负责人转移（2026-10-29）：发起审批 → 公司管理员批准后自动互换群主
+  const transferOwnerMutation = useMutation({
+    mutationFn: async (memberId: string) => {
+      const res = await fetchWithWorkspace(`/api/projects/${project.id}/members/${memberId}/transfer-owner`, { method: "POST" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "提交失败");
+      return json;
+    },
+    onSuccess: () => {
+      toast.success("转移申请已提交，等待公司管理员审批通过后生效");
+    },
+    onError: (err: Error) => toast.error("提交失败", { description: err.message }),
+  });
+
+  // ---- 任务看板（P0-3 2026-10-29 审查修复：接真实任务系统 /api/tasks?projectId=）----
+  // 修复前：3 条任务写死在前端 useState，添加/切换只改本地 state，刷新即丢、Agent 不可见，
+  //   与项目详情页任务 Tab（真实接线）形成双轨假数据
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const { data: tasksData, isLoading: tasksLoading } = useQuery({
+    queryKey: ["project-tasks", project.id],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace(`/api/tasks?projectId=${project.id}`);
+      if (!res.ok) throw new Error("获取任务失败");
+      const json = await res.json();
+      return ((json.data?.tasks || json.tasks || []) as ProjectTaskItem[]);
+    },
+    enabled: open,
+  });
+  const tasks = tasksData ?? [];
+
+  const createTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTaskTitle.trim();
+    if (!title) return;
+    try {
+      const res = await fetchWithWorkspace("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, projectId: project.id }),
+      });
+      if (!res.ok) throw new Error("创建任务失败");
+      setNewTaskTitle("");
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", project.id] });
+      toast.success("任务已指派");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建任务失败");
+    }
+  };
+
+  const cycleTaskStatus = async (task: ProjectTaskItem) => {
+    const next = task.status === "OPEN" ? "IN_PROGRESS" : task.status === "IN_PROGRESS" ? "DONE" : "OPEN";
+    try {
+      const res = await fetchWithWorkspace(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next }),
+      });
+      if (!res.ok) throw new Error("更新任务失败");
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", project.id] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "更新任务失败");
+    }
+  };
+
+  const deleteTask = async (taskId: string) => {
+    if (!confirm("确定要取消并删除此任务吗？")) return;
+    try {
+      const res = await fetchWithWorkspace(`/api/tasks/${taskId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("删除任务失败");
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", project.id] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除任务失败");
+    }
+  };
+
   const [editName, setEditName] = useState(project.name);
   const [editDesc, setEditDesc] = useState(project.description);
-  const [editStatus, setEditStatus] = useState(project.status);
-
-  // ---- 增加任务 ----
-  const handleAddTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle.trim()) return;
-    setTasks((prev) => [
-      ...prev,
-      {
-        id: `t-${Date.now()}`,
-        title: newTaskTitle.trim(),
-        status: "pending",
-        agent: "ORRIX (主脑)",
-      },
-    ]);
-    setNewTaskTitle("");
-  };
-
-  // ---- 切换任务状态 ----
-  const toggleTaskStatus = (taskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id === taskId) {
-          const nextStatus = t.status === "completed" ? "pending" : t.status === "pending" ? "inprogress" : "completed";
-          return { ...t, status: nextStatus };
-        }
-        return t;
-      })
-    );
-  };
+  // 展示值 → 后端枚举（卡片展示用 processing 表示 active）
+  const [editStatus, setEditStatus] = useState<"active" | "completed" | "on-hold" | "failed">(
+    project.status === "completed"
+      ? "completed"
+      : project.status === "failed"
+        ? "failed"
+        : project.status === "on-hold"
+          ? "on-hold"
+          : "active",
+  );
 
   // ---- 保存设置 ----
   const handleSaveSettings = (e: React.FormEvent) => {
@@ -131,13 +202,13 @@ export function ProjectSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[580px] rounded-lg border border-border bg-popover p-6 select-none">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[580px] rounded-lg border border-border bg-popover p-6 select-none overflow-hidden">
         <DialogHeader className="mb-2">
           <DialogTitle className="text-foreground text-base font-semibold flex items-center gap-2">
             <Sliders className="size-4.5 text-primary" />
             项目空间设置
           </DialogTitle>
-          <DialogDescription className="text-muted-foreground text-xs mt-1">
+          <DialogDescription className="text-muted-foreground text-xs mt-1 break-words">
             在这里您可以指派任务、查看空间团队、编辑项目属性或对空间进行归档与删除。
           </DialogDescription>
         </DialogHeader>
@@ -149,15 +220,15 @@ export function ProjectSettingsDialog({
             <TabsTrigger value="settings" className="flex-1 text-xs py-1.5 rounded-lg">空间配置</TabsTrigger>
           </TabsList>
 
-          {/* 1. 任务面板 */}
+          {/* 1. 任务面板（P0-3：真实任务系统；与项目详情页任务 Tab 同一数据源） */}
           <TabsContent value="tasks" className="space-y-4">
             {/* 新指派任务 */}
-            <form onSubmit={handleAddTask} className="flex gap-2">
+            <form onSubmit={createTask} className="flex gap-2">
               <Input
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
                 placeholder="指派新任务，例如：整理海运报关单..."
-                className="h-9 text-xs"
+                className="h-9 text-xs min-w-0 flex-1"
               />
               <Button type="submit" size="sm" className="bg-primary text-primary-foreground h-9 rounded-lg text-xs flex items-center gap-1 shrink-0">
                 <Plus className="size-3.5" />
@@ -165,42 +236,59 @@ export function ProjectSettingsDialog({
               </Button>
             </form>
 
-            {/* 任务列表 */}
+            {/* 任务列表（点击行循环切换状态：待处理 → 进行中 → 已完成） */}
             <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  onClick={() => toggleTaskStatus(task.id)}
-                  className="bg-card hover:bg-accent/30 border border-border rounded-lg p-3 flex items-center justify-between cursor-pointer transition-all"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button type="button" className="text-muted-foreground shrink-0">
-                      {task.status === "completed" ? (
-                        <CheckCircle2 className="size-4 text-success" />
-                      ) : task.status === "inprogress" ? (
-                        <Clock className="size-4 text-warning animate-pulse" />
-                      ) : (
-                        <Circle className="size-4 text-hint" />
-                      )}
-                    </button>
-                    <div className="min-w-0">
+              {tasksLoading ? (
+                <>
+                  {[1, 2, 3].map((i) => <div key={i} className="h-12 bg-accent/20 rounded-lg animate-pulse" />)}
+                </>
+              ) : tasks.length === 0 ? (
+                <p className="text-[11px] text-hint text-center py-6">
+                  暂无任务；指派后任务将进入项目任务系统，智能体与群聊可见。
+                </p>
+              ) : (
+                tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    onClick={() => void cycleTaskStatus(task)}
+                    className="bg-card hover:bg-accent/30 border border-border rounded-lg p-3 flex items-center justify-between cursor-pointer transition-all group"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button type="button" className="text-muted-foreground shrink-0">
+                        {task.status === "DONE" ? (
+                          <CheckCircle2 className="size-4 text-success" />
+                        ) : task.status === "IN_PROGRESS" ? (
+                          <Clock className="size-4 text-warning animate-pulse" />
+                        ) : (
+                          <Circle className="size-4 text-hint" />
+                        )}
+                      </button>
                       <span className={cn(
                         "text-xs block truncate font-medium",
-                        task.status === "completed" ? "text-hint line-through" : "text-foreground"
+                        task.status === "DONE" ? "text-hint line-through" : "text-foreground"
                       )}>
                         {task.title}
                       </span>
-                      <span className="text-[9px] text-hint mt-0.5 flex items-center gap-1">
-                        <Bot className="size-2.5 text-primary" />
-                        执行: {task.agent}
-                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge variant={task.status === "DONE" ? "secondary" : task.status === "IN_PROGRESS" ? "default" : "outline"} className="text-[9px] px-1 h-4 shrink-0">
+                        {TASK_STATUS_LABELS[task.status] ?? task.status}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void deleteTask(task.id);
+                        }}
+                        title="删除任务"
+                        className="text-hint hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-1 cursor-pointer"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
                     </div>
                   </div>
-                  <Badge variant={task.status === "completed" ? "secondary" : task.status === "inprogress" ? "default" : "outline"} className="text-[9px] px-1 h-4 shrink-0">
-                    {task.status === "completed" ? "已完成" : task.status === "inprogress" ? "进行中" : "待处理"}
-                  </Badge>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </TabsContent>
 
@@ -216,6 +304,13 @@ export function ProjectSettingsDialog({
                 <UserPlus className="size-3.5" />
                 添加成员（工作空间成员或智能体）
               </Button>
+            )}
+            {/* W2d 可发现性（2026-10-29 用户反馈）：转移入口常驻提示 */}
+            {canManageMembers && (
+              <p className="text-[10px] text-hint leading-relaxed flex items-start gap-1">
+                <Crown className="size-3 text-warning shrink-0 mt-px" />
+                需要移交项目负责人身份？点击对应真人成员卡片上的「转让负责人」，经公司管理员审批后自动完成角色互换。
+              </p>
             )}
             <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
               {membersLoading ? (
@@ -261,18 +356,35 @@ export function ProjectSettingsDialog({
                       </div>
 
                       {canManageMembers && member.role !== "OWNER" && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          disabled={removeMemberMutation.isPending}
-                          onClick={() => {
-                            if (!confirm(`确定将「${name}」移出本项目吗？`)) return;
-                            removeMemberMutation.mutate(member.id);
-                          }}
-                          className="text-[10px] text-hint hover:text-danger hover:bg-danger/10 px-2 rounded-lg shrink-0"
-                        >
-                          移出
-                        </Button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {member.memberType === "USER" && (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={transferOwnerMutation.isPending}
+                              onClick={() => {
+                                if (!confirm(`确定申请将负责人转让给「${name}」吗？需公司管理员审批通过后生效。`)) return;
+                                transferOwnerMutation.mutate(member.id);
+                              }}
+                              className="text-[10px] text-primary hover:text-primary hover:bg-primary/10 px-2 rounded-lg shrink-0"
+                              title="发起负责人转移（需公司管理员审批）"
+                            >
+                              转让负责人
+                            </Button>
+                          )}
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={removeMemberMutation.isPending}
+                            onClick={() => {
+                              if (!confirm(`确定将「${name}」移出本项目吗？`)) return;
+                              removeMemberMutation.mutate(member.id);
+                            }}
+                            className="text-[10px] text-hint hover:text-danger hover:bg-danger/10 px-2 rounded-lg shrink-0"
+                          >
+                            移出
+                          </Button>
+                        </div>
                       )}
                     </div>
                   );
@@ -305,16 +417,23 @@ export function ProjectSettingsDialog({
 
               <div className="space-y-1">
                 <label className="text-[10px] text-hint font-medium uppercase tracking-wider">空间状态</label>
-                <select
+                <Select
                   value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as ProjectListItem["status"])}
-                  className="bg-card border border-border rounded-lg px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary cursor-pointer w-full h-[36px]"
+                  onValueChange={(v) => v && setEditStatus(v as "active" | "completed" | "on-hold" | "failed")}
                 >
-                  <option value="processing">🟢 进行中 (激活跟进)</option>
-                  <option value="completed">⚪ 已完成 (封存归档)</option>
-                  <option value="on-hold">🟡 搁置 (挂起暂停)</option>
-                  <option value="failed">🔴 失败 (异常终止)</option>
-                </select>
+                  <SelectTrigger className="w-full h-[36px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[240px]">
+                    <SelectList>
+                      {PROJECT_STATUS_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectList>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex justify-end pt-1">

@@ -13,7 +13,8 @@
  * - done / error    终态
  *
  * 断线自愈：EventSource 断线自动重连并携带 Last-Event-ID，Python 运行注册表回放续传，
- * 因此 onerror 不做主动关闭（只对终态/取消放行）。
+ * 因此瞬时断线（readyState=CONNECTING）不主动关闭；仅连接永久失败（readyState=CLOSED，
+ * 如 research-service 未启动时代理返回 502）才落 error 终态，避免无限转圈。
  */
 
 "use client";
@@ -206,7 +207,15 @@ export function useDeepResearchStream() {
         }
       };
       // onerror：EventSource 会自动重连（携带 Last-Event-ID，Python 续传不重跑）。
-      // 仅当连接已 close（finish 已调用）时不动作；其余情况交由自动重连自愈。
+      // - readyState === CONNECTING：瞬时网络抖动，交由内建重连自愈，不终止会话；
+      // - readyState === CLOSED：连接永久失败（如代理返回 502/504 非 200 响应，
+      //   典型场景为 research-service 未启动），EventSource 不会重试 —— 必须显式
+      //   落入 error 终态，否则 UI 会停留在「深度研究进行中」无限转圈。
+      es.onerror = () => {
+        if (es.readyState === EventSource.CLOSED) {
+          finish("error", "深度研究服务连接失败：研究服务未启动或不可达，请启动后重试。");
+        }
+      };
     },
     [finish, stopClock],
   );

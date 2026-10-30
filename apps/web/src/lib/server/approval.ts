@@ -602,6 +602,9 @@ export async function decideApprovalCheckpoint(
       // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
       await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
 
+      // 2026-10-30: 联动激活「连接器激活审批单」（OAuth 授权后 / 新建连接器的 L3/L4 激活门禁）
+      await activateConnectorByApproval(checkpointId, checkpoint.workspaceId, decidedBy);
+
       // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
       await activateSkillBindingByApproval(checkpointId, decidedBy);
 
@@ -693,6 +696,9 @@ export async function decideApprovalCheckpoint(
 
     // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
     await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
+    // 2026-10-30: 联动激活「连接器激活审批单」（OAuth 授权后 / 新建连接器的 L3/L4 激活门禁）
+    await activateConnectorByApproval(checkpointId, checkpoint.workspaceId, decidedBy);
 
     // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
     await activateSkillBindingByApproval(checkpointId, decidedBy);
@@ -1026,6 +1032,59 @@ async function executeApprovedConnectorSetupIfAny(
   } catch (err) {
     // 执行失败不阻断审批决策本身，但写审计记录
     await deps_writeAuditLog_safe(workspaceId, decidedBy, "connector.setup.execution_failed", "connector", checkpointId, err);
+  }
+}
+
+/**
+ * 2026-10-30：联动激活「连接器激活审批单」通过后的目标连接器。
+ *
+ * 适配两类审批单（actionSummary 均以 "Connector activate" 开头，来自
+ * requestConnectorActivationApproval）：
+ *   - OAuth 一键授权回调为 L3/L4 连接器自动创建的激活审批单（凭据已加密入库）
+ *   - 新建高危连接器 / activation-approval 端点创建的激活审批单
+ * 审批通过后置 status=connected 并写 connector.activate.success 审计；
+ * 与 executeApprovedConnectorSetupIfAny 同模式：联动失败不阻断审批决策本身。
+ */
+async function activateConnectorByApproval(
+  checkpointId: string,
+  workspaceId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const checkpoint = await prisma.approvalCheckpoint.findFirst({
+      where: { checkpointId, workspaceId },
+      select: { actionSummary: true, inputSnapshot: true },
+    });
+    if (!checkpoint?.actionSummary?.startsWith("Connector activate")) {
+      return;
+    }
+    const snapshot = checkpoint.inputSnapshot as Record<string, unknown> | null;
+    const connectorId =
+      typeof snapshot?.connectorId === "string" ? snapshot.connectorId : null;
+    if (!connectorId) return;
+    const connector = await prisma.connector.findUnique({
+      where: { id: connectorId },
+      select: { id: true, name: true, status: true, workspaceId: true },
+    });
+    if (!connector || connector.workspaceId !== workspaceId) return;
+    if (connector.status === "connected") return; // 幂等：已激活直接短路
+    await prisma.connector.update({
+      where: { id: connectorId },
+      data: { status: "connected", lastSync: new Date().toISOString() },
+    });
+    const { writeAuditLog } = await import("./audit");
+    await writeAuditLog({
+      actor: decidedBy,
+      action: "connector.activate.success",
+      targetType: "Connector",
+      targetId: connectorId,
+      workspaceId,
+      riskLevel: "medium",
+      detail: `连接器「${connector.name}」激活审批已通过，自动激活（checkpointId: ${checkpointId}）`,
+      contextSnapshot: { checkpointId, decidedBy, via: "approval-hook" },
+    });
+  } catch (err) {
+    console.error("[approval] 连接器激活联动失败（不阻断审批决策）", err);
   }
 }
 

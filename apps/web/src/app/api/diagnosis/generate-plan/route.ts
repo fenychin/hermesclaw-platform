@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildWorkspaceContext } from "@/lib/workspace";
+import { requireRestrictedPageApiAccess } from "@/lib/server/restricted-page-access";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { CompassSubmissionSchema } from "@orrix/agent-os/event-contracts";
@@ -42,6 +43,10 @@ function sseData(json: Record<string, unknown>): string {
 }
 
 export async function POST(req: NextRequest) {
+  // 受限页面（销售工具机制）：仅白名单销售账户与全局管理员可用
+  const denied = await requireRestrictedPageApiAccess(req);
+  if (denied) return denied;
+
   const ip = getClientIp(req);
   if (!rateLimit(ip, 10, 60_000)) {
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });

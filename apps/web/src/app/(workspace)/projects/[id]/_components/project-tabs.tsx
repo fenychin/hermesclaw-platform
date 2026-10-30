@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import {
   MessageSquare,
   ListTodo,
@@ -22,6 +23,8 @@ import { ProjectChat } from "./project-chat";
 import { ProjectRoomChat } from "./project-room-chat";
 import { ProjectContextPanel } from "./project-context-panel";
 import { ProjectMembersBar } from "./project-members-bar";
+import { ProjectCsHistoryList } from "./project-cs-history-list";
+import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -56,6 +59,8 @@ interface ProjectConversation {
   id: string;
   projectId?: string | null;
   title?: string | null;
+  /** 创建者（W2a：非本人创建 = 只读浏览，仅显示不可改写） */
+  userId?: string | null;
 }
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -97,6 +102,37 @@ function TasksTabContent({
   // 编辑状态 ID 跟踪
   const [editingStatusId, setEditingStatusId] = useState<string | null>(null);
   const [editingPriorityId, setEditingPriorityId] = useState<string | null>(null);
+
+  // W2c 任务留言：展开态 + 缓存 + 提交
+  interface TaskCommentItem { id: string; authorName: string; kind: string; content: string; createdAt: string }
+  const [openCommentsId, setOpenCommentsId] = useState<string | null>(null);
+  const [commentsByTask, setCommentsByTask] = useState<Record<string, TaskCommentItem[]>>({});
+  const [commentInput, setCommentInput] = useState("");
+  const loadComments = async (taskId: string) => {
+    const res = await fetchWithWorkspace(`/api/tasks/${taskId}/comments`);
+    if (!res.ok) return;
+    const json = await res.json();
+    setCommentsByTask((prev) => ({ ...prev, [taskId]: (json.data?.comments ?? []) as TaskCommentItem[] }));
+  };
+  const toggleComments = (taskId: string) => {
+    const next = openCommentsId === taskId ? null : taskId;
+    setOpenCommentsId(next);
+    setCommentInput("");
+    if (next && !commentsByTask[taskId]) void loadComments(taskId);
+  };
+  const postComment = async (taskId: string) => {
+    const content = commentInput.trim();
+    if (!content) return;
+    const res = await fetchWithWorkspace(`/api/tasks/${taskId}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, kind: "suggestion" }),
+    });
+    if (res.ok) {
+      setCommentInput("");
+      await loadComments(taskId);
+    }
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["project-tasks", projectId],
@@ -396,14 +432,60 @@ function TasksTabContent({
                     {/* 删除按钮 */}
                     <button
                       type="button"
-                      onClick={() => handleDelete(task.id)}
+                      onClick={() => void handleDelete(task.id)}
                       className="p-1 rounded-md text-hint hover:text-danger hover:bg-danger/10 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 active:scale-95 cursor-pointer select-none shrink-0"
                       title="删除任务"
                     >
                       <Trash2 className="size-3" />
                     </button>
+                    {/* W2c 留言入口（成员建议/疑问 → 负责人红点跟进） */}
+                    <button
+                      type="button"
+                      onClick={() => toggleComments(task.id)}
+                      className={cn(
+                        "p-1 rounded-md transition-colors cursor-pointer select-none shrink-0",
+                        openCommentsId === task.id ? "text-primary bg-primary/10" : "text-hint hover:text-primary hover:bg-primary/10 opacity-0 group-hover:opacity-100 focus:opacity-100",
+                      )}
+                      title="留言建议/疑问"
+                    >
+                      <MessageSquare className="size-3" />
+                    </button>
                   </div>
                 </div>
+
+                {/* W2c 留言面板 */}
+                {openCommentsId === task.id && (
+                  <div className="mt-2 pt-2 border-t border-border/20 space-y-1.5">
+                    {(commentsByTask[task.id] ?? []).map((c) => (
+                      <div key={c.id} className="text-[10px] leading-relaxed">
+                        <span className="font-semibold text-foreground mr-1">{c.authorName}：</span>
+                        <span className="text-muted-foreground break-words">{c.content}</span>
+                      </div>
+                    ))}
+                    {(commentsByTask[task.id] ?? []).length === 0 && (
+                      <p className="text-[10px] text-hint">暂无留言；写下您的建议或疑问，项目负责人将收到红点提醒。</p>
+                    )}
+                    <div className="flex gap-1.5 pt-1">
+                      <input
+                        value={commentInput}
+                        onChange={(e) => setCommentInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing) void postComment(task.id);
+                        }}
+                        placeholder="提出建议或疑问…"
+                        className="flex-1 min-w-0 bg-background border border-border/60 rounded-lg px-2 py-1 text-[10px] text-foreground focus:outline-none focus:border-primary/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void postComment(task.id)}
+                        disabled={!commentInput.trim()}
+                        className="px-2 py-0.5 rounded-lg bg-primary text-primary-foreground text-[10px] disabled:opacity-40 cursor-pointer"
+                      >
+                        留言
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -422,6 +504,8 @@ function ProjectConversationsSidebar({
   const router = useRouter();
   const searchParams = useSearchParams();
   const currentLoadId = searchParams.get("load");
+  const { data: session } = useSession();
+  const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? null;
 
   const { data: conversations, isLoading } = useQuery({
     queryKey: ["recent-conversations"],
@@ -480,6 +564,8 @@ function ProjectConversationsSidebar({
         ) : (
           projectConvs.map((c) => {
             const activeMatch = currentLoadId === c.id;
+            // W2a：项目内对话互相只读可见——非本人创建的对话标锁，仅浏览不可改写
+            const readOnly = !!c.userId && !!currentUserId && c.userId !== currentUserId;
             return (
               <button
                 key={c.id}
@@ -491,9 +577,15 @@ function ProjectConversationsSidebar({
                     ? "bg-accent text-foreground font-medium"
                     : "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
                 )}
+                title={readOnly ? "同事的对话（只读浏览）" : (c.title || "未命名对话")}
               >
                 <MessageSquare className={cn("size-3.5 shrink-0", activeMatch ? "text-primary" : "text-hint")} />
                 <span className="text-xs truncate flex-1 leading-normal">{c.title || "未命名对话"}</span>
+                {readOnly && (
+                  <span className="text-[8px] px-1 py-px rounded-full bg-accent text-muted-foreground border border-border/60 shrink-0" title="只读">
+                    只读
+                  </span>
+                )}
               </button>
             );
           })
@@ -565,6 +657,47 @@ export function ProjectTabs() {
     setChatKey((k) => k + 1);
   }, [clearNewTopicInput]);
 
+  // W2c 任务留言红点（2026-10-29）：负责人（或管理员）视角的未读建议/疑问计数，30s 轮询
+  const { data: membersForDot } = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => apiClient.getProjectMembers(projectId as string),
+    enabled: !!projectId,
+  });
+  const viewerRole = (membersForDot as { viewerRole?: string } | undefined)?.viewerRole ?? "VIEWER";
+  const isOwnerView = viewerRole === "OWNER" || viewerRole === "ADMIN";
+  const { data: unreadComments } = useQuery({
+    queryKey: ["task-comments-unread", projectId],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/task-comments?view=unread-count`);
+      if (!res.ok) return 0;
+      const json = await res.json();
+      return (json.data?.count ?? 0) as number;
+    },
+    enabled: !!projectId && isOwnerView,
+    refetchInterval: 30_000,
+  });
+  const hasUnread = (unreadComments ?? 0) > 0;
+
+  // W2a：当前加载对话是否为同事的对话（只读浏览）——与侧栏共用同一 conversations 查询缓存
+  const { data: session } = useSession();
+  const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? null;
+  const currentLoadId = searchParams.get("load");
+  const { data: conversationsForRO } = useQuery({
+    queryKey: ["recent-conversations"],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace("/api/conversations");
+      if (!res.ok) throw new Error("获取会话列表失败");
+      const json = await res.json();
+      return json.data?.conversations || json.conversations || [];
+    },
+    enabled: !!projectId && activeTab === "chat",
+  });
+  const loadedConversation = (conversationsForRO as ProjectConversation[] | undefined)?.find(
+    (c) => c.id === currentLoadId,
+  );
+  const activeReadOnly =
+    !!loadedConversation?.userId && !!currentUserId && loadedConversation.userId !== currentUserId;
+
   const handleTabChange = useCallback(
     (value: string) => {
       if (typeof projectId !== "string") return;
@@ -599,25 +732,25 @@ export function ProjectTabs() {
             <MessageSquare className="size-3.5" />
             聊天
           </button>
-          {/* 2026-10-18 M1 项目空间 IM 群聊：真人同事 + 智能体 + 外部渠道客户共处一室 */}
-          <button
-            type="button"
-            onClick={() => handleTabChange("room")}
-            className={cn(
-              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
-              activeTab === "room"
-                ? "border-primary text-primary font-semibold"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <UsersRound className="size-3.5" />
-            群聊
-          </button>
+            {/* 2026-10-18 M1 项目空间 IM：对外统一出口（2026-10-29 群聊更名客服，30 日再定名客群） */}
+            <button
+              type="button"
+              onClick={() => handleTabChange("room")}
+              className={cn(
+                "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
+                activeTab === "room"
+                  ? "border-primary text-primary font-semibold"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <UsersRound className="size-3.5" />
+              客群
+            </button>
           <button
             type="button"
             onClick={() => handleTabChange("tasks")}
             className={cn(
-              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none",
+              "text-xs gap-1.5 px-3 h-full border-b-2 flex items-center font-medium transition-all duration-150 cursor-pointer select-none relative",
               activeTab === "tasks"
                 ? "border-primary text-primary font-semibold"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -625,6 +758,16 @@ export function ProjectTabs() {
           >
             <ListTodo className="size-3.5" />
             任务
+            {/* W2c：负责人视角新留言红点（呼吸提醒） */}
+            {isOwnerView && hasUnread && (
+              <span
+                className="ml-0.5 flex items-center gap-0.5 text-[9px] font-bold text-danger"
+                title={`${unreadComments} 条新建议/疑问待跟进`}
+              >
+                <span className="size-2 rounded-full bg-danger animate-pulse" />
+                {unreadComments}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -637,8 +780,12 @@ export function ProjectTabs() {
             {activeTab === "chat" ? (
               <ProjectConversationsSidebar onNewConversation={handleNewConversation} />
             ) : activeTab === "room" ? (
-              /* 群聊 Tab：左栏 = 项目成员条（真人+智能体），点击成员名可快速 @ 召唤 */
-              <ProjectMembersBar />
+              /* 客群 Tab 侧栏（2026-10-30 定名客群）：客群成员卡下移留白 + 客群历史对话列表 */
+              <div className="pt-3 flex flex-col h-full overflow-hidden">
+                <ProjectMembersBar title="客群成员" />
+                <ProjectCsHistoryList />
+                <div className="flex-1" />
+              </div>
             ) : (
               <TasksTabContent
                 rightCollapsed={rightSidebarCollapsed}
@@ -655,6 +802,7 @@ export function ProjectTabs() {
           ) : (
             <ProjectChat
               key={chatKey}
+              readOnly={activeReadOnly}
               leftCollapsed={leftSidebarCollapsed}
               setLeftCollapsed={setLeftSidebarCollapsed}
               rightCollapsed={rightSidebarCollapsed}

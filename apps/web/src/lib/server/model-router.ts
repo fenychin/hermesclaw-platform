@@ -74,8 +74,9 @@ export interface RoutingDecision {
 /** 高风险任务使用的高能力模型 */
 const HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL
 // 工作流等成本敏感任务使用的成本优化模型
-// 2026-08-27 最佳国内组合：工作流 → Z.AI GLM-5.3-Flash（多模态 + 1M 上下文）
-const COST_OPTIMIZED_MODEL = DEFAULT_ZAI_MODEL
+// 2026-10-29（用户指示）：Z.AI 额度不稳（429 余额不足频发），成本优化档切换至 DeepSeek
+// （deepseek-flash 多模态，与兜底同源同额度池）；Z.AI 恢复稳定后如需切回改回 DEFAULT_ZAI_MODEL
+const COST_OPTIMIZED_MODEL = DEFAULT_DEEPSEEK_MODEL
 /** 兜底默认模型（对话最佳组合：deepseek-flash 多模态） */
 const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
 /** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
@@ -221,8 +222,8 @@ export async function selectModel(
         model = HIGH_CAPABILITY_MODEL
         reason = "高风险任务路由至高能力模型"
       } else if (ctx.taskType === "workflow") {
-        // 2. 工作流（非高风险）→ 成本优化模型（2026-08-27 起：Z.AI GLM-5.3-Flash）
-        provider = "zai"
+        // 2. 工作流（非高风险）→ 成本优化模型（2026-10-29 起：DeepSeek deepseek-flash，与兜底同额度池）
+        provider = "deepseek"
         model = COST_OPTIMIZED_MODEL
         reason = "工作流任务路由至成本优化模型"
       } else {

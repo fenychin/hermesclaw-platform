@@ -33,6 +33,8 @@ export type ProjectMinAggregateOutputType = {
   owner: string | null
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string | null
   riskPoints: string | null
@@ -52,6 +54,8 @@ export type ProjectMaxAggregateOutputType = {
   owner: string | null
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string | null
   riskPoints: string | null
@@ -71,6 +75,8 @@ export type ProjectCountAggregateOutputType = {
   owner: number
   relatedClient: number
   country: number
+  industryId: number
+  description: number
   productLine: number
   activeAgents: number
   riskPoints: number
@@ -92,6 +98,8 @@ export type ProjectMinAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -111,6 +119,8 @@ export type ProjectMaxAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -130,6 +140,8 @@ export type ProjectCountAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -222,6 +234,8 @@ export type ProjectGroupByOutputType = {
   owner: string
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string
   riskPoints: string
@@ -262,6 +276,8 @@ export type ProjectWhereInput = {
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -291,6 +307,8 @@ export type ProjectOrderByWithRelationInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrderInput | Prisma.SortOrder
   country?: Prisma.SortOrderInput | Prisma.SortOrder
+  industryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
   productLine?: Prisma.SortOrderInput | Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -323,6 +341,8 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -352,6 +372,8 @@ export type ProjectOrderByWithAggregationInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrderInput | Prisma.SortOrder
   country?: Prisma.SortOrderInput | Prisma.SortOrder
+  industryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
   productLine?: Prisma.SortOrderInput | Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -377,6 +399,8 @@ export type ProjectScalarWhereWithAggregatesInput = {
   owner?: Prisma.StringWithAggregatesFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   country?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
+  description?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   activeAgents?: Prisma.StringWithAggregatesFilter<"Project"> | string
   riskPoints?: Prisma.StringWithAggregatesFilter<"Project"> | string
@@ -395,6 +419,8 @@ export type ProjectCreateInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -424,6 +450,8 @@ export type ProjectUncheckedCreateInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -451,6 +479,8 @@ export type ProjectUpdateInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -480,6 +510,8 @@ export type ProjectUncheckedUpdateInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -508,6 +540,8 @@ export type ProjectCreateManyInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -526,6 +560,8 @@ export type ProjectUpdateManyMutationInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -545,6 +581,8 @@ export type ProjectUncheckedUpdateManyInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -574,6 +612,8 @@ export type ProjectCountOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -593,6 +633,8 @@ export type ProjectMaxOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -612,6 +654,8 @@ export type ProjectMinOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -816,6 +860,8 @@ export type ProjectCreateWithoutWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -843,6 +889,8 @@ export type ProjectUncheckedCreateWithoutWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -900,6 +948,8 @@ export type ProjectScalarWhereInput = {
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -918,6 +968,8 @@ export type ProjectCreateWithoutProjectFilesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -946,6 +998,8 @@ export type ProjectUncheckedCreateWithoutProjectFilesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -988,6 +1042,8 @@ export type ProjectUpdateWithoutProjectFilesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1016,6 +1072,8 @@ export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1042,6 +1100,8 @@ export type ProjectCreateWithoutInstructionInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1070,6 +1130,8 @@ export type ProjectUncheckedCreateWithoutInstructionInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1112,6 +1174,8 @@ export type ProjectUpdateWithoutInstructionInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1140,6 +1204,8 @@ export type ProjectUncheckedUpdateWithoutInstructionInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1166,6 +1232,8 @@ export type ProjectCreateWithoutSkillBindingsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1194,6 +1262,8 @@ export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1236,6 +1306,8 @@ export type ProjectUpdateWithoutSkillBindingsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1264,6 +1336,8 @@ export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1290,6 +1364,8 @@ export type ProjectCreateWithoutPriorityLinksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1318,6 +1394,8 @@ export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1360,6 +1438,8 @@ export type ProjectUpdateWithoutPriorityLinksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1388,6 +1468,8 @@ export type ProjectUncheckedUpdateWithoutPriorityLinksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1414,6 +1496,8 @@ export type ProjectCreateWithoutMembersInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1442,6 +1526,8 @@ export type ProjectUncheckedCreateWithoutMembersInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1484,6 +1570,8 @@ export type ProjectUpdateWithoutMembersInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1512,6 +1600,8 @@ export type ProjectUncheckedUpdateWithoutMembersInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1538,6 +1628,8 @@ export type ProjectCreateWithoutDiscussionSessionsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1566,6 +1658,8 @@ export type ProjectUncheckedCreateWithoutDiscussionSessionsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1608,6 +1702,8 @@ export type ProjectUpdateWithoutDiscussionSessionsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1636,6 +1732,8 @@ export type ProjectUncheckedUpdateWithoutDiscussionSessionsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1662,6 +1760,8 @@ export type ProjectCreateWithoutMemoriesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1690,6 +1790,8 @@ export type ProjectUncheckedCreateWithoutMemoriesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1732,6 +1834,8 @@ export type ProjectUpdateWithoutMemoriesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1760,6 +1864,8 @@ export type ProjectUncheckedUpdateWithoutMemoriesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1786,6 +1892,8 @@ export type ProjectCreateWithoutWorkflowRunsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1814,6 +1922,8 @@ export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1856,6 +1966,8 @@ export type ProjectUpdateWithoutWorkflowRunsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1884,6 +1996,8 @@ export type ProjectUncheckedUpdateWithoutWorkflowRunsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1910,6 +2024,8 @@ export type ProjectCreateWithoutTasksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1938,6 +2054,8 @@ export type ProjectUncheckedCreateWithoutTasksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1980,6 +2098,8 @@ export type ProjectUpdateWithoutTasksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2008,6 +2128,8 @@ export type ProjectUncheckedUpdateWithoutTasksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2034,6 +2156,8 @@ export type ProjectCreateManyWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -2052,6 +2176,8 @@ export type ProjectUpdateWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2079,6 +2205,8 @@ export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2106,6 +2234,8 @@ export type ProjectUncheckedUpdateManyWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2219,6 +2349,8 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -2249,6 +2381,8 @@ export type ProjectSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -2269,6 +2403,8 @@ export type ProjectSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -2289,6 +2425,8 @@ export type ProjectSelectScalar = {
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -2299,7 +2437,7 @@ export type ProjectSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "industryId" | "description" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
 export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   memories?: boolean | Prisma.Project$memoriesArgs<ExtArgs>
@@ -2358,6 +2496,14 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     owner: string
     relatedClient: string | null
     country: string | null
+    /**
+     * 行业分类（诊断罗盘行业业态 ID，如 hk-foreign-trade / cn-medical-aesthetic；空 = 暂不分类）
+     */
+    industryId: string | null
+    /**
+     * 项目描述（P2-11：独立成列，停止借用 productLine 存储）
+     */
+    description: string | null
     productLine: string | null
     activeAgents: string
     riskPoints: string
@@ -2810,6 +2956,8 @@ export interface ProjectFieldRefs {
   readonly owner: Prisma.FieldRef<"Project", 'String'>
   readonly relatedClient: Prisma.FieldRef<"Project", 'String'>
   readonly country: Prisma.FieldRef<"Project", 'String'>
+  readonly industryId: Prisma.FieldRef<"Project", 'String'>
+  readonly description: Prisma.FieldRef<"Project", 'String'>
   readonly productLine: Prisma.FieldRef<"Project", 'String'>
   readonly activeAgents: Prisma.FieldRef<"Project", 'String'>
   readonly riskPoints: Prisma.FieldRef<"Project", 'String'>

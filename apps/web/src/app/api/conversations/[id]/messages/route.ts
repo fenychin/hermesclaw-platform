@@ -25,12 +25,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!conversation) return errorResponse("对话不存在或无权访问", 404)
     const isCreator = conversation.userId !== null && conversation.userId === ctx.userId
     if (!isCreator) {
-      if (!conversation.projectId || !ctx.userId) return errorResponse("对话不存在或无权访问", 404)
-      const membership = await prisma.projectMember.findUnique({
-        where: { projectId_userId: { projectId: conversation.projectId, userId: ctx.userId } },
-        select: { role: true },
-      })
-      if (!membership || membership.role === "VIEWER") return errorResponse("对话不存在或无权访问", 404)
+      // W2a 只读对话强制（2026-10-29 空间项目职责重划，用户拍板：项目内全部对话互相只读可见）：
+      // 项目会话对成员只读可见（GET /api/conversations/[id]），写权限仅对话创建者本人。
+      // 修复前：项目 MEMBER 可向他人对话追加消息（只读模型被写穿）。房间（userId=null）与
+      // 讨论会话不走本路由（各自服务内部写入），不受影响。
+      if (conversation.projectId) return errorResponse("此对话为同事的对话，仅只读浏览", 403)
+      if (!ctx.userId) return errorResponse("对话不存在或无权访问", 404)
     }
 
     // 发送者归属：user 消息由服务端派生（不信任客户端）；assistant 消息可选携带 agentId（校验归属 workspace）

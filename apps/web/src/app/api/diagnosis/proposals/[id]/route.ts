@@ -1,4 +1,5 @@
 import { buildWorkspaceContext } from "@/lib/workspace";
+import { requireRestrictedPageApiAccess } from "@/lib/server/restricted-page-access";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { writeAuditLog } from "@/lib/server/audit";
@@ -31,6 +32,10 @@ async function resolveContext(request: Request, ctx: RouteContext) {
 }
 
 export async function GET(request: Request, ctx: RouteContext) {
+  // 受限页面（销售工具机制）：仅白名单销售账户与全局管理员可用
+  const denied = await requireRestrictedPageApiAccess(request);
+  if (denied) return denied;
+
   try {
     const { workspaceId, id } = await resolveContext(request, ctx);
     const row = await prisma.compassProposal.findFirst({
@@ -49,6 +54,10 @@ export async function GET(request: Request, ctx: RouteContext) {
 }
 
 export async function PATCH(request: Request, ctx: RouteContext) {
+  // 受限页面（销售工具机制）：仅白名单销售账户与全局管理员可用
+  const denied = await requireRestrictedPageApiAccess(request);
+  if (denied) return denied;
+
   try {
     const { workspaceId, id } = await resolveContext(request, ctx);
     const body = (await request.json()) as { title?: unknown };
@@ -91,6 +100,10 @@ export async function PATCH(request: Request, ctx: RouteContext) {
 }
 
 export async function DELETE(request: Request, ctx: RouteContext) {
+  // 受限页面（销售工具机制）：仅白名单销售账户与全局管理员可用
+  const denied = await requireRestrictedPageApiAccess(request);
+  if (denied) return denied;
+
   try {
     const { workspaceId, id } = await resolveContext(request, ctx);
     const existing = await prisma.compassProposal.findFirst({

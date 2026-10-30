@@ -250,8 +250,12 @@ export async function safeParseJsonResponse(
 
 export const apiClient = {
   // ---- 智能体 ----
-  getAgents: (params?: { skillId?: string }) => {
-    const query = params?.skillId ? `?skillId=${encodeURIComponent(params.skillId)}` : ""
+  getAgents: (params?: { skillId?: string; scope?: "visible" }) => {
+    const qs = new URLSearchParams()
+    if (params?.skillId) qs.set("skillId", params.skillId)
+    // scope=visible：岗位编排可见性过滤（demo / 未安装行业智能体不出现）+ 简短中英文短名
+    if (params?.scope) qs.set("scope", params.scope)
+    const query = qs.toString() ? `?${qs.toString()}` : ""
     return apiFetch<{ agents: unknown[]; pendingProposalCount?: number; unapprovedAgentCount?: number }>(`/api/agents${query}`)
   },
 
@@ -299,8 +303,15 @@ export const apiClient = {
     ),
 
   // ---- 项目空间 ----
-  getProjects: () =>
-    apiFetch<{ projects: unknown[] }>("/api/projects"),
+  // P2-11（2026-10-29 审查修复）：支持分页参数；后端默认 limit=20，前端列表页需显式传 limit
+  getProjects: (params?: { page?: number; limit?: number; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.status) qs.set("status", params.status);
+    const query = qs.toString();
+    return apiFetch<{ projects: unknown[]; total: number }>(`/api/projects${query ? `?${query}` : ""}`);
+  },
 
   getProject: (id: string) =>
     apiFetch<{
@@ -544,68 +555,10 @@ export const apiClient = {
       body: formData,
     }),
 
-  // v3.45.x：从 OpenClaw Runtime（clawhub 技能目录）同步技能到 Skill 表
-  //   幂等 upsert：新建 / 更新 / 冲突跳过 / 上游删除软下线（clawhub-sync.ts）
-  //   2026-09-10：服务端改为受理即返（accepted + 后台执行），结果经 getSkillsSyncStatus 轮询
-  syncSkills: (options: { includeBundled?: boolean; includeDisabled?: boolean } = {}) =>
-    apiFetch<{
-      accepted?: boolean
-      async?: boolean
-      startedAt?: number
-      total?: number
-      created?: number
-      updated?: number
-      conflict?: number
-      skipped?: number
-      deactivated?: number
-      failures?: Array<{ name: string; error: string }>
-      durationMs?: number
-    }>("/api/brain/skills/sync", {
-      method: "POST",
-      body: JSON.stringify(options),
-    }),
-
-  // 后台同步进度轮询（GET /api/brain/skills/sync）：running=false 且 lastResult/lastError 非空时呈现终态
-  getSkillsSyncStatus: () =>
-    apiFetch<{
-      running: boolean
-      includeBundled: boolean
-      startedAt: number | null
-      lastResult: {
-        total: number
-        created: number
-        updated: number
-        conflict: number
-        skipped: number
-        deactivated: number
-        failures: Array<{ name: string; error: string }>
-        durationMs: number
-      } | null
-      lastError: string | null
-    }>("/api/brain/skills/sync"),
-
-  // 沙盒连通性探测（runtime-heartbeat-emitter）：/brain/skills 技能全景信息条数据源
-  getSandboxStatus: () =>
-    apiFetch<{
-      hermes: {
-        ok: boolean
-        latencyMs: number
-        version: string
-        error: string | null
-        memoryRead: { ok: boolean; error: string | null }
-      }
-      openclaw: {
-        ok: boolean
-        latencyMs: number
-        gatewayLatencyMs: number
-        cliLatencyMs: number | null
-        cliCached: boolean
-        error: string | null
-        mcpServers: Array<{ name: string; transport?: string }> | null
-        skills: Array<{ name: string; bundled: boolean; disabled: boolean }> | null
-      }
-      checkedAt: string
-    }>("/api/runtime/sandbox-status"),
+  // 2026-10-30 治理：移除 syncSkills / getSkillsSyncStatus / getSandboxStatus。
+  //   「从 Runtime 同步」入口已随 /brain/skills 数据链路治理一并退役
+  //   （第三方技能批量灌入不可控，且依赖 CLI 子进程长任务）；沙盒连通性
+  //   诊断统一保留在 /settings/runtime（/api/runtime/sandbox-status）。
 
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表
   // 替代 SkillsCatalog 中按 skill.usedByAgents JSON 字段读取的旧路径

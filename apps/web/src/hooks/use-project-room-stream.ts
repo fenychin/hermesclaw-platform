@@ -37,6 +37,26 @@ export interface ThinkingState {
   done: boolean;
 }
 
+/** 任务生命周期系统通知（P2-9 三环节事件回流；仅实时可见，不落消息表） */
+export interface RoomTaskNotice {
+  noticeId: string;
+  kind: "task.created" | "task.updated";
+  taskId: string;
+  title: string;
+  status: string;
+  previousStatus?: string | null;
+  byName?: string | null;
+  at: string;
+}
+
+/** 渠道客服会话线程（R3b：房间 SSE 中非 room 会话的事件 = 外部 IM 渠道客服会话） */
+export interface ChannelThread {
+  conversationId: string;
+  messages: RoomMessage[];
+  takeover: { mode: string; reason: string | null } | null;
+  thinking: ThinkingState | null;
+}
+
 interface RoomEventEnvelope {
   eventId: string;
   eventType: string;
@@ -55,8 +75,14 @@ const POLL_INTERVAL_MS = 2_000;
 export interface ProjectRoomStreamState {
   messages: RoomMessage[];
   thinking: ThinkingState | null;
+  taskNotices: RoomTaskNotice[];
+  /** 非 room 会话的渠道客服线程（外部 IM 客户对话；R3b） */
+  channelThreads: ChannelThread[];
   connection: "connecting" | "connected" | "reconnecting" | "polling";
 }
+
+const MAX_CHANNEL_THREADS = 4;
+const MAX_THREAD_MESSAGES = 40;
 
 export function useProjectRoomStream(
   projectId: string | undefined,
@@ -66,8 +92,31 @@ export function useProjectRoomStream(
   const [state, setState] = useState<ProjectRoomStreamState>({
     messages: initialMessages,
     thinking: null,
+    taskNotices: [],
+    channelThreads: [],
     connection: "connecting",
   });
+
+  // ── R3b：渠道客服会话事件路由（房间 SSE 携带非 room 会话事件 = 外部客户/客服回复）──
+  const upsertChannelThread = useCallback(
+    (conversationId: string, mutate: (t: ChannelThread) => ChannelThread) => {
+      setState((prev) => {
+        const existing = prev.channelThreads.find((t) => t.conversationId === conversationId);
+        const next = mutate(
+          existing ?? { conversationId, messages: [], takeover: null, thinking: null },
+        );
+        const merged = existing
+          ? prev.channelThreads.map((t) => (t.conversationId === conversationId ? next : t))
+          : [...prev.channelThreads, next];
+        // 按最近消息时间保序，超出上限丢弃最旧线程
+        const sorted = [...merged]
+          .sort((a, b) => new Date(b.messages.at(-1)?.createdAt ?? 0).getTime() - new Date(a.messages.at(-1)?.createdAt ?? 0).getTime())
+          .slice(0, MAX_CHANNEL_THREADS);
+        return { ...prev, channelThreads: sorted };
+      });
+    },
+    [],
+  );
 
   const messagesRef = useRef(initialMessages);
   const sinceRef = useRef<string | null>(null);
@@ -85,6 +134,15 @@ export function useProjectRoomStream(
     sinceRef.current = msg.createdAt;
     setState((prev) => ({ ...prev, messages: next }));
   }, []);
+
+  /**
+   * 本地乐观追加（2026-10-30 修复）：发送方消息经此入流 ——
+   * 此前 handleSend 直接 `stream.messages.push(msg)` 原地变更 state 数组，
+   * 不经 setState 不触发重渲染，依赖后续 SSE 事件才"顺带"渲染（流断即静默）。
+   */
+  const appendLocalMessage = useCallback((msg: RoomMessage) => {
+    appendMessage(msg);
+  }, [appendMessage]);
 
   // HTTP 轮询兜底（SSE 连续失败时启用；?since= 增量拉取）
   const startPolling = useCallback(() => {
@@ -121,12 +179,55 @@ export function useProjectRoomStream(
     let disposed = false;
 
     const handleEvent = (envelope: RoomEventEnvelope) => {
-      if (envelope.conversationId !== conversationId) return;
+      // R3b：非 room 会话的事件 = 渠道客服会话（外部客户消息 / Agent 回复 / 接管状态 / 思考流）
+      if (envelope.conversationId !== conversationId) {
+        if (envelope.eventType === "room.message.created") {
+          upsertChannelThread(envelope.conversationId, (t) => {
+            const msg = envelope.payload as unknown as RoomMessage;
+            if (t.messages.some((m) => m.messageId === msg.messageId)) return t;
+            const messages = [...t.messages, msg].slice(-MAX_THREAD_MESSAGES);
+            return { ...t, messages, thinking: null };
+          });
+        } else if (envelope.eventType === "room.agent.thinking") {
+          const p = envelope.payload as unknown as ThinkingState;
+          upsertChannelThread(envelope.conversationId, (t) => ({
+            ...t,
+            thinking: p.done ? null : p,
+          }));
+        } else if (envelope.eventType === "room.takeover.changed") {
+          const p = envelope.payload as unknown as { mode: string; byUserId: string | null; reason: string | null };
+          upsertChannelThread(envelope.conversationId, (t) => ({
+            ...t,
+            takeover: { mode: p.mode, reason: p.reason },
+          }));
+        }
+        return;
+      }
       if (envelope.eventType === "room.message.created") {
         appendMessage(envelope.payload as unknown as RoomMessage);
       } else if (envelope.eventType === "room.agent.thinking") {
         const p = envelope.payload as unknown as ThinkingState;
         setState((prev) => ({ ...prev, thinking: p.done ? null : p }));
+      } else if (envelope.eventType === "room.task.created" || envelope.eventType === "room.task.updated") {
+        // P2-9：任务生命周期系统通知（同一任务的连续更新只保留最新一条）
+        const p = envelope.payload as unknown as {
+          taskId: string; title: string; status: string; previousStatus?: string | null; byName?: string | null;
+        };
+        const kind = envelope.eventType === "room.task.created" ? "task.created" : "task.updated";
+        setState((prev) => {
+          const notices = prev.taskNotices.filter((n) => n.taskId !== p.taskId);
+          notices.push({
+            noticeId: envelope.eventId,
+            kind,
+            taskId: p.taskId,
+            title: p.title,
+            status: p.status,
+            previousStatus: p.previousStatus ?? null,
+            byName: p.byName ?? null,
+            at: envelope.timestamp,
+          });
+          return { ...prev, taskNotices: notices.slice(-10) };
+        });
       }
       // room.takeover.changed：M4 批次接入后在此扩展
     };
@@ -159,6 +260,8 @@ export function useProjectRoomStream(
       es.addEventListener("room.message.created", onNamed as EventListener);
       es.addEventListener("room.agent.thinking", onNamed as EventListener);
       es.addEventListener("room.takeover.changed", onNamed as EventListener);
+      es.addEventListener("room.task.created", onNamed as EventListener);
+      es.addEventListener("room.task.updated", onNamed as EventListener);
 
       // room.snapshot 首帧：仅当本地尚无消息时采纳（避免覆盖已渲染流）
       es.addEventListener("room.snapshot", ((msg: MessageEvent) => {
@@ -198,7 +301,7 @@ export function useProjectRoomStream(
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       stopPolling();
     };
-  }, [projectId, conversationId, appendMessage, startPolling, stopPolling]);
+  }, [projectId, conversationId, appendMessage, upsertChannelThread, startPolling, stopPolling]);
 
-  return state;
+  return { ...state, appendLocalMessage };
 }

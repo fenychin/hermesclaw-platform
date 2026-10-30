@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildWorkspaceContext } from "@/lib/workspace";
+import { requireRestrictedPageApiAccess } from "@/lib/server/restricted-page-access";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { writeAuditLog } from "@/lib/server/audit";
@@ -36,6 +37,10 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // 受限页面（销售工具机制）：仅白名单销售账户与全局管理员可用
+  const denied = await requireRestrictedPageApiAccess(req);
+  if (denied) return denied;
+
   const ip = getClientIp(req);
   if (!rateLimit(ip, 20, 60_000)) {
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
@@ -102,6 +107,15 @@ export async function POST(
       await prisma.compassProposal.update({
         where: { id: proposal.id },
         data: { projectId: body.projectId },
+      });
+      // P1-6（2026-10-29 审查修复）：诊断罗盘行业血缘落到 Project —— 此前
+      // proposal.country/industryId 在 promote 时丢失，项目行业只能靠手工重填
+      await prisma.project.update({
+        where: { id: body.projectId },
+        data: {
+          country: proposal.country,
+          industryId: proposal.industryId || null,
+        },
       });
       promoted.projectId = body.projectId;
       promoted.instructionVersion = instruction.version;

@@ -1130,3 +1130,13 @@ export type IdempotencyKey = Prisma.IdempotencyKeyModel
  * 
  */
 export type DeadLetterJob = Prisma.DeadLetterJobModel
+/**
+ * Model CsInteractionRecord
+ * 
+ */
+export type CsInteractionRecord = Prisma.CsInteractionRecordModel
+/**
+ * Model TaskComment
+ * 
+ */
+export type TaskComment = Prisma.TaskCommentModel

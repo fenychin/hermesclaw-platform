@@ -210,6 +210,8 @@ export async function inviteProjectMemberByEmail(
   workspaceId: string,
   input: z.infer<typeof InviteProjectMemberSchema>,
   actor: string,
+  /** 邀请人的工作空间角色（2026-10-29：ADMIN/OWNER 邀请时自动授权既有账号加入工作空间） */
+  inviterWorkspaceRole?: string | null,
 ) {
   const email = normalizeEmail(input.email)
 
@@ -228,10 +230,32 @@ export async function inviteProjectMemberByEmail(
       select: { id: true },
     })
     if (!wsMember) {
-      throw new ProjectMemberServiceError(
-        409,
-        "该邮箱已注册账号但不属于当前工作空间。为防账号接管，请由工作空间管理员先将其加入工作空间",
-      )
+      // 2026-10-29 修复死胡同（用户反馈）：邀请人本人是工作空间管理员时，此前会被
+      // 「请由管理员先加入工作空间」卡住——管理员就是管理员。现改为管理员邀请时直接
+      // 授权该账号加入工作空间（MEMBER，与「设置 → 团队」邀请同效同审计）；非管理员
+      // 邀请时维持拦截，且错误信息明确指出入口路径。
+      const inviterIsWsAdmin = ["ADMIN", "OWNER"].includes((inviterWorkspaceRole ?? "").toUpperCase())
+      if (!inviterIsWsAdmin) {
+        throw new ProjectMemberServiceError(
+          409,
+          "该邮箱已注册账号但不属于当前工作空间。为防账号接管，请由工作空间管理员在「设置 → 团队」页将其加入工作空间后，再重新发起项目邀请",
+        )
+      }
+      try {
+        await prisma.workspaceMember.create({
+          data: { workspaceId, userId: existingUser.id, role: "MEMBER" },
+        })
+      } catch (err) {
+        // 并发下唯一键冲突 = 已被同步加入，幂等继续
+        if ((err as { code?: string }).code !== "P2002") throw err
+      }
+      void writeAuditLog({
+        actor, action: AuditAction.MEMBER_INVITE, targetType: "member", targetId: existingUser.id,
+        detail: `项目邀请授权既有账号加入工作空间: ${email}（邀请人为工作空间管理员，MEMBER）`, riskLevel: "medium", workspaceId,
+        contextSnapshot: { projectId, via: "project-member-invite", provisionedWorkspaceMember: true },
+      }).catch((err) => {
+        logger.error("[project-member] member.invite 审计写入失败", { userId: existingUser.id, error: err instanceof Error ? err.message : String(err) })
+      })
     }
     userId = existingUser.id
   } else {

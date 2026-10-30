@@ -236,7 +236,9 @@ export const ModelName = {
   PackSigningKey: 'PackSigningKey',
   OperationOutbox: 'OperationOutbox',
   IdempotencyKey: 'IdempotencyKey',
-  DeadLetterJob: 'DeadLetterJob'
+  DeadLetterJob: 'DeadLetterJob',
+  CsInteractionRecord: 'CsInteractionRecord',
+  TaskComment: 'TaskComment'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -428,6 +430,8 @@ export const ProjectScalarFieldEnum = {
   owner: 'owner',
   relatedClient: 'relatedClient',
   country: 'country',
+  industryId: 'industryId',
+  description: 'description',
   productLine: 'productLine',
   activeAgents: 'activeAgents',
   riskPoints: 'riskPoints',
@@ -3784,6 +3788,9 @@ export const ImChatMappingScalarFieldEnum = {
   conversationId: 'conversationId',
   projectId: 'projectId',
   lastActiveAt: 'lastActiveAt',
+  csStatus: 'csStatus',
+  csClosedAt: 'csClosedAt',
+  csClosedBy: 'csClosedBy',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -3977,6 +3984,43 @@ export const DeadLetterJobScalarFieldEnum = {
 } as const
 
 export type DeadLetterJobScalarFieldEnum = (typeof DeadLetterJobScalarFieldEnum)[keyof typeof DeadLetterJobScalarFieldEnum]
+
+
+export const CsInteractionRecordScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  projectId: 'projectId',
+  conversationId: 'conversationId',
+  channel: 'channel',
+  customerName: 'customerName',
+  customerMessage: 'customerMessage',
+  routedAgentId: 'routedAgentId',
+  routedAgentName: 'routedAgentName',
+  routerDecision: 'routerDecision',
+  replyExcerpt: 'replyExcerpt',
+  satisfactionVerdict: 'satisfactionVerdict',
+  escalatedToHuman: 'escalatedToHuman',
+  escalationCount: 'escalationCount',
+  createdAt: 'createdAt'
+} as const
+
+export type CsInteractionRecordScalarFieldEnum = (typeof CsInteractionRecordScalarFieldEnum)[keyof typeof CsInteractionRecordScalarFieldEnum]
+
+
+export const TaskCommentScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  projectId: 'projectId',
+  taskId: 'taskId',
+  authorId: 'authorId',
+  authorName: 'authorName',
+  kind: 'kind',
+  content: 'content',
+  readAt: 'readAt',
+  createdAt: 'createdAt'
+} as const
+
+export type TaskCommentScalarFieldEnum = (typeof TaskCommentScalarFieldEnum)[keyof typeof TaskCommentScalarFieldEnum]
 
 
 export const SortOrder = {

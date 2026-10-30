@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Headset, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectList, SelectItem } from "@/components/ui/select";
 
 interface ChannelAccount {
   id: string;
@@ -174,35 +175,39 @@ export function ProjectChannelBindingPanel() {
           <Loader2 className="size-3 animate-spin" /> 加载渠道账号…
         </div>
       ) : unboundChannels.length > 0 ? (
-        <div className="space-y-1.5 pt-1 border-t border-border/30">
-          <div className="flex gap-1.5">
-            <select
-              value={bindChannel}
-              onChange={(e) => setBindChannel(e.target.value)}
-              className="flex-1 min-w-0 bg-background border border-border/60 rounded-lg px-1.5 py-1 text-[10px] text-foreground focus:outline-none cursor-pointer"
-            >
-              <option value="">选择渠道…</option>
-              {unboundChannels.map((c) => (
-                <option key={c.id} value={c.channel}>
-                  {CHANNEL_LABELS[c.channel] ?? c.channel}
-                  {c.displayName ? ` · ${c.displayName}` : ""}
-                </option>
-              ))}
-            </select>
-            <select
-              value={bindAgentId}
-              onChange={(e) => setBindAgentId(e.target.value)}
-              className="flex-1 min-w-0 bg-background border border-border/60 rounded-lg px-1.5 py-1 text-[10px] text-foreground focus:outline-none cursor-pointer"
-              title="接待 Agent（留空则由项目第一个智能体成员接待）"
-            >
-              <option value="">接待 Agent（默认）</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="space-y-1.5 pt-1 border-t border-border/30">
+            <div className="flex gap-1.5">
+              <Select value={bindChannel || null} onValueChange={(v) => setBindChannel(v ?? "")}>
+                <SelectTrigger className="flex-1 min-w-0 h-7 text-[10px]">
+                  <SelectValue placeholder="选择渠道…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectList>
+                    {unboundChannels.map((c) => (
+                      <SelectItem key={c.id} value={c.channel} className="text-[10px]">
+                        {CHANNEL_LABELS[c.channel] ?? c.channel}
+                        {c.displayName ? ` · ${c.displayName}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectList>
+                </SelectContent>
+              </Select>
+              <Select value={bindAgentId || null} onValueChange={(v) => setBindAgentId(v === "default" ? "" : v ?? "")}>
+                <SelectTrigger className="flex-1 min-w-0 h-7 text-[10px]" title="接待 Agent（留空则由项目第一个智能体成员接待）">
+                  <SelectValue placeholder="接待 Agent（默认）" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectList>
+                    <SelectItem value="default" className="text-[10px]">接待 Agent（默认）</SelectItem>
+                    {agents.map((a) => (
+                      <SelectItem key={a.id} value={a.id} className="text-[10px]">
+                        {a.name}
+                      </SelectItem>
+                    ))}
+                  </SelectList>
+                </SelectContent>
+              </Select>
+            </div>
           <button
             onClick={() => void handleBind()}
             disabled={!bindChannel || saving}

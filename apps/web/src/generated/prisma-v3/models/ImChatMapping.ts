@@ -34,6 +34,9 @@ export type ImChatMappingMinAggregateOutputType = {
   conversationId: string | null
   projectId: string | null
   lastActiveAt: Date | null
+  csStatus: string | null
+  csClosedAt: Date | null
+  csClosedBy: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -47,6 +50,9 @@ export type ImChatMappingMaxAggregateOutputType = {
   conversationId: string | null
   projectId: string | null
   lastActiveAt: Date | null
+  csStatus: string | null
+  csClosedAt: Date | null
+  csClosedBy: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -60,6 +66,9 @@ export type ImChatMappingCountAggregateOutputType = {
   conversationId: number
   projectId: number
   lastActiveAt: number
+  csStatus: number
+  csClosedAt: number
+  csClosedBy: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -75,6 +84,9 @@ export type ImChatMappingMinAggregateInputType = {
   conversationId?: true
   projectId?: true
   lastActiveAt?: true
+  csStatus?: true
+  csClosedAt?: true
+  csClosedBy?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -88,6 +100,9 @@ export type ImChatMappingMaxAggregateInputType = {
   conversationId?: true
   projectId?: true
   lastActiveAt?: true
+  csStatus?: true
+  csClosedAt?: true
+  csClosedBy?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -101,6 +116,9 @@ export type ImChatMappingCountAggregateInputType = {
   conversationId?: true
   projectId?: true
   lastActiveAt?: true
+  csStatus?: true
+  csClosedAt?: true
+  csClosedBy?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -187,6 +205,9 @@ export type ImChatMappingGroupByOutputType = {
   conversationId: string
   projectId: string | null
   lastActiveAt: Date
+  csStatus: string
+  csClosedAt: Date | null
+  csClosedBy: string | null
   createdAt: Date
   updatedAt: Date
   _count: ImChatMappingCountAggregateOutputType | null
@@ -221,6 +242,9 @@ export type ImChatMappingWhereInput = {
   conversationId?: Prisma.StringFilter<"ImChatMapping"> | string
   projectId?: Prisma.StringNullableFilter<"ImChatMapping"> | string | null
   lastActiveAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
+  csStatus?: Prisma.StringFilter<"ImChatMapping"> | string
+  csClosedAt?: Prisma.DateTimeNullableFilter<"ImChatMapping"> | Date | string | null
+  csClosedBy?: Prisma.StringNullableFilter<"ImChatMapping"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
 }
@@ -234,6 +258,9 @@ export type ImChatMappingOrderByWithRelationInput = {
   conversationId?: Prisma.SortOrder
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   lastActiveAt?: Prisma.SortOrder
+  csStatus?: Prisma.SortOrder
+  csClosedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  csClosedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -251,6 +278,9 @@ export type ImChatMappingWhereUniqueInput = Prisma.AtLeast<{
   conversationId?: Prisma.StringFilter<"ImChatMapping"> | string
   projectId?: Prisma.StringNullableFilter<"ImChatMapping"> | string | null
   lastActiveAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
+  csStatus?: Prisma.StringFilter<"ImChatMapping"> | string
+  csClosedAt?: Prisma.DateTimeNullableFilter<"ImChatMapping"> | Date | string | null
+  csClosedBy?: Prisma.StringNullableFilter<"ImChatMapping"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ImChatMapping"> | Date | string
 }, "id" | "channel_chatId">
@@ -264,6 +294,9 @@ export type ImChatMappingOrderByWithAggregationInput = {
   conversationId?: Prisma.SortOrder
   projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   lastActiveAt?: Prisma.SortOrder
+  csStatus?: Prisma.SortOrder
+  csClosedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  csClosedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ImChatMappingCountOrderByAggregateInput
@@ -283,6 +316,9 @@ export type ImChatMappingScalarWhereWithAggregatesInput = {
   conversationId?: Prisma.StringWithAggregatesFilter<"ImChatMapping"> | string
   projectId?: Prisma.StringNullableWithAggregatesFilter<"ImChatMapping"> | string | null
   lastActiveAt?: Prisma.DateTimeWithAggregatesFilter<"ImChatMapping"> | Date | string
+  csStatus?: Prisma.StringWithAggregatesFilter<"ImChatMapping"> | string
+  csClosedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ImChatMapping"> | Date | string | null
+  csClosedBy?: Prisma.StringNullableWithAggregatesFilter<"ImChatMapping"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ImChatMapping"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ImChatMapping"> | Date | string
 }
@@ -296,6 +332,9 @@ export type ImChatMappingCreateInput = {
   conversationId: string
   projectId?: string | null
   lastActiveAt?: Date | string
+  csStatus?: string
+  csClosedAt?: Date | string | null
+  csClosedBy?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -309,6 +348,9 @@ export type ImChatMappingUncheckedCreateInput = {
   conversationId: string
   projectId?: string | null
   lastActiveAt?: Date | string
+  csStatus?: string
+  csClosedAt?: Date | string | null
+  csClosedBy?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -322,6 +364,9 @@ export type ImChatMappingUpdateInput = {
   conversationId?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastActiveAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  csStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  csClosedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  csClosedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -335,6 +380,9 @@ export type ImChatMappingUncheckedUpdateInput = {
   conversationId?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastActiveAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  csStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  csClosedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  csClosedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -348,6 +396,9 @@ export type ImChatMappingCreateManyInput = {
   conversationId: string
   projectId?: string | null
   lastActiveAt?: Date | string
+  csStatus?: string
+  csClosedAt?: Date | string | null
+  csClosedBy?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -361,6 +412,9 @@ export type ImChatMappingUpdateManyMutationInput = {
   conversationId?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastActiveAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  csStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  csClosedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  csClosedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -374,6 +428,9 @@ export type ImChatMappingUncheckedUpdateManyInput = {
   conversationId?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastActiveAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  csStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  csClosedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  csClosedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -392,6 +449,9 @@ export type ImChatMappingCountOrderByAggregateInput = {
   conversationId?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   lastActiveAt?: Prisma.SortOrder
+  csStatus?: Prisma.SortOrder
+  csClosedAt?: Prisma.SortOrder
+  csClosedBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -405,6 +465,9 @@ export type ImChatMappingMaxOrderByAggregateInput = {
   conversationId?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   lastActiveAt?: Prisma.SortOrder
+  csStatus?: Prisma.SortOrder
+  csClosedAt?: Prisma.SortOrder
+  csClosedBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -418,6 +481,9 @@ export type ImChatMappingMinOrderByAggregateInput = {
   conversationId?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   lastActiveAt?: Prisma.SortOrder
+  csStatus?: Prisma.SortOrder
+  csClosedAt?: Prisma.SortOrder
+  csClosedBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -433,6 +499,9 @@ export type ImChatMappingSelect<ExtArgs extends runtime.Types.Extensions.Interna
   conversationId?: boolean
   projectId?: boolean
   lastActiveAt?: boolean
+  csStatus?: boolean
+  csClosedAt?: boolean
+  csClosedBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["imChatMapping"]>
@@ -446,6 +515,9 @@ export type ImChatMappingSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   conversationId?: boolean
   projectId?: boolean
   lastActiveAt?: boolean
+  csStatus?: boolean
+  csClosedAt?: boolean
+  csClosedBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["imChatMapping"]>
@@ -459,6 +531,9 @@ export type ImChatMappingSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   conversationId?: boolean
   projectId?: boolean
   lastActiveAt?: boolean
+  csStatus?: boolean
+  csClosedAt?: boolean
+  csClosedBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["imChatMapping"]>
@@ -472,11 +547,14 @@ export type ImChatMappingSelectScalar = {
   conversationId?: boolean
   projectId?: boolean
   lastActiveAt?: boolean
+  csStatus?: boolean
+  csClosedAt?: boolean
+  csClosedBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ImChatMappingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "bindingId" | "channel" | "chatId" | "conversationId" | "projectId" | "lastActiveAt" | "createdAt" | "updatedAt", ExtArgs["result"]["imChatMapping"]>
+export type ImChatMappingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "bindingId" | "channel" | "chatId" | "conversationId" | "projectId" | "lastActiveAt" | "csStatus" | "csClosedAt" | "csClosedBy" | "createdAt" | "updatedAt", ExtArgs["result"]["imChatMapping"]>
 
 export type $ImChatMappingPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ImChatMapping"
@@ -490,6 +568,13 @@ export type $ImChatMappingPayload<ExtArgs extends runtime.Types.Extensions.Inter
     conversationId: string
     projectId: string | null
     lastActiveAt: Date
+    /**
+     * 客服会话生命周期（2026-10-29 会话结案机制）：active | closed
+     * closed = 问题已解决标记结案；客户新消息自动复开
+     */
+    csStatus: string
+    csClosedAt: Date | null
+    csClosedBy: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["imChatMapping"]>
@@ -923,6 +1008,9 @@ export interface ImChatMappingFieldRefs {
   readonly conversationId: Prisma.FieldRef<"ImChatMapping", 'String'>
   readonly projectId: Prisma.FieldRef<"ImChatMapping", 'String'>
   readonly lastActiveAt: Prisma.FieldRef<"ImChatMapping", 'DateTime'>
+  readonly csStatus: Prisma.FieldRef<"ImChatMapping", 'String'>
+  readonly csClosedAt: Prisma.FieldRef<"ImChatMapping", 'DateTime'>
+  readonly csClosedBy: Prisma.FieldRef<"ImChatMapping", 'String'>
   readonly createdAt: Prisma.FieldRef<"ImChatMapping", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ImChatMapping", 'DateTime'>
 }

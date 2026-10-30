@@ -6,6 +6,7 @@ import { ForbiddenError, requireWritable } from "@/lib/workspace"
 import type { WorkspaceContext } from "@/lib/workspace"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { serializeAgent } from "@/lib/server/agent-serializer"; import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { groupAgents } from "@/lib/agent-taxonomy"; import type { TaxonomyAgentInput } from "@/lib/agent-taxonomy"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createAgentFromWizard, AgentWizardServiceError } from "@/lib/server/agent-wizard-service"
 import { randomUUID } from "crypto"
@@ -15,6 +16,11 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     const { searchParams } = new URL(req.url); const status = searchParams.get('status')
     const page = parseInt(searchParams.get('page') || '1', 10); const limit = parseInt(searchParams.get('limit') || '20', 10)
     const skillId = searchParams.get('skillId')
+    // scope=visible（2026-10-29 编排重构）：@提及等对话入口的可见性过滤 ——
+    // demo 演示数据、未安装行业的其他包智能体不出现，并附带简短中英文短名（shortName）。
+    // 分类口径与 /api/brain/agents 分组管道共用 lib/agent-taxonomy 单一事实源。
+    // 该 scope 面向完整编排视图，解除默认 limit=20 截断。
+    const scope = searchParams.get('scope'); const effectiveLimit = scope === 'visible' ? 500 : limit
     const whereClause: Prisma.AgentWhereInput = { workspaceId: ctx.workspaceId }; if (status) whereClause.status = status
 
     // 按 skillId 过滤：通过 SkillBinding 关联表查找已绑定该技能的 Agent
@@ -73,7 +79,7 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       whereClause.id = { in: agentIds }
     }
 
-    const agents = await prisma.agent.findMany({ where: whereClause, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: "desc" } })
+    const agents = await prisma.agent.findMany({ where: whereClause, skip: (page - 1) * effectiveLimit, take: effectiveLimit, orderBy: { createdAt: "desc" } })
     const completedRuns = await prisma.workflowRun.groupBy({ by: ['agentId'], where: { workspaceId: ctx.workspaceId, status: 'completed', agentId: { in: agents.map((a) => a.id) } }, _count: { id: true } })
     const completedCountMap = new Map(completedRuns.map((r) => [r.agentId, r._count.id]))
     const data = agents.map((agent) => {
@@ -82,9 +88,17 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       try { connectorCount = JSON.parse(agent.bindConnectors || '[]').length } catch {}
       return { ...serializeAgent(agent as unknown as Record<string, unknown>), tags, skillCount, connectorCount, taskCount: completedCountMap.get(agent.id) || 0, lastActiveAt: agent.lastActive }
     })
-    // P0-5：skillId 查询时返回三种绑定状态数据
+    // P0-5：skillId 查询时返回三种绑定状态数据；scope=visible 时返回编排可见子集
+    let result: unknown[] = data
+    if (scope === 'visible') {
+      const installations = await prisma.industryPackInstallation.findMany({
+        where: { workspaceId: ctx.workspaceId, status: 'installed' },
+        select: { packId: true },
+      })
+      result = groupAgents(data as unknown as TaxonomyAgentInput[], installations.map((p) => p.packId)).visible
+    }
     return ApiResponse.ok({
-      agents: data,
+      agents: result,
       ...(skillId ? { pendingProposalCount, unapprovedAgentCount } : {}),
     })
   } catch (error) { logger.error('GET /api/agents: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return ApiResponse.apiError("服务器内部错误", 500) }

@@ -13,7 +13,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Search, ShieldCheck, BarChart3, Palette, Network } from "lucide-react";
+import { FileText, Search, ShieldCheck, BarChart3, Palette, Network, Headset } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -26,8 +26,9 @@ import { EvaluationReleasesView } from "./_components/evaluation-releases-view";
 import { UploadsConnectorsView } from "./_components/uploads-connectors-view";
 import { OverviewCharts } from "./_components/overview-charts";
 import { KnowledgeGraphView } from "./_components/knowledge-graph-view";
+import { CsDataView } from "./_components/cs-data-view";
 
-type TabKey = "assets" | "brand" | "evidence" | "graph" | "evaluation" | "audit";
+type TabKey = "assets" | "brand" | "evidence" | "graph" | "evaluation" | "audit" | "cs";
 
 const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
   { key: "assets", label: "知识资产", icon: FileText },
@@ -35,6 +36,7 @@ const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
   { key: "evidence", label: "检索证据", icon: Search },
   { key: "graph", label: "知识图谱", icon: Network },
   { key: "evaluation", label: "评估与发布", icon: BarChart3 },
+  { key: "cs", label: "客服数据", icon: Headset },
   { key: "audit", label: "风险与审计", icon: ShieldCheck },
 ];
 
@@ -171,6 +173,8 @@ export default function KnowledgeHubPageClient() {
         <EvaluationReleasesView reports={evalReports} snapshots={snapshots} loading={evalLoading || snapshotLoading} />
       )}
       {tab === "audit" && <RiskAuditView receipts={receipts} loading={receiptsLoading} />}
+      {/* 客服数据（2026-10-29）：项目级对外智能客服沉淀语料（CsInteractionRecord） */}
+      {tab === "cs" && <CsDataView />}
       </div>
     </PageTransition>
   );

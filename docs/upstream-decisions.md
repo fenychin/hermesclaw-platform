@@ -982,3 +982,19 @@
 - **决策人**：Workspace 管理员（2026-10-23 会话确认四项架构决策）
 
 - **决策跟踪**：回归门禁 = knowledge 域 9 个既有测试文件 + 新增 vector-pipeline 单测（降级路径/幂等/ACL 下推/模型版本一致性）；升级轨道：embedding-3 模型版本变更须同步 REAL_EMBEDDING_MODEL_VERSION 并重构建候选快照走 evaluate→promote。
+
+## #027 | 2026-10-30 | /brain/connectors 连接器大清理 + OAuth 一键授权扩展（5→8 通道）+ L3 激活审批闭环
+
+- **触发需求**：管理员要求对连接器统一接入授权管理页做深度优化——清理与行业包/企业诊断罗盘无关、无效、重复、高风险的连接器，简化多余配置，尽可能一键授权，以稳定简单快速连通为目标。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）；Slack OAuth2（oauth.v2.access）/ Notion OAuth2（Basic 认证 token 端点）/ HubSpot OAuth2（oauth/v1/token）均为平台公开 API。
+
+- **审查结论**：UIRR L1-L4 层无现成 Slack/Notion/HubSpot OAuth 客户端；L5 既有 adapter 命中——2026-10-05 Zoho 批次已建立「provider 注册表 + 用户级凭据 override + 统一回调处理器」完整范式，本次为范式内扩展而非新造轮子。深度审查同时确认：① `code-executor-connector.ts` 在 apps/web 内零调用方、无执行路由，spawnSync 任意代码属最高风险面 → 连同 `conn-real-code-executor` 模板/registryType/元数据一并下线；② `conn-real-stripe` 无业务调用链（billing/* 走 Invoice 表 URL 白名单代理，不经连接器执行面），L4 真实扣款风险无执行价值 → 下线；③ OAuth 回调此前对 L3 连接器直接置 connected，构成 MEMBER 绕过激活审批的旁路（手动 setup 路径 L3 一律 pending_approval）→ 回调侧补齐 `requestConnectorActivationApproval` 门禁；④ 前后端 OAUTH_REGISTRY_TYPES 白名单双轨维护 → 收拢为共享单一真相源 `src/lib/connectors/oauth-registry-types.ts`。
+
+- **兜底方案**：✅ 复用 Zoho provider 范式扩展三平台（slack-oauth.ts / notion-oauth.ts / hubspot-oauth.ts，各自仅协议适配 ~150 行；override 由 `getZohoUserCredentialsOverride` 泛化为 `getUserCredentialOverride`）；🆕 自研仅限清理与治理补齐（brain route 下线模板行回收 + 5 分钟 seed 节流；回调 L3/L4 审批单自动创建）。行业包 4 个 agent 的 13 个悬空 bindConnectors 对齐到 mapping.yaml 已声明的 12 个（原 loader 静默跳过）。youtube/tiktok publish 孤儿模块删除。
+
+- **退出条件**：上游 OpenClaw 若提供 Slack/Notion/HubSpot 原生渠道 OAuth 装配，可切换至 Gateway 通道托管并退役本地 provider；Stripe 若行业包出现真实收款场景可按 HEP 重新引入（须先落地执行器与审批链）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-30 连接器优化任务授权）
+
+- **决策跟踪**：回归门禁 = connectors/__tests__ 8 文件 110 用例 + e2e connector-unified-schema（13 类型断言含下线类型不得复活）；`.env.example` 已文档化三平台 Client 凭据；wiki docs/code-wiki-brain-connectors.md §6 已插入 2026-10-30 更新块。

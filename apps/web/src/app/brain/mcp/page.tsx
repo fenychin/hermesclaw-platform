@@ -1,22 +1,26 @@
 "use client";
 
 /**
- * /brain/mcp —— MCP 连接器独立页（跟随 brain 布局，不与 Settings 子页混淆）
+ * /brain/mcp —— MCP Server 管理（唯一常规入口：连接器页「MCP 接入」按钮）
  *
- * 2026-08-29 重构：
- *   1. 移除全屏 overlay，改为与 /brain/connectors 一致的版式
- *      （PageTransition + max-w-7xl 容器 + PageHeader + 内容卡片）。
- *   2. 「添加」按钮为下拉菜单，含「从市场添加 / 手动配置」两项（参考图2）：
- *      - 从市场添加 → 打开 McpMarketplaceDialog（参考图1），内置一批可真实注册的
- *        预设 MCP Server，点击 + 即 POST /api/openclaw/mcp 注册并回显（添加即可使用）。
- *      - 手动配置   → 打开 JSON 编辑器弹窗，解析后真实 POST /api/openclaw/mcp 注册。
- *   3. 本地 / 云端 Tab 按 transport 对真实后端数据做过滤。
- *   4. 后端网关不可达时不显示「Orrix Gateway 不可达」告警卡片，避免增加用户心理负担，
- *      改为正常渲染空状态 / 服务器列表。
+ * 2026-10-30 收敛重构（数据链路连通闭环 + 安全收敛）：
+ *   1. 移除云端 MCP 市场接入口（原 McpMarketplaceDialog + 15 项市场预设）——
+ *      市场预设与行业包 / 诊断罗盘核心场景无关、与既有能力（Tavily 检索 /
+ *      三级记忆体 / 知识中心 / 连接器体系）重复，或属高风险能力（任意文件
+ *      读写、浏览器自动化），全部清理，不再提供市场式一键接入。
+ *   2. 移除「本地 / 云端」双 Tab 与云端 transport 注册入口 —— 执行面
+ *      （对话工具循环 mcp-executor）仅支持 stdio，SSE / Streamable HTTP
+ *      属「仅注册、不能执行」的断链能力；后端同步拒绝非 stdio 注册。
+ *      历史云端 Server 仍可在列表查看 / 探测 / 删除（带停用徽标）。
+ *   3. 简化用户配置：原「手动配置 JSON 编辑器」改为极简表单
+ *      （名称 / 启动命令 / 启动参数 / 可选凭据），transport 固定 stdio、
+ *      autoStart 固定开启、include/exclude 工具过滤移除。
+ *   4. 安装即用闭环：注册成功（后端自动桥接 CapabilityRegistry 并清空
+ *      对话工具清单缓存）→ 前端自动探测能力 → 新对话即时可调用。
  *
  * 数据源：GET /api/openclaw/mcp（VIEWER）
  * 操作：
- *   - POST /api/openclaw/mcp           注册 stdio/sse/streamableHttp Server（ADMIN）
+ *   - POST /api/openclaw/mcp           注册 stdio Server（ADMIN）
  *   - GET /api/openclaw/mcp/[name]     查询单 Server 完整配置（VIEWER）
  *   - PATCH /api/openclaw/mcp/[name]   更新 Server 配置（ADMIN，卡片「编辑」）
  *   - POST /api/openclaw/mcp/[name]    探测能力（VIEWER）
@@ -27,7 +31,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   X,
   Plus,
   Cable,
@@ -40,26 +43,9 @@ import {
   AlertTriangle,
   Square,
   Activity,
-  ChevronDown,
-  Search,
-  Store,
-  PenLine,
   Eye,
   Pencil,
-  Brain,
-  FileText,
-  FolderOpen,
-  Sparkles,
-  Lightbulb,
   Compass,
-  Monitor,
-  Flame,
-  GitBranch,
-  MessageSquare,
-  GitMerge,
-  Cloud,
-  CircleDot,
-  Key,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -70,7 +56,6 @@ import { PageTransition } from "@/components/common/PageTransition";
 // ─── 类型定义 ──────────────────────────────────────────────────────────
 
 type MCPTransport = "stdio" | "sse" | "streamableHttp";
-type MCPTab = "local" | "cloud";
 
 interface McpServer {
   name: string;
@@ -140,16 +125,6 @@ interface McpListPayload {
     instances?: McpInstance[];
     gateway?: { reachable?: boolean; error?: string };
   };
-}
-
-/** 从 JSON 配置解析出的 Server 定义 */
-interface ParsedServer {
-  name: string;
-  transport: MCPTransport;
-  command?: string;
-  args?: string[];
-  url?: string;
-  autoStart?: boolean;
 }
 
 // ─── 辅助函数 ──────────────────────────────────────────────────────────
@@ -239,350 +214,10 @@ function instanceStatusLabel(status: McpInstance["status"]): string {
   }
 }
 
-/** 将任意 transport / type 归一化为后端认可的 MCPTransport */
-function normalizeTransport(value: unknown): MCPTransport {
-  const s = value === undefined || value === null ? "" : String(value).toLowerCase();
-  if (s === "stdio") return "stdio";
-  if (s === "sse") return "sse";
-  if (s === "streamablehttp" || s === "streamable" || s === "http" || s === "https") {
-    return "streamableHttp";
-  }
-  return "stdio";
-}
-
-/**
- * 解析「手动配置」粘贴的 JSON 文本。
- * 支持两种形态：
- *   ① Claude Desktop 风格：{ "mcpServers": { "name": { "command": ..., "args": [...], "url": ... } } }
- *   ② 单个 Server 对象：   { "name": "x", "transport": "stdio", "command": "npx ...", "args": [...] }
- * 抛错时给出可读的错误信息。
- */
-function parseConfigJson(raw: string): ParsedServer[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("JSON 格式错误，请粘贴合法的 JSON 配置");
-  }
-
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("配置需为 JSON 对象");
-  }
-
-  const top = parsed as Record<string, unknown>;
-
-  // ① mcpServers 包裹格式
-  if (top.mcpServers && typeof top.mcpServers === "object") {
-    const servers = top.mcpServers as Record<string, unknown>;
-    return Object.entries(servers).map(([name, cfg]) => {
-      const c = (cfg && typeof cfg === "object" ? cfg : {}) as Record<string, unknown>;
-      return {
-        name,
-        transport: normalizeTransport(c.transport ?? (c.type ? "sse" : undefined) ?? (c.command ? "stdio" : "sse")),
-        command: typeof c.command === "string" ? c.command : undefined,
-        args: Array.isArray(c.args) ? (c.args as string[]) : undefined,
-        url: typeof c.url === "string" ? c.url : undefined,
-        autoStart: c.autoStart === true ? true : undefined,
-      };
-    });
-  }
-
-  // ② 单个配置对象
-  if (typeof top.name === "string" && top.name.trim()) {
-    const transport = normalizeTransport(
-      top.transport ?? (top.command ? "stdio" : top.url ? "sse" : "stdio"),
-    );
-    return [
-      {
-        name: top.name.trim(),
-        transport,
-        command: typeof top.command === "string" ? top.command : undefined,
-        args: Array.isArray(top.args) ? (top.args as string[]) : undefined,
-        url: typeof top.url === "string" ? top.url : undefined,
-        autoStart: top.autoStart === true ? true : undefined,
-      },
-    ];
-  }
-
-  throw new Error('未识别到 MCP Server 配置，请使用 { "mcpServers": { "name": {...} } } 或单对象格式');
-}
-
-/** 手动配置弹窗的示例 JSON（真实可解析，添加即可使用） */
-const MANUAL_EXAMPLE = `{
-  "mcpServers": {
-    "example-server": {
-      "command": "npx",
-      "args": ["-y", "mcp-server-example"]
-    }
-  }
-}`;
-
-// ─── 市场预设（MCP Marketplace，参考图1）──────────────────────────────
-//
-// 说明：市场项为「可立即注册使用」的预设配置。点击 + 会真实 POST
-// /api/openclaw/mcp 注册（stdio 需 command，sse/streamableHttp 需 url），
-// 注册成功后即出现在本地 / 云端列表中，因此不是「假虚拟数据」。
-
-type McpMarketIcon =
-  | "memory"
-  | "filesystem"
-  | "everything"
-  | "thinking"
-  | "playwright"
-  | "devtools"
-  | "puppeteer"
-  | "firecrawl"
-  | "search"
-  | "notion"
-  | "github"
-  | "slack"
-  | "gitlab"
-  | "azure"
-  | "circleci";
-
-interface McpMarketItem {
-  id: string;
-  name: string;
-  description: string;
-  icon: McpMarketIcon;
-  transport: MCPTransport;
-  command?: string;
-  args?: string[];
-  url?: string;
-  verified?: boolean;
-  /** 需凭据条目：点击添加时先弹出录入表单，值随注册写入 env */
-  envKeys?: { key: string; label: string; placeholder?: string }[];
-}
-
-const MCP_MARKET_ITEMS: McpMarketItem[] = [
-  // ── 开箱即用（无需凭据，点击即注册）──────────────────────────────
-  {
-    id: "knowledge-graph-memory",
-    name: "Knowledge Graph Memory",
-    description: "基于本地知识图谱的持久化记忆，支持跨会话存储、管理和检索用户相关信息。",
-    icon: "memory",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-memory"],
-    verified: true,
-  },
-  {
-    id: "sequential-thinking",
-    name: "Sequential Thinking",
-    description: "提供结构化的分步思考工具，适合复杂问题的推理、规划与修正。",
-    icon: "thinking",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-sequential-thinking"],
-    verified: true,
-  },
-  {
-    id: "server-everything",
-    name: "Everything",
-    description: "MCP 官方参考 Server，覆盖资源、提示、采样等全部能力，适合验证与演示。",
-    icon: "everything",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "server-everything"],
-    verified: true,
-  },
-  {
-    id: "playwright",
-    name: "Playwright",
-    description: "微软官方浏览器自动化，支持网页导航、截图、点击与表单交互（无头模式）。",
-    icon: "playwright",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@playwright/mcp"],
-    verified: true,
-  },
-  {
-    id: "chrome-devtools",
-    name: "Chrome DevTools",
-    description: "基于 Chrome DevTools 协议的页面调试，可查看网络请求、性能 trace 与控制台。",
-    icon: "devtools",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "chrome-devtools-mcp"],
-    verified: true,
-  },
-  {
-    id: "puppeteer",
-    name: "Puppeteer",
-    description: "MCP 官方浏览器自动化，支持网页截图与页面内 JS 执行（无头模式）。",
-    icon: "puppeteer",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-puppeteer"],
-    verified: true,
-  },
-  {
-    id: "filesystem",
-    name: "Filesystem",
-    description: "MCP 官方文件读写，默认授权 /tmp 目录，更多目录可通过手动配置追加。",
-    icon: "filesystem",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
-    verified: true,
-  },
-  // ── 需凭据（点击后先录入 Key，随注册写入 env）───────────────────
-  {
-    id: "brave-search",
-    name: "Brave Search",
-    description: "Brave 独立索引的网页与本地搜索，需在 brave.com/search/api 免费申请 API Key。",
-    icon: "search",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "server-brave-search"],
-    verified: true,
-    envKeys: [{ key: "BRAVE_API_KEY", label: "Brave API Key", placeholder: "BSA..." }],
-  },
-  {
-    id: "firecrawl",
-    name: "Firecrawl",
-    description: "网页抓取与结构化提取，可爬取整站并输出 Markdown，需 firecrawl.dev 的 API Key。",
-    icon: "firecrawl",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "firecrawl-mcp"],
-    verified: true,
-    envKeys: [{ key: "FIRECRAWL_API_KEY", label: "Firecrawl API Key", placeholder: "fc-..." }],
-  },
-  {
-    id: "github",
-    name: "GitHub",
-    description: "仓库、Issue、PR 的读写与检索，需 GitHub Personal Access Token。",
-    icon: "github",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "server-github"],
-    verified: true,
-    envKeys: [
-      {
-        key: "GITHUB_PERSONAL_ACCESS_TOKEN",
-        label: "GitHub Personal Access Token",
-        placeholder: "ghp_ / github_pat_...",
-      },
-    ],
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    description: "GitLab 项目、Issue、MR 管理，默认接入 gitlab.com，自建实例可手动配置 GITLAB_API_URL。",
-    icon: "gitlab",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "server-gitlab"],
-    verified: true,
-    envKeys: [
-      {
-        key: "GITLAB_PERSONAL_ACCESS_TOKEN",
-        label: "GitLab Personal Access Token",
-        placeholder: "glpat-...",
-      },
-    ],
-  },
-  {
-    id: "slack",
-    name: "Slack",
-    description: "频道消息收发与历史检索，需 Slack App 的 Bot Token 与 Team ID。",
-    icon: "slack",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "server-slack"],
-    verified: true,
-    envKeys: [
-      { key: "SLACK_BOT_TOKEN", label: "Slack Bot Token", placeholder: "xoxb-..." },
-      { key: "SLACK_TEAM_ID", label: "Slack Team ID", placeholder: "T0..." },
-    ],
-  },
-  {
-    id: "notion",
-    name: "Notion",
-    description: "页面与数据库的搜索、读取、追加，需 Notion Internal Integration Token。",
-    icon: "notion",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@notionhq/notion-mcp-server"],
-    verified: true,
-    envKeys: [
-      {
-        key: "OPENAPI_MCP_HEADERS",
-        label: "Notion 凭据头（JSON）",
-        placeholder: '{"Authorization":"Bearer ntn_...","Notion-Version":"2022-06-28"}',
-      },
-    ],
-  },
-  {
-    id: "circleci",
-    name: "CircleCI",
-    description: "流水线查询与构建日志获取，需 CircleCI Personal API Token。",
-    icon: "circleci",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@circleci/mcp-server-circleci"],
-    verified: true,
-    envKeys: [{ key: "CIRCLECI_TOKEN", label: "CircleCI Token", placeholder: "个人 API Token" }],
-  },
-  {
-    id: "azure",
-    name: "Azure",
-    description: "Azure 官方 MCP，覆盖订阅、资源、AKS 等查询，需 Service Principal 三元组。",
-    icon: "azure",
-    transport: "stdio",
-    command: "npx",
-    args: ["-y", "@azure/mcp"],
-    verified: true,
-    envKeys: [
-      { key: "AZURE_TENANT_ID", label: "Tenant ID", placeholder: "目录（租户）ID" },
-      { key: "AZURE_CLIENT_ID", label: "Client ID", placeholder: "应用（客户端）ID" },
-      { key: "AZURE_CLIENT_SECRET", label: "Client Secret", placeholder: "客户端密钥" },
-    ],
-  },
-];
-
-function marketIcon(icon: McpMarketIcon | string) {
-  switch (icon) {
-    case "memory":
-      return <Brain className="size-4" />;
-    case "filesystem":
-      return <FolderOpen className="size-4" />;
-    case "everything":
-      return <Sparkles className="size-4" />;
-    case "thinking":
-      return <Lightbulb className="size-4" />;
-    case "playwright":
-    case "puppeteer":
-      return <Monitor className="size-4" />;
-    case "devtools":
-      return <Compass className="size-4" />;
-    case "firecrawl":
-      return <Flame className="size-4" />;
-    case "search":
-      return <Search className="size-4" />;
-    case "notion":
-      return <FileText className="size-4" />;
-    case "github":
-      return <GitBranch className="size-4" />;
-    case "slack":
-      return <MessageSquare className="size-4" />;
-    case "gitlab":
-      return <GitMerge className="size-4" />;
-    case "azure":
-      return <Cloud className="size-4" />;
-    case "circleci":
-      return <CircleDot className="size-4" />;
-    default:
-      return <Store className="size-4" />;
-  }
-}
-
 // ─── 主组件 ──────────────────────────────────────────────────────────
 
 export default function BrainMcpPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<MCPTab>("local");
   const [servers, setServers] = useState<McpServer[]>([]);
   const [instances, setInstances] = useState<McpInstance[]>([]);
   const [loading, setLoading] = useState(true);
@@ -595,9 +230,6 @@ export default function BrainMcpPage() {
   const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [showMarketDialog, setShowMarketDialog] = useState(false);
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const addMenuRef = useRef<HTMLDivElement>(null);
   // 一键巡检（Q2 打通 MCP 健康巡检）
   const [healthChecking, setHealthChecking] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
@@ -607,18 +239,6 @@ export default function BrainMcpPage() {
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [editLoading, setEditLoading] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
-
-  // 点击「添加」下拉外部时关闭菜单
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
-        setAddMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [addMenuOpen]);
 
   // 将接口响应写入组件状态（仅在异步回调 / 事件处理器内调用，避免 effect 内同步 setState）
   const applyServersPayload = useCallback((json: McpListPayload) => {
@@ -848,24 +468,14 @@ export default function BrainMcpPage() {
     }
   };
 
-  const onAdded = useCallback(async () => {
+  // 注册成功 → 刷新列表 + 自动探测（安装即验证；后端已同步清空对话工具清单缓存，
+  // 智能体新对话即可调用该 Server 的工具）
+  const onAdded = async (name?: string) => {
     setShowAddDialog(false);
-    setAddMenuOpen(false);
-    await refreshServers();
-  }, [refreshServers]);
-
-  const onMarketAdded = useCallback(async () => {
-    setShowMarketDialog(false);
-    setAddMenuOpen(false);
-    await refreshServers();
-  }, [refreshServers]);
-
-  // 本地 = stdio；云端 = sse / streamableHttp（真实后端按 transport 过滤）
-  const localServers = servers.filter((s) => s.transport === "stdio");
-  const cloudServers = servers.filter(
-    (s) => s.transport === "sse" || s.transport === "streamableHttp",
-  );
-  const visibleServers = tab === "local" ? localServers : cloudServers;
+    setRefreshing(true);
+    await fetchServers();
+    if (name) void handleProbe(name);
+  };
 
   // ─── 渲染 ──────────────────────────────────────────────────────────
 
@@ -873,8 +483,8 @@ export default function BrainMcpPage() {
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
-          title="MCP"
-          description="接入与管理 MCP Servers，为智能体提供工具能力；本地 stdio 或云端 SSE / Streamable HTTP 均可添加。"
+          title="MCP 接入"
+          description="注册本地 MCP Server（stdio），为智能体对话扩展工具能力；注册成功自动探测，新对话中即可直接调用。"
           actions={
             <div className="flex items-center gap-2">
               <button
@@ -897,7 +507,7 @@ export default function BrainMcpPage() {
                 className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
                 title="返回连接器"
               >
-                <ArrowLeft className="size-3.5" />
+                <Compass className="size-3.5" />
                 返回连接器
               </button>
             </div>
@@ -948,42 +558,6 @@ export default function BrainMcpPage() {
           </div>
         )}
 
-        {/* 本地 / 云端 Tab */}
-        <div className="inline-flex items-center gap-1 rounded-lg bg-accent/40 p-1">
-          <button
-            type="button"
-            onClick={() => setTab("local")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              tab === "local"
-                ? "bg-background text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Cable className="size-3.5" />
-            本地
-            <span className="rounded bg-accent/60 px-1 py-0.5 text-[10px] text-muted-foreground">
-              {localServers.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("cloud")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              tab === "cloud"
-                ? "bg-background text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Globe className="size-3.5" />
-            云端
-            <span className="rounded bg-accent/60 px-1 py-0.5 text-[10px] text-muted-foreground">
-              {cloudServers.length}
-            </span>
-          </button>
-        </div>
-
         {/* MCP Servers 管理 卡片 */}
         <section className="rounded-lg border border-border/60 bg-card/40">
           {/* 卡片头部 */}
@@ -991,49 +565,19 @@ export default function BrainMcpPage() {
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-foreground">MCP Servers 管理</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                管理您已添加的 MCP 服务器，可启用、配置或添加新的工具能力。
+                注册即自动启动并接入智能体对话；仅支持 stdio 本地 Server，凭据仅注入子进程环境变量。
               </p>
             </div>
 
-            <div className="relative shrink-0" ref={addMenuRef}>
-              <button
-                type="button"
-                onClick={() => setAddMenuOpen((v) => !v)}
-                className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-                title="添加 MCP Server（从市场添加 / 手动配置）"
-              >
-                <Plus className="size-3.5" />
-                添加
-                <ChevronDown className={cn("size-3.5 transition-transform", addMenuOpen && "rotate-180")} />
-              </button>
-
-              {addMenuOpen && (
-                <div className="bg-card absolute right-0 top-full z-30 mt-1.5 w-40 overflow-hidden rounded-lg border border-border/60 p-1 shadow-lg">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      setShowMarketDialog(true);
-                    }}
-                    className="hover:bg-accent text-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors"
-                  >
-                    <Store className="size-3.5 text-brand" />
-                    从市场添加
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      setShowAddDialog(true);
-                    }}
-                    className="hover:bg-accent text-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors"
-                  >
-                    <PenLine className="size-3.5 text-muted-foreground" />
-                    手动配置
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddDialog(true)}
+              className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+              title="注册 MCP Server（stdio，注册后自动启动并可在对话中调用）"
+            >
+              <Plus className="size-3.5" />
+              添加 Server
+            </button>
           </div>
 
           {/* 卡片内容区 */}
@@ -1051,11 +595,11 @@ export default function BrainMcpPage() {
                   <p className="mt-1 text-xs text-muted-foreground">{errorMsg}</p>
                 </div>
               </div>
-            ) : visibleServers.length === 0 ? (
-              <McpEmptyState scope={tab} />
+            ) : servers.length === 0 ? (
+              <McpEmptyState />
             ) : (
               <McpServerList
-                servers={visibleServers}
+                servers={servers}
                 probeResults={probeResults}
                 probing={probing}
                 deleting={deleting}
@@ -1066,8 +610,8 @@ export default function BrainMcpPage() {
               />
             )}
 
-            {/* 运行中实例（本地 Tab 且存在实例时） */}
-            {tab === "local" && !loading && !gatewayDown && !errorMsg && instances.length > 0 && (
+            {/* 运行中实例 */}
+            {!loading && !gatewayDown && !errorMsg && instances.length > 0 && (
               <div className="mt-6 space-y-3 border-t border-border/40 pt-5">
                 <div className="flex items-center gap-2">
                   <Activity className="size-4 text-brand" />
@@ -1100,19 +644,8 @@ export default function BrainMcpPage() {
         </section>
       </div>
 
-      {/* 手动配置弹窗 */}
-      {showAddDialog && (
-        <AddMcpServerDialog onClose={() => setShowAddDialog(false)} onAdded={onAdded} />
-      )}
-
-      {/* 市场添加弹窗 */}
-      {showMarketDialog && (
-        <McpMarketplaceDialog
-          onClose={() => setShowMarketDialog(false)}
-          onAdded={onMarketAdded}
-          existingNames={servers.map((s) => s.name)}
-        />
-      )}
+      {/* 添加弹窗 */}
+      {showAddDialog && <AddMcpServerDialog onClose={() => setShowAddDialog(false)} onAdded={onAdded} />}
 
       {/* Server 详情弹窗（卡片【查】） */}
       {viewing && (
@@ -1140,17 +673,14 @@ export default function BrainMcpPage() {
 
 // ─── 空状态（示意图 + 什么是 MCP Servers?）─────────────────────────────
 
-function McpEmptyState({ scope }: { scope: MCPTab }) {
+function McpEmptyState() {
   return (
     <div className="flex flex-col items-center px-4 py-10 text-center">
       <McpDiagram />
-      <h3 className="mt-6 text-lg font-semibold text-foreground">
-        {scope === "local" ? "什么是 MCP Servers?" : "暂无云端 MCP 服务"}
-      </h3>
+      <h3 className="mt-6 text-lg font-semibold text-foreground">什么是 MCP Servers?</h3>
       <p className="mt-2 max-w-xl text-center text-xs leading-relaxed text-muted-foreground">
-        {scope === "local"
-          ? "Model Context Protocol（MCP）允许大语言模型访问自定义工具和服务。MCP Servers 是支持该协议的服务，提供工具和功能来扩展智能体的能力。添加后，智能体会自动调用合适的工具完成任务。"
-          : "云端 MCP 服务以 SSE / Streamable HTTP 方式接入。点击右上角「添加」，粘贴云端 Server 的 JSON 配置即可注册并立即使用。"}
+        Model Context Protocol（MCP）允许大语言模型访问自定义工具和服务。点击右上角「添加
+        Server」，填写启动命令即可注册：注册后自动启动、自动探测能力，智能体在对话中即可直接调用其工具。
       </p>
     </div>
   );
@@ -1218,6 +748,7 @@ function McpServerList({
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {servers.map((srv) => {
         const probe = probeResults[srv.name];
+        const isLegacyCloud = srv.transport !== "stdio";
         return (
           <div key={srv.name} className="space-y-3 rounded-lg border border-border bg-accent/20 p-4">
             <div className="flex items-start justify-between gap-2">
@@ -1232,12 +763,12 @@ function McpServerList({
                       {transportIcon(srv.transport)}
                       {transportLabel(srv.transport)}
                     </span>
-                    {srv.transport !== "stdio" && (
+                    {isLegacyCloud && (
                       <span className="rounded bg-warning/10 px-1 py-0.5 text-[10px] text-warning">
-                        仅注册 · 暂不支持执行
+                        已停用接入 · 仅可删除
                       </span>
                     )}
-                    {srv.autoStart && (
+                    {srv.autoStart && !isLegacyCloud && (
                       <span className="rounded bg-brand/10 px-1 py-0.5 text-[10px] text-brand">自动启动</span>
                     )}
                   </div>
@@ -1263,7 +794,7 @@ function McpServerList({
                   )}
                 </p>
               )}
-              {(srv.transport === "sse" || srv.transport === "streamableHttp") && srv.url && (
+              {isLegacyCloud && srv.url && (
                 <p className="truncate">
                   <span className="text-muted-foreground/60">URL：</span>
                   <code className="text-foreground/80">{srv.url}</code>
@@ -1322,13 +853,15 @@ function McpServerList({
                 <Eye className="size-3" />
                 详情
               </button>
-              <button
-                onClick={() => onEdit(srv.name)}
-                className="flex h-7 items-center gap-1 rounded-md bg-brand/10 px-2.5 text-[11px] font-medium text-brand transition-colors hover:bg-brand/20"
-              >
-                <Pencil className="size-3" />
-                编辑
-              </button>
+              {!isLegacyCloud && (
+                <button
+                  onClick={() => onEdit(srv.name)}
+                  className="flex h-7 items-center gap-1 rounded-md bg-brand/10 px-2.5 text-[11px] font-medium text-brand transition-colors hover:bg-brand/20"
+                >
+                  <Pencil className="size-3" />
+                  编辑
+                </button>
+              )}
               <button
                 onClick={() => onProbe(srv.name)}
                 disabled={probing === srv.name}
@@ -1416,81 +949,79 @@ function McpInstanceCard({
   );
 }
 
-// ─── 手动配置弹窗（JSON 编辑器，参照图1）────────────────────────────────
+// ─── 添加弹窗（极简表单：注册即用，不再提供 JSON 编辑器与市场预设）──────
 
 function AddMcpServerDialog({
   onClose,
   onAdded,
 }: {
   onClose: () => void;
-  onAdded: () => Promise<void>;
+  onAdded: (name?: string) => Promise<void>;
 }) {
-  const [raw, setRaw] = useState(MANUAL_EXAMPLE);
+  const [name, setName] = useState("");
+  const [command, setCommand] = useState("");
+  const [argsText, setArgsText] = useState("");
+  const [envRows, setEnvRows] = useState<Array<{ key: string; value: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [parseError, setParseError] = useState<string | null>(null);
-  const taRef = useRef<HTMLTextAreaElement>(null);
-  const gutterRef = useRef<HTMLDivElement>(null);
-
-  const onEditorScroll = () => {
-    if (taRef.current && gutterRef.current) {
-      gutterRef.current.scrollTop = taRef.current.scrollTop;
-    }
-  };
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
-    setParseError(null);
-    let parsed: ParsedServer[];
-    try {
-      parsed = parseConfigJson(raw);
-    } catch (err) {
-      setParseError(err instanceof Error ? err.message : "配置解析失败");
+    setFormError(null);
+    const trimmedName = name.trim();
+    const trimmedCommand = command.trim();
+    if (!trimmedName) {
+      setFormError("请填写 Server 名称");
       return;
     }
-
-    if (parsed.length === 0) {
-      setParseError("未解析到任何 Server 配置");
+    if (!trimmedCommand) {
+      setFormError("请填写启动命令（如 npx / uvx / node）");
       return;
+    }
+    const args = argsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const envEntries: Record<string, string> = {};
+    for (const row of envRows) {
+      const k = row.key.trim();
+      if (!k) {
+        setFormError("凭据存在未填写的名称");
+        return;
+      }
+      if (k in envEntries) {
+        setFormError(`凭据名称重复：${k}`);
+        return;
+      }
+      if (row.value.trim() !== "") envEntries[k] = row.value.trim();
     }
 
     setSubmitting(true);
     try {
-      let addedCount = 0;
-      for (const server of parsed) {
-        if (!server.name.trim()) continue;
-        const res = await fetchWithWorkspace("/api/openclaw/mcp", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: server.name.trim(),
-            transport: server.transport,
-            command: server.command,
-            args: server.args,
-            url: server.url,
-            autoStart: server.autoStart,
-          }),
-        });
-        const json = await res.json();
-        if (!res.ok || !json.ok) {
-          toast.error(json.error?.message ?? `添加「${server.name}」失败`);
-          continue;
-        }
-        addedCount += 1;
+      const res = await fetchWithWorkspace("/api/openclaw/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          transport: "stdio",
+          command: trimmedCommand,
+          args: args.length > 0 ? args : undefined,
+          env: Object.keys(envEntries).length > 0 ? envEntries : undefined,
+          autoStart: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `添加「${trimmedName}」失败`);
+        return;
       }
-
-      if (addedCount > 0) {
-        toast.success(`已添加 ${addedCount} 个 MCP Server`);
-        await onAdded();
-      } else {
-        toast.error("未能添加任何 MCP Server");
-      }
+      toast.success(`已注册「${trimmedName}」，智能体新对话中即可调用其工具`);
+      await onAdded(trimmedName);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "注册请求失败");
     } finally {
       setSubmitting(false);
     }
   };
-
-  const lineCount = raw.split("\n").length;
 
   return (
     <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
@@ -1501,10 +1032,15 @@ function AddMcpServerDialog({
         disabled={submitting}
         className="absolute inset-0 cursor-default"
       />
-      <div className="bg-card relative z-10 w-full max-w-2xl overflow-hidden rounded-lg border border-border/60 shadow-lg">
+      <div className="bg-card relative z-10 w-full max-w-xl overflow-hidden rounded-lg border border-border/60 shadow-lg">
         {/* 头部 */}
         <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
-          <h2 className="text-sm font-semibold text-foreground">手动配置</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">添加 MCP Server</h2>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              注册后自动启动并接入智能体对话，无需其他配置
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -1516,46 +1052,124 @@ function AddMcpServerDialog({
           </button>
         </div>
 
-        {/* 描述 */}
-        <div className="px-5 pt-4">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            请从 MCP Servers 的介绍页面复制配置 JSON（优先使用 NPX 或 UVX 配置），并粘贴到输入框中。
-          </p>
-          {parseError && (
-            <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+        {/* 表单 */}
+        <div className="space-y-4 px-5 py-4">
+          {formError && (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
               <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-              <p className="text-xs text-destructive">{parseError}</p>
+              <p className="text-xs text-destructive">{formError}</p>
             </div>
           )}
-        </div>
 
-        {/* JSON 编辑器 */}
-        <div className="px-5 py-4">
-          <div className="overflow-hidden rounded-lg border border-border/60 bg-foreground/5">
-            <div className="bg-foreground/5 border-b border-border/40 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-              JSON 配置
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-add-name">
+                Server 名称
+              </label>
+              <input
+                id="mcp-add-name"
+                type="text"
+                autoComplete="off"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={submitting}
+                placeholder="如 customer-tools"
+                className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
+              />
             </div>
-            <div className="flex">
-              <div
-                ref={gutterRef}
-                aria-hidden
-                className="select-none overflow-hidden border-r border-border/40 bg-foreground/5 py-3 text-right font-mono text-[11px] leading-[1.7] text-muted-foreground/40"
+            <div>
+              <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-add-command">
+                启动命令
+              </label>
+              <input
+                id="mcp-add-command"
+                type="text"
+                autoComplete="off"
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+                disabled={submitting}
+                placeholder="npx / uvx / node …"
+                className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-add-args">
+              启动参数（每行一个，可选）
+            </label>
+            <textarea
+              id="mcp-add-args"
+              value={argsText}
+              onChange={(e) => setArgsText(e.target.value)}
+              disabled={submitting}
+              rows={3}
+              spellCheck={false}
+              placeholder={"-y\n@modelcontextprotocol/server-xxx"}
+              className="border-border/60 bg-foreground/5 mt-1.5 w-full resize-none rounded-lg border px-3 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-medium text-foreground">凭据（可选）</label>
+              <button
+                type="button"
+                onClick={() => setEnvRows((prev) => [...prev, { key: "", value: "" }])}
+                disabled={submitting}
+                className="text-brand inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-brand/10 disabled:opacity-50"
               >
-                {Array.from({ length: lineCount }, (_, i) => (
-                  <div key={i} className="px-2.5">
-                    {i + 1}
+                <Plus className="size-3" />
+                添加凭据
+              </button>
+            </div>
+            {envRows.length === 0 ? (
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                无需凭据的 Server 可跳过；凭据仅注入子进程环境变量，不会入日志或返回值。
+              </p>
+            ) : (
+              <div className="mt-1.5 space-y-2">
+                {envRows.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={row.key}
+                      onChange={(e) =>
+                        setEnvRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)),
+                        )
+                      }
+                      disabled={submitting}
+                      placeholder="API_KEY"
+                      className="border-border/60 bg-foreground/5 w-2/5 shrink-0 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                    />
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={row.value}
+                      onChange={(e) =>
+                        setEnvRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
+                        )
+                      }
+                      disabled={submitting}
+                      placeholder="凭据值"
+                      className="border-border/60 bg-foreground/5 min-w-0 flex-1 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEnvRows((prev) => prev.filter((_, i) => i !== idx))}
+                      disabled={submitting}
+                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
+                      title="删除该凭据"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
-              <textarea
-                ref={taRef}
-                value={raw}
-                onChange={(e) => setRaw(e.target.value)}
-                onScroll={onEditorScroll}
-                spellCheck={false}
-                className="h-64 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[11px] leading-[1.7] text-foreground/90 outline-none placeholder:text-muted-foreground/40"
-              />
-            </div>
+            )}
           </div>
         </div>
 
@@ -1563,7 +1177,7 @@ function AddMcpServerDialog({
         <div className="bg-accent/10 flex items-center justify-between gap-3 border-t border-border/40 px-5 py-3">
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <AlertTriangle className="size-3.5 text-warning" />
-            配置前请确认来源，甄别风险
+            请确认 Server 来源可信；删除类破坏性工具在对话中默认拦截
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -1581,256 +1195,10 @@ function AddMcpServerDialog({
               className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
             >
               {submitting ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-              确认
+              注册
             </button>
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── 市场添加弹窗（MCP Marketplace，参照图1）────────────────────────────
-
-function McpMarketplaceDialog({
-  onClose,
-  onAdded,
-  existingNames,
-}: {
-  onClose: () => void;
-  onAdded: () => Promise<void>;
-  existingNames: string[];
-}) {
-  const [query, setQuery] = useState("");
-  const [addingId, setAddingId] = useState<string | null>(null);
-  const [credentialItem, setCredentialItem] = useState<McpMarketItem | null>(null);
-  const [envValues, setEnvValues] = useState<Record<string, string>>({});
-
-  const filtered = MCP_MARKET_ITEMS.filter(
-    (item) =>
-      item.name.toLowerCase().includes(query.trim().toLowerCase()) ||
-      item.description.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-
-  const handleAdd = async (item: McpMarketItem, env?: Record<string, string>): Promise<boolean> => {
-    setAddingId(item.id);
-    try {
-      const body: Record<string, unknown> = {
-        name: item.name,
-        transport: item.transport,
-        command: item.command,
-        args: item.args,
-        url: item.url,
-        autoStart: true,
-      };
-      const envEntries = Object.fromEntries(
-        Object.entries(env ?? {}).filter(([, v]) => v.trim() !== ""),
-      );
-      if (Object.keys(envEntries).length > 0) body.env = envEntries;
-      const res = await fetchWithWorkspace("/api/openclaw/mcp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        const errMsg =
-          json.error?.message ??
-          (typeof json.message === "string" && json.message ? json.message : undefined) ??
-          (typeof json.error === "string" ? json.error : undefined) ??
-          `添加「${item.name}」失败`;
-        toast.error(errMsg);
-        return false;
-      }
-      toast.success(`已添加 MCP Server「${item.name}」`);
-      await onAdded();
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "添加请求失败");
-      return false;
-    } finally {
-      setAddingId(null);
-    }
-  };
-
-  const handleCredentialConfirm = async () => {
-    if (!credentialItem) return;
-    const env: Record<string, string> = {};
-    for (const ek of credentialItem.envKeys ?? []) {
-      const v = (envValues[ek.key] ?? "").trim();
-      if (v) env[ek.key] = v;
-    }
-    const ok = await handleAdd(credentialItem, env);
-    if (ok) {
-      setCredentialItem(null);
-      setEnvValues({});
-    }
-  };
-
-  return (
-    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-      <button
-        type="button"
-        aria-label="关闭"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-      <div className="bg-card relative z-10 flex h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border/60 shadow-lg">
-        {/* 头部 */}
-        <div className="flex items-center justify-between border-b border-border/40 px-5 py-4">
-          <h2 className="text-sm font-semibold text-foreground">MCP Marketplace</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md p-1 transition-colors"
-            title="关闭"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* 搜索 */}
-        <div className="px-5 pt-4">
-          <div className="border-border/60 bg-foreground/5 flex items-center gap-2 rounded-lg border px-3 py-2">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索"
-              className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
-            />
-          </div>
-        </div>
-
-        {/* 凭据录入（需凭据条目先录入 Key 再注册） */}
-        {credentialItem ? (
-          <div className="flex flex-1 flex-col overflow-y-auto px-5 py-4">
-            <div className="flex items-center gap-2">
-              <span className="bg-accent/60 border-border/40 flex size-8 shrink-0 items-center justify-center rounded-md border text-muted-foreground">
-                {marketIcon(credentialItem.icon)}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-foreground">
-                  {credentialItem.name}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <Key className="size-2.5" />
-                  注册前录入凭据，将随注册写入环境变量
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 space-y-3">
-              {(credentialItem.envKeys ?? []).map((ek) => (
-                <div key={ek.key}>
-                  <label
-                    className="text-[11px] font-medium text-foreground"
-                    htmlFor={`mkt-env-${ek.key}`}
-                  >
-                    {ek.label}
-                  </label>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground/80">{ek.key}</p>
-                  <input
-                    id={`mkt-env-${ek.key}`}
-                    type="password"
-                    autoComplete="off"
-                    value={envValues[ek.key] ?? ""}
-                    onChange={(e) =>
-                      setEnvValues((prev) => ({ ...prev, [ek.key]: e.target.value }))
-                    }
-                    placeholder={ek.placeholder ?? ""}
-                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50"
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="mt-auto flex justify-end gap-2 pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setCredentialItem(null);
-                  setEnvValues({});
-                }}
-                disabled={addingId === credentialItem.id}
-                className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-8 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={handleCredentialConfirm}
-                disabled={addingId === credentialItem.id}
-                className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                {addingId === credentialItem.id ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Plus className="size-3.5" />
-                )}
-                注册
-              </button>
-            </div>
-          </div>
-        ) : (
-        <div className="mt-3 flex-1 overflow-y-auto px-3 pb-3">
-          {filtered.length === 0 ? (
-            <p className="px-3 py-10 text-center text-xs text-muted-foreground">
-              未找到匹配的 MCP Server
-            </p>
-          ) : (
-            filtered.map((item) => {
-              const isAdded = existingNames.includes(item.name);
-              const isAdding = addingId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent/30"
-                >
-                  <span className="bg-accent/60 border-border/40 ml-1 flex size-8 shrink-0 items-center justify-center rounded-md border text-muted-foreground">
-                    {marketIcon(item.icon)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-xs font-semibold text-foreground">{item.name}</p>
-                      {item.verified && (
-                        <CheckCircle2 className="size-3 text-success" aria-label="已验证" />
-                      )}
-                      <span className="flex items-center gap-0.5 rounded bg-accent/60 px-1 py-0.5 text-[9px] text-muted-foreground">
-                        <Cable className="size-2.5" />
-                        Local
-                      </span>
-                    </div>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                      {item.description}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      item.envKeys?.length ? setCredentialItem(item) : handleAdd(item)
-                    }
-                    disabled={isAdded || isAdding}
-                    className={cn(
-                      "mr-1 flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors",
-                      isAdded
-                        ? "border-border/40 text-muted-foreground/40"
-                        : "border-border/60 text-foreground hover:bg-accent",
-                    )}
-                    title={isAdded ? `「${item.name}」已添加` : "添加"}
-                  >
-                    {isAdding ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : isAdded ? (
-                      <CheckCircle2 className="size-3.5 text-success" />
-                    ) : (
-                      <Plus className="size-3.5" />
-                    )}
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-        )}
       </div>
     </div>
   );
@@ -1969,29 +1337,6 @@ function McpServerDetailDialog({
                 )}
               </section>
 
-              {/* 工具过滤 */}
-              {(server.includeTools?.length ?? 0) > 0 || (server.excludeTools?.length ?? 0) > 0 ? (
-                <section className="space-y-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-                    工具过滤
-                  </p>
-                  <div className="space-y-1 text-xs">
-                    {(server.includeTools?.length ?? 0) > 0 && (
-                      <p className="break-all">
-                        <span className="text-muted-foreground/70">仅包含：</span>
-                        <code className="text-foreground/90">{server.includeTools?.join(", ")}</code>
-                      </p>
-                    )}
-                    {(server.excludeTools?.length ?? 0) > 0 && (
-                      <p className="break-all">
-                        <span className="text-muted-foreground/70">排除：</span>
-                        <code className="text-foreground/90">{server.excludeTools?.join(", ")}</code>
-                      </p>
-                    )}
-                  </div>
-                </section>
-              ) : null}
-
               {/* 错误信息 */}
               {server.error && (
                 <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
@@ -2018,7 +1363,7 @@ function McpServerDetailDialog({
   );
 }
 
-// ─── Server 编辑弹窗（卡片【改】，提交 PATCH）─────────────────────────
+// ─── Server 编辑弹窗（卡片【改】，stdio 专用，提交 PATCH）──────────────
 
 function McpServerEditDialog({
   server,
@@ -2033,36 +1378,18 @@ function McpServerEditDialog({
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const [transport, setTransport] = useState<MCPTransport>(server.transport ?? "stdio");
   const [command, setCommand] = useState(server.command ?? "");
   const [argsText, setArgsText] = useState((server.args ?? []).join("\n"));
-  const [url, setUrl] = useState(server.url ?? "");
   const [envRows, setEnvRows] = useState<Array<{ key: string; value: string }>>(
     Object.entries(server.env ?? {}).map(([key, value]) => ({ key, value })),
   );
-  const [includeTools, setIncludeTools] = useState((server.includeTools ?? []).join(", "));
-  const [excludeTools, setExcludeTools] = useState((server.excludeTools ?? []).join(", "));
-  const [autoStart, setAutoStart] = useState(server.autoStart ?? false);
   const [formError, setFormError] = useState<string | null>(null);
-
-  const isStdio = transport === "stdio";
-
-  const parseList = (raw: string) =>
-    raw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
 
   const handleConfirm = async () => {
     setFormError(null);
     const trimmedCommand = command.trim();
-    const trimmedUrl = url.trim();
-    if (isStdio && !trimmedCommand) {
-      setFormError("stdio 传输需要填写启动命令");
-      return;
-    }
-    if (!isStdio && !trimmedUrl) {
-      setFormError("SSE / Streamable HTTP 传输需要填写 URL");
+    if (!trimmedCommand) {
+      setFormError("请填写启动命令");
       return;
     }
     const args = argsText
@@ -2073,28 +1400,19 @@ function McpServerEditDialog({
     for (const row of envRows) {
       const k = row.key.trim();
       if (!k) {
-        setFormError("环境变量存在未填写的 Key");
+        setFormError("凭据存在未填写的名称");
         return;
       }
       if (k in envEntries) {
-        setFormError(`环境变量 Key 重复：${k}`);
+        setFormError(`凭据名称重复：${k}`);
         return;
       }
       if (row.value.trim() !== "") envEntries[k] = row.value.trim();
     }
 
     // env 始终整体提交（空对象 = 清空全部），后端 PATCH 以 body.env 是否存在决定是否替换
-    const body: Record<string, unknown> = { transport, env: envEntries, autoStart };
-    if (isStdio) {
-      body.command = trimmedCommand;
-      if (args.length > 0) body.args = args;
-    } else {
-      body.url = trimmedUrl;
-    }
-    const inc = parseList(includeTools);
-    if (inc.length > 0) body.includeTools = inc;
-    const exc = parseList(excludeTools);
-    if (exc.length > 0) body.excludeTools = exc;
+    const body: Record<string, unknown> = { transport: "stdio", command: trimmedCommand, env: envEntries };
+    if (args.length > 0) body.args = args;
     await onSave(body);
   };
 
@@ -2143,80 +1461,44 @@ function McpServerEditDialog({
                 </div>
               )}
 
-              {/* 传输方式 */}
+              {/* 启动命令 */}
               <div>
-                <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-transport">
-                  传输方式
+                <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-command">
+                  启动命令
                 </label>
-                <select
-                  id="mcp-edit-transport"
-                  value={transport}
-                  onChange={(e) => setTransport(e.target.value as MCPTransport)}
+                <input
+                  id="mcp-edit-command"
+                  type="text"
+                  autoComplete="off"
+                  value={command}
+                  onChange={(e) => setCommand(e.target.value)}
                   disabled={saving}
-                  className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-50"
-                >
-                  <option value="stdio">stdio（本地进程）</option>
-                  <option value="sse">sse（云端）</option>
-                  <option value="streamableHttp">streamableHttp（云端）</option>
-                </select>
+                  placeholder="npx / uvx / node …"
+                  className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
+                />
               </div>
 
-              {/* 连接参数 */}
-              {isStdio ? (
-                <>
-                  <div>
-                    <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-command">
-                      启动命令
-                    </label>
-                    <input
-                      id="mcp-edit-command"
-                      type="text"
-                      autoComplete="off"
-                      value={command}
-                      onChange={(e) => setCommand(e.target.value)}
-                      disabled={saving}
-                      placeholder="npx / uvx / node …"
-                      className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-args">
-                      启动参数（每行一个）
-                    </label>
-                    <textarea
-                      id="mcp-edit-args"
-                      value={argsText}
-                      onChange={(e) => setArgsText(e.target.value)}
-                      disabled={saving}
-                      rows={3}
-                      spellCheck={false}
-                      placeholder={"-y\n@modelcontextprotocol/server-xxx"}
-                      className="border-border/60 bg-foreground/5 mt-1.5 w-full resize-none rounded-lg border px-3 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-url">
-                    服务地址 URL
-                  </label>
-                  <input
-                    id="mcp-edit-url"
-                    type="text"
-                    autoComplete="off"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    disabled={saving}
-                    placeholder="https://example.com/mcp"
-                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-brand/50 disabled:opacity-50"
-                  />
-                </div>
-              )}
+              {/* 启动参数 */}
+              <div>
+                <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-args">
+                  启动参数（每行一个）
+                </label>
+                <textarea
+                  id="mcp-edit-args"
+                  value={argsText}
+                  onChange={(e) => setArgsText(e.target.value)}
+                  disabled={saving}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder={"-y\n@modelcontextprotocol/server-xxx"}
+                  className="border-border/60 bg-foreground/5 mt-1.5 w-full resize-none rounded-lg border px-3 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
+                />
+              </div>
 
-              {/* 环境变量 */}
+              {/* 凭据 */}
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-medium text-foreground">环境变量</label>
+                  <label className="text-[11px] font-medium text-foreground">凭据（环境变量）</label>
                   <button
                     type="button"
                     onClick={() => setEnvRows((prev) => [...prev, { key: "", value: "" }])}
@@ -2224,11 +1506,11 @@ function McpServerEditDialog({
                     className="text-brand inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-brand/10 disabled:opacity-50"
                   >
                     <Plus className="size-3" />
-                    添加变量
+                    添加凭据
                   </button>
                 </div>
                 {envRows.length === 0 ? (
-                  <p className="mt-1.5 text-[11px] text-muted-foreground">未配置环境变量</p>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">未配置凭据</p>
                 ) : (
                   <div className="mt-1.5 space-y-2">
                     {envRows.map((row, idx) => (
@@ -2243,7 +1525,7 @@ function McpServerEditDialog({
                             )
                           }
                           disabled={saving}
-                          placeholder="KEY"
+                          placeholder="API_KEY"
                           className="border-border/60 bg-foreground/5 w-2/5 shrink-0 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
                         />
                         <input
@@ -2256,7 +1538,7 @@ function McpServerEditDialog({
                             )
                           }
                           disabled={saving}
-                          placeholder="VALUE"
+                          placeholder="凭据值"
                           className="border-border/60 bg-foreground/5 min-w-0 flex-1 rounded-lg border px-2.5 py-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
                         />
                         <button
@@ -2264,7 +1546,7 @@ function McpServerEditDialog({
                           onClick={() => setEnvRows((prev) => prev.filter((_, i) => i !== idx))}
                           disabled={saving}
                           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
-                          title="删除该变量"
+                          title="删除该凭据"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -2273,55 +1555,9 @@ function McpServerEditDialog({
                   </div>
                 )}
                 <p className="mt-1.5 text-[10px] text-muted-foreground/70">
-                  保存时按当前列表整体替换服务端环境变量；留空的 VALUE 会被忽略。
+                  保存时按当前列表整体替换服务端凭据；留空的值会被忽略。
                 </p>
               </div>
-
-              {/* 工具过滤 */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-include">
-                    仅包含工具（逗号分隔）
-                  </label>
-                  <input
-                    id="mcp-edit-include"
-                    type="text"
-                    autoComplete="off"
-                    value={includeTools}
-                    onChange={(e) => setIncludeTools(e.target.value)}
-                    disabled={saving}
-                    placeholder="tool_a, tool_b"
-                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-2.5 py-2 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium text-foreground" htmlFor="mcp-edit-exclude">
-                    排除工具（逗号分隔）
-                  </label>
-                  <input
-                    id="mcp-edit-exclude"
-                    type="text"
-                    autoComplete="off"
-                    value={excludeTools}
-                    onChange={(e) => setExcludeTools(e.target.value)}
-                    disabled={saving}
-                    placeholder="tool_x"
-                    className="border-border/60 bg-foreground/5 mt-1.5 w-full rounded-lg border px-2.5 py-2 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-brand/50 disabled:opacity-50"
-                  />
-                </div>
-              </div>
-
-              {/* 自动启动 */}
-              <label className="flex items-center gap-2 text-xs text-foreground">
-                <input
-                  type="checkbox"
-                  checked={autoStart}
-                  onChange={(e) => setAutoStart(e.target.checked)}
-                  disabled={saving}
-                  className="size-3.5"
-                />
-                网关启动时自动拉起该 Server
-              </label>
             </div>
 
             {/* 底部 */}

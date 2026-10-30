@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { ReactNode } from "react";
 import WorkspaceProvider from "./workspace-provider";
 import { safeAuth } from "@/lib/server/auth-safe";
+import { resolveHiddenNavRoutes } from "@/lib/server/restricted-page-access";
 
 /**
  * 开发环境认证绕过（仅 DEV_BYPASS_AUTH=true && NODE_ENV=development 时生效）
@@ -21,6 +22,10 @@ function isDevAuthBypassEnabled(): boolean {
 }
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
+  // 受限页面（销售工具机制）：按当前账户计算需隐藏的导航入口
+  // （dev bypass 无 session 时 fail-closed 全部隐藏；生产路径在下方 session 校验后再算一次）
+  const hiddenNavRoutes = await resolveHiddenNavRoutes();
+
   // 开发 bypass：跳过 session/用户/工作空间检查，直接渲染 children
   // workspaceId 由 buildWorkspaceContext 从 x-workspace-id header 解析
   if (isDevAuthBypassEnabled()) {
@@ -38,7 +43,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     } catch {
       // 忽略 DB 异常，保底渲染（与原行为一致）
     }
-    return <WorkspaceProvider workspaceId={devWorkspaceId}>{children}</WorkspaceProvider>;
+    return <WorkspaceProvider workspaceId={devWorkspaceId} hiddenNavRoutes={hiddenNavRoutes}>{children}</WorkspaceProvider>;
   }
 
   // 1. 检查 Session
@@ -69,5 +74,5 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     redirect("/onboarding");
   }
 
-  return <WorkspaceProvider workspaceId={member.workspaceId}>{children}</WorkspaceProvider>;
+  return <WorkspaceProvider workspaceId={member.workspaceId} hiddenNavRoutes={hiddenNavRoutes}>{children}</WorkspaceProvider>;
 }

@@ -11,34 +11,60 @@ import { ApiResponse } from "@/lib/server/api-response"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
+import type { ClawhubRepoSearchResult } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
   CLAWHUB_CATEGORY_PREFIX,
   installClawhubSkill,
+  installClawhubSkillFromRepo,
   uninstallClawhubSkill,
 } from "@/lib/server/clawhub-sync"
+import CLAWHUB_SKILL_META, {
+  clawhubCategoryLabel,
+} from "@/data/clawhub-skill-meta"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import * as fs from "node:fs/promises"
 
 /** 市场清单（GET）：Runtime 清单 join DB 安装状态，失败降级 DB 清单 */
 export async function handleClawhubList(workspaceId: string): Promise<Response> {
   const startedAt = Date.now()
 
+  // 仅 status=active 记入「已安装」：软删（inactive）记录的对话注入链路
+  // （P2 目录 / P1 挂载 / + 菜单 /api/skills/list）全部只认 active，
+  // 若此处不过滤，会把已卸载技能误报为已安装且无法重装（状态死锁）。
   const records = await prisma.skill.findMany({
-    where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
+    where: {
+      workspaceId,
+      category: { startsWith: CLAWHUB_CATEGORY_PREFIX },
+      status: "active",
+    },
     select: { id: true, name: true, description: true, status: true },
   })
   const recordMap = new Map(records.map((r) => [r.name, r]))
 
   try {
     const list = await createGatewayClient().listSkills()
-    const skills = list.skills
+    // Runtime 清单 + DB active 记录做 union：DB 是「已加入插件」的真源
+    // （对话注入只依赖 DB），runtime 清单波动不应让已加入插件从市场中消失。
+    const seen = new Set<string>()
+    const runtimeMapped = list.skills
       .filter((meta) => !meta.bundled && !meta.disabled && Boolean(meta.name))
       .map((meta) => {
+        seen.add(meta.name)
         const record = recordMap.get(meta.name)
+        // 中文文档层（clawhub-skill-meta）：与精选外部插件同款管理卡片的数据源
+        const docMeta = CLAWHUB_SKILL_META[meta.name]
         return {
           name: meta.name,
-          description: meta.description ?? "",
+          nameZh: docMeta?.nameZh ?? null,
+          // 中文说明优先级：人工文档 > DB 中文简介（同步时翻译）> Runtime 英文原文
+          description:
+            docMeta?.descZh ?? record?.description ?? meta.description ?? "",
           emoji: meta.emoji ?? null,
+          category: docMeta?.category ?? "other",
+          categoryZh: clawhubCategoryLabel(docMeta?.category),
+          usageZh: docMeta?.usageZh ?? [],
+          trigger: docMeta?.trigger ?? null,
           eligible: meta.eligible,
           source: meta.source ?? null,
           homepage: meta.homepage ?? null,
@@ -49,27 +75,68 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           skillId: record?.id ?? null,
         }
       })
+    // DB-only（runtime 清单缺项）：以 DB 记录 + 中文文档层渲染，仍显示为已加入
+    const dbOnlyMapped = records
+      .filter((r) => !seen.has(r.name))
+      .map((r) => {
+        const docMeta = CLAWHUB_SKILL_META[r.name]
+        return {
+          name: r.name,
+          nameZh: docMeta?.nameZh ?? null,
+          description: docMeta?.descZh ?? r.description,
+          emoji: null,
+          category: docMeta?.category ?? "other",
+          categoryZh: clawhubCategoryLabel(docMeta?.category),
+          usageZh: docMeta?.usageZh ?? [],
+          trigger: docMeta?.trigger ?? null,
+          eligible: true,
+          source: null,
+          homepage: null,
+          blockedByAllowlist: false,
+          missing: null,
+          installed: true,
+          installStatus: r.status,
+          skillId: r.id,
+        }
+      })
+    // 双视角去重：仓库直装物化后，同一插件可能同时以「DB slug 名（已加入）」和
+    // 「runtime frontmatter 名（未物化视角）」出现（如 ppt / ppt-generator）。
+    // runtime 条目若与某条已加入记录 description 全等且名字不同 → 判为同一插件，跳过。
+    const installedDescriptions = new Set(records.map((r) => r.description ?? ""))
     return ApiResponse.ok({
-      skills,
+      skills: [
+        ...runtimeMapped.filter(
+          (m) => !(m.installed === false && installedDescriptions.has(m.description))
+        ),
+        ...dbOnlyMapped,
+      ],
       degraded: false,
       durationMs: Date.now() - startedAt,
     })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     logger.warn(`[clawhub-market] Runtime 清单不可用，降级为 DB 清单: ${reason}`)
-    const skills = records.map((r) => ({
-      name: r.name,
-      description: r.description,
-      emoji: null,
-      eligible: true,
-      source: null,
-      homepage: null,
-      blockedByAllowlist: false,
-      missing: null,
-      installed: true,
-      installStatus: r.status,
-      skillId: r.id,
-    }))
+    const skills = records.map((r) => {
+      const docMeta = CLAWHUB_SKILL_META[r.name]
+      return {
+        name: r.name,
+        nameZh: docMeta?.nameZh ?? null,
+        description: docMeta?.descZh ?? r.description,
+        emoji: null,
+        category: docMeta?.category ?? "other",
+        categoryZh: clawhubCategoryLabel(docMeta?.category),
+        usageZh: docMeta?.usageZh ?? [],
+        trigger: docMeta?.trigger ?? null,
+        eligible: true,
+        source: null,
+        homepage: null,
+        blockedByAllowlist: false,
+        missing: null,
+        installed: true,
+        installStatus: r.status,
+        skillId: r.id,
+      }
+    })
     return ApiResponse.ok({
       skills,
       degraded: true,
@@ -79,11 +146,273 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
   }
 }
 
+/** 数字格式化：下载/安装量（1234 → 1.2k） */
+function formatCount(n: number | null | undefined): string | null {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
+  return String(n)
+}
+
+/**
+ * ClawHub 外接仓库搜索（GET /api/plugins/clawhub/search?q=）。
+ *
+ * 结果为仓库排名序（上游 score 排序，透传不重排），join 本地安装状态
+ * （slug = 本地技能名）与中文文档层（命中 clawhub-skill-meta 的插件显示中文简介）。
+ * 信任信息（official / trust 安全初审 / isSuspicious）原样透传——上游已做第一道
+ * 安全审查，本地不再重复审查，仅在 UI 呈现初审结论。
+ */
+export async function handleClawhubRepoSearch(
+  workspaceId: string,
+  query: string,
+  limit = 20
+): Promise<Response> {
+  const startedAt = Date.now()
+  const q = String(query ?? "").trim()
+  if (!q) {
+    return ApiResponse.error("缺少搜索关键词", 400)
+  }
+
+  // 本地已安装状态（含 inactive，用于把「已卸载可重装」状态带给前端）
+  const records = await prisma.skill.findMany({
+    where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
+    select: { id: true, name: true, description: true, status: true },
+  })
+  const recordMap = new Map(records.map((r) => [r.name, r]))
+
+  let results: ClawhubRepoSearchResult[]
+  try {
+    const raw = await createGatewayClient().searchClawhubSkills(q, { limit })
+    // 搜索路径与排名榜同源防御：上游偶发重复 slug，按首次出现去重保排名序
+    const seenSlugs = new Set<string>()
+    results = raw.filter((r) => {
+      if (!r.slug || seenSlugs.has(r.slug)) return false
+      seenSlugs.add(r.slug)
+      return true
+    })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    logger.warn(`[clawhub-market] 仓库搜索失败: ${reason}`)
+    return ApiResponse.error(`ClawHub 仓库搜索失败：${reason}`, 502)
+  }
+
+  const plugins = results.map((r, index) => {
+    const record = recordMap.get(r.slug)
+    const docMeta = CLAWHUB_SKILL_META[r.slug]
+    // 简介中文化优先级：人工中文文档 > 仓库原文（SKILL.md/summary 本身不翻译）
+    const categories = Array.isArray(r.categories)
+      ? r.categories
+          .map((c) => (typeof c === "string" ? c : (c?.name ?? c?.slug ?? "")))
+          .filter(Boolean)
+      : []
+    return {
+      slug: r.slug,
+      rank: index + 1,
+      ref: r.owner?.handle ? `@${r.owner.handle}/${r.slug}` : `@${r.slug}`,
+      summary: r.summary ?? "",
+      // 中文简介仅在人工文档命中时提供；动态仓库结果如实展示上游原文
+      descZh: docMeta?.descZh ?? null,
+      nameZh: docMeta?.nameZh ?? null,
+      icon: r.icon ?? null,
+      categories,
+      downloads: formatCount(r.downloads),
+      installs: formatCount(r.installs),
+      score: typeof r.score === "number" ? r.score : null,
+      featured: r.featured === true,
+      official: r.official === true,
+      ownerHandle: r.owner?.handle ?? null,
+      ownerName: r.owner?.displayName ?? r.owner?.handle ?? null,
+      updatedAt: typeof r.updatedAt === "number" ? new Date(r.updatedAt).toISOString() : null,
+      trust: r.trust ?? null,
+      isSuspicious: r.isSuspicious === true,
+      installability: r.trust?.installability ?? null,
+      canonicalUrl: r.canonicalUrl ?? null,
+      installed: Boolean(record && record.status === "active"),
+      skillId: record?.status === "active" ? record.id : null,
+      uninstallable: Boolean(record),
+    }
+  })
+
+  return ApiResponse.ok({
+    plugins,
+    query: q,
+    durationMs: Date.now() - startedAt,
+  })
+}
+
+/** ClawHub 公开仓库 API（clawhub.ai/plugins 同源数据），版本锁定 + 错误归一化（§12.6 范式） */
+const CLAWHUB_REPO_API = "https://clawhub.ai/api/v1/skills"
+const CLAWHUB_REPO_TIMEOUT_MS = 15000
+
+interface ClawhubRepoApiItem {
+  ownerHandle?: string
+  slug?: string
+  displayName?: string
+  summary?: string
+  topics?: string[] | null
+  stats?: { downloads?: number; installs?: number; stars?: number; versions?: number } | null
+  updatedAt?: number | null
+  latestVersion?: { version?: string; license?: string } | null
+}
+
+/**
+ * ClawHub 外接仓库默认排名榜（GET /api/plugins/clawhub/repo）。
+ *
+ * 数据源 = clawhub.ai 公开仓库 API（与 clawhub.ai/plugins 市场页同源），
+ * 按 sort（downloads/installs/stars/updatedAt）排名返回——即用户打开页面
+ * 无需搜索即可看到的「仓库排名列表」。join 本地安装状态与中文文档层。
+ */
+export async function handleClawhubRepoList(
+  workspaceId: string,
+  sort = "downloads",
+  limit = 20
+): Promise<Response> {
+  const startedAt = Date.now()
+  const sortKey = ["downloads", "installs", "stars", "updatedAt"].includes(sort)
+    ? sort
+    : "downloads"
+
+  const records = await prisma.skill.findMany({
+    where: { workspaceId, category: { startsWith: CLAWHUB_CATEGORY_PREFIX } },
+    select: { id: true, name: true, status: true },
+  })
+  const recordMap = new Map(records.map((r) => [r.name, r]))
+
+  let items: ClawhubRepoApiItem[]
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), CLAWHUB_REPO_TIMEOUT_MS)
+  try {
+    const res = await fetch(
+      `${CLAWHUB_REPO_API}?sort=${encodeURIComponent(sortKey)}&limit=${limit}`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json", "User-Agent": "orrix-plugin-market" },
+        cache: "no-store",
+      }
+    )
+    if (!res.ok) {
+      return ApiResponse.error(`ClawHub 仓库响应异常（HTTP ${res.status}）`, 502)
+    }
+    const json = (await res.json()) as { items?: ClawhubRepoApiItem[] }
+    const raw = Array.isArray(json.items) ? json.items : []
+    // 上游偶发返回重复 slug（前端以 slug 作为 React key 与安装入参），按首次出现去重保排名序
+    const seenSlugs = new Set<string>()
+    items = raw.filter((item) => {
+      const slug = String(item.slug ?? "")
+      if (!slug || seenSlugs.has(slug)) return false
+      seenSlugs.add(slug)
+      return true
+    })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    logger.warn(`[clawhub-market] ClawHub 仓库列表获取失败: ${reason}`)
+    return ApiResponse.error(`ClawHub 仓库暂不可达：${reason}`, 502)
+  } finally {
+    clearTimeout(timer)
+  }
+
+  const plugins = items.map((item, index) => {
+    const slug = String(item.slug ?? "")
+    const record = recordMap.get(slug)
+    const docMeta = CLAWHUB_SKILL_META[slug]
+    return {
+      slug,
+      rank: index + 1,
+      ref: item.ownerHandle ? `@${item.ownerHandle}/${slug}` : `@${slug}`,
+      name: item.displayName ?? slug,
+      summary: item.summary ?? "",
+      descZh: docMeta?.descZh ?? null,
+      nameZh: docMeta?.nameZh ?? null,
+      icon: null,
+      categories: Array.isArray(item.topics) ? item.topics.filter(Boolean) : [],
+      downloads: formatCount(item.stats?.downloads),
+      installs: formatCount(item.stats?.installs),
+      stars: formatCount(item.stats?.stars),
+      score: null,
+      featured: false,
+      official: false,
+      ownerHandle: item.ownerHandle ?? null,
+      ownerName: item.ownerHandle ?? null,
+      updatedAt:
+        typeof item.updatedAt === "number" ? new Date(item.updatedAt).toISOString() : null,
+      trust: null,
+      isSuspicious: false,
+      installability: null,
+      canonicalUrl: item.ownerHandle ? `/${item.ownerHandle}/skills/${slug}` : null,
+      installed: Boolean(record && record.status === "active"),
+      skillId: record?.status === "active" ? record.id : null,
+      uninstallable: Boolean(record),
+    }
+  })
+
+  return ApiResponse.ok({
+    plugins,
+    sort: sortKey,
+    source: "clawhub.ai",
+    durationMs: Date.now() - startedAt,
+  })
+}
+
+/**
+ * 单技能详情（GET /api/plugins/clawhub/[name]）：中文文档 + 安装状态 + SKILL.md 原文。
+ * 已安装读 DB（skillMdContent 真源）；未安装 best-effort 读 Runtime 技能文件，失败不阻断。
+ */
+export async function getClawhubSkillDetail(
+  workspaceId: string,
+  name: string
+): Promise<Response> {
+  if (!/^[a-zA-Z0-9一-鿿_-]{1,64}$/.test(name)) {
+    return ApiResponse.error("技能名不合法", 400)
+  }
+  const record = await prisma.skill.findFirst({
+    where: {
+      workspaceId,
+      name,
+      category: { startsWith: CLAWHUB_CATEGORY_PREFIX },
+    },
+    select: {
+      id: true,
+      status: true,
+      description: true,
+      skillMdContent: true,
+    },
+  })
+
+  let skillMdContent: string | null = record?.skillMdContent ?? null
+  if (!skillMdContent) {
+    try {
+      const info = await createGatewayClient().showSkill(name)
+      if (info.filePath) skillMdContent = await fs.readFile(info.filePath, "utf-8")
+    } catch (err) {
+      logger.warn(
+        `[clawhub-market] 详情读取技能源失败（返回无原文）: ${name}: ` +
+          `${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+  }
+
+  const docMeta = CLAWHUB_SKILL_META[name]
+  return ApiResponse.ok({
+    skill: {
+      name,
+      nameZh: docMeta?.nameZh ?? null,
+      description: docMeta?.descZh ?? record?.description ?? "",
+      usageZh: docMeta?.usageZh ?? [],
+      trigger: docMeta?.trigger ?? null,
+      category: docMeta?.category ?? "other",
+      categoryZh: clawhubCategoryLabel(docMeta?.category),
+      installed: Boolean(record && record.status === "active"),
+      skillId: record?.id ?? null,
+      skillMdContent,
+    },
+  })
+}
+
 /** 按需安装（POST）：L2 门禁 + 审计 + 安装，失败按语义映射状态码（D6） */
 export async function handleClawhubInstall(
   workspaceId: string,
   name: string,
-  confirm: boolean
+  confirm: boolean,
+  fromRepo: { ref: string } | null = null
 ): Promise<Response> {
   const actor = await actorFromSession()
 
@@ -91,7 +420,7 @@ export async function handleClawhubInstall(
     automationLevel: "L2",
     riskLevel: "medium",
     confirmed: confirm,
-    actionName: `安装 clawhub 技能: ${name}`,
+    actionName: `安装 ClawHub 插件: ${name}${fromRepo ? `（仓库直装 ${fromRepo.ref}）` : ""}`,
   })
   if (!gate.ok) return gate.response
 
@@ -100,7 +429,9 @@ export async function handleClawhubInstall(
     action: "plugin.clawhub.install",
     targetType: "skill",
     targetId: name,
-    detail: `按需安装 clawhub 技能: ${name}`,
+    detail: fromRepo
+      ? `从 ClawHub 仓库安装插件: ${name}（${fromRepo.ref}，上游已完成安全初审）`
+      : `按需安装 clawhub 插件: ${name}`,
     riskLevel: "medium",
     workspaceId,
     automationLevel: "L2",
@@ -108,13 +439,15 @@ export async function handleClawhubInstall(
   })
 
   try {
-    const result = await installClawhubSkill(workspaceId, name)
+    const result = fromRepo
+      ? await installClawhubSkillFromRepo(workspaceId, name, fromRepo.ref)
+      : await installClawhubSkill(workspaceId, name)
 
     if (result.outcome === "created" || result.outcome === "updated") {
       await updateAuditEntry({
         auditId: auditEntry.auditId,
         status: "success",
-        detail: `clawhub 技能安装成功（${result.outcome === "created" ? "新增" : "刷新"}）: ${name}`,
+        detail: `ClawHub 插件安装成功（${result.outcome === "created" ? "新增" : "刷新"}）: ${name}`,
       })
       return ApiResponse.ok({
         outcome: result.outcome,
@@ -157,7 +490,7 @@ export async function handleClawhubUninstall(
     action: "plugin.clawhub.uninstall",
     targetType: "skill",
     targetId: name,
-    detail: `卸载 clawhub 技能: ${name}`,
+    detail: `卸载 ClawHub 插件: ${name}`,
     riskLevel: "low",
     workspaceId,
     automationLevel: "L2",
@@ -171,7 +504,7 @@ export async function handleClawhubUninstall(
       await updateAuditEntry({
         auditId: auditEntry.auditId,
         status: "success",
-        detail: `clawhub 技能已卸载（软下线）: ${name}`,
+        detail: `ClawHub 插件已卸载（软下线）: ${name}`,
       })
       return ApiResponse.ok({ outcome: result.outcome, name })
     }
@@ -185,7 +518,7 @@ export async function handleClawhubUninstall(
       result.outcome === "not_installed" ? 404 : result.outcome === "conflict" ? 409 : 500
     return ApiResponse.error(result.error ?? `卸载失败: ${name}`, status)
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "卸载 clawhub 技能失败"
+    const msg = error instanceof Error ? error.message : "卸载 ClawHub 插件失败"
     // 技能被智能体引用 → 409 冲突（deleteSkillRecord 守卫）
     const status = /正在被|解除绑定/.test(msg) ? 409 : 500
     return ApiResponse.error(msg, status)

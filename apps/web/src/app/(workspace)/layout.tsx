@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { WorkspaceOverlays } from "@/components/layout/workspace-overlays";
 import { Toaster } from "@/components/ui/sonner";
 import { safeAuth } from "@/lib/server/auth-safe";
+import { resolveHiddenNavRoutes } from "@/lib/server/restricted-page-access";
 
 /**
  * 工作台路由组布局：所有一级模块共享左侧导航外壳
@@ -78,8 +79,11 @@ export default async function WorkspaceLayout({
     redirect("/onboarding");
   }
 
+  // 受限页面（销售工具机制）：计算当前账户不可见的导航路由前缀，供侧栏隐藏入口
+  const hiddenNavRoutes = await resolveHiddenNavRoutes();
+
   return (
-    <AppShell workspaceId={member.workspaceId}>
+    <AppShell workspaceId={member.workspaceId} hiddenNavRoutes={hiddenNavRoutes}>
       {children}
       <WorkspaceOverlays />
       <Toaster richColors closeButton position="bottom-right" />

@@ -337,6 +337,10 @@ model Project {
   owner              String
   relatedClient      String?
   country            String?
+  /// 行业分类（诊断罗盘行业业态 ID，如 hk-foreign-trade / cn-medical-aesthetic；空 = 暂不分类）
+  industryId         String?
+  /// 项目描述（P2-11：独立成列，停止借用 productLine 存储）
+  description        String?
   productLine        String?
   activeAgents       String // JSON 数组
   riskPoints         String // JSON 数组
@@ -5496,6 +5500,11 @@ model ImChatMapping {
   conversationId String // → Conversation.id（即"新对话"）
   projectId      String? // → Project.id（即"空间项目"上下文，空 = 无项目上下文）
   lastActiveAt   DateTime @default(now())
+  /// 客服会话生命周期（2026-10-29 会话结案机制）：active | closed
+  /// closed = 问题已解决标记结案；客户新消息自动复开
+  csStatus       String   @default("active")
+  csClosedAt     DateTime?
+  csClosedBy     String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -5503,6 +5512,7 @@ model ImChatMapping {
   @@index([workspaceId])
   @@index([bindingId])
   @@index([conversationId])
+  @@index([projectId, csStatus])
 }
 
 /// 入站消息队列：webhook/Gateway 事件先入队，消费器异步处理；
@@ -5777,4 +5787,64 @@ model DeadLetterJob {
 
   @@index([status, createdAt])
   @@map("dead_letter_jobs")
+}
+
+// ============================================================
+// W3 智能客服交互档案（2026-10-29 空间项目对外客服底座）
+// 每轮客户沟通一行：主脑路由决策 + 子Agent应答摘要 + 满意度判定 + 升级转人工标记。
+// 用途：①客服过程全量存档可追溯 ②不满意率/转人工率作为评估信号进入进化闭环。
+// ============================================================
+model CsInteractionRecord {
+  id                String   @id @default(cuid())
+  workspaceId       String
+  projectId         String
+  conversationId    String
+  /// IM 渠道：feishu / whatsapp / wecom / telegram / discord
+  channel           String
+  customerName      String?
+  /// 客户本轮原始消息（截断 2000）
+  customerMessage   String   @db.Text
+  /// 主脑路由选中的子 Agent
+  routedAgentId     String?
+  routedAgentName   String?
+  /// 主脑路由理由（LLM 输出摘要 / fallback 原因）
+  routerDecision    String?
+  /// 子 Agent 回复摘要（截断 500，全文在 ConversationMessage）
+  replyExcerpt      String?  @db.Text
+  /// 主脑对客户下一条消息的判定：satisfied / new_question / dissatisfied / escalated
+  satisfactionVerdict String?
+  /// 本轮是否升级转人工
+  escalatedToHuman  Boolean  @default(false)
+  /// 本会话累计不满意次数（冗余快照，便于统计）
+  escalationCount   Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  @@index([workspaceId, projectId])
+  @@index([conversationId])
+  @@index([workspaceId, createdAt])
+  @@index([routedAgentId, satisfactionVerdict])
+}
+
+// ============================================================
+// W2c 任务留言（2026-10-29 被邀请成员的只读协作通道）
+// 成员（含 VIEWER）在任务下留言提出建议/疑问；负责人任务栏红点提醒跟进。
+// ============================================================
+model TaskComment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  projectId   String
+  taskId      String
+  /// 留言人（真人成员）
+  authorId    String
+  authorName  String
+  /// suggestion=建议 / question=疑问
+  kind        String    @default("suggestion")
+  content     String    @db.Text
+  /// 负责人已读时间（null = 未读，红点依据）
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, projectId])
+  @@index([taskId, createdAt])
+  @@index([projectId, readAt])
 }
