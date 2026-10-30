@@ -74,9 +74,10 @@ export interface RoutingDecision {
 /** 高风险任务使用的高能力模型 */
 const HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL
 // 工作流等成本敏感任务使用的成本优化模型
-// 2026-08-27 最佳国内组合：工作流 → Z.AI GLM-5.3-Flash（多模态 + 1M 上下文）
-const COST_OPTIMIZED_MODEL = DEFAULT_ZAI_MODEL
-/** 兜底默认模型（对话最佳组合：deepseek-v4-flash-vision-exp 多模态） */
+// 2026-10-29（用户指示）：Z.AI 额度不稳（429 余额不足频发），成本优化档切换至 DeepSeek
+// （deepseek-flash 多模态，与兜底同源同额度池）；Z.AI 恢复稳定后如需切回改回 DEFAULT_ZAI_MODEL
+const COST_OPTIMIZED_MODEL = DEFAULT_DEEPSEEK_MODEL
+/** 兜底默认模型（对话最佳组合：deepseek-flash 多模态） */
 const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
 /** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
 const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek", "zai", "moonshot"]
@@ -99,7 +100,7 @@ export interface WorkspaceModelSettings {
 /** 配置缺省值（无记录时返回；2026-08-27 最佳国内组合） */
 const DEFAULT_MODEL_SETTINGS: WorkspaceModelSettings = {
   defaultModel: FALLBACK_MODEL,
-  // chat→deepseek-v4-flash-vision-exp、analysis→kimi-k3、generation→MiniMax-M3；
+  // chat→deepseek-flash、analysis→kimi-k3、generation→MiniMax-M3；
   // workflow 由硬编码分支路由至 GLM-5.3-Flash（见 selectModel）
   taskProviderMap: { chat: "deepseek", analysis: "moonshot", generation: "minimax" },
 }
@@ -191,7 +192,7 @@ function reconcileAvailability(
  * 优先级：
  *   1. riskLevel === 'high'                    → 高能力模型（claude-sonnet-4-6 / anthropic）
  *   2. taskType === 'workflow' 且非 high       → 成本优化模型（glm-5.3-flash / zai，2026-08-27 起）
- *   3. 其余                                     → 默认模型（WorkspaceSettings 可配置，fallback deepseek-v4-flash-vision-exp）
+ *   3. 其余                                     → 默认模型（WorkspaceSettings 可配置，fallback deepseek-flash）
  *
  * 决策后执行 Provider 可用性降级（§2.3），并将最终决策写入 AuditLog（§1.2）。
  */
@@ -221,8 +222,8 @@ export async function selectModel(
         model = HIGH_CAPABILITY_MODEL
         reason = "高风险任务路由至高能力模型"
       } else if (ctx.taskType === "workflow") {
-        // 2. 工作流（非高风险）→ 成本优化模型（2026-08-27 起：Z.AI GLM-5.3-Flash）
-        provider = "zai"
+        // 2. 工作流（非高风险）→ 成本优化模型（2026-10-29 起：DeepSeek deepseek-flash，与兜底同额度池）
+        provider = "deepseek"
         model = COST_OPTIMIZED_MODEL
         reason = "工作流任务路由至成本优化模型"
       } else {

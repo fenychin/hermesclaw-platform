@@ -5,12 +5,21 @@ import {
   VersionSchema,
 } from "./shared"
 import { PackRuntimeEffectSchema } from "./pack-runtime-effect"
+import {
+  PackOperationDeclarationSchema,
+  PackSchemaDeclarationSchema,
+} from "./pack-runtime"
 
 /** IndustryManifest 独立契约版本。 */
 // v1.1.0（Phase 6 P6-4）：新增 runtimeModules 字段（src/ 运行时资产契约声明）。
 // v1.2.0（Phase 2 Pack Runtime Context）：新增 runtimeEffects 字段（运行时副作用声明）。
-// 均为非破坏性演进：字段可选（default []），既有 manifest 无需变更即可通过校验。
-export const INDUSTRY_MANIFEST_VERSION = "1.2.0"
+// v1.3.0（ORRIX OS B2）：新增 compatibleOsVersion（新兼容口径）；
+//        compatibleHermesApi 降级为可选（双读兼容，Phase 2 清理）；
+//        两者至少声明一个，否则装载阶段 fail-closed。
+// v1.4.0（ORRIX OS B3.1）：新增 operations（通用 pack-runtime 操作白名单）
+//        与 schemaDeclarations（包强 schema 表声明）。
+// 均为非破坏性演进：新增字段均可选（default []），既有 manifest 无需变更。
+export const INDUSTRY_MANIFEST_VERSION = "1.4.0"
 
 /**
  * src/ 运行时模块声明（Phase 6 P6-4 能力缝契约）。
@@ -105,8 +114,16 @@ export const IndustryManifestSchema = z.object({
   description: z.string().default(""),
   /** 作者/维护者信息。 */
   author: z.string().default(""),
-  /** 兼容的 Hermes API 版本区间（CLAUDE.md §6.3）。 */
-  compatibleHermesApi: VersionRangeSchema,
+  /**
+   * 存量口径：兼容的 Hermes API 版本区间（CLAUDE.md §6.3）。
+   * B2 起降级为可选（双读兼容），Phase 2 清理；新包应写 compatibleOsVersion。
+   */
+  compatibleHermesApi: VersionRangeSchema.optional(),
+  /**
+   * 新口径：兼容的 ORRIX OS API 版本区间（SPEC §5.3）。
+   * 与 compatibleHermesApi 至少声明一个；优先使用本字段。
+   */
+  compatibleOsVersion: VersionRangeSchema.optional(),
   /** 兼容的 Runtime API 版本区间（CLAUDE.md §6.3）。 */
   compatibleRuntimeApi: VersionRangeSchema,
   /** 行业包依赖的其他包 ID 列表。 */
@@ -144,6 +161,23 @@ export const IndustryManifestSchema = z.object({
   updatedAt: z.string(),
   /** 契约版本。 */
   version_field: VersionSchema,
+
+  /**
+   * 包类型（B11）：
+   * - official-plugin：ORRIX 官方插件（跨行业能力，如内容工厂/情报/营销模板）
+   * - industry-pack：GICS 行业包（绑定具体行业垂直）
+   * 默认 industry-pack 兼容存量 manifest。
+   */
+  packType: z.enum(["official-plugin", "industry-pack"]).default("industry-pack"),
+  /** GICS 行业分类（industry-pack 建议声明；official-plugin 不填）。 */
+  gics: z
+    .object({
+      sector: z.string().min(1),
+      sectorName: z.string().optional(),
+      industryGroup: z.string().optional(),
+      vertical: z.string().optional(),
+    })
+    .optional(),
 
   // ─── V2 门户升级专项扩展（Phase 2）───────────────────────────
 
@@ -253,5 +287,30 @@ export const IndustryManifestSchema = z.object({
    * 未声明时 Runtime 轨整体跳过（仅执行 DB 轨，RT-001）。
    */
   runtimeEffects: z.array(PackRuntimeEffectSchema).default([]),
+
+  /**
+   * 通用 pack-runtime 操作白名单（v1.4.0，B3.1）。
+   *
+   * 宿主只允许调用此处声明的 operation（fail-closed）；
+   * 每个 operation 对应 `industry-packs/<id>/src/runtime.ts` 的一个 handler。
+   */
+  operations: z.array(PackOperationDeclarationSchema).default([]),
+
+  /**
+   * 包强 schema 表声明（v1.4.0，B3.1）。
+   *
+   * 安装器据此生成 `pack_<id>` PostgreSQL schema 下的受控建表 SQL；
+   * 禁止外键指向底座表。
+   */
+  schemaDeclarations: z.array(PackSchemaDeclarationSchema).default([]),
+}).superRefine((manifest, ctx) => {
+  if (!manifest.compatibleOsVersion && !manifest.compatibleHermesApi) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["compatibleOsVersion"],
+      message:
+        "IndustryManifest 必须声明 compatibleOsVersion（新）或 compatibleHermesApi（存量兼容）",
+    })
+  }
 })
 export type IndustryManifest = z.infer<typeof IndustryManifestSchema>

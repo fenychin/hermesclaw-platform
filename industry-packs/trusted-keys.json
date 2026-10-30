@@ -1,0 +1,8 @@
+[
+  {
+    "keyId": "orrix-dev-2026",
+    "algorithm": "ed25519",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAmrS3RIeim0eqhUanl2EtaW49gdzOJSvwmLME2dYxRQ0=\n-----END PUBLIC KEY-----\n",
+    "note": "ORRIX OS 基线开发签名密钥；生产部署请替换为企业自有密钥（DB PackSigningKey 或 ORRIX_PACK_TRUSTED_KEYS_JSON）"
+  }
+]

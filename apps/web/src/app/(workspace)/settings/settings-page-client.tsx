@@ -374,7 +374,7 @@ export function ModelRoutingSettings() {
   const canManage = isAdmin(currentRole);
 
   // 本地表单态（首次服务端配置到达时初始化，后续由用户编辑驱动）
-  const [defaultModel, setDefaultModel] = useState("deepseek-v4-flash-vision-exp");
+  const [defaultModel, setDefaultModel] = useState("deepseek-flash");
   const [taskProviderMap, setTaskProviderMap] = useState<
     Partial<Record<TaskType, LlmProvider>>
   >({});

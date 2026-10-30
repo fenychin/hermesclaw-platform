@@ -222,8 +222,9 @@
 
 ### 6.1 i18n（next-intl，无 middleware）
 
-- 语言包在 `apps/web/messages/{zh-CN,en-US,zh-TW}.json`（根布局 metadata 默认 zh_CN）。
-- [../../apps/web/src/i18n/request.ts](../../apps/web/src/i18n/request.ts)：`getRequestConfig` 从 `lang` cookie 读语言（非法/缺失回退 zh-CN），messages 按 locale 动态 `import()` 避免全量打包；导出 `LOCALES`/`DEFAULT_LOCALE`。
+- 语言包在 `apps/web/messages/{zh-CN,en-US,zh-HK}.json`（根布局 metadata 默认 zh_CN）。繁体中文为港式 zh-HK（2026-10-21 由台湾腔 zh-TW 迁移，存量 cookie/偏好值由 `normalizeLocale` 兼容归一化）。
+- [../../apps/web/src/i18n/locales.ts](../../apps/web/src/i18n/locales.ts)：`LOCALES`/`Locale`/`isLocale`/`normalizeLocale` 纯函数（客户端安全，旧 `zh-TW` 值归一化为 `zh-HK`）。
+- [../../apps/web/src/i18n/request.ts](../../apps/web/src/i18n/request.ts)：`getRequestConfig` 从 `lang` cookie 读语言（非法/缺失回退 zh-CN），messages 按 locale 动态 `import()` 避免全量打包。
 - [../../apps/web/src/i18n/routing.ts](../../apps/web/src/i18n/routing.ts)：`localePrefix: "never"` —— URL 不带语言段（`/settings/preferences` 而非 `/zh-CN/...`）。
 - [../../apps/web/src/i18n/lang-cookie.ts](../../apps/web/src/i18n/lang-cookie.ts)：`setLangCookie` 统一写 cookie（偏好页与账号菜单共用同一入口）。
 

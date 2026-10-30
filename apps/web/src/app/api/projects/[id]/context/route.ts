@@ -22,7 +22,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
 export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, routeCtx) => {
   try {
     const { id: projectId } = await routeCtx.params
-    const project = await findProjectOrThrow(projectId, ctx)
+    const project = await findProjectOrThrow(projectId, ctx, "MEMBER")
     if (project instanceof Response) return project
     const body = await req.json()
     if (typeof body.content !== "string") return errorResponse("content 字段为必填字符串")

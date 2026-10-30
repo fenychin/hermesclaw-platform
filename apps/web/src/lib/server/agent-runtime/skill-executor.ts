@@ -339,7 +339,7 @@ ${searchSummary}
     llmResult = {
       dimensions: raw.dimensions,
       generatedAt: nowISO(),
-      modelUsed: "deepseek-v4-flash-vision-exp",
+      modelUsed: "deepseek-flash",
     }
   } catch (err) {
     logger.error("[RadarScore] LLM 评分失败，降级到 DB 统计模式", {

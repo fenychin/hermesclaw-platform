@@ -95,6 +95,11 @@ export const ProjectCreateSchema = z.object({
   owner: z.string().min(1).max(100),
   relatedClient: z.string().max(200).nullable().optional().default(null),
   country: z.string().max(100).nullable().optional().default(null),
+  // P1-5（2026-10-29 审查修复）：行业分类以诊断罗盘行业业态字典为准（lib/compass/country-industry-const.ts），
+  // 修复前前端发送的 industryId 被本 schema 静默丢弃（zod strip），行业选择形同虚设
+  industryId: z.string().max(64).nullable().optional().default(null),
+  // P2-11：描述独立成列，停止借用 productLine 存储往返
+  description: z.string().max(2000).nullable().optional().default(null),
   productLine: z.string().max(200).nullable().optional().default(null),
   activeAgents: z.array(z.string()).optional().default([]),
   riskPoints: z.array(z.string()).optional().default([]),
@@ -179,6 +184,9 @@ export const ConversationMessageSchema = z.object({
   taskId: z.string().max(100).optional().nullable(),
   workflowRunId: z.string().max(100).optional().nullable(),
   traceId: z.string().max(120).optional().nullable(),
+  // 2026-10-15 项目多用户协作：assistant 消息可携带智能体归属（服务端校验归属 workspace 后落库；
+  // user 消息的 senderUserId 由服务端从会话上下文派生，不信任客户端）
+  senderAgentId: z.string().max(100).optional().nullable(),
 });
 
 // ==============================
@@ -351,6 +359,13 @@ export const ChatMessageSchema = z.object({
    * EXTERNAL 池扩容（精选插件 + clawhub 技能）的勾选空间。
    */
   pluginSkillIds: z.array(z.string().max(100)).max(20).optional(),
+  /**
+   * 连接器挂载（2026-10-30 能力调用闭环）：用户在 `+` 菜单勾选的连接器 ID。
+   *
+   * 后端据此在能力目录中标记「用户已勾选，优先使用」，并注入
+   * invoke_connector 工具的调用协议（不再依赖前端拼接裸 ID 句子）。
+   */
+  selectedConnectorIds: z.array(z.string().max(100)).max(20).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

@@ -15,6 +15,8 @@ import {
   startConnect,
   type NotificationChannelType,
 } from "@/lib/server/notification-channels/store";
+import { isFeishuOAuthConfigured } from "@/lib/server/notification-channels/feishu-oauth";
+import { isWecomOAuthConfigured } from "@/lib/server/notification-channels/wecom-oauth";
 import type { WorkspaceContext } from "@/lib/workspace";
 
 const SUPPORTED: NotificationChannelType[] = ["email", "feishu", "wecom"];
@@ -83,6 +85,11 @@ export const POST = withRBAC<{ params: Promise<{ type: string }> }>(
       verifyUrl: session.verifyToken
         ? `/workspace/automations?email-verify=${t}&token=${session.verifyToken}`
         : null,
+      // v3.00.25 真实性落地：IM 是否已配置官方 OAuth 凭据。未配置时扫码走本应用
+      // 自建确认页（演示授权），前端明确提示「正式推送需管理员配置渠道凭据」，
+      // 避免「连接成功」假象与执行面真实分发能力脱节。
+      oauthConfigured:
+        t === "feishu" ? isFeishuOAuthConfigured() : t === "wecom" ? isWecomOAuthConfigured() : null,
       startedAt: new Date(session.startedAt).toISOString(),
       expiresInSec: 300,
     });

@@ -3,6 +3,8 @@ name: Atlas
 avatar: "🗺️"
 role: 全链路履单监控官
 roleEn: Full-Chain Order Execution Monitor
+# 岗位编排分类：四域 marketing/sales/support/ops 或 general（行业增强通用岗位）
+position: ops
 category:
   - 售中
   - 订单履约
@@ -21,12 +23,11 @@ bindSkills:
   - agent-dispatch
   - result-first-delivery
 
+# 2026-10-30 对齐 mapping.yaml 已声明的连接器（原 5 个 id 均未在包内声明，loader 跳过）
 bindConnectors:
-  - conn-erp-orders
-  - conn-flexport
-  - conn-swift-payment-monitor
-  - conn-port-congestion
-  - conn-exchange-rate
+  - conn-logistics-tracker
+  - conn-erp-factory
+  - conn-price-calculator
 
 knowledgeBase:
   - kb-order-lifecycle-management

@@ -42,9 +42,12 @@ export function useWorkspaceId(): string {
 export default function WorkspaceProvider({
   children,
   workspaceId,
+  hiddenNavRoutes = [],
 }: {
   children: ReactNode;
   workspaceId: string;
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀（服务端 layout 注入） */
+  hiddenNavRoutes?: string[];
 }) {
   const [mode, setMode] = useState<WorkspaceMode>("session");
 
@@ -57,7 +60,7 @@ export default function WorkspaceProvider({
   // PERF(v3.44): 用 OpenClawStreamProvider 包裹工作台根，全工作台共享单一 SSE 连接
   const shellContent = (
     <div className="bg-background flex h-screen overflow-hidden">
-      <Sidebar />
+      <Sidebar hiddenNavRoutes={hiddenNavRoutes} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
         <main className="flex-1 overflow-y-auto">{children}</main>

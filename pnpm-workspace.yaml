@@ -53,11 +53,13 @@ allowBuilds:
   '@embedded-postgres/darwin-x64': true
   '@embedded-postgres/linux-arm64': true
   '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true
   '@parcel/watcher': true
   '@prisma/engines': true
   '@swc/core': true
   agent-browser: true
   better-sqlite3: true
+  core-js: true
   esbuild: true
   msw: true
   prisma: true

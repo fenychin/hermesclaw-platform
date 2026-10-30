@@ -105,8 +105,20 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
   // - 用量记录（modelUsageRecord）：用量页“本期消耗 / 按天 / 明细”的数据源；
   // - 积分扣减（creditLedger，type=usage）：使「总可用积分」（getCreditBalance）
   //   随模型调用真实下降，与用量页本期消耗同上源一致，订阅管理页余额同步。
-  void prisma
-    .$transaction(async (tx) => {
+  void (async () => {
+    // A4 归因键补全（2026-10-25）：调用方未显式传 campaignId/bindingId 时，
+    // 按 (userId, workspaceId) 反查 TESTER 绑定补全 —— 使邀约治理闭环的
+    // 账户用量 / 使用轨迹获得按 campaign 真实归因的用量数据（此前仅 seed
+    // 演示数据带键，生产链路全部为空，只能靠 (userId, workspaceId) 兜底）。
+    let campaignId = entry.campaignId
+    let bindingId = entry.bindingId
+    if (!campaignId && userId) {
+      const inferred = await resolveInviteAttribution(userId, workspaceId)
+      campaignId = campaignId ?? inferred?.campaignId
+      bindingId = bindingId ?? inferred?.bindingId
+    }
+
+    return prisma.$transaction(async (tx) => {
       const record = await tx.modelUsageRecord.create({
         data: {
           workspaceId,
@@ -120,8 +132,8 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
           totalTokens,
           creditsUsed,
           ...(typeof entry.latencyMs === "number" ? { latencyMs: entry.latencyMs } : {}),
-          ...(entry.campaignId ? { campaignId: entry.campaignId } : {}),
-          ...(entry.bindingId ? { bindingId: entry.bindingId } : {}),
+          ...(campaignId ? { campaignId } : {}),
+          ...(bindingId ? { bindingId } : {}),
         },
       })
 
@@ -141,12 +153,49 @@ export function recordModelUsage(entry: RecordModelUsageInput): void {
 
       return record
     })
+  })()
     .catch((err: unknown) => {
       console.error("[model-usage] 用量落库失败（不影响主流程）", {
         model: entry.model,
         error: err instanceof Error ? err.message : String(err),
       })
     })
+}
+
+// ─── A4 归因键反查（TTL 缓存）────────────────────────────────────────
+
+const ATTRIBUTION_CACHE_TTL_MS = 5 * 60_000
+const ATTRIBUTION_CACHE_MAX = 2_000
+const attributionCache = new Map<
+  string,
+  { campaignId: string; bindingId: string } | null
+>()
+
+/**
+ * 按 (userId, workspaceId) 反查邀约归因（TESTER 绑定）。
+ * 优先 ACTIVE 绑定、其次最新绑定；查询失败返回 null（不阻断落库主链路）。
+ */
+async function resolveInviteAttribution(
+  userId: string,
+  workspaceId: string,
+): Promise<{ campaignId: string; bindingId: string } | null> {
+  const key = `${userId}:${workspaceId}`
+  if (attributionCache.has(key)) return attributionCache.get(key) ?? null
+  try {
+    const binding = await prisma.testerWorkspaceBinding.findFirst({
+      where: { userId, workspaceId },
+      orderBy: [{ status: "asc" }, { boundAt: "desc" }],
+      select: { bindingId: true, campaignId: true },
+    })
+    const value = binding
+      ? { campaignId: binding.campaignId, bindingId: binding.bindingId }
+      : null
+    if (attributionCache.size >= ATTRIBUTION_CACHE_MAX) attributionCache.clear()
+    attributionCache.set(key, value)
+    return value
+  } catch {
+    return null
+  }
 }
 
 // ─── 时间范围（Asia/Shanghai，+8 固定偏移，服务端与用户时区一致）─────

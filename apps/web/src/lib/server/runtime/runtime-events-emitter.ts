@@ -55,7 +55,13 @@ interface RuntimeEventSubscriber {
   connectedAt: number
 }
 
-const subscribers = new Map<string, RuntimeEventSubscriber>()
+// 2026-10-30 同款修复：进程级单例（globalThis 承载），防 dev 分包多实例分裂
+const globalForRuntimeEvents = globalThis as unknown as {
+  __orrixRuntimeEventSubscribers?: Map<string, RuntimeEventSubscriber>
+}
+const subscribers =
+  globalForRuntimeEvents.__orrixRuntimeEventSubscribers ??
+  (globalForRuntimeEvents.__orrixRuntimeEventSubscribers = new Map<string, RuntimeEventSubscriber>())
 const encoder = new TextEncoder()
 
 // ============================================================

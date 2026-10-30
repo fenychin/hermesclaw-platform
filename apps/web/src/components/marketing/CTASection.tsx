@@ -1,12 +1,16 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
+import { BRAND } from "@/lib/branding"
+
+/** 统计块短版本号：V3.00.24.00-Beta → V3.00 */
+const SHORT_VERSION = `V${BRAND.displayVersion.replace(/^V/, "").split(".").slice(0, 2).join(".")}`
 
 const STATS = [
   { value: "4+", label: "行业 Pack" },
   { value: "20+", label: "连接器" },
   { value: "100%", label: "审计字段覆盖" },
-  { value: "V2.20", label: "当前版本" },
+  { value: SHORT_VERSION, label: "当前版本" },
 ] as const
 
 type SubmitStatus = "idle" | "loading" | "success" | "error"

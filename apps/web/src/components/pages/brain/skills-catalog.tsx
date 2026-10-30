@@ -4,15 +4,21 @@
  * SkillsCatalog —— Hermes 可调度 Skill 目录 + 手动绑定到 Agent
  *
  * 4问检查：
- * - 当前输入：搜索框 + category filter + source filter
+ * - 当前输入：搜索框（四域分区替代原 category/source 双筛选）
  * - AI 决策：每个 skill 的 automationLevel badge
  * - 执行证据：已绑定 Agent 列表（P1-3 修复：从 SkillBinding 表批量读取），点击跳转 Agent 详情
  * - 人工控制点：绑定按钮，L4 skill 显示"需审批"警告
+ *
+ * 分类口径（2026-10-30 技能库分类对齐智能体板块）：
+ *   技能是提供给智能体使用的，分区必须与 /brain/agents 一致 ——
+ *   {营销、销售、客服、运营} 四域 + 行业增强（按功能类别子组）+ 我的自建。
+ *   归组逻辑单一事实源：lib/skill-taxonomy（关键词复用 agent-taxonomy）。
  *
  * 三域归属：Hermes 控制域（§8.2 /brain 独立管道）
  */
 import { useState, useMemo, useEffect, useCallback, useRef } from "react"
 import Link from "next/link"
+import type { LucideIcon } from "lucide-react"
 import {
   Search,
   Puzzle,
@@ -27,6 +33,12 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronRight,
+  Megaphone,
+  TrendingUp,
+  Headphones,
+  Settings2,
+  Sparkles,
+  Wrench,
 } from "lucide-react"
 import { EmptyState } from "@/components/common/empty-state"
 import { SkeletonCard } from "@/components/common/skeleton-card"
@@ -44,28 +56,42 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { useSkillStore } from "@/stores/skill-store"
-import type { Skill, SkillSource } from "@/types"
+import {
+  AGENT_DOMAIN_KEYS,
+  AGENT_DOMAIN_META,
+  type AgentDomainKey,
+} from "@/lib/agent-taxonomy"
+import { groupSkills, skillFunctionalCategory, type SkillGroupKey } from "@/lib/skill-taxonomy"
+import type { Skill } from "@/types"
 
 // ==============================
 // 常量
 // ==============================
 
-const SOURCE_FILTERS: { key: SkillSource | "ALL"; label: string }[] = [
-  { key: "ALL", label: "全部来源" },
-  { key: "BUILTIN", label: "内置" },
-  { key: "CUSTOM", label: "自定义" },
-  { key: "EXTERNAL", label: "外部安装" },
-]
+/** 四域分区头图标（与智能体编排页同族映射）；文案元数据共用 AGENT_DOMAIN_META */
+const DOMAIN_SECTION_ICONS: Record<AgentDomainKey, { icon: LucideIcon; iconClass: string }> = {
+  marketing: { icon: Megaphone, iconClass: "bg-primary/10 text-primary" },
+  sales: { icon: TrendingUp, iconClass: "bg-brand/10 text-brand" },
+  support: { icon: Headphones, iconClass: "bg-success/10 text-success" },
+  ops: { icon: Settings2, iconClass: "bg-warning/10 text-warning" },
+}
 
-/**
- * 分类显示名：clawhub 同步标记剥离内部前缀（对齐服务端 CLAWHUB_BUNDLED_CATEGORY），
- * 内置技能归类「系统内置」，避免内部实现词露出到 UI。
- */
-function displayCategory(category: string | null | undefined): string {
-  if (!category) return "未分类"
-  if (category === "clawhub:bundled") return "系统内置"
-  if (category.startsWith("clawhub:")) return category.slice("clawhub:".length)
-  return category
+const SECTION_META: Record<
+  Exclude<SkillGroupKey, AgentDomainKey>,
+  { title: string; description: string; icon: LucideIcon; iconClass: string }
+> = {
+  enhanced: {
+    title: "行业增强 · 提效辅助",
+    description: "无法精准归入四域的技能按功能类别陈列 —— 情报、流程、工具类提效辅助",
+    icon: Sparkles,
+    iconClass: "bg-info/10 text-info",
+  },
+  custom: {
+    title: "我的自建",
+    description: "用户创建的自定义技能",
+    icon: Wrench,
+    iconClass: "bg-muted text-muted-foreground",
+  },
 }
 
 const AUTOMATION_LEVEL_META: Record<
@@ -215,7 +241,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
       <div className="flex items-center gap-3 mt-2 text-[10px] text-hint">
         <span className="inline-flex items-center gap-1">
           <Hash className="size-2.5" />
-          {displayCategory(skill.category)}
+          {skillFunctionalCategory(skill.category) || "技能"}
         </span>
         <span className="inline-flex items-center gap-1">
           <Users className="size-2.5" />
@@ -351,6 +377,42 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind, onOpenDetai
 }
 
 // ==============================
+// 分区渲染子组件（模块顶层定义，避免每次渲染重建组件类型导致卡片状态重置）
+// ==============================
+
+/** 分区头（图标 + 标题 + 说明 + 数量），与智能体编排页分区结构同族 */
+function SectionHeader({
+  icon: Icon,
+  iconClass,
+  title,
+  description,
+  count,
+}: {
+  icon: LucideIcon
+  iconClass: string
+  title: string
+  description: string
+  count: number
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className={cn("flex items-center justify-center size-9 rounded-lg shrink-0", iconClass)}>
+        <Icon className="size-4.5" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">
+            {count} 项
+          </Badge>
+        </div>
+        <p className="text-[11px] text-muted-foreground truncate">{description}</p>
+      </div>
+    </div>
+  )
+}
+
+// ==============================
 // 主组件
 // ==============================
 
@@ -358,8 +420,6 @@ export function SkillsCatalog() {
   const { skills, loadSkills, loading, error } = useSkillStore()
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [search, setSearch] = useState("")
-  const [categoryFilter, setCategoryFilter] = useState<string>("ALL")
-  const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL")
   const [bindingsMap, setBindingsMap] = useState<Record<string, Set<string>>>({})
 
   // 详情弹窗当前选中的技能（点击技能名触发）
@@ -438,35 +498,20 @@ export function SkillsCatalog() {
     return map
   }, [bindingsMap])
 
-  // 分类列表
-  const categories = useMemo(() => {
-    const set = new Set<string>()
-    skills.forEach((s) => {
-      if (s.category) set.add(s.category)
-    })
-    return Array.from(set).sort()
-  }, [skills])
-
-  // 过滤后的技能列表
+  // 搜索过滤（四域分区口径下仅保留搜索，不再堆叠 category/source 双筛选）
   const filteredSkills = useMemo(() => {
-    let list = skills
-    if (sourceFilter !== "ALL") {
-      list = list.filter((s) => s.source === sourceFilter)
-    }
-    if (categoryFilter !== "ALL") {
-      list = list.filter((s) => s.category === categoryFilter)
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      list = list.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q),
-      )
-    }
-    return list
-  }, [skills, sourceFilter, categoryFilter, search])
+    if (!search.trim()) return skills
+    const q = search.toLowerCase()
+    return skills.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q),
+    )
+  }, [skills, search])
+
+  // 四域 + 行业增强（功能子组）+ 我的自建 分组（单一事实源：skill-taxonomy）
+  const groups = useMemo(() => groupSkills(filteredSkills), [filteredSkills])
 
   // 绑定 handler
   async function handleBind(
@@ -568,8 +613,28 @@ export function SkillsCatalog() {
     )
   }
 
+  /** 卡片网格（复用模块顶层 SkillCard，状态由卡片自持） */
+  const renderGrid = (items: Array<Skill & { group: SkillGroupKey }>) =>
+    items.length === 0 ? null : (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {items.map((skill) => (
+          <SkillCard
+            key={skill.id}
+            skill={skill}
+            agents={agents}
+            boundAgentIds={boundAgentIdsBySkill[skill.id] ?? new Set()}
+            onBind={handleBind}
+            onUnbind={handleUnbind}
+            onOpenDetail={setDetailSkill}
+          />
+        ))}
+      </div>
+    )
+
+  const total = groups.visible.length
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* 工具栏 */}
       <div className="flex items-center gap-3 flex-wrap">
         {/* 搜索框 */}
@@ -577,74 +642,90 @@ export function SkillsCatalog() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="搜索技能名称、描述、分类…"
+            placeholder="搜索技能名称、描述、功能类别…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-accent/50 border border-border rounded-md pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
           />
         </div>
 
-        {/* 分类筛选 */}
-        <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as string)}>
-          <SelectTrigger className="w-40 h-9 text-xs">
-            <SelectValue placeholder="分类" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectList>
-              <SelectItem value="ALL">全部分类</SelectItem>
-              {categories.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {displayCategory(cat)}
-                </SelectItem>
-              ))}
-            </SelectList>
-          </SelectContent>
-        </Select>
-
-        {/* 来源筛选 */}
-        <div className="flex gap-1 bg-accent/30 rounded-md p-0.5">
-          {SOURCE_FILTERS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setSourceFilter(tab.key)}
-              className={cn(
-                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
-                sourceFilter === tab.key
-                  ? "bg-card text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
         <span className="text-hint text-[11px] ml-auto">
-          共 {filteredSkills.length} 项
+          共 {total} 项 · 与智能体板块同口径四域分区
         </span>
       </div>
 
-      {/* Skills 网格 */}
-      {filteredSkills.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           icon={Puzzle}
-          title="暂无技能"
-          description={search.trim() ? "无匹配结果" : "请先创建或安装技能"}
+          title={search.trim() ? "无匹配结果" : "暂无技能"}
+          description={search.trim() ? "换个关键词试试" : "请先创建或安装技能"}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredSkills.map((skill) => (
-            <SkillCard
-              key={skill.id}
-              skill={skill}
-              agents={agents}
-              boundAgentIds={boundAgentIdsBySkill[skill.id] ?? new Set()}
-              onBind={handleBind}
-              onUnbind={handleUnbind}
-              onOpenDetail={setDetailSkill}
-            />
-          ))}
+        <div className="space-y-8">
+          {/* 四大岗位域：与智能体编排页同序同口径，技能绑定即用 */}
+          {AGENT_DOMAIN_KEYS.map((key) => {
+            const items = groups.domains[key]
+            const meta = AGENT_DOMAIN_META[key]
+            const { icon: Icon, iconClass } = DOMAIN_SECTION_ICONS[key]
+            return (
+              <section key={key} className="space-y-3">
+                <SectionHeader
+                  icon={Icon}
+                  iconClass={iconClass}
+                  title={`${meta.title}技能`}
+                  description={meta.slogan}
+                  count={items.length}
+                />
+                {items.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground/70 pl-12">
+                    暂无技能 —— 安装行业包后，包内技能将按岗位自动编入此域
+                  </p>
+                ) : (
+                  renderGrid(items)
+                )}
+              </section>
+            )
+          })}
+
+          {/* 行业增强 · 提效辅助：按功能类别子组陈列 */}
+          {groups.enhanced.length > 0 && (
+            <section className="space-y-3">
+              <SectionHeader
+                icon={SECTION_META.enhanced.icon}
+                iconClass={SECTION_META.enhanced.iconClass}
+                title={SECTION_META.enhanced.title}
+                description={SECTION_META.enhanced.description}
+                count={groups.enhanced.reduce((acc, g) => acc + g.skills.length, 0)}
+              />
+              <div className="space-y-4 pl-0">
+                {groups.enhanced.map((bucket) => (
+                  <div key={bucket.functionalCategory} className="space-y-2">
+                    <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                      {bucket.functionalCategory}
+                      <span className="ml-1.5 text-muted-foreground/60 normal-case">
+                        {bucket.skills.length} 项
+                      </span>
+                    </p>
+                    {renderGrid(bucket.skills)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 我的自建 */}
+          {groups.custom.length > 0 && (
+            <section className="space-y-3">
+              <SectionHeader
+                icon={SECTION_META.custom.icon}
+                iconClass={SECTION_META.custom.iconClass}
+                title={SECTION_META.custom.title}
+                description={SECTION_META.custom.description}
+                count={groups.custom.length}
+              />
+              {renderGrid(groups.custom)}
+            </section>
+          )}
         </div>
       )}
 

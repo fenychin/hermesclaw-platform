@@ -212,27 +212,32 @@ describe("U1 — channel-bridge 多渠道桥接", () => {
 
 // ============================================================
 // U3: 13 个 Connector 统一 Schema
-// （R-04 修复 2026-07-19：从 6 扩展到 13）
+// （R-04 修复 2026-07-19：从 6 扩展到 13；2026-10-30 清理：code-executor/stripe
+//   下线，补入 zoho-crm/zoho-mail，总数保持 13）
 // ============================================================
 describe("U3 — connector-schema 统一 schema", () => {
   it("CONNECTOR_METADATA: 应包含全部 13 个 connector", () => {
     const types = Object.keys(CONNECTOR_METADATA) as ConnectorType[]
     expect(types).toHaveLength(13)
-    // 6 builtin
+    // 5 builtin
     expect(types).toContain("email")
     expect(types).toContain("http")
     expect(types).toContain("openclaw-gateway")
     expect(types).toContain("github")
     expect(types).toContain("openclaw-chat")
-    expect(types).toContain("code-executor")
-    // 7 OAuth/API Key（R-04 修复）
+    // OAuth/API Key（R-04 修复）
     expect(types).toContain("gmail")
     expect(types).toContain("outlook")
     expect(types).toContain("slack")
     expect(types).toContain("notion")
-    expect(types).toContain("stripe")
     expect(types).toContain("sendgrid")
     expect(types).toContain("hubspot")
+    // 2026-10-05 Zoho 接入
+    expect(types).toContain("zoho-crm")
+    expect(types).toContain("zoho-mail")
+    // 2026-10-30 清理：已下线类型不得复活
+    expect(types).not.toContain("code-executor")
+    expect(types).not.toContain("stripe")
   })
 
   it("buildConnectorInputSchema: 应为每个 connector 生成正确的 inputSchema", () => {
@@ -244,13 +249,13 @@ describe("U3 — connector-schema 统一 schema", () => {
     const httpSchema = buildConnectorInputSchema("http")
     expect((httpSchema.properties as any).connectorType.const).toBe("http")
 
-    // R-04 修复：验证 7 个新 connector 的 schema 生成
+    // R-04 修复：验证 OAuth/API Key connector 的 schema 生成
     const gmailSchema = buildConnectorInputSchema("gmail")
     expect((gmailSchema.properties as any).connectorType.const).toBe("gmail")
     expect((gmailSchema.properties as any).params).toBeDefined()
 
-    const stripeSchema = buildConnectorInputSchema("stripe")
-    expect((stripeSchema.properties as any).connectorType.const).toBe("stripe")
+    const zohoCrmSchema = buildConnectorInputSchema("zoho-crm")
+    expect((zohoCrmSchema.properties as any).connectorType.const).toBe("zoho-crm")
   })
 
   it("buildConnectorOutputSchema: 应生成统一输出 schema", () => {
@@ -312,15 +317,16 @@ describe("U3 — connector-registry 统一注册", () => {
       "openclaw-gateway",
       "github",
       "openclaw-chat",
-      "code-executor",
-      // R-04 修复：7 个新 connector stub
+      // R-04 修复：OAuth/API Key connector stub
       "gmail",
       "outlook",
       "slack",
       "notion",
-      "stripe",
       "sendgrid",
       "hubspot",
+      // 2026-10-05 Zoho 接入
+      "zoho-crm",
+      "zoho-mail",
     ] as ConnectorType[]
     for (const ct of needStub) {
       await ensureConnectorRecord(`connector:${ct}`, TEST_WORKSPACE, `${ct} Connector`)

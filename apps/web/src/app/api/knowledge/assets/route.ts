@@ -14,9 +14,11 @@ import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
+import { extractFileTextPageAware } from "@/lib/server/extract-file-text"
 import { contentDigest, getKnowledgeStore, ensureKnowledgeRestored } from "@/lib/server/knowledge/route-shared"
+import { KnowledgeDocTypeSchema, KNOWLEDGE_DOC_META_SCHEMAS } from "@orrix/agent-os/event-contracts"
 
 // ============================================================
 // 本地上传目录（知识资产二进制落地；后续可平滑切换至对象存储）
@@ -26,55 +28,8 @@ const UPLOAD_ROOT = path.resolve(process.cwd(), "apps/web/uploads/knowledge")
 /** 限制单文件体积（默认 25MB，与生产 NEXTCLOUD/对象存储实践对齐）。 */
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 
-/** 文本类 mime：可直接用 file.text() 抽内容。 */
-const TEXT_MIME_PREFIXES = ["text/", "application/json", "application/xml", "application/javascript"]
-/** 已知二进制 mime（其它 binary 一律按"仅落盘 + 占位 content"处理）。 */
-const BINARY_MIME_SET = new Set([
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-excel",
-  "application/zip",
-  "image/",
-  "video/",
-  "audio/",
-])
-
-function isExtractableText(mimeType: string): boolean {
-  if (TEXT_MIME_PREFIXES.some((p) => mimeType.startsWith(p))) return true
-  // docx/xlsx 是 zip，KB-1 不引入 unzip 依赖，标记为不可抽取
-  return false
-}
-
 function isPdf(mimeType: string): boolean {
   return mimeType === "application/pdf"
-}
-
-/**
- * 简易 PDF 文本抽取（无原生依赖）。
- *
- * 真正 OCR/版面分析由 KB-6 接入；此处只做 best-effort：
- * - 跳过 stream 头、xref 索引；
- * - 用 `BT...ET` 之间的字面量作为纯文本；
- * - 输出不保证结构，仅用于让"已上传"资产可被检索/审计关联。
- */
-function extractPdfTextBestEffort(buffer: Buffer): string {
-  const ascii = buffer.toString("latin1")
-  const chunks: string[] = []
-  // 找所有 BT...ET 块里的 ( ... ) TJ 文本
-  const blockRe = /\bBT\b([\s\S]*?)\bET\b/g
-  let m: RegExpExecArray | null
-  while ((m = blockRe.exec(ascii))) {
-    const block = m[1]
-    const lineRe = /\(((?:\\.|[^()\\])*)\)\s*Tj/g
-    let lm: RegExpExecArray | null
-    while ((lm = lineRe.exec(block))) {
-      chunks.push(lm[1].replace(/\\([()nrt])/g, (_, c) => (c === "n" ? "\n" : c === "r" ? "\r" : c === "t" ? "\t" : c)))
-    }
-  }
-  const text = chunks.join("\n").trim()
-  return text
 }
 
 function sanitizeFilename(name: string): string {
@@ -110,20 +65,30 @@ export async function GET(request: Request) {
     })
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    if (error instanceof UnauthorizedError) return errorResponse(error.message, 401)
     logger.error("GET /api/knowledge/assets 失败", { error: error instanceof Error ? error.message : "未知错误" })
     return errorResponse("服务器内部错误")
   }
 }
 
 /**
- * 解析 multipart 文件：本地落盘 + 抽取 content（文本/PDF）。
+ * 解析 multipart 文件：本地落盘 + 页感知文本抽取（P2）。
+ *
+ * - PDF：pdf-parse 逐页抽取（pageTexts 驱动 page locator，底稿溯源定位到真实页码）；
+ * - DOCX/XLSX/纯文本：真实解析（此前 DOCX 无抽取能力，内容为空直接被拒）；
+ * - 图像/视频：占位 content，OCR/转写走后续流水线。
  * 返回的 metadata 包含 storageKey/filename/size/mimeType/extraction。
  */
 async function handleMultipartFile(
   file: File,
   tenantId: string,
   assetVersionId: string,
-): Promise<{ content: string; mimeType: string; metadata: Record<string, unknown> }> {
+): Promise<{
+  content: string
+  mimeType: string
+  metadata: Record<string, unknown>
+  pageTexts?: Array<{ page: number; text: string }>
+}> {
   if (file.size > MAX_FILE_BYTES) {
     throw new Error(`FILE_TOO_LARGE: ${file.size} > ${MAX_FILE_BYTES}`)
   }
@@ -137,17 +102,31 @@ async function handleMultipartFile(
   await writeFile(absPath, buf)
 
   let content = ""
-  let extraction: "text" | "pdf_best_effort" | "binary_only" = "binary_only"
-  if (isExtractableText(mimeType)) {
-    content = buf.toString("utf8")
-    extraction = "text"
-  } else if (isPdf(mimeType)) {
-    content = extractPdfTextBestEffort(buf)
-    extraction = "pdf_best_effort"
-  } else if (mimeType.startsWith("image/")) {
-    content = `[IMAGE_PLACEHOLDER] ${safeName}（${mimeType}）；OCR/视觉描述待 KB-6 流水线。`
-  } else if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
-    content = `[MEDIA_PLACEHOLDER] ${safeName}（${mimeType}）；转写/关键帧提取待 KB-6 流水线。`
+  let pageTexts: Array<{ page: number; text: string }> | undefined
+  let extraction: "page_aware" | "media_placeholder" | "binary_only" = "binary_only"
+  if (
+    isPdf(mimeType) ||
+    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    mimeType.startsWith("text/") ||
+    mimeType === "application/json" ||
+    mimeType === "application/xml"
+  ) {
+    const r = await extractFileTextPageAware(buf, mimeType, safeName)
+    if (r.ok && r.content?.trim()) {
+      content = r.content
+      pageTexts = r.pageTexts
+      extraction = "page_aware"
+    } else if (r.note) {
+      logger.warn("[knowledge-assets] 文件解析未产出内容", { fileName: safeName, note: r.note })
+    }
+  }
+  if (!content) {
+    if (mimeType.startsWith("image/")) {
+      content = `[IMAGE_PLACEHOLDER] ${safeName}（${mimeType}）；OCR/视觉描述待后续流水线。`
+    } else if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
+      content = `[MEDIA_PLACEHOLDER] ${safeName}（${mimeType}）；转写/关键帧提取待后续流水线。`
+    }
   }
 
   return {
@@ -161,6 +140,7 @@ async function handleMultipartFile(
       mimeType,
       extraction,
     },
+    pageTexts,
   }
 }
 
@@ -177,12 +157,14 @@ async function parseAssetInput(
     let content = ""
     let mimeType = "text/plain"
     let title = "未命名资产"
+    let pageTexts: Array<{ page: number; text: string }> | undefined
     const fileMetadata: Record<string, unknown> = {}
     if (file && file instanceof File) {
       const r = await handleMultipartFile(file, tenantId, assetVersionId)
       content = r.content
       mimeType = r.mimeType
       title = file.name || title
+      pageTexts = r.pageTexts
       Object.assign(fileMetadata, r.metadata)
     }
     // 业务元数据（图像用途/版权/视频时长/品牌 owner 等）合并进 metadata
@@ -196,6 +178,22 @@ async function parseAssetInput(
         }
       } catch {
         // 忽略非法 JSON；仍允许落盘
+      }
+    }
+    // P4 领域文档类型：docType + 类型化元数据 docMeta（合同/会议纪要/底稿）
+    const docTypeRaw = form.get("docType")
+    const docMetaRaw = form.get("docMeta")
+    if (typeof docTypeRaw === "string" && docTypeRaw.trim()) {
+      businessMetadata.docType = docTypeRaw.trim()
+    }
+    if (typeof docMetaRaw === "string" && docMetaRaw.trim()) {
+      try {
+        const parsed = JSON.parse(docMetaRaw)
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          businessMetadata.docMeta = parsed
+        }
+      } catch {
+        // 忽略非法 JSON
       }
     }
     const out: Record<string, unknown> = {
@@ -219,6 +217,9 @@ async function parseAssetInput(
       if (fileMetadata.storageKey) {
         out.sourceRef = fileMetadata.storageKey
       }
+    }
+    if (pageTexts && pageTexts.length > 0) {
+      out.pageTexts = pageTexts
     }
     return out
   }
@@ -250,6 +251,23 @@ export async function POST(request: Request) {
       return errorResponse("知识内容不能为空", 400)
     }
 
+    // P4 领域文档类型校验：docType 合法 + docMeta 按类型 schema 校验（非法拒绝，fail-closed）
+    const mergedMetadata = (body.metadata as Record<string, unknown> | undefined) ?? {}
+    const docTypeRaw = typeof mergedMetadata.docType === "string" ? mergedMetadata.docType : undefined
+    if (docTypeRaw !== undefined) {
+      const parsedDocType = KnowledgeDocTypeSchema.safeParse(docTypeRaw)
+      if (!parsedDocType.success) {
+        return errorResponse(`docType 非法（允许：general/contract/meeting_minutes/working_paper）`, 400)
+      }
+      const metaSchema = KNOWLEDGE_DOC_META_SCHEMAS[parsedDocType.data]
+      if (metaSchema && mergedMetadata.docMeta !== undefined) {
+        const parsedMeta = metaSchema.safeParse(mergedMetadata.docMeta)
+        if (!parsedMeta.success) {
+          return errorResponse("docMeta 不符合该 docType 的结构化 schema", 400)
+        }
+      }
+    }
+
     const store = getKnowledgeStore(ctx.workspaceId)
     await ensureKnowledgeRestored(ctx.workspaceId)
     const workflowRunId = typeof body.workflowRunId === "string" ? body.workflowRunId : "kb1-direct"
@@ -263,6 +281,9 @@ export async function POST(request: Request) {
         actor: { type: "user", id: actor, roles: [String(ctx.role)] },
         auditTraceId,
         content,
+        pageTexts: Array.isArray(body.pageTexts)
+          ? (body.pageTexts as Array<{ page: number; text: string }>)
+          : undefined,
         asset: {
           kind: (body.kind as "document") ?? "document",
           source: "upload",

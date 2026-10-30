@@ -2,12 +2,13 @@
  * OAuth provider 分发器单元测试
  *
  * 验证：
- * - OAUTH_REGISTRY_TYPES 白名单与前端一致（github / gmail / outlook）
+ * - OAUTH_REGISTRY_TYPES 白名单与前端一致（前后端共享单一真相源模块，8 通道）
  * - isOAuthRegistryType 判定正确
  * - getOAuthProvider 按 registryType 返回对应 provider，未知类型抛错
  * - getOAuthConfig 未配置平台环境变量时返回 null
  * - provider.exchangeCodeForToken 统一映射 access_token / refresh_token / token_type / scope
  * - provider.getUserInfo 统一归一化 login / email / name / avatarUrl
+ * - 2026-10-30：slack / notion / hubspot 一键授权通道接入
  */
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -25,19 +26,23 @@ afterEach(() => {
 });
 
 describe("OAUTH_REGISTRY_TYPES 白名单", () => {
-  it("包含 github / gmail / outlook / zoho-crm / zoho-mail（与前端 page.tsx 保持一致）", () => {
+  it("包含 8 个已接入通道（前后端共享 oauth-registry-types.ts 单一真相源）", () => {
     expect(OAUTH_REGISTRY_TYPES).toEqual([
       "github",
       "gmail",
       "outlook",
+      "slack",
+      "notion",
+      "hubspot",
       "zoho-crm",
       "zoho-mail",
     ]);
   });
 
-  it("不包含未接入的 registryType", () => {
-    expect(OAUTH_REGISTRY_TYPES).not.toContain("slack");
-    expect(OAUTH_REGISTRY_TYPES).not.toContain("notion");
+  it("不包含未接入 / 已下线的 registryType", () => {
+    expect(OAUTH_REGISTRY_TYPES).not.toContain("stripe");
+    expect(OAUTH_REGISTRY_TYPES).not.toContain("code-executor");
+    expect(OAUTH_REGISTRY_TYPES).not.toContain("sendgrid");
   });
 });
 
@@ -46,14 +51,17 @@ describe("isOAuthRegistryType", () => {
     expect(isOAuthRegistryType("github")).toBe(true);
     expect(isOAuthRegistryType("gmail")).toBe(true);
     expect(isOAuthRegistryType("outlook")).toBe(true);
+    expect(isOAuthRegistryType("slack")).toBe(true);
+    expect(isOAuthRegistryType("notion")).toBe(true);
+    expect(isOAuthRegistryType("hubspot")).toBe(true);
     expect(isOAuthRegistryType("zoho-crm")).toBe(true);
     expect(isOAuthRegistryType("zoho-mail")).toBe(true);
   });
 
-  it("未接入 / 空串 → false", () => {
-    expect(isOAuthRegistryType("slack")).toBe(false);
-    expect(isOAuthRegistryType("")).toBe(false);
+  it("未接入 / 已下线 / 空串 → false", () => {
+    expect(isOAuthRegistryType("stripe")).toBe(false);
     expect(isOAuthRegistryType("code-executor")).toBe(false);
+    expect(isOAuthRegistryType("")).toBe(false);
   });
 });
 
@@ -84,8 +92,15 @@ describe("getOAuthProvider", () => {
     expect(mail.displayName).toBe("Zoho Mail");
   });
 
+  it("2026-10-30 新通道：slack / notion / hubspot provider 就位", () => {
+    expect(getOAuthProvider("slack").displayName).toBe("Slack");
+    expect(getOAuthProvider("notion").displayName).toBe("Notion");
+    expect(getOAuthProvider("hubspot").displayName).toBe("HubSpot");
+  });
+
   it("未知 registryType → 抛错", () => {
-    expect(() => getOAuthProvider("slack")).toThrow(/未知的 OAuth registryType/);
+    expect(() => getOAuthProvider("stripe")).toThrow(/未知的 OAuth registryType/);
+    expect(() => getOAuthProvider("")).toThrow(/未知的 OAuth registryType/);
   });
 });
 
@@ -99,12 +114,20 @@ describe("getOAuthConfig", () => {
     vi.stubEnv("MS_AUTH_CLIENT_SECRET", "");
     vi.stubEnv("ZOHO_OAUTH_CLIENT_ID", "");
     vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "");
+    vi.stubEnv("SLACK_CLIENT_ID", "");
+    vi.stubEnv("SLACK_CLIENT_SECRET", "");
+    vi.stubEnv("NOTION_CLIENT_ID", "");
+    vi.stubEnv("NOTION_CLIENT_SECRET", "");
+    vi.stubEnv("HUBSPOT_CLIENT_ID", "");
+    vi.stubEnv("HUBSPOT_CLIENT_SECRET", "");
     expect(getOAuthConfig("github")).toBeNull();
     expect(getOAuthConfig("gmail")).toBeNull();
     expect(getOAuthConfig("outlook")).toBeNull();
     expect(getOAuthConfig("zoho-crm")).toBeNull();
     expect(getOAuthConfig("zoho-mail")).toBeNull();
     expect(getOAuthConfig("slack")).toBeNull();
+    expect(getOAuthConfig("notion")).toBeNull();
+    expect(getOAuthConfig("hubspot")).toBeNull();
   });
 
   it("Github 齐备 → 返回配置", () => {
@@ -307,5 +330,149 @@ describe("Zoho provider（zoho-crm / zoho-mail）", () => {
     vi.stubEnv("ZOHO_OAUTH_CLIENT_SECRET", "");
     expect(getOAuthProvider("zoho-crm").isConfigured()).toBe(false);
     expect(getOAuthProvider("zoho-mail").isConfigured()).toBe(false);
+  });
+});
+
+describe("Slack provider（2026-10-30 接入）", () => {
+  it("授权 URL 指向 slack.com/oauth/v2/authorize 且携带默认 bot scopes", () => {
+    vi.stubEnv("SLACK_CLIENT_ID", "123.456");
+    vi.stubEnv("SLACK_CLIENT_SECRET", "secret");
+    const url = getOAuthProvider("slack").buildAuthorizeUrl({
+      redirectUri: "https://os.acadai.cn/api/connectors/conn-real-slack/oauth/callback",
+      state: "co_test",
+    });
+    expect(url).toContain("https://slack.com/oauth/v2/authorize?");
+    expect(url).toContain("client_id=123.456");
+    expect(url).toContain(encodeURIComponent("chat:write"));
+  });
+
+  it("code 换 token 映射 bot access_token（Slack 无 refresh token）", async () => {
+    vi.stubEnv("SLACK_CLIENT_ID", "123.456");
+    vi.stubEnv("SLACK_CLIENT_SECRET", "secret");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          access_token: "xoxb-token",
+          token_type: "bot",
+          scope: "chat:write,channels:read",
+          team: { name: "Acme" },
+        }),
+      })),
+    );
+    const t = await getOAuthProvider("slack").exchangeCodeForToken(
+      "code_1",
+      "https://os.acadai.cn/cb",
+    );
+    expect(t.accessToken).toBe("xoxb-token");
+    expect(t.tokenType).toBe("bot");
+    expect(t.refreshToken).toBeUndefined();
+  });
+
+  it("Slack 返回 ok=false 时抛出含 error 的错误", async () => {
+    vi.stubEnv("SLACK_CLIENT_ID", "123.456");
+    vi.stubEnv("SLACK_CLIENT_SECRET", "secret");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: false, error: "invalid_code" }),
+      })),
+    );
+    await expect(
+      getOAuthProvider("slack").exchangeCodeForToken("bad", "https://x/cb"),
+    ).rejects.toThrow(/Slack 换 token 失败 200: invalid_code/);
+  });
+});
+
+describe("Notion provider（2026-10-30 接入）", () => {
+  it("code 换 token 走 Basic 认证并映射 workspace 信息", async () => {
+    vi.stubEnv("NOTION_CLIENT_ID", "client-abc");
+    vi.stubEnv("NOTION_CLIENT_SECRET", "secret_abc");
+    const fetchMock = vi.fn(async (_url: string | URL, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        access_token: "secret_token",
+        token_type: "bearer",
+        workspace_name: "Acme HQ",
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t = await getOAuthProvider("notion").exchangeCodeForToken(
+      "code_1",
+      "https://os.acadai.cn/cb",
+    );
+    expect(t.accessToken).toBe("secret_token");
+    expect(t.tokenType).toBe("bearer");
+    // Notion 要求 Basic base64(client_id:client_secret)
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      `Basic ${Buffer.from("client-abc:secret_abc").toString("base64")}`,
+    );
+  });
+
+  it("Notion 换 token 失败时抛出含 error 的错误", async () => {
+    vi.stubEnv("NOTION_CLIENT_ID", "client-abc");
+    vi.stubEnv("NOTION_CLIENT_SECRET", "secret_abc");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: "invalid_grant" }),
+      })),
+    );
+    await expect(
+      getOAuthProvider("notion").exchangeCodeForToken("bad", "https://x/cb"),
+    ).rejects.toThrow(/Notion 换 token 失败 400/);
+  });
+});
+
+describe("HubSpot provider（2026-10-30 接入）", () => {
+  it("授权 URL 指向 app.hubspot.com/oauth/authorize 且携带 CRM scopes", () => {
+    vi.stubEnv("HUBSPOT_CLIENT_ID", "hs-client");
+    vi.stubEnv("HUBSPOT_CLIENT_SECRET", "secret");
+    const url = getOAuthProvider("hubspot").buildAuthorizeUrl({
+      redirectUri: "https://os.acadai.cn/api/connectors/conn-real-hubspot/oauth/callback",
+      state: "co_test",
+    });
+    expect(url).toContain("https://app.hubspot.com/oauth/authorize?");
+    expect(url).toContain(encodeURIComponent("crm.objects.contacts.read"));
+  });
+
+  it("code 换 token 映射 access_token / refresh_token / expires_in", async () => {
+    vi.stubEnv("HUBSPOT_CLIENT_ID", "hs-client");
+    vi.stubEnv("HUBSPOT_CLIENT_SECRET", "secret");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: "eyJ.hubspot",
+          refresh_token: "hs-refresh",
+          token_type: "bearer",
+          expires_in: 1800,
+        }),
+      })),
+    );
+    const t = await getOAuthProvider("hubspot").exchangeCodeForToken(
+      "code_1",
+      "https://os.acadai.cn/cb",
+    );
+    expect(t.accessToken).toBe("eyJ.hubspot");
+    expect(t.refreshToken).toBe("hs-refresh");
+    expect(t.expiresIn).toBe(1800);
+  });
+
+  it("未配置 HUBSPOT_* 时 isConfigured=false（前端降级为手动填 Private App Token）", () => {
+    vi.stubEnv("HUBSPOT_CLIENT_ID", "");
+    vi.stubEnv("HUBSPOT_CLIENT_SECRET", "");
+    expect(getOAuthProvider("hubspot").isConfigured()).toBe(false);
   });
 });

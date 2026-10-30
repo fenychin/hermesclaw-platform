@@ -14,6 +14,7 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, type WorkspaceContext } from "@/lib/workspace"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
+import { assertProjectAccess } from "@/lib/server/project-access"
 
 interface UnifiedActivityEvent {
   id: string
@@ -58,12 +59,9 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, rout
     const url = new URL(request.url)
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "20", 10) || 20, 1), 100)
 
-    // 验证项目归属（R-03: 排除软删除项目）
-    const project = await prisma.project.findFirst({
-      where: { id: projectId, workspaceId: ctx.workspaceId, deletedAt: null },
-      select: { id: true },
-    })
-    if (!project) return errorResponse("项目不存在", 404)
+    // 验证项目归属（R-03: 排除软删除项目）；2026-10-15 叠加项目成员门禁
+    const access = await assertProjectAccess(ctx, projectId, "VIEWER")
+    if (access instanceof Response) return access
 
     // 1. 查找属于本项目的 workflowRun IDs（作为 AgentLog 过滤依据）
     // P2 兜底查询收窄（第三波 2026-07-20）：移除 OR 三条件兜底（JSON 路径 + input LIKE）

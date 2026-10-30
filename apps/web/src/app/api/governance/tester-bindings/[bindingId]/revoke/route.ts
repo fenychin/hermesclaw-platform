@@ -3,11 +3,16 @@
  *
  * 三域归属：Hermes / Governance
  *
- * 撤销单个 TesterWorkspaceBinding。
+ * 暂停单个 TesterWorkspaceBinding（完整 suspend 语义）。
+ *
+ * 2026-10-23 语义修正：旧实现调用 revokeTesterBinding 仅将 binding 置 REVOKED、
+ * 不禁用账户 —— 而 binding 状态不在任何请求路径上校验（会话链路唯一硬闸门是
+ * User.status=DISABLED），导致「撤销绑定」对已登录 tester 毫无阻断效果。
+ * 现对齐治理端「暂停账户」语义，复用 suspendCampaignAccount 共享服务：
+ *   binding ACTIVE→REVOKED + User ACTIVE→DISABLED + 未兑换 token→REVOKED
+ *   + 该 TESTER ws 内启用调度置停 + 事务后取消进行中 WorkflowRun。
  *
  * P3-S2 越权收敛（docs/invite-governance-closure-hardening.md §4）：
- *   旧实现仅 ws 级 ADMIN 即可按 bindingId 直接撤销，存在跨租户越权面。
- *   现对齐 suspend/resume 同级语义：
  *   - RBAC：ADMIN + requireGlobalAdmin（跨租户高风险动作）
  *   - 作用域：resolveCampaignReadScope（跨租户仅 global admin × TESTER ws）
  *   - 归属预检：binding 必须能解析出 campaign 且作用域可达，否则语义化 404
@@ -19,7 +24,7 @@ import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { resolveCampaignReadScope } from "@/lib/server/governance-scope"
-import { revokeTesterBinding } from "@/lib/server/invite/revoke-binding"
+import { suspendCampaignAccount } from "@/lib/server/account-suspend"
 
 const RevokeRequestSchema = z.object({
   reason: z.string().max(500).optional(),
@@ -88,12 +93,12 @@ export const POST = withRBAC(
       )
     }
 
-    // 3. 执行撤销（服务内事务 + 审计；expectedCampaignId 防并发下归属漂移）
-    const result = await revokeTesterBinding({
+    // 3. 执行完整暂停（服务内事务 + 审计 + 停调度 + 取消进行中 run）
+    const result = await suspendCampaignAccount({
       bindingId,
-      revokedBy: actor,
+      campaignId: binding.campaignId,
+      actor,
       reason,
-      expectedCampaignId: binding.campaignId,
     })
 
     if (result.kind === "not-found") {
@@ -103,7 +108,14 @@ export const POST = withRBAC(
       )
     }
 
-    if (result.kind === "already-revoked") {
+    if (result.kind === "binding-not-in-campaign") {
+      return NextResponse.json(
+        { success: false, error: "BINDING_NOT_FOUND", message: "TesterWorkspaceBinding 不存在" },
+        { status: 404 },
+      )
+    }
+
+    if (result.kind === "already-suspended") {
       return NextResponse.json(
         { success: false, error: "BINDING_ALREADY_REVOKED", message: "Binding 已处于 REVOKED 状态" },
         { status: 409 },
