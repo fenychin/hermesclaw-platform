@@ -755,15 +755,6 @@ export async function invokeChatConnector(
     name: connector.name,
     category: connector.category,
   });
-  // RBAC 门禁（与既有执行路由对齐，防止对话链路成为越权旁路）
-  if (!canInvokeConnector(input.role, kind)) {
-    return errorResult(
-      "RBAC_DENIED",
-      kind === "http"
-        ? `连接器「${connector.name}」为 HTTP 外发通道，需要 ADMIN 及以上权限`
-        : `调用连接器「${connector.name}」需要 MEMBER 及以上权限`,
-    );
-  }
   const supportedActions = resolveExecutableActions(kind, connector.config);
   const supportedActionNames = supportedActions.map((a) => a.name);
   if (!kind || !supportedActionNames.includes(action)) {
@@ -780,6 +771,17 @@ export async function invokeChatConnector(
   const paramsError = validateConnectorActionParams(kind, input.params, connector.config);
   if (paramsError) {
     return errorResult("MISSING_PARAM", paramsError);
+  }
+  // RBAC 门禁（与既有执行路由对齐，防止对话链路成为越权旁路）。
+  // 顺序在「通道/动作校验」之后：无执行通道的连接器对任何角色都报
+  // CONNECTOR_ACTION_UNSUPPORTED，避免给 ADMIN 误导性的权限报错。
+  if (!canInvokeConnector(input.role, kind)) {
+    return errorResult(
+      "RBAC_DENIED",
+      kind === "http"
+        ? `连接器「${connector.name}」为 HTTP 外发通道，需要 ADMIN 及以上权限`
+        : `调用连接器「${connector.name}」需要 MEMBER 及以上权限`,
+    );
   }
 
   const automationLevel = resolveAutomationLevel(
