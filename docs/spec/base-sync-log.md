@@ -346,6 +346,7 @@
 - schema: 183 → 186（+KnowledgeDomain +CsInteractionRecord +TaskComment）；prisma client 重生成
 - 欠账清偿（本次并入）: ③ R5 豁免 6 项（扫描器补 agent-os 盲区 + 5 对双轨消除 + 3 项自然消解，零豁免 0 违规）② content-factory 双形态 ADR 裁断（ADR-042：D-B3-03 维持目标态，§7.6.4 语义收窄为入口+编排壳，双形态=过渡态随 B3.2/B3.3 消除）
 - 冲突解决: schema 尾块两侧拼接（growth 段 + Cs 段）；generated client 重生成不手工合并；navigation/sidebar/types/dialogs 按「生产结构 + orrix 行业中性文案」融合；C 类改名脚本丢弃
-- 验证: agent-os 1798/1798 绿；tsc --noEmit（6GB 堆）0 错误；行业中性 RT-501/502/503 通过（173 文件 0 命中）；web vitest 全套 6163 过 / 20 失败（终态复跑分诊见下）；R4 0 / R5 0 / UIRR 守卫通过
+- 验证: agent-os 1798/1798 绿；tsc --noEmit（6GB 堆）0 错误；行业中性 RT-501/502/503 通过（173 文件 0 命中）；packs:e2e 双包绿（独立 scratch 库）；R4 0 / R5 0（零豁免）/ UIRR 守卫通过；check:brand（ClawHub 外部市场豁免登记）
+- vitest 终态分诊: 移植引入回归 7 例全修复（contracts 契约哈希恢复内核参照实现+合法双轨豁免 / loader semver 内部调用 / 守卫测试 B 块依赖重建 / policy 测试改名 / memory 内核导入绑定）；存量失败（移植前 orrix-os 实测同败，fleet 8 例=中性蓝图 vs 固化期望、approval-brief 4 例=测试与 B3.2c no-op 架构脱节）登记待修；环境性/抖动 4 例（cross-tenant 缺 DATABASE_URL_TEST、skills/install win32 zip、happy-path 与 prisma-lease-benchmark 抖动——复跑可过）
 - 残留分歧（合法）: 生产部署资产（docker/、scripts/deploy/）、行业包 mapping.yaml（B 类，orrix 自行演进）、两侧 sync-log；A 类代码路径零落后待 divergence 终检
 - 回滚: 逐提交 revert；迁移链 additive 可保留
