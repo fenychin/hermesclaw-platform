@@ -41,7 +41,7 @@ export function satisfiesSemver(version: string, range: string): boolean {
     if (!m) continue
     const op = m[1] || '='
     const target = m[2]
-    const cmp = compareSemver(version, target)
+    const cmp = compareSemverLenient(version, target)
     if (op === '>=') {
       if (cmp < 0) return false
     } else if (op === '<=') {

@@ -41,6 +41,11 @@ const TEST_FILE_PATTERN = /\.(test|spec)\.(ts|tsx)$|__tests__\//
 
 /** R5 豁免清单：packages 与 apps/web 同名但允许的函数（W3 统一前临时豁免）*/
 const R5_EXEMPTIONS = new Set<string>([
+  // 2026-11-01 R5 清偿复检：generateReceiptHash 为合法双轨（upstream-decisions #034）
+  //   kernel event-contracts = ActionReceipt 契约参照实现（contracts.test 验证对象）；
+  //   web receipt-hash.ts = 生产加固实现（canonical+legacy 双算法，jsonb 键序免疫，M3-B 实证）。
+  //   语义分层不同：契约层定义 vs 应用层核验，收编任一侧都会破坏另一侧的验证闭环。
+  'generateReceiptHash',
   'runDag',               // 合法双轨：kernel deps-array vs apps/web graph+hooks
   'startCanary',          // 合法双轨：kernel 返回 DecisionResult vs apps/web 返回 HarnessCanary
   'runHarnessEvaluation', // 合法双轨：kernel 纯评估原语 vs apps/web 编排层

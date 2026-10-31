@@ -140,6 +140,7 @@ export {
   isHighRiskWithoutReceipt,
 } from "./action-receipt"
 export type { ActionReceipt, ReceiptOutcome, LlmResponse } from "./action-receipt"
+export { generateReceiptHash } from "./action-receipt"
 
 // ExecutionSummary
 export {
