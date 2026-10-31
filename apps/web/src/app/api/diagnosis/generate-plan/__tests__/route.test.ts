@@ -14,6 +14,15 @@ import { POST } from "../route";
 import { toCompassSubmission } from "@/lib/compass/compass-draft";
 import { DEMO_PRESETS } from "@/lib/compass/demo-presets";
 
+// 受限页守卫（requireRestrictedPageApiAccess）要求全局管理员 role === "admin"（小写，
+// 与 api-handler requireGlobalAdmin 同一约定）。setup.ts 全局会话 mock 为大写 "ADMIN"，
+// 不满足守卫判定；本套件局部覆盖为小写 admin 以通过门禁。
+vi.mock("@/lib/auth", () => ({
+  auth: vi.fn(async () => ({
+    user: { id: "user-e2e-123", email: "e2e-admin@hermesclaw.ai", name: "E2E Admin", role: "admin" },
+  })),
+}))
+
 vi.mock("@/lib/workspace", () => ({
   buildWorkspaceContext: vi.fn(() =>
     Promise.resolve({ workspaceId: "ws-test", role: "OWNER", userId: "u-test" }),

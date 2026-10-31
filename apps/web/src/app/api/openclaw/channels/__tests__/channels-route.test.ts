@@ -17,6 +17,12 @@
 import { createHash } from "node:crypto"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+// jsdom 环境（vitest.config 全局）下 @anthropic-ai/sdk 会以 "browser-like
+// environment" 拒绝实例化。webhook → im/inbound-pipeline → cs-router-service
+// （v3.00.25.10 新增客服路由）会传递性加载 lib/anthropic 顶层单例；
+// 本套件不触达 LLM 调用路径，替换为空客户端以断开 SDK 加载。
+vi.mock("@/lib/anthropic", () => ({ default: {} }))
+
 // Mock gateway-client 让 createGatewayClient 返回可控实例
 vi.mock("@/lib/server/adapters/openclaw/gateway-client", () => {
   class FakeGateway {

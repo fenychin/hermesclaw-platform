@@ -212,8 +212,15 @@ export function StudioComposer({
     },
     [onPanelScopeChange],
   );
-  /** 已选参考的添加顺序（小图条按此顺序展示，只显示图不显示文件名） */
-  const [refOrder, setRefOrder] = useState<Array<"avatar" | "product" | "brand">>([]);
+  /** 已选参考的添加顺序（小图条按此顺序展示，只显示图不显示文件名）；
+   *  挂载时从初始 brief 回填（编辑既有 brief 场景小图条不丢失），同会话内增删仍由 rememberRef/forgetRef 管理 */
+  const [refOrder, setRefOrder] = useState<Array<"avatar" | "product" | "brand">>(() => {
+    const initial: Array<"avatar" | "product" | "brand"> = [];
+    if (brief.productId) initial.push("product");
+    if (brief.avatarAssetId) initial.push("avatar");
+    if (brief.brandAssetId) initial.push("brand");
+    return initial;
+  });
   const rememberRef = useCallback((kind: "avatar" | "product" | "brand") => {
     setRefOrder((prev) => (prev.includes(kind) ? prev : [...prev, kind]));
   }, []);
