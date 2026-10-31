@@ -44,7 +44,14 @@ import {
   type TavilySearchResultItem,
 } from "@orrix/agent-os/adapter"
 import { isTinyfishAvailable } from "@/lib/server/search/tinyfish-client"
-import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
+import {
+  callDeepSeekJson as callDeepSeekJsonRaw,
+  isProviderAvailable,
+  type DeepSeekJsonOptions,
+} from "../llm-provider"
+import { buildConfidentialGuardInstruction } from "../confidential-prompt"
+import { checkConfidentialLeak } from "../confidential-output-filter"
+import { writeAuditLog } from "../audit"
 import { logger } from "../../logger"
 import type { PrismaClient } from "@/generated/prisma-v3/client"
 import type { Prisma } from "@/generated/prisma-v3/client"
@@ -122,13 +129,73 @@ async function searchNewsTinyfishFirst(
  *   把 base 系统提示词与 Agent Runner 注入的 memoryContextBlock 合并。
  *   若 ctx.memoryContextBlock 为空，则原样返回 base（不增加 LLM 输入开销）。
  *   memoryContextBlock 已在 recallAgentMemory 内部被截断到 2000 字以内。
+ *
+ * §6.7.3-1（2026-10-30 补全）：所有调用 LLM 的通道必须在 System Prompt 顶部
+ *   注入「机密防护指令」——本文件全部技能通道经由本函数构建提示词，单点收口。
  */
 function buildSkillSystemPrompt(
   base: string,
   ctx: SkillExecContext | undefined,
 ): string {
-  if (!ctx?.memoryContextBlock) return base
-  return `${base}${ctx.memoryContextBlock}`
+  const guard = buildConfidentialGuardInstruction()
+  if (!ctx?.memoryContextBlock) return `${guard}\n\n${base}`
+  return `${guard}\n\n${base}${ctx.memoryContextBlock}`
+}
+
+/**
+ * §6.7.3-2/3-4（2026-10-30 补全）：技能通道 LLM 输出机密防护。
+ *   - 输出（含 JSON 序列化后的字符串字段）必须通过 checkConfidentialLeak 过滤层；
+ *   - 命中即拦截：写 dialog.confidential.leak.blocked 高风险审计（专用于安全溯源，
+ *     不回传用户），随后抛出 SkillConfidentialLeakError —— 调用方既有 catch 会
+ *     走各自 db-fallback 降级路径（§9.4），不中断 Agent 心跳。
+ */
+class SkillConfidentialLeakError extends Error {
+  constructor(reason: string, matchedPattern?: string) {
+    super(
+      `技能 LLM 输出疑似机密泄露被拦截：${reason}${matchedPattern ? `（命中: ${matchedPattern}）` : ""}`,
+    )
+    this.name = "SkillConfidentialLeakError"
+  }
+}
+
+async function callSkillLlmJson(
+  ctx: Pick<SkillExecContext, "workspaceId" | "agentId" | "taskId" | "workflowRunId"> | undefined,
+  options: DeepSeekJsonOptions,
+): Promise<unknown> {
+  const raw = await callDeepSeekJsonRaw(options)
+  const serialized = typeof raw === "string" ? raw : JSON.stringify(raw ?? "")
+  const leak = checkConfidentialLeak(serialized)
+  if (!leak.blocked) return raw
+
+  logger.warn("[SkillExec] LLM 输出被机密防护过滤层拦截，转入降级路径", {
+    reason: leak.reason,
+    matchedPattern: leak.matchedPattern,
+    contentLength: serialized.length,
+  })
+  if (ctx?.workspaceId) {
+    await writeAuditLog({
+      actor: "system:skill-executor",
+      action: "dialog.confidential.leak.blocked",
+      targetType: "skillExecution",
+      targetId: ctx.taskId ?? ctx.agentId ?? "unknown",
+      riskLevel: "high",
+      workspaceId: ctx.workspaceId,
+      workflowRunId: ctx.workflowRunId,
+      detail: `Skill Executor LLM 输出疑似机密泄露已拦截。原因: ${leak.reason}，匹配模式: ${leak.matchedPattern}`,
+      contextSnapshot: {
+        agentId: ctx.agentId,
+        taskId: ctx.taskId,
+        reason: leak.reason,
+        matchedPattern: leak.matchedPattern,
+        contentLength: serialized.length,
+      },
+    }).catch((err) => {
+      logger.error("[SkillExec] dialog.confidential.leak.blocked 审计写入失败", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+  }
+  throw new SkillConfidentialLeakError(leak.reason ?? "疑似机密泄露", leak.matchedPattern)
 }
 
 const REGIONS = ["CN", "EU", "US", "SEA", "MEA"]
@@ -325,7 +392,7 @@ ${searchSummary}
 
   let llmResult: LlmRadarScore | null = null
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 3000,
@@ -591,7 +658,7 @@ ${newsSummary}
 
   let llmResult: LlmPolicyHotwords
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 2500,
@@ -807,7 +874,7 @@ ${searchSummary}
 
   let llmResult: LlmSignalClassification | null = null
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 2000,
@@ -954,7 +1021,7 @@ ${newsSummary}
 请输出当前市场基线指数。`
 
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 1000,
@@ -1216,7 +1283,7 @@ ${newsSummary}
 
   let llmResult: LlmEntityGraph
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 3500,
@@ -1523,7 +1590,7 @@ export async function execHypothesisParse(
 
   let llmResult: LlmHypothesis | null = null
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 2000,
@@ -1682,7 +1749,7 @@ ${newsSummary || "(无相关搜索结果)"}
 
   let llmResult: LlmScenarioTree
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 4000,
@@ -1922,7 +1989,7 @@ ${riskSummary}
 
   let llmResult: LlmHarnessEvalReport
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 1500,
@@ -2118,7 +2185,7 @@ export async function execProposalDraftGenerate(
 
   let llmResult: LlmProposalDraft
   try {
-    const raw = (await callDeepSeekJson({
+    const raw = (await callSkillLlmJson(ctx, {
       systemPrompt,
       userPrompt,
       maxTokens: 1500,

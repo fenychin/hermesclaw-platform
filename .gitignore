@@ -59,6 +59,8 @@ yarn-error.log*
 .env.local
 .env.production
 .env.test.local
+# 生产密钥文件（gen-prod-secrets.sh 产出，含 POSTGRES_PASSWORD/AUTH_SECRET/CRON_SECRET 等真实密钥，严禁入库）
+docker/production.env
 # 保留测试与服务环境变量示例文件（不含敏感信息）
 !.env.test.example
 !apps/research-service/.env.example
