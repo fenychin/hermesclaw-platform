@@ -370,7 +370,7 @@
 - 验证: 连接器回归门禁 15 文件 169 用例全绿（2026-10-31 本地实测）；冒烟基线 PASS=2 / UNCONFIGURED=15 / FAIL=1（Zoho Mail 等 Zoho 管理端开通 Mail API，详见 docs/upstream-decisions.md #032）
 - 回滚: 各提交独立 revert；执行器均为新增文件 + 既有文件收口改动
 - 前向移植状态: **未执行**（146+ A 类文件分歧，`node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD` 可复现清单；列入下一同步窗口批量移植，连接器执行器文件为新增、预计低冲突）
-- 关联清偿: 2026-10-28 条目遗留 ①（extend 路由 prisma import + users-overview groupBy 前向移植）已于本日完成——orrix-os 侧 `sync/prod-81a76e7c` 分支提交 cc6a674e（零冲突移植，invite 35+9 用例、agent-os 1788 用例、tsc 6GB 堆全绿），待 trunk owner 合并
+- 关联清偿: 2026-10-28 条目遗留 ①（extend 路由 prisma import + users-overview groupBy 前向移植）已于 2026-11-01 完成——orrix-os 侧 `sync/prod-81a76e7c` 分支提交 cc6a674e（零冲突移植，invite 35+9 用例、agent-os 1788 用例、tsc 6GB 堆全绿），**已合并 orrix-os 主干（4abe33f8 → cc6a674e，fast-forward）并打 tag `orrix-sync-81a76e7c`（2026-11-01，trunk owner 批准，sync-gate 307 文件登记通过）**
 
 ## Sync 2026-10-31 · GitHub 一键授权 override 收口（#027 泛化批次遗漏，方向：生产 → ORRIX 待回迁）
 
