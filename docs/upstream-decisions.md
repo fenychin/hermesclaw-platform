@@ -1086,3 +1086,19 @@
 - **决策跟踪**：回归门禁 = connectors-032 单测 6 用例（三态判定/鉴权头风格/payload 透传/诚实报错）+ chat-capability 启发式用例（8 映射 + 2 诚实 stub）+ 全批 88 用例回归；冒烟基建常驻 scripts/smoke/（后续新连接器必须加入矩阵）。
 
 - **CRM 基线快照（2026-10-31 实测，用户约定为对比排查基线）**：数据中心 = 中国版（`www.zohoapis.com.cn`，DC=CN 默认），`GET /crm/v3/settings/modules` 返回 **28 个标准模块**：Home / Leads / Contacts / Accounts / Deals / Tasks / Events / Calls / Reports / Feeds / Campaigns / Documents / Email_Sentiment / Email_Analytics / Email_Template_Analytics / DealHistory / Notes / Attachments / Emails / Actions_Performed / Visits / Locking_Information__s / Email_Template__s / Email_Drafts__s / Approvals / CalendarBookings__s / Unknown__s / Reaction_Configuration__s。基线已随成功回执落 ActionReceipt（response.modules，2026-10-31 起）。**对比排查方法**：后续在对话内重新验连后，查最近两条 outcome=success 的 Zoho CRM 回执做 modules 差集——多出为新增自定义模块、缺失或整体 401 为授权过期（执行器会自动刷新一次，仍失败提示重新授权）。附带实测结论：401 内联刷新链用 ConnectorSetup 用户级 Client 凭据（ZOHO_CRM_CLIENT_ID/SECRET）可用。
+
+## #033 | 2026-10-31 | GitHub 一键授权 override 收口（#027 泛化批次遗漏项补齐）
+
+- **触发需求**：用户跨机验收发现 GitHub 连接器一键授权报「OAuth 未配置…请在下方表单填写 Client ID 与 Client Secret」，但按文案操作仍是死路——`CRED_OVERRIDE_KEYS` 无 github 条目（#027 仅泛化到 slack/notion/hubspot），发起与回调两条链路均只读服务端 env；且报错文案「Refresh Token 无需手填，授权时自动获取」对 GitHub 不成立（GitHub OAuth App 不签发 refresh token），构成双重误导。
+
+- **上游版本**：同 #027~#032；GitHub OAuth App（github.com/login/oauth/authorize + /login/oauth/access_token，无 PKCE、无 refresh token）。
+
+- **审查结论**：L1-L5 无现成「用户级 Client 凭据」通道可复用于 github；L5 命中 #027 刚建立的 override 范式（getUserCredentialOverride → provider buildAuthorizeUrl/exchangeCodeForToken 透传），本项属范式内收口扩展，非新造轮子。另发现 GITHUB 连接器模板 envVars 仅含 PAT 字段，表单连 Client ID/Secret 输入位都没有——文案所指引的路径物理不存在。
+
+- **兜底方案**：✅ 复用 #027 HubSpot override 范式——① `github-oauth.ts` getGitHubOAuthConfig 增可选 override 参（override > env），buildGitHubAuthorizeUrl/exchangeCodeForToken 透传（codeVerifier 为统一接口占位，GitHub 无 PKCE 不使用）；② `oauth-providers.ts` CRED_OVERRIDE_KEYS 补 github（GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET）+ GITHUB_PROVIDER 适配层双链路接线；③ `real-connectors.ts` GITHUB 模板补 Client ID/Secret 表单字段（required=false：env 路径与 PAT 降级不受影响）；④ start 路由文案改平台中性「授权令牌由回调自动写入，无需手填」。
+
+- **退出条件**：上游 OpenClaw 若提供 GitHub 原生渠道 OAuth 装配可切换 Gateway 通道托管并退役本地 provider；GitHub 若对 OAuth App 引入 PKCE 强制（同 HubSpot 2026-10-31 先例），按 requiresPkce 标志扩展。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 验收会话授权，A 方案 env 路径先行跑通后执行 B 收口）
+
+- **决策跟踪**：回归门禁 = github-oauth.test.ts 14→19 用例（override 优先级 / 仅 override 无 env / 空白回落 env / authorize URL 用 override client_id / 换 token 请求体用 override 凭据，新增 5 个 [长期红线]）+ connectors 全套 15 文件 174 用例回归；存量行表单字段经 ensureRealConnectorsSeeded 非首启刷新自动补齐（5 分钟 TTL，无需手工改库）；本改动已按 §12.10 登记 docs/spec/base-sync-log.md（A 类，生产 → ORRIX 待回迁）。

@@ -371,3 +371,14 @@
 - 回滚: 各提交独立 revert；执行器均为新增文件 + 既有文件收口改动
 - 前向移植状态: **未执行**（146+ A 类文件分歧，`node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD` 可复现清单；列入下一同步窗口批量移植，连接器执行器文件为新增、预计低冲突）
 - 关联清偿: 2026-10-28 条目遗留 ①（extend 路由 prisma import + users-overview groupBy 前向移植）已于本日完成——orrix-os 侧 `sync/prod-81a76e7c` 分支提交 cc6a674e（零冲突移植，invite 35+9 用例、agent-os 1788 用例、tsc 6GB 堆全绿），待 trunk owner 合并
+
+## Sync 2026-10-31 · GitHub 一键授权 override 收口（#027 泛化批次遗漏，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核
+- 触发: 用户验收发现 GitHub 连接器一键授权报「OAuth 未配置…请在下方表单填写 Client ID 与 Client Secret」但表单路径为死路——`CRED_OVERRIDE_KEYS` 无 github 条目（#027 仅泛化到 slack/notion/hubspot），且回调换 token 仅读服务端 env；报错文案「Refresh Token 无需手填，授权时自动获取」对 GitHub 亦不成立（GitHub OAuth App 不签发 refresh token）
+- 改动: ① `github-oauth.ts` 三函数支持 override（getGitHubOAuthConfig 增可选参、buildAuthorizeUrl/exchangeCodeForToken 透传，HubSpot #027 范式）② `oauth-providers.ts` CRED_OVERRIDE_KEYS 补 github + GITHUB_PROVIDER 适配层 start/callback 双链路贯通 ③ `real-connectors.ts` GITHUB 模板补 GITHUB_CLIENT_ID/SECRET 表单字段（required=false，env 路径与 PAT 降级不受影响）+ applyHint 更新 ④ start 路由文案改平台中性（「授权令牌由回调自动写入」）
+- 契约影响: 无（provider 接口字段已存在，仅 github 适配层接线；registryType/credentialKind 不变）
+- 迁移影响: 无（模板字段变化经 ensureRealConnectorsSeeded 非首启刷新自动 update 存量行 config，5 分钟 TTL）
+- 验证: github-oauth.test.ts 14→19 用例（override 优先级/仅 override/空白回落/authorize URL/换 token 请求体，5 个 [长期红线]）+ connectors 全套 15 文件 174 用例绿
+- 回滚: revert 本提交；存量行 config 刷新可再经模板回滚自动恢复
+- UIRR: ✅ 复用 #027 HubSpot override 范式；🆕 自研仅 github 适配层接线（原因：#027 批次遗漏项，属范式内收口非新造轮子），详见 upstream-decisions.md #033
