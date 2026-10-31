@@ -369,7 +369,7 @@
 - 迁移影响: 待回迁时核对（本窗口生产侧未新增迁移）
 - 验证: 连接器回归门禁 15 文件 169 用例全绿（2026-10-31 本地实测）；冒烟基线 PASS=2 / UNCONFIGURED=15 / FAIL=1（Zoho Mail 等 Zoho 管理端开通 Mail API，详见 docs/upstream-decisions.md #032）
 - 回滚: 各提交独立 revert；执行器均为新增文件 + 既有文件收口改动
-- 前向移植状态: **未执行**（146+ A 类文件分歧，`node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD` 可复现清单；列入下一同步窗口批量移植，连接器执行器文件为新增、预计低冲突）
+- 前向移植状态: **已于 2026-11-01 完成**——orrix-os 侧 sync/prod-38dcf50b 批量窗口执行（11 提交 cherry-pick -x + 0002/0003 迁移 + R5 清偿 + ADR-042），含本窗口全部 5 提交及 v3.00.25.00 内未登记项（13ffc80e/d2efcca7/48433103）；范围裁剪：部署脚本（C 类）与 agent-runtime/skill-executor.ts（intel 域执行器，B3.3 架构冲突）；详见 orrix 侧 base-sync-log「Sync 2026-11-01」条目
 - 关联清偿: 2026-10-28 条目遗留 ①（extend 路由 prisma import + users-overview groupBy 前向移植）已于 2026-11-01 完成——orrix-os 侧 `sync/prod-81a76e7c` 分支提交 cc6a674e（零冲突移植，invite 35+9 用例、agent-os 1788 用例、tsc 6GB 堆全绿），**已合并 orrix-os 主干（4abe33f8 → cc6a674e，fast-forward）并打 tag `orrix-sync-81a76e7c`（2026-11-01，trunk owner 批准，sync-gate 307 文件登记通过）**
 
 ## Sync 2026-10-31 · GitHub 一键授权 override 收口（#027 泛化批次遗漏，方向：生产 → ORRIX 待回迁）
@@ -382,3 +382,13 @@
 - 验证: github-oauth.test.ts 14→19 用例（override 优先级/仅 override/空白回落/authorize URL/换 token 请求体，5 个 [长期红线]）+ connectors 全套 15 文件 174 用例绿
 - 回滚: revert 本提交；存量行 config 刷新可再经模板回滚自动恢复
 - UIRR: ✅ 复用 #027 HubSpot override 范式；🆕 自研仅 github 适配层接线（原因：#027 批次遗漏项，属范式内收口非新造轮子），详见 upstream-decisions.md #033
+
+## Sync 2026-11-01 · 生产 → ORRIX 批量同步窗口完成 + 三项欠账全数清偿（方向：生产 → ORRIX 已落地，trunk owner 批准）
+
+- 类别: A-共通核（base-sync-log 2026-10-25 条目欠账 ①②③ 全数清偿）
+- ① 知识域 P4 回迁: orrix 0002_knowledge_p4_baseline（DDL 重写于 B4 基线）；代码 11 文件随 e584fbfb 拣入
+- ② content-factory 双形态 ADR: ADR-042 裁断（orrix 侧 docs/spec/ADR-042）——D-B3-03 维持目标态、§7.6.4 语义收窄为入口+编排壳、双形态定性过渡态
+- ③ R5 豁免 6 项: orrix 扫描器补 agent-os 盲区后实测 5 对双轨全消除（3 项自然消解 + 2 死导出删除 + 3 项改名消歧），零豁免 0 违规
+- 附带: orrix 底座预存在漂移收口（0003_growth_studio_models_restored，35 表）；连接器批次 + 25.10 批次 + 稳定性/安全修复全数前向移植
+- 验证（orrix 侧）: agent-os 1798/1798；tsc 6GB 堆 0 错；packs:e2e 双包绿（独立 scratch 库）；行业中性/底座独立/包边界/三域边界/品牌门禁全绿；web vitest 终态见 orrix 侧登记
+- 反查: orrix-os 合并提交与 tag 见该侧 Sync 2026-11-01 条目
