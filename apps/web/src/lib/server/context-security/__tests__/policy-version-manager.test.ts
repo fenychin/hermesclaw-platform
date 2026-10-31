@@ -3,7 +3,7 @@
  *
  * 覆盖：
  *   - Store 注册与重置
- *   - Semver 校验（isValidSemver / compareSemver）
+ *   - Semver 校验（isValidSemver / comparePolicySemver）
  *   - registerPolicyVersion（创建 draft）
  *   - promoteToCanary（draft → canary）
  *   - promoteToActive（canary/draft → active，旧 active → rolled_back）
@@ -37,7 +37,7 @@ import {
   registerPolicyVersionStore,
   resetPolicyVersionStore,
   isValidSemver,
-  compareSemver,
+  comparePolicySemver,
   type PolicyArtifactKind,
   type PolicyVersionStore,
   type PolicyVersionRecord,
@@ -152,13 +152,13 @@ describe("Semver 校验", () => {
     expect(isValidSemver("abc")).toBe(false);
   });
 
-  it("compareSemver 正确比较版本号", () => {
-    expect(compareSemver("1.0.0", "1.0.0")).toBe(0);
-    expect(compareSemver("1.0.1", "1.0.0")).toBeGreaterThan(0);
-    expect(compareSemver("1.0.0", "1.0.1")).toBeLessThan(0);
-    expect(compareSemver("2.0.0", "1.9.9")).toBeGreaterThan(0);
-    expect(compareSemver("1.9.9", "2.0.0")).toBeLessThan(0);
-    expect(compareSemver("1.10.0", "1.9.0")).toBeGreaterThan(0);
+  it("comparePolicySemver 正确比较版本号", () => {
+    expect(comparePolicySemver("1.0.0", "1.0.0")).toBe(0);
+    expect(comparePolicySemver("1.0.1", "1.0.0")).toBeGreaterThan(0);
+    expect(comparePolicySemver("1.0.0", "1.0.1")).toBeLessThan(0);
+    expect(comparePolicySemver("2.0.0", "1.9.9")).toBeGreaterThan(0);
+    expect(comparePolicySemver("1.9.9", "2.0.0")).toBeLessThan(0);
+    expect(comparePolicySemver("1.10.0", "1.9.0")).toBeGreaterThan(0);
   });
 });
 

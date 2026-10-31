@@ -14,7 +14,7 @@ import { SKILL_DRAFT_VERSION, ApprovalTriggerReason } from "@orrix/agent-os/even
 import {
   createMemory as kernelCreateMemory,
   updateMemory as kernelUpdateMemory,
-  archiveMemory as kernelDeleteMemory,
+  deleteMemory as kernelDeleteMemory,
   searchMemory as kernelSearchMemory,
   recordAccess as kernelRecordAccess,
   memoryRead as kernelMemoryRead,

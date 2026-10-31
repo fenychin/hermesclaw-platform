@@ -2,9 +2,7 @@
  * §6.7 机密防护通道回归测试（2026-10-30 补全两个缺口后的红测试）
  *
  * 覆盖（对应安全审查 P1 缺口 A/B）：
- *   A.（2026-11-01 裁剪）agent-runtime/skill-executor.ts 属生产 intel 域执行器，依赖
- *      orrix-os 已按 B3.3 清零的 intel SSE 契约，不随迁——其守卫随文件裁剪；
- *      orrix 技能通道为 workflow/skill-executor.ts（守卫补挂列入待办）。原 A 块：
+ *   A.（裁剪）agent-runtime/skill-executor.ts 不随迁——依赖 B3.3 已清零的 intel SSE 契约。原 A 块：
  *      A1. System Prompt 顶部注入「机密防护指令」（buildSkillSystemPrompt 单点收口）
  *      A2. LLM 输出命中机密特征 → 拦截 + dialog.confidential.leak.blocked 高风险审计
  *          + 走 db-fallback 降级（不中断、不回传泄露内容）
@@ -30,16 +28,6 @@ vi.mock("@/lib/server/audit", () => ({
   writeAuditLog: (...args: unknown[]) => writeAuditLogMock(...args),
 }));
 
-// ---- Intel SSE mock（skill-executor 依赖，避免真实 SSE 通道）----
-vi.mock("@orrix/agent-os/adapter", async (importActual) => {
-  const actual = await importActual<typeof import("@orrix/agent-os/adapter")>();
-  return {
-    ...actual,
-    emitIntelEvent: vi.fn(),
-    searchWebBatch: vi.fn(async () => []),
-    isTavilyAvailable: vi.fn(() => false),
-  };
-});
 
 vi.mock("@/lib/server/search/tinyfish-client", () => ({
   isTinyfishAvailable: vi.fn(() => false),
@@ -84,6 +72,29 @@ function makeSkillCtx() {
 // ==========================================
 // A. skill-executor 技能通道
 // ==========================================
+
+// （2026-11-01 裁剪）A 块（skill-executor 通道）删除：生产 intel 域执行器不随迁（B3.3 架构裁定），
+//   orrix 技能通道为 workflow/skill-executor.ts（守卫补挂列入待办）。
+// ==========================================
+// B. local-executor 工作流技能节点通道
+// ==========================================
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    skill: {
+      findFirst: vi.fn(async () => ({
+        id: "skill-1",
+        name: "test-skill",
+        description: "测试技能",
+        version: "1.0.0",
+        category: "test",
+        automationLevel: "L2",
+        status: "active",
+        skillMdContent: "# test-skill\n\n测试技能说明。",
+      })),
+    },
+  },
+}));
 
 vi.mock("@/lib/server/model-router", () => ({
   selectModel: vi.fn(async () => ({
