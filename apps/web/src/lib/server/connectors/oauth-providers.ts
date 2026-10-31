@@ -129,13 +129,18 @@ export interface OAuthProvider {
     scopes?: string;
     /** 用户级凭据 override（仅 Zoho 消费） */
     override?: OAuthCredOverride;
+    /** PKCE S256 challenge（requiresPkce 平台消费，如 HubSpot 新应用） */
+    codeChallenge?: string;
   }): string;
-  /** code 换 access_token（+ refresh_token，视平台而定） */
+  /** code 换 access_token（+ refresh_token，视平台而定；PKCE 平台回传 codeVerifier） */
   exchangeCodeForToken(
     code: string,
     redirectUri: string,
     override?: OAuthCredOverride,
+    codeVerifier?: string,
   ): Promise<OAuthTokenInfo>;
+  /** 该平台是否强制 PKCE（start 路由据此生成 verifier/challenge 并暂存 state 会话） */
+  requiresPkce?: boolean;
   /** 获取用户展示信息（失败抛出，由外层兜底） */
   getUserInfo(accessToken: string): Promise<OAuthUserInfo>;
 }
@@ -323,15 +328,23 @@ const HUBSPOT_PROVIDER: OAuthProvider = {
   displayName: "HubSpot",
   isConfigured: isHubSpotOAuthConfigured,
   getRedirectUri: getHubSpotRedirectUri,
+  // 2026-10-31：HubSpot 新建应用强制 PKCE（实测「缺少 code challenge 参数」）
+  requiresPkce: true,
   buildAuthorizeUrl: (params) =>
     buildHubSpotAuthorizeUrl({
       redirectUri: params.redirectUri,
       state: params.state,
       scopes: params.scopes,
       override: params.override,
+      codeChallenge: params.codeChallenge,
     }),
-  async exchangeCodeForToken(code, redirectUri, override) {
-    const t: HubSpotTokenInfo = await exchangeHubSpotCodeForToken(code, redirectUri, override);
+  async exchangeCodeForToken(code, redirectUri, override, codeVerifier) {
+    const t: HubSpotTokenInfo = await exchangeHubSpotCodeForToken(
+      code,
+      redirectUri,
+      override,
+      codeVerifier,
+    );
     return {
       accessToken: t.accessToken,
       refreshToken: t.refreshToken,
@@ -404,8 +417,9 @@ const CRED_OVERRIDE_KEYS: Record<string, { id: string; secret: string }> = {
   hubspot: { id: "HUBSPOT_CLIENT_ID", secret: "HUBSPOT_CLIENT_SECRET" },
 };
 
-/** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn） */
-function mapZohoDcToAccountsUrl(dc: string | undefined): string {
+/** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn）。
+ *  2026-10-30 导出：zoho-mail-connector 执行器推导 Mail API 域名复用同一映射（单一真相源）。 */
+export function mapZohoDcToAccountsUrl(dc: string | undefined): string {
   return dc?.trim().toUpperCase() === "COM"
     ? "https://accounts.zoho.com"
     : "https://accounts.zoho.com.cn";

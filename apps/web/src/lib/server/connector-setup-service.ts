@@ -5,6 +5,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval";
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";
 import { encryptCredential } from "@/lib/server/crypto";
+import { isCustomApiConnector } from "@/lib/server/connectors/custom-api-connector";
 import { ensureWorkspacePolicySnapshot, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service";
 import type { AuditRiskLevel } from "@/types";
 
@@ -144,6 +145,24 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
       workspaceId,
     });
     throw new ConnectorSetupValidationError("高风险连接器（ERP/L3）只有管理员可以配置", 403);
+  }
+
+  // 2026-10-31 自审（#032）：自定义 API 族连接器的 base URL 决定「平台向哪里发数据」
+  //（SSRF 面 MEMBER 不可自配），凭据保存要求 ADMIN——对话内调用仍对 MEMBER 开放。
+  if (!isAdmin && isCustomApiConnector(connectorId)) {
+    await writeAuditLog({
+      actor,
+      action: "CONNECTOR_SETUP_DENIED",
+      targetType: "connector",
+      targetId: connectorId,
+      detail: `非管理员用户尝试配置自定义 API 连接器（端点可配，SSRF 防线） ${connectorId}`,
+      riskLevel: "high" as AuditRiskLevel,
+      workspaceId,
+    });
+    throw new ConnectorSetupValidationError(
+      "自定义 API 连接器的端点/鉴权配置只有管理员可以操作（对话内调用不受影响）",
+      403,
+    );
   }
 
   if (!body.confirmRiskAcknowledged) {

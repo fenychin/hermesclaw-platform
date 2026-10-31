@@ -1414,7 +1414,7 @@ ${usage}`);
       const actionText =
         actions.length > 0
           ? `可执行动作：${actions.map((a) => `${a.name}（${truncateDescription(a.description)}）`).join("；")}`
-          : "可执行动作：（暂无对话内执行通道，需管理员在连接器页完成授权/配置或改用 MCP 接入）";
+          : "可执行动作：（该连接器已授权，但此类型暂未接入对话内执行器——禁止宣称其未授权，也不要引导用户重新授权；可建议改用 MCP 接入或等待执行器支持）";
       const level = c.automationLevel ? `，自动化等级 ${c.automationLevel}` : "";
       const selected = c.selected ? "（用户已勾选，优先使用）" : "";
       return `- ${c.name}（id: ${c.id}，分类 ${c.category ?? "未分类"}${level}）${selected}：${truncateDescription(c.description)}

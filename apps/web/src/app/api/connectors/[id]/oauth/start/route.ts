@@ -21,6 +21,7 @@ import {
   getUserCredentialOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { startConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
+import { createPkcePair } from "@/lib/connectors/pkce";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -92,15 +93,21 @@ export const POST = withRBAC(
       // 内联拼接，与 getZohoRedirectUri 双轨并行，env 覆盖被静默架空。
       const redirectUri = provider.getRedirectUri(origin, connector.id);
       const userId = await actorFromSession().catch(() => undefined);
+      // 2026-10-31：PKCE（RFC 7636）——requiresPkce 平台（HubSpot 新应用）在发起时
+      // 生成 verifier/challenge，challenge 进授权 URL，verifier 暂存 state 会话
+      //（5 分钟 TTL、单次有效），回调换 token 时回传
+      const pkce = provider.requiresPkce ? createPkcePair() : null;
       const state = startConnectorOAuth({
         workspaceId: ctx.workspaceId,
         connectorId: connector.id,
         userId,
+        codeVerifier: pkce?.verifier,
       });
       const authorizeUrl = provider.buildAuthorizeUrl({
         redirectUri,
         state,
         override: hasUserCredentials ? userOverride : undefined,
+        codeChallenge: pkce?.challenge,
       });
 
       return successResponse({
