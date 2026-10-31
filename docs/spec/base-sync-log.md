@@ -325,3 +325,14 @@
 - 门禁: githooks/pre-push + check:sync-log --base origin/orrix-os（Beta 侧）落地；本次提交自身含本登记，门禁自检通过
 - 欠账登记（防再遗忘，单独立项）: ① 知识域 P4 回迁（B4 迁移基线重写）② content-factory 双形态 ADR 裁断（D-B3-03 归包 vs §7.6.4 归底座核心，矛盾未对冲）③ R5 豁免 6 项清偿（W3）
 - 复盘加固（深度复盘审查后追加）: postinstall（scripts/setup-githooks.mjs）自动启用 hooksPath——堵"新克隆未启用 hook → 门禁真空"的洞；divergence 脚本默认基线更新至 V3.00.24.30-Beta；AGENTS.md 增补 §12.10.5 新行业定制业务启动规则（新行业包在 orrix-os 开发、新发行版从 orrix-os 最新 HEAD 切出、启动与发布前跑 divergence --fail-on-drift）
+
+## Sync 2026-10-31 · prod 81a76e7c → orrix（2026-10-28 条目遗留 ① 清偿：invite 两处 TS 修复前向移植）
+
+- 类别: A-共通核
+- 生产 PR/commit: 81a76e7c（版本 V3.00.25.00，2026-10-28 发布阻断修复批次）
+- ORRIX commit: sync/prod-81a76e7c 分支（见本条目所在提交）
+- 改动摘要: ① governance/invite-campaigns/[campaignId]/extend/route.ts 补 `import { prisma }`（生产侧 TS2304，运行时 ReferenceError 必现）；② lib/server/invite/users-overview.ts 将 `inviteToken.groupBy` 提出 `$transaction` 数组（数组形态丢失 `by` 字段上下文类型推断，`by: ["status"]` 被拓宽为 `string[]`，Prisma 7 重载不匹配，TS2345/TS18048/TS2339 三错同源）。两文件 blob 与生产修复前版本逐字一致（dc0ba51e / 8a70b43e），直接取修复后版本，零冲突移植
+- 迁移影响: 无（B4 模型 orrix-os 已有，按 2026-10-28 条目「无需移植」；本次仅两文件代码修复，不触 schema）
+- 契约影响: 无（CONTRACT_VERSION / OS_API_VERSION / manifest 均不变）
+- 验证: 见本提交门禁记录（invite-users-overview 单测 + tsc --noEmit 6GB 堆 + agent-os test）
+- 回滚方式: revert 本提交（两文件自包含，无迁移无契约）

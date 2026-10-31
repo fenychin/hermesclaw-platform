@@ -84,9 +84,16 @@ export async function getInviteUsersOverview(args: {
     ...(tokenStatus ? { status: tokenStatus } : {}),
   }
 
-  const [total, statusGroups, bindingRows, redeemedUserRows, tokens] = await prisma.$transaction([
+  // groupBy 不能进 $transaction 数组：数组形态会丢失 by 字段的上下文类型推断
+  // （by: ["status"] 被拓宽为 string[] 导致 Prisma 7 重载不匹配），直调保持字面量推断
+  const statusGroups = await prisma.inviteToken.groupBy({
+    by: ["status"],
+    _count: { _all: true },
+    where: tokenWhere,
+  })
+
+  const [total, bindingRows, redeemedUserRows, tokens] = await prisma.$transaction([
     prisma.inviteToken.count({ where: tokenWhere }),
-    prisma.inviteToken.groupBy({ by: ["status"], _count: { _all: true }, where: tokenWhere }),
     // 绑定统计按 campaign 全量范围聚合（与分页无关），保证 summary 在任意分页下口径一致
     prisma.testerWorkspaceBinding.findMany({
       where: campaignId ? { campaignId } : {},
