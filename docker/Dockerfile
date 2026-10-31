@@ -107,6 +107,11 @@ ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 # 生产由 CI build-args 显式传入。
 ARG NEXT_PUBLIC_GIT_SHA="unknown"
 ENV NEXT_PUBLIC_GIT_SHA=$NEXT_PUBLIC_GIT_SHA
+# NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED 在构建时内联到客户端 bundle（登录页 Google 按钮开关，
+# login/page.tsx 客户端读取），运行时环境变量对其无效；生产由 build.args / CI build-args
+# 显式传入，默认 false（不渲染 Google 登录入口）。
+ARG NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED="false"
+ENV NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=$NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED
 ENV AUTH_URL="http://localhost/api/auth"
 ENV NEXTAUTH_URL="http://localhost/api/auth"
 ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
