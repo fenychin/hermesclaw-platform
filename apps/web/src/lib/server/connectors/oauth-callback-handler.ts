@@ -136,14 +136,31 @@ export async function handleOAuthCallback(
       code,
       redirectUri,
       userOverride.clientId && userOverride.clientSecret ? userOverride : undefined,
+      // PKCE：requiresPkce 平台（HubSpot 新应用）回传 start 时暂存的 code_verifier
+      session.codeVerifier,
     );
 
     // 3. 加密写入 ConnectorSetup（激活与否见 3.5 治理门禁分支）
+    // 2026-10-31：改为【合并】写——此前整写覆盖会丢掉用户此前在表单保存的
+    // Client 凭据（HUBSPOT_CLIENT_ID 等），导致执行器 401 自动刷新链无凭据可用
+    //（HubSpot token 30 分钟即过期，刷新链依赖这些键）。与执行器侧刷新写回同语义。
+    const existingSetup = await prisma.connectorSetup.findUnique({
+      where: { workspaceId_connectorId: { workspaceId: session.workspaceId, connectorId } },
+      select: { encryptedCredentials: true },
+    });
+    const prevCreds: Record<string, string> = (() => {
+      try {
+        return JSON.parse(existingSetup?.encryptedCredentials ?? "{}") as Record<string, string>;
+      } catch {
+        return {};
+      }
+    })();
     const encryptedAccess = await encryptCredential(tokenInfo.accessToken);
     const encryptedRefresh = tokenInfo.refreshToken
       ? await encryptCredential(tokenInfo.refreshToken)
       : null;
     const encryptedCredentials = JSON.stringify({
+      ...prevCreds,
       accessToken: encryptedAccess,
       ...(encryptedRefresh ? { refreshToken: encryptedRefresh } : {}),
     });

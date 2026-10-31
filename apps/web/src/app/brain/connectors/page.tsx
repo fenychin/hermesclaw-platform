@@ -58,6 +58,7 @@ import {
   resolveConnectorDeepLink,
 } from "@/lib/connector-deep-link";
 import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
+import { buildHubSpotUnifiedCallbackUri } from "@/lib/connectors/hubspot-oauth-callback";
 // OAuth 一键授权白名单判定（前后端共享单一真相源，与后端 oauth-providers.ts 同源）
 import { isOAuthRegistryType } from "@/lib/connectors/oauth-registry-types";
 
@@ -111,21 +112,23 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
   SENDGRID_BASE_URL: {
     hint: "SendGrid API 地址，默认 https://api.sendgrid.com",
   },
-  // WhatsApp（外贸 IM 营销）
+  // WhatsApp（外贸 IM 营销）—— 2026-10-31 一键化：仅 Token 必填，号码 ID/WABA ID 自动发现。
+  // 修复：原指引指向 developers.facebook.com/apps（未登录/无应用上下文时报「链接可能已损坏」），
+  // 现改指真实可达的官方页面；且从零起点写完整路径（无 WABA 时先生成应用才存在令牌）。
   WHATSAPP_ACCESS_TOKEN: {
-    url: "https://developers.facebook.com/apps",
-    hint: "Meta 开发者后台 → 你的应用 → WhatsApp，获取系统用户访问令牌",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "① developers.facebook.com → 创建应用（类型选「商务」）→ 添加「WhatsApp」产品；② 应用内 WhatsApp → API Setup 页有「临时访问令牌」(24h)，直接填入即可先测通；③ 长期令牌：Meta Business 设置 → 用户 → 系统用户 → 生成（需先把 WhatsApp 账户加入业务资产组）",
   },
   WHATSAPP_PHONE_NUMBER_ID: {
-    url: "https://developers.facebook.com/apps",
-    hint: "WhatsApp 业务号的 Phone Number ID",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "可留空：保存 Token 后对话内 whatsapp.verify 自动发现；也可在应用 WhatsApp → API Setup 页直接查看",
   },
   WHATSAPP_BUSINESS_ACCOUNT_ID: {
-    url: "https://developers.facebook.com/apps",
-    hint: "WhatsApp Business Account ID（WABA ID）",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "可留空：WABA ID 由 Token 自动发现",
   },
   WHATSAPP_BASE_URL: {
-    hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v18.0",
+    hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v21.0",
   },
   // 物流 / 海关
   FLEXPORT_API_KEY: {
@@ -399,12 +402,17 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
   // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）；
   // 2026-10-12：路径改引前后端共享常量（与 oauth/start、回调路由同一实现），
   // 杜绝三处硬编码漂移复发「无效的重定向URL」。
+  // 2026-10-31（UIRR #030）：HubSpot 对齐同一范式（用户实测按实例派生回调报
+  // 「重定向 URL 不匹配」，且每新实例都要回 HubSpot 后台登记一次）。
   const isZohoConnector =
     connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
+  const isHubSpotConnector = connector.registryType === "hubspot";
   const callbackUrl = origin
     ? isZohoConnector
       ? buildZohoUnifiedCallbackUri(origin)
-      : `${origin}/api/connectors/${connector.id}/oauth/callback`
+      : isHubSpotConnector
+        ? buildHubSpotUnifiedCallbackUri(origin)
+        : `${origin}/api/connectors/${connector.id}/oauth/callback`
     : "";
 
   if (!callbackUrl) return null;
@@ -422,6 +430,10 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
         {isZohoConnector ? (
           <>
             <span className="text-foreground font-medium">Zoho API Console → Client 管理 → Authorized Redirect URI</span>
+          </>
+        ) : isHubSpotConnector ? (
+          <>
+            <span className="text-foreground font-medium">HubSpot 开发者后台 → 应用凭据（App credentials）→ Redirect URL</span>
           </>
         ) : (
           "第三方平台开发者后台的「Authorized Redirect URI / 回调地址」"
@@ -441,11 +453,13 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
           复制
         </button>
       </div>
-      {isZohoConnector && (
+      {(isZohoConnector || isHubSpotConnector) && (
         <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
-          同一个 Zoho Client 从多个入口发起授权时（本地开发 http://localhost:3000 与生产域名），
-          每个入口的完整回调地址都要各自登记一条 —— 只登记生产地址而本地发起授权，
-          Zoho 会报「无效的重定向URL」。
+          统一回调：此地址对本平台所有
+          {isZohoConnector ? " Zoho" : " HubSpot"}
+          连接器实例通用，新实例零登记。但从多个入口发起授权时（本地开发
+          http://localhost:3000 与生产域名），每个入口的完整回调地址都要各自登记一条 ——
+          只登记生产地址而本地发起授权，会报「重定向 URL 不匹配 / 无效的重定向URL」。
         </p>
       )}
       <p className="text-hint text-[11px] leading-relaxed">

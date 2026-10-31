@@ -81,6 +81,34 @@ export const AuditAction = {
   EMAIL_SENT: "email.sent",
   EMAIL_FAILED: "email.failed",
   EMAIL_TEMPLATE_WARNING: "email.template.warning",
+  /** Zoho Mail（OAuth2 REST 执行器）发信成功 */
+  ZOHO_MAIL_SENT: "zoho_mail.sent",
+  /** Zoho Mail（OAuth2 REST 执行器）发信失败 */
+  ZOHO_MAIL_FAILED: "zoho_mail.failed",
+  /** Zoho access_token 自动刷新（401 重试链；Mail/CRM 共用凭据层，中性命名） */
+  ZOHO_TOKEN_REFRESHED: "zoho.token.refreshed",
+  /** WhatsApp Cloud API 执行器发信成功 */
+  WHATSAPP_SENT: "whatsapp.sent",
+  /** WhatsApp Cloud API 执行器发信失败 */
+  WHATSAPP_FAILED: "whatsapp.failed",
+  /** Gmail REST 执行器发信成功 */
+  GMAIL_SENT: "gmail.sent",
+  /** Gmail REST 执行器发信失败 */
+  GMAIL_FAILED: "gmail.failed",
+  /** Outlook Graph 执行器发信成功 */
+  OUTLOOK_SENT: "outlook.sent",
+  /** Outlook Graph 执行器发信失败 */
+  OUTLOOK_FAILED: "outlook.failed",
+  /** SendGrid v3 执行器发信成功 */
+  SENDGRID_SENT: "sendgrid.sent",
+  /** SendGrid v3 执行器发信失败 */
+  SENDGRID_FAILED: "sendgrid.failed",
+  /** Slack 执行器消息发送成功 */
+  SLACK_MESSAGE_SENT: "slack.message.sent",
+  /** Slack 执行器消息发送失败 */
+  SLACK_MESSAGE_FAILED: "slack.message.failed",
+  /** @deprecated 2026-10-31 由 ZOHO_TOKEN_REFRESHED 取代（Mail/CRM 共用凭据层），保留字面量维持既有审计检索链 */
+  ZOHO_MAIL_TOKEN_REFRESHED: "zoho_mail.token.refreshed",
 
   // ─── 提案生命周期 ──────────────────────────────────
   PROPOSAL_CREATE: "proposal.create",

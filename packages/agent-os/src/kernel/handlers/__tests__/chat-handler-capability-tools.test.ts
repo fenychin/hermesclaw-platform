@@ -345,12 +345,16 @@ describe("buildCapabilityToolsSystemPrompt", () => {
     ).toBe("");
   });
 
-  it("连接器无执行动作时明确告知暂无通道（禁止编造调用）", () => {
+  it("连接器无执行动作时明确告知暂无通道（禁止编造调用，且不得误导为未授权）", () => {
     const prompt = buildCapabilityToolsSystemPrompt(
       { skills: [], connectors: [CATALOG.connectors[1]] },
       { enableSkillTool: true, enableConnectorTool: true },
     );
-    expect(prompt).toContain("暂无对话内执行通道");
+    // 2026-10-30（UIRR #028）：能进目录的连接器必然 status=connected（已授权），
+    // 空动作只意味着「暂无执行器」——文案必须禁止模型宣称未授权/引导重新授权
+    expect(prompt).toContain("暂未接入对话内执行器");
+    expect(prompt).toContain("已授权");
+    expect(prompt).not.toContain("完成授权");
   });
 
   it("用户勾选的连接器在协议中标注「用户已勾选，优先使用」", () => {

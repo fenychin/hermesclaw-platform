@@ -19,6 +19,8 @@ export interface ConnectorOAuthSession {
   connectorId: string;
   /** 发起授权时的登录用户（审计用） */
   userId?: string;
+  /** PKCE code_verifier（RFC 7636；requiresPkce 平台在 start 时生成暂存，回调换 token 回传） */
+  codeVerifier?: string;
   /** 发起时间（由 startConnectorOAuth 内部填充；调用方无需传入） */
   startedAt?: number;
 }

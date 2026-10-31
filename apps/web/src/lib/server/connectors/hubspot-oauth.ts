@@ -16,6 +16,7 @@
  * 说明：本模块仅服务端使用（import "server-only"），token 不会泄漏到客户端 bundle。
  */
 import "server-only";
+import { buildHubSpotUnifiedCallbackUri } from "@/lib/connectors/hubspot-oauth-callback";
 
 const HUBSPOT_AUTHORIZE_URL = "https://app.hubspot.com/oauth/authorize";
 const HUBSPOT_TOKEN_URL = "https://api.hubapi.com/oauth/v1/token";
@@ -56,19 +57,27 @@ export function isHubSpotOAuthConfigured(): boolean {
   return getHubSpotOAuthConfig() !== null;
 }
 
-/** 计算 HubSpot OAuth 回调 URL：优先 HUBSPOT_REDIRECT_URI，否则 origin + 连接器回调路径 */
+/**
+ * 计算 HubSpot OAuth 回调 URL（2026-10-31 统一回调范式，对齐 Zoho #030）：
+ * 优先 HUBSPOT_REDIRECT_URI（部署侧显式登记的固定地址），否则 origin +
+ * 统一回调路径（/api/connectors/hubspot-oauth/callback，state 反查 connectorId）。
+ * 用户在 HubSpot 应用凭据的 Redirect URL 终身只登记每个访问入口一条。
+ */
 export function getHubSpotRedirectUri(origin: string, connectorId: string): string {
   const cfg = getHubSpotOAuthConfig();
   if (cfg?.redirectUri) return cfg.redirectUri;
-  return `${origin}/api/connectors/${connectorId}/oauth/callback`;
+  void connectorId; // 统一回调不再依赖实例 ID（保留参数兼容既有调用方签名）
+  return buildHubSpotUnifiedCallbackUri(origin);
 }
 
-/** 构造 HubSpot 网页授权 URL */
+/** 构造 HubSpot 网页授权 URL（2026-10-31：支持 PKCE——新应用强制要求 code_challenge） */
 export function buildHubSpotAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
   override?: { clientId?: string | null; clientSecret?: string | null };
+  /** PKCE S256 challenge（requiresPkce 平台在 start 时生成传入） */
+  codeChallenge?: string;
 }): string {
   const cfg = getHubSpotOAuthConfig(params.override);
   if (!cfg) throw new Error("HubSpot OAuth 未配置 HUBSPOT_CLIENT_ID/HUBSPOT_CLIENT_SECRET");
@@ -79,6 +88,10 @@ export function buildHubSpotAuthorizeUrl(params: {
     state: params.state,
     scope: params.scopes ?? cfg.scopes ?? "",
   });
+  if (params.codeChallenge) {
+    qs.set("code_challenge", params.codeChallenge);
+    qs.set("code_challenge_method", "S256");
+  }
   return `${HUBSPOT_AUTHORIZE_URL}?${qs.toString()}`;
 }
 
@@ -89,24 +102,27 @@ export interface HubSpotTokenInfo {
   expiresIn?: number;
 }
 
-/** 用授权码 code 换取 access_token + refresh_token（access_token 30 分钟过期，refresh 换新） */
+/** 用授权码 code 换取 access_token + refresh_token（access_token 30 分钟过期，refresh 换新；PKCE 平台须回传 code_verifier） */
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
   override?: { clientId?: string | null; clientSecret?: string | null },
+  codeVerifier?: string,
 ): Promise<HubSpotTokenInfo> {
   const cfg = getHubSpotOAuthConfig(override);
   if (!cfg) throw new Error("HubSpot OAuth 未配置 HUBSPOT_CLIENT_ID/HUBSPOT_CLIENT_SECRET");
+  const form: Record<string, string> = {
+    grant_type: "authorization_code",
+    client_id: cfg.clientId,
+    client_secret: cfg.clientSecret,
+    redirect_uri: redirectUri,
+    code,
+  };
+  if (codeVerifier) form.code_verifier = codeVerifier;
   const resp = await fetch(HUBSPOT_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: cfg.clientId,
-      client_secret: cfg.clientSecret,
-      redirect_uri: redirectUri,
-      code,
-    }).toString(),
+    body: new URLSearchParams(form).toString(),
   });
   const raw = (await resp.json().catch(() => ({}))) as {
     access_token?: string;
@@ -124,6 +140,51 @@ export async function exchangeCodeForToken(
   return {
     accessToken: raw.access_token,
     refreshToken: raw.refresh_token,
+    tokenType: raw.token_type ?? "bearer",
+    expiresIn: raw.expires_in,
+  };
+}
+
+/**
+ * 用 refresh_token 换取新的 access_token（grant_type=refresh_token）。
+ *
+ * HubSpot OAuth access_token 约 30 分钟过期，执行器在 API 401 时自动续期。
+ * 供 hubspot-connector 401 重试链调用（2026-10-31 UIRR #030）。
+ */
+export async function refreshHubSpotAccessToken(
+  refreshToken: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
+): Promise<HubSpotTokenInfo> {
+  const cfg = getHubSpotOAuthConfig(override);
+  if (!cfg) {
+    throw new Error("HubSpot OAuth 未配置：缺少服务端 HUBSPOT_CLIENT_ID/SECRET，且该连接器未保存 Client 凭据");
+  }
+  const resp = await fetch(HUBSPOT_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    token_type?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `HubSpot 刷新 token 失败 ${resp.status}: ${raw.error_description ?? raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return {
+    accessToken: raw.access_token,
+    refreshToken: raw.refresh_token ?? refreshToken,
     tokenType: raw.token_type ?? "bearer",
     expiresIn: raw.expires_in,
   };

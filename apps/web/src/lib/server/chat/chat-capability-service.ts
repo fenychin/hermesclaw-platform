@@ -24,9 +24,10 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { acquireLease } from "@/lib/server/connectors";
 import { resolveAutomationLevel } from "@/lib/server/connector-automation";
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
+import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
 import { createApprovalCheckpoint } from "@/lib/server/approval";
-import { ApprovalTriggerReason } from "@orrix/agent-os/event-contracts";
+import { ApprovalTriggerReason, AuditAction } from "@orrix/agent-os/event-contracts";
+import { CUSTOM_API_KINDS } from "@/lib/server/connectors/custom-api-connector";
 import type { ChatCapabilityCatalog, ChatConnectorAction } from "@orrix/agent-os/kernel";
 import type { ConnectorLease } from "@orrix/agent-os/event-contracts";
 import type { Prisma } from "@/generated/prisma-v3/client";
@@ -195,28 +196,80 @@ function readRegistryType(config: unknown): string | null {
  * 推断连接器种类（registryType 优先，旧数据按名称/分类启发式）。
  *
  * 注意：这里只决定「对话内可执行通道」，不影响连接器本身的注册/治理。
+ * 2026-10-30：`zoho-mail` 独立为专属 kind（OAuth2 REST 执行器）——它此前被
+ * 借道 email/SMTP 口径，但 OAuth2 型连接器没有 SMTP 三元组，导致能力目录
+ * 恒报「无执行通道」（UIRR #028）。
  */
-function inferConnectorKind(params: {
+/** 对话内可执行的连接器种类（UIRR #028~#032 逐个接入；空动作种类不入此表） */
+export type ChatConnectorKind =
+  | "http"
+  | "email"
+  | "github"
+  | "zoho-mail"
+  | "zoho-crm"
+  | "hubspot"
+  | "whatsapp"
+  | "alibaba-rfq"
+  | "gmail"
+  | "outlook"
+  | "sendgrid"
+  | "slack"
+  | "notion"
+  | "logistics"
+  | "customs-data"
+  | "customs-analytics"
+  | "price-engine"
+  | "doc-ai"
+  | "crm-gateway"
+  | "email-gateway";
+
+export function inferConnectorKind(params: {
   registryType: string | null;
   name: string;
   category: string;
-}): "http" | "email" | "github" | null {
+}): ChatConnectorKind | null {
   const rt = params.registryType?.toLowerCase() ?? "";
   if (rt === "http") return "http";
-  if (rt === "email" || rt === "gmail" || rt === "outlook" || rt === "sendgrid" || rt === "zoho-mail") {
-    return "email";
-  }
+  if (rt === "zoho-mail") return "zoho-mail";
+  if (rt === "zoho-crm") return "zoho-crm";
+  if (rt === "hubspot") return "hubspot";
+  // 2026-10-31（UIRR #031）：gmail/outlook/sendgrid 为 OAuth/ApiKey REST 型，
+  // 独立专属 kind（不再借道 email/SMTP 口径——它们没有 SMTP 三元组）
+  if (rt === "gmail") return "gmail";
+  if (rt === "outlook") return "outlook";
+  if (rt === "sendgrid") return "sendgrid";
+  if (rt === "slack") return "slack";
+  if (rt === "notion") return "notion";
+  if (rt === "email") return "email";
   if (rt === "github") return "github";
 
   const haystack = `${params.name} ${params.category}`.toLowerCase();
   if (haystack.includes("github")) return "github";
+  if (haystack.includes("zoho crm")) return "zoho-crm";
+  if (haystack.includes("zoho mail") || haystack.includes("zoho邮箱")) return "zoho-mail";
+  // 行业包连接器（registryType 为空，按名称识别；UIRR #030/#031/#032）
+  if (haystack.includes("whatsapp")) return "whatsapp";
+  if (haystack.includes("rfq") || haystack.includes("alibaba")) return "alibaba-rfq";
+  if (haystack.includes("gmail")) return "gmail";
+  if (haystack.includes("outlook") || haystack.includes("microsoft graph")) return "outlook";
+  if (haystack.includes("sendgrid") || haystack.includes("群发")) return "sendgrid";
+  if (haystack.includes("slack")) return "slack";
+  if (haystack.includes("notion")) return "notion";
+  // 自定义 API 族（#032 通用执行器）——须在通用「邮件」启发式之前命中
+  if (haystack.includes("物流运费") || haystack.includes("flexport")) return "logistics";
+  if (haystack.includes("关税")) return "customs-data";
+  if (haystack.includes("海关数据分析")) return "customs-analytics";
+  if (haystack.includes("报价计算")) return "price-engine";
+  if (haystack.includes("合同解析")) return "doc-ai";
+  if (haystack.includes("客户关系管理")) return "crm-gateway";
+  if (haystack.includes("邮件连接器")) return "email-gateway";
   if (haystack.includes("smtp") || haystack.includes("邮件") || haystack.includes("email")) return "email";
   if (haystack.includes("webhook") || haystack.includes("http")) return "http";
   return null;
 }
 
 /** 按连接器种类生成对话内可执行动作清单（空数组 = 暂无执行通道） */
-export function buildConnectorActions(kind: "http" | "email" | "github" | null): ChatConnectorAction[] {
+export function buildConnectorActions(kind: ChatConnectorKind | null): ChatConnectorAction[] {
   switch (kind) {
     case "http":
       return [
@@ -242,6 +295,137 @@ export function buildConnectorActions(kind: "http" | "email" | "github" | null):
             "读取 GitHub 仓库文件内容。params: { repoUrl } 或 { owner, repo, branch?, path? }",
         },
       ];
+    case "zoho-mail":
+      return [
+        {
+          name: "zoho-mail.accounts",
+          description:
+            "列出已授权的 Zoho 邮箱账户（只读，用于验证连接与获取 accountId）。params: {}",
+        },
+        {
+          name: "zoho-mail.send",
+          description:
+            "通过 Zoho Mail API 发送 HTML 邮件。params: { to, subject, bodyHtml, cc?, from?, accountId? }（from 缺省用 Zoho 主账户；L3 需审批）",
+        },
+      ];
+    case "zoho-crm":
+      return [
+        {
+          name: "zoho-crm.modules",
+          description:
+            "列出 Zoho CRM 可用模块（只读，用于验证授权与连通，如 Accounts/Contacts/Deals）。params: {}",
+        },
+      ];
+    case "hubspot":
+      return [
+        {
+          name: "hubspot.contacts",
+          description:
+            "拉取 HubSpot 联系人摘要（只读，用于验证授权与连通）。params: {}",
+        },
+      ];
+    case "whatsapp":
+      return [
+        {
+          name: "whatsapp.verify",
+          description:
+            "验证 WhatsApp Business 连接（只读，返回电话号码/认证名/质量评级；电话号码 ID 自动发现）。params: {}",
+        },
+        {
+          name: "whatsapp.send",
+          description:
+            "发送 WhatsApp 文本消息。params: { to, message }（to 为 E.164 数字不带 +；L2 门禁随连接器声明）",
+        },
+      ];
+    case "alibaba-rfq":
+      return [
+        {
+          name: "alibaba-rfq.call",
+          description:
+            "调用 Alibaba 国际站开放平台 API（自动签名）。params: { api, apiParams?, version? }（api 名以控制台已订阅为准，如 alibaba.intl.rfq.* 系列）",
+        },
+      ];
+    case "gmail":
+      return [
+        {
+          name: "gmail.profile",
+          description:
+            "查看 Gmail 授权邮箱档案（只读，用于验证授权与连通）。params: {}",
+        },
+        {
+          name: "gmail.send",
+          description:
+            "通过 Gmail API 发送 HTML 邮件。params: { to, subject, bodyHtml, cc?, from? }（from 缺省用授权邮箱；L3 需审批）",
+        },
+      ];
+    case "outlook":
+      return [
+        {
+          name: "outlook.profile",
+          description:
+            "查看 Outlook 授权邮箱档案（只读，用于验证授权与连通）。params: {}",
+        },
+        {
+          name: "outlook.send",
+          description:
+            "通过 Microsoft Graph 发送 HTML 邮件。params: { to, subject, bodyHtml, cc? }（L3 需审批）",
+        },
+      ];
+    case "sendgrid":
+      return [
+        {
+          name: "sendgrid.verify",
+          description:
+            "验证 SendGrid API Key 与已验证发件人（只读）。params: {}",
+        },
+        {
+          name: "sendgrid.send",
+          description:
+            "通过 SendGrid v3 API 发送 HTML 邮件。params: { to, subject, bodyHtml, from? }（from 缺省用已验证发件人）",
+        },
+      ];
+    case "slack":
+      return [
+        {
+          name: "slack.verify",
+          description:
+            "验证 Slack 工作区连接（只读，返回团队/用户/可见频道）。params: {}",
+        },
+        {
+          name: "slack.send",
+          description:
+            "发送 Slack 频道消息。params: { channel, text }（channel 支持频道 ID 或 #频道名自动解析；L3 需审批）",
+        },
+      ];
+    case "notion":
+      return [
+        {
+          name: "notion.search",
+          description:
+            "检索已连接 Notion 工作空间的页面（只读验连 + 轻量检索）。params: { query? }",
+        },
+      ];
+    case "logistics":
+    case "customs-data":
+    case "customs-analytics":
+    case "price-engine":
+    case "doc-ai":
+    case "crm-gateway":
+    case "email-gateway": {
+      // 自定义 API 族（#032 通用执行器）：verify 端点可达性 + call 通用调用。
+      // 不虚构供应商 API 路径——path 由调用方按后端文档传入。
+      const label = CUSTOM_API_KINDS[kind].label;
+      return [
+        {
+          name: `${kind}.verify`,
+          description: `验证${label}服务端点可达性与鉴权（只读探测）。params: {}`,
+        },
+        {
+          name: `${kind}.call`,
+          description: `调用${label}服务端点（自动携带鉴权）。params: { path, method?, payload? }（path 以 / 开头，按后端 API 文档传入）`,
+        },
+      ];
+    }
     default:
       return [];
   }
@@ -325,11 +509,13 @@ function hasSmtpConfig(config: unknown): boolean {
 
 /** 连接器在对话内实际可执行的动作（结合凭据就绪状态） */
 function resolveExecutableActions(
-  kind: "http" | "email" | "github" | null,
+  kind: ChatConnectorKind | null,
   config: unknown,
 ): ChatConnectorAction[] {
   if (!kind) return [];
   if (kind === "email" && !hasSmtpConfig(config)) return [];
+  // 各 REST 执行器 kind：status=connected 已由目录查询过滤（凭据就绪由执行期校验），
+  // 直接给出动作
   return buildConnectorActions(kind);
 }
 
@@ -350,7 +536,7 @@ function normalizeRole(role: string | undefined): WorkspaceRole {
  */
 export function canInvokeConnector(
   role: string | undefined,
-  kind: "http" | "email" | "github" | null,
+  kind: ChatConnectorKind | null,
 ): boolean {
   if (!kind) return false;
   const normalized = normalizeRole(role);
@@ -560,14 +746,17 @@ function errorResult(errorCode: string, message: string): string {
   return JSON.stringify({ ok: false, errorCode, message });
 }
 
-/** 校验（或创建）L3 连接器审批检查点 */
-async function ensureConnectorApproval(params: {
+/**
+ * 校验（或复用/创建）L3 连接器审批检查点。
+ * 复用语义见函数体内 2026-10-31 注释（修复「反复需要审批多次」）。
+ */
+export async function ensureConnectorApproval(params: {
   input: InvokeChatConnectorInput;
   connectorName: string;
   automationLevel: string;
 }): Promise<
-  | { kind: "approved"; checkpointId: string }
-  | { kind: "pending"; checkpointId: string }
+  | { kind: "approved"; checkpointId: string; reused?: boolean }
+  | { kind: "pending"; checkpointId: string; reused?: boolean }
   | { kind: "rejected"; message: string }
 > {
   const requestedId =
@@ -591,6 +780,47 @@ async function ensureConnectorApproval(params: {
       };
     }
     return { kind: "approved", checkpointId: requestedId };
+  }
+
+  // ── 2026-10-31 自动复用（修复「反复需要审批多次」）──
+  // 每轮对话都是新 chat run，模型跨轮可能不携带旧 checkpointId；未携带时按
+  // (workspaceId + 确定性 actionSummary + policySnapshotVersion) 查找有效期内
+  // 的既有检查点：已批准 → 直接放行（写 approval.verified 对账审计，§3.5）；
+  // 待审批 → 复用同一编号，不再重复创建 pending 垃圾单。
+  const actionSummary = `连接器调用: ${params.connectorName} → ${params.input.action}`;
+  const existing = await prisma.approvalCheckpoint.findFirst({
+    where: {
+      workspaceId: params.input.workspaceId,
+      actionSummary,
+      // 2026-10-31 自审：连接器名不唯一（同名多实例）——必须按 connectorId 精确匹配，
+      // 否则 A 实例的已批准检查点会被 B 实例复用（跨连接器审批旁路）
+      inputSnapshot: { path: ["connectorId"], equals: params.input.connectorId },
+      policySnapshotVersion: CHAT_CONNECTOR_POLICY_VERSION,
+      decision: { in: ["approved", "auto-approved", "pending"] },
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existing) {
+    if (existing.decision === "pending") {
+      return { kind: "pending", checkpointId: existing.checkpointId, reused: true };
+    }
+    // §3.5 审批-租约-执行可追溯链条：复用已批准检查点须写 approval.verified 对账审计
+    void writeAuditLog({
+      actor: params.input.actor ?? "system",
+      action: AuditAction.APPROVAL_VERIFIED,
+      targetType: "approval",
+      targetId: existing.checkpointId,
+      riskLevel: "medium",
+      workspaceId: params.input.workspaceId,
+      workflowRunId: params.input.workflowRunId,
+      detail: `对话内连接器动作复用已批准检查点（有效期内）：${actionSummary}`,
+      contextSnapshot: {
+        connectorId: params.input.connectorId,
+        action: params.input.action,
+      },
+    }).catch(() => {});
+    return { kind: "approved", checkpointId: existing.checkpointId, reused: true };
   }
 
   const checkpoint = await createApprovalCheckpoint({
@@ -637,6 +867,11 @@ function normalizeRecipients(value: unknown): Array<{ address: string; name?: st
       }
       return { address: "" };
     })
+    .map((r) => ({
+      // 2026-10-31 自审：剔除控制字符（CRLF 头注入 / MIME 注入防线）
+      address: r.address.replace(/[\r\n\x00-\x1f\x7f]/g, ""),
+      name: r.name?.replace(/[\r\n\x00-\x1f\x7f]/g, ""),
+    }))
     .filter((r) => r.address.length > 0);
 }
 
@@ -674,7 +909,8 @@ function resolveEmailFromAddress(
  * 返回 null 表示通过，返回字符串表示用户可读的错误原因。
  */
 function validateConnectorActionParams(
-  kind: "http" | "email" | "github",
+  kind: ChatConnectorKind,
+  action: string,
   params: Record<string, unknown>,
   config: unknown,
 ): string | null {
@@ -698,6 +934,88 @@ function validateConnectorActionParams(
     }
     if (!resolveEmailFromAddress(params, config)) {
       return "email.send 缺少发件人：请在 params.from 指定，或先为连接器配置 SMTP 账号";
+    }
+    return null;
+  }
+  if (kind === "zoho-mail") {
+    // 只读验连动作：无需参数
+    if (action === "zoho-mail.accounts") return null;
+    if (normalizeRecipients(params.to).length === 0) {
+      return "zoho-mail.send 缺少有效收件人 params.to";
+    }
+    if (typeof params.subject !== "string" || params.subject.trim().length === 0) {
+      return "zoho-mail.send 缺少 params.subject";
+    }
+    if (typeof params.bodyHtml !== "string" && typeof params.body !== "string") {
+      return "zoho-mail.send 缺少 params.bodyHtml";
+    }
+    // from 缺省自动取 Zoho 主账户邮箱，不强制
+    return null;
+  }
+  if (kind === "zoho-crm") {
+    // zoho-crm.modules：只读验连，无需参数（后续写动作在此扩展校验）
+    return null;
+  }
+  if (kind === "hubspot") {
+    // hubspot.contacts：只读验连，无需参数
+    return null;
+  }
+  if (kind === "whatsapp") {
+    if (action === "whatsapp.verify") return null;
+    // whatsapp.send
+    if (typeof params.to !== "string" || params.to.replace(/[^\d]/g, "").length < 8) {
+      return "whatsapp.send 缺少有效收件人号码 params.to（E.164 数字，不带 +）";
+    }
+    if (typeof params.message !== "string" || params.message.trim().length === 0) {
+      return "whatsapp.send 缺少 params.message";
+    }
+    return null;
+  }
+  if (kind === "alibaba-rfq") {
+    // alibaba-rfq.call：api 名必填
+    if (typeof params.api !== "string" || params.api.trim().length === 0) {
+      return "alibaba-rfq.call 缺少 params.api（开放平台 API 名，以控制台已订阅为准）";
+    }
+    return null;
+  }
+  if (kind === "notion") {
+    // notion.search：只读验连/检索动作，query 可选（hubspot/zoho-crm 分支已在上方处理）
+    return null;
+  }
+  if (kind === "gmail") {
+    if (action === "gmail.profile") return null;
+    if (normalizeRecipients(params.to).length === 0) return "gmail.send 缺少有效收件人 params.to";
+    if (typeof params.subject !== "string" || params.subject.trim().length === 0) return "gmail.send 缺少 params.subject";
+    if (typeof params.bodyHtml !== "string" && typeof params.body !== "string") return "gmail.send 缺少 params.bodyHtml";
+    // from 缺省取授权邮箱，不强制
+    return null;
+  }
+  if (kind === "outlook") {
+    if (action === "outlook.profile") return null;
+    if (normalizeRecipients(params.to).length === 0) return "outlook.send 缺少有效收件人 params.to";
+    if (typeof params.subject !== "string" || params.subject.trim().length === 0) return "outlook.send 缺少 params.subject";
+    if (typeof params.bodyHtml !== "string" && typeof params.body !== "string") return "outlook.send 缺少 params.bodyHtml";
+    return null;
+  }
+  if (kind === "sendgrid") {
+    if (action === "sendgrid.verify") return null;
+    if (normalizeRecipients(params.to).length === 0) return "sendgrid.send 缺少有效收件人 params.to";
+    if (typeof params.subject !== "string" || params.subject.trim().length === 0) return "sendgrid.send 缺少 params.subject";
+    if (typeof params.bodyHtml !== "string" && typeof params.body !== "string") return "sendgrid.send 缺少 params.bodyHtml";
+    // from 缺省取配置/已验证发件人，不强制
+    return null;
+  }
+  if (kind === "slack") {
+    if (action === "slack.verify") return null;
+    if (typeof params.channel !== "string" || params.channel.trim().length === 0) return "slack.send 缺少 params.channel（频道 ID 或 #频道名）";
+    if (typeof params.text !== "string" || params.text.trim().length === 0) return "slack.send 缺少 params.text";
+    return null;
+  }
+  if (kind in CUSTOM_API_KINDS) {
+    // 自定义 API 族：verify 无参；call 须带以 / 开头的 path
+    if (action.endsWith(".verify")) return null;
+    if (typeof params.path !== "string" || !params.path.trim().startsWith("/")) {
+      return `${action} 缺少有效 params.path（须以 / 开头，按后端 API 文档传入）`;
     }
     return null;
   }
@@ -758,17 +1076,24 @@ export async function invokeChatConnector(
   const supportedActions = resolveExecutableActions(kind, connector.config);
   const supportedActionNames = supportedActions.map((a) => a.name);
   if (!kind || !supportedActionNames.includes(action)) {
+    // email 无 SMTP 配置时区分凭据类型：OAuth2 API 型（Gmail/Outlook 等模板）不是
+    // 「未配置」，是暂无 SMTP 通道——避免误导用户去重复授权（UIRR #028）
+    const emailNoSmtpHint =
+      kind === "email" && supportedActionNames.length === 0
+        ? (connector.config as Record<string, unknown> | null)?.credentialKind === "oauth2"
+          ? `连接器「${connector.name}」已授权（OAuth2 API 型），但暂未接入对话内执行通道（对话内邮件通道目前仅支持 SMTP 发信口径）；可改用 MCP 接入`
+          : `连接器「${connector.name}」尚未配置 SMTP 发信参数（host/user/pass），请先在连接器页完成邮件通道配置`
+        : null;
     return errorResult(
       "CONNECTOR_ACTION_UNSUPPORTED",
-      kind === "email" && supportedActionNames.length === 0
-        ? `连接器「${connector.name}」尚未配置 SMTP 发信参数（host/user/pass），请先在连接器页完成邮件通道配置`
-        : kind
+      emailNoSmtpHint ??
+        (kind
           ? `连接器「${connector.name}」不支持动作 ${action}；可用动作: ${supportedActionNames.join(", ") || "（暂无）"}`
-          : `连接器「${connector.name}」暂未开放对话内执行通道（缺少执行器），请管理员在连接器页完成配置或改用 MCP 接入`,
+          : `连接器「${connector.name}」暂未开放对话内执行通道（缺少执行器），请管理员在连接器页完成配置或改用 MCP 接入`),
     );
   }
   // 参数校验前置：无效参数不创建租约/审批/审计（避免脏 pending 审计）
-  const paramsError = validateConnectorActionParams(kind, input.params, connector.config);
+  const paramsError = validateConnectorActionParams(kind, action, input.params, connector.config);
   if (paramsError) {
     return errorResult("MISSING_PARAM", paramsError);
   }
@@ -820,13 +1145,17 @@ export async function invokeChatConnector(
       return errorResult("APPROVAL_INVALID", approval.message);
     }
     if (approval.kind === "pending") {
+      const pendingNote = approval.reused
+        ? `该动作已存在待审批检查点 ${approval.checkpointId}（未重复创建），请告知用户前往审批中心批准该编号后重试；重试时按能力调用协议在 params 中携带此审批编号。`
+        : `该动作需要人工审批（L3${needsBatchApproval ? "，批量收件人超过 10 人" : ""}）。已创建审批检查点 ${approval.checkpointId}，请告知用户前往审批中心批准该编号后重试；重试时按能力调用协议在 params 中携带此审批编号。`;
       return JSON.stringify({
         ok: true,
         status: "pending_approval",
         connectorId,
         action,
         checkpointId: approval.checkpointId,
-        message: `该动作需要人工审批（L3${needsBatchApproval ? "，批量收件人超过 10 人" : ""}）。已创建审批检查点 ${approval.checkpointId}，请告知用户前往审批中心批准后重试；重试时在 params 中携带 approvalCheckpointId。`,
+        reused: approval.reused === true,
+        message: pendingNote,
       });
     }
     approvedCheckpointId = approval.checkpointId;
@@ -840,7 +1169,19 @@ export async function invokeChatConnector(
       connectorId,
       taskId: input.taskId,
       runtimeId: "openclaw-runtime",
-      scope: [kind === "email" ? "send" : kind === "github" ? "read" : "write"],
+      scope: [
+        kind === "email" ||
+        kind === "zoho-mail" ||
+        action === "whatsapp.send" ||
+        action === "gmail.send" ||
+        action === "outlook.send" ||
+        action === "sendgrid.send" ||
+        action === "slack.send"
+          ? "send"
+          : kind === "http" || (kind in CUSTOM_API_KINDS && action.endsWith(".call"))
+            ? "write"
+            : "read",
+      ],
       maxRiskLevel: riskLevel,
       ttlMinutes: CONNECTOR_LEASE_TTL_MINUTES,
       traceId: input.traceId,
@@ -982,6 +1323,356 @@ export async function invokeChatConnector(
         recipientCount: to.length,
         latencyMs: sendResult.latencyMs,
       });
+    } else if (kind === "zoho-mail") {
+      // Zoho Mail OAuth2 REST 执行器（UIRR #028）：accounts 只读验连 / send 发信。
+      // token 解密/401 自动刷新/回执/结果审计均在执行器内部完成。
+      const { listZohoMailAccounts, sendZohoMail } = await import(
+        "@/lib/server/connectors/zoho-mail-connector"
+      );
+      if (action === "zoho-mail.accounts") {
+        const data = await listZohoMailAccounts({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const subject =
+          typeof input.params.subject === "string" ? input.params.subject.trim() : "";
+        const bodyHtml =
+          typeof input.params.bodyHtml === "string"
+            ? input.params.bodyHtml
+            : typeof input.params.body === "string"
+              ? input.params.body
+              : "";
+        const sendResult = await sendZohoMail({
+          workspaceId: input.workspaceId,
+          connectorId,
+          to: normalizeRecipients(input.params.to),
+          cc: normalizeRecipients(input.params.cc),
+          subject,
+          bodyHtml,
+          from: typeof input.params.from === "string" ? input.params.from : undefined,
+          accountId:
+            typeof input.params.accountId === "string" ? input.params.accountId : undefined,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          accountId: sendResult.accountId,
+          fromAddress: sendResult.fromAddress,
+          recipientCount: sendResult.recipientCount,
+          messageId: sendResult.messageId,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "zoho-crm") {
+      // Zoho CRM OAuth2 REST 执行器（UIRR #029）：modules 只读验连。
+      const { listZohoCrmModules } = await import(
+        "@/lib/server/connectors/zoho-crm-connector"
+      );
+      const data = await listZohoCrmModules({
+        workspaceId: input.workspaceId,
+        connectorId,
+        lease,
+        idempotencyKey,
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId,
+      });
+      result = truncateToolResult(JSON.stringify(data));
+    } else if (kind === "hubspot") {
+      // HubSpot OAuth2 REST 执行器（UIRR #030）：contacts 只读验连
+      const { listHubSpotContacts } = await import(
+        "@/lib/server/connectors/hubspot-connector"
+      );
+      const data = await listHubSpotContacts({
+        workspaceId: input.workspaceId,
+        connectorId,
+        lease,
+        idempotencyKey,
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId,
+      });
+      result = truncateToolResult(JSON.stringify(data));
+    } else if (kind === "whatsapp") {
+      // WhatsApp Cloud API 执行器（UIRR #030）：verify 只读验连 / send 文本消息
+      if (action === "whatsapp.verify") {
+        const { verifyWhatsAppConnection } = await import(
+          "@/lib/server/connectors/whatsapp-connector"
+        );
+        const data = await verifyWhatsAppConnection({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const { sendWhatsAppMessage } = await import(
+          "@/lib/server/connectors/whatsapp-connector"
+        );
+        const sendResult = await sendWhatsAppMessage({
+          workspaceId: input.workspaceId,
+          connectorId,
+          to: typeof input.params.to === "string" ? input.params.to : "",
+          message: typeof input.params.message === "string" ? input.params.message : "",
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          phoneNumberId: sendResult.phoneNumberId,
+          to: sendResult.to,
+          messageId: sendResult.messageId,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "alibaba-rfq") {
+      // Alibaba 国际站开放平台执行器（UIRR #030）：签名网关通用调用
+      const { callAlibabaRfqApi } = await import(
+        "@/lib/server/connectors/alibaba-rfq-connector"
+      );
+      const apiParams: Record<string, string> = {};
+      if (input.params.apiParams && typeof input.params.apiParams === "object" && !Array.isArray(input.params.apiParams)) {
+        for (const [k, v] of Object.entries(input.params.apiParams as Record<string, unknown>)) {
+          if (typeof v === "string" || typeof v === "number") apiParams[k] = String(v);
+        }
+      }
+      const data = await callAlibabaRfqApi({
+        workspaceId: input.workspaceId,
+        connectorId,
+        api: typeof input.params.api === "string" ? input.params.api : "",
+        version: typeof input.params.version === "string" ? input.params.version : undefined,
+        apiParams,
+        lease,
+        idempotencyKey,
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId,
+      });
+      result = truncateToolResult(JSON.stringify(data));
+    } else if (kind === "gmail") {
+      // Gmail REST 执行器（UIRR #031）：profile 只读验连 / send 发信
+      const { getGmailProfile, sendGmailMessage } = await import(
+        "@/lib/server/connectors/gmail-connector"
+      );
+      if (action === "gmail.profile") {
+        const data = await getGmailProfile({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const subject = typeof input.params.subject === "string" ? input.params.subject : "";
+        const bodyHtml =
+          typeof input.params.bodyHtml === "string"
+            ? input.params.bodyHtml
+            : typeof input.params.body === "string"
+              ? input.params.body
+              : "";
+        const sendResult = await sendGmailMessage({
+          workspaceId: input.workspaceId,
+          connectorId,
+          to: normalizeRecipients(input.params.to),
+          cc: normalizeRecipients(input.params.cc),
+          subject,
+          bodyHtml,
+          from: typeof input.params.from === "string" ? input.params.from : undefined,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          fromAddress: sendResult.fromAddress,
+          recipientCount: sendResult.recipientCount,
+          messageId: sendResult.messageId,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "outlook") {
+      // Outlook Graph 执行器（UIRR #031）：profile 只读验连 / send 发信
+      const { getOutlookProfile, sendOutlookMessage } = await import(
+        "@/lib/server/connectors/outlook-connector"
+      );
+      if (action === "outlook.profile") {
+        const data = await getOutlookProfile({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const subject = typeof input.params.subject === "string" ? input.params.subject : "";
+        const bodyHtml =
+          typeof input.params.bodyHtml === "string"
+            ? input.params.bodyHtml
+            : typeof input.params.body === "string"
+              ? input.params.body
+              : "";
+        const sendResult = await sendOutlookMessage({
+          workspaceId: input.workspaceId,
+          connectorId,
+          to: normalizeRecipients(input.params.to),
+          cc: normalizeRecipients(input.params.cc),
+          subject,
+          bodyHtml,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          recipientCount: sendResult.recipientCount,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "sendgrid") {
+      // SendGrid v3 执行器（UIRR #031）：verify 只读验连 / send 发信
+      const { verifySendGridConnection, sendSendGridMessage } = await import(
+        "@/lib/server/connectors/sendgrid-connector"
+      );
+      if (action === "sendgrid.verify") {
+        const data = await verifySendGridConnection({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const subject = typeof input.params.subject === "string" ? input.params.subject : "";
+        const bodyHtml =
+          typeof input.params.bodyHtml === "string"
+            ? input.params.bodyHtml
+            : typeof input.params.body === "string"
+              ? input.params.body
+              : "";
+        const sendResult = await sendSendGridMessage({
+          workspaceId: input.workspaceId,
+          connectorId,
+          to: normalizeRecipients(input.params.to),
+          subject,
+          bodyHtml,
+          from: typeof input.params.from === "string" ? input.params.from : undefined,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          fromAddress: sendResult.fromAddress,
+          recipientCount: sendResult.recipientCount,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "slack") {
+      // Slack Web API 执行器（UIRR #031）：verify 只读验连 / send 频道消息
+      const { verifySlackConnection, sendSlackMessage } = await import(
+        "@/lib/server/connectors/slack-connector"
+      );
+      if (action === "slack.verify") {
+        const data = await verifySlackConnection({
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const sendResult = await sendSlackMessage({
+          workspaceId: input.workspaceId,
+          connectorId,
+          channel: typeof input.params.channel === "string" ? input.params.channel : "",
+          text: typeof input.params.text === "string" ? input.params.text : "",
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+          actor,
+        });
+        receiptId = sendResult.receiptId;
+        result = JSON.stringify({
+          channel: sendResult.channel,
+          messageId: sendResult.messageId,
+          latencyMs: sendResult.latencyMs,
+        });
+      }
+    } else if (kind === "notion") {
+      // Notion API 执行器（UIRR #031）：search 只读检索/验连
+      const { searchNotion } = await import("@/lib/server/connectors/notion-connector");
+      const data = await searchNotion({
+        workspaceId: input.workspaceId,
+        connectorId,
+        query: typeof input.params.query === "string" ? input.params.query : undefined,
+        lease,
+        idempotencyKey,
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId,
+      });
+      result = truncateToolResult(JSON.stringify(data));
+    } else if (kind in CUSTOM_API_KINDS) {
+      // 自定义 API 族通用执行器（UIRR #032）：verify 可达性探测 / call 通用调用
+      const customKind = kind as keyof typeof CUSTOM_API_KINDS;
+      const { verifyCustomApi, callCustomApi } = await import(
+        "@/lib/server/connectors/custom-api-connector"
+      );
+      if (action.endsWith(".verify")) {
+        const data = await verifyCustomApi(customKind, {
+          workspaceId: input.workspaceId,
+          connectorId,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      } else {
+        const payload: Record<string, unknown> = {};
+        if (input.params.payload && typeof input.params.payload === "object" && !Array.isArray(input.params.payload)) {
+          Object.assign(payload, input.params.payload);
+        }
+        const data = await callCustomApi(customKind, {
+          workspaceId: input.workspaceId,
+          connectorId,
+          path: typeof input.params.path === "string" ? input.params.path : "",
+          method: input.params.method === "GET" ? "GET" : "POST",
+          payload,
+          lease,
+          idempotencyKey,
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId,
+        });
+        result = truncateToolResult(JSON.stringify(data));
+      }
     } else {
       // github
       const { parseGitHubUrl, fetchGitHubRepoContents } = await import(

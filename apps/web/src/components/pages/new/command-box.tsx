@@ -179,12 +179,23 @@ export function CommandBox({
       fetch("/api/connectors")
         .then((res) => res.json())
         .then((json) => {
-          if (!json?.success || !Array.isArray(json?.data)) return;
-          const found = json.data.find((c: { id: string }) => c.id === id);
-          if (found) {
+          // 2026-10-31 修复：GET /api/connectors 返回 { success, data: { connectors: [...] } }
+          // （data 是对象非数组），旧判断 Array.isArray(json.data) 恒 false → 名称映射
+          // 永远拉不到 → chips 回退显示原始 id（conn-real-* / UUID）
+          const list: Array<{ id: string; name?: string; iconEmoji?: string }> = Array.isArray(
+            json?.data,
+          )
+            ? json.data
+            : Array.isArray(json?.data?.connectors)
+              ? json.data.connectors
+              : [];
+          const found = list.find((c) => c.id === id);
+          const name = found?.name;
+          const iconEmoji = found?.iconEmoji;
+          if (name) {
             setConnectorNameMap((p) => ({
               ...p,
-              [id]: { name: found.name, iconEmoji: found.iconEmoji },
+              [id]: { name, iconEmoji },
             }));
           }
         })

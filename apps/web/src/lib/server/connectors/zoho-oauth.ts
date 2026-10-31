@@ -218,6 +218,64 @@ export async function exchangeZohoCodeForToken(
   };
 }
 
+/**
+ * 用 refresh_token 换取新的 access_token（grant_type=refresh_token）。
+ *
+ * Zoho 的 refresh_token 长期有效且通常不轮换（响应一般不回新的 refresh_token，
+ * 若返回则由调用方采用新值）。供执行器在 access_token 过期（API 401）时自动续期。
+ */
+export async function refreshZohoAccessToken(
+  refreshToken: string,
+  override?: {
+    clientId?: string | null;
+    clientSecret?: string | null;
+    accountsUrlOverride?: string | null;
+  },
+): Promise<ZohoTokenInfo> {
+  const cfg = getZohoOAuthConfigWithOverride(override);
+  if (!cfg) {
+    throw new Error(
+      "Zoho OAuth 未配置：缺少服务端 ZOHO_OAUTH_CLIENT_ID/SECRET，且该连接器未保存 Client 凭据",
+    );
+  }
+  const resp = await fetch(`${cfg.accountsUrl}/oauth/v2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    token_type?: string;
+    scope?: string;
+    expires_in?: string | number;
+    api_domain?: string;
+    error?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `Zoho 刷新 token 失败 ${resp.status}: ${raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return {
+    accessToken: raw.access_token,
+    // Zoho 通常不轮换 refresh_token：响应缺失时沿用原值
+    refreshToken: raw.refresh_token ?? refreshToken,
+    tokenType: raw.token_type ?? "Bearer",
+    scope: raw.scope ?? "",
+    expiresIn:
+      typeof raw.expires_in === "string"
+        ? Number(raw.expires_in)
+        : raw.expires_in,
+    apiDomain: raw.api_domain,
+  };
+}
+
 export interface ZohoUserInfo {
   email?: string;
   name?: string;

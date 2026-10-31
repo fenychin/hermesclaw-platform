@@ -998,3 +998,91 @@
 - **决策人**：Workspace 管理员（2026-10-30 连接器优化任务授权）
 
 - **决策跟踪**：回归门禁 = connectors/__tests__ 8 文件 110 用例 + e2e connector-unified-schema（13 类型断言含下线类型不得复活）；`.env.example` 已文档化三平台 Client 凭据；wiki docs/code-wiki-brain-connectors.md §6 已插入 2026-10-30 更新块。
+
+## #028 | 2026-10-30 | Zoho Mail OAuth2 REST 执行器（对话内执行通道 P2 能力补齐）
+
+- **触发需求**：连接器页自检全绿（OAuth 令牌已配置 + 探针 HTTP 200）的 Zoho Mail 连接器，在对话内报「未授权/未配置、暂未启用对话内执行通道」。审查定位为两套就绪口径不一致：自检口径验 OAuth 凭据存在性，对话内执行通道仅实现 http.request / email.send(SMTP) / github.fetch 三个执行器——OAuth2 REST 型邮件连接器无 SMTP 三元组，`resolveExecutableActions` 恒返回空，且空动作注入文案误写「需管理员完成授权」，模型如实转述后对用户构成误导。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）；Zoho Mail API v1（mail.zoho.*/api，OAuth2 Bearer/Zoho-oauthtoken）为平台公开 API。
+
+- **审查结论**：UIRR 1-5 层均无 Zoho Mail REST 执行器——Industry Pack 仅注入模板/技能/知识资产，无执行器扩展点；Harness 治理对象不含执行通道；上游 OpenClaw / Hermes 无 Zoho 集成；MCP 通道需外部 MCP Server（不存在）；L5 既有封装命中 Zoho OAuth 授权层（`zoho-oauth.ts` provider + `getUserCredentialOverride` 用户级凭据/DC 解密）与执行器骨架（github-connector 的 ConnectorLease→storeReceipt→AuditLog 范式），缺的是 token 刷新 + Mail API 适配层。
+
+- **兜底方案**：🆕 自研 `apps/web/src/lib/server/connectors/zoho-mail-connector.ts`（列表 accounts 只读 + 发信 send 两个动作；token 401 自动刷新一次并合并写回 ConnectorSetup——修复回调整写丢 Client 凭据的合并语义；数据中心推导 复用 `mapZohoDcToAccountsUrl` 导出 + accounts→mail 域名替换 + `ZOHO_MAIL_API_BASE_URL` 覆盖）；chat-capability-service 新增 `zoho-mail` kind（registryType 直映，不再借道 email/SMTP 口径）；L3 审批 / ConnectorLease / 预执行审计链全部复用 chat 既有门禁，无旁路。附带：AuditAction 枚举补 `ZOHO_MAIL_SENT` / `ZOHO_MAIL_FAILED` / `ZOHO_MAIL_TOKEN_REFRESHED`；kernel 空动作文案去除「需完成授权」误导（改为「已授权但暂未接入执行器」）。
+
+- **退出条件**：上游 OpenClaw 或 Zoho 官方提供 MCP Server 且经 Capability Registry 接入后，可退役本执行器改走 MCP 通道；Gmail/Outlook 等 OAuth2 邮件连接器如需对话内发信，应按本范式各建 REST 执行器（SMTP 口径不适用于 OAuth2 型）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-30 会话授权执行 P2 能力补齐）
+
+- **决策跟踪**：回归门禁 = chat-capability-service 纯函数单测扩展（kind 推断 / 动作目录 / RBAC）+ zoho-mail-connector 执行器单测（401 刷新重试 / 合并持久化 / 端点推导 / 回执与审计）；`@orrix/agent-os` 变更须 `pnpm -F @orrix/agent-os build` 并重启 dev server（§10.1/§10.2）。
+
+## #029 | 2026-10-31 | Zoho CRM 只读执行器（#028 范式扩展 + 共享凭据层抽取）
+
+- **触发需求**：#028 落地后 Zoho Mail 对话内验连跑通；用户随即测试 Zoho CRM——`zoho-crm` 无对话内执行器（#028 时已声明），模型 improvising 用同 OAuth 体系的 `zoho-mail.accounts` 做代理验证，语义错位且误导。
+
+- **上游版本**：同 #028；Zoho CRM API v3（{crmApiBase}/crm/v3/settings/modules，scope ZohoCRM.settings.READ 已含于模板默认 scope）。
+
+- **审查结论**：L1-L4 仍无现成 CRM 执行器；L5 命中 #028 刚建立的 Zoho 执行器范式——凭据装载 / 401 自动刷新 / 合并持久化 / 回执 / DC 推导与 Mail 完全同构，仅 API 域名与端点不同。CRM REST 执行器属于范式内扩展，非新造轮子。
+
+- **兜底方案**：✅ 抽取 `zoho-connector-shared.ts`（ZohoExecutorAuth 装载 / zohoApiFetch 401 刷新重试 / storeZohoReceipt / 合并持久化，刷新审计中性化为 `zoho.token.refreshed`——Mail/CRM 共用同一 ConnectorSetup 凭据）；🆕 `zoho-crm-connector.ts` 仅协议适配（`deriveCrmApiBase`：accounts.zoho.* → www.zohoapis.* 同域推导 + `ZOHO_CRM_API_BASE_URL` 覆盖；`zoho-crm.modules` 只读验连）。chat 目录新增 `zoho-crm` kind，L3 审批 / 租约 / 预执行审计链全部复用。
+
+- **退出条件**：同 #028（Zoho 官方 MCP Server 接入后退役）；CRM 写操作（客户/交易增改）如需对话内执行，按本范式扩展动作并维持 L3 门禁。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，延续 #028 P2 批次）
+
+- **决策跟踪**：回归门禁 = zoho-crm-connector 单测（域名推导 / modules 解析多形态 / 业务错误）+ mail 执行器既有 34 用例回归（重构不动行为）+ chat-capability kind 推断与动作目录用例；agent-os 枚举变更须重建 + 重启 dev server。
+
+## #030 | 2026-10-31 | HubSpot / WhatsApp / Alibaba RFQ 对话内执行通道（Zoho 范式批量扩展 + 一键化）
+
+- **触发需求**：用户要求以 Zoho Mail/CRM 修复为基线，逐个修复 /brain/connectors 其余连接器（首批：WhatsApp Bulk Sender、Alibaba RFQ 同步器、HubSpot），并强制要求【一键授权、最少步骤、快速稳定连接】。
+
+- **上游版本**：同 #028/#029；HubSpot CRM API v3（api.hubapi.com，OAuth Bearer，access_token 30 分钟过期）；WhatsApp Cloud API v21.0（graph.facebook.com）；Alibaba 国际站开放平台网关（gw.api.alibaba.com，MD5 签名协议）。
+
+- **审查结论**：三连接器三种性质——① HubSpot：真实模板 + 一键 OAuth 已就绪（#027 provider），缺对话内执行通道（registryType=hubspot 未映射）；② WhatsApp：行业包 STUB（mapping.yaml 占位，无任何真实实现），凭据契约 3 字段全必填（含可自动发现的 phone number ID）→ 一键化机会；③ Alibaba RFQ：同为 STUB，但开放平台无第三方代授权、签名协议只能按官方网关文档盲实现（无真实凭据可联调）→ 刻意不虚构 RFQ API 名，提供签名通用调用动作。
+
+- **兜底方案**：① 🆕 `hubspot-connector.ts`（contacts 只读验连 + 401 自动刷新合并持久化，`refreshHubSpotAccessToken` 补入 provider）；② 🆕 `whatsapp-connector.ts`（verify 号码自动发现：Token→WABA→phone_numbers 两跳发现；send 文本消息；`whatsapp.sent/failed` 审计枚举新增）+ mapping.yaml/存量行一键化（Token 必填、号码 ID/WABA ID 可选自动发现、假探针 healthCheckUrl 置 null 消自检必败）；③ 🆕 `alibaba-rfq-connector.ts`（`buildSignedParams` ASCII 排序拼接 + MD5 大写、签名通用调用 `alibaba-rfq.call`、凭据表单一次性加密存储）。chat 目录新增 3 个 kind；L3/L2 门禁随连接器声明（HubSpot L3 复用 #028 检查点自动复用）。
+
+- **退出条件**：① HubSpot 若接入 MCP 通道可退役本地执行器；② WhatsApp 若平台引入 Meta Embedded Signup（嵌入式授权）可升级为真正一键 OAuth；③ Alibaba RFQ 签名/端点在首次真实凭据联调时按官方文档校正后转正式；三者均每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复首批）
+
+- **决策跟踪**：回归门禁 = connectors-030 单测 9 用例（HubSpot 刷新链 / WhatsApp 自动发现与隐私口径 / RFQ 签名确定性锁定）+ Zoho/Capability 既有 52 用例回归；mapping.yaml 修改已按文件头约定在本文档留痕（健康检测随 verify 动作替代探针 ping）；dev server 因 .next 竞写损坏需清缓存重启（运维注意：多实例竞写同一 .next 会致全路由 404）。
+
+- **2026-10-31 追加（用户实测回归）**：HubSpot 一键授权首试即报「重定向 URL 与应用程序的注册重定向 URL 不匹配」——根因与 Zoho 2026-10-07 前完全同型（按实例派生回调，每新实例须回 HubSpot 后台登记）。现对齐 Zoho 统一回调范式：`lib/connectors/hubspot-oauth-callback.ts` 共享常量 + `/api/connectors/hubspot-oauth/callback` 统一路由（state 反查 connectorId）+ start 侧 `getHubSpotRedirectUri` 改引统一路径 + Config 页展示分支；按实例回调路由保留（已登记旧地址的实例向后兼容）。回归门禁 = hubspot-redirect-uri 单测 3 用例（本地/生产派生逐字一致 + env 覆盖优先）。用户侧动作：在 HubSpot 应用凭据 Redirect URL 登记 `http://localhost:3000/api/connectors/hubspot-oauth/callback`（生产域名同理各登记一条，终身一条/入口）。
+
+- **2026-10-31 追加二（用户实测回归 #2）**：重定向登记通过后，HubSpot 报「缺少 code challenge 参数。此授权请求需要 PKCE」——HubSpot 对新建应用强制 PKCE（RFC 7636）。现全链路补齐：`lib/connectors/pkce.ts`（S256 verifier/challenge 生成）→ OAuthProvider 接口扩展 `requiresPkce` 标志 + `codeChallenge`/`codeVerifier` 可选参数（其他平台不受影响）→ start 路由生成并暂存 state 会话（verifier 随 5 分钟 TTL 单次会话，不落盘）→ 回调 handler 换 token 回传 `code_verifier`。回归门禁 = hubspot-pkce 单测 5 用例（challenge 确定性 / URL 参数 / token 交换带 verifier / requiresPkce 标志）。
+
+## #031 | 2026-10-31 | Gmail / Outlook / SendGrid / Slack / Notion 对话内执行通道（Zoho 范式批量扩展第二批）
+
+- **触发需求**：用户要求按 #028~#030 方法论继续修复 /brain/connectors 其余连接器。九连接器审计结论：5 个需新执行器（Gmail / Outlook / SendGrid 此前被借道 email/SMTP 口径但均为 REST 型、Slack / Notion OAuth 就绪无通道），4 个已有通道无需代码（GitHub github.fetch / HTTP Webhook http.request / Email SMTP / ORRIX Edge Chat+Gateway 内部执行面）。
+
+- **上游版本**：同 #030；Gmail API v1（gmail.googleapis.com，scope gmail.send+gmail.readonly）；Microsoft Graph v1.0（Mail.Read+Mail.Send+offline_access）；Slack Web API（chat:write+channels:read，bot token 长期）；Notion API（2022-06-28 版本头，token 长期）；SendGrid v3（/v3/scopes、/v3/mail/send 202 语义）。
+
+- **审查结论**：L1-L4 无现成五平台执行器；L5 命中 #028~#030 既有范式（凭据装载 / 401 刷新合并持久化 / 回执 / 门禁），本批为范式内扩展。Gmail/MS access token 均约 1 小时过期 → 补 `refreshGoogleAccessToken` / `refreshMicrosoftAccessToken`（MS 轮换 refresh_token 需持久化新值）；Slack/Notion token 长期无刷新流。
+
+- **兜底方案**：🆕 五执行器（gmail-connector / outlook-connector / slack-connector / notion-connector / sendgrid-connector），chat 目录 `ChatConnectorKind` 类型收敛 + 5 个新 kind（gmail/outlook/sendgrid 不再借道 email/SMTP 口径）；审计枚举补 `gmail.sent/failed`、`outlook.sent/failed`、`sendgrid.sent/failed`、`slack.message.sent/failed`；门禁随连接器声明（Gmail/Outlook/Slack L3 复用检查点自动复用，Notion/SendGrid L2）。
+
+- **退出条件**：各平台若经 MCP/Capability Registry 接入官方通道可退役本地执行器；Gmail readonly 属受限 scope，Google 应用过审前仅测试用户可用（用户侧须知）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复第二批）
+
+- **决策跟踪**：回归门禁 = connectors-031 单测 9 用例（Gmail 刷新链与 MIME / Outlook 202 语义 / Slack 频道名解析与 ok:false 映射 / Notion 标题宽容解析 / SendGrid 202 与 from 回退）+ 全批 63 用例回归；实现期自检修复两处（refreshGoogleAccessToken 不经 getGoogleOAuthConfig 以支持用户级 override；slack 频道解析纳入回执保护 try）。运维：dev server 重启前清 .next/cache（多实例竞写教训 #030）。
+
+## #032 | 2026-10-31 | 行业包 stub 收口（customs/logistics/price/doc-ai/gateway 等 8 通道 + 全量冒烟基建）
+
+- **触发需求**：用户要求按同一清单继续修复行业包其余 stub（conn-email-blast、conn-crm、conn-logistics-tracker 等），调试完必须冒烟。
+
+- **上游版本**：无新增外部依赖；各 stub 的供应商端点均为 env 配置（FLEXPORT_/CUSTOMS_/PRICE_ENGINE_/DOC_AI_/OPENCLAW_GATEWAY_* 系列变量），开放平台签名调用见 #030。
+
+- **审查结论**：10 个剩余 stub 分四类——① conn-email-blast 为 SendGrid 适配器（复用 #031 执行器，零新代码）；② 5 个 API Key 型自定义供应商（customs-data/customs-analytics/logistics/price-engine/doc-ai）：端点与密钥 env 化但 API 路径未定义——同 #030 alibaba-rfq.call 原则「不虚构路径」，走通用调用；③ conn-crm/conn-email 为 OpenClaw 网关 webhook 型（密钥头不同）；④ conn-erp-factory/conn-crm-customer 为 OAuth 型但凭据契约不完备（缺 username/token URL 等，平台无法虚构 OAuth 流程）→ 维持诚实 stub。
+
+- **兜底方案**：🆕 `custom-api-connector.ts` 通用执行器（7 个新 kind：logistics/customs-data/customs-analytics/price-engine/doc-ai/crm-gateway/email-gateway；动作 `{kind}.verify` 端点可达+鉴权三态判定、`{kind}.call` 通用调用；凭据 ConnectorSetup 加密区 > env；鉴权三风格 bearer/x-api-key/secret-header）；mapping.yaml 假探针清理（email-blast/logistics healthCheckUrl 置 null）+ 存量行同步；conn-erp-factory/conn-crm-customer 维持诚实 stub（退出条件：按实际供应商 OAuth 方式设计后接入）。附带修复：OAuth 回调写 ConnectorSetup 由整写改【合并】（#028 发现的「整写丢用户级 Client 凭据」在回调路径的根治，HubSpot 30 分钟 token 刷新链受益）；Zoho 业务错误识别增强（嵌套 status:{code,description} 形态）。
+
+- **冒烟基建（用户强制要求）**：`scripts/smoke/`（register.mjs 同步钩子拦截 server-only——tsx CJS 转译下异步钩子拦不到 require 路径，实测需 registerHooks + 纯路径桩；run.mts 全连接器真实路径矩阵）。冒烟结果（2026-10-31，真实 DB 凭据 + 真实网络）：**PASS=2**（Zoho CRM 28 模块与基线一致、CRM 网关可达）、**UNCONFIGURED=15**（凭据/端点未配置，通道完好、报错诚实）、**FAIL=1**（Zoho Mail SERVICE_ACCESS_DENIED——Zoho 管理端未对组织开通 Mail API 服务，需在 Zoho Mail 管理控制台开通 API 访问后重测）。
+
+- **退出条件**：① 各自定义 API 连接器在用户填入真实端点/密钥后经 `call` 动作联调，如签名/鉴权风格与实际后端不符按实测修正；② conn-erp-factory/conn-crm-customer 按实际供应商 OAuth 方式设计后转正式执行器；③ Zoho Mail 待组织管理员开通 Mail API 服务后重测。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复第三批）
+
+- **决策跟踪**：回归门禁 = connectors-032 单测 6 用例（三态判定/鉴权头风格/payload 透传/诚实报错）+ chat-capability 启发式用例（8 映射 + 2 诚实 stub）+ 全批 88 用例回归；冒烟基建常驻 scripts/smoke/（后续新连接器必须加入矩阵）。
+
+- **CRM 基线快照（2026-10-31 实测，用户约定为对比排查基线）**：数据中心 = 中国版（`www.zohoapis.com.cn`，DC=CN 默认），`GET /crm/v3/settings/modules` 返回 **28 个标准模块**：Home / Leads / Contacts / Accounts / Deals / Tasks / Events / Calls / Reports / Feeds / Campaigns / Documents / Email_Sentiment / Email_Analytics / Email_Template_Analytics / DealHistory / Notes / Attachments / Emails / Actions_Performed / Visits / Locking_Information__s / Email_Template__s / Email_Drafts__s / Approvals / CalendarBookings__s / Unknown__s / Reaction_Configuration__s。基线已随成功回执落 ActionReceipt（response.modules，2026-10-31 起）。**对比排查方法**：后续在对话内重新验连后，查最近两条 outcome=success 的 Zoho CRM 回执做 modules 差集——多出为新增自定义模块、缺失或整体 401 为授权过期（执行器会自动刷新一次，仍失败提示重新授权）。附带实测结论：401 内联刷新链用 ConnectorSetup 用户级 Client 凭据（ZOHO_CRM_CLIENT_ID/SECRET）可用。
