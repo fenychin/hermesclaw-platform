@@ -928,6 +928,7 @@ Skill / Connector / MCP / 外部插件统一遵循 `docs/orrix/integration-compa
 - 底座负责营销工作台、数据模型与闭环编排；模板/品牌/渠道资源由官方插件与行业包以 `templates/*.yaml` 提供，底座动态发现并镜像到工作区（不硬编码行业模板）。
 - 权限：登录用户可访问；写操作按 API RBAC；模板浏览 VIEWER+、模板创建 ADMIN。
 - 文档：[docs/orrix/marketing-studio.md](docs/orrix/marketing-studio.md)。
+- 数据模型归属：growth/outbound 模型归 content-factory 包（D-B3-03），底座为入口与编排壳层，双形态为过渡态——调和裁决见 [docs/spec/ADR-042-content-factory-dual-form-reconciliation.md](docs/spec/ADR-042-content-factory-dual-form-reconciliation.md)。
 ### 7.7 权限与资源
 
 - capability 白名单：包只能调用 manifest 声明的 connector/tool。

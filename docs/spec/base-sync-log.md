@@ -336,3 +336,16 @@
 - 契约影响: 无（CONTRACT_VERSION / OS_API_VERSION / manifest 均不变）
 - 验证: 见本提交门禁记录（invite-users-overview 单测 + tsc --noEmit 6GB 堆 + agent-os test）
 - 回滚方式: revert 本提交（两文件自包含，无迁移无契约）
+
+## Sync 2026-11-01 · 生产 c8d44674..584c8673 → orrix 批量同步窗口（连接器批次 + 知识域 P4 + 三项欠账清偿）
+
+- 类别: A-共通核（协议 §3 批量移植，sync/prod-38dcf50b 分支，11 个移植提交 + 2 个裁剪 + 0003 迁移 + R5 清偿）
+- 移植提交（cherry-pick -x，按时序）: `e584fbfb`(知识域 P4) → `13ffc80e`(知识 401) → `d2efcca7`(packType) → `ede93a7c`(25.10 功能批次) → `48433103`(chat RBAC 后置) → `0391f25b`(测试对齐) → `b8f6ed49`(§6.7 安全) → `a7ae4241`(稳定性) → `38ba7bc3`(连接器批次) → `38dcf50b`(GitHub override) + 81a76e7c 遗留已由 cc6a674e 前置清偿
+- 范围裁剪: ① 生产部署脚本（scripts/deploy/*_404f4ab0_blue.sh 等，C 类）② `agent-runtime/skill-executor.ts`（生产 intel 域执行器，依赖 B3.3 已清零的 intel SSE 契约，架构冲突不随迁；§6.7 守卫测试 A 通道块随裁剪）③ 两侧 base-sync-log 各自维护
+- 迁移映射: `0002_knowledge_p4_baseline`（生产 20261023120000 于 B4 基线重写，DDL 增量不变）；生产 `20261029130000/20261029150000/20261029160000`（project industryDescription + cs 两表）按原样随迁（排序位于 0002 后，deploy 链验证通过）；**新增 `0003_growth_studio_models_restored`**——收口底座预存在漂移（B3.2c 恢复点 35 张表无迁移 + 10 表 JSONB 默认值），全新环境 deploy 链 0001→0002→2026*→0003 全绿，CREATE TABLE 差量归零（残余 33 行为 Prisma 7.8.0 jsonb 默认值 diff 渲染怪癖，实库 column_default 逐列核实一致）
+- schema: 183 → 186（+KnowledgeDomain +CsInteractionRecord +TaskComment）；prisma client 重生成
+- 欠账清偿（本次并入）: ③ R5 豁免 6 项（扫描器补 agent-os 盲区 + 5 对双轨消除 + 3 项自然消解，零豁免 0 违规）② content-factory 双形态 ADR 裁断（ADR-042：D-B3-03 维持目标态，§7.6.4 语义收窄为入口+编排壳，双形态=过渡态随 B3.2/B3.3 消除）
+- 冲突解决: schema 尾块两侧拼接（growth 段 + Cs 段）；generated client 重生成不手工合并；navigation/sidebar/types/dialogs 按「生产结构 + orrix 行业中性文案」融合；C 类改名脚本丢弃
+- 验证: agent-os 1798/1798 绿；tsc --noEmit（6GB 堆）0 错误；行业中性 RT-501/502/503 通过（173 文件 0 命中）；web vitest 全套 6163 过 / 20 失败（终态复跑分诊见下）；R4 0 / R5 0 / UIRR 守卫通过
+- 残留分歧（合法）: 生产部署资产（docker/、scripts/deploy/）、行业包 mapping.yaml（B 类，orrix 自行演进）、两侧 sync-log；A 类代码路径零落后待 divergence 终检
+- 回滚: 逐提交 revert；迁移链 additive 可保留

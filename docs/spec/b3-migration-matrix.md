@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **D-B3-01** | 行业 UI 不进入底座：foreign-trade 23 页、growth 31 页、studio/content-factory/marketing 组件从 ORRIX OS 删除，归「发行版层」 | Next.js App Router 无法在运行时装载包页面；底座只提供通用 Console | 底座瘦身约 9k 行 UI；Phase 1 验收改为 API 级 e2e |
 | **D-B3-02** | 行业 HTTP 路由收敛为通用 `/api/pack-runtime/[packId]/[operation]`，manifest 声明 `operations[]` 白名单 | 路由不能随包动态注册；通用路由可统一 RBAC/幂等/审计/限流 | 删除 63+13+3+2+1 个行业路由；旧路径 410 + nextStep |
-| **D-B3-03** | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | workspace 级包表 = **39**（foreign-trade 3 + content-factory 35 + industry-intelligence 1）；`IndustryPack` 平台目录 + `CompassProposal` 保留底座；B3.3 后底座 142；B4 基线含 6 可靠性模型 = **148 model**；SPEC 数字随之修订 |
+| **D-B3-03**（双形态调和见 ADR-042：底座 growth 副本为过渡态，随 B3.2/B3.3 删除收敛） | outbound/growth 整体归 **content-factory 包（一包两模块）**；foreign-trade 包只保留 3 model（Inquiry/Quotation/ExchangeRate）；MarketIntelligence 归 industry-intelligence | growth 代码与 content-factory 高度内聚（同一批 UI/API/服务）；避免拆同一目录 | workspace 级包表 = **39**（foreign-trade 3 + content-factory 35 + industry-intelligence 1）；`IndustryPack` 平台目录 + `CompassProposal` 保留底座；B3.3 后底座 142；B4 基线含 6 可靠性模型 = **148 model**；SPEC 数字随之修订 |
 | **D-B3-04** | 包数据访问采用 ADR-041 方案 B（多 schema + 独立 client + `PackRuntimeContext`），失败降级 B'/C | 表/客户端/代码三重隔离；spike 已验证 multiSchema 语法 | B3.1 先做 foreign-trade 样板，再复制 |
 
 ---
