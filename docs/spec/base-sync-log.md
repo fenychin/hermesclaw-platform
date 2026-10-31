@@ -354,3 +354,20 @@
 - 验证: tsc --noEmit（6GB 堆）0 错误；`next build`（6GB 堆）通过；pack-signing 官方包验签复绿；安装链路直调冒烟通过（签名三件套落库 + 幂等写入/复放不重执行）；pack-runtime 真实 PG e2e 全绿（详见提交信息）
 - 回滚: revert 本提交即可；新表/新列 additive，可保留不回滚
 - 遗留登记: ① 前向移植 orrix-os：extend 路由 prisma import + users-overview groupBy（B4 模型 orrix 已有无需移植）② 生产侧 2 账户 mustChangePassword=true（scrzp@126.com / kirachan1987@gmail.com，仍持统一初始密码——凭据文件曾入库，参照 §6.4 惯例建议 OWNER 决策历史清洗 + 强制重置）③ Dockerfile builder 堆 4096 维持不变（7.3G 服务器 6144 有 exit 137 前科；TS 阶段 4096 是否够用待发布窗口实测，OOM 则按 §13.3 扩窗重试）
+
+## Sync 2026-10-31 · 连接器批次 A 类欠账补登记（V3.00.25.00..V3.00.25.20 窗口，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（约 106 个 A 类文件未登记，本条为 §12.10.4 补登记；push 时 pre-push 门禁未拦截，待查 hook 在该环境是否生效）
+- 窗口内提交（生产 → ORRIX 待回迁）:
+  - `ede93a7c` v3.00.25.10 功能批次（57 个 A 类文件）: 客服会话 / 项目协作 / OAuth 连接器装配 / 运营技能包
+  - `0391f25b` 测试漂移对齐（4）: studio-composer 状态初始化回归等
+  - `b8f6ed49` 安全加固（4）: 生产密钥 gitignore 防线 + §6.7 机密防护补全技能执行通道（confidential-prompt.ts）
+  - `a7ae4241` 稳定性（4）: cron 原子认领 + 条件化回写 + 会话超时巡检补偿 + 大表查询加界
+  - `38ba7bc3` 连接器批次扩容（37）: 11 家新连接器执行器（gmail/hubspot/notion/outlook/sendgrid/slack/whatsapp/zoho-crm/zoho-mail/alibaba-rfq/custom-api + zoho-connector-shared）+ PKCE（pkce.ts）+ oauth 收口（oauth-store/oauth-providers/callback-handler）+ chat-capability-service 扩容（+735）+ audit-action/chat-handler 枚举与通道同步 + scripts/smoke/ 冒烟基建（UIRR #032）
+- 范围裁剪（B/C 类不随迁，由 orrix-os 侧自行评估）: industry-packs/foreign-trade/connectors/mapping.yaml（B 类）；部署配置与 .gitignore 行（C 类）；e0e3caba 纯部署提交无 A 类内容
+- 契约影响: agent-os audit-action 枚举扩容（gmail.sent/failed、outlook.sent/failed、sendgrid.sent/failed、slack.message.sent/failed、whatsapp.sent/failed、zoho.token.refreshed 等）+ ChatConnectorKind 类型收敛；CONTRACT_VERSION/OS_API_VERSION 不变
+- 迁移影响: 待回迁时核对（本窗口生产侧未新增迁移）
+- 验证: 连接器回归门禁 15 文件 169 用例全绿（2026-10-31 本地实测）；冒烟基线 PASS=2 / UNCONFIGURED=15 / FAIL=1（Zoho Mail 等 Zoho 管理端开通 Mail API，详见 docs/upstream-decisions.md #032）
+- 回滚: 各提交独立 revert；执行器均为新增文件 + 既有文件收口改动
+- 前向移植状态: **未执行**（146+ A 类文件分歧，`node scripts/check-orrix-divergence.mjs --base origin/orrix-os --head HEAD` 可复现清单；列入下一同步窗口批量移植，连接器执行器文件为新增、预计低冲突）
+- 关联清偿: 2026-10-28 条目遗留 ①（extend 路由 prisma import + users-overview groupBy 前向移植）已于本日完成——orrix-os 侧 `sync/prod-81a76e7c` 分支提交 cc6a674e（零冲突移植，invite 35+9 用例、agent-os 1788 用例、tsc 6GB 堆全绿），待 trunk owner 合并
