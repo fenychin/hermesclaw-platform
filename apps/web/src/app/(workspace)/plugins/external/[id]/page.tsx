@@ -14,13 +14,20 @@ import {
   Download,
   Sparkles,
   BadgeCheck,
+  Cable,
 } from "lucide-react";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
-import { McpConnectCard } from "./mcp-connect-card";
-import { getMcpPluginTemplate } from "@/data/mcp-plugin-templates";
+
+interface PluginMcpSetup {
+  serverName: string;
+  command: string;
+  args: string[];
+  env: Array<{ name: string; desc: string }>;
+  steps: string[];
+}
 
 interface PluginDetail {
   id: string;
@@ -36,6 +43,7 @@ interface PluginDetail {
   icon: string;
   installed: boolean;
   skillId: string | null;
+  mcpSetup?: PluginMcpSetup;
   trust?: {
     trust: "trusted" | "community";
     curated: boolean;
@@ -46,6 +54,9 @@ interface PluginDetail {
 
 const CATEGORY_LABELS: Record<string, string> = {
   office: "办公提效",
+  "memory-rag": "记忆 / RAG",
+  skills: "技能",
+  mcp: "MCP 集成",
   browser: "浏览器",
   tools: "工具",
 };
@@ -321,9 +332,62 @@ export default function ExternalPluginDetailPage() {
           )}
         </div>
 
-        {/* MCP 数据接入（命中接入模板的 MCP 插件：管理页直接配凭据，无需绕行 /brain/mcp） */}
-        {plugin && getMcpPluginTemplate(plugin.id) && (
-          <McpConnectCard pluginId={plugin.id} pluginName={plugin.name} />
+        {/* 数据接入（安装即用闭环）：仅对声明了 mcpSetup 的插件展示 */}
+        {plugin.mcpSetup && (
+          <div className="bg-card border border-border rounded-lg p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-foreground font-semibold text-sm flex items-center gap-1.5">
+                <Cable className="size-4 text-brand" />
+                数据接入（安装即用）
+              </h2>
+              <a
+                href="/brain/mcp"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-brand hover:border-brand/30 transition-colors"
+              >
+                <Cable className="size-3" />
+                打开 MCP 接入（管理员）
+              </a>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              本插件安装后注入「使用说明」技能；真实数据读写需在下方注册 stdio MCP Server
+              （执行面仅支持 stdio 传输）。完成一次接入后，新对话即可直接调用，无需重复配置。
+            </p>
+            <div className="space-y-2">
+              <div className="text-[11px] text-muted-foreground">启动命令</div>
+              <code className="block rounded-lg bg-muted/60 border border-border/40 px-3 py-2 font-mono text-xs text-foreground/90 overflow-x-auto">
+                {plugin.mcpSetup.command} {plugin.mcpSetup.args.join(" ")}
+              </code>
+            </div>
+            {plugin.mcpSetup.env.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[11px] text-muted-foreground">所需凭据（仅从环境变量读取，系统不存储明文）</div>
+                <ul className="space-y-1.5">
+                  {plugin.mcpSetup.env.map((e) => (
+                    <li
+                      key={e.name}
+                      className="rounded-lg bg-accent/30 border border-border/20 px-3 py-2 text-xs text-foreground/90"
+                    >
+                      <span className="font-mono font-semibold text-brand">{e.name}</span>
+                      <span className="text-muted-foreground"> — {e.desc}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="space-y-2">
+              <div className="text-[11px] text-muted-foreground">接入步骤</div>
+              <ol className="space-y-1.5">
+                {plugin.mcpSetup.steps.map((s, i) => (
+                  <li key={i} className="flex items-start gap-2 text-xs text-foreground/90">
+                    <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[10px] font-semibold text-brand">
+                      {i + 1}
+                    </span>
+                    {s}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
         )}
 
         {/* 中文介绍 */}
@@ -369,9 +433,7 @@ export default function ExternalPluginDetailPage() {
           <p className="text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
             安装方式：本插件以「技能提示词」形式注入当前工作空间的技能库（SkillRegistry），
             供智能体在对话与任务中调用其能力说明。可随时卸载，不会修改或删除你的业务数据。
-            {getMcpPluginTemplate(plugin.id)
-              ? "要读写真实数据，请在本页上方「MCP 数据接入」完成凭据配置。"
-              : "需要真实的 GitHub 连接与凭据时，请在「连接器」中完成对应工具的授权。"}
+            声明「数据接入」的插件需按上方指引完成一次 MCP 接入（管理员操作），之后即装即用。
           </p>
         </div>
 

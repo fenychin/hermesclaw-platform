@@ -857,7 +857,7 @@ function SandboxConnectivityPanel() {
                   href="/brain/mcp"
                   className="text-[10px] text-brand hover:underline inline-flex items-center gap-1"
                 >
-                  MCP 服务器尚未配置：前往「智慧大脑 → MCP 服务器」添加 →
+                  MCP 服务器尚未配置：前往「连接器 → MCP 接入」添加 →
                 </a>
               )}
               {status.openclaw.skills && status.openclaw.skills.length > 0 && (

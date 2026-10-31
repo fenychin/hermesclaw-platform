@@ -51,6 +51,9 @@ vi.mock('@/lib/prisma', () => {
       findFirst: vi.fn(async ({ where }) => {
         return sessionStore.get(where.sessionId) || null
       }),
+      // §3.5 cron 巡检补偿器（sweepTimedOutOrchestrationSessions）使用
+      findMany: vi.fn(async () => []),
+      updateMany: vi.fn(async () => ({ count: 0 })),
       update: vi.fn(async ({ where, data }) => {
         const item = sessionStore.get(where.sessionId) || {}
         const updated = { ...item, ...data }
@@ -704,51 +707,63 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
     )
   })
 
-  // 13. runOrchestration 整体超时
-  it('runOrchestration 整体超时：SessionTimeoutError，Session.status="failed"', async () => {
-    vi.useFakeTimers()
-    const mockCallSubAgent = vi.fn().mockImplementation(() => new Promise(() => {}))
-
-    vi.mocked(prisma.orchestrationSession.create).mockResolvedValue({
-      sessionId: 'sess-timeout',
-      orchestratorAgentId,
-      subAgentIds: JSON.stringify(subAgentIds),
-      status: 'initializing',
-      inputContext: {}
-    } as any)
-
-    vi.mocked(prisma.orchestrationSession.findUnique).mockResolvedValue({
-      sessionId: 'sess-timeout',
-      orchestratorAgentId,
-      subAgentIds: JSON.stringify(subAgentIds),
-      status: 'running',
-      inputContext: {}
-    } as any)
-
-    const promise = runOrchestration({
-      workflowRunId,
+  // 13. 会话级超时由 cron 巡检补偿器执行（§3.5：应用内 Promise.race 已移除，
+  //     runOrchestration 不再自带整体超时 —— 超时回收唯一执行者为
+  //     sweepTimedOutOrchestrationSessions，条件化回写防 TOCTOU）
+  it('sweepTimedOutOrchestrationSessions：仅回收 running 超时态，条件化回写 + 高风险审计', async () => {
+    const staleSession = {
+      sessionId: 'sess-stale',
       workspaceId,
-      orchestratorAgentId,
-      subAgentIds,
-      mode: 'sequential',
-      goal: 'timeout task',
-      sessionId: 'sess-timeout',
-      sessionTimeoutMs: 1000
-    }, {
-      writeAuditLog: vi.fn(),
-      callSubAgent: mockCallSubAgent
-    })
-    promise.catch(() => {})
+      workflowRunId,
+    }
+    vi.mocked(prisma.orchestrationSession.findMany).mockResolvedValue([staleSession] as any)
+    vi.mocked(prisma.orchestrationSession.updateMany).mockResolvedValue({ count: 1 } as any)
+    const sweepAudit = vi.fn()
+    const { sweepTimedOutOrchestrationSessions } = await import('../orchestrator')
 
-    await vi.advanceTimersByTimeAsync(1500)
+    const result = await sweepTimedOutOrchestrationSessions(new Date('2026-10-31T00:00:00Z'), {
+      writeAuditLog: sweepAudit,
+    } as never)
 
-    await expect(promise).rejects.toThrow(SessionTimeoutError)
-    expect(prisma.orchestrationSession.update).toHaveBeenCalledWith(
+    expect(result).toEqual({ scanned: 1, swept: 1 })
+    // 条件化回写：必须带 status:'running' 谓词（自然完成的会话不得被误杀）
+    expect(prisma.orchestrationSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { sessionId: 'sess-timeout' },
-        data: expect.objectContaining({ status: 'failed' })
+        where: expect.objectContaining({
+          sessionId: 'sess-stale',
+          status: 'running',
+        }),
+        data: expect.objectContaining({ status: 'failed' }),
       })
     )
-    vi.useRealTimers()
+    // 回收必须写 orchestration.session.failed 高风险审计（含 §3.5 顶层关联）
+    expect(sweepAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'orchestration.session.failed',
+        riskLevel: 'high',
+        targetId: 'sess-stale',
+        workspaceId,
+        workflowRunId,
+      })
+    )
+  })
+
+  it('sweepTimedOutOrchestrationSessions：CAS 竞态失败（count=0）时不写审计', async () => {
+    const staleSession = {
+      sessionId: 'sess-raced',
+      workspaceId,
+      workflowRunId,
+    }
+    vi.mocked(prisma.orchestrationSession.findMany).mockResolvedValue([staleSession] as any)
+    vi.mocked(prisma.orchestrationSession.updateMany).mockResolvedValue({ count: 0 } as any)
+    const sweepAudit = vi.fn()
+    const { sweepTimedOutOrchestrationSessions } = await import('../orchestrator')
+
+    const result = await sweepTimedOutOrchestrationSessions(new Date('2026-10-31T00:00:00Z'), {
+      writeAuditLog: sweepAudit,
+    } as never)
+
+    expect(result).toEqual({ scanned: 1, swept: 0 })
+    expect(sweepAudit).not.toHaveBeenCalled()
   })
 })

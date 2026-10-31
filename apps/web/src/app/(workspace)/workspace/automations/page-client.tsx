@@ -378,7 +378,7 @@ export function AutomationsPageClient() {
         {/* 通知渠道状态条 */}
         <NotificationChannelsBar />
 
-        {/* 我的自动化（已配置）紧凑列表 */}
+        {/* 我的自动化（卡片网格，排在模板列表最前面，新建优先） */}
         <MyAutomationsSection
           schedules={schedules ?? []}
           isLoading={isLoadingSchedules}
@@ -545,9 +545,22 @@ export function AutomationsPageClient() {
 // ============================================================
 
 // ============================================================
-// 子组件：我的自动化（紧凑列表）
+// 子组件：我的自动化（卡片网格，排在模板列表最前面）
 // ============================================================
 
+/** 剥离挂载标注行，取第一条纯指令文本用于卡片描述展示 */
+function firstInstructionLine(description: string | null): string {
+  const line = (description ?? "")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*【挂载(连接器|技能)】/.test(l))
+    .find((l) => l.trim().length > 0);
+  return line?.trim() ?? "";
+}
+
+/**
+ * 我的自动化区 —— 与模板画廊同款卡片网格，作为列表第一组渲染在所有模板分类之前；
+ * API 按 createdAt 倒序返回，新建的任务自然排在最前。
+ */
 function MyAutomationsSection({
   schedules,
   isLoading,
@@ -588,16 +601,18 @@ function MyAutomationsSection({
     );
   }
 
-  const visible = expanded ? schedules : schedules.slice(0, 3);
+  const visible = expanded ? schedules : schedules.slice(0, 6);
 
   return (
-    <div className="rounded-lg border border-border/50 bg-card/40 p-3 space-y-2">
+    <div className="space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Timer className="size-3.5 text-muted-foreground" />
-          <span className="text-xs font-medium">我的自动化</span>
+          <h2 className="text-sm font-semibold">我的自动化</h2>
           <span className="text-[10px] text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded">
             {schedules.length}
+          </span>
+          <span className="text-[10px] text-muted-foreground hidden sm:inline">
+            新建的任务排最前
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -609,7 +624,7 @@ function MyAutomationsSection({
             <History className="size-3" />
             执行历史
           </button>
-          {schedules.length > 3 && (
+          {schedules.length > 6 && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
@@ -621,73 +636,126 @@ function MyAutomationsSection({
                   expanded && "rotate-180",
                 )}
               />
-              {expanded ? "收起" : `展开剩余 ${schedules.length - 3}`}
+              {expanded ? "收起" : `展开剩余 ${schedules.length - 6}`}
             </button>
           )}
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {visible.map((task) => (
-          <div
+          <MyScheduleCard
             key={task.id}
-            className={cn(
-              "flex items-center gap-2 rounded-lg border border-border/40 bg-background p-2 text-xs",
-              !task.enabled && "opacity-60",
+            task={task}
+            running={runningId === task.id}
+            toggling={togglingId === task.id}
+            onRun={() => onRun(task.id)}
+            onEdit={() => onEdit(task)}
+            onToggle={() => onToggle(task.id, !task.enabled)}
+            onDelete={() => onDelete(task.id, task.name)}
+          />
+        ))}
+      </div>
+      {historyOpen && (
+        <HistoryInline onClose={() => setHistoryOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * 我的自动化任务卡片 —— 与模板卡片（TemplateCard）同款视觉，
+ * 主操作为「改一改」（进入编辑弹窗），角落保留跑/停/删快捷操作。
+ */
+function MyScheduleCard({
+  task,
+  running,
+  toggling,
+  onRun,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  task: UserSchedule;
+  running: boolean;
+  toggling: boolean;
+  onRun: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const description = firstInstructionLine(task.description);
+  return (
+    <div
+      className={cn(
+        "border border-primary/25 rounded-lg bg-card p-4 transition-all group hover:border-primary/50",
+        !task.enabled && "opacity-60",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div className="bg-primary/10 rounded-lg p-2 shrink-0">
+          <Timer className="size-4 text-primary" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-semibold truncate flex-1 min-w-0">{task.name}</h3>
+            {!task.enabled && (
+              <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-muted/40 text-muted-foreground border border-border shrink-0">
+                已暂停
+              </span>
             )}
-          >
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-medium truncate">{task.name}</span>
-                <code className="text-[10px] text-muted-foreground bg-muted/30 px-1 py-0.5 rounded font-mono shrink-0">
-                  {humanizeCron(task.cronExpression)}
-                </code>
-              </div>
-              {task.description && (
-                <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">
-                  {task.description}
-                </p>
-              )}
-            </div>
+          </div>
+          {description ? (
+            <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">
+              {description}
+            </p>
+          ) : (
+            <p className="text-[11px] text-muted-foreground/60 mt-1 italic">（没有写指令）</p>
+          )}
+          <div className="flex items-center gap-1 mt-2 text-[10px] text-muted-foreground">
+            <Timer className="size-3" />
+            <span>{humanizeCron(task.cronExpression)}</span>
+          </div>
+          <div className="flex items-center gap-1.5 mt-3">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onEdit}
+              className="flex-1"
+            >
+              <Pencil className="size-3" />
+              改一改
+            </Button>
             <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
-                onClick={() => onRun(task.id)}
-                disabled={runningId === task.id}
+                onClick={onRun}
+                disabled={running}
                 className={cn(
-                  "p-1 rounded transition-colors",
-                  runningId === task.id
+                  "p-1.5 rounded transition-colors",
+                  running
                     ? "cursor-not-allowed text-success"
                     : "hover:bg-success/10 text-muted-foreground hover:text-success",
                 )}
                 title="立即跑一次"
               >
-                {runningId === task.id ? (
-                  <Loader2 className="size-3 animate-spin" />
+                {running ? (
+                  <Loader2 className="size-3.5 animate-spin" />
                 ) : (
-                  <Play className="size-3" />
+                  <Play className="size-3.5" />
                 )}
               </button>
               <button
                 type="button"
-                onClick={() => onEdit(task)}
-                className="p-1 rounded hover:bg-accent/40 text-muted-foreground hover:text-foreground transition-colors"
-                title="改一改"
-              >
-                <Pencil className="size-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggle(task.id, !task.enabled)}
-                disabled={togglingId === task.id}
+                onClick={onToggle}
+                disabled={toggling}
                 className={cn(
-                  "p-1 rounded transition-colors",
-                  togglingId === task.id
-                    ? "cursor-not-allowed"
-                    : "hover:bg-accent/40",
+                  "p-1.5 rounded transition-colors",
+                  toggling ? "cursor-not-allowed" : "hover:bg-accent/40",
                 )}
                 title={task.enabled ? "暂停" : "启动"}
               >
-                {togglingId === task.id ? (
+                {toggling ? (
                   <Loader2 className="size-3.5 animate-spin" />
                 ) : task.enabled ? (
                   <ToggleRight className="size-3.5 text-success" />
@@ -697,19 +765,16 @@ function MyAutomationsSection({
               </button>
               <button
                 type="button"
-                onClick={() => onDelete(task.id, task.name)}
-                className="p-1 rounded hover:bg-danger/10 text-muted-foreground hover:text-danger transition-colors"
+                onClick={onDelete}
+                className="p-1.5 rounded hover:bg-danger/10 text-muted-foreground hover:text-danger transition-colors"
                 title="删掉"
               >
-                <Trash2 className="size-3" />
+                <Trash2 className="size-3.5" />
               </button>
             </div>
           </div>
-        ))}
+        </div>
       </div>
-      {historyOpen && (
-        <HistoryInline onClose={() => setHistoryOpen(false)} />
-      )}
     </div>
   );
 }

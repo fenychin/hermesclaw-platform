@@ -33,6 +33,8 @@ export type ProjectMinAggregateOutputType = {
   owner: string | null
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string | null
   riskPoints: string | null
@@ -52,6 +54,8 @@ export type ProjectMaxAggregateOutputType = {
   owner: string | null
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string | null
   riskPoints: string | null
@@ -71,6 +75,8 @@ export type ProjectCountAggregateOutputType = {
   owner: number
   relatedClient: number
   country: number
+  industryId: number
+  description: number
   productLine: number
   activeAgents: number
   riskPoints: number
@@ -92,6 +98,8 @@ export type ProjectMinAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -111,6 +119,8 @@ export type ProjectMaxAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -130,6 +140,8 @@ export type ProjectCountAggregateInputType = {
   owner?: true
   relatedClient?: true
   country?: true
+  industryId?: true
+  description?: true
   productLine?: true
   activeAgents?: true
   riskPoints?: true
@@ -222,6 +234,8 @@ export type ProjectGroupByOutputType = {
   owner: string
   relatedClient: string | null
   country: string | null
+  industryId: string | null
+  description: string | null
   productLine: string | null
   activeAgents: string
   riskPoints: string
@@ -262,6 +276,8 @@ export type ProjectWhereInput = {
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -278,6 +294,8 @@ export type ProjectWhereInput = {
   skillBindings?: Prisma.ProjectSkillBindingListRelationFilter
   priorityLinks?: Prisma.ProjectPriorityLinkListRelationFilter
   workflowRuns?: Prisma.WorkflowRunListRelationFilter
+  members?: Prisma.ProjectMemberListRelationFilter
+  discussionSessions?: Prisma.ProjectDiscussionSessionListRelationFilter
 }
 
 export type ProjectOrderByWithRelationInput = {
@@ -289,6 +307,8 @@ export type ProjectOrderByWithRelationInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrderInput | Prisma.SortOrder
   country?: Prisma.SortOrderInput | Prisma.SortOrder
+  industryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
   productLine?: Prisma.SortOrderInput | Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -305,6 +325,8 @@ export type ProjectOrderByWithRelationInput = {
   skillBindings?: Prisma.ProjectSkillBindingOrderByRelationAggregateInput
   priorityLinks?: Prisma.ProjectPriorityLinkOrderByRelationAggregateInput
   workflowRuns?: Prisma.WorkflowRunOrderByRelationAggregateInput
+  members?: Prisma.ProjectMemberOrderByRelationAggregateInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionOrderByRelationAggregateInput
 }
 
 export type ProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -319,6 +341,8 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -335,6 +359,8 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   skillBindings?: Prisma.ProjectSkillBindingListRelationFilter
   priorityLinks?: Prisma.ProjectPriorityLinkListRelationFilter
   workflowRuns?: Prisma.WorkflowRunListRelationFilter
+  members?: Prisma.ProjectMemberListRelationFilter
+  discussionSessions?: Prisma.ProjectDiscussionSessionListRelationFilter
 }, "id">
 
 export type ProjectOrderByWithAggregationInput = {
@@ -346,6 +372,8 @@ export type ProjectOrderByWithAggregationInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrderInput | Prisma.SortOrder
   country?: Prisma.SortOrderInput | Prisma.SortOrder
+  industryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  description?: Prisma.SortOrderInput | Prisma.SortOrder
   productLine?: Prisma.SortOrderInput | Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -371,6 +399,8 @@ export type ProjectScalarWhereWithAggregatesInput = {
   owner?: Prisma.StringWithAggregatesFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   country?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
+  description?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   activeAgents?: Prisma.StringWithAggregatesFilter<"Project"> | string
   riskPoints?: Prisma.StringWithAggregatesFilter<"Project"> | string
@@ -389,6 +419,8 @@ export type ProjectCreateInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -405,6 +437,8 @@ export type ProjectCreateInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateInput = {
@@ -416,6 +450,8 @@ export type ProjectUncheckedCreateInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -431,6 +467,8 @@ export type ProjectUncheckedCreateInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUpdateInput = {
@@ -441,6 +479,8 @@ export type ProjectUpdateInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -457,6 +497,8 @@ export type ProjectUpdateInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateInput = {
@@ -468,6 +510,8 @@ export type ProjectUncheckedUpdateInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -483,6 +527,8 @@ export type ProjectUncheckedUpdateInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyInput = {
@@ -494,6 +540,8 @@ export type ProjectCreateManyInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -512,6 +560,8 @@ export type ProjectUpdateManyMutationInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -531,6 +581,8 @@ export type ProjectUncheckedUpdateManyInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -560,6 +612,8 @@ export type ProjectCountOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -579,6 +633,8 @@ export type ProjectMaxOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -598,6 +654,8 @@ export type ProjectMinOrderByAggregateInput = {
   owner?: Prisma.SortOrder
   relatedClient?: Prisma.SortOrder
   country?: Prisma.SortOrder
+  industryId?: Prisma.SortOrder
+  description?: Prisma.SortOrder
   productLine?: Prisma.SortOrder
   activeAgents?: Prisma.SortOrder
   riskPoints?: Prisma.SortOrder
@@ -718,6 +776,34 @@ export type ProjectUpdateOneRequiredWithoutPriorityLinksNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutPriorityLinksInput, Prisma.ProjectUpdateWithoutPriorityLinksInput>, Prisma.ProjectUncheckedUpdateWithoutPriorityLinksInput>
 }
 
+export type ProjectCreateNestedOneWithoutMembersInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutMembersInput, Prisma.ProjectUncheckedCreateWithoutMembersInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutMembersInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutMembersNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutMembersInput, Prisma.ProjectUncheckedCreateWithoutMembersInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutMembersInput
+  upsert?: Prisma.ProjectUpsertWithoutMembersInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutMembersInput, Prisma.ProjectUpdateWithoutMembersInput>, Prisma.ProjectUncheckedUpdateWithoutMembersInput>
+}
+
+export type ProjectCreateNestedOneWithoutDiscussionSessionsInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedCreateWithoutDiscussionSessionsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutDiscussionSessionsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutDiscussionSessionsNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedCreateWithoutDiscussionSessionsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutDiscussionSessionsInput
+  upsert?: Prisma.ProjectUpsertWithoutDiscussionSessionsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutDiscussionSessionsInput, Prisma.ProjectUpdateWithoutDiscussionSessionsInput>, Prisma.ProjectUncheckedUpdateWithoutDiscussionSessionsInput>
+}
+
 export type ProjectCreateNestedOneWithoutMemoriesInput = {
   create?: Prisma.XOR<Prisma.ProjectCreateWithoutMemoriesInput, Prisma.ProjectUncheckedCreateWithoutMemoriesInput>
   connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutMemoriesInput
@@ -774,6 +860,8 @@ export type ProjectCreateWithoutWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -789,6 +877,8 @@ export type ProjectCreateWithoutWorkspaceInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutWorkspaceInput = {
@@ -799,6 +889,8 @@ export type ProjectUncheckedCreateWithoutWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -814,6 +906,8 @@ export type ProjectUncheckedCreateWithoutWorkspaceInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutWorkspaceInput = {
@@ -854,6 +948,8 @@ export type ProjectScalarWhereInput = {
   owner?: Prisma.StringFilter<"Project"> | string
   relatedClient?: Prisma.StringNullableFilter<"Project"> | string | null
   country?: Prisma.StringNullableFilter<"Project"> | string | null
+  industryId?: Prisma.StringNullableFilter<"Project"> | string | null
+  description?: Prisma.StringNullableFilter<"Project"> | string | null
   productLine?: Prisma.StringNullableFilter<"Project"> | string | null
   activeAgents?: Prisma.StringFilter<"Project"> | string
   riskPoints?: Prisma.StringFilter<"Project"> | string
@@ -872,6 +968,8 @@ export type ProjectCreateWithoutProjectFilesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -887,6 +985,8 @@ export type ProjectCreateWithoutProjectFilesInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutProjectFilesInput = {
@@ -898,6 +998,8 @@ export type ProjectUncheckedCreateWithoutProjectFilesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -912,6 +1014,8 @@ export type ProjectUncheckedCreateWithoutProjectFilesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutProjectFilesInput = {
@@ -938,6 +1042,8 @@ export type ProjectUpdateWithoutProjectFilesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -953,6 +1059,8 @@ export type ProjectUpdateWithoutProjectFilesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
@@ -964,6 +1072,8 @@ export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -978,6 +1088,8 @@ export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutInstructionInput = {
@@ -988,6 +1100,8 @@ export type ProjectCreateWithoutInstructionInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1003,6 +1117,8 @@ export type ProjectCreateWithoutInstructionInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutInstructionInput = {
@@ -1014,6 +1130,8 @@ export type ProjectUncheckedCreateWithoutInstructionInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1028,6 +1146,8 @@ export type ProjectUncheckedCreateWithoutInstructionInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutInstructionInput = {
@@ -1054,6 +1174,8 @@ export type ProjectUpdateWithoutInstructionInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1069,6 +1191,8 @@ export type ProjectUpdateWithoutInstructionInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutInstructionInput = {
@@ -1080,6 +1204,8 @@ export type ProjectUncheckedUpdateWithoutInstructionInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1094,6 +1220,8 @@ export type ProjectUncheckedUpdateWithoutInstructionInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutSkillBindingsInput = {
@@ -1104,6 +1232,8 @@ export type ProjectCreateWithoutSkillBindingsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1119,6 +1249,8 @@ export type ProjectCreateWithoutSkillBindingsInput = {
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
@@ -1130,6 +1262,8 @@ export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1144,6 +1278,8 @@ export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutSkillBindingsInput = {
@@ -1170,6 +1306,8 @@ export type ProjectUpdateWithoutSkillBindingsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1185,6 +1323,8 @@ export type ProjectUpdateWithoutSkillBindingsInput = {
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
@@ -1196,6 +1336,8 @@ export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1210,6 +1352,8 @@ export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutPriorityLinksInput = {
@@ -1220,6 +1364,8 @@ export type ProjectCreateWithoutPriorityLinksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1235,6 +1381,8 @@ export type ProjectCreateWithoutPriorityLinksInput = {
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
@@ -1246,6 +1394,8 @@ export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1260,6 +1410,8 @@ export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutPriorityLinksInput = {
@@ -1286,6 +1438,8 @@ export type ProjectUpdateWithoutPriorityLinksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1301,6 +1455,8 @@ export type ProjectUpdateWithoutPriorityLinksInput = {
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutPriorityLinksInput = {
@@ -1312,6 +1468,8 @@ export type ProjectUncheckedUpdateWithoutPriorityLinksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1326,6 +1484,272 @@ export type ProjectUncheckedUpdateWithoutPriorityLinksInput = {
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutMembersInput = {
+  id: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  industryId?: string | null
+  description?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutMembersInput = {
+  id: string
+  workspaceId: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  industryId?: string | null
+  description?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutMembersInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutMembersInput, Prisma.ProjectUncheckedCreateWithoutMembersInput>
+}
+
+export type ProjectUpsertWithoutMembersInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutMembersInput, Prisma.ProjectUncheckedUpdateWithoutMembersInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutMembersInput, Prisma.ProjectUncheckedCreateWithoutMembersInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutMembersInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutMembersInput, Prisma.ProjectUncheckedUpdateWithoutMembersInput>
+}
+
+export type ProjectUpdateWithoutMembersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutMembersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutDiscussionSessionsInput = {
+  id: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  industryId?: string | null
+  description?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutDiscussionSessionsInput = {
+  id: string
+  workspaceId: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  industryId?: string | null
+  description?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutDiscussionSessionsInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedCreateWithoutDiscussionSessionsInput>
+}
+
+export type ProjectUpsertWithoutDiscussionSessionsInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedUpdateWithoutDiscussionSessionsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedCreateWithoutDiscussionSessionsInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutDiscussionSessionsInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutDiscussionSessionsInput, Prisma.ProjectUncheckedUpdateWithoutDiscussionSessionsInput>
+}
+
+export type ProjectUpdateWithoutDiscussionSessionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutDiscussionSessionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutMemoriesInput = {
@@ -1336,6 +1760,8 @@ export type ProjectCreateWithoutMemoriesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1351,6 +1777,8 @@ export type ProjectCreateWithoutMemoriesInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutMemoriesInput = {
@@ -1362,6 +1790,8 @@ export type ProjectUncheckedCreateWithoutMemoriesInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1376,6 +1806,8 @@ export type ProjectUncheckedCreateWithoutMemoriesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutMemoriesInput = {
@@ -1402,6 +1834,8 @@ export type ProjectUpdateWithoutMemoriesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1417,6 +1851,8 @@ export type ProjectUpdateWithoutMemoriesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutMemoriesInput = {
@@ -1428,6 +1864,8 @@ export type ProjectUncheckedUpdateWithoutMemoriesInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1442,6 +1880,8 @@ export type ProjectUncheckedUpdateWithoutMemoriesInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutWorkflowRunsInput = {
@@ -1452,6 +1892,8 @@ export type ProjectCreateWithoutWorkflowRunsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1467,6 +1909,8 @@ export type ProjectCreateWithoutWorkflowRunsInput = {
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
@@ -1478,6 +1922,8 @@ export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1492,6 +1938,8 @@ export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutWorkflowRunsInput = {
@@ -1518,6 +1966,8 @@ export type ProjectUpdateWithoutWorkflowRunsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1533,6 +1983,8 @@ export type ProjectUpdateWithoutWorkflowRunsInput = {
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutWorkflowRunsInput = {
@@ -1544,6 +1996,8 @@ export type ProjectUncheckedUpdateWithoutWorkflowRunsInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1558,6 +2012,8 @@ export type ProjectUncheckedUpdateWithoutWorkflowRunsInput = {
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutTasksInput = {
@@ -1568,6 +2024,8 @@ export type ProjectCreateWithoutTasksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1583,6 +2041,8 @@ export type ProjectCreateWithoutTasksInput = {
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutTasksInput = {
@@ -1594,6 +2054,8 @@ export type ProjectUncheckedCreateWithoutTasksInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1608,6 +2070,8 @@ export type ProjectUncheckedCreateWithoutTasksInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
   workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
+  members?: Prisma.ProjectMemberUncheckedCreateNestedManyWithoutProjectInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutTasksInput = {
@@ -1634,6 +2098,8 @@ export type ProjectUpdateWithoutTasksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1649,6 +2115,8 @@ export type ProjectUpdateWithoutTasksInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutTasksInput = {
@@ -1660,6 +2128,8 @@ export type ProjectUncheckedUpdateWithoutTasksInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1674,6 +2144,8 @@ export type ProjectUncheckedUpdateWithoutTasksInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyWorkspaceInput = {
@@ -1684,6 +2156,8 @@ export type ProjectCreateManyWorkspaceInput = {
   owner: string
   relatedClient?: string | null
   country?: string | null
+  industryId?: string | null
+  description?: string | null
   productLine?: string | null
   activeAgents: string
   riskPoints: string
@@ -1702,6 +2176,8 @@ export type ProjectUpdateWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1717,6 +2193,8 @@ export type ProjectUpdateWithoutWorkspaceInput = {
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
@@ -1727,6 +2205,8 @@ export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1742,6 +2222,8 @@ export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
   priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
   workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+  members?: Prisma.ProjectMemberUncheckedUpdateManyWithoutProjectNestedInput
+  discussionSessions?: Prisma.ProjectDiscussionSessionUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -1752,6 +2234,8 @@ export type ProjectUncheckedUpdateManyWithoutWorkspaceInput = {
   owner?: Prisma.StringFieldUpdateOperationsInput | string
   relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  industryId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1774,6 +2258,8 @@ export type ProjectCountOutputType = {
   skillBindings: number
   priorityLinks: number
   workflowRuns: number
+  members: number
+  discussionSessions: number
 }
 
 export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1783,6 +2269,8 @@ export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extension
   skillBindings?: boolean | ProjectCountOutputTypeCountSkillBindingsArgs
   priorityLinks?: boolean | ProjectCountOutputTypeCountPriorityLinksArgs
   workflowRuns?: boolean | ProjectCountOutputTypeCountWorkflowRunsArgs
+  members?: boolean | ProjectCountOutputTypeCountMembersArgs
+  discussionSessions?: boolean | ProjectCountOutputTypeCountDiscussionSessionsArgs
 }
 
 /**
@@ -1837,6 +2325,20 @@ export type ProjectCountOutputTypeCountWorkflowRunsArgs<ExtArgs extends runtime.
   where?: Prisma.WorkflowRunWhereInput
 }
 
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountMembersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectMemberWhereInput
+}
+
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountDiscussionSessionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectDiscussionSessionWhereInput
+}
+
 
 export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1847,6 +2349,8 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -1863,6 +2367,8 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   skillBindings?: boolean | Prisma.Project$skillBindingsArgs<ExtArgs>
   priorityLinks?: boolean | Prisma.Project$priorityLinksArgs<ExtArgs>
   workflowRuns?: boolean | Prisma.Project$workflowRunsArgs<ExtArgs>
+  members?: boolean | Prisma.Project$membersArgs<ExtArgs>
+  discussionSessions?: boolean | Prisma.Project$discussionSessionsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["project"]>
 
@@ -1875,6 +2381,8 @@ export type ProjectSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -1895,6 +2403,8 @@ export type ProjectSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -1915,6 +2425,8 @@ export type ProjectSelectScalar = {
   owner?: boolean
   relatedClient?: boolean
   country?: boolean
+  industryId?: boolean
+  description?: boolean
   productLine?: boolean
   activeAgents?: boolean
   riskPoints?: boolean
@@ -1925,7 +2437,7 @@ export type ProjectSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "industryId" | "description" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
 export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   memories?: boolean | Prisma.Project$memoriesArgs<ExtArgs>
@@ -1935,6 +2447,8 @@ export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   skillBindings?: boolean | Prisma.Project$skillBindingsArgs<ExtArgs>
   priorityLinks?: boolean | Prisma.Project$priorityLinksArgs<ExtArgs>
   workflowRuns?: boolean | Prisma.Project$workflowRunsArgs<ExtArgs>
+  members?: boolean | Prisma.Project$membersArgs<ExtArgs>
+  discussionSessions?: boolean | Prisma.Project$discussionSessionsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ProjectIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1964,6 +2478,14 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
      * 项目关联工作流运行（R-02：显式外键，消除 inputContext JSON 路径弱关联）
      */
     workflowRuns: Prisma.$WorkflowRunPayload<ExtArgs>[]
+    /**
+     * 项目成员（真人 + 智能体，2026-10-15 多用户协作）
+     */
+    members: Prisma.$ProjectMemberPayload<ExtArgs>[]
+    /**
+     * 项目讨论会话
+     */
+    discussionSessions: Prisma.$ProjectDiscussionSessionPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1974,6 +2496,14 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     owner: string
     relatedClient: string | null
     country: string | null
+    /**
+     * 行业分类（诊断罗盘行业业态 ID，如 hk-foreign-trade / cn-medical-aesthetic；空 = 暂不分类）
+     */
+    industryId: string | null
+    /**
+     * 项目描述（P2-11：独立成列，停止借用 productLine 存储）
+     */
+    description: string | null
     productLine: string | null
     activeAgents: string
     riskPoints: string
@@ -2387,6 +2917,8 @@ export interface Prisma__ProjectClient<T, Null = never, ExtArgs extends runtime.
   skillBindings<T extends Prisma.Project$skillBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$skillBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectSkillBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   priorityLinks<T extends Prisma.Project$priorityLinksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$priorityLinksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectPriorityLinkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   workflowRuns<T extends Prisma.Project$workflowRunsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$workflowRunsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WorkflowRunPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  members<T extends Prisma.Project$membersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$membersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectMemberPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  discussionSessions<T extends Prisma.Project$discussionSessionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$discussionSessionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectDiscussionSessionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2424,6 +2956,8 @@ export interface ProjectFieldRefs {
   readonly owner: Prisma.FieldRef<"Project", 'String'>
   readonly relatedClient: Prisma.FieldRef<"Project", 'String'>
   readonly country: Prisma.FieldRef<"Project", 'String'>
+  readonly industryId: Prisma.FieldRef<"Project", 'String'>
+  readonly description: Prisma.FieldRef<"Project", 'String'>
   readonly productLine: Prisma.FieldRef<"Project", 'String'>
   readonly activeAgents: Prisma.FieldRef<"Project", 'String'>
   readonly riskPoints: Prisma.FieldRef<"Project", 'String'>
@@ -2993,6 +3527,54 @@ export type Project$workflowRunsArgs<ExtArgs extends runtime.Types.Extensions.In
   take?: number
   skip?: number
   distinct?: Prisma.WorkflowRunScalarFieldEnum | Prisma.WorkflowRunScalarFieldEnum[]
+}
+
+/**
+ * Project.members
+ */
+export type Project$membersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectMember
+   */
+  select?: Prisma.ProjectMemberSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectMember
+   */
+  omit?: Prisma.ProjectMemberOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectMemberInclude<ExtArgs> | null
+  where?: Prisma.ProjectMemberWhereInput
+  orderBy?: Prisma.ProjectMemberOrderByWithRelationInput | Prisma.ProjectMemberOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectMemberWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectMemberScalarFieldEnum | Prisma.ProjectMemberScalarFieldEnum[]
+}
+
+/**
+ * Project.discussionSessions
+ */
+export type Project$discussionSessionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectDiscussionSession
+   */
+  select?: Prisma.ProjectDiscussionSessionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectDiscussionSession
+   */
+  omit?: Prisma.ProjectDiscussionSessionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectDiscussionSessionInclude<ExtArgs> | null
+  where?: Prisma.ProjectDiscussionSessionWhereInput
+  orderBy?: Prisma.ProjectDiscussionSessionOrderByWithRelationInput | Prisma.ProjectDiscussionSessionOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectDiscussionSessionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectDiscussionSessionScalarFieldEnum | Prisma.ProjectDiscussionSessionScalarFieldEnum[]
 }
 
 /**

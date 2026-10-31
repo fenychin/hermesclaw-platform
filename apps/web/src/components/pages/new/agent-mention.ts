@@ -55,8 +55,10 @@ export function detectAgentMention(
 }
 
 /**
- * 将命中的 @ token 替换为 `@智能体名 `（与 ?agent= 跳转流程的前缀约定一致）。
+ * 将命中的 @ token 替换为 `@简短中英文标签 `（formatAgentMentionLabel 产出，
+ * 如「Leon 外贸增长黑客」；与 ?agent= 跳转流程的前缀约定一致）。
  *
+ * @param agentName 智能体展示标签（command-box 传入 formatAgentMentionLabel(agent) 结果）
  * @returns 替换后的完整文本 + 替换后的光标位置（紧跟尾部空格之后）
  */
 export function applyAgentMention(

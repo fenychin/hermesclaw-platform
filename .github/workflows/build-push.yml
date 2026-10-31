@@ -76,6 +76,7 @@ jobs:
             NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'https://os.acadai.cn' }}
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA' }}
             NEXT_PUBLIC_GIT_SHA=${{ steps.meta.outputs.sha }}
+            NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=${{ vars.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED || 'false' }}
 
       - name: Verify yt-dlp and ffmpeg in image
         env:

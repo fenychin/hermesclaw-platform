@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { getApprovalEvidenceBatch } from "@/lib/server/evidence-helpers";
 import ApprovalsClient from "./approvals-client";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 export interface ApprovalCheckpoint {
   id: string;
@@ -40,7 +41,7 @@ export interface ApprovalChecklistItem {
 }
 
 export default async function ApprovalsPage() {
-  const session = await auth();
+  const session = await safeAuth();
   const currentUser = {
     id: session?.user?.id || "unknown",
     email: session?.user?.email || "unknown",

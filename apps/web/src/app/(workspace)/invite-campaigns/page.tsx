@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import InviteCampaignsClient from "./page-client";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 受控邀约 Campaign 列表页（Stage 1 P1）
@@ -15,7 +16,7 @@ import InviteCampaignsClient from "./page-client";
  *    （安全漏洞修复：2026-08-10）
  */
 export default async function InviteCampaignsPage() {
-  const session = await auth();
+  const session = await safeAuth();
   if (!session?.user?.id) {
     redirect("/login");
   }

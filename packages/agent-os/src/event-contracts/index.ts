@@ -50,6 +50,79 @@ export type {
   TypedExecutionEvent,
 } from "./shared"
 
+// ORRIX OS 版本口径与包兼容（B2）
+export {
+  OS_API_VERSION,
+  OS_VERSION,
+  OS_VERSION_CONTRACT_VERSION,
+  PackCompatibilitySourceSchema,
+  PackOsCompatibilitySchema,
+  compareSemver,
+  isSemver,
+  isVersionInRange,
+  resolvePackOsRange,
+  checkPackOsCompatibility,
+} from "./os-version"
+export type {
+  PackCompatibilitySource,
+  PackOsCompatibility,
+  PackOsCompatibilityResult,
+} from "./os-version"
+
+// API 错误契约（B2）
+export {
+  API_ERROR_CONTRACT_VERSION,
+  ApiErrorCodeSchema,
+  ApiErrorSchema,
+  API_ERROR_HTTP_STATUS,
+  createApiError,
+} from "./api-error"
+export type { ApiErrorCode, ApiError } from "./api-error"
+
+// 可靠性契约：Outbox / Idempotency / DeadLetter（B2）
+export {
+  RELIABILITY_CONTRACT_VERSION,
+  OutboxStatusSchema,
+  OperationOutboxRecordSchema,
+  IdempotencyStatusSchema,
+  IdempotencyKeyRecordSchema,
+  DeadLetterStatusSchema,
+  DeadLetterJobSchema,
+} from "./reliability"
+export type {
+  OutboxStatus,
+  OperationOutboxRecord,
+  IdempotencyStatus,
+  IdempotencyKeyRecord,
+  DeadLetterStatus,
+  DeadLetterJob,
+} from "./reliability"
+
+// Pack Runtime 契约（B3.1）
+export {
+  PACK_RUNTIME_CONTRACT_VERSION,
+  PackOperationDeclarationSchema,
+  PackSchemaColumnTypeSchema,
+  PackSchemaColumnSchema,
+  PackSchemaDeclarationSchema,
+} from "./pack-runtime"
+export type {
+  PackOperationDeclaration,
+  PackSchemaColumnType,
+  PackSchemaColumn,
+  PackSchemaDeclaration,
+  PackRuntimeLlmService,
+  PackRuntimeAuditService,
+  PackRuntimeConnectorService,
+  PackRuntimeMemoryService,
+  PackRuntimeArtifactService,
+  PackRuntimeServices,
+  PackRuntimeContext,
+  PackOperationHandler,
+  PackRuntimeModule,
+  PackOperationLevel,
+} from "./pack-runtime"
+
 // TaskEnvelope
 export { TaskEnvelopeSchema, TASK_ENVELOPE_VERSION, createTaskEnvelope } from "./task-envelope"
 export type { TaskEnvelope } from "./task-envelope"
@@ -1131,6 +1204,11 @@ export {
   KnowledgeEvidenceReceiptSchema,
   KnowledgeIndexSnapshotSchema,
   KnowledgeEvaluationReportSchema,
+  KnowledgeDocTypeSchema,
+  KnowledgeContractMetaSchema,
+  KnowledgeMeetingMinutesMetaSchema,
+  KnowledgeWorkingPaperMetaSchema,
+  KNOWLEDGE_DOC_META_SCHEMAS,
 } from "./knowledge"
 export type {
   KnowledgeAssetKind,
@@ -1145,6 +1223,7 @@ export type {
   KnowledgeEvidenceReceipt,
   KnowledgeIndexSnapshot,
   KnowledgeEvaluationReport,
+  KnowledgeDocType,
 } from "./knowledge"
 
 
@@ -1228,3 +1307,81 @@ export type {
 } from "./research-studio"
 
 
+
+// ── SurveySubmission（4+X 数字员工诊断问卷，Contract-First）─────────────
+export {
+  SURVEY_SUBMISSION_VERSION,
+  SurveyModeSchema,
+  SurveyBusinessTypeSchema,
+  SurveyCoreGoalSchema,
+  SurveyClientProfileSchema,
+  SurveyGuardrailsSchema,
+  SurveyAnswerValueSchema,
+  SurveyModuleAnswersSchema,
+  SurveyModuleGroupKeySchema,
+  SurveyFiveGetsChecklistSchema,
+  createEmptyFiveGetsChecklist,
+  SurveySubmissionSchema,
+  SURVEY_MODULE_GROUP_KEYS,
+  flattenSurveyAnswers,
+} from "./survey-submission"
+export type {
+  SurveyMode,
+  SurveyBusinessType,
+  SurveyCoreGoal,
+  SurveyClientProfile,
+  SurveyGuardrails,
+  SurveyAnswerValue,
+  SurveyModuleAnswers,
+  SurveyModuleGroupKey,
+  SurveyFiveGetsChecklist,
+  SurveySubmission,
+} from "./survey-submission"
+
+// ── Compass V2（全球企业 AI 诊断罗盘：四国基线 / 香港 Top 20 行业 / 三大套餐）──
+export {
+  COMPASS_SUBMISSION_VERSION,
+  CompassCountrySchema,
+  CompassCurrencyCodeSchema,
+  ComplianceLawSchema,
+  CountryBaselineSchema,
+  IndustryProfileSchema,
+  CompassPackageModeSchema,
+  PackageDefinitionSchema,
+  KbAssetTypeSchema,
+  KbCleaningOperatorSchema,
+  KbChunkingModeSchema,
+  KbEmbeddingModelSchema,
+  KbVectorStoreSchema,
+  KnowledgePipelineSchema,
+  CompassClientProfileSchema,
+  CompassFiveGetsChecklistSchema,
+  CompassSubmissionSchema,
+  COMPASS_MODULE_GROUP_KEYS,
+  flattenCompassAnswers,
+} from "./compass-v2-schema"
+export type {
+  CompassCountry,
+  CompassCurrencyCode,
+  ComplianceLaw,
+  CountryBaseline,
+  IndustryProfile,
+  CompassPackageMode,
+  PackageDefinition,
+  KbAssetType,
+  KbCleaningOperator,
+  KbChunkingMode,
+  KbEmbeddingModel,
+  KbVectorStore,
+  KnowledgePipeline,
+  CompassClientProfile,
+  CompassFiveGetsChecklist,
+  CompassSubmission,
+  CompassModuleGroupKey,
+} from "./compass-v2-schema"
+export {
+  SurveySupplementsSchema,
+} from "./compass-v2-schema"
+export type {
+  SurveySupplements,
+} from "./compass-v2-schema"

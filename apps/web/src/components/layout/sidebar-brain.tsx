@@ -34,12 +34,11 @@ export const SidebarBrain = memo(function SidebarBrain({
   const t = useTranslations("shell");
   // href → brainChildren 翻译键映射（配置文件中的 label 为中文兜底）
   const childLabels: Record<string, string> = {
-    "/knowledge": t("brainChildren.memory"),
+    "/brain/memory": t("brainChildren.memory"),
     "/knowledge-hub": t("brainChildren.knowledgeHub"),
     "/brain/skills": t("brainChildren.skills"),
     "/plugins": t("brainChildren.plugins"),
     "/brain/connectors": t("brainChildren.connectors"),
-    "/brain/mcp": t("brainChildren.mcp"),
     "/industry-packs": t("brainChildren.industryPacks"),
   };
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见（如插件管理仅全局管理员）
@@ -51,6 +50,11 @@ export const SidebarBrain = memo(function SidebarBrain({
     childHref === "/plugins"
       ? pathname === "/plugins"
       : pathname === childHref || pathname.startsWith(`${childHref}/`);
+
+  // 任一二级子项命中当前路由时，高亮下沉到二级；一级仅在无子项命中的 brain 路由（如 /brain/kpi）保留强高亮。
+  // 折叠态无二级可见，一级维持原高亮行为。
+  const hasActiveChild = visibleBrainNav.some((child) => isChildActive(child.href));
+  const parentActive = collapsed ? isActive : isActive && !hasActiveChild;
 
   // 是否展开子菜单 (初次渲染或在大脑相关路由时，默认展开)
   const [expanded, setExpanded] = useState(isActive);
@@ -83,7 +87,7 @@ export const SidebarBrain = memo(function SidebarBrain({
           href="/brain/memory"
           className={cn(
             "w-full h-10 flex items-center justify-center rounded-lg transition-all duration-150",
-            isActive
+            parentActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
@@ -91,7 +95,7 @@ export const SidebarBrain = memo(function SidebarBrain({
           onPointerEnter={() => prewarm("/brain/memory")}
           onFocus={() => prewarm("/brain/memory")}
         >
-          <Brain className={cn("size-[18px]", isActive && "text-brand")} />
+          <Brain className={cn("size-[18px]", parentActive && "text-brand")} />
         </Link>
       ) : (
         <button
@@ -99,13 +103,13 @@ export const SidebarBrain = memo(function SidebarBrain({
           onClick={toggleExpanded}
           className={cn(
             "w-full flex items-center gap-3 rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
-            isActive
+            parentActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
           title={t("nav.brain.desc")}
         >
-          <Brain className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
+          <Brain className={cn("size-[18px] shrink-0", parentActive && "text-brand")} />
           <span className="truncate flex-1 text-left">{t("nav.brain.label")}</span>
           <span
             className={cn(

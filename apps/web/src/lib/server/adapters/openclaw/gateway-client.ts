@@ -199,6 +199,45 @@ export interface OpenClawSkillsListResult {
   skills: ClawhubSkillMeta[]
 }
 
+/**
+ * `openclaw skills search <query> --json` 单条结果（ClawHub 外接仓库，2026-10-30 实测契约）。
+ * 返回数组本身即仓库排名序（score 相关度排序），不重排。
+ */
+export interface ClawhubRepoSearchResult {
+  slug: string
+  summary?: string
+  icon?: string | null
+  kind?: string
+  /** 仓库排名/热度指标（score 为上游综合排名分） */
+  score?: number
+  downloads?: number | null
+  installs?: number | null
+  bookmarks?: number | null
+  featured?: boolean
+  official?: boolean
+  categories?: Array<string | { name?: string; slug?: string }> | null
+  version?: string | null
+  updatedAt?: number | null
+  createdAt?: number | null
+  owner?: {
+    handle?: string
+    displayName?: string
+    image?: string | null
+  } | null
+  /** 上游安全初审（第一道审查由 ClawHub 完成） */
+  trust?: {
+    clawHubVerdict?: string | null
+    installability?: string | null
+    sourceFreshness?: string | null
+    upstreamScanners?: unknown
+    visibility?: string | null
+  } | null
+  isSuspicious?: boolean
+  badges?: Array<Record<string, unknown>> | null
+  canonicalUrl?: string | null
+  source?: string | null
+}
+
 /** `openclaw skills info <name> --json` 返回结构（含 SKILL.md 物理路径） */
 export interface OpenClawSkillInfo {
   name: string
@@ -907,6 +946,82 @@ export class GatewayClient {
       return JSON.parse(jsonMatch[0]) as OpenClawSkillInfo
     } catch {
       throw new GatewayUnreachableError(`skills info 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
+  }
+
+  // ============================================================
+  // ClawHub 外接仓库（search / install，2026-10-30 插件仓库动态化）
+  // ============================================================
+
+  /**
+   * 搜索 ClawHub 仓库（openclaw skills search <query> --json --limit <n>）。
+   *
+   * 返回结果即仓库排名序（score 相关度/热度排序，含 downloads/installs/owner/
+   * trust 安全初审字段），透传不重排。CLI 输出混有日志行，按首个 { 提取 JSON。
+   * 涉及上游网络请求，超时默认 90s。
+   */
+  async searchClawhubSkills(
+    query: string,
+    options: { limit?: number; timeoutMs?: number } = {}
+  ): Promise<ClawhubRepoSearchResult[]> {
+    // 防御：query 作为 CLI 位置参数传入，禁止以 "-" 开头（避免被解析为 flag）
+    const q = String(query ?? "").trim()
+    if (!q || q.startsWith("-")) return []
+
+    const args = ["skills", "search", q, "--json", "--limit", String(options.limit ?? 20)]
+    const output = await this.execOpenClaw(args, {
+      trim: true,
+      timeoutMs: options.timeoutMs ?? 90000,
+    })
+
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 skills search 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as { results?: ClawhubRepoSearchResult[] }
+      return Array.isArray(parsed.results) ? parsed.results : []
+    } catch {
+      throw new GatewayUnreachableError(`skills search 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`)
+    }
+  }
+
+  /**
+   * 从 ClawHub 仓库安装插件（openclaw skills install <ref>）。
+   * ref 形如 "@owner/slug"（ClawHub skill ref，见 CLI help）。
+   * 返回 CLI 原始输出（文本形态，无 --json 契约）。
+   *
+   * 两个已知 CLI 行为在此归一化（2026-10-30 仓库直装实测）：
+   *   1. 插件已落盘时输出 "Skill already exists at <path>" 且 **exit 1** ——
+   *      对安装语义而言是成功（目标已在磁盘，可继续物化），归一化为成功返回；
+   *   2. ClawHub 404 等真失败也是 exit 0 —— 成功与否由调用方以
+   *      「能否读到落盘 SKILL.md」为准，本方法不据 exit code 判定。
+   *
+   * 安装耗时（下载 + 落盘）较长，超时默认 180s。
+   */
+  async installSkillFromClawhub(
+    ref: string,
+    options: { timeoutMs?: number } = {}
+  ): Promise<string> {
+    const cleanRef = String(ref ?? "").trim()
+    if (!cleanRef || cleanRef.startsWith("-")) {
+      throw new Error(`[GatewayClient] 非法 ClawHub 插件 ref: ${ref}`)
+    }
+    try {
+      return await this.execOpenClaw(["skills", "install", cleanRef], {
+        trim: true,
+        timeoutMs: options.timeoutMs ?? 180000,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/already exists/i.test(msg)) {
+        // 已落盘 = 安装语义成功；message 已含完整输出（含落盘路径）供调用方解析
+        return msg
+      }
+      throw err
     }
   }
 

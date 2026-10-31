@@ -5,6 +5,7 @@ packId: industry-intelligence-v2
 id: industry-intelligence-v2
 name: 行业特种作战情报中心 v2.0
 version: 2.0.0
+packType: official-plugin
 industry: cross-industry
 description: >
   行业情报中心 v2.0 大屏 — 五板块实时情报中枢。
@@ -14,10 +15,13 @@ description: >
 author: HermesClaw Team
 compatibleHermesApi:
   min: "1.0.0"
-  max: "4.0.0"
+  max: "1.9.9"
+compatibleOsVersion:
+  min: "1.0.0"
+  max: "1.9.9"
 compatibleRuntimeApi:
   min: "1.0.0"
-  max: "4.0.0"
+  max: "1.9.9"
 directories:
   agents: true
   workflows: true

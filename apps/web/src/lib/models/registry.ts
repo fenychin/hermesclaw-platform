@@ -18,7 +18,7 @@ const MODEL_CONFIGS: Record<
 > = {
   deepseek: {
     baseURL: "https://api.deepseek.com",
-    model: "deepseek-v4-flash-vision-exp",
+    model: "deepseek-flash",
     apiKeyEnv: "DEEPSEEK_API_KEY",
   },
   openai: {

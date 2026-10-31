@@ -4,6 +4,7 @@
 import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { emitTaskRoomEvent } from "@/lib/server/task-room-events"
 
 export class TaskMutationError extends Error {
   constructor(public readonly httpStatus: number, message: string) { super(message); this.name = "TaskMutationError" }
@@ -20,6 +21,12 @@ export async function patchTask(id: string, workspaceId: string, status?: string
     await updateAuditEntry({ auditId: audit.auditId, status: "success" })
     // P0-18 修复：补 ExecutionEvent
     void prisma.executionEvent.create({ data: { eventId: `evt-task-${randomUUID()}`, taskId: id, workflowRunId: id, runtimeId: "task-mutation", eventType: "task.updated", status: "completed", timestamp: new Date(), payload: { previousStatus: existing.status, newStatus: status, newPriority: priority }, version: "1.0", workspaceId } }).catch(() => {})
+    // P2-9：状态变化回流群聊房间
+    if (existing.projectId && status && status !== existing.status) {
+      emitTaskRoomEvent(existing.projectId, workspaceId, "room.task.updated", {
+        taskId: id, title: existing.title, status, previousStatus: existing.status, byName: actor,
+      })
+    }
     return updated
   } catch (e) { await updateAuditEntry({ auditId: audit.auditId, status: "failed", detail: `更新失败: ${e instanceof Error ? e.message : "未知错误"}` }); throw new TaskMutationError(500, "更新任务失败") }
 }
@@ -35,6 +42,12 @@ export async function cancelTask(id: string, workspaceId: string) {
     await updateAuditEntry({ auditId: audit.auditId, status: "success" })
     // P0-18 修复：补 ExecutionEvent
     void prisma.executionEvent.create({ data: { eventId: `evt-task-${randomUUID()}`, taskId: id, workflowRunId: id, runtimeId: "task-mutation", eventType: "task.cancelled", status: "completed", timestamp: new Date(), payload: { previousStatus: existing.status }, version: "1.0", workspaceId } }).catch(() => {})
+    // P2-9：取消也是状态变化，回流群聊房间
+    if (existing.projectId) {
+      emitTaskRoomEvent(existing.projectId, workspaceId, "room.task.updated", {
+        taskId: id, title: existing.title, status: "CANCELLED", previousStatus: existing.status, byName: actor,
+      })
+    }
     return cancelled
   } catch (e) { await updateAuditEntry({ auditId: audit.auditId, status: "failed" }); throw new TaskMutationError(500, "取消任务失败") }
 }

@@ -8,15 +8,19 @@ packId: ecommerce-performance
 id: ecommerce-performance
 name: 电商效能行业包
 version: 1.0.0
+packType: official-plugin
 industry: ecommerce
 description: 面向跨境电商效能场景的行业包，提供内容工厂 UGC/广告图/创始人 IP 创意模板合同资产。
 author: HermesClaw Team
 compatibleHermesApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
+compatibleOsVersion:
+  min: "1.0.0"
+  max: "1.9.9"
 compatibleRuntimeApi:
-  min: "0.12.0"
-  max: "4.0.0"
+  min: "1.0.0"
+  max: "1.9.9"
 dependencies: []
 migrationRules:
   - fromVersion: "0.9.0"

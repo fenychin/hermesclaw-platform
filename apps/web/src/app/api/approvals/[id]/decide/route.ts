@@ -570,6 +570,25 @@ export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ i
   }
   // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
+  // W2d（2026-10-29 空间项目职责重划）：项目负责人转移 —— 审批通过后执行角色互换。
+  // 执行体内部再校验决策者必须为 workspace ADMIN/OWNER（公司管理员审批，§6.5 跨人防御），
+  // 失败仅记录（不回滚审批状态，人工可凭审计重试）。
+  let ownerTransferError: string | null = null;
+  if (decision === "approved" && record.triggerReason === ApprovalTriggerReason.PROJECT_OWNER_TRANSFER) {
+    try {
+      const { executeOwnerTransfer } = await import("@/lib/server/project-owner-transfer");
+      await executeOwnerTransfer({
+        checkpointId: id,
+        workspaceId: ctx.workspaceId,
+        decidedBy,
+        deciderRole: ctx.role ?? null,
+      });
+    } catch (transferErr) {
+      ownerTransferError = toErrorMessage(transferErr);
+      console.error("[decide] project owner transfer execution failed:", ownerTransferError);
+    }
+  }
+
   // v3.44.10-dev 上线闭环：响应中携带 redirect 字段，告知前端下一步去哪
   // —— connector 激活类审批（inputSnapshot.connectorId 存在）→ 回 brain/connectors 触发自动激活
   // —— 其他类型（harness proposal / invite campaign / workflow run）→ 留 null，前端刷新列表即可
@@ -579,5 +598,5 @@ export const POST = withRBAC(async (request, ctx, routeContext: RouteContext<{ i
     ? `/brain/connectors?approved=${encodeURIComponent(checkpoint.checkpointId)}&connector=${encodeURIComponent(connectorIdFromSnapshot)}`
     : null;
 
-  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError, promotionTransitionError }, redirect });
+  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError, promotionTransitionError, ownerTransferError }, redirect });
 }, "MEMBER");

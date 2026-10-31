@@ -38,7 +38,7 @@ function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
     return callLlmText({
       provider: "deepseek",
-      model: "deepseek-v4-flash-vision-exp",
+      model: "deepseek-flash",
       systemPrompt,
       userPrompt,
     });

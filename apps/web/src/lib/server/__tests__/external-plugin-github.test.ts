@@ -278,9 +278,9 @@ describe("previewPluginFromGitHub", () => {
   it("精选仓库的子路径链接同样命中精选", async () => {
     vi.stubGlobal("fetch", vi.fn());
     const preview = await previewPluginFromGitHub(
-      "https://github.com/modelcontextprotocol/servers/tree/main/src/slack"
+      "https://github.com/makenotion/notion-mcp-server/tree/main/docs"
     );
-    expect(preview.curatedPluginId).toBe("slack-mcp");
+    expect(preview.curatedPluginId).toBe("notion-mcp");
   });
 
   it("GitHub 直通：抓 README 提取插件元信息", async () => {

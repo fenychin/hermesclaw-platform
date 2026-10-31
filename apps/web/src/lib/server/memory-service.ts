@@ -239,6 +239,8 @@ export class MemoryService {
       summary: (m.summary as string | null) ?? null,
       content: (m.content as string | null) ?? null,
       source: (m.source as string | null) ?? null,
+      // P0-4（2026-10-29 审查修复）：透传项目归属，供项目空间会话做跨项目记忆隔离
+      projectId: (m.projectId as string | null) ?? null,
     }))
   }
 

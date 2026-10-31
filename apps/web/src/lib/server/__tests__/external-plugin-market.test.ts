@@ -130,15 +130,15 @@ describe("listExternalPlugins DB 覆盖层", () => {
     mockCuratedFindMany.mockResolvedValue([]);
     const list = await listExternalPlugins();
     expect(list.map((p) => p.id)).toContain("notion-mcp");
-    expect(list.map((p) => p.id)).toContain("composio");
-    expect(list.length).toBe(10);
+    // 2026-10-30 精选清理：seed 收敛为高价值可闭环插件（notion-mcp）
+    expect(list.length).toBe(1);
   });
 
   it("DB archived 覆盖 → 剔除同名 seed", async () => {
     mockCuratedFindMany.mockResolvedValue([curatedRow({ status: "archived" })]);
     const list = await listExternalPlugins();
     expect(list.some((p) => p.id === "notion-mcp")).toBe(false);
-    expect(list.length).toBe(9);
+    expect(list.length).toBe(0);
   });
 
   it("DB active 覆盖 → 覆盖同名 seed 的中文介绍与能力", async () => {
@@ -154,7 +154,7 @@ describe("listExternalPlugins DB 覆盖层", () => {
   it("DB active 新增（不在 seed）→ 追加到列表", async () => {
     mockCuratedFindMany.mockResolvedValue([curatedRow({ pluginId: "brand-new" })]);
     const list = await listExternalPlugins();
-    expect(list.length).toBe(11);
+    expect(list.length).toBe(2);
     expect(list.some((p) => p.id === "brand-new")).toBe(true);
   });
 });
@@ -229,7 +229,8 @@ describe("精选 CRUD", () => {
     mockCuratedFindMany.mockResolvedValue([curatedRow({ status: "active" })]);
     const list = await listCuratedManaged();
     expect(list.some((p) => p.id === "notion-mcp" && p.dbStatus === "active")).toBe(true);
-    expect(list.some((p) => p.id === "slack-mcp" && p.dbStatus === "seed")).toBe(true);
+    // seed 仅剩 notion-mcp，且未命中 DB 的 seed 以 seed 状态呈现
+    expect(list.filter((p) => p.dbStatus === "seed").map((p) => p.id)).toEqual([]);
   });
 });
 

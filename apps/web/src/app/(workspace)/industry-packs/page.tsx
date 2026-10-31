@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 import { useState, useEffect, useCallback } from "react";
@@ -12,6 +13,7 @@ import {
   ChevronRight,
   ChevronDown,
   Boxes,
+  Database,
   Zap,
   Sparkles,
   Clock,
@@ -66,6 +68,13 @@ interface AvailablePack {
   compatibleRuntimeApi: string;
   capabilityCount: number;
   agentCount: number;
+  /** B11：能力包分类（官方插件 / GICS 行业包） */
+  packType?: "official-plugin" | "industry-pack";
+  gics?: { sector?: string; sectorName?: string; industryGroup?: string; vertical?: string } | null;
+  /** B8：包健康度 */
+  operationsCount?: number;
+  schemaTableCount?: number;
+  signature?: { signed: boolean; valid: boolean; keyId: string | null };
 }
 
 interface AuditLogEntry {
@@ -559,6 +568,7 @@ function PackCard({
               <h3 className="text-foreground font-semibold text-sm leading-tight">
                 {available.packName}
               </h3>
+              <Link href={"/industry-packs/" + available.packId} className="text-[10px] text-brand hover:underline" title="打开通用包控制台">控制台 →</Link>
               {installation && <StatusBadge status={installation.status} />}
             </div>
             <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5 flex-wrap">
@@ -567,6 +577,17 @@ function PackCard({
               </span>
               <span className="text-hint">·</span>
               <span className="font-mono text-hint">{available.packId}</span>
+              <span
+                className={
+                  available.packType === "official-plugin"
+                    ? "rounded-full border border-brand/20 bg-brand/10 px-1.5 py-0.5 text-[9px] text-brand"
+                    : "rounded-full border border-info/20 bg-info/10 px-1.5 py-0.5 text-[9px] text-info"
+                }
+              >
+                {available.packType === "official-plugin"
+                  ? "官方插件"
+                  : "行业包" + (available.gics?.sectorName ? " · " + available.gics.sectorName : "")}
+              </span>
               {isInstalled && installation?.installationId && (
                 <>
                   <span className="text-hint">·</span>
@@ -714,6 +735,33 @@ function PackCard({
                 : `${available.capabilityCount} 项能力`}
             </span>
           </div>
+          {/* B8：operations / schema / 签名健康度 */}
+          {typeof available.operationsCount === "number" && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Boxes className="size-3" />
+              {available.operationsCount} operations
+            </span>
+          )}
+          {typeof available.schemaTableCount === "number" && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Database className="size-3" />
+              {available.schemaTableCount} 张包表
+            </span>
+          )}
+          {available.signature && (
+            <span
+              className={
+                available.signature.valid
+                  ? "text-xs text-success flex items-center gap-1"
+                  : available.signature.signed
+                    ? "text-xs text-destructive flex items-center gap-1"
+                    : "text-xs text-hint flex items-center gap-1"
+              }
+              title={available.signature.keyId ? `签名公钥：${available.signature.keyId}` : "未签名"}
+            >
+              {available.signature.valid ? "✓ 签名有效" : available.signature.signed ? "签名异常" : "未签名"}
+            </span>
+          )}
           {/* 安装时间 */}
           {installation?.installedAt && (
             <span className="text-xs text-hint flex items-center gap-1">
@@ -835,15 +883,44 @@ export default function IndustryPacksPage() {
         throw new Error(`安装列表与可用列表均加载失败（HTTP ${instRes.status}/${availRes.status}）`);
       }
 
+      let allInstalls: any[] = [];
+      let allAvailable: any[] = [];
       if (instRes.ok) {
         const data = await instRes.json();
-        setInstallations(Array.isArray(data?.data?.packs) ? data.data.packs : []);
+        allInstalls = Array.isArray(data?.data?.packs) ? data.data.packs : [];
       }
-
       if (availRes.ok) {
         const data = await availRes.json();
-        setAvailable(data?.data?.available || data?.available || []);
+        allAvailable = data?.data?.available || data?.available || [];
       }
+
+      // B11 分类：官方插件归属「插件」页；本页只管理 GICS 行业包，二者不交叉展示。
+      // 2026-10-28 修复：分类主依据改为安装列表 API 附带的源真相 packType
+      // （安装快照 manifest 是裁剪形态无 packType；此前按可用目录反推，库包被
+      // available 过滤后官方插件安装记录漏进本页，误触多包激活警告），目录集合作兜底。
+      const officialPluginIds = new Set(
+        allAvailable
+          .filter((p: any) => p?.packType === "official-plugin")
+          .map((p: any) => String(p.packId)),
+      );
+      const isOfficialInstall = (i: any) => {
+        if (typeof i?.packType === "string" && i.packType !== "unknown") {
+          return i.packType === "official-plugin";
+        }
+        return officialPluginIds.has(String(i.packId));
+      };
+      const installedIds = new Set(
+        allInstalls
+          .filter((i: any) => i?.status === "installed")
+          .map((i: any) => String(i.packId)),
+      );
+      setAvailable(
+        allAvailable.filter(
+          (p: any) =>
+            p?.packType !== "official-plugin" && !installedIds.has(String(p?.packId)),
+        ),
+      );
+      setInstallations(allInstalls.filter((i: any) => !isOfficialInstall(i)));
 
       // P3-2：成功时清除错误
       setFetchError(null);
@@ -1147,7 +1224,7 @@ export default function IndustryPacksPage() {
         )}
         <PageHeader
           title="行业包"
-          description="项目自研定制的行业能力包（Industry Pack）：深度绑定技能、工作流与运行时，支持安装、激活、回滚与版本管理。外部插件请前往「插件」市场。"
+          description="GICS 行业包（绑定具体行业垂直）：安装、激活、回滚与能力查看。跨行业官方插件请前往「插件」页安装与管理。"
           actions={
             <button
               type="button"
