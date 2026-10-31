@@ -867,27 +867,13 @@ export async function runOrchestration(
     return finalSession
   }
 
-  // 顶层超时保护
-  let timerId: ReturnType<typeof setTimeout> | undefined
-  const timeoutRace = new Promise<never>((_, reject) => {
-    timerId = setTimeout(
-      () => {
-        const activeSessionId = session?.sessionId || input.sessionId || 'unknown'
-        reject(new SessionTimeoutError(activeSessionId, sessionTimeoutMs))
-      },
-      sessionTimeoutMs
-    )
-  })
-  // 挂载空 catch 规避 V8 对 Promise.race 中未消费 rejection 的 Unhandled Rejection 警告
-  timeoutRace.catch(() => {})
-
+  // §3.5（P1 修复 2026-10-31）：会话级超时不再使用应用内 Promise.race —— 应用内超时
+  // 既无法取消底层执行（runInternal 继续跑、结果被丢弃），进程死亡后还会把会话永久
+  // 留在 running 态。统一委托给 /api/cron/workflow-timeout 巡检补偿器
+  // （sweepTimedOutOrchestrationSessions，条件化回写防 TOCTOU），与 runtime-engine 的
+  // cron 驱动超时范式对齐。单任务级超时（dispatchSubAgentTask）不在本条约束范围。
   try {
-    return await Promise.race([
-      runInternal().finally(() => {
-        if (timerId) clearTimeout(timerId)
-      }),
-      timeoutRace
-    ])
+    return await runInternal()
   } catch (err) {
     if (err instanceof SessionTimeoutError) {
       // session 仅在 runInternal 闭包内被赋值，外层 catch 的 CFA 会把它推断为 never；
@@ -927,6 +913,47 @@ export async function runOrchestration(
     }
     throw err
   }
+}
+
+// ─── Cron 巡检补偿器：回收超时 OrchestrationSession（§3.5，P1 修复 2026-10-31）───
+// 会话级超时的唯一执行者（runOrchestration 已移除应用内 Promise.race）。
+// 仅回收 status='running' 的会话（waiting-human 为合法的人工审批暂停态，不回收）；
+// 条件化回写（status:'running' 谓词）防 TOCTOU：扫描后自然完成的会话不会被误杀。
+export async function sweepTimedOutOrchestrationSessions(
+  now: Date = new Date(),
+  deps?: OrchestratorDeps
+): Promise<{ scanned: number; swept: number }> {
+  const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
+  const cutoff = new Date(now.getTime() - DEFAULT_SESSION_TIMEOUT_MS)
+  const stale = await prisma.orchestrationSession.findMany({
+    where: { status: 'running', startedAt: { lt: cutoff } },
+    select: { sessionId: true, workspaceId: true, workflowRunId: true }
+  })
+
+  let swept = 0
+  for (const s of stale) {
+    const claimed = await prisma.orchestrationSession.updateMany({
+      where: { sessionId: s.sessionId, status: 'running' },
+      data: {
+        status: 'failed',
+        failureReason: `session timeout (cron sweep, > ${Math.round(DEFAULT_SESSION_TIMEOUT_MS / 60000)}min)`,
+        failedAt: now
+      }
+    })
+    if (claimed.count === 0) continue
+    swept++
+    await activeWriteAuditLog({
+      actor: 'system',
+      action: 'orchestration.session.failed',
+      targetType: 'orchestration',
+      targetId: s.sessionId,
+      detail: `Orchestration session ${s.sessionId} 超时（> ${Math.round(DEFAULT_SESSION_TIMEOUT_MS / 60000)}min），由 cron 巡检补偿器回收`,
+      riskLevel: 'high',
+      workspaceId: s.workspaceId,
+      workflowRunId: s.workflowRunId
+    })
+  }
+  return { scanned: stale.length, swept }
 }
 
 // ─── 核心函数：resumeOrchestrationSession ─────────────────────────────
