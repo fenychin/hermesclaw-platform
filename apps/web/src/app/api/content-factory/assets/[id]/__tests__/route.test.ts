@@ -36,6 +36,10 @@ vi.mock("@/lib/prisma", () => ({
     product: {
       findFirst: vi.fn(),
     },
+    // DELETE 归档后级联清理媒体收藏（数据闭环），避免收藏 tab 残留死链
+    studioMediaFavorite: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   },
 }))
 
