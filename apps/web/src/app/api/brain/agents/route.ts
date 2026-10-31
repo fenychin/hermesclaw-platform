@@ -140,8 +140,12 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     if (agentsNeedingEvidence.length > 0) {
       const needEvidenceIds = agentsNeedingEvidence.map((a) => a.id);
       // 关联 WorkflowRun 用于 ApprovalCheckpoint 查询
+      // P1 修复（2026-10-31）：加 orderBy desc + take 上界 —— 此前无界扫描全部
+      // WorkflowRun（随运行次数线性增长），页面路由在大表上成本无上限
       const agentRuns = await prisma.workflowRun.findMany({
         where: { workspaceId: ctx.workspaceId, agentId: { in: needEvidenceIds } },
+        orderBy: { createdAt: "desc" },
+        take: 500,
         select: { runId: true, agentId: true },
       });
       const runIdToAgent = new Map<string | null, string | null>(
@@ -153,8 +157,11 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
         prisma.agentLog.findMany({
           where: { workspaceId: ctx.workspaceId, agentId: { in: needEvidenceIds } },
           orderBy: { createdAt: "desc" },
+          // P1 修复：distinct 取每个 agent 最新一条（distinct 与 orderBy desc 组合
+          // 产出「每 agent 首条=最新」），take 封顶 —— 此前无界扫描 AgentLog 全表
+          distinct: ["agentId"],
+          take: 500,
           select: { agentId: true, riskLevel: true },
-          // 取每个 agent 最新一条（无 distinct，简化逻辑：分组取首条）
         }),
         prisma.auditLog.findMany({
           where: {
@@ -163,6 +170,9 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
             targetId: { in: needEvidenceIds },
           },
           orderBy: { createdAt: "desc" },
+          // P1 修复：同上（AuditLog 为系统最大表之一，无界查询随审计量线性劣化）
+          distinct: ["targetId"],
+          take: 500,
           select: { targetId: true, traceId: true },
         }),
         runIds.length > 0
@@ -172,6 +182,7 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
                 workflowRunId: { in: runIds },
               },
               orderBy: { createdAt: "desc" },
+              take: 500,
               select: { workflowRunId: true, policySnapshotVersion: true },
             })
           : Promise.resolve([]),

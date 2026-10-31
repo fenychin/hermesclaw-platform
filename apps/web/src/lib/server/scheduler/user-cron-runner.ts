@@ -615,6 +615,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
         name: true,
         description: true,
         cronExpression: true,
+        nextRunAt: true,
         targetWorkflowTemplateId: true,
         templateId: true,
         // v3.00.18.04-beta: 新增字段,用于多通道通知与品牌关键词
@@ -698,11 +699,69 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
     );
     const taskQueue = [...dueTasks];
     const processDueTask = async (task: (typeof dueTasks)[number]): Promise<void> => {
+      // ── 原子认领（P1 修复 2026-10-31：防重叠 tick 双触发）──
+      // busybox crond 每分钟起新 tick，上一 tick 的长任务（单任务最长 330s）未完成时，
+      // 本 tick 会重扫到同一批 due 任务：无认领机制会导致 execution/审计/业务执行
+      // 全量重复（重复外发邮件/IM）。以「扫描时读到的 nextRunAt」为乐观锁做 CAS
+      // 认领，仅认领成功的 tick 有权执行；失败路径沿用原语义（nextRunAt 已推进，不重试）。
+      const cronParser = parseCronExpression(task.cronExpression);
+      if (!cronParser) {
+        // cron 表达式无效：无可执行副作用，无双发风险；不推进 nextRunAt（与原实现
+        // 一致，每 tick 记一次 skipped 便于运维发现坏表达式）
+        try {
+          await prisma.scheduleExecution.create({
+            data: {
+              scheduleId: task.id,
+              workspaceId: task.workspaceId,
+              status: "skipped",
+              triggerType: "cron",
+              finishedAt: new Date(),
+              errorMessage: `Invalid cron expression: ${task.cronExpression}`,
+            },
+          });
+          result.skipped++;
+
+          void writeAuditLog({
+            actor: "system",
+            action: AuditAction.SCHEDULE_EXECUTION_SKIPPED,
+            targetType: "userSchedule",
+            targetId: task.id,
+            detail: `定时任务 "${task.name}" 被跳过：cron 表达式无效`,
+            riskLevel: "low",
+            workspaceId: task.workspaceId,
+            contextSnapshot: {
+              cronExpression: task.cronExpression,
+            },
+          });
+        } catch (invalidCronErr) {
+          logger.warn("[user-cron-runner] 无效 cron 表达式 skipped 记录失败", {
+            scheduleId: task.id,
+            error: extractErrorMessage(invalidCronErr) ?? "未知错误",
+          });
+        }
+        return;
+      }
+
+      // CAS 认领：where 带上扫描值（Date 或 null 皆可精确匹配），值已变 = 已被其他 tick 认领
+      const plannedNextRunAt = cronParser.next(now);
+      const claim = await prisma.userSchedule.updateMany({
+        where: { id: task.id, nextRunAt: task.nextRunAt },
+        data: { nextRunAt: plannedNextRunAt, lastRunAt: now },
+      });
+      if (claim.count === 0) {
+        logger.info("[user-cron-runner] 任务已被其他 tick 认领，本 tick 跳过", {
+          scheduleId: task.id,
+          name: task.name,
+        });
+        return;
+      }
+
       // execution 声明在 try 外,使 catch 块也能访问(用于失败邮件通知的 executionId)
       let execution: { id: string } | null = null;
       try {
         // 创建执行记录
         // v3.00.18.04-beta: 初始化 lastHeartbeatAt,用于 tick 超时检测僵尸执行
+        // （lastRunAt / nextRunAt 已在上方 CAS 认领中一并推进，此处不再单独更新）
         execution = await prisma.scheduleExecution.create({
           data: {
             scheduleId: task.id,
@@ -728,48 +787,6 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             executionId: execution.id,
             cronExpression: task.cronExpression,
           },
-        });
-
-        // 更新 schedule.lastRunAt
-        await prisma.userSchedule.update({
-          where: { id: task.id },
-          data: { lastRunAt: now },
-        });
-
-        // 计算下次执行时间
-        const cronParser = parseCronExpression(task.cronExpression);
-        if (!cronParser) {
-          // cron 表达式解析失败 → 标记 skipped
-          await prisma.scheduleExecution.update({
-            where: { id: execution.id },
-            data: {
-              status: "skipped",
-              finishedAt: new Date(),
-              errorMessage: `Invalid cron expression: ${task.cronExpression}`,
-            },
-          });
-          result.skipped++;
-
-          void writeAuditLog({
-            actor: "system",
-            action: AuditAction.SCHEDULE_EXECUTION_SKIPPED,
-            targetType: "userSchedule",
-            targetId: task.id,
-            detail: `定时任务 "${task.name}" 被跳过：cron 表达式无效`,
-            riskLevel: "low",
-            workspaceId: task.workspaceId,
-            contextSnapshot: {
-              executionId: execution.id,
-              cronExpression: task.cronExpression,
-            },
-          });
-          return; // T-R3 重构：原循环 continue，改为函数内 return
-        }
-
-        const nextRunAt = cronParser.next(now);
-        await prisma.userSchedule.update({
-          where: { id: task.id },
-          data: { nextRunAt },
         });
 
         // Phase 3：始终创建 WorkflowRun + 执行业务逻辑
@@ -803,7 +820,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           workspaceId: task.workspaceId,
           contextSnapshot: {
             executionId: execution.id,
-            nextRunAt: nextRunAt.toISOString(),
+            nextRunAt: plannedNextRunAt.toISOString(),
           },
           ...(workflowRunId ? { workflowRunId } : {}),
         });

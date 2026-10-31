@@ -22,6 +22,8 @@ vi.mock("@/lib/prisma", () => {
     userSchedule: {
       findMany: vi.fn(),
       update: vi.fn(),
+      // P1 原子认领（2026-10-31）：CAS 认领默认成功；竞态用例可覆写为 { count: 0 }
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
     scheduleExecution: {
       create: vi.fn(),
@@ -145,10 +147,13 @@ describe("tickUserCronSchedules", () => {
       },
     });
 
-    // 验证更新了 lastRunAt
-    expect(mockPrisma.userSchedule.update).toHaveBeenCalledWith({
-      where: { id: "sched-1" },
-      data: expect.objectContaining({ lastRunAt: expect.any(Date) }),
+    // 验证 CAS 认领一并推进了 lastRunAt 与 nextRunAt（P1 原子认领语义）
+    expect(mockPrisma.userSchedule.updateMany).toHaveBeenCalledWith({
+      where: { id: "sched-1", nextRunAt: undefined },
+      data: expect.objectContaining({
+        lastRunAt: expect.any(Date),
+        nextRunAt: expect.any(Date),
+      }),
     });
 
     // 验证审计日志被写入
@@ -176,11 +181,11 @@ describe("tickUserCronSchedules", () => {
     expect(result.skipped).toBe(1);
     expect(result.succeeded).toBe(0);
 
-    // 验证 scheduleExecution 被标记为 skipped
-    const skippedUpdateCall = mockPrisma.scheduleExecution.update.mock.calls.find(
+    // 验证 scheduleExecution 以 skipped 状态创建（P1 重构：无效 cron 不再先建 running 再改 skipped）
+    const skippedCreateCall = mockPrisma.scheduleExecution.create.mock.calls.find(
       (call: any[]) => call[0]?.data?.status === "skipped",
     );
-    expect(skippedUpdateCall).toBeDefined();
+    expect(skippedCreateCall).toBeDefined();
   });
 
   // ============================================================
@@ -243,8 +248,8 @@ describe("tickUserCronSchedules", () => {
 
     await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
 
-    // 第二次调用 userSchedule.update 应该包含 nextRunAt
-    const nextRunUpdateCall = mockPrisma.userSchedule.update.mock.calls.find(
+    // CAS 认领的 data 应包含推进后的 nextRunAt（P1 原子认领语义）
+    const nextRunUpdateCall = mockPrisma.userSchedule.updateMany.mock.calls.find(
       (call: any[]) => call[0]?.data?.nextRunAt !== undefined,
     );
     expect(nextRunUpdateCall).toBeDefined();
