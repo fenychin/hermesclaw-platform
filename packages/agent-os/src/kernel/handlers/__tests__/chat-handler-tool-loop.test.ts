@@ -59,7 +59,7 @@ function makeDeps(opts: {
     }) as any,
     loadPrompt: vi.fn(() => null),
     loadGovernance: vi.fn(async () => ""),
-    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-v4-flash-vision-exp", reason: "test" })),
+    selectModel: vi.fn(async () => ({ provider: "deepseek", model: "deepseek-flash", reason: "test" })),
     writeLog: vi.fn(async () => {}),
     createTrace: vi.fn(() => ({ traceId: "t", steps: [] }) as any),
     addTraceStep: vi.fn(() => ({ id: "s", status: "running" }) as any),

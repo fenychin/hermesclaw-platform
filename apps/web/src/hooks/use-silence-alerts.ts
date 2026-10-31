@@ -12,7 +12,7 @@ export interface SilenceAlert {
   countryFlag: string
   /** 该国家最久未回复的天数 */
   silenceDays: number
-  /** 该国家未回复询盘总数 */
+  /** 该国家未回复需求总数 */
   count: number
   /** 代表性公司名 */
   sampleCompany: string

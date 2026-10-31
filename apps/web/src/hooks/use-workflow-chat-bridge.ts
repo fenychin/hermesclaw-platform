@@ -208,7 +208,7 @@ async function dispatchWorkflowTask(
  *
  * await triggerWorkflow({
  *   workflowId: "wf-inquiry-grading",
- *   workflowTitle: "询盘智能分级",
+ *   workflowTitle: "需求智能分级",
  *   contextPayload: { inquiryId: "inq-123", workspaceId: "ws-1" },
  *   industryPackId: "foreign-trade",
  * });

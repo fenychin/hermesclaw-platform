@@ -2,7 +2,7 @@
  * automation-templates 单元测试（M11.3 Phase 4 v3.43.00-dev）
  *
  * 测试覆盖：
- *   1. 模板数量为 8
+ *   1. 模板数量为 14（v3.00.25 移除开发类 4 张后）
  *   2. 所有模板 ID 唯一
  *   3. 所有 cron 表达式非空且 5 段
  *   4. findTemplate 正确查找
@@ -20,10 +20,10 @@ import {
 
 describe("automation-templates", () => {
   // ============================================================
-  // 测试 1：模板数量为 18
+  // 测试 1：模板数量为 14（v3.00.25 移除开发类 4 张后）
   // ============================================================
-  it("应有 18 张模板", () => {
-    expect(AUTOMATION_TEMPLATES).toHaveLength(18);
+  it("应有 14 张模板", () => {
+    expect(AUTOMATION_TEMPLATES).toHaveLength(14);
   });
 
   // ============================================================
@@ -130,20 +130,21 @@ describe("automation-templates", () => {
     }
   });
 
-  it("至少有一个 news 模板和一个 development 模板（保证页面默认分组有内容）", () => {
+  it("至少有一个 news 模板，且开发类模板已全部移除（v3.00.25 [长期红线]）", () => {
     const newsTemplates = AUTOMATION_TEMPLATES.filter((t) => t.category === "news");
     const devTemplates = AUTOMATION_TEMPLATES.filter((t) => t.category === "development");
     expect(newsTemplates.length).toBeGreaterThan(0);
-    expect(devTemplates.length).toBeGreaterThan(0);
+    // 开发类 4 张（安全漏洞扫描/扫描提交发现 Bug/补充测试覆盖/每日变更摘要）
+    // 已随 v3.00.25 移除，禁止回流
+    expect(devTemplates.length).toBe(0);
   });
 
-  it("分组顺序应为 news → productivity → research → lifestyle → development（开发类移到最后）", () => {
+  it("分组顺序应为 news → productivity → research → lifestyle（开发类已移除）", () => {
     const groupOrder: AutomationTemplate["category"][] = [
       "news",
       "productivity",
       "research",
       "lifestyle",
-      "development",
     ];
     const orderInArray = groupOrder.map((cat) =>
       AUTOMATION_TEMPLATES.findIndex((t) => t.category === cat),

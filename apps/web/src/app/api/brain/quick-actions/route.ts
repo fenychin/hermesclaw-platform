@@ -4,7 +4,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { NextResponse } from "next/server"
 
 // 固定不可删除的入口（对应核心工作流/技能）
-const FIXED_WORKFLOW_IDS = ["inquiry-grade", "dev-letter", "quote-gen", "agent-dispatch"]
+const FIXED_WORKFLOW_IDS: string[] = []
 
 interface QuickActionEntry {
   id: string
@@ -74,7 +74,7 @@ export const GET = withRBAC(async (req, ctx) => {
 
   // 如无自定义，默认展现 6 个
   if (quickActionOrder.length === 0) {
-    quickActionOrder = ["inquiry-grade", "dev-letter", "quote-gen", "customer-profile", "project-space", "agent-dispatch"]
+    quickActionOrder = ["agent-dispatch", "project-space"]
   }
 
   // 去重且对齐 fixed entries

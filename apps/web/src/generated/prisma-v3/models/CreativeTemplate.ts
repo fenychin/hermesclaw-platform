@@ -14,11 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model CreativeTemplate
- * 内容工厂 v2 · M2-A 创意模板：从「视觉封面」升级为「可执行创意合同」。
- * 数据规则：requiredSlots/optionalSlots/outputContract/policy 为结构化 JSON 合同，
- * 入库前经 template-contract.ts Zod 校验（非法拒绝入库，不允许自由文本 Prompt）；
- * policy 三基线强制：版权声明 / 品牌露出规则 / human_review_required=true；
- * 状态机 draft -> published -> archived，published 后内容不可修改。
+ * 
  */
 export type CreativeTemplateModel = runtime.Types.Result.DefaultSelection<Prisma.$CreativeTemplatePayload>
 

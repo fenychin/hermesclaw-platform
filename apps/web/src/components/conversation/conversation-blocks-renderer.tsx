@@ -1201,7 +1201,7 @@ function ProjectionLoader({
   fallbackContent: string;
 }) {
   // v3.44.x-dev 修复：必须先判断"查询是否启用",再决定是否显示降级提示。
-  // 历史问题：4 个 LLM 驱动的快捷工作流 (分析询盘/开发信/报价单/客户画像)
+  // 历史问题：4 个 LLM 驱动的快捷工作流 (分析需求/开发信/方案单/客户画像)
   //   走纯 LLM 流,没有持久化 conversationId/messageId,导致 useConversationProjection
   //   因 enabled=false 而返回 data=undefined、isError=false。
   //   旧逻辑 `if (isError || !projection)` 会把"未启用"误判为"失败",

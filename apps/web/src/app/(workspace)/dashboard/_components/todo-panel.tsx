@@ -349,7 +349,7 @@ export function TodoPanel() {
                     title={item.actionSummary ?? item.checkpointId}
                     meta={formatRemaining(item.remainingMs)}
                     badge={<RiskBadge level={item.riskLevel} />}
-                    href={`/approvals/${item.checkpointId}`}
+                    href={`/approvals?checkpoint=${encodeURIComponent(item.checkpointId)}`}
                   />
                 ))}
               </TodoGroup>
@@ -381,7 +381,7 @@ export function TodoPanel() {
                         {formatNextRun(item.nextRunAt)}
                       </span>
                     }
-                    href="/foreign-trade/schedules"
+                    href="/automations"
                   />
                 ))}
               </TodoGroup>

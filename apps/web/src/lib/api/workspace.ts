@@ -48,11 +48,6 @@ export async function submitIntent(payload: IntentPayload): Promise<{ taskId: st
 }
 
 /** GET /api/agents — 获取 AgentTemplate 摘要列表（配置态）*/
-export async function listAgents(workspaceId: string): Promise<AgentTemplateSummary[]> {
-  const res = await fetch(`/api/agents?workspaceId=${workspaceId}`);
-  if (!res.ok) throw new Error("Failed to fetch agents");
-  return res.json();
-}
 
 /** PATCH /api/agents/{agentId}/skill-bindings — 更新技能绑定（配置态）
  *  注意：这是 Harness 对象变更，后端会走 Proposal 流程

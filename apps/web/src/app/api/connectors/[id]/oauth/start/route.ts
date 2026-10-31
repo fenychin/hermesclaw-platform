@@ -18,9 +18,10 @@ import { actorFromSession } from "@/lib/server/audit";
 import {
   getOAuthProvider,
   isOAuthRegistryType,
-  getZohoUserCredentialsOverride,
+  getUserCredentialOverride,
 } from "@/lib/server/connectors/oauth-providers";
 import { startConnectorOAuth } from "@/lib/server/connectors/connector-oauth-store";
+import { createPkcePair } from "@/lib/connectors/pkce";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,7 +72,8 @@ export const POST = withRBAC(
       const provider = getOAuthProvider(registryType);
       // 2026-10-07 简化配置流程：服务端 env 未配置时，用户在表单填了 Client ID/Secret
       // （ConnectorSetup 已保存）也可一键授权 —— Refresh Token 由回调自动换取。
-      const userOverride = await getZohoUserCredentialsOverride(
+      // 2026-10-30：override 泛化到 slack / notion / hubspot（getUserCredentialOverride）。
+      const userOverride = await getUserCredentialOverride(
         ctx.workspaceId,
         connector.id,
         registryType,
@@ -79,7 +81,9 @@ export const POST = withRBAC(
       const hasUserCredentials = Boolean(userOverride.clientId && userOverride.clientSecret);
       if (!provider.isConfigured() && !hasUserCredentials) {
         return errorResponse(
-          `${provider.displayName} OAuth 未配置：请在下方表单填写 Client ID 与 Client Secret 并保存后重试（Refresh Token 无需手填，授权时自动获取），或由管理员配置服务端环境变量`,
+          // 2026-10-31：文案修正——原「Refresh Token 无需手填，授权时自动获取」对
+          // GitHub OAuth App 不成立（其不签发 refresh token）；改为平台中性表述
+          `${provider.displayName} OAuth 未配置：请在下方表单填写 Client ID 与 Client Secret 并保存后重试（授权令牌由回调自动写入，无需手填），或由管理员配置服务端环境变量`,
           503,
         );
       }
@@ -91,15 +95,21 @@ export const POST = withRBAC(
       // 内联拼接，与 getZohoRedirectUri 双轨并行，env 覆盖被静默架空。
       const redirectUri = provider.getRedirectUri(origin, connector.id);
       const userId = await actorFromSession().catch(() => undefined);
+      // 2026-10-31：PKCE（RFC 7636）——requiresPkce 平台（HubSpot 新应用）在发起时
+      // 生成 verifier/challenge，challenge 进授权 URL，verifier 暂存 state 会话
+      //（5 分钟 TTL、单次有效），回调换 token 时回传
+      const pkce = provider.requiresPkce ? createPkcePair() : null;
       const state = startConnectorOAuth({
         workspaceId: ctx.workspaceId,
         connectorId: connector.id,
         userId,
+        codeVerifier: pkce?.verifier,
       });
       const authorizeUrl = provider.buildAuthorizeUrl({
         redirectUri,
         state,
         override: hasUserCredentials ? userOverride : undefined,
+        codeChallenge: pkce?.challenge,
       });
 
       return successResponse({

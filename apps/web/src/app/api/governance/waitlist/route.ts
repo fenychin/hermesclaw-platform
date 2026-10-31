@@ -61,6 +61,8 @@ export const GET = withRBAC(
     return NextResponse.json({ success: true, entries })
   },
   "ADMIN",
+  // 2026-10-24 修复：候补名单管理（申请/审批队列）仅全局管理员可用
+  { requireGlobalAdmin: true },
 )
 
 /**
@@ -145,4 +147,6 @@ export const POST = withRBAC(
     return NextResponse.json({ success: true, entryId: entry.id, email: normalizedEmail })
   },
   "ADMIN",
+  // 2026-10-24 修复：候补名单管理（申请/审批队列）仅全局管理员可用
+  { requireGlobalAdmin: true },
 )

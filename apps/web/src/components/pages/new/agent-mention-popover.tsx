@@ -22,7 +22,14 @@ import { motion } from "framer-motion";
 import { Bot, Loader2, Plus, SearchX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAgentStore } from "@/stores/agent-store";
-import type { Agent } from "@/types";
+import { formatAgentMentionLabel, type AgentShortName } from "@/lib/agent-taxonomy";
+
+/** @ 选中回传的最小载荷（结构化路由用 id；插入标签用 name + shortName） */
+export type AgentMentionPick = {
+  id: string;
+  name: string;
+  shortName?: AgentShortName;
+};
 
 interface AgentMentionPopoverProps {
   /** 锚定目标 ref：command-box 的 textarea ref */
@@ -30,7 +37,7 @@ interface AgentMentionPopoverProps {
   /** @ 之后的过滤词（由 command-box 的 mention state 派生） */
   query: string;
   /** 选中智能体回调（command-box 负责替换 token + 结构化路由） */
-  onSelect: (agent: Pick<Agent, "id" | "name">) => void;
+  onSelect: (agent: AgentMentionPick) => void;
   /** 关闭回调（Esc / 点击浮层外） */
   onClose: () => void;
 }
@@ -65,19 +72,22 @@ export function AgentMentionPopover({
   }, [anchorRef]);
 
   // ---- 打开时拉取 / 刷新智能体列表 ----
+  // scope=visible：岗位编排可见性过滤（demo / 未安装行业的其他包智能体不出现），
+  // 仅展示与当前行业相关的数字员工 + 编队 + 自建
   useEffect(() => {
-    loadAgents();
+    loadAgents("visible");
   }, [loadAgents]);
 
-  // ---- 过滤：name / role / description 实时匹配 ----
+  // ---- 过滤：name / 短名 / role / description 实时匹配 ----
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return agents;
     return agents.filter(
       (a) =>
         a.name.toLowerCase().includes(q) ||
-        a.role.toLowerCase().includes(q) ||
-        a.description.toLowerCase().includes(q),
+        a.role?.toLowerCase().includes(q) ||
+        a.description?.toLowerCase().includes(q) ||
+        a.shortName?.zh.includes(q),
     );
   }, [agents, query]);
 
@@ -217,14 +227,15 @@ export function AgentMentionPopover({
               >
                 <Bot className="size-4 text-primary shrink-0 mt-0.5" />
                 <span className="min-w-0 flex-1">
+                  {/* 简短中英文名称（如「Leon 外贸增长黑客」），与 ?agent= 跳转前缀同格式 */}
                   <span className="block truncate font-medium">
-                    {a.name}
-                    {a.role && a.role !== a.name && (
-                      <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                        {a.role}
-                      </span>
-                    )}
+                    {formatAgentMentionLabel(a)}
                   </span>
+                  {a.role && a.role !== a.name && !a.shortName?.zh && (
+                    <span className="block truncate text-[11px] font-normal text-muted-foreground">
+                      {a.role}
+                    </span>
+                  )}
                   {a.description && (
                     <span className="block truncate text-[11px] text-muted-foreground">
                       {a.description}

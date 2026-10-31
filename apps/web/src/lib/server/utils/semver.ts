@@ -12,10 +12,12 @@ export function parseSemver(v: string): [number, number, number] | null {
 }
 
 /**
- * 比较两个 SemVer 版本。
+ * 比较两个 SemVer 版本（宽松版：非法输入不抛错，按降序兜底排序。
+ * 与 @orrix/agent-os os-version 的严格版 compareSemver 语义不同——后者对非法输入抛错，
+ * 本版本服务 manifest 版本容错比较场景，2026-11-01 R5 清偿改名消歧）。
  * 如果 v1 > v2 返回 1，v1 < v2 返回 -1，相等返回 0
  */
-export function compareSemver(v1: string, v2: string): number {
+export function compareSemverLenient(v1: string, v2: string): number {
   const p1 = parseSemver(v1)
   const p2 = parseSemver(v2)
   if (!p1 && !p2) return 0
@@ -39,7 +41,7 @@ export function satisfiesSemver(version: string, range: string): boolean {
     if (!m) continue
     const op = m[1] || '='
     const target = m[2]
-    const cmp = compareSemver(version, target)
+    const cmp = compareSemverLenient(version, target)
     if (op === '>=') {
       if (cmp < 0) return false
     } else if (op === '<=') {

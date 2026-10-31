@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["../../apps/web/node_modules/@types", "../../node_modules/@types"],
+    "baseUrl": ".",
+    "paths": {
+      "@prisma/client": ["../../apps/web/node_modules/@prisma/client"],
+      "@prisma/client/runtime/client": ["../../apps/web/node_modules/@prisma/client/runtime/client"],
+      "zod": ["../../apps/web/node_modules/zod"],
+      "yaml": ["../../apps/web/node_modules/yaml"],
+      "archiver": ["../../apps/web/node_modules/archiver"],
+      "@orrix/agent-os/event-contracts": ["../../packages/agent-os/src/event-contracts"]
+    }
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["generated", "node_modules"]
+}

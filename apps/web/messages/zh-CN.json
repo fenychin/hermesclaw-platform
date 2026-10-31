@@ -8,15 +8,46 @@
       "feedbackHint": "提交问题或建议"
     },
     "nav": {
-      "chat": { "label": "新对话", "desc": "快速发起需求、对话与任务的超级入口" },
-      "spaces": { "label": "空间", "desc": "面向客户 / 订单 / 市场的 AI 工作单元" },
-      "automations": { "label": "自动化", "desc": "定时任务、执行历史与任务模板的控制面" },
-      "agents": { "label": "智能体", "desc": "管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态" },
-      "brain": { "label": "智慧大脑", "desc": "记忆、技能与连接器的控制面中枢" },
-      "contentFactory": { "label": "营销工作室", "desc": "将任何产品转化为可直接发布的内容：模板复刻 → 生成 → 审批 → 发布" },
-      "recent": { "label": "最近", "desc": "继续最近的对话、项目、任务与文件" },
-      "approvals": { "label": "审批", "desc": "任务拦截审批与 Harness 升级提案" },
-      "settings": { "label": "设置", "desc": "企业、团队、模型路由与升级审批" }
+      "chat": {
+        "label": "新对话",
+        "desc": "快速发起需求、对话与任务的超级入口"
+      },
+      "spaces": {
+        "label": "空间",
+        "desc": "面向客户 / 订单 / 市场的 AI 工作单元"
+      },
+      "automations": {
+        "label": "自动化",
+        "desc": "定时任务、执行历史与任务模板的控制面"
+      },
+      "agents": {
+        "label": "智能体",
+        "desc": "管理 Orrix 数字员工 —— 查看、配置与监控智能体运行状态"
+      },
+      "brain": {
+        "label": "智慧大脑",
+        "desc": "记忆、技能与连接器的控制面中枢"
+      },
+      "contentFactory": {
+        "label": "营销工作室",
+        "desc": "主动获客核心：内容生产 → 分发 → 引流 → 复盘 → 监测"
+      },
+      "recent": {
+        "label": "最近",
+        "desc": "继续最近的对话、项目、任务与文件"
+      },
+      "approvals": {
+        "label": "审批",
+        "desc": "任务拦截审批与 Harness 升级提案"
+      },
+      "diagnosis": {
+        "label": "诊断罗盘",
+        "desc": "香港 4+X 数字员工企业定制诊断与实时方案工作台"
+      },
+      "settings": {
+        "label": "设置",
+        "desc": "企业、团队、模型路由与升级审批"
+      }
     },
     "brainChildren": {
       "memory": "记忆体",
@@ -24,7 +55,6 @@
       "skills": "技能",
       "plugins": "插件",
       "connectors": "连接器",
-      "mcp": "MCP 服务",
       "industryPacks": "行业包"
     },
     "growth": {
@@ -68,13 +98,34 @@
       "bellTitle": "审批通知",
       "bellTitleCount": "{count} 项待审批",
       "status": {
-        "unknown": { "label": "未知", "desc": "尚未获取 ORRIX Edge 实时流状态。" },
-        "connected": { "label": "已连接", "desc": "ORRIX Edge 实时流运行中，事件正常推送。" },
-        "connecting": { "label": "连接中", "desc": "正在与 ORRIX Edge Gateway 建立事件流连接……" },
-        "reconnecting": { "label": "重连中", "desc": "连接中断后正在自动重连，事件可能延迟到达。" },
-        "fallback-polling": { "label": "轮询降级", "desc": "实时流降级为轮询模式（基础体验可保证，实时性下降）。" },
-        "disconnected": { "label": "已断开", "desc": "ORRIX Edge 实时流已断开，新事件不会主动推送，需手动检查连接。" },
-        "idle": { "label": "未激活", "desc": "当前不在 Agent 会话页面，全局事件流未激活（设置/管理类页面不依赖它）。" }
+        "unknown": {
+          "label": "未知",
+          "desc": "尚未获取 ORRIX Edge 实时流状态。"
+        },
+        "connected": {
+          "label": "已连接",
+          "desc": "ORRIX Edge 实时流运行中，事件正常推送。"
+        },
+        "connecting": {
+          "label": "连接中",
+          "desc": "正在与 ORRIX Edge Gateway 建立事件流连接……"
+        },
+        "reconnecting": {
+          "label": "重连中",
+          "desc": "连接中断后正在自动重连，事件可能延迟到达。"
+        },
+        "fallback-polling": {
+          "label": "轮询降级",
+          "desc": "实时流降级为轮询模式（基础体验可保证，实时性下降）。"
+        },
+        "disconnected": {
+          "label": "已断开",
+          "desc": "ORRIX Edge 实时流已断开，新事件不会主动推送，需手动检查连接。"
+        },
+        "idle": {
+          "label": "未激活",
+          "desc": "当前不在 Agent 会话页面，全局事件流未激活（设置/管理类页面不依赖它）。"
+        }
       }
     },
     "account": {
@@ -99,6 +150,14 @@
       "logout": "退出登录",
       "login": "登录",
       "back": "返回"
+    },
+    "growthChildren": {
+      "workbench": "工作台",
+      "templates": "模板库",
+      "projects": "项目管理",
+      "publishing": "发布中心",
+      "insights": "复盘中心",
+      "monitor": "流量监测"
     }
   },
   "settings": {
@@ -134,7 +193,8 @@
       "topK": "topK 检索",
       "skillDrafts": "自学习草稿",
       "harness": "Harness 审批",
-      "audit": "审计日志"
+      "audit": "审计日志",
+      "integrationHealth": "集成健康"
     }
   },
   "preferences": {
@@ -185,7 +245,7 @@
     "languageOptions": {
       "zh-CN": "简体中文 (Simplified Chinese)",
       "en-US": "English (US)",
-      "zh-TW": "繁體中文 (Traditional Chinese)"
+      "zh-HK": "繁體中文（香港） (Traditional Chinese, Hong Kong)"
     }
   }
 }

@@ -81,7 +81,7 @@ describe("IndustryManifest（行业包清单）", () => {
   it("序列化 round-trip 一致", () => {
     const restored = IndustryManifestSchema.parse(JSON.parse(JSON.stringify(valid)))
     expect(restored.packId).toBe("pack-foreign-trade")
-    expect(restored.compatibleHermesApi.min).toBe("1.0.0")
+    expect(restored.compatibleHermesApi?.min).toBe("1.0.0")
     expect(restored.directories.agents).toBe(true)
     expect(restored.criticalActionTypes).toEqual([])
   })
@@ -134,6 +134,32 @@ describe("IndustryManifest（行业包清单）", () => {
       IndustryManifestSchema.parse({
         ...valid,
         compatibleHermesApi: "1.0.0", // 应为 { min, max } 对象
+      }),
+    ).toThrow()
+  })
+
+  it("只声明 compatibleOsVersion 可通过（v1.3.0 双读）", () => {
+    const rest: Record<string, unknown> = { ...valid }
+    delete rest.compatibleHermesApi
+    const parsed = IndustryManifestSchema.parse({
+      ...rest,
+      compatibleOsVersion: { min: "1.0.0", max: "2.0.0" },
+    })
+    expect(parsed.compatibleOsVersion?.min).toBe("1.0.0")
+    expect(parsed.compatibleHermesApi).toBeUndefined()
+  })
+
+  it("compatibleOsVersion 与兼容旧字段都缺失被拒（fail-closed）", () => {
+    const rest: Record<string, unknown> = { ...valid }
+    delete rest.compatibleHermesApi
+    expect(() => IndustryManifestSchema.parse(rest)).toThrow()
+  })
+
+  it("compatibleOsVersion 格式非法被拒", () => {
+    expect(() =>
+      IndustryManifestSchema.parse({
+        ...valid,
+        compatibleOsVersion: "1.0.0",
       }),
     ).toThrow()
   })

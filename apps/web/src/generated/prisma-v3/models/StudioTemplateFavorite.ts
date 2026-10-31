@@ -14,7 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model StudioTemplateFavorite
- * 营销工作室 · 模板收藏（用户级）：画廊收藏按钮落库，供「收藏」筛选快速调用
+ * 
  */
 export type StudioTemplateFavoriteModel = runtime.Types.Result.DefaultSelection<Prisma.$StudioTemplateFavoritePayload>
 

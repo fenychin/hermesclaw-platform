@@ -14,17 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model GenerationJob
- * 内容工厂 v2 · M3-B 生成任务：可替换模型供应商的生成编排最小单元。
- * 数据规则：状态机 QUEUED -> RUNNING -> SUCCEEDED | FAILED | CANCELLED
- * （GenerationOrchestrator 是唯一写入口，前端只读——R1）；
- * idempotencyKey 复合唯一（同 workspace 内幂等：重复派发返回原 Job，不重复执行/扣费）；
- * inputSnapshot 为不可变输入快照（compiledPrompt + inputVersionSnapshot +
- * providerOptions，写后禁 update）；costEstimate 入队前经 checkBudget 熔断，
- * 超限拒绝入队并留审计；outputAssetIds 指向 Asset（JSON string[]，无 FK，
- * 服务层校验存在性）；RUNNING 超过 deadlineAt 由 stale 判死 cron 置
- * FAILED(JOB_TIMEOUT)（自研轻量编排：重启后孤儿 RUNNING 由 cron 收尸，
- * 用户手动 retry 续跑）。jobType 词表：image / video / voice / subtitle /
- * cover / compose。重新生成 = 新 Job（新 idempotencyKey）+ 版本链，非原地改写。
+ * 
  */
 export type GenerationJobModel = runtime.Types.Result.DefaultSelection<Prisma.$GenerationJobPayload>
 

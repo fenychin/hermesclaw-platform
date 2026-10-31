@@ -98,7 +98,7 @@ const CTA_PATTERN_LABELS: Record<string, string> = {
   comment: "评论",
   link_in_bio: "主页链接",
   direct_purchase: "直接购买",
-  inquiry: "询盘咨询",
+  inquiry: "咨询",
 };
 
 interface GenerateScriptResult {

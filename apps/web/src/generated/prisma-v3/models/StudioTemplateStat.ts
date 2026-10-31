@@ -14,7 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model StudioTemplateStat
- * 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
+ * 
  */
 export type StudioTemplateStatModel = runtime.Types.Result.DefaultSelection<Prisma.$StudioTemplateStatPayload>
 

@@ -32,22 +32,3 @@ export {
   dispatchTask,
 } from './execution-bus'
 export type { ExecutorCallback } from './execution-bus'
-
-// Intel SSE Stream — 行业情报事件流
-export {
-  subscribeIntelStream,
-  unsubscribeIntelStream,
-  getIntelSubscriberCount,
-  emitIntelEvent,
-  sendIntelHeartbeat,
-  sendFlowTickCompensation,
-  getRecentFlowTicks,
-} from './intel-stream'
-export type { IntelStreamFilter } from './intel-stream'
-
-// Intel SSE Mock Generator — Mock 事件发生器（仅开发/测试）
-export {
-  startIntelMockGenerator,
-  stopIntelMockGenerator,
-  isIntelMockRunning,
-} from './intel-mock-generator'

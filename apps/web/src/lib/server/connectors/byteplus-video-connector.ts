@@ -1,3 +1,6 @@
+/** 发布模式（行业包契约在发行版/包内定义；底座连接器仅需宽类型） */
+type DistributionMode = string
+
 /**
  * BytePlus / 火山引擎 Seedance 视频生成连接器 —— video.generate.shots
  *
@@ -7,7 +10,6 @@
  *
  * 域：apps/web 集成层（OpenClaw 执行域投影）。返回任务 ID + 轮询状态。
  */
-import type { DistributionMode } from "../growth/pack-contract-types"
 
 export interface BytePlusGenerateResult {
   outcome: "success" | "failure"

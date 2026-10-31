@@ -31,6 +31,8 @@ jobs:
       # RT-501 行业无关性检查：底座 4 包禁止硬编码行业语义
       # （2026-08-24 豁免清单已清零删除，达成零豁免终态，实施记录见 docs/phase-1-5-coupling-fix-plan.md）
       - run: pnpm check:industry-agnostic
+      # 底座数据行业无关性：seed/演示编队/市场映射禁止行业业务数据
+      - run: pnpm check:base-data
       # RT-505 底座独立打包检查：@orrix/agent-os（kernel/SDK/adapter）禁止依赖 apps/web 与 Next.js，
       # 保证底座可独立打包发布为 npm 包（实施记录见 docs/pack-runtime-context-design.md）
       - run: pnpm check:base-standalone
@@ -272,6 +274,24 @@ jobs:
           name: e2e-content-factory-artifacts
           path: apps/web/test-results/playwright/
           retention-days: 7
+
+  # ── ORRIX 双轨同步门禁（协议见 docs/orrix/base-sync-protocol.md）──
+  # 触碰 A 类共通核路径的 PR，必须同步登记 docs/spec/base-sync-log.md，
+  # 否则本 job 失败（允许 [orrix-only]/[sync-skip] 显式豁免并在 PR 模板说明）。
+  sync-log:
+    name: 双轨同步门禁 (check:sync-log)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20'
+      - name: fetch 基线 refs
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      - name: check:sync-log
+        run: node scripts/check-sync-log.mjs --base origin/main
 
   # ── 凭据扫描（防明文密码/密钥/生产 SSH 命令入历史）──
   # 2026-08-13 事故复盘：public 仓库曾泄露生产密码，接入 gitleaks 阻断复发

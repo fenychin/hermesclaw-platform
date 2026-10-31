@@ -29,7 +29,6 @@ import {
   ChevronDown,
   ChevronUp,
   Activity,
-  MessageCircle,
   Store,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
@@ -43,7 +42,6 @@ import {
 import { GovernanceTab } from "./GovernanceTab";
 import { HarnessEnginePanel } from "./HarnessEnginePanel";
 import { PluginEnginePanel } from "./PluginEnginePanel";
-import { OutboundConversationFlow } from "@/components/growth/outbound-conversation-flow";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import {
@@ -203,8 +201,6 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   });
 
   const currentAgent = agent ?? initialAgent;
-  // P2：获客智能体（category 含 acquisition）显示「对话」tab 为首选入口
-  const isAcquisitionAgent = (currentAgent.category ?? []).includes("acquisition");
 
   /* ---- 全部技能 (用于选择器) ---- */
   const { data: allSkills } = useQuery({
@@ -330,6 +326,16 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           json.data?.proposalId
             ? `技能绑定提案已提交，ID: ${json.data.proposalId}`
             : "技能绑定变更已提交",
+          // 2026-10-17 审批流简化：toast 带「去审批」深链，不再让用户手抄 ID 找入口
+          json.data?.proposalId
+            ? {
+                action: {
+                  label: "去审批",
+                  onClick: () => router.push(`/approvals/${json.data.proposalId}`),
+                },
+                duration: 12000,
+              }
+            : undefined,
         );
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
         queryClient.invalidateQueries({ queryKey: ["all-skills"] });
@@ -339,7 +345,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setSkillSubmitting(false);
       }
     },
-    [boundSkillIds, currentAgent.id, queryClient],
+    [boundSkillIds, currentAgent.id, queryClient, router],
   );
 
   const handleUnbindSkill = useCallback(
@@ -364,6 +370,15 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           json.data?.proposalId
             ? `技能解绑提案已提交，ID: ${json.data.proposalId}，审批通过后生效`
             : "技能解绑变更已提交",
+          json.data?.proposalId
+            ? {
+                action: {
+                  label: "去审批",
+                  onClick: () => router.push(`/approvals/${json.data.proposalId}`),
+                },
+                duration: 12000,
+              }
+            : undefined,
         );
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
         queryClient.invalidateQueries({ queryKey: ["all-skills"] });
@@ -373,7 +388,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setSkillSubmitting(false);
       }
     },
-    [currentAgent.id, queryClient],
+    [currentAgent.id, queryClient, router],
   );
 
   /* ---- 连接器操作 ---- */
@@ -402,6 +417,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         const json = await res.json();
         toast.success("连接器解绑提案已提交", {
           description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
+          action: json.data?.proposalId
+            ? {
+                label: "去审批",
+                onClick: () => router.push(`/approvals/${json.data.proposalId}`),
+              }
+            : undefined,
+          duration: 12000,
         });
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
@@ -410,7 +432,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setConnectorSubmitting(false);
       }
     },
-    [currentAgent.id, queryClient],
+    [currentAgent.id, queryClient, router],
   );
 
   const handleAddConnector = useCallback(
@@ -434,6 +456,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         const json = await res.json();
         toast.success("连接器绑定提案已提交", {
           description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
+          action: json.data?.proposalId
+            ? {
+                label: "去审批",
+                onClick: () => router.push(`/approvals/${json.data.proposalId}`),
+              }
+            : undefined,
+          duration: 12000,
         });
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
@@ -442,7 +471,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setConnectorSubmitting(false);
       }
     },
-    [currentConnectors, currentAgent.id, queryClient],
+    [currentConnectors, currentAgent.id, queryClient, router],
   );
 
   /* ---- Harness 快照数据 ---- */
@@ -643,13 +672,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         </div>
 
         {/* =========================== Tab 区域 =========================== */}
-        <Tabs defaultValue={isAcquisitionAgent ? "chat" : "overview"}>
+        <Tabs defaultValue="overview">
           <TabsList variant="line" className="mb-5">
-            {isAcquisitionAgent && (
-              <TabsTrigger value="chat">
-                <MessageCircle className="size-4 mr-1.5" />对话
-              </TabsTrigger>
-            )}
             <TabsTrigger value="overview">
               <Info className="size-4 mr-1.5" />概览
             </TabsTrigger>
@@ -675,13 +699,6 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               <Shield className="size-4 mr-1.5" />治理
             </TabsTrigger>
           </TabsList>
-
-          {/* ======================== 对话（获客智能体） ======================== */}
-          {isAcquisitionAgent && (
-            <TabsContent value="chat" className="space-y-6">
-              <OutboundConversationFlow agentName={currentAgent.name} />
-            </TabsContent>
-          )}
 
           {/* ======================== 概览 ======================== */}
           <TabsContent value="overview" className="space-y-6">

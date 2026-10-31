@@ -98,9 +98,9 @@ export default function KpiPage() {
 
   // 漏斗计算百分比
   const funnelSteps = [
-    { label: "询盘入站 (Inquiries)", value: data.funnel.inquiries, pct: 100, color: "bg-brand" },
+    { label: "需求入站 (Inquiries)", value: data.funnel.inquiries, pct: 100, color: "bg-brand" },
     { label: "形成意向 (Intentions)", value: data.funnel.intentions, pct: Math.round((data.funnel.intentions / data.funnel.inquiries) * 100), color: "bg-info" },
-    { label: "发放报价 (Quotations)", value: data.funnel.quotations, pct: Math.round((data.funnel.quotations / data.funnel.inquiries) * 100), color: "bg-info" },
+    { label: "发放方案 (Quotations)", value: data.funnel.quotations, pct: Math.round((data.funnel.quotations / data.funnel.inquiries) * 100), color: "bg-info" },
     { label: "最终成交 (Deals)", value: data.funnel.deals, pct: Math.round((data.funnel.deals / data.funnel.inquiries) * 100), color: "bg-success" },
   ];
 
@@ -146,7 +146,7 @@ export default function KpiPage() {
           })}
         </div>
 
-        {/* 下方指标：左侧系统健康，右侧外贸漏斗 */}
+        {/* 下方指标：左侧系统健康，右侧通用业务漏斗 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* 左侧：系统自愈与健康监控 */}
           <div className="bg-card border border-border/60 rounded-lg p-6">
@@ -191,12 +191,12 @@ export default function KpiPage() {
             </div>
           </div>
 
-          {/* 右侧：高颜值外贸漏斗模型 */}
+          {/* 右侧：高颜值通用业务漏斗模型 */}
           <div className="bg-card border border-border/60 rounded-lg p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-foreground font-semibold text-xs uppercase tracking-wider mb-4 flex items-center gap-2 border-b border-border/40 pb-2">
                 <CircleDot className="size-4 text-brand" />
-                外贸转化漏斗 (Industry Funnel)
+                通用业务转化漏斗 (Industry Funnel)
               </h3>
               
               <div className="space-y-4 mt-6">
@@ -228,7 +228,7 @@ export default function KpiPage() {
 
             <div className="flex items-center gap-2 mt-8 text-muted-foreground text-[10px] bg-background/30 p-3 rounded-lg border border-border/30">
               <History className="size-3.5 shrink-0" />
-              <span>数据来源于外贸特种行业包，指标由 canary 巡检分析以及 audit 归档统计定时生成，用以反映大模型整体报价及跟进收益。</span>
+              <span>数据来源于通用业务特种行业包，指标由 canary 巡检分析以及 audit 归档统计定时生成，用以反映大模型整体方案及跟进收益。</span>
             </div>
           </div>
         </div>

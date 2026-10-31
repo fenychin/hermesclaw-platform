@@ -14,11 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model Campaign
- * 内容工厂 v2 · M2-B 内容战役：从「一个商品」到「可审核内容战役」的容器。
- * 数据规则：brandKitId/industryPackId 必填（DB 层 FK RESTRICT）；productIds 为
- * JSON string[]（一个或多个 Product，服务层校验存在且未归档，无 FK 与 channels
- * 词表 JSON 风格对齐）；businessGoal 四值白名单由服务层校验；status 走 9 态状态机，
- * 服务层 assertTransition 是唯一写入口（前端只读，R1）。
+ * 
  */
 export type CampaignModel = runtime.Types.Result.DefaultSelection<Prisma.$CampaignPayload>
 

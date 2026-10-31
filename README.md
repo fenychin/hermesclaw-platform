@@ -1,185 +1,108 @@
-⚠️ Security: Rotating credentials, do not use old tokens
+# ORRIX OS
 
-# HermesClaw-v3
+> **企业级 AI 数据员工操作系统底座** —— 稳定、安全、可扩展、行业无关。
+>
+> 底座自带治理（RBAC / 审批 / 审计 / 自动化等级）、包运行时与可靠性能力；
+> 行业能力以**可签名、可装卸的行业包（Industry Pack）**供给，企业定制即插即用。
 
-> 面向中小企业的 AI 数字员工基础平台 — Web 工作台
-> Hermes（云端控制面）+ OpenClaw（移动端数据面）· 首个行业：外贸
+| | |
+|---|---|
+| 定位 | 企业私有化部署的 AI 数据员工操作系统 |
+| 形态 | pnpm monorepo：`apps/web`（Next.js 16 + React 19）+ `packages/agent-os`（契约/内核/SDK/适配器）+ `industry-packs/*` |
+| 数据 | PostgreSQL 16 + Prisma 7（迁移基线 `0001_orrix_os_init`，148 model） |
+| 治理 | 三域边界、审批/审计、Ed25519 包签名、行业无关性门禁 |
 
-## Quick Start / 快速开始
+## 1. 核心能力（底座）
+
+- **AI 员工运行**：Agent / Task / Workflow / Harness、运行时池（lease/heartbeat/reclaim）、事件与回执。
+- **治理与安全**：RBAC、审批检查点、自动化等级 L1-L4、AuditLog 全链路、租户隔离、Secret 管理。
+- **插件层（Pack Runtime）**：manifest 白名单 + 通用 `/api/pack-runtime/[packId]/[operation]`、独立 Prisma schema/client、包级建表/seed/预编译、Ed25519 清单签名与安装幂等。
+- **LLM Gateway**：Provider 中立端点（DeepSeek/Anthropic/OpenAI/Gemini/MiniMax/智谱/Moonshot），候选路由、失败回退与健康回写。
+- **可靠性底座**：`PackSigningKey` / `PackDataRecord` / `ModelProviderConfig` / `OperationOutbox` / `IdempotencyKey` / `DeadLetterJob`。
+
+## 2. 快速开始
 
 ```bash
 pnpm install
-
-# Copy env template / 复制环境变量模板
-cp .env.example .env.local
-
-pnpm dev        # → http://localhost:3000
+cp .env.example .env.local        # 填写 DATABASE_URL / AUTH_SECRET / Provider Key
+pnpm -F @hermesclaw/web exec prisma generate                  # 生成 Prisma Client
+pnpm -F @hermesclaw/web exec prisma migrate deploy   # 应用迁移基线（全新库）
+pnpm -F @hermesclaw/web dev       # → http://localhost:3000
 ```
 
-## Documentation / 项目文档
-
-| Document / 文档 | Description / 说明 |
-|------|------|
-| [CLAUDE.md](./CLAUDE.md) | Engineering spec: tech stack, directory conventions, code style / 工程说明：技术栈、目录规范、代码风格 |
-| [AGENTS.md](./AGENTS.md) | Supreme rules: AI-First dynamic Harness self-evolution architecture / 最高规则：AI-First 动态 Harness 自演化架构 |
-| [prd.md](./prd.md) | Product requirements: information architecture, 9 navigation modules, MVP scope / 产品需求文档 |
-
-## Common Commands / 常用命令
+最小验证：
 
 ```bash
-pnpm dev                   # Dev server (Turbopack) / 开发服务器
-pnpm build                 # Production build / 生产构建
-pnpm lint                  # ESLint
-pnpm exec tsc --noEmit     # TypeScript type check / 类型检查
-pnpm db:generate           # Regenerate Prisma Client / 重新生成 Prisma Client
-curl http://localhost:3000/api/health   # Health check / 健康检查
+pnpm -F @hermesclaw/web exec tsc --noEmit   # 类型检查
+pnpm -F @hermesclaw/web build               # 生产构建
+curl http://localhost:3000/api/health       # 健康检查
 ```
 
-## Code Review Export / 代码审查一键导出
+## 3. 行业包（Plug-in）
 
-把当前 git 工作区里所有变更的文件（修改 / 新增 / 暂存 / 未追踪）合并成单个 Markdown，贴给外部 AI 做代码级验收。
+官方基线包：`foreign-trade`（3 表）、`content-factory`（35 表）、`industry-intelligence`（1 表）。
 
 ```bash
-./tools/export-review-bundle/review                 # 一键导出（推荐）
-pnpm run review:export                              # 等价的 pnpm 入口
-pnpm run review:export:staged                       # 只看已暂存的
-pnpm run review:export:since                        # 相对 main 的全部 diff
+pnpm packs:generate --filter content-factory   # 生成包独立 Prisma Client
+pnpm packs:build                               # 预编译 dist/runtime.mjs
+pnpm packs:sign                                # Ed25519 签名 manifest.sig.json
+pnpm -F @hermesclaw/web exec tsx scripts/pack-runtime-e2e.ts   # 包运行时 e2e（真实 PG）
 ```
 
-输出文件：
+- 安装：`POST /api/industry-packs`（支持 `Idempotency-Key`；`ORRIX_PACK_SIGNATURE_MODE=require` 时强制验签）
+- 调用：`/api/pack-runtime/<packId>/<operation>`（manifest `operations[]` 白名单）
+- 包内代码不能 import 底座内部实现：`pnpm check:pack-boundary`
+
+## 4. 仓库结构
 
 ```
-output/review-bundle/hermesclaw-review-diff-latest.md   ← 外部 AI 直接读这个
+apps/web/                 Next.js 应用（通用 Console + API + 服务集成层）
+packages/agent-os/        底座伞包：event-contracts / kernel / sdk / adapter / runtime-pool
+industry-packs/           行业包（foreign-trade / content-factory / industry-intelligence + 场景包）
+prisma/
+  schema.prisma           底座 schema（148 model）
+  migrations/             0001_orrix_os_init 基线
+  packs/*.prisma          各行业包独立 schema
+scripts/                  门禁/包工具/验收脚本
+docs/orrix/               ORRIX OS 文档（术语/部署/运维/安全/品牌）
 ```
 
-详细说明：[`tools/export-review-bundle/README.md`](./tools/export-review-bundle/README.md)
+## 5. 门禁（CI 必跑）
 
-> **Prisma Note**: `src/generated/` is auto-generated and not committed. Run `pnpm db:generate` after any `schema.prisma` change and restart the dev server.
->
-> **Prisma 注意**：`src/generated/` 为生成代码，不入库。改 `prisma/schema.prisma` 后，必须 `pnpm db:generate` 并重启 dev server。
-
-## Tech Stack / 技术栈
-
-Next.js 16 + React 19 + TypeScript 5 + Tailwind v4 + shadcn/ui (@base-ui) + Lucide + Zustand 5 + TanStack Query 5 + Framer Motion 12 + Recharts 3
-
----
-
-## Harness Self-Evolution Engine / Harness 自演化引擎
-
-HermesClaw's core differentiator: the system continuously evaluates its own performance and generates optimization proposals via AI, following a safe Canary deployment pipeline.
-
-HermesClaw 的核心差异化能力：系统持续评估自身运行表现，通过 AI 生成优化提案，遵循安全的 Canary 部署管线。
-
-### Architecture / 架构
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                    Harness Evaluation                      │
-│  runHarnessEvaluation() — DB signal collection + LLM      │
-│  ↓ EvaluationResult[]                                     │
-│  generateHarnessProposals() — write HarnessProposal to DB │
-└──────────────────────┬───────────────────────────────────┘
-                       │
-          ┌────────────▼────────────┐
-          │    Human Approval       │
-          │  approveHarnessProposal()│
-          │  riskLevel < high → active│
-          │  riskLevel ≥ high → canary│
-          └───────┬────────┬────────┘
-                  │        │
-         ┌────────▼──┐  ┌──▼─────────┐
-         │  Canary    │  │  Active    │
-         │  (24h)     │  │  (direct)  │
-         └──┬─────┬──┘  └────────────┘
-            │     │
-   ┌────────▼─┐ ┌─▼──────────┐
-   │ Promote  │ │ Rollback   │
-   │ → active │ │ → rolled-back│
-   └──────────┘ └────────────┘
+```bash
+pnpm check:boundaries              # 三域边界
+pnpm check:industry-agnostic       # 底座包行业无关性
+pnpm check:industry-agnostic:app   # 应用层（app/api + lib/server）行业无关性（strict 0 命中）
+pnpm check:base-standalone         # 底座独立打包
+pnpm check:pack-boundary           # 包边界（不得 import 底座内部）
+pnpm check:brand                   # 用户可见面品牌词泄漏
+pnpm packs:typecheck               # 包侧类型检查
+pnpm -F @orrix/agent-os test       # 契约/内核/SDK 全量
 ```
 
-### API Endpoints / API 端点
+## 6. 文档
 
-| Endpoint | Method | Description / 说明 |
-|----------|--------|-------------------|
-| `/api/harness/evaluate` | POST | Trigger evaluation + proposal generation / 触发评估+提案生成 |
-| `/api/harness/status` | GET | Get harness status and metrics / 获取 Harness 状态 |
-| `/api/harness/proposals` | GET | List proposals / 提案列表 |
-| `/api/harness/proposals/[id]/approve` | POST | Approve a proposal (→ canary or active) / 审批提案 |
-| `/api/harness/proposals/[id]/reject` | POST | Reject a proposal / 驳回提案 |
-| `/api/harness/proposals/[id]/rollback` | POST | Rollback an active/canary proposal / 回滚提案 |
-| `/api/harness/cron` | GET | Cron: auto promote/rollback canary proposals / 定时自动处理 canary |
+| 文档 | 说明 |
+|---|---|
+| [docs/orrix/README.md](docs/orrix/README.md) | ORRIX OS 文档索引 |
+| [docs/orrix/terminology.md](docs/orrix/terminology.md) | 术语表（三域/包/治理） |
+| [docs/orrix/deployment.md](docs/orrix/deployment.md) | 部署与配置（环境变量/数据库/包签名/网关） |
+| [docs/orrix/operations.md](docs/orrix/operations.md) | 运行手册（健康/回滚/故障排查） |
+| [docs/orrix/security.md](docs/orrix/security.md) | 安全模型（租户/审批/审计/供应链） |
+| [docs/orrix/brand/README.md](docs/orrix/brand/README.md) | 品牌与视觉资产 |
+| [docs/orrix/base-sync-protocol.md](docs/orrix/base-sync-protocol.md) | 双轨同步协议（生产 ↔ ORRIX，A/B/C 分类 + check:sync-log） |
+| [docs/orrix/integration-compat.md](docs/orrix/integration-compat.md) | 智慧大脑第三方集成兼容/稳定性规范 |
+| [docs/orrix/pack-catalog.md](docs/orrix/pack-catalog.md) | 能力包目录：官方插件功能/用法 + 行业包 GICS 分类 |
+| [docs/orrix/ui-standards.md](docs/orrix/ui-standards.md) | UI 版式规范（新页面必须对齐插件/行业包页面骨架） |
+| [SPEC.md](SPEC.md) | 产品与架构规格（唯一事实源） |
+| [docs/spec/b3-migration-matrix.md](docs/spec/b3-migration-matrix.md) | 迁移与门禁记录 |
 
-### Policy Matrix / 策略裁决矩阵
+## 7. 与发行版的关系（single base trunk）
 
-`checkPolicy()` enforces the automation level × risk level matrix:
+- **ORRIX OS**：本仓库 `orrix-os` 分支，只维护底座与官方包，不包含任何行业 UI/业务代码。
+- **发行版（如 HermesClaw 外贸版）**：消费同一底座版本 + 签名行业包 + 品牌/交付配置，**不 fork 底座**。
+- 底座升级与发行版对齐同一主干（`main`）；行业定制以插件包 / `DEFAULT_INDUSTRY_PACK_ID` / 品牌配置实现，不产生平行底座分支。
 
-`checkPolicy()` 按 自动化等级 × 风险等级 矩阵裁决：
+## License
 
-| riskLevel \ Level | L1 | L2 | L3 | L4 |
-|-------------------|----|----|----|----|
-| low | ✅ allowed | ✅ allowed | ✅ allowed | ⚠️ confirm |
-| medium | ✅ allowed | ⚠️ confirm | 🔒 approval | 🚫 blocked |
-| high | ⚠️ confirm | 🔒 approval | 🚫 blocked | 🚫 blocked |
-| critical | 🔒 approval | 🚫 blocked | 🚫 blocked | 🚫 blocked |
-
-- ✅ **allowed**: Execute directly / 直接执行
-- ⚠️ **confirm**: Requires human confirmation / 需人工确认
-- 🔒 **approval**: Requires explicit approval / 需显式审批
-- 🚫 **blocked**: Not permitted at current automation level / 超出当前自动化等级
-
-### Canary Configuration / Canary 配置
-
-Default canary settings (stored in `HarnessProposal.canaryConfig`):
-
-默认 canary 配置（存储在 `HarnessProposal.canaryConfig` 中）：
-
-```json
-{
-  "durationHours": 24,
-  "successThreshold": 0.95
-}
-```
-
-- **durationHours**: Observation window before promote/rollback decision / 晋级/回滚决策前的观察窗口
-- **successThreshold**: Minimum AgentLog success rate to promote / 晋级所需的最低成功率
-
-### Key Source Files / 关键源文件
-
-| File / 文件 | Role / 角色 |
-|-------------|------------|
-| `packages/hermes-kernel/src/harness/index.ts` | Evaluation engine: signal collection + LLM analysis / 评估引擎：信号采集+LLM分析 |
-| `packages/hermes-kernel/src/policy/index.ts` | Policy matrix: L1-L4 enforcement / 策略矩阵：L1-L4 裁决 |
-| `packages/hermes-kernel/src/handlers/harness-handler.ts` | Approve/reject/rollback/canary/promote handlers / 审批/驳回/回滚/canary/promote 处理 |
-| `apps/web/src/app/api/harness/cron/route.ts` | Vercel Cron: auto canary evaluation / Vercel 定时任务：自动 canary 评估 |
-| `apps/web/src/app/api/task/route.ts` | Task API with checkPolicy gate / Task API + checkPolicy 门禁 |
-
-### Audit Trail / 审计追踪
-
-All governance decisions (approve, reject, rollback, promote) automatically write to `AuditLog` with:
-
-所有治理决策（审批、驳回、回滚、晋级）自动写入 `AuditLog`，包含：
-
-- `action`: `proposal.approve` / `proposal.reject` / `proposal.rollback` / `proposal.promote`
-- `detail`: `{ before, after, ...metrics }` JSON
-- `actor`: User email or `cron` / `system`
-- `riskLevel`: Derived from proposal / 从提案派生
-
----
-
-## Directory Skeleton / 目录骨架
-
-```
-packages/
-  hermes-kernel/          # Hermes Control Kernel / 控制核
-    src/harness/          # Evaluation engine / 评估引擎
-    src/policy/           # Policy matrix / 策略矩阵
-    src/handlers/         # Business logic handlers / 业务逻辑处理器
-  event-contracts/        # Zod schemas & types / Zod 契约与类型
-  openclaw-adapter/       # OpenClaw execution runtime adapter / 执行运行时适配器
-  industry-pack-sdk/      # Industry pack loader / 行业包装载器
-apps/
-  web/                    # Next.js application / Next.js 应用
-    src/app/api/          # Route handlers / 路由处理器
-prisma/                   # Database schema & migrations / 数据库 schema 与迁移
-```
+企业私有化部署授权；商业条款由 ORRIX 与客户约定。

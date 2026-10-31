@@ -6,7 +6,7 @@
  * 2. P1-8 修复：依据最近 72h 的 MemoryAccessLog 真实聚合（hit=true / hit=false）
  *    计算记忆命中率，替代旧版基于 AgentLog.detail ILIKE 模糊匹配的估算；
  * 3. 估算系统通过记忆检索所节省的 Token 数量；
- * 4. 动态诊断当前的“知识缺口/盲区”（例如外贸航线、沙特关税等），如果用户已补充相关记忆则动态将其标记为已解决；
+ * 4. 动态诊断当前的“知识缺口/盲区”（例如通用业务航线、沙特关税等），如果用户已补充相关记忆则动态将其标记为已解决；
  * 5. 增强健壮性，引入 try...catch 防崩降级机制，并支持依赖注入以提高可测试性。
  */
 import { prisma } from "@/lib/prisma";
@@ -140,9 +140,9 @@ export async function getBrainStats(
     const defaultGaps = [
       {
         id: "gap-001",
-        description: "HS 编码对应的最新海关关税（沙特阿拉伯）",
+        description: "HS 编码对应的最新公开数据关税（沙特阿拉伯）",
         missingType: "long" as const,
-        suggestedAction: "补充沙特海关最新钢铁及铝制品关税税率 SOP 长期记忆",
+        suggestedAction: "补充沙特公开数据最新钢铁及铝制品关税税率 SOP 长期记忆",
         keywords: ["沙特", "关税"],
         detectedAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
       },
@@ -222,9 +222,9 @@ export async function getBrainStats(
       knowledgeGaps: [
         {
           id: "gap-001",
-          description: "HS 编码对应的最新海关关税（沙特阿拉伯）",
+          description: "HS 编码对应的最新公开数据关税（沙特阿拉伯）",
           missingType: "long" as const,
-          suggestedAction: "补充沙特海关最新钢铁及铝制品关税税率 SOP 长期记忆",
+          suggestedAction: "补充沙特公开数据最新钢铁及铝制品关税税率 SOP 长期记忆",
           detectedAt: new Date().toISOString(),
           resolved: false,
         },

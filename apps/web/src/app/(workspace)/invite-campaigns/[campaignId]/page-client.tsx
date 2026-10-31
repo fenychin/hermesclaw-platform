@@ -242,8 +242,10 @@ export default function CampaignDetailClient({
     queryFn: async () => {
       // P3-S1：详情页单 campaign 查询显式 revealEmail=true（后端对该批量明文读落访问审计）。
       // TokenRow 的「重置密码」急救通道需要明文 email 作为请求参数。
+      // includeArchived=true：详情页按 campaignId 精确取数，已归档邀约也必须可达，
+      // 否则列表默认过滤 archivedAt 后 find 落空 → 详情页永久转圈（2026-10-25 修复）。
       const res = await fetchWithWorkspace(
-        "/api/governance/invite-campaigns?revealEmail=true",
+        "/api/governance/invite-campaigns?revealEmail=true&includeArchived=true",
       );
       if (!res.ok) throw new Error("加载邀约详情失败");
       const json = await res.json();
@@ -298,7 +300,13 @@ export default function CampaignDetailClient({
   });
 
   async function handleRevoke() {
-    if (!confirm("确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。")) return;
+    // 2026-10-23 修复：EXPIRED 邀约允许「补刀关闭」—— sweep 仅标记过期不封账户，
+    // 管理员需通过关闭动作联动暂停仍活跃的测试账户（后端已解锁 EXPIRED 409 死锁）
+    const isExpired = detail?.campaign?.status === "EXPIRED";
+    const message = isExpired
+      ? "该邀约已过期。将联动暂停其下仍活跃的测试账户（撤销绑定、禁用账户、停止调度并取消进行中任务），此操作不可恢复。确定继续吗？"
+      : "确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。";
+    if (!confirm(message)) return;
     setRevoking(true);
     try {
       const res = await fetchWithWorkspace(`/api/governance/invite-campaigns/${campaignId}/revoke`, { method: "POST" });
@@ -334,17 +342,26 @@ export default function CampaignDetailClient({
           breadcrumb={[{ label: "邀约管理", href: "/invite-campaigns" }]}
           actions={
             <div className="flex items-center gap-2">
+              {(campaign.status === "ACTIVE" ||
+                campaign.status === "EXPIRED" ||
+                campaign.status === "CLOSED") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setExtendOpen(true)}
+                  className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+                  title={
+                    campaign.status === "ACTIVE"
+                      ? "延长有效期（单次最多 7 天，到期后自动关闭）"
+                      : "重新开启邀约并延期一周，到期后自动关闭；将联动恢复受邀用户的使用权（批量 resume + 历史用户补建绑定）"
+                  }
+                >
+                  <CalendarPlus className="size-3.5" />
+                  {campaign.status === "ACTIVE" ? "延长有效期" : "延期一周并重新开启"}
+                </Button>
+              )}
               {campaign.status === "ACTIVE" && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setExtendOpen(true)}
-                    className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
-                  >
-                    <CalendarPlus className="size-3.5" />
-                    延长有效期
-                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -389,16 +406,19 @@ export default function CampaignDetailClient({
                   </Button>
                 </>
               )}
-              {(campaign.status === "ACTIVE" || campaign.status === "PENDING_APPROVAL") && (
+              {(campaign.status === "ACTIVE" ||
+                campaign.status === "PENDING_APPROVAL" ||
+                campaign.status === "EXPIRED") && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleRevoke}
                   disabled={revoking}
+                  title={campaign.status === "EXPIRED" ? "已过期邀约：联动暂停仍活跃的测试账户" : undefined}
                   className="bg-card border-border h-9 text-xs flex items-center gap-1.5 text-destructive hover:text-destructive"
                 >
                   <Trash2 className="size-3.5" />
-                  {revoking ? "关闭中…" : "关闭邀约"}
+                  {revoking ? "关闭中…" : campaign.status === "EXPIRED" ? "关闭并暂停账户" : "关闭邀约"}
                 </Button>
               )}
               <Button
@@ -459,6 +479,7 @@ export default function CampaignDetailClient({
             <TabsTrigger value="onboarding">引导进度</TabsTrigger>
             <TabsTrigger value="budget">预算用量</TabsTrigger>
             <TabsTrigger value="accounts">账户用量</TabsTrigger>
+            <TabsTrigger value="usage-trail">使用轨迹</TabsTrigger>
             <TabsTrigger value="audit">审计记录</TabsTrigger>
           </TabsList>
 
@@ -490,17 +511,22 @@ export default function CampaignDetailClient({
             />
           </TabsContent>
 
+          <TabsContent value="usage-trail" className="space-y-4 mt-4">
+            <UsageTrailTab campaignId={campaignId} />
+          </TabsContent>
+
           <TabsContent value="audit" className="space-y-4 mt-4">
             <AuditTab campaignId={campaignId} />
           </TabsContent>
         </Tabs>
 
-        {/* 延长有效期弹窗 */}
+        {/* 延长有效期 / 重开弹窗 */}
         <ExtendDialog
           open={extendOpen}
           onOpenChange={setExtendOpen}
           campaignId={campaignId}
           currentExpiresAt={campaign.expiresAt}
+          mode={campaign.status === "ACTIVE" ? "extend" : "reopen"}
           onDone={() => refetchDetail()}
         />
 
@@ -1532,6 +1558,275 @@ function AccountUsageCard({
   );
 }
 
+// ─── 使用轨迹 Tab（2026-10-25）：使用时间 + 调用工具 + token 耗量 ─────────
+// 数据源全部真实落库：ModelUsageRecord（每次真实 LLM 调用）+ AuditLog
+// 执行类动作（connector.execute / model.route / task.dispatch）。
+// 仅管理员可见：页面级全局管理员重定向 + API requireGlobalAdmin。
+
+interface UsageTrailItem {
+  id: string;
+  time: string;
+  userId: string | null;
+  maskedEmail: string | null;
+  kind: "llm" | "tool";
+  model?: string;
+  toolAction?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  credits?: number;
+  latencyMs?: number | null;
+  description?: string | null;
+}
+
+interface UsageTrailResponse {
+  success: boolean;
+  windowDays: number;
+  bindings: Array<{
+    bindingId: string;
+    userId: string | null;
+    maskedEmail: string | null;
+    bindingStatus: string;
+    workspaceId: string;
+    boundAt: string;
+  }>;
+  timeline: UsageTrailItem[];
+  summary: {
+    totalTokens: number;
+    llmCalls: number;
+    toolCalls: number;
+    creditsUsed: number;
+    lastActiveAt: string | null;
+    byModel: Array<{ model: string; calls: number; totalTokens: number }>;
+    byUser: Array<{
+      userId: string;
+      maskedEmail: string;
+      bindingStatus: string;
+      llmCalls: number;
+      toolCalls: number;
+      totalTokens: number;
+      creditsUsed: number;
+      lastActiveAt: string | null;
+    }>;
+  };
+}
+
+const TRAIL_WINDOW_OPTIONS = [
+  { days: 7, label: "近 7 天" },
+  { days: 30, label: "近 30 天" },
+  { days: 90, label: "近 90 天" },
+];
+
+function UsageTrailTab({ campaignId }: { campaignId: string }) {
+  const [days, setDays] = useState(30);
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<UsageTrailResponse>({
+    queryKey: ["invite-campaign", campaignId, "usage-trail", days],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${campaignId}/usage-trail?days=${days}&limit=300`,
+      );
+      if (!res.ok) throw new Error("加载使用轨迹失败");
+      return res.json();
+    },
+    enabled: !!campaignId,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const summary = data?.summary;
+  const timeline = data?.timeline ?? [];
+  const bindings = data?.bindings ?? [];
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-base">用户使用轨迹</CardTitle>
+            <CardDescription>
+              受邀用户的真实使用时间、工具调用与 token 耗量（ModelUsageRecord + 执行类审计，仅管理员可见）
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            {TRAIL_WINDOW_OPTIONS.map((opt) => (
+              <Button
+                key={opt.days}
+                variant={days === opt.days ? "default" : "outline"}
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setDays(opt.days)}
+              >
+                {opt.label}
+              </Button>
+            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 text-xs"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={`size-3 ${isFetching ? "animate-spin" : ""}`} />
+              刷新
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {isError && (
+          <div className="rounded border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            使用轨迹加载失败，请刷新重试。
+          </div>
+        )}
+
+        {/* 汇总卡片 */}
+        {summary && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <TrailSummaryCard label="token 总耗量" value={summary.totalTokens.toLocaleString()} />
+            <TrailSummaryCard label="LLM 调用" value={`${summary.llmCalls} 次`} />
+            <TrailSummaryCard label="工具调用" value={`${summary.toolCalls} 次`} />
+            <TrailSummaryCard
+              label="最近活跃"
+              value={
+                summary.lastActiveAt
+                  ? new Date(summary.lastActiveAt).toLocaleString("zh-CN", { hour12: false })
+                  : "—"
+              }
+            />
+          </div>
+        )}
+
+        {/* 按模型分布 */}
+        {summary && summary.byModel.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {summary.byModel.slice(0, 8).map((m) => (
+              <Badge key={m.model} variant="outline" className="font-mono text-[11px]">
+                {m.model} · {m.totalTokens.toLocaleString()} tok / {m.calls} 次
+              </Badge>
+            ))}
+          </div>
+        )}
+
+        {/* 按用户汇总 */}
+        {summary && summary.byUser.length > 0 && (
+          <div className="border border-border rounded-lg overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="px-3 py-2 text-left font-medium">用户</th>
+                  <th className="px-3 py-2 text-left font-medium">绑定状态</th>
+                  <th className="px-3 py-2 text-right font-medium">LLM 调用</th>
+                  <th className="px-3 py-2 text-right font-medium">工具调用</th>
+                  <th className="px-3 py-2 text-right font-medium">token</th>
+                  <th className="px-3 py-2 text-right font-medium">积分</th>
+                  <th className="px-3 py-2 text-left font-medium">最近活跃</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {summary.byUser.map((u) => (
+                  <tr key={u.userId} className="hover:bg-accent/30">
+                    <td className="px-3 py-2 font-mono">{u.maskedEmail}</td>
+                    <td className="px-3 py-2">
+                      <Badge variant={u.bindingStatus === "ACTIVE" ? "default" : "destructive"}>
+                        {u.bindingStatus === "ACTIVE" ? "活跃" : "已暂停"}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2 text-right">{u.llmCalls}</td>
+                    <td className="px-3 py-2 text-right">{u.toolCalls}</td>
+                    <td className="px-3 py-2 text-right font-mono">{u.totalTokens.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right font-mono">{u.creditsUsed}</td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleString("zh-CN", { hour12: false }) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 明细时间线 */}
+        {bindings.length === 0 ? (
+          <div className="text-sm text-muted-foreground">
+            暂无可归因的受邀用户 —— 该活动下没有账户绑定（历史活动需先「延期一周并重新开启」以补建绑定，之后的用量才会纳入轨迹）。
+          </div>
+        ) : timeline.length === 0 ? (
+          <div className="text-sm text-muted-foreground">
+            该时间窗口内暂无使用记录（受邀用户在此活动下尚未产生模型调用或工具执行）。
+          </div>
+        ) : (
+          <div className="border border-border rounded-lg overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="px-3 py-2 text-left font-medium">使用时间</th>
+                  <th className="px-3 py-2 text-left font-medium">用户</th>
+                  <th className="px-3 py-2 text-left font-medium">类型</th>
+                  <th className="px-3 py-2 text-left font-medium">模型 / 工具</th>
+                  <th className="px-3 py-2 text-right font-medium">输入 tok</th>
+                  <th className="px-3 py-2 text-right font-medium">输出 tok</th>
+                  <th className="px-3 py-2 text-right font-medium">积分</th>
+                  <th className="px-3 py-2 text-right font-medium">耗时</th>
+                  <th className="px-3 py-2 text-left font-medium">说明</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {timeline.map((item) => (
+                  <tr key={`${item.kind}-${item.id}`} className="hover:bg-accent/30">
+                    <td className="px-3 py-2 font-mono whitespace-nowrap">
+                      {new Date(item.time).toLocaleString("zh-CN", { hour12: false })}
+                    </td>
+                    <td className="px-3 py-2 font-mono">{item.maskedEmail ?? item.userId?.slice(0, 12) ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      <Badge
+                        variant="outline"
+                        className={item.kind === "llm" ? "bg-info/10 text-info" : "bg-warning/10 text-warning"}
+                      >
+                        {item.kind === "llm" ? "模型调用" : "工具调用"}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2 font-mono">{item.kind === "llm" ? item.model : item.toolAction}</td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      {item.kind === "llm" ? (item.inputTokens ?? 0).toLocaleString() : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      {item.kind === "llm" ? (item.outputTokens ?? 0).toLocaleString() : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      {item.kind === "llm" ? (item.credits ?? 0) : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      {item.kind === "llm" && item.latencyMs != null ? `${(item.latencyMs / 1000).toFixed(1)}s` : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground max-w-[240px] truncate" title={item.description ?? undefined}>
+                      {item.description ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TrailSummaryCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="border border-border rounded-lg bg-card p-3">
+      <p className="text-muted-foreground text-[11px]">{label}</p>
+      <p className="text-foreground text-lg font-semibold mt-0.5 truncate">{value}</p>
+    </div>
+  );
+}
+
 function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
   const { data, isLoading } = useQuery<{
     policy: {
@@ -1758,18 +2053,24 @@ function ExtendDialog({
   onOpenChange,
   campaignId,
   currentExpiresAt,
+  mode,
   onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   campaignId: string;
   currentExpiresAt: string;
+  /** extend = ACTIVE 纯延期；reopen = EXPIRED/CLOSED 重开（联动恢复使用权） */
+  mode: "extend" | "reopen";
   onDone: () => void;
 }) {
-  const [extendDays, setExtendDays] = useState("30");
+  const isReopen = mode === "reopen";
+  const [extendDays, setExtendDays] = useState("7");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const newExpiry = new Date(currentExpiresAt);
+  // 预览基准：ACTIVE 以现过期时间为基准；重开（原过期时间已过去）以当前时间为基准
+  const previewBase = new Date(currentExpiresAt) > new Date() ? new Date(currentExpiresAt) : new Date();
+  const newExpiry = previewBase;
   newExpiry.setDate(newExpiry.getDate() + parseInt(extendDays || "0", 10));
 
   async function handleSubmit() {
@@ -1779,11 +2080,27 @@ function ExtendDialog({
       const res = await fetchWithWorkspace(`/api/governance/invite-campaigns/${campaignId}/extend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ extendDays: parseInt(extendDays || "0", 10) }),
+        body: JSON.stringify({
+          extendDays: parseInt(extendDays || "0", 10),
+          // 重开为高风险动作（恢复受邀用户使用权）必须显式确认；
+          // 纯延期在 L3 工作区同样需要
+          confirm: true,
+        }),
       });
       if (!res.ok) {
         const j = await res.json();
         throw new Error(j.message || "延长有效期失败");
+      }
+      const json = await res.json();
+      if (isReopen) {
+        toast.success(
+          `邀约已重新开启，延期至 ${new Date(json.newExpiresAt).toLocaleDateString("zh-CN")}`,
+          {
+            description: `已恢复绑定 ${json.resumedBindings ?? 0} 个，为历史兑换用户补建绑定 ${json.provisionedBindings ?? 0} 个`,
+          },
+        );
+      } else {
+        toast.success(`有效期已延长至 ${new Date(json.newExpiresAt).toLocaleDateString("zh-CN")}`);
       }
       onDone();
       onOpenChange(false);
@@ -1798,24 +2115,26 @@ function ExtendDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>延长有效期</DialogTitle>
+          <DialogTitle>{isReopen ? "延期一周并重新开启" : "延长有效期"}</DialogTitle>
           <DialogDescription>
-            当前过期：{new Date(currentExpiresAt).toLocaleDateString("zh-CN")}
+            {isReopen
+              ? `该邀约已${currentExpiresAt < new Date().toISOString() ? "过期" : "关闭"}。重新开启将恢复受邀用户的使用权（联动批量 resume + 历史用户补建绑定），单次最多延期 7 天，到期后由系统自动关闭以节约 token 成本。`
+              : "当前过期：" + new Date(currentExpiresAt).toLocaleDateString("zh-CN")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div>
-            <Label className="mb-1 block">延长天数</Label>
+            <Label className="mb-1 block">延长天数（最多 7 天）</Label>
             <Input
               type="number"
               value={extendDays}
               onChange={(e) => setExtendDays(e.target.value)}
               min="1"
-              max="365"
+              max="7"
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            新过期时间：{newExpiry.toLocaleDateString("zh-CN")}
+            新过期时间：{newExpiry.toLocaleDateString("zh-CN")}（到期后系统自动关闭）
           </p>
           {error && (
             <div className="rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">

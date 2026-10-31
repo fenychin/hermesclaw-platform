@@ -14,14 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model CreativeBrief
- * 内容工厂 v2 · M2-B 创意简报：策略编排输出的结构化创意角度草案（3 草案/人工裁决）。
- * 数据规则：策略输出 9 要素平铺（hook/keyMessage/proof/cta/channelSpec/riskNotes/
- * templateId + strategyOutput 快照含内容目标/目标受众/推荐模板/热点参考摘要）；
- * 追溯链四版本快照（inputProductVersion/inputBrandKitVersion/templateVersion/
- * strategyProviderVersion）为 GenerationReceipt（P5）的前置；合规链：生成必过
- * checkBrandCompliance，命中禁用词重试一次，仍命中则 status=failed（留痕 + 审计）。
- * status 语义：draft（草案）/ approved（人工保留）/ rejected（人工驳回）/
- * failed（合规拦截）——小写对齐审批 decide 语义。
+ * 
  */
 export type CreativeBriefModel = runtime.Types.Result.DefaultSelection<Prisma.$CreativeBriefPayload>
 

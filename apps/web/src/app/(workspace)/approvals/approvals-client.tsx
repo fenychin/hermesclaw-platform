@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, startTransition } from "react";
+import { useState, useEffect, useCallback, startTransition, Fragment } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +23,8 @@ import {
   ExternalLink,
   Activity,
   Undo2,
+  ShieldAlert,
+  ListChecks,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -32,6 +34,8 @@ import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/
 import type { HarnessProposal } from "@orrix/agent-os/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint, ApprovalChecklistItem } from "./page";
+import { classifyCheckpoint } from "@/lib/approvals/classify";
+import { sanitizeReturnTo } from "@/lib/approvals/deep-link";
 import {
   PolicySnapshotVersion,
   AuditTraceId,
@@ -56,6 +60,10 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
   // v3.44.10-dev 上线闭环：URL ?checkpoint=xxx → 自动切到 checkpoints 列表 + 展开高亮该条
   const checkpointParam = searchParams?.get("checkpoint") ?? null;
+  // 2026-10-17 审批流简化：?taskId= 按工作流任务过滤（项目看板卡片入口）；
+  // ?returnTo= 决策完成后回流来源页（白名单校验，仅站内相对路径）
+  const taskIdParam = searchParams?.get("taskId") ?? null;
+  const returnToParam = searchParams?.get("returnTo") ?? null;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeRejectId, setActiveRejectId] = useState<string | null>(null);
@@ -197,6 +205,70 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     { id: string; decision: "approved" | "rejected" | "changes_requested"; comment: string } | null
   >(null);
 
+  // ══ 2026-10-17 审批流简化：分级 + 次要级批量批准 ══════════════════════
+  // 分级（重要/次要）纯函数单一事实源；批量仅限 standard 级 pending（服务端同门禁）
+  const [batchSelected, setBatchSelected] = useState<Set<string>>(new Set());
+  const [batchRunning, setBatchRunning] = useState(false);
+
+  /** 当前列表（含 taskId 深链过滤） */
+  const visibleCheckpoints = taskIdParam
+    ? checkpoints.filter((cp) => cp.taskId === taskIdParam)
+    : checkpoints;
+  const criticalCheckpoints = visibleCheckpoints.filter(
+    (cp) => classifyCheckpoint(cp) === "critical-gate",
+  );
+  const standardCheckpoints = visibleCheckpoints.filter(
+    (cp) => classifyCheckpoint(cp) === "standard",
+  );
+  /** 次要级 pending（批量可选范围） */
+  const standardPendingIds = standardCheckpoints
+    .filter((cp) => cp.status === "pending")
+    .map((cp) => cp.checkpointId);
+
+  const toggleBatchSelect = (checkpointId: string) => {
+    setBatchSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(checkpointId)) next.delete(checkpointId);
+      else next.add(checkpointId);
+      return next;
+    });
+  };
+
+  /**
+   * 批量批准次要级 pending：前端只放行 standard + pending，
+   * 服务端 /api/approvals/batch-decide 再逐条校验分级与状态（双保险）。
+   */
+  const handleBatchApprove = async (ids: string[]) => {
+    if (ids.length === 0 || batchRunning) return;
+    const confirmed = window.confirm(
+      `批量批准 ${ids.length} 项次要审批？\n\n` +
+      `仅包含 medium/low 配置类工单；每项独立走审批状态机并写入审计。\n` +
+      `高危/重要级审批不在此通道，需单条处理。`,
+    );
+    if (!confirmed) return;
+    setBatchRunning(true);
+    const toastId = toast.loading(`正在批量批准 ${ids.length} 项次要审批…`);
+    try {
+      const result = await apiClient.batchDecideApprovals(ids, "approved", true);
+      const okCount = result.results.filter((r: { ok: boolean }) => r.ok).length;
+      const failCount = result.results.length - okCount;
+      if (failCount === 0) {
+        toast.success(`已批量批准 ${okCount} 项次要审批`, { id: toastId });
+      } else {
+        toast.warning(`批量批准完成：${okCount} 成功 / ${failCount} 失败（可刷新后单条处理）`, { id: toastId, duration: 8000 });
+      }
+      setBatchSelected(new Set());
+      queryClient.invalidateQueries({ queryKey: ["agent"] });
+      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+      fetchCheckpoints(checkpointFilter, true);
+    } catch (err) {
+      toast.error(err instanceof Error ? `批量批准失败：${err.message}` : "批量批准失败", { id: toastId });
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+  // ═════════════════════════════════════════════════════════════════════
+
   // 决策审批接口对接与乐观更新
   const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected" | "changes_requested", comment?: string, confirm = false) => {
     // v3.44.x L4_FORBIDDEN 复盘修复 ❷：L4 前置拦截(参考 approvals-detail-client.tsx:137-148)
@@ -237,8 +309,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
     const originalCheckpoints = [...checkpoints];
 
+    // 乐观更新状态（兼容服务端初次注入的 cuid 行与 API 刷新后的 acp 行）
     setCheckpoints((prev) =>
-      prev.map((cp) => (cp.id === id ? { ...cp, status: decision } : cp))
+      prev.map((cp) => (cp.checkpointId === id || cp.id === id ? { ...cp, status: decision } : cp))
     );
 
     try {
@@ -262,8 +335,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       queryClient.invalidateQueries({ queryKey: ["agent"] });
       queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
 
-      // v3.44.10-dev 上线闭环：批准后回跳到来源页面（connector 激活自动恢复链路）
-      // —— 仅当 URL 携带 checkpoint 参数（即来自 brain/connectors 审批引导）时回跳
+      // v3.44.10-dev 上线闭环 + 2026-10-17 通用回流：批准后回跳来源页
+      // 优先级：connector 自动激活链路（保持既有闭环）> returnTo 通用回流 > 停留刷新
+      const safeReturn = sanitizeReturnTo(returnToParam);
       if (decision === "approved" && checkpointParam) {
         // 找到原始 checkpoint，从 inputSnapshot 提取 connectorId
         const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
@@ -275,6 +349,11 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           router.push(`/brain/connectors?approved=${encodeURIComponent(checkpointParam)}&connector=${encodeURIComponent(connectorId)}`);
           return;
         }
+      }
+      // 通用回流：深链带来的 returnTo（批准/拒绝均回流，changes_requested 留在审批中心处理上下文）
+      if (safeReturn && (decision === "approved" || decision === "rejected")) {
+        router.push(safeReturn);
+        return;
       }
 
       fetchCheckpoints(checkpointFilter, true);
@@ -661,6 +740,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
               </button>
             </div>
 
+            {/* 2026-10-17：taskId 深链过滤提示（项目看板卡片入口），可一键清除 */}
+            {taskIdParam && (
+              <div className="flex items-center gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 mt-3">
+                <span className="text-[11px] text-brand truncate">
+                  按工作流任务过滤中：{taskIdParam}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => router.replace("/approvals")}
+                  className="ml-auto text-[11px] text-muted-foreground hover:text-foreground shrink-0"
+                >
+                  清除过滤
+                </button>
+              </div>
+            )}
+
             {/* Checkpoints 内容区域 */}
             {isCheckpointsLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -680,7 +775,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                   <RefreshCw className="size-3.5" /> 点击重试
                 </button>
               </div>
-            ) : checkpoints.length === 0 ? (
+            ) : visibleCheckpoints.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-lg bg-card/10 text-center">
                 <ClipboardCheck className="size-10 text-muted-foreground opacity-50 mb-3" />
                 <h3 className="text-sm font-semibold text-foreground">
@@ -693,7 +788,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4">
-                {checkpoints.map((cp) => {
+                {/* 2026-10-17 分级分组：重要审批（高危/L4/治理提案）置顶单条处理，
+                    次要审批（medium/low 配置类）支持勾选批量批准 */}
+                {[...criticalCheckpoints, ...standardCheckpoints].map((cp, groupIndex) => {
                   const isPending = cp.status === "pending";
                   const isExpired = cp.status === "expired";
                   const isApproved = cp.status === "approved";
@@ -703,7 +800,13 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                   const isPublishReview = cp.checkpointId.startsWith("acp-publish-");
                   const isUrgent = cp.remainingMs < 7200000;
 
-                  const isExpanded = expandedId === cp.id;
+                  // 深链定位修复：expandedId 统一按 checkpointId 匹配（与 ?checkpoint= 参数同源）
+                  const isExpanded = expandedId === cp.checkpointId;
+                  // 分组头：重要组首项 / 次要组首项时渲染分隔行（次要组头带批量工具条）
+                  const tier = classifyCheckpoint(cp);
+                  const showCriticalHeader = groupIndex === 0 && tier === "critical-gate";
+                  const showStandardHeader =
+                    tier === "standard" && groupIndex === criticalCheckpoints.length;
 
                   // 角色过滤决策机制（统一转换为大写比较，防止大小写不一致）
                   const userRole = currentUser.role.toUpperCase();
@@ -712,8 +815,65 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                   const isMyRequest = cp.requestedBy === currentUser.id || cp.requestedBy === currentUser.email;
 
                   return (
-                    <div 
-                      key={cp.id}
+                    <Fragment key={cp.checkpointId}>
+                    {showCriticalHeader && (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-danger/25 pb-2">
+                        <ShieldAlert className="size-4 text-danger shrink-0" />
+                        <span className="text-xs font-bold text-danger">重要审批 · 单条处理</span>
+                        <span className="text-[10px] text-muted-foreground">高危 / L4 / 治理提案 —— 保持强制审批与二次确认，不可批量</span>
+                        <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{criticalCheckpoints.length} 项</span>
+                      </div>
+                    )}
+                    {showStandardHeader && (
+                      <div className="border-b border-border pb-2 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ListChecks className="size-4 text-primary shrink-0" />
+                          <span className="text-xs font-bold text-foreground">次要审批 · 可批量</span>
+                          <span className="text-[10px] text-muted-foreground">medium/low 配置类工单，逐项独立走审批状态机与审计</span>
+                          <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
+                            {standardPendingIds.length} 项待批 / 共 {standardCheckpoints.length} 项
+                          </span>
+                        </div>
+                        {standardPendingIds.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBatchSelected((prev) =>
+                                  prev.size === standardPendingIds.length
+                                    ? new Set()
+                                    : new Set(standardPendingIds),
+                                )
+                              }
+                              className="text-[11px] text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-accent/40 transition-colors"
+                            >
+                              {batchSelected.size === standardPendingIds.length && batchSelected.size > 0
+                                ? "清除全选"
+                                : "全选待批"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleBatchApprove([...batchSelected])}
+                              disabled={batchSelected.size === 0 || batchRunning}
+                              className="text-[11px] font-semibold bg-primary text-primary-foreground rounded-md px-3 py-1.5 hover:bg-primary/90 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                            >
+                              {batchRunning ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                              批准所选（{batchSelected.size}）
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleBatchApprove(standardPendingIds)}
+                              disabled={batchRunning}
+                              className="text-[11px] font-medium border border-border text-foreground rounded-md px-3 py-1.5 hover:border-primary/40 transition-colors disabled:opacity-50"
+                            >
+                              一键批准全部（{standardPendingIds.length}）
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div
+                      id={`checkpoint-${cp.checkpointId}`}
                       className={cn(
                         "bg-card border border-border rounded-lg p-5 overflow-hidden",
                         "hover:border-primary/20 transition-all flex flex-col justify-between space-y-4",
@@ -721,12 +881,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                       )}
                     >
                       <div className="space-y-4 min-w-0">
-                        {/* 顶部标题与 Badges */}
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs font-mono font-bold text-muted-foreground select-all break-all">
-                              {cp.checkpointId}
-                            </span>
+                      {/* 顶部标题与 Badges */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {/* 次要级 pending：批量勾选（点击不触发卡片交互） */}
+                          {tier === "standard" && isPending && (
+                            <input
+                              type="checkbox"
+                              checked={batchSelected.has(cp.checkpointId)}
+                              onChange={() => toggleBatchSelect(cp.checkpointId)}
+                              className="size-4 shrink-0 accent-primary cursor-pointer"
+                              title="勾选加入批量批准"
+                            />
+                          )}
+                          <span className="text-xs font-mono font-bold text-muted-foreground select-all break-all">
+                            {cp.checkpointId}
+                          </span>
                             {isPending && (
                               <div className={cn(
                                 "flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] font-semibold",
@@ -795,7 +965,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                       <div className="border-t border-border/40 pt-3">
                         <div className="flex items-center justify-between flex-wrap gap-3">
                           <button
-                            onClick={() => setExpandedId(isExpanded ? null : cp.id)}
+                            onClick={() => setExpandedId(isExpanded ? null : cp.checkpointId)}
                             className="text-xs font-medium text-muted-foreground hover:text-foreground flex items-center gap-1.5 p-1 rounded-lg transition-colors"
                           >
                             {isExpanded ? (
@@ -1065,19 +1235,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                               </div>
                             )}
 
-                            {/* M4：发布审核工单关联发布任务跳转 */}
-                            {isPublishReview && typeof cp.inputSnapshot?.publishTaskId === "string" && (
-                              <div className="flex flex-wrap items-center gap-2 bg-card rounded-lg border border-border/40 p-2.5">
-                                <span className="text-hint text-[11px]">关联发布任务：</span>
-                                <Link
-                                  href={`/growth/publishing?taskId=${encodeURIComponent(cp.inputSnapshot.publishTaskId)}`}
-                                  className="text-primary hover:text-primary/80 font-mono text-[11px] font-semibold flex items-center gap-1 transition-colors hover:underline break-all"
-                                >
-                                  {cp.inputSnapshot.publishTaskId} <ExternalLink className="size-3 shrink-0" />
-                                </Link>
-                              </div>
-                            )}
-
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-t border-border/30 pt-3 text-[11px]">
                               <div>
                                 <span className="text-hint">失效时间：</span>
@@ -1099,6 +1256,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                         )}
                       </div>
                     </div>
+                    </Fragment>
                   );
                 })}
               </div>

@@ -110,7 +110,7 @@ const AUTOMATION_TO_RISK: Record<string, "low" | "medium" | "high" | "critical">
 export function assertCapabilityIdFormat(capabilityId: string): void {
   if (!/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}$/.test(capabilityId)) {
     throw new CapabilityContractError(
-      `capabilityId 必须为全小写点分三段命名（如 trade.quote.generate），收到: ${capabilityId}`,
+      `capabilityId 必须为全小写点分三段命名（如 domain.action.verb），收到: ${capabilityId}`,
       "CAPABILITY_ID_FORMAT_INVALID",
     )
   }

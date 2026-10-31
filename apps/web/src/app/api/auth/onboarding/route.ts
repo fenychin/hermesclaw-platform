@@ -4,14 +4,11 @@ import { auth } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import { SYSTEM_WORKSPACE_ID } from "@/lib/server/system-workspace";
-import { installPack } from "@/lib/server/industry-pack-loader";
-import { compilePackManifest } from "@orrix/agent-os/sdk";
 import { z } from "zod";
 
 const onboardingSchema = z.object({
   name: z.string().min(1, "姓名/昵称不能为空").max(50, "姓名过长"),
   workspaceName: z.string().min(1, "工作空间名称不能为空").max(100, "工作空间名称过长"),
-  industry: z.enum(["foreign-trade", "general"]),
 });
 
 export async function POST(req: NextRequest) {
@@ -37,7 +34,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
-    const { name, workspaceName, industry } = validation.data;
+    const { name, workspaceName } = validation.data;
 
     // 4. 确认用户是否存在
     const user = await prisma.user.findUnique({
@@ -64,7 +61,7 @@ export async function POST(req: NextRequest) {
       action: "user.onboarding.completed",
       targetType: "user",
       targetId: userId,
-      detail: `用户完成新手引导，正在初始化首个工作空间: "${workspaceName}"，选择行业: ${industry}`,
+      detail: `用户完成新手引导，正在初始化首个工作空间: "${workspaceName}"`,
       workspaceId: SYSTEM_WORKSPACE_ID, // 平台级引导审计：此时用户个人沙箱尚未创建
       riskLevel: "low",
     });
@@ -86,7 +83,7 @@ export async function POST(req: NextRequest) {
           status: "active",
           settings: {
             create: {
-              defaultModel: "deepseek-v4-flash-vision-exp",
+              defaultModel: "deepseek-flash",
               taskProviderMap: "{}",
               workflowEngine: "local",
               evalWindowHours: 24,
@@ -104,22 +101,11 @@ export async function POST(req: NextRequest) {
       return ws;
     });
 
-    // 7. 如果用户选择的是外贸行业包，后台静默自动安装
-    if (industry === "foreign-trade") {
-      try {
-        const manifest = compilePackManifest("foreign-trade");
-        await installPack(manifest, workspace.id, userId);
-      } catch (packErr) {
-        console.error("Failed to auto-install foreign-trade pack during onboarding:", packErr);
-        // 静默安装失败不应阻断 onboarding 引导主链路的成功返回
-      }
-    }
-
     // 8. 更新审计日志状态为成功，并记录新创建的工作空间 ID
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "success",
-      detail: `成功为用户 ${userId} 初始化工作空间 ${workspace.id} 并赋予 OWNER 权限（已预装并启用 ${industry === "foreign-trade" ? "外贸行业包" : "通用模版"}）`,
+      detail: `成功为用户 ${userId} 初始化工作空间 ${workspace.id} 并赋予 OWNER 权限（可按需在设置中安装行业包）`,
       workspaceId: workspace.id, // 将审计日志移至新工作空间归口
     });
 

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import CampaignDetailClient from "./page-client";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * Campaign Detail 页面（Stage 1 P1）
@@ -22,7 +23,7 @@ export default async function CampaignDetailPage({
 }: {
   params: Promise<{ campaignId: string }>;
 }) {
-  const session = await auth();
+  const session = await safeAuth();
   if (!session?.user?.id) {
     redirect("/login");
   }

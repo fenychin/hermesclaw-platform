@@ -93,6 +93,29 @@ export type ProjectSkillBinding = Prisma.ProjectSkillBindingModel
  */
 export type ProjectPriorityLink = Prisma.ProjectPriorityLinkModel
 /**
+ * Model ProjectMember
+ * 项目空间成员（2026-10-15 项目多用户协作）
+ * —— 统一承载真人用户（memberType=USER）与智能体（memberType=AGENT）两类参与者。
+ * —— 数据隔离红线：普通 MEMBER/VIEWER 仅可见自己被拉入的项目；workspace ADMIN/OWNER 豁免。
+ * —— role 语义：OWNER=群主（成员增删 + 任务指派 + 讨论熔断），MEMBER=可协作，VIEWER=只读。
+ * —— 移除策略：物理删除 + 审计留痕（对齐 workspace-member-service 范式，审计日志为唯一追溯源）。
+ */
+export type ProjectMember = Prisma.ProjectMemberModel
+/**
+ * Model ProjectDiscussionSession
+ * 项目讨论会话（2026-10-15 多 Agent 群聊讨论 + 死亡螺旋防护）
+ * —— 仅真人可发起；同一项目同时仅允许一个 running 会话（partial unique index 由 migration 创建）。
+ * —— 发言记录复用 AgentMessage 表（契约已支持 broadcast + human 角色），本表为调度与收敛状态机。
+ */
+export type ProjectDiscussionSession = Prisma.ProjectDiscussionSessionModel
+/**
+ * Model ChatSwarmRun
+ * 聊天蜂群执行（2026-10-16 ruflo 蜂群融合 /workspace/chat：任务式蜂群）
+ * —— Queen 分解 → 多 Agent 并行子任务 → 融合报告 → 共识投票（十道闸同讨论引擎）
+ * —— workspace 级（不绑项目）；发言/报告/投票以多发送者消息落入 conversation 供复盘
+ */
+export type ChatSwarmRun = Prisma.ChatSwarmRunModel
+/**
  * Model Memory
  * 
  */
@@ -167,26 +190,6 @@ export type ExecutionProposalEvent = Prisma.ExecutionProposalEventModel
  * 
  */
 export type ExecutionProposalEvidenceLink = Prisma.ExecutionProposalEvidenceLinkModel
-/**
- * Model Inquiry
- * 
- */
-export type Inquiry = Prisma.InquiryModel
-/**
- * Model MarketIntelligence
- * 
- */
-export type MarketIntelligence = Prisma.MarketIntelligenceModel
-/**
- * Model ExchangeRate
- * 
- */
-export type ExchangeRate = Prisma.ExchangeRateModel
-/**
- * Model Quotation
- * 
- */
-export type Quotation = Prisma.QuotationModel
 /**
  * Model EvolutionLog
  * 
@@ -741,139 +744,32 @@ export type KnowledgeQuery = Prisma.KnowledgeQueryModel
  */
 export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
 /**
- * Model IcpProfile
+ * Model KnowledgeDomain
  * 
  */
-export type IcpProfile = Prisma.IcpProfileModel
+export type KnowledgeDomain = Prisma.KnowledgeDomainModel
 /**
- * Model ComplianceProfile
- * 
- */
-export type ComplianceProfile = Prisma.ComplianceProfileModel
-/**
- * Model SequenceTemplate
- * 
- */
-export type SequenceTemplate = Prisma.SequenceTemplateModel
-/**
- * Model Prospect
- * 
- */
-export type Prospect = Prisma.ProspectModel
-/**
- * Model ProspectAssessment
- * 
- */
-export type ProspectAssessment = Prisma.ProspectAssessmentModel
-/**
- * Model OutreachDraft
- * 
- */
-export type OutreachDraft = Prisma.OutreachDraftModel
-/**
- * Model PersonaProfile
- * 
- */
-export type PersonaProfile = Prisma.PersonaProfileModel
-/**
- * Model VoiceProfile
- * 
- */
-export type VoiceProfile = Prisma.VoiceProfileModel
-/**
- * Model BrandKit
- * 
- */
-export type BrandKit = Prisma.BrandKitModel
-/**
- * Model Product
+ * Model IndustryPack
  * 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
  * 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。
  * 与 ProductSnapshot 职责区分：ProductSnapshot 是 workflow 运行时的商品页证据快照；
  * Product 是可复用的商品主数据（卖点/目标用户/CTA），供 P3+ 内容生成链路引用。
- */
-export type Product = Prisma.ProductModel
-/**
- * Model Asset
  * 内容工厂 v2 · M1 素材资产：文件元信息 + 授权状态硬门禁。
  * 数据规则：未声明授权（licenseStatus=undecided/rejected）的素材不可用于
  * 生产任务——service 层 assertAssetUsable() 硬门禁（P4/P5 校验链输入）。
  * 存储复用 lib/server/growth/media-storage（local/oss 可插拔），本模型只存元信息。
- */
-export type Asset = Prisma.AssetModel
-/**
- * Model IndustryPack
  * 内容工厂 v2 · M2-A 行业工作流包：模板合同的行业归属容器。
  * 数据规则：MVP 内置两个系统 Pack（foreign-trade-growth / ecommerce-performance），
  * code 唯一且不可变；Pack 受 CreativeTemplate FK RESTRICT 保护，不提供删除入口。
  */
 export type IndustryPack = Prisma.IndustryPackModel
 /**
- * Model CreativeTemplate
- * 内容工厂 v2 · M2-A 创意模板：从「视觉封面」升级为「可执行创意合同」。
- * 数据规则：requiredSlots/optionalSlots/outputContract/policy 为结构化 JSON 合同，
- * 入库前经 template-contract.ts Zod 校验（非法拒绝入库，不允许自由文本 Prompt）；
- * policy 三基线强制：版权声明 / 品牌露出规则 / human_review_required=true；
- * 状态机 draft -> published -> archived，published 后内容不可修改。
- */
-export type CreativeTemplate = Prisma.CreativeTemplateModel
-/**
- * Model Campaign
- * 内容工厂 v2 · M2-B 内容战役：从「一个商品」到「可审核内容战役」的容器。
- * 数据规则：brandKitId/industryPackId 必填（DB 层 FK RESTRICT）；productIds 为
- * JSON string[]（一个或多个 Product，服务层校验存在且未归档，无 FK 与 channels
- * 词表 JSON 风格对齐）；businessGoal 四值白名单由服务层校验；status 走 9 态状态机，
- * 服务层 assertTransition 是唯一写入口（前端只读，R1）。
- */
-export type Campaign = Prisma.CampaignModel
-/**
- * Model CreativeBrief
- * 内容工厂 v2 · M2-B 创意简报：策略编排输出的结构化创意角度草案（3 草案/人工裁决）。
- * 数据规则：策略输出 9 要素平铺（hook/keyMessage/proof/cta/channelSpec/riskNotes/
- * templateId + strategyOutput 快照含内容目标/目标受众/推荐模板/热点参考摘要）；
- * 追溯链四版本快照（inputProductVersion/inputBrandKitVersion/templateVersion/
- * strategyProviderVersion）为 GenerationReceipt（P5）的前置；合规链：生成必过
- * checkBrandCompliance，命中禁用词重试一次，仍命中则 status=failed（留痕 + 审计）。
- * status 语义：draft（草案）/ approved（人工保留）/ rejected（人工驳回）/
- * failed（合规拦截）——小写对齐审批 decide 语义。
- */
-export type CreativeBrief = Prisma.CreativeBriefModel
-/**
- * Model RenderProfile
- * 
- */
-export type RenderProfile = Prisma.RenderProfileModel
-/**
- * Model HotReferenceVideo
- * 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
- * 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
- */
-export type HotReferenceVideo = Prisma.HotReferenceVideoModel
-/**
- * Model ReferenceAnalysis
- * 
- */
-export type ReferenceAnalysis = Prisma.ReferenceAnalysisModel
-/**
- * Model ProductSnapshot
+ * Model CuratedPlugin
  * 促销视频（promo-video Agent）：电商商品页快照。
  * 商品链接解析产物：标题/价格/卖点/促销信息，作为促销脚本的证据源
  * （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
- */
-export type ProductSnapshot = Prisma.ProductSnapshotModel
-/**
- * Model GeneratedImage
  * 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
  * 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
- */
-export type GeneratedImage = Prisma.GeneratedImageModel
-/**
- * Model VideoScript
- * 
- */
-export type VideoScript = Prisma.VideoScriptModel
-/**
- * Model GenerationJob
  * 内容工厂 v2 · M3-B 生成任务：可替换模型供应商的生成编排最小单元。
  * 数据规则：状态机 QUEUED -> RUNNING -> SUCCEEDED | FAILED | CANCELLED
  * （GenerationOrchestrator 是唯一写入口，前端只读——R1）；
@@ -885,40 +781,6 @@ export type VideoScript = Prisma.VideoScriptModel
  * FAILED(JOB_TIMEOUT)（自研轻量编排：重启后孤儿 RUNNING 由 cron 收尸，
  * 用户手动 retry 续跑）。jobType 词表：image / video / voice / subtitle /
  * cover / compose。重新生成 = 新 Job（新 idempotencyKey）+ 版本链，非原地改写。
- */
-export type GenerationJob = Prisma.GenerationJobModel
-/**
- * Model ShotCandidate
- * 
- */
-export type ShotCandidate = Prisma.ShotCandidateModel
-/**
- * Model ShotSelection
- * 
- */
-export type ShotSelection = Prisma.ShotSelectionModel
-/**
- * Model VoiceTrack
- * 
- */
-export type VoiceTrack = Prisma.VoiceTrackModel
-/**
- * Model MasterVideo
- * 
- */
-export type MasterVideo = Prisma.MasterVideoModel
-/**
- * Model CoverImage
- * 
- */
-export type CoverImage = Prisma.CoverImageModel
-/**
- * Model PerformanceSnapshot
- * 
- */
-export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
-/**
- * Model PublishTask
  * 内容工厂 v2 · M4 发布任务：经审批的内容进入发布/导出流程的最小单元。
  * 数据规则：状态机 DRAFT -> READY -> SCHEDULED -> PUBLISHED | FAILED | CANCELLED
  * （publish-service assertTransition 是唯一写入口，非法流转 400 + 审计——R4）；
@@ -927,19 +789,11 @@ export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
  * 结构化 failureReason）；FAILED -> SCHEDULED 为唯一重试路径（retryCount 递增）。
  * 发布文案默认取 VideoScript（title/publishCopy/tags），创建后可编辑。
  * channel 词表：export（导出包）/ mock（模拟发布）；真实渠道连接器留 P10 后扩展。
- */
-export type PublishTask = Prisma.PublishTaskModel
-/**
- * Model ExportPackage
  * 内容工厂 v2 · M4 导出包：发布任务的可下载 zip 真产物（MVP 的"发布"实体）。
  * 一次 PublishTask 可多次导出（修改后重新打包），每次导出留独立审计链；
  * bundleKey 走 media-storage（local: public/uploads，OSS: 对应 bucket）；
  * manifest 为包清单（files: [{ path, assetId?, bytes }] + title/caption/hashtags/
  * locale/channel/notes），下载走 bundleUrl（curl 200 验证）。
- */
-export type ExportPackage = Prisma.ExportPackageModel
-/**
- * Model PerformanceMetric
  * 内容工厂 v2 · M5 表现指标：一次发布（PublishTask）的渠道数据回流实体
  * （把一次发布转化为可比较、可归因、可指导下一轮内容生产的数据资产）。
  * 数据规则：
@@ -954,10 +808,6 @@ export type ExportPackage = Prisma.ExportPackageModel
  * links[] 携带每环 resolved/missing 状态（注入 3：先断言链完整再写计算逻辑）。
  * - source 词表：csv（CSV 导入）/ mock（DeterministicMockMetricsProvider）；
  * 真实广告平台 API 不在首期强制接入（正文第 3 条）。
- */
-export type PerformanceMetric = Prisma.PerformanceMetricModel
-/**
- * Model Experiment
  * 内容工厂 v2 · M5 实验：把同一 Campaign 内可比较的多组发布变成可归因实验
  * （假设 → 变体圈选 → 胜出判定 → 三分离复盘 → 下一轮建议）。
  * 数据规则：
@@ -972,10 +822,6 @@ export type PerformanceMetric = Prisma.PerformanceMetricModel
  * 三段各自 zod 校验，UI 分区渲染，禁止混排成一段自然语言。
  * - 下一轮建议（注入 5）：一键创建 = 新建 Round N Campaign（DRAFT→PLANNED）+
  * generateBriefs 注入复盘信号（进 P3 人工确认流，不自动生产）。
- */
-export type Experiment = Prisma.ExperimentModel
-/**
- * Model CuratedPlugin
  * 插件市场：精选清单运行时覆盖层（external-plugins.json seed + CuratedPlugin 覆盖）
  */
 export type CuratedPlugin = Prisma.CuratedPluginModel
@@ -1030,17 +876,226 @@ export type CronContinuitySnapshot = Prisma.CronContinuitySnapshotModel
  */
 export type CronHandoffRecord = Prisma.CronHandoffRecordModel
 /**
- * Model StudioTemplateFavorite
+ * Model CompassProposal
  * 营销工作室 · 模板收藏（用户级）：画廊收藏按钮落库，供「收藏」筛选快速调用
+ * 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+ * 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
+ * 全球诊断罗盘 V2 · 独立诊断方案库：现场生成的《90 天数字员工定制部署方案》即时落库，
+ * 供随时查阅 / 打印 PDF，避免重复生成浪费 Token（多租户按 workspaceId 隔离）
+ */
+export type CompassProposal = Prisma.CompassProposalModel
+/**
+ * Model PackSigningKey
+ * 
+ */
+export type PackSigningKey = Prisma.PackSigningKeyModel
+/**
+ * Model PackDataRecord
+ * 
+ */
+export type PackDataRecord = Prisma.PackDataRecordModel
+/**
+ * Model ModelProviderConfig
+ * 
+ */
+export type ModelProviderConfig = Prisma.ModelProviderConfigModel
+/**
+ * Model OperationOutbox
+ * 
+ */
+export type OperationOutbox = Prisma.OperationOutboxModel
+/**
+ * Model IdempotencyKey
+ * 
+ */
+export type IdempotencyKey = Prisma.IdempotencyKeyModel
+/**
+ * Model DeadLetterJob
+ * 
+ */
+export type DeadLetterJob = Prisma.DeadLetterJobModel
+/**
+ * Model IcpProfile
+ * 
+ */
+export type IcpProfile = Prisma.IcpProfileModel
+/**
+ * Model ComplianceProfile
+ * 
+ */
+export type ComplianceProfile = Prisma.ComplianceProfileModel
+/**
+ * Model SequenceTemplate
+ * 
+ */
+export type SequenceTemplate = Prisma.SequenceTemplateModel
+/**
+ * Model Prospect
+ * 
+ */
+export type Prospect = Prisma.ProspectModel
+/**
+ * Model ProspectAssessment
+ * 
+ */
+export type ProspectAssessment = Prisma.ProspectAssessmentModel
+/**
+ * Model OutreachDraft
+ * 
+ */
+export type OutreachDraft = Prisma.OutreachDraftModel
+/**
+ * Model PersonaProfile
+ * 
+ */
+export type PersonaProfile = Prisma.PersonaProfileModel
+/**
+ * Model VoiceProfile
+ * 
+ */
+export type VoiceProfile = Prisma.VoiceProfileModel
+/**
+ * Model BrandKit
+ * 
+ */
+export type BrandKit = Prisma.BrandKitModel
+/**
+ * Model Product
+ * 
+ */
+export type Product = Prisma.ProductModel
+/**
+ * Model Asset
+ * 
+ */
+export type Asset = Prisma.AssetModel
+/**
+ * Model CreativeTemplate
+ * 
+ */
+export type CreativeTemplate = Prisma.CreativeTemplateModel
+/**
+ * Model Campaign
+ * 
+ */
+export type Campaign = Prisma.CampaignModel
+/**
+ * Model CreativeBrief
+ * 
+ */
+export type CreativeBrief = Prisma.CreativeBriefModel
+/**
+ * Model RenderProfile
+ * 
+ */
+export type RenderProfile = Prisma.RenderProfileModel
+/**
+ * Model HotReferenceVideo
+ * 
+ */
+export type HotReferenceVideo = Prisma.HotReferenceVideoModel
+/**
+ * Model ReferenceAnalysis
+ * 
+ */
+export type ReferenceAnalysis = Prisma.ReferenceAnalysisModel
+/**
+ * Model ProductSnapshot
+ * 
+ */
+export type ProductSnapshot = Prisma.ProductSnapshotModel
+/**
+ * Model GeneratedImage
+ * 
+ */
+export type GeneratedImage = Prisma.GeneratedImageModel
+/**
+ * Model VideoScript
+ * 
+ */
+export type VideoScript = Prisma.VideoScriptModel
+/**
+ * Model GenerationJob
+ * 
+ */
+export type GenerationJob = Prisma.GenerationJobModel
+/**
+ * Model ShotCandidate
+ * 
+ */
+export type ShotCandidate = Prisma.ShotCandidateModel
+/**
+ * Model ShotSelection
+ * 
+ */
+export type ShotSelection = Prisma.ShotSelectionModel
+/**
+ * Model VoiceTrack
+ * 
+ */
+export type VoiceTrack = Prisma.VoiceTrackModel
+/**
+ * Model MasterVideo
+ * 
+ */
+export type MasterVideo = Prisma.MasterVideoModel
+/**
+ * Model CoverImage
+ * 
+ */
+export type CoverImage = Prisma.CoverImageModel
+/**
+ * Model PerformanceSnapshot
+ * 
+ */
+export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
+/**
+ * Model PublishTask
+ * 
+ */
+export type PublishTask = Prisma.PublishTaskModel
+/**
+ * Model ExportPackage
+ * 
+ */
+export type ExportPackage = Prisma.ExportPackageModel
+/**
+ * Model PerformanceMetric
+ * 
+ */
+export type PerformanceMetric = Prisma.PerformanceMetricModel
+/**
+ * Model Experiment
+ * 
+ */
+export type Experiment = Prisma.ExperimentModel
+/**
+ * Model AiCorrectionPair
+ * 
+ */
+export type AiCorrectionPair = Prisma.AiCorrectionPairModel
+/**
+ * Model StudioTemplateFavorite
+ * 
  */
 export type StudioTemplateFavorite = Prisma.StudioTemplateFavoriteModel
 /**
  * Model StudioMediaFavorite
- * 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+ * 
  */
 export type StudioMediaFavorite = Prisma.StudioMediaFavoriteModel
 /**
  * Model StudioTemplateStat
- * 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
+ * 
  */
 export type StudioTemplateStat = Prisma.StudioTemplateStatModel
+/**
+ * Model CsInteractionRecord
+ * 
+ */
+export type CsInteractionRecord = Prisma.CsInteractionRecordModel
+/**
+ * Model TaskComment
+ * 
+ */
+export type TaskComment = Prisma.TaskCommentModel

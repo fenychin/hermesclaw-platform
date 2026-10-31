@@ -35,7 +35,6 @@ describe("CommandPalette", () => {
 
     expect(screen.getByPlaceholderText("输入命令或跳转目标…")).toBeInTheDocument();
     expect(screen.getByText("新对话")).toBeInTheDocument();
-    expect(screen.getByText("行业舆情")).toBeInTheDocument();
   });
 
   it("搜索过滤命令", () => {

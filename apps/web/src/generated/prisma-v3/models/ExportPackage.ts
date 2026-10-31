@@ -14,11 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model ExportPackage
- * 内容工厂 v2 · M4 导出包：发布任务的可下载 zip 真产物（MVP 的"发布"实体）。
- * 一次 PublishTask 可多次导出（修改后重新打包），每次导出留独立审计链；
- * bundleKey 走 media-storage（local: public/uploads，OSS: 对应 bucket）；
- * manifest 为包清单（files: [{ path, assetId?, bytes }] + title/caption/hashtags/
- * locale/channel/notes），下载走 bundleUrl（curl 200 验证）。
+ * 
  */
 export type ExportPackageModel = runtime.Types.Result.DefaultSelection<Prisma.$ExportPackagePayload>
 

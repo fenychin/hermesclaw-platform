@@ -28,6 +28,19 @@ import EXTERNAL_PLUGINS from "@/data/external-plugins.json";
 // 类型
 // ============================================================
 
+/** MCP 数据接入配置（安装即用闭环：插件技能 + stdio MCP Server = 真实数据读写） */
+export interface PluginMcpSetup {
+  /** 建议的 MCP Server 名称（/brain/mcp 注册用） */
+  serverName: string;
+  /** 启动命令（执行面仅支持 stdio） */
+  command: string;
+  args: string[];
+  /** 所需凭据环境变量（只描述名称与用途，绝不收集/存储明文凭据） */
+  env: Array<{ name: string; desc: string }>;
+  /** 用户配置步骤（按序执行） */
+  steps: string[];
+}
+
 export interface ExternalPlugin {
   id: string;
   name: string;
@@ -40,6 +53,7 @@ export interface ExternalPlugin {
   category: string;
   tags: string[];
   icon: string;
+  mcpSetup?: PluginMcpSetup;
 }
 
 /** 静态精选 seed（external-plugins.json）+ DB 覆盖层（CuratedPlugin） */
@@ -148,6 +162,23 @@ export interface ExternalInstallValidation {
 /** 生成注入到 SkillRegistry 的 SKILL.md 提示词内容（中文，供 LLM 作为能力说明使用） */
 export function buildSkillMd(plugin: ExternalPlugin): string {
   const caps = plugin.capabilities.map((c) => `- ${c}`).join("\n");
+  const setup = plugin.mcpSetup
+    ? `
+## 数据接入（安装即用闭环）
+本插件的真实数据读写依赖 stdio MCP Server，仅注入技能提示词不会自动连接任何外部系统：
+
+- 建议服务器名：${plugin.mcpSetup.serverName}
+- 启动命令：${plugin.mcpSetup.command} ${plugin.mcpSetup.args.join(" ")}
+- 所需凭据：${plugin.mcpSetup.env.map((e) => `${e.name}（${e.desc}）`).join("；")}
+
+配置步骤：
+${plugin.mcpSetup.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}
+
+**对智能体的行为约定**：用户调用本技能时，若上述 MCP Server 尚未注册（工具不可用），
+不得假装已连接，应按上述步骤引导用户（注册操作由管理员在「连接器 → MCP 接入」完成），
+完成后再继续任务。
+`
+    : "";
   return `---
 name: ${skillNameFor(plugin.id)}
 description: ${plugin.description}
@@ -161,7 +192,7 @@ ${plugin.introZh}
 
 ## 能力清单
 ${caps}
-
+${setup}
 ## 来源
 - GitHub: ${plugin.repoUrl}
 - 安装方式：由 ORRIX 外部插件市场注入为技能提示词（skills-only），供智能体在对话/任务中调用。
@@ -449,6 +480,8 @@ export function pluginIdForGitHub(ref: GitHubRepoRef): string {
   return base.slice(0, 48);
 }
 
+import { runIntegrationCall } from "@/lib/server/integrations/resilience";
+
 const README_FETCH_TIMEOUT_MS = 5000;
 const README_MAX_BYTES = 200 * 1024; // 200KB 上限，防超大文件
 
@@ -474,7 +507,18 @@ export async function fetchGitHubReadme(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), README_FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: controller.signal, headers, redirect: "follow" });
+      // 第三方仓库访问统一韧性：超时 + 连续失败熔断（失败仍回退下一候选）
+      const res = await runIntegrationCall(
+        "plugin.github.readme",
+        () => fetch(url, { signal: controller.signal, headers, redirect: "follow" }),
+        {
+          key: "plugin.github.readme",
+          timeoutMs: README_FETCH_TIMEOUT_MS + 2_000,
+          retries: 0,
+          failureThreshold: 5,
+          cooldownMs: 60_000,
+        },
+      );
       if (!res.ok) return null;
       const text = await res.text();
       if (text.length > README_MAX_BYTES || !text.trim()) return null;
@@ -576,7 +620,7 @@ export interface GitHubPluginPreview {
   readme: string;
   /** 信任分级（P1）：精选=trusted；GitHub 直通=community */
   trust: PluginTrustInfo;
-  /** 命中精选 10 插件时返回其 id（安装走精选通道，使用人工打磨的中文介绍） */
+  /** 命中精选插件时返回其 id（安装走精选通道，使用人工打磨的中文介绍） */
   curatedPluginId?: string;
 }
 
@@ -588,7 +632,7 @@ function normalizeRepoKey(url: string): string | null {
 
 /**
  * 预览 GitHub 插件：解析 URL → 匹配精选 → 抓 README → 提取元信息（不落库）。
- * 命中精选 10 插件（同 owner/repo）时不抓 README，直接使用精选数据。
+ * 命中精选插件（同 owner/repo）时不抓 README，直接使用精选数据。
  */
 export async function previewPluginFromGitHub(repoUrl: string): Promise<GitHubPluginPreview> {
   const ref = parseGitHubRepoUrl(repoUrl);
@@ -645,7 +689,7 @@ export async function previewPluginFromGitHub(repoUrl: string): Promise<GitHubPl
 
 /**
  * 根据 GitHub 链接安装插件（对话框工具主流程）。
- * - 命中精选 10 插件 → 走 installExternalPlugin（人工打磨中文介绍）；
+ * - 命中精选插件 → 走 installExternalPlugin（人工打磨中文介绍）；
  * - 否则 → README 规则提取构建 SKILL.md，复用 createSkillRecord/updateSkillRecord 落库。
  * 幂等：同插件重复安装 → 更新既有 Skill（重装）。
  */

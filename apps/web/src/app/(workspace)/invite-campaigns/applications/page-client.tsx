@@ -580,7 +580,7 @@ export default function WaitlistApplicationsClient() {
               <Textarea
                 value={createForm.useCase}
                 onChange={(e) => setCreateForm({ ...createForm, useCase: e.target.value })}
-                placeholder="如：外贸询盘分诊、行业知识图谱"
+                placeholder="如：通用业务需求分诊、行业知识图谱"
                 rows={3}
               />
             </div>

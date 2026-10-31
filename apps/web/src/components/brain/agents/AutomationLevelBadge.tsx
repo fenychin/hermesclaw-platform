@@ -47,7 +47,7 @@ export const AUTOMATION_LEVEL_META_V2: Record<
       "bg-warning/15 text-warning border-warning/30",
     desc: "高风险操作需人工二次确认",
     tooltip:
-      "L3 · 高风险自动化：自动执行低风险动作，高风险动作需审批。适用于报价发送、合同生成等涉及资金或信用的决策任务。",
+      "L3 · 高风险自动化：自动执行低风险动作，高风险动作需审批。适用于方案发送、合同生成等涉及资金或信用的决策任务。",
   },
   L4: {
     label: "🔒 人工执行",

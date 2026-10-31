@@ -1,17 +1,17 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { BindCodeError, consumeBindCode, type ImBindingSummary } from "./binding-codes"
-import { getOrCreateChatMapping } from "./chat-mappings"
+import { getOrCreateChatMapping, getOrCreateProjectExternalChatMapping } from "./chat-mappings"
 
 const BIND_COMMAND_RE = /^\/bind\s+(\d{6})\s*$/i
 const HELP_COMMAND_RE = /^\/(?:help|帮助)\s*$/i
 // P3：任务与审批命令（/task、/approve、/reject）
 const TASK_COMMAND_RE = /^\/task(?:\s+([\s\S]+))?$/i
 const APPROVE_COMMAND_RE = /^\/(?:approve|批准)\s+([A-Za-z0-9_-]+)\s*$/
-const REJECT_COMMAND_RE = /^\/(?:reject|拒绝)\s+([A-Za-z0-9_-]+)\s*$/
+const REJECT_COMMAND_RE = /^\/(?:reject|拒绝)\s+([A-Za-z0-9_-]+)\s*$/i
 
 const HELP_TEXT = [
-  "HermesClaw IM 通道命令：",
+  "ORRIX IM 通道命令：",
   "· /bind <6位绑定码> —— 绑定 IM 账号（绑定码在 Web 端生成，10 分钟内有效）",
   "· /task <任务描述> —— 下发任务给 Agent 执行，完成后在此通知结果",
   "· /approve <审批ID> —— 批准待审批任务（/approve acp-xxxx）",
@@ -30,12 +30,15 @@ const BIND_PROMPT_TEXT = [
 // 真实 Agent 回复由 chat-turn-consumer 异步投递
 const CHAT_ACK_TEXT = "🤔 已收到，Agent 正在生成回复…"
 
+// 2026-10-18 M3：项目绑定渠道的外部客户 ACK —— 客服 Agent 即答由项目链路异步投递
+const PROJECT_CHAT_ACK_TEXT = "🤖 已收到，智能客服正在处理…（由项目空间 AI 客服接待）"
+
 // P3：task_dispatch / approval_decision 的快速 ACK 文案 ——
 // 真实下发/决策结果由对应异步服务回执
 const TASK_ACK_TEXT = "📋 任务指令已受理，正在下发…"
 const APPROVAL_ACK_TEXT = "📨 审批指令已受理，正在处理…"
 const TASK_USAGE_TEXT =
-  "用法：/task <任务描述>\n例如：/task 整理本周询盘并生成报价草稿"
+  "用法：/task <任务描述>\n例如：/task 整理本周需求并生成方案草稿"
 
 export interface RouteInboundInput {
   channel: string
@@ -46,6 +49,13 @@ export interface RouteInboundInput {
   msgType: string
   text: string | null
   traceId?: string | null
+  /** 2026-10-18 M3：入站渠道账号（含项目绑定信息；webhook/whatsapp-gateway 由管线解析传入） */
+  account?: {
+    id: string
+    workspaceId: string
+    projectId: string | null
+    agentId: string | null
+  } | null
 }
 
 export type RouteInboundAction =
@@ -58,6 +68,17 @@ export type RouteInboundAction =
       bindingId: string
       workspaceId: string
       userId: string
+      conversationId: string
+      chatCreated: boolean
+      reply: string
+    }
+  | {
+      /** 2026-10-18 M3：项目绑定渠道的外部客户消息 → 项目客服会话（免 /bind） */
+      kind: "project_chat_routed"
+      workspaceId: string
+      projectId: string
+      /** 接待 Agent（渠道账号绑定；空则由项目链路回退解析） */
+      agentId: string | null
       conversationId: string
       chatCreated: boolean
       reply: string
@@ -110,6 +131,36 @@ export async function routeInboundMessage(
   })
 
   if (!binding || binding.status !== "active") {
+    // 2026-10-18 M3：渠道账号绑定了项目空间 → 外部客户免 /bind 直接路由进项目客服会话
+    // （智能客服场景：产品用户在 WhatsApp/飞书提问 → 指定 Agent 即答 → 真人随时接管）
+    if (input.account?.projectId) {
+      const { mapping, created } = await getOrCreateProjectExternalChatMapping({
+        workspaceId: input.account.workspaceId,
+        projectId: input.account.projectId,
+        channel: input.channel,
+        chatId: input.chatId,
+        senderId: input.senderId,
+        senderName: input.senderName,
+      })
+      logger.info("[im/im-router] 外部客户消息路由到项目客服会话", {
+        channel: input.channel,
+        chatId: input.chatId,
+        senderId: input.senderId,
+        projectId: input.account.projectId,
+        conversationId: mapping.conversationId,
+        chatCreated: created,
+        traceId: input.traceId ?? null,
+      })
+      return {
+        kind: "project_chat_routed",
+        workspaceId: input.account.workspaceId,
+        projectId: input.account.projectId,
+        agentId: input.account.agentId,
+        conversationId: mapping.conversationId,
+        chatCreated: created,
+        reply: PROJECT_CHAT_ACK_TEXT,
+      }
+    }
     logger.info("[im/im-router] 未绑定用户消息，返回绑定引导", {
       channel: input.channel,
       chatId: input.chatId,

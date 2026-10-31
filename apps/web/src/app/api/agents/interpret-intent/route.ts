@@ -89,7 +89,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
 )
 
 function deriveRoleFromActionType(actionType: string): string {
-  if (actionType.includes("quote") || actionType.includes("inquiry")) return "外贸业务员"
+  if (actionType.includes("quote")) return "业务助理"
   if (actionType.includes("customer") || actionType.includes("follow")) return "客户经理"
   if (actionType.includes("market") || actionType.includes("intel")) return "市场情报员"
   if (actionType.includes("email")) return "邮件运营专员"
@@ -106,7 +106,7 @@ function deriveConversationStarters(
     starters.push(`基于「${skills[0]}」技能，处理：${userIntent.slice(0, 60)}`)
   }
   if (actionType.includes("quote")) {
-    starters.push("请提供询盘产品规格与目标市场，我将生成报价方案")
+    starters.push("请提供需求产品规格与目标市场，我将生成方案方案")
   }
   if (actionType.includes("customer")) {
     starters.push("今日需要跟进的客户清单与上次沟通摘要？")

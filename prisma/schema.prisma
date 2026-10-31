@@ -50,56 +50,55 @@ model Workspace {
   projects  Project[]
 
   // Stage 1 P0 反向关系：邀约治理对象
-  inviteCampaigns      InviteCampaign[]
-  budgetPolicies       BudgetPolicy[]
-  testerBindings       TesterWorkspaceBinding[]
-  onboardingOutboxes   InviteOnboardingOutbox[]
-  emailOutboxes        InviteEmailOutbox[]
-  recipientBatches     InviteRecipientBatch[]
-  memories             Memory[]
-  memoryRevisions      MemoryRevision[]
-  memoryAccessLogs     MemoryAccessLog[]
-  knowledgeGaps        KnowledgeGap[]
-  connectors           Connector[]
-  skills               Skill[]
-  harnessProposals     HarnessProposal[]
-  conversations        Conversation[]
-  conversationMessages ConversationMessage[]
-  auditLogs            AuditLog[]
-  inquiries            Inquiry[]
-  marketIntelligences  MarketIntelligence[]
-  quotations           Quotation[]
-  exchangeRates        ExchangeRate[]
-  evolutionLogs        EvolutionLog[]
-  toolRegistries       ToolRegistry[]
-  toolGrants           ToolGrant[]
-  workflows            Workflow[]
-  workflowRuns         WorkflowRun[]
-  workflowNodeRuns     WorkflowNodeRun[]
-  stepRuns             StepRun[]
-  tasks                Task[]
-  userSchedules        UserSchedule[]
-  reports              Report[]
-  settings             WorkspaceSettings?
-  skillBindings        SkillBinding[]
-  fileRecords          FileRecord[]
-  searchTasks          SearchTask[]
-  searchReports        SearchReport[]
-  searchCacheEntries   SearchCacheEntry[]
-  browserProfiles      BrowserProfile[]
-  runtimePools         RuntimePool[]
-  runtimeInstances     RuntimeInstance[]
-  runtimeLeases        RuntimeLease[]
-  runtimeBindings      RuntimeBinding[]
-  runtimeHeartbeats    RuntimeHeartbeat[]
-  runtimeIncidents     RuntimeIncident[]
-  cognitiveSessions    HermesCognitiveSession[]
-  deliverySessions     OpenClawDeliverySession[]
-  workflowSessions     WorkflowSession[]
-  learnedSkillDrafts   LearnedSkillDraft[]
-  answerSnapshots      AnswerSnapshot[]
-  researchRenderCache  ResearchRenderCache[]
-  cronContinuitySnapshots CronContinuitySnapshot[]
+  inviteCampaigns           InviteCampaign[]
+  budgetPolicies            BudgetPolicy[]
+  testerBindings            TesterWorkspaceBinding[]
+  onboardingOutboxes        InviteOnboardingOutbox[]
+  emailOutboxes             InviteEmailOutbox[]
+  recipientBatches          InviteRecipientBatch[]
+  memories                  Memory[]
+  memoryRevisions           MemoryRevision[]
+  memoryAccessLogs          MemoryAccessLog[]
+  knowledgeGaps             KnowledgeGap[]
+  connectors                Connector[]
+  skills                    Skill[]
+  harnessProposals          HarnessProposal[]
+  conversations             Conversation[]
+  conversationMessages      ConversationMessage[]
+  auditLogs                 AuditLog[]
+  evolutionLogs             EvolutionLog[]
+  toolRegistries            ToolRegistry[]
+  toolGrants                ToolGrant[]
+  workflows                 Workflow[]
+  workflowRuns              WorkflowRun[]
+  workflowNodeRuns          WorkflowNodeRun[]
+  stepRuns                  StepRun[]
+  tasks                     Task[]
+  userSchedules             UserSchedule[]
+  reports                   Report[]
+  settings                  WorkspaceSettings?
+  skillBindings             SkillBinding[]
+  fileRecords               FileRecord[]
+  searchTasks               SearchTask[]
+  searchReports             SearchReport[]
+  searchCacheEntries        SearchCacheEntry[]
+  browserProfiles           BrowserProfile[]
+  runtimePools              RuntimePool[]
+  runtimeInstances          RuntimeInstance[]
+  runtimeLeases             RuntimeLease[]
+  runtimeBindings           RuntimeBinding[]
+  runtimeHeartbeats         RuntimeHeartbeat[]
+  runtimeIncidents          RuntimeIncident[]
+  cognitiveSessions         HermesCognitiveSession[]
+  deliverySessions          OpenClawDeliverySession[]
+  workflowSessions          WorkflowSession[]
+  learnedSkillDrafts        LearnedSkillDraft[]
+  answerSnapshots           AnswerSnapshot[]
+  researchRenderCache       ResearchRenderCache[]
+  cronContinuitySnapshots   CronContinuitySnapshot[]
+  projectMembers            ProjectMember[]
+  projectDiscussionSessions ProjectDiscussionSession[]
+  chatSwarmRuns             ChatSwarmRun[]
 
   @@index([kind])
 }
@@ -112,7 +111,7 @@ model Workspace {
 model WorkspaceSettings {
   workspaceId                         String    @id
   workspace                           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  defaultModel                        String    @default("deepseek-v4-flash-vision-exp") // 默认模型（可配置，路由 fallback）
+  defaultModel                        String    @default("deepseek-flash") // 默认模型（可配置，路由 fallback；2026-10-19 随官方统一命名，旧值经迁移归一）
   taskProviderMap                     String    @default("{}") // JSON：{chat|workflow|analysis|generation} -> 'anthropic'|'deepseek'
   workflowEngine                      String    @default("local") // local | hermes
   webhookUrl                          String? // 评估异常通知 webhook
@@ -166,6 +165,8 @@ model User {
   accounts             Account[]
   sessions             Session[]
   workspaceMemberships WorkspaceMember[]
+  /// 用户参与的项目空间成员记录（2026-10-15 项目多用户协作）
+  projectMemberships   ProjectMember[]
 }
 
 model Account {
@@ -207,30 +208,36 @@ model Session {
 //   2. 规范化 category 存储，以便快速区分外贸专属岗位 ('foreign-trade' / 'trade') 和通用智能体。
 // ============================================================
 model Agent {
-  id               String         @id
-  workspaceId      String
-  workspace        Workspace      @relation(fields: [workspaceId], references: [id])
-  name             String
-  role             String
-  description      String
-  status           String         @default("idle")
-  source           String         @default("custom")
-  category         String // JSON 数组
-  bindSkills       String // JSON 数组
-  bindConnectors   String // JSON 数组
-  memoryPermission String         @default("read")
-  harnessVersion   String         @default("v1.0.0")
-  automationLevel  String         @default("L2") // 自动化授权等级（AGENTS.md §4.7）：L1/L2/L3/L4
-  canDo            String // JSON 数组
-  cannotDo         String // JSON 数组
-  statsJson        String // JSON 对象
-  lastActive       String?
-  industryId       String?
-  templateId       String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  runLogs          AgentLog[]
-  skillBindings    SkillBinding[]
+  id                 String          @id
+  workspaceId        String
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  name               String
+  role               String
+  description        String
+  status             String          @default("idle")
+  source             String          @default("custom")
+  category           String // JSON 数组
+  bindSkills         String // JSON 数组
+  bindConnectors     String // JSON 数组
+  memoryPermission   String          @default("read")
+  harnessVersion     String          @default("v1.0.0")
+  automationLevel    String          @default("L2") // 自动化授权等级（AGENTS.md §4.7）：L1/L2/L3/L4
+  canDo              String // JSON 数组
+  cannotDo           String // JSON 数组
+  statsJson          String // JSON 对象
+  lastActive         String?
+  industryId         String?
+  templateId         String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  /// 标准编队主/子层级（2026-10-17 套餐对齐）：子 Agent 指向所属主 Agent；空 = 无层级
+  parentAgentId      String?
+  parentAgent        Agent?          @relation("FleetHierarchy", fields: [parentAgentId], references: [id])
+  subAgents          Agent[]         @relation("FleetHierarchy")
+  runLogs            AgentLog[]
+  skillBindings      SkillBinding[]
+  /// 智能体参与的项目空间成员记录（2026-10-15 多 Agent 协作）
+  projectMemberships ProjectMember[]
 
   // B16 修复（2026-07-19，审查报告 §六 P2-B16）：v3.5 治理派生字段落库
   // 此前由前端 types/agent.ts 声明但无 Prisma 列，导致 agent-serializer
@@ -245,11 +252,14 @@ model Agent {
   policySnapshotVersion String?
   auditTraceId          String?
   leaseStatus           String? // active | expired | revoked | none
-  runtimeHealth         String? // healthy | degraded | down | unknown\r\n  // Phase1 绮惧搧鍖栵紙2026-08-26锛夛細澶栨寕鎻掍欢鑳藉姏澹版槑锛圝SON 鏁扮粍 ExternalPluginHook[]锛夛紝additive 鍙┖\r\n  externalPluginHooks   String? // JSON 数组，声明智能体可外挂的插件能力清单与自主度
+  runtimeHealth         String? // healthy | degraded | down | unknown
+  // Phase1 精品化（2026-08-26）：外挂插件能力声明（JSON 数组 ExternalPluginHook[]），additive 可空
+  externalPluginHooks   String? // JSON 数组，声明智能体可外挂的插件能力清单与自主度
   harnessConfigJson     String? // Phase2 runtime harnessConfig (additive) // JSON 鏁扮粍锛屽０鏄庢櫤鑳戒綋鍙鎸傜殑鎻掍欢鑳藉姏娓呭崟涓庤嚜涓诲害
 
   @@index([workspaceId])
   @@index([industryId])
+  @@index([parentAgentId])
 }
 
 // 智能体运行日志
@@ -314,34 +324,42 @@ model ReasoningTrace {
 // 项目空间
 // ============================================================
 model Project {
-  id            String                @id
-  workspaceId   String
-  workspace     Workspace             @relation(fields: [workspaceId], references: [id])
-  name          String
-  type          String
-  status        String                @default("active")
-  owner         String
-  relatedClient String?
-  country       String?
-  productLine   String?
-  activeAgents  String // JSON 数组
-  riskPoints    String // JSON 数组
-  nextActions   String // JSON 数组
-  tags          String // JSON 数组
+  id                 String                     @id
+  workspaceId        String
+  workspace          Workspace                  @relation(fields: [workspaceId], references: [id])
+  name               String
+  type               String
+  status             String                     @default("active")
+  owner              String
+  relatedClient      String?
+  country            String?
+  /// 行业分类（诊断罗盘行业业态 ID，如 hk-foreign-trade / cn-medical-aesthetic；空 = 暂不分类）
+  industryId         String?
+  /// 项目描述（P2-11：独立成列，停止借用 productLine 存储）
+  description        String?
+  productLine        String?
+  activeAgents       String // JSON 数组
+  riskPoints         String // JSON 数组
+  nextActions        String // JSON 数组
+  tags               String // JSON 数组
   /// 软删除标记（R-03：统一软删除策略，遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
-  deletedAt     DateTime?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  memories      Memory[]
-  tasks         Task[]
+  deletedAt          DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  memories           Memory[]
+  tasks              Task[]
   /// 项目指令（R-05a：原 contextPolicy，重命名为 instruction 消除 Policy 后缀混淆）
-  instruction   ProjectInstruction?
-  projectFiles  FileRecord[]
-  skillBindings ProjectSkillBinding[]
+  instruction        ProjectInstruction?
+  projectFiles       FileRecord[]
+  skillBindings      ProjectSkillBinding[]
   /// 优先连接（R-05a：原 connectors，重命名为 priorityLinks 消除与系统级 Connector 混淆）
-  priorityLinks ProjectPriorityLink[]
+  priorityLinks      ProjectPriorityLink[]
   /// 项目关联工作流运行（R-02：显式外键，消除 inputContext JSON 路径弱关联）
-  workflowRuns  WorkflowRun[]
+  workflowRuns       WorkflowRun[]
+  /// 项目成员（真人 + 智能体，2026-10-15 多用户协作）
+  members            ProjectMember[]
+  /// 项目讨论会话
+  discussionSessions ProjectDiscussionSession[]
 
   @@index([workspaceId])
   @@index([status])
@@ -476,6 +494,135 @@ model ProjectPriorityLink {
   @@index([projectId])
   @@index([workspaceId])
   @@index([deletedAt])
+}
+
+/// 项目空间成员（2026-10-15 项目多用户协作）
+/// —— 统一承载真人用户（memberType=USER）与智能体（memberType=AGENT）两类参与者。
+/// —— 数据隔离红线：普通 MEMBER/VIEWER 仅可见自己被拉入的项目；workspace ADMIN/OWNER 豁免。
+/// —— role 语义：OWNER=群主（成员增删 + 任务指派 + 讨论熔断），MEMBER=可协作，VIEWER=只读。
+/// —— 移除策略：物理删除 + 审计留痕（对齐 workspace-member-service 范式，审计日志为唯一追溯源）。
+model ProjectMember {
+  id              String    @id @default(cuid())
+  projectId       String
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// USER = 真人用户（userId 必填）| AGENT = 智能体（agentId 必填）
+  memberType      String    @default("USER")
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId         String?
+  agent           Agent?    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  /// OWNER | MEMBER | VIEWER（项目级角色，独立于 workspace 角色）
+  role            String    @default("MEMBER")
+  /// 添加人（用户邮箱或 "system"）
+  addedBy         String    @default("system")
+  /// 讨论贡献档案（JSON：{ema, discussions, updatedAt}，ruflo APSC 信息素思想，2026-10-15）
+  discussionStats String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  /// USER 行以 (projectId, userId) 唯一；AGENT 行以 (projectId, agentId) 唯一。
+  /// 单列恒为 null（Postgres NULL 不参与唯一约束），两约束互不干扰。
+  @@unique([projectId, userId])
+  @@unique([projectId, agentId])
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([agentId])
+}
+
+/// 项目讨论会话（2026-10-15 多 Agent 群聊讨论 + 死亡螺旋防护）
+/// —— 仅真人可发起；同一项目同时仅允许一个 running 会话（partial unique index 由 migration 创建）。
+/// —— 发言记录复用 AgentMessage 表（契约已支持 broadcast + human 角色），本表为调度与收敛状态机。
+model ProjectDiscussionSession {
+  id                    String    @id @default(cuid())
+  sessionId             String    @unique
+  projectId             String
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId           String
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 讨论话题
+  topic                 String    @db.Text
+  /// running | concluded | aborted | timeout
+  status                String    @default("running")
+  /// 当前轮次（0 起计，每轮每 agent 限 1 条发言）
+  roundCount            Int       @default(0)
+  /// 轮次硬上限（防死亡螺旋闸 #2）
+  maxRounds             Int       @default(6)
+  /// 参与智能体 id 列表（JSON 数组）
+  participantAgentIds   String // JSON 数组
+  /// 投影目标项目共享会话（发言以 ConversationMessage 落库供前端渲染）
+  conversationId        String?
+  /// 本会话累计消耗 token（budgetGuard 预算闸 #5）
+  tokenBudgetUsed       Int       @default(0)
+  /// 收敛纪要（闸 #9：收敛时由调度器生成，作为唯一结论出口）
+  conclusionSummary     String?   @db.Text
+  /// 发起人 userId
+  startedBy             String
+  startedAt             DateTime  @default(now())
+  concludedAt           DateTime?
+  /// aborted/timeout/concluded 的原因摘要
+  endReason             String?
+  /// 当前正在发言的智能体（流式状态展示；发言落库后清空，2026-10-15）
+  currentSpeakerAgentId String?
+  /// 各参与智能体的独立模型分配（JSON：{agentId: {provider, model}}，避免观点同质化，2026-10-15）
+  participantModels     String?
+  /// 当前发言的实时思考过程（流式展示用瞬态字段，发言落库后清空，2026-10-15）
+  currentThinking       String?   @db.Text
+  /// 质疑者（魔鬼代言人）智能体：挑战共识、专找风险与反例（MAD 对抗机制，2026-10-15 调研引入）
+  devilAdvocateAgentId  String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([projectId, status])
+  @@index([workspaceId])
+  @@index([startedAt])
+}
+
+/// 聊天蜂群执行（2026-10-16 ruflo 蜂群融合 /workspace/chat：任务式蜂群）
+/// —— Queen 分解 → 多 Agent 并行子任务 → 融合报告 → 共识投票（十道闸同讨论引擎）
+/// —— workspace 级（不绑项目）；发言/报告/投票以多发送者消息落入 conversation 供复盘
+model ChatSwarmRun {
+  id                String    @id @default(cuid())
+  swarmId           String    @unique
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 承载会话（发起时前端传入，多发送者消息落此处）
+  conversationId    String?
+  /// 用户问题（蜂群任务主题）
+  topic             String    @db.Text
+  /// running | concluded | failed | timeout
+  status            String    @default("running")
+  /// queen | parallel | synthesis | vote | done（前端进度相位）
+  phase             String    @default("queen")
+  /// 参与智能体 id 列表（JSON 数组，2-4 个）
+  agentIds          String // JSON 数组
+  /// 各智能体独立模型分配（JSON：{agentId:{provider,model}}，强制异构）
+  participantModels String?
+  /// Queen 分解结果（JSON：{agentId: focus}）
+  queenBrief        String?
+  /// 各智能体实时思考过程（JSON：{agentId: text}，并行执行瞬态，完成后清空）
+  currentThinking   String?   @db.Text
+  /// 各智能体子任务输出（JSON：{agentId: {output, ok}}）
+  agentOutputs      String?
+  /// 各智能体贡献评分（JSON：{agentId: number}，M4 推荐聚合源）
+  agentScores       String?
+  /// 融合报告全文
+  report            String?   @db.Text
+  /// 共识投票结果（JSON：VoteResult[]）
+  votes             String?
+  /// token 预算消耗（闸#5）
+  tokenBudgetUsed   Int       @default(0)
+  /// 发起人 userId
+  startedBy         String
+  startedAt         DateTime  @default(now())
+  concludedAt       DateTime?
+  endReason         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([startedAt])
 }
 
 // ============================================================
@@ -789,12 +936,22 @@ model Conversation {
   title       String
   projectId   String?
   messages    ConversationMessage[]
+  // 2026-10-18 项目空间 IM 群聊（M1）：Agent 应答模式
+  // off = Agent 不应答；mention = 仅 @提及时应答；always = 每条真人/渠道消息后接待 Agent 应答
+  agentAutoReply     String @default("mention")
+  // 2026-10-18 AI 智能客服（M4）：真人客服接管状态机
+  // none = AI 正常应答；pending = AI 判定无法作答已请求转人工；active = 真人已接管（Agent 静默）
+  humanTakeoverMode      String    @default("none")
+  takeoverByUserId       String?
+  takeoverAt             DateTime?
+  takeoverPendingReason  String?
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
 
   @@index([workspaceId])
   @@index([userId])
   @@index([createdAt])
+  @@index([projectId, humanTakeoverMode])
   // v3.0 性能优化（CLAUDE.md §11.3 L2）：Conversation 列表按 updatedAt 排序，需复合索引避免 filesort
   @@index([workspaceId, updatedAt])
   // 复合索引：支持按用户筛选对话的高频查询
@@ -810,6 +967,12 @@ model ConversationMessage {
   role           String // user | assistant
   content        String
   createdAt      DateTime     @default(now())
+  // 2026-10-15 项目多用户协作：发送者归属（软引用，不加外键，对齐 Conversation.userId 范式）
+  // senderUserId / senderAgentId 二选一；senderName 冗余快照供渲染（防改名/删除后历史断档）。
+  // 存量消息两字段为 null → 前端按会话创建者/助手渲染，行为不变。
+  senderUserId   String?
+  senderAgentId  String?
+  senderName     String?
   // Phase 1: 聊天消息 ↔ 任务/工作流/trace 可查询关联
   taskId         String?
   workflowRunId  String?
@@ -986,81 +1149,15 @@ model ExecutionProposalEvidenceLink {
 // ============================================================
 // 询盘（外贸入口 / 动态大盘）
 // ============================================================
-model Inquiry {
-  id          String    @id
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  fromCountry String
-  countryFlag String
-  companyName String
-  summary     String
-  priority    String    @default("mid") // high | mid | low
-  channel     String
-  receivedAt  DateTime
-  replied     Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-
-  @@index([workspaceId])
-  @@index([workspaceId, createdAt])
-  @@index([workspaceId, priority])
-  @@index([workspaceId, replied, receivedAt])
-}
-
 // ============================================================
 // 市场情报
 // ============================================================
-model MarketIntelligence {
-  id              String    @id
-  workspaceId     String
-  workspace       Workspace @relation(fields: [workspaceId], references: [id])
-  type            String // currency | tariff | competitor | market | logistics
-  title           String
-  summary         String
-  source          String
-  credibility     Float     @default(0.9)
-  impactLevel     String    @default("mid") // high | mid | low
-  suggestedAction String
-  publishedAt     DateTime
-  createdAt       DateTime  @default(now())
-
-  @@index([workspaceId])
-  @@index([workspaceId, publishedAt])
-}
-
 // ============================================================
 // 汇率监测（外贸首页汇率卡片数据源；由连接器/定时任务同步刷新）
 // ============================================================
-model ExchangeRate {
-  id          String    @id
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  pair        String // 货币对，如 USD/CNY
-  value       Float // 当前汇率
-  change24h   Float     @default(0) // 24h 变化百分比
-  updatedAt   DateTime  @updatedAt
-  createdAt   DateTime  @default(now())
-
-  @@unique([workspaceId, pair])
-  @@index([workspaceId])
-}
-
 // ============================================================
 // 报价（projectId 为软引用，不建外键以兼容悬挂引用）
 // ============================================================
-model Quotation {
-  id          String    @id
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  projectId   String
-  version     Int       @default(1)
-  totalAmount String // 保留千分位字符串，与 types/trade.ts 一致
-  currency    String
-  status      String    @default("draft") // draft | sent | accepted | rejected
-  createdAt   DateTime  @default(now())
-
-  @@index([workspaceId])
-}
-
 // ============================================================
 // 进化日志（P1-⑤ 进化调度器：每次 Level 2 评估落一条，无论是否触发）
 // ============================================================
@@ -1465,11 +1562,11 @@ model ApprovalCheckpoint {
   //   旧数据为空时由 decide 路由回退反查 AuditLog.APPROVAL_REQUESTED）
   // reviewComment：决策评论（路由 comment 通道落列；CHANGES_REQUESTED 必填语义在服务层约束）
   // checklist：发布前检查清单快照（[{ key, label, status, detail? }]，三拦截机器执行结果）
-  entityType           String?
-  entityId             String?
-  requestedBy          String?
-  reviewComment        String?
-  checklist            Json?
+  entityType    String?
+  entityId      String?
+  requestedBy   String?
+  reviewComment String?
+  checklist     Json?
 
   /// M8 前置任务新增：Runtime 审批执行记录的反向关系。
   /// 与 RuntimeApprovalExecution.checkpoint 构成 1:1 外键约束，
@@ -2718,6 +2815,15 @@ model IndustryPackInstallation {
   // 失败原因
   errorMessage String?
 
+  // Phase 3 包签名/分发与安装表契约扩展（B4）
+  signedManifestHash String?
+  signature          String?
+  signingKeyId       String?
+  schemaDeclarations Json?
+  installedTables    Json?
+  previousVersion    String?
+  distributionId     String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2992,7 +3098,7 @@ model BrowserProfile {
   // 应用层不再持久化新的会话 cookie（对齐 creao/browser-use 隐私原则）
   encryptedCookies  String?
   // 旧 encryptedCookies 已注入 per-profile 专属容器的时间；null = 尚未迁移
-  cookieMigratedAt DateTime?
+  cookieMigratedAt  DateTime?
   status            String    @default("active") // active | disabled | rotated
   rotationHint      DateTime?
 
@@ -4216,6 +4322,33 @@ model KnowledgeEvidence {
 }
 
 // ============================================================
+// P4 企业知识本体：层级知识域 taxonomy（workspace 级）
+// —— key 被 KnowledgeAsset.businessDomain 引用；keywords 驱动自动归类
+// —— status 软治理（active | deprecated），禁止物理删除（§3.5）
+// ============================================================
+
+model KnowledgeDomain {
+  id          String   @id @default(cuid())
+  domainId    String   @unique
+  workspaceId String
+  key         String
+  label       String
+  labelEn     String?
+  labelHk     String?
+  description String?
+  parentKey   String? // 父域 key（空为顶级；单层父引用）
+  keywords    Json     @default("[]") // 归类关键词表（string[]）
+  sortOrder   Int      @default(0)
+  status      String   @default("active") // active | deprecated
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, status])
+  @@map("knowledge_domains")
+}
+
+// ============================================================
 // Growth Pack（foreign-trade）— 主动获客 × 内容工厂（CC-1）
 // —— 18 个行业实体，逻辑归属 Industry Pack 层（industry-packs/foreign-trade）
 // —— 物理落中央 Prisma，与 Inquiry/Quotation 一致；复用 Runtime Contract，禁止影子表
@@ -4224,225 +4357,18 @@ model KnowledgeEvidence {
 
 // ─── 获客配置 ────────────────────────────────────────────────
 
-model IcpProfile {
-  id          String   @id
-  workspaceId String
-  name        String
-  industry    String
-  countries   Json
-  companySize String?
-  jobTitles   Json
-  exclusions  Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("icp_profiles")
-}
-
-model ComplianceProfile {
-  id               String   @id
-  workspaceId      String
-  name             String
-  frequencyControl Json
-  regions          Json
-  suppressionList  Json
-  active           Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("compliance_profiles")
-}
-
-model SequenceTemplate {
-  id          String   @id
-  workspaceId String
-  name        String
-  steps       Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("sequence_templates")
-}
-
 // ─── 线索与草稿 ──────────────────────────────────────────────
 
-model Prospect {
-  id             String   @id
-  workspaceId    String
-  companyName    String
-  country        String?
-  contactEmail   String?
-  contactName    String?
-  source         String
-  sourceEvidence Json
-  score          Float?
-  status         String   @default("pending") // pending | contacted | replied | suppressed
-  workflowRunId  String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@index([workspaceId, status])
-  @@index([workflowRunId])
-  @@map("prospects")
-}
-
-model ProspectAssessment {
-  id           String   @id
-  workspaceId  String
-  prospectId   String
-  score        Float
-  reasoning    String
-  riskTags     Json
-  evidenceRefs Json
-  modelVersion String
-  createdAt    DateTime @default(now())
-
-  @@index([workspaceId, prospectId])
-  @@map("prospect_assessments")
-}
-
-model OutreachDraft {
-  id           String   @id
-  workspaceId  String
-  prospectId   String
-  subject      String
-  body         String
-  aiVersion    String
-  humanEdited  String?
-  diff         String?
-  evidenceRefs Json
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  @@index([workspaceId, prospectId])
-  @@map("outreach_drafts")
-}
-
 // ─── IP 与生产配置 ───────────────────────────────────────────
-
-model PersonaProfile {
-  id          String   @id
-  workspaceId String
-  type        String // enterprise | product | founder
-  name        String
-  avatar      String?
-  styleTags   Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("persona_profiles")
-}
-
-model VoiceProfile {
-  id            String   @id
-  workspaceId   String
-  name          String
-  consentRef    String // 必填：本人授权凭证（缺失拒绝合成，ADR-001）
-  licenseStatus String   @default("unverified") // verified | unverified
-  language      String   @default("zh-CN")
-  quality       String   @default("IVC") // IVC | PVC
-  audioAssetId  String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("voice_profiles")
-}
-
-model BrandKit {
-  id                 String    @id @default(cuid())
-  workspaceId        String
-  name               String
-  description        String?
-  targetMarkets      Json?
-  toneOfVoice        String?
-  primaryColor       String?
-  secondaryColor     String?
-  logoUrl            String?
-  disallowedTerms    Json?
-  sensitiveClaims    Json?
-  complianceNotes    String?
-  defaultLocale      String?
-  /// M6 多语言规则（Prompt 8 注入②）：按 locale 键控的文案规则清单（如 en-US → string[]），
-  /// 经 script-factory-service 按 campaign.locale 选取出 languageRules 注入 prompt-compiler。
-  multiLanguageRules Json?
-  version            Int       @default(1)
-  archivedAt         DateTime?
-  subtitleStyle      Json
-  watermark          String?
-  intro              String?
-  outro              String?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-
-  @@index([workspaceId])
-  @@map("brand_kits")
-}
 
 /// 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
 /// 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。
 /// 与 ProductSnapshot 职责区分：ProductSnapshot 是 workflow 运行时的商品页证据快照；
 /// Product 是可复用的商品主数据（卖点/目标用户/CTA），供 P3+ 内容生成链路引用。
-model Product {
-  id             String    @id @default(cuid())
-  workspaceId    String
-  brandKitId     String
-  name           String
-  sku            String?
-  category       String?
-  productUrl     String?
-  priceRange     String?
-  /// 卖点列表（JSON string[]）——P3/P4 内容生成的事实主张来源
-  sellingPoints  Json      @default("[]")
-  /// 目标用户列表（JSON string[]）
-  targetUsers    Json      @default("[]")
-  /// 使用场景列表（JSON string[]）
-  useCases       Json      @default("[]")
-  cta            String?
-  regionLanguage String?
-  version        Int       @default(1)
-  archivedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-
-  @@index([workspaceId])
-  @@index([brandKitId])
-  @@map("products")
-}
-
 /// 内容工厂 v2 · M1 素材资产：文件元信息 + 授权状态硬门禁。
 /// 数据规则：未声明授权（licenseStatus=undecided/rejected）的素材不可用于
 /// 生产任务——service 层 assertAssetUsable() 硬门禁（P4/P5 校验链输入）。
 /// 存储复用 lib/server/growth/media-storage（local/oss 可插拔），本模型只存元信息。
-model Asset {
-  id            String    @id @default(cuid())
-  workspaceId   String
-  brandKitId    String?
-  productId     String?
-  fileName      String
-  fileType      String?
-  fileSize      Int?
-  fileUrl       String?
-  purpose       String?
-  source        String?
-  /// 授权状态：declared（已声明授权）/ undecided（未声明）/ rejected（已拒绝）
-  licenseStatus String    @default("undecided")
-  licenseNote   String?
-  version       Int       @default(1)
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  @@index([workspaceId])
-  @@index([brandKitId])
-  @@index([productId])
-  @@map("assets")
-}
-
 /// 内容工厂 v2 · M2-A 行业工作流包：模板合同的行业归属容器。
 /// 数据规则：MVP 内置两个系统 Pack（foreign-trade-growth / ecommerce-performance），
 /// code 唯一且不可变；Pack 受 CreativeTemplate FK RESTRICT 保护，不提供删除入口。
@@ -4466,76 +4392,11 @@ model IndustryPack {
 /// 入库前经 template-contract.ts Zod 校验（非法拒绝入库，不允许自由文本 Prompt）；
 /// policy 三基线强制：版权声明 / 品牌露出规则 / human_review_required=true；
 /// 状态机 draft -> published -> archived，published 后内容不可修改。
-model CreativeTemplate {
-  id               String    @id @default(cuid())
-  workspaceId      String
-  industryPackId   String
-  code             String
-  name             String
-  /// ugc_video / product_shot / ad_image / founder_ip
-  category         String
-  objective        String?
-  channels         Json      @default("[]")
-  aspectRatio      String?
-  durationSec      Int?
-  coverAssetId     String?
-  requiredSlots    Json      @default("[]")
-  optionalSlots    Json      @default("[]")
-  outputContract   Json
-  policy           Json
-  version          Int       @default(1)
-  /// draft / published / archived
-  status           String    @default("draft")
-  isSystemTemplate Boolean   @default(false)
-  archivedAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  @@unique([workspaceId, code])
-  @@index([workspaceId])
-  @@index([industryPackId])
-  @@index([status])
-  @@map("creative_templates")
-}
-
 /// 内容工厂 v2 · M2-B 内容战役：从「一个商品」到「可审核内容战役」的容器。
 /// 数据规则：brandKitId/industryPackId 必填（DB 层 FK RESTRICT）；productIds 为
 /// JSON string[]（一个或多个 Product，服务层校验存在且未归档，无 FK 与 channels
 /// 词表 JSON 风格对齐）；businessGoal 四值白名单由服务层校验；status 走 9 态状态机，
 /// 服务层 assertTransition 是唯一写入口（前端只读，R1）。
-model Campaign {
-  id             String    @id @default(cuid())
-  workspaceId    String
-  brandKitId     String
-  industryPackId String
-  name           String
-  description    String?
-  /// awareness / lead_generation / conversion / retention
-  businessGoal   String
-  targetAudience String?
-  /// JSON string[]：关联的一个或多个 Product（服务层校验存在且未归档，无 FK）
-  productIds     Json      @default("[]")
-  /// JSON string[]：投放渠道（十渠道词表，contract 层校验）
-  channels       Json      @default("[]")
-  locale         String?
-  budgetRange    String?
-  deadline       DateTime?
-  /// 9 态状态机：DRAFT -> PLANNED -> IN_PRODUCTION -> REVIEW ->
-  /// READY_TO_PUBLISH -> PUBLISHED -> MEASURING -> REVIEWED -> ARCHIVED
-  status         String    @default("DRAFT")
-  version        Int       @default(1)
-  createdBy      String?
-  archivedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-
-  @@index([workspaceId])
-  @@index([brandKitId])
-  @@index([industryPackId])
-  @@index([status])
-  @@map("campaigns")
-}
-
 /// 内容工厂 v2 · M2-B 创意简报：策略编排输出的结构化创意角度草案（3 草案/人工裁决）。
 /// 数据规则：策略输出 9 要素平铺（hook/keyMessage/proof/cta/channelSpec/riskNotes/
 /// templateId + strategyOutput 快照含内容目标/目标受众/推荐模板/热点参考摘要）；
@@ -4544,138 +4405,10 @@ model Campaign {
 /// checkBrandCompliance，命中禁用词重试一次，仍命中则 status=failed（留痕 + 审计）。
 /// status 语义：draft（草案）/ approved（人工保留）/ rejected（人工驳回）/
 /// failed（合规拦截）——小写对齐审批 decide 语义。
-model CreativeBrief {
-  id                      String    @id @default(cuid())
-  workspaceId             String
-  campaignId              String
-  productId               String?
-  templateId              String?
-  /// 草案序号（1/2/3，同 campaign 内唯一）
-  briefNo                 Int
-  creativeAngle           String
-  hook                    String?
-  keyMessage              String?
-  proof                   String?
-  cta                     String?
-  riskNotes               String?
-  /// 渠道规格（JSON：渠道/画幅/时长等结构化规格）
-  channelSpec             Json?
-  /// 策略提供者完整输出快照（只读追溯；人工编辑以平铺字段为准）
-  strategyOutput          Json?
-  strategyProvider        String?
-  strategyProviderVersion String?
-  /// 追溯链四版本快照
-  inputProductVersion     Int?
-  inputBrandKitVersion    Int?
-  templateVersion         Int?
-  /// draft / approved / rejected / failed
-  status                  String    @default("draft")
-  /// 合规校验留痕（matched/matchedSensitiveClaims/attempt）
-  complianceResult        Json?
-  createdBy               String?
-  version                 Int       @default(1)
-  archivedAt              DateTime?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
-
-  @@unique([campaignId, briefNo])
-  @@index([workspaceId])
-  @@index([campaignId])
-  @@index([status])
-  @@map("creative_briefs")
-}
-
-model RenderProfile {
-  id            String   @id
-  workspaceId   String
-  name          String
-  provider      String
-  model         String
-  tier          String?
-  endpoint      String?
-  fallbackChain Json
-  unitPrice     Float    @default(0)
-  maxCostPerRun Float // 必填：成本熔断依据（ADR-001）
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([workspaceId])
-  @@map("render_profiles")
-}
-
 // ─── 生产资产 ────────────────────────────────────────────────
 
 /// 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
 /// 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
-model HotReferenceVideo {
-  id                  String    @id
-  workspaceId         String
-  platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
-  videoId             String // 平台视频 ID（同平台去重键）
-  sourceUrl           String
-  title               String
-  creatorHandle       String?
-  region              String    @default("US") // US / UK / DE / SEA …
-  category            String    @default("general") // 类目（cleaning / kitchen / tools …）
-  locale              String    @default("en")
-  hookType            String? // 主钩子类型（与反拆 hookTypes 词表对齐）
-  durationSec         Int?
-  publishedAt         DateTime?
-  capturedAt          DateTime  @default(now()) // 数据采集时间（热度快照）
-  views               BigInt    @default(0)
-  likes               BigInt    @default(0)
-  comments            BigInt    @default(0)
-  shares              BigInt    @default(0)
-  engagementRate      Float? // (likes+comments+shares)/views
-  trendScore          Float? // 热度分（时间衰减 + 互动加权）
-  replicaCount        Int       @default(0) // 被复刻次数（2.5 热度回填）
-  replicaSuccessCount Int       @default(0) // 复刻成片达标次数
-  metadata            Json? // 弹性字段：反拆摘要 / 标签等
-  /**
-   * 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入）
-   */
-  coverUrl            String? // 首帧封面图 URL（9:16 竖版）
-  videoUrl            String? // 视频文件 URL（hover 播放）
-  /**
-   * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
-   */
-  videoArchiveStatus  String    @default("none")
-  videoArchiveError   String? // 归档失败原因（videoArchiveStatus=failed 时）
-  intro               String? // 模板介绍
-  scenario            String? // 使用场景
-  promptHint          String? // 模板提示词（用户可在此基础上修改）
-  credits             Int       @default(75) // 生成所需积分
-
-  @@unique([workspaceId, platform, videoId])
-  @@index([workspaceId, platform, capturedAt])
-  @@index([workspaceId, region, capturedAt])
-  @@index([workspaceId, category, capturedAt])
-  @@index([workspaceId, hookType])
-  @@index([workspaceId, views])
-  @@map("hot_reference_videos")
-}
-
-model ReferenceAnalysis {
-  id               String   @id
-  workspaceId      String
-  workflowRunId    String?
-  sourceUrl        String?
-  licenseNote      String // 必填：用途与授权声明
-  hookTypes        Json
-  shotRhythm       Json
-  transcript       Json
-  subtitleStyle    String?
-  bgmEmotion       String?
-  ctaPattern       String?
-  coverElements    Json
-  originalityCheck Boolean  @default(true)
-  createdAt        DateTime @default(now())
-
-  @@index([workspaceId])
-  @@index([workflowRunId])
-  @@map("reference_analyses")
-}
-
 // ============================================================
 // 内容工厂 v2 · P1 新增模型
 // ============================================================
@@ -4683,102 +4416,8 @@ model ReferenceAnalysis {
 /// 促销视频（promo-video Agent）：电商商品页快照。
 /// 商品链接解析产物：标题/价格/卖点/促销信息，作为促销脚本的证据源
 /// （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
-model ProductSnapshot {
-  id            String   @id
-  workspaceId   String
-  workflowRunId String?
-  sourceUrl     String
-  title         String
-  price         String   @default("")
-  currency      String   @default("USD")
-  /// 卖点列表（JSON string[]），每条作为脚本事实主张的证据
-  sellingPoints Json
-  /// 促销信息（JSON：{ promo, discount, deadline? }）
-  promoInfo     Json?
-  reviewSummary String?
-  createdAt     DateTime @default(now())
-
-  @@index([workspaceId])
-  @@index([workflowRunId])
-  @@map("product_snapshots")
-}
-
 /// 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
 /// 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
-model GeneratedImage {
-  id             String   @id
-  workspaceId    String
-  workflowRunId  String?
-  prompt         String
-  negativePrompt String   @default("")
-  model          String
-  provider       String
-  aspectRatio    String   @default("1:1")
-  resolution     String   @default("1024x1024")
-  cost           Float    @default(0)
-  /// pending | generated | failed
-  status         String   @default("generated")
-  assetId        String
-  /// 人工选图入素材库（同一 workflowRun 内多选一或全弃）
-  selected       Boolean  @default(false)
-  createdAt      DateTime @default(now())
-
-  @@index([workspaceId])
-  @@index([workflowRunId])
-  @@index([workspaceId, selected])
-  @@map("generated_images")
-}
-
-model VideoScript {
-  id               String   @id
-  workspaceId      String
-  workflowRunId    String?
-  /// workflow 域必填；content-factory 域（M3-A）写入 ""（空串占位），以 status/campaignId 判别域
-  personaProfileId String
-  storyboard       Json
-  cta              String   @default("")
-  platformVariants Json
-  evidenceRefs     Json
-  version          String   @default("1")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  /// ─── M3-A content-factory 域扩展（全可空兼容，不迁移 workflow 域数据）───
-  /// 域判别：status 为 null 即 workflow 域旧脚本
-  campaignId                String?
-  briefId                   String?
-  templateId                String?
-  productId                 String?
-  brandKitId                String?
-  /// 脚本语言（BCP-47，如 zh-CN / en-US）
-  language                  String?
-  title                     String?
-  /// 口播全文
-  voiceover                 String?
-  /// 屏幕字幕（JSON string[]，逐条与口播段落对应）
-  captions                  Json?
-  /// 发布文案
-  publishCopy               String?
-  /// 话题标签（JSON string[]）
-  tags                      Json?
-  reviewNotes               String?
-  /// content-factory 域状态：draft | approved | rejected（对齐 CreativeBrief 小写语义）
-  status                    String?
-  /// 目标时长（秒）：镜头 durationSec 总和校验基准（±10%）
-  targetDurationSec         Int?
-  /// 确定性 Script Provider 标识 + 版本（追溯链，对齐 strategyProvider）
-  scriptProvider            String?
-  scriptProviderVersion     String?
-  /// ReferenceAnalysis 输出快照（hookType/narrativeStructure/shotRhythm/ctaPattern/adaptationConstraints）
-  referenceAnalysisSnapshot Json?
-
-  @@index([workspaceId])
-  @@index([workflowRunId])
-  @@index([briefId])
-  @@index([campaignId])
-  @@map("video_scripts")
-}
-
 /// 内容工厂 v2 · M3-B 生成任务：可替换模型供应商的生成编排最小单元。
 /// 数据规则：状态机 QUEUED -> RUNNING -> SUCCEEDED | FAILED | CANCELLED
 /// （GenerationOrchestrator 是唯一写入口，前端只读——R1）；
@@ -4790,140 +4429,6 @@ model VideoScript {
 /// FAILED(JOB_TIMEOUT)（自研轻量编排：重启后孤儿 RUNNING 由 cron 收尸，
 /// 用户手动 retry 续跑）。jobType 词表：image / video / voice / subtitle /
 /// cover / compose。重新生成 = 新 Job（新 idempotencyKey）+ 版本链，非原地改写。
-model GenerationJob {
-  id              String    @id @default(cuid())
-  workspaceId     String
-  campaignId      String?
-  scriptId        String?
-  /// 分镜 shotId（VideoScript.storyboard Json 行内 id，无独立分镜表）
-  shotId          String?
-  templateId      String?
-  templateVersion Int?
-  /// image / video / voice / subtitle / cover / compose
-  jobType         String
-  /// Provider 标识（deterministic-mock 起步，可替换真实供应商）
-  provider        String
-  model           String
-  /// 不可变输入快照（写后禁 update，服务层无更新路径）
-  inputSnapshot   Json
-  /// QUEUED / RUNNING / SUCCEEDED / FAILED / CANCELLED
-  status          String    @default("QUEUED")
-  costEstimate    Float?
-  actualCost      Float?
-  outputAssetIds  Json      @default("[]")
-  errorCode       String?
-  errorMessage    String?
-  retryCount      Int       @default(0)
-  /// 幂等键（workspace 内唯一；重复派发返回原 Job）
-  idempotencyKey  String
-  /// 执行截止时间（RUNNING 起算 + jobType 超时窗），过期由 stale cron 判死
-  deadlineAt      DateTime?
-  startedAt       DateTime?
-  finishedAt      DateTime?
-  createdBy       String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@unique([workspaceId, idempotencyKey])
-  @@index([workspaceId, status])
-  @@index([scriptId])
-  @@index([status, deadlineAt])
-  @@map("generation_jobs")
-}
-
-model ShotCandidate {
-  id             String   @id
-  workspaceId    String
-  scriptId       String
-  shotId         String
-  candidateIndex Int
-  assetId        String
-  provider       String
-  cost           Float    @default(0)
-  status         String   @default("generated") // pending | generated | failed
-  createdAt      DateTime @default(now())
-
-  @@index([workspaceId, scriptId])
-  @@map("shot_candidates")
-}
-
-model ShotSelection {
-  id                  String   @id
-  workspaceId         String
-  scriptId            String
-  shotId              String
-  selectedCandidateId String
-  selectedBy          String
-  reason              String?
-  selectedAt          DateTime @default(now())
-  createdAt           DateTime @default(now())
-
-  @@index([workspaceId, scriptId])
-  @@map("shot_selections")
-}
-
-model VoiceTrack {
-  id           String   @id
-  workspaceId  String
-  scriptId     String
-  shotId       String
-  audioAssetId String
-  durationMs   Int
-  provider     String
-  createdAt    DateTime @default(now())
-
-  @@index([workspaceId, scriptId])
-  @@map("voice_tracks")
-}
-
-model MasterVideo {
-  id            String   @id
-  workspaceId   String
-  workflowRunId String?
-  assetId       String
-  durationSec   Float
-  variants      Json
-  ffmpegParams  String   @default("")
-  coverImageId  String?
-  createdAt     DateTime @default(now())
-
-  @@index([workspaceId])
-  @@index([workflowRunId])
-  @@map("master_videos")
-}
-
-model CoverImage {
-  id             String   @id
-  workspaceId    String
-  masterVideoId  String
-  candidateIndex Int
-  assetId        String
-  selected       Boolean  @default(false)
-  createdAt      DateTime @default(now())
-
-  @@index([workspaceId, masterVideoId])
-  @@map("cover_images")
-}
-
-model PerformanceSnapshot {
-  id             String   @id
-  workspaceId    String
-  workflowRunId  String?
-  platform       String // TIKTOK | YOUTUBE_SHORTS | LINKEDIN | X
-  snapshotAt     DateTime
-  interval       String // 24h | 72h | 7d
-  views          Int      @default(0)
-  completionRate Float    @default(0)
-  engagement     Float    @default(0)
-  followers      Int      @default(0)
-  conversions    Int      @default(0)
-  createdAt      DateTime @default(now())
-
-  @@index([workspaceId, platform])
-  @@index([workflowRunId])
-  @@map("performance_snapshots")
-}
-
 /// 内容工厂 v2 · M4 发布任务：经审批的内容进入发布/导出流程的最小单元。
 /// 数据规则：状态机 DRAFT -> READY -> SCHEDULED -> PUBLISHED | FAILED | CANCELLED
 /// （publish-service assertTransition 是唯一写入口，非法流转 400 + 审计——R4）；
@@ -4932,74 +4437,11 @@ model PerformanceSnapshot {
 /// 结构化 failureReason）；FAILED -> SCHEDULED 为唯一重试路径（retryCount 递增）。
 /// 发布文案默认取 VideoScript（title/publishCopy/tags），创建后可编辑。
 /// channel 词表：export（导出包）/ mock（模拟发布）；真实渠道连接器留 P10 后扩展。
-model PublishTask {
-  id                   String    @id @default(cuid())
-  workspaceId          String
-  campaignId           String?
-  scriptId             String?
-  /// 创建入参指定的 BrandKit 软引用（无 FK 服务层校验）：发起审批时门禁重跑的
-  /// BrandKit 解析链首选，避免"创建时门禁过、审批时 BrandKit 丢失被误拦"
-  brandKitId           String?
-  title                String
-  caption              String    @default("")
-  hashtags             Json      @default("[]")
-  locale               String    @default("en-US")
-  /// export / mock（MVP）；真实渠道（tiktok / youtube 等）为后续扩展预留
-  channel              String    @default("export")
-  scheduledAt          DateTime?
-  coverAssetId         String?
-  /// 内容素材 Asset id 列表（JSON string[]：视频/图/字幕 VTT，无 FK 服务层校验）
-  contentAssetIds      Json      @default("[]")
-  /// DRAFT / READY / SCHEDULED / PUBLISHED / FAILED / CANCELLED
-  status               String    @default("DRAFT")
-  /// 发布审批点 checkpointId（acp-publish-*，ApprovalCheckpoint.entityType='publish'）
-  approvalCheckpointId String?
-  /// 审批版本（CHANGES_REQUESTED 后修改重提 +1，checkpointId 版本化保留审批历史链）
-  approvalRevision     Int       @default(1)
-  /// 最新导出包下载 URL（冗余展示，权威在 ExportPackage）
-  exportPackageUrl     String?
-  /// 发布回执（Mock: { provider, receiptId, status, postedUrl, finishedAt }；不可变追加）
-  externalReference    Json?
-  /// 结构化失败原因（[{ key, label, blocked, detail }] 或 { code, message }）
-  failureReason        Json?
-  retryCount           Int       @default(0)
-  createdBy            String
-  updatedBy            String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-
-  @@index([workspaceId, status])
-  @@index([workspaceId, campaignId])
-  @@index([scriptId])
-  @@index([brandKitId])
-  @@map("publish_tasks")
-}
-
 /// 内容工厂 v2 · M4 导出包：发布任务的可下载 zip 真产物（MVP 的"发布"实体）。
 /// 一次 PublishTask 可多次导出（修改后重新打包），每次导出留独立审计链；
 /// bundleKey 走 media-storage（local: public/uploads，OSS: 对应 bucket）；
 /// manifest 为包清单（files: [{ path, assetId?, bytes }] + title/caption/hashtags/
 /// locale/channel/notes），下载走 bundleUrl（curl 200 验证）。
-model ExportPackage {
-  id            String   @id @default(cuid())
-  workspaceId   String
-  publishTaskId String
-  /// media-storage key（export-packages/<packageId>.zip）
-  bundleKey     String
-  /// 下载 URL（local 后端 /uploads/<bundleKey>）
-  bundleUrl     String
-  /// 包清单（不可变快照，写后禁 update）
-  manifest      Json
-  sizeBytes     Int
-  /// READY / EXPIRED
-  status        String   @default("READY")
-  createdBy     String
-  createdAt     DateTime @default(now())
-
-  @@index([workspaceId, publishTaskId])
-  @@map("export_packages")
-}
-
 /// 内容工厂 v2 · M5 表现指标：一次发布（PublishTask）的渠道数据回流实体
 /// （把一次发布转化为可比较、可归因、可指导下一轮内容生产的数据资产）。
 /// 数据规则：
@@ -5014,44 +4456,6 @@ model ExportPackage {
 ///   links[] 携带每环 resolved/missing 状态（注入 3：先断言链完整再写计算逻辑）。
 /// - source 词表：csv（CSV 导入）/ mock（DeterministicMockMetricsProvider）；
 ///   真实广告平台 API 不在首期强制接入（正文第 3 条）。
-model PerformanceMetric {
-  id             String   @id @default(cuid())
-  workspaceId    String
-  publishTaskId  String
-  /// 指标归属日期（导入入参 YYYY-MM-DD）
-  metricDate     DateTime @db.Date
-  impressions    Int
-  views          Int?
-  /// 3 秒观看率 ∈ [0,1]
-  watch3sRate    Float?
-  /// 完播率 ∈ [0,1]
-  completionRate Float?
-  clicks         Int?
-  /// CTR = clicks / impressions（计算列，impressions=0 → null）
-  ctr            Float?
-  engagements    Int?
-  leads          Int?
-  conversions    Int?
-  revenue        Float?
-  /// csv / mock（MVP）；真实平台 API 为后续扩展预留
-  source         String
-  /// 原始导入载荷（CSV 行原值 / Mock 生成参数，写后禁 update）
-  rawPayload     Json
-  /// 导入时刻的归因快照（冻结）：templateId/templateVersion/briefId/creativeAngle/
-  /// hook/channel/locale/assets[] + links[]（每环 resolved/missing）
-  attribution    Json
-  syncedAt       DateTime @default(now())
-  importedBy     String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@unique([publishTaskId, metricDate, source])
-  @@index([workspaceId])
-  @@index([workspaceId, publishTaskId])
-  @@index([publishTaskId])
-  @@map("performance_metrics")
-}
-
 /// 内容工厂 v2 · M5 实验：把同一 Campaign 内可比较的多组发布变成可归因实验
 /// （假设 → 变体圈选 → 胜出判定 → 三分离复盘 → 下一轮建议）。
 /// 数据规则：
@@ -5066,30 +4470,6 @@ model PerformanceMetric {
 ///   三段各自 zod 校验，UI 分区渲染，禁止混排成一段自然语言。
 /// - 下一轮建议（注入 5）：一键创建 = 新建 Round N Campaign（DRAFT→PLANNED）+
 ///   generateBriefs 注入复盘信号（进 P3 人工确认流，不自动生产）。
-model Experiment {
-  id               String   @id @default(cuid())
-  workspaceId      String
-  campaignId       String
-  hypothesis       String
-  /// 胜负判定主指标词表：ctr / completionRate / engagements / leads / conversions / revenue
-  primaryMetric    String
-  /// DRAFT / CONCLUDED
-  status           String   @default("DRAFT")
-  variants         Json
-  winningVariantId String?
-  /// 胜出判定理由（含方法与样本量；平票/样本不足时说明）
-  decisionReason   String?
-  /// 三分离复盘（facts[] / inferences[] / hypotheses[]，CONCLUDED 时写入）
-  retrospective    Json?
-  createdBy        String
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  @@index([workspaceId, campaignId])
-  @@index([workspaceId, status])
-  @@map("experiments")
-}
-
 /// 插件市场：精选清单运行时覆盖层（external-plugins.json seed + CuratedPlugin 覆盖）
 model CuratedPlugin {
   pluginId     String   @id @default("")
@@ -5236,26 +4616,33 @@ model McpHealthCheck {
 
 /// 渠道账号：一个 workspace 在一个渠道上的接入凭据（飞书自建应用/企微自建应用/Bot Token）
 model ImChannelAccount {
-  id          String   @id @default(cuid())
-  workspaceId String
-  channel     String // feishu | wecom | telegram | whatsapp | discord
-  displayName String? // 管理页展示名（如 "飞书外贸主应用"）
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  channel              String // feishu | wecom | telegram | whatsapp | discord
+  displayName          String? // 管理页展示名（如 "飞书外贸主应用"）
   /// 入站接入模式：webhook = 平台回调 Hermes 原生适配器（飞书/企微）；
   /// gateway_ws = 经 OpenClaw Gateway WebSocket 事件桥（telegram/whatsapp/discord）；
   /// gateway_cli = Gateway CLI 轮询（降级模式）
-  ingressMode String   @default("webhook")
-  enabled     Boolean  @default(true)
+  ingressMode          String    @default("webhook")
+  enabled              Boolean   @default(true)
   /// AES-256-GCM 加密的凭据 JSON（飞书: appId/appSecret/verificationToken；
   /// 企微: corpId/corpSecret/agentId；telegram: botToken；discord: botToken；whatsapp: phone）
   encryptedCredentials String
   /// 凭据掩码（如 appId 尾 4 位），仅供管理页识别，不含敏感信息
   credentialHint       String?
+  /// 2026-10-18 AI 智能客服（M3）：渠道绑定到项目空间 —— 该渠道的客户消息免 /bind
+  /// 直接路由进项目共享会话（软引用，不加外键，对齐同文件 IM 模型范式）
+  projectId            String?
+  /// 接待 Agent：该渠道消息由指定 Agent 即答（优先级高于 workspace 默认解析）
+  agentId              String?
   lastEventAt          DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   @@unique([workspaceId, channel])
   @@index([channel, enabled])
+  @@index([projectId])
+  @@index([agentId])
 }
 
 /// IM 用户 ↔ 平台用户绑定（Web 端生成绑定码 → IM 内 /bind 消费 → status: pending → active）
@@ -5294,6 +4681,11 @@ model ImChatMapping {
   conversationId String // → Conversation.id（即"新对话"）
   projectId      String? // → Project.id（即"空间项目"上下文，空 = 无项目上下文）
   lastActiveAt   DateTime @default(now())
+  /// 客服会话生命周期（2026-10-29 会话结案机制）：active | closed
+  /// closed = 问题已解决标记结案；客户新消息自动复开
+  csStatus       String   @default("active")
+  csClosedAt     DateTime?
+  csClosedBy     String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -5301,6 +4693,7 @@ model ImChatMapping {
   @@index([workspaceId])
   @@index([bindingId])
   @@index([conversationId])
+  @@index([projectId, csStatus])
 }
 
 /// 入站消息队列：webhook/Gateway 事件先入队，消费器异步处理；
@@ -5327,6 +4720,10 @@ model ImInboundMessage {
   @@index([accountId])
 }
 
+/// 2026-10-18 AI 智能客服（M5）：AI 纠正对 —— AI 草稿 vs 真人客服最终回复的成对记录，
+/// 是 Agent 从人工纠错中学习进化的原始语料。
+/// 即时路径：纠正对写入项目 Memory 立即影响下一次应答；
+/// 沉淀路径：每日 cron 蒸馏聚类 → LearnedSkillDraft → SKILL_DRAFT_REVIEW 审批。
 // ─── M11 Phase 2 B4：CronContinuity 连续性快照与交接记录 ──────────────────
 // Cron 曾是事实错误重灾区（设计 §2.5）：实例重启/超时后任务状态依赖隐式内存态
 // 传递，导致漏跑/重跑。CRON_CONTINUITY 契约（packages/agent-os/src/event-contracts/
@@ -5337,32 +4734,32 @@ model ImInboundMessage {
 /// （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，
 /// zod 契约为唯一校验权威，DB 值与契约字面量严格一致）
 model CronContinuitySnapshot {
-  id           String              @id @default(cuid())
+  id              String    @id @default(cuid())
   /// 业务唯一 ID，前缀 ccs-（cron continuity snapshot），便于审计日志追溯
-  snapshotId   String              @unique
-  workspaceId  String
+  snapshotId      String    @unique
+  workspaceId     String
   /// 关联排程 ID（UserSchedule.id 或平台级 cron 标识；契约 IdSchema 宽松引用，不做 FK）
-  scheduleId   String
+  scheduleId      String
   /// 关联任务 ID（契约 taskId；同 scheduleId 宽松引用）
-  taskId       String
+  taskId          String
   /// 连续性状态机当前态（契约六态：scheduled | running | paused | completed | failed | handed-off）
-  state        String              @default("scheduled")
+  state           String    @default("scheduled")
   /// cron 表达式（契约上限 100 字符）
-  cronExpression String?
+  cronExpression  String?
   /// 下次触发时间（快照时点）
-  nextRunAt    DateTime?
+  nextRunAt       DateTime?
   /// 关联审批点/检查点 ID（acp- 前缀，契约正则约束）
-  checkpointId String?
+  checkpointId    String?
   /// 快照上下文载荷（契约 PayloadSchema 自由 record；写入前必经隐私 precheck 消毒）
-  contextPayload Json              @default(dbgenerated("'{}'"))
+  contextPayload  Json      @default(dbgenerated("'{}'"))
   /// 交接链指针：接管快照指向前驱快照的 snapshotId（空 = 链头）
-  lastReceiptId String?
+  lastReceiptId   String?
   /// 连续性备注（契约上限 1000 字符）
-  continuityNotes String?          @db.Text
+  continuityNotes String?   @db.Text
   /// 快照时点（契约 capturedAt）
-  capturedAt   DateTime            @default(now())
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  capturedAt      DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -5390,6 +4787,950 @@ model CronHandoffRecord {
 }
 
 /// 营销工作室 · 模板收藏（用户级）：画廊收藏按钮落库，供「收藏」筛选快速调用
+/// 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+/// 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
+/// 全球诊断罗盘 V2 · 独立诊断方案库：现场生成的《90 天数字员工定制部署方案》即时落库，
+/// 供随时查阅 / 打印 PDF，避免重复生成浪费 Token（多租户按 workspaceId 隔离）
+model CompassProposal {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  /// 客户名称快照
+  clientName     String
+  /// 国家/地区（hk / cn / us / uk）
+  country        String
+  /// 套餐（growth_4x / enterprise_6x / knowledge_infra）
+  packageMode    String
+  industryId     String   @default("")
+  industryName   String   @default("")
+  /// 问卷模式（quick / deep）
+  surveyMode     String
+  /// 方案标题（客户 · 国家 · 套餐）
+  title          String
+  /// 方案全文（Markdown）
+  planMarkdown   String
+  /// 诊断载荷快照（CompassSubmission JSON，回溯与续诊用）
+  submissionJson String
+  /// 生成引擎（provider/model 或 fallback-rule-engine）
+  engine         String
+  /// 是否走了本地规则模板降级
+  fallbackUsed   Boolean  @default(false)
+  /// 推送为项目规则附件时归属的项目（可空 = 未挂接项目）
+  projectId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([projectId])
+  @@map("compass_proposals")
+}
+
+// ============================================================
+// B4：ORRIX 可靠性底座模型（SPEC §4.3，6 个）
+// ============================================================
+
+// 1) 包签名公钥登记（B5 安装器签名校验）
+model PackSigningKey {
+  id        String        @id @default(cuid())
+  keyName   String        @unique
+  algorithm String        @default("ed25519")
+  publicKey String
+  status    PackKeyStatus @default(active)
+  createdAt DateTime      @default(now())
+
+  @@map("pack_signing_keys")
+}
+
+enum PackKeyStatus {
+  active
+  retired
+  compromised
+}
+
+// 2) 包长尾数据统一 JSONB 存储（混合持久化）
+model PackDataRecord {
+  id          String   @id @default(cuid())
+  workspaceId String
+  packId      String
+  collection  String
+  refKey      String?
+  data        Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, packId, collection])
+  @@index([packId, collection, refKey])
+  @@map("pack_data_records")
+}
+
+// 3) Provider 中立端点注册（B6 LLM Gateway）
+model ModelProviderConfig {
+  id          String         @id @default(cuid())
+  workspaceId String?
+  provider    String
+  label       String
+  baseUrl     String
+  apiKeyRef   String?
+  modelId     String
+  priority    Int            @default(100)
+  enabled     Boolean        @default(true)
+  health      ProviderHealth @default(unknown)
+
+  @@index([provider, enabled, priority])
+  @@map("model_provider_configs")
+}
+
+enum ProviderHealth {
+  healthy
+  degraded
+  unknown
+  down
+}
+
+// 4) 事务性 outbox（可靠性执行）
+model OperationOutbox {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  status        OutboxStatus @default(pending)
+  attempts      Int          @default(0)
+  nextRetryAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextRetryAt])
+  @@index([workspaceId, aggregateType, aggregateId])
+  @@map("operation_outbox")
+}
+
+enum OutboxStatus {
+  pending
+  sent
+  failed
+  dead
+}
+
+// 5) 幂等键（通用 mutation 幂等）
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  workspaceId String
+  scope       String
+  key         String
+  requestHash String
+  status      String   @default("in_progress")
+  responseRef String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// 6) 死信任务（失败任务人工处置）
+model DeadLetterJob {
+  id          String    @id @default(cuid())
+  workspaceId String
+  kind        String
+  payload     Json
+  error       String
+  attempts    Int       @default(0)
+  status      String    @default("open")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  resolvedBy  String?
+
+  @@index([status, createdAt])
+  @@map("dead_letter_jobs")
+}
+
+// ============================================================
+// 营销工作室（growth / content-factory）底座模型 —— 从 B3.2c 删除点恢复
+// ============================================================
+
+
+
+
+
+model IcpProfile {
+  id          String   @id
+  workspaceId String
+  name        String
+  industry    String
+  countries   Json
+  companySize String?
+  jobTitles   Json
+  exclusions  Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("icp_profiles")
+}
+
+model ComplianceProfile {
+  id               String   @id
+  workspaceId      String
+  name             String
+  frequencyControl Json
+  regions          Json
+  suppressionList  Json
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("compliance_profiles")
+}
+
+model SequenceTemplate {
+  id          String   @id
+  workspaceId String
+  name        String
+  steps       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("sequence_templates")
+}
+
+model Prospect {
+  id             String   @id
+  workspaceId    String
+  companyName    String
+  country        String?
+  contactEmail   String?
+  contactName    String?
+  source         String
+  sourceEvidence Json
+  score          Float?
+  status         String   @default("pending") // pending | contacted | replied | suppressed
+  workflowRunId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+  @@map("prospects")
+}
+
+model ProspectAssessment {
+  id           String   @id
+  workspaceId  String
+  prospectId   String
+  score        Float
+  reasoning    String
+  riskTags     Json
+  evidenceRefs Json
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, prospectId])
+  @@map("prospect_assessments")
+}
+
+model OutreachDraft {
+  id           String   @id
+  workspaceId  String
+  prospectId   String
+  subject      String
+  body         String
+  aiVersion    String
+  humanEdited  String?
+  diff         String?
+  evidenceRefs Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([workspaceId, prospectId])
+  @@map("outreach_drafts")
+}
+
+model PersonaProfile {
+  id          String   @id
+  workspaceId String
+  type        String // enterprise | product | founder
+  name        String
+  avatar      String?
+  styleTags   Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("persona_profiles")
+}
+
+model VoiceProfile {
+  id            String   @id
+  workspaceId   String
+  name          String
+  consentRef    String // 必填：本人授权凭证（缺失拒绝合成，ADR-001）
+  licenseStatus String   @default("unverified") // verified | unverified
+  language      String   @default("zh-CN")
+  quality       String   @default("IVC") // IVC | PVC
+  audioAssetId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("voice_profiles")
+}
+
+model BrandKit {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  name               String
+  description        String?
+  targetMarkets      Json?
+  toneOfVoice        String?
+  primaryColor       String?
+  secondaryColor     String?
+  logoUrl            String?
+  disallowedTerms    Json?
+  sensitiveClaims    Json?
+  complianceNotes    String?
+  defaultLocale      String?
+  /// M6 多语言规则（Prompt 8 注入②）：按 locale 键控的文案规则清单（如 en-US → string[]），
+  /// 经 script-factory-service 按 campaign.locale 选取出 languageRules 注入 prompt-compiler。
+  multiLanguageRules Json?
+  version            Int       @default(1)
+  archivedAt         DateTime?
+  subtitleStyle      Json
+  watermark          String?
+  intro              String?
+  outro              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@map("brand_kits")
+}
+
+model Product {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  brandKitId     String
+  name           String
+  sku            String?
+  category       String?
+  productUrl     String?
+  priceRange     String?
+  /// 卖点列表（JSON string[]）——P3/P4 内容生成的事实主张来源
+  sellingPoints  Json      @default("[]")
+  /// 目标用户列表（JSON string[]）
+  targetUsers    Json      @default("[]")
+  /// 使用场景列表（JSON string[]）
+  useCases       Json      @default("[]")
+  cta            String?
+  regionLanguage String?
+  version        Int       @default(1)
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@map("products")
+}
+
+model Asset {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  brandKitId    String?
+  productId     String?
+  fileName      String
+  fileType      String?
+  fileSize      Int?
+  fileUrl       String?
+  purpose       String?
+  source        String?
+  /// 授权状态：declared（已声明授权）/ undecided（未声明）/ rejected（已拒绝）
+  licenseStatus String    @default("undecided")
+  licenseNote   String?
+  version       Int       @default(1)
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@index([productId])
+  @@map("assets")
+}
+
+model CreativeTemplate {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  industryPackId   String
+  code             String
+  name             String
+  /// ugc_video / product_shot / ad_image / founder_ip
+  category         String
+  objective        String?
+  channels         Json      @default("[]")
+  aspectRatio      String?
+  durationSec      Int?
+  coverAssetId     String?
+  requiredSlots    Json      @default("[]")
+  optionalSlots    Json      @default("[]")
+  outputContract   Json
+  policy           Json
+  version          Int       @default(1)
+  /// draft / published / archived
+  status           String    @default("draft")
+  isSystemTemplate Boolean   @default(false)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId])
+  @@index([industryPackId])
+  @@index([status])
+  @@map("creative_templates")
+}
+
+model Campaign {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  brandKitId     String
+  industryPackId String
+  name           String
+  description    String?
+  /// awareness / lead_generation / conversion / retention
+  businessGoal   String
+  targetAudience String?
+  /// JSON string[]：关联的一个或多个 Product（服务层校验存在且未归档，无 FK）
+  productIds     Json      @default("[]")
+  /// JSON string[]：投放渠道（十渠道词表，contract 层校验）
+  channels       Json      @default("[]")
+  locale         String?
+  budgetRange    String?
+  deadline       DateTime?
+  /// 9 态状态机：DRAFT -> PLANNED -> IN_PRODUCTION -> REVIEW ->
+  /// READY_TO_PUBLISH -> PUBLISHED -> MEASURING -> REVIEWED -> ARCHIVED
+  status         String    @default("DRAFT")
+  version        Int       @default(1)
+  createdBy      String?
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@index([industryPackId])
+  @@index([status])
+  @@map("campaigns")
+}
+
+model CreativeBrief {
+  id                      String    @id @default(cuid())
+  workspaceId             String
+  campaignId              String
+  productId               String?
+  templateId              String?
+  /// 草案序号（1/2/3，同 campaign 内唯一）
+  briefNo                 Int
+  creativeAngle           String
+  hook                    String?
+  keyMessage              String?
+  proof                   String?
+  cta                     String?
+  riskNotes               String?
+  /// 渠道规格（JSON：渠道/画幅/时长等结构化规格）
+  channelSpec             Json?
+  /// 策略提供者完整输出快照（只读追溯；人工编辑以平铺字段为准）
+  strategyOutput          Json?
+  strategyProvider        String?
+  strategyProviderVersion String?
+  /// 追溯链四版本快照
+  inputProductVersion     Int?
+  inputBrandKitVersion    Int?
+  templateVersion         Int?
+  /// draft / approved / rejected / failed
+  status                  String    @default("draft")
+  /// 合规校验留痕（matched/matchedSensitiveClaims/attempt）
+  complianceResult        Json?
+  createdBy               String?
+  version                 Int       @default(1)
+  archivedAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@unique([campaignId, briefNo])
+  @@index([workspaceId])
+  @@index([campaignId])
+  @@index([status])
+  @@map("creative_briefs")
+}
+
+model RenderProfile {
+  id            String   @id
+  workspaceId   String
+  name          String
+  provider      String
+  model         String
+  tier          String?
+  endpoint      String?
+  fallbackChain Json
+  unitPrice     Float    @default(0)
+  maxCostPerRun Float // 必填：成本熔断依据（ADR-001）
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("render_profiles")
+}
+
+model HotReferenceVideo {
+  id                  String    @id
+  workspaceId         String
+  platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
+  videoId             String // 平台视频 ID（同平台去重键）
+  sourceUrl           String
+  title               String
+  creatorHandle       String?
+  region              String    @default("US") // US / UK / DE / SEA …
+  category            String    @default("general") // 类目（cleaning / kitchen / tools …）
+  locale              String    @default("en")
+  hookType            String? // 主钩子类型（与反拆 hookTypes 词表对齐）
+  durationSec         Int?
+  publishedAt         DateTime?
+  capturedAt          DateTime  @default(now()) // 数据采集时间（热度快照）
+  views               BigInt    @default(0)
+  likes               BigInt    @default(0)
+  comments            BigInt    @default(0)
+  shares              BigInt    @default(0)
+  engagementRate      Float? // (likes+comments+shares)/views
+  trendScore          Float? // 热度分（时间衰减 + 互动加权）
+  replicaCount        Int       @default(0) // 被复刻次数（2.5 热度回填）
+  replicaSuccessCount Int       @default(0) // 复刻成片达标次数
+  metadata            Json? // 弹性字段：反拆摘要 / 标签等
+  /**
+   * 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入）
+   */
+  coverUrl            String? // 首帧封面图 URL（9:16 竖版）
+  videoUrl            String? // 视频文件 URL（hover 播放）
+  /**
+   * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
+   */
+  videoArchiveStatus  String    @default("none")
+  videoArchiveError   String? // 归档失败原因（videoArchiveStatus=failed 时）
+  intro               String? // 模板介绍
+  scenario            String? // 使用场景
+  promptHint          String? // 模板提示词（用户可在此基础上修改）
+  credits             Int       @default(75) // 生成所需积分
+
+  @@unique([workspaceId, platform, videoId])
+  @@index([workspaceId, platform, capturedAt])
+  @@index([workspaceId, region, capturedAt])
+  @@index([workspaceId, category, capturedAt])
+  @@index([workspaceId, hookType])
+  @@index([workspaceId, views])
+  @@map("hot_reference_videos")
+}
+
+model ReferenceAnalysis {
+  id               String   @id
+  workspaceId      String
+  workflowRunId    String?
+  sourceUrl        String?
+  licenseNote      String // 必填：用途与授权声明
+  hookTypes        Json
+  shotRhythm       Json
+  transcript       Json
+  subtitleStyle    String?
+  bgmEmotion       String?
+  ctaPattern       String?
+  coverElements    Json
+  originalityCheck Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("reference_analyses")
+}
+
+model ProductSnapshot {
+  id            String   @id
+  workspaceId   String
+  workflowRunId String?
+  sourceUrl     String
+  title         String
+  price         String   @default("")
+  currency      String   @default("USD")
+  /// 卖点列表（JSON string[]），每条作为脚本事实主张的证据
+  sellingPoints Json
+  /// 促销信息（JSON：{ promo, discount, deadline? }）
+  promoInfo     Json?
+  reviewSummary String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("product_snapshots")
+}
+
+model GeneratedImage {
+  id             String   @id
+  workspaceId    String
+  workflowRunId  String?
+  prompt         String
+  negativePrompt String   @default("")
+  model          String
+  provider       String
+  aspectRatio    String   @default("1:1")
+  resolution     String   @default("1024x1024")
+  cost           Float    @default(0)
+  /// pending | generated | failed
+  status         String   @default("generated")
+  assetId        String
+  /// 人工选图入素材库（同一 workflowRun 内多选一或全弃）
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([workspaceId, selected])
+  @@map("generated_images")
+}
+
+model VideoScript {
+  id               String   @id
+  workspaceId      String
+  workflowRunId    String?
+  /// workflow 域必填；content-factory 域（M3-A）写入 ""（空串占位），以 status/campaignId 判别域
+  personaProfileId String
+  storyboard       Json
+  cta              String   @default("")
+  platformVariants Json
+  evidenceRefs     Json
+  version          String   @default("1")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  /// ─── M3-A content-factory 域扩展（全可空兼容，不迁移 workflow 域数据）───
+  /// 域判别：status 为 null 即 workflow 域旧脚本
+  campaignId                String?
+  briefId                   String?
+  templateId                String?
+  productId                 String?
+  brandKitId                String?
+  /// 脚本语言（BCP-47，如 zh-CN / en-US）
+  language                  String?
+  title                     String?
+  /// 口播全文
+  voiceover                 String?
+  /// 屏幕字幕（JSON string[]，逐条与口播段落对应）
+  captions                  Json?
+  /// 发布文案
+  publishCopy               String?
+  /// 话题标签（JSON string[]）
+  tags                      Json?
+  reviewNotes               String?
+  /// content-factory 域状态：draft | approved | rejected（对齐 CreativeBrief 小写语义）
+  status                    String?
+  /// 目标时长（秒）：镜头 durationSec 总和校验基准（±10%）
+  targetDurationSec         Int?
+  /// 确定性 Script Provider 标识 + 版本（追溯链，对齐 strategyProvider）
+  scriptProvider            String?
+  scriptProviderVersion     String?
+  /// ReferenceAnalysis 输出快照（hookType/narrativeStructure/shotRhythm/ctaPattern/adaptationConstraints）
+  referenceAnalysisSnapshot Json?
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([briefId])
+  @@index([campaignId])
+  @@map("video_scripts")
+}
+
+model GenerationJob {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  campaignId      String?
+  scriptId        String?
+  /// 分镜 shotId（VideoScript.storyboard Json 行内 id，无独立分镜表）
+  shotId          String?
+  templateId      String?
+  templateVersion Int?
+  /// image / video / voice / subtitle / cover / compose
+  jobType         String
+  /// Provider 标识（deterministic-mock 起步，可替换真实供应商）
+  provider        String
+  model           String
+  /// 不可变输入快照（写后禁 update，服务层无更新路径）
+  inputSnapshot   Json
+  /// QUEUED / RUNNING / SUCCEEDED / FAILED / CANCELLED
+  status          String    @default("QUEUED")
+  costEstimate    Float?
+  actualCost      Float?
+  outputAssetIds  Json      @default("[]")
+  errorCode       String?
+  errorMessage    String?
+  retryCount      Int       @default(0)
+  /// 幂等键（workspace 内唯一；重复派发返回原 Job）
+  idempotencyKey  String
+  /// 执行截止时间（RUNNING 起算 + jobType 超时窗），过期由 stale cron 判死
+  deadlineAt      DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status])
+  @@index([scriptId])
+  @@index([status, deadlineAt])
+  @@map("generation_jobs")
+}
+
+model ShotCandidate {
+  id             String   @id
+  workspaceId    String
+  scriptId       String
+  shotId         String
+  candidateIndex Int
+  assetId        String
+  provider       String
+  cost           Float    @default(0)
+  status         String   @default("generated") // pending | generated | failed
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_candidates")
+}
+
+model ShotSelection {
+  id                  String   @id
+  workspaceId         String
+  scriptId            String
+  shotId              String
+  selectedCandidateId String
+  selectedBy          String
+  reason              String?
+  selectedAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_selections")
+}
+
+model VoiceTrack {
+  id           String   @id
+  workspaceId  String
+  scriptId     String
+  shotId       String
+  audioAssetId String
+  durationMs   Int
+  provider     String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("voice_tracks")
+}
+
+model MasterVideo {
+  id            String   @id
+  workspaceId   String
+  workflowRunId String?
+  assetId       String
+  durationSec   Float
+  variants      Json
+  ffmpegParams  String   @default("")
+  coverImageId  String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("master_videos")
+}
+
+model CoverImage {
+  id             String   @id
+  workspaceId    String
+  masterVideoId  String
+  candidateIndex Int
+  assetId        String
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, masterVideoId])
+  @@map("cover_images")
+}
+
+model PerformanceSnapshot {
+  id             String   @id
+  workspaceId    String
+  workflowRunId  String?
+  platform       String // TIKTOK | YOUTUBE_SHORTS | LINKEDIN | X
+  snapshotAt     DateTime
+  interval       String // 24h | 72h | 7d
+  views          Int      @default(0)
+  completionRate Float    @default(0)
+  engagement     Float    @default(0)
+  followers      Int      @default(0)
+  conversions    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, platform])
+  @@index([workflowRunId])
+  @@map("performance_snapshots")
+}
+
+model PublishTask {
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  campaignId           String?
+  scriptId             String?
+  /// 创建入参指定的 BrandKit 软引用（无 FK 服务层校验）：发起审批时门禁重跑的
+  /// BrandKit 解析链首选，避免"创建时门禁过、审批时 BrandKit 丢失被误拦"
+  brandKitId           String?
+  title                String
+  caption              String    @default("")
+  hashtags             Json      @default("[]")
+  locale               String    @default("en-US")
+  /// export / mock（MVP）；真实渠道（tiktok / youtube 等）为后续扩展预留
+  channel              String    @default("export")
+  scheduledAt          DateTime?
+  coverAssetId         String?
+  /// 内容素材 Asset id 列表（JSON string[]：视频/图/字幕 VTT，无 FK 服务层校验）
+  contentAssetIds      Json      @default("[]")
+  /// DRAFT / READY / SCHEDULED / PUBLISHED / FAILED / CANCELLED
+  status               String    @default("DRAFT")
+  /// 发布审批点 checkpointId（acp-publish-*，ApprovalCheckpoint.entityType='publish'）
+  approvalCheckpointId String?
+  /// 审批版本（CHANGES_REQUESTED 后修改重提 +1，checkpointId 版本化保留审批历史链）
+  approvalRevision     Int       @default(1)
+  /// 最新导出包下载 URL（冗余展示，权威在 ExportPackage）
+  exportPackageUrl     String?
+  /// 发布回执（Mock: { provider, receiptId, status, postedUrl, finishedAt }；不可变追加）
+  externalReference    Json?
+  /// 结构化失败原因（[{ key, label, blocked, detail }] 或 { code, message }）
+  failureReason        Json?
+  retryCount           Int       @default(0)
+  createdBy            String
+  updatedBy            String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, campaignId])
+  @@index([scriptId])
+  @@index([brandKitId])
+  @@map("publish_tasks")
+}
+
+model ExportPackage {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  publishTaskId String
+  /// media-storage key（export-packages/<packageId>.zip）
+  bundleKey     String
+  /// 下载 URL（local 后端 /uploads/<bundleKey>）
+  bundleUrl     String
+  /// 包清单（不可变快照，写后禁 update）
+  manifest      Json
+  sizeBytes     Int
+  /// READY / EXPIRED
+  status        String   @default("READY")
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId, publishTaskId])
+  @@map("export_packages")
+}
+
+model PerformanceMetric {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  publishTaskId  String
+  /// 指标归属日期（导入入参 YYYY-MM-DD）
+  metricDate     DateTime @db.Date
+  impressions    Int
+  views          Int?
+  /// 3 秒观看率 ∈ [0,1]
+  watch3sRate    Float?
+  /// 完播率 ∈ [0,1]
+  completionRate Float?
+  clicks         Int?
+  /// CTR = clicks / impressions（计算列，impressions=0 → null）
+  ctr            Float?
+  engagements    Int?
+  leads          Int?
+  conversions    Int?
+  revenue        Float?
+  /// csv / mock（MVP）；真实平台 API 为后续扩展预留
+  source         String
+  /// 原始导入载荷（CSV 行原值 / Mock 生成参数，写后禁 update）
+  rawPayload     Json
+  /// 导入时刻的归因快照（冻结）：templateId/templateVersion/briefId/creativeAngle/
+  /// hook/channel/locale/assets[] + links[]（每环 resolved/missing）
+  attribution    Json
+  syncedAt       DateTime @default(now())
+  importedBy     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([publishTaskId, metricDate, source])
+  @@index([workspaceId])
+  @@index([workspaceId, publishTaskId])
+  @@index([publishTaskId])
+  @@map("performance_metrics")
+}
+
+model Experiment {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  campaignId       String
+  hypothesis       String
+  /// 胜负判定主指标词表：ctr / completionRate / engagements / leads / conversions / revenue
+  primaryMetric    String
+  /// DRAFT / CONCLUDED
+  status           String   @default("DRAFT")
+  variants         Json
+  winningVariantId String?
+  /// 胜出判定理由（含方法与样本量；平票/样本不足时说明）
+  decisionReason   String?
+  /// 三分离复盘（facts[] / inferences[] / hypotheses[]，CONCLUDED 时写入）
+  retrospective    Json?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId, campaignId])
+  @@index([workspaceId, status])
+  @@map("experiments")
+}
+
+model AiCorrectionPair {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  projectId      String
+  conversationId String
+  /// 来源渠道（feishu/whatsapp/...）；web = 项目群内直接对话
+  channel        String    @default("web")
+  /// 外部客户的原始问题
+  customerQuestion String
+  /// AI 当时的回答草稿（若 AI 未生成有效草稿则为 null）
+  aiDraft        String?
+  /// 真人客服的最终正确回复
+  humanReply     String
+  /// pending = 待蒸馏；distilled = 已蒸馏进 LearnedSkillDraft
+  status         String    @default("pending")
+  distilledSkillDraftId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([projectId, status])
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
 model StudioTemplateFavorite {
   id          String   @id @default(cuid())
   workspaceId String
@@ -5402,7 +5743,6 @@ model StudioTemplateFavorite {
   @@map("studio_template_favorites")
 }
 
-/// 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
 model StudioMediaFavorite {
   id          String   @id @default(cuid())
   workspaceId String
@@ -5417,7 +5757,6 @@ model StudioMediaFavorite {
   @@map("studio_media_favorites")
 }
 
-/// 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
 model StudioTemplateStat {
   id            String    @id @default(cuid())
   workspaceId   String
@@ -5429,4 +5768,63 @@ model StudioTemplateStat {
   @@unique([workspaceId, templateId])
   @@index([workspaceId])
   @@map("studio_template_stats")
+}
+
+// W3 智能客服交互档案（2026-10-29 空间项目对外客服底座）
+// 每轮客户沟通一行：主脑路由决策 + 子Agent应答摘要 + 满意度判定 + 升级转人工标记。
+// 用途：①客服过程全量存档可追溯 ②不满意率/转人工率作为评估信号进入进化闭环。
+// ============================================================
+model CsInteractionRecord {
+  id                String   @id @default(cuid())
+  workspaceId       String
+  projectId         String
+  conversationId    String
+  /// IM 渠道：feishu / whatsapp / wecom / telegram / discord
+  channel           String
+  customerName      String?
+  /// 客户本轮原始消息（截断 2000）
+  customerMessage   String   @db.Text
+  /// 主脑路由选中的子 Agent
+  routedAgentId     String?
+  routedAgentName   String?
+  /// 主脑路由理由（LLM 输出摘要 / fallback 原因）
+  routerDecision    String?
+  /// 子 Agent 回复摘要（截断 500，全文在 ConversationMessage）
+  replyExcerpt      String?  @db.Text
+  /// 主脑对客户下一条消息的判定：satisfied / new_question / dissatisfied / escalated
+  satisfactionVerdict String?
+  /// 本轮是否升级转人工
+  escalatedToHuman  Boolean  @default(false)
+  /// 本会话累计不满意次数（冗余快照，便于统计）
+  escalationCount   Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  @@index([workspaceId, projectId])
+  @@index([conversationId])
+  @@index([workspaceId, createdAt])
+  @@index([routedAgentId, satisfactionVerdict])
+}
+
+// ============================================================
+// W2c 任务留言（2026-10-29 被邀请成员的只读协作通道）
+// 成员（含 VIEWER）在任务下留言提出建议/疑问；负责人任务栏红点提醒跟进。
+// ============================================================
+model TaskComment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  projectId   String
+  taskId      String
+  /// 留言人（真人成员）
+  authorId    String
+  authorName  String
+  /// suggestion=建议 / question=疑问
+  kind        String    @default("suggestion")
+  content     String    @db.Text
+  /// 负责人已读时间（null = 未读，红点依据）
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, projectId])
+  @@index([taskId, createdAt])
+  @@index([projectId, readAt])
 }

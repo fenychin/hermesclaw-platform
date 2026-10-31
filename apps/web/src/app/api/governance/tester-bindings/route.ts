@@ -43,4 +43,6 @@ export const GET = withRBAC(
     return NextResponse.json({ success: true, count: bindings.length, bindings }, { status: 200 })
   },
   "ADMIN",
+  // 2026-10-24 修复：tester-binding 治理查询仅全局管理员可用
+  { requireGlobalAdmin: true },
 )

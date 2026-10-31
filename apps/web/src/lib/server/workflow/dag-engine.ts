@@ -274,7 +274,7 @@ export async function runDag(
   // 3. 构建 nodeId → WorkflowNode 的快速查找
   let nodes = def.nodes
   
-  // 自愈补丁：若检测到外贸的条件分支节点（check-risk）缺少变量与匹配项配置，在内存中动态帮其对齐，防止报错
+  // 自愈补丁：若检测到通用业务的条件分支节点（check-risk）缺少变量与匹配项配置，在内存中动态帮其对齐，防止报错
   nodes = nodes.map(node => {
     if (node.id === 'check-risk' && (node.config?.nodeType === 'condition' || node.kind === 'condition') && (!node.config?.variable || !node.config?.expected)) {
       return {

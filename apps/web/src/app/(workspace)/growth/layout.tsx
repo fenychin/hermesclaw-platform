@@ -1,30 +1,30 @@
 import { auth } from "@/lib/auth";
 import type { ReactNode } from "react";
-import { Wrench } from "lucide-react";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
- * 营销工作室主板块路由守卫
- * —— 仅全局管理员（User.role === "admin"）可访问；
- *    其他用户（含工作空间 OWNER/MEMBER/VIEWER）一律显示「正在优化中敬请期待」锁定屏。
- * —— 侧边栏已对非管理员隐藏入口，此处为服务端兜底（拦截直接 URL / 历史链接访问）。
+ * 营销工作室 · 底座核心板块
+ *
+ * 定位：ORRIX-OS 数据员工的主动获客核心，覆盖
+ * 内容生产 → 分发 → 引流 → 复盘 → 监测 完整闭环。
+ * 模板/品牌/渠道等资源由官方插件与行业包装配提供。
+ *
+ * 权限：登录用户（工作区 RBAC 由各 API 的 withRBAC 兜底）；未登录由中间件重定向。
  */
 export default async function GrowthLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
-  const isGlobalAdmin = session?.user?.role === "admin";
-
-  if (!isGlobalAdmin) {
+  const session = await safeAuth();
+  if (!session?.user) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-        <div className="flex size-14 items-center justify-center rounded-lg border border-border bg-card">
-          <Wrench className="size-6 text-muted-foreground" />
-        </div>
-        <h1 className="text-lg font-semibold">正在优化中，敬请期待</h1>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          营销工作室主板块正在升级优化中，暂未对当前账户开放。如有疑问请联系管理员。
-        </p>
+        <h1 className="text-lg font-semibold">请先登录</h1>
+        <p className="text-sm text-muted-foreground">登录后即可使用营销工作室的主动获客闭环。</p>
       </div>
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+    </>
+  );
 }

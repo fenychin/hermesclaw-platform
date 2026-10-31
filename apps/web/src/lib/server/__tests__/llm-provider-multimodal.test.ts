@@ -7,7 +7,7 @@
  * 3. tool 消息 content 始终为 string
  * 4. DEFAULT_MINIMAX_MODEL 已切换为 MiniMax-M3
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/anthropic", () => ({ default: {} }));
 vi.mock("@/lib/server/harness-llm", () => ({
@@ -30,6 +30,14 @@ function makeSseStream() {
 }
 
 describe("llm-provider 多模态 content 序列化", () => {
+  beforeEach(() => {
+    // 单测环境无真实密钥：stub 测试 key，确保 openChatStream 走真实 API 分支而非 mock 回显
+    vi.stubEnv("MINIMAX_API_KEY", "test-minimax-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it("DEFAULT_MINIMAX_MODEL 应为 MiniMax-M3（多模态模型）", () => {
     expect(DEFAULT_MINIMAX_MODEL).toBe("MiniMax-M3");
   });

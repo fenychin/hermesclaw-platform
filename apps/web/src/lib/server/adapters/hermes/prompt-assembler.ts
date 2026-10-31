@@ -20,11 +20,11 @@ import type {
  *
  * @example
  *   const prompt = assembleHermesPrompt({
- *     intent: "帮我生成一份德国客户的报价单",
+ *     intent: "帮我生成一份德国客户的方案单",
  *     conversationHistory: [{ role: "user", content: "上次..." }],
  *     contextPolicy: { maxConversationTurns: 10, includeProjectContext: true, includeOrgContext: false, toolCallMaxDepth: 3 },
  *     memoryEntries: [{ key: "client_de", value: { name: "ACME GmbH" }, level: "long", writtenAt: "2026-06-01", confidence: 0.9 }],
- *     availableTools: [{ name: "quote_generator", description: "生成报价单", input_schema: {}, automationLevel: "L2" }],
+ *     availableTools: [{ name: "quote_generator", description: "生成方案单", input_schema: {}, automationLevel: "L2" }],
  *     maxAutomationLevel: "L3",
  *   })
  */

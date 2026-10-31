@@ -69,7 +69,7 @@ export function IndustryPackBadge() {
 
   if (!activePack) return null;
 
-  // P6-3：显示名由 manifest packName 驱动（"外贸行业包" → "外贸行业"），不再按 packId 特判
+  // P6-3：显示名由 manifest packName 驱动（"通用业务行业包" → "通用业务行业"），不再按 packId 特判
   const displayName = activePack.packName.replace(/包$/, "");
 
   return (

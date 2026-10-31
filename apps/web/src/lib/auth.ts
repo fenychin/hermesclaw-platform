@@ -188,7 +188,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // ============================================================
   cookies: {
     sessionToken: {
-      name: `next-auth.session-token`,
+      name: `${process.env.AUTH_COOKIE_PREFIX ?? ""}next-auth.session-token`,
       options: {
         httpOnly: true,
         sameSite: "lax",
@@ -197,7 +197,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     },
     callbackUrl: {
-      name: `next-auth.callback-url`,
+      name: `${process.env.AUTH_COOKIE_PREFIX ?? ""}next-auth.callback-url`,
       options: {
         httpOnly: true,
         sameSite: "lax",
@@ -206,7 +206,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     },
     csrfToken: {
-      name: `next-auth.csrf-token`,
+      name: `${process.env.AUTH_COOKIE_PREFIX ?? ""}next-auth.csrf-token`,
       options: {
         httpOnly: true,
         sameSite: "lax",

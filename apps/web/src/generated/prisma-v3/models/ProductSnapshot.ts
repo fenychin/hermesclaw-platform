@@ -14,9 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model ProductSnapshot
- * 促销视频（promo-video Agent）：电商商品页快照。
- * 商品链接解析产物：标题/价格/卖点/促销信息，作为促销脚本的证据源
- * （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
+ * 
  */
 export type ProductSnapshotModel = runtime.Types.Result.DefaultSelection<Prisma.$ProductSnapshotPayload>
 

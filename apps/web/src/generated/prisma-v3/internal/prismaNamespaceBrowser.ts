@@ -65,6 +65,9 @@ export const ModelName = {
   ProjectInstruction: 'ProjectInstruction',
   ProjectSkillBinding: 'ProjectSkillBinding',
   ProjectPriorityLink: 'ProjectPriorityLink',
+  ProjectMember: 'ProjectMember',
+  ProjectDiscussionSession: 'ProjectDiscussionSession',
+  ChatSwarmRun: 'ChatSwarmRun',
   Memory: 'Memory',
   MemoryRevision: 'MemoryRevision',
   MemoryAccessLog: 'MemoryAccessLog',
@@ -80,10 +83,6 @@ export const ModelName = {
   ExecutionProposal: 'ExecutionProposal',
   ExecutionProposalEvent: 'ExecutionProposalEvent',
   ExecutionProposalEvidenceLink: 'ExecutionProposalEvidenceLink',
-  Inquiry: 'Inquiry',
-  MarketIntelligence: 'MarketIntelligence',
-  ExchangeRate: 'ExchangeRate',
-  Quotation: 'Quotation',
   EvolutionLog: 'EvolutionLog',
   ToolRegistry: 'ToolRegistry',
   ToolGrant: 'ToolGrant',
@@ -182,6 +181,25 @@ export const ModelName = {
   KnowledgeIndexSnapshot: 'KnowledgeIndexSnapshot',
   KnowledgeQuery: 'KnowledgeQuery',
   KnowledgeEvidence: 'KnowledgeEvidence',
+  KnowledgeDomain: 'KnowledgeDomain',
+  IndustryPack: 'IndustryPack',
+  CuratedPlugin: 'CuratedPlugin',
+  PluginPromotionApplication: 'PluginPromotionApplication',
+  ResearchRenderCache: 'ResearchRenderCache',
+  McpHealthCheck: 'McpHealthCheck',
+  ImChannelAccount: 'ImChannelAccount',
+  ImUserBinding: 'ImUserBinding',
+  ImChatMapping: 'ImChatMapping',
+  ImInboundMessage: 'ImInboundMessage',
+  CronContinuitySnapshot: 'CronContinuitySnapshot',
+  CronHandoffRecord: 'CronHandoffRecord',
+  CompassProposal: 'CompassProposal',
+  PackSigningKey: 'PackSigningKey',
+  PackDataRecord: 'PackDataRecord',
+  ModelProviderConfig: 'ModelProviderConfig',
+  OperationOutbox: 'OperationOutbox',
+  IdempotencyKey: 'IdempotencyKey',
+  DeadLetterJob: 'DeadLetterJob',
   IcpProfile: 'IcpProfile',
   ComplianceProfile: 'ComplianceProfile',
   SequenceTemplate: 'SequenceTemplate',
@@ -193,7 +211,6 @@ export const ModelName = {
   BrandKit: 'BrandKit',
   Product: 'Product',
   Asset: 'Asset',
-  IndustryPack: 'IndustryPack',
   CreativeTemplate: 'CreativeTemplate',
   Campaign: 'Campaign',
   CreativeBrief: 'CreativeBrief',
@@ -214,19 +231,12 @@ export const ModelName = {
   ExportPackage: 'ExportPackage',
   PerformanceMetric: 'PerformanceMetric',
   Experiment: 'Experiment',
-  CuratedPlugin: 'CuratedPlugin',
-  PluginPromotionApplication: 'PluginPromotionApplication',
-  ResearchRenderCache: 'ResearchRenderCache',
-  McpHealthCheck: 'McpHealthCheck',
-  ImChannelAccount: 'ImChannelAccount',
-  ImUserBinding: 'ImUserBinding',
-  ImChatMapping: 'ImChatMapping',
-  ImInboundMessage: 'ImInboundMessage',
-  CronContinuitySnapshot: 'CronContinuitySnapshot',
-  CronHandoffRecord: 'CronHandoffRecord',
+  AiCorrectionPair: 'AiCorrectionPair',
   StudioTemplateFavorite: 'StudioTemplateFavorite',
   StudioMediaFavorite: 'StudioMediaFavorite',
-  StudioTemplateStat: 'StudioTemplateStat'
+  StudioTemplateStat: 'StudioTemplateStat',
+  CsInteractionRecord: 'CsInteractionRecord',
+  TaskComment: 'TaskComment'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -358,6 +368,7 @@ export const AgentScalarFieldEnum = {
   templateId: 'templateId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
+  parentAgentId: 'parentAgentId',
   harnessStatus: 'harnessStatus',
   riskLevel: 'riskLevel',
   activeCanaryId: 'activeCanaryId',
@@ -367,6 +378,7 @@ export const AgentScalarFieldEnum = {
   auditTraceId: 'auditTraceId',
   leaseStatus: 'leaseStatus',
   runtimeHealth: 'runtimeHealth',
+  externalPluginHooks: 'externalPluginHooks',
   harnessConfigJson: 'harnessConfigJson'
 } as const
 
@@ -416,6 +428,8 @@ export const ProjectScalarFieldEnum = {
   owner: 'owner',
   relatedClient: 'relatedClient',
   country: 'country',
+  industryId: 'industryId',
+  description: 'description',
   productLine: 'productLine',
   activeAgents: 'activeAgents',
   riskPoints: 'riskPoints',
@@ -496,6 +510,79 @@ export const ProjectPriorityLinkScalarFieldEnum = {
 } as const
 
 export type ProjectPriorityLinkScalarFieldEnum = (typeof ProjectPriorityLinkScalarFieldEnum)[keyof typeof ProjectPriorityLinkScalarFieldEnum]
+
+
+export const ProjectMemberScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  memberType: 'memberType',
+  userId: 'userId',
+  agentId: 'agentId',
+  role: 'role',
+  addedBy: 'addedBy',
+  discussionStats: 'discussionStats',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectMemberScalarFieldEnum = (typeof ProjectMemberScalarFieldEnum)[keyof typeof ProjectMemberScalarFieldEnum]
+
+
+export const ProjectDiscussionSessionScalarFieldEnum = {
+  id: 'id',
+  sessionId: 'sessionId',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  topic: 'topic',
+  status: 'status',
+  roundCount: 'roundCount',
+  maxRounds: 'maxRounds',
+  participantAgentIds: 'participantAgentIds',
+  conversationId: 'conversationId',
+  tokenBudgetUsed: 'tokenBudgetUsed',
+  conclusionSummary: 'conclusionSummary',
+  startedBy: 'startedBy',
+  startedAt: 'startedAt',
+  concludedAt: 'concludedAt',
+  endReason: 'endReason',
+  currentSpeakerAgentId: 'currentSpeakerAgentId',
+  participantModels: 'participantModels',
+  currentThinking: 'currentThinking',
+  devilAdvocateAgentId: 'devilAdvocateAgentId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectDiscussionSessionScalarFieldEnum = (typeof ProjectDiscussionSessionScalarFieldEnum)[keyof typeof ProjectDiscussionSessionScalarFieldEnum]
+
+
+export const ChatSwarmRunScalarFieldEnum = {
+  id: 'id',
+  swarmId: 'swarmId',
+  workspaceId: 'workspaceId',
+  conversationId: 'conversationId',
+  topic: 'topic',
+  status: 'status',
+  phase: 'phase',
+  agentIds: 'agentIds',
+  participantModels: 'participantModels',
+  queenBrief: 'queenBrief',
+  currentThinking: 'currentThinking',
+  agentOutputs: 'agentOutputs',
+  agentScores: 'agentScores',
+  report: 'report',
+  votes: 'votes',
+  tokenBudgetUsed: 'tokenBudgetUsed',
+  startedBy: 'startedBy',
+  startedAt: 'startedAt',
+  concludedAt: 'concludedAt',
+  endReason: 'endReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ChatSwarmRunScalarFieldEnum = (typeof ChatSwarmRunScalarFieldEnum)[keyof typeof ChatSwarmRunScalarFieldEnum]
 
 
 export const MemoryScalarFieldEnum = {
@@ -700,6 +787,11 @@ export const ConversationScalarFieldEnum = {
   userId: 'userId',
   title: 'title',
   projectId: 'projectId',
+  agentAutoReply: 'agentAutoReply',
+  humanTakeoverMode: 'humanTakeoverMode',
+  takeoverByUserId: 'takeoverByUserId',
+  takeoverAt: 'takeoverAt',
+  takeoverPendingReason: 'takeoverPendingReason',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -714,6 +806,9 @@ export const ConversationMessageScalarFieldEnum = {
   role: 'role',
   content: 'content',
   createdAt: 'createdAt',
+  senderUserId: 'senderUserId',
+  senderAgentId: 'senderAgentId',
+  senderName: 'senderName',
   taskId: 'taskId',
   workflowRunId: 'workflowRunId',
   traceId: 'traceId'
@@ -825,67 +920,6 @@ export const ExecutionProposalEvidenceLinkScalarFieldEnum = {
 } as const
 
 export type ExecutionProposalEvidenceLinkScalarFieldEnum = (typeof ExecutionProposalEvidenceLinkScalarFieldEnum)[keyof typeof ExecutionProposalEvidenceLinkScalarFieldEnum]
-
-
-export const InquiryScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  fromCountry: 'fromCountry',
-  countryFlag: 'countryFlag',
-  companyName: 'companyName',
-  summary: 'summary',
-  priority: 'priority',
-  channel: 'channel',
-  receivedAt: 'receivedAt',
-  replied: 'replied',
-  createdAt: 'createdAt'
-} as const
-
-export type InquiryScalarFieldEnum = (typeof InquiryScalarFieldEnum)[keyof typeof InquiryScalarFieldEnum]
-
-
-export const MarketIntelligenceScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  type: 'type',
-  title: 'title',
-  summary: 'summary',
-  source: 'source',
-  credibility: 'credibility',
-  impactLevel: 'impactLevel',
-  suggestedAction: 'suggestedAction',
-  publishedAt: 'publishedAt',
-  createdAt: 'createdAt'
-} as const
-
-export type MarketIntelligenceScalarFieldEnum = (typeof MarketIntelligenceScalarFieldEnum)[keyof typeof MarketIntelligenceScalarFieldEnum]
-
-
-export const ExchangeRateScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  pair: 'pair',
-  value: 'value',
-  change24h: 'change24h',
-  updatedAt: 'updatedAt',
-  createdAt: 'createdAt'
-} as const
-
-export type ExchangeRateScalarFieldEnum = (typeof ExchangeRateScalarFieldEnum)[keyof typeof ExchangeRateScalarFieldEnum]
-
-
-export const QuotationScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  projectId: 'projectId',
-  version: 'version',
-  totalAmount: 'totalAmount',
-  currency: 'currency',
-  status: 'status',
-  createdAt: 'createdAt'
-} as const
-
-export type QuotationScalarFieldEnum = (typeof QuotationScalarFieldEnum)[keyof typeof QuotationScalarFieldEnum]
 
 
 export const EvolutionLogScalarFieldEnum = {
@@ -2038,6 +2072,13 @@ export const IndustryPackInstallationScalarFieldEnum = {
   runtimeMountedAt: 'runtimeMountedAt',
   runtimeUnmountedAt: 'runtimeUnmountedAt',
   errorMessage: 'errorMessage',
+  signedManifestHash: 'signedManifestHash',
+  signature: 'signature',
+  signingKeyId: 'signingKeyId',
+  schemaDeclarations: 'schemaDeclarations',
+  installedTables: 'installedTables',
+  previousVersion: 'previousVersion',
+  distributionId: 'distributionId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -2886,6 +2927,343 @@ export const KnowledgeEvidenceScalarFieldEnum = {
 export type KnowledgeEvidenceScalarFieldEnum = (typeof KnowledgeEvidenceScalarFieldEnum)[keyof typeof KnowledgeEvidenceScalarFieldEnum]
 
 
+export const KnowledgeDomainScalarFieldEnum = {
+  id: 'id',
+  domainId: 'domainId',
+  workspaceId: 'workspaceId',
+  key: 'key',
+  label: 'label',
+  labelEn: 'labelEn',
+  labelHk: 'labelHk',
+  description: 'description',
+  parentKey: 'parentKey',
+  keywords: 'keywords',
+  sortOrder: 'sortOrder',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type KnowledgeDomainScalarFieldEnum = (typeof KnowledgeDomainScalarFieldEnum)[keyof typeof KnowledgeDomainScalarFieldEnum]
+
+
+export const IndustryPackScalarFieldEnum = {
+  id: 'id',
+  code: 'code',
+  name: 'name',
+  description: 'description',
+  targetIndustry: 'targetIndustry',
+  status: 'status',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type IndustryPackScalarFieldEnum = (typeof IndustryPackScalarFieldEnum)[keyof typeof IndustryPackScalarFieldEnum]
+
+
+export const CuratedPluginScalarFieldEnum = {
+  pluginId: 'pluginId',
+  name: 'name',
+  description: 'description',
+  introZh: 'introZh',
+  repo: 'repo',
+  repoUrl: 'repoUrl',
+  stars: 'stars',
+  category: 'category',
+  tags: 'tags',
+  capabilities: 'capabilities',
+  icon: 'icon',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CuratedPluginScalarFieldEnum = (typeof CuratedPluginScalarFieldEnum)[keyof typeof CuratedPluginScalarFieldEnum]
+
+
+export const PluginPromotionApplicationScalarFieldEnum = {
+  id: 'id',
+  pluginId: 'pluginId',
+  name: 'name',
+  description: 'description',
+  repoUrl: 'repoUrl',
+  source: 'source',
+  reason: 'reason',
+  status: 'status',
+  introZh: 'introZh',
+  category: 'category',
+  icon: 'icon',
+  capabilitiesJson: 'capabilitiesJson',
+  tagsJson: 'tagsJson',
+  reviewedBy: 'reviewedBy',
+  reviewedAt: 'reviewedAt',
+  reviewNote: 'reviewNote',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PluginPromotionApplicationScalarFieldEnum = (typeof PluginPromotionApplicationScalarFieldEnum)[keyof typeof PluginPromotionApplicationScalarFieldEnum]
+
+
+export const ResearchRenderCacheScalarFieldEnum = {
+  id: 'id',
+  cacheKey: 'cacheKey',
+  workspaceId: 'workspaceId',
+  topic: 'topic',
+  body: 'body',
+  hitCount: 'hitCount',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ResearchRenderCacheScalarFieldEnum = (typeof ResearchRenderCacheScalarFieldEnum)[keyof typeof ResearchRenderCacheScalarFieldEnum]
+
+
+export const McpHealthCheckScalarFieldEnum = {
+  id: 'id',
+  checkId: 'checkId',
+  serverName: 'serverName',
+  transport: 'transport',
+  ok: 'ok',
+  connected: 'connected',
+  toolsCount: 'toolsCount',
+  resourcesCount: 'resourcesCount',
+  latencyMs: 'latencyMs',
+  error: 'error',
+  source: 'source',
+  workspaceId: 'workspaceId',
+  createdAt: 'createdAt'
+} as const
+
+export type McpHealthCheckScalarFieldEnum = (typeof McpHealthCheckScalarFieldEnum)[keyof typeof McpHealthCheckScalarFieldEnum]
+
+
+export const ImChannelAccountScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  displayName: 'displayName',
+  ingressMode: 'ingressMode',
+  enabled: 'enabled',
+  encryptedCredentials: 'encryptedCredentials',
+  credentialHint: 'credentialHint',
+  projectId: 'projectId',
+  agentId: 'agentId',
+  lastEventAt: 'lastEventAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChannelAccountScalarFieldEnum = (typeof ImChannelAccountScalarFieldEnum)[keyof typeof ImChannelAccountScalarFieldEnum]
+
+
+export const ImUserBindingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  channel: 'channel',
+  platformUserId: 'platformUserId',
+  platformName: 'platformName',
+  userId: 'userId',
+  workspaceRole: 'workspaceRole',
+  status: 'status',
+  bindCode: 'bindCode',
+  bindCodeExpireAt: 'bindCodeExpireAt',
+  boundAt: 'boundAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImUserBindingScalarFieldEnum = (typeof ImUserBindingScalarFieldEnum)[keyof typeof ImUserBindingScalarFieldEnum]
+
+
+export const ImChatMappingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  bindingId: 'bindingId',
+  channel: 'channel',
+  chatId: 'chatId',
+  conversationId: 'conversationId',
+  projectId: 'projectId',
+  lastActiveAt: 'lastActiveAt',
+  csStatus: 'csStatus',
+  csClosedAt: 'csClosedAt',
+  csClosedBy: 'csClosedBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ImChatMappingScalarFieldEnum = (typeof ImChatMappingScalarFieldEnum)[keyof typeof ImChatMappingScalarFieldEnum]
+
+
+export const ImInboundMessageScalarFieldEnum = {
+  id: 'id',
+  channel: 'channel',
+  messageId: 'messageId',
+  chatId: 'chatId',
+  senderId: 'senderId',
+  msgType: 'msgType',
+  text: 'text',
+  status: 'status',
+  retryCount: 'retryCount',
+  lastError: 'lastError',
+  traceId: 'traceId',
+  accountId: 'accountId',
+  processedAt: 'processedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
+
+
+export const CronContinuitySnapshotScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  workspaceId: 'workspaceId',
+  scheduleId: 'scheduleId',
+  taskId: 'taskId',
+  state: 'state',
+  cronExpression: 'cronExpression',
+  nextRunAt: 'nextRunAt',
+  checkpointId: 'checkpointId',
+  contextPayload: 'contextPayload',
+  lastReceiptId: 'lastReceiptId',
+  continuityNotes: 'continuityNotes',
+  capturedAt: 'capturedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CronContinuitySnapshotScalarFieldEnum = (typeof CronContinuitySnapshotScalarFieldEnum)[keyof typeof CronContinuitySnapshotScalarFieldEnum]
+
+
+export const CronHandoffRecordScalarFieldEnum = {
+  id: 'id',
+  snapshotId: 'snapshotId',
+  fromInstanceId: 'fromInstanceId',
+  toInstanceId: 'toInstanceId',
+  handoffAt: 'handoffAt',
+  reason: 'reason',
+  createdAt: 'createdAt'
+} as const
+
+export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
+
+
+export const CompassProposalScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  clientName: 'clientName',
+  country: 'country',
+  packageMode: 'packageMode',
+  industryId: 'industryId',
+  industryName: 'industryName',
+  surveyMode: 'surveyMode',
+  title: 'title',
+  planMarkdown: 'planMarkdown',
+  submissionJson: 'submissionJson',
+  engine: 'engine',
+  fallbackUsed: 'fallbackUsed',
+  projectId: 'projectId',
+  createdAt: 'createdAt'
+} as const
+
+export type CompassProposalScalarFieldEnum = (typeof CompassProposalScalarFieldEnum)[keyof typeof CompassProposalScalarFieldEnum]
+
+
+export const PackSigningKeyScalarFieldEnum = {
+  id: 'id',
+  keyName: 'keyName',
+  algorithm: 'algorithm',
+  publicKey: 'publicKey',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type PackSigningKeyScalarFieldEnum = (typeof PackSigningKeyScalarFieldEnum)[keyof typeof PackSigningKeyScalarFieldEnum]
+
+
+export const PackDataRecordScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  packId: 'packId',
+  collection: 'collection',
+  refKey: 'refKey',
+  data: 'data',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PackDataRecordScalarFieldEnum = (typeof PackDataRecordScalarFieldEnum)[keyof typeof PackDataRecordScalarFieldEnum]
+
+
+export const ModelProviderConfigScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  provider: 'provider',
+  label: 'label',
+  baseUrl: 'baseUrl',
+  apiKeyRef: 'apiKeyRef',
+  modelId: 'modelId',
+  priority: 'priority',
+  enabled: 'enabled',
+  health: 'health'
+} as const
+
+export type ModelProviderConfigScalarFieldEnum = (typeof ModelProviderConfigScalarFieldEnum)[keyof typeof ModelProviderConfigScalarFieldEnum]
+
+
+export const OperationOutboxScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  eventType: 'eventType',
+  aggregateType: 'aggregateType',
+  aggregateId: 'aggregateId',
+  payload: 'payload',
+  status: 'status',
+  attempts: 'attempts',
+  nextRetryAt: 'nextRetryAt',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  sentAt: 'sentAt'
+} as const
+
+export type OperationOutboxScalarFieldEnum = (typeof OperationOutboxScalarFieldEnum)[keyof typeof OperationOutboxScalarFieldEnum]
+
+
+export const IdempotencyKeyScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  scope: 'scope',
+  key: 'key',
+  requestHash: 'requestHash',
+  status: 'status',
+  responseRef: 'responseRef',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt'
+} as const
+
+export type IdempotencyKeyScalarFieldEnum = (typeof IdempotencyKeyScalarFieldEnum)[keyof typeof IdempotencyKeyScalarFieldEnum]
+
+
+export const DeadLetterJobScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  kind: 'kind',
+  payload: 'payload',
+  error: 'error',
+  attempts: 'attempts',
+  status: 'status',
+  createdAt: 'createdAt',
+  resolvedAt: 'resolvedAt',
+  resolvedBy: 'resolvedBy'
+} as const
+
+export type DeadLetterJobScalarFieldEnum = (typeof DeadLetterJobScalarFieldEnum)[keyof typeof DeadLetterJobScalarFieldEnum]
+
+
 export const IcpProfileScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -3081,21 +3459,6 @@ export const AssetScalarFieldEnum = {
 } as const
 
 export type AssetScalarFieldEnum = (typeof AssetScalarFieldEnum)[keyof typeof AssetScalarFieldEnum]
-
-
-export const IndustryPackScalarFieldEnum = {
-  id: 'id',
-  code: 'code',
-  name: 'name',
-  description: 'description',
-  targetIndustry: 'targetIndustry',
-  status: 'status',
-  version: 'version',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type IndustryPackScalarFieldEnum = (typeof IndustryPackScalarFieldEnum)[keyof typeof IndustryPackScalarFieldEnum]
 
 
 export const CreativeTemplateScalarFieldEnum = {
@@ -3542,189 +3905,21 @@ export const ExperimentScalarFieldEnum = {
 export type ExperimentScalarFieldEnum = (typeof ExperimentScalarFieldEnum)[keyof typeof ExperimentScalarFieldEnum]
 
 
-export const CuratedPluginScalarFieldEnum = {
-  pluginId: 'pluginId',
-  name: 'name',
-  description: 'description',
-  introZh: 'introZh',
-  repo: 'repo',
-  repoUrl: 'repoUrl',
-  stars: 'stars',
-  category: 'category',
-  tags: 'tags',
-  capabilities: 'capabilities',
-  icon: 'icon',
-  status: 'status',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type CuratedPluginScalarFieldEnum = (typeof CuratedPluginScalarFieldEnum)[keyof typeof CuratedPluginScalarFieldEnum]
-
-
-export const PluginPromotionApplicationScalarFieldEnum = {
-  id: 'id',
-  pluginId: 'pluginId',
-  name: 'name',
-  description: 'description',
-  repoUrl: 'repoUrl',
-  source: 'source',
-  reason: 'reason',
-  status: 'status',
-  introZh: 'introZh',
-  category: 'category',
-  icon: 'icon',
-  capabilitiesJson: 'capabilitiesJson',
-  tagsJson: 'tagsJson',
-  reviewedBy: 'reviewedBy',
-  reviewedAt: 'reviewedAt',
-  reviewNote: 'reviewNote',
-  createdBy: 'createdBy',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type PluginPromotionApplicationScalarFieldEnum = (typeof PluginPromotionApplicationScalarFieldEnum)[keyof typeof PluginPromotionApplicationScalarFieldEnum]
-
-
-export const ResearchRenderCacheScalarFieldEnum = {
-  id: 'id',
-  cacheKey: 'cacheKey',
-  workspaceId: 'workspaceId',
-  topic: 'topic',
-  body: 'body',
-  hitCount: 'hitCount',
-  expiresAt: 'expiresAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type ResearchRenderCacheScalarFieldEnum = (typeof ResearchRenderCacheScalarFieldEnum)[keyof typeof ResearchRenderCacheScalarFieldEnum]
-
-
-export const McpHealthCheckScalarFieldEnum = {
-  id: 'id',
-  checkId: 'checkId',
-  serverName: 'serverName',
-  transport: 'transport',
-  ok: 'ok',
-  connected: 'connected',
-  toolsCount: 'toolsCount',
-  resourcesCount: 'resourcesCount',
-  latencyMs: 'latencyMs',
-  error: 'error',
-  source: 'source',
-  workspaceId: 'workspaceId',
-  createdAt: 'createdAt'
-} as const
-
-export type McpHealthCheckScalarFieldEnum = (typeof McpHealthCheckScalarFieldEnum)[keyof typeof McpHealthCheckScalarFieldEnum]
-
-
-export const ImChannelAccountScalarFieldEnum = {
+export const AiCorrectionPairScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
-  channel: 'channel',
-  displayName: 'displayName',
-  ingressMode: 'ingressMode',
-  enabled: 'enabled',
-  encryptedCredentials: 'encryptedCredentials',
-  credentialHint: 'credentialHint',
-  lastEventAt: 'lastEventAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type ImChannelAccountScalarFieldEnum = (typeof ImChannelAccountScalarFieldEnum)[keyof typeof ImChannelAccountScalarFieldEnum]
-
-
-export const ImUserBindingScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  channel: 'channel',
-  platformUserId: 'platformUserId',
-  platformName: 'platformName',
-  userId: 'userId',
-  workspaceRole: 'workspaceRole',
-  status: 'status',
-  bindCode: 'bindCode',
-  bindCodeExpireAt: 'bindCodeExpireAt',
-  boundAt: 'boundAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type ImUserBindingScalarFieldEnum = (typeof ImUserBindingScalarFieldEnum)[keyof typeof ImUserBindingScalarFieldEnum]
-
-
-export const ImChatMappingScalarFieldEnum = {
-  id: 'id',
-  workspaceId: 'workspaceId',
-  bindingId: 'bindingId',
-  channel: 'channel',
-  chatId: 'chatId',
-  conversationId: 'conversationId',
   projectId: 'projectId',
-  lastActiveAt: 'lastActiveAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type ImChatMappingScalarFieldEnum = (typeof ImChatMappingScalarFieldEnum)[keyof typeof ImChatMappingScalarFieldEnum]
-
-
-export const ImInboundMessageScalarFieldEnum = {
-  id: 'id',
+  conversationId: 'conversationId',
   channel: 'channel',
-  messageId: 'messageId',
-  chatId: 'chatId',
-  senderId: 'senderId',
-  msgType: 'msgType',
-  text: 'text',
+  customerQuestion: 'customerQuestion',
+  aiDraft: 'aiDraft',
+  humanReply: 'humanReply',
   status: 'status',
-  retryCount: 'retryCount',
-  lastError: 'lastError',
-  traceId: 'traceId',
-  accountId: 'accountId',
-  processedAt: 'processedAt',
+  distilledSkillDraftId: 'distilledSkillDraftId',
   createdAt: 'createdAt'
 } as const
 
-export type ImInboundMessageScalarFieldEnum = (typeof ImInboundMessageScalarFieldEnum)[keyof typeof ImInboundMessageScalarFieldEnum]
-
-
-export const CronContinuitySnapshotScalarFieldEnum = {
-  id: 'id',
-  snapshotId: 'snapshotId',
-  workspaceId: 'workspaceId',
-  scheduleId: 'scheduleId',
-  taskId: 'taskId',
-  state: 'state',
-  cronExpression: 'cronExpression',
-  nextRunAt: 'nextRunAt',
-  checkpointId: 'checkpointId',
-  contextPayload: 'contextPayload',
-  lastReceiptId: 'lastReceiptId',
-  continuityNotes: 'continuityNotes',
-  capturedAt: 'capturedAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-} as const
-
-export type CronContinuitySnapshotScalarFieldEnum = (typeof CronContinuitySnapshotScalarFieldEnum)[keyof typeof CronContinuitySnapshotScalarFieldEnum]
-
-
-export const CronHandoffRecordScalarFieldEnum = {
-  id: 'id',
-  snapshotId: 'snapshotId',
-  fromInstanceId: 'fromInstanceId',
-  toInstanceId: 'toInstanceId',
-  handoffAt: 'handoffAt',
-  reason: 'reason',
-  createdAt: 'createdAt'
-} as const
-
-export type CronHandoffRecordScalarFieldEnum = (typeof CronHandoffRecordScalarFieldEnum)[keyof typeof CronHandoffRecordScalarFieldEnum]
+export type AiCorrectionPairScalarFieldEnum = (typeof AiCorrectionPairScalarFieldEnum)[keyof typeof AiCorrectionPairScalarFieldEnum]
 
 
 export const StudioTemplateFavoriteScalarFieldEnum = {
@@ -3760,6 +3955,43 @@ export const StudioTemplateStatScalarFieldEnum = {
 } as const
 
 export type StudioTemplateStatScalarFieldEnum = (typeof StudioTemplateStatScalarFieldEnum)[keyof typeof StudioTemplateStatScalarFieldEnum]
+
+
+export const CsInteractionRecordScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  projectId: 'projectId',
+  conversationId: 'conversationId',
+  channel: 'channel',
+  customerName: 'customerName',
+  customerMessage: 'customerMessage',
+  routedAgentId: 'routedAgentId',
+  routedAgentName: 'routedAgentName',
+  routerDecision: 'routerDecision',
+  replyExcerpt: 'replyExcerpt',
+  satisfactionVerdict: 'satisfactionVerdict',
+  escalatedToHuman: 'escalatedToHuman',
+  escalationCount: 'escalationCount',
+  createdAt: 'createdAt'
+} as const
+
+export type CsInteractionRecordScalarFieldEnum = (typeof CsInteractionRecordScalarFieldEnum)[keyof typeof CsInteractionRecordScalarFieldEnum]
+
+
+export const TaskCommentScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  projectId: 'projectId',
+  taskId: 'taskId',
+  authorId: 'authorId',
+  authorName: 'authorName',
+  kind: 'kind',
+  content: 'content',
+  readAt: 'readAt',
+  createdAt: 'createdAt'
+} as const
+
+export type TaskCommentScalarFieldEnum = (typeof TaskCommentScalarFieldEnum)[keyof typeof TaskCommentScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -58,17 +58,24 @@ describe("AgentUpdateSchema - P0-2 bindSkills 绕过路径关闭验证", () => {
     }
   });
 
-  it("bindConnectors 仍可正常通过（不在本次 P0-2 关闭范围）", () => {
-    // 注：bindConnectors 的治理边界另议，本次仅关闭 bindSkills
+  it("拒绝包含 bindConnectors 的 PATCH 请求体（v3.44.10-dev 同步下架）", () => {
+    // v3.44.10-dev：bindConnectors 连同 patchAgent 直写一并下架，
+    // 连接器绑定变更必须走 PUT /api/brain/agents/[id]/connectors 提案审批流
+    //（见 validators.ts AgentUpdateSchema 注释）。
     const payload = {
       bindConnectors: ["conn-1"],
     };
 
     const result = AgentUpdateSchema.safeParse(payload);
 
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.bindConnectors).toEqual(["conn-1"]);
+    // .strict() 模式：误传 bindConnectors 被显式拒绝，而非静默直写
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const unrecognizedErrors = result.error.issues.filter(
+        (i) => i.code === "unrecognized_keys"
+      );
+      const allUnknownKeys = unrecognizedErrors.flatMap((e: any) => e.keys ?? []);
+      expect(allUnknownKeys).toContain("bindConnectors");
     }
   });
 

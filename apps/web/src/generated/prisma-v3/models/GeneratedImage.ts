@@ -14,8 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model GeneratedImage
- * 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
- * 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
+ * 
  */
 export type GeneratedImageModel = runtime.Types.Result.DefaultSelection<Prisma.$GeneratedImagePayload>
 

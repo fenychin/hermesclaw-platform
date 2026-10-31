@@ -53,8 +53,8 @@ export interface RegistryDeps {
   writeAuditLog?: typeof writeAuditLog
 }
 
-import { parseSemver, compareSemver } from "./utils/semver"
-export { parseSemver, compareSemver }
+import { parseSemver, compareSemverLenient } from "./utils/semver"
+export { parseSemver, compareSemverLenient }
 
 /**
  * 注册一个新的能力版本
@@ -212,7 +212,7 @@ export async function resolveCapability(
     }
 
     // 按 semver 语义从高到低排序，取得最高的版本
-    activeVersions.sort((a, b) => compareSemver(b.version, a.version))
+    activeVersions.sort((a, b) => compareSemverLenient(b.version, a.version))
     record = activeVersions[0]
   } else {
     // 2. 若指定 version，直接查询

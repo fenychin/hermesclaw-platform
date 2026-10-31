@@ -20,7 +20,7 @@ const COLUMNS: [BrainAssetColumn, BrainAssetColumn, BrainAssetColumn] = [
     icon: Phone,
     emptyTitle: "多语种外呼模板",
     emptyDescription:
-      "预置 8 种语言的电商外呼脚本模板，覆盖询盘跟进、订单确认、节日关怀等场景。",
+      "预置 8 种语言的电商外呼脚本模板，覆盖需求跟进、订单确认、节日关怀等场景。",
   },
   {
     title: "多语种语音资产",

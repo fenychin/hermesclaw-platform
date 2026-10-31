@@ -87,11 +87,10 @@ export {
   mapAutomationToRouteRisk,
 } from './harness'
 
-// ---- Trade 外贸 ----
+// ---- Trade 通用业务 ----
 export type {
   Inquiry,
   InquiryPriority,
-  MarketIntelligence,
   IntelligenceType,
   ImpactLevel,
   Quotation,

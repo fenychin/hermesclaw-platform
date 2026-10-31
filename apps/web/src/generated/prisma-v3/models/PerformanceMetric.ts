@@ -14,20 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model PerformanceMetric
- * 内容工厂 v2 · M5 表现指标：一次发布（PublishTask）的渠道数据回流实体
- * （把一次发布转化为可比较、可归因、可指导下一轮内容生产的数据资产）。
- * 数据规则：
- * - 唯一键 (publishTaskId, metricDate, source)：同源同日重复导入 409，
- * 覆盖导入需显式 confirmOverwrite（覆盖前旧值记入审计 metadata）。
- * - ctr 为计算列：服务层按 clicks/impressions 写入（impressions=0 → null），
- * 导入入参不含 ctr（注入 6：CTR=clicks/impressions）。
- * - 校验：数值字段负数一律 400；比率字段（watch3sRate/completionRate）∈ [0,1]
- * （验收增补：空数据与异常数据）。
- * - attribution：导入时沿 PublishTask→VideoScript→CreativeBrief→Template /
- * contentAssetIds→Asset 软引用链解析的归因快照（导入时刻冻结，写后禁 update），
- * links[] 携带每环 resolved/missing 状态（注入 3：先断言链完整再写计算逻辑）。
- * - source 词表：csv（CSV 导入）/ mock（DeterministicMockMetricsProvider）；
- * 真实广告平台 API 不在首期强制接入（正文第 3 条）。
+ * 
  */
 export type PerformanceMetricModel = runtime.Types.Result.DefaultSelection<Prisma.$PerformanceMetricPayload>
 

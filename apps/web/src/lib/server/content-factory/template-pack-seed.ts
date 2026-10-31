@@ -16,16 +16,40 @@
  * —— pack 身份以 manifest.yaml 实际 packId 为准
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma-v3/client"
+import fs from "node:fs"
+import path from "node:path"
 import {
   loadPackManifest,
   loadTemplatePackFiles,
 } from "./template-pack-loader"
 
-const SYSTEM_PACK_CODES = [
-  "foreign-trade",
-  "ecommerce-performance",
-  "marketing-reference",
-] as const
+/**
+ * 发现带模板资源的插件包（底座不内置具体包清单）。
+ *
+ * 约定：`industry-packs/<packId>/templates/*.yaml` + `manifest.yaml`。
+ * 模板是行业包/官方插件的组装资源，底座只按目录事实源动态发现并镜像入库。
+ */
+export function discoverTemplatePackIds(): string[] {
+  const candidates = [
+    path.join(process.cwd(), "industry-packs"),
+    path.resolve(process.cwd(), "..", "industry-packs"),
+    path.resolve(process.cwd(), "..", "..", "industry-packs"),
+  ]
+  const packsRoot = candidates.find((c) => fs.existsSync(c))
+  if (!packsRoot) return []
+  return fs
+    .readdirSync(packsRoot, { withFileTypes: true })
+    .filter((entry) => {
+      if (!entry.isDirectory()) return false
+      const dir = path.join(packsRoot, entry.name)
+      return (
+        fs.existsSync(path.join(dir, "manifest.yaml")) &&
+        fs.existsSync(path.join(dir, "templates"))
+      )
+    })
+    .map((entry) => entry.name)
+    .sort()
+}
 
 export async function seedContentFactoryTemplates(
   prisma: PrismaClient,
@@ -33,7 +57,8 @@ export async function seedContentFactoryTemplates(
 ): Promise<{ packs: number; templates: number }> {
   let templateCount = 0
 
-  for (const packCode of SYSTEM_PACK_CODES) {
+  const packCodes = discoverTemplatePackIds()
+  for (const packCode of packCodes) {
     // manifest 与 templates 均经 loader 校验，任一非法 fail-fast（不静默跳过）
     const manifest = loadPackManifest(packCode)
     const files = loadTemplatePackFiles(packCode)
@@ -97,5 +122,5 @@ export async function seedContentFactoryTemplates(
     }
   }
 
-  return { packs: SYSTEM_PACK_CODES.length, templates: templateCount }
+  return { packs: packCodes.length, templates: templateCount }
 }

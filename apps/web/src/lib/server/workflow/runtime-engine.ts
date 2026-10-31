@@ -399,7 +399,7 @@ export async function startWorkflowRun(
   // P1-8 修复：移除硬编码 'foreign-trade'（AGENTS.md §2.3），使用 'default' 兜底
   const workflowIndustryId = workflow.industryId || 'default'
 
-  // 自愈补丁：若检测到外贸的条件分支节点（check-risk）缺少变量与匹配项配置，在内存中动态帮其对齐，防止报错
+  // 自愈补丁：若检测到通用业务的条件分支节点（check-risk）缺少变量与匹配项配置，在内存中动态帮其对齐，防止报错
   nodes = nodes.map(node => {
     if (node.id === 'check-risk' && (node.config?.nodeType === 'condition' || node.kind === 'condition') && (!node.config?.variable || !node.config?.expected)) {
       return {

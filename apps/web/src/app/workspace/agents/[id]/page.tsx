@@ -97,9 +97,9 @@ const LEVEL_COLOR_MAP: Record<string, { color: string; bgClass: string; textClas
   L4: { color: "muted", bgClass: "bg-muted/50", textClass: "text-muted-foreground", borderClass: "border-border" },
 };
 const LEVEL_EXAMPLES: Record<string, string> = {
-  L1: "询盘分拣、资料整理、日程提醒等无副作用的读操作与分类任务",
+  L1: "需求分拣、资料整理、日程提醒等无副作用的读操作与分类任务",
   L2: "邮件撰写、客户分析、市场研究等标准输出类任务",
-  L3: "报价发送、合同生成、风险审查结论等涉及资金或信用的决策任务",
+  L3: "方案发送、合同生成、风险审查结论等涉及资金或信用的决策任务",
   L4: "资金划拨、合约签署、删除客户数据等不可逆操作",
 };
 

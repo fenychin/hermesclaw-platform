@@ -14,7 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model StudioMediaFavorite
- * 营销工作室 · 媒体收藏（生成产物/上传素材）：与模板收藏同模式（用户级，落库闭环）
+ * 
  */
 export type StudioMediaFavoriteModel = runtime.Types.Result.DefaultSelection<Prisma.$StudioMediaFavoritePayload>
 

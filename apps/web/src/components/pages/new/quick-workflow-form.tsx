@@ -53,19 +53,19 @@ interface WorkflowConfig {
 
 const WORKFLOW_CONFIGS: ReadonlyArray<WorkflowConfig> = [
   {
-    key: "inquiry-grade",
-    title: "分析询盘",
-    subtitle: "外贸深度询盘评级与意向分析工作流 · inquiry-grade",
+    key: "request-grading",
+    title: "分析需求",
+    subtitle: "通用业务深度需求评级与意向分析工作流 · request-grading",
     systemPromptKey: "inquiryAnalysis",
-    skillTag: "#inquiry-grade",
+    skillTag: "#request-grading",
     fields: [
       {
         key: "inquiryText",
-        label: "询盘原文（直接粘贴邮件原文）",
+        label: "需求原文（直接粘贴邮件原文）",
         type: "textarea",
         required: true,
         rows: 8,
-        placeholder: "粘贴完整询盘邮件...",
+        placeholder: "粘贴完整需求邮件...",
       },
       {
         key: "productCategory",
@@ -82,9 +82,9 @@ const WORKFLOW_CONFIGS: ReadonlyArray<WorkflowConfig> = [
         placeholder: "如：SunTech GmbH",
       },
     ],
-    buildPrompt: (values) => `[Skill: #inquiry-grade] [Agent: 询盘分拣员]
+    buildPrompt: (values) => `[Skill: #request-grading] [Agent: 需求分拣员]
 
-请对以下询盘进行深度分析，输出：
+请对以下需求进行深度分析，输出：
 1. 客户意向强度评分（0-10分）及评分依据
 2. 客户画像速写（规模/类型/采购模式/决策角色）
 3. 4维度加权评分表（采购意向/客户质量/需求匹配/响应紧迫性）
@@ -92,16 +92,16 @@ const WORKFLOW_CONFIGS: ReadonlyArray<WorkflowConfig> = [
 5. 第一封回复邮件框架（英文代码块）
 6. 风险提示（如有）
 
-<询盘原文>
+<需求原文>
 ${values.inquiryText}
-</询盘原文>
+</需求原文>
 <目标产品>${values.productCategory || '未指定'}</目标产品>
 <客户公司>${values.clientCompany || '未指定'}</客户公司>`,
   },
   {
     key: "dev-letter",
     title: "生成开发信",
-    subtitle: "外贸高响应率开发信生成技能 · dev-letter",
+    subtitle: "通用业务高响应率开发信生成技能 · dev-letter",
     systemPromptKey: "developmentLetter",
     skillTag: "#dev-letter",
     fields: [
@@ -138,7 +138,7 @@ ${values.inquiryText}
     ],
     buildPrompt: (values) => `[Skill: #dev-letter] [Agent: 开发信写作专家]
 
-请生成一封专业外贸开发信，必须按以下格式输出：
+请生成一封专业通用业务开发信，必须按以下格式输出：
 
 第一部分：主题行 3 选项（标注推荐指数 ★☆☆ 至 ★★★）
 
@@ -161,9 +161,9 @@ ${values.inquiryText}
   },
   {
     key: "quote-gen",
-    title: "创建报价单",
-    subtitle: "报价策略与定价体系分析工作流 · quote-gen",
-    systemPromptKey: "quotation",
+    title: "创建方案单",
+    subtitle: "方案策略与定价体系分析工作流 · quote-gen",
+    systemPromptKey: "proposal",
     skillTag: "#quote-gen",
     fields: [
       {
@@ -172,21 +172,21 @@ ${values.inquiryText}
         type: "textarea",
         required: true,
         rows: 4,
-        placeholder: "如：304不锈钢板 2mm×1220×2440, 20吨, 目标FOB $1800/吨...",
+        placeholder: "如：产品规格、数量、目标预算与交付要求...",
       },
       {
         key: "strategy",
-        label: "报价策略",
+        label: "方案策略",
         type: "select",
         required: true,
         options: ["极致性价比", "高开低走", "阶梯采购折扣", "锚定高端定位"],
       },
       {
-        key: "incoterms",
-        label: "贸易条款",
+        key: "deliveryTerms",
+        label: "交付条款",
         type: "select",
         required: true,
-        options: ["FOB", "CIF", "EXW", "DDP", "CFR"],
+        options: ["标准交付", "加急交付", "自提", "指定物流"],
       },
       {
         key: "paymentTerms",
@@ -196,18 +196,18 @@ ${values.inquiryText}
         options: ["T/T 30% 预付", "L/C at sight", "D/P", "OA 30天", "OA 60天"],
       },
     ],
-    buildPrompt: (values) => `[Skill: #quote-gen] [Agent: 报价策略顾问]
+    buildPrompt: (values) => `[Skill: #quote-gen] [Agent: 方案策略顾问]
 
-请为以下产品设计专业报价策略，输出：
-1. 报价区间建议（含底价/目标价/报出价三档）及依据
+请为以下产品设计专业方案策略，输出：
+1. 方案区间建议（含底价/目标价/报出价三档）及依据
 2. 定价策略解析（为何选择「${values.strategy}」策略的利弊分析）
-3. 正式报价单草稿（Markdown 表格格式，含产品规格/数量/单价/总价/贸易条款/付款条件/交货期/有效期）
+3. 正式方案单草稿（Markdown 表格格式，含产品规格/数量/单价/总价/交付条款/付款条件/交货期/有效期）
 4. 谈判预案（客户砍价时的让步节奏建议）
-5. 风险提示（汇率/原材料波动/合规要求等）
+5. 风险提示（费率/原材料波动/合规要求等）
 
 <产品明细>${values.productDetails}</产品明细>
-<报价策略>${values.strategy}</报价策略>
-<贸易条款>${values.incoterms}</贸易条款>
+<方案策略>${values.strategy}</方案策略>
+<交付条款>${values.deliveryTerms}</交付条款>
 <付款条件>${values.paymentTerms || '待定'}</付款条件>`,
   },
   {
@@ -316,7 +316,7 @@ ${values.inquiryText}
         label: "主智能体",
         type: "select",
         required: true,
-        options: ["@ORRIX Core（总规划）", "@Sales Agent（销售）", "@Quincy（询盘专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
+        options: ["@ORRIX Core（总规划）", "@Sales Agent（销售）", "@Quincy（需求专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
       },
       {
         key: "taskPrompt",

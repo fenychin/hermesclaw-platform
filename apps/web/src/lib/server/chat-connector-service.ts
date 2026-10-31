@@ -41,8 +41,8 @@ const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 
 /** 深度研究关键词正则 */
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
-/** 普通搜索关键词正则（含外贸即时信息触发词 + 英文搜索触发词） */
-const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i;
+/** 普通搜索关键词正则（含通用业务即时信息触发词 + 英文搜索触发词） */
+const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|费率|实时|方案|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i;
 /** 定时任务创建确认关键词 — 检测到后触发 OpenClaw Cron 执行 */
 const CRON_SCHEDULE_CONFIRM_RE = /(?:确认执行|确认创建定时任务|创建这个定时任务|方案\d.*创建|执行方案\d|就按方案\d|按这个方案|就这个方案)/;
 /** 从文本中提取 cron 表达式（5 段 Unix cron） */

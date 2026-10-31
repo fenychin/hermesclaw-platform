@@ -6,13 +6,13 @@
  * 单价表变更须写审计（由编排层触发）。
  *
  * 2026-08-27 口径变更：单价表改为官方人民币定价（元/百万 tokens，贴近厂商定价页），
- * 杜绝人工汇率换算误差；computeTokenCost 出口仍为 USD（下游 Harness 契约
+ * 杜绝人工费率换算误差；computeTokenCost 出口仍为 USD（下游 Harness 契约
  * HarnessNodeResultV1.metrics.costUsd 为美元口径），按 USD_TO_CNY_RATE 折算。
  * DeepSeek 输入按缓存命中/未命中双档：未命中价存 inputCnyPer1m（计费用，保守不低估），
  * 命中价存 inputCacheHitCnyPer1m（备用，当前 usage 无缓存命中信息）。
  */
 
-/** 参考汇率（CNY → USD），计费展示口径，可按需调整。 */
+/** 参考费率（CNY → USD），计费展示口径，可按需调整。 */
 export const USD_TO_CNY_RATE = 7.1
 
 export interface TokenUsage {
@@ -39,7 +39,7 @@ export const TOKEN_PRICE_TABLE: Readonly<Record<string, Readonly<Record<string, 
     // DeepSeek 官方人民币价（输入分缓存命中/未命中两档）
     "deepseek-chat": { inputCnyPer1m: 2.0, inputCacheHitCnyPer1m: 0.5, outputCnyPer1m: 8.0 },
     // 2026-08-27 官方小写 API ID（端点只接受此命名，大小写/版本后缀名会 400）
-    "deepseek-v4-flash-vision-exp": { inputCnyPer1m: 3.0, inputCacheHitCnyPer1m: 0.1, outputCnyPer1m: 9.0 },
+    "deepseek-flash": { inputCnyPer1m: 3.0, inputCacheHitCnyPer1m: 0.1, outputCnyPer1m: 9.0 },
     "deepseek-v4-pro": { inputCnyPer1m: 9.0, inputCacheHitCnyPer1m: 0.3, outputCnyPer1m: 27.0 },
   },
   anthropic: {

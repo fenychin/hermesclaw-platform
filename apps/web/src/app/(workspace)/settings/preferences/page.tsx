@@ -12,12 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/components/theme-provider";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { setLangCookie } from "@/i18n/lang-cookie";
+import { normalizeLocale } from "@/i18n/locales";
 
 // Zod 字段校验规则
 // defaultWorkspace 接受空字符串：当用户暂无工作区成员关系时不应阻断表单提交
 const preferencesSchema = z.object({
   theme: z.enum(["dark", "light", "system"]),
-  language: z.enum(["zh-CN", "en-US", "zh-TW"]),
+  language: z.enum(["zh-CN", "en-US", "zh-HK"]),
   defaultWorkspace: z.string(),
   emailNotifications: z.object({
     taskCompleted: z.boolean(),
@@ -119,6 +120,8 @@ export default function PreferencesSettingsPage() {
               prefData.defaultWorkspace && validWorkspaceIds.includes(prefData.defaultWorkspace)
                 ? prefData.defaultWorkspace
                 : "",
+            // 旧数据兼容：历史存储的 zh-TW（台湾腔）归一化为港式 zh-HK
+            language: normalizeLocale(prefData.language),
           };
           // 数据链闭环：服务端存有合法主题时才同步到 ThemeProvider；
           // 服务端未存储时不回退，保留用户本地已选主题，避免加载即覆盖
@@ -246,7 +249,7 @@ export default function PreferencesSettingsPage() {
                   >
                     <option value="zh-CN">{t("languageOptions.zh-CN")}</option>
                     <option value="en-US">{t("languageOptions.en-US")}</option>
-                    <option value="zh-TW">{t("languageOptions.zh-TW")}</option>
+                    <option value="zh-HK">{t("languageOptions.zh-HK")}</option>
                   </select>
                 )}
               />

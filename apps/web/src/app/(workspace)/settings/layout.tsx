@@ -27,6 +27,7 @@ import {
   Search,
   FileEdit,
   ChevronDown,
+  Activity,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -115,6 +116,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       // 能力注册表：Capability Registry 是基础设施级监控视图（系统自动注册组件 + 健康趋势），
       // 普通用户无操作价值且易误解为"需要手动注册"，仅全局管理员可见（与 models/channels 同款 adminOnly 惯例）
       { labelKey: "items.capabilities", href: "/settings/capabilities", icon: Cpu, adminOnly: true },
+      // 集成健康：智慧大脑第三方 Skill/Connector/MCP/Plugin 状态与熔断器（只读诊断，adminOnly）
+      { labelKey: "items.integrationHealth", href: "/settings/integrations-health", icon: Activity, adminOnly: true },
       // 行业包管理：与「智慧大脑 → 行业包」(brainNav，navigation.ts) 指向同一页面 /industry-packs，
       // 属于重复导航面，从设置侧栏移除（2026-08-28）。页面本身保留——/industry-packs 仍被
       // 仪表盘、升级弹窗、推荐工作流等深度链接引用，智慧大脑侧栏为唯一入口。

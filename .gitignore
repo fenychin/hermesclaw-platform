@@ -29,6 +29,14 @@
 HermesClaw_VibeCoding_Prompts.md
 REVIEW_REPORT.md
 
+# ORRIX OS — 包签名私钥（B5，绝不提交）
+.keys/
+
+# ORRIX OS — 行业包独立 Prisma Client（pnpm packs:generate 产物）
+industry-packs/*/generated/
+# ORRIX OS — 行业包运行时预编译产物（pnpm packs:build）
+industry-packs/*/dist/
+
 # user uploaded files
 /public/uploads/
 apps/web/public/uploads/
@@ -53,6 +61,8 @@ yarn-error.log*
 .env.local
 .env.production
 .env.test.local
+# 生产密钥文件（gen-prod-secrets.sh 产出，含 POSTGRES_PASSWORD/AUTH_SECRET/CRON_SECRET 等真实密钥，严禁入库）
+docker/production.env
 # 保留测试与服务环境变量示例文件（不含敏感信息）
 !.env.test.example
 !apps/research-service/.env.example
@@ -151,3 +161,13 @@ artifacts/verification/p92-real-providers/
 
 # marketing-reference 同步脚本运行时页面快照（可随时重新抓取）
 industry-packs/marketing-reference/.page-snapshot.html
+
+
+# 凭据复现脚本等下划线命名临时文件（.tmp_repro.py 曾含管理员账号+初始密码，严禁入库）
+.tmp_*
+1111.md
+
+# 本地调试一次性产物（2026-10-31，不入库）：tmp 脚本/SSE 抓包（含会话内容）/GUI 测试截图
+apps/web/scripts/tmp-*
+scripts/tmp-*
+gui-test-screenshots/

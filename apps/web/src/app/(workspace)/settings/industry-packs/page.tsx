@@ -75,7 +75,7 @@ interface AvailablePack {
 
 /** 行业包图标映射（按 packId 选择默认图标，避免硬编码整张列表） */
 const PACK_ICON_MAP: Record<string, string> = {
-  "foreign-trade": "🚢",
+  
   "industry-intelligence-v2": "🛰️",
 };
 
@@ -757,7 +757,7 @@ export default function IndustryPacksPage() {
           <div className="w-full p-4 border border-danger/20 bg-danger/5 rounded-lg flex items-center gap-2.5 text-sm text-danger animate-pulse select-none">
             <span>⚠️</span>
             <span className="font-semibold">
-              系统警告：检测到您同时启用了多个行业包（如：外贸包等），这可能会导致智能员工的职责和执行决策产生混乱。请暂停停用无关的行业包以防止数据交叉污染！
+              系统警告：检测到您同时启用了多个能力包，可能导致智能员工的职责交叉。建议停用无关能力包，避免数据与决策混用。
             </span>
           </div>
         )}

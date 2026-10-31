@@ -41,19 +41,18 @@ const TEST_FILE_PATTERN = /\.(test|spec)\.(ts|tsx)$|__tests__\//
 
 /** R5 豁免清单：packages 与 apps/web 同名但允许的函数（W3 统一前临时豁免）*/
 const R5_EXEMPTIONS = new Set<string>([
+  // 2026-11-01 R5 清偿复检：generateReceiptHash 为合法双轨（upstream-decisions #034）
+  //   kernel event-contracts = ActionReceipt 契约参照实现（contracts.test 验证对象）；
+  //   web receipt-hash.ts = 生产加固实现（canonical+legacy 双算法，jsonb 键序免疫，M3-B 实证）。
+  //   语义分层不同：契约层定义 vs 应用层核验，收编任一侧都会破坏另一侧的验证闭环。
+  'generateReceiptHash',
   'runDag',               // 合法双轨：kernel deps-array vs apps/web graph+hooks
   'startCanary',          // 合法双轨：kernel 返回 DecisionResult vs apps/web 返回 HarnessCanary
   'runHarnessEvaluation', // 合法双轨：kernel 纯评估原语 vs apps/web 编排层
   'rollbackHarnessProposal', // W2 新发现：kernel handler vs apps/web harness-rollback，待 W3 调查
   'getCriticalActionTypes', // W2 新发现：industry-pack-sdk registry vs apps/web check-automation-gate，待 W3 调查
   // v3.44.11-dev B/C 档硬化新增豁免（详见 upstream-decisions.md #014）：
-  'shouldVersion',        // B/C 硬化：kernel 纯函数 vs apps/web memory-service 原始定义，待 W3 统一
-  'deleteMemory',         // B/C 硬化：kernel CRUD 原语 vs apps/web memory-mutations HTTP 层包装，待 W3 统一
   // v3.44.11-dev R5 全量扫描新发现的预存在双轨（详见 upstream-decisions.md #014）：
-  'listAgents',           // 预存在：kernel handler vs apps/web workspace.ts API 层，待 W3 调查
-  'getBrainStats',        // 预存在：kernel handler vs apps/web brain.ts 统计聚合，待 W3 调查
-  'cancelWorkflowRun',    // 预存在：kernel handler vs apps/web runtime-engine.ts 取消逻辑，待 W3 调查
-  'createGatewayClient',  // 预存在：kernel gateway 工厂 vs apps/web gateway-client.ts 本地实现，待 W3 调查
 ])
 
 /** R4 豁免清单：packages 导出但允许无 import 的符号（如 browser 端导出、SDK 公共 API）*/
@@ -71,7 +70,7 @@ const SCAN_EXCLUDE_FILES = /\.(test|spec)\.(ts|tsx)$/
 const R4_CORE_PACKAGES = ['packages/hermes-kernel', 'packages/openclaw-adapter']
 
 /** R5 扫描的所有 packages 目录 */
-const R5_PACKAGE_DIRS = ['packages/hermes-kernel', 'packages/openclaw-adapter', 'packages/event-contracts', 'packages/hermes-runtime-pool', 'packages/industry-pack-sdk', 'packages/shared-types']
+const R5_PACKAGE_DIRS = ['packages/agent-os', 'packages/hermes-kernel', 'packages/openclaw-adapter', 'packages/event-contracts', 'packages/hermes-runtime-pool', 'packages/industry-pack-sdk', 'packages/shared-types']
 
 /** apps/web 代码目录 */
 const APPS_WEB_DIR = 'apps/web/src'

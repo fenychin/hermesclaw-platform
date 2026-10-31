@@ -19,7 +19,7 @@ export interface RecentRecord {
   title: string;
   timestamp: string;
   /**
-   * 可选导航目标：存在时点击直接跳转该路由（用于询盘派生「对话」等无真实对话记录的项）；
+   * 可选导航目标：存在时点击直接跳转该路由（用于需求派生「对话」等无真实对话记录的项）；
    * 为空且 type==="conversation" 时按真实对话 ID 加载历史会话。
    */
   href?: string;

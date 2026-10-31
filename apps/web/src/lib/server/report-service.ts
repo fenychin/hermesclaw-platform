@@ -33,17 +33,17 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
 
   const auditEntry = await createAuditEntry({ actor: input.actor, action: "report.generate", targetType: "report", targetId: reportId, detail: `生成${typeLabel}: ${dateStr}`, riskLevel: "low", workspaceId: input.workspaceId, automationLevel: "L2", triggeredBy: "user", contextSnapshot: { type: reportType, date: dateStr } })
 
-  let intelTitles: string[] = [], inquiryCount = 0, urgentCount = 0, pendingTasks = 0, workflowSummary = ""
+  // ORRIX OS 底座：需求/情报指标随行业包迁出（0 值/空列表占位），发行版可注入行业实现。
+  const intelTitles: string[] = []
+  let pendingTasks = 0, workflowSummary = ""
+  const pendingRequests = 0
+  const urgentRequests = 0
   try {
-    const [intelItems, inquiries, pendingTaskCount, workflowRuns, urgentInquiries] = await Promise.all([
-      prisma.marketIntelligence.findMany({ where: { workspaceId: input.workspaceId }, orderBy: { publishedAt: "desc" }, take: 3, select: { title: true } }),
-      prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false } }),
+    const [pendingTaskCount, workflowRuns] = await Promise.all([
       prisma.task.count({ where: { workspaceId: input.workspaceId, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
       prisma.workflowRun.findMany({ where: { workspaceId: input.workspaceId, startedAt: { gte: new Date(Date.now() - 7 * 86400_000) } }, select: { status: true } }),
-      prisma.inquiry.count({ where: { workspaceId: input.workspaceId, replied: false, priority: "high" } }),
     ])
-    intelTitles = intelItems.map((i) => i.title)
-    inquiryCount = inquiries; pendingTasks = pendingTaskCount; urgentCount = urgentInquiries
+    pendingTasks = pendingTaskCount
     const completed = workflowRuns.filter((r) => r.status === "completed").length
     const failed = workflowRuns.filter((r) => r.status === "failed").length
     workflowSummary = `本周执行 ${workflowRuns.length} 次，成功 ${completed} 次，失败 ${failed} 次`
@@ -53,14 +53,14 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
     throw new ReportServiceError(500, "数据采集失败，无法生成报告")
   }
 
-  const systemPrompt = "你是一个专业的外贸助理 AI，负责生成简洁、有洞察力的每日/每周报告。"
+  const systemPrompt = "你是一个专业的通用业务助理 AI，负责生成简洁、有洞察力的每日/每周报告。"
   const scope = reportType === "WEEKLY" ? "本周" : "今日"
   const userPrompt = [
-    `你是外贸助理。基于以下数据，为 ${dateStr} 生成一份${scope}${typeLabel}。`,
-    reportType === "WEEKLY" ? "要求：300 字以内，中文，使用 Markdown，包含三个段落：本周市场回顾、询盘周统计、下周待办。" : "要求：200 字以内，中文，使用 Markdown，包含三个段落：市场动态、询盘概况、待办提醒。",
+    `你是通用业务助理。基于以下数据，为 ${dateStr} 生成一份${scope}${typeLabel}。`,
+    reportType === "WEEKLY" ? "要求：300 字以内，中文，使用 Markdown，包含三个段落：本周市场回顾、需求周统计、下周待办。" : "要求：200 字以内，中文，使用 Markdown，包含三个段落：市场动态、需求概况、待办提醒。",
     "", `**${scope}数据**：`,
     `- 高影响力情报：${intelTitles.length > 0 ? intelTitles.join("；") : "暂无"}`,
-    `- 待处理询盘：${inquiryCount} 条`, `- 紧急待办：${urgentCount} 项`, `- 待办任务：${pendingTasks} 项`,
+    `- 待处理业务请求：${pendingRequests} 条`, `- 紧急待办：${urgentRequests} 项`, `- 待办任务：${pendingTasks} 项`,
     `- 工作流执行：${workflowSummary || "本周暂无执行记录"}`,
     "", `请直接输出${typeLabel}内容（Markdown 格式），不要包含前言或后记。`,
   ].join("\n")
@@ -85,7 +85,7 @@ export async function generateAndStoreReport(input: GenerateReportInput): Promis
   }
 
   const duration = `${Math.round((Date.now() - startTime) / 1000)}s`
-  const dataSnapshot = { intelTitles, inquiryCount, urgentCount, pendingTasks, workflowSummary, date: dateStr, reportType }
+  const dataSnapshot = { intelTitles, pendingRequests, urgentRequests, pendingTasks, workflowSummary, date: dateStr, reportType }
   await Promise.all([
     updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `已生成${typeLabel} (${duration})`, contextSnapshot: { reportId, type: reportType, duration } }),
     prisma.report.create({ data: { id: reportId, workspaceId: input.workspaceId, type: reportType, title: `${dateStr} ${typeLabel}`, createdBy: input.actor, content, dataSnapshot: JSON.stringify(dataSnapshot) } }),

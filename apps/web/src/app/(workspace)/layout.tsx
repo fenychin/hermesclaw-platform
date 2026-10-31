@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { WorkspaceOverlays } from "@/components/layout/workspace-overlays";
 import { Toaster } from "@/components/ui/sonner";
+import { safeAuth } from "@/lib/server/auth-safe";
+import { resolveHiddenNavRoutes } from "@/lib/server/restricted-page-access";
 
 /**
  * 工作台路由组布局：所有一级模块共享左侧导航外壳
@@ -18,7 +20,7 @@ export default async function WorkspaceLayout({
 }) {
   // 1. 检查 Session，且 user.id 必须是非空字符串（防止 NextAuth session 回调返回 null
   //    后 auth() 仍返回不完整 session 对象，导致 Prisma findUnique where.id=undefined 抛错）
-  const session = await auth();
+  const session = await safeAuth();
   const userId = session?.user?.id;
   if (typeof userId !== "string" || userId.length === 0) {
     redirect("/login");
@@ -77,8 +79,11 @@ export default async function WorkspaceLayout({
     redirect("/onboarding");
   }
 
+  // 受限页面（销售工具机制）：计算当前账户不可见的导航路由前缀，供侧栏隐藏入口
+  const hiddenNavRoutes = await resolveHiddenNavRoutes();
+
   return (
-    <AppShell workspaceId={member.workspaceId}>
+    <AppShell workspaceId={member.workspaceId} hiddenNavRoutes={hiddenNavRoutes}>
       {children}
       <WorkspaceOverlays />
       <Toaster richColors closeButton position="bottom-right" />

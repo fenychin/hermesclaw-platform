@@ -303,7 +303,7 @@ const LLM_USAGE_CONTEXT = path.resolve(WEB_ROOT, "src/lib/server/llm-usage-conte
 const SCHEMA = path.resolve(REPO_ROOT, "prisma/schema.prisma")
 const MIGRATION = path.resolve(
   REPO_ROOT,
-  "prisma/migrations/20260905120000_model_usage_record_governance_refs/migration.sql",
+  "prisma/migrations/0001_orrix_os_init/migration.sql",
 )
 const PAGE = path.resolve(
   WEB_ROOT,
@@ -361,10 +361,13 @@ describe("A4 写侧：usageContext 引用键透传至 ModelUsageRecord", () => {
     expect(ctx).toMatch(/bindingId\?: string/)
   })
 
-  it("recordModelUsage 有值即写（不污染无引用键的历史记录）", () => {
+  it("recordModelUsage 有值即写 + 未传键时反查绑定补全（2026-10-25 A4 归因自动化）", () => {
     const source = read(MODEL_USAGE)
-    expect(source).toMatch(/\.\.\.\(entry\.campaignId \? \{ campaignId: entry\.campaignId \} : \{\}\),/)
-    expect(source).toMatch(/\.\.\.\(entry\.bindingId \? \{ bindingId: entry\.bindingId \} : \{\}\),/)
+    // 数据行改用局部归因键（可能来自调用方显式传入，或按 (userId, workspaceId) 绑定反查补全）
+    expect(source).toMatch(/\.\.\.\(campaignId \? \{ campaignId \} : \{\}\),/)
+    expect(source).toMatch(/\.\.\.\(bindingId \? \{ bindingId \} : \{\}\),/)
+    // 归因反查存在且失败不阻断落库（fire-and-forget 主链路）
+    expect(source).toMatch(/resolveInviteAttribution/)
   })
 
   it("recordLlmUsage 从 AsyncLocalStorage 上下文透传引用键", () => {
@@ -391,8 +394,10 @@ describe("A4 Schema 迁移", () => {
 
   it("迁移 SQL 建可空列 + 索引（不回填不阻断）", () => {
     const sql = read(MIGRATION)
-    expect(sql).toMatch(/ADD COLUMN "campaignId" TEXT/)
-    expect(sql).toMatch(/ADD COLUMN "bindingId" TEXT/)
+    // B4：迁移历史收敛为 0001_orrix_os_init 全量基线（CREATE TABLE 内建列），
+    // 不再使用历史增量迁移的 ADD COLUMN 形式；断言列与索引存在且不回填即可。
+    expect(sql).toMatch(/"campaignId" TEXT,/)
+    expect(sql).toMatch(/"bindingId" TEXT,/)
     expect(sql).toMatch(/CREATE INDEX "ModelUsageRecord_campaignId_idx"/)
     expect(sql).toMatch(/CREATE INDEX "ModelUsageRecord_bindingId_idx"/)
     expect(sql).not.toMatch(/UPDATE "ModelUsageRecord"/)

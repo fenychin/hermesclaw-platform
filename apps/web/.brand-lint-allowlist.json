@@ -3,5 +3,10 @@
     "file": "contexts/openclaw-stream-context.tsx",
     "pattern": "OpenClawStreamProvider",
     "reason": "浏览器 console 日志的 Provider 标识符，仅开发者可见，非用户可见文案"
+  },
+  {
+    "file": "app/(workspace)/plugins/page.tsx",
+    "pattern": "ClawHub",
+    "reason": "外部插件市场品牌（clawhub.ai 实际服务名，指称外部站点而非产品自有品牌），随 25.10 插件市场搜索功能移植引入"
   }
 ]

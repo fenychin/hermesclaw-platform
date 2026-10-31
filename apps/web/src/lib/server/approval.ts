@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { AppException } from "@/lib/server/exceptions";
 import type { Prisma } from "@/generated/prisma-v3/client";
 import { isCheckpointExpired } from "@orrix/agent-os/event-contracts";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
@@ -105,23 +106,43 @@ export class ApprovalNotFoundError extends Error {
   }
 }
 
-export class ApprovalAlreadyDecidedError extends Error {
+// 2026-10-17 审批流简化：终态异常改继承 AppException —— 此前为裸 Error，
+// 被 withRBAC 兜底成 500「服务器内部错误」，前端无法区分「已处理/已过期」，
+// 用户只能反复重试。现按语义状态码透出（409 已处理 / 410 已过期 / 403 非授权签字人），
+// 且 message 用中文直达原因（审批中心正则 `超时|过期|已决定` 可命中显示「立即刷新」）。
+
+export class ApprovalAlreadyDecidedError extends AppException {
   constructor(checkpointId: string, currentDecision: string) {
-    super(`ApprovalCheckpoint ${checkpointId} already decided: ${currentDecision}`);
+    super(
+      'APPROVAL_ALREADY_DECIDED',
+      `该审批已被处理（当前状态：${currentDecision}），无需重复决策`,
+      409,
+      { checkpointId, currentDecision },
+    );
     this.name = 'ApprovalAlreadyDecidedError';
   }
 }
 
-export class ApprovalExpiredError extends Error {
+export class ApprovalExpiredError extends AppException {
   constructor(checkpointId: string) {
-    super(`ApprovalCheckpoint ${checkpointId} has expired`);
+    super(
+      'APPROVAL_EXPIRED',
+      '该审批已超时过期，请刷新列表查看最新状态',
+      410,
+      { checkpointId },
+    );
     this.name = 'ApprovalExpiredError';
   }
 }
 
-export class UnauthorizedSignerError extends Error {
+export class UnauthorizedSignerError extends AppException {
   constructor(checkpointId: string, signer: string) {
-    super(`Signer ${signer} is not authorized for checkpoint ${checkpointId}`);
+    super(
+      'APPROVAL_UNAUTHORIZED_SIGNER',
+      '当前账户不在该审批的授权签字人名单中',
+      403,
+      { checkpointId, signer },
+    );
     this.name = 'UnauthorizedSignerError';
   }
 }
@@ -581,6 +602,9 @@ export async function decideApprovalCheckpoint(
       // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
       await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
 
+      // 2026-10-30: 联动激活「连接器激活审批单」（OAuth 授权后 / 新建连接器的 L3/L4 激活门禁）
+      await activateConnectorByApproval(checkpointId, checkpoint.workspaceId, decidedBy);
+
       // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
       await activateSkillBindingByApproval(checkpointId, decidedBy);
 
@@ -672,6 +696,9 @@ export async function decideApprovalCheckpoint(
 
     // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
     await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
+    // 2026-10-30: 联动激活「连接器激活审批单」（OAuth 授权后 / 新建连接器的 L3/L4 激活门禁）
+    await activateConnectorByApproval(checkpointId, checkpoint.workspaceId, decidedBy);
 
     // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
     await activateSkillBindingByApproval(checkpointId, decidedBy);
@@ -906,75 +933,33 @@ async function rejectSkillBindingByApproval(
 }
 
 /**
- * M2-B: 审批落决后同步 Brief 裁决状态（targetKind=brief）。
+ * M2-B / M4：Brief/PublishTask 裁决状态同步属于 content-factory 行业包
+ * （ORRIX OS B3.2c 起移出底座）。
  *
- * - 仅作用于 inputSnapshot.targetKind === 'brief' 且含 briefId 的 checkpoint
- * - approved → brief.status='approved'（保留）；rejected → brief.status='rejected'（驳回）
- * - 状态同步复用 content-factory 的 applyBriefDecision（幂等：同决返回 / 异决 409）
- * - 0 个命中是合法的（审批流可能与 Brief 无关）
- * - 任何错误不阻断审批主流程（仅 warn 日志；decideBriefViaApproval 有补偿兜底）
+ * 底座不再直接 import 行业包服务实现；发行版通过 pack operation / 宿主扩展钩子
+ * 完成落决后的业务状态同步。此处保留调用点兼容（no-op，不阻断审批主流程）。
  */
 async function syncBriefDecisionByApproval(
   checkpointId: string,
   decidedBy: string,
   decision: 'approved' | 'rejected',
 ): Promise<void> {
-  try {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId },
-      select: { workspaceId: true, inputSnapshot: true },
-    });
-    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
-    if (!checkpoint || inputSnapshot?.targetKind !== 'brief') return;
-    const briefId = inputSnapshot.briefId;
-    if (typeof briefId !== 'string' || briefId.length === 0) return;
-
-    const { applyBriefDecision } = await import('./content-factory/brief-service');
-    await applyBriefDecision(checkpoint.workspaceId, briefId, decision);
-  } catch (err) {
-    console.warn('[approval] syncBriefDecisionByApproval failed (non-blocking)', {
-      checkpointId,
-      decidedBy,
-      decision,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  void checkpointId;
+  void decidedBy;
+  void decision;
 }
 
 /**
- * M4: 审批落决后同步 PublishTask 发布审核状态（targetKind=publish）。
- *
- * - 仅作用于 inputSnapshot.targetKind === 'publish' 且含 publishTaskId 的 checkpoint
- * - approved → task.status='READY'（可排期）；rejected → 'CANCELLED'；changes_requested → 回退 'DRAFT'
- * - 状态同步复用 content-factory 的 applyPublishDecision（幂等：同决返回 / 非法流转 400）
- * - 0 个命中是合法的（审批流可能与 PublishTask 无关）
- * - 任何错误不阻断审批主流程（仅 warn 日志；decidePublishViaApproval 有补偿兜底）
+ * 同上：PublishTask 发布审核状态同步已随 content-factory 迁出底座（no-op 保留调用点）。
  */
 async function syncPublishDecisionByApproval(
   checkpointId: string,
   decidedBy: string,
   decision: 'approved' | 'rejected' | 'changes_requested',
 ): Promise<void> {
-  try {
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId },
-      select: { workspaceId: true, inputSnapshot: true },
-    });
-    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null;
-    if (!checkpoint || inputSnapshot?.targetKind !== 'publish') return;
-    const publishTaskId = inputSnapshot.publishTaskId;
-    if (typeof publishTaskId !== 'string' || publishTaskId.length === 0) return;
-
-    const { applyPublishDecision } = await import('./content-factory/publish-service');
-    await applyPublishDecision(checkpoint.workspaceId, publishTaskId, decision, decidedBy);
-  } catch (err) {
-    console.warn('[approval] syncPublishDecisionByApproval failed (non-blocking)', {
-      checkpointId,
-      decidedBy,
-      decision,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  void checkpointId;
+  void decidedBy;
+  void decision;
 }
 
 /**
@@ -1005,6 +990,59 @@ async function executeApprovedConnectorSetupIfAny(
   } catch (err) {
     // 执行失败不阻断审批决策本身，但写审计记录
     await deps_writeAuditLog_safe(workspaceId, decidedBy, "connector.setup.execution_failed", "connector", checkpointId, err);
+  }
+}
+
+/**
+ * 2026-10-30：联动激活「连接器激活审批单」通过后的目标连接器。
+ *
+ * 适配两类审批单（actionSummary 均以 "Connector activate" 开头，来自
+ * requestConnectorActivationApproval）：
+ *   - OAuth 一键授权回调为 L3/L4 连接器自动创建的激活审批单（凭据已加密入库）
+ *   - 新建高危连接器 / activation-approval 端点创建的激活审批单
+ * 审批通过后置 status=connected 并写 connector.activate.success 审计；
+ * 与 executeApprovedConnectorSetupIfAny 同模式：联动失败不阻断审批决策本身。
+ */
+async function activateConnectorByApproval(
+  checkpointId: string,
+  workspaceId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const checkpoint = await prisma.approvalCheckpoint.findFirst({
+      where: { checkpointId, workspaceId },
+      select: { actionSummary: true, inputSnapshot: true },
+    });
+    if (!checkpoint?.actionSummary?.startsWith("Connector activate")) {
+      return;
+    }
+    const snapshot = checkpoint.inputSnapshot as Record<string, unknown> | null;
+    const connectorId =
+      typeof snapshot?.connectorId === "string" ? snapshot.connectorId : null;
+    if (!connectorId) return;
+    const connector = await prisma.connector.findUnique({
+      where: { id: connectorId },
+      select: { id: true, name: true, status: true, workspaceId: true },
+    });
+    if (!connector || connector.workspaceId !== workspaceId) return;
+    if (connector.status === "connected") return; // 幂等：已激活直接短路
+    await prisma.connector.update({
+      where: { id: connectorId },
+      data: { status: "connected", lastSync: new Date().toISOString() },
+    });
+    const { writeAuditLog } = await import("./audit");
+    await writeAuditLog({
+      actor: decidedBy,
+      action: "connector.activate.success",
+      targetType: "Connector",
+      targetId: connectorId,
+      workspaceId,
+      riskLevel: "medium",
+      detail: `连接器「${connector.name}」激活审批已通过，自动激活（checkpointId: ${checkpointId}）`,
+      contextSnapshot: { checkpointId, decidedBy, via: "approval-hook" },
+    });
+  } catch (err) {
+    console.error("[approval] 连接器激活联动失败（不阻断审批决策）", err);
   }
 }
 

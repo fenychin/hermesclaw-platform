@@ -128,7 +128,7 @@ export class MemoryService {
    * P1-6 方案A: CRUD 下沉到 @hermesclaw/hermes-kernel,本层仅保留 audit 编排。
    *             kernel 返回被删除的 memory 对象(含 type/summary),apps/web 用于 writeAuditLog。
    */
-  static async deleteMemory(workspaceId: string, id: string, actor: string) {
+  static async archiveMemory(workspaceId: string, id: string, actor: string) {
     const deleted = await kernelDeleteMemory(prisma, workspaceId, id, actor)
 
     // 事务成功后自动追加审计日志留痕
@@ -141,7 +141,7 @@ export class MemoryService {
       riskLevel: "medium",
       workspaceId,
     }).catch((err: unknown) => {
-      console.error("[MemoryService] Failed to write audit log for deleteMemory:", err)
+      console.error("[MemoryService] Failed to write audit log for archiveMemory:", err)
     })
   }
 
@@ -239,6 +239,8 @@ export class MemoryService {
       summary: (m.summary as string | null) ?? null,
       content: (m.content as string | null) ?? null,
       source: (m.source as string | null) ?? null,
+      // P0-4（2026-10-29 审查修复）：透传项目归属，供项目空间会话做跨项目记忆隔离
+      projectId: (m.projectId as string | null) ?? null,
     }))
   }
 

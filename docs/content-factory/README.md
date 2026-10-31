@@ -106,7 +106,7 @@ PublishTask:   DRAFT → READY → SCHEDULED → PUBLISHED | FAILED | CANCELLED
 
 - 服务端新域：`apps/web/src/lib/server/content-factory/`（与 legacy `growth/` 完全隔离）；
 - 组件：`apps/web/src/components/content-factory/`；订阅 hook：`use-content-factory-v2.ts`；
-- E2E：`apps/web/e2e/content-factory/`（project `chromium-content-factory`）；
+- E2E：`industry-packs/content-factory/e2e/`（project `chromium-content-factory`，testDir 指向包内）；
 - API 前缀：`/api/content-factory/*`（与 legacy `/api/growth/factory/*` 零冲突）；
 - 新页面路由：/growth/brand、/growth/products、/growth/templates、/growth/campaigns、/growth/approvals、/growth/performance（legacy 页面 P10 前不动）；
 - 审计：全部经 `lib/server/audit.ts` 单源 + `lib/server/content-factory/audit.ts` 桥（禁止并行审计系统）。
@@ -143,3 +143,4 @@ PublishTask:   DRAFT → READY → SCHEDULED → PUBLISHED | FAILED | CANCELLED
 | demo-runbook.md（P8 产出） | 演示手册 |
 | [../verification/TEMPLATE.md](../verification/TEMPLATE.md) | 阶段验收报告模板 |
 | [../verification/M0-foundation.md](../verification/M0-foundation.md) | M0 验收报告 |
+

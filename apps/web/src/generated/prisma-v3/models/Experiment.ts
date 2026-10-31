@@ -14,20 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model Experiment
- * 内容工厂 v2 · M5 实验：把同一 Campaign 内可比较的多组发布变成可归因实验
- * （假设 → 变体圈选 → 胜出判定 → 三分离复盘 → 下一轮建议）。
- * 数据规则：
- * - variants：变体定义数组 [{ id, name, dimension, value, publishTaskIds,
- * metricsSummary?, sampleSize? }]，dimension ∈ template / creativeAngle /
- * hook / channel / locale / assetVersion（正文第 4 条对比维度六词表）；
- * publishTaskIds 由服务层按 PerformanceMetric.attribution 圈选（可显式追加）。
- * - 状态机 DRAFT → CONCLUDED（concludeExperiment 唯一出口）：胜出判定 =
- * primaryMetric 占比对比 + 最小样本量阈值（注入 6，方法写入 decisionReason）；
- * 平票或样本不足 → winningVariantId=null + decisionReason 说明。
- * - retrospective 三分离硬 schema（注入 1）：{ facts[], inferences[], hypotheses[] }
- * 三段各自 zod 校验，UI 分区渲染，禁止混排成一段自然语言。
- * - 下一轮建议（注入 5）：一键创建 = 新建 Round N Campaign（DRAFT→PLANNED）+
- * generateBriefs 注入复盘信号（进 P3 人工确认流，不自动生产）。
+ * 
  */
 export type ExperimentModel = runtime.Types.Result.DefaultSelection<Prisma.$ExperimentPayload>
 

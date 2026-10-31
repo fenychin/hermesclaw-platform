@@ -1,0 +1,903 @@
+// ORRIX OS — content-factory 行业包数据 schema（独立 Prisma schema）
+//
+// 依据：ADR-041 / SPEC §4（B3.2a 数据层）
+// 规则：
+//   - 只包含 content-factory 包拥有的表（内容工厂 31 + outbound/growth 6）；
+//   - 禁止引用 public schema（底座）表；指向底座 model 的关系字段已剥离，
+//     仅保留标量外键字段（workspaceId/projectId/userId 等）作为逻辑关联；
+//   - 所有表强制 workspaceId；表归属 PostgreSQL schema pack_content_factory。
+//
+// 生成：pnpm packs:generate
+// 产物：industry-packs/content-factory/generated/prisma（gitignore）
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../industry-packs/content-factory/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["pack_content_factory"]
+}
+
+
+model PersonaProfile {
+  id          String   @id
+  workspaceId String
+  type        String // enterprise | product | founder
+  name        String
+  avatar      String?
+  styleTags   Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("persona_profiles")
+
+  @@schema("pack_content_factory")
+}
+
+model VoiceProfile {
+  id            String   @id
+  workspaceId   String
+  name          String
+  consentRef    String // 必填：本人授权凭证（缺失拒绝合成，ADR-001）
+  licenseStatus String   @default("unverified") // verified | unverified
+  language      String   @default("zh-CN")
+  quality       String   @default("IVC") // IVC | PVC
+  audioAssetId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("voice_profiles")
+
+  @@schema("pack_content_factory")
+}
+
+model BrandKit {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  name               String
+  description        String?
+  targetMarkets      Json?
+  toneOfVoice        String?
+  primaryColor       String?
+  secondaryColor     String?
+  logoUrl            String?
+  disallowedTerms    Json?
+  sensitiveClaims    Json?
+  complianceNotes    String?
+  defaultLocale      String?
+  /// M6 多语言规则（Prompt 8 注入②）：按 locale 键控的文案规则清单（如 en-US → string[]），
+  /// 经 script-factory-service 按 campaign.locale 选取出 languageRules 注入 prompt-compiler。
+  multiLanguageRules Json?
+  version            Int       @default(1)
+  archivedAt         DateTime?
+  subtitleStyle      Json
+  watermark          String?
+  intro              String?
+  outro              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@map("brand_kits")
+
+  @@schema("pack_content_factory")
+}
+
+model Product {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  brandKitId     String
+  name           String
+  sku            String?
+  category       String?
+  productUrl     String?
+  priceRange     String?
+  /// 卖点列表（JSON string[]）——P3/P4 内容生成的事实主张来源
+  sellingPoints  Json      @default("[]")
+  /// 目标用户列表（JSON string[]）
+  targetUsers    Json      @default("[]")
+  /// 使用场景列表（JSON string[]）
+  useCases       Json      @default("[]")
+  cta            String?
+  regionLanguage String?
+  version        Int       @default(1)
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@map("products")
+
+  @@schema("pack_content_factory")
+}
+
+model Asset {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  brandKitId    String?
+  productId     String?
+  fileName      String
+  fileType      String?
+  fileSize      Int?
+  fileUrl       String?
+  purpose       String?
+  source        String?
+  /// 授权状态：declared（已声明授权）/ undecided（未声明）/ rejected（已拒绝）
+  licenseStatus String    @default("undecided")
+  licenseNote   String?
+  version       Int       @default(1)
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@index([productId])
+  @@map("assets")
+
+  @@schema("pack_content_factory")
+}
+
+model CreativeTemplate {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  industryPackId   String
+  code             String
+  name             String
+  /// ugc_video / product_shot / ad_image / founder_ip
+  category         String
+  objective        String?
+  channels         Json      @default("[]")
+  aspectRatio      String?
+  durationSec      Int?
+  coverAssetId     String?
+  requiredSlots    Json      @default("[]")
+  optionalSlots    Json      @default("[]")
+  outputContract   Json
+  policy           Json
+  version          Int       @default(1)
+  /// draft / published / archived
+  status           String    @default("draft")
+  isSystemTemplate Boolean   @default(false)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId])
+  @@index([industryPackId])
+  @@index([status])
+  @@map("creative_templates")
+
+  @@schema("pack_content_factory")
+}
+
+model Campaign {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  brandKitId     String
+  industryPackId String
+  name           String
+  description    String?
+  /// awareness / lead_generation / conversion / retention
+  businessGoal   String
+  targetAudience String?
+  /// JSON string[]：关联的一个或多个 Product（服务层校验存在且未归档，无 FK）
+  productIds     Json      @default("[]")
+  /// JSON string[]：投放渠道（十渠道词表，contract 层校验）
+  channels       Json      @default("[]")
+  locale         String?
+  budgetRange    String?
+  deadline       DateTime?
+  /// 9 态状态机：DRAFT -> PLANNED -> IN_PRODUCTION -> REVIEW ->
+  /// READY_TO_PUBLISH -> PUBLISHED -> MEASURING -> REVIEWED -> ARCHIVED
+  status         String    @default("DRAFT")
+  version        Int       @default(1)
+  createdBy      String?
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([brandKitId])
+  @@index([industryPackId])
+  @@index([status])
+  @@map("campaigns")
+
+  @@schema("pack_content_factory")
+}
+
+model CreativeBrief {
+  id                      String    @id @default(cuid())
+  workspaceId             String
+  campaignId              String
+  productId               String?
+  templateId              String?
+  /// 草案序号（1/2/3，同 campaign 内唯一）
+  briefNo                 Int
+  creativeAngle           String
+  hook                    String?
+  keyMessage              String?
+  proof                   String?
+  cta                     String?
+  riskNotes               String?
+  /// 渠道规格（JSON：渠道/画幅/时长等结构化规格）
+  channelSpec             Json?
+  /// 策略提供者完整输出快照（只读追溯；人工编辑以平铺字段为准）
+  strategyOutput          Json?
+  strategyProvider        String?
+  strategyProviderVersion String?
+  /// 追溯链四版本快照
+  inputProductVersion     Int?
+  inputBrandKitVersion    Int?
+  templateVersion         Int?
+  /// draft / approved / rejected / failed
+  status                  String    @default("draft")
+  /// 合规校验留痕（matched/matchedSensitiveClaims/attempt）
+  complianceResult        Json?
+  createdBy               String?
+  version                 Int       @default(1)
+  archivedAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@unique([campaignId, briefNo])
+  @@index([workspaceId])
+  @@index([campaignId])
+  @@index([status])
+  @@map("creative_briefs")
+
+  @@schema("pack_content_factory")
+}
+
+model RenderProfile {
+  id            String   @id
+  workspaceId   String
+  name          String
+  provider      String
+  model         String
+  tier          String?
+  endpoint      String?
+  fallbackChain Json
+  unitPrice     Float    @default(0)
+  maxCostPerRun Float // 必填：成本熔断依据（ADR-001）
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("render_profiles")
+
+  @@schema("pack_content_factory")
+}
+
+model HotReferenceVideo {
+  id                  String    @id
+  workspaceId         String
+  platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
+  videoId             String // 平台视频 ID（同平台去重键）
+  sourceUrl           String
+  title               String
+  creatorHandle       String?
+  region              String    @default("US") // US / UK / DE / SEA …
+  category            String    @default("general") // 类目（cleaning / kitchen / tools …）
+  locale              String    @default("en")
+  hookType            String? // 主钩子类型（与反拆 hookTypes 词表对齐）
+  durationSec         Int?
+  publishedAt         DateTime?
+  capturedAt          DateTime  @default(now()) // 数据采集时间（热度快照）
+  views               BigInt    @default(0)
+  likes               BigInt    @default(0)
+  comments            BigInt    @default(0)
+  shares              BigInt    @default(0)
+  engagementRate      Float? // (likes+comments+shares)/views
+  trendScore          Float? // 热度分（时间衰减 + 互动加权）
+  replicaCount        Int       @default(0) // 被复刻次数（2.5 热度回填）
+  replicaSuccessCount Int       @default(0) // 复刻成片达标次数
+  metadata            Json? // 弹性字段：反拆摘要 / 标签等
+  coverUrl            String? // 首帧封面图 URL（9:16 竖版）
+  videoUrl            String? // 视频文件 URL（hover 播放）
+  videoArchiveStatus  String    @default("none")
+  videoArchiveError   String? // 归档失败原因（videoArchiveStatus=failed 时）
+  intro               String? // 模板介绍
+  scenario            String? // 使用场景
+  promptHint          String? // 模板提示词（用户可在此基础上修改）
+  credits             Int       @default(75) // 生成所需积分
+
+  @@unique([workspaceId, platform, videoId])
+  @@index([workspaceId, platform, capturedAt])
+  @@index([workspaceId, region, capturedAt])
+  @@index([workspaceId, category, capturedAt])
+  @@index([workspaceId, hookType])
+  @@index([workspaceId, views])
+  @@map("hot_reference_videos")
+
+  @@schema("pack_content_factory")
+}
+
+model ReferenceAnalysis {
+  id               String   @id
+  workspaceId      String
+  workflowRunId    String?
+  sourceUrl        String?
+  licenseNote      String // 必填：用途与授权声明
+  hookTypes        Json
+  shotRhythm       Json
+  transcript       Json
+  subtitleStyle    String?
+  bgmEmotion       String?
+  ctaPattern       String?
+  coverElements    Json
+  originalityCheck Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("reference_analyses")
+
+  @@schema("pack_content_factory")
+}
+
+model ProductSnapshot {
+  id            String   @id
+  workspaceId   String
+  workflowRunId String?
+  sourceUrl     String
+  title         String
+  price         String   @default("")
+  currency      String   @default("USD")
+  /// 卖点列表（JSON string[]），每条作为脚本事实主张的证据
+  sellingPoints Json
+  /// 促销信息（JSON：{ promo, discount, deadline? }）
+  promoInfo     Json?
+  reviewSummary String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("product_snapshots")
+
+  @@schema("pack_content_factory")
+}
+
+model GeneratedImage {
+  id             String   @id
+  workspaceId    String
+  workflowRunId  String?
+  prompt         String
+  negativePrompt String   @default("")
+  model          String
+  provider       String
+  aspectRatio    String   @default("1:1")
+  resolution     String   @default("1024x1024")
+  cost           Float    @default(0)
+  /// pending | generated | failed
+  status         String   @default("generated")
+  assetId        String
+  /// 人工选图入素材库（同一 workflowRun 内多选一或全弃）
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([workspaceId, selected])
+  @@map("generated_images")
+
+  @@schema("pack_content_factory")
+}
+
+model VideoScript {
+  id               String   @id
+  workspaceId      String
+  workflowRunId    String?
+  /// workflow 域必填；content-factory 域（M3-A）写入 ""（空串占位），以 status/campaignId 判别域
+  personaProfileId String
+  storyboard       Json
+  cta              String   @default("")
+  platformVariants Json
+  evidenceRefs     Json
+  version          String   @default("1")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  /// ─── M3-A content-factory 域扩展（全可空兼容，不迁移 workflow 域数据）───
+  /// 域判别：status 为 null 即 workflow 域旧脚本
+  campaignId                String?
+  briefId                   String?
+  templateId                String?
+  productId                 String?
+  brandKitId                String?
+  /// 脚本语言（BCP-47，如 zh-CN / en-US）
+  language                  String?
+  title                     String?
+  /// 口播全文
+  voiceover                 String?
+  /// 屏幕字幕（JSON string[]，逐条与口播段落对应）
+  captions                  Json?
+  /// 发布文案
+  publishCopy               String?
+  /// 话题标签（JSON string[]）
+  tags                      Json?
+  reviewNotes               String?
+  /// content-factory 域状态：draft | approved | rejected（对齐 CreativeBrief 小写语义）
+  status                    String?
+  /// 目标时长（秒）：镜头 durationSec 总和校验基准（±10%）
+  targetDurationSec         Int?
+  /// 确定性 Script Provider 标识 + 版本（追溯链，对齐 strategyProvider）
+  scriptProvider            String?
+  scriptProviderVersion     String?
+  /// ReferenceAnalysis 输出快照（hookType/narrativeStructure/shotRhythm/ctaPattern/adaptationConstraints）
+  referenceAnalysisSnapshot Json?
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([briefId])
+  @@index([campaignId])
+  @@map("video_scripts")
+
+  @@schema("pack_content_factory")
+}
+
+model GenerationJob {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  campaignId      String?
+  scriptId        String?
+  /// 分镜 shotId（VideoScript.storyboard Json 行内 id，无独立分镜表）
+  shotId          String?
+  templateId      String?
+  templateVersion Int?
+  /// image / video / voice / subtitle / cover / compose
+  jobType         String
+  /// Provider 标识（deterministic-mock 起步，可替换真实供应商）
+  provider        String
+  model           String
+  /// 不可变输入快照（写后禁 update，服务层无更新路径）
+  inputSnapshot   Json
+  /// QUEUED / RUNNING / SUCCEEDED / FAILED / CANCELLED
+  status          String    @default("QUEUED")
+  costEstimate    Float?
+  actualCost      Float?
+  outputAssetIds  Json      @default("[]")
+  errorCode       String?
+  errorMessage    String?
+  retryCount      Int       @default(0)
+  /// 幂等键（workspace 内唯一；重复派发返回原 Job）
+  idempotencyKey  String
+  /// 执行截止时间（RUNNING 起算 + jobType 超时窗），过期由 stale cron 判死
+  deadlineAt      DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status])
+  @@index([scriptId])
+  @@index([status, deadlineAt])
+  @@map("generation_jobs")
+
+  @@schema("pack_content_factory")
+}
+
+model ShotCandidate {
+  id             String   @id
+  workspaceId    String
+  scriptId       String
+  shotId         String
+  candidateIndex Int
+  assetId        String
+  provider       String
+  cost           Float    @default(0)
+  status         String   @default("generated") // pending | generated | failed
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_candidates")
+
+  @@schema("pack_content_factory")
+}
+
+model ShotSelection {
+  id                  String   @id
+  workspaceId         String
+  scriptId            String
+  shotId              String
+  selectedCandidateId String
+  selectedBy          String
+  reason              String?
+  selectedAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_selections")
+
+  @@schema("pack_content_factory")
+}
+
+model VoiceTrack {
+  id           String   @id
+  workspaceId  String
+  scriptId     String
+  shotId       String
+  audioAssetId String
+  durationMs   Int
+  provider     String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("voice_tracks")
+
+  @@schema("pack_content_factory")
+}
+
+model MasterVideo {
+  id            String   @id
+  workspaceId   String
+  workflowRunId String?
+  assetId       String
+  durationSec   Float
+  variants      Json
+  ffmpegParams  String   @default("")
+  coverImageId  String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("master_videos")
+
+  @@schema("pack_content_factory")
+}
+
+model CoverImage {
+  id             String   @id
+  workspaceId    String
+  masterVideoId  String
+  candidateIndex Int
+  assetId        String
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, masterVideoId])
+  @@map("cover_images")
+
+  @@schema("pack_content_factory")
+}
+
+model PerformanceSnapshot {
+  id             String   @id
+  workspaceId    String
+  workflowRunId  String?
+  platform       String // TIKTOK | YOUTUBE_SHORTS | LINKEDIN | X
+  snapshotAt     DateTime
+  interval       String // 24h | 72h | 7d
+  views          Int      @default(0)
+  completionRate Float    @default(0)
+  engagement     Float    @default(0)
+  followers      Int      @default(0)
+  conversions    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, platform])
+  @@index([workflowRunId])
+  @@map("performance_snapshots")
+
+  @@schema("pack_content_factory")
+}
+
+model PublishTask {
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  campaignId           String?
+  scriptId             String?
+  /// 创建入参指定的 BrandKit 软引用（无 FK 服务层校验）：发起审批时门禁重跑的
+  /// BrandKit 解析链首选，避免"创建时门禁过、审批时 BrandKit 丢失被误拦"
+  brandKitId           String?
+  title                String
+  caption              String    @default("")
+  hashtags             Json      @default("[]")
+  locale               String    @default("en-US")
+  /// export / mock（MVP）；真实渠道（tiktok / youtube 等）为后续扩展预留
+  channel              String    @default("export")
+  scheduledAt          DateTime?
+  coverAssetId         String?
+  /// 内容素材 Asset id 列表（JSON string[]：视频/图/字幕 VTT，无 FK 服务层校验）
+  contentAssetIds      Json      @default("[]")
+  /// DRAFT / READY / SCHEDULED / PUBLISHED / FAILED / CANCELLED
+  status               String    @default("DRAFT")
+  /// 发布审批点 checkpointId（acp-publish-*，ApprovalCheckpoint.entityType='publish'）
+  approvalCheckpointId String?
+  /// 审批版本（CHANGES_REQUESTED 后修改重提 +1，checkpointId 版本化保留审批历史链）
+  approvalRevision     Int       @default(1)
+  /// 最新导出包下载 URL（冗余展示，权威在 ExportPackage）
+  exportPackageUrl     String?
+  /// 发布回执（Mock: { provider, receiptId, status, postedUrl, finishedAt }；不可变追加）
+  externalReference    Json?
+  /// 结构化失败原因（[{ key, label, blocked, detail }] 或 { code, message }）
+  failureReason        Json?
+  retryCount           Int       @default(0)
+  createdBy            String
+  updatedBy            String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, campaignId])
+  @@index([scriptId])
+  @@index([brandKitId])
+  @@map("publish_tasks")
+
+  @@schema("pack_content_factory")
+}
+
+model ExportPackage {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  publishTaskId String
+  /// media-storage key（export-packages/<packageId>.zip）
+  bundleKey     String
+  /// 下载 URL（local 后端 /uploads/<bundleKey>）
+  bundleUrl     String
+  /// 包清单（不可变快照，写后禁 update）
+  manifest      Json
+  sizeBytes     Int
+  /// READY / EXPIRED
+  status        String   @default("READY")
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId, publishTaskId])
+  @@map("export_packages")
+
+  @@schema("pack_content_factory")
+}
+
+model PerformanceMetric {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  publishTaskId  String
+  /// 指标归属日期（导入入参 YYYY-MM-DD）
+  metricDate     DateTime @db.Date
+  impressions    Int
+  views          Int?
+  /// 3 秒观看率 ∈ [0,1]
+  watch3sRate    Float?
+  /// 完播率 ∈ [0,1]
+  completionRate Float?
+  clicks         Int?
+  /// CTR = clicks / impressions（计算列，impressions=0 → null）
+  ctr            Float?
+  engagements    Int?
+  leads          Int?
+  conversions    Int?
+  revenue        Float?
+  /// csv / mock（MVP）；真实平台 API 为后续扩展预留
+  source         String
+  /// 原始导入载荷（CSV 行原值 / Mock 生成参数，写后禁 update）
+  rawPayload     Json
+  /// 导入时刻的归因快照（冻结）：templateId/templateVersion/briefId/creativeAngle/
+  /// hook/channel/locale/assets[] + links[]（每环 resolved/missing）
+  attribution    Json
+  syncedAt       DateTime @default(now())
+  importedBy     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([publishTaskId, metricDate, source])
+  @@index([workspaceId])
+  @@index([workspaceId, publishTaskId])
+  @@index([publishTaskId])
+  @@map("performance_metrics")
+
+  @@schema("pack_content_factory")
+}
+
+model Experiment {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  campaignId       String
+  hypothesis       String
+  /// 胜负判定主指标词表：ctr / completionRate / engagements / leads / conversions / revenue
+  primaryMetric    String
+  /// DRAFT / CONCLUDED
+  status           String   @default("DRAFT")
+  variants         Json
+  winningVariantId String?
+  /// 胜出判定理由（含方法与样本量；平票/样本不足时说明）
+  decisionReason   String?
+  /// 三分离复盘（facts[] / inferences[] / hypotheses[]，CONCLUDED 时写入）
+  retrospective    Json?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId, campaignId])
+  @@index([workspaceId, status])
+  @@map("experiments")
+
+  @@schema("pack_content_factory")
+}
+
+model AiCorrectionPair {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  projectId      String
+  conversationId String
+  /// 来源渠道（feishu/whatsapp/...）；web = 项目群内直接对话
+  channel        String    @default("web")
+  /// 外部客户的原始问题
+  customerQuestion String
+  /// AI 当时的回答草稿（若 AI 未生成有效草稿则为 null）
+  aiDraft        String?
+  /// 真人客服的最终正确回复
+  humanReply     String
+  /// pending = 待蒸馏；distilled = 已蒸馏进 LearnedSkillDraft
+  status         String    @default("pending")
+  distilledSkillDraftId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([projectId, status])
+  @@index([conversationId])
+  @@index([createdAt])
+
+  @@map("ai_correction_pairs")
+  @@schema("pack_content_factory")
+}
+
+model StudioTemplateFavorite {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  templateId  String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, userId, templateId])
+  @@index([workspaceId, userId])
+  @@map("studio_template_favorites")
+
+  @@schema("pack_content_factory")
+}
+
+model StudioMediaFavorite {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  assetId     String
+  /// 收藏对象类型快照（image/video，展示用；资产行删除时本行级联清理）
+  jobType     String   @default("image")
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, userId, assetId])
+  @@index([workspaceId, userId])
+  @@map("studio_media_favorites")
+
+  @@schema("pack_content_factory")
+}
+
+model StudioTemplateStat {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  templateId    String
+  clickCount    Int       @default(0)
+  lastClickedAt DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, templateId])
+  @@index([workspaceId])
+  @@map("studio_template_stats")
+
+  @@schema("pack_content_factory")
+}
+
+model IcpProfile {
+  id          String   @id
+  workspaceId String
+  name        String
+  industry    String
+  countries   Json
+  companySize String?
+  jobTitles   Json
+  exclusions  Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("icp_profiles")
+
+  @@schema("pack_content_factory")
+}
+
+model ComplianceProfile {
+  id               String   @id
+  workspaceId      String
+  name             String
+  frequencyControl Json
+  regions          Json
+  suppressionList  Json
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("compliance_profiles")
+
+  @@schema("pack_content_factory")
+}
+
+model SequenceTemplate {
+  id          String   @id
+  workspaceId String
+  name        String
+  steps       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("sequence_templates")
+
+  @@schema("pack_content_factory")
+}
+
+model Prospect {
+  id             String   @id
+  workspaceId    String
+  companyName    String
+  country        String?
+  contactEmail   String?
+  contactName    String?
+  source         String
+  sourceEvidence Json
+  score          Float?
+  status         String   @default("pending") // pending | contacted | replied | suppressed
+  workflowRunId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+  @@map("prospects")
+
+  @@schema("pack_content_factory")
+}
+
+model ProspectAssessment {
+  id           String   @id
+  workspaceId  String
+  prospectId   String
+  score        Float
+  reasoning    String
+  riskTags     Json
+  evidenceRefs Json
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, prospectId])
+  @@map("prospect_assessments")
+
+  @@schema("pack_content_factory")
+}
+
+model OutreachDraft {
+  id           String   @id
+  workspaceId  String
+  prospectId   String
+  subject      String
+  body         String
+  aiVersion    String
+  humanEdited  String?
+  diff         String?
+  evidenceRefs Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([workspaceId, prospectId])
+  @@map("outreach_drafts")
+
+  @@schema("pack_content_factory")
+}

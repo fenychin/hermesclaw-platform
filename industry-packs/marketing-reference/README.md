@@ -17,7 +17,7 @@ industry-packs/marketing-reference/
                               #   cover.source=reference-local 指向上述素材）
 ```
 
-`apps/web/public/marketing-reference/` 是 `assets/` 的镜像（Next.js 静态服务根），前端经
+`apps/web/src/app/marketing-reference/[...path]/route.ts` 以只读方式提供 `assets/`，前端经
 `/marketing-reference/<相对路径>` 访问与下载。
 
 ## 重新抓取 / 更新库

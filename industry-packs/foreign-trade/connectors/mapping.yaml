@@ -98,7 +98,8 @@ connectors:
     riskLevel: low
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://api.flexport.com/v2/ping"
+    # 2026-10-31 UIRR #032：/v2/ping 需鉴权，免认证探针必败；连通性由 logistics.verify 实测
+    healthCheckUrl: null
     endpointEnvVar: FLEXPORT_BASE_URL
     requiredEnvVars:
       - FLEXPORT_BASE_URL
@@ -209,12 +210,26 @@ connectors:
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://graph.facebook.com/v18.0/health"
+    # 2026-10-31 UIRR #030 一键化：healthCheckUrl 置 null（graph.facebook.com 无可用
+    # 免认证探针，原 v18.0/health 404 致自检必败）；连通性由 whatsapp.verify 动作实测。
+    # 凭据一键化：仅 Token 必填，电话号码 ID / WABA ID 由执行器自动发现（可选项）。
+    healthCheckUrl: null
     endpointEnvVar: WHATSAPP_BASE_URL
+    envVars:
+      - key: WHATSAPP_ACCESS_TOKEN
+        label: "WhatsApp Business 长期 Token（Meta Business Suite → System User 生成）"
+        required: true
+        placeholder: "EAAG..."
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        label: "电话号码 ID（可留空，自动发现）"
+        required: false
+        placeholder: "留空自动发现"
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
+        label: "WABA ID（可留空，自动发现）"
+        required: false
+        placeholder: "留空自动发现"
     requiredEnvVars:
       - WHATSAPP_ACCESS_TOKEN
-      - WHATSAPP_PHONE_NUMBER_ID
-      - WHATSAPP_BUSINESS_ACCOUNT_ID
     dataAccess:
       read: ["contact.phone"]
       write: ["message.send", "template.send"]
@@ -232,7 +247,9 @@ connectors:
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://api.sendgrid.com/v3/mail/batch"
+    # 2026-10-31 UIRR #032：healthCheckUrl 置 null（/v3/mail/batch 为 POST-only，
+    # GET 探针 405 致自检必败）；连通性由 sendgrid.verify 动作实测。
+    healthCheckUrl: null
     endpointEnvVar: SENDGRID_BASE_URL
     requiredEnvVars:
       - SENDGRID_API_KEY

@@ -37,11 +37,24 @@ import { AlertTriangle, RotateCw } from "lucide-react";
 //  导致 MarkdownRenderer 永久卡在 "渲染中…", 触发降级路径让用户看到原始文本)
 let chunkLoadRetryCount = 0;
 const MAX_CHUNK_RETRIES = 3;
-// 5s 超时：3 次重试 + 500ms delay × 3 ≈ 16.5s 总计
-// —— 原 10s 超时 × 3 = 30s+，超过 Playwright 默认 30s toBeVisible 超时，
-//    导致 conversation-projection / skill-activity-projection 测试卡在 "渲染中…" 永久失败。
-//    5s 足够 Turbopack chunk 加载（正常 < 1s），异常时快速降级为纯文本。
-const CHUNK_LOAD_TIMEOUT_MS = 5_000;
+// 8s 超时：3 次重试 + 500ms delay × 3 ≈ 25.5s 总计（仍 < Playwright 默认 30s toBeVisible 红线）。
+// —— 原 5s 预算实测不足：streamdown chunk 拖着 react-markdown/remark/rehype/katex/highlight
+//    共 1.1MB+ 图谱，Turbopack dev 首访按需冷编译在内存紧张的机器上可超 16.5s（旧 5s×3 预算），
+//    聊天历史首次渲染即触发加载 → 必然降级为纯文本。2026-10-29 放宽到 8s×3 并配合下方空闲预取。
+const CHUNK_LOAD_TIMEOUT_MS = 8_000;
+
+// 空闲预取（2026-10-29）：页面模块求值期即发起 streamdown chunk 编译（先于任何消息渲染的
+// 数据拉取窗口），消除「首次懒加载 = 冷编译」竞态。仅浏览器端执行一次，失败静默
+// （失败时由 loadStreamdownRendererWithRetry 的重试 + 降级兜底）。
+if (typeof window !== "undefined") {
+  const idleApi = (window as Window & { requestIdleCallback?: (cb: () => void) => void })
+    .requestIdleCallback;
+  const kick = () => {
+    void import("./streamdown-renderer").catch(() => {});
+  };
+  if (typeof idleApi === "function") idleApi(kick);
+  else setTimeout(kick, 1_500);
+}
 
 /** 从 unknown 错误中读取常用字段（name/message/code），避免显式 any */
 function readErrorField(err: unknown, field: "name" | "message" | "code"): string | undefined {
@@ -51,17 +64,18 @@ function readErrorField(err: unknown, field: "name" | "message" | "code"): strin
 }
 
 async function loadStreamdownRendererWithRetry() {
+  // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)。
+  // 用 resolve 哨兵而非 reject：组件/测试卸载后定时器才到期时不会产生 unhandled rejection。
+  const CHUNK_TIMEOUT = Symbol("streamdown-chunk-timeout");
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)
-    const mod = await Promise.race([
-      import("./streamdown-renderer"),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error("Loading chunk timeout (streamdown-renderer)")),
-          CHUNK_LOAD_TIMEOUT_MS,
-        ),
-      ),
-    ]);
+    const timeoutPromise = new Promise<typeof CHUNK_TIMEOUT>((resolve) => {
+      timer = setTimeout(() => resolve(CHUNK_TIMEOUT), CHUNK_LOAD_TIMEOUT_MS);
+    });
+    const mod = await Promise.race([import("./streamdown-renderer"), timeoutPromise]);
+    if (mod === CHUNK_TIMEOUT) {
+      throw new Error("Loading chunk timeout (streamdown-renderer)");
+    }
     chunkLoadRetryCount = 0; // 成功后重置计数
     return { default: mod.StreamdownRenderer };
   } catch (err) {
@@ -93,6 +107,8 @@ async function loadStreamdownRendererWithRetry() {
       retries: chunkLoadRetryCount,
     });
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

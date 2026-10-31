@@ -253,6 +253,7 @@ export function ImQrAuthPanel({
   onConnected?: () => void;
 }) {
   const [qrPayload, setQrPayload] = useState<string | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -271,6 +272,7 @@ export function ImQrAuthPanel({
         })
         .then((body) => {
           setQrPayload(body.data?.qrPayload ?? null);
+          setOauthConfigured(body.data?.oauthConfigured ?? null);
         })
         .catch((err) => setError(err?.message ?? "发起连接失败"))
         .finally(() => setIsLoading(false));
@@ -351,6 +353,14 @@ export function ImQrAuthPanel({
             ? "用飞书 App 扫一扫并确认授权"
             : "用企业微信 App 扫一扫并确认授权"}
         </p>
+        {/* v3.00.25 真实性落地：未配置官方 OAuth 时扫码是本地演示授权，
+            明确告知与正式推送能力的差距，避免「连接成功」假象 */}
+        {oauthConfigured === false && (
+          <p className="max-w-[260px] text-center text-[10px] leading-relaxed text-warning">
+            当前环境未配置{channel === "feishu" ? "飞书" : "企业微信"}官方凭据，
+            扫码确认仅作演示；正式推送到 IM 需管理员完成渠道凭据配置
+          </p>
+        )}
       </div>
       {/* 链接纵向 stack：链接单独一行可截断显示，复制按钮放下一行居中——避免被压出弹窗 */}
       <div className="space-y-2">

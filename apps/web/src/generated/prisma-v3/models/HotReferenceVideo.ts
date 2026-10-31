@@ -14,8 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model HotReferenceVideo
- * 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
- * 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
+ * 
  */
 export type HotReferenceVideoModel = runtime.Types.Result.DefaultSelection<Prisma.$HotReferenceVideoPayload>
 

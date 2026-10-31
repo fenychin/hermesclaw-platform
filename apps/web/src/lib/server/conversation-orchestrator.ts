@@ -127,7 +127,7 @@ const TASK_PATTERNS: RegExp[] = [
   /(创建|修改|重构|部署|发布|发送|删除|写入|更新|执行|调用|触发)(代码|文件|邮件|消息|数据|任务|工作流|API|接口)/i,
   /(edit|write|create|refactor|deploy|send|delete|update|execute|call|trigger)/i,
   // P2：增长意图（获客 / 营销工作室）→ task 执行意图（ExecutionProposal 闭环）；「内容工厂」为历史词保留兼容
-  /(获客|线索|开发信|询盘|外展|内容工厂|营销工作室|成片|反拆|爆款|视频生成)/i,
+  /(获客|线索|开发信|需求|外展|内容工厂|营销工作室|成片|反拆|爆款|视频生成)/i,
 ]
 
 /**

@@ -14,14 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model PublishTask
- * 内容工厂 v2 · M4 发布任务：经审批的内容进入发布/导出流程的最小单元。
- * 数据规则：状态机 DRAFT -> READY -> SCHEDULED -> PUBLISHED | FAILED | CANCELLED
- * （publish-service assertTransition 是唯一写入口，非法流转 400 + 审计——R4）；
- * 创建前置门禁：①关联审批点已 approved（未审批 400）②三拦截全过
- * （assertAssetUsable / checkBrandCompliance / 品牌信息完整性，任一失败 400 +
- * 结构化 failureReason）；FAILED -> SCHEDULED 为唯一重试路径（retryCount 递增）。
- * 发布文案默认取 VideoScript（title/publishCopy/tags），创建后可编辑。
- * channel 词表：export（导出包）/ mock（模拟发布）；真实渠道连接器留 P10 后扩展。
+ * 
  */
 export type PublishTaskModel = runtime.Types.Result.DefaultSelection<Prisma.$PublishTaskPayload>
 

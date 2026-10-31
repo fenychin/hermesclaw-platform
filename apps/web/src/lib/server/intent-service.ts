@@ -57,7 +57,7 @@ const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: 
   // ─── 外部动作（邮件/消息/通知） ───
   { pattern: /发送(邮件|消息|通知|信)|发信|发邮件|send\s+(email|message|notification)/i, actionType: "email.send", label: "外部动作" },
   // ─── 数据写入 / 删除 ───
-  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|报价)/i, actionType: "data.write", label: "数据写入" },
+  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|方案)/i, actionType: "data.write", label: "数据写入" },
   { pattern: /(write|update|delete|insert|modify|clear)\s+(database|data|record|order|customer|quotation)/i, actionType: "data.write", label: "数据写入" },
   // ─── 研究型交付（深度研究/调研/竞品分析 → 需产出交付物） ───
   { pattern: /(深度研究|deep\s*research|帮我研究|调研一下|竞品分析|市场分析|市场调研)/i, actionType: "research.deliverable", label: "研究型交付" },
@@ -173,7 +173,7 @@ export const INTENT_EXTRACT_SCHEMA = {
 /** 意图解析系统提示词（供 task-dispatch-service 等模块复用） */
 export const INTENT_SYSTEM_PROMPT = `你是一个意图解析器，负责将用户的自然语言意图解析为结构化的任务参数。
 你需要提取以下字段：
-1. actionType: 任务要执行的具体动作，必须是一个简短明确的标识符，如 email.send, inquiry.analyze。
+1. actionType: 任务要执行的具体动作，必须是一个简短明确的标识符，如 email.send, task.analyze。
 2. input: 动作所需的详细参数键值对，需根据用户输入的自然语言提取。例如，如果是发送邮件，需包含 to, subject, content 等字段。
 3. callbackTarget: 回调的目标。如果未指明，请默认使用 "workflow-callback"。`;
 

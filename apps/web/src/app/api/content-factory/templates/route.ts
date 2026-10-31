@@ -3,8 +3,7 @@
  *
  * Prompt 2（M2-A 创意模板合同层）：
  * - GET：Pack/类别/渠道/状态筛选（渠道走 Json array_contains），默认只返回未归档；
- *   2026-10-07 收紧为仅全局管理员（营销工作室 /growth 未上线，模板资产暂不对普通用户曝光，
- *   与 /growth layout 服务端门禁同款 requireGlobalAdmin 判定）
+ *   营销工作室为底座核心，模板浏览对工作区成员开放（VIEWER 及以上）；模板创建仍限 ADMIN
  * - POST：ADMIN 及以上；合同四列结构化校验（非法拒绝入库）；绑定当前 workspace；GROWTH_TEMPLATE_CREATE 审计
  */
 import { AuditAction } from "@orrix/agent-os/event-contracts"
@@ -33,7 +32,7 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
     status: params.get("status") ?? undefined,
   })
   return successResponse(rows)
-}, "ADMIN", { requireGlobalAdmin: true })
+}, "VIEWER")
 
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const rawBody = await request.json().catch(() => null)

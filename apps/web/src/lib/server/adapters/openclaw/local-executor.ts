@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises'
 import { logger } from '@/lib/logger'
 import { selectModel } from '@/lib/server/model-router'
 import { callDeepSeekJson, callAnthropicText, isProviderAvailable } from '@/lib/server/llm-provider'
-import { loadAgentsMd } from '@/lib/server/agents-md'
+import { buildConfidentialGuardInstruction } from '@/lib/server/confidential-prompt'
+import { checkConfidentialLeak } from '@/lib/server/confidential-output-filter'
+import { writeAuditLog } from '@/lib/server/audit'
 import { parseJsonField } from '@/lib/api-utils'
 import { parseJsonLoose } from '@/lib/server/harness-llm'
 import { mapAutomationToRouteRisk } from '@/types'
@@ -106,15 +108,24 @@ export async function executeLocalTask(
     }
   }
 
-  // 3. 加载治理规则
-  const { governance } = await loadAgentsMd()
-  const governanceBlock = governance
-    ? `\n\n## 治理规则（来自 AGENTS.md，最高优先级，运行时加载）\n${governance}`
-    : ''
+  // 3. 运行时治理约束
+  //    §6.7.2-1 + lib/server/agents-md.ts 头部 P0 决策：AGENTS.md 治理文本属
+  //    RESTRICTED 资源类，永不进入 LLM 上下文（loadAgentsMd 仅限 Harness 评估等
+  //    非 LLM 路径）。此处以非保密的行为约束摘要替代原文注入。
+  const governanceBlock = [
+    `## 运行时治理约束（最高优先级）`,
+    `- 严格在技能 SKILL.md 的 can_do 清单内行事，cannot_do 约束为一票否决`,
+    `- ${FALLBACK_SKILL_CONSTRAINTS}`,
+    `- 不得自述已执行删除、资金、外发等敏感动作——此类动作只能由受控连接器在审批通过后执行`,
+    `- 输出不得包含内部系统架构、数据表、API 路径、文件路径、环境变量或密钥信息`,
+  ].join('\n')
 
   const automationLevel = envelope.automationLevel
 
   const systemPrompt = [
+    // §6.7.3-1：System Prompt 顶部强制注入机密防护指令（不可绕过）
+    buildConfidentialGuardInstruction(),
+    ``,
     skillMdContent,
     governanceBlock,
     ``,
@@ -178,16 +189,16 @@ export async function executeLocalTask(
     const vars = variables as Record<string, string>
     const custName = vars.customerName || vars.companyName || vars.company || vars.name || '客户'
     const prodName = vars.productName || vars.product || vars.productDesc || '相关产品'
-    const inquiryText = vars.inquiryContent || vars.content || vars.description || vars.message || ''
+    const requestText = vars.requestContent || vars.content || vars.description || vars.message || ''
 
     // 根据技能名称返回模拟业务数据（兼容中英文技能名）
     const isAnalysis = skillName.includes('analysis') || skillName.includes('分析') || skillName.includes('评级') || skillName.includes('画像')
     const isLetter = skillName.includes('letter') || skillName.includes('开发信') || skillName.includes('起草') || skillName.includes('回复') || skillName.includes('reply')
-    const isQuote = skillName.includes('quote') || skillName.includes('报价')
+    const isQuote = skillName.includes('quote') || skillName.includes('方案')
     const isProfile = skillName.includes('profile') || skillName.includes('画像')
 
     if (isAnalysis) {
-      const riskLevel = inquiryText.toLowerCase().includes('urgent') ? 'medium' : 'no-risk'
+      const riskLevel = requestText.toLowerCase().includes('urgent') ? 'medium' : 'no-risk'
       llmOutput = {
         result: {
           intent: '采购询价',
@@ -198,19 +209,19 @@ export async function executeLocalTask(
           priority: 'A',
           grade: 'A',
           hasRisk: riskLevel !== 'no-risk',
-          summary: `来自 ${custName} 的询盘，采购意向明确，判定为高价值客户。`,
+          summary: `来自 ${custName} 的需求，采购意向明确，判定为高价值客户。`,
         },
-        summary: `AI 分析完成：${custName} 的${prodName}询盘采购意图明确，综合评估为 A 级意向客户，建议优先跟进。`,
+        summary: `AI 分析完成：${custName} 的${prodName}需求采购意图明确，综合评估为 A 级意向客户，建议优先跟进。`,
         confidence: 0.92,
         warnings: ['当前处于开发环境下的 LLM Mock 降级状态，实际生产环境将调用大模型生成精准分析']
       }
     } else if (isLetter) {
       const emailBody = [
-        `Subject: Re: Inquiry about ${prodName} — ${custName}`,
+        `Subject: Re: Request about ${prodName} — ${custName}`,
         '',
         `Dear ${custName},`,
         '',
-        `Thank you for your inquiry regarding ${prodName}. We are pleased to introduce our product line and would be happy to provide you with a detailed quotation.`,
+        `Thank you for your message regarding ${prodName}. We are pleased to introduce our product line and would be happy to provide you with a detailed quotation.`,
         '',
         `Our ${prodName} features competitive pricing, reliable quality, and timely delivery. We have been serving clients globally and are confident we can meet your requirements.`,
         '',
@@ -224,9 +235,9 @@ export async function executeLocalTask(
       llmOutput = {
         result: {
           draft: emailBody,
-          subject: `Re: Inquiry about ${prodName} — ${custName}`,
+          subject: `Re: Request about ${prodName} — ${custName}`,
         },
-        summary: `已根据${custName}的${prodName}询盘内容生成个性化英文开发信草稿，包含产品优势介绍和下一步行动引导。`,
+        summary: `已根据${custName}的${prodName}需求内容生成个性化英文开发信草稿，包含产品优势介绍和下一步行动引导。`,
         confidence: 0.85,
         warnings: ['当前处于开发环境下的 LLM Mock 降级状态，实际生产环境将调用大模型生成更精准的开发信']
       }
@@ -267,6 +278,45 @@ export async function executeLocalTask(
   }
 
   const durationMs = Date.now() - startTime
+
+  // §6.7.3-2：LLM 输出必须过机密防护过滤层（fail-closed）。
+  //   注意 dag-runner 的 guardOutput 仅对 string 输出生效，本通道 outputs 为对象，
+  //   下游防护对对象输出空转——必须在此处自行拦截，防止泄露内容流入下游节点。
+  const serializedOutput =
+    typeof llmOutput === 'string' ? llmOutput : JSON.stringify(llmOutput ?? '')
+  const leak = checkConfidentialLeak(serializedOutput)
+  if (leak.blocked) {
+    logger.warn(
+      `[OpenClaw Local Executor] 输出被机密防护过滤层拦截：${leak.reason}（${leak.matchedPattern ?? 'n/a'}）`
+    )
+    if (workspaceId) {
+      await writeAuditLog({
+        actor: 'system:openclaw-local-executor',
+        action: 'dialog.confidential.leak.blocked',
+        targetType: 'workflow',
+        targetId: taskId,
+        riskLevel: 'high',
+        workspaceId,
+        workflowRunId,
+        detail: `技能节点 LLM 输出疑似机密泄露已拦截（fail-closed）。原因: ${leak.reason}，匹配模式: ${leak.matchedPattern}`,
+        contextSnapshot: {
+          actionType: envelope.actionType,
+          reason: leak.reason,
+          matchedPattern: leak.matchedPattern,
+          contentLength: serializedOutput.length,
+        },
+      }).catch((err) => {
+        logger.error('[OpenClaw Local Executor] dialog.confidential.leak.blocked 审计写入失败', { error: err })
+      })
+    }
+    return {
+      taskId,
+      status: 'failed',
+      error: `输出被机密防护过滤层拦截（${leak.reason ?? '疑似机密泄露'}），已按 fail-closed 策略终止本节点`,
+      durationMs,
+      completedAt: new Date().toISOString(),
+    }
+  }
 
   return {
     taskId,

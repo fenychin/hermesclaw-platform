@@ -14,10 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model Asset
- * 内容工厂 v2 · M1 素材资产：文件元信息 + 授权状态硬门禁。
- * 数据规则：未声明授权（licenseStatus=undecided/rejected）的素材不可用于
- * 生产任务——service 层 assertAssetUsable() 硬门禁（P4/P5 校验链输入）。
- * 存储复用 lib/server/growth/media-storage（local/oss 可插拔），本模型只存元信息。
+ * 
  */
 export type AssetModel = runtime.Types.Result.DefaultSelection<Prisma.$AssetPayload>
 

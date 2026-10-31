@@ -1,0 +1,40 @@
+// ORRIX OS — industry-intelligence 行业包数据 schema（独立 Prisma schema）
+//
+// 依据：ADR-041 / SPEC §4（B3.3 数据层）
+// 规则：
+//   - 只包含 industry-intelligence 包拥有的表（MarketIntelligence 1 张）；
+//   - 禁止引用 public schema（底座）表；指向底座 model 的关系字段已剥离，
+//     仅保留标量外键字段（workspaceId）作为逻辑关联；
+//   - 所有表强制 workspaceId；表归属 PostgreSQL schema pack_industry_intelligence。
+//
+// 生成：pnpm packs:generate
+// 产物：industry-packs/industry-intelligence/generated/prisma（gitignore）
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../industry-packs/industry-intelligence/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["pack_industry_intelligence"]
+}
+
+model MarketIntelligence {
+  id              String   @id
+  workspaceId     String
+  type            String // currency | tariff | competitor | market | logistics
+  title           String
+  summary         String
+  source          String
+  credibility     Float    @default(0.9)
+  impactLevel     String   @default("mid") // high | mid | low
+  suggestedAction String
+  publishedAt     DateTime
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, publishedAt])
+  @@map("market_intelligence")
+  @@schema("pack_industry_intelligence")
+}

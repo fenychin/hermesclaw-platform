@@ -11,6 +11,12 @@ const withBundleAnalyzer = bundleAnalyzer({
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // 2026-10-17 修复：允许 127.0.0.1 等本机回环变体的 dev Origin。
+  //   Next 16 对 HMR WebSocket 做 Origin 校验，非白名单 Origin（如 127.0.0.1 访问
+  //   localhost 启动的 dev server）握手被拒 → HMR 连接失败 → dev 水合被拖死，
+  //   页面可渲染但全部交互失效（「新建连接器」模板选不动的根因之一）。
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+
   // P1-7 修复：关闭 ignoreBuildErrors，恢复构建时类型检查
   // —— 类型错误可能掩盖运行时漏洞，生产构建必须拦截类型不安全的代码
   //
@@ -225,14 +231,14 @@ const nextConfig: NextConfig = {
       },
 
       // ---- 档位二：短缓存（只读列表，30s 内可复用）----
-      // 涵盖：大盘统计、智能体列表、项目列表、询盘、报价、对话列表、贸易情报
+      // 涵盖：大盘统计、智能体列表、项目列表、对话列表（行业数据由能力包 API 自行声明缓存）
       // s-maxage=30：CDN / 共享缓存最多复用 30 秒
       // stale-while-revalidate=60：过期后 60 秒内仍可返回旧值，同时后台静默重取
       // 与 dashboard/page.tsx 的 revalidate=60（ISR 60s）协作：
       //   服务端每分钟最多重新生成一次，客户端 30s 内直接命中缓存，互不冲突
       {
         source:
-          "/api/(dashboard|agents|projects|quotations|inquiries|conversations|trade)(.*)",
+          "/api/(dashboard|agents|projects|conversations)(.*)",
         headers: [
           {
             key: "Cache-Control",
@@ -259,7 +265,7 @@ const nextConfig: NextConfig = {
       // 负向匹配：排除档位一、档位二已明确处理的前缀，其余全部 no-store
       {
         source:
-          "/api/((?!auth|chat|messages|connectors/execute|openclaw|harness/proposals|dashboard|agents|projects|quotations|inquiries|conversations|trade).*)",
+          "/api/((?!auth|chat|messages|connectors/execute|openclaw|harness/proposals|dashboard|agents|projects|conversations).*)",
         headers: [
           { key: "Cache-Control", value: "no-store" },
         ],

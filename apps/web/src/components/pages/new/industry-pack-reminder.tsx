@@ -45,7 +45,7 @@ export function IndustryPackReminder() {
         <div className="flex-1 min-w-0">
           <span className="font-semibold text-warning">尚未安装行业包</span>
           <span className="text-muted-foreground ml-2">
-            安装后可获得外贸/行业专属数字员工、技能组件、工作流模板与系统连接器，提升业务处理效率。
+            安装后可获得通用业务/行业专属数字员工、技能组件、工作流模板与系统连接器，提升业务处理效率。
           </span>
         </div>
         <button

@@ -38,7 +38,6 @@ import { runDag } from '@/lib/server/workflow/dag-engine'
 import { runHarnessEvaluation } from '@/lib/server/harness-eval'
 import { guardOutput } from '@/lib/server/output-guard'
 import { executeSkillNode } from '@/lib/server/workflow/skill-executor'
-import { executeDataWriteNode } from '@/lib/server/workflow/data-write-executor'
 import { emitEvent, createExecutionEvent } from '@orrix/agent-os/adapter'
 import { EXECUTION_EVENT_VERSION } from '@orrix/agent-os/event-contracts'
 import { createSubworkflowHandler } from './subworkflow-executor'
@@ -216,9 +215,6 @@ export async function runWorkflow(
   // 内置 skill handler：从 DB 加载 Skill → 读取 SKILL.md → 调用 LLM
   // executeSkillNode 在模块顶层定义，所有工作流嵌套层级共享同一引用
   handlers['skill'] = executeSkillNode
-
-  // 内置 data-write handler：从上游节点输出取值 → Prisma 写入目标模型
-  handlers['data-write'] = executeDataWriteNode
 
   // 内置 task handler：通用自定义任务（委托 node.config 中的 handler 名称二次派发）
   handlers['task'] = async (node, execCtx) => {

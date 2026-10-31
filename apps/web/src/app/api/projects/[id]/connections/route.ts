@@ -27,7 +27,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
 export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, routeCtx) => {
   try {
     const { id: projectId } = await routeCtx.params
-    const project = await findProjectOrThrow(projectId, ctx)
+    const project = await findProjectOrThrow(projectId, ctx, "MEMBER")
     if (project instanceof Response) return project
     const body = await req.json()
     if (!body.title || !body.url) return errorResponse("title / url 为必填字段")
@@ -48,7 +48,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
 export const DELETE = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, routeCtx) => {
   try {
     const { id: projectId } = await routeCtx.params
-    const project = await findProjectOrThrow(projectId, ctx)
+    const project = await findProjectOrThrow(projectId, ctx, "MEMBER")
     if (project instanceof Response) return project
     const { searchParams } = new URL(req.url)
     const connectorId = searchParams.get("connectorId")

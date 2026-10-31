@@ -10,6 +10,8 @@ import { createAuditEntry } from "@/lib/server/audit"
 import { prisma } from "@/lib/prisma"
 import { KnowledgeAssetStore } from "@/lib/server/knowledge/store"
 import { KnowledgeRepository } from "@/lib/server/knowledge/repository"
+import { KnowledgeVectorStore } from "@/lib/server/knowledge/vector-store"
+import { EmbeddingProvider } from "@/lib/server/knowledge/embedding-provider"
 import type { KnowledgeAuditSink, KnowledgeAuditEvent } from "@/lib/server/knowledge/types"
 
 /** 生成内容摘要（SHA-256 十六进制）。 */
@@ -50,9 +52,11 @@ export function auditSinkFor(workspaceId: string): KnowledgeAuditSink {
   }
 }
 
-/** 模块级单例 store（内存 + 可选 Prisma 持久化）。 */
+/** 模块级单例 store（内存 + 可选 Prisma 持久化 + P1 pgvector 向量/嵌入降级双轨）。 */
 const globalStore = new KnowledgeAssetStore({
   repository: new KnowledgeRepository({ prisma }),
+  vectorStore: new KnowledgeVectorStore({ prisma }),
+  embeddingProvider: new EmbeddingProvider(),
 })
 
 /** 已恢复的 tenantId 集合 + 恢复进行中的 Promise 锁（防并发重复恢复）。 */

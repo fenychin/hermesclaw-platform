@@ -14,10 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model Product
- * 内容工厂 v2 · M1 产品卡片：品牌上下文层的商品主数据。
- * 数据规则：Product 不能脱离 BrandKit 存在（brandKitId 必填 + DB 层 FK RESTRICT）。
- * 与 ProductSnapshot 职责区分：ProductSnapshot 是 workflow 运行时的商品页证据快照；
- * Product 是可复用的商品主数据（卖点/目标用户/CTA），供 P3+ 内容生成链路引用。
+ * 
  */
 export type ProductModel = runtime.Types.Result.DefaultSelection<Prisma.$ProductPayload>
 

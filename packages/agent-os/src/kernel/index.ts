@@ -29,8 +29,8 @@ export type {
 } from './policy'
 
 // Chat Handler
-export { executeChatStream, ChatHandlerError, createSseResponse, hasImageContent, parseMcpToolName, buildMcpToolsDefinition, buildMcpToolsSystemPrompt } from './handlers/chat-handler'
-export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback, ChatMessageContent, ChatMessageContentPart, McpServerToolManifest } from './handlers/chat-handler'
+export { executeChatStream, ChatHandlerError, createSseResponse, hasImageContent, parseMcpToolName, buildMcpToolsDefinition, buildMcpToolsSystemPrompt, buildCapabilityToolsDefinition, buildCapabilityToolsSystemPrompt, CAPABILITY_TOOL_NAMES, CAPABILITY_TOOLS_DEFINITION } from './handlers/chat-handler'
+export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback, ChatMessageContent, ChatMessageContentPart, McpServerToolManifest, ChatCapabilityCatalog, ChatSkillCapability, ChatConnectorCapability, ChatConnectorAction } from './handlers/chat-handler'
 
 // Task Handler
 export { handleQuickTask, TaskHandlerError } from './handlers/task-handler'
@@ -86,7 +86,7 @@ export { canTransition, computeCanaryMetrics, shouldPromoteCanary, DEFAULT_CANAR
 export type { CanaryMetrics, CanaryThresholds } from './harness/lifecycle'
 
 // Workflow Handler
-export { listWorkflows, getWorkflow, listWorkflowRuns, getWorkflowRun, cancelWorkflowRun } from './handlers/workflow-handler'
+export { listWorkflows, getWorkflow, listWorkflowRuns, getWorkflowRun } from './handlers/workflow-handler'
 export type { WorkflowHandlerDeps, WorkflowListInput, WorkflowGetInput, WorkflowRunListInput, WorkflowRunGetInput } from './handlers/workflow-handler'
 
 // Workspace Handler

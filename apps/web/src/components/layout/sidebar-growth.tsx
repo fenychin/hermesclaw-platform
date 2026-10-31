@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { Clapperboard, ChevronDown, FolderKanban, Layers, BarChart3, FlaskConical, Send } from "lucide-react";
+import { Megaphone, ChevronDown } from "lucide-react";
+import { growthNav } from "@/config/navigation";
 
 interface SidebarGrowthProps {
   collapsed?: boolean;
@@ -13,25 +14,10 @@ interface SidebarGrowthProps {
 }
 
 /**
- * 二级入口（2026-09-30 重组）：
- * - 模板库上移为工作台下方第二入口；
- * - 素材库 / 生成队列 归类进「项目管理」内部页签（/growth/projects?tab=assets|jobs，
- *   旧路由重定向兜底），侧边栏不再单列。
- */
-const GROWTH_CHILDREN = [
-  { href: "/growth", label: "工作台", icon: Clapperboard },
-  { href: "/growth/templates", label: "模板库", icon: Layers },
-  { href: "/growth/projects", label: "项目管理", icon: FolderKanban },
-  { href: "/growth/publishing", label: "发布中心", icon: Send },
-  { href: "/growth/insights", label: "复盘中心", icon: FlaskConical },
-  { href: "/growth/monitor", label: "流量监测", icon: BarChart3 },
-];
-
-/**
- * 内容工厂侧边栏可折叠导航项（图1 P2 调整）
- * —— 把原顶部 tabs（工作台/项目管理/素材库）下沉到侧边栏【内容工厂】展开列表内
- * —— 非折叠态可展开/收起二级入口；折叠态仅保留一级入口（点击跳工作台）
- * —— 当前路由在 /growth/* 下时默认展开并高亮
+ * 营销工作室侧边栏下拉导航
+ *
+ * 层级：与「智慧大脑」同级的一级入口，位置在智慧大脑下方。
+ * 子项（原版排版）：工作台 / 模板库 / 项目管理 / 发布中心 / 复盘中心 / 流量监测。
  */
 export const SidebarGrowth = memo(function SidebarGrowth({
   collapsed = false,
@@ -40,10 +26,21 @@ export const SidebarGrowth = memo(function SidebarGrowth({
   const pathname = usePathname();
   const router = useRouter();
   const t = useTranslations("shell");
+  const childLabels: Record<string, string> = {
+    "/growth": t("growthChildren.workbench"),
+    "/growth/templates": t("growthChildren.templates"),
+    "/growth/projects": t("growthChildren.projects"),
+    "/growth/publishing": t("growthChildren.publishing"),
+    "/growth/insights": t("growthChildren.insights"),
+    "/growth/monitor": t("growthChildren.monitor"),
+  };
 
-  const childLabels: Record<string, string> = Object.fromEntries(
-    GROWTH_CHILDREN.map((child) => [child.href, child.label]),
-  );
+  const isChildActive = (childHref: string) =>
+    childHref === "/growth"
+      ? pathname === "/growth"
+      : pathname === childHref || pathname.startsWith(`${childHref}/`);
+
+  // 当前路由属于营销工作室时默认展开
   const [expanded, setExpanded] = useState(isActive);
 
   useEffect(() => {
@@ -51,16 +48,26 @@ export const SidebarGrowth = memo(function SidebarGrowth({
   }, [isActive]);
 
   const effectiveExpanded = collapsed ? false : expanded;
-  const toggleExpanded = useCallback(() => setExpanded((p) => !p), []);
-  const prewarm = useCallback((href: string) => router.prefetch(href), [router]);
+
+  const toggleExpanded = useCallback(() => {
+    setExpanded((prev) => !prev);
+  }, []);
+
+  const prewarm = useCallback(
+    (href: string) => {
+      router.prefetch(href);
+    },
+    [router],
+  );
 
   return (
     <div className="w-full">
+      {/* 触发行 */}
       {collapsed ? (
         <Link
           href="/growth"
           className={cn(
-            "flex h-10 w-full items-center justify-center rounded-lg transition-all duration-150",
+            "w-full h-10 flex items-center justify-center rounded-lg transition-all duration-150",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -69,25 +76,25 @@ export const SidebarGrowth = memo(function SidebarGrowth({
           onPointerEnter={() => prewarm("/growth")}
           onFocus={() => prewarm("/growth")}
         >
-          <Clapperboard className={cn("size-[18px]", isActive && "text-brand")} />
+          <Megaphone className={cn("size-[18px]", isActive && "text-brand")} />
         </Link>
       ) : (
         <button
           type="button"
           onClick={toggleExpanded}
           className={cn(
-            "flex h-10 w-full cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-sm font-medium transition-all duration-150",
+            "w-full flex items-center gap-3 rounded-lg px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
             isActive
               ? "bg-accent text-foreground font-semibold"
               : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
           )}
-          title={t("nav.contentFactory.label")}
+          title={t("nav.contentFactory.desc")}
         >
-          <Clapperboard className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
-          <span className="flex-1 truncate text-left">{t("nav.contentFactory.label")}</span>
+          <Megaphone className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
+          <span className="truncate flex-1 text-left">{t("nav.contentFactory.label")}</span>
           <span
             className={cn(
-              "flex shrink-0 items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
+              "shrink-0 flex items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
               effectiveExpanded && "rotate-180",
             )}
           >
@@ -96,6 +103,7 @@ export const SidebarGrowth = memo(function SidebarGrowth({
         </button>
       )}
 
+      {/* 二级子导航（原版排版：工作台/模板库/项目管理/发布中心/复盘中心/流量监测） */}
       <div
         className={cn(
           "grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out",
@@ -103,10 +111,10 @@ export const SidebarGrowth = memo(function SidebarGrowth({
         )}
       >
         <div className="min-h-0">
-          <div className="ml-4 mt-1 space-y-0.5 border-l border-sidebar-border/40 pl-2">
-            {GROWTH_CHILDREN.map((child) => {
+          <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/40 pl-2">
+            {growthNav.map((child) => {
               const ChildIcon = child.icon;
-              const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
+              const active = isChildActive(child.href);
               return (
                 <Link
                   key={child.href}
@@ -114,8 +122,8 @@ export const SidebarGrowth = memo(function SidebarGrowth({
                   onPointerEnter={() => prewarm(child.href)}
                   onFocus={() => prewarm(child.href)}
                   className={cn(
-                    "group/item relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors",
-                    isChildActive
+                    "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
+                    active
                       ? "bg-accent/80 text-foreground font-semibold"
                       : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                   )}
@@ -123,10 +131,10 @@ export const SidebarGrowth = memo(function SidebarGrowth({
                   <ChildIcon
                     className={cn(
                       "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isChildActive ? "text-brand" : "text-muted-foreground",
+                      active ? "text-brand" : "text-muted-foreground",
                     )}
                   />
-                  <span className="flex-1 truncate text-left">{childLabels[child.href] ?? child.label}</span>
+                  <span className="truncate flex-1 text-left">{childLabels[child.href] ?? child.label}</span>
                 </Link>
               );
             })}

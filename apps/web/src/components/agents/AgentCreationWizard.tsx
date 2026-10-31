@@ -92,7 +92,7 @@ interface WizardResult {
 interface AgentCreationWizardProps {
   /** 当前工作区 ID */
   workspaceId: string;
-  /** 行业包 ID（如 foreign-trade） */
+  /** 行业包 ID（由 manifest 声明，底座不内置具体行业值） */
   industryId: string;
   /** 当前操作者 ID（RBAC 审计） */
   requestedBy: string;
@@ -108,7 +108,7 @@ interface AgentCreationWizardProps {
 
 const HUMAN_GATE_OPTIONS = [
   { id: "send-email", label: "发送邮件", description: "任何外发邮件需你最终确认" },
-  { id: "modify-quote", label: "修改报价", description: "报价折扣或条款变更需你审批" },
+  { id: "modify-quote", label: "修改方案", description: "方案折扣或条款变更需你审批" },
   { id: "create-order", label: "创建订单", description: "生成正式订单前需你拍板" },
   { id: "trigger-workflow", label: "触发工作流", description: "执行关键工作流前需你授权" },
 ];
@@ -500,7 +500,7 @@ function StepGoal({ value, onChange }: { value: string; onChange: (v: string) =>
         id="wizard-goal"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="每天自动整理展会询盘，生成跟进优先级报告"
+        placeholder="每天自动整理展会需求，生成跟进优先级报告"
         className={cn(
           "w-full min-h-[140px] resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm",
           "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",

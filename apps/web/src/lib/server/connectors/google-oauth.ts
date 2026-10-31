@@ -125,6 +125,47 @@ export async function exchangeCodeForToken(
   };
 }
 
+/**
+ * 用 refresh_token 换新的 access_token（grant_type=refresh_token）。
+ * 供 gmail-connector 在 API 401 时自动续期（2026-10-31 UIRR #031）。
+ * Google 可能轮换 refresh_token（响应含新 refresh_token 时调用方采用）。
+ */
+export async function refreshGoogleAccessToken(
+  refreshToken: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
+): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> {
+  // 注意：getGoogleOAuthConfig 不接受 override（服务端 env 专用），此处直接解析
+  // 用户级 override > 服务端 env（与 refreshMicrosoftAccessToken 同款优先级）
+  const clientId = override?.clientId?.trim() || process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = override?.clientSecret?.trim() || process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("Google OAuth 未配置：缺少服务端 GOOGLE_OAUTH_CLIENT_ID/SECRET");
+  }
+  const resp = await fetch(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `Google 刷新 token 失败 ${resp.status}: ${raw.error_description ?? raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return { accessToken: raw.access_token, refreshToken: raw.refresh_token, expiresIn: raw.expires_in };
+}
+
 export interface GoogleUserInfo {
   email?: string;
   name?: string;

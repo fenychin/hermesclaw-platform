@@ -130,17 +130,17 @@ const BRAND_LOGOS: Record<string, string> = {
   'Google Drive': '/logos/googledrive.svg',
   'Stripe': '/logos/stripe.svg',
   'GitHub': '/logos/github.svg',
-  // 外贸专属
-  '外贸邮件群发器': '/logos/sendgrid.svg',
+  // 通用业务专属
+  '通用业务邮件群发器': '/logos/sendgrid.svg',
   'WhatsApp Bulk Sender': '/logos/whatsapp.svg',
-  '海关数据分析器': '/logos/trade.svg',
+  '公开数据数据分析器': '/logos/trade.svg',
   'Alibaba RFQ 同步器': '/logos/alibaba.svg',
-  '外贸客户管理(CRM)连接器': '/logos/salesforce.svg',
-  '外贸工厂 ERP 同步器': '/logos/odoo.svg',
-  '外贸报价计算引擎': '/logos/xe.svg',
-  '外贸物流运费跟踪器': '/logos/flexport.svg',
-  '外贸多语种合同解析器': '/logos/docusign.svg',
-  '外贸海关关税计算器': '/logos/wto.svg',
+  '通用业务客户管理(CRM)连接器': '/logos/salesforce.svg',
+  '通用业务工厂 ERP 同步器': '/logos/odoo.svg',
+  '通用业务方案计算引擎': '/logos/xe.svg',
+  '通用业务物流运费跟踪器': '/logos/flexport.svg',
+  '通用业务多语种合同解析器': '/logos/docusign.svg',
+  '通用业务公开数据关税计算器': '/logos/wto.svg',
 };
 
 export function ConnectorIcon({ name, emoji, className }: { name: string; emoji: string; className?: string }) {

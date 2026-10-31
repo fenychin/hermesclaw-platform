@@ -4,7 +4,6 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./TopBar";
-import { IntelBanner } from "./intel-banner";
 import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
@@ -36,9 +35,12 @@ import { usePendingApprovalsPolling } from "@/hooks/use-pending-approvals-pollin
 export function AppShell({
   children,
   workspaceId,
+  hiddenNavRoutes = [],
 }: {
   children: ReactNode;
   workspaceId?: string;
+  /** 受限页面（销售工具机制）：当前账户不可见的导航路由前缀，由服务端 (workspace)/layout 计算注入 */
+  hiddenNavRoutes?: string[];
 }) {
   const pathname = usePathname();
 
@@ -48,10 +50,6 @@ export function AppShell({
   useEffect(() => {
     if (workspaceId) setWorkspaceId(workspaceId);
   }, [workspaceId, setWorkspaceId]);
-  // MVP 阶段暂时隐藏行业舆情 Banner：技术指标未达标，避免影响用户体验
-  // 后续达标后恢复：const showIntelBanner = !pathname.startsWith("/industry-intelligence");
-  const showIntelBanner = false;
-
   // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存
   useSkillEventBridge();
 
@@ -79,11 +77,6 @@ export function AppShell({
         projectState.loadProjects();
         (projectState as any)._lastLoadedAt = now;
       }
-      const tradeState = useTradeStore.getState();
-      if (tradeState.intelligence.length === 0 && !tradeState.loading && (now - ((tradeState as any)._lastLoadedAt ?? 0)) > COOLDOWN_MS) {
-        tradeState.loadIntelligence();
-        (tradeState as any)._lastLoadedAt = now;
-      }
       // P2-2：技能 store 也加入预热（与 Skills 页 / Knowledge 页共用）
       const skillState = useSkillStore.getState();
       if (skillState.skills.length === 0 && !skillState.loading && (now - ((skillState as any)._lastLoadedAt ?? COOLDOWN_MS)) > COOLDOWN_MS) {
@@ -102,10 +95,9 @@ export function AppShell({
   const shellContent = (
     <div className="bg-background flex h-screen overflow-hidden">
       <KeyboardShortcuts />
-      <Sidebar />
+      <Sidebar hiddenNavRoutes={hiddenNavRoutes} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
-        {showIntelBanner && <IntelBanner />}
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

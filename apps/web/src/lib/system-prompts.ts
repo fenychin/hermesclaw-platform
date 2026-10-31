@@ -8,6 +8,6 @@ export const HERMES_SYSTEM_PROMPT = "hermes";
 export const TRADE_AGENT_PROMPTS = {
   inquiryAnalysis: "inquiry-analysis",
   developmentLetter: "development-letter",
-  quotation: "quotation",
+  proposal: "proposal",
   customerProfile: "customer-profile",
 } as const;

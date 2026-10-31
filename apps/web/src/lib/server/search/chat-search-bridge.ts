@@ -85,7 +85,7 @@ export interface ChatSearchBridgeResult {
 
 const CHAT_SEARCH_POLICY_VERSION = "chat-search-v3-v1"
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/
-const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i
+const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|费率|实时|方案|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i
 
 // ─── 主入口 ──────────────────────────────────────────────────────────────
 

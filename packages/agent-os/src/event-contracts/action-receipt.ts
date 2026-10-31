@@ -107,6 +107,7 @@ export function isHighRiskWithoutReceipt(receipt: ActionReceipt | null | undefin
 }
 
 // 辅助函数：计算 receiptHash
+
 export function generateReceiptHash(receipt: {
   receiptId: string;
   taskId: string;

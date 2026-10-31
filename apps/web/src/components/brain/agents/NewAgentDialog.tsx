@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { InlineApprovalCard } from "@/components/approvals/InlineApprovalCard";
 import {
   Bot,
   Shield,
@@ -56,13 +57,13 @@ const STEP_LABELS = [
 const BUILTIN_TEMPLATES = [
   {
     key: "sales",
-    name: "外贸销售助手",
+    name: "通用业务销售助手",
     desc: "客户开发、邮件撰写、需求分析",
     icon: Bot,
   },
   {
-    key: "inquiry",
-    name: "询盘分拣员",
+    key: "request",
+    name: "需求分拣员",
     desc: "自动分类、NLP 打分、优先级排序",
     icon: Sparkles,
   },
@@ -73,9 +74,9 @@ const BUILTIN_TEMPLATES = [
     icon: UserCheck,
   },
   {
-    key: "quotation",
-    name: "报价代理",
-    desc: "运费核算、阶梯定价、多币种报价",
+    key: "proposal",
+    name: "方案代理",
+    desc: "运费核算、阶梯定价、多币种方案",
     icon: Receipt,
   },
   {
@@ -113,10 +114,10 @@ const BUILTIN_TEMPLATES = [
 /** 模板预填角色映射 */
 const TEMPLATE_ROLES: Record<string, string> = {
   sales: "客户开发与跟进",
-  inquiry: "自动分类与评级",
+  request: "自动分类与评级",
   followup: "生命周期维护",
-  quotation: "智能生成报价单",
-  email: "专业外贸邮件生成",
+  proposal: "智能生成方案",
+  email: "专业通用业务邮件生成",
   document: "整理商品详情与规格",
   "market-research": "竞品与行业趋势分析",
   risk: "客户背景与合规风险排查",
@@ -125,8 +126,8 @@ const TEMPLATE_ROLES: Record<string, string> = {
 /** 预设技能列表（AGENTS.md §4.0 Claude Code Skills 标准） */
 const PRESET_SKILLS = [
   { id: "skill-001", label: "开发信写作", desc: "多语种个性化开发信生成" },
-  { id: "skill-002", label: "询盘分析", desc: "意图识别、优先级评分、虚假过滤" },
-  { id: "skill-003", label: "报价核算", desc: "自动计算运费与阶梯报价" },
+  { id: "skill-002", label: "需求分析", desc: "意图识别、优先级评分、虚假过滤" },
+  { id: "skill-003", label: "方案核算", desc: "自动计算运费与阶梯方案" },
   { id: "skill-004", label: "客户画像", desc: "基于历史数据的客户特征提取" },
   { id: "skill-005", label: "市场研报", desc: "竞品分析与行业趋势报告生成" },
   { id: "skill-006", label: "邮件跟进", desc: "基于生命周期的自动跟进邮件" },
@@ -140,7 +141,7 @@ const PRESET_CONNECTORS = [
   { id: "conn-002", label: "Outlook 365", desc: "企业邮箱集成" },
   { id: "conn-003", label: "CRM HubSpot", desc: "客户关系数据同步" },
   { id: "conn-004", label: "Slack", desc: "团队消息通知" },
-  { id: "conn-005", label: "Google Sheets", desc: "报价表与数据导出" },
+  { id: "conn-005", label: "Google Sheets", desc: "方案表与数据导出" },
 ];
 
 /** 表单数据 */
@@ -170,7 +171,7 @@ const DEFAULT_FORM: AgentFormData = {
   selectedConnectors: [],
 };
 
-// ── 外贸行业意图预判引导配置 ─────────────────────────────────
+// ── 通用业务行业意图预判引导配置 ─────────────────────────────────
 // 基于关键词匹配，在用户停止输入1.5秒后触发 LLM 预判
 // 同时提供即时关键词联想（无需 LLM，本地匹配）
 
@@ -178,35 +179,35 @@ const INTENT_QUICK_TEMPLATES = [
   {
     keyword: ["开发信", "开发客户", "找客户", "新客户", "陌生客户"],
     icon: "📧",
-    label: "外贸客户开发专家",
+    label: "通用业务客户开发专家",
     preview: "帮我用 PAS/AIDA 框架写开发信，自动研究买家背景，A/B 测试主题行",
     fullDescription: "我需要一个能帮我开发海外新客户的智能体。主要工作包括：根据买家公司名称自动研究背景和痛点，运用 PAS、AIDA 等专业框架生成3套开发信变体，支持英语/德语/西班牙语等多语种，自动A/B测试主题行，并根据回复率数据持续优化模板。"
   },
   {
-    keyword: ["询盘", "分拣", "鉴别", "假询盘", "询盘质量"],
+    keyword: ["需求", "分拣", "鉴别", "假需求", "需求质量"],
     icon: "🔍",
-    label: "询盘智能路由官",
-    preview: "鉴别询盘真假，S/A/B/C/D 五级评分，自动分配给最合适的跟进同事",
-    fullDescription: "我需要一个能快速鉴别询盘真实性和商业价值的智能体。要能识别虚假询盘的20个特征，对询盘进行S/A/B/C/D五级评分，分析买家意图（首购/比价/套价），并自动路由到最合适的销售人员跟进。"
+    label: "需求智能路由官",
+    preview: "鉴别需求真假，S/A/B/C/D 五级评分，自动分配给最合适的跟进同事",
+    fullDescription: "我需要一个能快速鉴别需求真实性和商业价值的智能体。要能识别虚假需求的20个特征，对需求进行S/A/B/C/D五级评分，分析买家意图（首购/比价/套价），并自动路由到最合适的销售人员跟进。"
   },
   {
-    keyword: ["报价", "报价单", "定价", "价格策略", "压价", "谈判"],
+    keyword: ["方案", "方案单", "定价", "价格策略", "压价", "谈判"],
     icon: "💰",
-    label: "动态报价策略师",
-    preview: "基于成本+竞品+市场三维定价，生成阶梯报价，面对压价自动生成护盘话术",
-    fullDescription: "我需要一个帮我制定报价策略的智能体。能根据成本、竞品价格和目标市场自动计算最优报价，生成阶梯报价（MOQ梯度），当买家压价时提供保护利润的谈判话术，并支持不同市场（美国/欧洲/中东/东南亚）的差异化定价。"
+    label: "动态方案策略师",
+    preview: "基于成本+竞品+市场三维定价，生成阶梯方案，面对压价自动生成护盘话术",
+    fullDescription: "我需要一个帮我制定方案策略的智能体。能根据成本、竞品价格和目标市场自动计算最优方案，生成阶梯方案（MOQ梯度），当买家压价时提供保护利润的谈判话术，并支持不同市场（美国/欧洲/中东/东南亚）的差异化定价。"
   },
   {
     keyword: ["跟进", "催单", "复购", "沉默客户", "客户维护", "流失"],
     icon: "📊",
     label: "客户生命周期经理",
     preview: "从首次接触到复购全程管理，识别流失信号，自动生成个性化跟进内容",
-    fullDescription: "我需要一个管理客户跟进全流程的智能体。能规划从首次询盘到复购的跟进序列，识别客户流失信号（突然沉默、缩减采购量），自动生成个性化激活邮件，规划展会前后的跟进节奏。"
+    fullDescription: "我需要一个管理客户跟进全流程的智能体。能规划从首次需求到复购的跟进序列，识别客户流失信号（突然沉默、缩减采购量），自动生成个性化激活邮件，规划展会前后的跟进节奏。"
   },
   {
     keyword: ["合同", "合规", "制裁", "法务", "条款", "风险"],
     icon: "⚖️",
-    label: "跨境法务合规官",
+    label: "跨区域法务合规官",
     preview: "审查合同风险条款，查制裁名单，识别出口管制敏感品类，提供谈判修改建议",
     fullDescription: "我需要一个帮我审查贸易合规风险的智能体。能分析买方合同中的风险条款（付款条件/违约条款/仲裁条款），查询OFAC制裁名单 and BIS实体清单，识别出口管制敏感产品，并给出合同谈判修改建议。"
   },
@@ -215,21 +216,21 @@ const INTENT_QUICK_TEMPLATES = [
     icon: "🚢",
     label: "供应链可见性官",
     preview: "监控50+在途订单，港口拥堵预警，延误自动起草客户通知，贸易术语责任分析",
-    fullDescription: "我需要一个监控货物物流全程的智能体。能同时追踪多个在途订单状态，预警港口拥堵和延误风险，自动起草客户延误通知邮件，分析不同贸易术语（FOB/CIF/DDP）的责任边界。"
+    fullDescription: "我需要一个监控业务流程全程的智能体。能追踪多个进行中任务状态，预警节点风险，自动起草通知邮件，并分析不同交付方案的责任边界。"
   },
   {
     keyword: ["竞争", "竞品", "市场", "情报", "分析", "对手"],
     icon: "🎯",
     label: "竞争情报分析师",
-    preview: "从海关数据+LinkedIn分析竞品客户，估算市场份额，识别竞品弱点",
-    fullDescription: "我需要一个收集和分析竞争情报的智能体。能通过海关数据分析竞品主要客户和出货量，在LinkedIn追踪竞品动态，估算目标市场的竞争格局，识别竞品的定价弱点和客户服务漏洞。"
+    preview: "从公开数据数据+LinkedIn分析竞品客户，估算市场份额，识别竞品弱点",
+    fullDescription: "我需要一个收集和分析竞争情报的智能体。能通过公开数据数据分析竞品主要客户和出货量，在LinkedIn追踪竞品动态，估算目标市场的竞争格局，识别竞品的定价弱点和客户服务漏洞。"
   },
   {
     keyword: ["订单", "跟踪", "货款", "回款", "付款", "风险"],
     icon: "📋",
     label: "全链路履单监控官",
-    preview: "合同到回款全程监控，付款逾期预警，汇率风险提示，自动催款邮件",
-    fullDescription: "我需要一个从合同签订到货款回收全程监控订单的智能体。能追踪每笔订单的生产/发货/清关/签收状态，在付款临近到期时提前提醒，监控汇率波动风险，在逾期时自动生成催款邮件。"
+    preview: "合同到回款全程监控，付款逾期预警，费率风险提示，自动催款邮件",
+    fullDescription: "我需要一个从合同签订到货款回收全程监控订单的智能体。能追踪每笔订单的生产/发货/清关/签收状态，在付款临近到期时提前提醒，监控费率波动风险，在逾期时自动生成催款邮件。"
   },
 ];
 
@@ -263,6 +264,8 @@ interface CreatedAgentSummary {
   automationLevel: string
   conversationStarters: Array<{ label: string; message: string }>
   upgradeHints: Array<{ title: string; description: string; impact: string }>
+  /** 2026-10-17 审批流简化：L3/L4 创建触发审批时携带，结果页内嵌就地审批 */
+  approvalCheckpointId?: string | null
 }
 
 function useIntentPredict(description: string, name: string) {
@@ -767,7 +770,7 @@ export function NewAgentDialog({
           description: form.description,
           status: "idle",
           source: "custom",
-          category: form.templateKey !== "blank" ? ["外贸"] : [],
+          category: form.templateKey !== "blank" ? ["通用业务"] : [],
           bindSkills: form.selectedSkills,
           bindConnectors: form.selectedConnectors,
           memoryPermission: form.memoryPermission,
@@ -783,8 +786,15 @@ export function NewAgentDialog({
       const json = await res.json();
       if (!json.success) throw new Error(json.error ?? "创建失败");
 
+      // 2026-10-17 审批流简化：读取治理链路返回的审批点（此前被直接丢弃，
+      // 用户只能看到裸 toast，审批要自己去审批中心找）
+      const approvalCheckpointId: string | null =
+        json.data?.governance?.approvalCheckpointId ?? null;
+
       toast.success(`智能体「${form.name}」创建成功`, {
-        description: `自动化等级 ${form.automationLevel} · ${form.memoryPermission === "read-write" ? "读写记忆" : form.memoryPermission === "read" ? "只读记忆" : "无记忆"} 已生效`,
+        description: approvalCheckpointId
+          ? `自动化等级 ${form.automationLevel} · 该智能体需审批后激活，可在下方结果页就地批准`
+          : `自动化等级 ${form.automationLevel} · ${form.memoryPermission === "read-write" ? "读写记忆" : form.memoryPermission === "read" ? "只读记忆" : "无记忆"} 已生效`,
       });
 
       // 刷新智能体列表
@@ -807,6 +817,7 @@ export function NewAgentDialog({
           description: h.impact,
           impact: h.impact,
         })) ?? [],
+        approvalCheckpointId,
       });
       setStep(6);
     } catch (err) {
@@ -1177,6 +1188,17 @@ export function NewAgentDialog({
               <div className="text-foreground text-xl font-bold">{createdAgent.name}</div>
               <div className="text-muted-foreground/60 text-sm mt-0.5">{createdAgent.role}</div>
             </div>
+
+            {/* 2026-10-17 审批流简化：治理审批就地完成（不跳审批中心） */}
+            {createdAgent.approvalCheckpointId && (
+              <InlineApprovalCard
+                checkpointId={createdAgent.approvalCheckpointId}
+                returnTo="/brain/agents"
+                onDecided={() => {
+                  queryClient.invalidateQueries({ queryKey: ["agents"] });
+                }}
+              />
+            )}
 
             {/* 4维验收矩阵 */}
             <div className="grid grid-cols-2 gap-2.5">

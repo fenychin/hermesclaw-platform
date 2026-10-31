@@ -1,6 +1,6 @@
 /**
  * Dashboard（动态大盘）领域类型
- * —— 对应 PRD 10.3，覆盖活动流、KPI 指标、询盘趋势、客户预警、报告等统一类型
+ * —— 对应 PRD 10.3，覆盖活动流、KPI 指标、需求趋势、客户预警、报告等统一类型
  */
 
 import type { ImpactLevel } from "@/types/trade"
@@ -41,10 +41,10 @@ export function mapRiskToSeverity(riskLevel: string | null | undefined): Activit
 }
 
 // ============================================================
-// 询盘趋势折线图
+// 需求趋势折线图
 // ============================================================
 
-/** 单日询盘数据点（近 14 天趋势折线图） */
+/** 单日需求数据点（近 14 天趋势折线图） */
 export interface DailyInquiryPoint {
   date: string      // "MM-DD"
   count: number
@@ -54,14 +54,14 @@ export interface DailyInquiryPoint {
 // 客户活跃预警
 // ============================================================
 
-/** 活跃客户预警条目（近 7 天高频询盘客户） */
+/** 活跃客户预警条目（近 7 天高频咨询客户） */
 export interface ActiveClientAlert {
   companyName: string
   countryFlag: string
   country: string
-  /** 近 7 天询盘数 */
+  /** 近 7 天需求数 */
   recentCount: number
-  /** 最近一次询盘时间（ISO） */
+  /** 最近一次咨询时间（ISO） */
   lastInquiryAt: string
 }
 
@@ -96,15 +96,15 @@ export type RiskDimensionKey = "currency" | "tariff" | "logistics" | "competitio
 /** 风险维度（雷达图单轴） */
 export interface RiskDimension {
   key: RiskDimensionKey
-  label: string           // "汇率风险"、"关税风险"…
+  label: string           // "市场风险"、"合规风险"…
   score: number           // 0-100
   trend: "up" | "down" | "stable"
 }
 
 /** 风险维度中文标签映射 */
 export const RISK_DIMENSION_LABELS: Record<RiskDimensionKey, string> = {
-  currency: "汇率风险",
-  tariff: "关税风险",
+  currency: "市场风险",
+  tariff: "合规风险",
   logistics: "物流风险",
   competition: "竞争风险",
   market: "市场需求",
@@ -131,7 +131,7 @@ export interface IndustrySentiment {
   confidence: number      // 0-1
 }
 
-/** MVP 阶段监测的五大外贸行业 */
+/** MVP 阶段监测的通用行业 */
 export const MONITORED_SECTORS = ["电子", "纺织", "机械", "化工", "农业"] as const
 
 // ============================================================
@@ -140,7 +140,7 @@ export const MONITORED_SECTORS = ["电子", "纺织", "机械", "化工", "农�
 
 /** 预测指标 */
 export interface PredictiveIndicator {
-  metric: string          // "inquiry_volume" | "exchange_rate" | "risk_level"
+  metric: string          // "request_volume" | "market_rate" | "risk_level"
   direction: "up" | "down" | "stable"
   confidence: number      // 0-1
   changePercent: number   // 预计变化百分比
@@ -179,7 +179,7 @@ export interface StatTrends {
 /** 单个 KPI 对比条目 */
 export interface KpiComparison {
   metric: string
-  label: string          // "询盘量"、"回复率"
+  label: string          // "需求量"、"回复率"
   current: number
   previous: number
   changePercent: number

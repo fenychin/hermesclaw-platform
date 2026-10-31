@@ -65,7 +65,7 @@ const SUGGESTIONS_SCHEMA = {
   additionalProperties: false,
 } as const
 
-const SYSTEM_PROMPT = `你是 ORRIX Core 智能控制面，面向中小企业外贸行业的 AI 数字员工系统核心规划引擎。
+const SYSTEM_PROMPT = `你是 ORRIX Core 智能控制面，面向中小企业通用业务行业的 AI 数字员工系统核心规划引擎。
 ` + `你的职责是在用户打开工作台时，主动基于系统实时状态给出今日最该做的工作建议（AI-First：你是第一工程主体，主动规划而非被动等待）。
 
 要求：
@@ -169,14 +169,14 @@ function fallbackSuggestions(snapshot: HermesSystemSnapshot): HermesSuggestion[]
   const suggestions: HermesSuggestion[] = [
     {
       priority: "high",
-      title: "处理待跟进询盘",
-      action: "帮我列出所有未回复的高优先级询盘，并按紧急程度排序",
+      title: "处理待跟进需求",
+      action: "帮我列出所有未回复的高优先级需求，并按紧急程度排序",
       relatedTo: "agents",
     },
     {
       priority: "mid",
       title: "检查市场情报",
-      action: "帮我分析最近的汇率和关税变化对现有报价的影响",
+      action: "帮我分析最近的费率和关税变化对现有方案的影响",
       relatedTo: "projects",
     },
     {
