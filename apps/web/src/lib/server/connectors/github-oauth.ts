@@ -27,10 +27,18 @@ export interface GitHubOAuthConfig {
   scopes?: string;
 }
 
-/** 读取 GitHub OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填 token） */
-export function getGitHubOAuthConfig(): GitHubOAuthConfig | null {
-  const clientId = process.env.GITHUB_CLIENT_ID?.trim();
-  const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+/**
+ * 读取 GitHub OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填 token）。
+ * 凭据优先级（2026-10-31，与 #027 HubSpot 范式对齐）：ConnectorSetup 用户级解密 override
+ * > 服务端 env（GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET）——表单填写后无需管理员配 env 即可一键授权。
+ */
+export function getGitHubOAuthConfig(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): GitHubOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.GITHUB_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.GITHUB_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return {
     clientId,
@@ -59,8 +67,9 @@ export function buildGitHubAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getGitHubOAuthConfig();
+  const cfg = getGitHubOAuthConfig(params.override);
   if (!cfg) throw new Error("GitHub OAuth 未配置 GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET");
   const qs = new URLSearchParams({
     client_id: cfg.clientId,
@@ -77,12 +86,15 @@ export interface GitHubTokenInfo {
   scope: string;
 }
 
-/** 用授权码 code 换取 user access_token */
+/** 用授权码 code 换取 user access_token（override = ConnectorSetup 用户级 Client 凭据；
+ *  codeVerifier 为统一 provider 接口占位——GitHub OAuth App 无 PKCE，不使用） */
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
+  _codeVerifier?: string,
 ): Promise<GitHubTokenInfo> {
-  const cfg = getGitHubOAuthConfig();
+  const cfg = getGitHubOAuthConfig(override);
   if (!cfg) throw new Error("GitHub OAuth 未配置 GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET");
   const resp = await fetch(GITHUB_TOKEN_URL, {
     method: "POST",

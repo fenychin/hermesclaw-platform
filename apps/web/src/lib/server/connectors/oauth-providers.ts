@@ -177,9 +177,21 @@ const GITHUB_PROVIDER: OAuthProvider = {
   displayName: "GitHub",
   isConfigured: isGitHubOAuthConfigured,
   getRedirectUri: getGitHubRedirectUri,
-  buildAuthorizeUrl: buildGitHubAuthorizeUrl,
-  async exchangeCodeForToken(code, redirectUri) {
-    const t: GitHubTokenInfo = await exchangeGitHubCodeForToken(code, redirectUri);
+  // 2026-10-31：override 贯通（#027 泛化遗漏收口）——start 与 callback 两条链路
+  // 均支持 ConnectorSetup 用户级 Client 凭据（表单填写后无需服务端 env）
+  buildAuthorizeUrl: (params) =>
+    buildGitHubAuthorizeUrl({
+      redirectUri: params.redirectUri,
+      state: params.state,
+      scopes: params.scopes,
+      override: params.override,
+    }),
+  async exchangeCodeForToken(code, redirectUri, override) {
+    const t: GitHubTokenInfo = await exchangeGitHubCodeForToken(
+      code,
+      redirectUri,
+      override,
+    );
     return {
       accessToken: t.accessToken,
       tokenType: t.tokenType,
@@ -415,6 +427,9 @@ const CRED_OVERRIDE_KEYS: Record<string, { id: string; secret: string }> = {
   slack: { id: "SLACK_CLIENT_ID", secret: "SLACK_CLIENT_SECRET" },
   notion: { id: "NOTION_CLIENT_ID", secret: "NOTION_CLIENT_SECRET" },
   hubspot: { id: "HUBSPOT_CLIENT_ID", secret: "HUBSPOT_CLIENT_SECRET" },
+  // 2026-10-31：补 github —— #027 泛化批次遗漏项；此前 github 一键授权仅认服务端 env，
+  // 报错文案却引导用户填表单（死路）。补齐后表单路径与回调换 token 链路均可用。
+  github: { id: "GITHUB_CLIENT_ID", secret: "GITHUB_CLIENT_SECRET" },
 };
 
 /** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn）。

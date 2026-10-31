@@ -225,11 +225,15 @@ const GITHUB: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
+      // 2026-10-31：补 Client ID/Secret 表单字段 —— #027 泛化遗漏收口；
+      // required=false：服务端 env 已配置时无需填写，PAT 降级路径也不受影响
+      { key: "GITHUB_CLIENT_ID", label: "GitHub OAuth App Client ID（一键授权用，可选）", required: false, placeholder: "Ov23lixxxxxxxxxxxxxxxx / Iv1.xxxxxxxxxxxxxxxx" },
+      { key: "GITHUB_CLIENT_SECRET", label: "GitHub OAuth App Client Secret（一键授权用，可选）", required: false, placeholder: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
       { key: "GITHUB_TOKEN", label: "GitHub Personal Access Token（可选，降级方案）", required: false, placeholder: "ghp_xxxxxxxxxxxxx" },
     ],
     applyUrl: "https://github.com/settings/tokens",
     docsUrl: "https://docs.github.com/en/rest",
-    applyHint: "已配置 GitHub OAuth App 可点「GitHub 一键授权」；未配置时创建 Fine-grained PAT 填入下方字段。",
+    applyHint: "已配置 GitHub OAuth App（表单填 Client ID/Secret 或管理员配服务端 env）可点「GitHub 一键授权」；未配置时创建 Fine-grained PAT 填入下方字段。",
   },
   registryType: "github",
   defaultStatus: "available",

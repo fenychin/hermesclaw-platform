@@ -81,7 +81,9 @@ export const POST = withRBAC(
       const hasUserCredentials = Boolean(userOverride.clientId && userOverride.clientSecret);
       if (!provider.isConfigured() && !hasUserCredentials) {
         return errorResponse(
-          `${provider.displayName} OAuth 未配置：请在下方表单填写 Client ID 与 Client Secret 并保存后重试（Refresh Token 无需手填，授权时自动获取），或由管理员配置服务端环境变量`,
+          // 2026-10-31：文案修正——原「Refresh Token 无需手填，授权时自动获取」对
+          // GitHub OAuth App 不成立（其不签发 refresh token）；改为平台中性表述
+          `${provider.displayName} OAuth 未配置：请在下方表单填写 Client ID 与 Client Secret 并保存后重试（授权令牌由回调自动写入，无需手填），或由管理员配置服务端环境变量`,
           503,
         );
       }
