@@ -138,7 +138,6 @@ export {
   LlmResponseSchema,
   ACTION_RECEIPT_VERSION,
   isHighRiskWithoutReceipt,
-  generateReceiptHash,
 } from "./action-receipt"
 export type { ActionReceipt, ReceiptOutcome, LlmResponse } from "./action-receipt"
 

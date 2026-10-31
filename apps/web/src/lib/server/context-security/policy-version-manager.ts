@@ -205,10 +205,12 @@ export function isValidSemver(version: string): boolean {
 }
 
 /**
- * 比较两个 semver 版本号。
+ * 比较两个 semver 版本号（策略版本专用宽松比较：不做格式校验，
+ * 与 utils/semver 的 compareSemverLenient / kernel os-version 的严格版互不共用——
+ * 本文件仅排序策略版本号，输入受控。2026-11-01 R5 清偿改名消歧。）
  * @returns 正数表示 a > b，负数表示 a < b，0 表示相等
  */
-export function compareSemver(a: string, b: string): number {
+export function comparePolicySemver(a: string, b: string): number {
   const [aMajor, aMinor, aPatch] = a.split(".").map(Number);
   const [bMajor, bMinor, bPatch] = b.split(".").map(Number);
   if (aMajor !== bMajor) return aMajor - bMajor;

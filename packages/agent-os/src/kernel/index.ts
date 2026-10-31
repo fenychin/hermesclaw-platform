@@ -86,7 +86,7 @@ export { canTransition, computeCanaryMetrics, shouldPromoteCanary, DEFAULT_CANAR
 export type { CanaryMetrics, CanaryThresholds } from './harness/lifecycle'
 
 // Workflow Handler
-export { listWorkflows, getWorkflow, listWorkflowRuns, getWorkflowRun, cancelWorkflowRun } from './handlers/workflow-handler'
+export { listWorkflows, getWorkflow, listWorkflowRuns, getWorkflowRun } from './handlers/workflow-handler'
 export type { WorkflowHandlerDeps, WorkflowListInput, WorkflowGetInput, WorkflowRunListInput, WorkflowRunGetInput } from './handlers/workflow-handler'
 
 // Workspace Handler

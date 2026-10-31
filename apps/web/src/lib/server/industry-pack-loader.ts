@@ -29,7 +29,7 @@ import {
 import { createPackRuntimeContext, type PackRuntimeContext } from "@orrix/agent-os/kernel"
 import { Prisma } from "@/generated/prisma-v3/client"
 import type { IndustryPackInstallation } from "@/generated/prisma-v3/client"
-import { compareSemver, satisfiesSemver } from "./utils/semver"
+import { compareSemverLenient, satisfiesSemver } from "./utils/semver"
 import {
   isPackSchemaProvisionEnabled,
   provisionPackSchema,
@@ -531,7 +531,7 @@ async function installPackSerialized(
     }
 
     // 3. 校验 Harness Core Version 核心版本兼容性
-    if (manifest.minHarnessCoreVersion && compareSemver(sysVer, manifest.minHarnessCoreVersion) < 0) {
+    if (manifest.minHarnessCoreVersion && compareSemverLenient(sysVer, manifest.minHarnessCoreVersion) < 0) {
       throw new PackCoreVersionIncompatibleError(manifest.packId, sysVer, manifest.minHarnessCoreVersion)
     }
 

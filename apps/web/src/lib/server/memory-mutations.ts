@@ -54,7 +54,7 @@ export async function putMemory(id: string, ctxWorkspaceId: string, body: Memory
   return { id: updated.id, workspaceId: updated.workspaceId, projectId: updated.projectId, type: updated.type, content: updated.content, summary: updated.summary, source: updated.source, tags, version: updated.version, revisionCount, createdAt: updated.createdAt.toISOString(), updatedAt: updated.updatedAt.toISOString() }
 }
 
-export async function deleteMemory(id: string, ctxWorkspaceId: string, request: Request) {
+export async function archiveMemory(id: string, ctxWorkspaceId: string, request: Request) {
   const existing = await prisma.memory.findUnique({ where: { id } })
   if (!existing) throw new MemoryMutationError(404, "记忆不存在")
   if (existing.workspaceId !== ctxWorkspaceId) throw new MemoryMutationError(403, "无权访问此记忆")

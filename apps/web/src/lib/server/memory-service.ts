@@ -14,7 +14,7 @@ import { SKILL_DRAFT_VERSION, ApprovalTriggerReason } from "@orrix/agent-os/even
 import {
   createMemory as kernelCreateMemory,
   updateMemory as kernelUpdateMemory,
-  deleteMemory as kernelDeleteMemory,
+  archiveMemory as kernelDeleteMemory,
   searchMemory as kernelSearchMemory,
   recordAccess as kernelRecordAccess,
   memoryRead as kernelMemoryRead,
@@ -128,7 +128,7 @@ export class MemoryService {
    * P1-6 方案A: CRUD 下沉到 @hermesclaw/hermes-kernel,本层仅保留 audit 编排。
    *             kernel 返回被删除的 memory 对象(含 type/summary),apps/web 用于 writeAuditLog。
    */
-  static async deleteMemory(workspaceId: string, id: string, actor: string) {
+  static async archiveMemory(workspaceId: string, id: string, actor: string) {
     const deleted = await kernelDeleteMemory(prisma, workspaceId, id, actor)
 
     // 事务成功后自动追加审计日志留痕
@@ -141,7 +141,7 @@ export class MemoryService {
       riskLevel: "medium",
       workspaceId,
     }).catch((err: unknown) => {
-      console.error("[MemoryService] Failed to write audit log for deleteMemory:", err)
+      console.error("[MemoryService] Failed to write audit log for archiveMemory:", err)
     })
   }
 

@@ -107,23 +107,3 @@ export function isHighRiskWithoutReceipt(receipt: ActionReceipt | null | undefin
 }
 
 // 辅助函数：计算 receiptHash
-export function generateReceiptHash(receipt: {
-  receiptId: string;
-  taskId: string;
-  status: any;
-  executedAt: Date;
-}): string {
-  const dateStr = receipt.executedAt instanceof Date ? receipt.executedAt.toISOString() : String(receipt.executedAt);
-  const inputStr = `${receipt.receiptId}${receipt.taskId}${receipt.status}${dateStr}`;
-  try {
-    const cryptoModule = require("crypto");
-    return cryptoModule.createHash("sha256").update(inputStr).digest("hex");
-  } catch (e) {
-    let hash = 0;
-    for (let i = 0; i < inputStr.length; i++) {
-      hash = (hash << 5) - hash + inputStr.charCodeAt(i);
-      hash |= 0;
-    }
-    return Math.abs(hash).toString(16);
-  }
-}

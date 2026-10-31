@@ -112,14 +112,3 @@ export async function getWorkflowRun(
   return { ...run, createdAt: run.createdAt?.toISOString(), startedAt: run.startedAt?.toISOString(), completedAt: run.completedAt?.toISOString() };
 }
 
-export async function cancelWorkflowRun(
-  input: WorkflowRunGetInput,
-  deps: WorkflowHandlerDeps,
-): Promise<{ ok: boolean; message: string }> {
-  const p = deps.prisma;
-  const run = await p.workflowRun.findUnique({ where: { id: input.runId } });
-  if (!run || run.workspaceId !== input.workspaceId) return { ok: false, message: "运行记录不存在" };
-  if (run.status !== "running") return { ok: false, message: "只能取消运行中的工作流" };
-  await p.workflowRun.update({ where: { id: input.runId }, data: { status: "cancelled", completedAt: new Date() } });
-  return { ok: true, message: "已取消" };
-}

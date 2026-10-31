@@ -3,7 +3,7 @@ import { serializeMemory, successResponse, errorResponse } from "@/lib/api-utils
 import { actorFromSession } from "@/lib/server/audit"
 import { MemoryUpdateSchema, validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable, ForbiddenError, UnauthorizedError } from "@/lib/workspace"
-import { patchMemory, putMemory, deleteMemory, MemoryMutationError } from "@/lib/server/memory-mutations"
+import { patchMemory, putMemory, archiveMemory, MemoryMutationError } from "@/lib/server/memory-mutations"
 
 function handleErr(e: unknown): Response {
   if (e instanceof MemoryMutationError) return e.response ?? errorResponse(e.message, e.httpStatus)
@@ -46,6 +46,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params; const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role)
-    return successResponse(await deleteMemory(id, ctx.workspaceId, request))
+    return successResponse(await archiveMemory(id, ctx.workspaceId, request))
   } catch (e) { return handleErr(e) }
 }

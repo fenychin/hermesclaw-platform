@@ -225,7 +225,7 @@ describe("MemoryService 记忆版本化与 KCL 事务服务测试", () => {
     })
   })
 
-  describe("deleteMemory", () => {
+  describe("archiveMemory", () => {
     it("删除已存在且属于当前 workspace 的记忆时能够原子删除", async () => {
       const existing = {
         id: "mem-del-123",
@@ -235,7 +235,7 @@ describe("MemoryService 记忆版本化与 KCL 事务服务测试", () => {
       }
       mockMemoryFindUnique.mockResolvedValue(existing)
 
-      await MemoryService.deleteMemory("ws-test", "mem-del-123", "admin@hermesclaw.ai")
+      await MemoryService.archiveMemory("ws-test", "mem-del-123", "admin@hermesclaw.ai")
 
       expect(mockMemoryDelete).toHaveBeenCalledWith({
         where: { id: "mem-del-123" },
@@ -252,7 +252,7 @@ describe("MemoryService 记忆版本化与 KCL 事务服务测试", () => {
       mockMemoryFindUnique.mockResolvedValue(existing)
 
       await expect(
-        MemoryService.deleteMemory("ws-test", "mem-del-123", "admin@hermesclaw.ai")
+        MemoryService.archiveMemory("ws-test", "mem-del-123", "admin@hermesclaw.ai")
       ).rejects.toThrow("Unauthorized workspace access")
 
       expect(mockMemoryDelete).not.toHaveBeenCalled()
