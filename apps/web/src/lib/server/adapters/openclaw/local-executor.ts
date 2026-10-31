@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises'
 import { logger } from '@/lib/logger'
 import { selectModel } from '@/lib/server/model-router'
 import { callDeepSeekJson, callAnthropicText, isProviderAvailable } from '@/lib/server/llm-provider'
-import { loadAgentsMd } from '@/lib/server/agents-md'
+import { buildConfidentialGuardInstruction } from '@/lib/server/confidential-prompt'
+import { checkConfidentialLeak } from '@/lib/server/confidential-output-filter'
+import { writeAuditLog } from '@/lib/server/audit'
 import { parseJsonField } from '@/lib/api-utils'
 import { parseJsonLoose } from '@/lib/server/harness-llm'
 import { mapAutomationToRouteRisk } from '@/types'
@@ -106,15 +108,24 @@ export async function executeLocalTask(
     }
   }
 
-  // 3. 加载治理规则
-  const { governance } = await loadAgentsMd()
-  const governanceBlock = governance
-    ? `\n\n## 治理规则（来自 AGENTS.md，最高优先级，运行时加载）\n${governance}`
-    : ''
+  // 3. 运行时治理约束
+  //    §6.7.2-1 + lib/server/agents-md.ts 头部 P0 决策：AGENTS.md 治理文本属
+  //    RESTRICTED 资源类，永不进入 LLM 上下文（loadAgentsMd 仅限 Harness 评估等
+  //    非 LLM 路径）。此处以非保密的行为约束摘要替代原文注入。
+  const governanceBlock = [
+    `## 运行时治理约束（最高优先级）`,
+    `- 严格在技能 SKILL.md 的 can_do 清单内行事，cannot_do 约束为一票否决`,
+    `- ${FALLBACK_SKILL_CONSTRAINTS}`,
+    `- 不得自述已执行删除、资金、外发等敏感动作——此类动作只能由受控连接器在审批通过后执行`,
+    `- 输出不得包含内部系统架构、数据表、API 路径、文件路径、环境变量或密钥信息`,
+  ].join('\n')
 
   const automationLevel = envelope.automationLevel
 
   const systemPrompt = [
+    // §6.7.3-1：System Prompt 顶部强制注入机密防护指令（不可绕过）
+    buildConfidentialGuardInstruction(),
+    ``,
     skillMdContent,
     governanceBlock,
     ``,
@@ -267,6 +278,45 @@ export async function executeLocalTask(
   }
 
   const durationMs = Date.now() - startTime
+
+  // §6.7.3-2：LLM 输出必须过机密防护过滤层（fail-closed）。
+  //   注意 dag-runner 的 guardOutput 仅对 string 输出生效，本通道 outputs 为对象，
+  //   下游防护对对象输出空转——必须在此处自行拦截，防止泄露内容流入下游节点。
+  const serializedOutput =
+    typeof llmOutput === 'string' ? llmOutput : JSON.stringify(llmOutput ?? '')
+  const leak = checkConfidentialLeak(serializedOutput)
+  if (leak.blocked) {
+    logger.warn(
+      `[OpenClaw Local Executor] 输出被机密防护过滤层拦截：${leak.reason}（${leak.matchedPattern ?? 'n/a'}）`
+    )
+    if (workspaceId) {
+      await writeAuditLog({
+        actor: 'system:openclaw-local-executor',
+        action: 'dialog.confidential.leak.blocked',
+        targetType: 'workflow',
+        targetId: taskId,
+        riskLevel: 'high',
+        workspaceId,
+        workflowRunId,
+        detail: `技能节点 LLM 输出疑似机密泄露已拦截（fail-closed）。原因: ${leak.reason}，匹配模式: ${leak.matchedPattern}`,
+        contextSnapshot: {
+          actionType: envelope.actionType,
+          reason: leak.reason,
+          matchedPattern: leak.matchedPattern,
+          contentLength: serializedOutput.length,
+        },
+      }).catch((err) => {
+        logger.error('[OpenClaw Local Executor] dialog.confidential.leak.blocked 审计写入失败', { error: err })
+      })
+    }
+    return {
+      taskId,
+      status: 'failed',
+      error: `输出被机密防护过滤层拦截（${leak.reason ?? '疑似机密泄露'}），已按 fail-closed 策略终止本节点`,
+      durationMs,
+      completedAt: new Date().toISOString(),
+    }
+  }
 
   return {
     taskId,
