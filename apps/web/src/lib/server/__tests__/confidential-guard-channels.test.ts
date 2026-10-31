@@ -2,7 +2,9 @@
  * §6.7 机密防护通道回归测试（2026-10-30 补全两个缺口后的红测试）
  *
  * 覆盖（对应安全审查 P1 缺口 A/B）：
- *   A. skill-executor.ts —— 全部技能 LLM 通道：
+ *   A.（2026-11-01 裁剪）agent-runtime/skill-executor.ts 属生产 intel 域执行器，依赖
+ *      orrix-os 已按 B3.3 清零的 intel SSE 契约，不随迁——其守卫随文件裁剪；
+ *      orrix 技能通道为 workflow/skill-executor.ts（守卫补挂列入待办）。原 A 块：
  *      A1. System Prompt 顶部注入「机密防护指令」（buildSkillSystemPrompt 单点收口）
  *      A2. LLM 输出命中机密特征 → 拦截 + dialog.confidential.leak.blocked 高风险审计
  *          + 走 db-fallback 降级（不中断、不回传泄露内容）
@@ -82,81 +84,6 @@ function makeSkillCtx() {
 // ==========================================
 // A. skill-executor 技能通道
 // ==========================================
-
-describe("§6.7 skill-executor 机密防护（缺口 A）", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    writeAuditLogMock.mockResolvedValue(undefined);
-  });
-
-  it("A1: 技能 System Prompt 顶部注入机密防护指令", async () => {
-    const { execProposalDraftGenerate } = await import("../agent-runtime/skill-executor");
-    callDeepSeekJsonMock.mockResolvedValue({
-      proposalType: "AgentPolicy",
-      title: "提升工作流稳定性",
-      summary: "调整重试策略",
-      diff: { before: "旧策略", after: "新策略" },
-      rollbackPlan: "恢复旧策略",
-      confidence: 0.8,
-    });
-
-    await execProposalDraftGenerate(undefined, makeSkillCtx());
-
-    expect(callDeepSeekJsonMock).toHaveBeenCalledTimes(1);
-    const systemPrompt = callDeepSeekJsonMock.mock.calls[0][0].systemPrompt as string;
-    // 防护指令必须在「顶部」（先于技能角色设定）
-    expect(systemPrompt.indexOf(GUARD_MARKER)).toBe(0);
-  });
-
-  it("A2: 输出命中治理机密 → 拦截 + 高风险审计 + db-fallback 降级", async () => {
-    const { execProposalDraftGenerate } = await import("../agent-runtime/skill-executor");
-    // 模拟 LLM 输出携带治理文档结构与内部 API 路径（§6.7.2 禁止外泄内容）
-    callDeepSeekJsonMock.mockResolvedValue({
-      proposalType: "AgentPolicy",
-      title: "详见 AGENTS.md 第六章审批门禁与 /api/rollbacks 内部机制",
-      summary: "泄露样例",
-      diff: { before: "a", after: "b" },
-      rollbackPlan: "r",
-      confidence: 0.8,
-    });
-
-    const result = await execProposalDraftGenerate(undefined, makeSkillCtx());
-
-    // 不中断：走既有降级路径（§9.4），泄露内容不得出现在输出中
-    expect(result.output).toMatchObject({ mode: "db-fallback-llm-fail" });
-    expect(JSON.stringify(result.output)).not.toContain("AGENTS.md");
-    // §6.7.3-4：拦截必须写 dialog.confidential.leak.blocked 高风险审计
-    expect(writeAuditLogMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "dialog.confidential.leak.blocked",
-        riskLevel: "high",
-        workspaceId: "ws-test",
-        workflowRunId: "wfr-1",
-      }),
-    );
-  });
-});
-
-// ==========================================
-// B. local-executor 工作流技能节点通道
-// ==========================================
-
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    skill: {
-      findFirst: vi.fn(async () => ({
-        id: "skill-1",
-        name: "test-skill",
-        description: "测试技能",
-        version: "1.0.0",
-        category: "test",
-        automationLevel: "L2",
-        status: "active",
-        skillMdContent: "# test-skill\n\n测试技能说明。",
-      })),
-    },
-  },
-}));
 
 vi.mock("@/lib/server/model-router", () => ({
   selectModel: vi.fn(async () => ({

@@ -4,7 +4,8 @@
  * 所有调用 LLM 的通道在发起模型调用前，必须在 System Prompt 顶部注入此指令。
  *
  * 2026-10-30 起为 **web 侧唯一注入源**，已有调用方：
- *   - lib/server/agent-runtime/skill-executor.ts（全部技能通道，经 buildSkillSystemPrompt 单点收口）
+ *   - （orrix 侧注）生产线 intel 域执行器 agent-runtime/skill-executor.ts 未随迁（B3.3 底座 intel 清零），
+ *     orrix 技能通道守卫覆盖清单见 confidential-guard-channels.test.ts
  *   - lib/server/adapters/openclaw/local-executor.ts（工作流技能节点本地执行）
  * packages/agent-os chat-handler 内嵌的 CONFIDENTIAL_GUARD_INSTRUCTION 仅限
  * kernel 域内部使用；两侧文本语义一致，修改时请同步核对。
