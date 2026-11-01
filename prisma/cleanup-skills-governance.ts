@@ -51,10 +51,11 @@ const prisma = new PrismaClient({ adapter, log: ['error', 'warn'] })
 
 const EXECUTE = process.argv.includes('--execute')
 
-/** D 类：遗留中文演示技能精确名单（v1 种子时期产物，已被行业包技能取代） */
+/** D 类：遗留中文演示技能精确名单（v1 种子时期产物，已被行业包技能取代）
+ *  2026-11-01：移除「多语种翻译」——该技能由 backfill-legacy-skill-md.ts 回填了
+ *  完整 SKILL.md，转为维护中技能，不再属于待治理资产。 */
 const LEGACY_CN_SKILL_NAMES = [
   '报价生成',
-  '多语种翻译',
   '开发信写作',
   '客户画像构建',
   '询盘分析',

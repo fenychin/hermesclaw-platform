@@ -31,6 +31,8 @@ import {
   type VoteResult,
   type ParticipantModelMap,
 } from "@/lib/server/project-discussion-service"
+// 2026-11-01 P3-1 修复：蜂群子任务注入用户点名技能的 SKILL.md 执行规范
+import { resolveSlashSkills } from "@/lib/server/chat/chat-capability-service"
 
 // ─── 闸位常量 ────────────────────────────────────────────────────────────────
 export const SWARM_MAX_AGENTS = 4
@@ -453,6 +455,34 @@ async function executeChatSwarm(runId: string) {
     if (prev?.content) historyBlock = prev.content.slice(0, 1200)
   } catch { /* 跳过 */ }
 
+  // 用户点名技能（斜杠命令 / 「技能名」引号提及）→ 注入 SKILL.md 执行规范。
+  // 2026-11-01 P3-1 修复：此前技能名只作为任务文本透传，子智能体拿不到技能的
+  // 执行规范（术语/输出格式/红线），技能调用在蜂群路径空转。失败静默降级不阻断。
+  const SWARM_SKILL_GUIDE_MAX_CHARS = 1500
+  const SWARM_SKILL_GUIDE_MAX_COUNT = 3
+  let skillGuideBlock = ""
+  try {
+    const mounted = await resolveSlashSkills(run.workspaceId, run.topic)
+    if (mounted.length > 0) {
+      skillGuideBlock = mounted
+        .slice(0, SWARM_SKILL_GUIDE_MAX_COUNT)
+        .map(
+          (s) =>
+            `### ${s.name}\n${(s.skillMdContent?.trim() || s.description).slice(0, SWARM_SKILL_GUIDE_MAX_CHARS)}`,
+        )
+        .join("\n\n")
+      logger.info("[chat-swarm] 已注入点名技能执行规范", {
+        swarmId: run.swarmId,
+        skills: mounted.slice(0, SWARM_SKILL_GUIDE_MAX_COUNT).map((s) => s.name),
+      })
+    }
+  } catch (err) {
+    logger.warn("[chat-swarm] 点名技能解析失败（按无技能规范继续）", {
+      swarmId: run.swarmId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
   // ── Phase 1: Queen 分解 ──
   let queenFocus: Record<string, string> = {}
   try {
@@ -462,6 +492,7 @@ async function executeChatSwarm(runId: string) {
       systemPrompt: `你是蜂群「Queen 协调者」。请把用户问题分解为 2-4 个互不重叠的子任务，并为每个参与智能体分配一个专责子任务与视角。输出格式严格为多段：【智能体名】其子任务与专责视角（60-120 字）。不要输出其他任何内容。全程中文。`,
       userPrompt: [
         `【用户问题】\n${run.topic}`,
+        skillGuideBlock ? `【用户点名技能的执行规范（分解子任务时须参考其执行要求）】\n${skillGuideBlock}` : "",
         `【参与智能体】\n${agents.map((a) => `- ${a.name}（岗位：${a.role || "协作成员"}）`).join("\n")}`,
         historyBlock ? `【历史蜂群结论（既定前提，勿重复劳动）】\n${historyBlock.slice(0, 500)}` : "",
       ].filter(Boolean).join("\n\n"),
@@ -528,6 +559,7 @@ async function executeChatSwarm(runId: string) {
     const user = [
       historyBlock ? `【历史蜂群结论（可引用）】\n${historyBlock}` : "",
       `【用户问题】\n${run.topic}`,
+      skillGuideBlock ? `【用户点名技能的执行规范（子任务产出须严格遵循，含输出格式与红线）】\n${skillGuideBlock}` : "",
       queenFocus[agentId] ? `【你的子任务（Queen 指派）】\n${queenFocus[agentId]}` : `【你的子任务】按你的岗位视角处理用户问题中最相关的部分`,
     ].filter(Boolean).join("\n\n")
     try {
