@@ -153,6 +153,129 @@ function formatCount(n: number | null | undefined): string | null {
   return String(n)
 }
 
+/** ClawHub 公开仓库 API 根路径（clawhub.ai 同源数据），版本锁定 + 错误归一化（§12.6 范式） */
+const CLAWHUB_REPO_API = "https://clawhub.ai/api/v1"
+const CLAWHUB_REPO_TIMEOUT_MS = 15000
+
+/**
+ * ClawHub 公开 API 通用 GET（超时 + 错误归一化 + 5xx 单次重试）。
+ * 排名榜（/skills）与搜索（/search）共用：Gateway CLI 不可用（如 dev 环境未安装
+ * OpenClaw CLI，spawn ENOENT）时的直连降级通道。
+ * 上游偶发瞬时 500（实测 200/200/500 波动），单次退避重试消除大部分抖动。
+ */
+async function fetchClawhubApi<T>(path: string): Promise<T> {
+  const attempt = async (): Promise<T> => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), CLAWHUB_REPO_TIMEOUT_MS)
+    try {
+      const res = await fetch(`${CLAWHUB_REPO_API}${path}`, {
+        signal: controller.signal,
+        headers: { Accept: "application/json", "User-Agent": "orrix-plugin-market" },
+        cache: "no-store",
+      })
+      if (!res.ok) {
+        throw new Error(`ClawHub 仓库响应异常（HTTP ${res.status}）`)
+      }
+      return (await res.json()) as T
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  try {
+    return await attempt()
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    // 仅对上游 5xx 重试一次（超时/中止不重试，避免放大延迟）
+    if (!/HTTP 5\d\d/.test(msg)) throw err
+    await new Promise((r) => setTimeout(r, 800))
+    return attempt()
+  }
+}
+
+/**
+ * clawhub.ai /api/v1/search 单条结果（2026-11-01 实测字段）。
+ * 顶层字段与 CLI `skills search --json` 返回的 ClawhubRepoSearchResult 几乎同构，
+ * 个别字段（installs/categories/isSuspicious）仅在 native.skill.stats 内提供。
+ */
+interface ClawhubSearchApiItem {
+  slug?: string
+  displayName?: string
+  summary?: string
+  icon?: string | null
+  downloads?: number | null
+  installs?: number | null
+  score?: number | null
+  featured?: boolean
+  official?: boolean
+  ownerHandle?: string | null
+  owner?: { handle?: string; displayName?: string | null } | null
+  categories?: Array<string | { name?: string; slug?: string }> | null
+  updatedAt?: number | null
+  trust?: ClawhubRepoSearchResult["trust"]
+  isSuspicious?: boolean
+  canonicalUrl?: string | null
+  native?: {
+    owner?: { handle?: string; displayName?: string | null; official?: boolean } | null
+    skill?: {
+      slug?: string
+      summary?: string
+      categories?: Array<string | { name?: string; slug?: string }> | null
+      isSuspicious?: boolean
+      stats?: { downloads?: number; installs?: number; stars?: number } | null
+    } | null
+  } | null
+}
+
+/** 搜索 API 结果 → ClawhubRepoSearchResult（防御性映射：字段可能在顶层或 native 内） */
+function mapSearchApiItem(item: ClawhubSearchApiItem): ClawhubRepoSearchResult | null {
+  const slug = String(item.slug ?? item.native?.skill?.slug ?? "")
+  if (!slug) return null
+  const rawCategories = item.categories ?? item.native?.skill?.categories ?? null
+  return {
+    slug,
+    summary: item.summary ?? item.native?.skill?.summary ?? "",
+    icon: item.icon ?? null,
+    score: typeof item.score === "number" ? item.score : undefined,
+    downloads: item.downloads ?? item.native?.skill?.stats?.downloads ?? null,
+    installs: item.installs ?? item.native?.skill?.stats?.installs ?? null,
+    featured: item.featured === true,
+    official: item.official === true || item.native?.owner?.official === true,
+    categories: rawCategories,
+    updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : null,
+    owner: {
+      handle: item.owner?.handle ?? item.ownerHandle ?? item.native?.owner?.handle ?? undefined,
+      displayName:
+        item.owner?.displayName ?? item.native?.owner?.displayName ?? undefined,
+    },
+    trust: item.trust ?? null,
+    isSuspicious: item.isSuspicious === true || item.native?.skill?.isSuspicious === true,
+    canonicalUrl: item.canonicalUrl ?? null,
+  }
+}
+
+/**
+ * 直连 clawhub.ai 公开搜索 API（Gateway CLI 降级通道）。
+ * 与 CLI 搜索同源数据（clawhub.ai），结果保持上游排名序；按 slug 去重。
+ */
+async function searchClawhubViaHttp(
+  q: string,
+  limit: number
+): Promise<ClawhubRepoSearchResult[]> {
+  const json = await fetchClawhubApi<{ results?: ClawhubSearchApiItem[] }>(
+    `/search?q=${encodeURIComponent(q)}&limit=${limit}`
+  )
+  const raw = Array.isArray(json.results) ? json.results : []
+  const seen = new Set<string>()
+  const mapped: ClawhubRepoSearchResult[] = []
+  for (const item of raw) {
+    const r = mapSearchApiItem(item)
+    if (!r || seen.has(r.slug)) continue
+    seen.add(r.slug)
+    mapped.push(r)
+  }
+  return mapped
+}
+
 /**
  * ClawHub 外接仓库搜索（GET /api/plugins/clawhub/search?q=）。
  *
@@ -190,9 +313,17 @@ export async function handleClawhubRepoSearch(
       return true
     })
   } catch (error) {
+    // Gateway CLI 不可用（dev 环境未安装 OpenClaw CLI，spawn ENOENT 等）→
+    // 降级直连 clawhub.ai 公开搜索 API（与排名榜同源，§12.6 版本锁定 + 错误归一化）
     const reason = error instanceof Error ? error.message : String(error)
-    logger.warn(`[clawhub-market] 仓库搜索失败: ${reason}`)
-    return ApiResponse.error(`ClawHub 仓库搜索失败：${reason}`, 502)
+    logger.warn(`[clawhub-market] Gateway 搜索不可用，降级直连 clawhub.ai: ${reason}`)
+    try {
+      results = await searchClawhubViaHttp(q, limit)
+    } catch (httpError) {
+      const httpReason = httpError instanceof Error ? httpError.message : String(httpError)
+      logger.warn(`[clawhub-market] 仓库搜索失败（Gateway + 直连均不可用）: ${httpReason}`)
+      return ApiResponse.error(`ClawHub 仓库搜索失败：${httpReason}`, 502)
+    }
   }
 
   const plugins = results.map((r, index) => {
@@ -239,10 +370,7 @@ export async function handleClawhubRepoSearch(
   })
 }
 
-/** ClawHub 公开仓库 API（clawhub.ai/plugins 同源数据），版本锁定 + 错误归一化（§12.6 范式） */
-const CLAWHUB_REPO_API = "https://clawhub.ai/api/v1/skills"
-const CLAWHUB_REPO_TIMEOUT_MS = 15000
-
+/** clawhub.ai /api/v1/skills 排名榜单条结果 */
 interface ClawhubRepoApiItem {
   ownerHandle?: string
   slug?: string
@@ -278,21 +406,10 @@ export async function handleClawhubRepoList(
   const recordMap = new Map(records.map((r) => [r.name, r]))
 
   let items: ClawhubRepoApiItem[]
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), CLAWHUB_REPO_TIMEOUT_MS)
   try {
-    const res = await fetch(
-      `${CLAWHUB_REPO_API}?sort=${encodeURIComponent(sortKey)}&limit=${limit}`,
-      {
-        signal: controller.signal,
-        headers: { Accept: "application/json", "User-Agent": "orrix-plugin-market" },
-        cache: "no-store",
-      }
+    const json = await fetchClawhubApi<{ items?: ClawhubRepoApiItem[] }>(
+      `/skills?sort=${encodeURIComponent(sortKey)}&limit=${limit}`
     )
-    if (!res.ok) {
-      return ApiResponse.error(`ClawHub 仓库响应异常（HTTP ${res.status}）`, 502)
-    }
-    const json = (await res.json()) as { items?: ClawhubRepoApiItem[] }
     const raw = Array.isArray(json.items) ? json.items : []
     // 上游偶发返回重复 slug（前端以 slug 作为 React key 与安装入参），按首次出现去重保排名序
     const seenSlugs = new Set<string>()
@@ -306,8 +423,6 @@ export async function handleClawhubRepoList(
     const reason = error instanceof Error ? error.message : String(error)
     logger.warn(`[clawhub-market] ClawHub 仓库列表获取失败: ${reason}`)
     return ApiResponse.error(`ClawHub 仓库暂不可达：${reason}`, 502)
-  } finally {
-    clearTimeout(timer)
   }
 
   const plugins = items.map((item, index) => {

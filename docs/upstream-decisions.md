@@ -1135,3 +1135,29 @@
 - **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
 
 - **决策跟踪**：回归门禁 = connectors 全套 183/183 + chat-capability kind 推断 + mapping.yaml js-yaml 严格解析（修 whatsapp 重复键）+ dev 行实测（5 行 reg/envVars/url 全部生效）。
+
+## #036 | 2026-11-01 | 插件市场 ClawHub 通道无 CLI 降级（搜索/仓库直装 HTTP 直连 + 对话框挂载清单合并）
+
+- **触发需求**：用户要求「全面深度测试 /plugins 页面全部插件 + 每一个插件完美安装成功 + 对话框随时调用」。深度测试实测三处断链：① `/api/plugins/clawhub`（市场清单）与 `/api/plugins/clawhub/search`（仓库搜索）走 OpenClaw CLI spawn，dev/无 CLI 环境 `spawn ENOENT` 全量失败（搜索 502、清单 degraded 空态）；② 仓库直装 `installClawhubSkillFromRepo` 同样依赖 CLI，无 CLI 环境安装必然失败；③ 对话框「+」插件挂载菜单数据源 `/api/plugins/external` 仅含 external 插件，clawhub:* 安装记录无法在对话框挂载（仅能从「技能」菜单挂载），构成「已安装却挂不到」的体验断链。
+
+- **上游版本**：OpenClaw CLI 2026.6.11（未安装/不可达）；clawhub.ai 公开 API（`/api/v1/skills` 排名榜、`/api/v1/search` 搜索，实测字段与 CLI `skills search --json` 输出几乎同构）。
+
+- **审查结论**：UIRR 层 3（OpenClaw 上游接口）在无 CLI 环境不可用；层 5 命中 `handleClawhubRepoList` 既有直连范式（clawhub.ai + 15s 超时 + 错误归一化 + User-Agent 标识，§12.6 版本锁定范式）与外部插件适配器「技能型注入」口径（`buildSkillMd`：仅注入提示词能力说明，不建 connector）。上游无公开 SKILL.md 原文端点（`/api/v1/skills/{owner}/{slug}` 系列实测 404/500），CLI 降级无法获取全文，只能以搜索 API 元数据构建。
+
+- **兜底方案**：① `clawhub-market.ts` 抽出 `fetchClawhubApi` 共享 GET（超时 + 5xx 单次退避重试，上游实测 200/500 抖动），`handleClawhubRepoSearch` Gateway 失败后降级直连 `/api/v1/search`（`mapSearchApiItem` 防御性映射顶层/native.skill 双通道字段）；② `clawhub-sync.ts` 新增 `installClawhubSkillFromRepoViaHttp`——CLI 抛错时取搜索元数据 → isSuspicious 拦截（上游第一道安全初审）→ `buildRepoSkillMdFromMeta` 构建来源可溯 SKILL.md（frontmatter name=slug + 来源/详情页/「不虚构能力、不假装连接」行为约定）→ 复用 `upsertClawhubSkill` 统一物化路径（reviveInactive 语义零漂移）；③ `/api/plugins/external` 合并 clawhub:* active Skill（nameZh 文档层优先），对话框挂载清单单一数据源补全；④ 插件页重构为公开/个人两大分类（对齐技能板块 tab 范式）× 六大子分类（办公应用/实用工具/生产力/行业效率/内容创作/其他），页头增 ClawHub 仓库显眼入口，精选卡片增内联安装。
+
+- **退出条件**：环境装齐 OpenClaw CLI 后 CLI 主通道自动恢复优先（降级仅在 CLI 抛错时触发，无需回滚）；clawhub.ai 若提供公开原文端点，HTTP 降级应升级为拉取全文物化。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = clawhub-sync-install.test.ts 23→28 用例（新增 HTTP 降级 5 用例 [长期红线]：元数据物化 frontmatter name=slug / isSuspicious blocked / 未命中回退原始错误 / HTTP 失败回退 / 搜索降级请求断言）+ external-plugin 三套件 + chat-capability 全绿（121/121）；端到端实测：Notion MCP 安装→挂载→SKILL.md 注入→模型复述能力清单全链路通，ClawHub 仓库 @steipete/github、@steipete/notion 无 CLI 直装成功，搜索降级 18 条结果返回；tsc 0 错误。
+
+## #037 | 2026-11-01 | 本地 dev 市场与插件创建器（开发/校验/安装/试用/更新闭环）
+
+- **触发需求**：用户要求深度复刻 ZCode plugin-creator（实用工具 v0.1.1），在 ORRIX 平台实现等价能力——开发、校验 ORRIX 插件，完成本地 dev 市场安装、试用与更新。
+- **上游版本**：ZCode plugin-creator 0.1.1（能力参照物，非代码上游）；OpenClaw clawhub 通道（远端市场，同步入口已按治理 A 类退役）。
+- **审查结论**：UIRR 层 1-4 无候选（行业包 manifest 面向行业资产、OpenClaw「从 Runtime 同步」入口已退役、clawhub 为远端市场且无本地目录语义）；层 5 命中 `external-plugin-adapter` 安装真源口径（Skill EXTERNAL + category 前缀反查）、`createSkillRecord/updateSkillRecord/deleteSkillRecord` 守卫链与 `validateSkillMd` 校验器，全部复用。
+- **兜底方案**：🆕 自研三件套——① `plugins-dev/<id>/` 本地市场契约（plugin.json 清单 + SKILL.md，安装真源 `external:dev-<id>`）；② `dev-marketplace.ts`（列表/校验/安装更新/卸载/脚手架，版本对比产生可更新语义，更新保留 Agent 绑定）；③ `/api/plugins/dev-marketplace` 四路由（两阶段审计 + L2 门禁）+ `/plugins` 页「本地 dev 市场」分区 + 虚拟 id `dev:<pluginId>` 贯通挂载菜单/详情页/安装卸载（对齐 clawhub 分支 `clawhub:<name>` 惯例）。
+- **退出条件**：若未来引入远端插件注册表（如 ClawHub 官方 dev 通道），本地契约应映射为其子集后迁移；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+- **决策跟踪**：端到端实测五环节全通（脚手架生成 term-quickref 自检通过 → 校验 → 安装 → 对话挂载 SKILL.md 融合生效 → 0.1.0→0.2.0 可更新角标+更新+DB 版本验证 → 卸载软删回归）；审计五条全链（scaffold/install×2/update/uninstall）；tsc 0 错误；回归 83 用例全绿（chat-capability 33 + chat-swarm 16 + batch-bindings 6 + clawhub-sync-install 28）。

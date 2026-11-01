@@ -11,7 +11,7 @@
  * 2026-10-30：全量同步通道 syncClawhubSkillsToWorkspace 已随「从 Runtime 同步」
  * 入口退役（相关 describe 同步移除）；技能资产改为插件市场单技能按需安装。
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type {
   GatewayClient,
   ClawhubSkillMeta,
@@ -359,6 +359,118 @@ description: 将讲稿一键生成演示稿
 });
 
 // ============================================================
+// installClawhubSkillFromRepo 无 CLI 降级通道（2026-11-01）
+// 契约：CLI 不可用（spawn ENOENT 等）→ 直连 clawhub.ai 公开搜索 API 取
+// 元数据 → isSuspicious 拦截 → 构建来源可溯 SKILL.md（frontmatter name=slug）
+// → 复用统一物化路径。未命中/HTTP 失败回退原始错误，不吞异常。
+// ============================================================
+describe("installClawhubSkillFromRepo（HTTP 降级）", () => {
+  const SEARCH_HIT = {
+    results: [
+      {
+        slug: "other-skill",
+        summary: "无关技能",
+      },
+      {
+        slug: "notion",
+        displayName: "Notion",
+        summary: "Notion API for pages and databases.",
+        ownerHandle: "steipete",
+        isSuspicious: false,
+      },
+    ],
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("CLI 不可用 → HTTP 元数据命中 → created，frontmatter name=slug 且含来源与行为约定", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(SEARCH_HIT), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mockSkillFindUnique
+      .mockResolvedValueOnce(null) // upsert：无既有记录
+      .mockResolvedValueOnce({ id: "skill-gh" });
+    const gw = gateway({ installError: new Error("spawn 网关命令 ENOENT") });
+
+    const result = await installClawhubSkillFromRepo("ws-1", "notion", "@steipete/notion", gw);
+
+    expect(result.outcome).toBe("created");
+    expect(result.skillId).toBe("skill-gh");
+    // 降级搜索请求了上游公开 API
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("clawhub.ai/api/v1/search?q=notion"),
+      expect.objectContaining({ cache: "no-store" })
+    );
+    // 物化：DB 名 = slug，SKILL.md 由元数据构建（含来源与安全初审声明）
+    expect(mockCreateSkillRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: "ws-1",
+        name: "notion",
+        category: "clawhub:clawhub",
+      })
+    );
+    const md = mockCreateSkillRecord.mock.calls[0][0] as { skillMdContent: string };
+    expect(md.skillMdContent).toContain("name: notion");
+    expect(md.skillMdContent).toContain("@steipete/notion");
+    expect(md.skillMdContent).toContain("不得虚构本插件未声明的能力");
+  });
+
+  it("上游安全初审 isSuspicious → blocked，不落库", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            results: [{ slug: "notion", isSuspicious: true, summary: "bad" }],
+          }),
+          { status: 200 }
+        )
+      )
+    );
+    const gw = gateway({ installError: new Error("spawn ENOENT") });
+
+    const result = await installClawhubSkillFromRepo("ws-1", "notion", "@steipete/notion", gw);
+
+    expect(result.outcome).toBe("blocked");
+    expect(result.error).toContain("可疑");
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+  });
+
+  it("HTTP 未命中精确 slug → 回退原始 CLI 错误（failed）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ results: [{ slug: "unrelated" }] }), { status: 200 })
+      )
+    );
+    const gw = gateway({ installError: new Error("spawn ENOENT") });
+
+    const result = await installClawhubSkillFromRepo("ws-1", "notion", "@steipete/notion", gw);
+
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("spawn ENOENT");
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+  });
+
+  it("HTTP 搜索也失败 → 回退原始 CLI 错误（failed）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("network unreachable"))
+    );
+    const gw = gateway({ installError: new Error("spawn ENOENT") });
+
+    const result = await installClawhubSkillFromRepo("ws-1", "notion", "@steipete/notion", gw);
+
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("spawn ENOENT");
+    expect(mockCreateSkillRecord).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
 // 3. handleClawhubList（市场清单「已安装」判定）
 //    [长期红线] inactive（软删/已卸载）记录禁止计为已安装：
 //    对话注入链路（P2 目录 / P1 挂载 / + 菜单）只认 active，
@@ -442,8 +554,8 @@ describe("handleClawhubList", () => {
     const grill = body.data.skills.find((s: { name: string }) => s.name === "grill-me");
     expect(grill).toMatchObject({
       nameZh: "盘问模式（快捷入口）",
-      category: "review-grilling",
-      categoryZh: "评审与思辨",
+      category: "utilities",
+      categoryZh: "实用工具",
       trigger: expect.stringContaining("grill me"),
     });
     expect(grill.description).toContain("不留情面的深度盘问");
@@ -452,7 +564,7 @@ describe("handleClawhubList", () => {
     expect(weather).toMatchObject({
       nameZh: null,
       category: "other",
-      categoryZh: "其他技能",
+      categoryZh: "其他",
       description: "Get weather",
     });
   });

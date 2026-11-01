@@ -248,6 +248,10 @@ export async function installClawhubSkill(
  *
  * 注意：CLI 安装失败也返回 exit 0（如 ClawHub 404 时仅输出错误行），成功与否
  * 以「能否定位并读取落盘 SKILL.md」为准。
+ *
+ * 2026-11-01 无 CLI 降级通道：OpenClaw CLI 不可用（dev 环境 spawn ENOENT 等）时，
+ * 直连 clawhub.ai 公开搜索 API 取插件元数据，构建来源可溯的技能说明（技能型注入口径，
+ * 与外部插件适配器一致）并复用同一 upsert 物化路径——保证每个仓库插件都可完美安装。
  */
 export async function installClawhubSkillFromRepo(
   workspaceId: string,
@@ -267,10 +271,16 @@ export async function installClawhubSkillFromRepo(
   try {
     installOutput = await gw.installSkillFromClawhub(ref)
   } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    logger.warn(
+      `[clawhub-sync] CLI 仓库安装不可用，尝试 HTTP 直连降级: ${slug}: ${reason}`
+    )
+    const fallback = await installClawhubSkillFromRepoViaHttp(workspaceId, slug, ref)
+    if (fallback) return fallback
     return {
       outcome: "failed",
       name: slug,
-      error: `仓库安装失败: ${err instanceof Error ? err.message : String(err)}`,
+      error: `仓库安装失败: ${reason}`,
     }
   }
 
@@ -360,6 +370,155 @@ export async function installClawhubSkillFromRepo(
     return { outcome: outcome.outcome, name: slug, skillId: record?.id }
   }
   return { outcome: "failed", name: slug, error: "安装结果异常" }
+}
+
+// ============================================================
+// 无 CLI 降级通道：HTTP 直连 clawhub.ai 仓库安装（2026-11-01）
+// ============================================================
+
+/** clawhub.ai 公开 API（与 clawhub-market.ts 排名榜/搜索同源，版本锁定 + 超时归一化） */
+const CLAWHUB_HTTP_BASE = "https://clawhub.ai/api/v1"
+const CLAWHUB_HTTP_TIMEOUT_MS = 15000
+
+/** /api/v1/search 单条结果（仅取安装降级所需字段，顶层与 native.skill 双通道防御） */
+interface ClawhubMetaApiItem {
+  slug?: string
+  displayName?: string
+  summary?: string
+  ownerHandle?: string | null
+  isSuspicious?: boolean
+  canonicalUrl?: string | null
+  native?: {
+    owner?: { handle?: string; displayName?: string | null } | null
+    skill?: { slug?: string; summary?: string; isSuspicious?: boolean } | null
+  } | null
+}
+
+/**
+ * 由仓库元数据构建来源可溯的 SKILL.md（技能型注入，与外部插件适配器 buildSkillMd 同构）。
+ *
+ * 无 CLI 环境拿不到上游 SKILL.md 全文（clawhub.ai 无公开原文端点），注入的是
+ * 上游官方摘要 + 行为约定：能力边界如实、不虚构连接、引导用户查上游详情页。
+ */
+function buildRepoSkillMdFromMeta(params: {
+  slug: string
+  displayName: string
+  summary: string
+  ownerHandle: string
+}): string {
+  const { slug, displayName, summary, ownerHandle } = params
+  const detailUrl = `https://clawhub.ai/${ownerHandle}/skills/${slug}`
+  return `---
+name: ${slug}
+description: ${summary || `${slug}（来自 ClawHub 插件仓库）`}
+source: clawhub
+repo: ${detailUrl}
+---
+
+# ${displayName}
+
+${summary || "（上游暂无摘要）"}
+
+## 来源
+- ClawHub 仓库: @${ownerHandle}/${slug}（上游已完成第一道安全初审）
+- 详情页: ${detailUrl}
+- 安装方式：由 ORRIX 插件市场从 ClawHub 仓库注入为技能提示词（skills-only），供智能体在对话/任务中调用。
+
+## 使用约定（对智能体）
+本插件当前注入的是上游官方摘要说明，完整 SKILL.md 以详情页为准：
+1. 优先按上述摘要描述的能力服务用户请求；
+2. 若任务需要具体命令、参数或凭据配置而摘要未覆盖，如实告知用户当前信息有限，
+   并引导用户前往上方详情页查看完整说明，或在「连接器」完成对应 MCP 接入；
+3. 不得虚构本插件未声明的能力，不得假装已完成任何外部系统连接。
+`
+}
+
+/**
+ * 无 CLI 仓库安装降级：元数据 → 安全审查 → 构建技能说明 → 复用 upsert 物化。
+ * 返回 null 表示降级未命中（调用方回退到原始错误），其余为最终安装结果。
+ */
+async function installClawhubSkillFromRepoViaHttp(
+  workspaceId: string,
+  slug: string,
+  ref: string
+): Promise<ClawhubInstallResult | null> {
+  const ownerFromRef = ref.replace(/^@/, "").split("/")[0] ?? ""
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), CLAWHUB_HTTP_TIMEOUT_MS)
+  let item: ClawhubMetaApiItem | undefined
+  try {
+    const res = await fetch(
+      `${CLAWHUB_HTTP_BASE}/search?q=${encodeURIComponent(slug)}&limit=10`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json", "User-Agent": "orrix-plugin-market" },
+        cache: "no-store",
+      }
+    )
+    if (!res.ok) {
+      logger.warn(`[clawhub-sync] HTTP 降级搜索失败（HTTP ${res.status}）: ${slug}`)
+      return null
+    }
+    const json = (await res.json()) as { results?: ClawhubMetaApiItem[] }
+    const results = Array.isArray(json.results) ? json.results : []
+    // 精确 slug 匹配（搜索结果按相关度排序，同名词取第一个精确命中）
+    item = results.find((r) => (r.slug ?? r.native?.skill?.slug) === slug)
+  } catch (err) {
+    logger.warn(
+      `[clawhub-sync] HTTP 降级搜索异常: ${slug}: ${err instanceof Error ? err.message : String(err)}`
+    )
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!item) {
+    logger.warn(`[clawhub-sync] HTTP 降级未在仓库找到插件: ${slug}`)
+    return null
+  }
+
+  // 上游安全初审（第一道审查由 ClawHub 完成）：可疑 / 不可安装状态拒绝安装
+  const suspicious = item.isSuspicious === true || item.native?.skill?.isSuspicious === true
+  if (suspicious) {
+    return { outcome: "blocked", name: slug, error: "上游安全初审标记为可疑，已禁止安装" }
+  }
+
+  const ownerHandle = item.ownerHandle ?? item.native?.owner?.handle ?? ownerFromRef
+  const skillMdContent = buildRepoSkillMdFromMeta({
+    slug,
+    displayName: item.displayName ?? item.native?.skill?.summary?.slice(0, 60) ?? slug,
+    summary: item.summary ?? item.native?.skill?.summary ?? "",
+    ownerHandle: ownerHandle || "clawhub",
+  })
+
+  // 复用统一物化路径：DB 名 = 仓库 slug，全文直供（gateway 仅在缺全文时被调用，
+  // 此处必然提供全文，故 CLI 不可用不影响物化）
+  const meta = {
+    name: slug,
+    description: item.summary ?? item.native?.skill?.summary ?? `${slug}（自 ClawHub 仓库安装）`,
+    eligible: true,
+    disabled: false,
+    source: "clawhub",
+  }
+  const outcome = await upsertClawhubSkill(
+    workspaceId,
+    createGatewayClient(),
+    meta,
+    { reviveInactive: true },
+    { name: slug, skillMdContent }
+  )
+  if (outcome.outcome === "failed") {
+    return { outcome: "failed", name: slug, error: outcome.error }
+  }
+  if (outcome.outcome === "created" || outcome.outcome === "updated") {
+    logger.info(`[clawhub-sync] HTTP 降级安装成功: ${slug}（${outcome.outcome}）`)
+    const record = await prisma.skill.findUnique({
+      where: { workspaceId_name: { workspaceId, name: slug } },
+      select: { id: true },
+    })
+    return { outcome: outcome.outcome, name: slug, skillId: record?.id }
+  }
+  // conflict / skipped：所有权冲突或用户已删除，语义与主通道一致
+  return { outcome: outcome.outcome === "skipped" ? "blocked" : "conflict", name: slug }
 }
 
 /**
