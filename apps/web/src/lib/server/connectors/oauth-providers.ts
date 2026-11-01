@@ -207,9 +207,15 @@ const GOOGLE_PROVIDER: OAuthProvider = {
   displayName: "Gmail",
   isConfigured: isGoogleOAuthConfigured,
   getRedirectUri: getGoogleRedirectUri,
-  buildAuthorizeUrl: buildGoogleAuthorizeUrl,
-  async exchangeCodeForToken(code, redirectUri) {
-    const t: GoogleTokenInfo = await exchangeGoogleCodeForToken(code, redirectUri);
+  buildAuthorizeUrl: (params) =>
+    buildGoogleAuthorizeUrl({
+      redirectUri: params.redirectUri,
+      state: params.state,
+      scopes: params.scopes,
+      override: params.override,
+    }),
+  async exchangeCodeForToken(code, redirectUri, override) {
+    const t: GoogleTokenInfo = await exchangeGoogleCodeForToken(code, redirectUri, override);
     return {
       accessToken: t.accessToken,
       refreshToken: t.refreshToken,
@@ -227,9 +233,15 @@ const MICROSOFT_PROVIDER: OAuthProvider = {
   displayName: "Microsoft Graph",
   isConfigured: isMicrosoftOAuthConfigured,
   getRedirectUri: getMicrosoftRedirectUri,
-  buildAuthorizeUrl: buildMicrosoftAuthorizeUrl,
-  async exchangeCodeForToken(code, redirectUri) {
-    const t: MicrosoftTokenInfo = await exchangeMicrosoftCodeForToken(code, redirectUri);
+  buildAuthorizeUrl: (params) =>
+    buildMicrosoftAuthorizeUrl({
+      redirectUri: params.redirectUri,
+      state: params.state,
+      scopes: params.scopes,
+      override: params.override,
+    }),
+  async exchangeCodeForToken(code, redirectUri, override) {
+    const t: MicrosoftTokenInfo = await exchangeMicrosoftCodeForToken(code, redirectUri, override);
     return {
       accessToken: t.accessToken,
       refreshToken: t.refreshToken,
@@ -430,6 +442,10 @@ const CRED_OVERRIDE_KEYS: Record<string, { id: string; secret: string }> = {
   // 2026-10-31：补 github —— #027 泛化批次遗漏项；此前 github 一键授权仅认服务端 env，
   // 报错文案却引导用户填表单（死路）。补齐后表单路径与回调换 token 链路均可用。
   github: { id: "GITHUB_CLIENT_ID", secret: "GITHUB_CLIENT_SECRET" },
+  // 2026-11-01：补 gmail / outlook —— #031 执行器落地时未同步 override 通道（同 #033 github 型遗漏）；
+  //   注意模板表单历史键名（GMAIL_OAUTH_* / MS_GRAPH_*）与代码读取名（GOOGLE_OAUTH_* / MS_AUTH_*）曾错位，模板一并纠偏
+  gmail: { id: "GOOGLE_OAUTH_CLIENT_ID", secret: "GOOGLE_OAUTH_CLIENT_SECRET" },
+  outlook: { id: "MS_AUTH_CLIENT_ID", secret: "MS_AUTH_CLIENT_SECRET" },
 };
 
 /** ZOHO_DC 值 → accounts 端点（COM=国际版 / 其他或空=中国版 zoho.com.cn）。

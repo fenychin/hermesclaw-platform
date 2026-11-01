@@ -31,10 +31,18 @@ export interface GoogleOAuthConfig {
   scopes?: string;
 }
 
-/** 读取 Google OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据） */
-export function getGoogleOAuthConfig(): GoogleOAuthConfig | null {
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+/**
+ * 读取 Google OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据）。
+ * 凭据优先级（2026-11-01，#027/#033 范式对齐）：ConnectorSetup 用户级解密 override
+ * > 服务端 env（GOOGLE_OAUTH_CLIENT_ID/SECRET）——表单填写后无需管理员配 env 即可一键授权。
+ */
+export function getGoogleOAuthConfig(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): GoogleOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return {
     clientId,
@@ -61,8 +69,9 @@ export function buildGoogleAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getGoogleOAuthConfig();
+  const cfg = getGoogleOAuthConfig(params.override);
   if (!cfg) throw new Error("Google OAuth 未配置 GOOGLE_OAUTH_CLIENT_ID/GOOGLE_OAUTH_CLIENT_SECRET");
   const qs = new URLSearchParams({
     client_id: cfg.clientId,
@@ -88,8 +97,9 @@ export interface GoogleTokenInfo {
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<GoogleTokenInfo> {
-  const cfg = getGoogleOAuthConfig();
+  const cfg = getGoogleOAuthConfig(override);
   if (!cfg) throw new Error("Google OAuth 未配置 GOOGLE_OAUTH_CLIENT_ID/GOOGLE_OAUTH_CLIENT_SECRET");
   const resp = await fetch(GOOGLE_TOKEN_URL, {
     method: "POST",
@@ -134,8 +144,7 @@ export async function refreshGoogleAccessToken(
   refreshToken: string,
   override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> {
-  // 注意：getGoogleOAuthConfig 不接受 override（服务端 env 专用），此处直接解析
-  // 用户级 override > 服务端 env（与 refreshMicrosoftAccessToken 同款优先级）
+  // 用户级 override > 服务端 env（与 getGoogleOAuthConfig(override) 同款优先级）
   const clientId = override?.clientId?.trim() || process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
   const clientSecret = override?.clientSecret?.trim() || process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {

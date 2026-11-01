@@ -36,9 +36,17 @@ export interface MicrosoftOAuthConfig {
 }
 
 /** 读取 Microsoft OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据） */
-export function getMicrosoftOAuthConfig(): MicrosoftOAuthConfig | null {
-  const clientId = process.env.MS_AUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.MS_AUTH_CLIENT_SECRET?.trim();
+/**
+ * 读取 Microsoft OAuth 配置；未配置返回 null。凭据优先级（2026-11-01，#027/#033 范式）：
+ * ConnectorSetup 用户级解密 override > 服务端 env（MS_AUTH_CLIENT_ID/SECRET）。
+ */
+export function getMicrosoftOAuthConfig(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): MicrosoftOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.MS_AUTH_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.MS_AUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return {
     clientId,
@@ -66,8 +74,9 @@ export function buildMicrosoftAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getMicrosoftOAuthConfig();
+  const cfg = getMicrosoftOAuthConfig(params.override);
   if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
   const qs = new URLSearchParams({
     client_id: cfg.clientId,
@@ -92,8 +101,9 @@ export interface MicrosoftTokenInfo {
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<MicrosoftTokenInfo> {
-  const cfg = getMicrosoftOAuthConfig();
+  const cfg = getMicrosoftOAuthConfig(override);
   if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
   const resp = await fetch(MS_TOKEN_URL(cfg.tenantId ?? "common"), {
     method: "POST",

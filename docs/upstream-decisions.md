@@ -1102,3 +1102,19 @@
 - **决策人**：Workspace 管理员（2026-10-31 验收会话授权，A 方案 env 路径先行跑通后执行 B 收口）
 
 - **决策跟踪**：回归门禁 = github-oauth.test.ts 14→19 用例（override 优先级 / 仅 override 无 env / 空白回落 env / authorize URL 用 override client_id / 换 token 请求体用 override 凭据，新增 5 个 [长期红线]）+ connectors 全套 15 文件 174 用例回归；存量行表单字段经 ensureRealConnectorsSeeded 非首启刷新自动补齐（5 分钟 TTL，无需手工改库）；本改动已按 §12.10 登记 docs/spec/base-sync-log.md（A 类，生产 → ORRIX 待回迁）。
+
+## #034 | 2026-11-01 | Gmail / Outlook 一键授权 override 收口（#027 泛化批次遗漏第二批 + 表单键名错位修复）
+
+- **触发需求**：用户验收 Gmail 一键授权报「OAuth 未配置…请填表单」——与 #033 GitHub 同型遗漏（`CRED_OVERRIDE_KEYS` 无 gmail/outlook，发起与回调仅读服务端 env）。并发现更深的错位：Gmail 模板表单键为 `GMAIL_OAUTH_*` 而代码读取 `GOOGLE_OAUTH_*`、Outlook 模板为 `MS_GRAPH_*` 而代码读取 `MS_AUTH_*`——即使配 env 也因键名错位失效；Gmail 模板尚有 `GMAIL_OAUTH_REFRESH_TOKEN` required 字段构成「无 token 无法授权、授权才有 token」死循环（该键全仓无消费方）。
+
+- **上游版本**：同 #031；Google OAuth2（access_type=offline + prompt=consent → refresh_token）、Microsoft v2.0 端点（offline_access scope）。
+
+- **审查结论**：L5 命中 #027/#033 override 范式，本批为范式内收口。#031 落地五执行器时 gmail/outlook 的 override 通道未同步建立；模板键名错位系 smtp 借道时代的遗留（#031 执行器实际消费 ConnectorSetup 加密区的 accessToken/refreshToken，表单键仅为凭据录入容器）。
+
+- **兜底方案**：✅ 复用范式——① google-oauth/microsoft-oauth 两模块 getOAuthConfig 增可选 override 参（override > env），buildAuthorizeUrl/exchangeCodeForToken 透传（refreshXxxAccessToken 本已支持 override）；② CRED_OVERRIDE_KEYS 补 gmail（GOOGLE_OAUTH_CLIENT_ID/SECRET）与 outlook（MS_AUTH_CLIENT_ID/SECRET）+ 两适配层双链路接线；③ 模板表单键名纠偏对齐代码读取名、required 降为 false、移除 Gmail 死循环 Refresh Token 字段（TenandID 缺省 common）。
+
+- **退出条件**：上游 OpenClaw 提供原生 Gmail/Outlook 渠道 OAuth 装配可切换 Gateway 通道托管；Google/MS 若强制 PKCE 按 requiresPkce 扩展。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = google-oauth/microsoft-oauth 单测 +9 用例（5 个 [长期红线]：override 优先级/仅 override 可用/空白回落/authorize URL/换 token 请求体）+ 全套 40/40 绿；模板新字段经 ensureRealConnectorsSeeded 刷新存量行实测生效；tsc 0 错误；base-sync-log 已登记（A 类，ORRIX 待回迁）。

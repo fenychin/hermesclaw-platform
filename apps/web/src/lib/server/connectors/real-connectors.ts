@@ -280,9 +280,11 @@ const GMAIL: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
-      { key: "GMAIL_OAUTH_CLIENT_ID", label: "OAuth Client ID", required: true, placeholder: "xxxxx.apps.googleusercontent.com" },
-      { key: "GMAIL_OAUTH_CLIENT_SECRET", label: "OAuth Client Secret", required: true, placeholder: "GOCSPX-xxxxxxxxxxxxx" },
-      { key: "GMAIL_OAUTH_REFRESH_TOKEN", label: "Refresh Token（首次授权后获得）", required: true, placeholder: "1//xxxxxxxxxxxxx" },
+      // 2026-11-01 纠偏：键名对齐代码读取名（GOOGLE_OAUTH_*，原 GMAIL_OAUTH_* 错位致 env 路径失效）；
+      //   required=false（服务端 env 已配置时无需填写）；移除 Refresh Token 字段（回调自动写入加密区，
+      //   原字段 required=true 构成「无 token 无法授权、授权才有 token」死循环）
+      { key: "GOOGLE_OAUTH_CLIENT_ID", label: "Google OAuth Client ID（一键授权用，可选）", required: false, placeholder: "xxxxx.apps.googleusercontent.com" },
+      { key: "GOOGLE_OAUTH_CLIENT_SECRET", label: "Google OAuth Client Secret（一键授权用，可选）", required: false, placeholder: "GOCSPX-xxxxxxxxxxxxx" },
     ],
     applyUrl: "https://console.cloud.google.com/apis/credentials",
     docsUrl: "https://developers.google.com/gmail/api/auth/about-auth",
@@ -307,9 +309,10 @@ const OUTLOOK: RealConnectorDef = {
   credentialSource: {
     kind: "oauth2",
     envVars: [
-      { key: "MS_GRAPH_CLIENT_ID", label: "Azure AD Client ID", required: true, placeholder: "xxxxx-xxxx-xxxx" },
-      { key: "MS_GRAPH_CLIENT_SECRET", label: "Azure AD Client Secret", required: true, placeholder: "xxxxxxxxxxxxx" },
-      { key: "MS_GRAPH_TENANT_ID", label: "Azure AD Tenant ID", required: true, placeholder: "common 或具体租户 ID" },
+      // 2026-11-01 纠偏：键名对齐代码读取名（MS_AUTH_*，原 MS_GRAPH_* 错位）；TENANT_ID 缺省 common
+      { key: "MS_AUTH_CLIENT_ID", label: "Azure AD Client ID（一键授权用，可选）", required: false, placeholder: "xxxxx-xxxx-xxxx" },
+      { key: "MS_AUTH_CLIENT_SECRET", label: "Azure AD Client Secret（一键授权用，可选）", required: false, placeholder: "xxxxxxxxxxxxx" },
+      { key: "MS_AUTH_TENANT_ID", label: "Azure AD Tenant ID（可选，缺省 common）", required: false, placeholder: "common 或具体租户 ID" },
     ],
     applyUrl: "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
     docsUrl: "https://learn.microsoft.com/en-us/graph/auth-v2-user",
