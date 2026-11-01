@@ -392,3 +392,11 @@
 - 附带: orrix 底座预存在漂移收口（0003_growth_studio_models_restored，35 表）；连接器批次 + 25.10 批次 + 稳定性/安全修复全数前向移植
 - 验证（orrix 侧）: agent-os 1798/1798；tsc 6GB 堆 0 错；packs:e2e 双包绿（独立 scratch 库）；行业中性/底座独立/包边界/三域边界/品牌门禁全绿；web vitest 终态见 orrix 侧登记
 - 反查: orrix-os 合并提交与 tag 见该侧 Sync 2026-11-01 条目
+
+## Sync 2026-11-01 · 平台内部执行面出清连接器控制台（Edge Chat/Gateway internal 标记，方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（用户验收反馈：内部执行面不应以可配置连接器形态出现在用户端）
+- 改动: ① RealConnectorDef 增 `internal?: boolean`（平台内部执行面标记）；② conn-real-openclaw-chat / conn-real-openclaw-gateway 两 defs 打标（网关地址/密钥属部署级 OPENCLAW_GATEWAY_* env 配置，Chat Executor 零用户凭据）；③ buildConnectorConfigFromDef 透传 internal 入 config JSON（种子刷新自动落存量行）；④ /api/brain/connectors 响应过滤 internal 行 + 「从模板创建」列表隐藏 internal 模板
+- 边界: DB 行保留——chat-capability-service / channel-bridge / connector-registry 等运行时按 id/registryType 消费不受影响；/api/connectors（绑定面）不过滤（Agent 绑定内部通道仍可见）
+- 验证: tsc 0；connectors + chat-capability 套件 183/183；实测控制台 22 行/11 模板均不含 Edge 内部面
+- 回滚: revert 本提交（config.internal 过滤为纯展示层）

@@ -280,12 +280,20 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       };
     });
 
-    const grouped = groupBy(formatted, (c) => c.category || "other");
+    // 2026-11-01：平台内部执行面（config.internal=true，Edge Chat/Gateway 等底座自有
+    // I/O 通道）不出现在连接器控制台——它们不是用户可配置的外部集成，网关地址/密钥属
+    // 部署级 env 配置；DB 行保留，chat-capability/channel-bridge 等运行时消费不受影响。
+    // 「从模板创建」下拉同步隐藏（internal 模板不应被用户重建为可配置行）。
+    const userVisible = formatted.filter(
+      (c) => (c as { config?: Record<string, unknown> | null }).config?.internal !== true,
+    );
+
+    const grouped = groupBy(userVisible, (c) => c.category || "other");
 
     // 2026-10-05：模板摘要 —— 供「新建 → 从模板创建」下拉使用（§8.2：brain 页面数据
     // 统一走 api/brain/* 管道，不另开接口）。含全部 REAL_CONNECTORS（含用户已删除、
     // 需要重建的模板）。
-    const templates = REAL_CONNECTORS.map((c) => ({
+    const templates = REAL_CONNECTORS.filter((c) => !c.internal).map((c) => ({
       id: c.id,
       name: c.name,
       category: c.category,
@@ -297,10 +305,10 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     }));
 
     return ApiResponse.ok({
-      connectors: formatted,
+      connectors: userVisible,
       grouped,
       templates,
-      totalCount: formatted.length,
+      totalCount: userVisible.length,
     });
   } catch (error) {
     return ApiResponse.apiError(

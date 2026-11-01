@@ -84,6 +84,10 @@ export interface RealConnectorDef {
   category: ConnectorCategory
   /** 来源：builtin = 系统内置；custom = 用户自建 */
   source: ConnectorSource
+  /** 平台内部执行面（2026-11-01）：true = 底座自有 I/O 通道（Edge Chat/Gateway 等），
+   *  非用户可配置的外部集成——不出现在连接器控制台与「从模板创建」列表，
+   *  DB 行保留（chat-capability/channel-bridge 等运行时按 id/registryType 消费不受影响） */
+  internal?: boolean
   /** 认证类型 */
   authType: "none" | "apikey" | "oauth2" | "basic" | "webhook-secret" | "smtp"
   /** 权限范围 */
@@ -185,6 +189,8 @@ const HTTP_WEBHOOK: RealConnectorDef = {
 
 const OPENCLAW_GATEWAY: RealConnectorDef = {
   id: "conn-real-openclaw-gateway",
+  // 平台内部执行面：网关地址/密钥属部署级配置（OPENCLAW_GATEWAY_* env），非用户可配置集成
+  internal: true,
   // 品牌治理：id/registryType 为技术标识保持不变；name/description/applyHint 为用户可见面，
   // 统一 ORRIX Edge 品牌（apps/web/src/lib/branding.ts），禁止出现上游品牌词
   name: "ORRIX Edge Gateway",
@@ -241,6 +247,8 @@ const GITHUB: RealConnectorDef = {
 
 const OPENCLAW_CHAT: RealConnectorDef = {
   id: "conn-real-openclaw-chat",
+  // 平台内部执行面：对话内 URL 抓取/搜索/深度研究/Cron 的底座自有通道，零用户凭据
+  internal: true,
   name: "ORRIX Edge Chat Executor",
   iconEmoji: "💬",
   description: "Chat 外部 I/O 边界：URL 抓取 / DuckDuckGo 搜索 / 深度研究 / Cron 调度的统一执行入口。",
@@ -575,6 +583,8 @@ export function buildConnectorConfigFromDef(
     // 2026-10-06：透传免认证探针端点；未声明（如 SMTP 等不适用 HTTP ping 的连接器）
     // 保持 null，自检路由对该情况判 skip 而非 fail（与 health 路由 unconfigured 语义对齐）
     healthCheckUrl: c.healthCheckUrl ?? null,
+    // 平台内部执行面标记（连接器控制台按此过滤；null 序列化后不占 JSON 键）
+    internal: c.internal ?? null,
   }
 }
 
