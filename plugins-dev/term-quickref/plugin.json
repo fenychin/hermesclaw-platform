@@ -1,0 +1,14 @@
+{
+  "id": "term-quickref",
+  "name": "外贸术语速查",
+  "description": "快速查询 Incoterms 2020 贸易术语（FOB/CIF/DAP/DDP 等）的买卖双方责任划分与常用场景。",
+  "version": "0.1.0",
+  "category": "实用工具",
+  "icon": "📖",
+  "author": "dev-e2e",
+  "capabilities": [
+    "按术语名查询买卖双方责任划分",
+    "给出适用场景与风险提示",
+    "支持中英术语对照"
+  ]
+}

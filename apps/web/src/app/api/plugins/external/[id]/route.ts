@@ -16,18 +16,58 @@ import {
   uninstallExternalPlugin,
   classifyPluginTrust,
 } from "@/lib/server/external-plugin-adapter";
+import { getDevPluginDetail, uninstallDevPlugin } from "@/lib/server/dev-marketplace";
 
 /** 从 ctx 或 URL 解析动态路由 id（withRBAC 包装下 params 可能是 Promise） */
 async function resolveId(request: Request, ctx: WorkspaceContext): Promise<string> {
   const params = (ctx as unknown as { params?: Promise<{ id: string }> | { id: string } }).params;
   const resolved = params instanceof Promise ? await params : params;
-  return resolved?.id ?? new URL(request.url).pathname.split("/").filter(Boolean).pop() ?? "";
+  const raw = resolved?.id ?? new URL(request.url).pathname.split("/").filter(Boolean).pop() ?? "";
+  // Next 动态路由参数保留 URL 编码（如 dev%3Aplugin-creator），统一解码后匹配
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export const GET = withRBAC(
   async (request: Request, ctx: WorkspaceContext) => {
     try {
       const id = await resolveId(request, ctx);
+      // dev: 前缀 → 本地 dev 市场插件详情（虚拟 id 与列表路由 dev:<pluginId> 对齐）
+      if (id.startsWith("dev:")) {
+        const detail = await getDevPluginDetail(ctx.workspaceId, id.slice(4));
+        if (!detail) return ApiResponse.error(`dev 插件不存在: ${id}`, 404);
+        return ApiResponse.ok({
+          plugin: {
+            id: detail.id,
+            name: detail.manifest.name,
+            description: detail.manifest.description,
+            introZh: detail.manifest.description,
+            capabilities: detail.manifest.capabilities,
+            repo: detail.sourceDir,
+            repoUrl: "",
+            stars: 0,
+            category: detail.manifest.category,
+            tags: [detail.manifest.category],
+            icon: detail.manifest.icon,
+            installed: detail.installed,
+            skillId: detail.skillId,
+            version: detail.manifest.version,
+            author: detail.manifest.author,
+            sourceDir: detail.sourceDir,
+            upgradable: detail.upgradable,
+            installedVersion: detail.installedVersion,
+            trust: {
+              trust: "trusted" as const,
+              curated: true,
+              label: "本地 dev 市场",
+              hint: "该插件来自仓库本地 dev 市场（plugins-dev/），安装前已通过清单与 SKILL.md 一致性校验。",
+            },
+          },
+        });
+      }
       const plugin = await getExternalPlugin(id);
       if (!plugin) return ApiResponse.error(`外部插件不存在: ${id}`, 404);
       const { installed, skillId } = await isExternalInstalled(id, ctx.workspaceId);
@@ -46,6 +86,29 @@ export const DELETE = withRBAC(
     const actor = await actorFromSession();
     try {
       const id = await resolveId(request, ctx);
+      // dev: 前缀 → 走本地 dev 市场卸载（软删，守卫同款）
+      if (id.startsWith("dev:")) {
+        const devId = id.slice(4);
+        const detail = await getDevPluginDetail(ctx.workspaceId, devId);
+        if (!detail) return ApiResponse.error(`dev 插件不存在: ${id}`, 404);
+        const auditEntry = await createAuditEntry({
+          actor,
+          action: "plugin.dev.uninstall",
+          targetType: "skill",
+          targetId: devId,
+          detail: `卸载 dev 市场插件: ${detail.manifest.name}`,
+          riskLevel: "low",
+          workspaceId: ctx.workspaceId,
+          triggeredBy: "user",
+        });
+        const devResult = await uninstallDevPlugin(devId, ctx.workspaceId);
+        await updateAuditEntry({
+          auditId: auditEntry.auditId,
+          status: "success",
+          detail: `dev 插件已卸载: ${detail.manifest.name}`,
+        });
+        return ApiResponse.ok(devResult);
+      }
       const plugin = await getExternalPlugin(id);
       if (!plugin) return ApiResponse.error(`外部插件不存在: ${id}`, 404);
 

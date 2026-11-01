@@ -6,11 +6,15 @@
 import { ApiResponse } from "@/lib/server/api-response";
 import { withRBAC } from "@/lib/server/api-handler";
 import type { WorkspaceContext } from "@/lib/workspace";
+import { prisma } from "@/lib/prisma";
 import {
   listExternalPlugins,
   listInstalledExternal,
   classifyPluginTrust,
 } from "@/lib/server/external-plugin-adapter";
+import { listDevMarketplace } from "@/lib/server/dev-marketplace";
+import CLAWHUB_SKILL_META from "@/data/clawhub-skill-meta";
+import { CLAWHUB_CATEGORY_PREFIX } from "@/lib/server/clawhub-sync";
 
 /** 社区插件（gh-*）无精选中文介绍，从 pluginId 派生一个可读名称用于菜单展示 */
 function prettyCommunityName(pluginId: string): string {
@@ -41,7 +45,10 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
 
     // 社区插件（GitHub 直通安装，pluginId=gh-*，不在精选清单）→ 合并进列表供对话框挂载
     // 无精选中文介绍，名称由 pluginId 派生，未经人工安全核验（trust=community）
-    const communityInstalled = installed.filter((i) => !curatedIds.has(i.pluginId));
+    // 2026-11-01：dev- 前缀（本地 dev 市场）不落入社区分支 —— 单独走下方 dev 分支
+    const communityInstalled = installed.filter(
+      (i) => !curatedIds.has(i.pluginId) && !i.pluginId.startsWith("dev-")
+    );
     const communityList = await Promise.all(
       communityInstalled.map(async (m) => ({
         id: m.pluginId,
@@ -59,9 +66,68 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
       }))
     );
 
+    // ClawHub 插件市场安装的插件（category=clawhub:*，active）合并进列表：
+    // 对话框「插件」挂载菜单以本路由为唯一数据源，缺失会导致 ClawHub 插件
+    // 无法在对话中勾选挂载（挂载注入按 skillId 查 Skill 表，与来源无关）。
+    const clawhubInstalled = await prisma.skill.findMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        category: { startsWith: CLAWHUB_CATEGORY_PREFIX },
+        status: "active",
+      },
+      select: { id: true, name: true, description: true },
+      take: 100,
+    });
+    const clawhubList = clawhubInstalled.map((s) => ({
+      id: `clawhub:${s.name}`,
+      name: CLAWHUB_SKILL_META[s.name]?.nameZh ?? s.name,
+      description: s.description,
+      repo: "clawhub.ai",
+      repoUrl: "",
+      stars: 0,
+      category: "clawhub",
+      tags: ["clawhub"],
+      icon: "🧩",
+      installed: true,
+      skillId: s.id,
+      trust: {
+        trust: "trusted",
+        curated: true,
+        label: "ClawHub 插件",
+        hint: "该插件来自 ClawHub 插件仓库，上游已完成第一道安全初审。",
+      },
+    }));
+
+    // 本地 dev 市场插件（category=external:dev-*，active）合并进列表：
+    // 对话框「插件」挂载菜单以本路由为唯一数据源。虚拟 id = dev:<pluginId>
+    // （与 clawhub 分支的 clawhub:<name> 同款前缀惯例），trust=trusted ——
+    // 本地仓库源，安装前已通过清单与 SKILL.md 一致性校验。
+    const devEntries = await listDevMarketplace(ctx.workspaceId);
+    const devList = devEntries
+      .filter((e) => e.installed)
+      .map((e) => ({
+        id: `dev:${e.manifest.id}`,
+        name: e.manifest.name,
+        description: e.manifest.description,
+        repo: `plugins-dev/${e.manifest.id}`,
+        repoUrl: "",
+        stars: 0,
+        category: e.manifest.category,
+        tags: [e.manifest.category],
+        icon: e.manifest.icon,
+        installed: true,
+        skillId: e.skillId,
+        trust: {
+          trust: "trusted" as const,
+          curated: true,
+          label: "本地 dev 市场",
+          hint: "该插件来自仓库本地 dev 市场（plugins-dev/），安装前已通过清单与 SKILL.md 一致性校验。",
+        },
+      }));
+
     return ApiResponse.ok({
-      plugins: [...curatedList, ...communityList],
-      installedCount: installed.length,
+      plugins: [...curatedList, ...communityList, ...clawhubList, ...devList],
+      installedCount: installed.length + clawhubInstalled.length,
     });
   } catch (error) {
     return ApiResponse.error(error instanceof Error ? error.message : "未知错误", 500);

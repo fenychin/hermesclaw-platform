@@ -43,6 +43,12 @@ interface PluginDetail {
   icon: string;
   installed: boolean;
   skillId: string | null;
+  /** 本地 dev 市场插件附加字段（dev:<id> 详情返回） */
+  version?: string;
+  author?: string;
+  sourceDir?: string;
+  upgradable?: boolean;
+  installedVersion?: string | null;
   mcpSetup?: PluginMcpSetup;
   trust?: {
     trust: "trusted" | "community";
@@ -249,10 +255,17 @@ export default function ExternalPluginDetailPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-foreground font-bold text-xl leading-tight">{plugin.name}</h1>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-2 py-0.5 text-xs font-semibold text-warning">
-                    <Star className="size-3 fill-current" />
-                    {formatStars(plugin.stars)}
-                  </span>
+                  {plugin.stars > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-2 py-0.5 text-xs font-semibold text-warning">
+                      <Star className="size-3 fill-current" />
+                      {formatStars(plugin.stars)}
+                    </span>
+                  )}
+                  {plugin.version && (
+                    <span className="inline-flex items-center rounded-md bg-muted/40 border border-border/40 px-2 py-0.5 text-xs font-mono text-muted-foreground">
+                      v{plugin.version}
+                    </span>
+                  )}
                   {plugin.trust?.trust === "community" ? (
                     <span
                       className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-2 py-0.5 text-xs font-semibold text-muted-foreground"
@@ -273,7 +286,7 @@ export default function ExternalPluginDetailPage() {
                   {plugin.installed && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-2 py-0.5 text-xs font-semibold text-success">
                       <CheckCircle2 className="size-3" />
-                      已安装
+                      已安装{plugin.installedVersion ? ` v${plugin.installedVersion}` : ""}
                     </span>
                   )}
                 </div>
@@ -281,15 +294,22 @@ export default function ExternalPluginDetailPage() {
                   <span className="inline-flex items-center rounded-md bg-brand/5 border border-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">
                     {CATEGORY_LABELS[plugin.category] || plugin.category}
                   </span>
-                  <a
-                    href={plugin.repoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-brand transition-colors font-mono"
-                  >
-                    <ExternalLink className="size-3" />
-                    {plugin.repo}
-                  </a>
+                  {plugin.repoUrl ? (
+                    <a
+                      href={plugin.repoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-brand transition-colors font-mono"
+                    >
+                      <ExternalLink className="size-3" />
+                      {plugin.repo}
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground font-mono">
+                      <Package className="size-3" />
+                      {plugin.repo}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -323,6 +343,15 @@ export default function ExternalPluginDetailPage() {
           <p className="text-muted-foreground text-sm leading-relaxed border-t border-border/50 pt-4">
             {plugin.description}
           </p>
+
+          {plugin.upgradable && (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2.5 text-xs text-warning">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">
+                本地源已有新版本 v{plugin.version}（当前已安装 v{plugin.installedVersion}）。回到「插件市场 → 本地 dev 市场」点击「更新」，或直接点击上方「安装」按钮完成升级（保留智能体绑定）。
+              </span>
+            </div>
+          )}
 
           {plugin.trust?.trust === "community" && plugin.trust.hint && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2.5 text-xs text-warning">
