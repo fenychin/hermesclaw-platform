@@ -66,15 +66,40 @@ const BULK_EMAIL_THRESHOLD = 10;
  *
  * 仅做「候选提取」（纯函数、零 DB），真实技能名由调用方回查 Skill 表确认：
  *   - 支持 `/ft-inquiry-grading`、`／ft-inquiry-grading`（中文全角斜杠）
+ *   - 2026-11-01：放开中文字符（\u4e00-\u9fff），支持 `/多语种翻译` 等中文技能名
+ *     直接命中（此前 ASCII-only 导致中文名技能的斜杠命令永远无法解析）
  *   - 排除 URL/路径场景（`https://...`、`/api/...`）交由 DB 回查自然过滤
  *   - 去重、转小写、最多 5 个
  */
 export function extractSlashSkillNames(text: string): string[] {
   if (!text) return [];
-  const re = /(?:^|[\s，。；;、：:,])[/／]([a-z0-9][a-z0-9-]{0,63})(?=$|[\s，。；;、：:,])/gi;
+  const re =
+    /(?:^|[\s，。；;、：:,])[/／]([\w\u4e00-\u9fff][\w\u4e00-\u9fff-]{0,63})(?=$|[\s，。；;、：:,])/gi;
   const names: string[] = [];
   for (const match of text.matchAll(re)) {
     const name = match[1]?.toLowerCase();
+    if (!name) continue;
+    if (!names.includes(name)) names.push(name);
+    if (names.length >= MAX_SLASH_SKILLS) break;
+  }
+  return names;
+}
+
+/**
+ * 从用户消息中提取「引号提及」的技能名（2026-11-01 新增）。
+ *
+ * 背景：用户常以「使用「询盘深度分析」技能分析…」的方式点名技能（非斜杠命令）。
+ * 此前该写法只把技能名当作普通文本传给模型，SKILL.md 全文从未进入 prompt ——
+ * 蜂群/直答路径均无法获得技能执行规范。
+ * 现将 CJK 直角引号「」内的候选名并入斜杠解析回查，回查命中才挂载（引号内
+ * 普通短语不命中任何技能名，零误挂载风险），单轮上限与斜杠命令共享。
+ */
+export function extractQuotedSkillNames(text: string): string[] {
+  if (!text) return [];
+  const re = /「([^「」\n]{1,30})」/g;
+  const names: string[] = [];
+  for (const match of text.matchAll(re)) {
+    const name = match[1]?.trim();
     if (!name) continue;
     if (!names.includes(name)) names.push(name);
     if (names.length >= MAX_SLASH_SKILLS) break;
@@ -96,14 +121,16 @@ export interface ResolvedSlashSkill {
  *   - 目录/命令名：`ft-inquiry-grading`（用户输入 /ft-inquiry-grading）
  *   - frontmatter name / DB Skill.name：`inquiry-grading`
  *   - Skill.id 尾段：`skill-ft-inquiry-grading`
- * 这里统一去掉 `ft-` / `skill-` 前缀并小写，作为匹配键。
+ * 这里统一去掉 `skill-` / `ft-` / `dev-` 前缀并小写，作为匹配键。
+ * （dev- 前缀：本地 dev 市场安装的插件技能名 dev-<pluginId>，2026-11-01）
  */
 function canonicalSkillName(name: string): string {
   return name
     .toLowerCase()
     .trim()
     .replace(/^skill-/, "")
-    .replace(/^ft-/, "");
+    .replace(/^ft-/, "")
+    .replace(/^dev-/, "")
 }
 
 /**
@@ -119,7 +146,10 @@ export async function resolveSlashSkills(
   workspaceId: string,
   text: string,
 ): Promise<ResolvedSlashSkill[]> {
-  const names = extractSlashSkillNames(text);
+  // 斜杠命令 + 「引号提及」两类候选合并回查（去重，共享单轮上限）
+  const names = [
+    ...new Set([...extractSlashSkillNames(text), ...extractQuotedSkillNames(text)]),
+  ];
   if (names.length === 0) return [];
   try {
     // 第一步只取轻量字段建立别名索引（避免每轮对话把全部 SKILL.md 读进内存）；

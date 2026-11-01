@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   extractSlashSkillNames,
+  extractQuotedSkillNames,
   buildConnectorActions,
   canInvokeConnector,
   inferConnectorKind,
@@ -57,6 +58,44 @@ describe("extractSlashSkillNames", () => {
   it("最多返回 5 个候选（单轮自动加载上限）", () => {
     const text = ["/a-skill", "/b-skill", "/c-skill", "/d-skill", "/e-skill", "/f-skill"].join(" ");
     expect(extractSlashSkillNames(text)).toHaveLength(5);
+  });
+
+  it("2026-11-01：支持中文技能名斜杠命令（/多语种翻译）", () => {
+    expect(extractSlashSkillNames("/多语种翻译 把这句话译成日语")).toEqual([
+      "多语种翻译",
+    ]);
+  });
+
+  it("中文技能名与英文技能名可混合提取", () => {
+    expect(
+      extractSlashSkillNames("/多语种翻译 和 /ft-quote-generator"),
+    ).toEqual(["多语种翻译", "ft-quote-generator"]);
+  });
+});
+
+describe("extractQuotedSkillNames", () => {
+  it("提取「」直角引号内的技能名", () => {
+    expect(extractQuotedSkillNames("请使用「询盘深度分析」技能分析这条询盘")).toEqual([
+      "询盘深度分析",
+    ]);
+  });
+
+  it("支持多个引号提及并去重", () => {
+    expect(
+      extractQuotedSkillNames("先「询盘深度分析」，再「询盘深度分析」，最后「报价策略生成」"),
+    ).toEqual(["询盘深度分析", "报价策略生成"]);
+  });
+
+  it("空内容引号被过滤", () => {
+    expect(extractQuotedSkillNames("「」「  」")).toEqual([]);
+  });
+
+  it("无引号返回空数组", () => {
+    expect(extractQuotedSkillNames("普通对话没有引号")).toEqual([]);
+  });
+
+  it("超长引号内容（>30 字符）不作为候选", () => {
+    expect(extractQuotedSkillNames(`「${"长".repeat(31)}」`)).toEqual([]);
   });
 });
 
