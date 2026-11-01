@@ -1118,3 +1118,20 @@
 - **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
 
 - **决策跟踪**：回归门禁 = google-oauth/microsoft-oauth 单测 +9 用例（5 个 [长期红线]：override 优先级/仅 override 可用/空白回落/authorize URL/换 token 请求体）+ 全套 40/40 绿；模板新字段经 ensureRealConnectorsSeeded 刷新存量行实测生效；tsc 0 错误；base-sync-log 已登记（A 类，ORRIX 待回迁）。
+
+## #035 | 2026-11-01 | 外贸行业包连接器配置流深度优化（mapping.yaml 富化 + sanitizer envVars 直通）
+
+- **触发需求**：用户要求深度优化外贸报价计算引擎/邮件群发器/海关数据分析器/客户管理 CRM/工厂 ERP 同步器等外贸连接器，特别是「前往官网授权/获取API」流程。审计结论：五个连接器行 config 为空壳（无 registryType/applyUrl/表单字段）——「前往官网」无链接可去、配置页无可填字段、对话能力无法路由。
+
+- **上游版本**：同 #030~#032；SendGrid API Keys 页、Meta developers/apps 页为真实可达自助页。
+
+- **审查结论**：① 安装管线以 mapping.yaml 条目整体作为 configTemplate（manifest-compiler L.126 `configTemplate: conn`），而 mapping 条目从未承载 UX 字段 → 行 config 空壳；② `sanitizeConfigTemplate` 对键名含 key/secret/password 的字符串一律替换 `env:PLACEHOLDER`，而表单元数据 `{key: "SENDGRID_API_KEY", ...}` 的 "key" 字段承载凭据键名（非密钥值）——被脱敏毁掉，构成包连接器表单从未配通的根因；③ #030 的 whatsapp 行修复系 DB 直改，重装包即被空 configTemplate 回写覆盖（隐形回归陷阱）。
+
+- **兜底方案**：① `sanitizeConfigTemplate` 增 `envVars` 表单元数据直通例外（防泄漏目标不变：扁平密钥字面量仍替换）；② mapping.yaml 12 条目全量富化——registryType（对齐既有执行器 kind：sendgrid/price-engine/customs-analytics/customs-data/logistics/doc-ai/crm-gateway/email-gateway/whatsapp/alibaba-rfq；erp-factory 维持诚实 stub 无 kind）+ envVars 表单（键名与执行器凭据键逐字一致）+ applyUrl（仅 SendGrid/Meta 两个真实自助页，其余诚实 null）+ applyHint 分步指南 + healthCheckUrl 归零（env 依赖探针未配必败，verify 动作替代）；③ dev 存量行外科刷新（#032 先例）。
+- **文件头留痕（mapping.yaml WARNING 约定）**：本条目即登记；健康检测由各行 verify 动作取代；依赖连接器的 agent 经 chat-capability kind 推断自动获得新通道。
+
+- **退出条件**：erp-factory/conn-crm-customer 的 Salesforce/ERP 专属对接在接入实际供应商后转正式执行器；custom-api 五类在用户填入真实端点后联调校正。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = connectors 全套 183/183 + chat-capability kind 推断 + mapping.yaml js-yaml 严格解析（修 whatsapp 重复键）+ dev 行实测（5 行 reg/envVars/url 全部生效）。
