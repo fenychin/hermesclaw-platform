@@ -93,6 +93,29 @@ export type ProjectSkillBinding = Prisma.ProjectSkillBindingModel
  */
 export type ProjectPriorityLink = Prisma.ProjectPriorityLinkModel
 /**
+ * Model ProjectMember
+ * 项目空间成员（2026-10-15 项目多用户协作）
+ * —— 统一承载真人用户（memberType=USER）与智能体（memberType=AGENT）两类参与者。
+ * —— 数据隔离红线：普通 MEMBER/VIEWER 仅可见自己被拉入的项目；workspace ADMIN/OWNER 豁免。
+ * —— role 语义：OWNER=群主（成员增删 + 任务指派 + 讨论熔断），MEMBER=可协作，VIEWER=只读。
+ * —— 移除策略：物理删除 + 审计留痕（对齐 workspace-member-service 范式，审计日志为唯一追溯源）。
+ */
+export type ProjectMember = Prisma.ProjectMemberModel
+/**
+ * Model ProjectDiscussionSession
+ * 项目讨论会话（2026-10-15 多 Agent 群聊讨论 + 死亡螺旋防护）
+ * —— 仅真人可发起；同一项目同时仅允许一个 running 会话（partial unique index 由 migration 创建）。
+ * —— 发言记录复用 AgentMessage 表（契约已支持 broadcast + human 角色），本表为调度与收敛状态机。
+ */
+export type ProjectDiscussionSession = Prisma.ProjectDiscussionSessionModel
+/**
+ * Model ChatSwarmRun
+ * 聊天蜂群执行（2026-10-16 ruflo 蜂群融合 /workspace/chat：任务式蜂群）
+ * —— Queen 分解 → 多 Agent 并行子任务 → 融合报告 → 共识投票（十道闸同讨论引擎）
+ * —— workspace 级（不绑项目）；发言/报告/投票以多发送者消息落入 conversation 供复盘
+ */
+export type ChatSwarmRun = Prisma.ChatSwarmRunModel
+/**
  * Model Memory
  * 
  */
@@ -741,6 +764,11 @@ export type KnowledgeQuery = Prisma.KnowledgeQueryModel
  */
 export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
 /**
+ * Model KnowledgeDomain
+ * 
+ */
+export type KnowledgeDomain = Prisma.KnowledgeDomainModel
+/**
  * Model IcpProfile
  * 
  */
@@ -1017,6 +1045,14 @@ export type ImChatMapping = Prisma.ImChatMappingModel
  */
 export type ImInboundMessage = Prisma.ImInboundMessageModel
 /**
+ * Model AiCorrectionPair
+ * 2026-10-18 AI 智能客服（M5）：AI 纠正对 —— AI 草稿 vs 真人客服最终回复的成对记录，
+ * 是 Agent 从人工纠错中学习进化的原始语料。
+ * 即时路径：纠正对写入项目 Memory 立即影响下一次应答；
+ * 沉淀路径：每日 cron 蒸馏聚类 → LearnedSkillDraft → SKILL_DRAFT_REVIEW 审批。
+ */
+export type AiCorrectionPair = Prisma.AiCorrectionPairModel
+/**
  * Model CronContinuitySnapshot
  * CronContinuity 快照：CRON_CONTINUITY 契约 CronContinuitySnapshot 的持久化承载
  * （state 用 String 列承载契约六态字面量 —— Prisma enum 不允许连字符，
@@ -1044,3 +1080,39 @@ export type StudioMediaFavorite = Prisma.StudioMediaFavoriteModel
  * 营销工作室 · 模板点击统计：画廊排序因子（复刻次数 > 点击量 > 每日轮换）
  */
 export type StudioTemplateStat = Prisma.StudioTemplateStatModel
+/**
+ * Model CompassProposal
+ * 全球诊断罗盘 V2 · 独立诊断方案库：现场生成的《90 天数字员工定制部署方案》即时落库，
+ * 供随时查阅 / 打印 PDF，避免重复生成浪费 Token（多租户按 workspaceId 隔离）
+ */
+export type CompassProposal = Prisma.CompassProposalModel
+/**
+ * Model PackSigningKey
+ * 
+ */
+export type PackSigningKey = Prisma.PackSigningKeyModel
+/**
+ * Model OperationOutbox
+ * 
+ */
+export type OperationOutbox = Prisma.OperationOutboxModel
+/**
+ * Model IdempotencyKey
+ * 
+ */
+export type IdempotencyKey = Prisma.IdempotencyKeyModel
+/**
+ * Model DeadLetterJob
+ * 
+ */
+export type DeadLetterJob = Prisma.DeadLetterJobModel
+/**
+ * Model CsInteractionRecord
+ * 
+ */
+export type CsInteractionRecord = Prisma.CsInteractionRecordModel
+/**
+ * Model TaskComment
+ * 
+ */
+export type TaskComment = Prisma.TaskCommentModel

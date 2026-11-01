@@ -52,6 +52,13 @@ export interface RetrieveMemoryContextInput {
   includeRecent?: boolean
   /** includeRecent=true 时的最近记忆条数（默认 6，钳制到 1-20） */
   recentLimit?: number
+  /**
+   * P0-4 项目隔离（2026-10-29 审查修复）：项目空间会话传入 projectId 后，
+   * 检索结果仅保留「本项目记忆 + workspace 公共记忆（projectId=null）」，
+   * 堵住跨项目串线（B 项目群聊召回 A 项目客户记忆）的幻觉源头。
+   * 不传时保持既有 workspace 级行为（IM 渠道等调用方不受影响）。
+   */
+  projectId?: string
 }
 
 export interface RetrieveMemoryContextResult {
@@ -81,12 +88,13 @@ export interface WriteChatMemoryInput {
   actor: string
 }
 
-/** searchMemory 返回条目的最小读取形状（下游仅消费 id/summary/content/source） */
+/** searchMemory 返回条目的最小读取形状（下游仅消费 id/summary/content/source；P0-4 增加 projectId 供项目隔离过滤） */
 interface SearchMemoryEntry {
   id: string
   summary?: string | null
   content?: string | null
   source?: string | null
+  projectId?: string | null
 }
 
 // ==============================
@@ -128,7 +136,7 @@ const RECENT_PER_SOURCE_DIVISOR = 3
 export async function retrieveMemoryContext(
   input: RetrieveMemoryContextInput,
 ): Promise<RetrieveMemoryContextResult> {
-  const { workspaceId, userMessage, taskId, includeRecent, recentLimit } = input
+  const { workspaceId, userMessage, taskId, includeRecent, recentLimit, projectId } = input
 
   // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E） ───
   // 记忆检索入口接入熔断器：熔断器 tripped 时直接返回空结果（Fail-Closed）。
@@ -236,6 +244,18 @@ export async function retrieveMemoryContext(
       merged.push(m)
     }
 
+    // P0-4 项目隔离：仅保留本项目记忆 + workspace 公共记忆（projectId=null），其余丢弃
+    let projectScopedCount = 0
+    if (projectId) {
+      const scoped = merged.filter((m) => {
+        const ownerProject = (m.projectId ?? null) as string | null
+        return ownerProject === null || ownerProject === projectId
+      })
+      projectScopedCount = merged.length - scoped.length
+      merged.length = 0
+      merged.push(...scoped)
+    }
+
     if (merged.length === 0) {
       return {
         memoryContextBlock: "",
@@ -275,6 +295,7 @@ export async function retrieveMemoryContext(
       hitCount: merged.length,
       recentHitCount: recentMemories.length,
       retrievalStrategy,
+      ...(projectId ? { projectId, crossProjectFiltered: projectScopedCount } : {}),
     })
 
     return {

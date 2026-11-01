@@ -71,6 +71,9 @@ export const ApprovalTriggerReason = {
   // M4 波扩展（2026-09-17）
   /** 内容工厂发布审核（M4：approved 放行 / changes_requested 退回修订 / rejected 撤销；riskLevel=high 强制自审隔离） */
   PUBLISH_REVIEW: 'publish.review',
+  // 空间项目职责重划批次扩展（2026-10-29，Workspace 负责人批准）
+  /** 项目负责人（群主）转移审批（W2d：公司管理员审批通过后执行角色互换） */
+  PROJECT_OWNER_TRANSFER: 'project.owner.transfer',
 } as const
 
 export type ApprovalTriggerReason = (typeof ApprovalTriggerReason)[keyof typeof ApprovalTriggerReason]
@@ -92,6 +95,7 @@ export const ApprovalTriggerReasonSchema = z.enum([
   ApprovalTriggerReason.CAPABILITY_PROMOTION,
   ApprovalTriggerReason.BRIEF_DECISION_REVIEW,
   ApprovalTriggerReason.PUBLISH_REVIEW,
+  ApprovalTriggerReason.PROJECT_OWNER_TRANSFER,
 ])
 
 /**

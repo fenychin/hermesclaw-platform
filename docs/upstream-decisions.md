@@ -833,3 +833,331 @@
 - **决策跟踪 2026-09-29（统一结果对话框）**：四入口输出集中到一个结果交付对话框（用户拍板「快速判优/抽卡/继续优化/保存发布」）——① `createStudioPromptRun` 返回 `jobs`（无脚本链路统一上下文）；② [result-dialog.tsx 全量重写](apps/web/src/components/studio/result-dialog.tsx)：脚本链路按 scriptId 轮询 / 无脚本按 jobIds 轮询，按镜头分组网格（多变量标注「点击抽卡」），抽卡=点击选中（每镜头一选、默认自动选首个成功品、紫环高亮），卡片级预览/收藏（DB）/下载，底部「调整重现/换个再来/重新生成失败/采纳战役/保存到发布中心(N)」；③ 保存发布 scriptless 分支自动补工作区默认 BrandKit（过品牌门禁）+ 过滤已归档死链资产（E2E 实证：门禁全过 → DRAFT → PUBLISH_REVIEW 审批提交 → 按钮转「已提交审批·点击打包」）；④ {+} 生成 tab 增「在结果对话框查看」入口（onOpenResults 属性链）。复用：publishing 三步流（创建/审批/导出）、media-favorites、generation-jobs 轮询；UIRR 结论 L5 复用为主，无新增第三套聚合。
 
 - **决策跟踪 2026-09-30（消耗独立核算 · RMB 现金透明化）**：用户拍板（汇率 7.2 / 损耗 20% / 仅透明展示不含余额扣减）——① 🆕 `lib/studio-billing.ts` 计价单源：结算单价 = 目录 officialPriceUsd × 汇率 × (1+20% 损耗)，STUDIO_USD_TO_CNY/STUDIO_OVERHEAD_RATE env 覆盖（服务端），`formatCny` 统一口径；② GenerationJob.inputSnapshot.billing 冻结快照（fxRate/overheadRate/unitOfficialUsd/unitCny/count/totalCny，写后禁 update），落库 USD 基准与预算熔断零改动，RMB 全部换算派生（历史任务 cnyFromUsdBase 回补）；③ 展示四层：Command Bar 模型选择器（积分口径→¥单价/张·条 + 含 20% 损耗标注）、复刻弹窗数量区（¥单价·本次小计）、病毒/链接弹窗 Step2 单价说明、统一结果对话框（生成前预估 = 分镜×数量×单价；生成后实际消耗徽章 = ΣactualCost 换算）；④ 🆕 `/api/growth/studio/billing/summary`（快照优先/USD 回补、按模型/入口/月份聚合 + 计价参数披露）+ 项目管理第四页签「消耗核算」（KPI/分布/月度/流水 50 条）；⑤ 生成队列/监测/项目列表成本列全部 ¥ 化。复用：studio-models 目录价唯一真源、GenerationJob 快照机制、项目管理页签架构、监测/项目聚合骨架；UIRR 结论 L5 复用为主 + 计价单源/summary/核算页签（纯站内展示层）。测试：billing 7 + summary 3 + orchestrator billing 快照断言；门禁 vitest 715+、typecheck 0、lint 0；E2E 实证模型选择器 ¥1.64/0.95/0.43/1.21（公式精确）、核算页签 KPI ¥15.55（含历史回补）与流水、复刻弹窗「¥1.64/张·本次 ¥1.64」。
+
+## #021 | 2026-10-15 | 项目空间多用户协作 + 多 Agent 群聊讨论（防死亡螺旋）
+
+- **触发需求**：客户端需求——/projects 每个沙盒项目内实现多用户协作（被拉入用户仅可见本项目，防跨项目数据泄密），左侧栏历史对话上方增加成员头像条（随时增删），除真人外可拉智能体参与项目讨论与任务执行；多 Agent 并行讨论必须防「定角色讨论死亡螺旋」。
+
+- **上游版本**：OpenClaw Gateway `2026.6.11`（🔴 冻结）/ hermes-agent `v0.21.0`（🟢 选点冻结）。复用既有：`WorkspaceMember + workspace-member-service`（成员管理范式）、`dispatchTaskFromChat` + `executeAgentAction`（任务指派既有链路，M3 复用不新建派发通道）、`AgentMessage` 契约（broadcast + human 角色预留，发言免新表）、`emitEvent`（进程内事件广播）、`callLlmText + selectModel`（发言与纪要的模型路由）、`budgetGuard`/kernel「>4 subAgent 需 L3」卡点（闸位对齐）、`event-emitter` SSE 订阅模式。
+
+- **审查结论**：UIRR 1-4 层无项目级成员/隔离/群聊讨论承载——Industry Pack manifest 资产清单无成员模型；Harness 治理对象无项目域成员对象；OpenClaw 上游无项目隔离概念（channel 级租户模型）；Hermes 上游 session 无项目归属与多发送者消息模型。`OrchestrationSession` 是工作流内编排原语（subAgent 派发后合并，无多轮对话语义），不适合直接改造为「群聊讨论」——否则违反 §12.2.3（新增第三套语义）。故成员/隔离/讨论引擎走自研，聊天主链路（/api/chat + Context Capsule 注入）与任务派发全部复用。
+
+- **兜底方案**：🆕 ① `ProjectMember` 模型（USER/AGENT 统一成员表 + 项目级 OWNER/MEMBER/VIEWER 角色，partial unique 双约束）；② `project-access.ts` 统一门禁（`assertProjectAccess`/`resolveProjectAccess`，非成员 404 防枚举，workspace ADMIN/OWNER 豁免，dev DEV_BYPASS 兜底）覆盖全部 18 个查询点（list/archived/detail/8 子路由/workflow-runs/activity/events/receipts/chat 注入/conversations 列表与详情/消息追加）；③ `ConversationMessage` 发送者归属字段（senderUserId/senderAgentId/senderName 快照）；④ `ProjectDiscussionSession` 讨论状态机 + 十道闸防螺旋（结构性无链式触发：仅真人点火讨论循环，agent 发言永不作为触发输入；轮次上限 6/顺序发言/会话级 DB 互斥/token 预算/轮间冷却/trigram 相似度收敛检测/15min 超时双保险/纪要唯一结论出口/人工熔断/≤4 agent 人数硬限）；⑤ `EventTypeSchema` 扩展 `session.utterance` 事件族（契约层唯一变更）。
+
+- **退出条件**：hermes-agent 上游若在 session 模型中原生提供「项目级成员 + 多参与者会话 + 发言轮次治理」（当前 roadmap 无迹象），应评审切换回上游实现；OpenClaw 冻结解除后 channel 模型若支持项目域隔离，同评审。每 6 个月 review 一次。
+
+- **决策人**：Workspace OWNER（2026-10-15 实施计划批准，含存量迁移策略 A / 邀请范围 A / 推送节奏 A 三个决策点）
+
+- **决策跟踪**：M1-M5 全量回归（隔离红线 23 用例 + 防螺旋专项 15 用例 + 存量回填幂等验证）；AGENTS.md §6.2.1 注册表 15-21 号动作随首个 PR 补登；每 6 个月 review 一次。
+
+## #022 | 2026-10-15 | 多 Agent 讨论引擎协作模式升级（ClawHub / GitHub 多 Agent 协作技能调研落地）
+
+- **触发需求**：用户要求在 ClawHub（clawhub.ai/skills）与 GitHub 调研多 Agent 协作/讨论类 Skill，对讨论引擎做全面优化。
+
+- **调研来源与结论**：
+  - ClawHub [Clawflow](https://clawhub.ai/srikanth235/skills/clawflow)：多 OpenClaw Agent 任务编排——星型+递归 DAG、顺序收敛、workspace 隔离、mailbox 审计。其拓扑与收敛方式与本项目既有「顺序发言制 + 会话级互斥」一致（验证现架构正确），无需引入其 CLI 编排（那是运维任务域，非决策讨论域）。
+  - GitHub [Multi-Agents-Debate（MAD, Liang et al. 2023）](https://github.com/Skytliang/Multi-Agents-Debate)：正方/反方/judge 三方 tit-for-tat 辩论，judge 终审；对抗视角互为外部反馈，防自反思思想退化（DoT）。
+  - ICML 2024 [Should we be going MAD?](https://raw.githubusercontent.com/mlresearch/v235/main/assets/smit24a/smit24a.pdf)：稀疏通信拓扑（顺序）优于全互联；「devil 先于 judge 发言会导致 judge 退化」——故本项目质疑者只参与讨论轮、judge（总结人）独立终审的结构符合该结论。
+  - [The Council](https://github.com/dubs3c/council)：多 persona 辩论至共识——persona 已有（Agent 岗位/canDo）。
+  - 启示：本项目引擎已具备顺序拓扑/异构模型/接地上下文/终止条件；缺口为「对抗角色」与「轮次议程」。
+
+- **审查结论**：外部 Skill 均不可直接集成（Clawflow 依赖 OpenClaw CLI 运维编排、MAD 为 Python 研究框架），但其协作模式可提炼为提示词与调度层升级，属「模式借鉴、自研落地」，非新增依赖，不触 §12.2.3 三套并行红线（编排仍走现有讨论引擎单源）。
+
+- **兜底方案**：🆕 ① 质疑者（Devil's Advocate）角色：发起时可指定一名参与者专职挑战共识/找风险反例（session.devilAdvocateAgentId，发言带「·质疑」徽标），对齐 MAD 反方与 DEBATE 评估的 devil 概念；② 轮次议程 roundAgenda()：立场陈述→交叉回应→方案融合→查漏补缺，消除各轮同质发言；③ 结构化发言契约：【观点】【依据】【回应】【建议】文字标签（质疑者：【质疑】【风险/反例】【最小安全方案】），提升可解析性与报告质量。十道闸全部不受影响（质疑者仍在顺序调度与轮次/预算/熔断约束内）。
+
+- **退出条件**：若上游 OpenClaw 冻结解除并原生提供多 Agent 辩论编排原语，重新评审迁移；每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-15 发起调研指令）
+
+- **决策跟踪**：新增测试（议程分段/质疑者校验与落库）；tsc + 21 讨论测试全绿后落地。
+## #023 | 2026-10-15 | 「4+X 数字员工」企业定制诊断罗盘工作台（/diagnosis 纯前端问卷 + 测算 + LLM 方案生成）
+
+- **触发需求**：为金牌销售顾问构建香港现场（iPad）使用的定制诊断问卷页面 —— 5 步向导问卷（⚡8分钟/🔍30分钟双模式）、三本账 HK$ ROI 实时测算、4+X 排兵布阵推导、LLM《90天落地方案》流式生成与「五拿」立项签核单。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 2026.6.11 / hermes-agent v0.21.0 均无「销售诊断问卷/ROI 测算」等价物）。
+
+- **审查结论**：UIRR 1-4 层无等价能力——Industry Pack manifest 资产清单无问卷/测算页形态；Harness 治理对象不动（本工具只读、零库表写入）；OpenClaw / Hermes 上游无销售诊断域接口。第 5 层全部命中复用：LLM 流式走 `llm-provider.openChatStream` + `resolveLlmProvider`（零新 LLM 客户端）、认证走 `buildWorkspaceContext`、限流走 `rateLimit`、Markdown 渲染复用 `MarkdownRenderer`、UI 全部复用 shadcn/ui 与 PageHeader、i18n 走 next-intl 三语文件。仅第 6 层自研问卷业务本体（40 题题库 / ROI 口径纯函数 / 排兵布阵推导 / 本地降级模板），属纯业务新增，不触 §12.2.3 三套并行红线。
+
+- **兜底方案**：🆕 `lib/diagnosis/*`（types / questions / roi / battle-map / demo-data / fallback-plan 纯函数层）+ `app/(workspace)/diagnosis/*`（页面与 7 个组件）+ `/api/diagnosis/generate-plan`（SSE 流式路由，LLM 不可用时 503 + 三段式降级说明，前端切换本地模板立即生成）。
+
+- **退出条件**：无上游等价物可退出；若后续 Industry Pack 演进提供「问卷/测算资产」注入形态，可将题库迁移为 pack 资产。每 6 个月 review 一次。
+
+- **决策人**：Workspace OWNER（2026-10-15 需求指令）
+
+- **决策跟踪**：19 个单测（15 lib + 4 API 契约）守护三本账公式口径与题库结构；tsc / eslint 全绿。
+
+## #023 | 2026-10-15 | 蜂群协作 v2：Queen 分解/记忆沉淀/共识投票/信息素调度（ruflo 机制二次移植落地）
+
+- **触发需求**：#022 调研后的落地批准（Workspace OWNER 选择全量 P1-P4 + 结论沉淀为项目记忆）。
+
+- **兜底方案**：🆕 ① Queen 预备简报（queen-coordinator analyzeTask/decompose 思想）：发起后一次 LLM 调用生成议题分解与每 agent 差异化专责视角（【名字】分段协议），注入各 agent 提示词；② 讨论报告沉淀为项目记忆（Memory.source=project-discussion，supersedes 作废式：新报告写入前旧报告 status→archived，对齐 TieredMemoryStore），发起新讨论时自动检索注入「历史决议（勿重复论证）」；③ 共识投票（hive-mind_consensus 去密码学化）：报告生成后逐参与者投认同度+分歧点（复用独立模型+思考流），平均认同度 <60% 标记「需群主裁决」，投票消息落会话；④ 贡献档案 + 智能组队（APSC 信息素思想）：ProjectMember.discussionStats 累积每 agent 发言三因子分（结构/新颖/长度）的 EMA，发起弹窗按 EMA 排序并给 ⭐ 推荐；⑤ 行动清单转任务：报告「下一步行动计划」前端宽松解析→勾选编辑→批量 POST /api/tasks。
+
+- **退出条件**：同 #022。每 6 个月 review。
+
+- **决策跟踪**：迁移 20261016090000（dev/test 已应用）；新增 9 项测试（Queen 解析/投票解析/共识聚合/记忆作废/EMA），56 讨论相关测试全绿。
+## #024 | 2026-10-16 | 全球企业 AI 诊断罗盘 V2.0（四国基线 / 香港 Top 20 行业 / 三大套餐 / 知识库 ETL 工程）
+
+- **触发需求**：在诊断罗盘 V1（#023）基础上升级 —— 大模型锐度（🇭🇰🇨🇳🇺🇸🇬🇧 四国商业与治理边界基线）、行业深度（香港 Top 20 行业业态字典 + 各国 Top 10）、数据宽度（三大套餐：4+X 业务增长包 / 6+X 全域企管包 / 企业 AI 知识库与知识图谱 RAG+Graph 基建包）。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 / hermes-agent 均无跨国销售诊断问卷与 ETL 成本测算等价物）。
+
+- **审查结论**：UIRR 1-4 层无等价能力。第 5 层全部命中复用：契约层扩展 `@orrix/agent-os/event-contracts`（compass-v2-schema，复用 survey-submission 子 schema 单源）；LLM 继续走 `llm-provider.openChatStream` + `resolveLlmProvider`；认证 `buildWorkspaceContext`、限流 `rateLimit`、Markdown `MarkdownRenderer`（分块防抖渲染管线）不变。第 6 层仅自研业务本体：四国基线常量层、知识库 ETL 估算纯函数、跨国 ROI 引擎、HR/财务扩展题库、Fallback Rule Engine（compass-fallback-plan，≤100ms 出全文）。
+
+- **兜底方案**：🆕 `packages/agent-os/src/event-contracts/compass-v2-schema.ts`（CompassSubmissionSchema：country/packageMode/industryId/七大模块答案组/knowledgePipeline/五拿扩展）；`apps/web/src/lib/compass/*`（country-industry-const / knowledge-etl / roi-engine / battle-map / extended-questions / compass-draft / compass-fallback-plan / demo-presets）；`lib/server/compass-proposal-engine.ts`（LLM 编排 + 降级引擎）；`/diagnosis` 原位升级（`/settings/custom-survey` 设重定向兼容入口）。
+
+- **退出条件**：无上游等价物可退出；若未来 Industry Pack 提供「跨国基线/行业字典」资产注入形态，可将常量层迁移为 pack 资产。每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-16 升级指令）
+
+- **决策跟踪**：28 个单测（7 题库结构 + 16 compass 纯函数含 ≤100ms 红线与四国样板契约校验 + 5 API 契约）；tsc / eslint 全绿。
+
+## #024 | 2026-10-16 | 聊天蜂群（ruflo 融合 /workspace/chat）：任务式蜂群直答 + 记忆闭环 + 预算护栏
+
+- **触发需求**：用户指令——把 ruflo 优势融合进主对话框增强解题能力，先审查底层出计划确认后执行（三决策按推荐：任务式/显式开关/智能推荐可改）。
+
+- **审查结论**：蜂群引擎已存在但锁定项目空间（projectId 强绑定）；聊天已有 fire-and-forget+回流范式可复用；web 聊天此前不注入任何记忆块（retrieveMemoryContext 结果被丢弃）；/api/orchestration 为无执行器空壳。故以讨论引擎为蓝本新建 workspace 级 chat-swarm-service（UIRR L5 复用 + L6 自研，未引入外部依赖）。
+
+- **兜底方案**：🆕 ① ChatSwarmRun 模型 + chat-swarm-service：Queen 分解（含 Z.AI 空返回 deepseek 兜底）→ 2-4 Agent 并行子任务（每人独立模型强制异构、实时思考流 JSON map、三级语言兜底、结构化输出契约）→ 六节融合报告 → 共识投票（低共识标记）→ 记忆沉淀（source=chat-swarm，supersedes 归档）；闸位对齐讨论引擎（≤4 Agent/80k token 预算/8min 超时/人工熔断/无链式触发）。② 路由 /api/swarm/{start,recommend,[id],[id]/conclude}。③ 前端：CommandBox 蜂群开关（克隆 deepMode 模式）→ SwarmSetupDialog（Queen 推荐+⭐EMA+独立模型下拉+全自动选项）→ ChatSwarmPanel（相位横幅+并行思考卡+熔断，2s 轮询回流 revealMessage）；useChat.additive 新增 ensureConversation（不动既有签名）。④ M2 修复：项目聊天注入最新讨论报告「历史决议」（chat-route-service projectId 分支 systemContextAppend）。⑤ M3/M4：budgetGuard(real_llm_call) 派发前拦截；推荐 EMA 聚合 chat-swarm agentScores + 项目讨论档案；agentScores 随 run 落库。
+
+- **退出条件**：同 #022/#023。每 6 个月 review。
+
+- **决策跟踪**：10 项单测全绿（选人校验/预算拦截/状态形状/熔断权限）+ tsc 零错误；E2E 真实验证：3/3 子任务成功（DeepSeek V4 Pro/GLM 5.3/Kimi K3 三模型异构）、2234 字六节报告、共识投票 83%、记忆 active:2278 字沉淀、agentScores 0.9×3 落库；多发送者消息在 /workspace/chat 渲染验证通过。迁移 20261016100000（dev/test 已应用）。
+
+## #024 补录 | 2026-10-16 | 聊天多智能体协作产品化四项改造
+
+- **触发需求**：用户四项指令——①移除对话框蜂群按钮（降低使用门槛，系统全自动识别）；②对话/报告不出现「蜂群」二字与模型名（用 🐝 图标）；③用户指定智能体最高优先级，未指定时系统自动判断介入；④报告须含图表（柱/饼/折线）非纯文本。
+
+- **兜底方案**：① 移除 CommandBox 蜂群按钮与 SwarmSetupDialog（page-client 删全部手动状态），新增 POST /api/swarm/should（shouldAutoSwarm 纯规则零 LLM：强关键词/多问句结构/长文本+泛分析词三档命中；排除词防误触发），handleSend 开头调用，fail-open 回退普通对话；② 全部用户可见文案净化（sanitizeSwarmCopy 确定性替换「蜂群→多智能体协同」+模型名正则清除，四个落库点统一包裹；子任务/报告提示词加用词红线）；③ resolveParticipants 混合模式：指定 1 个 agent → 居首（任综合报告人）+ 自动补齐异构席位；④ 报告提示词加「图表指令块为合格线」+ extractChartBlocks 服务端兜底（无图自动补抽取轮，JSON 校验后采用）；前端 ChartRichContent（recharts 柱/饼/折线 + Markdown 分段渲染）挂 conversation-area assistant 分支（hasChartBlocks 分流，不影响既有渲染）。
+
+- **退出条件**：同 #024。每 6 个月 review。
+
+- **决策跟踪**：shouldAutoSwarm 6 用例 + 混合参与者用例全绿（16/16）；tsc 零错误；E2E：复杂问题无操作自动介入（🐝横幅+4智能体并行思考卡）、报告含 2 个 chart 块、DOM 验证 5 recharts SVG / 13 柱形 / 2 饼图扇区渲染成功。
+
+## #025 | 2026-10-17 | 标准编队套餐对齐（/brain/agents × 诊断罗盘三套餐）：主/子 Agent 层级 + 一键部署
+
+- **触发需求**：用户指令——外贸智能体页（/brain/agents）全面升级，对齐诊断罗盘三套餐（4+X / 6+X / AI知识库）；「4」（营销/销售/客服/运营）为所有行业标准配置的 4 名主 Agent，每个主 Agent 标配 4 个以上子 Agent，可按问卷诊断适当调整；先计划批准后执行（三决策按推荐落地：真实 Agent 记录 / 展示+一键部署 / 存量行业包 10 Agent 保留独立）。
+
+- **上游版本**：不涉及上游能力替换（OpenClaw 冻结版 / hermes-agent 均无「套餐编队」等价物）。
+
+- **审查结论（UIRR）**：L1 Industry Pack ❌（标准编队是跨行业资产，且 manifest 编译器仅透传 15 字段、无主/子层级概念）；L2 Harness ◐（SkillBinding 复用，编队编成不在 §4.2 可进化对象清单）；L3/L4 上游 ❌；L5 既有封装 ❌（installPack 强绑 packId/industryId，wizard-create 单 agent 无模板参数且治理链路过重）；L6 自研 ✅——复用 deriveAgentBlueprint / COMPASS_SKILL_SPECS / PACKAGE_DEFINITIONS 为唯一事实源，ID 隔离沿用 installPack 的 `${workspaceId}:fleet-*` 范式，技能绑定双写沿用 installPack P0-3 约定。
+
+- **兜底方案**：🆕 ① Prisma Agent 表新增 `parentAgentId` 自关联（迁移 20261017120000_fleet_parent_agent，主/子层级物理化）；② `lib/fleet/fleet-blueprint.ts` 纯函数定义表（核心 4 主 × 5 子含外贸增强位 + HR/财务 × 4 子 + 知识基建总监 + 5 流水线子；24 蓝图子与 COMPASS_SKILL_SPECS 一一映射 questionId）；③ `lib/server/fleet-service.ts`（deployFleet 幂等缺啥补啥、6+X 复用 4+X 核心 4 主、getFleetOverview 组装部署态 + 最新 CompassProposal 蓝图三态）；④ 路由 GET /api/brain/fleet + POST /api/brain/fleet/deploy（§8.2 brain 管道，withRBAC VIEWER/MEMBER）；⑤ FleetSection.tsx 套餐编队区块（三套餐切换 / 三态徽章 / 一键开通 / 诊断 banner 互跳 / 6+X 升级锁提示）；⑥ plan-panel 增加「前往开通智能体编队」链接（?fleet= 锚点）；⑦ AuditAction 新增 FLEET_DEPLOYED（二阶段审计，targetType=fleet）。
+
+- **退出条件**：无上游等价物可退出；若未来 Industry Pack 的 manifest 契约扩展出「主/子 Agent 层级 + 跨行业标准资产」形态，可将 fleet-blueprint 定义表迁移为 pack 资产（编译器需先补 parentAgentId 透传）。每 6 个月 review。
+
+- **决策人**：Workspace OWNER（2026-10-17 升级指令，计划已批准）
+
+- **决策跟踪**：18 个单测（蓝图结构红线 8 + 服务幂等/复用/审计二阶段/降级 10）；tsc 零错误；compass 存量 51 测试无回归。存量行业包 10 Agent 与 NewAgentDialog BUILTIN_TEMPLATES 硬编码问题不在本轮范围（后者记为后续跟进项）。
+
+## #025 补录 | 2026-10-17 | 编队 Agent 七维配置对齐 + externalPluginHooks schema 腐蚀修复
+
+- **触发需求**：用户审查指令——编队 Agent 的【技能绑定、连接器、插件外挂、记忆权限、运行日志、Harness 版本、治理】不得是旧版裸配置，必须与智慧大脑标准完全对齐。
+
+- **审查发现（两层根因）**：
+  ① **存量缺陷（非本轮引入）**：`prisma/schema.prisma` Agent 模型 runtimeHealth 行被字面 `\r\n` 转义文本腐蚀，`externalPluginHooks String?`（Phase1 精品化 2026-08-26）声明整体被吞进注释——列从未落到 schema/客户端/dev 库（正式迁移 `20260826000000_agent_external_plugin_hooks` 在仓库存在但 `_prisma_migrations` 无应用记录），插件外挂 Tab 因此永远空白。harnessConfigJson（Phase2）因独立行幸存。
+  ② **本轮缺陷**：首轮 deployFleet 只写了最小字段集，34 个编队 Agent 落库为「裸」记录（记忆权限 schema 默认 read、Harness 版本 v1.0.0、连接器/外挂/harnessConfig 全空、industryId 缺失），与包 Agent 标准不对齐。
+
+- **兜底方案**：🆕 ① schema 腐蚀行字节级修复（字面 \r\n → 真实换行，externalPluginHooks 恢复声明）+ 补执行历史迁移 SQL + migrate resolve --applied + prisma generate；② fleet-blueprint 定义表七维扩展（每主/子 Agent：connectorSlugs 引用包 connector 目录、pluginHooks 与 ExternalPluginHook 契约同构、主 L3/子 L2、FLEET_MEMORY_PERMISSION=read-write、FLEET_HARNESS_VERSION=1.0.0、FLEET_HARNESS_CONFIG 预设对齐 agent-001.json harnessConfig 形态）；③ deployFleet 创建路径全量写七维 + 存量回填路径（source=fleet 且字段为 NULL/默认值时补齐，bindConnectors 并集合并不删用户自加项）+ 每个部署/回填 Agent 写 provision AgentLog；④ 连接器 scoped id 解析修正（真实格式 ${ws}:conn-<slug>，slug 自带 conn- 前缀，仅剥 workspace 前缀）。
+
+- **退出条件**：同 #025。每 6 个月 review；schema 腐蚀根因（编辑器/脚本把 CRLF 写成字面转义）建议在 CI 加 schema 完整性 lint（grep 字面 \\r\\n）。
+
+- **决策跟踪**：20 个编队单测（新增七维写入红线 + 存量回填不覆盖用户配置 + provision 日志 + 连接器解析）+ compass/agents API 回归共 63 绿；tsc 零错误；dev 库 34 个编队 Agent 重部署回填后七维验收 0 不达标（外挂≥1/记忆 read-write/版本 1.0.0/等级主 L3 子 L2/harnessConfig 落库/industryId 回填/连接器按已装包解析）；API 列表层字段全透出（dev server 重启加载新 Prisma Client 后验证）。
+
+## #026 | 2026-10-23 | 企业知识中心真实向量化基建（Z.AI embedding-3 + pgvector 运行时自愈）
+
+- **触发需求**：企业用户对知识中心提出向量化/检索专业化诉求——AI 问答、智能检索、底稿溯源、合规核查需要真实语义向量，而非 KB-1 时代的确定性 hash stub（128 维 FNV-1a，无语义能力）。管理员已确认四项决策：Z.AI embedding-3、pgvector、FileRecord 上传自动入库、全量四阶段交付（P1 向量化基建先行）。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）——两者均无 embedding / 向量库能力；Z.AI embedding-3 为外部 SaaS（经 ZHIPU_API_KEY / ZHIPU_BASE_URL）。
+
+- **审查结论**：UIRR 1-5 层均无现成向量能力——Industry Pack 无向量扩展点；Harness 治理对象无向量索引；上游 OpenClaw / Hermes 无 embedding API；`packages/openclaw-adapter` 仅有 web-search / OCR 封装。唯一可复用的是 `llm-provider.ts` 的 ZHIPU 接入模式（Provider 选择 + isPlaceholderKey 判定）与 knowledge 域既有的索引快照 promote/rollback 治理生命周期（嵌入模型灰度直接复用 candidate→evaluate→promote 链）。
+
+- **兜底方案**：🆕 自研三件套（P1）：
+  ① `apps/web/src/lib/server/knowledge/embedding-provider.ts` —— Z.AI embedding-3 适配器（1024 维、批量 16、退避重试 3 次、15s 超时），Key 未配置/上游失败整体回落 hash stub（mode="fallback"，§9.4 降级范式，logger.warn 不写 AuditLog）；
+  ② `apps/web/src/lib/server/knowledge/vector-store.ts` —— pgvector DAO（raw SQL，Prisma 7 无 vector 原生类型）。**表结构运行时自愈而非迁移链建表**：本地 embedded-postgres 无 pgvector 二进制，`CREATE EXTENSION` 进迁移链会阻断 `migrate deploy`（README-baseline.md 全量快照重放教训）；ensureSchema 幂等 DDL（CREATE EXTENSION/TABLE/HNSW 索引全 IF NOT EXISTS）+ 进程级缓存，失败降级 available=false。生产运维可选预执行超级用户 `CREATE EXTENSION IF NOT EXISTS vector` 获得加速；
+  ③ `file-bridge.ts` —— FileRecord→KnowledgeAsset 上传自动入库（sourceRef=file:<id> 幂等 + contentDigest 去重 + vectorIndexStatus 状态机 unindexed→indexing→indexed/failed + 删除联动 revoke），入库资产仍走既有 evaluate→approve→promote 门禁，无治理旁路。
+  附带：knowledge.* 全部 21 个审计动作收拢进 AuditAction 枚举（store.ts 自由字符串清零，字面量不变保检索链）；retrieval.ts hybridRetrieve 增加 realVectorScores 外部向量分注入（缺省保持 hash 确定性，测试基线不变）。
+
+- **退出条件**：Z.AI 提供 OpenClaw/Hermes 原生 embedding 集成、或项目切换到具备一等向量能力的平台时废弃适配器；pgvector 表结构若未来纳入 Prisma schema（postgresqlExtensions preview 成熟 + 全环境扩展保障），应迁移至声明式管理。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-23 会话确认四项架构决策）
+
+- **决策跟踪**：回归门禁 = knowledge 域 9 个既有测试文件 + 新增 vector-pipeline 单测（降级路径/幂等/ACL 下推/模型版本一致性）；升级轨道：embedding-3 模型版本变更须同步 REAL_EMBEDDING_MODEL_VERSION 并重构建候选快照走 evaluate→promote。
+
+## #027 | 2026-10-30 | /brain/connectors 连接器大清理 + OAuth 一键授权扩展（5→8 通道）+ L3 激活审批闭环
+
+- **触发需求**：管理员要求对连接器统一接入授权管理页做深度优化——清理与行业包/企业诊断罗盘无关、无效、重复、高风险的连接器，简化多余配置，尽可能一键授权，以稳定简单快速连通为目标。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）；Slack OAuth2（oauth.v2.access）/ Notion OAuth2（Basic 认证 token 端点）/ HubSpot OAuth2（oauth/v1/token）均为平台公开 API。
+
+- **审查结论**：UIRR L1-L4 层无现成 Slack/Notion/HubSpot OAuth 客户端；L5 既有 adapter 命中——2026-10-05 Zoho 批次已建立「provider 注册表 + 用户级凭据 override + 统一回调处理器」完整范式，本次为范式内扩展而非新造轮子。深度审查同时确认：① `code-executor-connector.ts` 在 apps/web 内零调用方、无执行路由，spawnSync 任意代码属最高风险面 → 连同 `conn-real-code-executor` 模板/registryType/元数据一并下线；② `conn-real-stripe` 无业务调用链（billing/* 走 Invoice 表 URL 白名单代理，不经连接器执行面），L4 真实扣款风险无执行价值 → 下线；③ OAuth 回调此前对 L3 连接器直接置 connected，构成 MEMBER 绕过激活审批的旁路（手动 setup 路径 L3 一律 pending_approval）→ 回调侧补齐 `requestConnectorActivationApproval` 门禁；④ 前后端 OAUTH_REGISTRY_TYPES 白名单双轨维护 → 收拢为共享单一真相源 `src/lib/connectors/oauth-registry-types.ts`。
+
+- **兜底方案**：✅ 复用 Zoho provider 范式扩展三平台（slack-oauth.ts / notion-oauth.ts / hubspot-oauth.ts，各自仅协议适配 ~150 行；override 由 `getZohoUserCredentialsOverride` 泛化为 `getUserCredentialOverride`）；🆕 自研仅限清理与治理补齐（brain route 下线模板行回收 + 5 分钟 seed 节流；回调 L3/L4 审批单自动创建）。行业包 4 个 agent 的 13 个悬空 bindConnectors 对齐到 mapping.yaml 已声明的 12 个（原 loader 静默跳过）。youtube/tiktok publish 孤儿模块删除。
+
+- **退出条件**：上游 OpenClaw 若提供 Slack/Notion/HubSpot 原生渠道 OAuth 装配，可切换至 Gateway 通道托管并退役本地 provider；Stripe 若行业包出现真实收款场景可按 HEP 重新引入（须先落地执行器与审批链）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-30 连接器优化任务授权）
+
+- **决策跟踪**：回归门禁 = connectors/__tests__ 8 文件 110 用例 + e2e connector-unified-schema（13 类型断言含下线类型不得复活）；`.env.example` 已文档化三平台 Client 凭据；wiki docs/code-wiki-brain-connectors.md §6 已插入 2026-10-30 更新块。
+
+## #028 | 2026-10-30 | Zoho Mail OAuth2 REST 执行器（对话内执行通道 P2 能力补齐）
+
+- **触发需求**：连接器页自检全绿（OAuth 令牌已配置 + 探针 HTTP 200）的 Zoho Mail 连接器，在对话内报「未授权/未配置、暂未启用对话内执行通道」。审查定位为两套就绪口径不一致：自检口径验 OAuth 凭据存在性，对话内执行通道仅实现 http.request / email.send(SMTP) / github.fetch 三个执行器——OAuth2 REST 型邮件连接器无 SMTP 三元组，`resolveExecutableActions` 恒返回空，且空动作注入文案误写「需管理员完成授权」，模型如实转述后对用户构成误导。
+
+- **上游版本**：OpenClaw `2026.6.11`（冻结）/ hermes-agent `v0.21.0`（选点冻结）；Zoho Mail API v1（mail.zoho.*/api，OAuth2 Bearer/Zoho-oauthtoken）为平台公开 API。
+
+- **审查结论**：UIRR 1-5 层均无 Zoho Mail REST 执行器——Industry Pack 仅注入模板/技能/知识资产，无执行器扩展点；Harness 治理对象不含执行通道；上游 OpenClaw / Hermes 无 Zoho 集成；MCP 通道需外部 MCP Server（不存在）；L5 既有封装命中 Zoho OAuth 授权层（`zoho-oauth.ts` provider + `getUserCredentialOverride` 用户级凭据/DC 解密）与执行器骨架（github-connector 的 ConnectorLease→storeReceipt→AuditLog 范式），缺的是 token 刷新 + Mail API 适配层。
+
+- **兜底方案**：🆕 自研 `apps/web/src/lib/server/connectors/zoho-mail-connector.ts`（列表 accounts 只读 + 发信 send 两个动作；token 401 自动刷新一次并合并写回 ConnectorSetup——修复回调整写丢 Client 凭据的合并语义；数据中心推导 复用 `mapZohoDcToAccountsUrl` 导出 + accounts→mail 域名替换 + `ZOHO_MAIL_API_BASE_URL` 覆盖）；chat-capability-service 新增 `zoho-mail` kind（registryType 直映，不再借道 email/SMTP 口径）；L3 审批 / ConnectorLease / 预执行审计链全部复用 chat 既有门禁，无旁路。附带：AuditAction 枚举补 `ZOHO_MAIL_SENT` / `ZOHO_MAIL_FAILED` / `ZOHO_MAIL_TOKEN_REFRESHED`；kernel 空动作文案去除「需完成授权」误导（改为「已授权但暂未接入执行器」）。
+
+- **退出条件**：上游 OpenClaw 或 Zoho 官方提供 MCP Server 且经 Capability Registry 接入后，可退役本执行器改走 MCP 通道；Gmail/Outlook 等 OAuth2 邮件连接器如需对话内发信，应按本范式各建 REST 执行器（SMTP 口径不适用于 OAuth2 型）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-30 会话授权执行 P2 能力补齐）
+
+- **决策跟踪**：回归门禁 = chat-capability-service 纯函数单测扩展（kind 推断 / 动作目录 / RBAC）+ zoho-mail-connector 执行器单测（401 刷新重试 / 合并持久化 / 端点推导 / 回执与审计）；`@orrix/agent-os` 变更须 `pnpm -F @orrix/agent-os build` 并重启 dev server（§10.1/§10.2）。
+
+## #029 | 2026-10-31 | Zoho CRM 只读执行器（#028 范式扩展 + 共享凭据层抽取）
+
+- **触发需求**：#028 落地后 Zoho Mail 对话内验连跑通；用户随即测试 Zoho CRM——`zoho-crm` 无对话内执行器（#028 时已声明），模型 improvising 用同 OAuth 体系的 `zoho-mail.accounts` 做代理验证，语义错位且误导。
+
+- **上游版本**：同 #028；Zoho CRM API v3（{crmApiBase}/crm/v3/settings/modules，scope ZohoCRM.settings.READ 已含于模板默认 scope）。
+
+- **审查结论**：L1-L4 仍无现成 CRM 执行器；L5 命中 #028 刚建立的 Zoho 执行器范式——凭据装载 / 401 自动刷新 / 合并持久化 / 回执 / DC 推导与 Mail 完全同构，仅 API 域名与端点不同。CRM REST 执行器属于范式内扩展，非新造轮子。
+
+- **兜底方案**：✅ 抽取 `zoho-connector-shared.ts`（ZohoExecutorAuth 装载 / zohoApiFetch 401 刷新重试 / storeZohoReceipt / 合并持久化，刷新审计中性化为 `zoho.token.refreshed`——Mail/CRM 共用同一 ConnectorSetup 凭据）；🆕 `zoho-crm-connector.ts` 仅协议适配（`deriveCrmApiBase`：accounts.zoho.* → www.zohoapis.* 同域推导 + `ZOHO_CRM_API_BASE_URL` 覆盖；`zoho-crm.modules` 只读验连）。chat 目录新增 `zoho-crm` kind，L3 审批 / 租约 / 预执行审计链全部复用。
+
+- **退出条件**：同 #028（Zoho 官方 MCP Server 接入后退役）；CRM 写操作（客户/交易增改）如需对话内执行，按本范式扩展动作并维持 L3 门禁。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，延续 #028 P2 批次）
+
+- **决策跟踪**：回归门禁 = zoho-crm-connector 单测（域名推导 / modules 解析多形态 / 业务错误）+ mail 执行器既有 34 用例回归（重构不动行为）+ chat-capability kind 推断与动作目录用例；agent-os 枚举变更须重建 + 重启 dev server。
+
+## #030 | 2026-10-31 | HubSpot / WhatsApp / Alibaba RFQ 对话内执行通道（Zoho 范式批量扩展 + 一键化）
+
+- **触发需求**：用户要求以 Zoho Mail/CRM 修复为基线，逐个修复 /brain/connectors 其余连接器（首批：WhatsApp Bulk Sender、Alibaba RFQ 同步器、HubSpot），并强制要求【一键授权、最少步骤、快速稳定连接】。
+
+- **上游版本**：同 #028/#029；HubSpot CRM API v3（api.hubapi.com，OAuth Bearer，access_token 30 分钟过期）；WhatsApp Cloud API v21.0（graph.facebook.com）；Alibaba 国际站开放平台网关（gw.api.alibaba.com，MD5 签名协议）。
+
+- **审查结论**：三连接器三种性质——① HubSpot：真实模板 + 一键 OAuth 已就绪（#027 provider），缺对话内执行通道（registryType=hubspot 未映射）；② WhatsApp：行业包 STUB（mapping.yaml 占位，无任何真实实现），凭据契约 3 字段全必填（含可自动发现的 phone number ID）→ 一键化机会；③ Alibaba RFQ：同为 STUB，但开放平台无第三方代授权、签名协议只能按官方网关文档盲实现（无真实凭据可联调）→ 刻意不虚构 RFQ API 名，提供签名通用调用动作。
+
+- **兜底方案**：① 🆕 `hubspot-connector.ts`（contacts 只读验连 + 401 自动刷新合并持久化，`refreshHubSpotAccessToken` 补入 provider）；② 🆕 `whatsapp-connector.ts`（verify 号码自动发现：Token→WABA→phone_numbers 两跳发现；send 文本消息；`whatsapp.sent/failed` 审计枚举新增）+ mapping.yaml/存量行一键化（Token 必填、号码 ID/WABA ID 可选自动发现、假探针 healthCheckUrl 置 null 消自检必败）；③ 🆕 `alibaba-rfq-connector.ts`（`buildSignedParams` ASCII 排序拼接 + MD5 大写、签名通用调用 `alibaba-rfq.call`、凭据表单一次性加密存储）。chat 目录新增 3 个 kind；L3/L2 门禁随连接器声明（HubSpot L3 复用 #028 检查点自动复用）。
+
+- **退出条件**：① HubSpot 若接入 MCP 通道可退役本地执行器；② WhatsApp 若平台引入 Meta Embedded Signup（嵌入式授权）可升级为真正一键 OAuth；③ Alibaba RFQ 签名/端点在首次真实凭据联调时按官方文档校正后转正式；三者均每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复首批）
+
+- **决策跟踪**：回归门禁 = connectors-030 单测 9 用例（HubSpot 刷新链 / WhatsApp 自动发现与隐私口径 / RFQ 签名确定性锁定）+ Zoho/Capability 既有 52 用例回归；mapping.yaml 修改已按文件头约定在本文档留痕（健康检测随 verify 动作替代探针 ping）；dev server 因 .next 竞写损坏需清缓存重启（运维注意：多实例竞写同一 .next 会致全路由 404）。
+
+- **2026-10-31 追加（用户实测回归）**：HubSpot 一键授权首试即报「重定向 URL 与应用程序的注册重定向 URL 不匹配」——根因与 Zoho 2026-10-07 前完全同型（按实例派生回调，每新实例须回 HubSpot 后台登记）。现对齐 Zoho 统一回调范式：`lib/connectors/hubspot-oauth-callback.ts` 共享常量 + `/api/connectors/hubspot-oauth/callback` 统一路由（state 反查 connectorId）+ start 侧 `getHubSpotRedirectUri` 改引统一路径 + Config 页展示分支；按实例回调路由保留（已登记旧地址的实例向后兼容）。回归门禁 = hubspot-redirect-uri 单测 3 用例（本地/生产派生逐字一致 + env 覆盖优先）。用户侧动作：在 HubSpot 应用凭据 Redirect URL 登记 `http://localhost:3000/api/connectors/hubspot-oauth/callback`（生产域名同理各登记一条，终身一条/入口）。
+
+- **2026-10-31 追加二（用户实测回归 #2）**：重定向登记通过后，HubSpot 报「缺少 code challenge 参数。此授权请求需要 PKCE」——HubSpot 对新建应用强制 PKCE（RFC 7636）。现全链路补齐：`lib/connectors/pkce.ts`（S256 verifier/challenge 生成）→ OAuthProvider 接口扩展 `requiresPkce` 标志 + `codeChallenge`/`codeVerifier` 可选参数（其他平台不受影响）→ start 路由生成并暂存 state 会话（verifier 随 5 分钟 TTL 单次会话，不落盘）→ 回调 handler 换 token 回传 `code_verifier`。回归门禁 = hubspot-pkce 单测 5 用例（challenge 确定性 / URL 参数 / token 交换带 verifier / requiresPkce 标志）。
+
+## #031 | 2026-10-31 | Gmail / Outlook / SendGrid / Slack / Notion 对话内执行通道（Zoho 范式批量扩展第二批）
+
+- **触发需求**：用户要求按 #028~#030 方法论继续修复 /brain/connectors 其余连接器。九连接器审计结论：5 个需新执行器（Gmail / Outlook / SendGrid 此前被借道 email/SMTP 口径但均为 REST 型、Slack / Notion OAuth 就绪无通道），4 个已有通道无需代码（GitHub github.fetch / HTTP Webhook http.request / Email SMTP / ORRIX Edge Chat+Gateway 内部执行面）。
+
+- **上游版本**：同 #030；Gmail API v1（gmail.googleapis.com，scope gmail.send+gmail.readonly）；Microsoft Graph v1.0（Mail.Read+Mail.Send+offline_access）；Slack Web API（chat:write+channels:read，bot token 长期）；Notion API（2022-06-28 版本头，token 长期）；SendGrid v3（/v3/scopes、/v3/mail/send 202 语义）。
+
+- **审查结论**：L1-L4 无现成五平台执行器；L5 命中 #028~#030 既有范式（凭据装载 / 401 刷新合并持久化 / 回执 / 门禁），本批为范式内扩展。Gmail/MS access token 均约 1 小时过期 → 补 `refreshGoogleAccessToken` / `refreshMicrosoftAccessToken`（MS 轮换 refresh_token 需持久化新值）；Slack/Notion token 长期无刷新流。
+
+- **兜底方案**：🆕 五执行器（gmail-connector / outlook-connector / slack-connector / notion-connector / sendgrid-connector），chat 目录 `ChatConnectorKind` 类型收敛 + 5 个新 kind（gmail/outlook/sendgrid 不再借道 email/SMTP 口径）；审计枚举补 `gmail.sent/failed`、`outlook.sent/failed`、`sendgrid.sent/failed`、`slack.message.sent/failed`；门禁随连接器声明（Gmail/Outlook/Slack L3 复用检查点自动复用，Notion/SendGrid L2）。
+
+- **退出条件**：各平台若经 MCP/Capability Registry 接入官方通道可退役本地执行器；Gmail readonly 属受限 scope，Google 应用过审前仅测试用户可用（用户侧须知）。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复第二批）
+
+- **决策跟踪**：回归门禁 = connectors-031 单测 9 用例（Gmail 刷新链与 MIME / Outlook 202 语义 / Slack 频道名解析与 ok:false 映射 / Notion 标题宽容解析 / SendGrid 202 与 from 回退）+ 全批 63 用例回归；实现期自检修复两处（refreshGoogleAccessToken 不经 getGoogleOAuthConfig 以支持用户级 override；slack 频道解析纳入回执保护 try）。运维：dev server 重启前清 .next/cache（多实例竞写教训 #030）。
+
+## #032 | 2026-10-31 | 行业包 stub 收口（customs/logistics/price/doc-ai/gateway 等 8 通道 + 全量冒烟基建）
+
+- **触发需求**：用户要求按同一清单继续修复行业包其余 stub（conn-email-blast、conn-crm、conn-logistics-tracker 等），调试完必须冒烟。
+
+- **上游版本**：无新增外部依赖；各 stub 的供应商端点均为 env 配置（FLEXPORT_/CUSTOMS_/PRICE_ENGINE_/DOC_AI_/OPENCLAW_GATEWAY_* 系列变量），开放平台签名调用见 #030。
+
+- **审查结论**：10 个剩余 stub 分四类——① conn-email-blast 为 SendGrid 适配器（复用 #031 执行器，零新代码）；② 5 个 API Key 型自定义供应商（customs-data/customs-analytics/logistics/price-engine/doc-ai）：端点与密钥 env 化但 API 路径未定义——同 #030 alibaba-rfq.call 原则「不虚构路径」，走通用调用；③ conn-crm/conn-email 为 OpenClaw 网关 webhook 型（密钥头不同）；④ conn-erp-factory/conn-crm-customer 为 OAuth 型但凭据契约不完备（缺 username/token URL 等，平台无法虚构 OAuth 流程）→ 维持诚实 stub。
+
+- **兜底方案**：🆕 `custom-api-connector.ts` 通用执行器（7 个新 kind：logistics/customs-data/customs-analytics/price-engine/doc-ai/crm-gateway/email-gateway；动作 `{kind}.verify` 端点可达+鉴权三态判定、`{kind}.call` 通用调用；凭据 ConnectorSetup 加密区 > env；鉴权三风格 bearer/x-api-key/secret-header）；mapping.yaml 假探针清理（email-blast/logistics healthCheckUrl 置 null）+ 存量行同步；conn-erp-factory/conn-crm-customer 维持诚实 stub（退出条件：按实际供应商 OAuth 方式设计后接入）。附带修复：OAuth 回调写 ConnectorSetup 由整写改【合并】（#028 发现的「整写丢用户级 Client 凭据」在回调路径的根治，HubSpot 30 分钟 token 刷新链受益）；Zoho 业务错误识别增强（嵌套 status:{code,description} 形态）。
+
+- **冒烟基建（用户强制要求）**：`scripts/smoke/`（register.mjs 同步钩子拦截 server-only——tsx CJS 转译下异步钩子拦不到 require 路径，实测需 registerHooks + 纯路径桩；run.mts 全连接器真实路径矩阵）。冒烟结果（2026-10-31，真实 DB 凭据 + 真实网络）：**PASS=2**（Zoho CRM 28 模块与基线一致、CRM 网关可达）、**UNCONFIGURED=15**（凭据/端点未配置，通道完好、报错诚实）、**FAIL=1**（Zoho Mail SERVICE_ACCESS_DENIED——Zoho 管理端未对组织开通 Mail API 服务，需在 Zoho Mail 管理控制台开通 API 访问后重测）。
+
+- **退出条件**：① 各自定义 API 连接器在用户填入真实端点/密钥后经 `call` 动作联调，如签名/鉴权风格与实际后端不符按实测修正；② conn-erp-factory/conn-crm-customer 按实际供应商 OAuth 方式设计后转正式执行器；③ Zoho Mail 待组织管理员开通 Mail API 服务后重测。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 会话授权，连接器批量修复第三批）
+
+- **决策跟踪**：回归门禁 = connectors-032 单测 6 用例（三态判定/鉴权头风格/payload 透传/诚实报错）+ chat-capability 启发式用例（8 映射 + 2 诚实 stub）+ 全批 88 用例回归；冒烟基建常驻 scripts/smoke/（后续新连接器必须加入矩阵）。
+
+- **CRM 基线快照（2026-10-31 实测，用户约定为对比排查基线）**：数据中心 = 中国版（`www.zohoapis.com.cn`，DC=CN 默认），`GET /crm/v3/settings/modules` 返回 **28 个标准模块**：Home / Leads / Contacts / Accounts / Deals / Tasks / Events / Calls / Reports / Feeds / Campaigns / Documents / Email_Sentiment / Email_Analytics / Email_Template_Analytics / DealHistory / Notes / Attachments / Emails / Actions_Performed / Visits / Locking_Information__s / Email_Template__s / Email_Drafts__s / Approvals / CalendarBookings__s / Unknown__s / Reaction_Configuration__s。基线已随成功回执落 ActionReceipt（response.modules，2026-10-31 起）。**对比排查方法**：后续在对话内重新验连后，查最近两条 outcome=success 的 Zoho CRM 回执做 modules 差集——多出为新增自定义模块、缺失或整体 401 为授权过期（执行器会自动刷新一次，仍失败提示重新授权）。附带实测结论：401 内联刷新链用 ConnectorSetup 用户级 Client 凭据（ZOHO_CRM_CLIENT_ID/SECRET）可用。
+
+## #033 | 2026-10-31 | GitHub 一键授权 override 收口（#027 泛化批次遗漏项补齐）
+
+- **触发需求**：用户跨机验收发现 GitHub 连接器一键授权报「OAuth 未配置…请在下方表单填写 Client ID 与 Client Secret」，但按文案操作仍是死路——`CRED_OVERRIDE_KEYS` 无 github 条目（#027 仅泛化到 slack/notion/hubspot），发起与回调两条链路均只读服务端 env；且报错文案「Refresh Token 无需手填，授权时自动获取」对 GitHub 不成立（GitHub OAuth App 不签发 refresh token），构成双重误导。
+
+- **上游版本**：同 #027~#032；GitHub OAuth App（github.com/login/oauth/authorize + /login/oauth/access_token，无 PKCE、无 refresh token）。
+
+- **审查结论**：L1-L5 无现成「用户级 Client 凭据」通道可复用于 github；L5 命中 #027 刚建立的 override 范式（getUserCredentialOverride → provider buildAuthorizeUrl/exchangeCodeForToken 透传），本项属范式内收口扩展，非新造轮子。另发现 GITHUB 连接器模板 envVars 仅含 PAT 字段，表单连 Client ID/Secret 输入位都没有——文案所指引的路径物理不存在。
+
+- **兜底方案**：✅ 复用 #027 HubSpot override 范式——① `github-oauth.ts` getGitHubOAuthConfig 增可选 override 参（override > env），buildGitHubAuthorizeUrl/exchangeCodeForToken 透传（codeVerifier 为统一接口占位，GitHub 无 PKCE 不使用）；② `oauth-providers.ts` CRED_OVERRIDE_KEYS 补 github（GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET）+ GITHUB_PROVIDER 适配层双链路接线；③ `real-connectors.ts` GITHUB 模板补 Client ID/Secret 表单字段（required=false：env 路径与 PAT 降级不受影响）；④ start 路由文案改平台中性「授权令牌由回调自动写入，无需手填」。
+
+- **退出条件**：上游 OpenClaw 若提供 GitHub 原生渠道 OAuth 装配可切换 Gateway 通道托管并退役本地 provider；GitHub 若对 OAuth App 引入 PKCE 强制（同 HubSpot 2026-10-31 先例），按 requiresPkce 标志扩展。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-10-31 验收会话授权，A 方案 env 路径先行跑通后执行 B 收口）
+
+- **决策跟踪**：回归门禁 = github-oauth.test.ts 14→19 用例（override 优先级 / 仅 override 无 env / 空白回落 env / authorize URL 用 override client_id / 换 token 请求体用 override 凭据，新增 5 个 [长期红线]）+ connectors 全套 15 文件 174 用例回归；存量行表单字段经 ensureRealConnectorsSeeded 非首启刷新自动补齐（5 分钟 TTL，无需手工改库）；本改动已按 §12.10 登记 docs/spec/base-sync-log.md（A 类，生产 → ORRIX 待回迁）。
+
+## #034 | 2026-11-01 | Gmail / Outlook 一键授权 override 收口（#027 泛化批次遗漏第二批 + 表单键名错位修复）
+
+- **触发需求**：用户验收 Gmail 一键授权报「OAuth 未配置…请填表单」——与 #033 GitHub 同型遗漏（`CRED_OVERRIDE_KEYS` 无 gmail/outlook，发起与回调仅读服务端 env）。并发现更深的错位：Gmail 模板表单键为 `GMAIL_OAUTH_*` 而代码读取 `GOOGLE_OAUTH_*`、Outlook 模板为 `MS_GRAPH_*` 而代码读取 `MS_AUTH_*`——即使配 env 也因键名错位失效；Gmail 模板尚有 `GMAIL_OAUTH_REFRESH_TOKEN` required 字段构成「无 token 无法授权、授权才有 token」死循环（该键全仓无消费方）。
+
+- **上游版本**：同 #031；Google OAuth2（access_type=offline + prompt=consent → refresh_token）、Microsoft v2.0 端点（offline_access scope）。
+
+- **审查结论**：L5 命中 #027/#033 override 范式，本批为范式内收口。#031 落地五执行器时 gmail/outlook 的 override 通道未同步建立；模板键名错位系 smtp 借道时代的遗留（#031 执行器实际消费 ConnectorSetup 加密区的 accessToken/refreshToken，表单键仅为凭据录入容器）。
+
+- **兜底方案**：✅ 复用范式——① google-oauth/microsoft-oauth 两模块 getOAuthConfig 增可选 override 参（override > env），buildAuthorizeUrl/exchangeCodeForToken 透传（refreshXxxAccessToken 本已支持 override）；② CRED_OVERRIDE_KEYS 补 gmail（GOOGLE_OAUTH_CLIENT_ID/SECRET）与 outlook（MS_AUTH_CLIENT_ID/SECRET）+ 两适配层双链路接线；③ 模板表单键名纠偏对齐代码读取名、required 降为 false、移除 Gmail 死循环 Refresh Token 字段（TenandID 缺省 common）。
+
+- **退出条件**：上游 OpenClaw 提供原生 Gmail/Outlook 渠道 OAuth 装配可切换 Gateway 通道托管；Google/MS 若强制 PKCE 按 requiresPkce 扩展。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = google-oauth/microsoft-oauth 单测 +9 用例（5 个 [长期红线]：override 优先级/仅 override 可用/空白回落/authorize URL/换 token 请求体）+ 全套 40/40 绿；模板新字段经 ensureRealConnectorsSeeded 刷新存量行实测生效；tsc 0 错误；base-sync-log 已登记（A 类，ORRIX 待回迁）。
+
+## #035 | 2026-11-01 | 外贸行业包连接器配置流深度优化（mapping.yaml 富化 + sanitizer envVars 直通）
+
+- **触发需求**：用户要求深度优化外贸报价计算引擎/邮件群发器/海关数据分析器/客户管理 CRM/工厂 ERP 同步器等外贸连接器，特别是「前往官网授权/获取API」流程。审计结论：五个连接器行 config 为空壳（无 registryType/applyUrl/表单字段）——「前往官网」无链接可去、配置页无可填字段、对话能力无法路由。
+
+- **上游版本**：同 #030~#032；SendGrid API Keys 页、Meta developers/apps 页为真实可达自助页。
+
+- **审查结论**：① 安装管线以 mapping.yaml 条目整体作为 configTemplate（manifest-compiler L.126 `configTemplate: conn`），而 mapping 条目从未承载 UX 字段 → 行 config 空壳；② `sanitizeConfigTemplate` 对键名含 key/secret/password 的字符串一律替换 `env:PLACEHOLDER`，而表单元数据 `{key: "SENDGRID_API_KEY", ...}` 的 "key" 字段承载凭据键名（非密钥值）——被脱敏毁掉，构成包连接器表单从未配通的根因；③ #030 的 whatsapp 行修复系 DB 直改，重装包即被空 configTemplate 回写覆盖（隐形回归陷阱）。
+
+- **兜底方案**：① `sanitizeConfigTemplate` 增 `envVars` 表单元数据直通例外（防泄漏目标不变：扁平密钥字面量仍替换）；② mapping.yaml 12 条目全量富化——registryType（对齐既有执行器 kind：sendgrid/price-engine/customs-analytics/customs-data/logistics/doc-ai/crm-gateway/email-gateway/whatsapp/alibaba-rfq；erp-factory 维持诚实 stub 无 kind）+ envVars 表单（键名与执行器凭据键逐字一致）+ applyUrl（仅 SendGrid/Meta 两个真实自助页，其余诚实 null）+ applyHint 分步指南 + healthCheckUrl 归零（env 依赖探针未配必败，verify 动作替代）；③ dev 存量行外科刷新（#032 先例）。
+- **文件头留痕（mapping.yaml WARNING 约定）**：本条目即登记；健康检测由各行 verify 动作取代；依赖连接器的 agent 经 chat-capability kind 推断自动获得新通道。
+
+- **退出条件**：erp-factory/conn-crm-customer 的 Salesforce/ERP 专属对接在接入实际供应商后转正式执行器；custom-api 五类在用户填入真实端点后联调校正。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = connectors 全套 183/183 + chat-capability kind 推断 + mapping.yaml js-yaml 严格解析（修 whatsapp 重复键）+ dev 行实测（5 行 reg/envVars/url 全部生效）。
+
+## #036 | 2026-11-01 | 插件市场 ClawHub 通道无 CLI 降级（搜索/仓库直装 HTTP 直连 + 对话框挂载清单合并）
+
+- **触发需求**：用户要求「全面深度测试 /plugins 页面全部插件 + 每一个插件完美安装成功 + 对话框随时调用」。深度测试实测三处断链：① `/api/plugins/clawhub`（市场清单）与 `/api/plugins/clawhub/search`（仓库搜索）走 OpenClaw CLI spawn，dev/无 CLI 环境 `spawn ENOENT` 全量失败（搜索 502、清单 degraded 空态）；② 仓库直装 `installClawhubSkillFromRepo` 同样依赖 CLI，无 CLI 环境安装必然失败；③ 对话框「+」插件挂载菜单数据源 `/api/plugins/external` 仅含 external 插件，clawhub:* 安装记录无法在对话框挂载（仅能从「技能」菜单挂载），构成「已安装却挂不到」的体验断链。
+
+- **上游版本**：OpenClaw CLI 2026.6.11（未安装/不可达）；clawhub.ai 公开 API（`/api/v1/skills` 排名榜、`/api/v1/search` 搜索，实测字段与 CLI `skills search --json` 输出几乎同构）。
+
+- **审查结论**：UIRR 层 3（OpenClaw 上游接口）在无 CLI 环境不可用；层 5 命中 `handleClawhubRepoList` 既有直连范式（clawhub.ai + 15s 超时 + 错误归一化 + User-Agent 标识，§12.6 版本锁定范式）与外部插件适配器「技能型注入」口径（`buildSkillMd`：仅注入提示词能力说明，不建 connector）。上游无公开 SKILL.md 原文端点（`/api/v1/skills/{owner}/{slug}` 系列实测 404/500），CLI 降级无法获取全文，只能以搜索 API 元数据构建。
+
+- **兜底方案**：① `clawhub-market.ts` 抽出 `fetchClawhubApi` 共享 GET（超时 + 5xx 单次退避重试，上游实测 200/500 抖动），`handleClawhubRepoSearch` Gateway 失败后降级直连 `/api/v1/search`（`mapSearchApiItem` 防御性映射顶层/native.skill 双通道字段）；② `clawhub-sync.ts` 新增 `installClawhubSkillFromRepoViaHttp`——CLI 抛错时取搜索元数据 → isSuspicious 拦截（上游第一道安全初审）→ `buildRepoSkillMdFromMeta` 构建来源可溯 SKILL.md（frontmatter name=slug + 来源/详情页/「不虚构能力、不假装连接」行为约定）→ 复用 `upsertClawhubSkill` 统一物化路径（reviveInactive 语义零漂移）；③ `/api/plugins/external` 合并 clawhub:* active Skill（nameZh 文档层优先），对话框挂载清单单一数据源补全；④ 插件页重构为公开/个人两大分类（对齐技能板块 tab 范式）× 六大子分类（办公应用/实用工具/生产力/行业效率/内容创作/其他），页头增 ClawHub 仓库显眼入口，精选卡片增内联安装。
+
+- **退出条件**：环境装齐 OpenClaw CLI 后 CLI 主通道自动恢复优先（降级仅在 CLI 抛错时触发，无需回滚）；clawhub.ai 若提供公开原文端点，HTTP 降级应升级为拉取全文物化。每 6 个月 review。
+
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+
+- **决策跟踪**：回归门禁 = clawhub-sync-install.test.ts 23→28 用例（新增 HTTP 降级 5 用例 [长期红线]：元数据物化 frontmatter name=slug / isSuspicious blocked / 未命中回退原始错误 / HTTP 失败回退 / 搜索降级请求断言）+ external-plugin 三套件 + chat-capability 全绿（121/121）；端到端实测：Notion MCP 安装→挂载→SKILL.md 注入→模型复述能力清单全链路通，ClawHub 仓库 @steipete/github、@steipete/notion 无 CLI 直装成功，搜索降级 18 条结果返回；tsc 0 错误。
+
+## #037 | 2026-11-01 | 本地 dev 市场与插件创建器（开发/校验/安装/试用/更新闭环）
+
+- **触发需求**：用户要求深度复刻 ZCode plugin-creator（实用工具 v0.1.1），在 ORRIX 平台实现等价能力——开发、校验 ORRIX 插件，完成本地 dev 市场安装、试用与更新。
+- **上游版本**：ZCode plugin-creator 0.1.1（能力参照物，非代码上游）；OpenClaw clawhub 通道（远端市场，同步入口已按治理 A 类退役）。
+- **审查结论**：UIRR 层 1-4 无候选（行业包 manifest 面向行业资产、OpenClaw「从 Runtime 同步」入口已退役、clawhub 为远端市场且无本地目录语义）；层 5 命中 `external-plugin-adapter` 安装真源口径（Skill EXTERNAL + category 前缀反查）、`createSkillRecord/updateSkillRecord/deleteSkillRecord` 守卫链与 `validateSkillMd` 校验器，全部复用。
+- **兜底方案**：🆕 自研三件套——① `plugins-dev/<id>/` 本地市场契约（plugin.json 清单 + SKILL.md，安装真源 `external:dev-<id>`）；② `dev-marketplace.ts`（列表/校验/安装更新/卸载/脚手架，版本对比产生可更新语义，更新保留 Agent 绑定）；③ `/api/plugins/dev-marketplace` 四路由（两阶段审计 + L2 门禁）+ `/plugins` 页「本地 dev 市场」分区 + 虚拟 id `dev:<pluginId>` 贯通挂载菜单/详情页/安装卸载（对齐 clawhub 分支 `clawhub:<name>` 惯例）。
+- **退出条件**：若未来引入远端插件注册表（如 ClawHub 官方 dev 通道），本地契约应映射为其子集后迁移；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
+- **决策跟踪**：端到端实测五环节全通（脚手架生成 term-quickref 自检通过 → 校验 → 安装 → 对话挂载 SKILL.md 融合生效 → 0.1.0→0.2.0 可更新角标+更新+DB 版本验证 → 卸载软删回归）；审计五条全链（scaffold/install×2/update/uninstall）；tsc 0 错误；回归 83 用例全绿（chat-capability 33 + chat-swarm 16 + batch-bindings 6 + clawhub-sync-install 28）。

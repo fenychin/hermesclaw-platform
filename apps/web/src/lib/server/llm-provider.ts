@@ -160,37 +160,43 @@ export interface AnthropicTextOptions {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 // 2026-08-27 四家国内 Provider 官方 API 上线新版模型（均为 1M 上下文）：
-// - DeepSeek 默认 deepseek-v4-flash-vision-exp（多模态），另配 deepseek-v4-pro
+// - DeepSeek 默认 deepseek-flash（多模态），另配 deepseek-v4-pro
 // - Z.AI 默认 glm-5.3-flash（多模态），另配 glm-5.3
 // - Moonshot kimi-k3（1M 上下文）
 // - MiniMax-M3（多模态，1M 上下文）
-// 注意：DeepSeek 端点只接受小写 API ID（deepseek-v4-pro / deepseek-v4-flash /
-//       deepseek-v4-flash-vision-exp）。deepseek-chat / deepseek-reasoner 已于 2026-07-24 退役，
+// 注意：DeepSeek 端点只接受小写 API ID（deepseek-flash / deepseek-v4-pro）。
+//       2026-10-19 官方统一命名为 deepseek-flash（旧名 deepseek-v4-flash-vision-exp
+//       成为兼容别名，端点响应 model 字段已固定回 deepseek-flash）。
+//       deepseek-chat / deepseek-reasoner 已于 2026-07-24 退役，
 //       带大小写或版本后缀的 "DeepSeek-V4-*" 会在端点触发 400 Invalid Model。
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash-vision-exp"
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 // deepseek-v4-pro：高能力长时推理（1M 上下文）
 export const DEEPSEEK_PRO_MODEL = "deepseek-v4-pro"
 
 /**
  * 归一化 DeepSeek 上游模型 ID 为官方小写 API ID。
  *
- * DeepSeek 端点自 2026-07-24 起仅接受：deepseek-v4-pro / deepseek-v4-flash /
- * deepseek-v4-flash-vision-exp。历史别名 deepseek-chat / deepseek-reasoner 已退役；
- * 产品展示名（deepseek-v4-flash / deepseek-v4-pro）与带版本后缀的大小写名称
- * （如 DeepSeek-V4-Pro-0813）均会在端点触发 400 Invalid Model。
+ * DeepSeek 端点自 2026-10-19 起官方统一名为 deepseek-flash（多模态 + 1M 上下文）；
+ * deepseek-v4-pro 仍为独立档位。历史别名 deepseek-chat / deepseek-reasoner
+ * （2026-07-24 退役）与统一前旧名 deepseek-v4-flash / deepseek-v4-flash-vision-exp
+ * 均归一到 deepseek-flash —— 陈旧 DB 默认值与旧客户端请求因此无需清洗即可继续工作。
  *
  * 本函数在所有发起 DeepSeek fetch 的边界作为最后一道兜底，确保即便上游传入
  * 陈旧 DB 默认值（deepseek-chat）或错误大小写名称，也不会把非法 model 发给上游。
  */
 export function toDeepSeekApiModel(modelId: string): string {
   const lower = modelId.trim().toLowerCase()
-  // 历史退役别名 → 当前默认多模态模型
-  if (lower === "deepseek-chat" || lower === "deepseek-reasoner") {
-    return "deepseek-v4-flash-vision-exp"
+  // 官方统一名幂等透传
+  if (lower === "deepseek-flash") {
+    return "deepseek-flash"
   }
-  // flash 家族（含 deepseek-v4-flash-vision-exp）→ 多模态默认
-  if (lower.startsWith("deepseek-v4-flash")) {
-    return "deepseek-v4-flash-vision-exp"
+  // 历史退役别名 + 统一前旧名（deepseek-v4-flash / deepseek-v4-flash-vision-exp）→ deepseek-flash
+  if (
+    lower === "deepseek-chat" ||
+    lower === "deepseek-reasoner" ||
+    lower.startsWith("deepseek-v4-flash")
+  ) {
+    return "deepseek-flash"
   }
   // 其余 deepseek-v4（pro / 版本后缀等）→ pro
   if (lower.startsWith("deepseek-v4")) {
@@ -1170,7 +1176,7 @@ export async function callOpenAICompatJson(options: CallOpenAICompatJsonOptions)
 export interface CallLlmJsonOptions {
   systemPrompt: string
   userPrompt: string
-  /** 前端选择的模型 ID（product modelId，如 deepseek-v4-flash / minimax-m3 / kimi-k3） */
+  /** 前端选择的模型 ID（product modelId，如 deepseek-flash / minimax-m3 / kimi-k3） */
   model?: string
   maxTokens?: number
   temperature?: number

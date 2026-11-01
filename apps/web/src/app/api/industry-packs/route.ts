@@ -1,6 +1,7 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { checkAutomationGate } from '@/lib/server/guardrail'
-import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError, PackAssetConflictError } from '@/lib/server/industry-pack-loader'
+import { installPack, listInstalledPacks, getPackInstallation, PackAlreadyInstalledError, PackManifestInvalidError, PackDependencyNotMetError, PackCoreVersionIncompatibleError, PackAssetConflictError, PackSignatureInvalidError } from '@/lib/server/industry-pack-loader'
+import { runIdempotentPackMutation, PackIdempotencyConflictError } from '@/lib/server/pack-install-idempotency'
 // P1-7 修复（AGENTS.md §2.3）：compilePackManifest 迁移至 Industry Pack SDK 层
 import { compilePackManifest, clearCache } from '@orrix/agent-os/sdk'
 import type { WorkspaceContext } from '@/lib/workspace'
@@ -23,7 +24,14 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     clearCache(packId)
     // 编译并丰富 Manifest，加载具体技能、连接器和工作流定义，再交给 loader 写库
     const manifest = compilePackManifest(packId)
-    const result = await installPack(manifest, ctx.workspaceId, ctx.userId || "system")
+    // B5：同一 Idempotency-Key 的重试返回首次结果，避免重复安装/重复审计
+    const result = await runIdempotentPackMutation({
+      workspaceId: ctx.workspaceId,
+      scope: "pack.install",
+      key: request.headers.get("idempotency-key"),
+      request: { packId },
+      fn: () => installPack(manifest, ctx.workspaceId, ctx.userId || "system"),
+    })
     return ApiResponse.ok(result)
   } catch (error) {
     // 幂等处理：已安装时返回当前安装记录，而不是 409 错误
@@ -40,6 +48,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     if (error instanceof PackDependencyNotMetError || error instanceof PackCoreVersionIncompatibleError) return ApiResponse.error(error.message, 400)
     // P0-1 修复：安装期资产冲突（同名 Skill 与 workspace 现有 CUSTOM/BUILTIN 资产冲突）fail-fast → 409
     if (error instanceof PackAssetConflictError) return ApiResponse.error(error.message, 409)
+    if (error instanceof PackSignatureInvalidError) return ApiResponse.error(error.message, 400)
+    if (error instanceof PackIdempotencyConflictError) return ApiResponse.error(error.message, 409)
     return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500)
   }
 }, 'ADMIN')

@@ -116,6 +116,13 @@ export interface Message {
   workflowRunId?: string | null;
   /** 关联 traceId：用于「查看 AI 推理过程」面板从 /api/reasoning-traces/[id] 拉取完整 trace。 */
   traceId?: string | null;
+  // 2026-10-15 项目多用户协作：发送者归属（项目共享会话多发送者渲染）
+  /** user 消息的发送者用户 ID（历史加载时来自 DB；本机新消息为当前用户） */
+  senderUserId?: string | null;
+  /** assistant 消息的智能体归属（@智能体 回复 / 讨论发言） */
+  senderAgentId?: string | null;
+  /** 发送者显示名（用户名或智能体名，渲染用冗余快照） */
+  senderName?: string | null;
 }
 
 /**
@@ -167,6 +174,8 @@ export function useChat() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   /** 当前项目 ID（ref 供回调闭包，防持久化新建会话时上下文丢失） */
   const projectIdRef = useRef<string | null>(null);
+  /** 本轮回复的智能体归属（sendMessage 时捕获，持久化 assistant 消息时写入 senderAgentId） */
+  const lastAgentIdRef = useRef<string | null>(null);
   /** 持久化并发锁：防止多个 persistConversation 并发执行导致重复创建会话/消息错位 */
   const persistingRef = useRef<Promise<void> | null>(null);
 
@@ -354,6 +363,7 @@ export function useChat() {
                 safeAssistant,
                 traceObj,
                 assoc,
+                lastAgentIdRef.current || undefined,
               );
             } catch (assistantErr) {
               // trace 数据不满足约束时，剥离 trace 降级保存纯文本，避免用户数据丢失
@@ -364,6 +374,7 @@ export function useChat() {
                 safeAssistant,
                 undefined,
                 assoc,
+                lastAgentIdRef.current || undefined,
               );
             }
           }
@@ -411,10 +422,12 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[]) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[], pluginSkillIds?: string[], selectedConnectorIds?: string[]) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
+      // 2026-10-15 项目多用户协作：捕获本轮智能体归属（assistant 消息持久化时写入 senderAgentId）
+      lastAgentIdRef.current = agentId || null;
 
       const userMessage: Message = {
         id: genMessageId(),
@@ -514,6 +527,8 @@ export function useChat() {
             agentId,
             // 插件挂载（P1 显式通道）：+ 菜单勾选的插件 skillId，后端注入完整 SKILL.md
             pluginSkillIds,
+            // 连接器挂载（2026-10-30 能力调用闭环）：后端据此在能力目录标记优先并注入调用协议
+            selectedConnectorIds,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -1259,8 +1274,7 @@ export function useChat() {
    * - 若对该错误继续 2 次快速重试，会同时触发多次冷编译请求叠加，把雪崩放大
    * - 因此：isNonJson 错误视为"编译中"，立即放弃重试，单次失败就降级；其他错误保留 2 次重试
    */
-  const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {
-    setError(null);
+  const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {    setError(null);
     const MAX_RETRIES = 2;
     let lastErr: unknown;
     let isColdCompile = false;
@@ -1281,6 +1295,10 @@ export function useChat() {
           taskId: m.taskId ?? null,
           workflowRunId: m.workflowRunId ?? null,
           traceId: m.traceId ?? null,
+          // 2026-10-15 项目多用户协作：多发送者归属回放
+          senderUserId: (m as { senderUserId?: string | null }).senderUserId ?? null,
+          senderAgentId: (m as { senderAgentId?: string | null }).senderAgentId ?? null,
+          senderName: (m as { senderName?: string | null }).senderName ?? null,
         }));
         setMessages(loaded);
         clearStreamingState();
@@ -1329,6 +1347,26 @@ export function useChat() {
    * Long-running actions (deep research) own their temporary progress UI and
    * append the final result only when a terminal state is known.
    */
+  /**
+   * 2026-10-16 聊天蜂群：确保当前会话存在（无则按标题创建并接管 refs/state），返回会话 ID。
+   * 供蜂群等「先落用户消息、再把后台产物写入同一会话」的流程使用；additive，不影响既有路径。
+   */
+  const ensureConversation = useCallback(
+    async (title: string) => {
+      if (conversationIdRef.current) return conversationIdRef.current;
+      const result = await apiClient.createConversation(
+        truncateTitle(title),
+        undefined,
+        undefined,
+        projectIdRef.current || undefined,
+      );
+      conversationIdRef.current = result.conversation.id;
+      setConversationId(result.conversation.id);
+      return result.conversation.id;
+    },
+    [],
+  );
+
   const addUserMessage = useCallback(
     async (content: string) => {
       const safeContent = content.trim();
@@ -1455,6 +1493,80 @@ export function useChat() {
     [persistConversation, flush],
   );
 
+  /**
+   * 2026-10-15 项目多用户协作：合并外部消息（讨论发言 / 其他成员消息，轮询或推送获得）
+   * —— 按 id 去重，仅追加本地不存在的新消息，不干扰流式状态。
+   */
+  const appendExternalMessages = useCallback(
+    (incoming: Array<{ id: string; role: "user" | "assistant"; content: string; createdAt: string; senderUserId?: string | null; senderAgentId?: string | null; senderName?: string | null }>) => {
+      if (!incoming.length) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const fresh = incoming
+          .filter((m) => !known.has(m.id))
+          .map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            timestamp: new Date(m.createdAt),
+            senderUserId: m.senderUserId ?? null,
+            senderAgentId: m.senderAgentId ?? null,
+            senderName: m.senderName ?? null,
+          }));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+    },
+    [],
+  );
+
+  /**
+   * 2026-10-15 项目讨论流式展示：新发言以打字机效果逐字展开（前端流式动画，
+   * 内容仍为服务端完整文本；复盘时从会话历史加载完整消息不受影响）。
+   * 确保 message 存在（空内容入场）后按步长渐进填充，长消息总时长约 4.5s 封顶。
+   */
+  const revealTimersRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const revealMessage = useCallback(
+    (msg: { id: string; role: "user" | "assistant"; content: string; createdAt: string; senderUserId?: string | null; senderAgentId?: string | null; senderName?: string | null }) => {
+      if (!msg.id) return;
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, {
+        id: msg.id,
+        role: msg.role,
+        content: "",
+        timestamp: new Date(msg.createdAt),
+        senderUserId: msg.senderUserId ?? null,
+        senderAgentId: msg.senderAgentId ?? null,
+        senderName: msg.senderName ?? null,
+      }]));
+      const timers = revealTimersRef.current;
+      const prevTimer = timers.get(msg.id);
+      if (prevTimer) clearInterval(prevTimer);
+      const total = msg.content.length;
+      if (total === 0) return;
+      let pos = 0;
+      const step = Math.max(1, Math.ceil(total / 150)); // ~150 tick 封顶，30ms/tick ≈ 4.5s
+      const timer = setInterval(() => {
+        pos = Math.min(total, pos + step);
+        const slice = msg.content.slice(0, pos);
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, content: slice } : m)));
+        if (pos >= total) {
+          clearInterval(timer);
+          timers.delete(msg.id);
+        }
+      }, 30);
+      timers.set(msg.id, timer);
+    },
+    [],
+  );
+
+  // 卸载时清理打字机定时器
+  useEffect(() => {
+    const timers = revealTimersRef.current;
+    return () => {
+      for (const t of timers.values()) clearInterval(t);
+      timers.clear();
+    };
+  }, []);
+
   return {
     messages,
     setMessages,
@@ -1469,6 +1581,10 @@ export function useChat() {
     loadConversation,
     addUserMessage,
     addAssistantMessage,
+    appendExternalMessages,
+    revealMessage,
+    /** 2026-10-16 聊天蜂群：确保会话存在并返回其 ID（无则创建） */
+    ensureConversation,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,
     /** 本地待回放对话积压数（>0 表示有未同步的历史记录） */

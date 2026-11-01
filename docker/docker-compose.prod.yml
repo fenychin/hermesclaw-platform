@@ -91,7 +91,9 @@ services:
         BUILD_TIME: ${BUILD_TIME:-unknown}
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-3000}:3000"
+      # §13.2 红线 1：容器禁绑 0.0.0.0:3000 —— 公网 3000 由本机 Nginx router-3000.conf
+      # 监听（蓝绿切流三切流点之一），app 容器只绑 loopback
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
       - "${GATEWAY_WS_PORT:-18789}:18789"
     depends_on:
       postgres:

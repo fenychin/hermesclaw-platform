@@ -139,7 +139,9 @@ export type ScraperConnectorInput = z.infer<typeof ScraperConnectorInputSchema>
 /**
  * 代码执行器类别连接器的执行入参（category="code-executor"）。
  *
- * —— 当前 CodeExecutorConnector 实现位于 apps/web/src/lib/server/connectors/code-executor-connector.ts。
+ * —— apps/web 侧实现（code-executor-connector.ts）已于 2026-10-30 连接器清理中下线
+ *    （无执行路由 + spawnSync 最高风险面，见 docs/upstream-decisions.md #027）；
+ *    契约保留作为 category 轴的兼容值，未来若引入沙箱化执行器可复用本 schema。
  * —— 风险等级默认 L0（代码执行器为高危，必须 L0 + 审批；详见 M11.2 #4）。
  */
 export const CodeExecutorInputSchema = z.object({

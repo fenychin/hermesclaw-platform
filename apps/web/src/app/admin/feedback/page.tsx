@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import FeedbackAdminClient from "./page-client";
+import { safeAuth } from "@/lib/server/auth-safe";
 
 /**
  * 管理员·用户反馈查看页
@@ -10,7 +11,7 @@ import FeedbackAdminClient from "./page-client";
  * RBAC：仅 ADMIN/OWNER 可访问，普通用户重定向到首页。
  */
 export default async function FeedbackAdminPage() {
-  const session = await auth();
+  const session = await safeAuth();
   if (!session?.user?.id) {
     redirect("/login");
   }

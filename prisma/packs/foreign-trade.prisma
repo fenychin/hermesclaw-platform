@@ -1,0 +1,75 @@
+// ORRIX OS — foreign-trade 行业包数据 schema（独立 Prisma schema）
+//
+// 依据：ADR-041（Phase 1 行业包数据访问与 Schema 隔离）
+// 规则：
+//   - 只包含 foreign-trade 包拥有的表；禁止引用 public schema（底座）表；
+//   - 所有表强制 workspaceId 列（行级租户隔离）；
+//   - 表归属 PostgreSQL schema `pack_foreign_trade`，由包安装器执行迁移 SQL 创建；
+//   - 禁止添加指向底座核心表的外键（跨包引用只允许经 capability / operation）。
+//
+// 生成：pnpm packs:generate
+// 产物：industry-packs/foreign-trade/generated/prisma（gitignore）
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../industry-packs/foreign-trade/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["pack_foreign_trade"]
+}
+
+/// 询盘（外贸入口）
+model Inquiry {
+  id          String   @id
+  workspaceId String
+  fromCountry String
+  countryFlag String
+  companyName String
+  summary     String
+  priority    String   @default("mid") // high | mid | low
+  channel     String
+  receivedAt  DateTime
+  replied     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, priority])
+  @@index([workspaceId, replied, receivedAt])
+  @@schema("pack_foreign_trade")
+  @@map("inquiries")
+}
+
+/// 报价单
+model Quotation {
+  id          String   @id
+  workspaceId String
+  projectId   String
+  version     Int      @default(1)
+  totalAmount String // 保留千分位字符串，与 types/trade.ts 一致
+  currency    String
+  status      String   @default("draft") // draft | sent | accepted | rejected
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+  @@schema("pack_foreign_trade")
+  @@map("quotations")
+}
+
+/// 汇率（外贸首页汇率卡片）
+model ExchangeRate {
+  id          String   @id
+  workspaceId String
+  pair        String // 货币对，如 USD/CNY
+  value       Float // 当前汇率
+  change24h   Float    @default(0) // 24h 变化百分比
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, pair])
+  @@index([workspaceId])
+  @@schema("pack_foreign_trade")
+  @@map("exchange_rates")
+}

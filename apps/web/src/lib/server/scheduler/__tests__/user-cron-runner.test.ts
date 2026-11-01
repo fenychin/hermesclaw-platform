@@ -9,6 +9,8 @@
  *   5. nextRunAt 计算与更新
  *   6. targetWorkflowTemplateId 存在时 → 调用 startWorkflowRun
  *   7. WorkflowRun 启动失败 → failed 但不阻塞 tick
+ *   8. 模板任务：用户自定义指令覆盖模板默认 topic（v3.00.25 真实性落地）[长期红线]
+ *   9. 非模板自定义任务：真实检索（multiSearch 以指令提炼检索词调用）[长期红线]
  *
  * 三域归属：OpenClaw Execution Runtime（执行面测试）
  */
@@ -20,6 +22,8 @@ vi.mock("@/lib/prisma", () => {
     userSchedule: {
       findMany: vi.fn(),
       update: vi.fn(),
+      // P1 原子认领（2026-10-31）：CAS 认领默认成功；竞态用例可覆写为 { count: 0 }
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
     scheduleExecution: {
       create: vi.fn(),
@@ -143,10 +147,13 @@ describe("tickUserCronSchedules", () => {
       },
     });
 
-    // 验证更新了 lastRunAt
-    expect(mockPrisma.userSchedule.update).toHaveBeenCalledWith({
-      where: { id: "sched-1" },
-      data: expect.objectContaining({ lastRunAt: expect.any(Date) }),
+    // 验证 CAS 认领一并推进了 lastRunAt 与 nextRunAt（P1 原子认领语义）
+    expect(mockPrisma.userSchedule.updateMany).toHaveBeenCalledWith({
+      where: { id: "sched-1", nextRunAt: undefined },
+      data: expect.objectContaining({
+        lastRunAt: expect.any(Date),
+        nextRunAt: expect.any(Date),
+      }),
     });
 
     // 验证审计日志被写入
@@ -174,11 +181,11 @@ describe("tickUserCronSchedules", () => {
     expect(result.skipped).toBe(1);
     expect(result.succeeded).toBe(0);
 
-    // 验证 scheduleExecution 被标记为 skipped
-    const skippedUpdateCall = mockPrisma.scheduleExecution.update.mock.calls.find(
+    // 验证 scheduleExecution 以 skipped 状态创建（P1 重构：无效 cron 不再先建 running 再改 skipped）
+    const skippedCreateCall = mockPrisma.scheduleExecution.create.mock.calls.find(
       (call: any[]) => call[0]?.data?.status === "skipped",
     );
-    expect(skippedUpdateCall).toBeDefined();
+    expect(skippedCreateCall).toBeDefined();
   });
 
   // ============================================================
@@ -241,8 +248,8 @@ describe("tickUserCronSchedules", () => {
 
     await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
 
-    // 第二次调用 userSchedule.update 应该包含 nextRunAt
-    const nextRunUpdateCall = mockPrisma.userSchedule.update.mock.calls.find(
+    // CAS 认领的 data 应包含推进后的 nextRunAt（P1 原子认领语义）
+    const nextRunUpdateCall = mockPrisma.userSchedule.updateMany.mock.calls.find(
       (call: any[]) => call[0]?.data?.nextRunAt !== undefined,
     );
     expect(nextRunUpdateCall).toBeDefined();
@@ -371,5 +378,85 @@ describe("tickUserCronSchedules", () => {
     // 应从 title "AI 行业竞品动态" 提炼（去除动作词后）
     expect(callArgs[0]).toBeTruthy();
     expect(callArgs[0].length).toBeGreaterThan(0);
+  });
+
+  // ============================================================
+  // 测试 9：用户自定义指令覆盖模板默认 topic（v3.00.25 真实性落地）[长期红线]
+  // 创建弹窗始终把指令写入 description；用户改过指令时，检索词必须
+  // 来自用户指令而非模板默认值，保证「配置即执行」
+  // ============================================================
+  it("用户自定义指令应覆盖模板默认 topic 作为检索词", async () => {
+    const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
+    const mockFindTemplate = findTemplate as any;
+    mockFindTemplate.mockReturnValue({
+      id: "tpl-daily-news",
+      title: "每日 AI 新闻简报",
+      description: "自动搜集 AI 行业新闻与动态，生成简报并发送邮件通知",
+      instructionPrompt: "帮我整理今天的 AI 行业早报",
+      icon: "Newspaper",
+      defaultCron: "0 9 * * *",
+      defaultCronLabel: "每天 09:00",
+      riskLevel: "low",
+      requiredAutomationLevel: "L2",
+      capabilityKey: "intel-news-daily",
+      targetWorkflowTemplateId: null,
+      inputTemplate: { action: "collect_news", topic: "AI industry news" },
+      enabled: true,
+    });
+
+    const task = {
+      id: "sched-customized",
+      workspaceId: "ws-1",
+      name: "每日 AI 新闻简报",
+      cronExpression: "0 9 * * *",
+      targetWorkflowTemplateId: null,
+      templateId: "tpl-daily-news",
+      // 用户把指令从模板默认改成聚焦人形机器人
+      description: "聚焦人形机器人产业链的最新进展",
+      enabled: true,
+    };
+    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
+    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-customized" });
+    mockPrisma.userSchedule.update.mockResolvedValue({});
+
+    await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+
+    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
+    expect(multiSearch).toHaveBeenCalled();
+    const callArgs = (multiSearch as any).mock.calls[0];
+    expect(callArgs[0]).toContain("人形机器人");
+    expect(callArgs[0]).not.toBe("AI industry news");
+  });
+
+  // ============================================================
+  // 测试 10：非模板自定义任务必须真实检索（v3.00.25 真实性落地）[长期红线]
+  // 自定义任务与模板任务同能力：指令提炼检索词 → multiSearch 聚合检索，
+  // 替代旧「仅生成 200 字执行摘要」的空转路径
+  // ============================================================
+  it("非模板自定义任务应以指令提炼检索词调用 multiSearch", async () => {
+    const task = {
+      id: "sched-blank",
+      workspaceId: "ws-1",
+      name: "新能源早报",
+      cronExpression: "0 9 * * *",
+      targetWorkflowTemplateId: null,
+      templateId: null,
+      description: "帮我追踪今天新能源行业的重大新闻并整理成早报",
+      enabled: true,
+    };
+    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
+    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-blank" });
+    mockPrisma.userSchedule.update.mockResolvedValue({});
+
+    const result = await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+
+    expect(result.succeeded).toBe(1);
+    expect(result.failed).toBe(0);
+
+    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
+    expect(multiSearch).toHaveBeenCalled();
+    const callArgs = (multiSearch as any).mock.calls[0];
+    // 检索词必须来自用户指令（含主题词），而非任务名或固定文案
+    expect(callArgs[0]).toContain("新能源");
   });
 });

@@ -34,6 +34,7 @@ import { SafeExternalLink } from "@/components/common/external-link-guard";
 
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
+import { InlineApprovalCard } from "@/components/approvals/InlineApprovalCard";
 import {
   AuditTraceId,
   PolicySnapshotVersion,
@@ -57,6 +58,9 @@ import {
   resolveConnectorDeepLink,
 } from "@/lib/connector-deep-link";
 import { buildZohoUnifiedCallbackUri } from "@/lib/connectors/zoho-oauth-callback";
+import { buildHubSpotUnifiedCallbackUri } from "@/lib/connectors/hubspot-oauth-callback";
+// OAuth 一键授权白名单判定（前后端共享单一真相源，与后端 oauth-providers.ts 同源）
+import { isOAuthRegistryType } from "@/lib/connectors/oauth-registry-types";
 
 /** 分类中文映射 */
 const CATEGORY_LABEL: Record<ConnectorCategory | "all", string> = {
@@ -108,21 +112,23 @@ const CREDENTIAL_GUIDE: Record<string, CredentialGuide> = {
   SENDGRID_BASE_URL: {
     hint: "SendGrid API 地址，默认 https://api.sendgrid.com",
   },
-  // WhatsApp（外贸 IM 营销）
+  // WhatsApp（外贸 IM 营销）—— 2026-10-31 一键化：仅 Token 必填，号码 ID/WABA ID 自动发现。
+  // 修复：原指引指向 developers.facebook.com/apps（未登录/无应用上下文时报「链接可能已损坏」），
+  // 现改指真实可达的官方页面；且从零起点写完整路径（无 WABA 时先生成应用才存在令牌）。
   WHATSAPP_ACCESS_TOKEN: {
-    url: "https://developers.facebook.com/apps",
-    hint: "Meta 开发者后台 → 你的应用 → WhatsApp，获取系统用户访问令牌",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "① developers.facebook.com → 创建应用（类型选「商务」）→ 添加「WhatsApp」产品；② 应用内 WhatsApp → API Setup 页有「临时访问令牌」(24h)，直接填入即可先测通；③ 长期令牌：Meta Business 设置 → 用户 → 系统用户 → 生成（需先把 WhatsApp 账户加入业务资产组）",
   },
   WHATSAPP_PHONE_NUMBER_ID: {
-    url: "https://developers.facebook.com/apps",
-    hint: "WhatsApp 业务号的 Phone Number ID",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "可留空：保存 Token 后对话内 whatsapp.verify 自动发现；也可在应用 WhatsApp → API Setup 页直接查看",
   },
   WHATSAPP_BUSINESS_ACCOUNT_ID: {
-    url: "https://developers.facebook.com/apps",
-    hint: "WhatsApp Business Account ID（WABA ID）",
+    url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+    hint: "可留空：WABA ID 由 Token 自动发现",
   },
   WHATSAPP_BASE_URL: {
-    hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v18.0",
+    hint: "WhatsApp 云 API 地址，默认 https://graph.facebook.com/v21.0",
   },
   // 物流 / 海关
   FLEXPORT_API_KEY: {
@@ -396,12 +402,17 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
   // 2026-10-07：Zoho 连接器统一回调（不带实例 ID，state 反查目标连接器）；
   // 2026-10-12：路径改引前后端共享常量（与 oauth/start、回调路由同一实现），
   // 杜绝三处硬编码漂移复发「无效的重定向URL」。
+  // 2026-10-31（UIRR #030）：HubSpot 对齐同一范式（用户实测按实例派生回调报
+  // 「重定向 URL 不匹配」，且每新实例都要回 HubSpot 后台登记一次）。
   const isZohoConnector =
     connector.registryType === "zoho-crm" || connector.registryType === "zoho-mail";
+  const isHubSpotConnector = connector.registryType === "hubspot";
   const callbackUrl = origin
     ? isZohoConnector
       ? buildZohoUnifiedCallbackUri(origin)
-      : `${origin}/api/connectors/${connector.id}/oauth/callback`
+      : isHubSpotConnector
+        ? buildHubSpotUnifiedCallbackUri(origin)
+        : `${origin}/api/connectors/${connector.id}/oauth/callback`
     : "";
 
   if (!callbackUrl) return null;
@@ -419,6 +430,10 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
         {isZohoConnector ? (
           <>
             <span className="text-foreground font-medium">Zoho API Console → Client 管理 → Authorized Redirect URI</span>
+          </>
+        ) : isHubSpotConnector ? (
+          <>
+            <span className="text-foreground font-medium">HubSpot 开发者后台 → 应用凭据（App credentials）→ Redirect URL</span>
           </>
         ) : (
           "第三方平台开发者后台的「Authorized Redirect URI / 回调地址」"
@@ -438,11 +453,13 @@ function OAuthCallbackPanel({ connector }: { connector: Connector }) {
           复制
         </button>
       </div>
-      {isZohoConnector && (
+      {(isZohoConnector || isHubSpotConnector) && (
         <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
-          同一个 Zoho Client 从多个入口发起授权时（本地开发 http://localhost:3000 与生产域名），
-          每个入口的完整回调地址都要各自登记一条 —— 只登记生产地址而本地发起授权，
-          Zoho 会报「无效的重定向URL」。
+          统一回调：此地址对本平台所有
+          {isZohoConnector ? " Zoho" : " HubSpot"}
+          连接器实例通用，新实例零登记。但从多个入口发起授权时（本地开发
+          http://localhost:3000 与生产域名），每个入口的完整回调地址都要各自登记一条 ——
+          只登记生产地址而本地发起授权，会报「重定向 URL 不匹配 / 无效的重定向URL」。
         </p>
       )}
       <p className="text-hint text-[11px] leading-relaxed">
@@ -497,16 +514,15 @@ function ConnectorDrawer({
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
 
-  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook / Zoho CRM / Zoho Mail）
-  // 需同时满足：credentialKind/authType 为 oauth2 且该连接器已注册 OAuth 通道（registryType 命中白名单）
-  // 注意：白名单需与后端 lib/server/connectors/oauth-providers.ts 的 OAUTH_REGISTRY_TYPES 保持一致
-  const OAUTH_REGISTRY_TYPES = ["github", "gmail", "outlook", "zoho-crm", "zoho-mail"];
+  // OAuth2 连接器支持「一键授权」（GitHub / Gmail / Outlook / Slack / Notion / HubSpot /
+  // Zoho CRM / Zoho Mail）。需同时满足：credentialKind/authType 为 oauth2 且该连接器已
+  // 注册 OAuth 通道（registryType 命中白名单）。白名单 import 自前后端共享单一真相源，
+  // 与后端 lib/server/connectors/oauth-providers.ts 结构性同源。
+  const registryType = (connector as Connector & { registryType?: string | null }).registryType ?? "";
   const isOAuth2 =
     ((connector as Connector & { credentialKind?: string | null }).credentialKind === "oauth2" ||
       (connector as Connector & { authType?: string | null }).authType === "oauth2") &&
-    OAUTH_REGISTRY_TYPES.includes(
-      (connector as Connector & { registryType?: string | null }).registryType ?? "",
-    );
+    isOAuthRegistryType(registryType);
 
   // 广义 OAuth2 连接器（2026-10-05）：含未接入一键授权通道的自定义连接器。
   // 此类连接器必须在第三方后台登记回调地址（Zoho 尤其强制），Config 页展示回调 URL；
@@ -571,10 +587,20 @@ function ConnectorDrawer({
   };
 
   // OAuth 一键授权：发起 → 跳转平台授权页 → 回调成功通知/轮询检测 connected
-  const handleOAuthSuccess = () => {
+  // 2026-10-30：回调侧治理门禁 —— L3/L4 连接器授权成功后仅保存凭据并自动创建
+  // 激活审批单（pendingApproval=true），不直接激活；此时不调 onToggle（避免
+  // 触发激活门禁 403），提示等待审批。
+  const handleOAuthSuccess = (opts?: { pendingApproval?: boolean }) => {
     setOauthLoading(false);
-    toast.success(`${connector.name} 授权成功，连接器已激活`);
     queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+    if (opts?.pendingApproval) {
+      toast.info(`${connector.name} 授权成功，凭据已加密保存`, {
+        description: "该连接器为高风险等级（L3/L4），已自动创建激活审批单，管理员批准后自动激活。",
+        duration: 8000,
+      });
+      return;
+    }
+    toast.success(`${connector.name} 授权成功，连接器已激活`);
     if ((connector as Connector & { status?: string }).status !== "connected") {
       onToggle(connector.id, "connected");
     }
@@ -631,7 +657,7 @@ function ConnectorDrawer({
         if (e.data?.__connectorOAuth && e.data.connectorId === connector.id) {
           window.removeEventListener("message", onMessage);
           window.clearInterval(timer);
-          handleOAuthSuccess();
+          handleOAuthSuccess({ pendingApproval: Boolean(e.data.pendingApproval) });
         }
       };
       window.addEventListener("message", onMessage);
@@ -655,7 +681,7 @@ function ConnectorDrawer({
             setOauthError(
               isZohoConnector && startRedirectUri
                 ? `授权未完成（Zoho 侧可能提示「无效的重定向URL」）：请在 Zoho API Console 该 Client 的 Authorized Redirect URIs 中登记 ${startRedirectUri} 后重试。同一 Client 从本地与生产等多个入口授权时，每个入口都要各登记一条。`
-                : "授权窗口已关闭且未完成授权，请重试",
+                : "授权窗口已关闭。若已完成授权，高风险连接器（L3/L4）需管理员审批后激活（可在审批中心查看进度）；否则请重试授权",
             );
           }
           return;
@@ -2180,93 +2206,124 @@ function CreateConnectorModal({
                 className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
               />
             </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                分类
-              </label>
-              <select
-                value={category}
-                onChange={(e) =>
-                  setCategory(e.target.value as ConnectorCategory)
-                }
-                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
-              >
-                {(Object.entries(CATEGORY_LABEL) as [string, string][])
-                  .filter(([k]) => k !== "all")
-                  .map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                描述
-              </label>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="简要描述此连接器的用途…"
-                rows={3}
-                className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
-              />
-            </div>
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                图标 Emoji
-              </label>
-              <input
-                type="text"
-                value={iconEmoji}
-                onChange={(e) => setIconEmoji(e.target.value)}
-                className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
-              />
-            </div>
-            {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
-            <div>
-              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
-                自动化等级
-                <span className="text-hint ml-1 font-normal">
-                  （决定是否需审批激活）
-                </span>
-              </label>
-              <select
-                value={effectiveLevel}
-                onChange={(e) =>
-                  setAutomationLevel(
-                    e.target.value as "L1" | "L2" | "L3" | "L4",
-                  )
-                }
-                disabled={!!selectedTemplate}
-                className={cn(
-                  "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60",
-                  isHighRisk
-                    ? "border-danger/50"
-                    : "border-border",
-                )}
-              >
-                {(Object.entries(AUTOMATION_LABEL) as [string, string][]).map(
-                  ([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ),
-                )}
-              </select>
-              {isHighRisk && (
-                <div className="bg-danger/5 border-danger/30 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2">
-                  <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
-                  <p className="text-danger text-[11px] leading-relaxed">
-                    <span className="font-semibold">
-                      {effectiveLevel} 高风险连接器
-                    </span>
-                    ：创建后将自动发起审批工单，审批通过前连接器无法激活。
-                    请在审批中心放行后，系统将自动跳转回此页并激活。
-                  </p>
+            {selectedTemplate ? (
+              /* 模板路径（2026-10-30 简化）：分类/描述/图标/等级全部由模板自动配置，
+                 用户只改名称 —— 减少无效表单，创建后直接进凭据配置 */
+              <div className="bg-accent/40 border-border/60 space-y-1.5 rounded-lg border px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="bg-card border-border text-foreground rounded border px-1.5 py-0.5 font-medium">
+                    {selectedTemplate.iconEmoji} {selectedTemplate.name}
+                  </span>
+                  <span className="bg-card border-border text-muted-foreground rounded border px-1.5 py-0.5">
+                    {CATEGORY_LABEL[selectedTemplate.category] || selectedTemplate.category}
+                  </span>
+                  <span className="bg-card border-border text-muted-foreground rounded border px-1.5 py-0.5">
+                    {selectedTemplate.credentialKind === "oauth2" ? "OAuth2 一键授权" : "凭据表单"}
+                  </span>
+                  <span className={cn(
+                    "rounded border px-1.5 py-0.5",
+                    isHighRisk
+                      ? "border-danger/30 bg-danger/5 text-danger"
+                      : "border-border bg-card text-muted-foreground",
+                  )}>
+                    {selectedTemplate.requiredAutomationLevel}
+                  </span>
                 </div>
-              )}
-            </div>
+                <p className="text-hint text-[11px] leading-relaxed">
+                  分类、描述、图标与凭据表单由模板自动配置，名称可按需修改。
+                </p>
+              </div>
+            ) : (
+              /* 自定义路径：保留完整表单 */
+              <>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    分类
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as ConnectorCategory)
+                    }
+                    className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                  >
+                    {(Object.entries(CATEGORY_LABEL) as [string, string][])
+                      .filter(([k]) => k !== "all")
+                      .map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    描述
+                  </label>
+                  <textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="简要描述此连接器的用途…"
+                    rows={3}
+                    className="bg-sidebar border-border text-foreground placeholder:text-hint w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    图标 Emoji
+                  </label>
+                  <input
+                    type="text"
+                    value={iconEmoji}
+                    onChange={(e) => setIconEmoji(e.target.value)}
+                    className="bg-sidebar border-border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50"
+                  />
+                </div>
+                {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
+                <div>
+                  <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                    自动化等级
+                    <span className="text-hint ml-1 font-normal">
+                      （决定是否需审批激活）
+                    </span>
+                  </label>
+                  <select
+                    value={effectiveLevel}
+                    onChange={(e) =>
+                      setAutomationLevel(
+                        e.target.value as "L1" | "L2" | "L3" | "L4",
+                      )
+                    }
+                    className={cn(
+                      "bg-sidebar border text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60",
+                      isHighRisk
+                        ? "border-danger/50"
+                        : "border-border",
+                    )}
+                  >
+                    {(Object.entries(AUTOMATION_LABEL) as [string, string][]).map(
+                      ([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </>
+            )}
+            {isHighRisk && (
+              <div className="bg-danger/5 border-danger/30 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2">
+                <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
+                <p className="text-danger text-[11px] leading-relaxed">
+                  <span className="font-semibold">
+                    {effectiveLevel} 高风险连接器
+                  </span>
+                  ：创建后将自动发起审批工单，审批通过前连接器无法激活。
+                  请在审批中心放行后，系统将自动跳转回此页并激活。
+                </p>
+              </div>
+            )}
           </div>
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
             <button
@@ -2304,6 +2361,13 @@ export default function ConnectorsPage() {
   >("all");
   const [showConnected, setShowConnected] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // 2026-10-17 审批流简化：L3 新建连接器后弹窗内就地审批（零跳转闭环）——
+  // 批准 → 自动激活 → 直开凭据配置抽屉；拒绝 → 提示可删除重建
+  const [inlineApproval, setInlineApproval] = useState<{
+    checkpointId: string;
+    connectorId: string;
+    connectorName: string;
+  } | null>(null);
   const [drawerConnector, setDrawerConnector] = useState<Connector | null>(
     null,
   );
@@ -2565,12 +2629,14 @@ export default function ConnectorsPage() {
           </button>
 
           {/* 2026-08-28：MCP Server 独立页（/brain/mcp）——
-              连接器页提供「通过 MCP 接入」入口，打开独立的 MCP 管理页 */}
+              连接器页提供「通过 MCP 接入」入口，打开独立的 MCP 管理页。
+              2026-10-30：智慧大脑侧栏的 MCP 二级入口已移除，本按钮为唯一常规入口；
+              仅支持 stdio 本地 Server（云端 SSE / Streamable HTTP 接入已停用） */}
           <button
             type="button"
             onClick={() => router.push("/brain/mcp")}
             className="border-border text-muted-foreground hover:bg-accent hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-            title="通过 MCP 协议接入自定义 Server（stdio / SSE / Streamable HTTP）"
+            title="通过 MCP 协议接入本地工具 Server（stdio），注册后智能体对话可直接调用"
           >
             <Server className="size-3.5" />
             MCP 接入
@@ -2641,36 +2707,104 @@ export default function ConnectorsPage() {
           <CreateConnectorModal
             onClose={() => setShowCreateModal(false)}
             templates={connectorTemplates}
-            onCreated={async ({ connector, approvalCheckpointId }) => {
+            onCreated={async ({ connector, approvalCheckpointId, automationLevel }) => {
               setShowCreateModal(false);
               queryClient.invalidateQueries({
                 queryKey: ["brain-connectors"],
               });
 
+              if (approvalCheckpointId && automationLevel === "L3") {
+                // 2026-10-17 审批流简化：L3 就地审批闭环 —— 不再整页跳审批中心，
+                // 弹窗内直接批准（复用 decide 状态机 + 二次确认），批准后自动激活并
+                // 打开凭据配置抽屉，全程零页面切换
+                setInlineApproval({
+                  checkpointId: approvalCheckpointId,
+                  connectorId: connector.id,
+                  connectorName: connector.name,
+                });
+                return;
+              }
               if (approvalCheckpointId) {
-                // R-02 修复（2026-07-19）：L3/L4 跳转审批中心
-                //   审批通过后审批中心回跳 ?approved=...&connector=...，
-                //   本页 useEffect 自动 PATCH 激活（已有逻辑，无需新增）
+                // L4：审批通道不放行（AGENTS.md §4.7），跳审批中心带回流参数处理上下文
                 const url = `/approvals?checkpoint=${encodeURIComponent(
                   approvalCheckpointId,
-                )}&connector=${encodeURIComponent(connector.id)}`;
+                )}&returnTo=${encodeURIComponent("/brain/connectors")}`;
                 router.push(url);
-              } else {
-                // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
-                // 2026-10-05：POST 返回的是裸行（缺 envVars/applyUrl/registryType 等
-                // config 派生字段），用富化后的最新数据开抽屉，否则凭据表单不渲染
-                const list = await apiClient
-                  .getBrainConnectors()
-                  .catch(() => null);
-                const enriched =
-                  (list?.connectors?.find(
-                    (c: any) => c.id === connector.id,
-                  ) as Connector | undefined) ?? connector;
-                setDrawerConnector(enriched);
-                setDrawerInitialTab("config");
+                return;
               }
+              // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
+              // 2026-10-05：POST 返回的是裸行（缺 envVars/applyUrl/registryType 等
+              // config 派生字段），用富化后的最新数据开抽屉，否则凭据表单不渲染
+              const list = await apiClient
+                .getBrainConnectors()
+                .catch(() => null);
+              const enriched =
+                (list?.connectors?.find(
+                  (c: any) => c.id === connector.id,
+                ) as Connector | undefined) ?? connector;
+              setDrawerConnector(enriched);
+              setDrawerInitialTab("config");
             }}
           />
+        )}
+
+        {/* L3 连接器就地审批弹层（2026-10-17 零跳转闭环） */}
+        {inlineApproval && (
+          <>
+            <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setInlineApproval(null)} />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <div className="bg-card border-border w-full max-w-md rounded-lg border shadow-lg pointer-events-auto animate-in zoom-in-95 duration-150 p-5 space-y-4">
+                <div>
+                  <h2 className="text-foreground text-base font-semibold">
+                    「{inlineApproval.connectorName}」待审批激活
+                  </h2>
+                  <p className="text-hint text-[11px] mt-1 leading-relaxed">
+                    L3 连接器创建成功，批准后自动激活并进入凭据配置；拒绝可稍后删除重建。
+                  </p>
+                </div>
+                <InlineApprovalCard
+                  checkpointId={inlineApproval.checkpointId}
+                  returnTo="/brain/connectors"
+                  onDecided={async (decision) => {
+                    if (decision === "rejected") {
+                      toast.info("已拒绝激活", {
+                        description: "连接器保留在列表中，可删除后重建或重新发起审批。",
+                      });
+                      setInlineApproval(null);
+                      return;
+                    }
+                    // 批准 → 自动激活（与 ?approved= 回跳链路同一 PATCH）→ 直开配置抽屉
+                    const { checkpointId, connectorId } = inlineApproval;
+                    setInlineApproval(null);
+                    toast.loading("审批通过，正在激活连接器…", { id: "activate-connector" });
+                    try {
+                      await apiClient.toggleBrainConnector(connectorId, "connected", checkpointId);
+                      toast.success("连接器已激活（审批通过 → 状态变更已闭环）", { id: "activate-connector" });
+                      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+                      const list = await apiClient.getBrainConnectors().catch(() => null);
+                      const enriched =
+                        (list?.connectors?.find((c: any) => c.id === connectorId) as Connector | undefined) ?? null;
+                      if (enriched) {
+                        setDrawerConnector(enriched);
+                        setDrawerInitialTab("config");
+                      }
+                    } catch (err) {
+                      toast.error(err instanceof Error ? `激活失败：${err.message}` : "激活失败", { id: "activate-connector" });
+                    }
+                  }}
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setInlineApproval(null)}
+                    className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    稍后处理（审批中心可见）
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </PageTransition>

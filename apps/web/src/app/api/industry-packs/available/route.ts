@@ -2,6 +2,7 @@ import { ApiResponse } from "@/lib/server/api-response"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { auth } from "@/lib/auth"
+import { verifyManifestFileSignature } from "@orrix/agent-os/sdk"
 import { logger } from "@/lib/logger"
 import fs from "fs"
 import path from "path"
@@ -17,6 +18,18 @@ interface AvailablePackSummary {
   compatibleRuntimeApi: string
   capabilityCount: number
   agentCount: number
+  /** B8：包健康度（manifest operations、schema 表数、清单签名状态） */
+  operationsCount: number
+  schemaTableCount: number
+  /** B11：包类型（官方插件 / GICS 行业包）与 GICS 分类 */
+  packType: "official-plugin" | "industry-pack"
+  gics: {
+    sector: string
+    sectorName?: string
+    industryGroup?: string
+    vertical?: string
+  } | null
+  signature: { signed: boolean; valid: boolean; keyId: string | null }
   /**
    * manifest 声明的 adminOnly 标记：营销工作室（/growth）未上线期间，
    * 纯模板资产包（ecommerce-performance / marketing-reference）暂不对普通用户曝光。
@@ -81,6 +94,53 @@ function getApiVersionField(field: unknown): string {
   return String(field || "")
 }
 
+// ─── B8：清单签名校验（文件信任源；DB PackSigningKey 由安装器负责） ──
+function loadTrustedKeys(packsDir: string): Map<string, string> {
+  const keys = new Map<string, string>()
+  const file = path.join(packsDir, "trusted-keys.json")
+  if (!fs.existsSync(file)) return keys
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Array<{
+      keyId?: string
+      publicKey?: string
+    }>
+    for (const key of parsed) {
+      if (key.keyId && key.publicKey) keys.set(key.keyId, key.publicKey)
+    }
+  } catch {
+    // 信任文件损坏 → 返回空集合（包显示为未签名/签名异常，不阻断列表）
+  }
+  return keys
+}
+
+function verifyPackSignature(
+  packsDir: string,
+  packId: string,
+  trustedKeys: Map<string, string>,
+): { signed: boolean; valid: boolean; keyId: string | null } {
+  try {
+    const yamlPath = path.join(packsDir, packId, "manifest.yaml")
+    const sigPath = path.join(packsDir, packId, "manifest.sig.json")
+    if (!fs.existsSync(sigPath)) return { signed: false, valid: false, keyId: null }
+    const signature = JSON.parse(fs.readFileSync(sigPath, "utf8")) as {
+      keyId?: string
+      signature?: string
+      algorithm?: string
+    }
+    const keyId = signature.keyId ?? null
+    const publicKey = keyId ? trustedKeys.get(keyId) : undefined
+    if (!publicKey) return { signed: true, valid: false, keyId }
+    const result = verifyManifestFileSignature({
+      yamlBytes: fs.readFileSync(yamlPath),
+      signature: signature as never,
+      publicKeyPem: publicKey,
+    })
+    return { signed: true, valid: result.ok, keyId }
+  } catch {
+    return { signed: true, valid: false, keyId: null }
+  }
+}
+
 // ─── 进程级缓存（PERF v3.44.00-dev） ──────────────────
 // 行业包 manifest 不常变，每次扫描 readdirSync + readFileSync 会阻塞事件循环
 // 缓存整个扫描结果（已解析的 AvailablePackSummary 列表），仅在 packsDir mtime 变化时失效
@@ -101,6 +161,7 @@ function scanAllPacks(packsDir: string): AvailablePackSummary[] {
   const entries = fs.readdirSync(packsDir, { withFileTypes: true })
   logger.info(`[available-packs] 扫描目录 ${packsDir}，发现 ${entries.filter(e => e.isDirectory()).length} 个子目录`)
 
+  const trustedKeys = loadTrustedKeys(packsDir)
   const available: AvailablePackSummary[] = []
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
@@ -126,6 +187,21 @@ function scanAllPacks(packsDir: string): AvailablePackSummary[] {
       compatibleRuntimeApi: getApiVersionField(manifest.compatibleRuntimeApi),
       capabilityCount: skills + workflows + connectors,
       agentCount: agents,
+      operationsCount: Array.isArray(manifest.operations) ? manifest.operations.length : 0,
+      schemaTableCount: Array.isArray(manifest.schemaDeclarations)
+        ? manifest.schemaDeclarations.length
+        : 0,
+      packType: manifest.packType === "official-plugin" ? "official-plugin" : "industry-pack",
+      gics:
+        manifest.gics && typeof manifest.gics === "object"
+          ? (manifest.gics as {
+              sector: string
+              sectorName?: string
+              industryGroup?: string
+              vertical?: string
+            })
+          : null,
+      signature: verifyPackSignature(packsDir, packId, trustedKeys),
       adminOnly: manifest.adminOnly === true,
     })
   }
@@ -143,8 +219,15 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
   // 缓存始终保留全量扫描结果，按请求方身份在响应前过滤，避免污染跨请求缓存。
   const session = await auth()
   const isGlobalAdmin = (session?.user as { role?: string } | undefined)?.role === "admin"
-  const visiblePacks = (list: AvailablePackSummary[]): AvailablePackSummary[] =>
-    isGlobalAdmin ? list : list.filter((p) => !p.adminOnly)
+  const visiblePacks = (list: AvailablePackSummary[]): AvailablePackSummary[] => {
+    // 库包不进插件列表（2026-10-28 验收反馈）：纯模板资产包（capabilityCount=0 且
+    // agentCount=0，如 ecommerce-performance / marketing-reference）的能力消费面在
+    // 内容工厂（template-pack-seed SYSTEM_PACK_CODES / 营销工作室），不是可安装插件
+    // ——以「官方插件」身份陈列且可安装，控制台却全 0，属陈列错位。目录保留（seed
+    // 依赖），仅从安装列表隐匿。
+    const installable = list.filter((p) => p.capabilityCount > 0 || p.agentCount > 0)
+    return isGlobalAdmin ? installable : installable.filter((p) => !p.adminOnly)
+  }
 
   try {
     packsDir = resolvePacksDir()

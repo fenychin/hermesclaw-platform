@@ -196,15 +196,20 @@ export function compilePackManifest(packId: string): IndustryPackManifest {
         lastActive: parsed.lastActive || new Date().toISOString(),
         industryId: parsed.industryId || packId,
         templateId: parsed.templateId || agentId,
+        // 岗位编排分类（2026-10-29 编排重构）：四域 marketing/sales/support/ops
+        // 或 general（行业增强通用岗位），loader 以 `岗位:` 标签落库，缺省不透传
+        ...(parsed.position
+          ? { position: parsed.position }
+          : {}),
       })
     }
   }
 
-  // 计算兼容性的最低 core 版本
+  // 计算兼容性的最低 core 版本（B2 双读：优先 compatibleOsVersion.min）
+  const compatRange = sdkManifest.compatibleOsVersion ?? sdkManifest.compatibleHermesApi
   const minVersion =
-    typeof sdkManifest.compatibleHermesApi === "object" &&
-    sdkManifest.compatibleHermesApi !== null
-      ? (sdkManifest.compatibleHermesApi as any).min || "1.0.0"
+    typeof compatRange === "object" && compatRange !== null
+      ? (compatRange as { min?: string }).min || "1.0.0"
       : "1.0.0"
 
   return {
@@ -228,5 +233,9 @@ export function compilePackManifest(packId: string): IndustryPackManifest {
     agents: loadedAgents,
     // Phase 6 P6-4：src/ 运行时模块契约透传（installPack 安装期校验文件存在性）
     runtimeModules: sdkManifest.runtimeModules ?? [],
+    // B3.1：pack-runtime 操作白名单 + 包强 schema 表声明透传（安装器/运行时使用）
+    operations: sdkManifest.operations ?? [],
+    schemaDeclarations: sdkManifest.schemaDeclarations ?? [],
+    compatibleOsVersion: sdkManifest.compatibleOsVersion ?? null,
   } as any
 }

@@ -30,6 +30,8 @@ const AGENT_FIELDS_WHITELIST = [
   "category", // JSON 字符串 → 反序列化为数组
   "industryId",
   "templateId",
+  // 标准编队主/子层级（2026-10-17 套餐对齐）
+  "parentAgentId",
   // 绑定关系
   "bindSkills", // JSON 字符串 → 反序列化为数组
   "bindConnectors", // JSON 字符串 → 反序列化为数组

@@ -36,9 +36,17 @@ export interface MicrosoftOAuthConfig {
 }
 
 /** 读取 Microsoft OAuth 配置；未配置 Client ID/Client Secret 返回 null（前端降级为手动填凭据） */
-export function getMicrosoftOAuthConfig(): MicrosoftOAuthConfig | null {
-  const clientId = process.env.MS_AUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.MS_AUTH_CLIENT_SECRET?.trim();
+/**
+ * 读取 Microsoft OAuth 配置；未配置返回 null。凭据优先级（2026-11-01，#027/#033 范式）：
+ * ConnectorSetup 用户级解密 override > 服务端 env（MS_AUTH_CLIENT_ID/SECRET）。
+ */
+export function getMicrosoftOAuthConfig(override?: {
+  clientId?: string | null;
+  clientSecret?: string | null;
+}): MicrosoftOAuthConfig | null {
+  const clientId = override?.clientId?.trim() || process.env.MS_AUTH_CLIENT_ID?.trim();
+  const clientSecret =
+    override?.clientSecret?.trim() || process.env.MS_AUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return {
     clientId,
@@ -66,8 +74,9 @@ export function buildMicrosoftAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scopes?: string;
+  override?: { clientId?: string | null; clientSecret?: string | null };
 }): string {
-  const cfg = getMicrosoftOAuthConfig();
+  const cfg = getMicrosoftOAuthConfig(params.override);
   if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
   const qs = new URLSearchParams({
     client_id: cfg.clientId,
@@ -92,8 +101,9 @@ export interface MicrosoftTokenInfo {
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string,
+  override?: { clientId?: string | null; clientSecret?: string | null },
 ): Promise<MicrosoftTokenInfo> {
-  const cfg = getMicrosoftOAuthConfig();
+  const cfg = getMicrosoftOAuthConfig(override);
   if (!cfg) throw new Error("Microsoft OAuth 未配置 MS_AUTH_CLIENT_ID/MS_AUTH_CLIENT_SECRET");
   const resp = await fetch(MS_TOKEN_URL(cfg.tenantId ?? "common"), {
     method: "POST",
@@ -128,6 +138,51 @@ export async function exchangeCodeForToken(
     scope: raw.scope ?? "",
     expiresIn: raw.expires_in,
   };
+}
+
+/**
+ * 用 refresh_token 换新的 access_token（grant_type=refresh_token，v2.0 端点）。
+ * 供 outlook-connector 在 Graph API 401 时自动续期（2026-10-31 UIRR #031）。
+ * scope 须含 offline_access 才持续返回 refresh_token；MS 通常轮换 refresh_token。
+ */
+export async function refreshMicrosoftAccessToken(
+  refreshToken: string,
+  override?: {
+    clientId?: string | null;
+    clientSecret?: string | null;
+    tenantId?: string | null;
+  },
+): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> {
+  const clientId = override?.clientId?.trim() || process.env.MS_AUTH_CLIENT_ID?.trim();
+  const clientSecret = override?.clientSecret?.trim() || process.env.MS_AUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("Microsoft OAuth 未配置：缺少服务端 MS_AUTH_CLIENT_ID/SECRET");
+  }
+  const tenantId = override?.tenantId?.trim() || process.env.MS_AUTH_TENANT_ID?.trim() || "common";
+  const resp = await fetch(MS_TOKEN_URL(tenantId), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+      scope: process.env.MS_AUTH_SCOPES?.trim() || DEFAULT_SCOPES,
+    }).toString(),
+  });
+  const raw = (await resp.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!resp.ok || !raw.access_token) {
+    throw new Error(
+      `Microsoft 刷新 token 失败 ${resp.status}: ${raw.error_description ?? raw.error ?? JSON.stringify(raw)}`,
+    );
+  }
+  return { accessToken: raw.access_token, refreshToken: raw.refresh_token, expiresIn: raw.expires_in };
 }
 
 export interface MicrosoftUserInfo {

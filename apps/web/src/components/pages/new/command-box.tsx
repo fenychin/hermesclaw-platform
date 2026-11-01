@@ -24,7 +24,12 @@ import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@
 import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
 import { detectAgentMention, applyAgentMention, type AgentMentionState } from "@/components/pages/new/agent-mention";
-import { AgentMentionPopover } from "@/components/pages/new/agent-mention-popover";
+import { AgentMentionPopover, type AgentMentionPick } from "@/components/pages/new/agent-mention-popover";
+// / 技能斜杠命令（镜像 @ 智能体 mention 范式）：输入 / 激活技能库选择浮层
+import { detectSkillSlash, applySkillSlash, type SkillSlashState } from "@/components/pages/new/skill-slash";
+import { SkillSlashPopover, type SkillSlashPick } from "@/components/pages/new/skill-slash-popover";
+// @智能体 简短中英文插入标签（如「Leon 外贸增长黑客」，与 ?agent= 跳转前缀同格式）
+import { formatAgentMentionLabel, type AgentShortName } from "@/lib/agent-taxonomy";
 
 /**
  * 新话题核心输入组件（3 步闭环版）
@@ -118,9 +123,13 @@ interface CommandBoxProps {
   /**
    * @ 快捷调用智能体：用户在输入框输入 @ 选中某个智能体后回调。
    * 页面层据此设置 activeAgentId，使后续消息结构化路由到该智能体
-   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @名称 前缀替换（装饰性）。
+   * （与 ?agent= 跳转机制一致）。未传时选中仅做 @标签 前缀替换（装饰性）。
    */
-  onPickAgent?: (agent: { id: string; name: string }) => void;
+  onPickAgent?: (agent: {
+    id: string;
+    name: string;
+    shortName?: AgentShortName;
+  }) => void;
 }
 
 /**
@@ -173,12 +182,23 @@ export function CommandBox({
       fetch("/api/connectors")
         .then((res) => res.json())
         .then((json) => {
-          if (!json?.success || !Array.isArray(json?.data)) return;
-          const found = json.data.find((c: { id: string }) => c.id === id);
-          if (found) {
+          // 2026-10-31 修复：GET /api/connectors 返回 { success, data: { connectors: [...] } }
+          // （data 是对象非数组），旧判断 Array.isArray(json.data) 恒 false → 名称映射
+          // 永远拉不到 → chips 回退显示原始 id（conn-real-* / UUID）
+          const list: Array<{ id: string; name?: string; iconEmoji?: string }> = Array.isArray(
+            json?.data,
+          )
+            ? json.data
+            : Array.isArray(json?.data?.connectors)
+              ? json.data.connectors
+              : [];
+          const found = list.find((c) => c.id === id);
+          const name = found?.name;
+          const iconEmoji = found?.iconEmoji;
+          if (name) {
             setConnectorNameMap((p) => ({
               ...p,
-              [id]: { name: found.name, iconEmoji: found.iconEmoji },
+              [id]: { name, iconEmoji },
             }));
           }
         })
@@ -301,19 +321,35 @@ export function CommandBox({
     setMention(next);
   }, []);
 
+  // ── / 快捷调用技能（斜杠状态机） ──
+  // slashMention：光标处活跃的 / token（详见 ./skill-slash.ts 触发规则）
+  // 声明须位于 syncMention 之前：其依赖数组在渲染期即求值 updateSlash
+  const [slashMention, setSlashMention] = useState<SkillSlashState | null>(null);
+  const slashRef = useRef<SkillSlashState | null>(null);
+  const updateSlash = useCallback((next: SkillSlashState | null) => {
+    slashRef.current = next;
+    setSlashMention(next);
+  }, []);
+
   // 从 DOM 同步 mention 状态（onChange / onSelect / 光标移动后调用，幂等）
   const syncMention = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
     updateMention(detectAgentMention(el.value, el.selectionStart ?? el.value.length));
-  }, [updateMention]);
+    // / 技能斜杠命令与 @ 智能体共用同一光标同步点（触发字符互斥，不会同时活跃）
+    updateSlash(detectSkillSlash(el.value, el.selectionStart ?? el.value.length));
+  }, [updateMention, updateSlash]);
 
-  // 选中智能体：@token → `@名称 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
+  // 选中智能体：@token → `@简短中英文标签 `（与 ?agent= 前缀约定一致），并把智能体交给页面层结构化路由
   const handleMentionPick = useCallback(
-    (agent: { id: string; name: string }) => {
+    (agent: AgentMentionPick) => {
       const m = mentionRef.current;
       if (!m) return;
-      const { value: nextValue, caret } = applyAgentMention(valueRef.current, m, agent.name);
+      const { value: nextValue, caret } = applyAgentMention(
+        valueRef.current,
+        m,
+        formatAgentMentionLabel(agent),
+      );
       onChange(nextValue);
       updateMention(null);
       // 受控值提交后回填光标到替换文本末尾
@@ -326,6 +362,28 @@ export function CommandBox({
       onPickAgent?.(agent);
     },
     [onChange, onPickAgent, updateMention],
+  );
+
+  // 选中技能：/token → `/技能名 `（服务端 resolveSlashSkills 以此为兜底解析依据），
+  // 同时自动挂载技能（chip 反馈 + 随消息 selectedSkillIds 上行走 P1 显式挂载通道）
+  const handleSlashPick = useCallback(
+    (skill: SkillSlashPick) => {
+      const m = slashRef.current;
+      if (!m) return;
+      const { value: nextValue, caret } = applySkillSlash(valueRef.current, m, skill.name);
+      onChange(nextValue);
+      updateSlash(null);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
+      if (!selectedSkillIds.includes(skill.id)) {
+        handleToggleSkill(skill.id);
+      }
+    },
+    [onChange, updateSlash, selectedSkillIds, handleToggleSkill],
   );
 
 
@@ -721,7 +779,7 @@ export function CommandBox({
         onPaste={handlePaste}
         // onSelect 在光标移动（点击/方向键）时同样触发：光标离开 @ token 即关闭浮层
         onSelect={syncMention}
-        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（输入 @ 调用智能体，点 + 附加文件或连接器）"}
+        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（输入 / 调用技能，@ 调用智能体，点 + 附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(
@@ -741,6 +799,19 @@ export function CommandBox({
             query={mention.query}
             onSelect={handleMentionPick}
             onClose={() => updateMention(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* / 快捷调用技能库：向上展开的选择浮层（输入 / 触发，选中即挂载 + 插入斜杠命令） */}
+      <AnimatePresence>
+        {slashMention && (
+          <SkillSlashPopover
+            anchorRef={textareaRef}
+            query={slashMention.query}
+            mountedIds={selectedSkillIds}
+            onSelect={handleSlashPick}
+            onClose={() => updateSlash(null)}
           />
         )}
       </AnimatePresence>

@@ -7,7 +7,9 @@
  *   1. binding ACTIVE → REVOKED（条件 updateMany 防并发，@@unique([userId, campaignId])
  *      决定 resume 只能原地置回、不能新建）；
  *   2. User.status ACTIVE → DISABLED（auth 层 jwt callback 每次刷新查 DB，
- *      已有 session 立即失效、登录全链路拦截，无需清 session）；
+ *      已有 session 立即失效、登录全链路拦截，无需清 session）
+ *      —— 仅 disableUser=true（默认，治理端「暂停账户」）时执行；sweep 过期
+ *      联动传 false：账户必须保留（2026-10-23），访问阻断由绑定守卫承担；
  *   3. 未兑换 token（ISSUED）→ REVOKED（单账户场景通常已 REDEEMED，幂等 no-op）；
  *   4. 该 TESTER ws 内启用的 UserSchedule 置停（enabled=false，cron runner 只取
  *      enabled=true，即停后续调度）；
@@ -38,6 +40,14 @@ export interface SuspendAccountInput {
   reason?: string;
   /** 事务提交后是否取消该 ws 进行中的 WorkflowRun（默认 true） */
   cancelRuns?: boolean;
+  /**
+   * 是否联动禁用 User 账户（默认 true，与治理端「暂停账户」语义一致）。
+   * 2026-10-23 保留账户要求：sweep 过期联动必须传 false —— 过期仅终止该
+   * 活动的使用权（撤销绑定 + 停调度 + 取消进行中 run），账户本身必须保留
+   * （可登录、数据完整、可通过 resume 恢复）；访问阻断由请求级 TESTER
+   * 绑定守卫（tester-binding-guard.ts）承担。
+   */
+  disableUser?: boolean;
 }
 
 export interface ResumeAccountInput {
@@ -56,6 +66,8 @@ export type SuspendAccountResult =
       revokedTokenCount: number;
       disabledScheduleCount: number;
       cancelledRunCount: number;
+      /** 实际被置为 DISABLED 的用户数（disableUser=false 时恒为 0，账户保留） */
+      disabledUserCount: number;
     }
   | { kind: "already-suspended"; bindingId: string }
   | { kind: "binding-not-in-campaign"; bindingId: string }
@@ -86,7 +98,7 @@ const ACTIVE_RUN_STATUSES = ["pending", "running", "waiting"] as const;
 export async function suspendCampaignAccount(
   input: SuspendAccountInput,
 ): Promise<SuspendAccountResult> {
-  const { bindingId, campaignId, actor, reason, cancelRuns = true } = input;
+  const { bindingId, campaignId, actor, reason, cancelRuns = true, disableUser = true } = input;
 
   const binding = await prisma.testerWorkspaceBinding.findUnique({
     where: { bindingId },
@@ -127,10 +139,16 @@ export async function suspendCampaignAccount(
     }
 
     // 2. 禁用账户（auth 层登录拦截 + JWT 刷新立即失效）
-    await tx.user.updateMany({
-      where: { id: binding.userId, status: "ACTIVE" },
-      data: { status: "DISABLED" },
-    });
+    //    disableUser=false 时跳过（sweep 过期联动保留账户：仅终止该活动使用权，
+    //    访问阻断由请求级 TESTER 绑定守卫承担，账户可登录、数据完整、可恢复）
+    let disabledUserCount = 0;
+    if (disableUser) {
+      const disabledUsers = await tx.user.updateMany({
+        where: { id: binding.userId, status: "ACTIVE" },
+        data: { status: "DISABLED" },
+      });
+      disabledUserCount = disabledUsers.count;
+    }
 
     // 3. 未兑换 token → REVOKED（幂等：已 REDEEMED/REVOKED 不受影响）
     let revokedTokenCount = 0;
@@ -173,7 +191,8 @@ export async function suspendCampaignAccount(
           tokenId: binding.tokenId,
           previousStatus: "ACTIVE",
           newStatus: "REVOKED",
-          accountStatus: "DISABLED",
+          accountStatus: disableUser ? "DISABLED" : "ACTIVE",
+          disabledUserCount,
           revokedTokenCount,
           disabledScheduleCount: disabledSchedules.count,
           reason: reason ?? null,
@@ -186,6 +205,7 @@ export async function suspendCampaignAccount(
       shortCircuited: false as const,
       revokedTokenCount,
       disabledScheduleCount: disabledSchedules.count,
+      disabledUserCount,
     };
   });
 
@@ -235,6 +255,7 @@ export async function suspendCampaignAccount(
     revokedTokenCount: result.revokedTokenCount,
     disabledScheduleCount: result.disabledScheduleCount,
     cancelledRunCount,
+    disabledUserCount: result.disabledUserCount,
   };
 }
 
@@ -270,6 +291,10 @@ export async function resumeCampaignAccount(
   if (binding.status === "ACTIVE") {
     return { kind: "already-active", bindingId };
   }
+
+  // 2026-10-23 保留账户要求：resume 不因 campaign 终态（EXPIRED/CLOSED）被阻断
+  // —— 过期联动只撤绑定不禁账户（disableUser=false），管理员可随时恢复已审批
+  // 账户的使用权；且已移除 sweep 自愈扫描，不存在「恢复后被自动再撤销」的抖动。
 
   // 邮箱一致性校验：token 仍归属该账户邮箱（fingerprint 相等）。
   // TesterWorkspaceBinding 无 user 关系（schema 仅 userId 标量），单独查询。

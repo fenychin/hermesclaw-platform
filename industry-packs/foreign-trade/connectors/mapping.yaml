@@ -8,6 +8,19 @@ connectors:
     description: 通过 OpenClaw webhook 同步客户画像与报价历史至外部 CRM
     category: CRM
     provider: openclaw-gateway
+    registryType: crm-gateway
+    applyUrl: null
+    applyHint: >-
+      网关 webhook 型：客户数据经 ORRIX Edge 网关推送至外部 CRM。网关地址/密钥由部署配置（OPENCLAW_GATEWAY_*），或在下方填入本工作区专属凭据；保存后用「验证连接」实测。
+    envVars:
+      - key: OPENCLAW_GATEWAY_BASE_URL
+        label: "网关 Base URL（部署配置，可选覆盖）"
+        required: false
+        placeholder: "https://gateway.example.com"
+      - key: CRM_WEBHOOK_SECRET
+        label: "CRM Webhook 密钥"
+        required: false
+        placeholder: "whsec_xxxxxxxxxxxxxxxx"
     channel: webhook
     authType: webhook-secret
     riskLevel: medium
@@ -30,12 +43,25 @@ connectors:
     description: 通过 OpenClaw IM Gateway email 频道发送外贸询盘跟进邮件
     category: 邮件
     provider: openclaw-gateway
+    registryType: email-gateway
+    applyUrl: null
+    applyHint: >-
+      网关 webhook 型：邮件经 ORRIX Edge 网关发送。网关地址由部署配置；下方可填 API Key 覆盖；保存后用「验证连接」实测。
+    envVars:
+      - key: OPENCLAW_GATEWAY_BASE_URL
+        label: "网关 Base URL（部署配置，可选覆盖）"
+        required: false
+        placeholder: "https://gateway.example.com"
+      - key: EMAIL_API_KEY
+        label: "Email API Key"
+        required: false
+        placeholder: "xxxxxxxxxxxxxxxx"
     channel: email
     authType: apikey
     riskLevel: low
     automationLevel: L1
     requiresApproval: false
-    healthCheckUrl: "${OPENCLAW_GATEWAY_BASE_URL}/health"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: OPENCLAW_GATEWAY_BASE_URL
     requiredEnvVars:
       - OPENCLAW_GATEWAY_BASE_URL
@@ -52,11 +78,24 @@ connectors:
     description: 各国海关关税 API 连接器，实时计算外贸进出口目标国税率与关税成本
     category: 数据
     provider: customs-api
+    registryType: customs-data
+    applyUrl: null
+    applyHint: >-
+      自定义海关数据服务（API Key 鉴权）：填入服务端点与 API Key → 保存 → 「验证连接」实测；对话内可用 {customs-data.verify / customs-data.call} 通用调用。无公开官网，端点由所购数据服务提供。
+    envVars:
+      - key: CUSTOMS_API_BASE_URL
+        label: "海关数据服务端点"
+        required: true
+        placeholder: "https://your-customs-api.example.com"
+      - key: CUSTOMS_API_KEY
+        label: "API Key"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: low
     automationLevel: L1
     requiresApproval: false
-    healthCheckUrl: "${CUSTOMS_API_BASE_URL}/v1/ping"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: CUSTOMS_API_BASE_URL
     requiredEnvVars:
       - CUSTOMS_API_BASE_URL
@@ -73,11 +112,24 @@ connectors:
     description: 外贸英文、西语、俄语等多语种商业合同 OCR 识别与解析连接器
     category: 文档
     provider: document-ai
+    registryType: doc-ai
+    applyUrl: null
+    applyHint: >-
+      多语种合同解析服务（API Key 鉴权）：填入服务端点与 API Key → 保存 → 「验证连接」实测。无公开官网，端点由所购解析服务提供。
+    envVars:
+      - key: DOC_AI_BASE_URL
+        label: "合同解析服务端点"
+        required: true
+        placeholder: "https://your-doc-ai.example.com"
+      - key: DOC_AI_API_KEY
+        label: "API Key"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "${DOC_AI_BASE_URL}/health"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: DOC_AI_BASE_URL
     requiredEnvVars:
       - DOC_AI_BASE_URL
@@ -94,11 +146,25 @@ connectors:
     description: 国际物流运费 API 连接器，跟踪船期和集装箱运力变动
     category: API
     provider: flexport-api
+    registryType: logistics
+    applyUrl: null
+    applyHint: >-
+      物流运费/轨迹跟踪服务（API Key 鉴权）：填入服务端点与 API Key → 保存 → 「验证连接」实测。
+    envVars:
+      - key: FLEXPORT_BASE_URL
+        label: "物流服务端点"
+        required: true
+        placeholder: "https://your-logistics-api.example.com"
+      - key: FLEXPORT_API_KEY
+        label: "API Key"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: low
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://api.flexport.com/v2/ping"
+    # 2026-10-31 UIRR #032：/v2/ping 需鉴权，免认证探针必败；连通性由 logistics.verify 实测
+    healthCheckUrl: null
     endpointEnvVar: FLEXPORT_BASE_URL
     requiredEnvVars:
       - FLEXPORT_BASE_URL
@@ -115,12 +181,28 @@ connectors:
     description: 外贸工厂专用 ERP 生产与订单排产同步，实时把控交货期
     category: ERP
     provider: custom-erp-adapter
+    applyUrl: null
+    applyHint: >-
+      【预留通道】当前为诚实 stub：可保存 ERP 端点与 OAuth 凭据，但执行器待接入实际 ERP 供应商后启用（对话内暂不可执行）。激活需 ADMIN 审批（高风险：直写生产排产数据）。
+    envVars:
+      - key: ERP_BASE_URL
+        label: "ERP 服务端点"
+        required: true
+        placeholder: "https://your-erp.example.com"
+      - key: ERP_OAUTH_CLIENT_ID
+        label: "OAuth Client ID（预留）"
+        required: false
+        placeholder: "xxxxxxxx"
+      - key: ERP_OAUTH_CLIENT_SECRET
+        label: "OAuth Client Secret（预留）"
+        required: false
+        placeholder: "xxxxxxxx"
     authType: oauth2
     riskLevel: high
     automationLevel: L3
     requiresApproval: true        # ← 高风险：需 ADMIN 审批激活
     approvalReason: "ERP 直接读写生产订单与交货期数据，错误操作影响真实排产"
-    healthCheckUrl: "${ERP_BASE_URL}/api/health"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: ERP_BASE_URL
     requiredEnvVars:
       - ERP_BASE_URL
@@ -140,11 +222,24 @@ connectors:
     description: 通过 OpenClaw webhook 同步客户画像与报价历史至外部 CRM（客户管理专用）
     category: CRM
     provider: salesforce-adapter
+    registryType: crm-gateway
+    applyUrl: null
+    applyHint: >-
+      客户管理专用 CRM 通道（与 CRM 网关同通道）：客户画像/报价历史经 ORRIX Edge 网关 webhook 同步。填入网关地址与 Webhook 密钥 → 保存 → 「验证连接」。Salesforce 专属直连为预留能力。
+    envVars:
+      - key: OPENCLAW_GATEWAY_BASE_URL
+        label: "网关 Base URL（部署配置，可选覆盖）"
+        required: false
+        placeholder: "https://gateway.example.com"
+      - key: CRM_WEBHOOK_SECRET
+        label: "CRM Webhook 密钥"
+        required: false
+        placeholder: "whsec_xxxxxxxxxxxxxxxx"
     authType: oauth2
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "${SALESFORCE_BASE_URL}/services/oauth2/ping"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: SALESFORCE_BASE_URL
     requiredEnvVars:
       - SALESFORCE_BASE_URL
@@ -162,11 +257,28 @@ connectors:
     description: 阿里巴巴国际站 RFQ 数据连接器，实时捕获并推送采购意向
     category: 数据
     provider: alibaba-intl-api
+    registryType: alibaba-rfq
+    applyUrl: null
+    applyHint: >-
+      阿里巴巴国际站开放平台：AppKey/AppSecret 从「商家后台 → 开放平台」获取（无公开自助授权页）；填入后用「验证连接」实测签名连通，对话内可用 alibaba-rfq.call 通用调用。
+    envVars:
+      - key: ALIBABA_APP_KEY
+        label: "App Key"
+        required: true
+        placeholder: "xxxxxxxxxxxx"
+      - key: ALIBABA_APP_SECRET
+        label: "App Secret"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
+      - key: ALIBABA_ACCESS_TOKEN
+        label: "Access Token"
+        required: false
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://gw.api.alibaba.com/openapi/health"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: ALIBABA_API_BASE_URL
     requiredEnvVars:
       - ALIBABA_APP_KEY
@@ -184,11 +296,24 @@ connectors:
     description: 海关进出口数据同步连接器，提取贸易流向与 HS 编码数据
     category: 数据
     provider: customs-analytics-api
+    registryType: customs-analytics
+    applyUrl: null
+    applyHint: >-
+      海关进出口数据分析服务（API Key 鉴权）：填入服务端点与 API Key → 保存 → 「验证连接」实测；对话内可用 {customs-analytics.verify / customs-analytics.call}。
+    envVars:
+      - key: CUSTOMS_ANALYTICS_BASE_URL
+        label: "数据分析服务端点"
+        required: true
+        placeholder: "https://your-customs-analytics.example.com"
+      - key: CUSTOMS_ANALYTICS_API_KEY
+        label: "API Key"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: low
     automationLevel: L1
     requiresApproval: false
-    healthCheckUrl: "${CUSTOMS_ANALYTICS_BASE_URL}/ping"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: CUSTOMS_ANALYTICS_BASE_URL
     requiredEnvVars:
       - CUSTOMS_ANALYTICS_BASE_URL
@@ -205,16 +330,34 @@ connectors:
     description: 外贸 WhatsApp 消息批量发送连接器，用于快速触达海外客户
     category: 即时通讯
     provider: whatsapp-business-api
+    registryType: whatsapp
+    applyUrl: 'https://developers.facebook.com/apps'
+    applyHint: >-
+      ① Meta 开发者页创建应用并添加 WhatsApp 产品 → ② 获取永久访问令牌（系统用户 Token）→ ③ 填入下方 Token（号码 ID/WABA ID 可留空自动发现）→ ④ 保存 → 「验证连接」。应用未过 Meta 审核时仅可发测试号码。
     authType: oauth2
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://graph.facebook.com/v18.0/health"
+    # 2026-10-31 UIRR #030 一键化：healthCheckUrl 置 null（graph.facebook.com 无可用
+    # 免认证探针，原 v18.0/health 404 致自检必败）；连通性由 whatsapp.verify 动作实测。
+    # 凭据一键化：仅 Token 必填，电话号码 ID / WABA ID 由执行器自动发现（可选项）。
+    healthCheckUrl: null
     endpointEnvVar: WHATSAPP_BASE_URL
+    envVars:
+      - key: WHATSAPP_ACCESS_TOKEN
+        label: "WhatsApp Business 长期 Token（Meta Business Suite → System User 生成）"
+        required: true
+        placeholder: "EAAG..."
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        label: "电话号码 ID（可留空，自动发现）"
+        required: false
+        placeholder: "留空自动发现"
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
+        label: "WABA ID（可留空，自动发现）"
+        required: false
+        placeholder: "留空自动发现"
     requiredEnvVars:
       - WHATSAPP_ACCESS_TOKEN
-      - WHATSAPP_PHONE_NUMBER_ID
-      - WHATSAPP_BUSINESS_ACCOUNT_ID
     dataAccess:
       read: ["contact.phone"]
       write: ["message.send", "template.send"]
@@ -228,11 +371,30 @@ connectors:
     description: 外贸开发信群发连接器，支持批量高发信率和模板变量替换
     category: 邮件
     provider: sendgrid-adapter
+    registryType: sendgrid
+    applyUrl: 'https://app.sendgrid.com/settings/api_keys'
+    applyHint: >-
+      ① 注册/登录 SendGrid → ② 点「前往官网」直达 API Key 创建页（权限选 Mail Send 即可）→ ③ 粘贴下方并填发件邮箱 → ④ 保存 → 「验证连接」实测；对话内群发走 SendGrid 执行器。
+    envVars:
+      - key: SENDGRID_API_KEY
+        label: "SendGrid API Key"
+        required: true
+        placeholder: "SG.xxxxxxxxxxxxxxxx"
+      - key: SENDGRID_FROM_EMAIL
+        label: "发件邮箱（须已验证）"
+        required: true
+        placeholder: "sales@your-domain.com"
+      - key: SENDGRID_FROM_NAME
+        label: "发件人名称"
+        required: false
+        placeholder: "外贸业务部"
     authType: apikey
     riskLevel: medium
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "https://api.sendgrid.com/v3/mail/batch"
+    # 2026-10-31 UIRR #032：healthCheckUrl 置 null（/v3/mail/batch 为 POST-only，
+    # GET 探针 405 致自检必败）；连通性由 sendgrid.verify 动作实测。
+    healthCheckUrl: null
     endpointEnvVar: SENDGRID_BASE_URL
     requiredEnvVars:
       - SENDGRID_API_KEY
@@ -251,11 +413,24 @@ connectors:
     description: 外贸报价 API 连接器，实时汇率、原材料价格、运费、关税综合计算
     category: API
     provider: price-engine-api
+    registryType: price-engine
+    applyUrl: null
+    applyHint: >-
+      报价计算引擎服务（API Key 鉴权）：填入引擎端点与 API Key → 保存 → 「验证连接」实测；对话内可用 {price-engine.verify / price-engine.call}（实时汇率/原材料/运费/关税计算）。
+    envVars:
+      - key: PRICE_ENGINE_BASE_URL
+        label: "报价引擎端点"
+        required: true
+        placeholder: "https://your-price-engine.example.com"
+      - key: PRICE_ENGINE_API_KEY
+        label: "API Key"
+        required: true
+        placeholder: "xxxxxxxxxxxxxxxx"
     authType: apikey
     riskLevel: low
     automationLevel: L2
     requiresApproval: false
-    healthCheckUrl: "${PRICE_ENGINE_BASE_URL}/health"
+    healthCheckUrl: null   # 2026-11-01：env 依赖探针未配时必败，连通性由 verify 动作替代
     endpointEnvVar: PRICE_ENGINE_BASE_URL
     requiredEnvVars:
       - PRICE_ENGINE_BASE_URL

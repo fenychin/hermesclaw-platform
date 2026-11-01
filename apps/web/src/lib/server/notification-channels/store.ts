@@ -427,6 +427,21 @@ export function saveWebhook(workspaceId: string, url: string): ChannelBinding {
   };
   bindings.set(key(workspaceId, "webhook"), binding);
   persist(workspaceId);
+  // v3.00.25 闭环修复：dispatchWebhook 读取的是 WorkspaceSettings.webhookUrl，
+  // 此前只写通知渠道 store，导致「UI 显示已连接、执行分发报未配置」的断环。
+  // 双写保证用户在自动化页面连接的 webhook 真正进入分发链路。
+  void prisma.workspaceSettings
+    .upsert({
+      where: { workspaceId },
+      update: { webhookUrl: url },
+      create: { workspaceId, webhookUrl: url },
+    })
+    .catch((err: unknown) => {
+      logger.warn("[notification-channels] webhookUrl 同步 WorkspaceSettings 失败", {
+        workspaceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   return binding;
 }
 
@@ -457,11 +472,36 @@ export function saveOpenClaw(
 
 /** 断开连接 */
 export function disconnect(workspaceId: string, type: NotificationChannelType): ChannelBinding {
+  const previous = getBinding(workspaceId, type);
   pending.delete(key(workspaceId, type));
   const binding: ChannelBinding = { type, status: "disconnected" };
   bindings.set(key(workspaceId, type), binding);
   persist(workspaceId);
   persistPending(workspaceId);
+  // v3.00.25 闭环配套：webhook 断开时同步清理 WorkspaceSettings.webhookUrl。
+  // 仅当该列的值与本渠道此前保存的 URL 一致时才清空，避免误删管理员在其他入口配置的 URL。
+  if (type === "webhook" && previous.webhookUrl) {
+    void prisma.workspaceSettings
+      .findUnique({
+        where: { workspaceId },
+        select: { webhookUrl: true },
+      })
+      .then((settings) => {
+        if (settings?.webhookUrl && settings.webhookUrl === previous.webhookUrl) {
+          return prisma.workspaceSettings.update({
+            where: { workspaceId },
+            data: { webhookUrl: null },
+          });
+        }
+        return null;
+      })
+      .catch((err: unknown) => {
+        logger.warn("[notification-channels] webhookUrl 清理失败", {
+          workspaceId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
   return binding;
 }
 

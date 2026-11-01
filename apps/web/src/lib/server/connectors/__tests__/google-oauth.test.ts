@@ -222,3 +222,52 @@ describe("getGoogleUserInfo", () => {
     await expect(getGoogleUserInfo("bad")).rejects.toThrow(/401/);
   });
 });
+
+// ═══ 2026-11-01 override 通道收口（#034，镜像 github #033 用例结构）═══
+describe("Google OAuth 用户级凭据 override（#034 收口）", () => {
+  const OV = { clientId: "ov-google-id.apps.googleusercontent.com", clientSecret: "ov-google-secret" };
+
+  it("[长期红线] 仅 override、无 env → 配置可用（表单路径不依赖管理员配 env）", () => {
+    stubEnv(false);
+    const cfg = getGoogleOAuthConfig(OV);
+    expect(cfg?.clientId).toBe(OV.clientId);
+    expect(cfg?.clientSecret).toBe(OV.clientSecret);
+  });
+
+  it("[长期红线] override 优先于 env", () => {
+    stubEnv(true);
+    const cfg = getGoogleOAuthConfig(OV);
+    expect(cfg?.clientId).toBe(OV.clientId);
+    expect(cfg?.clientSecret).toBe(OV.clientSecret);
+  });
+
+  it("override 空白值 → 回落 env", () => {
+    stubEnv(true);
+    const cfg = getGoogleOAuthConfig({ clientId: "  ", clientSecret: null });
+    expect(cfg?.clientId).toBe(CLIENT_ID);
+  });
+
+  it("[长期红线] 仅 override → authorize URL 使用 override 的 client_id（含 access_type=offline）", () => {
+    stubEnv(false);
+    const url = buildGoogleAuthorizeUrl({ redirectUri: REDIRECT_URI, state: "s-ov", override: OV });
+    expect(url).toContain(`client_id=${OV.clientId}`);
+    expect(url).toContain("access_type=offline");
+    expect(url).toContain("prompt=consent");
+  });
+
+  it("[长期红线] 仅 override → 换 token 请求体使用 override 凭据（回调链路收口）", async () => {
+    stubEnv(false);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ access_token: "ya29.ov", refresh_token: "1//ovRT", token_type: "Bearer" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t = await exchangeCodeForToken("code-ov", REDIRECT_URI, OV);
+    expect(t.refreshToken).toBe("1//ovRT");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = new URLSearchParams(String(init.body));
+    expect(body.get("client_id")).toBe(OV.clientId);
+    expect(body.get("client_secret")).toBe(OV.clientSecret);
+  });
+});

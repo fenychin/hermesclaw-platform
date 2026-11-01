@@ -36,6 +36,8 @@ export interface KnowledgeEvidenceView {
   sourceDigest: string
   aclDecisionId: string
   relevanceScore: number
+  /** 证据原文摘要（P2 检索工作台实时结果携带；历史列表不携带）。 */
+  excerpt?: string
 }
 
 export type KnowledgeAnswerStatus =
@@ -44,6 +46,27 @@ export type KnowledgeAnswerStatus =
   | "access_denied"
   | "approval_required"
   | "service_degraded"
+
+/** 检索工作台实时查询结果（POST /api/knowledge/query → KnowledgeAnswerWithEvidence）。 */
+export interface KnowledgeAnswerView {
+  knowledgeQueryId: string
+  taskId: string
+  workflowRunId: string
+  tenantId: string
+  actor: { type: string; id: string; roles: string[] }
+  auditTraceId: string
+  policySnapshotId: string
+  answer: string
+  answerStatus: KnowledgeAnswerStatus
+  evidence: KnowledgeEvidenceView[]
+  quality: {
+    retrievalConfidence: number
+    groundingStatus: "pass" | "warning" | "fail"
+    freshnessStatus: "current" | "stale" | "unknown"
+  }
+  executionEventIds: string[]
+  version: string
+}
 
 export interface KnowledgeQueryView {
   queryId: string
@@ -148,4 +171,48 @@ export interface IndexSnapshotView {
   evaluationReportId: string | null
   approvalId: string | null
   builtAt: string
+}
+
+/** 统计看板视图（P3 图表化，GET /api/knowledge/stats）。 */
+export interface KnowledgeStatsView {
+  totals: { assets: number; queries: number; active: number; indexedCoverage: number }
+  byKind: Array<{ name: string; value: number }>
+  byStatus: Array<{ name: string; value: number }>
+  bySensitivity: Array<{ name: string; value: number }>
+  byDomain: Array<{ name: string; value: number }>
+  ingestTrend: Array<{ date: string; count: number }>
+  queryTrend: Array<{ date: string; count: number }>
+  vector: { available: boolean; modelVersion: string }
+}
+
+/** 知识图谱节点（P3 视觉化）。 */
+export interface KnowledgeGraphNode {
+  id: string
+  label: string
+  type: "asset" | "domain"
+  kind?: string
+  domain?: string
+  status?: string
+  weight: number
+}
+
+/** 知识图谱边。 */
+export interface KnowledgeGraphEdge {
+  source: string
+  target: string
+  type: "domain" | "citation"
+}
+
+/** 知识域视图（P4 知识本体 taxonomy）。 */
+export interface KnowledgeDomainView {
+  domainId: string
+  key: string
+  label: string
+  labelEn: string | null
+  labelHk: string | null
+  description: string | null
+  parentKey: string | null
+  keywords: string[]
+  sortOrder: number
+  status: string
 }

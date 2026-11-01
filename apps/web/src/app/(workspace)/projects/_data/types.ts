@@ -29,17 +29,17 @@ export interface ProjectListItem {
   id: string;
   name: string;
   description: string;
-  /** 进行中 / 已完成 / 搁置 / 失败（看板列映射） */
+  /** 进行中 / 已完成 / 搁置 / 失败（看板列映射；后端枚举 active/completed/on-hold/failed） */
   status: "processing" | "completed" | "on-hold" | "failed";
   agents: ProjectAgent[];
   updatedAt: string;
-  /** 行业类型 */
-  industry: "foreign-trade" | "other";
-  /** 项目类型：customer | order | region | product_line | other */
+  /** 行业分类：诊断罗盘行业业态 ID（如 hk-foreign-trade）；null = 暂不指定行业 */
+  industryId: string | null;
+  /** 项目类型：customer | order | exhibition | product-line（与后端枚举一致） */
   type: string;
   /** 关联客户 */
   relatedClient?: string;
-  /** 目标国家/地区 */
+  /** 目标国家/地区（诊断罗盘国家码 cn/hk/us/uk 或自由文本） */
   country?: string;
   /** 产品线 */
   productLine?: string;

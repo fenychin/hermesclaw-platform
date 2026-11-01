@@ -361,10 +361,13 @@ describe("A4 写侧：usageContext 引用键透传至 ModelUsageRecord", () => {
     expect(ctx).toMatch(/bindingId\?: string/)
   })
 
-  it("recordModelUsage 有值即写（不污染无引用键的历史记录）", () => {
+  it("recordModelUsage 有值即写 + 未传键时反查绑定补全（2026-10-25 A4 归因自动化）", () => {
     const source = read(MODEL_USAGE)
-    expect(source).toMatch(/\.\.\.\(entry\.campaignId \? \{ campaignId: entry\.campaignId \} : \{\}\),/)
-    expect(source).toMatch(/\.\.\.\(entry\.bindingId \? \{ bindingId: entry\.bindingId \} : \{\}\),/)
+    // 数据行改用局部归因键（可能来自调用方显式传入，或按 (userId, workspaceId) 绑定反查补全）
+    expect(source).toMatch(/\.\.\.\(campaignId \? \{ campaignId \} : \{\}\),/)
+    expect(source).toMatch(/\.\.\.\(bindingId \? \{ bindingId \} : \{\}\),/)
+    // 归因反查存在且失败不阻断落库（fire-and-forget 主链路）
+    expect(source).toMatch(/resolveInviteAttribution/)
   })
 
   it("recordLlmUsage 从 AsyncLocalStorage 上下文透传引用键", () => {

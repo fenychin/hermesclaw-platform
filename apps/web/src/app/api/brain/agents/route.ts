@@ -28,6 +28,8 @@ import { logger } from "@/lib/logger";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { serializeAgent } from "@/lib/server/agent-serializer";
+import { groupAgents } from "@/lib/agent-taxonomy";
+import type { TaxonomyAgentInput } from "@/lib/agent-taxonomy";
 import type { Prisma } from "@/generated/prisma-v3/client";
 import type { WorkspaceContext } from "@/lib/workspace";
 
@@ -138,8 +140,12 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     if (agentsNeedingEvidence.length > 0) {
       const needEvidenceIds = agentsNeedingEvidence.map((a) => a.id);
       // 关联 WorkflowRun 用于 ApprovalCheckpoint 查询
+      // P1 修复（2026-10-31）：加 orderBy desc + take 上界 —— 此前无界扫描全部
+      // WorkflowRun（随运行次数线性增长），页面路由在大表上成本无上限
       const agentRuns = await prisma.workflowRun.findMany({
         where: { workspaceId: ctx.workspaceId, agentId: { in: needEvidenceIds } },
+        orderBy: { createdAt: "desc" },
+        take: 500,
         select: { runId: true, agentId: true },
       });
       const runIdToAgent = new Map<string | null, string | null>(
@@ -151,8 +157,11 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
         prisma.agentLog.findMany({
           where: { workspaceId: ctx.workspaceId, agentId: { in: needEvidenceIds } },
           orderBy: { createdAt: "desc" },
+          // P1 修复：distinct 取每个 agent 最新一条（distinct 与 orderBy desc 组合
+          // 产出「每 agent 首条=最新」），take 封顶 —— 此前无界扫描 AgentLog 全表
+          distinct: ["agentId"],
+          take: 500,
           select: { agentId: true, riskLevel: true },
-          // 取每个 agent 最新一条（无 distinct，简化逻辑：分组取首条）
         }),
         prisma.auditLog.findMany({
           where: {
@@ -161,6 +170,9 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
             targetId: { in: needEvidenceIds },
           },
           orderBy: { createdAt: "desc" },
+          // P1 修复：同上（AuditLog 为系统最大表之一，无界查询随审计量线性劣化）
+          distinct: ["targetId"],
+          take: 500,
           select: { targetId: true, traceId: true },
         }),
         runIds.length > 0
@@ -170,6 +182,7 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
                 workflowRunId: { in: runIds },
               },
               orderBy: { createdAt: "desc" },
+              take: 500,
               select: { workflowRunId: true, policySnapshotVersion: true },
             })
           : Promise.resolve([]),
@@ -233,8 +246,27 @@ export const GET = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       };
     });
 
+    // 岗位编排（2026-10-29 编排重构）：服务端统一派生 {营销、销售、客服、运营}+X
+    // 四域分组（主 Agent 统筹，子 Agent 各司其职）与可见性过滤 ——
+    // demo 演示数据、未安装行业的其他包智能体不出现，分类口径见 lib/agent-taxonomy
+    // （单一事实源，与 /api/agents?scope=visible 共用）。
+    // 与行业包「能力明细 · 数字员工」相辅相成：安装完成行业包后包内数字员工即落入四域。
+    const installations = await prisma.industryPackInstallation.findMany({
+      where: { workspaceId: ctx.workspaceId, status: "installed" },
+      select: { packId: true, packName: true },
+      orderBy: { installedAt: "desc" },
+    });
+    const groups = groupAgents(
+      data as unknown as TaxonomyAgentInput[],
+      installations.map((p) => p.packId),
+    );
+
     return ApiResponse.ok({
-      agents: data,
+      agents: groups.visible,
+      domains: groups.domains,
+      enhanced: groups.enhanced,
+      custom: groups.custom,
+      installedPacks: installations,
       ...(skillId ? { pendingProposalCount, unapprovedAgentCount } : {}),
     });
   } catch (error) {

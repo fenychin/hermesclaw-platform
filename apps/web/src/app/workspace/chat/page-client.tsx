@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/common/PageTransition";
 import { CommandBox, type ChatImagePart } from "@/components/pages/new/command-box";
+import { ChatSwarmPanel } from "@/components/pages/new/chat-swarm-panel";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
@@ -46,6 +47,8 @@ import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dia
 import type { AutomationLevel } from "@orrix/agent-os/event-contracts";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { fetchWithWorkspace } from "@/lib/api-client";
+// @智能体 简短中英文标签（与 @提及选中同格式：如「Leon 外贸增长黑客」）
+import { formatAgentMentionLabel } from "@/lib/agent-taxonomy";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
 // 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
@@ -163,6 +166,9 @@ function NewTopicPageInner() {
     currentTrace,
     addAssistantMessage,
     addUserMessage,
+    appendExternalMessages,
+    revealMessage,
+    ensureConversation,
   } = useChat();
 
   // 动态浏览器入口 hook（独立调用 openLiveSession + openViewer，不依赖搜索流程）
@@ -244,6 +250,8 @@ function NewTopicPageInner() {
 
   // B 阶段双速路由：知识增强开关（L1 显式触发，默认关闭）
   const [deepMode, setDeepMode] = useState(false);
+  // 2026-10-16 多智能体协作（全自动）：系统识别复杂问题后自动介入；执行中的 swarmId
+  const [activeSwarmId, setActiveSwarmId] = useState<string | null>(null);
   // 深度研究实时过程（SSE 消费）：取代旧的假阶段 spinner
   const {
     live: deepResearchLive,
@@ -317,9 +325,8 @@ function NewTopicPageInner() {
           if (json.success) {
             const agent = json.data?.agent || json.agent;
             if (agent && agent.name) {
-              // 英文名称后追加中文名称（role，如「Aria 竞争情报分析师」），方便中文用户辨认
-              const zhRole = agent.role && agent.role !== agent.name ? ` ${agent.role}` : "";
-              const prefix = `@${agent.name}${zhRole} `;
+              // 简短中英文前缀（如「@Leon 外贸增长黑客」），与 @提及选中同格式
+              const prefix = `@${formatAgentMentionLabel(agent)} `;
               setInput((prev) => {
                 if (!prev.startsWith(prefix)) {
                   return prefix + prev;
@@ -477,11 +484,71 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
+  // ═══ 2026-10-16 聊天蜂群（ruflo 融合）：开关开启时走蜂群流（additive 分支，不影响默认路径） ═══
+  const handleSwarmAppend = useCallback(
+    (msgs: Parameters<typeof appendExternalMessages>[0]) => {
+      const instant = msgs.filter((m) => m.role === "user");
+      const streaming = msgs.filter((m) => m.role !== "user");
+      if (instant.length) appendExternalMessages(instant);
+      for (const m of streaming) {
+        revealMessage({
+          id: m.id, role: m.role, content: m.content, createdAt: m.createdAt,
+          senderUserId: m.senderUserId, senderAgentId: m.senderAgentId, senderName: m.senderName,
+        });
+      }
+    },
+    [appendExternalMessages, revealMessage],
+  );
+
+  const handleSwarmSubmit = useCallback(async (topic: string, preferredAgentId?: string | null) => {
+    clearNewTopicInput();
+    try {
+      const conversationId = await ensureConversation(topic);
+      await addUserMessage(topic);
+      const { fetchWithWorkspace } = await import("@/lib/api-client");
+      const res = await fetchWithWorkspace("/api/swarm/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // 用户指定的智能体为最高优先级（居首担任综合报告人）；未指定则 Queen 全自动选人
+        body: JSON.stringify({
+          topic,
+          conversationId,
+          participants: preferredAgentId ? [{ agentId: preferredAgentId }] : undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error?.message || `多智能体协作启动失败（${res.status}）`);
+      setActiveSwarmId(json.data.swarmId as string);
+      toast.success(`已分派 ${json.data.agents.length} 位智能体并行处理该任务`);
+    } catch (err) {
+      toast.error("多智能体协作启动失败，已回退普通对话，可直接重试", { description: err instanceof Error ? err.message : String(err) });
+    }
+  }, [ensureConversation, addUserMessage, clearNewTopicInput]);
+
   const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
     const trimmedInput = promptToSend.trim();
+
+    // 多智能体协作（2026-10-16 全自动）：系统识别复杂问题自动介入，用户零操作。
+    // 优先级：用户指定智能体（@/?agent=）为最高——由它领衔并行执行；未指定则 Queen 全自动选人。
+    // 判断失败 fail-open 回退普通对话路径。
+    try {
+      const { fetchWithWorkspace } = await import("@/lib/api-client");
+      const shouldRes = await fetchWithWorkspace("/api/swarm/should", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: trimmedInput }),
+      });
+      if (shouldRes.ok) {
+        const sj = await shouldRes.json().catch(() => ({}));
+        if (sj?.data?.swarm === true) {
+          void handleSwarmSubmit(trimmedInput, activeAgentId);
+          return;
+        }
+      }
+    } catch { /* 自动判断失败按普通对话处理 */ }
     const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
@@ -515,15 +582,9 @@ function NewTopicPageInner() {
         ? `${enhancedSystemPrompt}\n\n${projectCtx}`
         : projectCtx;
     }
-    // Phase UX-7.2 修复：透传对话框勾选的连接器 ID 到 dispatch 请求
-    // 之前 handleSend 第 3 个参数 selectedConnectorIds 被静默丢弃
-    // 普通对话路径也需要让后端感知用户选了哪些连接器（用于上下文增强、审计等）
-    if (selectedConnectorIds && selectedConnectorIds.length > 0) {
-      const connectorCtx = `用户勾选了以下连接器: ${selectedConnectorIds.join(", ")}。请结合连接器上下文处理请求。`;
-      enhancedSystemPrompt = enhancedSystemPrompt
-        ? `${enhancedSystemPrompt}\n\n${connectorCtx}`
-        : connectorCtx;
-    }
+    // 连接器勾选（2026-10-30 能力调用闭环）：不再把裸 ID 拼进 systemPrompt，
+    // 改由 selectedConnectorIds 结构化透传 —— 后端据此在「能力调用协议」中
+    // 标记「用户已勾选，优先使用」并注入 invoke_connector 工具。
 
     // ═══ Phase 1: 意图分流 — 经 Hermes /api/tasks/dispatch 分类 ═══
     // answer（纯问答）→ 不创建任务，直接走 chat 流
@@ -589,7 +650,7 @@ function NewTopicPageInner() {
           action: checkpointId
             ? {
                 label: "前往审批",
-                onClick: () => router.push(`/approvals/${checkpointId}`),
+                onClick: () => router.push(`/approvals?checkpoint=${encodeURIComponent(checkpointId)}`),
               }
             : {
                 label: "审批中心",
@@ -637,12 +698,12 @@ function NewTopicPageInner() {
       : enhancedSystemPrompt;
     // 技能挂载：/api/skills/list 的 Skill.id 与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined);
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined, selectedConnectorIds && selectedConnectorIds.length > 0 ? selectedConnectorIds : undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode]);
+  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode, handleSwarmSubmit]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -674,7 +735,7 @@ function NewTopicPageInner() {
         query: finalPrompt,
         searchMode,
         baseSystemPrompt: pendingSystemPrompt,
-        navigateToApproval: (checkpointId) => router.push(`/approvals/${checkpointId}`),
+        navigateToApproval: (checkpointId) => router.push(`/approvals?checkpoint=${encodeURIComponent(checkpointId)}`),
         sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
           // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
           // Phase 5.7：搜索路径同样透传 liveBrowserSessionId 激活 LLM 工具调用闭环
@@ -1068,6 +1129,14 @@ function NewTopicPageInner() {
                   </h1>
                 )}
                 {/* 2026-09-06 退役说明：Gemini 双栏 DeepResearchCard 已下线，空状态不再渲染。 */}
+                {/* 2026-10-16 聊天蜂群：执行进度面板（相位 + 并行思考卡 + 熔断；产物打字机回流上方消息流） */}
+                {activeSwarmId && (
+                  <ChatSwarmPanel
+                    swarmId={activeSwarmId}
+                    onAppendMessages={handleSwarmAppend}
+                    onDone={() => setActiveSwarmId(null)}
+                  />
+                )}
                 <CommandBox
                   value={input}
                   onChange={setInput}
