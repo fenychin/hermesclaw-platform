@@ -29,6 +29,7 @@ import {
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { stitchPptDeck } from "@/lib/server/ppt-deck-stitch";
 import { isPptSlidesSystemPrompt } from "@/lib/ppt-generation";
+import { runPptVisualQa, isPptVisualQaEnabled } from "@/lib/server/ppt-visual-qa";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
 import { ensureVendoredSkillsForWorkspace } from "@/lib/server/vendored-skill-sync";
@@ -975,10 +976,66 @@ ${latest.content.slice(0, 1500)}
       writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
       loadLogsSummary: buildLogsSummaryLoader(ctx.workspaceId),
       detectContentType: (content: string) => isDeliveryReportContent(content) ? "delivery-report" : null,
-      // PPT 模板拼接（2026-11-04 根源修复）：slides-only 输出 → vendored guizang 模板
-      // 拼接为完整 HTML。非 slides 内容 / 模板缺失时 stitchPptDeck 返回 null，kernel 保留原文，
-      // 走既有全文档链路（Fail-safe，不影响普通对话与既有交付物行为）。
-      transformFinalContent: (content: string) => stitchPptDeck(content),
+      // PPT 幻灯片终稿装配（2026-11-04/05）：slides-only 输出 → guizang 模板拼接 →
+      // 视觉自检回路（无头 Chromium 逐页溢出测量 + 有界 LLM 回炉修复，对齐原版技能
+      // 「逐页目检」工作流）。任一步失败 Fail-open 保留上一版本，绝不阻断对话。
+      // 修复调用走 selectModel 路由（model.route 审计随路由内置）+ openChatStream
+      // 流式通道（glm-5.3 常思考模型必须走带 thinking effort=low 的分支）。
+      transformFinalContent: async (content: string, notify?: (p: { label: string; detail?: string }) => void) => {
+        notify?.({ label: "装配演示文稿", detail: "正在拼接官方模板" });
+        const stitched = stitchPptDeck(content);
+        if (!stitched) return null;
+        if (!isPptVisualQaEnabled()) return stitched;
+        const qaStart = Date.now();
+        const repairLlm = async (system: string, user: string): Promise<string | null> => {
+          // model.route 审计在 selectModel 内置（§2.1 策略路由留痕）；trace 不可得（终稿
+          // 阶段 trace 已收口），传 undefined 走无 trace 路径
+          const routing = withDeliverableGlmRoute(
+            await selectModel({
+              taskType: "generation",
+              riskLevel: "low",
+              estimatedTokens: 16000,
+              workspaceId: ctx.workspaceId,
+            }),
+            true,
+          );
+          let acc = "";
+          // 修复调用自带 75s 硬超时（QA 总预算 90s 内留出测量时间）；不带客户端信号——
+          // 客户端断开时修复仍可在服务端完成，经 background 链路持久化完整成品
+          await openChatStream(
+            {
+              provider: routing.provider,
+              model: routing.model,
+              system,
+              messages: [{ role: "user", content: user }],
+              maxTokens: 16384,
+              signal: AbortSignal.timeout(75_000),
+            },
+            (text: string) => { acc += text; },
+          );
+          return acc.trim() || null;
+        };
+        const { html, report } = await runPptVisualQa({
+          stitchedHtml: stitched,
+          repairLlm,
+          // 阶段上报（2026-11-05）：QA 各阶段经 kernel progress 帧下发，驱动前端动态状态行
+          onProgress: (label, detail) => notify?.({ label, detail }),
+        });
+        if (report.rounds === 0 && !report.skippedReason) {
+          notify?.({ label: "视觉自检通过", detail: "全部页面版式正常" });
+        }
+        logger.info("chat.ppt.visual_qa", {
+          metric: "chat.ppt.visual_qa",
+          rounds: report.rounds,
+          repaired: report.repaired,
+          remainingIssues: report.remainingIssues,
+          skippedReason: report.skippedReason ?? null,
+          durationMs: Date.now() - qaStart,
+          workspaceId: ctx.workspaceId,
+          traceId,
+        });
+        return html;
+      },
       onStreamDelta: (() => { const guard = new StreamingContentGuard(); return (text: string) => guard.appendAndCheck(text); })(),
 
       consumeCapsule: (capsuleId, tenantId, projectId) => {

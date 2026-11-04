@@ -2261,9 +2261,41 @@ async function streamOpenAICompatShared({
   // tool_calls 累积器：流式 delta 分片到达，结束后统一 flush
   const toolCallAcc = new Map<number, { id: string; name: string; argumentsStr: string }>()
 
+  // 上游流 idle 看门狗（2026-11-05）：连续 STREAM_IDLE_TIMEOUT_MS 无任何上游帧
+  // （含 reasoning delta）判定为僵死流（上游限流 stall / 连接半开），主动断开并抛错
+  // —— 此前客户端连着时 signal 无超时，僵死流永久挂起（服务端无日志、前端收不到任何
+  // 帧被判死连接 → 整轮重发 → 级联限流）。Fast-fail（AGENTS.md §3.5 v3.11）优于挂死。
+  const STREAM_IDLE_TIMEOUT_MS = Number(process.env.LLM_STREAM_IDLE_TIMEOUT_MS ?? 120_000)
+  const idleRejection = new Error(
+    `${providerName} 上游流超过 ${Math.round(STREAM_IDLE_TIMEOUT_MS / 1000)}s 无任何帧（疑似上游限流 stall 或连接半开），已主动断开`,
+  )
+
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      // idle 看门狗：read 与定时器竞速，超时未收到任何帧 → 抛错 fail-fast
+      // （不能依赖 reader.cancel(reason)——fetch 流 cancel 后 read 以 done:true 结束，
+      //  僵死会被误判成「正常完成」而静默交付半截内容）
+      let idleTimer: ReturnType<typeof setTimeout> | null = null
+      const idle = STREAM_IDLE_TIMEOUT_MS > 0
+        ? new Promise<never>((_, reject) => {
+            idleTimer = setTimeout(() => reject(idleRejection), STREAM_IDLE_TIMEOUT_MS)
+          })
+        : null
+      const readPromise = reader.read()
+      // idle 胜出时落败的 read promise 稍后以 abort/reject 结算，挂接兜底防 unhandled rejection
+      readPromise.catch(() => {})
+      let readResult: Awaited<typeof readPromise>
+      try {
+        readResult = idle
+          ? await Promise.race([readPromise, idle])
+          : await readPromise
+      } finally {
+        if (idleTimer) {
+          clearTimeout(idleTimer)
+          idleTimer = null
+        }
+      }
+      const { done, value } = readResult
       if (done) break
 
       lineBuffer += decoder.decode(value, { stream: true })

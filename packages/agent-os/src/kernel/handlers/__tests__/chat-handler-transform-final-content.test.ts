@@ -95,6 +95,32 @@ describe("transformFinalContent 终稿内容变换", () => {
     expect(spy).toHaveBeenCalledWith("终稿内容");
   });
 
+  it("异步变换（Promise 返回）同样生效：await 后推送替换帧", async () => {
+    const frames = await collectFrames(
+      input,
+      makeDeps(async (c) => {
+        await new Promise((r) => setTimeout(r, 10));
+        return c.replace(DELTA_TEXT, "异步终稿");
+      }),
+    );
+    const contentIdx = frames.findIndex((f) => f.includes('"type":"content"'));
+    expect(contentIdx).toBeGreaterThanOrEqual(0);
+    const payload = JSON.parse(frames[contentIdx].replace(/^data: /, ""));
+    expect(payload.text).toBe("异步终稿");
+  });
+
+  it("异步变换 Reject 时 Fail-safe：保留原文，对话正常收尾", async () => {
+    const frames = await collectFrames(
+      input,
+      makeDeps(async () => {
+        throw new Error("async stitch exploded");
+      }),
+    );
+    expect(frames.some((f) => f.includes('"type":"content"'))).toBe(false);
+    expect(frames.some((f) => f.includes("[DONE]"))).toBe(true);
+    expect(frames.some((f) => f.includes(DELTA_TEXT))).toBe(true);
+  });
+
   it("返回 null 时保留原文，不推送替换帧", async () => {
     const frames = await collectFrames(input, makeDeps(() => null));
     expect(frames.some((f) => f.includes('"type":"content"'))).toBe(false);
@@ -116,5 +142,92 @@ describe("transformFinalContent 终稿内容变换", () => {
     expect(frames.some((f) => f.includes('"type":"content"'))).toBe(false);
     expect(frames.some((f) => f.includes("[DONE]"))).toBe(true);
     expect(frames.some((f) => f.includes(DELTA_TEXT))).toBe(true);
+  });
+});
+
+// ── SSE 心跳助手（2026-11-05 视觉 QA 静默窗口防断连）──
+import { awaitWithSseHeartbeat, SSE_HEARTBEAT_INTERVAL_MS } from "../chat-handler";
+
+describe("awaitWithSseHeartbeat", () => {
+  it("等待期间按间隔触发心跳，结束后清理定时器", async () => {
+    const emit = vi.fn();
+    const result = await awaitWithSseHeartbeat(
+      (async () => {
+        await new Promise((r) => setTimeout(r, 60));
+        return "终稿";
+      })(),
+      emit,
+      15,
+    );
+    expect(result).toBe("终稿");
+    expect(emit.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // 定时器已清理：静置 40ms 不再触发
+    const countAfter = emit.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 40));
+    expect(emit.mock.calls.length).toBe(countAfter);
+  });
+
+  it("同步值与异常路径同样清理定时器", async () => {
+    const emit = vi.fn();
+    const v = await awaitWithSseHeartbeat("x", emit, 1000);
+    expect(v).toBe("x");
+    await expect(
+      awaitWithSseHeartbeat(Promise.reject(new Error("boom")), emit, 1000),
+    ).rejects.toThrow("boom");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("默认间隔为 15s 常量（与视觉 QA 静默窗口匹配）", () => {
+    expect(SSE_HEARTBEAT_INTERVAL_MS).toBe(15_000);
+  });
+});
+
+// ── 装配阶段进度帧（2026-11-05 notify 参数）──
+describe("transformFinalContent 进度上报（notify）", () => {
+  const input: ChatInput = { messages: [{ role: "user", content: "生成 PPT" }] };
+
+  it("变换内调用 notify → 逐条推送 {type:progress} 帧，先于终稿替换帧", async () => {
+    const frames = await collectFrames(
+      input,
+      makeDeps((c, notify) => {
+        notify?.({ label: "装配演示文稿", detail: "正在拼接官方模板" });
+        notify?.({ label: "视觉自检", detail: "正在逐页测量版式" });
+        return c.replace(DELTA_TEXT, "终稿内容");
+      }),
+    );
+    const progressFrames = frames
+      .filter((f) => f.includes('"type":"progress"'))
+      .map((f) => JSON.parse(f.replace(/^data: /, "")));
+    expect(progressFrames).toHaveLength(2);
+    expect(progressFrames[0]).toMatchObject({ label: "装配演示文稿", detail: "正在拼接官方模板" });
+    expect(progressFrames[1].label).toBe("视觉自检");
+    // 进度帧先于 content 替换帧
+    const firstProgress = frames.findIndex((f) => f.includes('"type":"progress"'));
+    const contentIdx = frames.findIndex((f) => f.includes('"type":"content"'));
+    expect(firstProgress).toBeGreaterThanOrEqual(0);
+    expect(firstProgress).toBeLessThan(contentIdx);
+  });
+
+  it("notify 抛错被吞掉：装配继续、替换帧照常推送", async () => {
+    const frames = await collectFrames(
+      input,
+      makeDeps((c, notify) => {
+        try {
+          notify?.({ label: "boom" });
+        } catch {
+          /* kernel 包装层吞错 */
+        }
+        return c.replace(DELTA_TEXT, "终稿内容");
+      }),
+    );
+    expect(frames.some((f) => f.includes('"type":"content"'))).toBe(true);
+    expect(frames.some((f) => f.includes("[DONE]"))).toBe(true);
+  });
+
+  it("不调用 notify 的变换（旧签名单参函数）兼容不受影响", async () => {
+    const frames = await collectFrames(input, makeDeps((c) => c.replace(DELTA_TEXT, "终稿内容")));
+    expect(frames.some((f) => f.includes('"type":"progress"'))).toBe(false);
+    expect(frames.some((f) => f.includes('"type":"content"'))).toBe(true);
   });
 });

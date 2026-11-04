@@ -28,6 +28,8 @@ export interface BackgroundChatRun {
   status: BackgroundChatStatus;
   /** 累积正文（从 SSE text 帧解析） */
   content: string;
+  /** 最近一次服务端错误帧文本（2026-11-05：终态无内容时供落库与轮询展示，不再静默） */
+  lastError: string | null;
   /** 完成落库后的会话 ID（供客户端恢复加载） */
   conversationId: string | null;
   /** 响应通道是否仍连接（断开后由服务端负责落库） */
@@ -72,6 +74,7 @@ export function registerBackgroundChatRun(params: {
     userContent: params.userContent,
     status: "running",
     content: "",
+    lastError: null,
     conversationId: null,
     clientConnected: true,
     startedAt: Date.now(),
@@ -98,7 +101,12 @@ export function appendBackgroundFrame(runId: string, frame: string): void {
         return;
       }
       if (typeof payload.text === "string") run.content += payload.text;
-      if (payload.error && run.content.length === 0) run.status = "error";
+      if (payload.error) {
+        // 2026-11-05：错误文本始终记录（终态无内容时落库与轮询展示用），
+        // 不再只翻转 status 丢掉原因——「后台任务未产出内容」排障全靠猜的日子结束
+        run.lastError = typeof payload.error === "string" ? payload.error.slice(0, 300) : JSON.stringify(payload.error).slice(0, 300);
+        if (run.content.length === 0) run.status = "error";
+      }
     } catch {
       // 非正文帧忽略
     }
@@ -157,8 +165,16 @@ export async function finalizeBackgroundChatRun(
 
   if (run.status === "running") run.status = "done";
 
+  // 2026-11-05：终态无正文但有错误（上游 429 / idle 看门狗 / 上游异常）→ 以失败说明落库，
+  // 会话历史诚实可溯，不再静默消失（此前空内容直接跳过，用户侧只见「后台任务未产出内容」无从排查）
+  const failureNote = run.content.trim().length === 0 && run.lastError
+    ? `（任务失败：${run.lastError}）`
+    : null;
+
   const shouldPersist =
-    run.status !== "stopped" && !run.clientConnected && run.content.trim().length > 0;
+    run.status !== "stopped" &&
+    !run.clientConnected &&
+    (run.content.trim().length > 0 || failureNote !== null);
   if (!shouldPersist) return;
 
   // 竞态缓冲：给 /api/chat/stop 一个到达窗口
@@ -187,7 +203,7 @@ export async function finalizeBackgroundChatRun(
               id: crypto.randomUUID(),
               workspaceId: run.workspaceId,
               role: "assistant",
-              content: run.content,
+              content: failureNote ?? run.content,
             },
           ],
         },
@@ -218,6 +234,7 @@ export function backgroundRunView(run: BackgroundChatRun) {
     runId: run.runId,
     status: run.status,
     content: run.content,
+    lastError: run.lastError,
     userContent: run.userContent,
     conversationId: run.conversationId,
     startedAt: run.startedAt,

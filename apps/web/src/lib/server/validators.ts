@@ -139,10 +139,21 @@ export const MemoryUpdateSchema = z.object({
 // 对话 / 消息
 // ==============================
 
+/** user 消息内容上限（输入防滥用护栏；与 /api/chat 输入校验一致） */
+export const USER_MESSAGE_MAX_CHARS = 100000;
+/**
+ * assistant 消息内容上限（2026-11-04）：
+ * PPT 幻灯片生成轮的 assistant 消息是拼接 guizang 模板后的完整单文件 HTML 交付物
+ * （瑞士风模板本体 ~90K 字符 + 幻灯片内容），天然超过旧的统一 100K 上限，导致
+ * 流式成功后落库被拒（「content 长度超过上限」）。DB 列为 PG TEXT 无上限，此上限
+ * 纯属应用层护栏：assistant 放宽到 400K（容纳 20 页 deck 富余），user 维持 100K。
+ */
+export const ASSISTANT_MESSAGE_MAX_CHARS = 400000;
+
 export const ConversationCreateSchema = z.object({
   title: z.string().max(200).optional().default("新对话"),
   projectId: z.string().max(100).nullable().optional().default(null),
-  initialMessage: z.string().max(100000).optional(),
+  initialMessage: z.string().max(USER_MESSAGE_MAX_CHARS).optional(),
   /** 关联的 TaskEnvelope ID（Conversation → Task 审计链路） */
   taskId: z.string().max(100).optional(),
   // 批量导入：一次性带入完整消息（用于本地 pending 队列原子回放，对话+消息单事务落库）
@@ -150,7 +161,7 @@ export const ConversationCreateSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(100000),
+        content: z.string().min(1).max(ASSISTANT_MESSAGE_MAX_CHARS),
         trace: z
           .object({
             traceId: z.string(),
@@ -166,12 +177,24 @@ export const ConversationCreateSchema = z.object({
       }),
     )
     .max(100)
+    .superRefine((messages, ctx) => {
+      messages.forEach((m, i) => {
+        const cap = m.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+        if (m.content.length > cap) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [i, "content"],
+            message: `content 长度超过上限（最大 ${cap} 个字符）`,
+          });
+        }
+      });
+    })
     .optional(),
 });
 
 export const ConversationMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().min(1).max(100000),
+  content: z.string().min(1).max(ASSISTANT_MESSAGE_MAX_CHARS),
   trace: z
     .object({
       traceId: z.string(),
@@ -187,6 +210,15 @@ export const ConversationMessageSchema = z.object({
   // 2026-10-15 项目多用户协作：assistant 消息可携带智能体归属（服务端校验归属 workspace 后落库；
   // user 消息的 senderUserId 由服务端从会话上下文派生，不信任客户端）
   senderAgentId: z.string().max(100).optional().nullable(),
+}).superRefine((v, ctx) => {
+  const cap = v.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+  if (v.content.length > cap) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["content"],
+      message: `content 长度超过上限（最大 ${cap} 个字符）`,
+    });
+  }
 });
 
 // ==============================
@@ -286,7 +318,10 @@ export const ChatMessageSchema = z.object({
         //   如果强制 min(1) 会导致后续对话全部 400 校验失败。
         //   user 消息仍要求 min(1)，assistant 放宽为允许空。
         // Phase 3（2026-08-23）：content 支持 string | 多模态 parts 数组（向后兼容 union）。
-        content: z.union([z.string().max(100000), z.array(ChatContentPartSchema).max(20)]),
+        // 2026-11-05：字符串上限按角色差异化（assistant 400K）——PPT 生成轮落库的
+        //   完整 HTML 交付物（105-120K 字符）会作为历史消息回传 /api/chat，
+        //   统一 100K 会导致该会话所有后续对话 400（实测 messages.3.content 拒绝）。
+        content: z.union([z.string().max(ASSISTANT_MESSAGE_MAX_CHARS), z.array(ChatContentPartSchema).max(20)]),
       }).refine(
         (m) => {
           if (m.role !== "user") return true;
@@ -299,6 +334,17 @@ export const ChatMessageSchema = z.object({
           );
         },
         { message: "user 消息 content 不能为空（文本或图片至少其一）", path: ["content"] },
+      ).refine(
+        (m) => {
+          // 角色化字符上限：user 输入护栏 100K / assistant 历史交付物放宽 400K
+          if (typeof m.content !== "string") return true;
+          const cap = m.role === "user" ? USER_MESSAGE_MAX_CHARS : ASSISTANT_MESSAGE_MAX_CHARS;
+          return m.content.length <= cap;
+        },
+        {
+          message: `content 长度超过上限（user 最大 ${USER_MESSAGE_MAX_CHARS} / assistant 最大 ${ASSISTANT_MESSAGE_MAX_CHARS} 个字符）`,
+          path: ["content"],
+        },
       ),
     )
     .min(1)

@@ -101,6 +101,15 @@ export const PPT_STYLE_PRESETS: PptStylePreset[] = [
       // 主题标记说明文案含 guizang-ppt-skill Style B 主题 token（hex 值以 vendored
       // references/themes-swiss.md 为准，仅供模型选色参考）
       `主题标记 deck-accent 可选值：ikb（国际克莱因蓝 #002FA7，默认）/ lemon（柠檬黄 #FFD500）/ lime（柠檬绿 #C5E803）/ orange（安全橙 #FF6B35）。高亮色全套 PPT 只选一种。`,
+      ``,
+      `【版式白名单 · Style B 全部页面只允许以下 6 种结构（2026-11-04 版式面收缩，防溢出重叠）】`,
+      `① 封面/结语页：slide accent（或 dark）+ .canvas-card + .chrome-min + .t-meta kicker + .h-hero 大标题 + .lead + 底部 .meta-row 数据行。`,
+      `② 观点/章节页：kicker + .h-xl 标题 + .lead + .rule 分隔线（深浅底均可）。`,
+      `③ KPI 数据页：.kpi-row-4 或 .grid-4 + .kpi-cell（每页 ≤ 4 格）；数字 .num-mega 且字号必须 min(6vw,10vh)，标签 .t-meta 独立成行放数字下方，禁止与数字同格叠放。`,
+      `④ 条形对比页：.h-bar-chart + .bar-row（每页 ≤ 6 行，.row-lbl / .row-val / .row-fill 宽度=数值%）。`,
+      `⑤ 双栏对比页：.grid-2-7-5 或 .duo-compare 两栏，每栏 ≤ 5 条要点。`,
+      `⑥ 清单/总结页：.stack-block / .stack-row（每页 ≤ 5 块）。`,
+      `【禁用】（出现即废稿）：.pos-absolute / .split / .timeline-v / .timeline-h / .image-hero* / .system-diagram / .loop-diagram / .matrix-* / .brief-grid / .brief-card / .why-now-grid / .four-cards / .three-forces / .stacked-ledger / .ledger-row / .tech-spec / .cover-split / .closing-split / .bar-tower / .bar-towers / .spec-bars；动效配方仅允许 statement / hero / grid-reveal / bar-grow / manifesto / stack-build。`,
     ].join("\n"),
   },
 ];
@@ -215,7 +224,7 @@ function themeRhythmRule(styleId: PptStylePreset["id"]): string {
 /** 版式多样性约束（防连续同构页） */
 function layoutDiversityRule(styleId: PptStylePreset["id"]): string {
   if (styleId === "B") {
-    return `≥8 页时至少使用 8 种不同主体结构；对比/时间线/结构图/数据页按内容各选其位；禁止连续 3 页同一种主体结构（如连续三页 头部+grid+card）。`;
+    return `在下方「版式白名单」6 种结构内交替选用；禁止连续 3 页同一种主体结构（如连续三页 头部+grid+card）。`;
   }
   return `数据大字报 / 流水线 / 网格 / 引用 / 图文等主体版式交替出现，禁止连续 3 页同一种主体结构。`;
 }
@@ -265,17 +274,33 @@ function assemblePptGeneration(
     `## ${style.label} 模板速查（类名必须全部来自下方清单，禁止自造新类；微调一律 style="…" 内联）`,
     style.systemDetail,
     ``,
-    `## 装饰纪律（防输出膨胀，违反即超预算）`,
+    `## 版式与空间硬纪律（防重叠溢出，违反即废稿）`,
+    `12. 一切元素只允许出现在网格/文档流中：严禁 position:absolute（含模板类 .pos-absolute）、严禁负 margin、严禁 transform 平移叠层——绝对定位是文字互相压盖的唯一来源。`,
+    `13. 一切大字号必须 font-size:min(Xvw,Yvh) 双约束；数字/单位（万、亿、%）与标签分层：数字独占一行，标签 .t-meta 独立成行放数字下方，禁止同行塞多组「数字+标签」。`,
+    `14. 每页容量上限：正文要点 ≤ 5 条、KPI ≤ 4 格、条形 ≤ 6 行；内容总高 ≤ 66vh（模板 chrome 与页脚占其余）——超出必须拆成两页，宁可多页，严禁塞页。`,
+    ``,
+    `## 装饰纪律（防输出膨胀）`,
     `15. 装饰类（.dots / .dot-mat / .ring-mat / .cross-mat / .hatch / .geo-* 等）是 CSS 图案类：写 1 个容器 div 即可，由模板背景渲染——严禁逐个手写点阵/网格/十字的子元素（一张页里同装饰类子元素 ≤ 4 个），严禁为图案写内联 SVG data-URI（data:image/svg+xml）、base64 或自定义 mask 图案；大面积纹理用 CSS repeating-linear-gradient 一行表达。`,
-    `16. 每页密度锚点（Style B 示例，Style A 同等密度）：`,
-    `    <section class="slide dark" data-animate="statement">`,
-    `      <div class="canvas-card"><div class="chrome-min"><div class="l">标题 · 编号</div><div class="r">02 / 10</div></div>`,
-    `      <div data-anim="kicker" class="t-meta">SECTION EN</div>`,
-    `      <h2 data-anim="title" class="h-xl">核心论点 ≤ 12 字</h2>`,
-    `      <p data-anim="lead" class="lead">一句 1-2 行支撑论据，数据来自摘录。</p>`,
-    `      <div class="rule"></div>`,
-    `      </div>`,
-    `    </section>`,
+    `16. 每页密度锚点（${style.label} 示例，其余页面保持同等密度）：`,
+    ...(style.id === "B"
+      ? [
+          `    <section class="slide dark" data-animate="statement">`,
+          `      <div class="canvas-card"><div class="chrome-min"><div class="l">标题 · 编号</div><div class="r">02 / 10</div></div>`,
+          `      <div data-anim="kicker" class="t-meta">SECTION EN</div>`,
+          `      <h2 data-anim="title" class="h-xl">核心论点 ≤ 12 字</h2>`,
+          `      <p data-anim="lead" class="lead">一句 1-2 行支撑论据，数据来自摘录。</p>`,
+          `      <div class="rule"></div>`,
+          `      </div>`,
+          `    </section>`,
+        ]
+      : [
+          `    <section class="slide dark" data-animate="hero">`,
+          `      <div data-anim="kicker" class="kicker">SECTION EN</div>`,
+          `      <h1 data-anim="title" class="h-hero">核心论点 ≤ 12 字</h1>`,
+          `      <p data-anim="lead" class="lead">一句 1-2 行支撑论据，数据来自摘录。</p>`,
+          `      <div class="meta-row">来源 · 页码</div>`,
+          `    </section>`,
+        ]),
     `    （≈10 行 / ≤ 1.5KB；数据页可到 ~60 行，任何页严禁超过 ~80 行 / ~4KB）`,
     ``,
     `## 输出预算纪律（防截断，最高优先级）`,

@@ -287,6 +287,11 @@ interface ConversationAreaProps {
   streamingContent: string;
   /** 当前流式推理过程（reasoning_content，供 ThinkingBlock 折叠展示） */
   streamingReasoning?: string;
+  /**
+   * 装配阶段进度（2026-11-05）：终稿装配（模板拼接/视觉自检/回炉修复）当前阶段。
+   * 流式气泡渲染动态状态行（label+detail+耗时计时），让用户区分「装配中」与「卡死」。
+   */
+  streamPhase?: { label: string; detail?: string; at: number } | null;
   /** 当前的推理追踪（如果正在流式输出中） */
   currentTrace?: unknown;
   /** 当前持久化对话 ID（用于创建项目时关联对话） */
@@ -792,6 +797,59 @@ const LegacyMessageRow = memo(function LegacyMessageRow({
 }, legacyMessageRowPropsEqual);
 
 /**
+ * 流式阶段状态行（2026-11-05）：
+ * 终稿装配（模板拼接/视觉自检/回炉修复）与思考链等待窗口的动态反馈——
+ * 旋转指示 + 阶段标签 + 详情 + 已进行秒数计时，替代静态「加载中」占位，
+ * 让用户明确区分「系统工作中」与「卡死」。variant=bar 用于正文上方的细条态。
+ */
+function StreamingPhaseStatus({
+  label,
+  detail,
+  startedAt,
+  variant = "panel",
+}: {
+  label: string;
+  detail?: string;
+  startedAt: number;
+  variant?: "panel" | "bar";
+}) {
+  const [now, setNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const elapsed = Math.max(0, Math.round((now - startedAt) / 1000));
+
+  if (variant === "bar") {
+    return (
+      <div
+        data-testid="streaming-phase-bar"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-info/30 bg-info/5 text-xs text-info"
+      >
+        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+        <span className="font-medium">{label}</span>
+        {detail ? <span className="text-info/70">· {detail}</span> : null}
+        <span className="ml-auto tabular-nums text-info/60">{elapsed}s</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-testid="streaming-phase-status"
+      className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border/60 bg-muted/20 text-xs text-muted-foreground"
+    >
+      <span className="relative flex h-4 w-4 shrink-0">
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-60" aria-hidden="true" />
+        <Brain className="relative h-4 w-4 text-info" aria-hidden="true" />
+      </span>
+      <span className="font-medium text-foreground/80">{label}</span>
+      {detail ? <span className="truncate">· {detail}</span> : null}
+      <span className="ml-auto shrink-0 tabular-nums">已进行 {elapsed}s</span>
+    </div>
+  );
+}
+
+/**
  * 对话区域组件
  * —— 展示用户与 AI 的对话气泡，支持流式输出光标动画，
  *    对话结束后提供沉淀/创建项目/清空操作栏。
@@ -802,6 +860,7 @@ export function ConversationArea({
   isStreaming,
   streamingContent,
   streamingReasoning,
+  streamPhase,
   currentTrace,
   conversationId,
   onClearMessages,
@@ -832,6 +891,16 @@ export function ConversationArea({
   const previousScrollTopRef = useRef(0);
   const programmaticScrollUntilRef = useRef(0);
   const [showBackToLatest, setShowBackToLatest] = useState(false);
+  // 流式开始时间戳（2026-11-05）：状态行耗时计时的基准；0 = 未在流式中。
+  // streamPhase 未携带时间（如仅思考等待）时用它兜底，保证「已进行 Ns」从流开始计。
+  const streamStartedAtRef = useRef(0);
+  useEffect(() => {
+    if (isStreaming) {
+      if (streamStartedAtRef.current === 0) streamStartedAtRef.current = Date.now();
+    } else {
+      streamStartedAtRef.current = 0;
+    }
+  }, [isStreaming]);
   const router = useRouter();
   const deepResearchStageIndex = Math.max(
     0,
@@ -1362,6 +1431,18 @@ export function ConversationArea({
               className="flex justify-start"
             >
               <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words">
+                {/* 第〇层：装配阶段状态条（2026-11-05）——正文流停止增长后的
+                    1-5 分钟装配窗口（模板拼接/视觉自检/回炉修复），没有可见反馈
+                    用户会误判卡死；progress 帧驱动的动态状态行（旋转+阶段+耗时） */}
+                {streamPhase ? (
+                  <StreamingPhaseStatus
+                    label={streamPhase.label}
+                    detail={streamPhase.detail}
+                    startedAt={streamPhase.at}
+                    variant="bar"
+                  />
+                ) : null}
+
                 {/* 第一层：流式答案正文（正文流式输出模式） */}
                 {/* 使用 MarkdownRenderer 实时渲染，避免流结束后整版突现造成视觉冲击 */}
                 {/* 渲染管线：stripInternalReasoningHeaders 内容安全 → Streamdown 流式渲染 */}
@@ -1379,7 +1460,8 @@ export function ConversationArea({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-info opacity-75" aria-hidden="true" />
                       <Sparkles className="relative h-4 w-4 text-info" aria-hidden="true" />
                     </span>
-                    <span>ORRIX 正在思考…</span>
+                    <span>ORIX 正在思考…</span>
+                    {streamPhase ? <span className="text-xs text-info/80">{streamPhase.label}</span> : null}
                   </div>
                 )}
 
@@ -1397,15 +1479,14 @@ export function ConversationArea({
                     </div>
                   </div>
                 ) : (
-                  /* P2⑦ 空态：trace 帧未到达时也展示「思考链加载中」骨架，
-                     让用户明确感知信息流/思考链功能存在，而非什么都不渲染 */
-                  <div
-                    data-testid="streaming-trace-placeholder"
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border/60 bg-muted/20 text-xs text-muted-foreground"
-                  >
-                    <Brain className="size-3.5 animate-pulse text-info" aria-hidden="true" />
-                    <span>思考链与执行轨迹加载中…</span>
-                  </div>
+                  /* P2⑦ 空态（2026-11-05 动态化）：trace 帧未到达时展示带计时与
+                     当前阶段的动态状态行（有装配阶段优先显示装配阶段），替代静态
+                     「加载中…」——旋转指示 + 脉冲 + 已进行秒数，明确「活着」 */
+                  <StreamingPhaseStatus
+                    label={streamPhase?.label ?? "思考链与执行轨迹加载中"}
+                    detail={streamPhase?.detail ?? "正在等待首个思考帧"}
+                    startedAt={streamPhase?.at || streamStartedAtRef.current || Date.now()}
+                  />
                 )}
               </div>
             </motion.div>

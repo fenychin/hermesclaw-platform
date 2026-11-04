@@ -209,13 +209,22 @@ export interface ChatHandlerDeps {
 
   /**
    * 终稿内容变换（可选，2026-11-04）
-   * 流结束后、trace/contentType 检测前，对累积全文做同步加工（如 PPT slides-only
-   * 输出拼接平台模板成完整 HTML 文档）。返回替换后的全文；返回 null/undefined
-   * 或与入参相同的字符串表示不变。kernel 会向下游推送 `{type:"content"}` 替换帧。
-   * 抛异常时 kernel 捕获并保留原文（Fail-safe，不阻断对话）。
-   * 由调用方（apps/web route.ts）注入 stitchPptDeck 实现。
+   * 流结束后、trace/contentType 检测前，对累积全文做加工（如 PPT slides-only
+   * 输出拼接平台模板成完整 HTML 文档，2026-11-05 起支持异步视觉自检回路：
+   * 无头浏览器逐页测量溢出 + 有界 LLM 回炉修复）。返回替换后的全文（或其
+   * Promise）；返回 null/undefined 或与入参相同的字符串表示不变。kernel 会向
+   * 下游推送 `{type:"content"}` 替换帧。抛异常/Reject 时 kernel 捕获并保留原文
+   * （Fail-safe，不阻断对话）。
+   * 由调用方（apps/web route.ts）注入 stitchPptDeck + 视觉 QA 编排实现。
+   *
+   * 第二参数 notify（2026-11-05）：变换过程中的阶段上报——长耗时装配（视觉 QA
+   * 1-5 分钟）若无可见帧，用户会误判卡死。kernel 将其包装为
+   * `{type:"progress", label, detail?}` 数据帧下发（前端据此渲染动态状态行）。
+   * notify 抛错由 kernel 吞掉（进度帧绝不打断装配）。
    */
-  transformFinalContent?: (content: string) => string | null;
+  transformFinalContent?:
+    | ((content: string, notify?: (progress: { label: string; detail?: string }) => void) => string | null)
+    | ((content: string, notify?: (progress: { label: string; detail?: string }) => void) => Promise<string | null>);
 
   /**
    * 流式增量内容守卫（可选，实时拦截敏感内容）
@@ -1758,6 +1767,29 @@ export function shouldInjectHtmlGenerationPrompt(
  * @param signal  客户端断开/停止信号（2026-09-01）：中止后贯穿到上游 LLM 流与工具循环，
  *                停止继续生成与计费（此前用户点停止后后端全链路继续跑完）
  */
+
+/** SSE 心跳帧默认间隔（2026-11-05）：覆盖异步终稿装配（视觉 QA + 回炉修复）的静默窗口 */
+export const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
+
+/**
+ * 等待一个（可能异步的）终稿装配结果，期间按固定间隔触发 SSE 心跳回调。
+ * —— 防止长静默（视觉 QA / 回炉修复 1-5 分钟）导致中间层把连接判死、前端整轮重发。
+ * emitHeartbeat 抛错由调用方在自己的回调里吞掉；本助手保证最终清理定时器。
+ */
+export async function awaitWithSseHeartbeat<T>(
+  value: T | Promise<T>,
+  emitHeartbeat: () => void,
+  intervalMs: number = SSE_HEARTBEAT_INTERVAL_MS,
+): Promise<T> {
+  if (intervalMs <= 0) return await value;
+  const timer = setInterval(emitHeartbeat, intervalMs);
+  try {
+    return await value;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 export async function executeChatStream(
   input: ChatInput,
   deps: ChatHandlerDeps,
@@ -2367,7 +2399,31 @@ export async function executeChatStream(
     //   变换必须发生在 trace / contentType 检测之前，保证二者基于终稿判定。
     if (deps.transformFinalContent && fullContent) {
       try {
-        const transformed = deps.transformFinalContent(fullContent);
+        // 心跳帧（2026-11-05）：异步终稿装配（视觉 QA + 回炉修复）可持续 1-5 分钟，
+        // 期间无任何 SSE 下行流量——中间层（浏览器/代理）会把静默连接判死，触发前端
+        // 整轮重发（实测级联 3 次重连 + 上游限流）。SSE 注释帧 `: ping` 对事件解析器
+        // 透明（sse-parser 只处理 `data: ` 行），仅维持连接活性。
+        // enqueue 失败（客户端已断开，controller 已关闭）静默吞掉——心跳绝不能反向打断装配。
+        const heartbeatEmit = () => {
+          try {
+            enqueue(": ping\n\n");
+          } catch {
+            /* 连接已关闭：停止注入即可，装配继续走 Fail-safe 交付 */
+          }
+        };
+        // 阶段进度帧（2026-11-05）：装配各阶段可见化（模板拼接 / 视觉自检 / 回炉修复），
+        // 与隐形心跳互补——心跳保连接，进度帧养用户信心。notify 失败静默（不打断装配）。
+        const progressNotify = (progress: { label: string; detail?: string }) => {
+          try {
+            enqueue(`data: ${JSON.stringify({ type: "progress", ...progress })}\n\n`);
+          } catch {
+            /* 连接已关闭：忽略 */
+          }
+        };
+        const transformed = await awaitWithSseHeartbeat(
+          deps.transformFinalContent(fullContent, progressNotify),
+          heartbeatEmit,
+        );
         if (transformed && transformed !== fullContent) {
           fullContent = transformed;
           enqueue(`data: ${JSON.stringify({ type: "content", text: transformed })}\n\n`);

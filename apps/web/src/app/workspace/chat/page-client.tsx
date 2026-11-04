@@ -281,6 +281,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
     isStreaming,
     streamingContent,
     streamingReasoning,
+    streamPhase,
     error,
     conversationId,
     sendMessage,
@@ -365,6 +366,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
               run?: {
                 status: "running" | "done" | "error" | "stopped";
                 content: string;
+                lastError?: string | null;
                 userContent: string;
                 conversationId: string | null;
               };
@@ -384,7 +386,11 @@ function ChatTopicView({ topicId }: { topicId: string }) {
           if (run.status === "done" && run.conversationId) {
             await loadConversation(run.conversationId);
           } else if (run.content || run.userContent) {
-            upsertLive(run.userContent, run.content || "（后台任务未产出内容）");
+            // 失败终态携带原因（2026-11-05）：后台 run 的 lastError 不再静默丢弃
+            upsertLive(
+              run.userContent,
+              run.content || `（后台任务未产出内容${run.lastError ? `：${run.lastError}` : ""}）`,
+            );
           }
           break;
         } catch {
@@ -1371,6 +1377,7 @@ function ChatTopicView({ topicId }: { topicId: string }) {
                   isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
                   streamingReasoning={streamingReasoning}
+                  streamPhase={streamPhase}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
                   onClearMessages={clearMessages}

@@ -237,6 +237,36 @@ describe("buildPptGenerationRequest", () => {
     }
   });
 
+  it("版式与空间硬纪律：禁绝对定位/大字号双约束/每页容量上限（防重叠溢出）", () => {
+    for (const styleId of ["A", "B"] as const) {
+      const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), styleId, 10);
+      expect(systemPrompt).toContain("版式与空间硬纪律");
+      expect(systemPrompt).toContain("严禁 position:absolute");
+      expect(systemPrompt).toContain("严禁负 margin");
+      expect(systemPrompt).toContain("min(Xvw,Yvh) 双约束");
+      expect(systemPrompt).toContain("标签 .t-meta 独立成行");
+      expect(systemPrompt).toContain("内容总高 ≤ 66vh");
+      expect(systemPrompt).toContain("宁可多页，严禁塞页");
+    }
+  });
+
+  it("Style B 版式白名单：仅 6 种结构 + 复杂版式禁用清单（2026-11-04 版式面收缩）", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 10);
+    expect(systemPrompt).toContain("版式白名单");
+    expect(systemPrompt).toContain("全部页面只允许以下 6 种结构");
+    // 白名单结构
+    expect(systemPrompt).toContain("kpi-row-4");
+    expect(systemPrompt).toContain(".h-bar-chart + .bar-row");
+    // 禁用清单（截图实测：绝对定位/大数字/复杂版式是重叠溢出来源）
+    expect(systemPrompt).toContain("【禁用】");
+    expect(systemPrompt).toContain(".pos-absolute");
+    expect(systemPrompt).toContain(".timeline-v");
+    expect(systemPrompt).toContain("动效配方仅允许 statement / hero / grid-reveal / bar-grow / manifesto / stack-build");
+    // Style A 不含 B 的白名单
+    const a = buildPptGenerationRequest(makeV2Fixture(), "A", 10);
+    expect(a.systemPrompt).not.toContain("版式白名单");
+  });
+
   it("isPptSlidesSystemPrompt：识别 slides-only 指令（服务端历史裁剪依据）", () => {
     const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 10);
     expect(isPptSlidesSystemPrompt(systemPrompt)).toBe(true);

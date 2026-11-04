@@ -20,7 +20,10 @@ export async function POST(req: NextRequest) {
   // getClientIp 按 TRUSTED_PROXY_HOPS 从可信代理侧提取真实客户端 IP
   //（生产拓扑 129 反代 + Nginx router-3000 建议 TRUSTED_PROXY_HOPS=1）。
   const ip = getClientIp(req);
-  if (!rateLimit(ip, 20, 60_000))
+  // 2026-11-05：20 → 60/60s。SSE 断流重连是「整轮重发」（每次 attempt 一个 POST，
+  // 单次发送最多 6 次 attempt）叠加用户重试，20/min 会被重连风暴自己烧光，
+  // 后续请求全部 429。60/min 在防滥用与重连余量之间取衡。
+  if (!rateLimit(ip, 60, 60_000))
     return Response.json({ error: "过于频繁，请稍后重试" }, { status: 429 });
 
   const declaredLength = Number(req.headers.get("content-length") ?? "0");

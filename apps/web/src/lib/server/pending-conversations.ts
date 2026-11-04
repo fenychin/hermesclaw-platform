@@ -10,8 +10,15 @@ import { apiClient } from "@/lib/api-client";
 const LS_KEY = "hermes-pending-conversations";
 /** 队列上限：超出按 FIFO 丢弃最旧（仅在极端持续失败时触发） */
 const MAX_PENDING = 50;
-/** 单条消息内容上限，与后端 ConversationMessageSchema 对齐，回放前兜底裁剪 */
-const MAX_CONTENT = 100000;
+/** user 消息内容上限（与后端 validators USER_MESSAGE_MAX_CHARS 对齐） */
+const MAX_USER_CONTENT = 100000;
+/**
+ * assistant 消息内容上限（与后端 validators ASSISTANT_MESSAGE_MAX_CHARS 对齐，2026-11-04）：
+ * PPT 生成轮的 assistant 消息是拼接模板后的完整 HTML 交付物（瑞士风 ~100-120K 字符），
+ * 回放前若按旧统一 100K 裁剪会砍掉 deck 尾部。localStorage 配额（~5MB）在极端持续失败
+ * 场景可能吃紧，writeQueue 已做静默降级兜底。
+ */
+const MAX_ASSISTANT_CONTENT = 400000;
 
 /** 一条待回放的对话（单轮 user + assistant） */
 export interface PendingConversation {
@@ -61,10 +68,10 @@ export function getPendingCount(): number {
   return readQueue().length;
 }
 
-/** 内容兜底：空串补占位、超长裁剪，避免回放永久卡在校验失败 */
-function safeContent(s: string): string {
+/** 内容兜底：空串补占位、超长裁剪（按角色上限对齐后端校验），避免回放永久卡在校验失败 */
+function safeContent(s: string, max: number): string {
   if (!s || s.length === 0) return "（空）";
-  return s.length > MAX_CONTENT ? s.slice(0, MAX_CONTENT) : s;
+  return s.length > max ? s.slice(0, max) : s;
 }
 
 /** 并发保护：避免挂载/online/成功回调同时触发重复回放 */
@@ -98,12 +105,12 @@ export async function flushPendingConversations(): Promise<number> {
     while (queue.length > 0) {
       const entry = queue[0];
       try {
-        const userContent = safeContent(entry.userContent);
+        const userContent = safeContent(entry.userContent, MAX_USER_CONTENT);
         const title =
           userContent.length > 50 ? userContent.slice(0, 50) + "…" : userContent;
         await apiClient.importConversation(title, [
           { role: "user", content: userContent },
-          { role: "assistant", content: safeContent(entry.assistantContent) },
+          { role: "assistant", content: safeContent(entry.assistantContent, MAX_ASSISTANT_CONTENT) },
         ]);
       } catch (err) {
         // 400 参数校验失败，说明数据格式有毒，绝对无法同步，直接丢弃（出队），防止卡死队列

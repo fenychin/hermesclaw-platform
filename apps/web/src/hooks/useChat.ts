@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { apiClient } from "@/lib/api-client";
 import { parseSSEStream } from "@/lib/sse-parser";
+import { pruneHistoryForLlmContext } from "@/lib/chat-history";
 import { truncateTitle } from "@/lib/utils";
 import { toast } from "sonner";
 // Phase 5.8：LLM 工具调用状态反馈 — 监听 browser_tool_start/end SSE 帧更新呼吸边框状态
@@ -161,6 +162,12 @@ export function useChat(options?: {
    * —— 传递给 MarkdownRenderer.reasoning prop，用 ThinkingBlock 折叠展示
    */
   const [streamingReasoning, setStreamingReasoning] = useState("");
+  /**
+   * 装配阶段进度（2026-11-05）：终稿装配（模板拼接 / 视觉自检 / 回炉修复）的当前阶段。
+   * 由 SSE {type:"progress"} 帧驱动——正文流停止增长后的 1-5 分钟装配窗口内，
+   * UI 需要它区分「装配中」与「卡死」。null = 无装配阶段（普通对话或未开始）。
+   */
+  const [streamPhase, setStreamPhase] = useState<{ label: string; detail?: string; at: number } | null>(null);
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -248,6 +255,7 @@ export function useChat(options?: {
     streamingReasoningRef.current = "";
     setStreamingContent("");
     setStreamingReasoning("");
+    setStreamPhase(null);
   }, []);
 
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
@@ -453,6 +461,7 @@ export function useChat(options?: {
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
+      setStreamPhase(null);
 
       // P1-16: 重置重连状态（每次新对话开始时清零）
       reconnectCountRef.current = 0;
@@ -478,16 +487,21 @@ export function useChat(options?: {
       // P0 修复（2026-07-24）：assistant 消息 content 可能为空（工具调用场景下只返回 tool_calls 无文本），
       //   给空 content 填充占位符 "."，避免后端 ChatMessageSchema min(1) 校验失败导致后续对话全部 400。
       // Phase 3：content 支持多模态数组（最后一条 user 消息可能升级为 parts 数组）
+      // 2026-11-05：历史卫生裁剪（pruneHistoryForLlmContext）——PPT 生成轮落库的完整
+      //   HTML 交付物（105-120K 字符）作为历史整段回传会撑爆 /api/chat 校验（实测
+      //   messages.3.content 超限 400），且每轮白烧 ~40k tokens 输入；历史只保留头部
+      //   窗口供上下文参照，完整交付物已落库不丢数据。本轮用户消息不裁。
+      const requestSource: Array<{ role: "user" | "assistant"; content: string }> = [
+        ...messagesRef.current,
+        { role: "user", content: finalContent },
+      ] as Array<{ role: "user" | "assistant"; content: string }>;
       const requestMessages: Array<{
         role: "user" | "assistant";
         content: string | Array<
           | { type: "text"; text: string }
           | { type: "image_url"; image_url: { url: string } }
         >;
-      }> = ([
-        ...messagesRef.current,
-        { role: "user", content: finalContent },
-      ] as Array<{ role: "user" | "assistant"; content: string }>).map((m) => ({
+      }> = pruneHistoryForLlmContext(requestSource).map((m) => ({
         role: m.role,
         content: m.content && m.content.length > 0 ? m.content : ".",
       }));
@@ -741,6 +755,12 @@ export function useChat(options?: {
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "progress" && typeof (parsed as { label?: unknown }).label === "string") {
+              // 装配阶段进度帧（2026-11-05）：终稿装配（模板拼接 / 视觉自检 / 回炉修复）
+              // 各阶段可见化——正文流停止增长后用户需要区分「装配中」与「卡死」。
+              // 直接 setState（阶段帧低频，无需节流）。
+              const p = parsed as { label: string; detail?: string };
+              setStreamPhase({ label: p.label, detail: typeof p.detail === "string" ? p.detail : undefined, at: Date.now() });
             } else if (parsed.type === "content" && typeof parsed.text === "string") {
               // 终稿内容替换帧（2026-11-04）：服务端对流式累积全文做加工后下发终稿
               // （如 PPT slides-only 输出拼接 guizang 模板成完整 HTML）。
@@ -952,6 +972,7 @@ export function useChat(options?: {
           rafScheduledRef.current = false;
           traceRef.current = null;
           setCurrentTrace(null);
+          setStreamPhase(null);
         }
 
         try {
@@ -1626,6 +1647,12 @@ export function useChat(options?: {
     streamingContent,
     /** 流式推理过程（reasoning_content），供 ThinkingBlock 折叠展示 */
     streamingReasoning,
+    /**
+     * 装配阶段进度（2026-11-05）：终稿装配（模板拼接/视觉自检/回炉修复）当前阶段，
+     * 由 SSE {type:"progress"} 帧驱动。UI 应在流式气泡中渲染动态状态行
+     * （label + detail + 耗时），让用户区分「装配中」与「卡死」。null = 无装配阶段。
+     */
+    streamPhase,
     error,
     sendMessage,
     stopStreaming,

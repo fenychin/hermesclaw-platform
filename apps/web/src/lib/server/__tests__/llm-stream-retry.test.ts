@@ -109,3 +109,40 @@ describe("openChatStream 上游限流自动重试", () => {
     errSpy.mockRestore();
   });
 });
+
+// ── 上游流 idle 看门狗（2026-11-05 僵死流 fast-fail）──
+describe("上游流 idle 看门狗", () => {
+  it("上游 stall（120s 阈值经 env 调短）→ 主动断开并抛错", async () => {
+    process.env.LLM_STREAM_IDLE_TIMEOUT_MS = "300";
+    try {
+      // 动态 import：让模块级读取的超时 env 生效
+      const { openChatStream } = await import("../llm-provider");
+      // 构造一个永远不出数据的 SSE 响应体（stall 模拟）
+      const stalled = new Response(
+        new ReadableStream({
+          start() { /* 永不 enqueue，也永不 close */ },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stalled));
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const t0 = Date.now();
+      await expect(
+        openChatStream(
+          { provider: "zai", model: "glm-5.3", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 128 },
+          () => {},
+        ),
+      ).rejects.toThrow(/无任何帧/);
+      const elapsed = Date.now() - t0;
+      expect(elapsed).toBeLessThan(5000); // 300ms 阈值 + 余量，证明是 idle 看门狗触发
+      errSpy.mockRestore();
+      warnSpy.mockRestore();
+    } finally {
+      delete process.env.LLM_STREAM_IDLE_TIMEOUT_MS;
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+});
