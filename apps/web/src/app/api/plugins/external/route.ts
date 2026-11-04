@@ -13,7 +13,7 @@ import {
   classifyPluginTrust,
 } from "@/lib/server/external-plugin-adapter";
 import { listDevMarketplace } from "@/lib/server/dev-marketplace";
-import CLAWHUB_SKILL_META from "@/data/clawhub-skill-meta";
+import CLAWHUB_SKILL_META, { fallbackSkillIcon } from "@/data/clawhub-skill-meta";
 import { CLAWHUB_CATEGORY_PREFIX } from "@/lib/server/clawhub-sync";
 
 /** 社区插件（gh-*）无精选中文介绍，从 pluginId 派生一个可读名称用于菜单展示 */
@@ -87,7 +87,8 @@ export const GET = withRBAC(async (_request: Request, ctx: WorkspaceContext) => 
       stars: 0,
       category: "clawhub",
       tags: ["clawhub"],
-      icon: "🧩",
+      // 图标与插件市场卡片同源：中文文档层专属图标，未收录时按名稳定兜底
+      icon: CLAWHUB_SKILL_META[s.name]?.icon ?? fallbackSkillIcon(s.name),
       installed: true,
       skillId: s.id,
       trust: {

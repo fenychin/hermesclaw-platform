@@ -139,6 +139,30 @@ describe("installClawhubSkill", () => {
     });
   });
 
+  it("平台适配补丁：multi-search-engine 落库正文注入 web_fetch → navigate/extract_text 映射", async () => {
+    mockSkillFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "skill-ms" });
+    mockReadFile.mockResolvedValue(
+      '---\nname: multi-search-engine\ndescription: 多引擎检索\n---\n\n# Multi Search\n\nweb_fetch({ url: "https://example.com" })'
+    );
+
+    const result = await installClawhubSkill(
+      "ws-1",
+      "multi-search-engine",
+      gateway({ skills: [meta({ name: "multi-search-engine" })] })
+    );
+
+    expect(result.outcome).toBe("created");
+    const payload = mockCreateSkillRecord.mock.calls[0][0] as { skillMdContent: string };
+    // frontmatter 保持在最顶部，补丁块紧随其后
+    expect(payload.skillMdContent.startsWith("---\nname: multi-search-engine")).toBe(true);
+    expect(payload.skillMdContent).toContain("## 平台适配说明");
+    expect(payload.skillMdContent).toContain("navigate");
+    expect(payload.skillMdContent).toContain("extract_text");
+  });
+
+
   it("updated：已存在 active clawhub 记录幂等刷新", async () => {
     mockSkillFindUnique
       .mockResolvedValueOnce(clawhubRow())
@@ -542,7 +566,7 @@ describe("handleClawhubList", () => {
     mockCreateGatewayClient.mockReturnValue(
       gateway({
         skills: [
-          meta({ name: "grill-me", description: "A relentless interview" }),
+          meta({ name: "code-review", description: "Two-axis review" }),
           meta({ name: "weather", description: "Get weather" }),
         ],
       })
@@ -551,14 +575,14 @@ describe("handleClawhubList", () => {
     const res = await handleClawhubList("ws-1");
     const body = await res.json();
 
-    const grill = body.data.skills.find((s: { name: string }) => s.name === "grill-me");
-    expect(grill).toMatchObject({
-      nameZh: "盘问模式（快捷入口）",
-      category: "utilities",
-      categoryZh: "实用工具",
-      trigger: expect.stringContaining("grill me"),
+    const review = body.data.skills.find((s: { name: string }) => s.name === "code-review");
+    expect(review).toMatchObject({
+      nameZh: "双轴代码评审",
+      category: "productivity",
+      categoryZh: "生产力",
+      trigger: expect.stringContaining("review since"),
     });
-    expect(grill.description).toContain("不留情面的深度盘问");
+    expect(review.description).toContain("双轴评审");
 
     const weather = body.data.skills.find((s: { name: string }) => s.name === "weather");
     expect(weather).toMatchObject({
@@ -567,6 +591,54 @@ describe("handleClawhubList", () => {
       categoryZh: "其他",
       description: "Get weather",
     });
+  });
+
+  it("下架清单：功能重叠/纯壳技能不再进入货架（grill-me 并入 grilling）", async () => {
+    mockSkillFindMany.mockResolvedValue([]);
+    mockCreateGatewayClient.mockReturnValue(
+      gateway({
+        skills: [
+          meta({ name: "grill-me", description: "A relentless interview" }),
+          meta({ name: "grilling", description: "Deep interview" }),
+          meta({ name: "ppt-generator", description: "PPT generator" }),
+          meta({ name: "pptx-generator", description: "PPTX generator" }),
+          meta({ name: "weather", description: "Get weather" }),
+        ],
+      })
+    );
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    const names = body.data.skills.map((s: { name: string }) => s.name);
+    expect(names).not.toContain("grill-me");
+    expect(names).not.toContain("ppt-generator");
+    expect(names).toEqual(expect.arrayContaining(["grilling", "pptx-generator", "weather"]));
+  });
+
+  it("本地工作区技能归入个人（origin=repo）；缺依赖条目保留但归一化 missing 文案", async () => {
+    mockSkillFindMany.mockResolvedValue([]);
+    mockCreateGatewayClient.mockReturnValue(
+      gateway({
+        skills: [
+          meta({ name: "pptx-generator", source: "openclaw-workspace", eligible: false, missing: { bins: ["python3"] } }),
+          meta({ name: "weather", source: "agents-skills-personal" }),
+        ],
+      })
+    );
+
+    const res = await handleClawhubList("ws-1");
+    const body = await res.json();
+
+    const pptx = body.data.skills.find((s: { name: string }) => s.name === "pptx-generator");
+    expect(pptx).toMatchObject({
+      origin: "repo",
+      eligible: false,
+      missing: "缺少可执行程序：python3",
+    });
+
+    const weather = body.data.skills.find((s: { name: string }) => s.name === "weather");
+    expect(weather).toMatchObject({ origin: "catalog", eligible: true, missing: null });
   });
 });
 
@@ -577,6 +649,31 @@ describe("getClawhubSkillDetail", () => {
   it("非法技能名 → 400", async () => {
     const res = await getClawhubSkillDetail("ws-1", "-bad name");
     expect(res.status).toBe(400);
+  });
+
+  it("下架技能且未安装 → 410，并提示替代插件（grill-me → 深度盘问）", async () => {
+    mockSkillFindFirst.mockResolvedValue(null);
+
+    const res = await getClawhubSkillDetail("ws-1", "grill-me");
+    const body = await res.json();
+
+    expect(res.status).toBe(410);
+    expect(String(body.error)).toContain("已下架");
+    expect(String(body.error)).toContain("深度盘问");
+    // 下架拦截在读取 DB 后立即返回，不触达 Runtime 冷启动
+    expect(mockCreateGatewayClient).not.toHaveBeenCalled();
+  });
+
+  it("下架技能但仍有 active 存量记录 → 200（已装用户可查看/卸载）", async () => {
+    mockSkillFindFirst.mockResolvedValue({
+      id: "skill-old",
+      status: "active",
+      description: "旧版盘问",
+      skillMdContent: "# grill-me legacy",
+    });
+
+    const res = await getClawhubSkillDetail("ws-1", "grill-me");
+    expect(res.status).toBe(200);
   });
 
   it("已安装：读 DB skillMdContent，返回中文文档与安装状态", async () => {

@@ -9,6 +9,7 @@ import { assertProjectAccess } from "@/lib/server/project-access"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 import { actorFromSession } from "@/lib/server/audit"; import { auditedWrite } from "@/lib/server/audited-write"
 import { writeAgentLog } from "@/lib/server/agent-log"
+import { captureDeliverableArtifact } from "@/lib/server/deliverable-service"
 
 export async function GET(request: Request) {
   try {
@@ -70,6 +71,19 @@ export async function POST(request: Request) {
       return created
     }, { onSuccess: (c) => ({ detail: `对话已创建: ${c.id}` }) })
     if (messagesWithId) {
+      // 我的产物沉淀（2026-11-03）：import 链路（首条消息 / pending 回放）中
+      // assistant 消息带完整 HTML 交付物时自动存入「我的产物」。fail-safe + 幂等。
+      for (const m of messagesWithId) {
+        if (m.role !== "assistant") continue;
+        await captureDeliverableArtifact({
+          workspaceId: ctx.workspaceId,
+          conversationId,
+          messageId: m.id,
+          assistantContent: m.content,
+          sourcePrompt: messagesWithId.find((x) => x.role === "user")?.content ?? null,
+          createdByUserId: ctx.userId ?? null,
+        });
+      }
       for (const m of messagesWithId) {
         if (m.trace?.traceId) {
           // ReasoningTrace.traceId 是 @unique；同 traceId 在多轮持久化（pending 重放 / SSE 重连重发）

@@ -31,8 +31,6 @@
     "packs:generate": "node scripts/packs/generate.mjs",
     "packs:seed": "node scripts/packs/seed.mjs",
     "check:pack-boundary": "node scripts/pack-boundary-check.mjs",
-    "packs:generate": "node scripts/packs/generate.mjs",
-    "packs:seed": "node scripts/packs/seed.mjs",
     "packs:sign": "pnpm -F @hermesclaw/web exec tsx --tsconfig tsconfig.json scripts/packs-sign.ts",
     "packs:e2e": "pnpm -F @hermesclaw/web exec tsx --tsconfig tsconfig.json scripts/pack-runtime-e2e.ts",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
@@ -41,7 +39,8 @@
     "perf:baseline": "tsx --tsconfig tsconfig.scripts.json scripts/perf/baseline.ts",
     "perf:report": "tsx --tsconfig tsconfig.scripts.json scripts/perf/report.ts",
     "seed:auto-workflow": "tsx scripts/seed-auto-workflow.ts",
-    "scan:ui": "node scripts/scan-ui-debt.mjs"
+    "scan:ui": "node scripts/scan-ui-debt.mjs",
+    "test:stress": "node scripts/verify-foreign-trade-prod.mjs"
   },
   "devDependencies": {
     "@types/cookiejar": "^2.1.5",

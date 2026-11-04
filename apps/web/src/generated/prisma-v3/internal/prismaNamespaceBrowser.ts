@@ -238,7 +238,8 @@ export const ModelName = {
   IdempotencyKey: 'IdempotencyKey',
   DeadLetterJob: 'DeadLetterJob',
   CsInteractionRecord: 'CsInteractionRecord',
-  TaskComment: 'TaskComment'
+  TaskComment: 'TaskComment',
+  DeliverableArtifact: 'DeliverableArtifact'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -4021,6 +4022,25 @@ export const TaskCommentScalarFieldEnum = {
 } as const
 
 export type TaskCommentScalarFieldEnum = (typeof TaskCommentScalarFieldEnum)[keyof typeof TaskCommentScalarFieldEnum]
+
+
+export const DeliverableArtifactScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  conversationId: 'conversationId',
+  messageId: 'messageId',
+  kind: 'kind',
+  format: 'format',
+  title: 'title',
+  content: 'content',
+  sourcePrompt: 'sourcePrompt',
+  metadata: 'metadata',
+  createdByUserId: 'createdByUserId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type DeliverableArtifactScalarFieldEnum = (typeof DeliverableArtifactScalarFieldEnum)[keyof typeof DeliverableArtifactScalarFieldEnum]
 
 
 export const SortOrder = {

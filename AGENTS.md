@@ -1692,7 +1692,7 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 1. **构建候选镜像**（服务器内存 8G 硬约束）：
 
-   - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像**必须**在服务器本地构建。
+   - **禁止依赖 CI/GitHub Actions 构建镜像**（2026-08-26 实测 GitHub Actions 额度不可用，build-push.yml 镜像长期不出，等待 CI 会卡死部署流程并拖垮服务器内存）。镜像默认在服务器本地构建；**2026-11-02 起优先走「开发机构建 + 阿里云 ACR 中转」**：开发机（或专用 Linux 构建机，用 `-BuildHost` 指定；本机装不了容器引擎时只需 docker CLI）执行 `pwsh scripts/acr-build.ps1` 构建并 push 到 ACR 个人版（免费），生产执行 `bash scripts/deploy-quick.sh --acr` / `IMAGE_SOURCE=acr bash scripts/deploy-bluegreen.sh green` 从专网(VPC)地址 pull（免公网流量、秒级）后 retag 为 ghcr 引用，compose/回滚/版本口径不变。ACR 模式下**生产禁止再执行 `docker compose build app`**，也**禁止把生产机当构建机**。详见 [docs/acr-image-pipeline.md](docs/acr-image-pipeline.md)。
 
    - 构建前停非核心 sidecar（cron / research / vision-ocr / browser-vnc）释放内存；Dockerfile 已内置 `NODE_OPTIONS=--max-old-space-size=2048`，**严禁**在活跃实例 + sidecar 全跑时并发构建（2026-08-26 内存爆 → 公网 502 事故，见 v0.8）。
 
@@ -1740,7 +1740,7 @@ Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr
 
 - [ ] 已阅读本章与 [docs/blue-green-deploy-design.md](docs/blue-green-deploy-design.md)；
 
-- [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**，镜像在服务器本地构建（worktree + 停 sidecar）；
+- [ ] **不使用 CI/GitHub Actions 构建镜像（额度不可用）**；镜像来源二选一：① 优先「开发机/专用构建机构建 + ACR 中转」（`scripts/acr-build.ps1`，本机无引擎时加 `-BuildHost` → `deploy-quick.sh --acr`，见 [docs/acr-image-pipeline.md](docs/acr-image-pipeline.md)）；② 兜底在服务器本地构建（worktree + 停 sidecar）。ACR 模式下生产不得再 build，构建机不得是生产机；
 
 - [ ] 构建前磁盘可用 ≥10G（`df -h /`），builder cache / 退役镜像已按需清理（§13.10）；
 

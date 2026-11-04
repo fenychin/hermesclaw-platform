@@ -369,3 +369,72 @@ describe("buildCapabilityToolsSystemPrompt", () => {
     expect(prompt).toContain("优先用于本次请求");
   });
 });
+
+describe("dev_marketplace 本地 dev 市场工具（2026-11-02 对话内插件/技能开发闭环）", () => {
+  it("[长期红线] 注入 invokePluginTool → tools 含 dev_marketplace，system 写入五操作协议与两段式规则", async () => {
+    const { deps, calls } = makeDeps({
+      behaviors: [{ type: "text", text: "好的" }],
+      invokePluginTool: vi.fn(async () => "{}"),
+    });
+
+    await collectSse(baseInput, deps);
+
+    const toolNames = (calls[0].tools as any[]).map((t) => t.function.name);
+    expect(toolNames).toContain("dev_marketplace");
+
+    const system = calls[0].system ?? "";
+    expect(system).toContain("dev_marketplace");
+    // 五操作
+    expect(system).toContain("list");
+    expect(system).toContain("validate");
+    expect(system).toContain("scaffold");
+    expect(system).toContain("install");
+    expect(system).toContain("uninstall");
+    // 两段式确认 + fail-closed 规则
+    expect(system).toContain("两段式");
+    expect(system).toContain("fail-closed");
+  });
+
+  it("[长期红线] dev_marketplace tool_call → 分发到 invokePluginTool（不落入浏览器兜底），tool 结果追加", async () => {
+    const invokePluginTool = vi.fn(async () =>
+      JSON.stringify({ ok: true, stage: "installed", skillId: "skill-dev-demo" }),
+    );
+    const invokeBrowserTool = vi.fn(async () => "{}");
+
+    const { deps, calls } = makeDeps({
+      behaviors: [
+        {
+          type: "tool_calls",
+          toolCalls: [
+            {
+              id: "tc-dev-1",
+              name: "dev_marketplace",
+              arguments: { operation: "validate", id: "plugin-creator" },
+              rawArguments: '{"operation":"validate","id":"plugin-creator"}',
+            },
+          ],
+        },
+        { type: "text", text: "校验通过" },
+      ],
+      invokePluginTool,
+      invokeBrowserTool,
+    });
+
+    await collectSse(baseInput, deps);
+
+    expect(invokePluginTool).toHaveBeenCalledTimes(1);
+    expect(invokePluginTool).toHaveBeenCalledWith({
+      toolName: "dev_marketplace",
+      args: { operation: "validate", id: "plugin-creator" },
+    });
+    // 绝不落入浏览器工具兜底
+    expect(invokeBrowserTool).not.toHaveBeenCalled();
+
+    const toolMsg = calls[1].messages.find((m) => m.role === "tool");
+    expect(toolMsg).toBeTruthy();
+    expect(JSON.parse(toolMsg!.content as string)).toMatchObject({
+      ok: true,
+      stage: "installed",
+    });
+  });
+});

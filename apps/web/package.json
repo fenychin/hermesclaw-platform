@@ -29,7 +29,8 @@
     "verify:p92-real-providers": "tsx scripts/verify-p92-real-providers.ts",
     "backfill:workflow-run-project-id": "tsx scripts/backfill-workflow-run-project-id.ts",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "test:stress": "vitest run --config vitest.stress.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.101.0",
@@ -74,6 +75,7 @@
     "opencc-js": "^1.4.2",
     "pdf-parse": "^2.4.5",
     "pg": "^8.22.0",
+    "pptxgenjs": "^4.0.1",
     "prisma": "^7.8.0",
     "qrcode-generator": "^2.0.4",
     "react": "19.2.4",
@@ -109,6 +111,7 @@
     "@types/ali-oss": "^6.23.3",
     "@types/archiver": "^8.0.0",
     "@types/bcryptjs": "^3.0.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.0",
     "@types/pdf-parse": "^1.1.5",

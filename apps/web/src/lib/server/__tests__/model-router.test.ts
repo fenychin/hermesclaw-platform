@@ -45,6 +45,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_DEEPSEEK_MODEL: "deepseek-flash",
   DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   DEFAULT_ZAI_MODEL: "glm-5.3-flash",
+  ZAI_STANDARD_MODEL: "glm-5.3",
   DEFAULT_MOONSHOT_MODEL: "kimi-k3",
 }));
 

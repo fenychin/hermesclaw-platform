@@ -95,7 +95,13 @@ interface CommandBoxProps {
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
    */
-  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => void;
+  onSearchSubmit?: (
+    finalPrompt: string,
+    searchMode: SearchModeValue,
+    selectedConnectorIds?: string[],
+    pluginSkillIds?: string[],
+    selectedSkillIds?: string[],
+  ) => void;
   /** 停止流式输出回调 */
   onStop?: () => void;
   /** 是否正在流式接收中 */
@@ -221,7 +227,9 @@ export function CommandBox({
     // 事件驱动拉取名称：toggle 时若该 skillId 名称未知，立即拉取（不在 effect 中 setState）
     setPluginNameMap((prev) => {
       if (prev[skillId]) return prev;
-      fetch("/api/plugins/external")
+      // 2026-11-03：与 add-menu-popover 同步改 fetchWithWorkspace（裸 fetch 不带
+      // x-workspace-id 会在 dev bypass 下解析到空工作空间，插件名回显失败）
+      fetchWithWorkspace("/api/plugins/external")
         .then((res) => res.json())
         .then((json) => {
           const list = json?.data?.plugins;
@@ -452,7 +460,9 @@ export function CommandBox({
     //   现在额外检查 searchMode.primary，确保用户选择的非默认模式能正确触发搜索路径。
     const shouldUseSearchPath = searchModeEnabled || searchMode.primary !== "search";
     if (shouldUseSearchPath) {
-      onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
+      // 2026-11-03：搜索路径同样携带挂载技能勾选（此前深度研究路径完全丢弃技能，
+      // 用户挂载技能后深研报告不遵循技能风格）
+      onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds, selectedPluginIds, selectedSkillIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
       // pluginSkillIds：+ 菜单勾选的挂载插件（后端注入完整 SKILL.md）

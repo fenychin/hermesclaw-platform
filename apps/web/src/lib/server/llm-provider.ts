@@ -1868,6 +1868,28 @@ async function streamMockShared({
 }
 
 /**
+ * 各 provider 单次输出的 max_tokens 硬上限（2026-11-03）。
+ * 上游（chat-route-service 交付意图抬额 16384）可能传入超过 provider API 限制的值；
+ * OpenAI 兼容端点对 max_tokens 超限直接 400（如 deepseek-chat 上限 8192），导致整次对话失败。
+ * 统一在 openChatStream 入口钳制：只降不升，不影响未超限的调用。
+ */
+const PROVIDER_MAX_OUTPUT_TOKENS: Record<string, number> = {
+  deepseek: 8192,
+  anthropic: 16384,
+  minimax: 16384,
+  zai: 32768, // 2026-11-03：glm-5.3 常思考模型 reasoning 计入 max_tokens，交付型长文档需 32k（GLM 支持 96k 输出）
+  moonshot: 16384,
+  openai: 16384,
+  gemini: 16384,
+};
+
+/** 按 provider 钳制输出上限（纯函数，便于单测） */
+export function clampMaxTokensForProvider(provider: string, maxTokens: number): number {
+  const cap = PROVIDER_MAX_OUTPUT_TOKENS[provider];
+  return cap ? Math.min(maxTokens, cap) : maxTokens;
+}
+
+/**
  * 打开 LLM 流式对话，按 Provider 分流式分支，通过统一回调推送文本增量。
  * —— 将 DeepSeek SSE 透传与 Anthropic messages.stream 收敛为同一接口，
  *    供 chat / workflow-generator / 后续流式端点复用，避免重复绕过共享层。
@@ -1886,6 +1908,7 @@ export async function openChatStream(
   onDelta: TextDeltaCallback,
 ): Promise<void> {
   const { provider, model, system, messages, maxTokens = 2048, tools, onToolCall, signal } = options
+  const safeMaxTokens = clampMaxTokensForProvider(provider, maxTokens)
 
   // 检查对应的 API Key 是否存在，若不可用则进行打字机形式 Mock 回显，防止报错导致 Failed to fetch
   if (!isProviderAvailable(provider)) {
@@ -1895,7 +1918,7 @@ export async function openChatStream(
 
   try {
     if (provider === "anthropic") {
-      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta, tools, onToolCall, signal })
+      await streamAnthropicShared({ model, system, messages, maxTokens: safeMaxTokens, onDelta, tools, onToolCall, signal })
       return
     }
 
@@ -1911,7 +1934,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1932,7 +1955,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1953,7 +1976,7 @@ export async function openChatStream(
         model,
         system,
         messages,
-        maxTokens,
+        maxTokens: safeMaxTokens,
         onDelta,
         tools,
         onToolCall,
@@ -1975,7 +1998,7 @@ export async function openChatStream(
       model,
       system,
       messages,
-      maxTokens,
+      maxTokens: safeMaxTokens,
       onDelta,
       tools,
       onToolCall,
@@ -2129,6 +2152,13 @@ async function streamOpenAICompatShared({
     ...(["deepseek", "moonshot"].includes(providerName.toLowerCase())
       ? { stream_options: { include_usage: true } }
       : {}),
+    // GLM-5.3 标准版修复（2026-11-03）：该模型始终思考（不支持 disabled，上游 400 code 1210），
+    // 且 z.ai 将 reasoning token 计入 max_tokens——真实验证中 16384 交付预算几乎全被思考文本
+    // 烧光（Style A 纯思考未落笔、Style B 刚进 HTML 即截断触发救捞）。
+    // 改用最低思考档 thinking.effort=low，把预算尽量留给正文 HTML；flash 等其他 zai 模型不受影响。
+    ...(providerName.toLowerCase() === "z.ai" && model === "glm-5.3"
+      ? { thinking: { type: "enabled" as const, effort: "low" as const } }
+      : {}),
     messages: [
       { role: "system", content: ensureNonEmptyContent(system) },
       ...messages.map((m) => {
@@ -2159,25 +2189,44 @@ async function streamOpenAICompatShared({
   // 不沿用非流式路径的 120s）；调用方显式 signal（如客户端断连）优先。
   const streamSignal = signal ?? AbortSignal.timeout(600_000)
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-    signal: streamSignal,
-  })
-
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "")
-    console.error(`[streamOpenAICompat] ${providerName} API 错误 ${res.status}:`, errBody.slice(0, 1000))
+  // 稳定性修复（2026-11-04）：429/5xx 在首字节前可安全重试——限流/瞬断时自动退避重试，
+  // 不再直接把 "AI 服务暂时繁忙" 抛给用户。仅重试请求阶段错误（流已开始则绝不重试）。
+  // 最多 2 次重试；优先尊重 Retry-After 响应头，否则指数退避 3s/6s。
+  const STREAM_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
+  const STREAM_MAX_RETRIES = 2
+  let res: Response | null = null
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: streamSignal,
+    })
+    if (res.ok || !STREAM_RETRYABLE_STATUSES.has(res.status) || attempt >= STREAM_MAX_RETRIES) break
+    const retryAfterSec = Number(res.headers.get("retry-after"))
+    const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+      ? Math.min(Math.max(retryAfterSec * 1000, 3000), 30_000)
+      : 3000 * (attempt + 1)
+    console.warn(
+      `[streamOpenAICompat] ${providerName} ${res.status}（第 ${attempt + 1}/${STREAM_MAX_RETRIES} 次重试，${Math.round(delayMs / 1000)}s 后）`,
+    )
+    // 释放挂起的响应体（防止连接泄漏），退避后重试
+    await res.body?.cancel().catch(() => {})
+    await new Promise((r) => setTimeout(r, delayMs))
+  }
+  if (!res!.ok) {
+    const errRes = res!
+    const errBody = await errRes.text().catch(() => "")
+    console.error(`[streamOpenAICompat] ${providerName} API 错误 ${errRes.status}:`, errBody.slice(0, 1000))
     console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as Array<{ role?: string; content?: unknown; tool_calls?: unknown; tool_call_id?: unknown }>)?.map((m) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
-    const classified = classifyUpstreamError(res.status)
+    const classified = classifyUpstreamError(errRes.status)
     // 把上游原始错误体拼进消息（如 "model not exist"），便于区分模型名错/模型未开通/额度问题，
     // 避免用户只看到笼统的 "AI 服务请求失败 (404)"。
-    throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status}) ${errBody.slice(0, 200)}`), {
-      upstreamStatus: res.status,
+    throw Object.assign(new Error(`${providerName}: ${classified.message} (${errRes.status}) ${errBody.slice(0, 200)}`), {
+      upstreamStatus: errRes.status,
       upstreamBody: errBody.slice(0, 500),
       classified,
     })

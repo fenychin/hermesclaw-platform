@@ -1140,3 +1140,8 @@ export type CsInteractionRecord = Prisma.CsInteractionRecordModel
  * 
  */
 export type TaskComment = Prisma.TaskCommentModel
+/**
+ * Model DeliverableArtifact
+ * 
+ */
+export type DeliverableArtifact = Prisma.DeliverableArtifactModel

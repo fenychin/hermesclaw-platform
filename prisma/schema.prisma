@@ -5848,3 +5848,37 @@ model TaskComment {
   @@index([taskId, createdAt])
   @@index([projectId, readAt])
 }
+
+// ============================================================
+// 我的产物 / 个人资产库（2026-11-03）
+// 对话框（chat）生成的交付物沉淀：assistant 回复中带 ```html 代码围栏
+// （PPT 演示文稿 / 研究报告等完整 HTML 文档）时，服务端在消息落库后
+// 自动抽取并保存为工作空间级资产，供「知识中心 → 我的产物」浏览、
+// 预览与下载。Additive-only：不改动任何既有表。
+// ============================================================
+model DeliverableArtifact {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  /// 来源对话（可空：早期回放链路可能缺会话上下文）
+  conversationId String?
+  /// 来源 assistant 消息（可空）
+  messageId      String?
+  /// 产物类型：ppt（HTML 演示文稿）| report（HTML 报告）| document（其他 HTML 文档）
+  kind           String   @default("document")
+  /// 产物格式（当前恒为 html；未来扩展 pptx/pdf 等）
+  format         String   @default("html")
+  title          String
+  /// 产物全文（完整 HTML 文档，@db.Text）
+  content        String   @db.Text
+  /// 触发生成的用户输入摘要（用于资产溯源）
+  sourcePrompt   String?
+  metadata       Json     @default("{}")
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workspaceId, kind, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([conversationId])
+  @@map("deliverable_artifacts")
+}

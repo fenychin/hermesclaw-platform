@@ -22,7 +22,7 @@ import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-sto
 import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
-// 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
+// 深度研究报告 → 生成演示 PPT：预设/指令构建（systemPrompt 含一次性成稿+预算纪律）
 import {
   createPptGenerateHandler,
   type PptGenerationRequest,
@@ -128,7 +128,12 @@ function ProjectChatInner({
   // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
   // 避免 useCallback 之间的顺序依赖。
   const handleUpgradeToDeepResearchRef = useRef<
-    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+    (
+      query: string,
+      taskId?: string | null,
+      selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => void
   >(() => {});
 
   // 深度研究实时过程（SSE 消费）：取代旧的假阶段 spinner
@@ -323,12 +328,31 @@ function ProjectChatInner({
    * 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
+    async (
+      finalPrompt: string,
+      searchMode: SearchModeValue,
+      selectedConnectorIds?: string[],
+      pluginSkillIds?: string[],
+      selectedSkillIds?: string[],
+    ) => {
       if (!finalPrompt.trim() || isStreaming) return;
 
       // Phase E：双路径修复 —— 用户选"深度研究"时直接走 deep-research API
       if (searchMode.primary === "deep_research") {
-        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
+        // 2026-11-03：挂载技能透传（+ 菜单勾选 + 项目绑定技能），此前深研路径完全丢弃技能
+        const mergedSkillIds = [
+          ...(pluginSkillIds ?? []),
+          ...(selectedSkillIds ?? []),
+          ...skills.map((s) => s.skillId),
+        ]
+          .map((s) => s.trim())
+          .filter(Boolean);
+        handleUpgradeToDeepResearchRef.current(
+          finalPrompt,
+          undefined,
+          selectedConnectorIds,
+          mergedSkillIds.length > 0 ? mergedSkillIds : undefined,
+        );
         clearNewTopicInput();
         return;
       }
@@ -439,13 +463,18 @@ function ProjectChatInner({
    * aggregator_done 到达后把完整报告 Markdown 推入对话。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
+    (
+      query: string,
+      _taskId?: string | null,
+      _selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => {
       if (!query.trim() || isStreaming) return;
       // 仅持久化用户输入；实时过程由 DeepResearchLiveCard 呈现，报告在 aggregator_done 时推入
       void addUserMessage(query);
       startResearchStream(query, getApiModelId(), (result) => {
         void addAssistantMessage(buildDeepResearchReportMarkdown(query, result));
-      });
+      }, skillIds);
     },
     [isStreaming, addUserMessage, addAssistantMessage, getApiModelId, startResearchStream],
   );

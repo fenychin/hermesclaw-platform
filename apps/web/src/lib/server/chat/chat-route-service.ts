@@ -9,17 +9,26 @@
  * 核心三域逻辑（SSE 流式、工具调用闭环）仍在 packages/hermes-kernel/src/handlers/chat-handler.ts。
  */
 import { randomUUID, createHash } from "crypto";
-import { selectModel } from "@/lib/server/model-router";
+import { selectModel, withDeliverableGlmRoute } from "@/lib/server/model-router";
 import { openChatStream } from "@/lib/server/llm-provider";
+import { resolveChatMaxTokens } from "@/lib/server/chat/chat-output-budget";
 import { withLlmUsageContext } from "@/lib/server/llm-usage-context";
 import { loadIndustryPrompt } from "@orrix/agent-os/sdk";
 import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReasoningTrace } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
-import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
+import { hasMinRole, WORKSPACE_ROLES, type WorkspaceRole } from "@/lib/workspace-roles";
 import { AuditAction } from "@orrix/agent-os/event-contracts";
 import { createSseResponse, type McpServerToolManifest, type ChatCapabilityCatalog } from "@orrix/agent-os/kernel";
+import {
+  registerBackgroundChatRun,
+  appendBackgroundFrame,
+  finalizeBackgroundChatRun,
+} from "@/lib/server/background-chat-store";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
+import { stitchPptDeck } from "@/lib/server/ppt-deck-stitch";
+import { isPptSlidesSystemPrompt } from "@/lib/ppt-generation";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
 import { ensureVendoredSkillsForWorkspace } from "@/lib/server/vendored-skill-sync";
@@ -57,6 +66,285 @@ import type { z } from "zod";
 import type { ChatMessageSchema } from "@/lib/server/validators";
 
 const defaultChatRetriever: ContextRetriever = async () => null;
+
+/**
+ * 子代理（Agent 工具）执行约束（2026-11-02）。
+ *
+ * code-review 等技能的上游 SKILL.md 要求「两轴各起一个 general-purpose 子代理
+ * 隔离评审」，平台据此提供 Agent 工具。子代理为纯文本隔离补全：
+ *   - 不注入任何工具（禁止读文件/联网/递归 Agent），材料必须由主代理写进 prompt
+ *   - 单次对话限次 + prompt 截断，防上下文与成本爆炸
+ */
+const MAX_SUBAGENT_CALLS = 4;
+const MAX_SUBAGENT_PROMPT_CHARS = 12_000;
+const MAX_SUBAGENT_OUTPUT_TOKENS = 4096;
+
+/** 子代理角色提示词（subagent_type 白名单口径，与 kernel 工具定义一致） */
+const SUBAGENT_SYSTEM_PROMPTS: Record<string, string> = {
+  "general-purpose": `你是一个独立执行的通用子代理，负责完成主代理交办的单一子任务并给出结论。
+- 你看不到主对话历史，也没有任何工具：不能读文件、不能联网、不能调用其他工具或子代理。
+- 只能基于 prompt 中提供的信息推理；信息不足时明确列出缺口，禁止编造事实、路径、命令输出或引用。
+- 输出结构化、可直接被主代理采纳的结论：先给判断，再给依据，最后给不确定项。`,
+  explore: `你是一个只读探索子代理，负责从主代理提供的材料中定位信息、梳理结构与边界。
+- 你看不到主对话历史，也没有任何工具：只能基于 prompt 中粘贴的材料作答，禁止编造文件内容。
+- 输出「发现清单」：条目 + 出处（材料内的定位）+ 置信度；找不到的项明确写「未在材料中出现」。`,
+  plan: `你是一个方案设计子代理，负责给出可执行方案而不做任何改动。
+- 你看不到主对话历史，也没有任何工具：方案必须严格建立在 prompt 提供的约束与材料上。
+- 输出：方案要点、步骤、风险与取舍、验证方式；不要输出代码补丁，不要假设未提供的环境。`,
+};
+
+// ==============================
+// dev_marketplace 工具执行面（2026-11-02：对话内 ORRIX 插件/技能开发闭环）
+// ==============================
+
+/**
+ * dev_marketplace 工具执行：list / validate / scaffold / install / uninstall。
+ *
+ * 与 /api/plugins/dev-marketplace 四路由同口径：
+ *   - 写操作（scaffold/install/uninstall）要求 MEMBER 及以上（对齐路由 withRBAC(…, "MEMBER")）
+ *   - 写操作两阶段审计（createAuditEntry pending → updateAuditEntry success/failed），
+ *     triggeredBy=ai_agent（对话链路由模型代用户执行，审计如实记录）
+ *   - install/uninstall 两段式确认（confirm=false 预览 → 用户同意 → confirm=true 执行），
+ *     与 install_github_plugin 的 L2 门禁语义一致（对话链路确认即人审）
+ *   - fail-closed：SKILL.md 校验未通过（errors 非空）拒绝安装
+ *
+ * 返回 JSON 字符串（永不抛错），kernel 作为 role="tool" 消息追加。
+ */
+async function handleDevMarketplaceTool(
+  args: Record<string, unknown>,
+  ctx: { workspaceId: string; role?: string },
+  traceId: string,
+): Promise<string> {
+  const operation = String(args.operation ?? "").trim();
+  const errorResult = (errorCode: string, message: string) =>
+    JSON.stringify({ ok: false, errorCode, message });
+  try {
+    const {
+      listDevMarketplace,
+      validateDevPlugin,
+      scaffoldDevPlugin,
+      installDevPlugin,
+      uninstallDevPlugin,
+    } = await import("@/lib/server/dev-marketplace");
+    const actor = await actorFromSession();
+
+    // ── 只读操作：list / validate（路由同口径 VIEWER/MEMBER 可用，无审计） ──
+    if (operation === "list") {
+      const plugins = await listDevMarketplace(ctx.workspaceId);
+      return JSON.stringify({
+        ok: true,
+        operation,
+        plugins: plugins.map((e) => ({
+          id: e.manifest.id,
+          name: e.manifest.name,
+          description: e.manifest.description,
+          version: e.manifest.version,
+          category: e.manifest.category,
+          skillMdValid: e.skillMdValid,
+          skillMdErrors: e.skillMdErrors,
+          installed: e.installed,
+          installedVersion: e.installedVersion,
+          upgradable: e.upgradable,
+        })),
+      });
+    }
+
+    if (operation === "validate") {
+      const id = String(args.id ?? "").trim();
+      if (!id) return errorResult("MISSING_ID", "缺少插件 id（如 plugin-creator）");
+      const report = validateDevPlugin(id);
+      return JSON.stringify({ ok: true, operation, report });
+    }
+
+    // ── 写操作统一 RBAC 门禁（与路由 withRBAC(…, "MEMBER") 对齐） ──
+    const normalizedRole: WorkspaceRole = (WORKSPACE_ROLES as readonly string[]).includes(
+      ctx.role ?? "",
+    )
+      ? (ctx.role as WorkspaceRole)
+      : "VIEWER";
+    if (!hasMinRole(normalizedRole, "MEMBER")) {
+      return errorResult(
+        "RBAC_DENIED",
+        "开发/校验/安装/卸载 dev 插件需要 MEMBER 及以上权限",
+      );
+    }
+
+    if (operation === "scaffold") {
+      const id = String(args.id ?? "").trim();
+      const name = String(args.name ?? "").trim();
+      const description = String(args.description ?? "").trim();
+      if (!id || !name || !description) {
+        return errorResult(
+          "MISSING_PARAM",
+          "scaffold 需要 id、name、description（id 同时是目录名：2-48 位小写字母/数字/连字符）",
+        );
+      }
+      // 两阶段审计（与 scaffold 路由同口径，riskLevel=low）
+      const auditEntry = await createAuditEntry({
+        actor,
+        action: "plugin.dev.scaffold",
+        targetType: "skill",
+        targetId: id,
+        detail: `[对话工具] 脚手架生成 dev 插件: ${name}`,
+        riskLevel: "low",
+        workspaceId: ctx.workspaceId,
+        traceId,
+        triggeredBy: "ai_agent",
+      });
+      const result = scaffoldDevPlugin({
+        id,
+        name,
+        description,
+        category: args.category ? String(args.category) : undefined,
+        icon: args.icon ? String(args.icon) : undefined,
+        author: args.author ? String(args.author) : undefined,
+        capabilities: Array.isArray(args.capabilities)
+          ? args.capabilities.map(String)
+          : undefined,
+      });
+      // 生成后立即自检（与路由同口径，新插件应一次通过）
+      const report = validateDevPlugin(result.pluginId);
+      await updateAuditEntry({
+        auditId: auditEntry.auditId,
+        status: "success",
+        detail: `[对话工具] 脚手架生成成功: plugins-dev/${result.pluginId}/（${result.files.join(", ")}），自检 ${report.valid ? "通过" : "未通过"}`,
+      });
+      return JSON.stringify({
+        ok: true,
+        operation,
+        pluginId: result.pluginId,
+        files: result.files,
+        report,
+        message: report.valid
+          ? `骨架已生成到 plugins-dev/${result.pluginId}/ 且自检通过。请按用户需求填充 SKILL.md 正文（避免模板占位符残留）后，再用 validate 复检、install 安装。`
+          : `骨架已生成到 plugins-dev/${result.pluginId}/，但自检未通过，请先按 report.errors 修复后再安装。`,
+      });
+    }
+
+    if (operation === "install") {
+      const id = String(args.id ?? "").trim();
+      if (!id) return errorResult("MISSING_ID", "缺少插件 id");
+      const entries = await listDevMarketplace(ctx.workspaceId);
+      const entry = entries.find((e) => e.manifest.id === id);
+      if (!entry) {
+        return errorResult(
+          "PLUGIN_NOT_FOUND",
+          `dev 市场不存在插件: ${id}。可用插件: ${entries.map((e) => e.manifest.id).join(", ") || "（无）"}`,
+        );
+      }
+      // fail-closed：与路由/服务层一致，校验未通过拒绝安装
+      if (!entry.skillMdValid) {
+        return JSON.stringify({
+          ok: false,
+          errorCode: "VALIDATION_FAILED",
+          message: `插件 ${id} 校验未通过，拒绝安装（fail-closed）`,
+          report: { valid: false, errors: entry.skillMdErrors },
+        });
+      }
+      const displayName = entry.manifest.name;
+      if (args.confirm !== true) {
+        // 两段式第一段：预览（不落库，不创建审计）
+        return JSON.stringify({
+          ok: true,
+          stage: "preview",
+          needsConfirm: true,
+          operation,
+          plugin: {
+            id,
+            name: displayName,
+            version: entry.manifest.version,
+            description: entry.manifest.description,
+          },
+          installed: entry.installed,
+          installedVersion: entry.installedVersion,
+          upgradable: entry.upgradable,
+          message: `${entry.upgradable ? "更新" : "安装"} dev 插件「${displayName}」v${entry.manifest.version}${entry.installed ? `（当前已装 v${entry.installedVersion}）` : ""}。请向用户说明插件能力与来源并确认；用户同意后以 confirm=true 重新调用执行。`,
+        });
+      }
+      const auditEntry = await createAuditEntry({
+        actor,
+        action: "plugin.dev.install",
+        targetType: "skill",
+        targetId: id,
+        detail: `[对话工具] ${entry.upgradable ? "更新" : "安装"} dev 市场插件: ${displayName} (v${entry.manifest.version})`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        automationLevel: "L2",
+        traceId,
+        triggeredBy: "ai_agent",
+      });
+      const result = await installDevPlugin(id, ctx.workspaceId);
+      await updateAuditEntry({
+        auditId: auditEntry.auditId,
+        status: "success",
+        detail: `[对话工具] dev 插件${result.updated ? "更新" : "安装"}成功: ${displayName} v${result.version} → skill ${result.skillId}`,
+      });
+      return JSON.stringify({
+        ok: true,
+        stage: "installed",
+        operation,
+        skillId: result.skillId,
+        version: result.version,
+        updated: result.updated,
+        message: `已${result.updated ? "更新" : "安装"}「${displayName}」v${result.version}（skill ${result.skillId}）。即刻可在对话中通过斜杠命令（/dev-${id}）、能力目录或「+」菜单调用。`,
+      });
+    }
+
+    if (operation === "uninstall") {
+      const id = String(args.id ?? "").trim();
+      if (!id) return errorResult("MISSING_ID", "缺少插件 id");
+      const entries = await listDevMarketplace(ctx.workspaceId);
+      const entry = entries.find((e) => e.manifest.id === id);
+      if (!entry || !entry.installed) {
+        return errorResult("PLUGIN_NOT_INSTALLED", `dev 插件未安装或不存在: ${id}`);
+      }
+      if (args.confirm !== true) {
+        return JSON.stringify({
+          ok: true,
+          stage: "preview",
+          needsConfirm: true,
+          operation,
+          plugin: { id, name: entry.manifest.name, installedVersion: entry.installedVersion },
+          message: `即将卸载 dev 插件「${entry.manifest.name}」（软删，重装可复活，Agent 绑定守卫同既有口径）。请向用户确认；同意后以 confirm=true 重新调用执行。`,
+        });
+      }
+      const auditEntry = await createAuditEntry({
+        actor,
+        action: "plugin.dev.uninstall",
+        targetType: "skill",
+        targetId: id,
+        detail: `[对话工具] 卸载 dev 市场插件: ${id}`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        traceId,
+        triggeredBy: "ai_agent",
+      });
+      const result = await uninstallDevPlugin(id, ctx.workspaceId);
+      await updateAuditEntry({
+        auditId: auditEntry.auditId,
+        status: "success",
+        detail: `[对话工具] dev 插件卸载成功: ${id} → skill ${result.skillId}（软删，可重装复活）`,
+      });
+      return JSON.stringify({
+        ok: true,
+        stage: "uninstalled",
+        operation,
+        skillId: result.skillId,
+        message: `已卸载「${entry.manifest.name}」（软删）。重装用 install 即可复活。`,
+      });
+    }
+
+    return errorResult(
+      "UNKNOWN_OPERATION",
+      `未知操作: ${operation}（可用: list / validate / scaffold / install / uninstall）`,
+    );
+  } catch (err) {
+    return JSON.stringify({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
 
 async function buildCapsuleForChat(params: {
   taskId: string;
@@ -113,7 +401,7 @@ function simpleHash(text: string): string {
 export async function handleChatPost(
   p: z.infer<typeof ChatMessageSchema>,
   ctx: WorkspaceContext,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; request?: Request },
 ): Promise<Response> {
   // P0 度量基线埋点（纯观测，不改产品行为）：记录用户感知端到端起点。
   // firstTokenLatencyMs 在首个流式 delta 到达时回填，随 executionEvent.payload 持久化。
@@ -312,7 +600,22 @@ export async function handleChatPost(
 
   let systemContextAppend = "";
   let injected: { systemContext?: string; userText?: string } = {};
-  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+  // 2026-11-03 修复：交付型命令（PPT/HTML/演示文稿等）取材自上下文中的既有内容，
+  // 不应触发知识增强联网搜索。此前 PPT 提示词含报告标题「深度研究报告：…」字样，
+  // 命中 DEEP_RESEARCH_RE → 在首个 SSE 帧之前同步执行数分钟深度研究 →
+  // 响应头 300s 不冲刷（undici UND_ERR_HEADERS_TIMEOUT）→ 客户端永远停在"正在思考"。
+  const DELIVERABLE_COMMAND_RE = /HTML|网页|PPT|幻灯片|演示文稿|slides?|presentation|report\s*page/i;
+  const isDeliverableCommand =
+    !!lastMessage && lastMessage.role === "user" &&
+    typeof lastMessage.content === "string" &&
+    DELIVERABLE_COMMAND_RE.test(lastMessage.content);
+  if (isDeliverableCommand) {
+    logger.info("[chat/route] 交付型命令跳过知识增强搜索（防止首帧前长时间阻塞）", {
+      workspaceId: ctx.workspaceId, traceId,
+      contentHead: typeof lastMessage.content === "string" ? lastMessage.content.slice(0, 60) : "",
+    });
+  }
+  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string" && !isDeliverableCommand) {
     injected = await injectExternalContext({
       content: lastMessage.content, workspaceId: ctx.workspaceId, industryId: ctx.industryId,
       taskId: resolvedTaskId, workflowRunId: resolvedWorkflowRunId,
@@ -460,7 +763,9 @@ export async function handleChatPost(
     actor: await actorFromSession(), action: "chat.started", targetType: "task", targetId: resolvedTaskId,
     detail: `Chat 会话已启动${p.taskId ? `，关联任务: ${p.taskId}` : "（自动生成 taskId）"}`,
     riskLevel: "low", workspaceId: ctx.workspaceId, workflowRunId: resolvedWorkflowRunId, traceId,
-    contextSnapshot: { taskId: resolvedTaskId, workflowRunId: resolvedWorkflowRunId, originalTaskId: p.taskId ?? null },
+    contextSnapshot: {
+      taskId: resolvedTaskId, workflowRunId: resolvedWorkflowRunId, originalTaskId: p.taskId ?? null,
+    },
   }).catch((err) => { console.error("[chat/route] chat.started 审计写入失败:", err); });
 
   const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
@@ -573,10 +878,39 @@ ${latest.content.slice(0, 1500)}
     });
   }
 
+  // 子代理（Agent 工具）调用计数（请求作用域）：限次防成本爆炸
+  let subagentCallCount = 0;
+
+  // ── 2026-11-03 后台任务持久化 ────────────────────────────────
+  // 每次对话注册一个后台运行：客户端断开（切路由/关标签）后对话在服务端
+  // 继续直到完成；帧 tee 进注册表供 /api/chat/background 轮询进度，
+  // 客户端中途断开时由服务端落库（详见 background-chat-store）。
+  const bgLastMessage = p.messages[p.messages.length - 1];
+  const bgUserContent =
+    bgLastMessage && bgLastMessage.role === "user"
+      ? typeof bgLastMessage.content === "string"
+        ? bgLastMessage.content
+        : Array.isArray(bgLastMessage.content)
+          ? bgLastMessage.content
+              .map((part) => (part.type === "text" ? part.text : ""))
+              .filter(Boolean)
+              .join("\n")
+          : ""
+      : "";
+  const bgRun = registerBackgroundChatRun({
+    workspaceId: ctx.workspaceId,
+    userId: ctx.userId ?? null,
+    userContent: bgUserContent,
+  });
+
   return createSseResponse(
     {
       ...p, workspaceId: ctx.workspaceId, industryId: ctx.industryId,
       systemPrompt: p.systemPrompt || chatPromptKey,
+      // PPT 幻灯片生成轮历史裁剪（2026-11-04 根源修复）：报告摘录已随 systemPrompt 注入，
+      // 会话历史中的旧交付物（单条数万 token）只会滚大输入（实测 26k→31k）加剧上游限流
+      // （同会话连发 3 次 6 万 token 级请求触发 z.ai 429），对生成质量无益 → 仅保留当前用户消息
+      ...(isPptSlidesSystemPrompt(p.systemPrompt) && lastMessage ? { messages: [lastMessage] } : {}),
       capsuleId: resolvedCapsuleId, projectId: p.projectId ?? undefined, tenantId: ctx.workspaceId,
       liveBrowserSessionId: p.liveBrowserSessionId, agentId: p.agentId ?? undefined, agentConfig,
       deliverableIntent,
@@ -608,9 +942,20 @@ ${latest.content.slice(0, 1500)}
         };
         // 用量归因上下文：真实 workspace/user + 产品端标识，LLM 流结束时按此落库 ModelUsageRecord。
         // 工具循环每轮 openStream 各自进入该上下文，每轮调用独立成一条用量记录（按次计费口径）。
+        // 交付型意图（PPT/HTML/报告等单文件交付物）输出体量大：kernel 主循环写死 8192，
+        // 单份 HTML 演示文稿常需 1.5 万+ tokens，必然截断。
+        // 注意必须用 Math.max 覆盖而非 ??——kernel openStream 入参恒带 maxTokens: 8192，
+        // 空值合并永远不会触发抬额（2026-11-03 复盘发现的失效点）。
+        // 实际钳制由 llm-provider 按 provider 上限收敛（deepseek 8192 等），不会向上越界。
         return withLlmUsageContext(
           { workspaceId: ctx.workspaceId, userId: ctx.userId, product: "Chat", sourceLabel: "智能对话" },
-          () => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, wrappedDelta),
+          () => openChatStream(
+            {
+              ...o,
+              maxTokens: resolveChatMaxTokens(o.maxTokens, deliverableIntent),
+            },
+            wrappedDelta,
+          ),
         )
       },
       loadPrompt: (_id: any, k: any) => {
@@ -618,7 +963,10 @@ ${latest.content.slice(0, 1500)}
         return (base ?? "") + (systemContextAppend ? `\n\n${systemContextAppend}` : "");
       },
       loadGovernance: () => getGovernanceClause(),
-      selectModel: (c: any, t: any) => selectModel({ taskType: c.taskType as "chat", riskLevel: c.riskLevel as "low", estimatedTokens: c.estimatedTokens, workspaceId: c.workspaceId }, t as any),
+      selectModel: async (c: any, t: any) => withDeliverableGlmRoute(
+        await selectModel({ taskType: c.taskType as "chat", riskLevel: c.riskLevel as "low", estimatedTokens: c.estimatedTokens, workspaceId: c.workspaceId }, t as any),
+        deliverableIntent,
+      ),
       isProviderAvailable: (provider: string) => isProviderAvailable(provider as any),
       createTrace: () => reasoningTrace,
       addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),
@@ -627,6 +975,10 @@ ${latest.content.slice(0, 1500)}
       writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
       loadLogsSummary: buildLogsSummaryLoader(ctx.workspaceId),
       detectContentType: (content: string) => isDeliveryReportContent(content) ? "delivery-report" : null,
+      // PPT 模板拼接（2026-11-04 根源修复）：slides-only 输出 → vendored guizang 模板
+      // 拼接为完整 HTML。非 slides 内容 / 模板缺失时 stitchPptDeck 返回 null，kernel 保留原文，
+      // 走既有全文档链路（Fail-safe，不影响普通对话与既有交付物行为）。
+      transformFinalContent: (content: string) => stitchPptDeck(content),
       onStreamDelta: (() => { const guard = new StreamingContentGuard(); return (text: string) => guard.appendAndCheck(text); })(),
 
       consumeCapsule: (capsuleId, tenantId, projectId) => {
@@ -703,10 +1055,16 @@ ${latest.content.slice(0, 1500)}
         }
       },
 
-      // 插件工具（install_github_plugin）：对话框内根据 GitHub 链接自动安装外部插件。
-      // 两段式：confirm=false 预览（抓 README 不落库）→ 用户确认 → confirm=true 安装（审计 + L2 语义）。
+      // 插件工具：install_github_plugin（GitHub 链接安装外部插件）
+      // + dev_marketplace（2026-11-02：对话内直接开发/校验/安装 ORRIX 插件与技能，
+      //   复用 dev-marketplace 服务层，与 /api/plugins/dev-marketplace 四路由同口径审计）。
+      // install/uninstall 两段式：confirm=false 预览（不落库）→ 用户确认 → confirm=true 执行
+      // （与 install_github_plugin 的 L2 门禁语义一致：对话链路确认即人审）。
       invokePluginTool: async ({ toolName, args }) => {
         console.log(`[chat-route] invokePluginTool: toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
+        if (toolName === "dev_marketplace") {
+          return handleDevMarketplaceTool(args, { workspaceId: ctx.workspaceId, role: ctx.role }, traceId);
+        }
         if (toolName !== "install_github_plugin") {
           return JSON.stringify({ ok: false, error: `未知插件工具: ${toolName}` });
         }
@@ -801,6 +1159,101 @@ ${latest.content.slice(0, 1500)}
           actor: actor ?? undefined,
           role: ctx.role,
         }),
+
+      // 子代理执行（2026-11-02）：code-review 两轴隔离评审等技能依赖的 `Agent` 工具。
+      // 独立上下文（无主对话历史、无工具）单次补全 → 只回传结论，主对话上下文不被污染。
+      // 限次 + prompt 截断 + 独立用量归因（sourceLabel 区分主对话与子代理）。
+      runSubagent: async ({ description, prompt, subagentType }) => {
+        const text = String(prompt ?? "").trim();
+        if (!text) {
+          return JSON.stringify({
+            ok: false,
+            errorCode: "INVALID_ARGUMENT",
+            message: "Agent 需要非空 prompt（子代理看不到主对话历史，必须自包含任务与材料）",
+          });
+        }
+        if (subagentCallCount >= MAX_SUBAGENT_CALLS) {
+          return JSON.stringify({
+            ok: false,
+            errorCode: "SUBAGENT_LIMIT_REACHED",
+            message: `本次对话最多调用子代理 ${MAX_SUBAGENT_CALLS} 次，请基于已有结论继续`,
+          });
+        }
+        subagentCallCount += 1;
+
+        const type = subagentType && SUBAGENT_SYSTEM_PROMPTS[subagentType]
+          ? subagentType
+          : "general-purpose";
+        const clipped = text.slice(0, MAX_SUBAGENT_PROMPT_CHARS);
+        const rolePrompt = SUBAGENT_SYSTEM_PROMPTS[type];
+        const system = `${rolePrompt}
+
+当前子任务：${(description ?? "未命名子任务").slice(0, 120)}
+本次调用序号：${subagentCallCount}/${MAX_SUBAGENT_CALLS}`;
+
+        const routing = await selectModel(
+          {
+            taskType: "chat",
+            riskLevel: "low",
+            // 子代理只做单轮推理：按 prompt 长度估算，封顶 8192 防极端值
+            estimatedTokens: Math.min(8192, Math.max(512, Math.ceil(clipped.length / 2))),
+            workspaceId: ctx.workspaceId,
+          },
+          reasoningTrace,
+        );
+
+        let output = "";
+        await withLlmUsageContext(
+          {
+            workspaceId: ctx.workspaceId,
+            userId: ctx.userId,
+            product: "Chat",
+            sourceLabel: `子代理·${type}`,
+          },
+          () =>
+            openChatStream(
+              {
+                provider: routing.provider,
+                model: routing.model,
+                system,
+                messages: [{ role: "user", content: clipped }],
+                maxTokens: MAX_SUBAGENT_OUTPUT_TOKENS,
+                // 不注入 tools：子代理禁止递归调用 Agent 或任何其他工具
+              } as Parameters<typeof openChatStream>[0],
+              (delta: string) => {
+                output += delta;
+              },
+            ),
+        );
+
+        const result = output.trim();
+        if (!result) {
+          return JSON.stringify({
+            ok: false,
+            errorCode: "EMPTY_SUBAGENT_OUTPUT",
+            message: "子代理未返回任何结论，请简化任务或补充材料后重试",
+          });
+        }
+
+        logger.info("chat.subagent.completed", {
+          workspaceId: ctx.workspaceId,
+          traceId,
+          subagentType: type,
+          description: description ?? null,
+          promptChars: clipped.length,
+          outputChars: result.length,
+          callIndex: subagentCallCount,
+          provider: routing.provider,
+          model: routing.model,
+        });
+
+        return JSON.stringify({
+          ok: true,
+          subagentType: type,
+          description: description ?? null,
+          result,
+        });
+      },
 
       onComplete: async (content: string) => {
         const confidentialCheck = checkConfidentialLeak(content);
@@ -918,7 +1371,17 @@ ${latest.content.slice(0, 1500)}
       },
       SSE_DONE: "data: [DONE]\n\n",
     },
-    // 客户端断开/点停止（req.signal）→ createSseResponse 内部中止上游 LLM 流与工具循环
-    { signal: options?.signal },
+    // 2026-11-03 后台持久化模式：生成与响应解耦，客户端断开后服务端继续生成；
+    // 响应头带 X-Bg-Run-Id，客户端可轮询 /api/chat/background 或调用 /api/chat/stop。
+    {
+      background: {
+        runId: bgRun.runId,
+        onFrame: (frame) => appendBackgroundFrame(bgRun.runId, frame),
+        onFinish: (info) => {
+          void finalizeBackgroundChatRun(bgRun.runId, info);
+        },
+        stopSignal: bgRun.controller.signal,
+      },
+    },
   );
 }

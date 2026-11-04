@@ -4,22 +4,20 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
-  CheckCircle2,
   AlertTriangle,
-  RefreshCw,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Globe,
+  RefreshCw,
   Search,
-  Star,
-  ExternalLink,
-  Trash2,
-  Store,
-  BadgeCheck,
   ShieldCheck,
+  Sparkles,
+  Store,
+  Trash2,
+  User,
   X,
   BookOpen,
-  Sparkles,
-  Globe,
-  User,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -30,16 +28,27 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import {
   CLAWHUB_SKILL_CATEGORIES,
   clawhubCategoryLabel,
-  mapUpstreamPluginCategory,
 } from "@/data/clawhub-skill-meta";
 
 // ============================================================
-// 插件市场（2026-11-01 公开/个人两大分类 + 六大子分类改造）
-//   公开 = 精选插件（可一键安装）+ ClawHub 外接仓库（排名榜 / 搜索 / 直装）
-//   个人 = 已安装插件（精选外部插件 + ClawHub 市场插件 + 社区插件）
-//   六大子分类：办公应用 / 实用工具 / 生产力 / 行业效率 / 内容创作 / 其他
-// 行业包（/industry-packs）与行业情报大屏（/industry-intelligence）
-// 均有独立入口，不在本页陈列。
+// 插件市场（2026-11-02 简洁市场改造，对齐官方插件市场范式）
+//   一张卡片同时解决「安装 + 激活」：
+//     未安装 → 「安装」按钮（点击即安装并激活）；
+//     已安装 → 开关（开=激活，关=停用即软下线，可随时重开）。
+//   分类语义：
+//     公开 = 官方货架（对所有人开放）：官方精选插件 + 运行时内置技能目录 +
+//            本地 dev 官方插件，均可浏览安装；
+//     个人 = 我的已装库（所有来源安装的插件均进个人）：从公开货架安装的、
+//            插件管理「新增精选插件」后安装的、对话框 LLM 安装的社区插件
+//            （gh-*）、ClawHub 仓库直装的插件（origin=repo）。
+//   数据三源合一（精选外部插件 / ClawHub 市场 / 本地 dev 市场）统一渲染，
+//   激活真源为 Skill.status（active/inactive）：安装=幂等 upsert（可复活软删），
+//   停用=既有软卸载链路（dev 插件复用 DELETE /api/plugins/external/dev:<id>
+//   内建分支），全部复用既有 API，不新增后端。
+//   ClawHub 外接仓库（clawhub.ai 排名榜直装）为独立内页 /plugins/clawhub，
+//   入口收敛在本页右上角「ClawHub 插件仓库」按钮。
+// UIRR 结论：✅ 复用 Skill.status 激活语义 + 既有安装/卸载 API（含 dev: 卸载
+//   分支）+ PageHeader/ConfirmModal/switch 范式；🆕 仅自研前端统一卡片/分区组件。
 // ============================================================
 
 interface ExternalPlugin {
@@ -55,15 +64,56 @@ interface ExternalPlugin {
   mcpSetup?: { serverName: string; command: string; args: string[] };
 }
 
-/** 插件信任分级（与后端外部插件适配器返回结构一致） */
-interface PluginTrustInfo {
-  trust: "trusted" | "community";
-  curated: boolean;
-  label: string;
-  hint: string;
+/** Clawhub 市场技能视图（GET /api/plugins/clawhub 返回项） */
+interface ClawhubSkillView {
+  name: string;
+  nameZh: string | null;
+  description: string;
+  emoji: string | null;
+  category: string;
+  categoryZh: string;
+  usageZh: string[];
+  trigger: string | null;
+  /** 真实前置依赖 / 能力缺口（仅在有硬性前提时返回） */
+  requiresZh?: string[];
+  eligible: boolean;
+  source: string | null;
+  homepage: string | null;
+  blockedByAllowlist: boolean;
+  missing: string | null;
+  installed: boolean;
+  installStatus: string | null;
+  skillId: string | null;
+  /** 清单来源：catalog=运行时内置目录（官方货架）；repo=仓库直装物化（个人已装） */
+  origin?: "catalog" | "repo" | null;
 }
 
-/** 六大插件分类键（与 CLAWHUB_SKILL_CATEGORIES 键序一致） */
+/** Clawhub 技能详情（GET /api/plugins/clawhub/[name] 返回项） */
+interface ClawhubSkillDetail extends ClawhubSkillView {
+  skillMdContent: string | null;
+}
+
+/** 本地 dev 市场条目（GET /api/plugins/dev-marketplace 返回项） */
+interface DevMarketplaceEntry {
+  manifest: {
+    id: string;
+    name: string;
+    description: string;
+    version: string;
+    category: string;
+    icon: string;
+    author: string;
+    capabilities: string[];
+  };
+  skillMdValid: boolean;
+  skillMdErrors: string[];
+  installed: boolean;
+  installedVersion: string | null;
+  upgradable: boolean;
+  skillId: string | null;
+}
+
+/** 插件分类键（六大分类，与 CLAWHUB_SKILL_CATEGORIES 键序一致） */
 type PluginCategoryKey = keyof typeof CLAWHUB_SKILL_CATEGORIES;
 
 /** 精选外部插件旧分类 → 六大插件分类映射 */
@@ -82,251 +132,266 @@ const PLUGIN_CATEGORY_LABELS = CLAWHUB_SKILL_CATEGORIES;
 /** 六大分类展示顺序（办公应用 → 实用工具 → 生产力 → 行业效率 → 内容创作 → 其他） */
 const PLUGIN_CATEGORY_ORDER = Object.keys(CLAWHUB_SKILL_CATEGORIES);
 
-/** 将 star 数格式化为 k（如 29100 → 29.1k） */
-function formatStars(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-  return String(n);
-}
-
-/** 外部插件分类中文名（详情页 tag 展示沿用） */
-const CATEGORY_LABELS: Record<string, string> = {
-  office: "办公应用",
-  "memory-rag": "记忆 / RAG",
-  skills: "技能",
-  mcp: "MCP 集成",
-  browser: "浏览器",
-  tools: "工具",
-};
+/** dev 插件中文分类标签 → 六大分类键（plugin.json category 为自由中文标签） */
+const DEV_CATEGORY_TO_KEY: Record<string, PluginCategoryKey> = Object.fromEntries(
+  Object.entries(CLAWHUB_SKILL_CATEGORIES).map(([k, label]) => [label, k as PluginCategoryKey])
+);
 
 // ============================================================
-// Clawhub 技能市场（与精选外部插件同款管理卡片：中文文档层
-// clawhub-skill-meta 提供中文名/说明/分类/使用指引，详情弹窗展示）
+// 统一市场条目（三源归一后交给卡片渲染的视图模型）
 // ============================================================
 
-/** Clawhub 市场技能视图（GET /api/plugins/clawhub 返回项） */
-interface ClawhubSkillView {
-  name: string;
-  nameZh: string | null;
-  description: string;
-  emoji: string | null;
-  category: string;
-  categoryZh: string;
-  usageZh: string[];
-  trigger: string | null;
-  eligible: boolean;
-  source: string | null;
-  homepage: string | null;
-  blockedByAllowlist: boolean;
-  missing: string | null;
-  installed: boolean;
-  installStatus: string | null;
-  skillId: string | null;
-}
-
-/** Clawhub 技能详情（GET /api/plugins/clawhub/[name] 返回项） */
-interface ClawhubSkillDetail extends ClawhubSkillView {
-  skillMdContent: string | null;
-}
-
-/** ClawHub 外接仓库插件项（默认排名榜 / 搜索结果共用结构，仓库排名序） */
-interface ClawhubRepoPlugin {
-  slug: string;
-  rank: number;
-  ref: string;
-  name: string | null;
-  summary: string;
-  descZh: string | null;
-  nameZh: string | null;
-  icon: string | null;
-  categories: string[];
-  downloads: string | null;
-  installs: string | null;
-  stars: string | null;
-  score: number | null;
-  featured: boolean;
-  official: boolean;
-  ownerHandle: string | null;
-  ownerName: string | null;
-  updatedAt: string | null;
-  trust: Record<string, unknown> | null;
-  isSuspicious: boolean;
-  installability: string | null;
-  canonicalUrl: string | null;
-  installed: boolean;
-  skillId: string | null;
-  uninstallable: boolean;
-}
-
-// ============================================================
-// 已安装插件统一视图（个人分类数据源：外部精选 + ClawHub 市场 + 社区）
-// ============================================================
-
-interface InstalledPluginItem {
-  /** 唯一键（external:<id> / clawhub:<name>） */
+interface MarketItem {
+  /** 唯一键（external:<id> / clawhub:<name> / dev:<id>） */
   key: string;
-  /** 插件显示名 */
   name: string;
   description: string;
   icon: string;
-  /** 六大插件分类键 */
   category: PluginCategoryKey;
-  categoryZh: string;
-  /** 触发方式 / 使用提示（ClawHub 市场插件提供） */
-  trigger: string | null;
-  /** 挂载用技能 ID（缺失时不可挂载，仅展示） */
-  skillId: string | null;
-  /** 来源形态：curated=精选外部插件 clawhub=ClawHub 市场 community=GitHub 社区直装 */
-  kind: "curated" | "clawhub" | "community";
-  /** 卸载通道 */
-  onUninstall: () => void;
-  /** 精选外部插件可打开详情页 */
+  installed: boolean;
+  /** 处理器内部的 busy 标识（与 busyKey 比对） */
+  busyId: string;
+  /** dev 插件：仓库版本可升级 */
+  upgradable: boolean;
+  /** dev 插件：SKILL.md 校验状态（null = 非 dev 插件，不校验） */
+  skillMdValid: boolean | null;
+  skillMdErrors: string[];
+  kind: "curated" | "clawhub" | "community" | "dev";
+  /** 仅进「个人」：非官方货架条目（对话 LLM 安装的社区插件 / 仓库直装） */
+  personalOnly: boolean;
+  /** 精选外部插件详情页链接 */
   detailHref: string | null;
-  trust?: PluginTrustInfo;
+  /** 打开 ClawHub 中文详情弹窗 */
+  openDetail: (() => void) | null;
+  install: () => void;
+  uninstall: (() => void) | null;
+  /** dev 插件校验（仅 dev 卡片提供） */
+  validate: (() => void) | null;
+  /** 安装按钮置灰（缺运行依赖等硬性条件，如 pptx-generator 缺 python3） */
+  installDisabled?: boolean;
+  /** 置灰原因（可直接上屏） */
+  disabledReason?: string | null;
 }
 
 // ============================================================
-// 精选外部插件卡片（名称进入详情页，详情页/卡片内安装；已安装显示徽章）
+// 开关（激活/停用）—— 复用 settings 页 role="switch" 范式
 // ============================================================
 
-function ExternalPluginCard({
-  plugin,
-  installed,
-  trust,
-  busy,
-  onInstall,
-  onUninstall,
+function PluginSwitch({
+  checked,
+  disabled,
+  title,
+  onToggle,
 }: {
-  plugin: ExternalPlugin;
-  installed: boolean;
-  trust?: PluginTrustInfo;
-  busy: boolean;
-  onInstall: (plugin: ExternalPlugin) => void;
-  onUninstall?: (plugin: ExternalPlugin) => void;
+  checked: boolean;
+  disabled: boolean;
+  title: string;
+  onToggle: () => void;
 }) {
-  const isCommunity = trust?.trust === "community";
-  // MCP 数据接入类插件：安装只注入使用说明，真实读写需管理员完成「MCP 接入」
-  const isMcpPlugin = Boolean(plugin.mcpSetup) || plugin.category === "mcp" || plugin.tags.some((t) => t.toLowerCase() === "mcp");
   return (
-    <div className="bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="text-2xl shrink-0 leading-none">{plugin.icon}</span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Link
-                href={`/plugins/external/${plugin.id}`}
-                className="text-foreground font-semibold text-sm leading-tight truncate hover:text-brand transition-colors"
-              >
-                {plugin.name}
-              </Link>
-              {trust && (isCommunity ? (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
-                  title={trust.hint}
-                >
-                  <AlertTriangle className="size-2.5" />
-                  {trust.label}
-                </span>
-              ) : (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-1.5 py-0.5 text-[10px] font-semibold text-info shrink-0"
-                  title={trust.hint}
-                >
-                  <BadgeCheck className="size-2.5" />
-                  {trust.label}
-                </span>
-              ))}
-              <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0">
-                <Star className="size-2.5 fill-current" />
-                {formatStars(plugin.stars)}
-              </span>
-              {isMcpPlugin && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
-                  title="真实数据读写需按详情页指引完成「连接器 → MCP 接入」配置"
-                >
-                  需 MCP 接入
-                </span>
-              )}
-              {installed && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
-                  <CheckCircle2 className="size-2.5" />
-                  已安装
-                </span>
-              )}
-            </div>
-            <a
-              href={plugin.repoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-brand transition-colors mt-0.5 font-mono"
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={title}
+      title={title}
+      disabled={disabled}
+      onClick={onToggle}
+      data-state={checked ? "on" : "off"}
+      className={cn(
+        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        checked ? "bg-primary" : "bg-muted"
+      )}
+    >
+      <span
+        className={cn(
+          "inline-block size-3.5 rounded-full bg-background shadow transition-transform",
+          checked ? "translate-x-[18px]" : "translate-x-[3px]"
+        )}
+      />
+    </button>
+  );
+}
+
+// ============================================================
+// 统一市场卡片：图标 + 名称/描述 + 右侧「开关 或 安装」（无描边行式卡片）
+//   未安装 → 安装按钮；已安装 → 开关（开=激活，关=停用/软卸载）
+//   dev 插件附加：校验图标按钮 + 可更新时「更新」按钮
+// ============================================================
+
+function MarketCard({ item, busy }: { item: MarketItem; busy: boolean }) {
+  const nameEl = item.detailHref ? (
+    <Link
+      href={item.detailHref}
+      className="text-foreground text-sm font-medium leading-tight truncate hover:text-brand transition-colors"
+    >
+      {item.name}
+    </Link>
+  ) : item.openDetail ? (
+    <button
+      type="button"
+      onClick={item.openDetail}
+      className="text-foreground text-sm font-medium leading-tight truncate hover:text-brand transition-colors text-left"
+      title="查看使用说明"
+    >
+      {item.name}
+    </button>
+  ) : (
+    <span className="text-foreground text-sm font-medium leading-tight truncate">
+      {item.name}
+    </span>
+  );
+
+  return (
+    <div
+      className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent/40"
+      data-testid={`plugin-card-${item.key}`}
+    >
+      <span className="text-2xl shrink-0 leading-none">{item.icon || "🧩"}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {nameEl}
+          {item.upgradable && (
+            <span
+              className="inline-flex items-center rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
+              title="仓库内有新版本，点击「更新」升级"
             >
-              <ExternalLink className="size-2.5" />
-              {plugin.repo}
-            </a>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {installed && onUninstall && (
-            <button
-              type="button"
-              onClick={() => onUninstall(plugin)}
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-            >
-              <Trash2 className="size-3" />
-              卸载
-            </button>
+              可更新
+            </span>
           )}
-          {!installed && (
-            <button
-              type="button"
-              onClick={() => onInstall(plugin)}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-brand text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
+          {item.skillMdValid === false && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
+              title={item.skillMdErrors.join("; ")}
             >
-              {busy ? (
-                <RefreshCw className="size-3 animate-spin" />
-              ) : (
-                <CheckCircle2 className="size-3" />
-              )}
-              安装
-            </button>
+              <AlertTriangle className="size-2.5" />
+              校验未通过
+            </span>
           )}
-          {installed && (
-            <Link
-              href={`/plugins/external/${plugin.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-colors border border-border text-muted-foreground hover:bg-accent"
+          {item.installDisabled && !item.installed && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
+              title={item.disabledReason ?? "运行环境未满足依赖条件"}
             >
-              管理
-            </Link>
+              <AlertTriangle className="size-2.5" />
+              缺依赖
+            </span>
           )}
         </div>
+        <p className="text-xs text-muted-foreground leading-relaxed truncate mt-0.5">
+          {item.description || "（暂无描述）"}
+        </p>
       </div>
-
-      <p className="text-muted-foreground text-xs leading-relaxed line-clamp-2">
-        {plugin.description}
-      </p>
-
-      <div className="flex items-center gap-1.5 flex-wrap border-t border-border/50 pt-3">
-        <span className="inline-flex items-center rounded-md bg-brand/5 border border-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand">
-          {CATEGORY_LABELS[plugin.category] || plugin.category}
-        </span>
-        {plugin.tags.slice(0, 3).map((t) => (
-          <span
-            key={t}
-            className="inline-flex items-center rounded-md bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground"
+      <div className="flex items-center gap-1.5 shrink-0">
+        {/* dev 插件：SKILL.md 校验（图标按钮，保持卡片克制） */}
+        {item.validate && (
+          <button
+            type="button"
+            onClick={item.validate}
+            disabled={busy}
+            title="校验 SKILL.md"
+            aria-label={`校验 ${item.name}`}
+            className="inline-flex items-center rounded-lg border border-border px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-50"
           >
-            {t}
-          </span>
-        ))}
+            <ShieldCheck className="size-3.5" />
+          </button>
+        )}
+        {/* dev 插件可更新：更新按钮（安装语义，upsert 幂等） */}
+        {item.upgradable && (
+          <button
+            type="button"
+            onClick={item.install}
+            disabled={busy}
+            title={`更新${item.skillMdValid === false ? "（SKILL.md 校验未通过，请先修复）" : ""}`}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50",
+              item.skillMdValid === false
+                ? "border border-border text-muted-foreground hover:bg-accent"
+                : "bg-warning/10 border border-warning/30 text-warning hover:bg-warning/20"
+            )}
+          >
+            {busy ? <RefreshCw className="size-3 animate-spin" /> : null}
+            更新
+          </button>
+        )}
+        {/* 核心：已安装 → 开关（激活/停用）；未安装 → 安装（安装即激活） */}
+        {item.installed ? (
+          <PluginSwitch
+            checked
+            disabled={busy || !item.uninstall}
+            title={
+              item.uninstall
+                ? "停用插件（软下线，可随时重新安装）"
+                : "本地 dev 插件请在插件创建器中更新或移除"
+            }
+            onToggle={() => item.uninstall?.()}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={item.install}
+            disabled={busy || item.skillMdValid === false || item.installDisabled}
+            title={
+              item.installDisabled
+                ? item.disabledReason ?? "运行环境未满足该插件的依赖条件"
+                : item.skillMdValid === false
+                  ? "SKILL.md 校验未通过，请先修复后再安装"
+                  : "安装并激活"
+            }
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50",
+              item.installDisabled
+                ? "border border-border bg-muted/40 text-muted-foreground cursor-not-allowed"
+                : "bg-accent text-foreground hover:bg-accent/80"
+            )}
+          >
+            {busy ? <RefreshCw className="size-3 animate-spin" /> : null}
+            安装
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 // ============================================================
-// Clawhub 技能详情弹窗（中文使用说明；与精选插件详情页同信息结构）
+// 分类分区：顶部分隔线 + 分类名 + 两列卡片网格 + 收起/展开
+// ============================================================
+
+function CategorySection({
+  label,
+  count,
+  collapsed,
+  onToggleCollapsed,
+  children,
+}: {
+  label: string;
+  count: number;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="border-t border-border pt-5" data-category={label}>
+      <div className="flex items-center gap-2 px-2 mb-1">
+        <h3 className="text-sm font-semibold text-foreground">{label}</h3>
+        <span className="text-[10px] text-hint">{count}</span>
+      </div>
+      {!collapsed && <div className="grid gap-x-8 md:grid-cols-2">{children}</div>}
+      <button
+        type="button"
+        onClick={onToggleCollapsed}
+        className="mt-1 inline-flex items-center gap-1 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <ChevronDown className={cn("size-3 transition-transform", collapsed && "-rotate-90")} />
+        {collapsed ? "展开" : "收起"}
+      </button>
+    </section>
+  );
+}
+
+// ============================================================
+// Clawhub 技能详情弹窗（中文使用说明；点卡片名称打开）
 // ============================================================
 
 function ClawhubDetailModal({
@@ -442,12 +507,36 @@ function ClawhubDetailModal({
                 </div>
               )}
 
-              {/* 安装说明（未安装时） */}
-              {!detail.installed && (
-                <p className="text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
-                  安装即用：点击下方「安装」加入当前工作空间插件库，无需任何额外配置；
-                  之后在对话中描述需求或说出触发语即可唤起，也可在输入框「+」菜单中勾选挂载完整说明。
-                </p>
+              {/* 依赖缺失（Runtime missing 归一化文案，解释为何无法安装） */}
+              {!detail.eligible && detail.missing && (
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
+                  <span className="leading-relaxed">
+                    <span className="font-semibold">依赖缺失：</span>
+                    {detail.missing}。补齐依赖后可重新安装。
+                  </span>
+                </div>
+              )}
+
+              {/* 运行前提 / 能力边界（避免用户误以为插件能凭空完成外部动作） */}
+              {detail.requiresZh && detail.requiresZh.length > 0 && (
+                <div className="rounded-lg border border-warning/25 bg-warning/5 px-3 py-2.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-warning">
+                    <AlertTriangle className="size-3.5" />
+                    运行前提
+                  </div>
+                  <ul className="space-y-1">
+                    {detail.requiresZh.map((r, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-2 text-[11px] text-foreground/80 leading-relaxed"
+                      >
+                        <span className="mt-1.5 size-1 shrink-0 rounded-full bg-warning" />
+                        {r}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               {/* SKILL.md 原文（折叠，保持原文不翻译） */}
@@ -489,7 +578,11 @@ function ClawhubDetailModal({
                   disabled={busy || !detail.eligible || detail.blockedByAllowlist}
                   title={
                     !detail.eligible || detail.blockedByAllowlist
-                      ? "该技能当前不可安装（未满足运行条件或不在允许清单内）"
+                      ? detail.blockedByAllowlist
+                        ? "该技能不在当前允许清单内，无法安装"
+                        : detail.missing
+                          ? `依赖缺失：${detail.missing}`
+                          : "该技能当前不可安装（未满足运行条件）"
                       : undefined
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
@@ -511,40 +604,15 @@ function ClawhubDetailModal({
 }
 
 // ============================================================
-// 分类分组渲染（六分类 section + 卡片网格）
-// ============================================================
-
-function CategorySection({
-  categoryKey,
-  count,
-  children,
-}: {
-  categoryKey: string;
-  count: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-4" data-category={categoryKey}>
-      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
-        <ChevronRight className="size-3" />
-        {PLUGIN_CATEGORY_LABELS[categoryKey] ?? categoryKey}
-        <span className="text-hint ml-auto">{count}</span>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">{children}</div>
-    </div>
-  );
-}
-
-// ============================================================
 // 主页面组件
 // ============================================================
 
 export default function PluginsPage() {
-  // 插件管理是插件市场的治理面（仅全局管理员），入口收敛在本页，避免独立导航项造成认知负担
+  // 插件管理是插件市场的治理面（仅全局管理员），入口收敛在本页右上角
   const { data: session } = useSession();
   const isGlobalAdmin = session?.user?.role === "admin";
 
-  // 公开（市场可装）/ 个人（已安装）两大分类，默认公开（与技能板块 tab 范式对齐）
+  // 公开（市场全量可装）/ 个人（已安装）两大分类，默认公开
   const [scope, setScope] = useState<"public" | "personal">("public");
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -552,9 +620,7 @@ export default function PluginsPage() {
   const [externalList, setExternalList] = useState<ExternalPlugin[]>([]);
   // 外部插件已安装状态（pluginId → installed）
   const [externalStatus, setExternalStatus] = useState<Record<string, boolean>>({});
-  // 外部插件信任分级（pluginId → trust）
-  const [trustMap, setTrustMap] = useState<Record<string, PluginTrustInfo>>({});
-  // 正在安装/卸载中的插件标识（精选插件用 id，ClawHub 用 slug/name）
+  // 正在安装/停用中的插件标识（精选插件用 id，ClawHub 用 name，dev 用 manifest.id）
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: "success" | "error";
@@ -574,39 +640,13 @@ export default function PluginsPage() {
   const [clawhubDetailLoading, setClawhubDetailLoading] = useState(false);
   const clawhubDetailCache = useRef<Map<string, ClawhubSkillDetail>>(new Map());
 
-  // ClawHub 外接仓库（动态）：默认排名榜（clawhub.ai 同源）+ 搜索 + 仓库直装
-  const [repoQuery, setRepoQuery] = useState("");
-  const [repoSearching, setRepoSearching] = useState(false);
-  const [repoResults, setRepoResults] = useState<ClawhubRepoPlugin[] | null>(null);
-  const [repoError, setRepoError] = useState<string | null>(null);
-  const [repoMode, setRepoMode] = useState<"rank" | "search">("rank");
-  const [repoSort, setRepoSort] = useState("downloads");
-  const repoSearchSeq = useRef(0);
-
-  // ── 本地 dev 市场（插件创建器闭环：开发 → 校验 → 安装 → 试用 → 更新）──
-  // 插件源 = 仓库 plugins-dev/<id>/（plugin.json + SKILL.md），安装真源与外部
-  // 插件同口径（Skill EXTERNAL + category=external:dev-<id>），详见 dev-marketplace.ts
-  interface DevMarketplaceEntry {
-    manifest: {
-      id: string;
-      name: string;
-      description: string;
-      version: string;
-      category: string;
-      icon: string;
-      author: string;
-      capabilities: string[];
-    };
-    skillMdValid: boolean;
-    skillMdErrors: string[];
-    installed: boolean;
-    installedVersion: string | null;
-    upgradable: boolean;
-    skillId: string | null;
-  }
+  // 本地 dev 市场（插件创建器闭环：开发 → 校验 → 安装 → 试用 → 更新）
   const [devPlugins, setDevPlugins] = useState<DevMarketplaceEntry[]>([]);
   const [devLoading, setDevLoading] = useState(true);
   const [devBusy, setDevBusy] = useState<string | null>(null);
+
+  // 分类分区收起状态（分类键 → 是否收起）
+  const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
 
   // 二次确认弹窗状态
   const [confirmModal, setConfirmModal] = useState<{
@@ -632,18 +672,15 @@ export default function PluginsPage() {
       if (extRes.ok) {
         const extData = await extRes.json();
         const statusMap: Record<string, boolean> = {};
-        const tMap: Record<string, PluginTrustInfo> = {};
         const list: ExternalPlugin[] = [];
         for (const p of extData?.data?.plugins ?? []) {
           statusMap[p.id] = !!p.installed;
-          if (p.trust) tMap[p.id] = p.trust as PluginTrustInfo;
           // 社区插件（gh-*）与精选清单合并展示；ClawHub 条目走市场清单，不在此外渲染
           if (!String(p.id).startsWith("clawhub:")) {
             list.push(p as ExternalPlugin);
           }
         }
         setExternalStatus(statusMap);
-        setTrustMap(tMap);
         setExternalList(list);
       }
     } catch {
@@ -654,7 +691,7 @@ export default function PluginsPage() {
   }, []);
 
   useEffect(() => {
-    fetchExternalStatus();
+    void fetchExternalStatus();
   }, [fetchExternalStatus]);
 
   // ============================================================
@@ -670,7 +707,7 @@ export default function PluginsPage() {
       setClawhubSkills(data?.data?.skills ?? []);
       setClawhubDegraded(Boolean(data?.data?.degraded));
     } catch {
-      // 静默失败：市场分区展示空态，不阻断外部插件市场浏览
+      // 静默失败：市场分区展示空态，不阻断其他市场浏览
       setClawhubSkills([]);
       setClawhubDegraded(false);
     } finally {
@@ -679,7 +716,7 @@ export default function PluginsPage() {
   }, []);
 
   useEffect(() => {
-    fetchClawhubSkills();
+    void fetchClawhubSkills();
   }, [fetchClawhubSkills]);
 
   // ============================================================
@@ -694,7 +731,7 @@ export default function PluginsPage() {
       if (!res.ok) throw new Error(data?.error || "dev 市场列表获取失败");
       setDevPlugins(data?.data?.plugins ?? []);
     } catch {
-      // 静默失败：dev 市场分区展示空态，不阻断其他市场浏览
+      // 静默失败：dev 分区展示空态，不阻断其他市场浏览
       setDevPlugins([]);
     } finally {
       setDevLoading(false);
@@ -702,17 +739,25 @@ export default function PluginsPage() {
   }, []);
 
   useEffect(() => {
-    fetchDevPlugins();
+    void fetchDevPlugins();
   }, [fetchDevPlugins]);
 
+  // 手动刷新：三源清单一并重拉
+  const refreshAll = useCallback(() => {
+    void fetchExternalStatus();
+    void fetchClawhubSkills();
+    void fetchDevPlugins();
+  }, [fetchExternalStatus, fetchClawhubSkills, fetchDevPlugins]);
+
   // dev 插件校验（POST validate，报告以 toast 反馈）
-  const handleDevValidate = async (id: string) => {
+  const handleDevValidate = useCallback(async (id: string) => {
     setDevBusy(id);
     try {
       const res = await fetchWithWorkspace("/api/plugins/dev-marketplace/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
+        signal: AbortSignal.timeout(60_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || "校验请求失败");
@@ -727,52 +772,118 @@ export default function PluginsPage() {
     } finally {
       setDevBusy(null);
     }
-  };
+  }, [showToast]);
 
   // dev 插件安装 / 更新（POST install，confirm=true 走 L2 门禁）
-  const handleDevInstall = async (id: string) => {
+  const handleDevInstall = useCallback(async (id: string) => {
     setDevBusy(id);
     try {
       const res = await fetchWithWorkspace("/api/plugins/dev-marketplace/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, confirm: true }),
+        signal: AbortSignal.timeout(60_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || "安装失败");
-      const entry = devPlugins.find((p) => p.manifest.id === id);
+      // 本地即时补丁：POST 成功即翻转卡片，不等全量清单 refetch（ClawHub 源最慢；
+      // 显式「刷新」按钮保留对账通道）
+      const result = (data?.data ?? {}) as { updated?: boolean; version?: string };
+      setDevPlugins((prev) =>
+        prev.map((p) =>
+          p.manifest.id === id
+            ? {
+                ...p,
+                installed: true,
+                installedVersion: result.version ?? p.manifest.version,
+                upgradable: false,
+              }
+            : p
+        )
+      );
       showToast(
         "success",
-        `插件「${entry?.manifest.name ?? id}」已${data?.data?.updated ? `更新至 v${data.data.version}` : "安装"}，新对话即可使用`,
+        `插件「${id}」已${result.updated ? `更新至 v${result.version ?? ""}` : "安装激活"}，新对话即可使用`
       );
-      await fetchDevPlugins();
     } catch (err: unknown) {
-      showToast("error", err instanceof Error ? err.message : "安装失败");
+      showToast(
+        "error",
+        err instanceof Error
+          ? err.name === "TimeoutError"
+            ? "安装请求超时，请稍后重试"
+            : err.message
+          : "安装失败"
+      );
     } finally {
       setDevBusy(null);
     }
-  };
+  }, [showToast]);
+
+  // dev 插件停用（复用 DELETE /api/plugins/external/dev:<id> 内建 dev 卸载分支，
+  // 软下线对应 Skill，绑定守卫与产品既有口径一致）
+  const handleDevUninstall = useCallback((id: string, name: string) => {
+    setConfirmModal({
+      title: "停用插件",
+      message: `确认停用「${name}」？将从插件库软下线（不会物理删除数据），可随时重新安装。若技能正被智能体绑定，需先解除绑定。`,
+      confirmLabel: "确认停用",
+      danger: true,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        setDevBusy(id);
+        try {
+          const res = await fetchWithWorkspace(`/api/plugins/external/dev:${id}`, {
+            method: "DELETE",
+            signal: AbortSignal.timeout(60_000),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "停用失败");
+          // 本地即时补丁：停用成功即翻转卡片，不等全量清单 refetch
+          setDevPlugins((prev) =>
+            prev.map((p) =>
+              p.manifest.id === id
+                ? { ...p, installed: false, installedVersion: null, upgradable: false }
+                : p
+            )
+          );
+          showToast("success", `插件「${name}」已停用`);
+        } catch (err: unknown) {
+          showToast(
+            "error",
+            err instanceof Error
+              ? err.name === "TimeoutError"
+                ? "停用请求超时，请稍后重试"
+                : err.message
+              : "停用失败"
+          );
+        } finally {
+          setDevBusy(null);
+        }
+      },
+    });
+  }, [showToast]);
 
   // ============================================================
-  // 安装 / 卸载动作
+  // 安装 / 停用动作（开关与安装按钮共用）
   // ============================================================
 
-  // 精选外部插件：卡片内一键安装（POST /api/plugins/external/install）
-  const handleExternalInstall = async (plugin: ExternalPlugin) => {
+  // 精选外部插件：一键安装（POST /api/plugins/external/install）
+  const handleExternalInstall = useCallback(async (plugin: ExternalPlugin) => {
     setBusyKey(plugin.id);
     try {
       const res = await fetchWithWorkspace("/api/plugins/external/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: plugin.id, confirm: true }),
+        signal: AbortSignal.timeout(60_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || "安装失败");
+      // 本地即时补丁：POST 成功即翻转卡片，不等全量清单 refetch
+      setExternalStatus((prev) => ({ ...prev, [plugin.id]: true }));
       showToast(
         "success",
-        `插件「${plugin.name}」已安装为技能，新对话即可在「+」菜单勾选挂载使用`
+        `插件「${plugin.name}」已安装激活，新对话即可在「+」菜单勾选挂载使用`
       );
-      await fetchExternalStatus();
     } catch (err: unknown) {
       showToast(
         "error",
@@ -781,14 +892,14 @@ export default function PluginsPage() {
     } finally {
       setBusyKey(null);
     }
-  };
+  }, [showToast]);
 
-  // 外部插件卸载（DELETE /api/plugins/external/[id]）
-  const handleExternalUninstall = (plugin: ExternalPlugin) => {
+  // 外部插件停用（DELETE /api/plugins/external/[id]，软下线）
+  const handleExternalUninstall = useCallback((plugin: ExternalPlugin) => {
     setConfirmModal({
-      title: "确认卸载",
-      message: `确认卸载外部插件「${plugin.name}」？将从技能库软下线对应技能（不会物理删除数据）。若技能正被智能体绑定，需先解除绑定。`,
-      confirmLabel: "确认卸载",
+      title: "停用插件",
+      message: `确认停用「${plugin.name}」？将从插件库软下线（不会物理删除数据），可随时重新安装。若技能正被智能体绑定，需先解除绑定。`,
+      confirmLabel: "确认停用",
       danger: true,
       onConfirm: async () => {
         setConfirmModal(null);
@@ -796,25 +907,27 @@ export default function PluginsPage() {
         try {
           const res = await fetchWithWorkspace(`/api/plugins/external/${plugin.id}`, {
             method: "DELETE",
+            signal: AbortSignal.timeout(60_000),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data?.error || "卸载失败");
-          showToast("success", `外部插件「${plugin.name}」已卸载`);
-          await fetchExternalStatus();
+          if (!res.ok) throw new Error(data?.error || "停用失败");
+          // 本地即时补丁：停用成功即翻转卡片，不等全量清单 refetch
+          setExternalStatus((prev) => ({ ...prev, [plugin.id]: false }));
+          showToast("success", `插件「${plugin.name}」已停用`);
         } catch (err: unknown) {
           showToast(
             "error",
-            `卸载失败：${err instanceof Error ? err.message : "未知错误"}`
+            `停用失败：${err instanceof Error ? err.message : "未知错误"}`
           );
         } finally {
           setBusyKey(null);
         }
       },
     });
-  };
+  }, [showToast]);
 
   // 打开详情弹窗：缓存优先，未命中拉取 GET /api/plugins/clawhub/[name]
-  const openClawhubDetail = async (name: string, force = false) => {
+  const openClawhubDetail = useCallback(async (name: string, force = false) => {
     setClawhubDetailName(name);
     if (!force) {
       const cached = clawhubDetailCache.current.get(name);
@@ -833,120 +946,54 @@ export default function PluginsPage() {
       if (!res.ok) throw new Error(data?.error || "详情获取失败");
       const skill = data?.data?.skill as ClawhubSkillDetail | undefined;
       if (skill) {
-        clawhubDetailCache.current.set(name, skill);
-        setClawhubDetail(skill);
+        // 详情接口只返回中文文档 + 安装状态；运行条件字段（eligible / missing / origin）
+        // 以清单数据补齐 —— 否则弹窗里 `!detail.eligible` 恒为真（undefined），
+        // 所有插件的安装按钮都会「永远置灰」，pptx 缺依赖的原因也无从展示。
+        const listItem = clawhubSkills.find((s) => s.name === name);
+        const merged: ClawhubSkillDetail = listItem
+          ? {
+              ...skill,
+              eligible: skill.eligible ?? listItem.eligible,
+              blockedByAllowlist: skill.blockedByAllowlist ?? listItem.blockedByAllowlist,
+              missing: skill.missing ?? listItem.missing,
+              origin: skill.origin ?? listItem.origin,
+              source: skill.source ?? listItem.source,
+              homepage: skill.homepage ?? listItem.homepage,
+            }
+          : skill;
+        clawhubDetailCache.current.set(name, merged);
+        setClawhubDetail(merged);
       }
     } catch {
       // 静默失败：弹窗内展示空态（列表数据仍可用于基础展示）
     } finally {
       setClawhubDetailLoading(false);
     }
-  };
+  }, [clawhubSkills]);
 
-  // ============================================================
-  // ClawHub 外接仓库：默认排名榜 + 搜索（排名序）+ 仓库直装
-  // ============================================================
-
-  // 默认排名榜（clawhub.ai/plugins 同源数据，无需搜索）
-  const loadRepoRankList = useCallback(async (sort: string) => {
-    const seq = ++repoSearchSeq.current;
-    setRepoSearching(true);
-    setRepoError(null);
-    try {
-      const res = await fetchWithWorkspace(
-        `/api/plugins/clawhub/repo?sort=${encodeURIComponent(sort)}&limit=20`
-      );
-      const data = await res.json().catch(() => null);
-      if (seq !== repoSearchSeq.current) return;
-      if (!res.ok) throw new Error(data?.error || "仓库列表获取失败");
-      setRepoResults((data?.data?.plugins ?? []) as ClawhubRepoPlugin[]);
-      setRepoMode("rank");
-    } catch (err: unknown) {
-      if (seq !== repoSearchSeq.current) return;
-      setRepoResults([]);
-      setRepoError(err instanceof Error ? err.message : "仓库列表获取失败");
-    } finally {
-      if (seq === repoSearchSeq.current) setRepoSearching(false);
-    }
-  }, []);
-
-  // 页面进入即加载仓库排名榜（动态更新：每次进入实时拉取）
-  useEffect(() => {
-    void loadRepoRankList(repoSort);
-  }, [loadRepoRankList, repoSort]);
-
-  const handleRepoSearch = useCallback(async (raw: string) => {
-    const q = raw.trim();
-    const seq = ++repoSearchSeq.current;
-    if (!q) {
-      // 清空搜索 → 回到默认排名榜
-      void loadRepoRankList(repoSort);
-      return;
-    }
-    setRepoSearching(true);
-    setRepoError(null);
-    try {
-      const res = await fetchWithWorkspace(
-        `/api/plugins/clawhub/search?q=${encodeURIComponent(q)}&limit=20`
-      );
-      const data = await res.json().catch(() => null);
-      if (seq !== repoSearchSeq.current) return; // 已有更新的搜索，丢弃过期结果
-      if (!res.ok) throw new Error(data?.error || "仓库搜索失败");
-      setRepoResults((data?.data?.plugins ?? []) as ClawhubRepoPlugin[]);
-      setRepoMode("search");
-    } catch (err: unknown) {
-      if (seq !== repoSearchSeq.current) return;
-      setRepoResults([]);
-      setRepoError(err instanceof Error ? err.message : "仓库搜索失败");
-    } finally {
-      if (seq === repoSearchSeq.current) setRepoSearching(false);
-    }
-  }, [loadRepoRankList, repoSort]);
-
-  const handleRepoInstall = async (plugin: ClawhubRepoPlugin) => {
-    if (plugin.isSuspicious) return;
-    setBusyKey(plugin.slug);
-    try {
-      const res = await fetchWithWorkspace("/api/plugins/clawhub/install", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: plugin.slug, confirm: true, fromRepo: { ref: plugin.ref } }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || "安装失败");
-      showToast("success", `插件「${plugin.nameZh || plugin.name || plugin.slug}」已从仓库安装，新对话即可使用`);
-      clawhubDetailCache.current.delete(plugin.slug);
-      await fetchClawhubSkills();
-      // 就地更新仓库结果的安装状态
-      setRepoResults(
-        (prev) =>
-          prev?.map((p) =>
-            p.slug === plugin.slug ? { ...p, installed: true, uninstallable: true } : p
-          ) ?? prev
-      );
-    } catch (err: unknown) {
-      showToast(
-        "error",
-        `仓库安装失败：${err instanceof Error ? err.message : "未知错误"}`
-      );
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleClawhubInstall = async (skill: Pick<ClawhubSkillView, "name" | "nameZh">) => {
+  const handleClawhubInstall = useCallback(async (skill: Pick<ClawhubSkillView, "name" | "nameZh">) => {
     setBusyKey(skill.name);
     try {
       const res = await fetchWithWorkspace("/api/plugins/clawhub/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: skill.name, confirm: true }),
+        signal: AbortSignal.timeout(60_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || "安装失败");
-      showToast("success", `插件「${skill.nameZh || skill.name}」已安装，新对话即可使用`);
+      // 本地即时补丁：POST 成功即翻转卡片，不等全量清单 refetch（runtime 网关最慢）；
+      // 显式「刷新」按钮保留对账通道
+      const skillId = typeof data?.data?.skillId === "string" ? data.data.skillId : null;
+      setClawhubSkills((prev) =>
+        prev.map((s) =>
+          s.name === skill.name
+            ? { ...s, installed: true, installStatus: "active", skillId }
+            : s
+        )
+      );
+      showToast("success", `插件「${skill.nameZh || skill.name}」已安装激活，新对话即可使用`);
       clawhubDetailCache.current.delete(skill.name);
-      await fetchClawhubSkills();
       // 详情弹窗打开中：同步刷新详情（安装状态翻转）
       if (clawhubDetailName === skill.name) void openClawhubDetail(skill.name, true);
     } catch (err: unknown) {
@@ -957,13 +1004,13 @@ export default function PluginsPage() {
     } finally {
       setBusyKey(null);
     }
-  };
+  }, [showToast, clawhubDetailName, openClawhubDetail]);
 
-  const handleClawhubUninstall = (skill: Pick<ClawhubSkillView, "name" | "nameZh">) => {
+  const handleClawhubUninstall = useCallback((skill: Pick<ClawhubSkillView, "name" | "nameZh">) => {
     setConfirmModal({
-      title: "确认卸载",
-      message: `确认卸载插件「${skill.nameZh || skill.name}」？将从插件库软下线（不会物理删除数据），卸载后对话中不再可用，可随时重新安装。若正被智能体绑定，需先解除绑定。`,
-      confirmLabel: "确认卸载",
+      title: "停用插件",
+      message: `确认停用「${skill.nameZh || skill.name}」？将从插件库软下线（不会物理删除数据），停用后对话中不再可用，可随时重新安装。若正被智能体绑定，需先解除绑定。`,
+      confirmLabel: "确认停用",
       danger: true,
       onConfirm: async () => {
         setConfirmModal(null);
@@ -971,134 +1018,198 @@ export default function PluginsPage() {
         try {
           const res = await fetchWithWorkspace(
             `/api/plugins/clawhub/${encodeURIComponent(skill.name)}`,
-            { method: "DELETE" }
+            { method: "DELETE", signal: AbortSignal.timeout(60_000) }
           );
           const data = await res.json();
-          if (!res.ok) throw new Error(data?.error || "卸载失败");
-          showToast("success", `插件「${skill.nameZh || skill.name}」已卸载`);
+          if (!res.ok) throw new Error(data?.error || "停用失败");
+          // 本地即时补丁：停用成功即翻转卡片，不等全量清单 refetch
+          setClawhubSkills((prev) =>
+            prev.map((s) =>
+              s.name === skill.name
+                ? { ...s, installed: false, installStatus: "inactive", skillId: null }
+                : s
+            )
+          );
+          showToast("success", `插件「${skill.nameZh || skill.name}」已停用`);
           clawhubDetailCache.current.delete(skill.name);
-          await fetchClawhubSkills();
           if (clawhubDetailName === skill.name) void openClawhubDetail(skill.name, true);
         } catch (err: unknown) {
           showToast(
             "error",
-            `卸载失败：${err instanceof Error ? err.message : "未知错误"}`
+            `停用失败：${err instanceof Error ? err.message : "未知错误"}`
           );
         } finally {
           setBusyKey(null);
         }
       },
     });
-  };
+  }, [showToast, clawhubDetailName, openClawhubDetail]);
 
   // ============================================================
-  // 派生数据：公开 / 个人两大分类 + 六大子分类分组
+  // 派生数据：三源归一 → 统一市场条目（公开 = 全量，个人 = 已安装过滤）
   // ============================================================
 
-  const q = searchQuery.trim().toLowerCase();
-
-  // —— 个人：已安装插件统一视图（精选 + ClawHub 市场 + 社区），六分类分组 ——
-  const installedItems = useMemo<InstalledPluginItem[]>(() => {
-    const items: InstalledPluginItem[] = [];
+  const allItems = useMemo<MarketItem[]>(() => {
+    const items: MarketItem[] = [];
+    // 精选外部插件（官方货架）；社区 gh-* 插件（对话框 LLM 安装）仅进「个人」
     for (const p of externalList) {
-      if (!externalStatus[p.id]) continue;
       const isCommunity = p.id.startsWith("gh-");
+      const installed = !!externalStatus[p.id];
+      if (isCommunity && !installed) continue;
       items.push({
         key: `external:${p.id}`,
         name: p.name,
         description: p.description,
         icon: p.icon || "🧩",
         category: EXTERNAL_CATEGORY_TO_PLUGIN[p.category] ?? "other",
-        categoryZh: clawhubCategoryLabel(EXTERNAL_CATEGORY_TO_PLUGIN[p.category]),
-        trigger: null,
-        skillId: null,
+        installed,
+        busyId: p.id,
+        upgradable: false,
+        skillMdValid: null,
+        skillMdErrors: [],
         kind: isCommunity ? "community" : "curated",
+        personalOnly: isCommunity,
         detailHref: isCommunity ? null : `/plugins/external/${p.id}`,
-        onUninstall: () => handleExternalUninstall(p),
-        trust: trustMap[p.id],
+        openDetail: null,
+        install: () => void handleExternalInstall(p),
+        uninstall: () => handleExternalUninstall(p),
+        validate: null,
       });
     }
+    // ClawHub 市场技能；仓库直装物化条目（origin=repo）属个人库，不进官方货架。
+    // 不满足运行条件的条目仍然展示但置灰（让用户看到「缺什么」），
+    // 仅被允许清单拦截的条目完全不展示（安全口径）。
     for (const s of clawhubSkills) {
-      if (!s.installed) continue;
+      if (s.blockedByAllowlist) continue;
       items.push({
         key: `clawhub:${s.name}`,
         name: s.nameZh || s.name,
         description: s.description,
         icon: s.emoji || "🧩",
         category: (s.category as PluginCategoryKey) || "other",
-        categoryZh: s.categoryZh || clawhubCategoryLabel(s.category),
-        trigger: s.trigger,
-        skillId: s.skillId,
+        installed: s.installed,
+        busyId: s.name,
+        upgradable: false,
+        skillMdValid: null,
+        skillMdErrors: [],
         kind: "clawhub",
+        personalOnly: s.origin === "repo",
         detailHref: null,
-        onUninstall: () => handleClawhubUninstall(s),
+        openDetail: () => void openClawhubDetail(s.name),
+        install: () => void handleClawhubInstall(s),
+        uninstall: () => handleClawhubUninstall(s),
+        validate: null,
+        // 缺运行依赖（如 pptx-generator 缺 python3）：卡片保留可见但安装置灰，
+        // 让用户看到「缺什么」而不是插件凭空消失。
+        installDisabled: !s.eligible,
+        disabledReason: s.eligible
+          ? null
+          : s.missing || "当前运行环境未满足该插件的依赖条件",
       });
     }
-    return items;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalList, externalStatus, trustMap, clawhubSkills]);
+    // 本地 dev 市场（官方货架；停用复用 DELETE /api/plugins/external/dev:<id> 内建分支）
+    for (const p of devPlugins) {
+      items.push({
+        key: `dev:${p.manifest.id}`,
+        name: p.manifest.name,
+        description: p.manifest.description,
+        icon: p.manifest.icon || "🧩",
+        category: DEV_CATEGORY_TO_KEY[p.manifest.category?.trim()] ?? "other",
+        installed: p.installed,
+        busyId: p.manifest.id,
+        upgradable: p.upgradable,
+        skillMdValid: p.skillMdValid,
+        skillMdErrors: p.skillMdErrors,
+        kind: "dev",
+        personalOnly: false,
+        detailHref: null,
+        openDetail: null,
+        install: () => void handleDevInstall(p.manifest.id),
+        uninstall: () => handleDevUninstall(p.manifest.id, p.manifest.name),
+        validate: () => void handleDevValidate(p.manifest.id),
+      });
+    }
+    // 名称去重：dev / 精选 / ClawHub 市场可能收录同一插件（如 plugin-creator 同时
+    // 出现在 dev 市场与 ClawHub 市场清单），合并为一张卡片（dev 优先保留——具备
+    // 校验/更新通道），installed 取并集，详情通道择优保留，消除重复卡片。
+    const byName = new Map<string, MarketItem>();
+    for (const item of items) {
+      const nameKey = item.name.trim().toLowerCase();
+      const existing = byName.get(nameKey);
+      if (!existing) {
+        byName.set(nameKey, item);
+        continue;
+      }
+      const keep = existing.kind === "dev" ? existing : item.kind === "dev" ? item : existing;
+      const other = keep === existing ? item : existing;
+      byName.set(nameKey, {
+        ...keep,
+        installed: keep.installed || other.installed,
+        openDetail: keep.openDetail ?? other.openDetail,
+        personalOnly: keep.personalOnly && other.personalOnly,
+      });
+    }
+    return [...byName.values()];
+  }, [
+    externalList,
+    externalStatus,
+    clawhubSkills,
+    devPlugins,
+    handleExternalInstall,
+    handleExternalUninstall,
+    handleClawhubInstall,
+    handleClawhubUninstall,
+    handleDevInstall,
+    handleDevUninstall,
+    handleDevValidate,
+    openClawhubDetail,
+  ]);
 
-  const installedFiltered = useMemo(
-    () =>
-      q
-        ? installedItems.filter(
-            (p) =>
-              p.name.toLowerCase().includes(q) ||
-              p.description.toLowerCase().includes(q) ||
-              p.categoryZh.includes(searchQuery.trim())
-          )
-        : installedItems,
-    [installedItems, q, searchQuery]
+  const q = searchQuery.trim().toLowerCase();
+
+  const matchItem = useCallback(
+    (p: MarketItem) =>
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      clawhubCategoryLabel(p.category).includes(searchQuery.trim()),
+    [q, searchQuery]
   );
 
-  const installedGroups = useMemo(() => {
-    const byCat = new Map<string, InstalledPluginItem[]>();
-    for (const p of installedFiltered) {
+  // 公开 = 官方货架（排除个人专属条目：gh-* 社区插件 / 仓库直装 / 本地工作区技能）；
+  // 个人 = 我的库（已装插件 + 本地工作区技能，后者可在这里安装进对话）
+  const scopeItems = useMemo(
+    () =>
+      (scope === "public"
+        ? allItems.filter((p) => !p.personalOnly)
+        : allItems.filter((p) => p.installed || p.personalOnly)
+      ).filter(matchItem),
+    [scope, allItems, matchItem]
+  );
+
+  const groupedItems = useMemo(() => {
+    const byCat = new Map<string, MarketItem[]>();
+    for (const p of scopeItems) {
       (byCat.get(p.category) ?? byCat.set(p.category, []).get(p.category)!).push(p);
     }
     return PLUGIN_CATEGORY_ORDER.map((cat) => ({
       cat,
+      label: PLUGIN_CATEGORY_LABELS[cat] ?? cat,
       items: (byCat.get(cat) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
     })).filter((g) => g.items.length > 0);
-  }, [installedFiltered]);
+  }, [scopeItems]);
 
-  // —— 公开：精选插件六分类分组（含未安装，可直接安装）——
-  const publicFiltered = useMemo(() => {
-    if (!q) return externalList.filter((p) => !p.id.startsWith("gh-"));
-    return externalList.filter(
-      (p) =>
-        !p.id.startsWith("gh-") &&
-        (p.name.toLowerCase().includes(q) ||
-          p.repo.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          (CATEGORY_LABELS[p.category] || p.category).includes(searchQuery.trim()) ||
-          p.tags.some((t) => t.toLowerCase().includes(q)))
-    );
-  }, [externalList, q, searchQuery]);
+  // tab 角标计数（当前搜索词下；公开仅统计官方货架条目）
+  const publicCount = useMemo(
+    () => allItems.filter((p) => !p.personalOnly && matchItem(p)).length,
+    [allItems, matchItem]
+  );
+  const personalCount = useMemo(
+    () => allItems.filter((p) => (p.installed || p.personalOnly) && matchItem(p)).length,
+    [allItems, matchItem]
+  );
 
-  const publicGroups = useMemo(() => {
-    const byCat = new Map<string, ExternalPlugin[]>();
-    for (const p of publicFiltered) {
-      const cat = EXTERNAL_CATEGORY_TO_PLUGIN[p.category] ?? "other";
-      (byCat.get(cat) ?? byCat.set(cat, []).get(cat)!).push(p);
-    }
-    return PLUGIN_CATEGORY_ORDER.map((cat) => ({
-      cat,
-      items: (byCat.get(cat) ?? []).sort((a, b) => b.stars - a.stars),
-    })).filter((g) => g.items.length > 0);
-  }, [publicFiltered]);
-
-  // tab 角标计数
-  const publicCount = publicFiltered.length;
-  const personalCount = installedFiltered.length;
-
-  // ClawHub 仓库入口：切到公开 tab 并滚动到仓库区块
-  const gotoClawhubRepo = useCallback(() => {
-    setScope("public");
-    requestAnimationFrame(() => {
-      document.getElementById("clawhub-repo")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }, []);
+  const pageLoading = loading || clawhubLoading || devLoading;
 
   // ============================================================
   // 渲染
@@ -1108,46 +1219,41 @@ export default function PluginsPage() {
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
         <PageHeader
-          title="插件"
-          description="公开分类浏览精选插件与 ClawHub 外接仓库，一键安装即用；个人分类管理已安装插件。已安装插件可在对话框「+」菜单随时勾选挂载调用。"
+          title="插件市场"
+          description="开源插件一键安装即用，安装后自动激活；开关可随时停用或重新启用。对话中通过「+」菜单勾选挂载调用。"
           actions={
             <div className="flex items-center gap-2">
-              {/* ClawHub 插件仓库入口（定位到公开分类下的仓库区块） */}
               <button
                 type="button"
-                onClick={gotoClawhubRepo}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors"
+                onClick={refreshAll}
+                disabled={pageLoading}
+                aria-label="刷新"
+                title="刷新插件清单"
+                className="inline-flex items-center justify-center rounded-lg border border-border size-8 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={cn("size-3.5", pageLoading && "animate-spin")} />
+              </button>
+              <Link
+                href="/plugins/clawhub"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
               >
                 <Globe className="size-3.5" />
                 ClawHub 插件仓库
-              </button>
+              </Link>
               {isGlobalAdmin && (
                 <Link
                   href="/plugins/admin"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
                 >
                   <ShieldCheck className="size-3.5" />
-                  管理
+                  插件管理
                 </Link>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  fetchExternalStatus();
-                  fetchClawhubSkills();
-                  fetchDevPlugins();
-                }}
-                disabled={loading || clawhubLoading || devLoading}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
-              >
-                <RefreshCw className={cn("size-3.5", (loading || clawhubLoading) && "animate-spin")} />
-                刷新
-              </button>
             </div>
           }
         />
 
-        {/* 公开 / 个人 分类导航（对齐技能板块 tab 范式） */}
+        {/* 公开 / 个人 分类导航 + 搜索 */}
         <div className="flex items-center gap-3 flex-wrap">
           <div role="tablist" aria-label="插件分类" className="flex items-center gap-1">
             <button
@@ -1182,18 +1288,18 @@ export default function PluginsPage() {
             >
               <User className="size-3" />
               个人
-              <span className="text-[10px] text-muted-foreground">{installedItems.length}</span>
+              <span className="text-[10px] text-muted-foreground">{personalCount}</span>
             </button>
           </div>
 
           {/* 搜索框（当前分类内过滤） */}
-          <div className="relative flex-1 min-w-56 max-w-sm">
+          <div className="relative flex-1 min-w-56 max-w-sm ml-auto">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={scope === "public" ? "搜索精选插件" : "搜索已安装插件"}
+              placeholder={scope === "public" ? "搜索插件" : "搜索已安装插件"}
               aria-label="搜索插件"
               className="w-full rounded-md border border-border bg-card pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
             />
@@ -1220,532 +1326,61 @@ export default function PluginsPage() {
           </div>
         )}
 
-        {/* ============ 公开分类：精选插件 + ClawHub 仓库 ============ */}
-        {scope === "public" && (
-          <div className="space-y-8">
-            {loading ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className="bg-card border-border animate-pulse rounded-lg border p-5 h-36"
-                  />
-                ))}
-              </div>
-            ) : publicGroups.length === 0 ? (
-              <EmptyState
-                icon={Store}
-                title="未找到匹配的插件"
-                description={`没有与「${searchQuery}」匹配的精选插件，可到下方 ClawHub 仓库搜索安装。`}
-              />
-            ) : (
-              publicGroups.map(({ cat, items }) => (
-                <CategorySection key={cat} categoryKey={cat} count={items.length}>
-                  {items.map((p) => (
-                    <ExternalPluginCard
-                      key={p.id}
-                      plugin={p}
-                      installed={!!externalStatus[p.id]}
-                      trust={trustMap[p.id]}
-                      busy={busyKey === p.id}
-                      onInstall={handleExternalInstall}
-                      onUninstall={handleExternalUninstall}
-                    />
-                  ))}
-                </CategorySection>
-              ))
-            )}
-
-            {/* ============================================================ */}
-            {/* 本地 dev 市场（插件创建器闭环：开发 → 校验 → 安装 → 试用 → 更新） */}
-            {/* ============================================================ */}
-            {!q && (
-              <div className="space-y-4" id="dev-marketplace">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
-                    <ChevronRight className="size-3" />
-                    本地 dev 市场
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/20 px-2 py-0.5 text-[10px] font-semibold text-brand">
-                    插件创建器 · 仓库 plugins-dev/
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed px-1 -mt-2">
-                  开发、校验 ORRIX 插件，完成本地 dev 市场安装、试用与更新。插件源位于仓库
-                  plugins-dev/&lt;id&gt;/（plugin.json + SKILL.md），安装后与外部插件同链路：
-                  对话 load_skill、输入框「+」菜单挂载、技能库绑定全量可用。
-                </p>
-
-                {devLoading ? (
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {[1, 2].map((i) => (
-                      <div key={i} className="bg-card border-border animate-pulse rounded-lg border p-5 h-28" />
-                    ))}
-                  </div>
-                ) : devPlugins.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-                    本地 dev 市场暂无插件 —— 在仓库 plugins-dev/ 下创建 plugin.json + SKILL.md 后刷新
-                  </div>
-                ) : (
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {devPlugins.map((p) => {
-                      const busy = devBusy === p.manifest.id;
-                      return (
-                        <div
-                          key={p.manifest.id}
-                          className={cn(
-                            "bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200",
-                            p.upgradable
-                              ? "border-warning/40 hover:border-warning/60"
-                              : "hover:border-border/80",
-                          )}
-                          data-testid={`dev-plugin-${p.manifest.id}`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-start gap-3 min-w-0">
-                              <span className="text-2xl shrink-0 leading-none">{p.manifest.icon || "🧩"}</span>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-foreground font-semibold text-sm leading-tight truncate">
-                                    {p.manifest.name}
-                                  </span>
-                                  <span className="inline-flex items-center rounded-md bg-muted/40 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
-                                    v{p.manifest.version}
-                                  </span>
-                                  {!p.skillMdValid && (
-                                    <span
-                                      className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0"
-                                      title={p.skillMdErrors.join("; ")}
-                                    >
-                                      <AlertTriangle className="size-2.5" />
-                                      校验未通过
-                                    </span>
-                                  )}
-                                  {p.installed && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
-                                      <CheckCircle2 className="size-2.5" />
-                                      已安装 v{p.installedVersion}
-                                    </span>
-                                  )}
-                                  {p.upgradable && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 border border-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning shrink-0">
-                                      可更新 v{p.installedVersion} → v{p.manifest.version}
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="inline-flex items-center text-[10px] text-muted-foreground mt-0.5 font-mono truncate">
-                                  {p.manifest.category} · {p.manifest.author}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => void handleDevValidate(p.manifest.id)}
-                                disabled={busy}
-                                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50"
-                              >
-                                {busy ? <RefreshCw className="size-3 animate-spin" /> : <ShieldCheck className="size-3" />}
-                                校验
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDevInstall(p.manifest.id)}
-                                disabled={busy || !p.skillMdValid}
-                                title={!p.skillMdValid ? "SKILL.md 校验未通过，请先修复后再安装" : undefined}
-                                className={cn(
-                                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50",
-                                  p.upgradable
-                                    ? "bg-warning text-warning-foreground hover:bg-warning/90"
-                                    : "bg-brand text-brand-foreground hover:bg-brand/90",
-                                )}
-                              >
-                                {busy ? <RefreshCw className="size-3 animate-spin" /> : <CheckCircle2 className="size-3" />}
-                                {p.installed ? (p.upgradable ? `更新 v${p.installedVersion} → v${p.manifest.version}` : "重装") : "安装"}
-                              </button>
-                            </div>
-                          </div>
-                          <p className="text-muted-foreground text-xs leading-relaxed line-clamp-2">
-                            {p.manifest.description}
-                          </p>
-                          <div className="flex items-center gap-1.5 flex-wrap border-t border-border/50 pt-3">
-                            {p.manifest.capabilities.slice(0, 3).map((c) => (
-                              <span
-                                key={c}
-                                className="inline-flex items-center rounded-md bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground"
-                              >
-                                {c}
-                              </span>
-                            ))}
-                            {p.manifest.capabilities.length > 3 && (
-                              <span className="text-[10px] text-hint">+{p.manifest.capabilities.length - 3}</span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ============================================================ */}
-            {/* ClawHub 外接仓库（实时同步 · 上游安全初审 · 搜索排名直装） */}
-            {/* ============================================================ */}
-            {!q && (
-              <div className="space-y-4" id="clawhub-repo">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
-                    <ChevronRight className="size-3" />
-                    ClawHub 插件仓库
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-2 py-0.5 text-[10px] font-semibold text-info">
-                    外接仓库 · 实时同步
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed px-1 -mt-2">
-                  外接仓库 clawhub.ai（与官方插件市场同源），打开即展示实时排名榜（动态更新）。
-                  插件均经 ClawHub 上游安全初审（第一道审查），排名最高的可直接一键安装加入个人插件库，无需任何额外配置。
-                </p>
-
-                {/* 仓库搜索（排名序结果，直接安装） */}
-                <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void handleRepoSearch(repoQuery);
-                    }}
-                    className="flex items-center gap-2"
-                  >
-                    <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                      <input
-                        type="text"
-                        value={repoQuery}
-                        onChange={(e) => setRepoQuery(e.target.value)}
-                        placeholder="搜索 ClawHub 仓库（如 notion、github、excel…），清空回车恢复排名榜"
-                        aria-label="搜索 ClawHub 插件仓库"
-                        className="w-full rounded-md border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-brand/40 transition-shadow"
-                      />
-                    </div>
-                    <select
-                      value={repoSort}
-                      onChange={(e) => {
-                        setRepoSort(e.target.value);
-                        setRepoQuery("");
-                        void loadRepoRankList(e.target.value);
-                      }}
-                      aria-label="仓库排名方式"
-                      className="rounded-md border border-border bg-background px-2 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-brand/40 shrink-0"
-                    >
-                      <option value="downloads">按下载量</option>
-                      <option value="installs">按安装量</option>
-                      <option value="stars">按收藏</option>
-                      <option value="updatedAt">按最近更新</option>
-                    </select>
-                    <button
-                      type="submit"
-                      disabled={repoSearching || !repoQuery.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50 shrink-0"
-                    >
-                      <RefreshCw className={cn("size-3.5", repoSearching && "animate-spin")} />
-                      {repoSearching ? "搜索中…" : "搜索"}
-                    </button>
-                  </form>
-
-                  {repoError && (
-                    <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                      <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
-                      {repoError}
-                    </div>
-                  )}
-
-                  {repoSearching && !repoResults && (
-                    <div className="space-y-2">
-                      {[1, 2, 3].map((i) => (
-                        <div key={i} className="rounded-lg border border-border/60 p-3 h-16 bg-card animate-pulse" />
-                      ))}
-                    </div>
-                  )}
-
-                  {repoResults && !repoSearching && (
-                    <div className="space-y-2">
-                      <div className="text-[11px] text-muted-foreground">
-                        {repoMode === "rank"
-                          ? `仓库排名榜（按${repoSort === "downloads" ? "下载量" : repoSort === "installs" ? "安装量" : repoSort === "stars" ? "收藏" : "最近更新"}，实时同步自 clawhub.ai，共 ${repoResults.length} 条）`
-                          : `搜索「${repoQuery}」结果（按 ClawHub 排名排序，共 ${repoResults.length} 条）`}
-                      </div>
-                      {repoResults.length === 0 ? (
-                        <div className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-                          {repoMode === "rank"
-                            ? "仓库列表暂为空，稍后刷新重试"
-                            : `仓库中没有匹配「${repoQuery}」的插件，换个关键词试试`}
-                        </div>
-                      ) : (
-                        <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
-                          {repoResults.map((p) => {
-                            const busy = busyKey === p.slug;
-                            const blocked = p.isSuspicious || (p.installability && p.installability !== "installable");
-                            const upstreamCat = mapUpstreamPluginCategory(p.categories);
-                            return (
-                              <div
-                                key={p.slug}
-                                className={cn(
-                                  "rounded-lg border p-3 flex items-start gap-3 transition-colors",
-                                  p.installed
-                                    ? "border-success/30 bg-success/5"
-                                    : "border-border/60 hover:border-border"
-                                )}
-                              >
-                                {/* 排名徽章 */}
-                                <span
-                                  className={cn(
-                                    "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
-                                    p.rank <= 3
-                                      ? "bg-brand text-brand-foreground"
-                                      : "bg-muted/60 text-muted-foreground"
-                                  )}
-                                  title={`仓库排名 #${p.rank}`}
-                                >
-                                  {p.rank}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm font-semibold text-foreground truncate">
-                                      {p.icon || "🧩"} {p.nameZh || p.name || p.slug}
-                                    </span>
-                                    <span className="inline-flex items-center rounded-md bg-brand/5 border border-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-brand shrink-0">
-                                      {clawhubCategoryLabel(upstreamCat)}
-                                    </span>
-                                    {p.official && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-info/10 border border-info/20 px-1.5 py-0.5 text-[10px] font-semibold text-info shrink-0">
-                                        <BadgeCheck className="size-2.5" />
-                                        官方
-                                      </span>
-                                    )}
-                                    {p.isSuspicious && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 border border-destructive/20 px-1.5 py-0.5 text-[10px] font-semibold text-destructive shrink-0">
-                                        <AlertTriangle className="size-2.5" />
-                                        上游安全警示
-                                      </span>
-                                    )}
-                                    {p.installed && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
-                                        <CheckCircle2 className="size-2.5" />
-                                        已加入
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">
-                                    {p.descZh || p.summary || "（暂无简介）"}
-                                  </p>
-                                  <div className="mt-1.5 flex items-center gap-2.5 flex-wrap text-[10px] text-hint">
-                                    <span className="font-mono">{p.ref}</span>
-                                    {p.downloads && <span>⬇ {p.downloads} 下载</span>}
-                                    {p.installs && <span>· {p.installs} 安装</span>}
-                                    {p.stars && <span>· ★ {p.stars}</span>}
-                                    {p.ownerName && <span>· 作者 {p.ownerName}</span>}
-                                    {p.updatedAt && (
-                                      <span>· 更新于 {new Date(p.updatedAt).toLocaleDateString("zh-CN")}</span>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="shrink-0">
-                                  {p.installed ? (
-                                    <span className="inline-flex items-center rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground">
-                                      已在插件库
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleRepoInstall(p)}
-                                      disabled={busy || Boolean(blocked)}
-                                      title={
-                                        p.isSuspicious
-                                          ? "上游安全初审标记为可疑，已禁止安装"
-                                          : blocked
-                                            ? `上游初审状态：${p.installability}，暂不可安装`
-                                            : `从仓库安装 ${p.ref}`
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-brand text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
-                                    >
-                                      {busy ? (
-                                        <RefreshCw className="size-3 animate-spin" />
-                                      ) : (
-                                        <CheckCircle2 className="size-3" />
-                                      )}
-                                      安装
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {!repoError && !repoSearching && !repoResults && (
-                    <p className="text-xs text-hint">正在加载仓库排名榜…</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 对话框安装提示 */}
-            <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-3 text-xs text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-brand animate-pulse" />
-              没找到想要的插件？在对话框中直接发送 GitHub 仓库链接，AI 将读取安装说明并自动完成安装
-            </div>
+        {/* D4 降级提示：Runtime 暂不可用，回退 DB 已同步清单 */}
+        {clawhubDegraded && (
+          <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-4 py-3 text-xs text-warning">
+            <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
+            <span>
+              插件运行时暂不可用（可能正在冷启动），部分清单来自本地已同步数据，可能不完整；稍后可点击刷新恢复完整清单。
+            </span>
           </div>
         )}
 
-        {/* ============ 个人分类：已安装插件（六分类分组） ============ */}
-        {scope === "personal" && (
-          <div className="space-y-8">
-            {/* D4 降级提示：Runtime 暂不可用，回退 DB 已同步清单 */}
-            {clawhubDegraded && (
-              <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-4 py-3 text-xs text-warning">
-                <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
-                <span>
-                  插件运行时暂不可用（可能正在冷启动），以下清单来自本地已同步数据，可能不完整；稍后可点击顶部刷新恢复完整清单。
-                </span>
-              </div>
-            )}
-
-            {clawhubLoading && loading ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="bg-card border-border animate-pulse rounded-lg border p-5 h-28"
+        {/* ============ 分类分区列表（公开 / 个人共用渲染，三源渐进加载） ============ */}
+        {groupedItems.length === 0 ? (
+          pageLoading ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="bg-card border-border animate-pulse rounded-lg border p-5 h-16"
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Store}
+              title={scope === "personal" ? "还没有已启用的插件" : "未找到匹配的插件"}
+              description={
+                q
+                  ? `没有与「${searchQuery}」匹配的插件，换个关键词试试。`
+                  : scope === "personal"
+                    ? "切换到「公开」分类，一键安装即可启用。"
+                    : "暂无可安装的插件，可稍后刷新或前往 ClawHub 插件仓库。"
+              }
+            />
+          )
+        ) : (
+          <div className="space-y-6">
+            {groupedItems.map(({ cat, label, items }) => (
+              <CategorySection
+                key={cat}
+                label={label}
+                count={items.length}
+                collapsed={!!collapsedCats[cat]}
+                onToggleCollapsed={() =>
+                  setCollapsedCats((prev) => ({ ...prev, [cat]: !prev[cat] }))
+                }
+              >
+                {items.map((p) => (
+                  <MarketCard
+                    key={p.key}
+                    item={p}
+                    busy={busyKey === p.busyId || devBusy === p.busyId}
                   />
                 ))}
-              </div>
-            ) : installedGroups.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border py-10 text-center space-y-3">
-                <Store className="size-6 mx-auto text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">
-                  {q
-                    ? `没有与「${searchQuery}」匹配的已安装插件`
-                    : "还没有已安装的插件"}
-                </p>
-                {!q && (
-                  <button
-                    type="button"
-                    onClick={() => setScope("public")}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors"
-                  >
-                    <Globe className="size-3.5" />
-                    去公开分类安装插件
-                  </button>
-                )}
-              </div>
-            ) : (
-              installedGroups.map(({ cat, items }) => (
-                <CategorySection key={cat} categoryKey={cat} count={items.length}>
-                  {items.map((p) => {
-                    const busy =
-                      busyKey === p.key.replace("external:", "") ||
-                      busyKey === p.key.replace("clawhub:", "");
-                    return (
-                      <div
-                        key={p.key}
-                        className="bg-card border-border rounded-lg border p-5 flex flex-col gap-3 transition-all duration-200 hover:border-border/80"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-3 min-w-0">
-                            <span className="text-2xl shrink-0 leading-none">{p.icon}</span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                {p.detailHref ? (
-                                  <Link
-                                    href={p.detailHref}
-                                    className="text-foreground font-semibold text-sm leading-tight truncate hover:text-brand transition-colors"
-                                  >
-                                    {p.name}
-                                  </Link>
-                                ) : p.kind === "clawhub" ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void openClawhubDetail(p.key.replace("clawhub:", ""))
-                                    }
-                                    className="text-foreground font-semibold text-sm leading-tight truncate hover:text-brand transition-colors text-left"
-                                    title="查看中文使用说明"
-                                  >
-                                    {p.name}
-                                  </button>
-                                ) : (
-                                  <span className="text-foreground font-semibold text-sm leading-tight truncate">
-                                    {p.name}
-                                  </span>
-                                )}
-                                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 border border-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success shrink-0">
-                                  <CheckCircle2 className="size-2.5" />
-                                  已安装
-                                </span>
-                                {p.kind === "community" && (
-                                  <span
-                                    className="inline-flex items-center gap-1 rounded-full bg-muted/50 border border-border/40 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shrink-0"
-                                    title={p.trust?.hint}
-                                  >
-                                    <AlertTriangle className="size-2.5" />
-                                    未验证
-                                  </span>
-                                )}
-                              </div>
-                              {p.kind === "clawhub" && (
-                                <span className="inline-flex items-center text-[10px] text-muted-foreground mt-0.5 font-mono truncate">
-                                  {p.key.replace("clawhub:", "")}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={p.onUninstall}
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
-                            >
-                              {busy ? (
-                                <RefreshCw className="size-3 animate-spin" />
-                              ) : (
-                                <Trash2 className="size-3" />
-                              )}
-                              卸载
-                            </button>
-                          </div>
-                        </div>
-                        <p className="text-muted-foreground text-xs leading-relaxed line-clamp-2">
-                          {p.description || "（暂无描述）"}
-                        </p>
-                        <div className="flex items-center gap-1.5 flex-wrap border-t border-border/50 pt-3">
-                          <span className="inline-flex items-center rounded-md bg-brand/5 border border-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand">
-                            {p.categoryZh}
-                          </span>
-                          {p.trigger && (
-                            <span
-                              className="inline-flex items-center rounded-md bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground truncate max-w-[75%]"
-                              title={`触发方式：${p.trigger}`}
-                            >
-                              {p.trigger}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </CategorySection>
-              ))
-            )}
-
-            <div className="flex items-center justify-center gap-2 rounded-lg border border-brand/20 bg-brand/5 py-3 text-xs text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-brand animate-pulse" />
-              已安装插件可在对话框「+」菜单的「插件」中随时勾选挂载，本轮对话即注入完整能力说明
-            </div>
+              </CategorySection>
+            ))}
           </div>
         )}
 
@@ -1765,7 +1400,7 @@ export default function PluginsPage() {
           />
         )}
 
-        {/* 二次确认弹窗 */}
+        {/* 二次确认弹窗（停用插件） */}
         {confirmModal && (
           <SharedConfirmModal
             open={true}

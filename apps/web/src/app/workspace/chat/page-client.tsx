@@ -51,7 +51,9 @@ import { fetchWithWorkspace } from "@/lib/api-client";
 import { formatAgentMentionLabel } from "@/lib/agent-taxonomy";
 // 代码框 HTML「眼睛」预览：右侧边栏预览真实网页效果（代码保留在对话框内）
 import { HtmlPreviewSidebar } from "@/components/common/html-preview-sidebar";
-// 深度研究报告 → 生成演示 PPT：预设/指令构建 + guizang-ppt 技能 id 解析
+// 深度研究触发词检测（普通聊天输入「深度研究 …」→ SSE 实时面板路径）
+import { detectSearchIntent } from "@/components/pages/new/search-detect";
+// 深度研究报告 → 生成演示 PPT：预设/指令构建（systemPrompt 含一次性成稿+预算纪律）
 import {
   createPptGenerateHandler,
   type PptGenerationRequest,
@@ -59,6 +61,13 @@ import {
 // 深度研究实时过程（SSE）消费
 import { useDeepResearchStream } from "@/hooks/use-deep-research-stream";
 import { buildDeepResearchReportMarkdown } from "@/lib/deep-research-report";
+// 2026-11-03 多话题工作区：每个话题独立 useChat 实例，后台话题持续流式直到完成
+import {
+  useChatTopicsStore,
+  ensureActiveTopicId,
+  type ChatTopic,
+} from "@/stores/chat-topics-store";
+import { X } from "lucide-react";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -123,6 +132,12 @@ function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
  * 新话题页面（超级入口）— PRD §10.2
  * —— 简约居中布局：输入框 + 双排快捷入口 | 右侧 AI 建议
  * —— 支持 ?load=conversationId 自动加载历史对话（从 /recent 跳转）
+ *
+ * 2026-11-03 多话题工作区改造：
+ * - 侧边栏【新对话】右侧【+】/ 页内【+】可随时新增话题框；
+ * - 每个话题持有独立 useChat 实例并常驻挂载（隐藏 ≠ 卸载），
+ *   后台话题的流式对话继续直到完成为止；
+ * - 点击标签随时切换话题查看进度；后台话题完成时打未读点提示。
  */
 export default function NewTopicPage() {
   return (
@@ -133,6 +148,114 @@ export default function NewTopicPage() {
 }
 
 function NewTopicPageInner() {
+  const topics = useChatTopicsStore((s) => s.topics);
+  const rawActiveId = useChatTopicsStore((s) => s.activeTopicId);
+  const setActiveTopic = useChatTopicsStore((s) => s.setActiveTopic);
+  const addTopic = useChatTopicsStore((s) => s.addTopic);
+  const removeTopic = useChatTopicsStore((s) => s.removeTopic);
+
+  // 兜底：激活 ID 失效（如刷新后 store 重建）时纠正到最后一个话题
+  const activeTopicId = ensureActiveTopicId(topics, rawActiveId);
+
+  const handleAddTopic = useCallback(() => {
+    addTopic();
+  }, [addTopic]);
+
+  return (
+    <PageTransition>
+      <div className="h-full flex flex-col min-h-0">
+        {/* 话题标签栏：多话题时展示；「+」随时新增话题框 */}
+        {topics.length > 1 && (
+          <div className="shrink-0 flex items-center gap-1.5 px-4 md:px-8 pt-2 overflow-x-auto">
+            {topics.map((topic) => (
+              <TopicTab
+                key={topic.id}
+                topic={topic}
+                active={topic.id === activeTopicId}
+                onActivate={() => setActiveTopic(topic.id)}
+                onClose={() => removeTopic(topic.id)}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={handleAddTopic}
+              title="新增话题（当前对话继续在后台运行）"
+              aria-label="新增话题"
+              className="shrink-0 flex items-center justify-center size-7 rounded-full border border-dashed border-border/70 text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* 话题视图层：所有话题常驻挂载，仅激活话题可见（display:none 保持后台流式不中断） */}
+        <div className="flex-1 min-h-0 relative">
+          {topics.map((topic) => (
+            <div
+              key={topic.id}
+              className={cn("absolute inset-0 flex flex-col", topic.id !== activeTopicId && "hidden")}
+            >
+              <ChatTopicView topicId={topic.id} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </PageTransition>
+  );
+}
+
+/** 单个话题标签：标题 + 状态点（生成中呼吸 / 后台完成未读）+ 关闭 */
+function TopicTab({
+  topic,
+  active,
+  onActivate,
+  onClose,
+}: {
+  topic: ChatTopic;
+  active: boolean;
+  onActivate: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="tab"
+      aria-selected={active}
+      tabIndex={0}
+      onClick={onActivate}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") onActivate();
+      }}
+      title={active ? topic.title : `查看进度：${topic.title}`}
+      className={cn(
+        "group/tab shrink-0 flex items-center gap-1.5 h-8 pl-3 pr-1.5 rounded-full text-xs cursor-pointer select-none transition-colors",
+        active
+          ? "bg-accent text-foreground font-medium"
+          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full shrink-0", topic.isStreaming ? "bg-primary animate-pulse" : topic.hasUnread ? "bg-emerald-500" : "bg-border")} />
+      <span className="max-w-32 truncate">{topic.title}</span>
+      <button
+        type="button"
+        aria-label={`关闭话题「${topic.title}」`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+        className="shrink-0 flex items-center justify-center size-4 rounded-full text-muted-foreground/60 opacity-0 group-hover/tab:opacity-100 hover:text-foreground hover:bg-background/80 transition-all"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 单话题视图：旧 NewTopicPageInner 主体，改造为多话题实例。
+ * - topicId 隔离输入框内容与流式状态上报；
+ * - 组件由父级保持挂载（隐藏时 display:none），SSE 流不中断。
+ */
+function ChatTopicView({ topicId }: { topicId: string }) {
   const router = useRouter();
   const [username, setUsername] = useState("管理员");
 
@@ -154,6 +277,7 @@ function NewTopicPageInner() {
 
   const {
     messages,
+    setMessages,
     isStreaming,
     streamingContent,
     streamingReasoning,
@@ -169,7 +293,113 @@ function NewTopicPageInner() {
     appendExternalMessages,
     revealMessage,
     ensureConversation,
-  } = useChat();
+  } = useChat({
+    // 2026-11-03 服务端任务持久化：服务端为每次对话注册后台运行（X-Bg-Run-Id）。
+    // 话题切路由卸载后，重进时凭该 ID 轮询 /api/chat/background 恢复进度。
+    onBackgroundRunId: useCallback(
+      (runId: string) => {
+        useChatTopicsStore.getState().setTopicBackgroundRunId(topicId, runId);
+      },
+      [topicId],
+    ),
+  });
+
+  // ── 2026-11-03 跨路由后台进度恢复 ─────────────────────────────
+  // 话题组件因切路由卸载后，服务端后台运行继续生成直到完成。
+  // 重新挂载时若本地无消息且该话题有后台运行：轮询 /api/chat/background，
+  // running 时实时渲染部分内容；终态后从数据库加载完整对话（含 trace）。
+  const topicBackgroundRunId = useChatTopicsStore(
+    (s) => s.topics.find((t) => t.id === topicId)?.backgroundRunId ?? null,
+  );
+  const bgRestoreRunIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!topicBackgroundRunId) return;
+    if (messages.length > 0) return; // 本地已有内容（前台从未中断），无需恢复
+    if (bgRestoreRunIdRef.current === topicBackgroundRunId) return; // 已在恢复中
+    bgRestoreRunIdRef.current = topicBackgroundRunId;
+
+    let stopped = false;
+    const bgUserMsgId = `bg-user-${topicBackgroundRunId}`;
+    const bgAssistantMsgId = `bg-assistant-${topicBackgroundRunId}`;
+
+    const upsertLive = (userContent: string, assistantContent: string) => {
+      setMessages((prev) => {
+        let next = prev;
+        if (!next.some((m) => m.id === bgUserMsgId) && userContent) {
+          next = [
+            ...next,
+            { id: bgUserMsgId, role: "user", content: userContent, timestamp: new Date() },
+          ];
+        }
+        const existing = next.find((m) => m.id === bgAssistantMsgId);
+        if (existing) {
+          if (existing.content !== assistantContent) {
+            next = next.map((m) =>
+              m.id === bgAssistantMsgId ? { ...m, content: assistantContent } : m,
+            );
+          }
+        } else {
+          next = [
+            ...next,
+            {
+              id: bgAssistantMsgId,
+              role: "assistant",
+              content: assistantContent,
+              timestamp: new Date(),
+            },
+          ];
+        }
+        return next;
+      });
+    };
+
+    void (async () => {
+      while (!stopped) {
+        try {
+          const res = await fetch(
+            `/api/chat/background?runId=${encodeURIComponent(topicBackgroundRunId)}`,
+          );
+          if (!res.ok) return; // 运行已过期/无权限：放弃恢复（不影响手动对话）
+          const json = (await res.json()) as {
+            data?: {
+              run?: {
+                status: "running" | "done" | "error" | "stopped";
+                content: string;
+                userContent: string;
+                conversationId: string | null;
+              };
+            };
+          };
+          const run = json?.data?.run;
+          if (!run) return;
+          useChatTopicsStore.getState().setTopicStreaming(topicId, run.status === "running");
+
+          if (run.status === "running") {
+            upsertLive(run.userContent, run.content || "…");
+            await new Promise((r) => setTimeout(r, 2000));
+            continue;
+          }
+
+          // 终态：优先从数据库加载完整对话（服务端已落库）
+          if (run.status === "done" && run.conversationId) {
+            await loadConversation(run.conversationId);
+          } else if (run.content || run.userContent) {
+            upsertLive(run.userContent, run.content || "（后台任务未产出内容）");
+          }
+          break;
+        } catch {
+          return; // 网络异常：放弃本轮恢复
+        }
+      }
+    })();
+
+    return () => {
+      stopped = true;
+    };
+    // 注意：不依赖 messages.length —— upsertLive 写入消息会触发 effect 重跑，
+    // 其 cleanup 会误杀轮询循环；重启守卫由 bgRestoreRunIdRef 承担。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topicBackgroundRunId, setMessages, loadConversation, topicId]);
 
   // 动态浏览器入口 hook（独立调用 openLiveSession + openViewer，不依赖搜索流程）
   const { handleOpenLiveBrowser } = useOpenLiveBrowser("chat");
@@ -238,7 +468,12 @@ function NewTopicPageInner() {
   // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
   // 避免 useCallback 之间的顺序依赖（双路径修复）。
   const handleUpgradeToDeepResearchRef = useRef<
-    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+    (
+      query: string,
+      taskId?: string | null,
+      selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => void
   >(() => {});
 
   // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
@@ -257,7 +492,17 @@ function NewTopicPageInner() {
     live: deepResearchLive,
     start: startResearchStream,
     cancel: cancelResearchStream,
+    reattach: reattachResearchStream,
   } = useDeepResearchStream();
+
+  // 2026-11-03 新对话闭环修复：研究若在用户跳离页面期间完成（报告暂存在单例
+  // pendingResult），重新挂载时立即补投递到当前会话；进行中则重绑投递出口。
+  useEffect(() => {
+    reattachResearchStream((result) => {
+      void addAssistantMessage(buildDeepResearchReportMarkdown(result.topic, result));
+    });
+    // addAssistantMessage 变化时重绑出口即可；pendingResult 只投递一次（reattach 内清空）
+  }, [reattachResearchStream, addAssistantMessage]);
   const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!workflowContextCard) return;
@@ -277,13 +522,25 @@ function NewTopicPageInner() {
     };
   }, [workflowContextCard]);
 
-  // 从 Zustand ui-store 读取/写入输入态（PRD §10.2 要求）
-  const input = useUiStore((s) => s.newTopicInput);
-  const setInput = useUiStore((s) => s.setNewTopicInput);
+  // 2026-11-03 多话题改造：输入态按话题隔离（存 chat-topics-store），
+  // 替代原共享的 ui-store.newTopicInput —— 各话题输入互不干扰。
+  const input = useChatTopicsStore((s) => s.inputs[topicId] ?? "");
+  const setTopicInput = useChatTopicsStore((s) => s.setTopicInput);
+  const clearTopicInput = useChatTopicsStore((s) => s.clearTopicInput);
+  const setTopicStreaming = useChatTopicsStore((s) => s.setTopicStreaming);
+  const setTopicTitleIfDefault = useChatTopicsStore((s) => s.setTopicTitleIfDefault);
+  const setInput = useCallback(
+    (value: string | ((prev: string) => string)) => setTopicInput(topicId, value),
+    [topicId, setTopicInput],
+  );
   const pendingSystemPrompt = useUiStore((s) => s.newTopicPendingSystemPrompt);
   const setPendingSystemPrompt = useUiStore((s) => s.setNewTopicPendingSystemPrompt);
-  const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
   const storeSetModelId = useUiStore((s) => s.setNewTopicModelId);
+
+  // 向话题标签上报流式状态：后台话题完成时由 store 打未读点（可点击查看进度）
+  useEffect(() => {
+    setTopicStreaming(topicId, combinedIsStreaming);
+  }, [topicId, combinedIsStreaming, setTopicStreaming]);
 
   // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
   const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
@@ -501,7 +758,8 @@ function NewTopicPageInner() {
   );
 
   const handleSwarmSubmit = useCallback(async (topic: string, preferredAgentId?: string | null) => {
-    clearNewTopicInput();
+    clearTopicInput(topicId);
+    setTopicTitleIfDefault(topicId, topic);
     try {
       const conversationId = await ensureConversation(topic);
       await addUserMessage(topic);
@@ -523,7 +781,7 @@ function NewTopicPageInner() {
     } catch (err) {
       toast.error("多智能体协作启动失败，已回退普通对话，可直接重试", { description: err instanceof Error ? err.message : String(err) });
     }
-  }, [ensureConversation, addUserMessage, clearNewTopicInput]);
+  }, [ensureConversation, addUserMessage, clearTopicInput, topicId, setTopicTitleIfDefault]);
 
   const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[], pluginSkillIds?: string[], selectedSkillIds?: string[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
@@ -549,6 +807,24 @@ function NewTopicPageInner() {
         }
       }
     } catch { /* 自动判断失败按普通对话处理 */ }
+
+    // 2026-11-03：普通模式下输入「深度研究 …」触发词 → 直接路由到 SSE 深研实时面板。
+    // 此前该路径只在联网搜索模式切换到 deep_research 时启用；普通聊天输入会被服务端
+    // intent 命中 research.deliverable 派发 OpenClaw mock 证据的编排器（report.compose
+    // JSON 截断 → run failed），而前端还误显示「任务完成」，用户永远等不到报告。
+    // 深研 SSE 路径（research-service）为真实搜索引擎 + 实时进度，已真机验证可用。
+    const searchIntent = detectSearchIntent(trimmedInput);
+    if (searchIntent.kind === "deep_research") {
+      stopStreaming();
+      useLiveBrowserViewerStore.getState().closeViewer();
+      handleUpgradeToDeepResearchRef.current(
+        searchIntent.query || trimmedInput,
+      );
+      clearTopicInput(topicId);
+      setTopicTitleIfDefault(topicId, trimmedInput);
+      setWorkflowContextCard(null);
+      return;
+    }
     const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
@@ -699,11 +975,13 @@ function NewTopicPageInner() {
     // 技能挂载：/api/skills/list 的 Skill.id 与插件 skillId 同属 skill 表，合并传递以便后端注入 SKILL.md
     const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])];
     sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url), mergedSkillIds.length > 0 ? mergedSkillIds : undefined, selectedConnectorIds && selectedConnectorIds.length > 0 ? selectedConnectorIds : undefined);
-    clearNewTopicInput();
+    clearTopicInput(topicId);
+    // 首条消息自动命名话题标签（仅默认标题时生效）
+    setTopicTitleIfDefault(topicId, trimmedInput);
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode, handleSwarmSubmit]);
+  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearTopicInput, topicId, setTopicTitleIfDefault, activeAgentId, deepMode, handleSwarmSubmit]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -714,7 +992,13 @@ function NewTopicPageInner() {
    * - traceId 前端生成，保证审计双向追溯
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
+    async (
+      finalPrompt: string,
+      searchMode: SearchModeValue,
+      selectedConnectorIds?: string[],
+      pluginSkillIds?: string[],
+      selectedSkillIds?: string[],
+    ) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
 
       // 2026-09-06 退役说明：Gemini 双栏 studio（openWith）已下线，
@@ -723,8 +1007,18 @@ function NewTopicPageInner() {
         stopStreaming();
         // 互斥：右栏同时只能开一个面板，深度研究优先时关闭动态浏览器右栏
         useLiveBrowserViewerStore.getState().closeViewer();
-        handleUpgradeToDeepResearchRef.current(finalPrompt);
-        clearNewTopicInput();
+        // 2026-11-03：挂载技能随深研透传（插件 + 工作空间技能），此前此路径完全丢弃技能勾选
+        const mergedSkillIds = [...(pluginSkillIds ?? []), ...(selectedSkillIds ?? [])]
+          .map((s) => s.trim())
+          .filter(Boolean);
+        handleUpgradeToDeepResearchRef.current(
+          finalPrompt,
+          undefined,
+          undefined,
+          mergedSkillIds.length > 0 ? mergedSkillIds : undefined,
+        );
+        clearTopicInput(topicId);
+        setTopicTitleIfDefault(topicId, finalPrompt);
         setWorkflowContextCard(null);
         return;
       }
@@ -760,7 +1054,8 @@ function NewTopicPageInner() {
       });
 
       if (result.ok) {
-        clearNewTopicInput();
+        clearTopicInput(topicId);
+        setTopicTitleIfDefault(topicId, finalPrompt);
         setWorkflowContextCard(null);
       }
     },
@@ -769,7 +1064,9 @@ function NewTopicPageInner() {
       getApiModelId,
       sendMessage,
       pendingSystemPrompt,
-      clearNewTopicInput,
+      clearTopicInput,
+      topicId,
+      setTopicTitleIfDefault,
       router,
       activeAgentId,
       deepMode,
@@ -787,7 +1084,12 @@ function NewTopicPageInner() {
    * 断线自愈：EventSource 自动重连携带 Last-Event-ID，Python 注册表续传不重跑。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
+    (
+      query: string,
+      _taskId?: string | null,
+      _selectedConnectorIds?: string[],
+      skillIds?: string[],
+    ) => {
       if (!query.trim() || combinedIsStreaming) return;
       // 仅持久化用户输入；实时过程由 DeepResearchLiveCard 呈现，报告在 aggregator_done 时推入
       void addUserMessage(query);
@@ -795,7 +1097,7 @@ function NewTopicPageInner() {
         const fullReport = buildDeepResearchReportMarkdown(query, result);
         // 不传 userContent（user 气泡已在进度消息时推送过）
         void addAssistantMessage(fullReport);
-      });
+      }, skillIds);
     },
     [combinedIsStreaming, getApiModelId, addUserMessage, addAssistantMessage, startResearchStream],
   );
@@ -879,8 +1181,9 @@ function NewTopicPageInner() {
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
     sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined);
-    clearNewTopicInput();
-  }, [confirmationDialog, sendMessage, clearNewTopicInput, activeAgentId]);
+    clearTopicInput(topicId);
+    setTopicTitleIfDefault(topicId, pendingInput);
+  }, [confirmationDialog, sendMessage, clearTopicInput, topicId, setTopicTitleIfDefault, activeAgentId]);
 
   // ═══════════════════════════════════════════════════════════════
   // [Hermes] 工作流聊天桥接：从 URL 参数 ?workflowRunId=&intent=
@@ -1021,10 +1324,11 @@ function NewTopicPageInner() {
               <StatusHint automationLevel={automationLevel} />
             </div>
 
-            {/* 右侧：有对话消息时显示新对话按钮 */}
+            {/* 右侧：有对话消息时显示新对话按钮 —— 2026-11-03 起语义为「新增话题框」：
+                当前对话保留在原话题标签中继续运行，不被清空打断 */}
             {hasMessages && (
               <Button onClick={() => {
-                clearMessages();
+                useChatTopicsStore.getState().addTopic();
               }} variant="outline" size="sm" className="gap-1.5 rounded-full">
                 <Plus className="size-3.5" />
                 新对话

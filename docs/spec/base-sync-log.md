@@ -400,3 +400,26 @@
 - 边界: DB 行保留——chat-capability-service / channel-bridge / connector-registry 等运行时按 id/registryType 消费不受影响；/api/connectors（绑定面）不过滤（Agent 绑定内部通道仍可见）
 - 验证: tsc 0；connectors + chat-capability 套件 183/183；实测控制台 22 行/11 模板均不含 Edge 内部面
 - 回滚: revert 本提交（config.internal 过滤为纯展示层）
+
+## Sync 2026-11-03 · 对话框 PPT 插件挂载修复 + 知识中心「我的产物」个人资产库（方向：生产 → ORRIX 待回迁）
+
+- 类别: A-共通核（用户验收反馈：对话框配置 PPT 插件无法生成 PPT 文档；输出文档需沉淀个人资产库）
+- 根因: ① dev bypass 会话（DEV_BYPASS_AUTH=true）在无 `x-workspace-id` 时盲取「DB 首个 workspace（createdAt asc）」= `ws-diag-eval`（诊断工作空间，0 技能 0 插件），而 PPT 插件 `dev-pptx-deck` 装于 `ws-admin` → 插件菜单恒空态，无法挂载；② `add-menu-popover` / `command-box` 的 `/api/plugins/external` 用裸 fetch 不带工作空间头（与技能列表 `fetchWithWorkspace` 不一致），登录态下也可能解析错工作空间；③ 平台仅有 HTML 代码块输出契约，无产物落库与知识中心展示（上游缺口）
+- 改动: ① `apps/web/src/app/workspace/layout.tsx` + `lib/workspace.ts`：bypass 回退优先取 `DEV_BYPASS_WORKSPACE_ID`（存在性校验），否则保持首个 workspace 回退；`.env.local` 置 `DEV_BYPASS_WORKSPACE_ID=ws-admin`；② 两处插件列表请求改 `fetchWithWorkspace`；③ Schema Additive-only 新增 `DeliverableArtifact`（`prisma/migrations/20261103100000_deliverable_artifact`，deliverable_artifacts 表，不动既有表）；④ 新增 `lib/server/deliverable-service.ts`（assistant 回复中完整 HTML 文档围栏抽取，幂等 messageId 判重，fail-safe 不阻断消息主链路），挂接 `/api/conversations/[id]/messages` 与 `/api/conversations`（import）两条落库链；⑤ 新增 `GET /api/deliverables`（withRBAC VIEWER，kind/id/withContent/limit）；⑥ 知识中心 `/knowledge-hub` 新增首个 Tab「我的产物」（`_components/deliverables-view.tsx`：列表/类型筛选/来源溯源/预览 blob 新标签/下载 .html）
+- 边界: 仅 apps/web + prisma schema（生产库表新增），无 packages/* 底座改动；产物抽取只认 `<!DOCTYPE|<html` 完整文档围栏，普通代码块不误存；登录态知识中心 `/knowledge-hub` 仍走真实认证（bypass 仅覆盖 /workspace/*，与现状一致）
+- 验证: vitest 33/33（deliverable-service 8 新增 + workspace-sc1 13 + respond 12）；tsc 0 错；E2E 实测：bypass 插件菜单 installedCount 0→9 → 勾选 PPTX 插件生成 3 页演示文稿 → deliverable_artifacts 自动落库（kind=ppt，标题从 h1 提取）→ 知识中心「我的产物」卡片展示（共 1 件 · PPT 1）→ blob 预览新标签 3 section 正常渲染
+- 回滚: revert 单提交；`deliverable_artifacts` 表可保留（纯新增，无读写依赖方时无害）
+
+### 追记（同日）：「我的产物」下载改为原生 .pptx（用户验收反馈：下载不应是 .html 应是 .pptx）
+
+- 改动: ① 新增 `apps/web/src/lib/server/html-to-pptx.ts`（jsdom 解析 HTML deck + pptxgenjs 生成 16:9 PPTX：section > .slide/[class*=slide]/[class*=page-] > 整篇降级 三级分页；标题取首个 h1/h2/h3，要点取 p/li/blockquote/h4-h6/td/th（去重 ≤12 条、单条 ≤300 字），data:image URI 内嵌，页脚页码，空内容兜底单页）；② 新增 `GET /api/deliverables/download`（withRBAC VIEWER，?id=&format=pptx|html，workspaceId 隔离，Content-Disposition 双 filename（ASCII 兜底 + RFC5987 UTF-8），PPTX MIME，no-store）；③ `deliverables-view.tsx` 下载按钮改拉 pptx 二进制（blob → `${title}.pptx`），预览仍走 HTML
+- 依赖: `pptxgenjs` 新增（`pnpm -F @hermesclaw/web add pptxgenjs`，仅 apps/web）
+- 边界: 仅 apps/web，无 Schema/packages 变更；转换 fail-safe，下载失败前端 toast 不阻断
+- 验证: 新增 `html-to-pptx.test.ts` 5 用例（vitest 13/13）；E2E API 实测下载 62,514 字节、PK 魔数、PPTX MIME、zip 内 `ppt/slides/slide1-3.xml` 3 页、中文标题完整；UI E2E 实测知识中心「我的产物」点击「下载 .pptx」请求正确发出无报错；tsc 0 错
+- 回滚: revert 单提交；移除 pptxgenjs 依赖
+
+### 追记（同日其二）：PPTX 下载升级为乔布斯风深色科技感统一版式（用户验收反馈：纯文字不对，应图文并茂风格统一，参考 @zhj7860/ppt skill）
+
+- 改动: 重写 `apps/web/src/lib/server/html-to-pptx.ts` V2——对齐 openclaw `@zhj7860/ppt`（ppt-generator）设计语言：统一深色底 #0A0A0A + 蓝/紫/青大椭圆高透明光斑装饰（每页 2~3 个）、白色粗黑标题 + 灰 #9CA3AF 正文 + #3B82F6 品牌点缀、Microsoft YaHei 统一字体（pptx.theme）、页脚 deck 标题 + 页码；页面类型版式对齐其 slide-types 八型（封面/冲击/金句/步骤/数据/对比/列表/结尾 + 内容页兜底），类型来源 class 显式标注优先、其次内容启发式（blockquote→金句、独立数字 token→数据页、编号标题→步骤、≥3 要点→列表等）；图文并茂：data URI 直接内嵌、http(s) 图片服务端下载（8s 超时/仅 image/* /≤8MB/fail-soft 跳过），内容页图右文左或大图居中
+- 验证: html-to-pptx 单测 7/7（新增 data URI 内嵌体积对比 + http 不可达 fail-soft 2 例）；tsc 0 错；E2E 实测真实产物下载 74,919 字节，解包确认 slide1 封面（0A0A0A 深底 + ellipse 光斑 + 3B82F6 + YaHei）、slide2 列表页（品牌色 • 要点 + 亮灰正文）
+- 回滚: revert 单提交（V1 纯文字版）

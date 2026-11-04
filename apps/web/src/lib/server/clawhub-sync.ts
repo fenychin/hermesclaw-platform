@@ -26,7 +26,9 @@
  */
 import * as fs from "node:fs/promises"
 import * as os from "node:os"
+import * as path from "node:path"
 import { prisma } from "@/lib/prisma"
+import { applyClawhubPromptPatches } from "@/lib/server/clawhub-prompt-patches"
 import { logger } from "@/lib/logger"
 import {
   createGatewayClient,
@@ -45,8 +47,84 @@ export const CLAWHUB_CATEGORY_PREFIX = "clawhub:"
  */
 export const CLAWHUB_BUNDLED_CATEGORY = `${CLAWHUB_CATEGORY_PREFIX}bundled`
 
-/** 与 install 路由一致的技能名安全约束 */
-const SAFE_SKILL_NAME_RE = /^[a-zA-Z0-9一-鿿_-]{1,64}$/
+/**
+ * 与 install 路由一致的技能名安全约束（2026-11-02 放宽）。
+ *
+ * 上游存在 `Self-Improving + Proactive Agent` 这类带空格与 `+` 的合法技能名，
+ * 旧口径会让它在安装/卸载链路直接失败（市场可见、装不上）。
+ * 现口径：首字符必须字母/数字/CJK（禁前导 `-`/空格，防参数注入与路径穿越），
+ * 后续允许字母/数字/CJK/下划线/连字符/空格/加号，总长 1-64。
+ */
+const SAFE_SKILL_NAME_RE = /^[a-zA-Z0-9一-鿿][a-zA-Z0-9一-鿿 _+-]{0,63}$/
+
+/** 参考文件注入上限（文件数 / 单文件字符数 / 总字符数），防止注入体无界膨胀 */
+const MAX_REFERENCE_FILES = 12
+const MAX_REFERENCE_FILE_CHARS = 16_000
+const MAX_REFERENCE_TOTAL_CHARS = 48_000
+
+/**
+ * 把技能目录内被 SKILL.md 引用的兄弟资源文件并入注入体。
+ *
+ * 背景（2026-11-02 插件数据链审查）：ClawHub 上游技能（tdd / teach / triage /
+ * domain-modeling / codebase-design / prototype / setup-matt-pocock-skills /
+ * self-improving / ppt-generator …）把格式模板、细则、渲染模板放在同目录的
+ * 兄弟文件里（`.md` / `.html` / `.json` / `.yaml`），仅在 SKILL.md 正文提到
+ * 文件名。旧安装链路只落 SKILL.md 全文，对话 `load_skill` 与斜杠命令注入后
+ * 模型读不到这些文件 —— 技能「有形无实」。
+ *
+ * 这里在安装时读取技能目录内**真实存在**且被引用的文件，以
+ * `## 参考文件（随插件一并注入）` 段落追加到 SKILL.md，使 DB 里的
+ * `skillMdContent` 自包含（不依赖运行时磁盘路径即可在任意会话使用）。
+ *
+ * 安全与体积约束：
+ *   - 只读 SKILL.md 中提到过的相对路径（不递归解析被追加文件）
+ *   - 拒绝绝对路径与含 `..` 的路径；解析后必须仍位于技能目录内（防穿越）
+ *   - 文件数 ≤ 12、单文件 ≤ 16k 字符、合计 ≤ 48k 字符
+ */
+async function appendReferenceFiles(
+  skillMdContent: string,
+  skillDir: string
+): Promise<string> {
+  const refs = new Set<string>()
+  for (const m of skillMdContent.matchAll(
+    /([A-Za-z0-9][A-Za-z0-9._\-/]{0,120}\.(?:md|html|json|yaml|yml))\b/gi
+  )) {
+    const file = m[1]
+    if (file.toLowerCase() === "skill.md") continue
+    if (file.startsWith("/") || file.includes("..")) continue
+    refs.add(file)
+  }
+  if (refs.size === 0) return skillMdContent
+
+  const rootDir = path.resolve(skillDir)
+  let total = 0
+  const parts: string[] = []
+  for (const file of refs) {
+    if (parts.length >= MAX_REFERENCE_FILES) break
+    const fullPath = path.resolve(rootDir, file)
+    // 防路径穿越：解析后必须仍在技能目录内
+    if (fullPath !== rootDir && !fullPath.startsWith(rootDir + path.sep)) continue
+    try {
+      const stat = await fs.stat(fullPath)
+      if (!stat.isFile() || stat.size > MAX_REFERENCE_FILE_CHARS * 4) continue
+      const body = (await fs.readFile(fullPath, "utf-8")).trim()
+      if (!body || body.length > MAX_REFERENCE_FILE_CHARS) continue
+      if (total + body.length > MAX_REFERENCE_TOTAL_CHARS) continue
+      total += body.length
+      parts.push(`### ${file}\n\n${body}`)
+    } catch {
+      // 文件不存在 / 不可读 → 跳过（引用可能只是文档中的举例或 URL 片段）
+    }
+  }
+  if (parts.length === 0) return skillMdContent
+
+  return (
+    `${skillMdContent.trimEnd()}\n\n` +
+    `## 参考文件（随插件一并注入）\n\n` +
+    `以下文件与 SKILL.md 同属本插件目录，已随安装并入本技能说明，可直接按路径引用：\n\n` +
+    `${parts.join("\n\n")}\n`
+  )
+}
 
 /** upsert 行为选项 */
 interface UpsertOptions {
@@ -89,6 +167,13 @@ async function upsertClawhubSkill(
         const info = await gateway.showSkill(name)
         if (info.filePath) {
           skillMdContent = await fs.readFile(info.filePath, "utf-8")
+          // 平台工具适配补丁（如 web_fetch → navigate + extract_text）
+          skillMdContent = applyClawhubPromptPatches(name, skillMdContent)
+          // 同目录被引用的兄弟资源一并并入（见 appendReferenceFiles）
+          skillMdContent = await appendReferenceFiles(
+            skillMdContent,
+            path.dirname(info.filePath)
+          )
         }
       } catch (infoErr) {
         logger.warn(
@@ -352,12 +437,15 @@ export async function installClawhubSkillFromRepo(
   }
 
   // 物化：DB 名统一用仓库 slug（overrides.name），全文直读落盘文件（overrides.skillMdContent）
+  // 平台工具适配补丁 + 同目录被引用资源并入（见 applyClawhubPromptPatches / appendReferenceFiles）
+  const patchedSkillMdContent = applyClawhubPromptPatches(slug, skillMdContent)
+  const fullSkillMdContent = await appendReferenceFiles(patchedSkillMdContent, skillDir)
   const outcome = await upsertClawhubSkill(
     workspaceId,
     gw,
     meta,
     { reviveInactive: true },
-    { name: slug, skillMdContent }
+    { name: slug, skillMdContent: fullSkillMdContent }
   )
   if (outcome.outcome === "failed") {
     return { outcome: "failed", name: slug, error: outcome.error }

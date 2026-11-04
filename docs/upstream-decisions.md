@@ -1161,3 +1161,23 @@
 - **退出条件**：若未来引入远端插件注册表（如 ClawHub 官方 dev 通道），本地契约应映射为其子集后迁移；每 6 个月 review。
 - **决策人**：Workspace 管理员（2026-11-01 验收会话授权）
 - **决策跟踪**：端到端实测五环节全通（脚手架生成 term-quickref 自检通过 → 校验 → 安装 → 对话挂载 SKILL.md 融合生效 → 0.1.0→0.2.0 可更新角标+更新+DB 版本验证 → 卸载软删回归）；审计五条全链（scaffold/install×2/update/uninstall）；tsc 0 错误；回归 83 用例全绿（chat-capability 33 + chat-swarm 16 + batch-bindings 6 + clawhub-sync-install 28）。
+
+## #038 | 2026-11-02 | 技能创建器（anthropics skill-creator 方法论适配 + dev 市场分类分组陈列）
+
+- **触发需求**：用户要求在 /plugins 页面新增实用工具「技能创建器」（创建、编辑和验证可复用的 ORRIX 技能，参照 anthropics/skills 仓库 skills/skill-creator），并将「插件创建器」与「技能创建器」归入实用工具类别。
+- **上游版本**：anthropics/skills skill-creator（main 分支 skills/skill-creator，SKILL.md 方法论参照物，非代码上游）；ZCode skill-creator 0.1.0（同源衍生，结构参照）。
+- **审查结论**：UIRR 层 2/5 命中 #037 本地 dev 市场扩展点（`plugins-dev/<id>/` 目录契约 + `dev-marketplace.ts` 列表/校验/安装/更新/卸载全链路 + `/plugins` 页分区），技能创建器以 dev 插件形态落地，零新运行时；上游 skill-creator 的 evals 基准/子代理评分/Python 打包脚本面向 Claude Code 运行时，与 ORRIX 技能创作链路（dev-marketplace API）不兼容，仅适配其方法论（捕获意图→撰写→试用→迭代闭环、描述触发优化、渐进披露、正文瘦身、祈使句+解释为什么）为 ORRIX SKILL.md 内容，故不引入上游代码。
+- **兜底方案**：🆕 ① 新增 `plugins-dev/skill-creator/`（plugin.json + SKILL.md，实用工具 v0.1.0，与插件创建器同走 scaffold/validate/install 链路）；② `/plugins` 页 dev 市场分区改为按清单 category 分组渲染（复用 `CategorySection`，六大分类键或自由中文标签均可落位），插件创建器/技能创建器/外贸术语速查按各自 category 归入「实用工具」。
+- **退出条件**：若上游 skill-creator 的量化评估闭环（evals/基准工具）未来以运行时无关形态发布，可评估引入其评估环节；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-02 会话授权）
+- **决策跟踪**：validateDevPlugin 校验通过（frontmatter name=清单 id、version 一致）；tsc 0 错误；页面「实用工具」分组渲染验证。
+
+## #039 | 2026-11-02 | 公开货架 PPT 主入口（anthropics skills/pptx 方法论适配，pptx-deck）
+
+- **触发需求**：用户确认「不为本地工作区技能开公开货架例外（origin=repo 只留个人库，属个人爱好）」，改为在公开货架正式上线一个官方 PPT 插件，参考 anthropics/skills 仓库 skills/pptx 开发。
+- **上游版本**：anthropics/skills `skills/pptx/SKILL.md`（main 分支，2026-11-02 拉取，约 20.8KB，含 scripts/ 与 pptxgenjs / markitdown / LibreOffice 工具链，非代码上游）。
+- **审查结论**：UIRR 层 2 命中 #037 本地 dev 市场扩展点（`plugins-dev/<id>/` + dev-marketplace 列表/校验/安装链路 + `/plugins` 公开货架分区），零新运行时、零后端改动；上游强依赖 Node（pptxgenjs）、Python（markitdown/python-pptx/validate）与 LibreOffice（soffice）脚本，ORRIX 对话沙箱不执行 Node/Python，故只适配其方法论与规则资产：10 套主题配色、字体/字号/间距规范、版式多样性、AI 味禁止清单、pptxgenjs 关键踩坑（layout/hex/bullet/chart/notes/shadow/margin）、交付前 QA 清单。
+- **兜底方案**：🆕 ① 新增 `plugins-dev/pptx-deck/`（plugin.json：办公应用 / 🖥️ / v0.1.0 + SKILL.md，frontmatter name=pptx-deck，与清单 version 同步）；② 交付形态平台适配为「单个 HTML 横向翻页预览（沙箱可直接渲染验收）+ 同版式单文件 `deck.js`（pptxgenjs，用户本机一条命令产可编辑 .pptx）」，不伪造下载链接、不声称平台内已生成二进制文件；③ 新增契约测试 `dev-marketplace-pptx-deck.test.ts`（清单字段、SKILL.md 校验、图标唯一、Anthropic 规则与平台适配关键词）。
+- **退出条件**：若平台引入 Node 执行沙箱或服务端 pptx 渲染（可服务端直接产出 .pptx），把 `deck.js` 环节迁移为后端生成能力，本插件收敛为设计与 QA 层；每 6 个月 review。
+- **决策人**：Workspace 管理员（2026-11-02 会话授权）
+- **决策跟踪**：`validateDevPlugin("pptx-deck")` → valid=true / errors=[] / warnings=[]；`GET /api/plugins/dev-marketplace` → skillMdValid=true、category=办公应用、icon=🖥️；契约测试 4 例通过；图标全市场 34/34 唯一（无 🧩 回退）；tsc 0 错误。

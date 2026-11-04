@@ -33,13 +33,29 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     // 此前注入字面量 "__dev_bypass__" 会被前端 store 原样写入 x-workspace-id，
     // 导致 conversation.create 等写操作因外键违反抛 500（Workspace 表无此行）。
     // DB 不可用时保持占位符渲染页面，错误在 API 层以 UnauthorizedError 明确暴露。
+    //
+    // 2026-11-03 PPT 插件挂载修复：不再盲取「DB 第一个 workspace（createdAt asc）」。
+    // 该回退在诊断/压测工作空间（如 ws-diag-eval，0 技能 0 插件）早于业务工作空间
+    // 创建时会解析到空工作空间，导致插件菜单恒为空态（无法挂载 PPT 插件）。
+    // 优先取 DEV_BYPASS_WORKSPACE_ID（.env.local 指定业务工作空间），仅当其
+    // 在 DB 中真实存在才采用；否则保持旧回退（首个 workspace）。
     let devWorkspaceId = "__dev_bypass__";
     try {
-      const firstWs = await prisma.workspace.findFirst({
-        select: { id: true },
-        orderBy: { createdAt: "asc" },
-      });
-      if (firstWs?.id) devWorkspaceId = firstWs.id;
+      const bypassTarget = process.env.DEV_BYPASS_WORKSPACE_ID?.trim();
+      if (bypassTarget) {
+        const exists = await prisma.workspace.findFirst({
+          where: { id: bypassTarget },
+          select: { id: true },
+        });
+        if (exists?.id) devWorkspaceId = exists.id;
+      }
+      if (devWorkspaceId === "__dev_bypass__") {
+        const firstWs = await prisma.workspace.findFirst({
+          select: { id: true },
+          orderBy: { createdAt: "asc" },
+        });
+        if (firstWs?.id) devWorkspaceId = firstWs.id;
+      }
     } catch {
       // 忽略 DB 异常，保底渲染（与原行为一致）
     }

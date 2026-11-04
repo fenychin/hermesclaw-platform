@@ -3,6 +3,7 @@ import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { ChatMessageSchema, validateBody } from "@/lib/server/validators";
 import { buildWorkspaceContext } from "@/lib/workspace";
 import { handleChatPost } from "@/lib/server/chat/chat-route-service";
+import { stopBackgroundChatRun } from "@/lib/server/background-chat-store";
 
 export const runtime = "nodejs";
 
@@ -43,6 +44,11 @@ export async function POST(req: NextRequest) {
   if (body instanceof Response) return body;
 
   const ctx = await buildWorkspaceContext(req);
+  // 2026-11-03 重连去重：SSE 断流重发时客户端带上旧 runId，先停掉旧后台运行
+  //（旧流与新流是同一问题的重复生成，避免双份计费）
+  const prevBgRunId = req.headers.get("x-prev-bg-run-id");
+  if (prevBgRunId) stopBackgroundChatRun(prevBgRunId);
   // req.signal：客户端断开/点停止时中止上游 LLM 流与工具循环（停止计费）
-  return handleChatPost(body, ctx, { signal: req.signal });
+  // 2026-11-03 后台持久化模式：signal 仅表示「响应通道断开」，后台生成继续
+  return handleChatPost(body, ctx, { signal: req.signal, request: req });
 }

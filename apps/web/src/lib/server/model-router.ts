@@ -29,9 +29,39 @@ import {
   DEFAULT_DEEPSEEK_MODEL,
   DEFAULT_MINIMAX_MODEL,
   DEFAULT_ZAI_MODEL,
+  ZAI_STANDARD_MODEL,
   DEFAULT_MOONSHOT_MODEL,
   isProviderAvailable,
 } from "@/lib/server/llm-provider"
+
+/** PPT/HTML 交付任务固定路由模型：GLM-5.3 标准版（zai，2026-11-03 回滚决策）。
+ *  deepseek 输出硬上限 8192 对单文件演示文稿必然截断；GLM 可吃满 32768 交付预算。
+ *  2026-11-03 真实验证：glm-5.3-flash 两轮各 10 页 deck 均失败
+ *  （Style A 截断触发救捞 / Style B 输出被判定为 report 而非 ppt deck），
+ *  flash 一次性成稿能力不足，回滚到标准版 glm-5.3。
+ *  标准版验证（2026-11-03 第二轮）：该模型始终思考（disabled 会 400），reasoning 计入
+ *  max_tokens 且 effort=low 仍占约 2/3 预算 → llm-provider 已对 zai+glm-5.3 传
+ *  thinking effort=low，zai 钳制上限与交付预算同步提到 32768。 */
+export const DELIVERABLE_GLM_MODEL = ZAI_STANDARD_MODEL
+
+/**
+ * 交付型意图（PPT/HTML 演示文稿等单文件交付物）自动路由到 GLM（2026-11-03 用户决策）。
+ * 仅在 zai 已配置 API Key 时覆盖；否则保留原路由（由下游输出预算纪律 + 截断救捞兜底）。
+ * 纯函数，便于单测。
+ */
+export function withDeliverableGlmRoute<T extends { provider: LlmProvider; model: string; reason: string }>(
+  route: T,
+  deliverableIntent: boolean,
+): T {
+  if (!deliverableIntent || !isProviderAvailable("zai")) return route
+  if (route.provider === "zai" && route.model === DELIVERABLE_GLM_MODEL) return route
+  return {
+    ...route,
+    provider: "zai",
+    model: DELIVERABLE_GLM_MODEL,
+    reason: `${route.reason} + 交付任务自动路由 GLM（输出预算 32768，规避 deepseek 8192 截断）`,
+  }
+}
 
 // ==============================
 // 类型定义

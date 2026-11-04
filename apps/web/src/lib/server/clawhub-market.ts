@@ -20,10 +20,65 @@ import {
 } from "@/lib/server/clawhub-sync"
 import CLAWHUB_SKILL_META, {
   clawhubCategoryLabel,
+  fallbackSkillIcon,
+  getDelistedSkill,
+  isDelistedSkill,
 } from "@/data/clawhub-skill-meta"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import * as fs from "node:fs/promises"
+
+/**
+ * ClawHub 技能名安全约束（list / detail / install / uninstall 共用口径）。
+ *
+ * 2026-11-02 放宽：上游存在 `Self-Improving + Proactive Agent` 这类带空格与 `+`
+ * 的合法技能名，旧正则 `[a-zA-Z0-9一-鿿_-]` 会把它们判为非法，导致详情/安装/卸载
+ * 三条链路全部 400 —— 市场看得见、装不上的「假插件」。
+ *
+ * 现口径：首字符必须是字母/数字/CJK（禁止前导 `-`/空格，防路径穿越与命令行参数
+ * 注入），后续允许字母/数字/CJK/下划线/连字符/空格/加号，总长 1-64。
+ */
+const SAFE_SKILL_NAME_RE = /^[a-zA-Z0-9一-鿿][a-zA-Z0-9一-鿿 _+-]{0,63}$/
+
+/**
+ * 图标解析（卡片与详情同源，单一真源）：
+ *   人工中文文档层 icon 优先 → 未收录技能按名稳定兜底。
+ *
+ * 刻意不再透传 Runtime frontmatter emoji：上游 emoji 覆盖面不全（26 条里仅 1 条有），
+ * 且详情接口不读运行时（读一次要 30-40s 冷启动），混用会导致「卡片一个图标、
+ * 弹窗另一个图标」。统一以本函数为唯一出口，保证同一插件在任何入口图标一致。
+ */
+function resolveSkillIcon(name: string): string {
+  return CLAWHUB_SKILL_META[name]?.icon ?? fallbackSkillIcon(name)
+}
+
+/**
+ * Runtime `missing` 字段归一化为可读中文（2026-11-02）。
+ *
+ * Runtime 返回的是结构化对象 `{ bins, anyBins, env, config, os }`，
+ * 旧实现在前端按 `string | null` 渲染，直接显示成 `[object Object]`。
+ * 此处统一转成「缺少可执行程序：python3」这类可直接上屏的文案，供卡片置灰提示使用。
+ */
+function formatMissingReason(missing: unknown): string | null {
+  if (!missing) return null
+  if (typeof missing === "string") return missing.trim() || null
+  if (typeof missing !== "object") return null
+  const m = missing as Record<string, unknown>
+  const list = (key: string): string[] =>
+    Array.isArray(m[key]) ? (m[key] as unknown[]).map(String).filter(Boolean) : []
+  const parts: string[] = []
+  const bins = list("bins")
+  const anyBins = list("anyBins")
+  const env = list("env")
+  const config = list("config")
+  const os = list("os")
+  if (bins.length) parts.push(`缺少可执行程序：${bins.join(", ")}`)
+  if (anyBins.length) parts.push(`缺少任一可用程序：${anyBins.join(", ")}`)
+  if (env.length) parts.push(`缺少环境变量：${env.join(", ")}`)
+  if (config.length) parts.push(`缺少配置：${config.join(", ")}`)
+  if (os.length) parts.push(`不支持当前系统：${os.join(", ")}`)
+  return parts.length ? parts.join("；") : null
+}
 
 /** 市场清单（GET）：Runtime 清单 join DB 安装状态，失败降级 DB 清单 */
 export async function handleClawhubList(workspaceId: string): Promise<Response> {
@@ -48,7 +103,14 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
     // （对话注入只依赖 DB），runtime 清单波动不应让已加入插件从市场中消失。
     const seen = new Set<string>()
     const runtimeMapped = list.skills
-      .filter((meta) => !meta.bundled && !meta.disabled && Boolean(meta.name))
+      .filter(
+        (meta) =>
+          !meta.bundled &&
+          !meta.disabled &&
+          Boolean(meta.name) &&
+          // 下架清单（2026-11-02）：功能重叠 / 纯壳技能不再进入货架
+          !isDelistedSkill(meta.name)
+      )
       .map((meta) => {
         seen.add(meta.name)
         const record = recordMap.get(meta.name)
@@ -60,19 +122,23 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           // 中文说明优先级：人工文档 > DB 中文简介（同步时翻译）> Runtime 英文原文
           description:
             docMeta?.descZh ?? record?.description ?? meta.description ?? "",
-          emoji: meta.emoji ?? null,
+          emoji: resolveSkillIcon(meta.name),
           category: docMeta?.category ?? "other",
           categoryZh: clawhubCategoryLabel(docMeta?.category),
           usageZh: docMeta?.usageZh ?? [],
           trigger: docMeta?.trigger ?? null,
+          requiresZh: docMeta?.requiresZh ?? [],
           eligible: meta.eligible,
           source: meta.source ?? null,
           homepage: meta.homepage ?? null,
           blockedByAllowlist: meta.blockedByAllowlist ?? false,
-          missing: meta.missing ?? null,
+          missing: formatMissingReason(meta.missing),
           installed: Boolean(record),
           installStatus: record?.status ?? null,
           skillId: record?.id ?? null,
+          // 货架归属：openclaw-workspace 是用户本地工作区技能，不属于官方货架，
+          // 归入「个人」（origin=repo），避免公开货架被个人技能污染。
+          origin: meta.source === "openclaw-workspace" ? "repo" : "catalog",
         }
       })
     // DB-only（runtime 清单缺项）：以 DB 记录 + 中文文档层渲染，仍显示为已加入
@@ -84,11 +150,12 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           name: r.name,
           nameZh: docMeta?.nameZh ?? null,
           description: docMeta?.descZh ?? r.description,
-          emoji: null,
+          emoji: resolveSkillIcon(r.name),
           category: docMeta?.category ?? "other",
           categoryZh: clawhubCategoryLabel(docMeta?.category),
           usageZh: docMeta?.usageZh ?? [],
           trigger: docMeta?.trigger ?? null,
+          requiresZh: docMeta?.requiresZh ?? [],
           eligible: true,
           source: null,
           homepage: null,
@@ -97,6 +164,7 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
           installed: true,
           installStatus: r.status,
           skillId: r.id,
+          origin: "repo",
         }
       })
     // 双视角去重：仓库直装物化后，同一插件可能同时以「DB slug 名（已加入）」和
@@ -122,11 +190,12 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
         name: r.name,
         nameZh: docMeta?.nameZh ?? null,
         description: docMeta?.descZh ?? r.description,
-        emoji: null,
+        emoji: resolveSkillIcon(r.name),
         category: docMeta?.category ?? "other",
         categoryZh: clawhubCategoryLabel(docMeta?.category),
         usageZh: docMeta?.usageZh ?? [],
         trigger: docMeta?.trigger ?? null,
+        requiresZh: docMeta?.requiresZh ?? [],
         eligible: true,
         source: null,
         homepage: null,
@@ -135,6 +204,7 @@ export async function handleClawhubList(workspaceId: string): Promise<Response> 
         installed: true,
         installStatus: r.status,
         skillId: r.id,
+        origin: "repo",
       }
     })
     return ApiResponse.ok({
@@ -343,7 +413,8 @@ export async function handleClawhubRepoSearch(
       // 中文简介仅在人工文档命中时提供；动态仓库结果如实展示上游原文
       descZh: docMeta?.descZh ?? null,
       nameZh: docMeta?.nameZh ?? null,
-      icon: r.icon ?? null,
+      requiresZh: docMeta?.requiresZh ?? [],
+      icon: r.icon ?? docMeta?.icon ?? fallbackSkillIcon(r.slug),
       categories,
       downloads: formatCount(r.downloads),
       installs: formatCount(r.installs),
@@ -437,7 +508,8 @@ export async function handleClawhubRepoList(
       summary: item.summary ?? "",
       descZh: docMeta?.descZh ?? null,
       nameZh: docMeta?.nameZh ?? null,
-      icon: null,
+      requiresZh: docMeta?.requiresZh ?? [],
+      icon: docMeta?.icon ?? fallbackSkillIcon(slug),
       categories: Array.isArray(item.topics) ? item.topics.filter(Boolean) : [],
       downloads: formatCount(item.stats?.downloads),
       installs: formatCount(item.stats?.installs),
@@ -475,7 +547,7 @@ export async function getClawhubSkillDetail(
   workspaceId: string,
   name: string
 ): Promise<Response> {
-  if (!/^[a-zA-Z0-9一-鿿_-]{1,64}$/.test(name)) {
+  if (!SAFE_SKILL_NAME_RE.test(name)) {
     return ApiResponse.error("技能名不合法", 400)
   }
   const record = await prisma.skill.findFirst({
@@ -491,6 +563,21 @@ export async function getClawhubSkillDetail(
       skillMdContent: true,
     },
   })
+
+  // 下架技能：未安装 → 410（Gone）并给出替代项；已安装存量记录仍可查看/卸载
+  if (!record || record.status !== "active") {
+    const delisted = getDelistedSkill(name)
+    if (delisted) {
+      const successorName = delisted.successor
+        ? CLAWHUB_SKILL_META[delisted.successor]?.nameZh ?? delisted.successor
+        : null
+      return ApiResponse.error(
+        `该插件已下架：${delisted.reason}` +
+          (successorName ? ` 请改用「${successorName}」。` : ""),
+        410
+      )
+    }
+  }
 
   let skillMdContent: string | null = record?.skillMdContent ?? null
   if (!skillMdContent) {
@@ -513,6 +600,9 @@ export async function getClawhubSkillDetail(
       description: docMeta?.descZh ?? record?.description ?? "",
       usageZh: docMeta?.usageZh ?? [],
       trigger: docMeta?.trigger ?? null,
+      requiresZh: docMeta?.requiresZh ?? [],
+      // 图标：与卡片同源的唯一解析（不再出现默认 🧩，也不会卡片/弹窗不一致）
+      emoji: resolveSkillIcon(name),
       category: docMeta?.category ?? "other",
       categoryZh: clawhubCategoryLabel(docMeta?.category),
       installed: Boolean(record && record.status === "active"),
@@ -530,6 +620,19 @@ export async function handleClawhubInstall(
   fromRepo: { ref: string } | null = null
 ): Promise<Response> {
   const actor = await actorFromSession()
+
+  // 下架技能：直接 410，避免用户绕过前端置灰强行安装（2026-11-02 精简决策）
+  const delisted = getDelistedSkill(name)
+  if (delisted) {
+    const successorName = delisted.successor
+      ? CLAWHUB_SKILL_META[delisted.successor]?.nameZh ?? delisted.successor
+      : null
+    return ApiResponse.error(
+      `该插件已下架：${delisted.reason}` +
+        (successorName ? ` 请改用「${successorName}」。` : ""),
+      410
+    )
+  }
 
   const gate = await checkAutomationGate({
     automationLevel: "L2",

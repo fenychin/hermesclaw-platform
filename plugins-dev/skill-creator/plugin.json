@@ -1,0 +1,16 @@
+{
+  "id": "skill-creator",
+  "name": "技能创建器",
+  "description": "创建、编辑和验证可复用的 ORRIX 技能。",
+  "version": "0.2.0",
+  "category": "实用工具",
+  "icon": "✍️",
+  "author": "ORRIX",
+  "capabilities": [
+    "对话内直接执行：通过 dev_marketplace 工具完成骨架生成、规范校验、安装/更新/卸载全闭环",
+    "从需求捕获到落库的技能创建闭环（理解意图 → 设计结构 → 生成骨架 → 填充正文 → 校验 → 安装试用 → 迭代）",
+    "编辑与优化既有技能（触发描述优化、正文瘦身、四段式结构对齐、版本升号更新）",
+    "SKILL.md 规范校验（frontmatter name/description/version 与清单一致性，fail-closed）",
+    "一键安装 / 更新技能到当前工作空间（与插件创建器同走本地 dev 市场链路）"
+  ]
+}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus, Plus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import { mainNav, bottomNav, type NavItem } from "@/config/navigation";
 import { isNavRouteHidden } from "@/lib/restricted-pages";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
+import { useChatTopicsStore } from "@/stores/chat-topics-store";
 import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
@@ -236,6 +237,36 @@ export function Sidebar({
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}
               />
+            );
+          }
+          // 【新对话】右侧【+】：随时新增话题框，正在沟通的对话继续在后台运行
+          if (item.href === "/workspace/chat") {
+            return (
+              <div key={item.href} className="flex items-center gap-1">
+                <div className="flex-1 min-w-0">
+                  <SidebarNavItem
+                    item={localizeItem(item)}
+                    collapsed={sidebarCollapsed}
+                    isActive={isActive(item.href)}
+                  />
+                </div>
+                {!sidebarCollapsed && (
+                  <button
+                    type="button"
+                    title="新增话题（当前对话继续在后台运行）"
+                    aria-label="新增话题"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useChatTopicsStore.getState().addTopic();
+                      if (pathname !== "/workspace/chat") window.location.assign("/workspace/chat");
+                      if (isMobile) setMobileSidebarOpen(false);
+                    }}
+                    className="shrink-0 flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
+              </div>
             );
           }
           return (

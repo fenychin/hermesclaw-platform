@@ -13,11 +13,12 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Search, ShieldCheck, BarChart3, Palette, Network, Headset } from "lucide-react";
+import { FileText, Search, ShieldCheck, BarChart3, Palette, Network, Headset, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { apiClient } from "@/lib/api-client";
+import { DeliverablesView } from "./_components/deliverables-view";
 import { AssetsView } from "./_components/assets-view";
 import { EvidenceView } from "./_components/evidence-view";
 import { RiskAuditView } from "./_components/risk-audit-view";
@@ -28,9 +29,11 @@ import { OverviewCharts } from "./_components/overview-charts";
 import { KnowledgeGraphView } from "./_components/knowledge-graph-view";
 import { CsDataView } from "./_components/cs-data-view";
 
-type TabKey = "assets" | "brand" | "evidence" | "graph" | "evaluation" | "audit" | "cs";
+type TabKey = "deliverables" | "assets" | "brand" | "evidence" | "graph" | "evaluation" | "audit" | "cs";
 
 const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
+  // 我的产物（2026-11-03）：对话框生成的交付物个人资产库（PPT 演示文稿/报告自动沉淀）
+  { key: "deliverables", label: "我的产物", icon: Package },
   { key: "assets", label: "知识资产", icon: FileText },
   { key: "brand", label: "品牌系统", icon: Palette },
   { key: "evidence", label: "检索证据", icon: Search },
@@ -44,9 +47,9 @@ export default function KnowledgeHubPageClient() {
   // ?tab= 深链支持（营销工作室 {+} 品牌系统面板「知识中心」入口直达对应 tab）；
   // P3 修复：切 Tab 写回 URL（此前只在挂载时读一次，深链不可分享）。
   const [tab, setTabState] = useState<TabKey>(() => {
-    if (typeof window === "undefined") return "assets";
+    if (typeof window === "undefined") return "deliverables";
     const fromUrl = new URLSearchParams(window.location.search).get("tab");
-    return TABS.some((t) => t.key === fromUrl) ? (fromUrl as TabKey) : "assets";
+    return TABS.some((t) => t.key === fromUrl) ? (fromUrl as TabKey) : "deliverables";
   });
   const setTab = (key: TabKey) => {
     setTabState(key);
@@ -165,6 +168,7 @@ export default function KnowledgeHubPageClient() {
         ))}
       </div>
 
+      {tab === "deliverables" && <DeliverablesView />}
       {tab === "assets" && <AssetsView assets={assets} loading={assetsLoading} />}
       {tab === "brand" && <BrandSystemView assets={brandAssets} loading={brandLoading} />}
       {tab === "evidence" && <EvidenceView queries={queries} loading={queriesLoading} onQueried={() => void refetchQueries()} />}

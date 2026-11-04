@@ -176,7 +176,14 @@ industry-packs/marketing-reference/.page-snapshot.html
 .tmp_*
 1111.md
 
+# ACR 凭据（阿里云镜像仓库 RAM 子账号固定密码，本地一次性填写，严禁入库）
+.env.acr
+!.env.acr.example
+
 # 本地调试一次性产物（2026-10-31，不入库）：tmp 脚本/SSE 抓包（含会话内容）/GUI 测试截图
 apps/web/scripts/tmp-*
 scripts/tmp-*
 gui-test-screenshots/
+
+# 本地页面预览截图（不入库）
+.screenshots/

@@ -294,7 +294,11 @@ export function AddMenuDropdown({
     if (!pluginSubmenuOpen) return;
     if (plugins !== null) return; // 已加载则跳过（重新打开菜单时组件重挂载自然刷新）
     let cancelled = false;
-    fetch("/api/plugins/external")
+    // 2026-11-03 PPT 插件挂载修复：与技能列表一致改用 fetchWithWorkspace。
+    // 此前裸 fetch 不带 x-workspace-id，dev bypass 会话在服务端回退解析到
+    // 「DB 首个 workspace」（可能是空的诊断工作空间），插件列表恒为空态，
+    // 导致无法在对话框挂载 PPT 插件。
+    fetchWithWorkspace("/api/plugins/external")
       .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
       .then(({ ok, j }) => {
         if (cancelled) return;

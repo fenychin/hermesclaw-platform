@@ -4,8 +4,9 @@
 //  - 预设/页数/默认值常量完整性
 //  - getPptStylePreset 未知 id 回退 Style A
 //  - buildReportExcerpt 组装报告关键内容（标题/范围/直接回答/发现/章节/对比/建议/局限）
-//  - buildPptGenerationRequest：userContent 内嵌报告标题与摘录；systemPrompt 含
-//    页数、所选 Style 约定、"演示文稿生成而非研究/单个 html 代码块"等硬约束
+//  - buildPptGenerationRequest（slides-only 模式，2026-11-04）：userContent 内嵌报告标题；
+//    systemPrompt 含 slides-only 输出格式（禁 html/style/script、deck-style 标记、
+//    恰好 N 页）、模板速查类名、演示生成硬约束与预算纪律
 import { describe, it, expect } from "vitest";
 import type { ResearchReportBodyV2 } from "@orrix/agent-os/event-contracts";
 import {
@@ -13,8 +14,9 @@ import {
   PPT_DEFAULT_PAGES,
   PPT_DEFAULT_STYLE_ID,
   PPT_PAGE_PRESETS,
-  PPT_SKILL_NAME,
   PPT_STYLE_PRESETS,
+  PPT_SLIDES_SYSTEM_PROMPT_MARKER,
+  isPptSlidesSystemPrompt,
   buildPptGenerationRequest,
   buildPptGenerationRequestFromContent,
   buildReportExcerpt,
@@ -120,11 +122,10 @@ function makeV2Fixture(overrides: Partial<ResearchReportBodyV2> = {}): ResearchR
 }
 
 describe("PPT 预设常量", () => {
-  it("默认风格为 Style A，默认 10 页，技能名为 guizang-ppt-skill", () => {
+  it("默认风格为 Style A，默认 10 页", () => {
     expect(PPT_DEFAULT_STYLE_ID).toBe("A");
     expect(PPT_DEFAULT_PAGES).toBe(10);
     expect(PPT_PAGE_PRESETS).toEqual([10, 15, 20]);
-    expect(PPT_SKILL_NAME).toBe("guizang-ppt-skill");
   });
 
   it("至少提供 Style A / Style B 两种预设且 id 唯一", () => {
@@ -169,10 +170,81 @@ describe("buildPptGenerationRequest", () => {
     const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 20);
     expect(systemPrompt).toContain("演示文稿生成");
     expect(systemPrompt).toContain("不是联网研究任务");
-    expect(systemPrompt).toContain("约 20 页");
+    expect(systemPrompt).toContain("恰好 20 页");
     expect(systemPrompt).toContain("```html");
-    expect(systemPrompt).toContain(`guizang-ppt-skill 的 Style B · 瑞士国际主义`);
+    expect(systemPrompt).toContain("Style B · 瑞士国际主义");
     expect(systemPrompt).toContain(styleB.systemDetail.slice(0, 20));
+  });
+
+  it("slides-only 输出格式：禁自写文档骨架/CSS/JS，强制 deck-style 标记与 section 页面块", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 10);
+    // 平台模板承载文档骨架，模型只出页面块
+    expect(systemPrompt).toContain("严禁输出 <!DOCTYPE");
+    expect(systemPrompt).toContain("严禁自写 CSS 或 JS");
+    expect(systemPrompt).toContain("<!-- deck-style:B -->");
+    expect(systemPrompt).toContain("<!-- deck-accent:");
+    expect(systemPrompt).toContain('<section class="slide');
+    expect(systemPrompt).toContain("禁止任何包裹容器");
+    expect(systemPrompt).toContain("禁止用 <div> 充当页容器");
+    // 主题标记键与风格匹配
+    expect(systemPrompt).toContain("ikb（国际克莱因蓝 #002FA7");
+  });
+
+  it("Style A 模板速查含真实模板类名与主题标记键", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "A", 10);
+    expect(systemPrompt).toContain(".stat-card");
+    expect(systemPrompt).toContain(".h-hero");
+    expect(systemPrompt).toContain(".pipeline-section");
+    expect(systemPrompt).toContain("deck-accent 可选值：ink（墨水经典");
+    // 动效配方清单
+    expect(systemPrompt).toContain("cascade");
+  });
+
+  it("Style B 模板速查含真实模板类名与动效配方清单", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 10);
+    expect(systemPrompt).toContain(".canvas-card");
+    expect(systemPrompt).toContain(".card-fill");
+    expect(systemPrompt).toContain(".h-bar-chart");
+    expect(systemPrompt).toContain(".num-mega");
+    // 动效配方清单（未知配方退化淡入，安全）
+    expect(systemPrompt).toContain("grid-reveal");
+    expect(systemPrompt).toContain("timeline-walk");
+  });
+
+  it("systemPrompt 含一次性成稿与输出预算纪律（稳定性硬约束）", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "A", 10);
+    // 一次性成稿：禁止澄清提问、禁止依赖本地模板/图片文件（防 SKILL.md 交互式工作流干扰）
+    expect(systemPrompt).toContain("一次性输出成品");
+    expect(systemPrompt).toContain("禁止向用户提出任何澄清问题");
+    expect(systemPrompt).toContain("无文件系统");
+    expect(systemPrompt).toContain("纯色块");
+    // 预算纪律：逐页闭合、宁少勿截
+    expect(systemPrompt).toContain("输出预算纪律");
+    expect(systemPrompt).toContain("绝不输出被截断的半页");
+  });
+
+  it("装饰纪律：禁止逐元素点阵/内联 SVG 图案，含密度锚点与每页行数上限（2026-11-04 实测 44KB/页膨胀根治）", () => {
+    for (const styleId of ["A", "B"] as const) {
+      const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), styleId, 10);
+      expect(systemPrompt).toContain("装饰纪律");
+      // 点阵/网格装饰是 CSS 图案类，禁止逐元素手写
+      expect(systemPrompt).toContain("严禁逐个手写点阵");
+      expect(systemPrompt).toContain("严禁为图案写内联 SVG data-URI");
+      // 密度锚点样例（~10 行）与每页硬上限
+      expect(systemPrompt).toContain("每页密度锚点");
+      expect(systemPrompt).toContain('<section class="slide');
+      expect(systemPrompt).toContain("严禁超过 ~80 行");
+    }
+  });
+
+  it("isPptSlidesSystemPrompt：识别 slides-only 指令（服务端历史裁剪依据）", () => {
+    const { systemPrompt } = buildPptGenerationRequest(makeV2Fixture(), "B", 10);
+    expect(isPptSlidesSystemPrompt(systemPrompt)).toBe(true);
+    expect(isPptSlidesSystemPrompt(`前缀 ${PPT_SLIDES_SYSTEM_PROMPT_MARKER} 后缀`)).toBe(true);
+    expect(isPptSlidesSystemPrompt("普通对话系统提示")).toBe(false);
+    expect(isPptSlidesSystemPrompt(undefined)).toBe(false);
+    expect(isPptSlidesSystemPrompt(null)).toBe(false);
+    expect(isPptSlidesSystemPrompt("")).toBe(false);
   });
 
   it("超长摘录被截断且带截断提示，不抛错", () => {
@@ -192,7 +264,7 @@ describe("buildPptGenerationRequestFromContent", () => {
     expect(userContent).toContain("15 页");
     // 正文摘录进入 systemPrompt（不铺在用户可见消息里）
     expect(systemPrompt).toContain("正文 1");
-    expect(systemPrompt).toContain("约 15 页");
+    expect(systemPrompt).toContain("恰好 15 页");
     expect(systemPrompt).toContain("瑞士国际主义");
   });
 

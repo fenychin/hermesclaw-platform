@@ -208,6 +208,16 @@ export interface ChatHandlerDeps {
   detectContentType?: (content: string) => string | null;
 
   /**
+   * 终稿内容变换（可选，2026-11-04）
+   * 流结束后、trace/contentType 检测前，对累积全文做同步加工（如 PPT slides-only
+   * 输出拼接平台模板成完整 HTML 文档）。返回替换后的全文；返回 null/undefined
+   * 或与入参相同的字符串表示不变。kernel 会向下游推送 `{type:"content"}` 替换帧。
+   * 抛异常时 kernel 捕获并保留原文（Fail-safe，不阻断对话）。
+   * 由调用方（apps/web route.ts）注入 stitchPptDeck 实现。
+   */
+  transformFinalContent?: (content: string) => string | null;
+
+  /**
    * 流式增量内容守卫（可选，实时拦截敏感内容）
    *
    * 在每个 delta 推送到 SSE 前调用。
@@ -377,6 +387,24 @@ export interface ChatHandlerDeps {
     connectorId: string;
     action: string;
     params: Record<string, unknown>;
+  }) => Promise<string>;
+
+  /**
+   * 执行子代理任务（可选，由 apps/web chat-route-service 注入；2026-11-02）。
+   *
+   * 注入即启用 `Agent` 工具闭环：
+   *   - LLM 返回 Agent({ prompt, description?, subagent_type? }) 时调用此回调
+   *   - route 侧用独立上下文（不含主对话历史）+ 同模型补全执行子任务，
+   *     只把最终文本结论回传，供主对话汇总
+   *   - 子代理内部不再注入任何工具（禁止递归 Agent，防成本爆炸）
+   *
+   * 返回：子代理最终结论文本（失败时抛出异常，handler 捕获后作为错误 tool 结果降级）。
+   * 未注入时不启用子代理工具（向后兼容）。
+   */
+  runSubagent?: (params: {
+    description?: string;
+    prompt: string;
+    subagentType?: string;
   }) => Promise<string>;
 }
 
@@ -1112,8 +1140,12 @@ function trimOldestToolMessages(
 // 外部技能安装工具（GitHub 链接自动安装）
 // ==============================
 
-/** 外部技能安装工具名集合（工具循环中据此分发到 invokePluginTool） */
-const PLUGIN_TOOL_NAMES: ReadonlySet<string> = new Set(["install_github_plugin"]);
+/** 外部技能/插件工具名集合（工具循环中据此分发到 invokePluginTool） */
+const PLUGIN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "install_github_plugin",
+  // 本地 dev 市场工具（2026-11-02）：对话内直接开发/校验/安装 ORRIX 插件与技能
+  "dev_marketplace",
+]);
 
 /**
  * Plugin tools 工具定义（OpenAI 兼容格式，DeepSeek 使用）。
@@ -1151,6 +1183,58 @@ export const PLUGIN_TOOLS_DEFINITION = [
       },
     },
   },
+  // 本地 dev 市场工具（2026-11-02）：ORRIX 插件/技能开发闭环的对话内执行通道。
+  // 服务端执行面在 apps/web chat-route-service（复用 dev-marketplace 服务层，
+  // 与 /api/plugins/dev-marketplace 四路由同口径审计）。
+  {
+    type: "function" as const,
+    function: {
+      name: "dev_marketplace",
+      description:
+        "本地 dev 市场工具：开发、校验、安装、更新 ORRIX 插件与技能。list 列出插件与安装状态；validate 校验插件规范一致性；scaffold 生成插件骨架（plugin.json + SKILL.md 模板）；install 安装/更新到当前工作空间；uninstall 卸载。当用户想在对话中创建插件/技能、校验插件规范、安装或更新本地 dev 市场插件时使用。",
+      parameters: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: ["list", "validate", "scaffold", "install", "uninstall"],
+            description: "要执行的 dev 市场操作",
+          },
+          id: {
+            type: "string",
+            description:
+              "插件 id（2-48 位小写字母/数字/连字符，如 plugin-creator）。validate/install/uninstall 必填；scaffold 必填（同时作为目录名）",
+          },
+          name: {
+            type: "string",
+            description: "scaffold 必填：插件显示名（如 会议纪要整理）",
+          },
+          description: {
+            type: "string",
+            description:
+              "scaffold 必填：插件描述（同时是技能触发信号，写清做什么与什么时候用）",
+          },
+          category: {
+            type: "string",
+            description: "scaffold 可选：插件分类（缺省 实用工具）",
+          },
+          icon: { type: "string", description: "scaffold 可选：插件图标 emoji" },
+          author: { type: "string", description: "scaffold 可选：作者署名" },
+          capabilities: {
+            type: "array",
+            items: { type: "string" },
+            description: "scaffold 可选：插件能力清单（字符串数组）",
+          },
+          confirm: {
+            type: "boolean",
+            description:
+              "install/uninstall 二段式确认。首调必须传 false 仅预览（校验报告/版本/可更新状态）；向用户说明并获明确同意后，再传 true 执行。",
+          },
+        },
+        required: ["operation"],
+      },
+    },
+  },
 ];
 
 /**
@@ -1181,6 +1265,124 @@ export const PLUGIN_TOOLS_SYSTEM_PROMPT = `
 - 若用户在首次请求中已明确说"直接安装/确认安装"，可跳过询问，直接以 confirm=true 调用。
 - 安装成功后，用简洁中文告知用户外部技能已注入技能库及可在对话中如何使用；安装失败时如实转述工具返回的错误原因，禁止编造成功结果。
 - 一个仓库链接只安装一次；工具返回 alreadyInstalled/reinstalled 时告知用户无需重复安装。
+`;
+
+/**
+ * 本地 dev 市场工具 system prompt（随 PLUGIN_TOOLS_SYSTEM_PROMPT 一并注入）。
+ *
+ * 关键约束：
+ * - list/validate/scaffold 只读或低风险可直接执行；install/uninstall 必须两段式确认
+ * - SKILL.md 未通过校验（validate errors 非空）时拒绝 install（fail-closed）
+ * - 禁止编造校验/安装结果，必须基于工具真实返回回答
+ */
+export const DEV_MARKETPLACE_SYSTEM_PROMPT = `
+
+== 本地 dev 市场工具（可用）==
+
+你拥有一个本地 dev 市场工具 dev_marketplace，可以在对话中直接完成 ORRIX 插件/技能的开发、校验、安装与更新闭环。
+
+### 操作清单
+1. list：列出本地 dev 市场插件（含已安装版本/可更新状态）。用户问"有哪些插件/技能可以装"时使用，无需确认。
+2. validate：校验插件规范（清单 schema、id 与目录名一致、frontmatter name/version 一致），返回 errors/warnings 报告。无需确认。
+3. scaffold：在本地 dev 市场生成插件骨架（plugin.json + SKILL.md 模板）。用户描述了插件/技能的名称、用途与 id 后可直接调用；id 必须是 2-48 位小写字母/数字/连字符。
+4. install：安装/更新插件到当前工作空间。必须两段式：首调 confirm=false 获取预览（校验报告/版本/是否可更新），向用户说明后获明确同意，再 confirm=true 执行。
+5. uninstall：卸载插件（软删，重装可复活）。同样两段式确认。
+
+### 关键使用规则（不可违反）
+- scaffold 前：与用户确认插件 id 与用途；用户已明确给出时可跳过确认直接生成。
+- install 前：若 validate 报告 errors 非空，一律拒绝安装（fail-closed），如实向用户展示错误并先修复。
+- install/uninstall 必须两段式确认（confirm=false 预览 → 用户同意 → confirm=true 执行）；用户同一消息里已明确说"直接安装/确认安装"时可跳过询问直接 confirm=true。
+- scaffold 生成的骨架只是模板，必须按用户需求填充 SKILL.md 正文后，引导走 validate → install 完成闭环。
+- 禁止编造工具结果：安装/校验是否成功以工具返回为准，失败时如实转述错误原因。
+`;
+
+// ==============================
+// 子代理工具（Agent subagent，2026-11-02 隔离执行闭环）
+// ==============================
+
+/**
+ * 子代理工具名集合。
+ *
+ * 工具名刻意固定为 `Agent`：上游 code-review 等 Anthropic 范式技能在 SKILL.md
+ * 中明确要求「Send a single message with two Agent tool calls. Use the
+ * general-purpose subagent for both.」，只有工具名匹配，这些技能的指令
+ * 才在 ORRIX 运行时真正可执行（否则 SKILL.md 在描述一个不存在的工具）。
+ */
+export const SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["Agent"]);
+
+/** 单次子代理 prompt 上限（防把整段会话上下文塞进隔离上下文，推高成本） */
+export const SUBAGENT_MAX_PROMPT_CHARS = 12_000;
+
+/** subagent_type 白名单（与 Claude Code 的通用子代理分类对齐） */
+const SUBAGENT_TYPES = ["general-purpose", "explore", "plan"] as const;
+
+/**
+ * 子代理工具定义（OpenAI 兼容格式）。
+ *
+ * Agent(description?, prompt, subagent_type?)：把一段独立子任务交给隔离的
+ * 子代理执行，只回传结论，不污染主对话上下文。典型用途是多轴评审
+ * （标准轴 / 需求轴并行隔离）、大范围代码探索、方案对比。
+ */
+export const SUBAGENT_TOOLS_DEFINITION = [
+  {
+    type: "function" as const,
+    function: {
+      name: "Agent",
+      description:
+        "启动一个隔离子代理执行独立的子任务，并只回传它的最终结论。当任务需要「多轴独立评审」「大范围探索」或「会污染主上下文的中间推理」时使用；可在同一条消息里发起多个 Agent 调用并行执行。子代理不能再次调用 Agent。",
+      parameters: {
+        type: "object",
+        properties: {
+          description: {
+            type: "string",
+            description: "3-5 个词的任务短描述，用于向用户展示当前在跑哪个子任务",
+          },
+          prompt: {
+            type: "string",
+            description:
+              "交给子代理的完整任务说明（自包含：目标、范围、需要的输入、期望输出格式）。子代理看不到主对话历史，必须把必要上下文写进 prompt。",
+          },
+          subagent_type: {
+            type: "string",
+            enum: [...SUBAGENT_TYPES],
+            description:
+              "子代理类型：general-purpose（通用执行，默认）/ explore（只读探索与检索）/ plan（方案设计，不改代码）",
+          },
+        },
+        required: ["prompt"],
+      },
+    },
+  },
+];
+
+/**
+ * 子代理工具 system prompt（注入 runSubagent 即启用时追加到 system）。
+ *
+ * 关键约束：
+ * - 子代理无主对话历史，prompt 必须自包含
+ * - 结果只认工具真实回传，禁止编造子代理结论
+ * - 不允许子代理递归调用 Agent（防无限套娃与成本爆炸）
+ * - 并行：同一条消息可发多个 Agent 调用
+ */
+export const SUBAGENT_TOOLS_SYSTEM_PROMPT = `
+
+== 子代理工具（可用）==
+
+你拥有一个子代理工具 Agent，可以把独立子任务交给隔离上下文的子代理执行，只拿回结论。
+
+### 工具清单
+1. Agent(prompt, description?, subagent_type?): 启动隔离子代理。
+   - prompt：完整自包含的任务说明（目标 / 范围 / 输入 / 期望输出格式）。
+   - description：3-5 词短描述，用于展示进度。
+   - subagent_type：general-purpose（默认）/ explore（只读探索）/ plan（方案设计）。
+
+### 关键使用规则（不可违反）
+- 子代理**看不到主对话历史，也没有任何工具**（不能读文件、不能联网、不能再调用 Agent）：所有判断依据必须由你把材料（代码片段、需求原文、基线 commit、diff 等）直接写进 prompt；材料不足时，子代理只能基于已有内容作答并标注缺口。
+- 适合用的场景：多轴独立评审（如「标准轴」与「需求轴」各一个子代理，互不污染）、独立推演、方案对比。简单一步就能完成的事不要开子代理。
+- 需要多个独立子任务时，在**同一条消息**里发起多个 Agent 调用（系统会逐个执行并各自回传结果）；不要把本该并行的任务串成一条 prompt。
+- 子代理**不能再次调用 Agent**（禁止递归）。
+- 子代理结论只认工具真实回传内容：禁止编造、外推或美化；失败时如实说明失败原因。
+- 汇总结论时明确区分「各子代理各自发现」与「你的综合判断」，不要伪造子代理没说过的话。
 `;
 
 // ==============================
@@ -1712,7 +1914,12 @@ export async function executeChatStream(
       console.warn(`[chat-handler] ${messagesContainImages ? "消息含图片但" : "动态浏览器场景: "}MiniMax provider 不可用，保持默认路由 ${routing.provider}/${routing.model}（注意：非多模态模型无法识别截图）`);
       routing.reason += `；需要多模态模型但 provider 不可用，降级为 ${routing.provider}/${routing.model}`;
     }
-  } else if (modelId) {
+  } else if (modelId && !input.deliverableIntent) {
+    // 2026-11-03 交付路由保护：deliverableIntent=true 时跳过客户端模型覆写——
+    // selectModel 内部的 withDeliverableGlmRoute 已把交付请求路由到
+    // zai/glm-5.3（输出预算 32768，规避 deepseek 8192 硬钳制导致的
+    // PPT/网页 HTML 必然截断）。若此处再被客户端"DeepSeek Flash"覆写，
+    // 交付路由即失效（实测 outputTokens 恰为 8192 截断）。
     const resolved = resolveClientModelId(modelId);
     if (resolved) {
       // 检查客户端指定的 provider 是否可用
@@ -1801,13 +2008,16 @@ export async function executeChatStream(
     (c) => (c.actions?.length ?? 0) > 0,
   );
   const enableConnectorTool = Boolean(deps.invokeConnector) && hasExecutableConnector;
+  // 子代理工具：注入 runSubagent 即启用（2026-11-02 隔离执行，code-review 两轴评审依赖）
+  const enableSubagentTool = Boolean(deps.runSubagent);
   // 任一工具启用即进入工具循环
   const enableAnyTools =
     enableBrowserTools ||
     enablePluginTools ||
     enableMcpTools ||
     enableSkillTool ||
-    enableConnectorTool;
+    enableConnectorTool ||
+    enableSubagentTool;
   // 诊断日志（2026-07-24）：确认 enableBrowserTools 状态
   console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, enablePluginTools=${enablePluginTools}, enableMcpTools=${enableMcpTools}(servers=${mcpManifest.length}), enableSkillTool=${enableSkillTool}(skills=${capabilitySkills.length}), enableConnectorTool=${enableConnectorTool}(connectors=${capabilityConnectors.length}), hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
 
@@ -1826,16 +2036,20 @@ export async function executeChatStream(
     fullSystemWithAgent +
     (shouldInjectHtmlGenerationPrompt(input) ? HTML_GENERATION_SYSTEM_PROMPT : "") +
     (enableBrowserTools ? BROWSER_TOOLS_SYSTEM_PROMPT : "") +
-    (enablePluginTools ? PLUGIN_TOOLS_SYSTEM_PROMPT : "") +
+    (enablePluginTools
+      ? PLUGIN_TOOLS_SYSTEM_PROMPT + DEV_MARKETPLACE_SYSTEM_PROMPT
+      : "") +
     (enableMcpTools ? buildMcpToolsSystemPrompt(mcpManifest) : "") +
+    (enableSubagentTool ? SUBAGENT_TOOLS_SYSTEM_PROMPT : "") +
     capabilitySystemPrompt;
 
-  // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具 + 能力工具（技能/连接器）
+  // 合并工具定义：浏览器工具 + 外部技能安装工具 + MCP 工具 + 能力工具（技能/连接器）+ 子代理
   const toolsDefinition = [
     ...(enableBrowserTools ? BROWSER_TOOLS_DEFINITION : []),
     ...(enablePluginTools ? PLUGIN_TOOLS_DEFINITION : []),
     ...(enableMcpTools ? buildMcpToolsDefinition(mcpManifest) : []),
     ...buildCapabilityToolsDefinition({ enableSkillTool, enableConnectorTool }),
+    ...(enableSubagentTool ? SUBAGENT_TOOLS_DEFINITION : []),
   ];
 
   // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
@@ -1994,8 +2208,11 @@ export async function executeChatStream(
         const isPluginTool = PLUGIN_TOOL_NAMES.has(tc.name) && deps.invokePluginTool;
         const mcpTarget = isCapabilityTool ? null : parseMcpToolName(tc.name);
         const isMcpTool = Boolean(mcpTarget && deps.invokeMcpTool);
+        // 子代理工具（Agent）按工具名识别：未注入执行器时返回 TOOL_DISABLED，
+        // 同样不得落入浏览器工具兜底（避免把 Agent 调用误当成页面操作）。
+        const isSubagentTool = SUBAGENT_TOOL_NAMES.has(tc.name);
         // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）— 仅浏览器工具
-        if (!isCapabilityTool && !isPluginTool && !isMcpTool) {
+        if (!isCapabilityTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
           enqueue(`data: ${JSON.stringify({
             type: "browser_tool_start",
             tool: tc.name,
@@ -2041,7 +2258,26 @@ export async function executeChatStream(
                       toolName: mcpTarget!.toolName,
                       args: tc.arguments,
                     })
-                  : await deps.invokeBrowserTool!({
+                  : isSubagentTool
+                    ? deps.runSubagent
+                      ? await deps.runSubagent({
+                          description:
+                            typeof tc.arguments.description === "string"
+                              ? tc.arguments.description
+                              : undefined,
+                          prompt: String(tc.arguments.prompt ?? ""),
+                          subagentType:
+                            typeof tc.arguments.subagent_type === "string"
+                              ? tc.arguments.subagent_type
+                              : undefined,
+                        })
+                      : JSON.stringify({
+                          ok: false,
+                          errorCode: "TOOL_DISABLED",
+                          message:
+                            "Agent 工具未启用（当前对话没有子代理执行器）",
+                        })
+                    : await deps.invokeBrowserTool!({
                       sessionId: input.liveBrowserSessionId!,
                       toolName: tc.name,
                       args: tc.arguments,
@@ -2073,7 +2309,7 @@ export async function executeChatStream(
           } as (typeof loopMessages)[number]);
         }
         // Phase 5.8：推送 browser_tool_end 帧（前端据此关闭呼吸边框）— 仅浏览器工具
-        if (!isCapabilityTool && !isPluginTool && !isMcpTool) {
+        if (!isCapabilityTool && !isPluginTool && !isMcpTool && !isSubagentTool) {
           enqueue(`data: ${JSON.stringify({ type: "browser_tool_end" })}\n\n`);
         }
       }
@@ -2123,7 +2359,25 @@ export async function executeChatStream(
       );
     }
 
-    // 8. 完成流 → 更新 trace + 检测内容类型 + DONE + 成功日志
+    // 8. 完成流 → 终稿内容变换 + 更新 trace + 检测内容类型 + DONE + 成功日志
+    // 终稿内容变换（2026-11-04）：调用方可注入回调把流式累积的全文替换为加工后的终稿
+    //   （如 PPT slides-only 输出拼接平台模板成完整 HTML）。返回值与原文不同时，
+    //   kernel 以 `{type:"content"}` 替换帧通知前端覆盖已累积文本（前端持久化、
+    //   交付物沉淀均以替换后的内容为准）；返回 null/undefined/原文时保持不变。
+    //   变换必须发生在 trace / contentType 检测之前，保证二者基于终稿判定。
+    if (deps.transformFinalContent && fullContent) {
+      try {
+        const transformed = deps.transformFinalContent(fullContent);
+        if (transformed && transformed !== fullContent) {
+          fullContent = transformed;
+          enqueue(`data: ${JSON.stringify({ type: "content", text: transformed })}\n\n`);
+        }
+      } catch (transformErr) {
+        // Fail-safe：变换失败不阻断对话，保留原文
+        console.warn("[chat-handler] transformFinalContent 执行失败（保留原文）:", transformErr);
+      }
+    }
+
     deps.completeTraceStep(genStep, { status: "passed" });
     enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
 
@@ -2200,13 +2454,207 @@ export async function executeChatStream(
  * 2026-09-01 客户端断开传播：options.signal 传入 request.signal（客户端断开时由
  * runtime 触发 abort），ReadableStream cancel() 兜底（消费方提前取消）。两者都会
  * 中止内部 controller，把 abort 贯穿到 openChatStream / 工具循环，停止生成与计费。
+ *
+ * 2026-11-03 后台持久化模式（options.background）：
+ * 生成与响应解耦 —— executeChatStream 以 detached 任务运行，客户端断开（cancel /
+ * signal abort）仅停止向响应写入，不再中止上游 LLM/工具循环，对话继续在服务端
+ * 运行直到完成；每帧同步 tee 到 onFrame 供调用方留存，结束时回调 onFinish
+ * （携带 clientConnected 标志，由调用方决定是否服务端落库）。
+ * 响应头附带 X-Bg-Run-Id，客户端可据此调用 stop/status 端点。
+ *
+ * 2026-11-03 SSE 文本帧合并（大内容滴漏修复）：
+ * 实测大内容交付（PPT HTML ~25KB、上游每 token 一帧 → 数百个微小 SSE 帧）经
+ * 分块传输以 ~30B/s 滴漏送达（10 分钟到不了客户端），而 ~30 帧的小回复秒达；
+ * 研究 SSE（帧少而大，单帧数 KB）实测正常——传输瓶颈与"帧数多、单帧小"强相关。
+ * 此处把连续的纯文本 delta 帧合并为 ≤~1.8KB / 60ms 的大帧再下发，帧数压缩
+ * 1-2 个数量级。非文本帧（trace/tool/reasoning/error/DONE）经过时先冲刷缓冲，
+ * 保证帧序；所有收尾路径均以非文本帧（DONE）结束，缓冲不会滞留到 close 之后。
  */
+function createTextCoalescer(raw: SseEnqueue): SseEnqueue {
+  // 双缓冲：正文帧（{text}）与思考帧（{reasoning}）分别合并，互不掺序
+  let textBuf = "";
+  let reasoningBuf = "";
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const send = (frame: string) => {
+    try {
+      raw(frame);
+    } catch {
+      // 流已关闭等边缘态：静默丢弃
+    }
+  };
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (textBuf) {
+      const frame = `data: ${JSON.stringify({ text: textBuf })}\n\n`;
+      textBuf = "";
+      send(frame);
+    }
+    if (reasoningBuf) {
+      const frame = `data: ${JSON.stringify({ reasoning: reasoningBuf })}\n\n`;
+      reasoningBuf = "";
+      send(frame);
+    }
+  };
+  return (data: string) => {
+    if (data.startsWith("data: ") && !data.includes("[DONE]")) {
+      try {
+        const payload = JSON.parse(data.slice(6)) as Record<string, unknown>;
+        const keys = Object.keys(payload);
+        if (keys.length === 1 && typeof payload.text === "string") {
+          textBuf += payload.text;
+          if (timer === null) timer = setTimeout(flush, 60);
+          if (textBuf.length >= 1800) flush();
+          return;
+        }
+        if (keys.length === 1 && typeof payload.reasoning === "string") {
+          reasoningBuf += payload.reasoning;
+          if (timer === null) timer = setTimeout(flush, 60);
+          if (reasoningBuf.length >= 1800) flush();
+          return;
+        }
+      } catch {
+        // 非 JSON 帧 → 原样下发
+      }
+    }
+    flush();
+    raw(data);
+  };
+}
+
 export function createSseResponse(
   input: ChatInput,
   deps: ChatHandlerDeps,
-  options?: { signal?: AbortSignal },
+  options?: {
+    signal?: AbortSignal;
+    background?: {
+      runId: string;
+      /** 每帧回调（SSE 原始帧，含 data: 前缀），用于服务端留存/重放 */
+      onFrame: (frame: string) => void;
+      /** 生成结束回调（无论成功/错误/被 stop）；clientConnected=false 表示客户端已断开 */
+      onFinish: (info: { content: string; clientConnected: boolean }) => void;
+      /** 停止信号（如 /api/chat/stop 端点触发）：中止上游生成；与客户端断开相互独立 */
+      stopSignal?: AbortSignal;
+    };
+  },
 ): Response {
   const encoder = new TextEncoder();
+
+  // ── 后台持久化模式 ─────────────────────────────────────────────
+  if (options?.background) {
+    const bg = options.background;
+    const upstreamAbort = new AbortController();
+    let clientGone = false; // 响应流被取消（客户端断开）
+    let finished = false;
+    let content = "";
+
+    // 响应流内部队列：detached 生产者 → 消费者（pull 驱动）
+    const queue: Uint8Array[] = [];
+    let wake: (() => void) | null = null;
+    const bgPush = (data: string) => {
+      queue.push(encoder.encode(data));
+      const w = wake;
+      wake = null;
+      w?.();
+    };
+
+    // 2026-11-03 文本帧合并：后台路径同样走 coalescer（合并后的帧再 tee 给 onFrame）
+    const rawEnqueue: SseEnqueue = (data: string) => {
+      // 帧同步留存（后台续跑的事实来源）
+      try {
+        bg.onFrame(data);
+      } catch {
+        // 留存回调异常不阻断生成
+      }
+      // 累积正文：SSE 正文帧形如 `data: {"text": "..."}`
+      if (data.startsWith("data: ") && !data.includes("[DONE]")) {
+        try {
+          const payload = JSON.parse(data.slice(6)) as { text?: string };
+          if (typeof payload.text === "string") content += payload.text;
+        } catch {
+          // 非正文帧（trace/tool 事件等）忽略
+        }
+      }
+      if (clientGone) return;
+      try {
+        bgPush(data);
+      } catch {
+        clientGone = true;
+      }
+    };
+    const enqueue: SseEnqueue = createTextCoalescer(rawEnqueue);
+
+    // executeChatStream 内部会在错误路径调用 controller.close()/error()：
+    // 后台模式响应流由本函数管理，传入 no-op 垫片隔离。
+    const controllerShim = {
+      enqueue: () => {},
+      close: () => {},
+      error: () => {},
+      desiredSize: 1,
+    } as unknown as ReadableStreamDefaultController<Uint8Array>;
+
+    // detached 执行：不 await，客户端断开也不中断
+    void (async () => {
+      try {
+        await executeChatStream(input, deps, enqueue, controllerShim, upstreamAbort.signal);
+      } catch {
+        // 收尾错误不向外传播
+      }
+      finished = true;
+      // 注意：IIFE 体内 TS 会把外层 let 按「创建时窄化」分析为 null，
+      // 这里显式断言恢复真实类型（运行时可能已被 pull 回调赋值）
+      const w = wake as (() => void) | null;
+      wake = null;
+      if (w) w();
+      try {
+        bg.onFinish({ content, clientConnected: !clientGone });
+      } catch {
+        // onFinish 异常不影响已完成的生成
+      }
+    })();
+
+    if (options.signal) {
+      // 仅表示「响应通道断开」，不中止后台生成
+      if (options.signal.aborted) clientGone = true;
+      else options.signal.addEventListener("abort", () => { clientGone = true; }, { once: true });
+    }
+    if (bg.stopSignal) {
+      // 显式停止（用户点停止 → /api/chat/stop）：中止上游生成，停止计费
+      if (bg.stopSignal.aborted) upstreamAbort.abort();
+      else bg.stopSignal.addEventListener("abort", () => upstreamAbort.abort(), { once: true });
+    }
+
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (queue.length > 0) {
+          controller.enqueue(queue.shift()!);
+          return;
+        }
+        if (finished || clientGone) {
+          try { controller.close(); } catch { /* already closed */ }
+          return;
+        }
+        wake = () => {
+          if (queue.length > 0) {
+            try { controller.enqueue(queue.shift()!); } catch { clientGone = true; }
+          } else if (finished || clientGone) {
+            try { controller.close(); } catch { /* already closed */ }
+          }
+        };
+      },
+      cancel() {
+        // 客户端断开：只切断响应通道，后台生成继续
+        clientGone = true;
+      },
+    });
+    return new Response(stream, {
+      headers: { ...SSE_HEADERS, "X-Bg-Run-Id": bg.runId },
+    });
+  }
+
+  // ── 前台模式（原有逻辑，行为不变）──────────────────────────────
   const upstreamAbort = new AbortController();
   let cancelled = false;
   const abortUpstream = () => {
@@ -2221,7 +2669,8 @@ export function createSseResponse(
 
   const stream = new ReadableStream({
     async start(controller: ReadableStreamDefaultController<Uint8Array>) {
-      const enqueue: SseEnqueue = (data: string) => {
+      // 2026-11-03 文本帧合并：大内容交付滴漏修复（见 createTextCoalescer 注释）
+      const rawEnqueue: SseEnqueue = (data: string) => {
         // 客户端已断开：不再写入（对已取消流的 enqueue/close 会抛 TypeError）
         if (cancelled) return;
         try {
@@ -2230,6 +2679,7 @@ export function createSseResponse(
           cancelled = true;
         }
       };
+      const enqueue: SseEnqueue = createTextCoalescer(rawEnqueue);
       try {
         await executeChatStream(input, deps, enqueue, controller, upstreamAbort.signal);
       } catch {

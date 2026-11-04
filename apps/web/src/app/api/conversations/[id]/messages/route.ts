@@ -5,6 +5,7 @@ import { ConversationMessageSchema, validateBody } from "@/lib/server/validators
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
 import { auditedWrite } from "@/lib/server/audited-write"
+import { captureDeliverableArtifact } from "@/lib/server/deliverable-service"
 import { AuditAction } from "@orrix/agent-os/event-contracts"
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -88,6 +89,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return created
       },
     )
+
+    // 我的产物沉淀（2026-11-03）：assistant 回复带完整 HTML 交付物（PPT 演示文稿/
+    // 报告）时自动存入知识中心「我的产物」。fail-safe + 幂等，绝不阻断消息主链路。
+    if (body.role === "assistant") {
+      await captureDeliverableArtifact({
+        workspaceId: ctx.workspaceId,
+        conversationId,
+        messageId,
+        assistantContent: body.content,
+        sourcePrompt: null,
+        createdByUserId: ctx.userId ?? null,
+      });
+    }
 
     if (body.trace?.traceId) {
       // ReasoningTrace.traceId 是 @unique；同 traceId 在多轮持久化（pending 重放 / SSE 重连重发）

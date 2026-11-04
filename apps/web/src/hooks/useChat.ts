@@ -148,7 +148,10 @@ export interface Message {
  *  - flushPending     手动触发回放（挂载/网络恢复/保存成功后自动，通常无需手动）
  *  - reconnectStatus  P1-16 SSE 重连状态："idle" | "reconnecting" | "fallback-polling"
  */
-export function useChat() {
+export function useChat(options?: {
+  /** 2026-11-03 后台任务持久化：服务端响应头返回 X-Bg-Run-Id 时回调（话题页据此注册跨路由恢复） */
+  onBackgroundRunId?: (runId: string) => void;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
@@ -169,6 +172,14 @@ export function useChat() {
    */
   const [deniedResources, setDeniedResources] = useState<Array<{ resourceClass: string; reasonCode: string }> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // ── 2026-11-03 后台任务持久化 ────────────────────────────────
+  // 当前对话的服务端后台运行 ID（响应头 X-Bg-Run-Id）：
+  // - 「停止」按钮通过 /api/chat/stop { runId } 显式停止上游生成；
+  // - 客户端切路由后，话题页凭该 ID 轮询 /api/chat/background 恢复进度。
+  const bgRunIdRef = useRef<string | null>(null);
+  // 区分「用户点停止」与「路由切换导致的 fetch abort」：
+  // 前者前端落库部分内容；后者跳过前端落库，由服务端完成后落库完整内容。
+  const intentionalStopRef = useRef(false);
   /** 当前持久化对话 ID（ref 供回调闭包，state 供组件消费） */
   const conversationIdRef = useRef<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -449,6 +460,9 @@ export function useChat() {
       setReconnectStatus("idle");
 
       abortControllerRef.current = new AbortController();
+      // 2026-11-03 后台持久化：新一轮对话重置后台运行 ID 与停止标记
+      bgRunIdRef.current = null;
+      intentionalStopRef.current = false;
 
       let fullContent = "";
       // reasoning 累积器：独立于 fullContent，避免污染正文流
@@ -507,7 +521,12 @@ export function useChat() {
       > => {
         const response = await fetch("/api/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            // 2026-11-03 重连去重：SSE 断流重发会让服务端注册新的后台运行，
+            // 上一条仍在生成 → 传上次的 runId 让服务端先停掉旧运行，避免双份计费。
+            ...(bgRunIdRef.current ? { "X-Prev-Bg-Run-Id": bgRunIdRef.current } : {}),
+          },
           body: JSON.stringify({
             messages: requestMessages,
             systemPrompt,
@@ -562,6 +581,14 @@ export function useChat() {
           const err = new Error(serverMsg + nextStepHint);
           (err as { httpStatus?: number }).httpStatus = response.status;
           throw err;
+        }
+
+        // ── 2026-11-03 后台任务持久化：捕获服务端后台运行 ID ──
+        // 服务端为每次对话注册后台运行（客户端断开后继续生成直到完成）。
+        const bgRunId = response.headers.get("X-Bg-Run-Id");
+        if (bgRunId) {
+          bgRunIdRef.current = bgRunId;
+          options?.onBackgroundRunId?.(bgRunId);
         }
 
         // ── 关键修复：识别 deliverable JSON 响应 ──────────────────────
@@ -714,6 +741,14 @@ export function useChat() {
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "content" && typeof parsed.text === "string") {
+              // 终稿内容替换帧（2026-11-04）：服务端对流式累积全文做加工后下发终稿
+              // （如 PPT slides-only 输出拼接 guizang 模板成完整 HTML）。
+              // 覆盖累积文本，使气泡预览 / 下载 / 落库（persistConversation 取 fullContent）
+              // 与交付物沉淀全部以替换后的终稿为准。
+              fullContent = parsed.text;
+              streamingTextRef.current = fullContent;
+              scheduleStreamingFlush();
             } else if (parsed.type === "contextDenied" && (parsed as { denied?: unknown }).denied) {
               // P1-7 修复：处理 Context Broker 资源拒绝事件
               // chat-handler.ts 在 capsule.denied.length > 0 时推送此帧
@@ -1149,7 +1184,11 @@ export function useChat() {
         abortControllerRef.current = null;
       } else if (abortedByUser) {
         // 用户主动停止（AbortError）：持久化已接收的部分 AI 回复，避免丢失
-        if (fullContent) {
+        // 2026-11-03 后台持久化：仅「用户点停止」（intentionalStopRef）时前端落库；
+        // 路由切换导致的 abort（非主动停止）跳过前端落库——服务端后台运行会
+        // 继续生成直到完成，并由服务端落库完整内容，避免半截内容双写冲突。
+        const shouldPersistPartial = intentionalStopRef.current;
+        if (fullContent && shouldPersistPartial) {
           const partialMessage: Message = {
             id: genMessageId(),
             role: "assistant",
@@ -1207,6 +1246,19 @@ export function useChat() {
   );
 
   const stopStreaming = useCallback(() => {
+    // 2026-11-03 后台持久化：标记为用户主动停止（前端落库部分内容），
+    // 并通过 /api/chat/stop 显式停止服务端后台生成（fetch abort 在解耦模式下
+    // 只切断响应通道，不再中止上游 LLM/工具循环）。
+    intentionalStopRef.current = true;
+    const bgRunId = bgRunIdRef.current;
+    if (bgRunId) {
+      bgRunIdRef.current = null;
+      void fetch("/api/chat/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: bgRunId }),
+      }).catch(() => {});
+    }
     // P1-16: 清理重连退避定时器，主动放行 waitForReconnect 的 await
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
