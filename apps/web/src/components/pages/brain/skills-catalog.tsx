@@ -728,7 +728,10 @@ export function SkillsCatalog() {
         </div>
 
         <span className="text-hint text-[11px] ml-auto">
-          共 {total} 项 · {sourceScope === "personal" ? "个人自建" : "工作空间共享"} · 与智能体板块同口径四域分区
+          共 {total} 项 ·{" "}
+          {sourceScope === "personal"
+            ? "我的自建 + 外部安装"
+            : "工作空间共享 · 与智能体板块同口径四域分区"}
         </span>
       </div>
 
@@ -746,9 +749,13 @@ export function SkillsCatalog() {
         />
       ) : (
         <div className="space-y-8">
-          {/* 四大岗位域：与智能体编排页同序同口径，技能绑定即用 */}
+          {/* 四大岗位域：与智能体编排页同序同口径，技能绑定即用。
+              2026-11-05（ADMIN 指令）：个人 tab 移除空四域占位 —— 四域与公开 tab
+              重复（0 项占位噪音），个人 tab 只呈现「我的自建 + 外部安装」；
+              有岗位标签的个人技能仍按域显示（防技能丢显），公开 tab 占位引导保留。 */}
           {AGENT_DOMAIN_KEYS.map((key) => {
             const items = groups.domains[key]
+            if (sourceScope === "personal" && items.length === 0) return null
             const meta = AGENT_DOMAIN_META[key]
             const { icon: Icon, iconClass } = DOMAIN_SECTION_ICONS[key]
             return (
