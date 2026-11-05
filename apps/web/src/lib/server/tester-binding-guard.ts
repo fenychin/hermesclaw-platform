@@ -5,19 +5,21 @@
  *
  * 背景：会话链路的登录闸门是 User.status=DISABLED（auth.ts jwt 回调），
  * binding 状态与 campaign 过期此前在任何请求路径上均不被校验 —— 已登录 tester
- * 的使用权不受任何影响。2026-10-23 保留账户要求后，本守卫升格为过期/撤销的
- * **主要阻断机制**：sweep 过期联动只撤绑定不禁账户（disableUser=false），
- * 正是本守卫让「使用权终止」对已登录 tester 立即生效，同时账户完整保留。
- * 本守卫作为最后防线：当前 workspace 为 TESTER 类型时，调用者必须持有
- * ACTIVE 状态的 TesterWorkspaceBinding。
+ * 的使用权不受任何影响。2026-10-23 本守卫首次引入；2026-11-05 治理修订
+ * 「过期即禁登录」（sweep 过期联动改传 disableUser=true，账户数据保留、
+ * resume/重开可恢复）后，登录闸门重新成为主阻断，本守卫退回请求级最后防线。
  *
  * 策略：
  *   - workspace.kind 经 TTL 缓存解析；仅 kind=TESTER 触发绑定查询
  *     （管理员/用户 workspace 每请求零额外开销）；
- *   - binding 存在但非 ACTIVE → 403 fail-closed + RBAC_DENIED 审计；
- *   - binding 不存在 → fail-open 放行：兑换事务原子创建 workspace+member+
- *     binding，正常数据必有 binding；缺失属供给异常而非可利用通道，
- *     攻击向量「binding 存在但已被撤销」已被精确覆盖；
+ *   - binding 存在且 ACTIVE → 放行；存在但非 ACTIVE → 403 fail-closed +
+ *     RBAC_DENIED 审计；
+ *   - binding 不存在 → 2026-11-05 起改为**条件放行 + fail-closed 兜底**：
+ *     waitlist 审批流创建的 TESTER ws（campaign.workspaceId 即用户 ws）天然
+ *     无 binding 行，属常态数据而非供给异常 —— 仅当该 ws 直接挂着 ACTIVE 且
+ *     未过期的 campaign（受邀窗口内）才放行；否则一律 403（历史事实证明
+ *     「TESTER ws 无 binding」可长期存在且等同使用权应终止，fail-open 会让
+ *     过期/历史账户永久绕过本守卫）；
  *   - 守卫自身异常 fail-open（登录闸门 User.status=DISABLED 在 auth 层
  *     fail-closed，DB 异常时会话已先行失效）。
  */
@@ -65,7 +67,21 @@ export async function checkTesterBindingGuard(
       where: { userId: ctx.userId, workspaceId: ctx.workspaceId },
       select: { bindingId: true, status: true },
     })
-    if (!binding || binding.status === "ACTIVE") return null
+    if (binding && binding.status === "ACTIVE") return null
+
+    // binding 缺失：仅 waitlist 形态（campaign.workspaceId 直接指向该 TESTER ws）
+    // 且受邀窗口未过期时放行；其余一律 403 fail-closed（见文件头策略说明）
+    if (!binding) {
+      const activeCampaign = await prisma.inviteCampaign.findFirst({
+        where: {
+          workspaceId: ctx.workspaceId,
+          status: "ACTIVE",
+          expiresAt: { gt: new Date() },
+        },
+        select: { campaignId: true },
+      })
+      if (activeCampaign) return null
+    }
 
     const path = new URL(request.url).pathname
     try {
@@ -73,12 +89,14 @@ export async function checkTesterBindingGuard(
         actor: ctx.userId,
         action: "RBAC_DENIED",
         targetType: "TesterWorkspaceBinding",
-        targetId: binding.bindingId,
-        detail: `TESTER workspace 绑定非 ACTIVE（${binding.status}），拒绝访问`,
+        targetId: binding?.bindingId ?? ctx.workspaceId,
+        detail: binding
+          ? `TESTER workspace 绑定非 ACTIVE（${binding.status}），拒绝访问`
+          : `TESTER workspace 无绑定且无 ACTIVE 未过期 campaign（waitlist 窗口外），拒绝访问`,
         riskLevel: "medium",
         workspaceId: ctx.workspaceId,
         contextSnapshot: {
-          bindingStatus: binding.status,
+          bindingStatus: binding?.status ?? "MISSING",
           method: request.method,
           path,
         },
@@ -86,10 +104,10 @@ export async function checkTesterBindingGuard(
     } catch {
       // 审计失败不阻断拒绝响应（与 RBAC 拒绝审计同风格）
     }
-    logger.warn("[tester-binding-guard] 拦截非 ACTIVE 绑定访问", {
+    logger.warn("[tester-binding-guard] 拦截非 ACTIVE/缺失绑定访问", {
       userId: ctx.userId,
       workspaceId: ctx.workspaceId,
-      bindingStatus: binding.status,
+      bindingStatus: binding?.status ?? "MISSING",
       path,
     })
     return Response.json(

@@ -42,10 +42,10 @@ export interface SuspendAccountInput {
   cancelRuns?: boolean;
   /**
    * 是否联动禁用 User 账户（默认 true，与治理端「暂停账户」语义一致）。
-   * 2026-10-23 保留账户要求：sweep 过期联动必须传 false —— 过期仅终止该
-   * 活动的使用权（撤销绑定 + 停调度 + 取消进行中 run），账户本身必须保留
-   * （可登录、数据完整、可通过 resume 恢复）；访问阻断由请求级 TESTER
-   * 绑定守卫（tester-binding-guard.ts）承担。
+   * 2026-11-05 治理修订「过期即禁登录」：sweep 过期联动同样传 true ——
+   * 邀约过期 = 使用权终止，账户必须同步失去登录能力（登录闸门唯一信任源是
+   * User.status，请求级守卫覆盖不了无 binding 账户与未包装路由）。
+   * 账户数据完整保留；resume / campaign 重开（reopen-extend）可随时恢复。
    */
   disableUser?: boolean;
 }
@@ -139,8 +139,8 @@ export async function suspendCampaignAccount(
     }
 
     // 2. 禁用账户（auth 层登录拦截 + JWT 刷新立即失效）
-    //    disableUser=false 时跳过（sweep 过期联动保留账户：仅终止该活动使用权，
-    //    访问阻断由请求级 TESTER 绑定守卫承担，账户可登录、数据完整、可恢复）
+    //    disableUser=false 时跳过（仅限显式声明「只停权不禁户」的调用方；
+    //    过期联动自 2026-11-05 起同样禁用，见「过期即禁登录」治理修订）
     let disabledUserCount = 0;
     if (disableUser) {
       const disabledUsers = await tx.user.updateMany({

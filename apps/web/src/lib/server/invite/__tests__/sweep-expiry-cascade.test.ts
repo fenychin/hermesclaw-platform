@@ -1,12 +1,16 @@
 // @vitest-environment node
 /**
- * sweep-expiry 过期联动回归测试（2026-10-23 修复「已过期仍可用」缺口 1）
+ * sweep-expiry 过期联动回归测试（2026-10-23 修复「已过期仍可用」缺口 1；
+ * 2026-11-05 治理修订「过期即禁登录」—— Workspace ADMIN 批准，
+ * 根因：disableUser=false 依赖请求级守卫阻断，但守卫覆盖不了无 binding
+ * 账户与未包装路由，生产出现过期邀约账户仍可登录旧工作区的治理事故）
  *
  * [长期红线] 断言要点：
  *   1. Campaign 过期（ACTIVE→EXPIRED）必须联动终止其下所有 ACTIVE binding 的
  *      使用权（撤销绑定 + 停调度，复用 suspendCampaignAccount）；
- *   2. [保留账户红线] 联动必须传 disableUser=false —— 之前审批过的账户
- *      必须保留（可登录、数据完整、可 resume 恢复），禁止过期路径禁用账户；
+ *   2. [过期即禁登录红线] 联动必须传 disableUser=true —— 邀约过期 = 使用权
+ *      终止，账户必须同步失去登录能力（数据保留，resume / 重开可恢复），
+ *      禁止过期路径保留可登录状态；
  *   3. 不做存量自愈：已处于 EXPIRED 的历史 campaign 一律不被自动触碰
  *      （不产生任何额外 binding 扫描/suspend 调用）；
  *   4. 无 ACTIVE binding 时零调用（不误伤）；
@@ -86,14 +90,14 @@ beforeEach(() => {
   mocks.writeAuditLog.mockResolvedValue(undefined)
 })
 
-describe("sweepExpiredInviteAssets 过期联动（保留账户版，2026-10-23）", () => {
-  it("[长期红线] 新过期 campaign 的 ACTIVE binding 必须联动终止使用权，且 disableUser=false（账户保留红线）", async () => {
+describe("sweepExpiredInviteAssets 过期联动（过期即禁登录版，2026-11-05）", () => {
+  it("[长期红线] 新过期 campaign 的 ACTIVE binding 必须联动终止使用权，且 disableUser=true（过期即禁登录红线）", async () => {
     arrangeExpiredCampaign("cmp-1", "ws-1")
     // 联动 3：campaign 下的 ACTIVE binding
     mocks.bindingFindMany.mockResolvedValueOnce([{ bindingId: "b-1" }])
     mocks.suspendCampaignAccount.mockResolvedValueOnce({
       kind: "success",
-      disabledUserCount: 0,
+      disabledUserCount: 1,
     })
 
     const result = await sweepExpiredInviteAssets()
@@ -106,7 +110,7 @@ describe("sweepExpiredInviteAssets 过期联动（保留账户版，2026-10-23�
       campaignId: "cmp-1",
       actor: "system",
       reason: "campaign_expired",
-      disableUser: false,
+      disableUser: true,
     })
   })
 

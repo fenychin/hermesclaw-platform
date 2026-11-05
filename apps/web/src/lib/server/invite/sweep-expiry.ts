@@ -10,13 +10,19 @@
  *   - Campaign 过期（expiresAt <= now AND status='ACTIVE'）：
  *     UPDATE SET status='EXPIRED', closedAt=now, closedReason='auto-expired-by-cron'
  *     写 AuditLog(invite.campaign.close)
- *   - 联动终止使用权（2026-10-23 修复「过期仍可用」缺口，保留账户版）：
- *     该 campaign 下所有 ACTIVE binding 走 suspendCampaignAccount（disableUser=false）
- *     —— 仅撤销绑定 + 停调度 + 取消进行中 run，**不禁用 User 账户**：
- *     之前审批过的账户必须保留（可登录、数据完整、可 resume 恢复），
- *     过期工作区的访问阻断由请求级 TESTER 绑定守卫（tester-binding-guard.ts）承担。
+ *   - 联动终止使用权（2026-11-05 治理修订「过期即禁登录」版）：
+ *     该 campaign 下所有 ACTIVE binding 走 suspendCampaignAccount（disableUser=true）
+ *     —— 撤销绑定 + 停调度 + 取消进行中 run + **禁用 User 账户**：
+ *     邀约过期 = 使用权终止，账户必须同步失去登录能力（auth 层 jwt 回调
+ *     fail-closed），杜绝「邀约已过期仍可登录旧版本」的治理误解。
+ *     账户数据完整保留；管理员可通过 resume / campaign 重开（reopen-extend）
+ *     随时恢复（resume 自带 DISABLED→ACTIVE 重激活）。
+ *     （2026-10-23 曾短暂采用 disableUser=false「保留账户」版，依赖请求级
+ *     TESTER 绑定守卫阻断 —— 但守卫只覆盖 withRBAC 路由且对无 binding 账户
+ *     fail-open，生产事实证明拦不住，2026-11-05 改回账户级禁用。）
  *   - 不做存量自愈：已处于 EXPIRED 的历史 campaign 一律不自动触碰，是否补刀
- *     由管理员在详情页「关闭并暂停账户」显式决定。
+ *     由管理员在详情页「关闭并暂停账户」显式决定（历史账户的批量兜底另见
+ *     prisma/backfill-disable-stale-tester-accounts.ts 存量清扫脚本）。
  *
  * 调用方：P1 cron 路由 /api/cron/invite-sweep-expiry（与现有
  *   /api/cron/expire-approvals 等风格一致；不在 P0 范围；本函数是离线可
@@ -37,7 +43,7 @@ import { suspendCampaignAccount } from "@/lib/server/account-suspend"
 export interface SweepResult {
   expiredTokens: number
   expiredCampaigns: number
-  /** 过期联动终止使用权的账户数（撤销绑定 + 停调度，不禁用账户——账户保留） */
+  /** 过期联动终止使用权的账户数（撤销绑定 + 停调度 + 禁用账户，数据保留可 resume 恢复） */
   suspendedAccounts: number
   scannedAt: string
 }
@@ -197,10 +203,10 @@ export async function sweepExpiredInviteAssets(
         })
       }
 
-      // 联动 3：该 Campaign 下所有 ACTIVE binding → 终止使用权（保留账户版）
-      // —— 过期必须真正阻断使用（仅标记 EXPIRED 时请求路径无闸门），但
-      //    之前审批过的账户必须保留：disableUser=false，不禁用账户，
-      //    访问阻断由请求级 TESTER 绑定守卫承担，resume 可随时恢复。
+      // 联动 3：该 Campaign 下所有 ACTIVE binding → 终止使用权（2026-11-05 过期即禁登录）
+      // —— disableUser=true：账户同步禁用，登录闸门（auth 层 jwt 回调查
+      //    User.status）立即生效，已登录会话在下次 JWT 刷新时失效；
+      //    数据完整保留，resume / campaign 重开可随时恢复。
       result.suspendedAccounts += await suspendCampaignBindings(row.campaignId)
     }
   }
@@ -210,9 +216,10 @@ export async function sweepExpiredInviteAssets(
 
 /**
  * 终止某 campaign 下所有 ACTIVE binding 的使用权（撤销绑定 + 停调度 +
- * 取消进行中 run，逐账户审计）。
- * 复用 suspendCampaignAccount 共享服务并传 disableUser=false —— 过期联动
- * **不禁用 User 账户**（账户保留要求：可登录、数据完整、可 resume 恢复）。
+ * 禁用账户 + 取消进行中 run，逐账户审计）。
+ * 复用 suspendCampaignAccount 共享服务并传 disableUser=true —— 2026-11-05
+ * 治理修订「过期即禁登录」：账户同步失去登录能力，数据完整保留，
+ * resume / campaign 重开（reopen-extend）可随时恢复。
  */
 async function suspendCampaignBindings(campaignId: string): Promise<number> {
   const activeBindings = await prisma.testerWorkspaceBinding.findMany({
@@ -227,7 +234,7 @@ async function suspendCampaignBindings(campaignId: string): Promise<number> {
         campaignId,
         actor: "system",
         reason: "campaign_expired",
-        disableUser: false,
+        disableUser: true,
       })
       if (r.kind === "success") suspended++
     } catch (error) {
