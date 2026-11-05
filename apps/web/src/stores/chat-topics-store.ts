@@ -65,12 +65,25 @@ const createDefaultTopic = (): ChatTopic => ({
 
 export const useChatTopicsStore = create<ChatTopicsState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
   topics: [createDefaultTopic()],
   activeTopicId: "", // 延迟绑定：首帧由 ensureActiveTopic 纠正
   inputs: {},
 
   addTopic: () => {
+    // 2026-11-05 防重护栏（ADMIN 反馈一次点击双开）：400ms 内若刚创建的
+    // 尾部话题仍是空话题（未流式、无输入），视为同一次意图的重复触发，
+    // 直接复用该话题——侧栏「+」/页内「+」双触发路径只开一个。
+    const state = get();
+    const last = state.topics[state.topics.length - 1];
+    if (
+      last &&
+      !last.isStreaming &&
+      Date.now() - last.createdAt < 400 &&
+      (state.inputs[last.id] ?? "").trim() === ""
+    ) {
+      return last.id;
+    }
     const topic = createDefaultTopic();
     set((state) => ({
       topics: [...state.topics, topic],

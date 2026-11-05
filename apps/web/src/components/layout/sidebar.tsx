@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus, Plus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
@@ -102,6 +102,10 @@ export function Sidebar({
 
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
+  // 2026-11-05：新增话题改走客户端路由——window.location.assign 整页刷新会
+  // 摧毁模块级单例（深度研究 live-state / EventSource），导致后台运行的话题
+  // 「返回查看就消失」，且刷新竞态造成一次点击双开话题的观感。
+  const router = useRouter();
 
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
@@ -258,7 +262,7 @@ export function Sidebar({
                     onClick={(e) => {
                       e.stopPropagation();
                       useChatTopicsStore.getState().addTopic();
-                      if (pathname !== "/workspace/chat") window.location.assign("/workspace/chat");
+                      if (pathname !== "/workspace/chat") router.push("/workspace/chat");
                       if (isMobile) setMobileSidebarOpen(false);
                     }}
                     className="shrink-0 flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
