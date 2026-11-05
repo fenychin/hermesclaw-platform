@@ -4,7 +4,7 @@
  *    平台自有上游（ORRIX Edge MCP）降为兜底（当前未注册，接入后走既有
  *    MCPRegistryAdapter 同一套注册/巡检/调用链）。
  *
- * 数据源 = 仓库 README.md 原文（raw.githubusercontent.com，模块级 6h 缓存）。
+ * 数据源 = 仓库 README.md 原文（多源并行竞速 + 模块级 6h 缓存 + SWR 后台刷新）。
  * 实测格式（2026-11-05）：
  *   - 分类：`### 🔗 <a name="aggregators"></a>Aggregators`（emoji + 锚点 + 名称），
  *     仅取 `## Server Implementations` 之下的段落
@@ -16,7 +16,7 @@
  */
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
-const FETCH_TIMEOUT_MS = 8_000
+const FETCH_TIMEOUT_MS = 6_000
 const MAX_CATEGORIES = 200
 const MAX_ENTRIES = 2000
 
@@ -26,7 +26,10 @@ const MAX_ENTRIES = 2000
  *   1. cdn.jsdelivr.net      （jsDelivr 主源）
  *   2. fastly.jsdelivr.net   （Fastly 镜像）
  *   3. raw.githubusercontent.com（官方原始源，海外部署时仍最优）
- * 每源 8s 超时顺序尝试，任一成功即返回；全部失败走降级缓存。
+ * 三源并行竞速（Promise.any），任一成功即返回——冷缓存最坏等待从串行 3×8s
+ * 降为单源超时 6s；全部失败抛 AggregateError 走降级缓存。
+ * 缓存过期但存在旧数据时走 stale-while-revalidate：立即返回旧目录 +
+ * 后台静默刷新，前端打开目录弹窗不再被上游抓取阻塞（2026-11-05 修复「打开慢」）。
  */
 const AWESOME_RAW_SOURCES = [
   "https://cdn.jsdelivr.net/gh/punkpeye/awesome-mcp-servers@main/README.md",
@@ -76,47 +79,89 @@ interface CacheSlot {
   catalog: AwesomeMcpCatalog
 }
 
-// 模块级缓存（Serverless 单实例内存态；过期后下次调用重新抓取）
+// 模块级缓存（Serverless 单实例内存态；过期后走 SWR 后台刷新，不阻塞请求）
 let cacheSlot: CacheSlot | null = null
+// 后台刷新去重句柄（防止过期窗口内并发请求重复抓取）
+let refreshInFlight: Promise<void> | null = null
+
+/** 三源并行竞速抓取 + 解析；全部失败抛 AggregateError */
+async function fetchCatalogFromSources(fetchedAt: string): Promise<AwesomeMcpCatalog> {
+  const attempts = AWESOME_RAW_SOURCES.map(async (sourceUrl) => {
+    const res = await fetch(sourceUrl, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      cache: "no-store",
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const md = await res.text()
+    const catalog = parseAwesomeReadme(md, fetchedAt)
+    if (catalog.entries.length === 0) {
+      throw new Error("README 解析结果为空（上游格式可能变更）")
+    }
+    return catalog
+  })
+  return await Promise.any(attempts)
+}
+
+/** 抓取并写入缓存；调用方负责异常兜底 */
+async function fetchAndCache(fetchedAt: string): Promise<AwesomeMcpCatalog> {
+  const catalog = await fetchCatalogFromSources(fetchedAt)
+  cacheSlot = { at: Date.now(), catalog }
+  return catalog
+}
+
+/** 汇总竞速失败的错误信息（AggregateError → 逐源列出） */
+function summarizeFetchError(err: unknown): string {
+  if (err instanceof AggregateError) {
+    const detail = err.errors
+      .map((e) => (e instanceof Error ? e.message : String(e)))
+      .join("; ")
+    return `全部源均不可达（${detail}）`
+  }
+  return err instanceof Error ? err.message : String(err)
+}
 
 /** 抓取 + 解析 Awesome 目录（force = 跳过缓存强制刷新） */
 export async function getAwesomeMcpCatalog(force = false): Promise<AwesomeMcpCatalog> {
-  if (!force && cacheSlot && Date.now() - cacheSlot.at < CACHE_TTL_MS) {
-    return cacheSlot.catalog
+  const cached = cacheSlot
+  if (!force && cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return cached.catalog
+  }
+
+  // SWR（stale-while-revalidate）：有过期缓存时立即返回旧目录，后台静默刷新；
+  // 前端目录弹窗不再等待上游抓取（修复「Awesome 目录点击响应很慢」）。
+  // force（刷新按钮）仍同步等待最新数据。
+  if (!force && cached) {
+    if (!refreshInFlight) {
+      refreshInFlight = fetchAndCache(new Date().toISOString())
+        .then(() => undefined)
+        .catch((err) => {
+          // 后台刷新失败仅告警，不打扰用户（旧数据仍可浏览）
+          console.warn("[awesome-mcp] background refresh failed:", summarizeFetchError(err))
+        })
+        .finally(() => {
+          refreshInFlight = null
+        })
+    }
+    return cached.catalog
   }
 
   const fetchedAt = new Date().toISOString()
-  let lastError = "全部源均不可达"
-  for (const sourceUrl of AWESOME_RAW_SOURCES) {
-    try {
-      const res = await fetch(sourceUrl, {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        cache: "no-store",
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const md = await res.text()
-      const catalog = parseAwesomeReadme(md, fetchedAt)
-      if (catalog.entries.length === 0) {
-        throw new Error("README 解析结果为空（上游格式可能变更）")
-      }
-      cacheSlot = { at: Date.now(), catalog }
-      return catalog
-    } catch (err) {
-      lastError = `${sourceUrl}: ${err instanceof Error ? err.message : String(err)}`
+  try {
+    return await fetchAndCache(fetchedAt)
+  } catch (err) {
+    const message = summarizeFetchError(err)
+    // 降级：优先回退上次成功缓存；无缓存则返回空目录（不抛错，页面可浏览本地注册表）
+    if (cacheSlot) {
+      return { ...cacheSlot.catalog, degraded: true, error: message }
     }
-  }
-  const message = lastError
-  // 降级：优先回退上次成功缓存；无缓存则返回空目录（不抛错，页面可浏览本地注册表）
-  if (cacheSlot) {
-    return { ...cacheSlot.catalog, degraded: true, error: message }
-  }
-  return {
-    fetchedAt,
-    source: AWESOME_RAW_SOURCES[0],
-    degraded: true,
-    error: message,
-    categories: [],
-    entries: [],
+    return {
+      fetchedAt,
+      source: AWESOME_RAW_SOURCES[0],
+      degraded: true,
+      error: message,
+      categories: [],
+      entries: [],
+    }
   }
 }
 

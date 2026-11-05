@@ -236,6 +236,7 @@ export default function BrainMcpPage() {
     name: string;
     command: string;
     args: string[];
+    repoUrl?: string | null;
   } | null>(null);
   // 一键巡检（Q2 打通 MCP 健康巡检）
   const [healthChecking, setHealthChecking] = useState(false);
@@ -308,6 +309,14 @@ export default function BrainMcpPage() {
       cancelled = true;
     };
   }, [applyServersPayload, applyServersError]);
+
+  // Awesome 目录预热（2026-11-05 修复「打开目录响应慢」）：页面挂载即后台预热
+  // 服务端目录缓存（limit=1 仅回 1 条，payload 极小，但服务端会完成全量抓取+解析），
+  // 用户点开目录弹窗时直接命中缓存，秒开。失败静默——弹窗内有完整加载/降级提示。
+  // 纯 fire-and-forget，无状态写入，无需 cleanup。
+  useEffect(() => {
+    fetchWithWorkspace("/api/brain/mcp/awesome?limit=1").catch(() => undefined);
+  }, []);
 
   const handleProbe = async (name: string) => {
     setProbing(name);
@@ -991,7 +1000,12 @@ function AddMcpServerDialog({
   onClose: () => void;
   onAdded: (name?: string) => Promise<void>;
   /** Awesome 目录条目预填（2026-11-05：目录选型 → 注册表单） */
-  initial?: { name: string; command: string; args: string[] } | null;
+  initial?: {
+    name: string;
+    command: string;
+    args: string[];
+    repoUrl?: string | null;
+  } | null;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [command, setCommand] = useState(initial?.command ?? "");
@@ -1093,6 +1107,28 @@ function AddMcpServerDialog({
             <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
               <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
               <p className="text-xs text-destructive">{formError}</p>
+            </div>
+          )}
+
+          {/* Awesome 目录来源提示（2026-11-05：manual 条目不再置灰，预填名称 + README 指引） */}
+          {initial && (
+            <div className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2">
+              <p className="text-xs leading-5 text-foreground">
+                来自 Awesome 目录：<span className="font-medium">{initial.name}</span>
+                {initial.command
+                  ? "，已预填识别到的安装命令，可调整后提交。"
+                  : "。未自动识别到 npm/PyPI 安装命令，请查阅仓库 README 后填写启动命令。"}
+              </p>
+              {initial.repoUrl && (
+                <a
+                  href={initial.repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-brand hover:underline"
+                >
+                  查看仓库 README ↗
+                </a>
+              )}
             </div>
           )}
 
@@ -1646,12 +1682,20 @@ interface AwesomeEntry {
   installTemplate: "npm" | "pypi" | "manual";
 }
 
+/** 目录列表增量渲染批次（300 条一次全量挂载 DOM 卡顿，先渲 50 条 + 加载更多） */
+const AWESOME_VISIBLE_BATCH = 50;
+
 function AwesomeMcpCatalogDialog({
   onClose,
   onPick,
 }: {
   onClose: () => void;
-  onPick: (entry: { name: string; command: string; args: string[] }) => void;
+  onPick: (entry: {
+    name: string;
+    command: string;
+    args: string[];
+    repoUrl?: string | null;
+  }) => void;
 }) {
   const [entries, setEntries] = useState<AwesomeEntry[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -1660,6 +1704,7 @@ function AwesomeMcpCatalogDialog({
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
+  const [visibleCount, setVisibleCount] = useState(AWESOME_VISIBLE_BATCH);
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
@@ -1697,6 +1742,7 @@ function AwesomeMcpCatalogDialog({
       e.category.toLowerCase().includes(s)
     );
   });
+  const visibleEntries = filtered.slice(0, visibleCount);
 
   return (
     <div
@@ -1728,13 +1774,20 @@ function AwesomeMcpCatalogDialog({
         <div className="flex items-center gap-2 border-b border-border px-5 py-2.5">
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              // 筛选变化时重置增量渲染窗口（事件驱动，避免 effect 内 setState）
+              setVisibleCount(AWESOME_VISIBLE_BATCH);
+            }}
             placeholder="搜索名称 / 描述 / 分类"
             className="h-8 flex-1 rounded-lg border border-border bg-background px-3 text-xs outline-none focus:ring-1 focus:ring-brand"
           />
           <select
             value={cat}
-            onChange={(e) => setCat(e.target.value)}
+            onChange={(e) => {
+              setCat(e.target.value);
+              setVisibleCount(AWESOME_VISIBLE_BATCH);
+            }}
             className="h-8 max-w-[200px] rounded-lg border border-border bg-background px-2 text-xs"
             aria-label="按分类过滤"
           >
@@ -1776,8 +1829,9 @@ function AwesomeMcpCatalogDialog({
                 : "无匹配条目（换个关键词或分类试试）"}
             </div>
           ) : (
+            <>
             <ul className="space-y-2">
-              {filtered.map((e) => {
+              {visibleEntries.map((e) => {
                 const installable = e.installTemplate !== "manual";
                 return (
                   <li
@@ -1819,19 +1873,19 @@ function AwesomeMcpCatalogDialog({
                       </div>
                       <button
                         type="button"
-                        disabled={!installable}
                         onClick={() =>
                           onPick({
                             name: e.name,
                             command: e.suggestedCommand ?? "",
                             args: e.suggestedArgs,
+                            repoUrl: e.repoUrl,
                           })
                         }
-                        className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-accent"
                         title={
                           installable
-                            ? "预填安装表单（可调整后提交）"
-                            : "该条目未携带 npm/PyPI 徽章，无法自动推导启动命令——请参考其仓库 README 手动填命令"
+                            ? "已识别 npm/PyPI 安装命令，预填安装表单（可调整后提交）"
+                            : "未自动识别安装命令：预填名称与仓库链接，请查阅仓库 README 后填写启动命令"
                         }
                       >
                         <Plus className="size-3.5" />
@@ -1842,6 +1896,18 @@ function AwesomeMcpCatalogDialog({
                 );
               })}
             </ul>
+            {filtered.length > visibleEntries.length && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((c) => c + AWESOME_VISIBLE_BATCH)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  加载更多（还有 {filtered.length - visibleEntries.length} 条）
+                </button>
+              </div>
+            )}
+            </>
           )}
         </div>
 
