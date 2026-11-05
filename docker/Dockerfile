@@ -249,6 +249,14 @@ COPY --from=builder --chown=hermes:hermes /build/packages packages
 COPY --from=builder --chown=hermes:hermes /build/apps/web/src/generated apps/web/src/generated
 COPY --from=builder --chown=hermes:hermes /build/prisma prisma
 
+# 2026-11-05：运行时镜像补带磁盘源目录（此前遗漏）——
+#   plugins-dev/  dev 市场源（dev-marketplace.ts 读 <cwd>/plugins-dev/<id>/，缺失 = 插件板块为空）
+#   .agents/      vendored-skill-sync 读 .agents/skills/guizang-ppt-skill（缺失 = PPT deck 缝合退化）
+#   .claude/      local-executor 技能兜底读 .claude/skills/<name>/SKILL.md
+COPY --from=builder --chown=hermes:hermes /build/plugins-dev plugins-dev
+COPY --from=builder --chown=hermes:hermes /build/.agents .agents
+COPY --from=builder --chown=hermes:hermes /build/.claude .claude
+
 # 公共资源
 COPY --from=builder --chown=hermes:hermes /build/apps/web/public apps/web/public
 

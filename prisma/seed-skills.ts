@@ -494,6 +494,17 @@ async function main() {
     process.exit(1)
   }
 
+  // 2026-11-05：Skill.workspaceId 为必填外键，本脚本此前漏带 → create/update 均触发
+  // "Argument workspace is missing" 校验失败（生产实测）。与 backfill-support-ops-skills.ts
+  // 的 TARGET_WORKSPACE_ID 对齐，默认 default，可用 SEED_WORKSPACE_ID 覆盖。
+  const TARGET_WORKSPACE_ID = process.env.SEED_WORKSPACE_ID ?? 'default'
+  const ws = await prisma.workspace.findUnique({ where: { id: TARGET_WORKSPACE_ID } })
+  if (!ws) {
+    console.error(`❌ 目标工作区不存在: ${TARGET_WORKSPACE_ID}（可用 SEED_WORKSPACE_ID 环境变量覆盖）`)
+    process.exit(1)
+  }
+  console.log(`🏷️ 落库工作区: ${TARGET_WORKSPACE_ID}`)
+
   let created = 0
   let updated = 0
 
@@ -505,10 +516,10 @@ async function main() {
 
     const existing = await prisma.skill.findUnique({ where: { id: skillId } })
     if (existing) {
-      await prisma.skill.update({ where: { id: skillId }, data })
+      await prisma.skill.update({ where: { id: skillId }, data: { ...data, workspaceId: TARGET_WORKSPACE_ID } })
       updated++
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: TARGET_WORKSPACE_ID, ...data } })
       created++
     }
 
@@ -524,10 +535,10 @@ async function main() {
 
     const existing = await prisma.skill.findUnique({ where: { id: skillId } })
     if (existing) {
-      await prisma.skill.update({ where: { id: skillId }, data })
+      await prisma.skill.update({ where: { id: skillId }, data: { ...data, workspaceId: TARGET_WORKSPACE_ID } })
       updated++
     } else {
-      await prisma.skill.create({ data: { id: skillId, ...data } })
+      await prisma.skill.create({ data: { id: skillId, workspaceId: TARGET_WORKSPACE_ID, ...data } })
       created++
     }
 
