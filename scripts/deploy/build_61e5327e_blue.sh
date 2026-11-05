@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Blue-green build: 61e5327e (V3.00.26.00-Beta) -> candidate blue. Per AGENTS.md §13.3 + §13.9 + §13.10.
+# 本轮内容：chat 新对话双入口收敛（移除顶部「+ 新对话」按钮）+ addTopic 话题双开语义化防重；纯前端修复，无新增迁移。
+# 活跃色 green(3984d90d, 127.0.0.1:3001) 全程不动，仅停非核心 sidecar 与闲置 blue 释放内存。
+# 流程：内存基线 → worktree/漂移检查 → 停 sidecar 与闲置 blue → 服务器本地 docker build（禁 CI；无 .env.acr，走 §13.5 清单②兜底）。
+# 纪律：前台 SSH 会话执行（禁 nohup/&）；独立会话每 ~5 分钟巡检 df/free（§13.3 step3）。
+set -euo pipefail
+ENV_FILE=/opt/hermesclaw/env/production.env
+SHA=61e5327e
+FULL_SHA=61e5327e979dbaa109c88a9342ed6f108ca490c3
+BRANCH=v3.00.26.00-beta
+WT_DIR=/opt/hermesclaw/repo-$SHA
+
+echo '=== 0. memory + disk baseline（磁盘 <10G 直接中止，§13.5/§13.10）==='
+free -h | head -2
+avail_kb=$(df -P / | awk 'NR==2{print $4}')
+avail_gb=$((avail_kb / 1048576))
+echo "disk available: ${avail_gb}G"
+if [ "$avail_gb" -lt 10 ]; then echo "ABORT: disk <10G (§13.5 硬门槛)"; exit 1; fi
+
+echo '=== 1. worktree + compose drift check（§13.6）==='
+cd /opt/hermesclaw/repo
+git cat-file -e "$FULL_SHA^{commit}" || { echo "commit $FULL_SHA not found, abort"; exit 1; }
+if [ -d "$WT_DIR" ]; then git worktree remove --force "$WT_DIR" || true; fi
+git worktree add --detach "$WT_DIR" "$FULL_SHA"
+cd "$WT_DIR"
+git log --oneline -1
+for f in docker-compose.prod.yml docker-compose.bluegreen.yml; do
+  if ! diff -q "docker/$f" "/opt/hermesclaw/repo/docker/$f" >/dev/null; then
+    echo "DRIFT: $f differs from server repo working tree"; diff "docker/$f" "/opt/hermesclaw/repo/docker/$f" | head -20; exit 1
+  fi
+done
+echo 'compose files identical — no drift (13.6)'
+
+echo '=== 2. stop non-core sidecars + idle blue(d1f38f7b-era); active green untouched ==='
+docker stop -t 5 docker-cron-1 docker-research-service-1 docker-vision-ocr-service-1 \
+  docker-browser-vnc-1 docker-browser-use-svc-1 docker-browser-orchestrator-1 2>&1 || true
+docker stop -t 5 hermesclaw-app-blue 2>&1 || true
+docker image prune -f >/dev/null 2>&1 || true
+free -h | head -2
+
+echo '=== 3. build hermesclaw-app:'"$SHA"' ==='
+get() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-; }
+VNC_PASSWORD="$(get VNC_PASSWORD)"
+TURNSTILE_KEY="$(get NEXT_PUBLIC_TURNSTILE_SITE_KEY)"
+BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+docker build --progress=plain \
+  --build-arg GIT_SHA="$SHA" \
+  --build-arg BUILD_TIME="$BUILD_TIME" \
+  --build-arg NEXT_PUBLIC_APP_URL="https://os.acadai.cn" \
+  --build-arg NEXT_PUBLIC_GIT_SHA="$SHA" \
+  --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="$TURNSTILE_KEY" \
+  --build-arg VNC_PASSWORD="$VNC_PASSWORD" \
+  -t ghcr.io/fenychin/hermesclaw-app:$SHA \
+  -t hermesclaw-app:$SHA \
+  -f docker/Dockerfile .
+
+echo '=== 4. image ready ==='
+docker images --format '{{.Repository}}:{{.Tag}}  {{.ID}}  {{.Size}}' | grep "$SHA" | head -3
+free -h | head -2
+df -h / | tail -1
+echo "=== BUILD $SHA DONE ==="
