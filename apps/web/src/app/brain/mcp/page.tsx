@@ -496,17 +496,12 @@ export default function BrainMcpPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleHealthCheck}
-                disabled={healthChecking}
-                className="border-border text-foreground hover:bg-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                title="对全部 MCP Server 执行健康巡检（探测能力清单并记录历史）"
+                onClick={() => setShowAwesomeDialog(true)}
+                className="border-border text-foreground hover:bg-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+                title="浏览 Awesome MCP Servers 目录（punkpeye/awesome-mcp-servers），选中后预填安装表单"
               >
-                {healthChecking ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Activity className="size-3.5 text-brand" />
-                )}
-                一键巡检
+                <Globe className="size-3.5 text-brand" />
+                Awesome 目录
               </button>
               <button
                 type="button"
@@ -578,12 +573,17 @@ export default function BrainMcpPage() {
 
             <button
               type="button"
-              onClick={() => setShowAwesomeDialog(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-              title="浏览 Awesome MCP Servers 目录（punkpeye/awesome-mcp-servers），选中后预填安装表单"
+              onClick={handleHealthCheck}
+              disabled={healthChecking}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              title="对全部 MCP Server 执行健康巡检（探测能力清单并记录历史）"
             >
-              <Globe className="size-3.5" />
-              Awesome 目录
+              {healthChecking ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Activity className="size-3.5" />
+              )}
+              一键巡检
             </button>
             <button
               type="button"

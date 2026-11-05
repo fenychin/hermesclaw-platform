@@ -15,13 +15,24 @@
  *     POST /api/openclaw/mcp：L2 门禁 + AuditLog + ExecutionEvent）
  */
 
-const AWESOME_RAW_URL =
-  "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md"
-
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
-const FETCH_TIMEOUT_MS = 15_000
+const FETCH_TIMEOUT_MS = 8_000
 const MAX_CATEGORIES = 200
 const MAX_ENTRIES = 2000
+
+/**
+ * 多源抓取链（2026-11-05 生产实测：中国 ECS 直连 raw.githubusercontent.com
+ * 被墙/超慢 → 前端「Failed to fetch」）。jsDelivr CDN 国内可达，列为主源：
+ *   1. cdn.jsdelivr.net      （jsDelivr 主源）
+ *   2. fastly.jsdelivr.net   （Fastly 镜像）
+ *   3. raw.githubusercontent.com（官方原始源，海外部署时仍最优）
+ * 每源 8s 超时顺序尝试，任一成功即返回；全部失败走降级缓存。
+ */
+const AWESOME_RAW_SOURCES = [
+  "https://cdn.jsdelivr.net/gh/punkpeye/awesome-mcp-servers@main/README.md",
+  "https://fastly.jsdelivr.net/gh/punkpeye/awesome-mcp-servers@main/README.md",
+  "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md",
+]
 
 /** 单条 Awesome 目录条目 */
 export interface AwesomeMcpEntry {
@@ -75,33 +86,37 @@ export async function getAwesomeMcpCatalog(force = false): Promise<AwesomeMcpCat
   }
 
   const fetchedAt = new Date().toISOString()
-  try {
-    const res = await fetch(AWESOME_RAW_URL, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      cache: "no-store",
-    })
-    if (!res.ok) throw new Error(`README 拉取失败: HTTP ${res.status}`)
-    const md = await res.text()
-    const catalog = parseAwesomeReadme(md, fetchedAt)
-    if (catalog.entries.length === 0) {
-      throw new Error("README 解析结果为空（上游格式可能变更）")
+  let lastError = "全部源均不可达"
+  for (const sourceUrl of AWESOME_RAW_SOURCES) {
+    try {
+      const res = await fetch(sourceUrl, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        cache: "no-store",
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const md = await res.text()
+      const catalog = parseAwesomeReadme(md, fetchedAt)
+      if (catalog.entries.length === 0) {
+        throw new Error("README 解析结果为空（上游格式可能变更）")
+      }
+      cacheSlot = { at: Date.now(), catalog }
+      return catalog
+    } catch (err) {
+      lastError = `${sourceUrl}: ${err instanceof Error ? err.message : String(err)}`
     }
-    cacheSlot = { at: Date.now(), catalog }
-    return catalog
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    // 降级：优先回退上次成功缓存；无缓存则返回空目录（不抛错，页面可浏览本地注册表）
-    if (cacheSlot) {
-      return { ...cacheSlot.catalog, degraded: true, error: message }
-    }
-    return {
-      fetchedAt,
-      source: AWESOME_RAW_URL,
-      degraded: true,
-      error: message,
-      categories: [],
-      entries: [],
-    }
+  }
+  const message = lastError
+  // 降级：优先回退上次成功缓存；无缓存则返回空目录（不抛错，页面可浏览本地注册表）
+  if (cacheSlot) {
+    return { ...cacheSlot.catalog, degraded: true, error: message }
+  }
+  return {
+    fetchedAt,
+    source: AWESOME_RAW_SOURCES[0],
+    degraded: true,
+    error: message,
+    categories: [],
+    entries: [],
   }
 }
 
@@ -213,7 +228,7 @@ export function parseAwesomeReadme(md: string, fetchedAt: string): AwesomeMcpCat
 
   return {
     fetchedAt,
-    source: AWESOME_RAW_URL,
+    source: AWESOME_RAW_SOURCES[0],
     degraded: false,
     error: null,
     categories,
