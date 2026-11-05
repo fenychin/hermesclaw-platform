@@ -154,8 +154,19 @@ export async function POST(req: NextRequest) {
     if (user.status === "DISABLED") {
       // 仍记录失败尝试以维持锁定逻辑一致性
       await recordLoginAttempt(email, false, ip, req.headers.get("user-agent") ?? undefined);
+      // 2026-11-06 ADMIN 反馈：邀约已关闭/过期的账户与「其他来源禁用」返回
+      // 同一通用文案，用户误以为是平台 bug —— 判定邀约治理痕迹后返回专属
+      // 错误码 ACCOUNT_EXPIRED + 专属文案（前端登录页同步弹窗告示）。
+      // 判定在 DISABLED 分支内执行且与密码无关，维持 P3 N-04 约束不变。
+      const { isInviteExpiredAccount } = await import(
+        "@/lib/server/invite/disabled-account-reason"
+      );
+      const inviteExpired = await isInviteExpiredAccount(user.id).catch(() => false);
       return NextResponse.json(
-        { error: "账户已被禁用，请联系管理员" },
+        {
+          error: inviteExpired ? "账户已过期，请联系管理员" : "账户已被禁用，请联系管理员",
+          ...(inviteExpired ? { code: "ACCOUNT_EXPIRED" as const } : {}),
+        },
         { status: 403 },
       );
     }
